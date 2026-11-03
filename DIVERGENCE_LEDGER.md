@@ -2086,6 +2086,19 @@ changed. The Arabic of the two keys is a proposal in `planning/pass-c/arabic-rev
 | `utils/rewayatForSurah.ts` (NEW) + `utils/__tests__/rewayatForSurah.test.ts` (NEW) | `rewayatHasSurah(rewayat, surahId)` (no `surah_list` = complete, as `getAvailableSurahs` in `utils/track.ts` reads it; an empty list = no surahs) and `findRewayatForSurah(reciter, surahId, preferredId?)` | The route and `services/notifications/tapRouter.ts` need the same rule; a helper keeps it in one place | ✅ Yes — same files in the upstream PR above | Upstream candidate (not posted) | fix |
 | `i18n/locales/{en,ar}/qariah.json` — `deepLink.recitationUnavailableTitle`, `deepLink.recitationUnavailableBody` (generated from the review pack) | "Recitation not available" / "This surah is not available from this qariah." | The toast text of the guard; Qariah wording ("qariah") | ⚠️ Partial — the keys go upstream under `common` with "reciter"; the wording stays a Qariah override | Local-only until the upstream PR merges | fix |
 
+### 2026-11-02 — Copy and Share as Text give plain translation text (#730)
+
+Branch `qariah/fix-copy-footnote-html`, cut from `qariah-main` `17e11e5dd`. Upstream has the same defect:
+`VerseActionsSheet.tsx` and `ShareContent.tsx` on `upstream/develop` read `getTranslationTextRaw` into the
+same `joinTranslationParts`, and `getTranslationText` does not strip the Saheeh International markers either
+(`getBundledTranslation` returns the stored `t`). The fix is one line in a file upstream has, with upstream's
+own `cleanTranslation`, so the hunk ports as is.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/rewayahVerseSelection.ts` (upstream; byte-identical before) | `joinTranslationParts` passes each translation through `cleanTranslation` (`services/widgets/widgetStaticData.ts`, upstream's helper for the widget data): the `<sup foot_note="…">1</sup>` marker and any other tag go, spaces collapse. One import and one call; the note lines do not change | #730: Copy and Share as Text put `Allāh<sup foot_note="226407">1</sup> -` on the clipboard for a verse with a footnote. The raw lookup came from upstream #147, where one memo fed both the rendered translation (footnotes as superscripts) and the clipboard; `TranslationContent.tsx` now strips its own text, so the raw text reached only the clipboard and the share message. The caller's `payload.translation` and a remote translation take the same path | ✅ Yes — same code and same helper upstream | Local-only; upstream PR owed | fix |
+| `components/share/__tests__/rewayahVerseSelection.test.ts` (upstream file; one case added) | `joinTranslationParts` gives plain text for the stored Saheeh 2:1 and 2:2 and the Clear Quran 1:2 forms; a marker-only translation counts as missing | Regression guard for #730 | ✅ Yes — with the fix | Local-only | fix |
+
 ## Mushaf fallback fonts load once (2026-11-02)
 
 Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493) carries the same commit. When it merges and a sync takes it, delete this section.
