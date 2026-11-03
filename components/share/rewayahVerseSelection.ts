@@ -47,7 +47,7 @@ import {
   getShortLabel,
   type RewayahId,
 } from '@/services/rewayah/RewayahIdentity';
-import {cleanTranslation} from '@/services/widgets/widgetStaticData';
+import {cleanTranslation} from '@/services/widgets/widgetStaticData'; // @ai
 import {
   formatQuranCitation,
   formatVerseRange,
@@ -426,7 +426,7 @@ export function joinTranslationParts(
 ): string {
   const lines: string[] = [];
   for (const part of parts) {
-    const text = cleanTranslation(translationOf(part.hafsKey) ?? '');
+    const text = cleanTranslation(translationOf(part.hafsKey) ?? ''); // @ai
     if (!text) continue;
     lines.push(text);
     if (part.note) lines.push(part.note);
