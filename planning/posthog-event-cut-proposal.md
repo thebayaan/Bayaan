@@ -1,6 +1,7 @@
 # PostHog event cut: a proposal (TECH_DEBT #391, 2026-10-30)
 
-**Status:** proposal. The owner decides each line. Step 1 (the three SDK lifecycle events) is live since 2026-10-30.
+**Status:** the PostHog drop filters are live: step 1 since 2026-10-30, and steps 7, 8 and the old-build part of 5 since
+2026-10-31 (owner yes each time). The source fixes (steps 2–6 and 9) are Sprint 52 item 7.
 
 ## The problem
 
@@ -40,10 +41,10 @@ Rule: keep each signal, and send it once. Fix a side effect at its source, becau
 | 2 | Send `playback_paused` only for a pause that is not the end of a track | Source: `services/audio/ExpoAudioProvider.tsx` (upstream bug) | 56 k | None; the pause metric becomes correct |
 | 3 | Send `playback_resumed` only after a real pause | Same | 57 k | None; same |
 | 4 | Send `playback_skipped` only for a skip by the user; mark an automatic advance on `playback_started` (`source: 'autoplay'`, a value that the type already has) | Source: `services/player/store/playerStore.ts` (upstream bug) | 42 k | None; the skip metric becomes correct |
-| 5 | Count only `background`, not `inactive`, for `app_backgrounded` and `app_opened` | Source: `app/_layout.tsx` (`AnalyticsConnector`, upstream bug); old builds: PostHog drops `app_backgrounded` with `session_duration_ms` < 3000 | 49 k | None; a flicker is not a session |
+| 5 | Count only `background`, not `inactive`, for `app_backgrounded` and `app_opened` | Source: `app/_layout.tsx` (`AnalyticsConnector`, upstream bug); old builds: PostHog drops `app_backgrounded` with `session_duration_ms` < 3000 (**live 2026-10-31**) | 49 k | None; a flicker is not a session |
 | 6 | Send `mushaf_page_opened` once for each page in a Mushaf session | Source: `components/mushaf/main.tsx` | 39 k | None for "pages opened" (distinct pages). The daily card's "Mushaf pages" then counts distinct pages, which is the better number |
-| 7 | Drop `$feature_flag_called` for `diagnostics_mode` | PostHog drop filter with a property condition | 41 k | None; no experiment reads it. The other flags keep their exposure events |
-| 8 | Drop `reciter_profile_surahs_rendered` | PostHog drop filter, then `before_send` | 34 k | None; `reciter_selected` is the same count, and the stall event stays |
+| 7 | Drop `$feature_flag_called` for `diagnostics_mode` | PostHog drop filter with a property condition (**live 2026-10-31**) | 41 k | None; no experiment reads it. The other flags keep their exposure events |
+| 8 | Drop `reciter_profile_surahs_rendered` | PostHog drop filter (**live 2026-10-31**), then `before_send` | 34 k | None; `reciter_selected` is the same count, and the stall event stays |
 | 9 | Send one `playback_seeked` for each drag (the first position and the last), not each step | Source: `services/player/store/playerStore.ts` | 15 k | None; the from and to positions stay |
 
 **Keep as they are:** `playback_started`, `meaningful_listen`, `playback_completed`, `app_opened` (real opens; 7 saved
@@ -59,7 +60,19 @@ triage and the daily card read both.
 
 ## Where it goes
 
-- Steps 7, 8 and the old-build part of 5: the PostHog drop filters, after the owner's yes.
+- Steps 1, 7, 8 and the old-build part of 5: the PostHog drop filters (transformations; Data pipeline → Transformations
+  in PostHog). Each one runs `return null` on the events that match its filter. Before each went live, a test call
+  (`hog_functions/<id>/invocations/`) dropped a matching sample event and kept a near miss: a `$feature_flag_called`
+  event for another flag, `reciter_profile_surahs_stalled`, and `app_backgrounded` at 3,000 ms and at 125,000 ms.
+
+  | Step | Hog function id | Drops |
+  |---|---|---|
+  | 1 | `01a18fc6-1788-0000-2a84-ac05919585e7` | `Application Backgrounded`, `Application Became Active`, `Application Opened` |
+  | 7 | `01a1913a-8ee9-0000-eeac-a1ff7dac4af5` | `$feature_flag_called` where `$feature_flag` = `diagnostics_mode` |
+  | 8 | `01a1913a-91ff-0000-a257-d2e0c82d087a` | `reciter_profile_surahs_rendered` |
+  | 5 (old builds) | `01a1913a-9499-0000-267f-fc03a5854858` | `app_backgrounded` where `session_duration_ms` < 3000 |
+
+  To stop a drop, disable its function in PostHog. A dropped event is gone: PostHog does not store it.
 - Steps 2–6 and 9: Sprint 52 (handoff item 7). Steps 2–5 and 9 are bugs in upstream Bayaan's analytics: fix them on
   the Qariah side first, then send an upstream PR (Bayaan's PostHog bill has the same side effects).
 - After the fix: update the saved insight "Playback paused (daily, possible audio issue signal)" and the daily card's

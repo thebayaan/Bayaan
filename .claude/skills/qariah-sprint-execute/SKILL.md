@@ -114,7 +114,7 @@ A task is not DONE until its Functional-acceptance method actually ran — or, f
 3. Write the result after the id on the task line: `QP-05 agent PASS` or `FAIL — <one line>`. A FAIL goes to the fix loop (Step 3, item 5). It is not a DONE.
 4. A case that needs a release build (the PERF cases, rule R1) or a physical device: write `queued for Tier 2` after the id. `qariah-post-sprint` Step 5 runs it.
 
-Do not run `owner` ids or the owner part of a `both` id. `qariah-post-sprint` Step 6.6 lists them for the owner.
+Do not run `owner` ids or the owner part of a `both` id. Do not run a case that changes a device setting (catalog rule R8). `qariah-post-sprint` Step 6.6 lists them for the owner.
 
 ## Step 5 — When to stop the loop and surface to the user
 
