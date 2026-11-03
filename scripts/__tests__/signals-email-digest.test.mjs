@@ -117,13 +117,21 @@ test('digest: a week with a known data gap is marked, and the note prints', () =
   assert.doesNotMatch(later.text, /PostHog stopped/);
 });
 
+test('digest: the people and listens groups name their unit', () => {
+  const {text} = digest(snap(), byBuild());
+  assert.match(text, /ACTIVE \(people\)\n/);
+  assert.match(text, /LISTENS \(plays started\)\n/);
+  assert.match(text, /v1 app: /);
+  assert.match(text, /v2 app: /);
+});
+
 test('digest: a failed section prints its status, never a number', () => {
   const s = snap();
   s.sections.active = {status: 'error', source: 't', ms: 1, data: null};
   delete s.sections.use;
   s.sections.focus = {status: 'pending', source: 't', ms: 0, data: null};
   const {subject, text} = digest(s, {error: 'error'});
-  assert.match(text, /ACTIVE\n {2}— \(error\)/);
+  assert.match(text, /ACTIVE \(people\)\n {2}— \(error\)/);
   assert.match(text, /USE \(events\)\n {2}— \(not in this file\)/);
   assert.match(text, /BUILDS \(people\)\n {2}— \(error\)/);
   assert.match(text, /FOCUS\n {2}— \(pending\)/);

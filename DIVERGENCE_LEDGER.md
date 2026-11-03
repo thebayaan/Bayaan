@@ -2084,3 +2084,12 @@ own `cleanTranslation`, so the hunk ports as is.
 |---|---|---|---|---|---|
 | `components/share/rewayahVerseSelection.ts` (upstream; byte-identical before) | `joinTranslationParts` passes each translation through `cleanTranslation` (`services/widgets/widgetStaticData.ts`, upstream's helper for the widget data): the `<sup foot_note="…">1</sup>` marker and any other tag go, spaces collapse. One import and one call; the note lines do not change | #730: Copy and Share as Text put `Allāh<sup foot_note="226407">1</sup> -` on the clipboard for a verse with a footnote. The raw lookup came from upstream #147, where one memo fed both the rendered translation (footnotes as superscripts) and the clipboard; `TranslationContent.tsx` now strips its own text, so the raw text reached only the clipboard and the share message. The caller's `payload.translation` and a remote translation take the same path | ✅ Yes — same code and same helper upstream | Local-only; upstream PR owed | fix |
 | `components/share/__tests__/rewayahVerseSelection.test.ts` (upstream file; one case added) | `joinTranslationParts` gives plain text for the stored Saheeh 2:1 and 2:2 and the Clear Quran 1:2 forms; a marker-only translation counts as missing | Regression guard for #730 | ✅ Yes — with the fix | Local-only | fix |
+
+## Mushaf fallback fonts load once (2026-11-02)
+
+Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493) carries the same commit. When it merges and a sync takes it, delete this section.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `hooks/useMushafFontMgr.ts` + `hooks/__tests__/useMushafFontMgr.test.tsx` + `services/mushaf/MushafPreloadService.ts` (the text of 3 comment and log lines) | The hook no longer calls `useFonts` at each mount. It reads the preloaded provider, and it loads one shared fallback provider only after a failed preload | Each mount read 8.8 MB of fonts and discarded them: the largest part of the reader's memory growth | ✅ Yes | Upstream PR open | Off-sprint |
+| `components/player/v2/PlayerContent/Header.tsx` | The header reads `useMushafFontMgr` for `SurahNameQCF`, not its own `useFonts` | Each mount of the header read the 1.1 MB font file again | ✅ Yes | Local-only; the upstream change is not posted | Off-sprint |
