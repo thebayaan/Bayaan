@@ -50,7 +50,7 @@ if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
   gb="$(free_gb)"
 fi
 if [ "$gb" -lt "$floor_gb" ]; then
-  echo "disk-floor: FAIL only ${gb} GB free on \$HOME. A $kind step needs ${floor_gb} GB. Free disk space, then run again (~/.claude/bin/qariah-disk-report.sh shows what is large)." >&2
+  echo "disk-floor: FAIL only ${gb} GB free on \$HOME. A $kind step needs ${floor_gb} GB. Do not delete anything to continue: a scheduled run never removes a worktree or a cache by hand. Stop, and report this line." >&2
   exit 1
 fi
 echo "disk-floor: OK (${gb} GB free, $kind floor ${floor_gb} GB)"

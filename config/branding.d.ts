@@ -459,6 +459,13 @@ export interface QariahBranding extends Branding {
    * `Branding` field, default off).
    */
   whatsNewOnPatchUpdate?: boolean;
+
+  /**
+   * GitHub #731: the file name of the "Share as Image" PNG that `components/share/captureShareCard.ts`
+   * writes to the cache directory. The iOS share sheet shows the name as its title, so it must carry
+   * the brand of the app. Upstream candidate (a `Branding` field, default `bayaan-share.png`).
+   */
+  shareImageFileName: string;
 }
 
 declare const branding: QariahBranding;

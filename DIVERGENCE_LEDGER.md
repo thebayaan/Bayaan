@@ -2116,6 +2116,46 @@ the changelog and the review pack are Qariah files, so they have no row here.
 |---|---|---|---|---|---|
 | `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |
 
+## #732: a reciter deep link plays the rewayah that has the surah (2026-11-02)
+
+Branch `qariah/fix-reciter-link-rewayah`, cut from `qariah-main` `17e11e5dd`. Issue #732: `qariah://reciter/<slug>/<surah>`
+names no rewayah, and the route fell back to `reciter.rewayat[0]`, which need not have the surah (Saima Yaqoob: Al-Fatihah
+is only in the Bazzi rewayah). The track then pointed at a file that does not exist. Upstream has the same fallback
+(`upstream/develop` line 39 of the route). The Qariah text lives in the `qariah` i18n namespace, so no upstream locale file
+changed. The Arabic of the two keys is a proposal in `planning/pass-c/arabic-review/ui-strings.csv` (rows 377–378).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/reciter/[slug]/[surah].tsx` (upstream; byte-identical before; +26/−14) | The route picks the rewayah with `findRewayatForSurah(reciter, surahNum, rewayah)`: the requested rewayah when it has the surah, else the first rewayah that has it. When none has it, the route shows a toast (`qariah:deepLink.recitationUnavailableTitle` / `…Body`) and opens the profile with no track. On success the profile opens on the rewayah that plays (`rewayatId` param) | #732: a cold link to a surah that the first rewayah lacks gave a player that could not play | ✅ Yes — the guard and the helper go upstream as is, with the two keys under upstream's `common` namespace and the word "reciter". Qariah then keeps only the wording override ("qariah") in `i18n/overrides/<lang>.json`, and the `qariah:deepLink.*` keys retire | Upstream candidate (not posted). Until it merges, a sync that takes upstream's route must keep the guard (the route has a `#732` comment) | fix |
+| `utils/rewayatForSurah.ts` (NEW) + `utils/__tests__/rewayatForSurah.test.ts` (NEW) | `rewayatHasSurah(rewayat, surahId)` (no `surah_list` = complete, as `getAvailableSurahs` in `utils/track.ts` reads it; an empty list = no surahs) and `findRewayatForSurah(reciter, surahId, preferredId?)` | The route and `services/notifications/tapRouter.ts` need the same rule; a helper keeps it in one place | ✅ Yes — same files in the upstream PR above | Upstream candidate (not posted) | fix |
+| `i18n/locales/{en,ar}/qariah.json` — `deepLink.recitationUnavailableTitle`, `deepLink.recitationUnavailableBody` (generated from the review pack) | "Recitation not available" / "This surah is not available from this qariah." | The toast text of the guard; Qariah wording ("qariah") | ⚠️ Partial — the keys go upstream under `common` with "reciter"; the wording stays a Qariah override | Local-only until the upstream PR merges | fix |
+
+### 2026-11-02 — Copy and Share as Text give plain translation text (#730)
+
+Branch `qariah/fix-copy-footnote-html`, cut from `qariah-main` `17e11e5dd`. Upstream has the same defect:
+`VerseActionsSheet.tsx` and `ShareContent.tsx` on `upstream/develop` read `getTranslationTextRaw` into the
+same `joinTranslationParts`, and `getTranslationText` does not strip the Saheeh International markers either
+(`getBundledTranslation` returns the stored `t`). The fix is one line in a file upstream has, with upstream's
+own `cleanTranslation`, so the hunk ports as is.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/rewayahVerseSelection.ts` (upstream; byte-identical before) | `joinTranslationParts` passes each translation through `cleanTranslation` (`services/widgets/widgetStaticData.ts`, upstream's helper for the widget data): the `<sup foot_note="…">1</sup>` marker and any other tag go, spaces collapse. One import and one call; the note lines do not change | #730: Copy and Share as Text put `Allāh<sup foot_note="226407">1</sup> -` on the clipboard for a verse with a footnote. The raw lookup came from upstream #147, where one memo fed both the rendered translation (footnotes as superscripts) and the clipboard; `TranslationContent.tsx` now strips its own text, so the raw text reached only the clipboard and the share message. The caller's `payload.translation` and a remote translation take the same path | ✅ Yes — same code and same helper upstream | Local-only; upstream PR owed | fix |
+| `components/share/__tests__/rewayahVerseSelection.test.ts` (upstream file; one case added) | `joinTranslationParts` gives plain text for the stored Saheeh 2:1 and 2:2 and the Clear Quran 1:2 forms; a marker-only translation counts as missing | Regression guard for #730 | ✅ Yes — with the fix | Local-only | fix |
+
+## Fix #731: the "Share as Image" file carries the Qariah name (2026-11-02)
+
+Branch `qariah/fix-share-image-file-name`, cut from `qariah-main` `17e11e5dd`. GitHub #731: the iOS share
+sheet shows the file name of the PNG as its title, and `components/share/captureShareCard.ts` (byte-identical
+to upstream before this fix) wrote `bayaan-share.png`. `scripts/check-branding.sh` did not catch it: the lowercase
+name is not the word "Bayaan". The script (a Qariah file, no row) now also fails a `bayaan-<name>.<ext>` literal
+with a user-visible extension; `scripts/__tests__/check-branding.test.mjs` covers both sides.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/captureShareCard.ts` (1 import + 1 line, `@ai`) + `config/branding.{js,d.ts}` `shareImageFileName` | The capture writes `${cacheDirectory}${branding.shareImageFileName}` (Qariah: `qariah-share.png`) instead of the literal `bayaan-share.png` | GitHub #731: the share sheet title read "bayaan-share" | ✅ Yes — the RFC-007 shape of the other brand values: a `Branding` field whose upstream default is `bayaan-share.png` | Planned (upstream-able) | fix |
+| `components/share/__tests__/captureShareCard.test.ts` (NEW) + one case in `config/__tests__/branding-invariants.test.ts` | The written URI ends in `branding.shareImageFileName`, and the field carries no upstream brand | Regression guard: a sync that restores the literal, or a branding edit that loses the field, fails | ❌ No | Local-only | fix |
+
 ## Mushaf fallback fonts load once (2026-11-02)
 
 Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493) carries the same commit. When it merges and a sync takes it, delete this section.
