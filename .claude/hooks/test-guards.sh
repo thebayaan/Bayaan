@@ -149,6 +149,16 @@ expect allow "run-end drafts" "$LIMITS" "$S" Bash "bash scripts/run-end.sh draft
 S=test-sched-6
 expect allow "run-start auditor" "$LIMITS" "$S" Bash "bash scripts/run-start.sh auditor"
 grep -q '"task": "auditor"' "$QARIAH_RUN_STATE_DIR/$S.json" && ok "auditor state file" || bad "auditor state file" "missing"
+for tree in ".claude/worktrees/qariah-v2-deployment-pipeline-2b5dd4" "\$d" "\$HOME/claude/qariah-v2/.claude/worktrees/agent-1/../live"; do
+  expect deny "another tree: git worktree remove $tree" "$LIMITS" "$S" Bash "git -C ~/claude/qariah-v2 worktree remove --force $tree" "" "WORKTREE"
+done
+expect deny "another tree: xargs hides the target" "$LIMITS" "$S" Bash "git worktree list | xargs git worktree remove" "" "WORKTREE"
+expect deny "another tree: rm -rf" "$LIMITS" "$S" Bash "rm -rf ~/claude/qariah-v2/.claude/worktrees/live-session" "" "WORKTREE"
+expect deny "another tree: rm in a loop" "$LIMITS" "$S" Bash 'for d in .claude/worktrees/*; do rm -rf "$d"; done' "" "WORKTREE"
+expect allow "own tree: the audit tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-audit-1a2b3c4d"
+expect allow "own tree: an agent tree" "$LIMITS" "$S" Bash "git worktree remove .claude/worktrees/agent-a3d77ac3"
+expect allow "own tree: build output in an agent tree" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/agent-a3d77ac3/android/build"
+expect allow "rm -rf with no worktree in the command" "$LIMITS" "$S" Bash "rm -rf android/build"
 expect allow "run-end auditor" "$LIMITS" "$S" Bash "bash scripts/run-end.sh auditor SKIPPED"
 expect allow "run-start promoter" "$LIMITS" "$S" Bash "bash scripts/run-start.sh promoter"
 expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh promoter DONE 3790"

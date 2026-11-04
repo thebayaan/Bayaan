@@ -44,6 +44,9 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #732 — fixed-in:3813 — a reciter deep link plays the rewayah that has the surah (PR #735, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production via prod-close.mjs.
+- #730 — fixed-in:3813 — Copy and Share as Text give plain translation text, no footnote HTML (PR #737, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
+- #731 — fixed-in:3813 — the Share as Image file is qariah-share.png (PR #738, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
 - #532 — fixed-in:3718 — a surah's reciter list shows complete recitations first (Sprint 51, PR #700); internal beta 3.2.2 (3718). Close at production via prod-close.mjs.
 - #535 — fixed-in:3718 — the English UI says "Qariah(s)" (Sprint 51); the Arabic word waits for the reviewer (TECH_DEBT #308). Close at production.
 - #555 — fixed-in:3718 — a curated-playlist surah opens its reciter list (Sprint 51). Close at production.
