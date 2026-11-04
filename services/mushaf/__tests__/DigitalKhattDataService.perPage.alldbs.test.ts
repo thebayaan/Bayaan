@@ -29,9 +29,12 @@ jest.mock('expo-file-system/legacy', () => ({
 
 import {
   DigitalKhattDataService,
+  digitalKhattDataService,
+  WORD_CHUNK_QUERY,
   type DKLine,
   type DKWordInfo,
 } from '../DigitalKhattDataService';
+import {mushafVerseMapService} from '../MushafVerseMapService';
 import {
   bundledDkFile,
   hasNodeSqlite,
@@ -185,14 +188,40 @@ run('the words read on demand (local only)', () => {
   // A chunk read must seek, not scan the table: words.id is the INTEGER
   // PRIMARY KEY of every words DB (a page turn can need a chunk).
   it.each(REWAYAT)('%s: a chunk read seeks by id', (_rewayah, base) => {
-    const plan = readAll(
-      base,
-      'EXPLAIN QUERY PLAN SELECT id, text, location FROM words WHERE id BETWEEN 1 AND 2048;',
-    ).map(row => String(row.detail));
-    expect(plan).toEqual([
-      expect.stringContaining('USING INTEGER PRIMARY KEY'),
-    ]);
+    const query = WORD_CHUNK_QUERY.replace('?', '1').replace('?', '2048');
+    const plan = readAll(base, `EXPLAIN QUERY PLAN ${query}`).map(row =>
+      String(row.detail),
+    );
+    // The ORDER BY inside group_concat adds a temp B-tree row.
+    expect(plan).toContainEqual(
+      expect.stringMatching(/^SEARCH .*USING INTEGER PRIMARY KEY/),
+    );
+    expect(plan.filter(detail => detail.startsWith('SCAN'))).toEqual([]);
   });
+
+  // The continuous views take the page of a verse from the data service, which
+  // reads no word. Their old map came from the verse segments of the 604 pages.
+  it.each(REWAYAT)(
+    '%s: the page of a verse is the first page of its segments',
+    async rewayah => {
+      useMushafSettingsStore.setState({rewayah});
+      await digitalKhattDataService.initialize();
+      await digitalKhattDataService.switchRewayah(rewayah);
+      const pageOfVerse = new Map<string, number>();
+      for (let page = 1; page <= 604; page++) {
+        for (const key of mushafVerseMapService.getOrderedVerseKeysForPage(
+          page,
+        )) {
+          if (!pageOfVerse.has(key)) pageOfVerse.set(key, page);
+        }
+      }
+      expect(pageOfVerse.size).toBe(6236);
+      for (const [key, page] of pageOfVerse) {
+        expect(digitalKhattDataService.getPageForVerse(key)).toBe(page);
+      }
+    },
+    120_000,
+  );
 
   it.each(REWAYAT)(
     '%s: every getter gives what the old full build gave',

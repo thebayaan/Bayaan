@@ -129,34 +129,11 @@ function buildRenderConstants(metrics: MushafLayoutMetrics): RenderConstants {
 const TOTAL_PAGES = 604;
 const pages = Array.from({length: TOTAL_PAGES}, (_, i) => i + 1);
 
-// Reverse lookup: HAFS verseKey → page number (built lazily from the verse
-// map, rebuilt whenever the active rewayah or the DK words cache changes).
-// scrollToVerse callers (playback page turns, search) pass Hafs keys. @ai
-let verseToPageMap: Map<string, number> | null = null;
-let verseToPageMapRewayah: string | null = null;
-let verseToPageMapVersion = -1;
-
+// @ai Qariah: the page of the HAFS verse's first word, from the verse index
+// (scrollToVerse callers, playback page turns and search, pass Hafs keys). A
+// map built from the 604 pages here read all the words on the JS thread.
 function getPageForVerse(verseKey: string): number | null {
-  const rewayah = digitalKhattDataService.rewayah;
-  const version = digitalKhattDataService.getCacheVersion();
-  if (rewayah !== verseToPageMapRewayah || version !== verseToPageMapVersion) {
-    verseToPageMap = null;
-    verseToPageMapRewayah = rewayah;
-    verseToPageMapVersion = version;
-  }
-  if (!verseToPageMap) {
-    if (!digitalKhattDataService.initialized) return null;
-    verseToPageMap = new Map();
-    for (let page = 1; page <= 604; page++) {
-      const keys = mushafVerseMapService.getOrderedVerseKeysForPage(page);
-      for (const key of keys) {
-        if (!verseToPageMap.has(key)) {
-          verseToPageMap.set(key, page);
-        }
-      }
-    }
-  }
-  return verseToPageMap.get(verseKey) ?? null;
+  return digitalKhattDataService.getPageForVerse(verseKey) ?? null;
 }
 
 interface ParagraphInfo {

@@ -4,7 +4,6 @@ import React, {
   useCallback,
   useRef, // @ai
   useState, // @ai
-  useSyncExternalStore, // @ai
 } from 'react';
 import {
   View,
@@ -13,7 +12,7 @@ import {
   Text, // @ai
 } from 'react-native';
 import {QariahMushafLoading} from '@/components/QariahMushafLoading'; // @ai Qariah
-import {Stack, useLocalSearchParams} from 'expo-router';
+import {Stack, useLocalSearchParams, useRoute} from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -27,6 +26,7 @@ import {
 } from '@/services/mushaf/MushafVerseMapService';
 // @ai-end
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
+import {noteReaderPageDrawn} from '@/services/mushaf/readerRestoreGate'; // @ai
 import {
   formatPlaybackInfo, // @ai
   getPlaybackNotice, // @ai
@@ -78,11 +78,6 @@ export default function MushafScreen() {
   const {theme} = useTheme();
   const {t} = useTranslation(['reader', 'common']); // @ai
 
-  // @ai Re-render on the DK cache signal too: the preload can settle before the DK commit notifies.
-  const dkCacheVersion = useSyncExternalStore(
-    subscribeDkCache,
-    getDkCacheVersion,
-  );
   // @ai Qariah (RFC-023 step 1): one data state, with one retry that knows which load to redo.
   const {state: dataState, retry: retryLoad} = useMushafData();
   const dkReady = dataState === 'ready';
@@ -112,7 +107,17 @@ export default function MushafScreen() {
   const contentReady = dkReady && !restoringRewayah;
   // @ai-end
 
+  // @ai-start
+  // Qariah: a failed load ends the restore's wait, so the splash shows the
+  // error view at once (services/mushaf/readerRestoreGate.ts).
+  useEffect(() => {
+    if (dataState === 'failed') noteReaderPageDrawn();
+  }, [dataState]);
+  // @ai-end
+
   // Resolve page number from params
+  // @ai Qariah: once for each navigation. A rewayah switch later in the reader moves the reader by itself.
+  const {params: routeParams} = useRoute();
   const pageNumber = useMemo(() => {
     if (page) {
       const p = parseInt(page, 10);
@@ -134,9 +139,9 @@ export default function MushafScreen() {
       if (!isNaN(s) && surahStartPages[s]) return surahStartPages[s];
     }
     return 1;
-    // @ai dkCacheVersion: the page of a verse changes with the rewayah.
+    // @ai surahStartPages changes with the rewayah; routeParams is a new navigation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, surah, ayah, surahStartPages, contentReady, dkCacheVersion]);
+  }, [page, surah, ayah, contentReady, routeParams]);
 
   // @ai-start
   // The surah the user asked for, when the page was resolved from it. A page
@@ -348,10 +353,6 @@ export default function MushafScreen() {
 // ============================================================================
 
 // @ai-start
-const subscribeDkCache = (listener: () => void): (() => void) =>
-  digitalKhattDataService.subscribeCacheChanges(listener);
-const getDkCacheVersion = () => digitalKhattDataService.getCacheVersion();
-
 /**
  * True when restoreSavedRewayah() would switch the rewayah (its own early
  * return, read before the screen mounts): a saved verse in the rewayah on
