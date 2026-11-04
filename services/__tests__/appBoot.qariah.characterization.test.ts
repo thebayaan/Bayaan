@@ -9,7 +9,9 @@
 //   3. that the car integration does not open the uploads DB while user
 //      uploads are off (b7045d5e);
 //   4. the slow-cold-start watchdog: armed at the start, cleared at the end;
-//   5. that a throw in a Qariah hook does not stop the boot.
+//   5. that a throw in a Qariah hook does not stop the boot;
+//   6. that the deferred Mushaf preload starts only after the splash hides
+//      (planning/samsung-a10s-device-plan.md, F1).
 // The real modules: appBoot, qariahBoot, AppInitializer, qariahInitConfig,
 // services/car (index) and CarSnapshotService. Every other module is mocked
 // at its boundary and writes its call into `mockCalls`.
@@ -33,6 +35,19 @@ const mockSentry = {
   captureException: jest.fn(),
   flush: jest.fn(() => Promise.resolve(true)),
 };
+
+/** The splash: the deferred Mushaf preload waits for its hide. */
+const mockSplash = {hidden: Promise.resolve(), hide: (): void => undefined};
+function mockResetSplash(): void {
+  let resolve: () => void = () => undefined;
+  mockSplash.hidden = new Promise<void>(r => {
+    resolve = r;
+  });
+  mockSplash.hide = () => {
+    mockCalls.push('splash.hidden');
+    resolve();
+  };
+}
 
 function mockRecord(entry: string, boundary: string = entry): void {
   mockCalls.push(entry);
@@ -172,6 +187,9 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
 }));
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
   mushafPreloadService: {initialize: mockAsync('mushafPreload.initialize')},
+}));
+jest.mock('@/utils/bootSplash', () => ({
+  whenSplashHidden: () => mockSplash.hidden,
 }));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
@@ -349,6 +367,7 @@ const SKIPPED_AT_BOOT: Record<string, string[]> = {
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockResetSplash();
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -390,15 +409,16 @@ describe('Qariah boot (characterization, shipping flags)', () => {
   it('runs the boot steps and the Qariah hooks in this order', async () => {
     await freshBoot()();
     await settle();
+    mockSplash.hide();
+    await settle();
     expect(mockCalls).toEqual([
       // qariahBootStarted(): the sentinel, before any await.
       'sentinel.started 3.2.2 (2620)',
       'sentinel.step start',
       'expoAudio.initialize',
       'sentinel.step expo-audio-ready',
-      // qariahAfterAudioReady(): the deferred Mushaf preload, not awaited.
-      'mushafPreload.initialize',
-      'fonts.loadAsync',
+      // qariahAfterAudioReady() starts nothing yet: the deferred Mushaf
+      // preload waits for the splash to hide (the end of this list).
       'sentinel.step catalog-fetch-start',
       'catalog.getAllReciters',
       'sentinel.step catalog-ready',
@@ -426,6 +446,10 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       'sentinel.step ready',
       // qariahBootCompleted(): clears the sentinel after 'ready'.
       'sentinel.completed',
+      // The splash hides: the deferred Mushaf preload, not awaited.
+      'splash.hidden',
+      'mushafPreload.initialize',
+      'fonts.loadAsync',
     ]);
   });
 
@@ -460,11 +484,15 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     ]);
   });
 
-  it('loads the DigitalKhatt fonts with the deferred preload, and the other Arabic fonts in AppInitializer', async () => {
+  it('loads the other Arabic fonts in AppInitializer, and the DigitalKhatt fonts with the deferred preload after the splash hides', async () => {
     await freshBoot()();
+    await settle();
+    expect(mockFontKeys).toEqual([UPSTREAM_FONTS]);
+    mockSplash.hide();
+    await settle();
     expect(mockFontKeys).toEqual([
-      ['DigitalKhattV1', 'DigitalKhattV2'],
       UPSTREAM_FONTS,
+      ['DigitalKhattV1', 'DigitalKhattV2'],
     ]);
   });
 
@@ -481,12 +509,16 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       expect(mockCalls).not.toContain(call);
     }
     // deferMushafPreload: the preload runs once, from qariahAfterAudioReady(),
-    // not as the AppInitializer 'Mushaf Preload' service.
+    // not as the AppInitializer 'Mushaf Preload' service, and only after the
+    // splash hides.
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
+    mockSplash.hide();
+    await settle();
     expect(mockCalls.filter(c => c === 'mushafPreload.initialize')).toEqual([
       'mushafPreload.initialize',
     ]);
-    expect(mockCalls.indexOf('mushafPreload.initialize')).toBeLessThan(
-      mockCalls.indexOf('catalog.getAllReciters'),
+    expect(mockCalls.indexOf('mushafPreload.initialize')).toBe(
+      mockCalls.indexOf('splash.hidden') + 1,
     );
   });
 
@@ -634,6 +666,9 @@ describe('a throw in a Qariah hook', () => {
     async (_hook: string, boundary: string) => {
       mockThrowAt.add(boundary);
       await expect(freshBoot()()).resolves.toBeUndefined();
+      await settle();
+      // The deferred preload's boundary runs only after the splash hides.
+      mockSplash.hide();
       await settle();
       expect(mockCalls).toEqual(
         expect.arrayContaining([

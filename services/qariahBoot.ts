@@ -29,6 +29,7 @@ import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
+import {whenSplashHidden} from '@/utils/bootSplash';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
@@ -174,12 +175,25 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  * (no crash — null fontMgr is guarded; initialize() is idempotent). When the
  * flag is off, the preload stays a blocking AppInitializer step and the OTFs
  * load in its 'Arabic Fonts' service (services/qariahInitConfig.ts).
+ *
+ * The preload starts only after the splash has gone (whenSplashHidden()). Not
+ * awaited was not enough: on a Samsung A10s (Android 10, 32-bit, 2 GB) it held
+ * the JS thread for about 6.7 s in one piece (the 83,668 words turned into JS
+ * objects and maps; the SQLite read itself ran on an IO thread), so the splash
+ * gates waited for it, and the splash watchdog revealed the app at 12 s
+ * (`splash-hide-timeout`). Started after the hide, the same build was ready in
+ * 10.5-10.9 s instead of 16.7 s (planning/a10s-performance-review-2026-10-27.md).
+ * A reader that opens before the hide (a restored session, a link) starts the
+ * load itself (app/mushaf.tsx, app/quran/[surah].tsx); the other Mushaf
+ * screens show their loading state until it is done. A launch that never
+ * hides the splash (the headless Android Auto root) never needs it.
  */
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
     if (!isQariahFeatureEnabled('deferMushafPreload')) return;
     void (async () => {
       try {
+        await whenSplashHidden();
         await Promise.all([
           mushafPreloadService.initialize(),
           Font.loadAsync({
