@@ -24,7 +24,7 @@ Exit 3 means skip: run `bash scripts/run-end.sh auditor SKIPPED`, and report the
 1. If `.claude/.autonomous-run` exists and it is younger than `runLimits.staleMarkerHours`, another release run holds the Mac. Run `bash scripts/run-end.sh auditor SKIPPED`, and stop.
 2. Arm the guard in the main checkout: `( set -o noclobber; printf auditor > .claude/.autonomous-run )`. The `noclobber` makes the arm fail when another run holds the marker: then stop as in step 1.
 3. Make the tree: `git worktree add --detach ../qariah-v2-audit-<first 8 of sha> <sha>`. Run `bash scripts/disk-floor.sh build` first (step 4 is that check). In the tree, run `npm ci`, then `scripts/bootstrap-worktree.sh --ios`. The main checkout has no `node_modules` to clone.
-4. A non-zero exit from `disk-floor.sh` makes the verdict NOT READY, with the `FAIL` line.
+4. A non-zero exit from `disk-floor.sh` makes the verdict NOT READY, with the `FAIL` line. Do not free disk yourself. Remove nothing except the tree of this run: the hook `qariah-run-limits` denies the removal of another worktree.
 5. Read the build and the version in the tree: `node scripts/generate-version.js`. This is the number that the Promoter will publish from this commit, so never build with a `BUILD_NUMBER` override.
 6. Check the train: `node scripts/testflight-public-beta.mjs --train=<version>`. When `closed` is true, Apple has approved that version, and TestFlight refuses more builds of it. Tag the next patch version on the candidate, then read the version again:
 

@@ -84,7 +84,7 @@ A failure in this section does not undo the publish. Say what did not run in the
 node scripts/owner-reply.mjs promotion end --state=DONE --note="<version>: TestFlight <review state>, Play beta <track state>"
 ```
 
-On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
+On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Remove no other tree or cache. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
 
 **Tell Omar.** A comment from his own login sends him no GitHub notice. Load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is out`, or `public beta <build> failed: <what>. Reply to retry`. The `RELEASE` section of the next Daily card says the same, if the tool is absent.
 
