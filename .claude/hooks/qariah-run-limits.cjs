@@ -16,6 +16,7 @@
 //        - the tool-call cap and the wall clock (deny all but run-end.sh at a cap),
 //        - the repeat stop (the same tool + the same input N times in a row),
 //        - a long command (runLimits.boundedCommands) that scripts/bounded.sh does not wrap.
+//        - a command that removes a worktree this run did not make.
 //   3. The run calls `bash scripts/run-end.sh <task> <status> [build]`. The hook sees that
 //      call first. It writes the final counts to <session_id>.last.json and deletes
 //      <session_id>.json. run-end.sh cannot know the session_id, so it reads the newest
@@ -203,6 +204,39 @@ function scriptCall(cmd, name) {
     while (i < toks.length && /^[A-Za-z_][A-Za-z_0-9]*=/.test(toks[i])) i++;
     if (/^(bash|sh|zsh)$/.test(toks[i] || '')) i++;
     if (path.basename(toks[i] || '') === name) return {args: toks.slice(i + 1)};
+  }
+  return null;
+}
+
+// A scheduled run removes only a tree that it made itself. On 2026-11-02 the Auditor
+// stopped at the disk floor, followed the SAFE lines of qariah-disk-report.sh, and removed
+// the worktrees of two open sessions. Its task text forbade that, so the limit is here too.
+// A `git worktree remove` target that this check cannot read (a variable, xargs) is denied.
+const OWN_TREE =
+  /(?:^|\/)(?:qariah-v2-(?:audit|auto|promote)-[\w.-]+|\.claude\/worktrees\/(?:agent-[\w.-]+|hygiene-audit))(?:\/|$)/;
+
+function isOwnTree(token) {
+  const t = token.replace(/^['"]|['"]$/g, '').replace(/^(?:\.\.\/)+/, '');
+  return !/\$|\*|(?:^|\/)\.\.(?:\/|$)/.test(t) && OWN_TREE.test(t);
+}
+
+// Returns the part of the command that removes another tree, or null.
+function removesAnotherTree(cmd) {
+  const namesWorktrees = /worktrees/.test(cmd);
+  for (const seg of segments(cmd)) {
+    const toks = seg.split(/\s+/).filter(Boolean);
+    const remove = toks.indexOf('remove');
+    if (remove > 0 && toks[remove - 1] === 'worktree' && toks.includes('git')) {
+      const targets = toks.slice(remove + 1).filter(t => !t.startsWith('-'));
+      if (!targets.length || !targets.every(isOwnTree)) return seg.trim();
+    }
+    const rm = toks.indexOf('rm');
+    if (rm >= 0 && namesWorktrees) {
+      const args = toks.slice(rm + 1);
+      const recursive = args.some(t => /^-[a-zA-Z]*[rR]/.test(t) || t === '--recursive');
+      const targets = args.filter(t => !t.startsWith('-'));
+      if (recursive && !targets.every(isOwnTree)) return seg.trim();
+    }
   }
   return null;
 }
@@ -418,6 +452,15 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
     return {
       deny: `REPEAT STOP: the same call ran ${L.sameCallInARow} times in a row. Change the approach or end the run.`,
     };
+  }
+
+  if (cmd) {
+    const other = removesAnotherTree(cmd);
+    if (other) {
+      return {
+        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*), named in full. Refused: "${other.slice(0, 120)}". If the disk is the problem, end the run and report it.`,
+      };
+    }
   }
 
   if (cmd) {

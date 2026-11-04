@@ -384,6 +384,10 @@
     "arabicOnly": "Arabic text only",
     "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
   },
+  "deepLink": {
+    "recitationUnavailableTitle": "Recitation not available",
+    "recitationUnavailableBody": "This surah is not available from this qariah."
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",

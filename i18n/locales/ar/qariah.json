@@ -480,6 +480,10 @@
     "arabicOnly": "النص العربي فقط",
     "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
   },
+  "deepLink": {
+    "recitationUnavailableTitle": "التلاوة غير متاحة",
+    "recitationUnavailableBody": "هذه السورة غير متاحة لهذه القارئة."
+  },
   "countries": {
     "DZ": "الجزائر",
     "AU": "أستراليا",

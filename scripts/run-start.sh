@@ -148,7 +148,7 @@ if [ -n "$floor_gb" ]; then
     fail=1
   fi
   if [ -n "$gb" ] && [ "$gb" -lt "$floor_gb" ]; then
-    echo "run-start: FAIL only ${gb} GB free on \$HOME. This task needs ${floor_gb} GB. Free disk space, then run again (~/.claude/bin/qariah-disk-report.sh shows what is large)." >&2
+    echo "run-start: FAIL only ${gb} GB free on \$HOME. This task needs ${floor_gb} GB. Do not delete anything to continue: a scheduled run never removes a worktree or a cache by hand. Stop, and report this line." >&2
     fail=1
   elif [ -n "$gb" ]; then
     echo "run-start: disk OK (${gb} GB free, floor ${floor_gb} GB)"
