@@ -5,6 +5,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {moderateScale} from 'react-native-size-matters';
 import {ProfileIcon} from '@/components/Icons';
 import {reciterImages} from '@/utils/reciterImages';
+import {liteImageProps} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 
 interface ReciterImageProps {
   imageUrl?: string;
@@ -72,6 +73,8 @@ export const ReciterImage: React.FC<ReciterImageProps> = React.memo(
             recyclingKey={imageUrl || formattedName}
             transition={100}
             {...(blurRadius ? {blurRadius} : {})}
+            // @ai Qariah (Lite mode): no fade, 16-bit colour on Android.
+            {...liteImageProps()}
           />
         ) : (
           <ProfileIcon
