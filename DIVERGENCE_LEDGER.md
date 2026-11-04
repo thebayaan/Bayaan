@@ -2079,3 +2079,14 @@ Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493)
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `hooks/useMushafFontMgr.ts` + `hooks/__tests__/useMushafFontMgr.test.tsx` + `services/mushaf/MushafPreloadService.ts` (the text of 3 comment and log lines) | The hook no longer calls `useFonts` at each mount. It reads the preloaded provider, and it loads one shared fallback provider only after a failed preload | Each mount read 8.8 MB of fonts and discarded them: the largest part of the reader's memory growth | ✅ Yes | Upstream PR open | Off-sprint |
+
+## No UI change from the player state in the background (2026-11-03)
+
+While the app is in the background, Android holds each UI change from JS and applies all of them in one frame on return (`planning/android-anr-background-return-rca-2026-11-03.md`). Propose the same change upstream: this code is the same in Bayaan.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/player/store/foregroundPlayerState.ts` (new) + its test, `services/player/store/progressStore.ts`, `components/cards/RecentReciterCard.tsx` | The UI reads the position through `selectForegroundPosition`, which holds the value in the background. The store stays live for the car, the widgets and session restore | The position tick changed host views throughout the background time with the full player open | ✅ Yes | Not proposed yet | Off-sprint |
+| `components/player/v2/PlayerContent/{index,Header,TrackInfo}.tsx`, `components/player/v2/PlayerContent/QuranView/index.tsx`, `components/player/v2/TabletPlayer.tsx`, `hooks/useCurrentTrackRewayah.ts` | The player UI reads the queue through `selectForegroundQueue`, which holds the value in the background | Each track change mounted a new verse list in the background: 1,281 new host views in 16 min on the emulator, 0 with this change. On the A10s at 60 min the longest frame fell from 4,185 ms to 767–881 ms | ✅ Yes | Not proposed yet | Off-sprint |
+| `components/player/v2/PlayerContent/PlaybackControls/Controls.tsx` | The seek buttons read the position at the press, not from a subscription | Each tick re-rendered every control and icon, also in the foreground | ✅ Yes | Not proposed yet | Off-sprint |
+| `hooks/useAyahTracker.ts` | The tick does nothing in the background | The verse highlight has no reader in the background; the next tick after the return catches up | ✅ Yes | Not proposed yet | Off-sprint |

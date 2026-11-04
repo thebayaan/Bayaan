@@ -26,7 +26,6 @@ export const Controls = () => {
   const {t} = useTranslation(['common', 'qariah']); // @ai Qariah: the control labels
   const {play, pause, skipToNext, skipToPrevious, seekTo} = usePlayerActions();
   const playbackState = usePlayerStore(s => s.playback.state);
-  const playbackPosition = usePlayerStore(s => s.playback.position);
   const currentIndex = usePlayerStore(s => s.queue.currentIndex);
   const tracksLength = usePlayerStore(s => s.queue.tracks.length);
   const trackLoading = usePlayerStore(s => s.loading.trackLoading);
@@ -78,13 +77,15 @@ export const Controls = () => {
 
   const handleSeekBackward = useCallback(async () => {
     if (trackLoading) return;
-    await seekTo(Math.max(0, playbackPosition - SEEK_INTERVAL));
-  }, [trackLoading, playbackPosition, seekTo]);
+    // @ai Qariah: read at the press, so that the position does not re-render every control.
+    const {position} = usePlayerStore.getState().playback;
+    await seekTo(Math.max(0, position - SEEK_INTERVAL));
+  }, [trackLoading, seekTo]);
 
   const handleSeekForward = useCallback(async () => {
     if (trackLoading) return;
-    await seekTo(playbackPosition + SEEK_INTERVAL);
-  }, [trackLoading, playbackPosition, seekTo]);
+    await seekTo(usePlayerStore.getState().playback.position + SEEK_INTERVAL);
+  }, [trackLoading, seekTo]);
 
   const isLastTrack = currentIndex === tracksLength - 1;
   const seekSeconds = localizeDigits(SEEK_INTERVAL); // @ai
