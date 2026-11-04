@@ -39,10 +39,18 @@ function mockNotify(): void {
   for (const listener of [...mockDk.listeners]) listener();
 }
 
+// A new object means a new navigation, as in expo-router.
+const mockRoute: {params: Record<string, string>} = {params: mockParams};
+const mockPreload = {
+  state: 'loading',
+  subscribe: () => () => undefined,
+  initialize: () => Promise.resolve(),
+};
+
 jest.mock('expo-router', () => ({
   Stack: {Toolbar: () => null},
   useLocalSearchParams: () => mockParams,
-  useRoute: () => ({params: mockParams}),
+  useRoute: () => mockRoute,
 }));
 
 jest.mock('expo-screen-orientation', () => ({
@@ -95,11 +103,13 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
 }));
 
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
-  mushafPreloadService: {
-    state: 'loading',
-    subscribe: () => () => undefined,
-    initialize: () => Promise.resolve(),
+  get mushafPreloadService() {
+    return mockPreload;
   },
+}));
+
+jest.mock('@/services/mushaf/readerRestoreGate', () => ({
+  noteReaderPageDrawn: jest.fn(),
 }));
 
 jest.mock('@/services/mushaf/MushafSessionStore', () => ({
@@ -141,6 +151,7 @@ import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams';
+import {noteReaderPageDrawn} from '@/services/mushaf/readerRestoreGate';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -171,6 +182,9 @@ const switchRewayah = digitalKhattDataService.switchRewayah as jest.Mock;
 beforeEach(() => {
   jest.useFakeTimers();
   for (const key of Object.keys(mockParams)) delete mockParams[key];
+  mockRoute.params = mockParams;
+  mockPreload.state = 'loading';
+  (noteReaderPageDrawn as jest.Mock).mockClear();
   mockViewer.props = null;
   mockDk.initialized = false;
   mockDk.rewayah = 'hafs';
@@ -241,6 +255,56 @@ it('another rewayah, not before the load: no switch during it', () => {
   open(WARSH_BOOKMARK);
   expect(switchRewayah).not.toHaveBeenCalled();
   expect(shownPage()).toBeNull();
+});
+
+// The page of a saved verse is worked out once for each open. A later rewayah
+// switch in the reader moves the reader by itself (MushafViewer); this screen
+// must not open the verse again.
+it('a rewayah switch in the reader keeps the opened page and the selection', async () => {
+  mockDk.initialized = true;
+  open(HAFS_BOOKMARK);
+  expect(shownPage()).toBe(42);
+  act(() => {
+    useMushafVerseSelectionStore.getState().selectVerse('2:260', 44);
+  });
+
+  await act(async () => {
+    mockDk.rewayah = 'warsh';
+    mockNotify();
+  });
+
+  expect(shownPage()).toBe(42);
+  expect(selectedKeys()).toEqual(['2:260']);
+});
+
+it('a new link to the open reader works out the page again', async () => {
+  mockDk.initialized = true;
+  open(HAFS_BOOKMARK);
+  await act(async () => {
+    mockDk.rewayah = 'warsh';
+    mockNotify();
+  });
+
+  mockRoute.params = {...HAFS_BOOKMARK};
+  Object.assign(mockParams, mockRoute.params);
+  await act(async () => {
+    renderer?.update(<MushafScreen />);
+  });
+
+  expect(shownPage()).toBe(43);
+});
+
+it('reports the failed view to the restore gate, so the splash can go', async () => {
+  act(() => {
+    mockPreload.state = 'failed';
+  });
+  open(HAFS_BOOKMARK);
+  expect(noteReaderPageDrawn).toHaveBeenCalledTimes(1);
+});
+
+it('reports nothing to the restore gate while the data loads', async () => {
+  open(HAFS_BOOKMARK);
+  expect(noteReaderPageDrawn).not.toHaveBeenCalled();
 });
 
 it('a page param still wins', async () => {

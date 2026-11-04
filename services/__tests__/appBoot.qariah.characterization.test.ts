@@ -191,6 +191,16 @@ jest.mock('@/services/mushaf/MushafPreloadService', () => ({
 jest.mock('@/utils/bootSplash', () => ({
   whenSplashHidden: () => mockSplash.hidden,
 }));
+const mockLite = {on: false};
+jest.mock('@/services/lite/liteMode', () => ({
+  isLiteMode: () => mockLite.on,
+}));
+const mockSession = {lastScreenWasMushaf: false};
+jest.mock('@/services/mushaf/MushafSessionStore', () => ({
+  mushafSessionStore: {
+    getLastScreenWasMushaf: () => mockSession.lastScreenWasMushaf,
+  },
+}));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
 }));
@@ -368,6 +378,8 @@ const SKIPPED_AT_BOOT: Record<string, string[]> = {
 beforeEach(() => {
   mockCalls.length = 0;
   mockResetSplash();
+  mockLite.on = false;
+  mockSession.lastScreenWasMushaf = false;
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -495,6 +507,41 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       ['DigitalKhattV1', 'DigitalKhattV2'],
     ]);
   });
+
+  // Lite mode (planning/lite-mode-design.md, section 11): the same deferred
+  // preload as every phone, 3 s after the splash hides, so Lite's first
+  // screen can finish first.
+  it('starts the Lite Mushaf preload 3 s after the splash hides', async () => {
+    jest.useFakeTimers();
+    mockLite.on = true;
+    await freshBoot()();
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockCalls).toContain('sentinel.completed');
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
+    mockSplash.hide();
+    await jest.advanceTimersByTimeAsync(2999);
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockCalls).toContain('mushafPreload.initialize');
+    expect(mockFontKeys).toEqual([
+      UPSTREAM_FONTS,
+      ['DigitalKhattV1', 'DigitalKhattV2'],
+    ]);
+  });
+
+  // A launch that reopens the reader needs the data first: the preload
+  // starts during the boot, before the splash hides (Lite mode too).
+  it.each([false, true])(
+    'starts the preload during the boot when the reader will be restored (Lite %s)',
+    async lite => {
+      mockLite.on = lite;
+      mockSession.lastScreenWasMushaf = true;
+      await freshBoot()();
+      await settle();
+      expect(mockCalls).toContain('mushafPreload.initialize');
+      expect(mockCalls).not.toContain('splash.hidden');
+    },
+  );
 
   it('does not wait for the deferred Mushaf preload', async () => {
     mockPending.set('mushafPreload.initialize', new Promise(() => undefined));

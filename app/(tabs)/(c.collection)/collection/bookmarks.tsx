@@ -114,8 +114,9 @@ const BookmarksScreen = () => {
       // the rewayah it was saved in but no page. The reader restores that
       // rewayah and opens the page of the verse when the Mushaf data is
       // ready (app/mushaf.tsx). A page lookup here needs that data, which
-      // loads after the splash: without it the reader opened at page 1, and
-      // a wait for it held the tap for seconds on a low-end phone.
+      // loads after the splash (in Lite mode, on demand): without it the
+      // reader opened at page 1, and a wait for it held the tap for seconds
+      // on a low-end phone.
       router.push({
         pathname: '/mushaf',
         params: savedVerseOpenParams(bookmark),

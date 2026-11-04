@@ -476,6 +476,21 @@
       "body": "التطبيق بالعربية، وأدوات مصغّرة للشاشة الرئيسية، وتلاوات جديدة. اضغط لمعرفة الجديد."
     }
   },
+  "lite": {
+    "settingsTitle": "الوضع الخفيف",
+    "current": "الآن: {{value}}",
+    "autoOnForPhone": "تلقائي (مفعّل لهذا الهاتف)",
+    "autoOffForPhone": "تلقائي (معطّل لهذا الهاتف)",
+    "auto": "تلقائي",
+    "on": "مفعّل",
+    "off": "معطّل",
+    "chooserBody": "يحتفظ الوضع الخفيف بالاستماع والتنزيلات والمصحف، ويجعل الشاشات أبسط وأسرع على الهواتف ذات الذاكرة الأقل. يُطبَّق اختيارك عند فتح التطبيق في المرة القادمة.",
+    "showText": "إظهار النص",
+    "textHidden": "يُخفي الوضع الخفيف نص الآيات لتبقى التلاوة سلسة."
+  },
+  "mushafLoading": {
+    "text": "جارٍ تجهيز المصحف. قد يستغرق ذلك بضع ثوانٍ."
+  },
   "mushafSettings": {
     "arabicOnly": "النص العربي فقط",
     "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."

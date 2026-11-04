@@ -15,7 +15,6 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   useWindowDimensions,
-  InteractionManager,
   PixelRatio, // @ai
   Platform,
   StyleSheet,
@@ -88,6 +87,7 @@ import {rankSurahs} from '@/utils/search/catalog'; // @ai
 // @ai-end
 import {hasPagerReachedInitialPage} from './utils/pagerLayout'; // @ai
 import {NAVIGATION_TITLE_INSET} from './components/NavigationButtons'; // @ai
+import {runAfterFirstPaint} from '@/utils/runAfterFirstPaint'; // @ai Qariah
 
 interface ReciterProfileProps {
   id: string;
@@ -1483,7 +1483,9 @@ const ReciterProfile: React.FC<ReciterProfileProps> = props => {
       setReady(true);
     };
 
-    const handle = InteractionManager.runAfterInteractions(markReady);
+    // @ai Qariah: after the first frames (runAfterInteractions runs at once
+    // in React Native 0.86).
+    const handle = runAfterFirstPaint(markReady);
     // Fallback: if interactions don't settle within 300ms, mount anyway
     const timer = setTimeout(markReady, 300);
 

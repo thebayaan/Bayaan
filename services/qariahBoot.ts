@@ -29,7 +29,10 @@ import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
+import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore'; // @ai
 import {whenSplashHidden} from '@/utils/bootSplash';
+import {bootMark} from '@/services/diagnostics/bootMarks';
+import {isLiteMode} from '@/services/lite/liteMode';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
@@ -124,6 +127,7 @@ let sentinelActive = false;
  * is named in the NEXT launch's boot-not-completed report (a cheap MMKV set).
  */
 export function qariahBootStep(step: string): void {
+  bootMark(`boot:${step}`); // Lite step 1c: lab timing marks.
   guardHook('qariahBootStep', () => {
     if (sentinelActive) markBootStep(step);
   });
@@ -188,12 +192,37 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  * screens show their loading state until it is done. A launch that never
  * hides the splash (the headless Android Auto root) never needs it.
  */
+// @ai Qariah (Lite mode): Lite's first screen finishes its rows and photos in
+// about 2 s after the splash on a Samsung A10s, so its Mushaf load waits that
+// much longer.
+const LITE_MUSHAF_LOAD_DELAY_MS = 3000;
+
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
     if (!isQariahFeatureEnabled('deferMushafPreload')) return;
+    // @ai-start
+    // Every phone loads the Mushaf data after the splash (since 2026-10-29 the
+    // load reads only a verse index: planning/lite-mode-design.md, sections
+    // 7f and 11). Lite mode waits LITE_MUSHAF_LOAD_DELAY_MS more; a Mushaf
+    // screen opened before that starts the load itself (useLiteOnDemandData).
+    const lite = isLiteMode();
+    // A launch that reopens the reader (its last screen was the reader) needs
+    // the data first: its load starts now, during the boot, not after the
+    // splash (the splash waits for the reader anyway).
+    const restoring = mushafSessionStore.getLastScreenWasMushaf();
+    // @ai-end
     void (async () => {
       try {
-        await whenSplashHidden();
+        // @ai-start
+        if (!restoring) {
+          await whenSplashHidden();
+          if (lite) {
+            await new Promise(resolve =>
+              setTimeout(resolve, LITE_MUSHAF_LOAD_DELAY_MS),
+            );
+          }
+        }
+        // @ai-end
         await Promise.all([
           mushafPreloadService.initialize(),
           Font.loadAsync({

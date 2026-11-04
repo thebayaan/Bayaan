@@ -1,6 +1,7 @@
 // app/quran/[surah].tsx
 import React, {useEffect, useSyncExternalStore} from 'react';
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
+import {QariahMushafLoading} from '@/components/QariahMushafLoading'; // @ai Qariah
 import {useLocalSearchParams} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -49,7 +50,7 @@ export default function QuranSurahLink(): React.ReactElement {
   }
   return (
     <View style={[styles.loading, {backgroundColor: theme.colors.background}]}>
-      <ActivityIndicator size="large" color={theme.colors.text} />
+      <QariahMushafLoading color={theme.colors.text} />
     </View>
   );
 }
