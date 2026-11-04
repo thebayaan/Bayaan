@@ -16,6 +16,7 @@ import {
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {getQCFSurahNameChar} from '@/constants/surahNameGlyphs';
 import {useResponsive} from '@/hooks/useResponsive';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr'; // @ai one shared font provider
@@ -38,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({onOptionsPress}) => {
   const {isTablet} = useResponsive();
   const glassColorScheme = useGlassColorScheme();
   const {setSheetMode} = usePlayerActions();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
 
   const iconSize = moderateScale(isTablet ? 15 : 18);
   const pillSize = moderateScale(isTablet ? 36 : 44);

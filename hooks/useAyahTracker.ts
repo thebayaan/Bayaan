@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
+import {AppState} from 'react-native'; // @ai Qariah
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useTimestampStore} from '@/store/timestampStore';
 import type {AyahTimestamp, AyahTrackingState} from '@/types/timestamps'; // @ai
@@ -178,6 +179,8 @@ export function useAyahTracker() {
     }
 
     const interval = setInterval(() => {
+      // @ai Qariah: no highlight change in the background; the next tick after the return catches up.
+      if (AppState.currentState === 'background') return;
       const current = useTimestampStore.getState().currentSurahTimestamps;
       if (current !== timestamps) return;
 

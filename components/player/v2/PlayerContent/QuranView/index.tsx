@@ -56,6 +56,7 @@ import {
 import {getTranslationName} from '@/utils/translationLookup';
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {useReciterStore} from '@/store/reciterStore';
 import branding from '@/config/branding';
 // @ai-start
@@ -461,9 +462,10 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // currentSurah change; `undefined` (no hook OR hook returns undefined OR
   // returned verse_key not found in `verses`) keeps today's
   // scroll-to-top-of-surah behavior.
-  const currentTrack = usePlayerStore(
-    s => s.queue.tracks[s.queue.currentIndex],
-  );
+  const currentTrack = usePlayerStore(s => {
+    const queue = selectForegroundQueue(s); // @ai Qariah
+    return queue.tracks[queue.currentIndex];
+  });
   // Keep: `initialPlayerVerseKey` reads the async catalog, so the memo must re-run when it loads.
   const isCatalogInitialized = useReciterStore(s => s.isInitialized);
   const initialScrollIndex = useMemo(() => {

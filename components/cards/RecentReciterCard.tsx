@@ -13,6 +13,7 @@ import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {resumeRecent} from '@/services/player/utils/resumeRecent';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundPosition} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah
 import {shallow} from 'zustand/shallow';
 import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {useRouter, Link} from 'expo-router';
@@ -67,7 +68,7 @@ export const RecentReciterCard = ({
         playbackStatus: state.playback.state,
         currentIndex: state.queue.currentIndex,
         tracks: state.queue.tracks,
-        storePosition: state.playback.position,
+        storePosition: selectForegroundPosition(state), // @ai Qariah
         storeDuration: state.playback.duration,
       }),
       shallow,
