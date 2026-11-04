@@ -61,7 +61,7 @@ const QURAN_COMMON = FAMILIES.indexOf('QuranCommon');
 const SURAH_NAME_QCF = FAMILIES.indexOf('SurahNameQCF');
 
 type Service =
-  typeof import('../MushafPreloadService')['mushafPreloadService'];
+  (typeof import('../MushafPreloadService'))['mushafPreloadService'];
 
 function loadService(): Service {
   let service!: Service;
