@@ -6,9 +6,11 @@
 #
 #   bash scripts/check-branding.sh
 #
-# Exit 0 = clean, 1 = a brand string was found. Two checks:
+# Exit 0 = clean, 1 = a brand string was found. Three checks:
 #   1. JS/TS: "Bayaan" or "thebayaan" in .ts/.tsx/.js/.jsx outside the
 #      allowlists below (moved here from the workflow in Sprint 46).
+#   1b. JS/TS: a lowercase brand file name with a user-visible extension
+#      (`bayaan-share.png`), with the same allowlists (GitHub #731).
 #   2. Native: the word "Bayaan" in user-visible text in .swift/.kt/.xml/
 #      .plist/.xcstrings/.strings under modules/ and targets/, and in the
 #      string literals of the JS/TS paths that PASS_B_ALLOWED exempts
@@ -114,6 +116,29 @@ if [ -n "$MATCHES" ]; then
   STATUS=1
 else
   echo "✓ No hardcoded Bayaan brand strings found in source files."
+fi
+
+# GitHub #731: a lowercase brand file name (`bayaan-share.png`) is not the
+# word "Bayaan", so the check above passed it, and the iOS share sheet showed
+# "bayaan-share" as its title. This check fails a `bayaan-<name>.<ext>` or
+# `bayaan_<name>.<ext>` literal whose extension a user can see (an image, a
+# document, a sound, an archive). A resource name (`bayaan_widgets.xml`) and
+# an identifier are not hits. The same allowlists and comment filters apply.
+FILE_NAME_MATCHES=$(grep -rEn 'bayaan[-_][a-z0-9_-]*\.(png|jpe?g|gif|webp|pdf|txt|csv|zip|mp3|m4a|wav)' \
+  --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
+  --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
+  . 2>/dev/null | grep -vE "$ALLOWED" | grep -vE "$PASS_B" | grep -vE "$COMMENT_LINE" || true)
+if [ -n "$FILE_NAME_MATCHES" ]; then
+  FILE_NAME_MATCHES=$(printf '%s\n' "$FILE_NAME_MATCHES" | awk -f scripts/lib/branding-comment-filter.awk)
+fi
+if [ -n "$FILE_NAME_MATCHES" ]; then
+  echo "::error::A user-visible file name carries the upstream brand (GitHub #731)."
+  echo "Read the file name from config/branding.js (for example branding.shareImageFileName), or add the path to the allowlist in scripts/check-branding.sh."
+  echo ""
+  echo "$FILE_NAME_MATCHES"
+  STATUS=1
+else
+  echo "✓ No user-visible file name carries the upstream brand."
 fi
 
 if ! node scripts/check-native-branding.mjs "$ROOT"; then
