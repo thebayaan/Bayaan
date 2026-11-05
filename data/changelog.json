@@ -1,5 +1,55 @@
 [
   {
+    "version": "3.2.4",
+    "releaseDate": "2026-11-04",
+    "title": "Faster on low-memory Android phones",
+    "highlights": [
+      {
+        "title": "Lite mode on low-memory Android phones",
+        "description": "On an Android phone with less than 3 GB of memory, Qariah starts in Lite mode: simpler screens that stay fast, with listening, downloads, background audio and the Mushaf. Change it anytime in Settings › Lite mode.",
+        "icon": "speedometer-outline"
+      },
+      {
+        "title": "The Mushaf opens at once",
+        "description": "A bookmark, a verse in the player and a restored reader open the Mushaf right away. The app no longer waits on the splash screen while the Mushaf data loads.",
+        "icon": "book-outline"
+      },
+      {
+        "title": "A smooth return after a long listen",
+        "description": "After a long listen with the player open, the app returns from the background without a freeze. A shared translation is plain text, and a shared image carries the Qariah’s name.",
+        "icon": "headset-outline"
+      },
+      {
+        "title": "Tell us what you think",
+        "description": "Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.",
+        "icon": "chatbubbles-outline"
+      }
+    ],
+    "fullChangelog": {
+      "features": [
+        "Lite mode on Android phones with less than 3 GB of memory or a 32-bit processor: simpler and faster screens that keep listening, reciter profiles, downloads, background audio and Mushaf reading. Settings › Lite mode offers Automatic, On and Off; the choice applies at the next launch"
+      ],
+      "improvements": [
+        "The splash screen no longer waits for the Mushaf data on low-memory Android phones",
+        "A bookmark tap and the Repeat action in the verse sheet open the Mushaf reader at once",
+        "The app keeps the splash until a restored Mushaf page is drawn, so no blank page shows",
+        "The Mushaf keeps its line layout across launches and loads the word data faster",
+        "The player keeps its position and its queue up to date while the app is in the background, so the return after a long listen does not freeze",
+        "Android: lighter now-playing bars that stop when their screen is not on view"
+      ],
+      "fixes": [
+        "A shared link to a Qariah plays the recitation that has the surah",
+        "Copy and share a translation as plain text, with no footnote code",
+        "The \"Share as Image\" file carries the Qariah’s name",
+        "The Mushaf fallback fonts load once, after a failed preload, and a failed load tries again",
+        "The player header uses the same Mushaf font as the reader",
+        "A change of the riwayah in the reader keeps the opened verse and the selection",
+        "A failed word-data read shows an error, and a retry draws the page again",
+        "The Home Screen widgets refresh their snapshot when the Mushaf data is ready"
+      ]
+    }
+  },
+  {
     "version": "3.2.3",
     "releaseDate": "2026-11-01",
     "title": "Qariah in Arabic, widgets and new recitations",
