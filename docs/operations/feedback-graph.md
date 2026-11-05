@@ -423,7 +423,7 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | 8 | Phase 0: repair `diagnostics-watch.yml`, stamp 3402 / 3747 / 3763, enable both Mac tasks | the intake is starved and the daily engine is off |
 | 9 | Phase 1: Release Auditor, `owner-reply.mjs promotion`, the guard check, the Promoter (`--public-beta`), the R7 pass, the A10s row | a public beta every two days on a reply |
 | 10 | Phase 2: the Promoter `--prod` path, `rollout-health-gate.mjs` (it reads `anomalies/<date>.json` for the `build.*` and `freezes.*` signals), Watcher pause, halt and complete, `ramp` in `active-rollout.json` | weekly production on a reply |
-| 11 | The Scoper: `docs/product/direction.md` signed off by the owner; the first Monday run; `brief:approved` in the auto-sprint policy (today it holds every feature) | feature direction stays human, one reply a week |
+| 13 | The Scoper: `docs/product/direction.md` signed off by the owner; the first Monday run; `brief:approved` in the auto-sprint policy (today it holds every feature) | feature direction stays human, one reply a week |
 | ~~11~~ | ~~Anomaly detection: `scripts/signals/anomaly.mjs`, the `anomaly` issues, Step 2.5 first~~ | done 2026-11-04 |
 | 12 | The rest of the plan of 2026-11-04 (see "Decisions"): the Scoper (7), the UX agent (8), test generation and retros (4, 5), the Upstream Steward (3), the adversarial diff review in the Auditor (1), the simplify reviews (2), `needs-info` expiry and feedback themes (6) | each is a PR of its own |
 
