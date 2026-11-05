@@ -145,17 +145,32 @@ one line:
 Follow .claude/routines/qariah-steward.md in the repository exactly.
 ```
 
-The `RemoteTrigger` create body (the routine was created with it on 2026-11-05; use the same
-body to make it again):
+The routine exists: `trig_012WMBJR31bgy6XDdGjHxUsb`
+(<https://claude.ai/code/routines/trig_012WMBJR31bgy6XDdGjHxUsb>), created 2026-11-05 with
+`RemoteTrigger create` and the body below, **disabled** until the prompt file is on
+`qariah-main`. Enable it after the merge: `RemoteTrigger update` with `{"enabled": true}`, or
+the switch on the routine page. Its connectors are Gmail only (`RemoteTrigger update` with
+`mcp_connections` holding the Gmail entry; the server attaches every account connector when
+none is named).
 
 ```json
 {
   "name": "qariah-steward",
   "cron_expression": "0 1-23/2 * * *",
-  "prompt": "Follow .claude/routines/qariah-steward.md in the repository exactly.",
-  "environment_id": "env_01Nkw7qmKjwyy5ZmDapvxujA",
-  "repository": "https://github.com/omar-zarka/qariah-v2",
-  "allowed_tools": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+  "enabled": false,
+  "job_config": {
+    "ccr": {
+      "environment_id": "env_01Nkw7qmKjwyy5ZmDapvxujA",
+      "session_context": {
+        "model": "claude-opus-5-5",
+        "sources": [{"git_repository": {"url": "https://github.com/omar-zarka/qariah-v2"}}],
+        "allowed_tools": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+      },
+      "events": [{"data": {"uuid": "<a v4 uuid>", "session_id": "", "type": "user",
+        "parent_tool_use_id": null,
+        "message": {"content": "Follow .claude/routines/qariah-steward.md in the repository exactly.", "role": "user"}}}]
+    }
+  }
 }
 ```
 
