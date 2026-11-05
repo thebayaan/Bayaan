@@ -67,6 +67,25 @@ function isSetting(value: unknown): value is LiteModeSetting {
   return value === 'auto' || value === 'on' || value === 'off';
 }
 
+/**
+ * RAM in the whole GB a phone is sold with, or null when unknown. A phone
+ * reports less than its nominal size (a 4 GB phone reports about 3.6 GiB), so
+ * this rounds up. Field data uses it to size each RAM group.
+ */
+export function ramGbFromBytes(bytes: number | null): number | null {
+  if (typeof bytes !== 'number' || bytes <= 0) return null;
+  return Math.ceil(bytes / (1024 * 1024 * 1024));
+}
+
+/** This phone's RAM in GB; see ramGbFromBytes. */
+export function deviceRamGb(): number | null {
+  try {
+    return ramGbFromBytes(readDeviceTier().totalMemory);
+  } catch {
+    return null;
+  }
+}
+
 /** The saved choice (Settings → Lite mode); 'auto' when none is saved. */
 export function getLiteModeSetting(): LiteModeSetting {
   try {
