@@ -238,3 +238,35 @@ describe('findRelease', () => {
     assert.equal(findRelease({}, 2027), null);
   });
 });
+
+describe('trackForPlan halt (the rollback path)', () => {
+  const track = {
+    track: 'production',
+    releases: [
+      {versionCodes: ['2027'], status: 'completed'},
+      {versionCodes: ['3763'], status: 'inProgress', userFraction: 0.05},
+    ],
+  };
+  it('marks the staged release halted and keeps the completed one', () => {
+    const out = trackForPlan(track, 3763, {action: 'halt'});
+    assert.deepEqual(out.releases, [
+      {versionCodes: ['2027'], status: 'completed'},
+      {versionCodes: ['3763'], status: 'halted', userFraction: 0.05},
+    ]);
+  });
+  it('refuses a completed, halted or missing release', () => {
+    assert.throws(
+      () => trackForPlan(track, 2027, {action: 'halt'}),
+      /completed/,
+    );
+    assert.throws(
+      () => trackForPlan(track, 9999, {action: 'halt'}),
+      /not on the production track/,
+    );
+    const halted = {
+      ...track,
+      releases: [{versionCodes: ['3763'], status: 'halted'}],
+    };
+    assert.throws(() => trackForPlan(halted, 3763, {action: 'halt'}), /halted/);
+  });
+});
