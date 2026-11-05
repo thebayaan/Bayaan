@@ -309,7 +309,7 @@ An Android performance review proposed three more options. Each one ran on a lab
 
 | Samsung A10s (Lite on), two runs each | Control | Reader window 3, not 7 | Memory release | Telemetry on |
 |---|---|---|---|---|
-| Android cold start (`TotalTime`), ms | 4370, 4285 | 4385, 4339 | 4291, 4381 | 4469–4542 |
+| Android cold start (`TotalTime`), ms | 4370, 4285 | 4385, 4339 | 4291, 4381 | 4468–4542 |
 | Reader memory at page 50, MB | 263, 265 | 252, 253 | 262, 263 | 265–267 |
 | Memory after 240 pages, MB | 343, 312 | 315, 318 | 324, 350 | 340–359 |
 | Page-turn janky frames, % | 20.0, 18.5 | 17.1, 20.4 | 18.4, 20.4 | 18.7–22.3 |
