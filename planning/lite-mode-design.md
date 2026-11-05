@@ -42,7 +42,7 @@
 - **Automatic (default):** on for an Android phone with less than 3 GiB of RAM as reported by the system (the same line as the `ram_tier: low` Sentry tag), or with no 64-bit ABI. Off on iOS in step 1.
 - **Override:** Settings → Lite mode → Automatic / On / Off (Android only in step 1). The row shows the current value, for example "Automatic (on for this phone)". The choice applies at the next launch.
 - **Storage:** MMKV id `qariah-lite`. It opens lazily and never throws into the boot path (a module-level MMKV once crashed boot on the iOS Simulator).
-- **Telemetry:** every PostHog event carries `lite_mode`, and Sentry has a `lite_mode` tag, so field data can compare Lite and full users of the same RAM tier.
+- **Telemetry:** every PostHog event carries `lite_mode` and `ram_gb` (the RAM a phone is sold with, in GB), and Sentry has a `lite_mode` tag, so field data can compare Lite and full users of the same RAM tier.
 
 ## 5. Step 1 contents (the prototype)
 
@@ -302,6 +302,25 @@ What is left: about 1 s from the boot to the push (the tree renders and its effe
 - MMKV holds about 100 KB of verse index for each rewayah used, 250 KB of page lines, and a few hundred KB of line fits.
 
 **Lab marks removed (2026-10-30).** The restore-path marks of this section (in `app/_layout.tsx`, `app/mushaf.tsx`, the two Skia files and the two Mushaf services) are gone. The step 1c boot timeline (section 7b) stays. To measure the restore path again, revert the removal commit in a lab branch.
+
+## 7i. Three low-end options, measured (2026-11-05)
+
+An Android performance review proposed three more options. Each one ran on a lab build of the same native layer, two rounds on each phone, against a control. These builds did not ship. Do not try these again without new evidence.
+
+| Samsung A10s (Lite on), two runs each | Control | Reader window 3, not 7 | Memory release | Telemetry on |
+|---|---|---|---|---|
+| Android cold start (`TotalTime`), ms | 4370, 4285 | 4385, 4339 | 4291, 4381 | 4468–4542 |
+| Reader memory at page 50, MB | 263, 265 | 252, 253 | 262, 263 | 265–267 |
+| Memory after 240 pages, MB | 343, 312 | 315, 318 | 324, 350 | 340–359 |
+| Page-turn janky frames, % | 20.0, 18.5 | 17.1, 20.4 | 18.4, 20.4 | 18.7–22.3 |
+| Blank page after a fast double swipe | 0 of 32 | **16 of 32** | 0 of 32 | 0 of 64 |
+| Background at 120 s, MB | 341, 313 | 316, 319 | 318, 340 | 321–344 |
+
+- **Reader window 3 (FlatList `windowSize`): not shipped.** It saves about 12 MB and shows an empty gray page on half of the fast double swipes. The review estimated 30–60 MB.
+- **Memory release: not shipped.** It cleared the Mushaf text and layout caches and the image memory cache on Android memory pressure, and on a move to the background in Lite mode. It ran each time, and no change stands out from the spread between control runs. On the Pixel 3 a pressure release moved memory by 0–1 MB. The review estimated 30–80 MB. The memory is native heap and graphics, not these caches.
+- **Telemetry: no change made.** On lab builds with invalid Sentry and PostHog keys, and the production `diagnostics_mode` payload, cold start grows by about 0.1–0.2 s on both phones (Pixel 3: 2385, 2381 ms against 2470–2513 ms). A sampled session costs no more than an unsampled one. Page-turn jank does not change. A failed flag request is not the same as a real one, so this can understate the cost.
+- **Shipped from this review:** PostHog events carry `ram_gb`, so field data can size each RAM group before anyone widens Lite mode.
+- **A lead, not fixed:** on the A10s, cold start is about 0.75 s slower after the reader has been opened once: 4314 ms against 3562 ms on one build (TECH_DEBT #399). This is why the table above reads about 4.3 s. PR #748 is not the cause: 3554 ms with it, 3562 ms without.
 
 ## 8. Next steps
 

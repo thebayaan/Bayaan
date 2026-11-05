@@ -49,7 +49,7 @@ import {useForegroundAnnouncementRecord} from '@/services/notifications/useForeg
 import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
 import {useLiteOnDemandData} from '@/hooks/useLiteOnDemandData';
 import {useTajweedOnDemand} from '@/hooks/useTajweedOnDemand';
-import {isLiteMode} from '@/services/lite/liteMode';
+import {deviceRamGb, isLiteMode} from '@/services/lite/liteMode';
 import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
 /**
@@ -81,7 +81,11 @@ function QariahPreConnectEffects(): null {
   // so field data can compare Lite and full users of the same RAM tier.
   useEffect(() => {
     if (!posthog) return;
-    posthog.register({lite_mode: isLiteMode()});
+    const ramGb = deviceRamGb();
+    posthog.register({
+      lite_mode: isLiteMode(),
+      ...(ramGb === null ? {} : {ram_gb: ramGb}),
+    });
   }, [posthog]);
   useEffect(() => {
     Sentry.setTag('lite_mode', String(isLiteMode()));
