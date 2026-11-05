@@ -60,7 +60,13 @@ import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
 import {shallowWatchBuilds} from './lib/release-watch.mjs';
 import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
-import {approvalReply, candidates, parseEvents} from './lib/promotion-approval.mjs';
+import {briefLines} from './lib/scoper.mjs';
+import {loadBriefs} from './lib/scoper-facts.mjs';
+import {
+  approvalReply,
+  candidates,
+  parseEvents,
+} from './lib/promotion-approval.mjs';
 import {
   fixedInLabelled,
   loadOwnerActions,
@@ -658,6 +664,9 @@ const anrOptions = cfg =>
 //                 conflict — the loop's Step 3.5 queue
 //   RELEASE WATCH issues whose fix is built but not in production, and each new
 //                 build that no issue names as its fix build (releaseWatchLines)
+//   BRIEFS        the feature briefs (`brief` issues, scripts/scoper.mjs): the
+//                 ones that wait for the owner's reply, the approved, the held,
+//                 and a shipped one until its 28-day reading
 
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const BUILD_DIR = process.env.QARIAH_BUILD_DIR || 'build';
@@ -722,7 +731,9 @@ function releaseLines() {
     const out = [];
     for (const c of candidates(events)) {
       if (c.state === 'no-approval' && c.action) {
-        out.push(`READY ${c.action} ${c.build}: to publish, comment on this issue: ${approvalReply(c)}`);
+        out.push(
+          `READY ${c.action} ${c.build}: to publish, comment on this issue: ${approvalReply(c)}`,
+        );
       } else if (['approved', 'in-progress'].includes(c.state)) {
         out.push(`${c.action} ${c.build}: ${c.state}, the Promoter has it`);
       } else if (['failed', 'stale'].includes(c.state)) {
@@ -730,6 +741,16 @@ function releaseLines() {
       }
     }
     return out.length ? out : ['none'];
+  } catch {
+    return ['unavailable (gh offline or unauthenticated)'];
+  }
+}
+
+// The feature briefs (the Scoper, docs/operations/feedback-graph.md). The owner
+// answers each one with one reply on this issue: go, later or drop feature <n>.
+function briefsLines() {
+  try {
+    return briefLines(loadBriefs());
   } catch {
     return ['unavailable (gh offline or unauthenticated)'];
   }
@@ -968,6 +989,7 @@ function opsBlock(cfg) {
   );
   section('RELEASE', releaseLines());
   section('HELD (needs your decision)', heldLines(), {cut: true});
+  section('BRIEFS', briefsLines());
   section('REPLY DRAFTS', replyDraftLines());
   section('CI FOLLOW-UP', ciFollowUpLines());
   section('RELEASE WATCH', releaseWatchLines(cfg));

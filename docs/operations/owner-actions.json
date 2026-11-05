@@ -37,12 +37,36 @@
       "session": "Set status \"done\", statusDate (today) and answer \"no\" on the item."
     },
     {
+      "phrase": "go feature",
+      "item": "feature-briefs",
+      "session": "The Scoper applies it: node scripts/scoper.mjs replies labels the brief <n> brief:approved (the next sprint kickoff Step 3.5 may take it). No PR. The number after the phrase is the brief issue."
+    },
+    {
+      "phrase": "later feature",
+      "item": "feature-briefs",
+      "session": "The Scoper applies it: node scripts/scoper.mjs replies labels the brief <n> brief:later (held; the card keeps it under BRIEFS). No PR."
+    },
+    {
+      "phrase": "drop feature",
+      "item": "feature-briefs",
+      "session": "The Scoper applies it: node scripts/scoper.mjs replies closes the brief <n> as not planned. No PR."
+    },
+    {
       "phrase": "share fixed",
       "item": "share-redirect",
       "session": "Nothing to record: the check reads the live redirect. Run node scripts/owner-actions.mjs to confirm the line is gone."
     }
   ],
   "items": [
+    {
+      "id": "feature-briefs",
+      "title": "Feature briefs (the Scoper)",
+      "phase": "practices-7",
+      "notBefore": null,
+      "check": "applied-elsewhere",
+      "promptWhenDue": "Never printed: the check is always done.",
+      "doneWhen": "Always. The replies `go feature <n>`, `later feature <n>` and `drop feature <n>` are applied by `node scripts/scoper.mjs replies` (the cloud routine, step 2b), once each. The Daily card's BRIEFS section shows each brief and its state; nothing prints under NEEDS YOU for it."
+    },
     {
       "id": "play-vitals-permission",
       "title": "The cloud Play key reads Play vitals",
