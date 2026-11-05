@@ -127,9 +127,25 @@ export function planAndroid(target, release) {
 // The new production track for a plan. `set` changes only the fraction of the
 // matching release and keeps every other release (the completed one that Play
 // serves to the rest). `complete` leaves only the matching release, completed.
+// `halt` marks the matching staged release halted and keeps the rest: Play then
+// serves the completed release to every new install (the rollback path,
+// docs/operations/feedback-graph.md "Rollback and hotfix").
 export function trackForPlan(track, versionCode, plan) {
   const vc = String(versionCode);
   const match = r => (r.versionCodes ?? []).map(String).includes(vc);
+  if (plan.action === 'halt') {
+    const rel = track.releases.find(match);
+    if (!rel || rel.status !== 'inProgress')
+      throw new Error(
+        `halt: vc ${vc} is ${rel ? rel.status : 'not on the production track'}; only a staged (inProgress) release halts`,
+      );
+    return {
+      track: track.track,
+      releases: track.releases.map(r =>
+        match(r) ? {...r, status: 'halted'} : r,
+      ),
+    };
+  }
   if (plan.action === 'set') {
     return {
       track: track.track,
