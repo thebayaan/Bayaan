@@ -133,3 +133,37 @@ in a subshell, `HOME` set to a scratch directory, a shallow clone (`git clone --
 `gh` wrapper that refuses what the cloud proxy refuses: GraphQL, `--paginate`, any
 `repositories/{id}/...` path and any path that does not start with `repos/`.
 All reads work and no write reaches GitHub. The PR that added this file shows the output.
+
+## 7. Routine `qariah-steward` (the owner queue, added 2026-11-04)
+
+The Steward works the owner queue (`docs/operations/feedback-graph.md` → "Owner queue and the
+Steward"). Same repository and environment as the triage routine (`qariah-triage`, read-only
+keys), every 2 hours, with the Gmail connector attached (the escalation email). The prompt is
+one line:
+
+```text
+Follow .claude/routines/qariah-steward.md in the repository exactly.
+```
+
+The `RemoteTrigger` create body (the routine was created with it on 2026-11-05; use the same
+body to make it again):
+
+```json
+{
+  "name": "qariah-steward",
+  "cron_expression": "0 1-23/2 * * *",
+  "prompt": "Follow .claude/routines/qariah-steward.md in the repository exactly.",
+  "environment_id": "env_01Nkw7qmKjwyy5ZmDapvxujA",
+  "repository": "https://github.com/omar-zarka/qariah-v2",
+  "allowed_tools": ["Bash", "Read", "Write", "Edit", "Glob", "Grep"]
+}
+```
+
+If `RemoteTrigger` refuses the body, create it at <https://claude.ai/code/routines> with the
+same values, and attach Gmail under connectors. Rollback: pause the routine. The queue then
+waits; nothing else breaks. The Steward posts `run-health task=steward` on the `Daily card`
+only for a run with items.
+
+How a failure shows: a `run-health task=steward ... status=FAILED` line, or no Steward
+answer on an `owner-queue` issue for more than 4 hours. The Mac hooks
+(`scripts/notify-owner-queue.sh`) file a stalled or failed Mac run into the same queue.

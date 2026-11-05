@@ -35,7 +35,7 @@ Exit 3 means skip: run `bash scripts/run-end.sh auditor SKIPPED`, and report the
 
 ## 3. Gates
 
-A gate that fails, or that does not run, makes the verdict NOT READY. Write the reason. Do not fix anything in this run: a fix is a new commit and a new audit.
+A gate that fails, or that does not run, makes the verdict NOT READY. Write the reason. Do not fix anything in this run: a fix is a new commit and a new audit. File each finding (F1, F2, ...) in the owner queue before the verdict: `node scripts/owner-queue.mjs ask --kind=info --run=auditor --key=audit-<build>-f<n> --title="<the finding>" --body-file=<path>` (the body: the gate, the device, the command, the output, and what a fix is). The Steward answers it, hands it to the Fixer, or opens a small PR. A finding that stays in the report as prose is lost.
 
 | # | Gate | How |
 |---|---|---|
@@ -67,10 +67,16 @@ node scripts/release-audit.mjs post --verdict=READY --action=public-beta --build
 
 Use `--verdict=NOT-READY` when any gate failed. The script refuses a READY with no `### What to Test` section, with a table row that says FAIL or NOT RUN, for a commit that is not on `qariah-main`, for a build that is not above the newest build on App Store Connect, and for a closed train. A refusal means NOT READY: post that.
 
-**Tell Omar.** A comment from his own login sends him no GitHub notice. After a READY, load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: the `RELEASE` section and the run-health line have it.
+**Tell Omar through the queue.** A READY is his decision: file it, with the exact reply text, due in 2 days:
+
+```bash
+node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply="owner-reply: go public-beta <build>" --due=<date +2 days> --body-file=<the report>
+```
+
+The Steward escalates it (an assignment and one email at 9am PT). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Never ask a question in this run.
 
 ## 5. Teardown
 
 Remove the tree: `git worktree remove --force ../qariah-v2-audit-<first 8 of sha>`. Keep `~/qariah-releases/audits/<build>/`. Then run `bash scripts/run-end.sh auditor DONE <build>` (READY or NOT READY both are DONE), or `FAILED` when the run could not reach a verdict.
 
-Start the report with the three answers from the global reporting rule: the status, what Omar must do (the exact comment for a READY, or `Nothing`), and where each thing is.
+Start the report with the three answers from the global reporting rule: the status, what Omar must do (the `owner-queue` issue numbers only, each with its reply text: the READY decision, or `Nothing`), and where each thing is. A finding or an owner item that has no issue number is not in the report: file it first. The run ends after the report (`run-end.sh`): no follow-up work in this session.

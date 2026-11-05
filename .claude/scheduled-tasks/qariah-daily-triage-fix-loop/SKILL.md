@@ -19,6 +19,17 @@ Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
 The card prints a `NEEDS YOU` section: the owner's next steps from `docs/operations/owner-actions.json`, checked against live state every day. When this run prints no card (`TRIAGE_IN_CLOUD`), run `~/.claude/bin/qariah-run node scripts/owner-actions.mjs --only=mac` instead (the cloud card has the rest). Copy each `NEEDS YOU` line to the top of the report, word for word, above everything else. Never edit `owner-actions.json` and never mark a step done yourself: a step is done only when its check says so. The skill's "Owner actions" section lists the reply phrases.
 
+
+## Owner queue (every run, owner decision 2026-11-04)
+
+A question, a finding or an owner item never stays as prose in the report, and this run never asks a question (no `AskUserQuestion`). File each one:
+
+```bash
+node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=drafts [--reply="<the exact reply text>"] [--priority=P0|P1] [--due=<ISO>]
+```
+
+`decision` = only Omar can decide (a `go`, a policy). `action` = only Omar can do it (a login, a password, a physical action, a console click). `info` = a finding an agent can answer or fix: the Steward (`.claude/routines/qariah-steward.md`, every 2 hours) answers it, hands it to the Fixer with an Evidence block, or opens a small PR. The report's "What Omar must do" lists the `owner-queue` issue numbers only, each with its reply text, or `Nothing`. `run-end.sh` ends the run: no follow-up work in this session (the run-limits hook denies a write after it).
+
 ## Limits
 
 This run has hard limits: `runLimits.drafts` in `docs/operations/auto-sprint-policy.json`. The run-limits hook (`.claude/hooks/qariah-run-limits.sh`) enforces them.

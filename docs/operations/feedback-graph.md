@@ -20,6 +20,12 @@ The node-and-edge contract for how a piece of feedback becomes a shipped, verifi
 - The device matrix is the Pixel 3, the test iPhone and the Samsung Galaxy A10s. BrowserStack is out.
 - Every role verifies its own work on devices. An adversarial Release Auditor stands between the internal beta and every promotion.
 
+**Owner decisions added 2026-11-04** (the owner queue and the Steward, §[Target 2026-11-01] "Owner queue and the Steward"):
+
+- An unattended run never asks a question, and never leaves a finding as prose. Each one is an `owner-queue` issue.
+- A Steward (a cloud routine, every 2 hours) answers, fixes, hands over, or escalates each item. The owner hears only of a decision that is his: a P0 at once, the P1s in one 9am PT batch, 5 a week or fewer.
+- After `run-end.sh` a scheduled session is over. A no-op Promoter firing archives its own session.
+
 **Terms.** *Build number* = the Android versionCode = the iOS build number (for example 1717). *Loop* = the 1pm daily fix loop (`qariah-triage-loop`). *Auto-sprint* = the 3pm daily `qariah-sprint-run` in policy mode. *Owner* = only Omar does it.
 
 **Legend.** `exists` works today · `new` added 2026-09-07 (PRs #380 phase A, #381 phase B, #383 phase C) · `owner` never automated · `blocked` cannot run today · `deferred` designed, not built · `target` the 2026-11-01 plan, not built.
@@ -151,6 +157,7 @@ Each role is one scheduled run with one skill. It reads the reports of the roles
 | **Release Auditor** (adversarial) | Mac task after the Integrator; every two days for a public-beta candidate, Monday for a production candidate | the candidate build, its evidence directory, the telemetry of the builds in `buildsToWatch` | `READY` or `NOT READY` on the card, with the case verdicts | it installs the candidate fresh on all three devices and runs Stage 1 again; it opens five claimed screenshots and logs at random; it reruns five claimed cases | new |
 | **Promoter** | Mac task every 2 hours, 7am–11pm PT | `owner-reply:` comments on the card | the public beta, or the production submission; the source mirror; the privacy check; the fixed-in stamps | the store read-back (TestFlight build state, Play track state), the IPA plist check, the APK/AAB font check | new |
 | **Rollout Watcher** | the mirror launch agent every 6 hours, plus triage Step 1.5 | `active-rollout.json`, Sentry release health, Play vitals | the Android fraction; a pause; the ramp completion; `prod-close.mjs` | the store read-back after every write | exists; pause and complete are new authority |
+| **Steward** | cloud routine every 2 hours (`qariah-steward`, Gmail connector) | the open `owner-queue` issues, the owner's replies, git, the repository, the read-only APIs | an answer and a close; `loop-actionable` with an Evidence block; a small docs PR; an assignment and one email for an owner-only item | it re-reads the live state before an escalation; it validates the Evidence block with `evidence-block.mjs`; its run-health line | new (2026-11-04) |
 
 ### The weekly cycle
 
@@ -198,6 +205,20 @@ Today the owner approves a public beta or a production release in a chat message
 `scripts/owner-reply.mjs` already lists the comments. The new part is small: a `promotion` command that writes `.claude/.promotion-approval` (build, comment URL, time), and a guard check that reads it. Without that file the guard blocks exactly as today. The guard does not trust the file alone: it reads GitHub again for each publish command, and it requires a `promotion: STARTED` line for that reply, so one reply gives one publish. The whole comment must be the approval, and an edited comment does not count. `owner-reply: cancel <build>` (or stop, or hold) stops an approval that has not started. A cancel counts with more words and after an edit, because a missed cancel is the worse fault.
 
 **A limit that remains.** A session on the Mac uses the owner's `gh` login, so GitHub shows the same author for a session's comment and for the owner's. `owner-reply.mjs post` and the guard refuse the approval text, which stops an accident or an injected instruction. They do not stop an agent that sets out to forge a reply. A separate GitHub login for the agents closes this gap; it is an owner decision. This keeps the hard rule "no production promote from an automated node" true in substance: the node publishes, but only the owner's named build, after the owner's named reply.
+
+### Owner queue and the Steward (2026-11-04)
+
+**The fault.** A run posed its questions and its findings in a report that nobody read. In the week of 2026-11-03: the Auditor's NOT READY report said "an agent can fix it" and nobody owned it; its findings F1 (a stale Metro cache put the prelive QF client id into a production APK), F2 and F3 got no issue; the Auditor session stayed open 24 h and merged PR #753 itself; the 2026-11-04 report asked the owner to free 7 GB in a comment he did not read, while the card's `NEEDS YOU` said `none`; the Promoter made 29 no-op sessions in a week. A question (`AskUserQuestion`) or a permission prompt in an unattended run stalls it, and nobody is told.
+
+**The queue.** `scripts/owner-queue.mjs` (`scripts/lib/owner-queue.mjs`) is the one way a run speaks to a person or to the Steward: `ask --kind=decision|action|info` files one GitHub issue with the label `owner-queue`, the kind, an optional `priority:P0|P1`, the marker `<!-- owner-queue:<key> -->` (one open issue for each key), the run, a due date, and the exact reply text. `list --json` prints the open queue; `answer <n> --by=steward|owner` records the answer and closes; `escalate <n>` assigns the owner and labels `escalated`; `needs-you` prints the card lines. The card's `NEEDS YOU` prints one `Q #<n>` line for each open `decision` or `action`. The `owner-actions.json` items stay, because each is a check against live state; a queue key that equals an item id owns that line.
+
+**The Steward.** `.claude/routines/qariah-steward.md`, a cloud routine every 2 hours with the Gmail connector. For each open item: lane a answers from git, the repository or a read-only API and closes with the evidence; lane b writes a valid `### Evidence` block and labels `loop-actionable`, so the Fixer takes it; lane c opens a small draft PR for a docs or data file; lane d escalates an owner-only item (a login, a password, a physical action, a policy decision, a `go`) with an assignment and one email. A P0 goes at once; the P1s go in one 9am PT batch. Target: 5 escalations a week or fewer. It never asks, never publishes, never merges.
+
+**The hooks.** The committed `.claude/settings.json` wires `Notification` (matcher `agent_needs_input|permission_prompt|elicitation_dialog`), `StopFailure` and `SessionEnd` to `scripts/notify-owner-queue.sh`. In a scheduled run (a run-state file from `run-start.sh`, or the `.autonomous-run` marker) it files `a run waits: <task>`, `a run failed: <task>` or `a run ended with no run-end: <task>` as an `info` item. In an interactive session it does nothing. `run-end.sh` ends the run: the run-limits hook denies a write in that session for 24 h (`RUN OVER`); a queue filing stays allowed.
+
+**The rules.** The Auditor, the Promoter, the auto-sprint and the fix loop file each finding and each owner item through `ask`; the report's "What Omar must do" lists issue numbers only. A no-op Promoter firing archives its own session (`mcp__ccd_session_mgmt__archive_session`, `self`) when the app gives the tool.
+
+**Not yet verified (2026-11-05).** The routine's first run; the hooks in a real scheduled run (the test suite feeds them crafted inputs); the Gmail send from the routine.
 
 ### Devices
 
