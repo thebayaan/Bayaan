@@ -47,7 +47,10 @@ const ask = (over = {}) => ({
 
 describe('slugKey and markerFor', () => {
   it('slugs a title to a-z0-9-', () => {
-    assert.equal(slugKey('Publish public beta 3790?'), 'publish-public-beta-3790');
+    assert.equal(
+      slugKey('Publish public beta 3790?'),
+      'publish-public-beta-3790',
+    );
     assert.equal(slugKey('  a run waits: auditor '), 'a-run-waits-auditor');
     assert.equal(slugKey('').length, 0);
   });
@@ -100,7 +103,10 @@ describe('validateAsk', () => {
     assert.match(defaultReply('info'), /Steward/);
   });
   it('takes an explicit key and refuses a bad one', () => {
-    assert.equal(validateAsk(ask({key: 'ready-3790'})).fields.key, 'ready-3790');
+    assert.equal(
+      validateAsk(ask({key: 'ready-3790'})).fields.key,
+      'ready-3790',
+    );
     assert.equal(validateAsk(ask({key: 'Bad!'})).ok, false);
   });
 });
@@ -113,7 +119,10 @@ describe('labelsFor and renderBody', () => {
       'decision',
       'priority:P0',
     ]);
-    assert.deepEqual(labelsFor({kind: 'action', priority: 'P2'}), [LABEL, 'action']);
+    assert.deepEqual(labelsFor({kind: 'action', priority: 'P2'}), [
+      LABEL,
+      'action',
+    ]);
   });
   it('renders a body that parses back', () => {
     const f = validateAsk(ask({due: '2026-11-06', priority: 'P1'})).fields;
@@ -141,7 +150,9 @@ const issue = (n, over = {}) => {
     labels: labelsFor(f).map(name => ({name})),
     created_at: `2026-11-0${(n % 9) + 1}T00:00:00Z`,
     html_url: `https://github.com/o/r/issues/${n}`,
-    ...(over.escalated ? {labels: [...labelsFor(f).map(name => ({name})), {name: 'escalated'}]} : {}),
+    ...(over.escalated
+      ? {labels: [...labelsFor(f).map(name => ({name})), {name: 'escalated'}]}
+      : {}),
   };
 };
 
@@ -172,13 +183,18 @@ describe('parseQueueIssue', () => {
     assert.equal(i.escalated, true);
     const j = parseQueueIssue({
       ...issue(5, {priority: 'P0'}),
-      labels: [{name: 'owner-queue'}, {name: 'decision'}, {name: 'priority:P1'}],
+      labels: [
+        {name: 'owner-queue'},
+        {name: 'decision'},
+        {name: 'priority:P1'},
+      ],
     });
     assert.equal(j.priority, 'P1');
   });
   it('reads assignees in both shapes', () => {
     assert.deepEqual(
-      parseQueueIssue({...issue(6), assignees: [{login: 'omar-zarka'}]}).assignees,
+      parseQueueIssue({...issue(6), assignees: [{login: 'omar-zarka'}]})
+        .assignees,
       ['omar-zarka'],
     );
     assert.deepEqual(
@@ -191,9 +207,15 @@ describe('parseQueueIssue', () => {
 describe('sortQueue and needsYouLines', () => {
   const items = [
     parseQueueIssue(issue(1, {kind: 'info', title: 'a run failed: auditor'})),
-    parseQueueIssue(issue(2, {kind: 'action', title: 'Free 7 GB', due: '2026-11-09'})),
-    parseQueueIssue(issue(3, {kind: 'decision', title: 'Stop the ramp?', priority: 'P0'})),
-    parseQueueIssue(issue(4, {kind: 'decision', title: 'Approve 3790', due: '2026-11-07'})),
+    parseQueueIssue(
+      issue(2, {kind: 'action', title: 'Free 7 GB', due: '2026-11-09'}),
+    ),
+    parseQueueIssue(
+      issue(3, {kind: 'decision', title: 'Stop the ramp?', priority: 'P0'}),
+    ),
+    parseQueueIssue(
+      issue(4, {kind: 'decision', title: 'Approve 3790', due: '2026-11-07'}),
+    ),
   ];
   it('puts P0 first, then the earliest due', () => {
     assert.deepEqual(
@@ -204,7 +226,10 @@ describe('sortQueue and needsYouLines', () => {
   it('prints one NEEDS YOU line for each decision or action, never for info', () => {
     const lines = needsYouLines(items);
     assert.equal(lines.length, 3);
-    assert.equal(lines[0], '#3 [P0] Stop the ramp? — owner-reply: go public-beta 3790');
+    assert.equal(
+      lines[0],
+      '#3 [P0] Stop the ramp? — owner-reply: go public-beta 3790',
+    );
     assert.equal(
       lines[1],
       '#4 Approve 3790 (due 2026-11-07) — owner-reply: go public-beta 3790',
@@ -213,7 +238,9 @@ describe('sortQueue and needsYouLines', () => {
     assert.ok(!lines.some(l => l.includes('a run failed')));
   });
   it('keeps the first line of a long reply only', () => {
-    const i = parseQueueIssue(issue(7, {kind: 'action', reply: 'line one\nline two'}));
+    const i = parseQueueIssue(
+      issue(7, {kind: 'action', reply: 'line one\nline two'}),
+    );
     assert.ok(needsYouLines([i])[0].endsWith('— line one'));
   });
 });
@@ -236,8 +263,16 @@ describe('dropOverlap', () => {
 
 describe('answerBody', () => {
   it('records who answered and the text', () => {
-    const b = answerBody({by: 'steward', text: 'The key is revoked.', at: '2026-11-05T10:00:00Z'});
-    assert.ok(b.startsWith('<!-- owner-queue-answer by=steward at=2026-11-05T10:00:00Z -->'));
+    const b = answerBody({
+      by: 'steward',
+      text: 'The key is revoked.',
+      at: '2026-11-05T10:00:00Z',
+    });
+    assert.ok(
+      b.startsWith(
+        '<!-- owner-queue-answer by=steward at=2026-11-05T10:00:00Z -->',
+      ),
+    );
     assert.ok(b.includes('The key is revoked.'));
     assert.throws(() => answerBody({by: 'robot', text: 'x'}), /--by/);
     assert.throws(() => answerBody({by: 'owner', text: ' '}), /--text-file/);
@@ -247,15 +282,29 @@ describe('answerBody', () => {
 describe('escalationPlan and escalationEmail', () => {
   const items = [
     parseQueueIssue(issue(1, {kind: 'info', priority: 'P0'})),
-    parseQueueIssue(issue(2, {kind: 'decision', priority: 'P0', title: 'Prod stop?'})),
-    parseQueueIssue(issue(3, {kind: 'action', priority: 'P1', title: 'Create the App ID'})),
-    parseQueueIssue(issue(4, {kind: 'decision', priority: 'P2', title: 'Later'})),
-    parseQueueIssue(issue(5, {kind: 'decision', priority: 'P0', escalated: true})),
+    parseQueueIssue(
+      issue(2, {kind: 'decision', priority: 'P0', title: 'Prod stop?'}),
+    ),
+    parseQueueIssue(
+      issue(3, {kind: 'action', priority: 'P1', title: 'Create the App ID'}),
+    ),
+    parseQueueIssue(
+      issue(4, {kind: 'decision', priority: 'P2', title: 'Later'}),
+    ),
+    parseQueueIssue(
+      issue(5, {kind: 'decision', priority: 'P0', escalated: true}),
+    ),
   ];
   it('sends a P0 at once, batches P1 for 9am, skips P2, info and escalated', () => {
     const p = escalationPlan(items, {hourPT: 14});
-    assert.deepEqual(p.now.map(i => i.number), [2]);
-    assert.deepEqual(p.batch.map(i => i.number), [3]);
+    assert.deepEqual(
+      p.now.map(i => i.number),
+      [2],
+    );
+    assert.deepEqual(
+      p.batch.map(i => i.number),
+      [3],
+    );
     assert.equal(p.sendBatch, false);
     assert.equal(escalationPlan(items, {hourPT: 9}).sendBatch, true);
     assert.equal(escalationPlan(items, {hourPT: 10}).sendBatch, true);
@@ -263,12 +312,20 @@ describe('escalationPlan and escalationEmail', () => {
     assert.equal(escalationPlan([items[0]], {hourPT: 9}).sendBatch, false);
   });
   it('writes one email with the issue links and the reply text', () => {
-    const text = escalationEmail([items[1], items[2]], {repo: 'omar-zarka/qariah-v2'});
+    const text = escalationEmail([items[1], items[2]], {
+      repo: 'omar-zarka/qariah-v2',
+    });
     assert.ok(text.startsWith('2 items in the owner queue need you.'));
     assert.ok(text.includes('#2 [P0] Prod stop?'));
-    assert.ok(text.includes('https://github.com/omar-zarka/qariah-v2/issues/3'));
+    assert.ok(
+      text.includes('https://github.com/omar-zarka/qariah-v2/issues/3'),
+    );
     assert.ok(text.includes('owner-reply: go public-beta 3790'));
-    assert.ok(escalationEmail([items[1]], {repo: 'o/r'}).startsWith('1 item in the owner queue needs you.'));
+    assert.ok(
+      escalationEmail([items[1]], {repo: 'o/r'}).startsWith(
+        '1 item in the owner queue needs you.',
+      ),
+    );
   });
   it('reads the hour in the owner time zone', () => {
     assert.equal(hourIn(Date.UTC(2026, 10, 5, 17, 5)), 9); // PST: UTC-8
@@ -285,7 +342,12 @@ describe('the CLI usage exits (no GitHub call)', () => {
     assert.match(r.stderr, /usage/);
   });
   it('exits 2 on a bad ask before any network call', () => {
-    const r = run(['ask', '--kind=wish', '--title=x', '--body-file=/nonexistent/file']);
+    const r = run([
+      'ask',
+      '--kind=wish',
+      '--title=x',
+      '--body-file=/nonexistent/file',
+    ]);
     assert.equal(r.status, 2);
   });
   it('exits 2 on answer with no number or no --by', () => {

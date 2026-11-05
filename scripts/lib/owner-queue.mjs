@@ -80,7 +80,8 @@ export function keyOf(body) {
 
 /** The default reply text for a kind, when the run gave none. */
 export function defaultReply(kind) {
-  if (kind === 'decision') return 'Reply on this issue with your decision, in one line.';
+  if (kind === 'decision')
+    return 'Reply on this issue with your decision, in one line.';
   if (kind === 'action') return 'Reply `done` on this issue when it is done.';
   return 'Nothing. The Steward closes this item.';
 }
@@ -92,18 +93,29 @@ export function defaultReply(kind) {
 export function validateAsk(f = {}) {
   const errors = [];
   const out = {...f};
-  if (!KINDS.includes(out.kind)) errors.push(`--kind must be ${KINDS.join('|')}`);
+  if (!KINDS.includes(out.kind))
+    errors.push(`--kind must be ${KINDS.join('|')}`);
   if (!String(out.title || '').trim()) errors.push('--title is required');
   if (!String(out.body || '').trim()) errors.push('--body-file must hold text');
-  if (out.due && !/^\d{4}-\d{2}-\d{2}(T[\d:]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(out.due))
+  if (
+    out.due &&
+    !/^\d{4}-\d{2}-\d{2}(T[\d:]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(out.due)
+  )
     errors.push('--due must be an ISO date (YYYY-MM-DD or a full timestamp)');
   if (out.run && !RUNS.includes(out.run))
     errors.push(`--run must be ${RUNS.join('|')}`);
-  if (out.priority === undefined || out.priority === null || out.priority === '')
+  if (
+    out.priority === undefined ||
+    out.priority === null ||
+    out.priority === ''
+  )
     out.priority = 'P2';
   if (!PRIORITIES.includes(out.priority))
     errors.push(`--priority must be ${PRIORITIES.join('|')}`);
-  if (out.issue !== undefined && !(Number.isInteger(out.issue) && out.issue > 0))
+  if (
+    out.issue !== undefined &&
+    !(Number.isInteger(out.issue) && out.issue > 0)
+  )
     errors.push('--issue must be a positive issue number');
   out.title = String(out.title || '')
     .replace(/\s+/g, ' ')
@@ -125,7 +137,8 @@ export function validateAsk(f = {}) {
 /** The labels of an item. */
 export function labelsFor({kind, priority = 'P2'}) {
   const labels = [LABEL, kind];
-  if (priority === 'P0' || priority === 'P1') labels.push(`priority:${priority}`);
+  if (priority === 'P0' || priority === 'P1')
+    labels.push(`priority:${priority}`);
   return labels;
 }
 
@@ -133,7 +146,16 @@ export function labelsFor({kind, priority = 'P2'}) {
  * The issue body. `asked` is the ISO time of the ask (the caller passes it,
  * so a test can pin it).
  */
-export function renderBody({kind, key, body, reply, run, due, priority = 'P2', asked}) {
+export function renderBody({
+  kind,
+  key,
+  body,
+  reply,
+  run,
+  due,
+  priority = 'P2',
+  asked,
+}) {
   const L = [markerFor(key), '', `- kind: ${kind}`, `- priority: ${priority}`];
   if (run) L.push(`- run: ${run}`);
   if (due) L.push(`- due: ${due}`);
@@ -147,7 +169,9 @@ export function renderBody({kind, key, body, reply, run, due, priority = 'P2', a
 
 /** The `## Reply` section of a body, or ''. */
 export function replyOf(body) {
-  const m = String(body || '').match(/^##\s*Reply\s*\n([\s\S]*?)(?:\n_Filed by|\n##\s|$)/m);
+  const m = String(body || '').match(
+    /^##\s*Reply\s*\n([\s\S]*?)(?:\n_Filed by|\n##\s|$)/m,
+  );
   return m ? m[1].trim() : '';
 }
 
@@ -284,13 +308,15 @@ export function escalationPlan(items, {hourPT}) {
 
 /** The hour of the day (0-23) in the owner's time zone. */
 export function hourIn(ms, tz = 'America/Los_Angeles') {
-  return Number(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: tz,
-      hour: 'numeric',
-      hour12: false,
-    }).format(new Date(ms)),
-  ) % 24;
+  return (
+    Number(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        hour: 'numeric',
+        hour12: false,
+      }).format(new Date(ms)),
+    ) % 24
+  );
 }
 
 /** One email text for a list of items (the Steward's escalation). */

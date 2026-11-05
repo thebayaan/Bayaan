@@ -227,7 +227,9 @@ function escalate() {
     usage(`#${n} is not an owner-queue issue`);
   const owner = ownerOf(GH_REPO);
   if (DRY) {
-    console.log(`· DRY RUN — would assign @${owner} and label ${ESCALATED_LABEL} on #${n}`);
+    console.log(
+      `· DRY RUN — would assign @${owner} and label ${ESCALATED_LABEL} on #${n}`,
+    );
     return;
   }
   ensureQueueLabels([ESCALATED_LABEL]);
@@ -237,7 +239,9 @@ function escalate() {
     body: {assignees: [owner]},
   });
   addIssueLabels(n, [ESCALATED_LABEL]);
-  console.log(`✓ escalated #${n}: assigned @${owner}, label ${ESCALATED_LABEL}`);
+  console.log(
+    `✓ escalated #${n}: assigned @${owner}, label ${ESCALATED_LABEL}`,
+  );
 }
 
 function needsYou() {
