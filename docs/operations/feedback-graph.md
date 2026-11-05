@@ -254,6 +254,8 @@ Owner replies in chat, 2026-11-04, on the review of the nine practices (adversar
 
 **The hooks.** The committed `.claude/settings.json` wires `Notification` (matcher `agent_needs_input|permission_prompt|elicitation_dialog`), `StopFailure` and `SessionEnd` to `scripts/notify-owner-queue.sh`. In a scheduled run (a run-state file from `run-start.sh`, or the `.autonomous-run` marker) it files `a run waits: <task>`, `a run failed: <task>` or `a run ended with no run-end: <task>` as an `info` item. In an interactive session it does nothing. `run-end.sh` ends the run: the run-limits hook denies a write in that session for 24 h (`RUN OVER`); a queue filing stays allowed.
 
+**The anomaly source.** A confirmed `anomaly` issue (an `incident:<key>` label, see "Anomaly detection") on the build in the ramp is a P0 decision in the queue; any other confirmed anomaly is an `info` item for the Fixer.
+
 **The rules.** The Auditor, the Promoter, the auto-sprint and the fix loop file each finding and each owner item through `ask`; the report's "What Omar must do" lists issue numbers only. A no-op Promoter firing archives its own session (`mcp__ccd_session_mgmt__archive_session`, `self`) when the app gives the tool.
 
 **Not yet verified (2026-11-05).** The routine's first run; the hooks in a real scheduled run (the test suite feeds them crafted inputs); the Gmail send from the routine.

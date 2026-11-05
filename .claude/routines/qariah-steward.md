@@ -133,6 +133,17 @@ issue link. Then comment on each issue: `Escalated: assigned, email sent <ISO ti
 Target: 5 escalations a week or fewer. When the week's count passes 5, say so in the
 report, and name the run that files the most.
 
+## 4a. The anomaly issues
+
+An issue with the label `anomaly` (from `scripts/signals/anomaly.mjs`, one per fired signal)
+is a queue source too, with no `owner-queue` label of its own: the triage routine
+investigates it (Step 2.5). You read the open `anomaly` issues that carry an `incident:<key>`
+label (a confirmed change). A confirmed anomaly on the build in the ramp
+(`docs/operations/active-rollout.json` → `active: true`, the build it names) is a **P0
+decision**: file it (`ask --kind=decision --priority=P0 --key=anomaly-<key>`, the reply text
+`owner-reply: stop <build>` or `owner-reply: keep <build>`), then lane d at once. Any other
+confirmed anomaly is an `info` item the Fixer takes (lane b). Never stop a rollout yourself.
+
 ## 4. The hook items
 
 The Mac hooks file `info` items named `a run waits: <task>`, `a run failed: <task>` and
