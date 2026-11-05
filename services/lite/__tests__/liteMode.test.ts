@@ -45,7 +45,9 @@ import {
   getLiteModeSetting,
   isLiteMode,
   isLowEndDevice,
+  deviceRamGb,
   liteImageProps,
+  ramGbFromBytes,
   resetLiteModeForTests,
   resolveLiteMode,
   setLiteModeSetting,
@@ -150,5 +152,26 @@ describe('the Lite helpers', () => {
     mockDevice.totalMemory = 1.8 * GB;
     expect(liteImageProps()).toEqual({transition: 0, decodeFormat: 'rgb'});
     expect(withoutShadowInLite(card)).toEqual({borderRadius: 8});
+  });
+});
+
+describe('the RAM group', () => {
+  it('rounds up to the size that the phone is sold with', () => {
+    expect(ramGbFromBytes(1.8 * GB)).toBe(2);
+    expect(ramGbFromBytes(2.8 * GB)).toBe(3);
+    expect(ramGbFromBytes(3.6 * GB)).toBe(4);
+    expect(ramGbFromBytes(7.4 * GB)).toBe(8);
+  });
+
+  it('is null when the phone does not report it', () => {
+    expect(ramGbFromBytes(null)).toBeNull();
+    expect(ramGbFromBytes(0)).toBeNull();
+    mockDevice.totalMemory = null;
+    expect(deviceRamGb()).toBeNull();
+  });
+
+  it('reads this phone', () => {
+    mockDevice.totalMemory = 3.6 * GB;
+    expect(deviceRamGb()).toBe(4);
   });
 });

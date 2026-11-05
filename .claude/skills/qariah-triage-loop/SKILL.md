@@ -99,7 +99,7 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 | 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
 | 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). When the file has `active:true`, pass `platforms.android.current` instead (for example `--android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'`). Do item 9 (stop conditions and the ramp decision) in the cloud too. Never ask for more Play permissions. |
 | 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
-| 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
+| 2.5 | Yes, without a device: the `anomaly` issues with a new reading first, then the Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
 | 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
 | 4 | Yes: `review-reply.mjs list` + `draft`; the card with `node scripts/daily-card.mjs --sections=triage --post-issue='<Daily card or Daily card (shadow)>'`; the clinical block. Do not refresh the digest issue (the Diagnostics Watch digest job and the Mac own it). No PushNotification: the card comment is the notification. |
 | 4b | Yes: `node scripts/check-ci-health.mjs` (REST). |
@@ -488,6 +488,16 @@ not evidence. This step is how a claim becomes evidence. It **opens no branch an
 its only outputs are comments and labels. Cap: **4 issues per run**, newest first, skipping
 any issue that already carries `loop-actionable`, `needs-decision`, `investigate`,
 `remediation-drafted`, or a `### Evidence` comment less than 7 days old.
+
+**An `anomaly` issue with a new reading today goes first, before the cap** (since
+2026-11-04). `scripts/signals/anomaly.mjs` files it from the signals snapshot with no model,
+one open issue per signal (a daily series that left its own baseline, a WORSE freeze
+verdict, a Play ANR rise, a production build that loses users at loading), and comments on
+it when the signal stays fired. Investigate the signal: read the hint in the issue (an
+ingestion gap looks like a product drop: 2026-10-28), then the card, the newest build and
+Sentry. End with a `### Evidence` comment and an `incident:<key>` label (a real change,
+with the build it started on), or a close as `not planned` with the cause in one sentence.
+`docs/operations/feedback-graph.md`, "Anomaly detection".
 
 For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
 

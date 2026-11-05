@@ -20,12 +20,6 @@ The node-and-edge contract for how a piece of feedback becomes a shipped, verifi
 - The device matrix is the Pixel 3, the test iPhone and the Samsung Galaxy A10s. BrowserStack is out.
 - Every role verifies its own work on devices. An adversarial Release Auditor stands between the internal beta and every promotion.
 
-**Owner decisions added 2026-11-04** (the owner queue and the Steward, §[Target 2026-11-01] "Owner queue and the Steward"):
-
-- An unattended run never asks a question, and never leaves a finding as prose. Each one is an `owner-queue` issue.
-- A Steward (a cloud routine, every 2 hours) answers, fixes, hands over, or escalates each item. The owner hears only of a decision that is his: a P0 at once, the P1s in one 9am PT batch, 5 a week or fewer.
-- After `run-end.sh` a scheduled session is over. A no-op Promoter firing archives its own session.
-
 **Terms.** *Build number* = the Android versionCode = the iOS build number (for example 1717). *Loop* = the 1pm daily fix loop (`qariah-triage-loop`). *Auto-sprint* = the 3pm daily `qariah-sprint-run` in policy mode. *Owner* = only Omar does it.
 
 **Legend.** `exists` works today · `new` added 2026-09-07 (PRs #380 phase A, #381 phase B, #383 phase C) · `owner` never automated · `blocked` cannot run today · `deferred` designed, not built · `target` the 2026-11-01 plan, not built.
@@ -142,6 +136,8 @@ This section is the delta from the graph above. The graph above stays the as-bui
 | built, not yet run | A release auditor that verifies a candidate build independently of the agent that built it (`qariah-release-auditor`, 2026-11-01). |
 | built, not yet run | A promoter that reads the owner's approval and publishes a public beta without a live session (`qariah-promoter`, 2026-11-01). Production is Phase 2. |
 | missing | A ramp that fits a weekly production release. |
+| missing → done (2026-11-04) | A detector that compares each metric with its own baseline, with no model, and an agent that investigates only when it fires: `scripts/signals/anomaly.mjs` (see "Anomaly detection"). Before it, 128 open `investigate` issues had 85 with no comment, and nothing read the daily card's drop of 2026-11-03 (714 → 321 daily users). |
+| missing → defined (2026-11-04) | A rollback and hotfix path (see "Rollback and hotfix"): `play-rollout-mirror.mjs halt` is new; the Watcher's stop authority is Phase 2. |
 
 ### Roles
 
@@ -206,6 +202,48 @@ Today the owner approves a public beta or a production release in a chat message
 
 **A limit that remains.** A session on the Mac uses the owner's `gh` login, so GitHub shows the same author for a session's comment and for the owner's. `owner-reply.mjs post` and the guard refuse the approval text, which stops an accident or an injected instruction. They do not stop an agent that sets out to forge a reply. A separate GitHub login for the agents closes this gap; it is an owner decision. This keeps the hard rule "no production promote from an automated node" true in substance: the node publishes, but only the owner's named build, after the owner's named reply.
 
+### Anomaly detection
+
+The collectors file what a source reports. Nothing compared a number with what it was last week, so a drop of users, a rise of freezes or a build that loses people at loading reached nobody unless a person read the card. The rule: **a script with no model decides whether a number left its baseline; an agent runs only when the script fires; the agent investigates one signal, not one issue per event.**
+
+- **The script:** `scripts/signals/anomaly.mjs`, a step of `signals-snapshot.yml` right after the snapshot (19:30 UTC). It reads one snapshot file: a daily series in it holds 120 days, so it needs no history of files. Checks: each daily series (daily active installs by platform, the five use events, the App Store device count) against the median of the same weekday in the 4 weeks before, with a band of 3 MAD or 20 % of the baseline, whichever is wider, and a floor of 20 (a small series never fires); a slide of 3 days 15 % below the 28-day median; the FREEZES (ANR) verdict WORSE on a platform; the Play ANR score (d7) at 1.5 times its 28-day score; a production build with 50 or more installs whose "past loading" share sits 10 points below the best production build of the same platform. Not in it: the crash-free gate (a level, not a change; `release-health.mjs` files it) and the Play daily user count (Play rounds it to hundreds).
+- **The hint:** when most PostHog series fell on the same day and the App Store device count did not, the issue says "check the PostHog ingestion and the event quota first" (2026-10-28: the free event quota ran out, and the card showed a 96 % drop of users for four days). When the App Store count fell too, it says "a real loss of users is likely".
+- **The output:** `anomalies/<date>.json` in the signals bucket, `build/signals/anomaly-<date>.json`, exit 2 when a signal fired, and one GitHub issue per fired signal: title `[Anomaly] <signal>`, labels `anomaly` + `investigate` (+ platform), marker `<!-- anomaly:<key> -->`. An open issue for the key gets a comment instead of a new issue, at most one in 3 days.
+- **The agent:** the cloud triage routine, Step 2.5, takes an `anomaly` issue with a new reading today first, before the cap. It ends with an `### Evidence` comment and an `incident:<key>` label (a real change, with the build it started on), or a `not planned` close with the cause in one sentence. The Rollout Watcher (Phase 2) reads the same `anomalies/<date>.json`: a `build.*` or `freezes.*` signal on the build in the ramp is a red gate.
+- **Tuning:** the thresholds are constants at the top of the script, with tests on synthetic series (`scripts/__tests__/signals-anomaly.test.mjs`). Change one when a week of readings shows it wrong, in a PR that names the readings.
+
+### Rollback and hotfix
+
+A store cannot take a build back from a phone. A rollback is a **stop** plus a **new build**.
+
+**Stop.** Who: the owner at any time; the Rollout Watcher on a red health gate (Phase 2 authority); an agent that confirmed an anomaly on the build in the ramp (it stops, then reports). How:
+
+| Platform | Command | Effect |
+|---|---|---|
+| iOS | `node scripts/asc-phased-release.mjs pause` | No new user gets the build. The users who have it keep it. The Android mirror holds. |
+| Android | `node scripts/play-rollout-mirror.mjs halt --apply` (dry run without `--apply`) | Play serves the completed release to every new install. The users who have it keep it. A halted release cannot resume; a new version code replaces it. |
+| Both | the card line `ROLLOUT STOPPED <build>: <reason>`; the `anomaly` or `incident` issue carries the evidence | `prod-close.mjs` does not run; the `fixed-in` stamps of the build stay. |
+
+**Hotfix.** Production is `qariah-main` (since 3.2.3), so a hotfix is the daily path with the queue jumped, not a release line (a `release/*` or `hotfix/*` branch exists only when production is not `qariah-main`; hard rule #16 still applies then):
+
+1. The fix PR carries `Refs #n` and the label `hotfix`. The Integrator takes it before every other pickup; the internal beta of the day carries it.
+2. The Auditor runs on demand ("audit the public beta candidate") and writes `READY production <build> (hotfix)` when the Stage-1 cases and the mapped area cases pass on the three devices. The 2-day public-beta soak does not apply to a hotfix.
+3. The owner replies `go prod <build>`. The Promoter publishes: iOS as a new version (a new version restarts Apple's ladder at 1 %), Android as a new version code at 1 %. The ramp and the health gate then run as for any release.
+4. Target: one day from the stop to `go prod`.
+
+**Resume.** `resume <build>` (an owner reply) resumes a paused iOS phased release when the cause was not the build (an ingestion gap, a holiday). Android has no resume: a halted release stays halted, and the next version code starts at 1 %.
+
+### Decisions (2026-11-04)
+
+Owner replies in chat, 2026-11-04, on the review of the nine practices (adversarial review, simplify reviews, upstream, test generation, retros, user feedback, scoping, UX, anomalies):
+
+- **Store replies stay with the owner.** Agents draft; the owner names the numbers; no auto-post.
+- **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` stay under the queue limit (about 6 open; S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; not built yet).
+- **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; not built yet).
+- **Build order:** anomaly detection and the rollback path (done above), then scoping (7), then the UX agent (8), then test generation and retros (4, 5), then upstream (3), then adversarial review, simplify reviews and feedback (1, 2, 6).
+- **Owner queue (2026-11-04, built 2026-11-05):** an unattended run never asks a question, and never leaves a finding as prose. Each one is an `owner-queue` issue.
+- **The Steward:** a cloud routine (every 2 hours) answers, fixes, hands over, or escalates each item. The owner hears only of a decision that is his: a P0 at once, the P1s in one 9am PT batch, 5 a week or fewer.
+- **A run ends at `run-end.sh`:** after it a scheduled session is over. A no-op Promoter firing archives its own session.
 ### Owner queue and the Steward (2026-11-04)
 
 **The fault.** A run posed its questions and its findings in a report that nobody read. In the week of 2026-11-03: the Auditor's NOT READY report said "an agent can fix it" and nobody owned it; its findings F1 (a stale Metro cache put the prelive QF client id into a production APK), F2 and F3 got no issue; the Auditor session stayed open 24 h and merged PR #753 itself; the 2026-11-04 report asked the owner to free 7 GB in a comment he did not read, while the card's `NEEDS YOU` said `none`; the Promoter made 29 no-op sessions in a week. A question (`AskUserQuestion`) or a permission prompt in an unattended run stalls it, and nobody is told.
@@ -260,6 +298,7 @@ Each node: inputs, outputs, owner, guards, tooling, gaps.
 | App Store reviews | `scripts/appstore-reviews-triage.mjs`, gated on `V2_APPSTORE_LAUNCH_DATE` | review id (reply target) | exists |
 | Owner / tester direct (WhatsApp, calls, screenshots) | hand-filed issue via the repaired template | none in the issue | owner |
 | GitHub Actions health | `scripts/check-ci-health.mjs` (loop Step 4b) | — | exists, side node |
+| The signals snapshot against its own baseline (daily series, the freeze verdict, the Play ANR score, the journey by build) | `scripts/signals/anomaly.mjs` (in `signals-snapshot.yml`, daily) | none (aggregate) | exists (2026-11-04), see "Anomaly detection" |
 | Email inbox `info@qariah.org` (Settings → Help & Support / Feature Requests; body carries the Debug ID block) | none | Gmail thread id | deferred |
 
 Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator events; `classifyAppLineage()` separates v1 Flutter from v2; `MIN_VERSION_CODE` floors the Play lanes.
@@ -291,6 +330,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Evidence contract:** `Platform` (android|ios|both) · `Builds` (affected range) · `Bug class` (A logic/data/config → Jest; B render/native/device → Maestro/ADB) · `Signature` (regex for `android-device-smoke.sh --signature`) · one hard pointer: `Sentry: <shortId> (<n> events / <m> users, …)` or `PostHog: distinct_id <uuid> — <event> → <event> (<ts>)` or `Repro: <device> · build <n> · steps: … · observed: … · expected: … · artifact: …`. Prose alone fails.
 - **Who may apply `loop-actionable`:** the owner · sprint kickoff · the loop after a valid block. No collector, no template.
 - **Guards:** `qariah-triage-remediate` Step 2 re-validates the block; invalid → remove the label, add `investigating`, comment, skip. A device that cannot show an OEM bug writes `Repro: none on Pixel 3 (OEM-specific)` and the Sentry pointer carries the block.
+- **Anomalies (2026-11-04):** an `anomaly` issue (from `scripts/signals/anomaly.mjs`) with a new reading today is the first candidate of Step 2.5, before the cap. The agent investigates the signal, not the issue list, and ends with an `### Evidence` comment plus an `incident:<key>` label, or a `not planned` close with the cause in one sentence. One issue per signal; a later day adds a comment.
 - **Gaps:** `needs-info` expiry is not automated (an unanswered question stays `investigating`). The owner-mediated diagnostic build (`planning/diagnostic-build-tester-message.md`, `EXPO_PUBLIC_DIAGNOSTIC_MODE`) is the escalation for a no-repro.
 
 ### L4 — Fix
@@ -333,6 +373,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 ### Side nodes
 
 - **Graph meta-health:** `scripts/check-ci-health.mjs` (loop Step 4b) — failing workflows and stalled crons, surfaced never fixed.
+- **Anomaly detection:** `scripts/signals/anomaly.mjs`, a step of `signals-snapshot.yml` after the snapshot. No model: each daily series against the median of the same weekday in the 4 weeks before, with a band of 3 MAD or 20 %; a 3-day slide; the WORSE freeze verdict; a Play ANR score at 1.5× its 28-day score; a production build 10 points below its platform's best at "past loading". It writes `anomalies/<date>.json` and one `anomaly` + `investigate` issue per fired signal. Spec: §[Target 2026-11-01] "Anomaly detection".
 - **Rollout watch:** loop Step 1.5 over `active-rollout.json`. Report-only today; the iOS pause authority is per-rollout and currently retired (2026-09-04). Target (phase 2): the Rollout Watcher pauses on a red health gate and completes the 3-day ramp on a green one; a resume is the owner's reply.
 - **Daily card:** `scripts/daily-card.mjs` — funnel, failures, ANR (v2 only: Play, Sentry, App Store Connect), then `SHIPPED`, `HELD`, `REPLY DRAFTS`, `CI FOLLOW-UP`. The card is GATE 2. Never hand-write it.
 
@@ -381,7 +422,10 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | ~~7~~ | ~~Stage 2 fleet automation when App Automate has minutes~~ | withdrawn 2026-11-01: BrowserStack is out; the A10s is the breadth device |
 | 8 | Phase 0: repair `diagnostics-watch.yml`, stamp 3402 / 3747 / 3763, enable both Mac tasks | the intake is starved and the daily engine is off |
 | 9 | Phase 1: Release Auditor, `owner-reply.mjs promotion`, the guard check, the Promoter (`--public-beta`), the R7 pass, the A10s row | a public beta every two days on a reply |
-| 10 | Phase 2: the Promoter `--prod` path, `rollout-health-gate.mjs`, Watcher pause and complete, `ramp` in `active-rollout.json` | weekly production on a reply |
+| 10 | Phase 2: the Promoter `--prod` path, `rollout-health-gate.mjs` (it reads `anomalies/<date>.json` for the `build.*` and `freezes.*` signals), Watcher pause, halt and complete, `ramp` in `active-rollout.json` | weekly production on a reply |
+| ~~11~~ | ~~Anomaly detection: `scripts/signals/anomaly.mjs`, the `anomaly` issues, Step 2.5 first~~ | done 2026-11-04 |
+| 12 | The rest of the plan of 2026-11-04 (see "Decisions"): the Scoper (7), the UX agent (8), test generation and retros (4, 5), the Upstream Steward (3), the adversarial diff review in the Auditor (1), the simplify reviews (2), `needs-info` expiry and feedback themes (6) | each is a PR of its own |
+| ~~13~~ | ~~The owner queue and the Steward: `scripts/owner-queue.mjs`, the routine `qariah-steward`, the run hooks, `RUN OVER`~~ | done 2026-11-05 (see "Owner queue and the Steward") |
 
 ### Negative constraints
 
