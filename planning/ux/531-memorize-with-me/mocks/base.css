@@ -1,0 +1,150 @@
+/* Tokens from docs/design/design-rules.md, section 2 (styles/colorSchemes.ts) and P4 (text at 6 % for a chip,
+   4 % + a 6 % border for a card). Sizes in CSS px = pt at 1x. */
+:root {
+  --bg: #f4f3ec;
+  --bg2: #edebe3;
+  --text: #06151c;
+  --text2: #052c39;
+  --card: #dcdeda;
+  --border: #a4a4a4;
+  --primary: #2196f3;
+  --chip-bg: rgba(6, 21, 28, 0.06);
+  --card-bg: rgba(6, 21, 28, 0.04);
+  --card-border: rgba(6, 21, 28, 0.06);
+  --outline: rgba(6, 21, 28, 0.18);
+  --glyph: rgba(6, 21, 28, 0.15);
+  --font-ui: 'Manrope', sans-serif;
+}
+html[data-theme='dark'] {
+  --bg: #050b10;
+  --bg2: #06151c;
+  --text: #ffffff;
+  --text2: #b0b0b0;
+  --card: #242326;
+  --border: #332f38;
+  --chip-bg: rgba(255, 255, 255, 0.06);
+  --card-bg: rgba(255, 255, 255, 0.04);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --outline: rgba(255, 255, 255, 0.2);
+  --glyph: rgba(255, 255, 255, 0.15);
+}
+html[lang='ar'] {
+  --font-ui: 'IBM Plex Sans Arabic', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { width: var(--vw); height: var(--vh); overflow: hidden; }
+body {
+  width: var(--vw);
+  height: var(--vh);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+button, a { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: default; }
+.status { height: var(--status-h); }
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
+.content { flex: 1; overflow: hidden; padding: 0 16px; }
+.section-title { font-size: 22px; line-height: 28px; font-weight: 700; margin: 20px 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+.row { display: flex; gap: 8px; overflow: hidden; align-items: flex-start; }
+.rcard { display: block; width: 140px; flex: 0 0 140px; overflow: hidden; }
+.rcard.rew { width: 130px; flex-basis: 130px; }
+.photo { background: var(--card); color: var(--glyph); display: flex; align-items: center; justify-content: center; }
+.photo svg { width: 60%; height: 60%; }
+.rcard .photo { width: 140px; height: 140px; border-radius: 16px; }
+.rcard .rewphoto { width: 130px; height: 90px; border-radius: 12px; }
+.name { font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcard .name { margin-top: 8px; }
+.sub { font-size: 12px; line-height: 18px; color: var(--text2); display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sub .subtext { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.badges { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; background: var(--chip-bg); color: var(--text2); font-size: 8px; line-height: 12px; font-weight: 500; white-space: nowrap; }
+.badge svg { width: 9px; height: 9px; }
+.badge.small { width: 18px; height: 18px; border-radius: 9px; padding: 0; justify-content: center; }
+.badge.small svg { width: 10px; height: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--chip-bg); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.chip svg { width: 14px; height: 14px; }
+.chip.outlined { background: transparent; border: 1px solid var(--outline); }
+/* bottom chrome: iOS accessory 46 (S4, MiniPlayer), Android floating player 50 + 8 (FLOATING_PLAYER_HEIGHT) */
+.mini { height: 46px; margin: 0 10px 8px; border-radius: 23px; background: var(--card-bg); border: 1px solid var(--card-border); display: flex; align-items: center; gap: 12px; padding: 0 8px 0 5px; }
+html[data-w='a10s'] .mini { height: 50px; border-radius: 25px; }
+.mini .art { width: 36px; height: 36px; border-radius: 18px; background: var(--chip-bg); display: flex; align-items: center; justify-content: center; color: var(--glyph); }
+.mini .art svg { width: 22px; height: 22px; }
+.mini .t { flex: 1; min-width: 0; }
+.mini .t b { display: block; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .t span { display: block; font-size: 12px; line-height: 16px; color: var(--text2); }
+.mini .play { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.mini .play svg { width: 26px; height: 26px; }
+.tabbar { display: flex; align-items: center; padding: 0 10px; }
+.tabbar.ios { height: 49px; gap: 8px; }
+.tabbar.android { height: 55px; justify-content: space-around; }
+.tabbar .tabs { flex: 1; display: flex; justify-content: space-around; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 28px; height: 49px; align-items: center; }
+.tabbar .tab { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; line-height: 12px; font-weight: 500; color: var(--text); opacity: .5; min-width: 0; min-height: 44px; justify-content: center; white-space: nowrap; }
+.tabbar.android .tab { flex: 0 0 auto; min-width: 56px; }
+.tabbar .tab.on { opacity: 1; }
+.tabbar .tab svg { width: 22px; height: 22px; }
+.tabbar .search svg { width: 22px; height: 22px; }
+.tabbar .search { flex: 0 0 49px; width: 49px; height: 49px; border-radius: 25px; background: var(--card-bg); border: 1px solid var(--card-border); display: flex; align-items: center; justify-content: center; }
+.home { height: 34px; display: flex; align-items: center; justify-content: center; }
+.home i { width: 134px; height: 5px; border-radius: 3px; background: var(--text); opacity: .9; }
+/* header (components/Header.tsx: 56 tall, 44 back) */
+.header { height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.header .back, .header .ic { width: 44px; height: 44px; border-radius: 22px; background: var(--card-bg); border: 1px solid var(--card-border); display: flex; align-items: center; justify-content: center; }
+.header svg { width: 24px; height: 24px; }
+.header .title { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+.header .right { display: flex; gap: 8px; }
+/* search + grid (BrowseGrid.tsx, 3 columns) */
+.searchrow { display: flex; gap: 8px; margin: 4px 0 12px; }
+.search { flex: 1; height: 44px; border-radius: 22px; background: var(--chip-bg); display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--text2); font-size: 15px; }
+.search svg { width: 18px; height: 18px; }
+.filter { width: 44px; height: 44px; border-radius: 12px; background: var(--chip-bg); display: flex; align-items: center; justify-content: center; }
+.filter svg { width: 18px; height: 18px; }
+.chips { display: flex; gap: 8px; overflow: hidden; margin-bottom: 14px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.gcard { display: block; width: 100%; border-radius: 14px; background: var(--card-bg); border: 1px solid var(--card-border); overflow: hidden; }
+.gcard .photo { aspect-ratio: 1; }
+.gcard .meta { padding: 8px; }
+.gcard .name { font-size: 13px; line-height: 17px; }
+.gcard .sub { font-size: 11px; line-height: 18px; justify-content: space-between; }
+/* reciter list (ReciterItem.tsx: image 50, options 44) */
+.list { display: flex; flex-direction: column; }
+.ritem { display: flex; align-items: center; min-height: 66px; gap: 4px; }
+.rmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.rphoto { width: 50px; height: 50px; border-radius: 12px; flex: 0 0 50px; }
+.rtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rtext .name { font-size: 15px; line-height: 20px; }
+.more { width: 44px; height: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.more svg { width: 20px; height: 20px; }
+/* profile (design-rules §11) */
+.ph { display: flex; align-items: center; gap: 12px; margin: 8px 0 12px; }
+.pphoto { width: 48px; height: 48px; border-radius: 12px; flex: 0 0 48px; }
+.ph .counts { font-size: 15px; color: var(--text2); }
+.pname { font-size: 30px; line-height: 36px; font-weight: 800; margin: 0 0 10px; letter-spacing: -0.5px; }
+html[lang='ar'] .pname { letter-spacing: 0; }
+.prow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.tagline { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--text2); margin: 0 0 10px; min-height: 24px; }
+.tagline > span { display: inline-flex; align-items: center; gap: 6px; }
+.tagline svg { width: 16px; height: 16px; }
+.bio { font-size: 15px; line-height: 20px; color: var(--text2); margin-bottom: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.playall { display: flex; width: 100%; height: 50px; border-radius: 14px; background: var(--text); color: var(--bg); align-items: center; justify-content: center; gap: 10px; font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+.playall svg { width: 20px; height: 20px; }
+.actions { display: flex; gap: 8px; }
+.actions .chip { flex: 1; min-width: 0; height: 44px; justify-content: center; border-radius: 14px; font-size: 13px; padding: 0 8px; }
+.rewtab { margin: 16px 0 10px; font-size: 16px; font-weight: 700; }
+.rewtab span { display: inline-block; border-bottom: 2px solid var(--text); padding-bottom: 6px; }
+.juz { font-size: 10.5px; letter-spacing: 1.2px; font-weight: 600; color: var(--text2); margin: 0 0 6px; }
+html[lang='ar'] .juz { letter-spacing: 0; }
+.srow { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.glyph { width: 44px; height: 22px; border-radius: 4px; background: var(--chip-bg); flex: 0 0 44px; }
+.smain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 0; }
+.smain .name { font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.smain .name svg { width: 12px; height: 12px; }
+.smain .sub { font-size: 13px; }
+.smain .place { align-self: flex-start; font-size: 11px; line-height: 16px; padding: 1px 6px; border-radius: 6px; background: var(--chip-bg); color: var(--text2); margin-top: 2px; }

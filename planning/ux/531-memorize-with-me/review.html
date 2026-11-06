@@ -1,0 +1,145 @@
+<title>Memorize with me mocks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one column; the decision first, then one section per option with its five cells in a horizontal strip. */
+  :root {
+    --bg: #f4f3ec;
+    --surface: #ffffff;
+    --fg: #06151c;
+    --fg2: #4a5a60;
+    --line: rgba(6, 21, 28, 0.12);
+    --accent: #2f5059;
+    --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #050b10; --surface: #0c1920; --fg: #f1f3f2; --fg2: #a9b3b6; --line: rgba(255,255,255,0.14); --accent: #a4bba9; color-scheme: dark; }
+  }
+  :root[data-theme="dark"] { --bg: #050b10; --surface: #0c1920; --fg: #f1f3f2; --fg2: #a9b3b6; --line: rgba(255,255,255,0.14); --accent: #a4bba9; color-scheme: dark; }
+  body { background: var(--bg); color: var(--fg); font-family: var(--font); line-height: 1.5; padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  main { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+  h1 { font-size: 26px; line-height: 1.2; margin: 0; text-wrap: balance; }
+  h2 { font-size: 19px; line-height: 1.25; margin: 0; }
+  p { margin: 0; }
+  .muted { color: var(--fg2); font-size: 14px; }
+  .decision { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .decision ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+  .decision li b { color: var(--accent); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: rgba(127,127,127,0.12); padding: 2px 6px; border-radius: 6px; }
+  .reply { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .reply button { font: inherit; font-size: 13px; font-weight: 600; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; min-height: 36px; }
+  .reply button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opt { display: flex; flex-direction: column; gap: 10px; }
+  .opt header { display: flex; flex-direction: column; gap: 4px; }
+  .letter { display: inline-block; width: 28px; height: 28px; border-radius: 14px; background: var(--accent); color: var(--bg); font-weight: 800; text-align: center; line-height: 28px; margin-right: 8px; }
+  .strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+  .cell { flex: 0 0 auto; scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; }
+  .cell img { display: block; max-width: 100%; height: auto; width: 300px; border-radius: 18px; border: 1px solid var(--line); background: #ddd; }
+  .cell img.wide { width: 327px; }
+  .cell figcaption { font-size: 12px; color: var(--fg2); }
+  .critic { font-size: 14px; color: var(--fg2); border-left: 3px solid var(--line); padding-left: 10px; }
+  .notes { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .notes table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  .notes th, .notes td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .notes th { font-weight: 600; color: var(--fg2); }
+  .ar { font-family: 'IBM Plex Sans Arabic', 'Noto Naskh Arabic', system-ui, sans-serif; direction: rtl; }
+  @media (prefers-reduced-motion: reduce) { .strip { scroll-behavior: auto; } }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap">
+<main>
+  <section class="decision">
+    <p class="muted">#531 · Where the "Memorize with me" tag shows · first run of the UX agent, 2026-11-06</p>
+    <h1>Where does the tag show, and how many Listen rows does it add?</h1>
+    <ol>
+      <li><b>A</b> A chip beside "Follow Along" on every reciter card and row, and two new Listen rows: "Memorize with me" and "Listen with me".</li>
+      <li><b>B</b> The same chip; one new Listen row, "Memorize with me". "Listen with me" is the default and gets no row and no badge.</li>
+      <li><b>C</b> No chip in lists or cards. The tag is a line under the name on the reciter profile, beside "Follow Along"; one Listen row.</li>
+    </ol>
+    <p>Settled already: the icon is option A, "Recite aloud" (owner, 2026-10-27). The Settings explainer and the sheet are not in this set.</p>
+    <p>Reply with the letter, and any change: <code>ux 531: B</code> or <code>ux 531: B, move the chip under the name</code>. Reply <code>ux 531: none</code> to send it back.</p>
+    <div class="reply" aria-label="Copy a reply">
+      <button type="button" data-copy="ux 531: A">Copy "ux 531: A"</button>
+      <button type="button" data-copy="ux 531: B">Copy "ux 531: B"</button>
+      <button type="button" data-copy="ux 531: C">Copy "ux 531: C"</button>
+      <span class="muted" id="copied" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <section class="opt" id="A">
+    <header>
+      <h2><span class="letter">A</span>Chip in every list, two Listen rows</h2>
+      <p class="muted">The Listen tab scrolled to the new rows (they sit under "Newly Added Recitations"), then the Browse All grid and a reciter list with the small badges.</p>
+    </header>
+    <div class="strip">
+      <figure class="cell"><img src="mocks/A-light-a10s.png" alt="Option A, light, Galaxy A10s width" width="360" height="760"><figcaption>Light · Galaxy A10s (360 × 760)</figcaption></figure>
+      <figure class="cell"><img src="mocks/A-dark-a10s.png" alt="Option A, dark, Galaxy A10s width" width="360" height="760"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/A-light-iphone.png" alt="Option A, light, iPhone width" width="393" height="852"><figcaption>Light · iPhone 15 Pro (393 × 852)</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/A-dark-iphone.png" alt="Option A, dark, iPhone width" width="393" height="852"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure class="cell"><img src="mocks/A-rtl-a10s.png" alt="Option A, Arabic, right to left" width="360" height="760"><figcaption>Arabic · RTL</figcaption></figure>
+      <figure class="cell"><img src="mocks/A-light-a10s-grid.png" alt="Option A, the Browse All grid with badges" width="360" height="760"><figcaption>Browse All grid · the badges</figcaption></figure>
+      <figure class="cell"><img src="mocks/A-light-a10s-list.png" alt="Option A, the reciter list of a surah with badges" width="360" height="760"><figcaption>Reciter list · the badges</figcaption></figure>
+    </div>
+    <p class="critic" id="critic-A">Critique: see below.</p>
+  </section>
+
+  <section class="opt" id="B">
+    <header>
+      <h2><span class="letter">B</span>Chip in every list, one Listen row</h2>
+      <p class="muted">The same chip; "Browse by Rewaya" follows the one new row. The grid and list cells are the same as A.</p>
+    </header>
+    <div class="strip">
+      <figure class="cell"><img src="mocks/B-light-a10s.png" alt="Option B, light, Galaxy A10s width" width="360" height="760"><figcaption>Light · Galaxy A10s</figcaption></figure>
+      <figure class="cell"><img src="mocks/B-dark-a10s.png" alt="Option B, dark, Galaxy A10s width" width="360" height="760"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/B-light-iphone.png" alt="Option B, light, iPhone width" width="393" height="852"><figcaption>Light · iPhone 15 Pro</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/B-dark-iphone.png" alt="Option B, dark, iPhone width" width="393" height="852"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure class="cell"><img src="mocks/B-rtl-a10s.png" alt="Option B, Arabic, right to left" width="360" height="760"><figcaption>Arabic · RTL</figcaption></figure>
+      <figure class="cell"><img src="mocks/B-light-a10s-grid.png" alt="Option B, the Browse All grid with badges" width="360" height="760"><figcaption>Browse All grid · the badges</figcaption></figure>
+      <figure class="cell"><img src="mocks/B-light-a10s-list.png" alt="Option B, the reciter list of a surah with badges" width="360" height="760"><figcaption>Reciter list · the badges</figcaption></figure>
+    </div>
+    <p class="critic" id="critic-B">Critique: see below.</p>
+  </section>
+
+  <section class="opt" id="C">
+    <header>
+      <h2><span class="letter">C</span>Tag on the profile only, one Listen row</h2>
+      <p class="muted">Cards and rows stay as they are. The tag shows once, on the profile, under the country chip, beside "Follow Along". The last cell is the Listen tab with the one row.</p>
+    </header>
+    <div class="strip">
+      <figure class="cell"><img src="mocks/C-light-a10s.png" alt="Option C, the reciter profile, light, Galaxy A10s width" width="360" height="760"><figcaption>Light · Galaxy A10s</figcaption></figure>
+      <figure class="cell"><img src="mocks/C-dark-a10s.png" alt="Option C, the reciter profile, dark, Galaxy A10s width" width="360" height="760"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/C-light-iphone.png" alt="Option C, the reciter profile, light, iPhone width" width="393" height="852"><figcaption>Light · iPhone 15 Pro</figcaption></figure>
+      <figure class="cell"><img class="wide" src="mocks/C-dark-iphone.png" alt="Option C, the reciter profile, dark, iPhone width" width="393" height="852"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure class="cell"><img src="mocks/C-rtl-a10s.png" alt="Option C, the reciter profile, Arabic, right to left" width="360" height="760"><figcaption>Arabic · RTL</figcaption></figure>
+      <figure class="cell"><img src="mocks/C-light-a10s-listen.png" alt="Option C, the Listen tab with one new row and no badges" width="360" height="760"><figcaption>Listen tab · one row, no badges</figcaption></figure>
+    </div>
+    <p class="critic" id="critic-C">Critique: see below.</p>
+  </section>
+
+  <section class="notes">
+    <h2>Notes for the implementation</h2>
+    <table>
+      <tr><th>New string</th><th>English</th><th>Arabic (draft; the review pack decides)</th></tr>
+      <tr><td><code>qariah:badges.memorize</code></td><td>Memorize with me</td><td class="ar">احفظ معي</td></tr>
+      <tr><td><code>qariah:homeRows.listenWithMe</code> (A only)</td><td>Listen with me</td><td class="ar">استمع معي</td></tr>
+      <tr><td><code>qariah:a11y.memorize</code></td><td>Memorize with me: a qariah to learn from</td><td class="ar">احفظ معي: قارئة للتعلّم منها</td></tr>
+    </table>
+    <p>Photos in the mocks are placeholders; the app shows the catalog photos. The example tags (Zaynab Talha, Hajjah Maria Ulfah, Assiatou Jallow) are for the mocks only: the catalog field comes with the build decision.</p>
+    <p>Accessibility: the small grid badges are icon-only and carry the label; a card stays one accessibility element (the card is the control). No new container needs <code>accessible={false}</code>.</p>
+    <p class="muted">Set: <code>planning/ux/531-memorize-with-me/</code> (brief, mocks, critique, decision). Rules: <code>docs/design/design-rules.md</code>.</p>
+  </section>
+</main>
+<script>
+  (function () {
+    var out = document.getElementById('copied');
+    document.querySelectorAll('[data-copy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var t = b.getAttribute('data-copy');
+        function done() { out.textContent = 'Copied: ' + t; }
+        function fail() { out.textContent = 'Copy by hand: ' + t; }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fail);
+          else fail();
+        } catch (e) { fail(); }
+      });
+    });
+  })();
+</script>

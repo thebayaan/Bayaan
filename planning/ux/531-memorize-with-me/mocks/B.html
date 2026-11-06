@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  #531 — option B: chip in every list, one Listen row
+  Plan (frontend-design, constrained by docs/design/design-rules.md): tokens from section 2
+  (light/dark by name; no new hue); Manrope for Latin UI and IBM Plex Sans Arabic for the Arabic cell
+  (section 1); the Listen row card (featured, 140) and the FollowAlongBadge shape (section 4: default
+  icon 9 + label 8, small 18 pt icon-only) for the badge; the profile header as shipped (section 11).
+  No motion in the mock. Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=grid|list]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>531 B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"chip":true,"twoRows":false,"main":"listen"});</script>
+<!-- notes
+new string: "Memorize with me" / "احفظ معي" (qariah:badges.memorize, a row title and a badge label)
+"Listen with me" is the default: no row, no badge, no string
+icon-only: the small badges carry accessibilityLabel "Follow Along" / "Memorize with me: a qariah to learn from" (new string, qariah:a11y.memorize); the card and the list row are one accessibility element each, with the label "<name>, <count>, <rewayah>, <tags>" (they hold no inner control, so no accessible={false})
+touch: the rewayah chips are 32 pt with hitSlop 8 (A5); the list row options button is 44
+photos: placeholders drawn at text 15 %; the app shows the catalog photos
+font scale 130 %: not checked in the mock (px sizes); the Auditor checks it on the device (Gate 10)
+motion: none; the row cards keep the existing press spring (M1)
+homeRowConfig: one new id, memorize-with-me, after newly-added-recitations
+-->
+</body>
+</html>
