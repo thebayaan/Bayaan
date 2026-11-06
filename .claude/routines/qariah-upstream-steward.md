@@ -8,8 +8,9 @@ How to use this file (for the owner):
 - Schedule: Monday 18:00 UTC (`CRON_TZ=UTC 0 18 * * 1`), two hours after the GitHub Action
   `.github/workflows/upstream-sync.yml` (Monday 16:00 UTC). Environment: `qariah-triage`
   (the same checkout of qariah-main, no device). Connectors: none.
-- The create body (RemoteTrigger / the routines API), registered DISABLED; the owner enables it
-  after he reads this file:
+- Registered DISABLED on 2026-11-06 as routine `trig_01PAebkUy7gL3nKBTDwBs9ye`
+  (https://claude.ai/code/routines/trig_01PAebkUy7gL3nKBTDwBs9ye); the owner enables it after he
+  reads this file. The create body (RemoteTrigger / the routines API) was:
     {"name":"qariah-upstream-steward","cron_expression":"CRON_TZ=UTC 0 18 * * 1","enabled":false,
      "prompt":"Follow .claude/routines/qariah-upstream-steward.md in the repository exactly.",
      "environment_id":"env_01Nkw7qmKjwyy5ZmDapvxujA","model":"claude-opus-5-5",
