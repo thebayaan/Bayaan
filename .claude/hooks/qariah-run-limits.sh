@@ -24,7 +24,10 @@ if [ -z "${QARIAH_RUN_STATE_DIR:-}" ]; then
 else
   _dir="$QARIAH_RUN_STATE_DIR"
 fi
-if ! ls "$_dir"/*.json 2>/dev/null | grep -qv '\.last\.json$'; then
+# A run that ended in the last 24 h (<sid>.last.json) still needs node: the RUN OVER rule
+# denies follow-up work in that session (see qariah-run-limits.cjs).
+if ! ls "$_dir"/*.json 2>/dev/null | grep -qv '\.last\.json$' &&
+  [ -z "$(find "$_dir" -maxdepth 1 -name '*.last.json' -mmin -1440 2>/dev/null | head -1)" ]; then
   case "$raw" in
     *run-start.sh*) ;;
     *) exit 0 ;;

@@ -94,6 +94,7 @@ cat >"$QARIAH_POLICY_FILE" <<'JSON'
   "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
   "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
   "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
+  "steward": { "maxToolCalls": 120, "maxWallMinutes": 60 },
   "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
   "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
   "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
@@ -124,6 +125,15 @@ expect allow "at the cap, run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/
 [ ! -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "state file removed at run-end" || bad "state file removed at run-end" "still there"
 [ -f "$QARIAH_RUN_STATE_DIR/$S.last.json" ] && ok ".last.json written" || bad ".last.json written" "missing"
 expect allow "after run-end: no limits" "$LIMITS" "$S" Bash "npx eslint ."
+expect allow "after run-end: a read" "$LIMITS" "$S" Read '{"file_path":"/x"}'
+expect deny "after run-end: git push is follow-up work" "$LIMITS" "$S" Bash "git push origin x" "" "RUN OVER"
+expect deny "after run-end: gh pr merge" "$LIMITS" "$S" Bash "gh pr merge 753 --merge" "" "RUN OVER"
+expect deny "after run-end: a commit behind a read" "$LIMITS" "$S" Bash "git status && git commit -m x" "" "RUN OVER"
+expect deny "after run-end: Edit" "$LIMITS" "$S" Edit '{"file_path":"/x","old_string":"a","new_string":"b"}' "" "RUN OVER"
+expect allow "after run-end: owner-queue ask" "$LIMITS" "$S" Bash "node scripts/owner-queue.mjs ask --kind=info --title=x --body-file=y"
+expect allow "after run-end: a gh api read" "$LIMITS" "$S" Bash "gh api repos/omar-zarka/qariah-v2/issues/1"
+node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.endedAt-=25*3600000;require("fs").writeFileSync(f,JSON.stringify(j))' "$QARIAH_RUN_STATE_DIR/$S.last.json"
+expect allow "25 h after run-end: the rule ends" "$LIMITS" "$S" Bash "git push origin x"
 
 S=test-sched-2
 expect allow "run-start autoSprint" "$LIMITS" "$S" Bash "bash scripts/run-start.sh autoSprint"
@@ -173,6 +183,13 @@ if out="$(bash "$here/qariah-publish-guard.test.sh" 2>&1)"; then
   ok "qariah-publish-guard.test.sh ($(printf '%s' "$out" | tail -1))"
 else
   bad "qariah-publish-guard.test.sh" "$(printf '%s' "$out" | grep -E '^(FAIL|not ok)|failed' | head -5)"
+fi
+
+echo "notify-owner-queue — the hook of the Notification, StopFailure and SessionEnd events"
+if out="$(bash "$here/notify-owner-queue.test.sh" 2>&1)"; then
+  ok "notify-owner-queue.test.sh ($(printf '%s' "$out" | tail -1))"
+else
+  bad "notify-owner-queue.test.sh" "$(printf '%s' "$out" | grep -E '^  FAIL' -A1 | head -6)"
 fi
 
 echo

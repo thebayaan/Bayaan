@@ -19,6 +19,40 @@
           }
         ]
       }
+    ],
+    "Notification": [
+      {
+        "matcher": "agent_needs_input|permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/notify-owner-queue.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/notify-owner-queue.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/notify-owner-queue.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

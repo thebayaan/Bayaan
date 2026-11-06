@@ -59,6 +59,7 @@ import {execFileSync} from 'node:child_process';
 import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
 import {shallowWatchBuilds} from './lib/release-watch.mjs';
 import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
+import {dropOverlap, needsYouLines} from './lib/owner-queue.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
 import {approvalReply, candidates, parseEvents} from './lib/promotion-approval.mjs';
 import {
@@ -1025,12 +1026,19 @@ function ownerActions() {
     // (scripts/lib/owner-replies.mjs), so an answered step does not come back.
     const {list, repliesError} = loadOwnerActionsWithReplies();
     if (!list) return {error: 'docs/operations/owner-actions.json is missing'};
+    // The owner queue (scripts/owner-queue.mjs): one line for each open
+    // decision or action. A queue key that equals an item id owns the line.
+    const queue = readOwnerQueue();
     return {
-      results: evaluateOwnerActions(list, {
-        today: ownerDate(Date.now()),
-        cloud: isCloudSession(),
-        facts: makeFacts(list),
-      }),
+      results: dropOverlap(
+        evaluateOwnerActions(list, {
+          today: ownerDate(Date.now()),
+          cloud: isCloudSession(),
+          facts: makeFacts(list),
+        }),
+        queue.items,
+      ),
+      queue,
       repliesError,
     };
   } catch (e) {
@@ -1045,6 +1053,13 @@ function ownerLines(owner) {
   const lines = cardSection(owner.results, 42).flatMap(l =>
     l.length > 42 ? wrap(l, 42, '   ') : [l],
   );
+  const queued = needsYouLines((owner.queue && owner.queue.items) || []);
+  if (queued.length) {
+    if (lines[0] === 'none') lines.shift();
+    lines.push(...queued.flatMap(l => wrap(`Q ${l}`, 42, '   ')));
+  }
+  if (owner.queue && owner.queue.error)
+    lines.push(...wrap(`owner queue not read (${owner.queue.error})`, 42));
   if (owner.repliesError)
     lines.push(...wrap(`owner replies not read (${owner.repliesError})`, 42));
   return lines;

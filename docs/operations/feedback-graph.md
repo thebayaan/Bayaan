@@ -154,6 +154,7 @@ Each role is one scheduled run with one skill. It reads the reports of the roles
 | **Promoter** | Mac task every 2 hours, 7am–11pm PT | `owner-reply:` comments on the card | the public beta, or the production submission; the source mirror; the privacy check; the fixed-in stamps | the store read-back (TestFlight build state, Play track state), the IPA plist check, the APK/AAB font check | new |
 | **Upstream Steward** | cloud routine, Monday 18:00 UTC (after `upstream-sync.yml`) | the sync PR or the conflict issue, `DIVERGENCE_LEDGER.md`, the open Qariah PRs on `thebayaan/Bayaan` | the sync PR ready with `upstream-sync` and every conflict file's resolution; `docs/operations/upstream-conflicts.ndjson`; the seam report on the PR; an RFC seed in `planning/rfc-seeds/`; a held sync as an owner decision | tsc, the full Jest suite, the duplicate-key, branding and URL-leak checks on the merged tree; the Integrator's beta on both platforms is the merge gate (`adopt.upstreamSync`) | new (2026-11-06), enabled |
 | **Rollout Watcher** | the mirror launch agent every 6 hours, plus triage Step 1.5 | `active-rollout.json`, Sentry release health, Play vitals | the Android fraction; a pause; the ramp completion; `prod-close.mjs` | the store read-back after every write | exists; pause and complete are new authority |
+| **Steward** | cloud routine every 2 hours (`qariah-steward`, Gmail connector) | the open `owner-queue` issues, the owner's replies, git, the repository, the read-only APIs | an answer and a close; `loop-actionable` with an Evidence block; a small docs PR; an assignment and one email for an owner-only item | it re-reads the live state before an escalation; it validates the Evidence block with `evidence-block.mjs`; its run-health line | new (2026-11-04) |
 
 ### The weekly cycle
 
@@ -244,6 +245,24 @@ Owner replies in chat, 2026-11-04, on the review of the nine practices (adversar
 - **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` stay under the queue limit (about 6 open; S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; built 2026-11-06: `.claude/routines/qariah-upstream-steward.md`, `adopt.upstreamSync` in the policy, `scripts/upstream-seam.mjs`, `scripts/upstream-queue.mjs`; the routine is enabled since 2026-11-06). A sync that conflicts in a Qariah seam file (auth, user-state, branding, flags, catalog), changes the Expo major, or conflicts in more than 60 files is HELD for the owner.
 - **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; not built yet).
 - **Build order:** anomaly detection and the rollback path (done above), then scoping (7), then the UX agent (8), then test generation and retros (4, 5), then upstream (3), then adversarial review, simplify reviews and feedback (1, 2, 6).
+- **Owner queue (2026-11-04, built 2026-11-05):** an unattended run does not use AskUserQuestion, and never leaves a finding as prose. It puts the question in the owner queue and ends the run: it has nobody to answer it, and a run that waits for an answer is skipped the next day and nobody is told. Each one is an `owner-queue` issue.
+- **The Steward:** a cloud routine (every 2 hours) answers, fixes, hands over, or escalates each item. The owner hears only of a decision that is his: a P0 at once, the P1s in one 9am PT batch, 5 a week or fewer.
+- **A run ends at `run-end.sh`:** after it a scheduled session is over. A no-op Promoter firing archives its own session.
+### Owner queue and the Steward (2026-11-04)
+
+**The fault.** A run posed its questions and its findings in a report that nobody read. In the week of 2026-11-03: the Auditor's NOT READY report said "an agent can fix it" and nobody owned it; its findings F1 (a stale Metro cache put the prelive QF client id into a production APK), F2 and F3 got no issue; the Auditor session stayed open 24 h and merged PR #753 itself; the 2026-11-04 report asked the owner to free 7 GB in a comment he did not read, while the card's `NEEDS YOU` said `none`; the Promoter made 29 no-op sessions in a week. A question (`AskUserQuestion`) or a permission prompt in an unattended run stalls it, and nobody is told.
+
+**The queue.** `scripts/owner-queue.mjs` (`scripts/lib/owner-queue.mjs`) is the one way a run speaks to a person or to the Steward: `ask --kind=decision|action|info` files one GitHub issue with the label `owner-queue`, the kind, an optional `priority:P0|P1`, the marker `<!-- owner-queue:<key> -->` (one open issue for each key), the run, a due date, and the exact reply text. `list --json` prints the open queue; `answer <n> --by=steward|owner` records the answer and closes; `escalate <n>` assigns the owner and labels `escalated`; `needs-you` prints the card lines. The card's `NEEDS YOU` prints one `Q #<n>` line for each open `decision` or `action`. The `owner-actions.json` items stay, because each is a check against live state; a queue key that equals an item id owns that line.
+
+**The Steward.** `.claude/routines/qariah-steward.md`, a cloud routine every 2 hours with the Gmail connector. For each open item: lane a answers from git, the repository or a read-only API and closes with the evidence; lane b writes a valid `### Evidence` block and labels `loop-actionable`, so the Fixer takes it; lane c opens a small draft PR for a docs or data file; lane d escalates an owner-only item (a login, a password, a physical action, a policy decision, a `go`) with an assignment and one email. A P0 goes at once; the P1s go in one 9am PT batch. Target: 5 escalations a week or fewer. It never asks, never publishes, never merges.
+
+**The hooks.** The committed `.claude/settings.json` wires `Notification` (matcher `agent_needs_input|permission_prompt|elicitation_dialog`), `StopFailure` and `SessionEnd` to `scripts/notify-owner-queue.sh`. In a scheduled run (a run-state file from `run-start.sh`, or the `.autonomous-run` marker) it files `a run waits: <task>`, `a run failed: <task>` or `a run ended with no run-end: <task>` as an `info` item. In an interactive session it does nothing. `run-end.sh` ends the run: the run-limits hook denies a write in that session for 24 h (`RUN OVER`); a queue filing stays allowed.
+
+**The anomaly source.** A confirmed `anomaly` issue (an `incident:<key>` label, see "Anomaly detection") on the build in the ramp is a P0 decision in the queue; any other confirmed anomaly is an `info` item for the Fixer.
+
+**The rules.** The Auditor, the Promoter, the auto-sprint and the fix loop file each finding and each owner item through `ask`; the report's "What Omar must do" lists issue numbers only. A no-op Promoter firing archives its own session (`mcp__ccd_session_mgmt__archive_session`, `self`) when the app gives the tool.
+
+**Not yet verified (2026-11-05).** The routine's first run; the hooks in a real scheduled run (the test suite feeds them crafted inputs); the Gmail send from the routine.
 
 ### Devices
 
@@ -412,6 +431,7 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | 10 | Phase 2: the Promoter `--prod` path, `rollout-health-gate.mjs` (it reads `anomalies/<date>.json` for the `build.*` and `freezes.*` signals), Watcher pause, halt and complete, `ramp` in `active-rollout.json` | weekly production on a reply |
 | ~~11~~ | ~~Anomaly detection: `scripts/signals/anomaly.mjs`, the `anomaly` issues, Step 2.5 first~~ | done 2026-11-04 |
 | 12 | The rest of the plan of 2026-11-04 (see "Decisions"): the Scoper (7), the UX agent (8), test generation and retros (4, 5), the Upstream Steward (3), the adversarial diff review in the Auditor (1), the simplify reviews (2), `needs-info` expiry and feedback themes (6) | each is a PR of its own |
+| ~~13~~ | ~~The owner queue and the Steward: `scripts/owner-queue.mjs`, the routine `qariah-steward`, the run hooks, `RUN OVER`~~ | done 2026-11-05 (see "Owner queue and the Steward") |
 
 ### Negative constraints
 

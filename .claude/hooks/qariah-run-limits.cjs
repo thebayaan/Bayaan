@@ -8,7 +8,7 @@
 //
 // THE HANDSHAKE (one state file for each session, so the 1pm loop and the 3pm sprint can
 // overlap in the same project directory)
-//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | auditor | promoter | upstreamSteward).
+//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward).
 //      This hook sees that Bash call BEFORE it runs. It reads runLimits.<task> and writes
 //      <root>/.claude/.run-state/<session_id>.json = {task, startedAt, calls, limits, ...}.
 //      If it cannot read the limits, it denies run-start.sh (fail closed), so the run stops.
@@ -51,7 +51,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {execFileSync} = require('child_process');
 
-const TASKS = ['triage', 'drafts', 'autoSprint', 'auditor', 'promoter', 'upstreamSteward'];
+const TASKS = ['triage', 'drafts', 'autoSprint', 'auditor', 'promoter', 'steward', 'upstreamSteward'];
 const POLICY_REL = 'docs/operations/auto-sprint-policy.json';
 const ARCHIVE_SCRIPTS =
   /^(ios-archive\.sh|android-archive\.sh|android-upload-play\.sh)$/;
@@ -325,6 +325,35 @@ function writeJson(file, obj) {
   fs.renameSync(tmp, file);
 }
 
+// ---- RUN OVER ----------------------------------------------------------------------------
+// After run-end.sh, the session of a scheduled run is over: it writes the report and ends.
+// Follow-up work in that session is forbidden (CLAUDE.md "Process, agents & docs"): on
+// 2026-11-03 the Auditor session stayed open 24 h and merged a pull request itself. The
+// <sid>.last.json file that run-end.sh leaves marks the session for 24 h. In it, a write
+// tool or a Bash command that changes the repository or GitHub is denied; a read, the
+// report, and a queue filing (scripts/owner-queue.mjs) stay allowed, so the run can still
+// say what it found. A short answer to the owner needs no write.
+const RUN_OVER_HOURS = 24;
+const FOLLOW_UP_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const FOLLOW_UP_CMD =
+  /(^|[;&|]\s*)(git\s+(push|merge|commit|rebase|cherry-pick|checkout\s+-b|switch\s+-c|worktree\s+add)|gh\s+pr\s+(merge|create|ready|edit|close)|gh\s+api\b[^;&|]*(-X|--method)[= ]\s*(POST|PATCH|PUT|DELETE)|npm\s+(install|ci)\b|node\s+\S*(stamp-fixed-in|prod-close|catalog-r2-mutate|asc-phased-release)\.mjs\b[^;&|]*--apply)/;
+const QUEUE_CMD = /^\s*node\s+\S*owner-queue\.mjs\s+(ask|answer)\b/;
+
+function runOver(lastFile, tool, cmd) {
+  let last;
+  try {
+    last = JSON.parse(fs.readFileSync(lastFile, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!last || !(Date.now() - last.endedAt < RUN_OVER_HOURS * 3600000)) return null;
+  const hit =
+    FOLLOW_UP_TOOLS.has(tool) ||
+    (cmd && !QUEUE_CMD.test(cmd) && FOLLOW_UP_CMD.test(cmd));
+  if (!hit) return null;
+  return `RUN OVER: this scheduled run (${last.task}) ended with run-end.sh. No follow-up work in this session (CLAUDE.md "Process, agents & docs"). File it: node scripts/owner-queue.mjs ask --kind=info --title=... --body-file=... --run=${last.task}. A new session does the work.`;
+}
+
 // ---- decisions ---------------------------------------------------------------------------
 
 function deny(reason) {
@@ -381,7 +410,11 @@ function hookMain(raw) {
     allow();
   }
 
-  if (!fs.existsSync(file)) allow();
+  if (!fs.existsSync(file)) {
+    const over = runOver(path.join(dir, `${sid}.last.json`), tool, cmd);
+    if (over) deny(over);
+    allow();
+  }
 
   const d = withLock(file, () =>
     decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd),
