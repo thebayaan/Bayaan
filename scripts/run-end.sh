@@ -3,7 +3,7 @@
 # a skip, a finished run, a hard stop, a limit, a failure.
 #
 # Usage:
-#   bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
+#   bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
 #
 # What it does:
 #   1. Reads the final counts of this run. The run-limits hook saw THIS command before it
@@ -34,7 +34,7 @@ set -uo pipefail
 task="${1:-}"
 status="${2:-}"
 build="${3:-none}"
-case "$task" in triage | drafts | autoSprint | auditor | promoter) ;; *) task="" ;; esac
+case "$task" in triage | drafts | autoSprint | auditor | promoter | steward) ;; *) task="" ;; esac
 case "$status" in DONE | SKIPPED | STOPPED-LIMIT | FAILED) ;; *) status="" ;; esac
 if [ -z "$task" ] || [ -z "$status" ]; then
   echo "usage: bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]" >&2
@@ -88,6 +88,23 @@ case "$task" in
     ;;
 esac
 
+# --- 4. the run is over ----------------------------------------------------------------
+# The limits ended with this command (the hook wrote <sid>.last.json). From here the
+# session writes its report and ends. It does no follow-up work: the run-limits hook
+# denies a write in this session for 24 h (RUN OVER). A question or a finding goes to
+# the owner queue, where the Steward answers it within 2 hours.
+run_over() {
+  if [ "$tool_calls" = unknown ]; then
+    echo "run-end: WARN the run-limits hook did not see this run (no .last.json for $task). The RUN OVER rule is not armed for this session."
+  fi
+  cat <<EOT
+run-end: THE RUN IS OVER. Write the report, then end the session. Do no follow-up work here.
+run-end: A question, a finding or an owner item goes to the queue, never to the report as prose:
+run-end:   node scripts/owner-queue.mjs ask --kind=decision|action|info --title=<text> --body-file=<path> --run=$task
+run-end: The report's "What Omar must do" lists owner-queue issue numbers only.
+EOT
+}
+
 # --- 3. post -------------------------------------------------------------------------
 title="Daily card"
 shadow_marker="$root/.claude/.shadow-run"
@@ -139,6 +156,7 @@ if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
   else
     echo "run-end: dry run, not posted (target: a new issue \"$title\")"
   fi
+  run_over
   exit 0
 fi
 
@@ -153,3 +171,4 @@ if [ -z "$issue" ]; then
 fi
 gh api -X POST "repos/$REPO/issues/$issue/comments" -f body="$line" >/dev/null 2>&1 || post_fail "the REST comment failed"
 echo "run-end: posted on https://github.com/$REPO/issues/$issue"
+run_over
