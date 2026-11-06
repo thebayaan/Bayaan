@@ -55,6 +55,22 @@ Then split:
 
 **Skip adoption entirely for a doc-only / RFC-only / ops-only sprint** — those owe no Tier-2 boot-gate, so they can't give the draft PRs the device verification that is the whole point. Leave the drafts for a sprint that runs the gate.
 
+### Step 0.6b — Adopt the weekly upstream-sync PR (owner decision 2026-11-04)
+
+The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud routine, Monday 18:00 UTC) makes the weekly sync PR ready: label `upstream-sync`, branch `chore/upstream-sync-<date>-<sha>`, a body with every conflict file and its resolution, the static gates green (`docs/operations/auto-sprint-policy.json` → `adopt.upstreamSync`). **An absorption merges only after a green verification beta on both platforms** — this step is that beta. Adopt it like a loop draft, with three differences:
+
+1. **Alone.** A run that adopts a sync PR adopts no loop draft and picks up no issue (`adopt.upstreamSync.adoptAlone`). A red gate then names the absorption, not a mix. The loop drafts wait one day.
+2. **Never when `needs-decision`.** A held sync (a conflict in a Qariah seam file — auth, user-state, branding, flags, catalog —, an Expo major change, or more than `maxConflictFiles` conflict files) waits for the owner: the Steward filed the owner-queue item or the card line. Skip it and say so.
+3. **A merge commit, never a squash** (`merge.method`): a squash severs the `upstream/develop` merge base and drops the build number. Step 16 already merges with `--merge`; this line is here so that nobody "fixes" it for a sync PR.
+
+```bash
+gh pr list -R omar-zarka/qariah-v2 --state open --label upstream-sync \
+  --json number,title,headRefName,labels,isDraft,mergeable -q '.[] | select(.isDraft|not) | select((.labels|map(.name)|index("needs-decision"))|not)'
+node scripts/local-pr-checks.mjs --pr=<n>
+```
+
+Merge its branch into the sprint branch (`git merge --no-ff origin/chore/upstream-sync-<date>-<sha>`). It then rides Tier 1, `/code-review` (**ultra** for an absorption: Step 2), the Tier-2 release boot gate on both platforms, the agent cases of the mapped areas, and the internal beta. After the merge, run `node scripts/generate-version.js` and check the marketing version (an upstream tag can lower it), and grep for duplicate keys in the config object literals (a duplicate `homeRowConfig` key shipped a broken Listen tab once). The Release Auditor's "App commits since" table then shows the absorption. Record the adoption in the plan and the retro (`adopted upstream-sync <date> via #<n>`), and close the sync PR with a comment that names the sprint PR.
+
 ## Steps 1–9 — Core post-sprint workflow
 
 These nine steps are the spine of every close-out, defined in full here (no external base skill is inherited — see the note above):
