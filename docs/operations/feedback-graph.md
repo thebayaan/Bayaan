@@ -241,7 +241,7 @@ Owner replies in chat, 2026-11-04, on the review of the nine practices (adversar
 - **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` stay under the queue limit (about 6 open; S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; not built yet).
 - **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; not built yet).
 - **Build order:** anomaly detection and the rollback path (done above), then scoping (7), then the UX agent (8), then test generation and retros (4, 5), then upstream (3), then adversarial review, simplify reviews and feedback (1, 2, 6).
-- **Owner queue (2026-11-04, built 2026-11-05):** an unattended run never asks a question, and never leaves a finding as prose. Each one is an `owner-queue` issue.
+- **Owner queue (2026-11-04, built 2026-11-05):** an unattended run does not use AskUserQuestion, and never leaves a finding as prose. It puts the question in the owner queue and ends the run: it has nobody to answer it, and a run that waits for an answer is skipped the next day and nobody is told. Each one is an `owner-queue` issue.
 - **The Steward:** a cloud routine (every 2 hours) answers, fixes, hands over, or escalates each item. The owner hears only of a decision that is his: a P0 at once, the P1s in one 9am PT batch, 5 a week or fewer.
 - **A run ends at `run-end.sh`:** after it a scheduled session is over. A no-op Promoter firing archives its own session.
 ### Owner queue and the Steward (2026-11-04)

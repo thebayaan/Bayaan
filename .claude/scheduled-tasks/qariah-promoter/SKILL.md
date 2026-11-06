@@ -20,7 +20,7 @@ Run the Qariah v2 **Promoter**.
 
 ## Owner queue (every run, owner decision 2026-11-04)
 
-A question, a finding or an owner item never stays as prose in the report, and this run never asks a question (no `AskUserQuestion`). File each one:
+A question, a finding or an owner item never stays as prose in the report. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked. File each one:
 
 ```bash
 node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=promoter [--reply="<the exact reply text>"] [--priority=P0|P1] [--due=<ISO>]
