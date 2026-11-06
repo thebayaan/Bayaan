@@ -78,7 +78,7 @@
       <figure class="cell"><img src="mocks/A-light-a10s-grid.png" alt="Option A, the Browse All grid with badges" width="360" height="760"><figcaption>Browse All grid · the badges</figcaption></figure>
       <figure class="cell"><img src="mocks/A-light-a10s-list.png" alt="Option A, the reciter list of a surah with badges" width="360" height="760"><figcaption>Reciter list · the badges</figcaption></figure>
     </div>
-    <p class="critic" id="critic-A">Critique: see below.</p>
+    <p class="critic" id="critic-A">Critique (two rounds, a fresh agent each): the badges are now the shipped Follow Along badge shape (icon 9, label 8) on the subtitle line; the Listen cells start at the new row and show the next rows; the card label reads the tags to VoiceOver; the dark tokens follow the rules. Open fact: in a list row, a qariah with both badges truncates "Hafs · 114 surahs" to "Hafs · …"; in the grid the two badges need their own line.</p>
   </section>
 
   <section class="opt" id="B">
@@ -95,7 +95,7 @@
       <figure class="cell"><img src="mocks/B-light-a10s-grid.png" alt="Option B, the Browse All grid with badges" width="360" height="760"><figcaption>Browse All grid · the badges</figcaption></figure>
       <figure class="cell"><img src="mocks/B-light-a10s-list.png" alt="Option B, the reciter list of a surah with badges" width="360" height="760"><figcaption>Reciter list · the badges</figcaption></figure>
     </div>
-    <p class="critic" id="critic-B">Critique: see below.</p>
+    <p class="critic" id="critic-B">Critique: the same fixes as A; "Browse by Rewaya" and "Browse by Country" follow the one row. The same open fact about the list row and the grid.</p>
   </section>
 
   <section class="opt" id="C">
@@ -111,7 +111,7 @@
       <figure class="cell"><img src="mocks/C-rtl-a10s.png" alt="Option C, the reciter profile, Arabic, right to left" width="360" height="760"><figcaption>Arabic · RTL</figcaption></figure>
       <figure class="cell"><img src="mocks/C-light-a10s-listen.png" alt="Option C, the Listen tab with one new row and no badges" width="360" height="760"><figcaption>Listen tab · one row, no badges</figcaption></figure>
     </div>
-    <p class="critic" id="critic-C">Critique: see below.</p>
+    <p class="critic" id="critic-C">Critique: the tag line is now 13 pt SemiBold in the text color (it read as part of the bio); each tag is its own VoiceOver element; the header buttons are 8 pt apart with 24 pt icons; the action chips fit the A10s width; the first surah rows show; the Arabic cell shows the longest Arabic name (two lines at 30 pt) with the catalog bio and "مرتل".</p>
   </section>
 
   <section class="notes">
@@ -123,7 +123,8 @@
       <tr><td><code>qariah:a11y.memorize</code></td><td>Memorize with me: a qariah to learn from</td><td class="ar">احفظ معي: قارئة للتعلّم منها</td></tr>
     </table>
     <p>Photos in the mocks are placeholders; the app shows the catalog photos. The example tags (Zaynab Talha, Hajjah Maria Ulfah, Assiatou Jallow) are for the mocks only: the catalog field comes with the build decision.</p>
-    <p>Accessibility: the small grid badges are icon-only and carry the label; a card stays one accessibility element (the card is the control). No new container needs <code>accessible={false}</code>.</p>
+    <p>Accessibility: a card or a row is one VoiceOver element with the label "name, count, rewayah, tags" (one new interpolated key, <code>qariah:a11y.reciterCard</code>, tags joined by <code>formatList</code>). No new container needs <code>accessible={false}</code>.</p>
+    <p>Two facts the mocks show, for the build decision: the shipped 9 pt grid subtitle at 50 % is about 3:1 on the card (below 4.5:1); and a Listen card (140 pt) holds no two labelled badges, so it shows the small icon-only badge there. The 130 % font scale is not in the mocks; the Auditor checks it on the device.</p>
     <p class="muted">Set: <code>planning/ux/531-memorize-with-me/</code> (brief, mocks, critique, decision). Rules: <code>docs/design/design-rules.md</code>.</p>
   </section>
 </main>

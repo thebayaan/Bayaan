@@ -47,22 +47,39 @@ The critic is a fresh subagent that read `docs/design/design-rules.md`, `docs/de
 
 Also fixed on the way: "1 surahs" → "1 surah" (V1: a plural follows `_one`/`_other`).
 
-## Round 2 (2026-11-06)
+## Round 2 (2026-11-06) — FIX 14, then fixed
 
-(filled in after the second critic run)
-FIX 14. Not fixed yet (the session hit its usage limit after this round). The set is NOT ready for the owner: the skill says a set with an open finding does not go to the owner, and never a third round. The next session fixes these, renders again, and publishes the review page as an Artifact.
+A second fresh critic, after the round-1 fixes. All 14 findings were valid. The session reached its usage limit after this round; the next session (the same branch) fixed them.
 
-1. A/B grid and list cells · H1 · The badges are icon-only (10 px in an 18 pt circle); `ReciterItem.tsx` and `BrowseReciterCard.tsx` ship `FollowAlongBadge` at its default size (icon 9 + label 8). · Draw both badges at the default size with labels (`badgesOf(r, false)` in `gridScreen` and `listScreen`).
-2. A/B grid cells · H3 · The card name is 13 px and the subtitle 11 px; `BrowseReciterCard.tsx` draws 11 SemiBold and 9 at `textSecondary` 50 %. · Use 11/9 and the 50 % color; note that the shipped 9 pt subtitle is 2.96:1 on the card (C1).
+1. A/B grid and list cells · H1 · The badges are icon-only (10 px in an 18 pt circle); `ReciterItem.tsx` and `BrowseReciterCard.tsx` ship `FollowAlongBadge` at its default size (icon 9 + label 8) on the secondary row. · Draw both badges at the default size with labels.
+   - fixed: `badgesOf(r, false)` in the grid and the list. A fact for the owner that this shows: in the list row, "Hafs · 114 surahs" truncates to "Hafs · …" when a qariah has both badges; in the 3-column grid two labelled badges do not fit beside the 9 pt subtitle, so (proposed) they get their own line under it (`.gbadges`). The Listen card (140 pt) keeps the small icon-only badge.
+2. A/B grid cells · H3 · The card name is 13 px and the subtitle 11 px; `BrowseReciterCard.tsx` draws 11 SemiBold and 9 at `textSecondary` 50 %. · Use 11/9 and the 50 % color.
+   - fixed: 11 SemiBold, 9 at `--text2-50`. Note for the owner: the shipped 9 pt subtitle at 50 % is about 2.96:1 on the card (C1), an existing fact, not a change of this set.
 3. A/B list cells · H3 · The row name is 15 px; `ReciterItem.tsx` draws 14. · 14 px, line height 18.
+   - fixed.
 4. A/B list cells · T3 · The row button and the 44 pt options button are 4 px apart. · Gap 8 px.
+   - fixed: `.ritem { gap: 8px }`.
 5. A/B grid cells · F2 · The third grid row sits under the floating player; Zaynab Talha's badges are hidden. · Add the bottom inset, or move her to the first row.
-6. A Listen cells · S3 · About 135–170 px blank under "Listen with me" where "Browse by Rewaya" comes next. · Draw the next row down to the mini player.
+   - fixed: Zaynab Talha is the first card; the cut third row is the scroll edge of the list, as the phone shows it.
+6. A Listen cells · S3 · About 135–170 px blank under "Listen with me" where "Browse by Rewaya" comes next. · Draw the next row.
+   - fixed: "Browse by Rewaya" (Hafs, Warsh, Qalon) follows, down to the mini player.
 7. B Listen cells · S3 · About 200–238 px blank under "Browse by Rewaya"; the third rewayah card has no name. · Draw "Browse by Country"; name the card.
+   - fixed: Qalon; "Browse by Country" (Algeria, Morocco, Indonesia) follows.
 8. C Listen cell · S3 · The same as 7. · The same.
+   - fixed, as 7.
 9. A/B notes · V2 · The card label pattern is a new string built by concatenation (V8, R5). · One interpolated key with `{{tags}}` from `formatList`, with an Arabic line.
+   - fixed: the notes name `qariah:a11y.reciterCard` "{{name}}, {{count}}, {{rewayah}}, {{tags}}" / "{{name}}، {{count}}، {{rewayah}}، {{tags}}", tags from `formatList`.
 10. C profile cells · H1 · The tag line is 13 px Medium in `textSecondary`, the bio's color, so it reads as bio. · `text` at 13 px SemiBold (T2).
-11. C cells · S4 · No C cell shows a long name. · The profile of "Wadouda Badr رحمها الله (~1920s)" in one profile cell; the long Arabic name in the RTL cell.
+    - fixed.
+11. C cells · S4 · No C cell shows a long name. · The profile of a long-name qariah in one profile cell; the long Arabic name in the RTL cell.
+    - fixed: the RTL profile cell is Wadouda Badr رحمها الله (~1920s): the 44-character Arabic name wraps to two lines at 30 pt; one tag (no Follow Along), Egypt, `bio_ar` "رحمها الله", "سورة واحدة · رواية واحدة".
 12. C RTL · R2 · "Murattal" is hard-coded Latin in the Arabic screen. · The Arabic style label from the i18n strings.
+    - fixed: `common:murattal` "مرتل".
 13. C RTL · V3 · The bio drops "حاصلة على" from the catalog's `bio_ar`. · Use `bio_ar` word for word.
+    - fixed: "حافظة، شيخة، حاصلة على إجازات، معلّمة قرآن، دكتوراه" (the light and dark cells); the RTL cell shows Wadouda's `bio_ar`.
 14. C RTL · F1 · The Shuffle chip label fills the chip and the icon shrinks to about 4 px. · `flex-shrink: 0` on the icon; the label truncates (C5).
+    - fixed: the icon keeps 14 px; "تشغيل عشوائي" truncates to "تشغيل عش…" at 360 px, as the chip would on the A10s.
+
+## Verdict
+
+Round 1: 20 findings, 17 fixed, 3 kept with the rule named. Round 2: 14 findings, 14 fixed. No third round (the skill forbids one); the set goes to the owner with every round-2 fix applied and the two `kept` lines of round 1 visible in the review page's notes.

@@ -1,6 +1,6 @@
 # Decision — 531-memorize-with-me
 
-Artifact: (filled in at publish)
+Artifact: https://claude.ai/artifact/8m57xcKk93qhcRjbsQnkJx (published 2026-11-06; private until the owner shares it)
 Reply: none yet. The owner replies `ux 531: <A|B|C>[, <change>]` on #531 or in chat.
 Chosen: pending
 Changes asked: pending

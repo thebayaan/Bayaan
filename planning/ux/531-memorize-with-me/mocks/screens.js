@@ -1,6 +1,7 @@
+/* eslint-env browser */
 // Shared renderer for the #531 mock set. Reads the URL query and draws one
-// screen of one option. Strings: existing keys from i18n/locales/{en,ar}/qariah.json
-// and collection.json; `new string` entries are marked in brief.md.
+// screen of one option. Strings: existing keys from i18n/locales/{en,ar}/qariah.json,
+// collection.json and common.json; `new string` entries are marked in brief.md.
 (function () {
   var q = new URLSearchParams(location.search);
   var theme = q.get('theme') === 'dark' ? 'dark' : 'light';
@@ -35,10 +36,10 @@
 
   var S = rtl
     ? {
-        newlyAdded: 'التلاوات المضافة حديثًا',
         memorize: 'احفظ معي',
         listen: 'استمع معي',
         rewayat: 'تصفّح حسب الرواية',
+        country: 'تصفّح حسب البلد',
         followAlong: 'المتابعة مع التلاوة',
         memorizeA11y: 'احفظ معي: قارئة للتعلّم منها',
         tabListen: 'الاستماع',
@@ -50,7 +51,7 @@
         browseFor: 'تصفّح القارئات - الكهف',
         searchPh: 'ابحث عن قارئات…',
         all: 'الكل',
-        rewayah: 'رواية واحدة',
+        rewayahOne: 'رواية واحدة',
         playAll: 'تشغيل الكل',
         shuffle: 'تشغيل عشوائي',
         favorited: 'مفضّلة',
@@ -58,7 +59,12 @@
         yasin: 'يس',
         hafs: 'حفص',
         warsh: 'ورش',
+        qalon: 'قالون',
+        murattal: 'مرتل',
         algeria: 'الجزائر',
+        egypt: 'مصر',
+        morocco: 'المغرب',
+        indonesia: 'إندونيسيا',
         juz: 'الجزء ١',
         fatihah: '١. الفاتحة',
         opener: 'الفاتحة',
@@ -66,7 +72,9 @@
         baqarah: '٢. البقرة',
         cow: 'البقرة',
         madinah: 'المدينة',
-        bio: 'حافظة، شيخة، إجازات، معلّمة قرآن، دكتوراه',
+        // bio_ar of the catalog, word for word
+        bioZaynab: 'حافظة، شيخة، حاصلة على إجازات، معلّمة قرآن، دكتوراه',
+        bioWadouda: 'رحمها الله',
         play: 'تشغيل',
         back: 'رجوع',
         share: 'مشاركة',
@@ -75,10 +83,10 @@
         options: 'خيارات',
       }
     : {
-        newlyAdded: 'Newly Added Recitations',
         memorize: 'Memorize with me',
         listen: 'Listen with me',
         rewayat: 'Browse by Rewaya',
+        country: 'Browse by Country',
         followAlong: 'Follow Along',
         memorizeA11y: 'Memorize with me: a qariah to learn from',
         tabListen: 'Listen',
@@ -90,7 +98,7 @@
         browseFor: 'Browse Qariahs - Al-Kahf',
         searchPh: 'Search qariahs...',
         all: 'All',
-        rewayah: '1 rewayah',
+        rewayahOne: '1 rewayah',
         playAll: 'Play all',
         shuffle: 'Shuffle',
         favorited: 'Favorited',
@@ -98,7 +106,12 @@
         yasin: 'Ya-Sin',
         hafs: 'Hafs',
         warsh: 'Warsh',
+        qalon: 'Qalon',
+        murattal: 'Murattal',
         algeria: 'Algeria',
+        egypt: 'Egypt',
+        morocco: 'Morocco',
+        indonesia: 'Indonesia',
         juz: 'JUZ 1',
         fatihah: '1. Al-Fatihah',
         opener: 'The Opener',
@@ -106,7 +119,8 @@
         baqarah: '2. Al-Baqarah',
         cow: 'The Cow',
         madinah: 'Madinah',
-        bio: 'Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D',
+        bioZaynab: 'Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D',
+        bioWadouda: 'رحمها الله',
         play: 'Play',
         back: 'Back',
         share: 'Share',
@@ -115,7 +129,7 @@
         options: 'Options',
       };
 
-  // Real reciters (assets/data/catalog.json: name, name_arabic, recitationsCount, rewayat).
+  // Real reciters (assets/data/catalog.json: name, name_arabic, recitationsCount, rewayat, country).
   // The tags are examples for the mocks (brief.md, Content).
   var R = {
     zaynab: {
@@ -123,6 +137,8 @@
       ar: 'زينب طلحة',
       n: 114,
       rew: 'hafs',
+      country: 'algeria',
+      bio: 'bioZaynab',
       fa: true,
       mem: true,
     },
@@ -138,6 +154,8 @@
       ar: 'ودودة بدر رحمها الله (عشرينيات القرن العشرين)',
       n: 1,
       rew: 'hafs',
+      country: 'egypt',
+      bio: 'bioWadouda',
       mem: true,
     },
     assiatou: {
@@ -162,22 +180,16 @@
   function name(r) {
     return rtl ? r.ar : r.en;
   }
-  function tagsText(r) {
-    var t = [];
-    if (r.fa) t.push(S.followAlong);
-    if (r.mem) t.push(S.memorizeA11y);
-    return t.length ? ', ' + t.join(', ') : '';
-  }
-  // The full card label (checklist A1): name, subtitle, tags.
+  // The card label (checklist A1): one interpolated key, qariah:a11y.reciterCard
+  // "{{name}}, {{count}}, {{rewayah}}, {{tags}}", tags joined by formatList in the app.
   function cardLabel(r, withTags) {
-    return (
-      name(r) +
-      ', ' +
-      surahCount(r.n) +
-      ', ' +
-      S[r.rew] +
-      (withTags ? tagsText(r) : '')
-    );
+    var sep = rtl ? '، ' : ', ';
+    var parts = [name(r), surahCount(r.n), S[r.rew]];
+    if (withTags) {
+      if (r.fa) parts.push(S.followAlong);
+      if (r.mem) parts.push(S.memorizeA11y);
+    }
+    return parts.join(sep);
   }
 
   // Icons: Feather (the app's family), inline stroke SVG. "Recite aloud" is the
@@ -252,7 +264,8 @@
     );
   }
 
-  // A Listen row card (featured, 140). The badges sit on the subtitle line, small (C2, C3).
+  // A Listen row card (featured, 140). The badges sit on the subtitle line, small (C2, C3):
+  // 140 pt holds no two labels.
   function rowCard(r, opt) {
     return (
       '<button class="rcard" aria-label="' +
@@ -278,6 +291,20 @@
       '</span></div><div class="row">' +
       cards.join('') +
       '</div>'
+    );
+  }
+  function plainRow(title, keys) {
+    return section(
+      title,
+      keys.map(function (k) {
+        return (
+          '<div class="rcard rew">' +
+          photo('rewphoto') +
+          '<div class="name">' +
+          S[k] +
+          '</div></div>'
+        );
+      }),
     );
   }
   function bottom(active) {
@@ -344,7 +371,7 @@
   }
 
   // The Listen tab, scrolled so that the new row is the first title (homeRowConfig order:
-  // ... newly-added-recitations, memorize-with-me, [listen-with-me], rewayat ...).
+  // ... newly-added-recitations, memorize-with-me, [listen-with-me], rewayat, country ...).
   function listenScreen(opt) {
     var h = '<div class="status"></div><div class="content">';
     h += section(
@@ -360,27 +387,17 @@
           return rowCard(r, opt);
         }),
       );
+      h += plainRow(S.rewayat, ['hafs', 'warsh', 'qalon']);
     } else {
-      h += '<div class="section-title"><span>' + S.rewayat + '</span></div>';
-      h +=
-        '<div class="row">' +
-        ['hafs', 'warsh', '']
-          .map(function (k) {
-            return (
-              '<div class="rcard rew">' +
-              photo('rewphoto') +
-              (k ? '<div class="name">' + S[k] + '</div>' : '') +
-              '</div>'
-            );
-          })
-          .join('') +
-        '</div>';
+      h += plainRow(S.rewayat, ['hafs', 'warsh', 'qalon']);
+      h += plainRow(S.country, ['algeria', 'morocco', 'indonesia']);
     }
     h += '</div>' + bottom('listen');
     return h;
   }
 
-  // Browse All (components/browse/BrowseGrid.tsx + BrowseReciterCard.tsx).
+  // Browse All (components/browse/BrowseGrid.tsx + BrowseReciterCard.tsx: name 11 SemiBold,
+  // info 9 at textSecondary 50 %, the badge on the secondary row).
   function gridScreen(opt) {
     var h =
       '<div class="status"></div>' +
@@ -402,14 +419,14 @@
       S.all +
       '</button><button class="chip outlined">Nafi\'</button><button class="chip outlined">Ibn Kathir</button><button class="chip outlined">Abu Amr</button></div>';
     var cards = [
-      R.atii,
+      R.zaynab,
       R.assiatou,
       R.bouchra,
       R.maria,
       R.wadouda,
       R.ramla,
       R.somaya,
-      R.zaynab,
+      R.atii,
       R.khadija,
     ];
     h +=
@@ -425,9 +442,11 @@
             name(r) +
             '</div><div class="sub"><span class="subtext">' +
             S[r.rew] +
-            '</span>' +
-            (opt.chip ? badgesOf(r, true) : '') +
-            '</div></div></button>'
+            '</span></div>' +
+            (opt.chip
+              ? '<div class="gbadges">' + badgesOf(r, false) + '</div>'
+              : '') +
+            '</div></button>'
           );
         })
         .join('') +
@@ -436,7 +455,7 @@
     return h;
   }
 
-  // The reciter list of a surah (components/ReciterItem.tsx; "Browse Qariahs - {{surah}}").
+  // The reciter list of a surah (components/ReciterItem.tsx: image 50, name 14, the badge on the secondary row).
   function listScreen(opt) {
     var h =
       '<div class="status"></div>' +
@@ -468,7 +487,7 @@
             ' · ' +
             surahCount(r.n) +
             '</span>' +
-            (opt.chip ? badgesOf(r, true) : '') +
+            (opt.chip ? badgesOf(r, false) : '') +
             '</span></span></button>' +
             '<button class="more" aria-label="' +
             S.options +
@@ -484,8 +503,9 @@
   }
 
   // The reciter profile header as shipped (design-rules §11), with the tag line of option C.
+  // The RTL cell shows the long Arabic name (S4).
   function profileScreen(opt) {
-    var r = R.zaynab;
+    var r = rtl ? R.wadouda : R.zaynab;
     var right =
       '<span class="right"><button class="ic" aria-label="' +
       S.share +
@@ -506,10 +526,11 @@
       '<span class="counts">' +
       surahCount(r.n) +
       ' · ' +
-      S.rewayah +
+      S.rewayahOne +
       '</span></div>';
     h += '<h1 class="pname">' + name(r) + '</h1>';
-    h += '<div class="prow"><span class="chip">' + S.algeria + '</span></div>';
+    h +=
+      '<div class="prow"><span class="chip">' + S[r.country] + '</span></div>';
     if (opt.profileLine) {
       h +=
         '<div class="tagline"><span role="img" aria-label="' +
@@ -518,15 +539,19 @@
         I.reciteAloud +
         '<span>' +
         S.memorize +
-        '</span></span><span aria-hidden="true">·</span><span role="img" aria-label="' +
-        S.followAlong +
-        '">' +
-        I.locate +
-        '<span>' +
-        S.followAlong +
-        '</span></span></div>';
+        '</span></span>' +
+        (r.fa
+          ? '<span aria-hidden="true">·</span><span role="img" aria-label="' +
+            S.followAlong +
+            '">' +
+            I.locate +
+            '<span>' +
+            S.followAlong +
+            '</span></span>'
+          : '') +
+        '</div>';
     }
-    h += '<div class="bio">' + S.bio + '</div>';
+    h += '<div class="bio">' + S[r.bio] + '</div>';
     h +=
       '<button class="playall">' +
       I.play +
@@ -547,13 +572,16 @@
       '<span>' +
       S.download +
       '</span></button></div>';
-    h += '<div class="rewtab"><span>' + S.hafs + ' · Murattal</span></div>';
+    h +=
+      '<div class="rewtab"><span>' +
+      S.hafs +
+      ' · ' +
+      S.murattal +
+      '</span></div>';
     h += '<div class="juz">' + S.juz + '</div>';
     var surah = function (n, t, place) {
       return (
-        '<div class="srow"><span class="glyph" aria-hidden="true">' +
-        (rtl ? '' : '') +
-        '</span><button class="smain" aria-label="' +
+        '<div class="srow"><span class="glyph" aria-hidden="true"></span><button class="smain" aria-label="' +
         n +
         ', ' +
         t +

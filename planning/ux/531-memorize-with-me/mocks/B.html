@@ -22,7 +22,8 @@
 <!-- notes
 new string: "Memorize with me" / "احفظ معي" (qariah:badges.memorize, a row title and a badge label)
 "Listen with me" is the default: no row, no badge, no string
-icon-only: the small badges carry accessibilityLabel "Follow Along" / "Memorize with me: a qariah to learn from" (new string, qariah:a11y.memorize); the card and the list row are one accessibility element each, with the label "<name>, <count>, <rewayah>, <tags>" (they hold no inner control, so no accessible={false})
+badges: FollowAlongBadge at its default size (icon 9 + label 8) on the subtitle line of a list row and a Listen card, as ReciterItem.tsx and BrowseReciterCard.tsx ship it; the Listen card uses the small icon-only badge (18 pt) because 140 pt holds no two labels; (proposed) the 3-column grid card gets a badge line under the subtitle, because two labelled badges do not fit beside the 9 pt subtitle; the shipped 9 pt subtitle at textSecondary 50 % is 2.96:1 on the card (C1), an existing fact for the owner
+new string: the card and row accessibility label, one interpolated key qariah:a11y.reciterCard "{{name}}, {{count}}, {{rewayah}}, {{tags}}" / "{{name}}، {{count}}، {{rewayah}}، {{tags}}", with {{tags}} from formatList (R5, V8); the tag text "Memorize with me: a qariah to learn from" is qariah:a11y.memorize; the card and the row are one accessibility element each (no inner control, so no accessible={false})
 touch: the rewayah chips are 32 pt with hitSlop 8 (A5); the list row options button is 44
 photos: placeholders drawn at text 15 %; the app shows the catalog photos
 font scale 130 %: not checked in the mock (px sizes); the Auditor checks it on the device (Gate 10)
