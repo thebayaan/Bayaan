@@ -1,5 +1,11 @@
 import React, {useState} from 'react';
-import {View, Text, Pressable, useWindowDimensions, StyleSheet} from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  useWindowDimensions,
+  StyleSheet,
+} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {SheetProps, SheetManager, ScrollView} from 'react-native-actions-sheet';

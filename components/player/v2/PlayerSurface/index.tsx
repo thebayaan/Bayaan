@@ -217,7 +217,9 @@ export const PlayerSurface = () => {
     () =>
       Gesture.Pan()
         .activeOffsetY([-10, 10])
-        .failOffsetX([-20, 20])
+        // @ai Qariah (TECH_DEBT #380): fail after 10 px to the side, so a
+        // side-to-side drag on the progress bar seeks (device-verified on Android).
+        .failOffsetX([-10, 10])
         .onStart(motion.onDragStart)
         .onUpdate(e => motion.onDragUpdate(e.translationY))
         .onEnd(e => motion.onDragEnd(e.velocityY))

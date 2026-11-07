@@ -17,17 +17,31 @@ import {ExpoAudioService} from '../ExpoAudioService';
 /** The slice of AudioPlayer that loadTrack() uses. */
 class FakePlayer {
   isLoaded = false;
+  // @ai Qariah: ExpoAudioService waits for playbackStatusUpdate events (the
+  // isLoaded getter blocks the JS thread), so the fake sends them.
+  private listeners = new Set<(status: {isLoaded: boolean}) => void>();
+  addListener = jest.fn(
+    (_event: string, listener: (status: {isLoaded: boolean}) => void) => {
+      this.listeners.add(listener);
+      return {remove: () => this.listeners.delete(listener)};
+    },
+  );
   replace = jest.fn(async (_source: {uri: string}) => {
     this.isLoaded = false;
     // The new source finishes loading on the next tick.
     setTimeout(() => {
       this.isLoaded = true;
+      for (const listener of [...this.listeners]) {
+        listener({isLoaded: false});
+        listener({isLoaded: true});
+      }
     }, 0);
   });
 }
 
-function asPlayer(fake: Partial<AudioPlayer>): AudioPlayer {
-  return fake as AudioPlayer;
+// @ai Qariah: the fake's addListener is narrower than AudioPlayer's.
+function asPlayer(fake: object): AudioPlayer {
+  return fake as unknown as AudioPlayer;
 }
 
 describe('ExpoAudioService.cleanup()', () => {

@@ -14,7 +14,7 @@ import React from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import {useTranslation} from 'react-i18next';

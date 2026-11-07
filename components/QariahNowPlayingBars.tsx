@@ -11,9 +11,9 @@
 // follow the upstream bars.
 import React, {useEffect, useMemo, useRef} from 'react';
 import {Animated, AppState, Easing, StyleSheet, View} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {LinearGradient} from 'expo-linear-gradient';
-import {NavigationContext} from 'expo-router/build/react-navigation/core';
+import {NavigationContext} from 'expo-router/build/react-navigation/core/index';
 import {getRandomColors} from '@/utils/gradientColors';
 
 const MAX_BAR_HEIGHT = moderateScale(16);

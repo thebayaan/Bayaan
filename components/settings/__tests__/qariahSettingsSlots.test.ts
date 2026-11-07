@@ -94,7 +94,7 @@ describe('openSupportEmail (Sprint 32)', () => {
   afterEach(() => jest.restoreAllMocks());
 
   it('opens a mail with the English subject and the debug block', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
 
     await openSupportEmail('support');
     await openSupportEmail('featureRequest');

@@ -60,14 +60,23 @@ describe('withBayaanCar AppDelegate', () => {
   });
 
   it('matches the committed AppDelegate and SceneDelegate', () => {
+    // @ai Qariah: the app folder is ios/Qariah, and app.config.js passes
+    // {siri: false} to withBayaanCar, so the committed file has no Siri block.
+    const appDir = fs.existsSync(path.join(ROOT, 'ios', 'Bayaan'))
+      ? 'Bayaan'
+      : 'Qariah';
     const committed = fs.readFileSync(
-      path.join(ROOT, 'ios', 'Bayaan', 'AppDelegate.swift'),
+      path.join(ROOT, 'ios', appDir, 'AppDelegate.swift'),
       'utf8',
     );
-    expect(committed).toBe(applyAll(TEMPLATE));
+    expect(committed).toBe(
+      appDir === 'Bayaan'
+        ? applyAll(TEMPLATE)
+        : applySceneAppDelegate(addKeyboardToAppDelegate(TEMPLATE)),
+    );
     expect(
       fs.readFileSync(
-        path.join(ROOT, 'ios', 'Bayaan', 'SceneDelegate.swift'),
+        path.join(ROOT, 'ios', appDir, 'SceneDelegate.swift'),
         'utf8',
       ),
     ).toBe(

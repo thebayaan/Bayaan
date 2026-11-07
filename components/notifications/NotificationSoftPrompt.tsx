@@ -21,7 +21,7 @@
 import React, {useCallback, useEffect, useMemo} from 'react';
 import {Modal, Platform, Pressable, Text, View} from 'react-native';
 import {Feather} from '@expo/vector-icons';
-import {moderateScale, ScaledSheet} from 'react-native-size-matters';
+import {moderateScale, ScaledSheet} from '@/utils/scale';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {useRouter} from 'expo-router';

@@ -60,6 +60,34 @@ jest.mock('@/config/branding', () => ({
   __esModule: true,
   default: {appName: 'Bayaan'},
 }));
+// @ai-start Qariah: this upstream suite tests upstream's sidebar. Qariah hides
+// the Adhkar and uploads items (config/featureFlags.ts) and names two tabs
+// Listen and Mushaf (i18n/overrides). The suite gets upstream's flags and tab
+// names; tabletSidebarLogo.test.tsx covers the Qariah pieces.
+jest.mock('@/config/featureFlags', () => {
+  const actual = jest.requireActual('@/config/featureFlags');
+  return {
+    ...actual,
+    // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
+    isFeatureEnabled: flag =>
+      flag === 'adhkar' ||
+      flag === 'userUploads' ||
+      actual.isFeatureEnabled(flag),
+  };
+});
+beforeAll(() => {
+  const i18next = jest.requireActual('i18next');
+  i18next.addResource('en', 'common', 'tabs.home', 'Home');
+  i18next.addResource('en', 'common', 'tabs.surahs', 'Surahs');
+  i18next.addResource('en', 'common', 'terms.reciters', 'Reciters');
+  i18next.addResource(
+    'en',
+    'common',
+    'keyboard.findSurahOrReciter',
+    'Find a Surah or Reciter',
+  );
+});
+// @ai-end
 
 const Blank = () => null;
 

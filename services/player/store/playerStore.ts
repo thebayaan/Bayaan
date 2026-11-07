@@ -818,7 +818,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
             case 'currentUnchanged':
               break;
             case 'newCurrent': {
-              const reloaded = await loadTrackAtIndex(tracks, index, 0, autoPlay);
+              const reloaded = await loadTrackAtIndex(
+                tracks,
+                index,
+                0,
+                autoPlay,
+              );
               stillCurrent = reloaded !== false;
               if (reloaded)
                 settled = autoPlay

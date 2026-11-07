@@ -1,5 +1,11 @@
 import React, {useMemo} from 'react';
-import {View, Text, useWindowDimensions, Pressable, StyleSheet} from 'react-native';
+import {
+  View,
+  Text,
+  useWindowDimensions,
+  Pressable,
+  StyleSheet,
+} from 'react-native';
 import {NativeSwitch} from '@/components/native/NativeSwitch'; // @ai
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';

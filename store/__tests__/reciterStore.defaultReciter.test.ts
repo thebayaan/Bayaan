@@ -34,7 +34,8 @@ function reciter(id: string, name: string, rewayahNames: string[]): Reciter {
       style: 'murattal',
       server: `https://example.com/${id}/${i}/`,
       surah_total: 114,
-      surah_list: [1],
+      // @ai Qariah: a default reciter needs the complete Quran (reciterStore).
+      surah_list: Array.from({length: 114}, (_, n) => n + 1),
       source_type: 'mp3quran',
       created_at: '2026-01-01',
     })),

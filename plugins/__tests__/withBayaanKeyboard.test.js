@@ -8,8 +8,14 @@ const path = require('path');
 const {addKeyboardToAppDelegate} = require('../withBayaanKeyboard');
 
 // The committed native tree must match what the plugin would generate.
+// @ai Qariah: the app folder is ios/Qariah.
+const IOS = path.join(__dirname, '..', '..', 'ios');
 const APP_DELEGATE = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'ios', 'Bayaan', 'AppDelegate.swift'),
+  path.join(
+    IOS,
+    fs.existsSync(path.join(IOS, 'Bayaan')) ? 'Bayaan' : 'Qariah',
+    'AppDelegate.swift',
+  ),
   'utf8',
 );
 

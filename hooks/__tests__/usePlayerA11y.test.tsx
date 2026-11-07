@@ -71,7 +71,7 @@ describe('usePlayerA11y', () => {
     expect(a11y.nowPlaying('Al-Mulk', 'Reciter')).toEqual({
       accessibilityRole: 'button',
       accessibilityLabel: 'Al-Mulk, Reciter',
-      accessibilityHint: "Opens the reciter's profile",
+      accessibilityHint: "Opens the qariah's profile", // @ai Qariah wording (#535)
     });
     expect(a11y.openPlayer('Al-Mulk', 'Reciter').accessibilityHint).toBe(
       'Opens the full player',

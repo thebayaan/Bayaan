@@ -265,7 +265,10 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
 
   // Width available for SurahDivider / content items
   const cardWidth =
-    sheetWidth - cutoutLeft - cutoutRight - EDGE_HORIZONTAL_INSET * (symmetricEdges ? 2 : 1); // @ai TECH_DEBT #265
+    sheetWidth -
+    cutoutLeft -
+    cutoutRight -
+    EDGE_HORIZONTAL_INSET * (symmetricEdges ? 2 : 1); // @ai TECH_DEBT #265
   const contentItemWidth = isBookLayout
     ? cardWidth - bookContentPadding * 2
     : safeWidth - contentHorizontalPadding * 2; // @ai TECH_DEBT #265
@@ -533,8 +536,12 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             paddingTop: PAGE_PADDING_TOP - METADATA_OFFSET,
             paddingBottom: PAGE_PADDING_BOTTOM,
             // @ai TECH_DEBT #265 — keep the text out of the landscape cutouts.
-            paddingLeft: contentHorizontalPadding + cutoutLeft,
-            paddingRight: contentHorizontalPadding + cutoutRight,
+            ...(cutoutLeft || cutoutRight
+              ? {
+                  paddingLeft: contentHorizontalPadding + cutoutLeft,
+                  paddingRight: contentHorizontalPadding + cutoutRight,
+                }
+              : {paddingHorizontal: contentHorizontalPadding}),
           }}
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled>

@@ -223,7 +223,7 @@ describe('QueuePane', () => {
     expect(payload.options.map((o: {label: string}) => o.label)).toEqual([
       'Play Now',
       'Play Next',
-      'Go to Reciter',
+      'Go to Qariah', // @ai Qariah wording (#535, i18n/overrides)
       'Remove',
     ]);
 

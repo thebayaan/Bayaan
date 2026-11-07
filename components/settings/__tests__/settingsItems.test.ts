@@ -72,7 +72,8 @@ describe('openSettingsItem', () => {
     expect(navigate).toHaveBeenCalledWith('default-reciter');
 
     await openSettingsItem('github', navigate);
-    expect(openURL).toHaveBeenCalledWith('https://github.com/thebayaan/Bayaan');
+    // @ai Qariah: the fork's own repository (branding.githubUrl).
+    expect(openURL).toHaveBeenCalledWith(bayaanGithubUrl);
 
     await openSettingsItem('rateApp', navigate);
     expect(openAppStoreForReview).toHaveBeenCalled();

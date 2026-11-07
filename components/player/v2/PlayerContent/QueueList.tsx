@@ -11,6 +11,7 @@ import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {Track} from '@/types/audio';
 import {ReciterImage} from '@/components/ReciterImage';
+import {trackArtworkUrl} from '@/utils/trackArtworkUrl'; // TECH_DEBT #262
 import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {GradientText} from '@/components/GradientText';
 import {useUploadsStore} from '@/store/uploadsStore';
@@ -160,7 +161,8 @@ const QueueRow: React.FC<QueueRowProps> = React.memo(
           {showArtwork ? (
             <ReciterImage
               reciterName={track.reciterName}
-              imageUrl={track.artwork || undefined}
+              // @ai Qariah (TECH_DEBT #262): a remote photo only, not a bundled placeholder.
+              imageUrl={trackArtworkUrl(track)}
               style={[
                 styles.artwork,
                 isCurrent && styles.currentArtwork,

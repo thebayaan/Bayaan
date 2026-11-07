@@ -39,8 +39,9 @@ it("opens Bayaan's review page with Bayaan's branding", async () => {
   const reviewUtils = loadReviewUtils(bayaan);
   expect(reviewUtils.canOpenAppStoreForReview()).toBe(true);
   await reviewUtils.openAppStoreForReview();
+  // @ai Qariah: the fork's own App Store listing (config/branding.js).
   expect(openURL).toHaveBeenCalledWith(
-    'https://apps.apple.com/app/id6648769980?action=write-review',
+    `https://apps.apple.com/app/id${bayaan.appStoreId}?action=write-review`,
   );
 });
 

@@ -212,7 +212,9 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
     sidebarLogo ? (
       <Image
         source={
-          isDarkMode ? (sidebarLogo.dark ?? sidebarLogo.light) : sidebarLogo.light
+          isDarkMode
+            ? (sidebarLogo.dark ?? sidebarLogo.light)
+            : sidebarLogo.light
         }
         style={{width: size, height: size}}
         resizeMode="contain"

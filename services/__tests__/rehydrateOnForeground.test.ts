@@ -150,6 +150,9 @@ describe('PERSISTED_STORES', () => {
   // Persisted, but not retried: a late merge into the player store would
   // replace the queue that plays.
   const notRetried = new Set(['services/player/store/playerStore.ts']);
+  // @ai Qariah: the guard module (services/storage) names `persist(` in its
+  // comments; it makes no store.
+  const notStores = new Set(['services/storage/hydrationGuardedStorage.ts']);
 
   function sourceFiles(dir: string): string[] {
     return fs.readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
@@ -176,7 +179,8 @@ describe('PERSISTED_STORES', () => {
           /\bpersist\(/.test(text) && text.includes("from 'zustand/middleware'")
         );
       })
-      .map(file => path.relative(root, file).split(path.sep).join('/'));
+      .map(file => path.relative(root, file).split(path.sep).join('/'))
+      .filter(file => !notStores.has(file)); // @ai Qariah
   }
 
   it('imports every module that creates a persisted store', () => {
@@ -198,7 +202,8 @@ describe('PERSISTED_STORES', () => {
   it('gives every persisted store the guarded storage', () => {
     const unguarded = persistedModules().filter(
       file =>
-        !/storage: persistStorage(<[^>]*>)?\(\)/.test(
+        // @ai Qariah: guardedJSONStorage (services/storage) is the Qariah guard.
+        !/storage: (persistStorage(<[^>]*>)?\(\)|guardedJSONStorage(<[^>]*>)?\()/.test(
           fs.readFileSync(path.join(root, file), 'utf8'),
         ),
     );

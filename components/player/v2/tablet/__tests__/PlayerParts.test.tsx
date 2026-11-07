@@ -138,7 +138,8 @@ describe('PaneSwitcher', () => {
       <PaneSwitcher value="queue" onChange={onChange} showReciters />,
     );
     const tabs = pressables(r);
-    expect(tabs.map(textOf)).toEqual(['Text', 'Queue', 'Reciters']);
+    // @ai Qariah wording (#535, i18n/overrides): the third pane is Qariahs.
+    expect(tabs.map(textOf)).toEqual(['Text', 'Queue', 'Qariahs']);
     expect(tabs.map(t => t.props.accessibilityState.selected)).toEqual([
       false,
       true,

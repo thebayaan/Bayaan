@@ -88,8 +88,8 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   const topPadding = showSearch
     ? moderateScale(15)
     : USE_GLASS
-    ? moderateScale(8)
-    : insets.top + moderateScale(50);
+      ? moderateScale(8)
+      : insets.top + moderateScale(50);
 
   const image = (
     <View>

@@ -1,5 +1,11 @@
 import React, {useCallback, useState, useMemo} from 'react';
-import {View, Text, Pressable, StyleSheet, useWindowDimensions} from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';

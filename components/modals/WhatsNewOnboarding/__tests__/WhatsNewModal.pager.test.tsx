@@ -50,6 +50,8 @@ jest.mock('@/utils/versionUtils', () => ({
   markVersionAsSeen: jest.fn(async () => undefined),
   getLastSeenVersion: jest.fn(async () => null),
   filterPagesByVersion: <T,>(pages: T[]) => pages,
+  // @ai Qariah: data/qariahReleasePages.ts reads the app version.
+  getCurrentVersion: () => '0.0.0',
 }));
 
 const FLOOR = moderateScale(280);
@@ -95,7 +97,8 @@ describe("What's New pager height", () => {
   it('renders every page at once, each in its own vertical scroll view', () => {
     const root = render();
     const {pages} = scrollViews(root);
-    expect(pages.length).toBeGreaterThan(10);
+    // @ai Qariah: the fork has its own, shorter set of pages.
+    expect(pages.length).toBeGreaterThan(1);
     expect(pages.every(page => page.props.bounces === false)).toBe(true);
   });
 

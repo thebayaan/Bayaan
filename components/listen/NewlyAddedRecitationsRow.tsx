@@ -4,7 +4,7 @@
 // `newly-added` row lists reciters and stays registered, switched off.
 import React, {useCallback, useMemo} from 'react';
 import {View, Text, StyleSheet, type ListRenderItem} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {useRecitersVersion} from '@/hooks/useRecitersVersion';
