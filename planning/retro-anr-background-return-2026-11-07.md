@@ -22,6 +22,7 @@ A long listen with the full player open froze Android on return. On the Samsung 
 - **Four A10s runs were invalid.** The phone stayed on the lock screen and nothing played. The lab script now dismisses the lock screen, waits until audio plays, and exits 9 with `INVALID` when the state is wrong.
 - **Two device touches without the lock.** One was `svc power stayon false` after a failed lock call joined with `;`. Use `&&` after a lock call (the existing standing rule).
 - **The exit record of one paused run was lost.** Another session reinstalled the app on the A10s before I read it. Read `dumpsys activity exit-info` at once when a run loses its process.
+- **Builds 3942 shipped without two native patches.** The worktree `node_modules` came from an install before #773 and #779 added `patches/` files, and patch-package does not run on a branch move. The full Jest run caught it (the two patch tests). `npm ci` fixed it, and 3943 replaced 3942 on both tracks (TECH_DEBT #401).
 - **The iOS boot gate failed once from my own cleanup.** I restored `ios/Podfile.lock` between two builds. Restore it only after the last build.
 - **SSH to GitHub had no key.** Fetch and push used HTTPS with the `gh` login.
 
@@ -31,7 +32,7 @@ A long listen with the full player open froze Android on return. On the Samsung 
 - **Code review:** a reviewer agent read PR #748: no High. Two Medium findings: four live queue readers (fixed in the close-out PR) and the Android pause that reports `background` under a system dialog (accepted, TECH_DEBT #400). Three Low findings accepted: the rewayah toast fires on return, one storage write on each return, a second `background` event moves the hold.
 - **Tier 2 (PR #748 head `41754a5b9`):** Pixel 3 smoke 4/4 (JS-only swap on the native layer of 3791); test iPhone smoke 4/4 (Release build, telemetry off).
 - **A10s cases:** PERF-09 playing 881 ms and 767 ms; paused 465 ms. PLY-14 PASS on the emulator.
-- **Close-out builds (3.2.4 (3942), both platforms):** Pixel 3 smoke 4/4, QP-05, QP-08; test iPhone smoke 4/4, QP-05 to QP-08; A10s PERF-09 playing 738 ms. Builds and UUIDs: `planning/handoffs/handoff-sprint-51.md`, "ANR close-out".
+- **Close-out builds 3.2.4 (3943), both platforms:** Pixel 3 smoke 4/4, QP-05, QP-08; test iPhone smoke 4/4, QP-05 to QP-08. A10s PERF-09 playing 738 ms and paused 367 ms (on 3942: the same JS). Builds and UUIDs: `planning/handoffs/handoff-sprint-51.md`, "ANR close-out".
 
 ## Regression suite
 
