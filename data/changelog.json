@@ -35,7 +35,8 @@
         "The app keeps the splash until a restored Mushaf page is drawn, so no blank page shows",
         "The Mushaf keeps its line layout across launches and loads the word data faster",
         "The player keeps its position and its queue up to date while the app is in the background, so the return after a long listen does not freeze",
-        "Android: lighter now-playing bars that stop when their screen is not on view"
+        "Android: lighter now-playing bars that stop when their screen is not on view",
+        "Android: the app stops its screen animations while it is in the background, so it uses less battery when you are not looking at it"
       ],
       "fixes": [
         "A shared link to a Qariah plays the recitation that has the surah",
@@ -45,7 +46,8 @@
         "The player header uses the same Mushaf font as the reader",
         "A change of the riwayah in the reader keeps the opened verse and the selection",
         "A failed word-data read shows an error, and a retry draws the page again",
-        "The Home Screen widgets refresh their snapshot when the Mushaf data is ready"
+        "The Home Screen widgets refresh their snapshot when the Mushaf data is ready",
+        "iPhone: playback no longer freezes the app when the system audio service is slow to answer"
       ]
     }
   },

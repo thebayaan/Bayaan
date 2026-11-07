@@ -183,7 +183,6 @@ Same-day follow-on after the Sprint 33 close. Retro: `planning/retro-post-sprint
 
 | # | Item | Source | Cost-of-delay | Status |
 |---|---|---|---|---|
-| 157 | **No low-end device in the regression matrix.** Both Redmi-freeze bugs are slow-CPU timing races invisible on Pixel 3 / A35; only a tester on a Helio-class 4 GB MIUI device surfaced them, and BrowserStack masks touch bugs (injected clicks bypass the overlay — §9 in the investigation log). Add a physical slow device (or a non-injecting harness) to the audio-play + sheet-interaction regression so this class can't keep slipping past a fast-device-only gate. | 2026-06-20 (retro) | **Med** — recurring blind spot; this freeze class is structurally invisible to the current gate. | **OPEN — Bucket B / owner.** **Sprint 51:** the owner's Samsung Galaxy A10s (Helio P22, ~2 GB RAM) arrives: the low-end reference. |
 
 ## RNS iOS-26 accessory-crash fix additions (2026-06-26, #224/#235)
 
