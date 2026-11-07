@@ -99,3 +99,24 @@ does the same (expo/expo#46020). Remove the hunk when expo-audio is 58 or
 later. `patches/__tests__/expo-audio-remote-command-targets.test.ts` reads the
 installed source and fails when the fix is not there; it still passes for 58.
 When a Bayaan sync changes `expo-audio+57.0.5.patch`, keep this hunk.
+
+# react-native-worklets background pause (Qariah, TECH_DEBT #397)
+
+`react-native-worklets+0.10.1.patch` backports
+software-mansion/react-native-reanimated#10196, which is in
+react-native-worklets 0.13.0. It changes only `WorkletsModule.kt`, in both
+Android source sets (`networking` and `no-networking`).
+
+The defect is on Android. `WorkletsModule` has `onHostPause()` and
+`onHostResume()`, which pause and resume the `AnimationFrameQueue`, but 0.10.1
+never registers the module as a lifecycle listener. So a Reanimated animation
+that repeats, such as the Listen tab hero, kept the UI runtime running a frame
+60 times a second in the background, also with nothing playing. The patch
+registers the listener in `initialize()` and removes it in `invalidate()`, as
+upstream does.
+
+`patches/__tests__/react-native-worklets-background-pause.test.ts` reads the
+installed source and fails when the fix is not there. Gradle builds the module
+from `node_modules`, so a native rebuild compiles the patch. Remove the patch
+when react-native-worklets is 0.13.0 or later (Bayaan `develop` already has
+0.13.0). The test then still passes.
