@@ -3,7 +3,7 @@
 # a skip, a finished run, a hard stop, a limit, a failure.
 #
 # Usage:
-#   bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
+#   bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
 #
 # What it does:
 #   1. Reads the final counts of this run. The run-limits hook saw THIS command before it
@@ -34,10 +34,10 @@ set -uo pipefail
 task="${1:-}"
 status="${2:-}"
 build="${3:-none}"
-case "$task" in triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward) ;; *) task="" ;; esac
+case "$task" in triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward | retro) ;; *) task="" ;; esac
 case "$status" in DONE | SKIPPED | STOPPED-LIMIT | FAILED) ;; *) status="" ;; esac
 if [ -z "$task" ] || [ -z "$status" ]; then
-  echo "usage: bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]" >&2
+  echo "usage: bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]" >&2
   exit 2
 fi
 case "$build" in

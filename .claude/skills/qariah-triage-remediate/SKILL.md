@@ -121,6 +121,16 @@ npx eslint <changed files>
 bash scripts/check-branding.sh
 ```
 
+**The fix carries a test (2026-11-06).** Every fix PR adds or extends a test that
+fails without the fix: a Jest suite for logic, a script test
+(`scripts/__tests__/*.test.mjs`) for a script, a Maestro flow or a case in
+`docs/operations/regression-test-plan.md` for a device behaviour. Run it red on
+`qariah-main`, then green on the branch, and name it in the gate table. When no
+test is possible (a native race that no driver reproduces, an OEM-only kill),
+write one line `No test: <why>` in the PR body. `node scripts/check-fix-has-test.mjs`
+on the branch checks the rule (exit 1 = a fix PR with neither); `scripts/ci-local.mjs
+--pr` prints its line as `ADVISORY`. A PR that fails it does not get `gh pr ready`.
+
 ## Step 5 — Pixel-3 RELEASE smoke (the gate CI cannot give)
 
 A debug build is **not** a valid behavioural signal (hard-rule #15). Build a
@@ -171,6 +181,9 @@ The body MUST contain:
   important section — it tells the human exactly what to check before merging.
 - `Refs #<n>` (not `Closes`) so merging doesn't auto-close before the device
   check; the human closes the issue after verifying on the real device.
+- **The test** — the test file or flow that the fix adds (its path), or the one
+  line `No test: <why>` (Step 4). `node scripts/check-fix-has-test.mjs --pr=<pr>`
+  must exit 0 on the open PR.
 
 Then mark the source issue and link the PR (do NOT close it):
 
