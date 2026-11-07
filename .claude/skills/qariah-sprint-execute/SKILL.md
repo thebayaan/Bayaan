@@ -35,6 +35,7 @@ Each task gets a checkbox and this shape — **no placeholders, no "TBD", no "ad
 **Functional acceptance:** <HOW the behavior is proven — name the method, never assume it from a green boot-gate. `jest` / data-contract (Bucket A: logic, data, config) · `RNTL` component test · `adb-device-step` (Bucket B: render, native, device behavior — the boot-gate's tap/screencap/logcat mechanism) · `boot-gate`. See Step 4.>
 **Test cases:** <the catalog case ids this task touches, each marked `agent`, `owner` or `both` — copy them from the story's Test cases section in `sprint-{N}-plan.md`. Keep every case of each area that the files of this task map to, plus the row's extra cases (`docs/operations/regression-test-plan.md` → "Choose the cases for a change"). `none` for a task with no user-facing effect.>
 **Test plan:** <`fix` — the task carries a test (a Jest suite, a script test, a Maestro flow, or a catalog case), or one sentence `No test: <why none is possible>` · `feature` — a fresh subagent writes `planning/test-plans/<task-slug>.md` from this task text and the design BEFORE it reads the code, and runs it after the implementation (Step 3, item 0) · `none` for a doc-only task>
+**Mock:** <`planning/ux/<brief>/decision.md (option <letter>)` for a task that changes a screen (Step 2.5); `none` for a task with no visible change>
 **Fork-discipline flags:** <none | divergence → run upstream-first-refactor-check first | new file under services|config|assets → owes a DIVERGENCE_LEDGER row at close | branding string → must read from config/branding | external-state write → check ACTIVE_SPRINTS HEAD per hard-rule #14>
 
 - [ ] Task N
@@ -68,6 +69,15 @@ Before dispatching each task, choose the executor deliberately. This is where au
   - Any **marketing / landing / legal page** (qariah.org-adjacent).
 - ❌ **Do NOT use it for the React Native app surface** (`app/`, `components/`, `hooks/`, `store/`, RN screens). Those follow Bayaan's inherited idioms + branding-conformance + `upstream-first-refactor-check`. A web-design skill emits non-idiomatic RN (web CSS, wrong primitives) and fights branding/divergence discipline. Build RN screens from the existing `components/` patterns instead.
 - For a *quick* throwaway inline mockup (not production code), the `visualize` `show_widget` tool is lighter than `frontend-design`; reach for `frontend-design` when you want polished, real, shippable web code.
+
+## Step 2.5 — A task that changes a screen gets a mock first (`qariah-uxd`)
+
+Before you dispatch the implementer of a task that changes what a person sees, run the `qariah-uxd` skill on that task. "Changes a screen" means: a new screen, a new or moved control, a new row or card, a new sheet, a new string a person reads, or a change of layout, color or type. A change that only fixes a defect against the existing look (a wrong inset, a missing label, a crash) is not one: write `**Mock:** none` and go on.
+
+1. Run `qariah-uxd` with the task text (its Step 0, "A sprint task"). It writes `planning/ux/sprint-{N}-task-{n}-<slug>/`, publishes the Artifact, and posts the decision request. A brief that came from the Scoper with "UX mock required: yes" already has its folder under `planning/ux/<issue>-<slug>/`: reuse it, do not mock twice.
+2. **No reply:** the task waits. Work the next task that has no mock, or whose mock is approved. A sprint with every open task on a mock ends its turn with the Artifact URL and "the owner picks the mock" (do not guess the option; this is the Sprint 27 rule in Step 5).
+3. **Reply:** `qariah-uxd` Step 7 writes `decision.md`. Put `**Mock:** planning/ux/<brief>/decision.md (option <letter>)` on the task, and give the implementer the decision file and the approved PNGs with the task text. The implementer copies the mock: the same component, tokens, strings (in the `qariah` namespace, with the Arabic line) and `accessible={false}` containers.
+4. The Stage 1 review (Step 3, item 4) compares the screen with the approved PNGs on the emulator or simulator: a visible difference is a spec finding. The Release Auditor compares the build's device screenshots with the same PNGs (Gate 10).
 
 ## Step 3 — Execute task-by-task (subagent-driven-development, adapted)
 
@@ -154,5 +164,5 @@ When every task in `sprint-{N}-tasks.md` is checked and committed:
 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic agentic-execution hygiene?**
 
-- Qariah-specific (keep here): the fork-discipline review checks (branding/divergence/external-state), the `upstream-first-refactor-check` gate, the `frontend-design` RN-vs-web scoping, the `planning/sprint-{N}-tasks.md` location, the boot-gate-lite mapping.
+- Qariah-specific (keep here): the fork-discipline review checks (branding/divergence/external-state), the `upstream-first-refactor-check` gate, the `frontend-design` RN-vs-web scoping, the `qariah-uxd` mock gate (Step 2.5), the `planning/sprint-{N}-tasks.md` location, the boot-gate-lite mapping.
 - Generic (this is largely vendored from superpowers): the writing-plans format, the fresh-subagent-per-task dispatch, the two-stage review, the four implementer statuses, the model-allocation strategy. If you improve the generic mechanics, consider contributing back to the superpowers skills rather than only forking them here — same multi-tenant-first principle we apply to app code.

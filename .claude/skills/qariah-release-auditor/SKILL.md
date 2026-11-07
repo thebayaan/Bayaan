@@ -48,6 +48,18 @@ A gate that fails, or that does not run, makes the verdict NOT READY. Write the 
 | 7 | Source mirror | `bash scripts/bounded.sh 15 -- scripts/publish-to-public.sh --ref=<sha> --dry-run`. Gate 4 must print its ✓; an incomplete dry run is a FAIL |
 | 8 | Privacy policy | `qariah-post-sprint`, "After GATE 2", step 2. A site PR that is not merged is a FAIL |
 | 9 | Release notes | Each marketing version needs an entry in `data/changelog.json`. When `data/qariahReleasePages.ts` changed since the last public beta, make the screenshots and the Artifact (`qariah-post-sprint` Step 6.7), and put the link in the report. Omar's reply is his approval of them |
+| 10 | UX mocks | See below. For each UX task in the candidate, the device screenshots match the approved mock, or the report names the difference |
+
+### Gate 10: the UX mocks
+
+A build that carries a UX task is a build whose commits since the last public beta touch a `planning/ux/<brief>/decision.md` with a `Chosen:` letter, or whose sprint task file (`planning/sprint-<N>-tasks.md`) has a `**Mock:**` line that is not `none`. For each one:
+
+1. Read `decision.md`: the chosen option, the changes asked, and the approved cells `mocks/<letter>-*.png`.
+2. Open the screen on the Pixel 3 (the A10s width is the `a10s` cells) and on the test iPhone (the `iphone` cells), in light and in dark where rule R8 allows it (dark mode is a device setting: in a public-beta audit, compare the light cells only, and write `dark: NOT RUN — weekly only`). Take a screenshot of each with the case tools (`adb exec-out screencap`, `scripts/iphone.sh`). Store them in the evidence directory of this audit as `ux-<brief>-<device>-<theme>.png`.
+3. Compare each screenshot with its cell, side by side: the same component in the same place, the same strings (the English line; the Arabic line when the device language is Arabic), the same colors by token (not by exact pixel), the same order. A mock is a drawing: a 2 pt offset or a font-rendering difference is not a difference.
+4. Write `PASS`, or one named difference per line: `ux-<brief> · <device> · <what differs: the element, the mock's value, the build's value>`. A named difference is a FAIL of this gate: the build does not match what the owner approved.
+
+A candidate with no UX task passes the gate with `no UX task in this build`.
 
 ### Gate 5: the sample
 
