@@ -37,7 +37,7 @@ a day, and a run-health line for each empty firing would fill the Daily card. Wi
 bash scripts/run-start.sh steward
 ```
 
-If it exits non-zero: run step 6 with `FAILED`, then stop.
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop. If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
 
 Read the owner's replies first, so that you never ask what he answered:
 

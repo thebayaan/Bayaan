@@ -5,7 +5,7 @@ description: Qariah v2 Release Auditor — checks each night whether a qariah-ma
 
 Run the Qariah v2 **Release Auditor**.
 
-1. First action, always: `bash ~/claude/qariah-v2/scripts/run-start.sh auditor`. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh auditor FAILED`, then report its `FAIL` lines. Do not delete a worktree, a cache or any other file to free disk: if the disk is too full, end the run and report it.
+1. First action, always: `bash ~/claude/qariah-v2/scripts/run-start.sh auditor`. If it exits 3, the pause switch stopped the run: run `bash ~/claude/qariah-v2/scripts/run-end.sh auditor SKIPPED`, then end with its STOP line. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh auditor FAILED`, then report its `FAIL` lines. Do not delete a worktree, a cache or any other file to free disk: if the disk is too full, end the run and report it.
 2. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
 3. Invoke the **`qariah-release-auditor`** skill, and follow it exactly. Limits: `runLimits.auditor` in `docs/operations/auto-sprint-policy.json`. Wrap long commands in `bash scripts/bounded.sh <m> -- <command>`. A `RUN LIMIT` denial means: run `bash scripts/run-end.sh auditor STOPPED-LIMIT`, then report. Post no READY in that case.
 4. As the last action before the report, on every path: `bash ~/claude/qariah-v2/scripts/run-end.sh auditor <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]`.
