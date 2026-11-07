@@ -338,6 +338,8 @@ A path that is not in the table: find the screen that the code draws, and use th
 | `config/appUrlScheme.js`, `scripts/ios-url-scheme.mjs`, `scripts/lib/ios-url-scheme.mjs` | LNK | LNK-07, AUTH-01 |
 | `services/player/utils/queueNextSurah.ts`, `services/player/utils/nextSurah.ts` | PLY, BGA | PLY-13 |
 | `components/mushaf/ArabicOnlySwitch.tsx`, `store/arabicOnlyStore.ts` | MSH, UPG | MSH-11 |
+| `services/lite/`, `components/lite/`, `hooks/useLiteOnDemandData.ts`, `hooks/useTajweedOnDemand.ts`, `components/settings/liteModeSettingsItem.ts` (Lite mode) | — | SET-08, PERF-01, PERF-04, PERF-07, PLY-01 |
+| `patches/react-native-worklets+*.patch`, `patches/react-native-reanimated+*.patch` (the frame loop in the background) | — | PERF-09, BGA-01 |
 
 **Owner time estimate.** Since the R7 pass (2026-11-01), the owner list for a production candidate takes about 16 min: AUTH-05, BGA-04 and PLY-12. A second QF test account (owner, the weekend of 2026-11-07) moves AUTH-05 to an agent. The Stage 1 path has no owner case. Agents run the soak (STB-02: 2 h) and the NTF area; NTF-10 still needs two nights with no app launch, and NTF-02 needs a new recitation in the live catalog.
 
@@ -546,6 +548,7 @@ QP-03 covers the Listen rows. QP-04 covers the single-rewayah profile.
 | SET-05 | Open About Qariah, Credits, What's New, Terms of Service, Privacy Policy, Write a Review, Feature Requests. | About shows the version and the build number under test. What's New shows the newest entry of `data/changelog.json` first (3.3.0, a draft, since Sprint 48). The entries are English, also in Arabic (known #325). Each page or link opens. No crash. | P2 | agent (not yet run: the time limit of the pass) | — | Stage 2 |
 | SET-06 | Settings → Translations & Tafaseer. Under Translations, make a second downloaded translation the active one. Under Tafaseer, download a tafseer and make it the active one. Then delete one translation ("Delete Translation" → "Delete"). | ACTIVE TRANSLATION and ACTIVE TAFSEER show the new choices. The verse "Translation" and "Tafseer" screens use them. The deleted translation is no longer downloaded. | P2 | agent | — | Stage 2 |
 | SET-07 | Settings → "Default Qariah". Choose a qariah. Then open "Qariah Choice". Force-quit and open the app. | The "Default Qariah" row shows the chosen qariah after the relaunch. "Qariah Choice" opens with no crash. | P2 | agent | — | Stage 2 |
+| SET-08 | Android. Settings → Lite mode. Choose On. Force-quit and open the app. Play a surah and open the full player. Tap "Show text". Then choose Automatic, and force-quit and open the app again. | The row shows "Now: Automatic (on for this phone)" on a phone with less than 3 GB of RAM or no 64-bit ABI (the A10s), and "Now: Automatic (off for this phone)" on others (the Pixel 3). The chooser has Automatic, On and Off. After the relaunch the row shows "Now: On", and the full player shows the Lite card ("Lite mode hides the verse text…") until "Show text" shows the verse text. The choice applies only at the next launch (PR #704). iOS has no Lite row. | P1 | agent | `regression/settings/lite-mode.yaml` (tag `android-only`) | Stage 2 |
 
 ### WID — native widgets, Live Activity and App Shortcuts
 
@@ -693,6 +696,7 @@ Release builds only (rule R1). Same device, same data, production first. Do one 
 | PERF-05 | Mushaf page turn: reader page 50, reset `gfxinfo`, 20 swipes, read `gfxinfo`. iOS: screen video. | Android janky frames are 5 points or less above production. iOS shows no visible stall. | P1 | agent (not yet run: the time limit of the pass) | — | Stage 2 |
 | PERF-07 | Memory: the script with `--mushaf` (PSS on a page in the reader), then 10 min in the reader. | PSS is 15% or less above production on the same page. | P1 | agent | — | Stage 2 |
 | PERF-08 | Cold start, then open the Mushaf in the first 5 s. Record the install size on each build. | The page shows in 3 s or less (`deferMushafPreload`). Record the size; it does not gate. | P2 | agent (not yet run: the time limit of the pass) | — | Stage 2 |
+| PERF-09 | Android, the A10s and the Pixel 3. Open Listen (the hero animates). Press Home and wait 10 s. Count the frames for 4 s: `atrace -a com.qariah.app view gfx`, then the `Choreographer#onVsync` slices of the main thread. Read the main-thread CPU ticks (`/proc/<pid>/task/<pid>/stat`, fields 14 and 15) at 0 s and at 60 s. Do it again with a surah playing. Open the app again. | With nothing playing: 0 frames in 4 s, and 20 ticks or less in 60 s on the main thread. With a surah playing: 0 frames, and the audio does not stop. After the return the Listen screen moves again. Before PR #773 (TECH_DEBT #397) the app drew 240 frames in 4 s in the background, and the A10s main thread used 406 ticks in 60 s with nothing playing. | P2 | agent | — | Stage 2 |
 
 ### DEV — device matrix
 
