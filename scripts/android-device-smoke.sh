@@ -39,16 +39,24 @@ set -uo pipefail
 # a hardcoded /tmp is world-writable and is denied under the agent sandbox.
 TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
 
-# Serialize the single shared device (scripts/with-device-lock.sh). Re-exec under the
-# lock unless a parent already holds it (QARIAH_DEVICE_LOCK_HELD set) — so a parallel
-# boot-gate / triage-loop smoke / Maestro run can't collide on the one Pixel. Degrades
-# to running unlocked if the lock helper is somehow absent, and skips locking for --help.
-# The lock must see --serial too, or with several devices attached it cannot
-# know which one to lock.
+# Serialize the shared device (scripts/with-device-lock.sh). Re-exec under the
+# lock unless a parent already holds the lock for THIS device (QARIAH_DEVICE_LOCK_HELD
+# is a ':'-separated set of held names) — so a parallel boot-gate / triage-loop smoke /
+# Maestro run can't collide on a phone. A lock that a parent holds on another phone
+# does not count. Degrades to running unlocked if the lock helper is somehow absent,
+# and skips locking for --help. The lock must see --serial too, or with several
+# devices attached it cannot know which one to lock.
 case " $* " in *" -h "*|*" --help "*) _SKIP_LOCK=1 ;; *) _SKIP_LOCK="" ;; esac
 _LOCK_SERIAL=()
-for _a in "$@"; do case "$_a" in --serial=*) _LOCK_SERIAL=("$_a") ;; esac; done
-if [ -z "${QARIAH_DEVICE_LOCK_HELD:-}" ] && [ -z "$_SKIP_LOCK" ] && [ -x "$(dirname "$0")/with-device-lock.sh" ]; then
+_LOCK_NAME="${ANDROID_SERIAL:-}"
+for _a in "$@"; do case "$_a" in --serial=*) _LOCK_SERIAL=("$_a"); _LOCK_NAME="${_a#*=}" ;; esac; done
+_LOCK_HELD=""
+if [ -n "$_LOCK_NAME" ]; then
+  case ":${QARIAH_DEVICE_LOCK_HELD:-}:" in *":$_LOCK_NAME:"*) _LOCK_HELD=1 ;; esac
+elif [ -n "${QARIAH_DEVICE_LOCK_HELD:-}" ]; then
+  _LOCK_HELD=1   # no device named: the parent lock resolved the one attached device
+fi
+if [ -z "$_LOCK_HELD" ] && [ -z "$_SKIP_LOCK" ] && [ -x "$(dirname "$0")/with-device-lock.sh" ]; then
   exec "$(dirname "$0")/with-device-lock.sh" ${_LOCK_SERIAL[@]+"${_LOCK_SERIAL[@]}"} --label="android-device-smoke" -- "$0" "$@"
 fi
 

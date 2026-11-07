@@ -76,9 +76,13 @@ LOCK_NAME="${SERIAL:-default}"
 # Re-entrant: if this process tree already holds the lock for this serial (a parent
 # with-device-lock is wrapping us, or a self-locking script re-exec'd under us), just
 # run — don't self-deadlock on mkdir. Makes the wrapper safe to nest.
-if [ "${QARIAH_DEVICE_LOCK_HELD:-}" = "$LOCK_NAME" ]; then
-  exec "$@"
-fi
+# QARIAH_DEVICE_LOCK_HELD is a ':'-separated set of the held names, so a lock on the
+# Pixel, then a nested lock on the A10s, then a nested call on the Pixel still runs.
+case ":${QARIAH_DEVICE_LOCK_HELD:-}:" in
+  *":$LOCK_NAME:"*)
+    [ -n "$SERIAL" ] && export ANDROID_SERIAL="$SERIAL"
+    exec "$@" ;;
+esac
 
 LOCKDIR="${TMPDIR:-/tmp}/qariah-device-${LOCK_NAME}.lock"
 LOCKDIR="${LOCKDIR%/}"        # normalize any trailing slash from TMPDIR
@@ -115,6 +119,7 @@ while :; do
 done
 
 [ -n "$SERIAL" ] && export ANDROID_SERIAL="$SERIAL"
-export QARIAH_DEVICE_LOCK_HELD="$LOCK_NAME"   # lets nested/self-locking children skip re-locking
+# Lets nested/self-locking children skip re-locking this device (and keeps the others).
+export QARIAH_DEVICE_LOCK_HELD="${QARIAH_DEVICE_LOCK_HELD:+$QARIAH_DEVICE_LOCK_HELD:}$LOCK_NAME"
 "$@"
 exit $?
