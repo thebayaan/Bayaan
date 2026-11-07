@@ -24,6 +24,9 @@ const branding = {
   privacyUrl: 'https://qariah.org/privacy',
   // qariah.org serves the share paths /reciter, /quran, /mushaf and /adhkar (TECH_DEBT #95).
   shareBaseUrl: 'https://qariah.org',
+  // Upstream seam (thebayaan/Bayaan#499): the Settings "Contribute on GitHub" row
+  // (components/settings/settingsItems.ts). Same target as urls.github below.
+  githubUrl: 'https://github.com/Qariah',
   emailProductName: 'Qariah',
   catalog: {
     source: 'remote',

@@ -25,11 +25,7 @@ import {
 } from 'react-native';
 // Qariah: a bare Linking.openURL rejects unhandled when the OS declines the URL (QARIAHV2-1Y).
 import {openExternalUrl} from '@/utils/openExternalUrl';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';

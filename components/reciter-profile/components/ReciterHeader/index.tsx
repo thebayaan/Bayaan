@@ -1,7 +1,6 @@
 import React, {useMemo, useState, useCallback} from 'react';
 import {View, Text, Pressable} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
-import {ScaledSheet} from 'react-native-size-matters';
+import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {useTranslation} from 'react-i18next';
 import {Theme} from '@/utils/themeUtils';
 import {useTheme} from '@/hooks/useTheme';
@@ -26,7 +25,7 @@ import {
 /** Bio length above which the "Read more" toggle appears (about 3 lines). */
 const BIO_TRUNCATE_CHARS = 240;
 
-function countUniqueSurahs(reciter: Reciter): number {
+export function countUniqueSurahs(reciter: Reciter): number {
   const ids = new Set<number>();
   for (const rewayah of reciter.rewayat) {
     for (const id of rewayah.surah_list) {

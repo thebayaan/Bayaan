@@ -13,6 +13,20 @@
         }
       }
     },
+    "%lldh %lldm left" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
+    "%lldm left" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
     "A new ayah every day, in Digital Khatt." : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -59,6 +73,13 @@
             "value" : "آية اليوم"
           }
         }
+      }
+    },
+    "Ayah of the Day · %@" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
       }
     },
     "Choose the surah this control plays." : {
@@ -133,6 +154,20 @@
         }
       }
     },
+    "Listen" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
+    "Now playing" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
     "Open %@" : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -157,6 +192,13 @@
         }
       }
     },
+    "Open the mushaf" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
     "Page %lld" : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -167,6 +209,20 @@
             "value" : "صفحة %lld"
           }
         }
+      }
+    },
+    "Page %lld of %lld" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
+    "Page %lld · Juz %lld" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
       }
     },
     "Pause" : {
@@ -191,6 +247,13 @@
             "value" : "إيقاف التلاوة مؤقتًا"
           }
         }
+      }
+    },
+    "Paused" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
       }
     },
     "Pauses the recitation playing in Bayaan." : {
@@ -457,6 +520,13 @@
         }
       }
     },
+    "Resume reading" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
     "Resumes your recitation in Bayaan, or plays your most recent surah." : {
       "comment" : "Qariah (RFC-021 seam): ResumePlaybackIntent description in Shortcuts. The key is the upstream English text in PlaybackIntents.swift.",
       "extractionState" : "manual",
@@ -569,6 +639,20 @@
             "value" : "التالي"
           }
         }
+      }
+    },
+    "page" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
+      }
+    },
+    "with %@" : {
+      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "extractionState" : "manual",
+      "localizations" : {
+
       }
     }
   },

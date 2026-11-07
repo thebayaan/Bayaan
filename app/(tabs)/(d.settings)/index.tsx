@@ -1,8 +1,9 @@
 import React, {useMemo} from 'react';
-import {Text, Pressable, ScrollView, View, Linking, Switch} from 'react-native';
+import {Text, Pressable, ScrollView, View, Linking} from 'react-native';
+import {NativeSwitch} from '@/components/native/NativeSwitch'; // @ai
 import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
-import {ScaledSheet, moderateScale} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import {Feather, MaterialIcons} from '@expo/vector-icons';
 import {clearPlayerCache} from '@/services/player/utils/storage';
@@ -11,26 +12,11 @@ import {useBottomInset} from '@/hooks/useBottomInset';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {GlassView} from 'expo-glass-effect';
-import {openAppStoreForReview, markAsRated} from '@/utils/reviewUtils';
-import {
-  QuranIcon,
-  DualPagesIcon,
-  PersonAudioIcon,
-  SelectionListIcon,
-  DatabaseIcon,
-  ThreeStarsReviewIcon,
-  LightbulbIcon,
-  ChatBubbleIcon,
-  GiftBoxIcon,
-  InfoRoundedIcon,
-  MedalIcon,
-  DocCheckIcon,
-  ShieldLockIcon,
-} from '@/components/Icons';
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
 import branding from '@/config/branding';
+import {openAppStoreForReview, markAsRated} from '@/utils/reviewUtils';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
@@ -50,6 +36,14 @@ import {
 import {DebugIdRow} from '@/components/settings/DebugIdRow';
 import {getLiteModeSettingsItems} from '@/components/settings/liteModeSettingsItem';
 import {useQariahAccountSettings} from '@/components/auth/QariahAccountSection';
+// The iPad list and the split (upstream). The phone list stays Qariah's (below).
+import {useResponsive} from '@/hooks/useResponsive';
+import {
+  SETTINGS_SPLIT_MIN_WIDTH,
+  customIconMap,
+} from '@/components/settings/settingsItems';
+import {TabletSettingsHome} from '@/components/settings/TabletSettingsList';
+import MushafSettingsScreen from './mushaf-settings';
 // @ai-end
 
 const isExternalLink = (type: string): boolean => {
@@ -208,22 +202,6 @@ const getSettingsSections = (
 };
 // @ai-end
 
-const customIconMap: Record<string, React.FC<{size: number; color: string}>> = {
-  quran: QuranIcon,
-  dualPages: DualPagesIcon,
-  personAudio: PersonAudioIcon,
-  selectionList: SelectionListIcon,
-  database: DatabaseIcon,
-  star: ThreeStarsReviewIcon,
-  lightbulb: LightbulbIcon,
-  chatBubble: ChatBubbleIcon,
-  giftBox: GiftBoxIcon,
-  infoRounded: InfoRoundedIcon,
-  medal: MedalIcon,
-  docCheck: DocCheckIcon,
-  shieldLock: ShieldLockIcon,
-};
-
 const renderIcon = (
   item: {icon: string; iconType: string},
   iconColor: string,
@@ -253,7 +231,23 @@ const renderIcon = (
 };
 
 // @ai-start
+/**
+ * On iPad, wide windows show the list beside the page, so this first screen
+ * of the stack is the default page there; narrower ones show the iPad list.
+ */
 export default function SettingsScreen() {
+  const {isTablet, width} = useResponsive();
+  if (!isTablet) {
+    return <PhoneSettingsScreen />;
+  }
+  return width >= SETTINGS_SPLIT_MIN_WIDTH ? (
+    <MushafSettingsScreen />
+  ) : (
+    <TabletSettingsHome />
+  );
+}
+
+function PhoneSettingsScreen() {
   const router = useRouter();
   const {theme} = useTheme();
   const bottomInset = useBottomInset();
@@ -278,14 +272,6 @@ export default function SettingsScreen() {
 
   const iconColor = theme.colors.text;
   const chevronColor = theme.colors.textSecondary;
-
-  const trackColor = useMemo(
-    () => ({
-      false: Color(theme.colors.text).alpha(0.1).toString(),
-      true: Color(theme.colors.text).alpha(0.65).toString(),
-    }),
-    [theme.colors.text],
-  );
 
   const handleSettingPress = async (type: string) => {
     switch (type) {
@@ -461,12 +447,9 @@ export default function SettingsScreen() {
                   })}
                 </Text>
               </View>
-              <Switch
+              <NativeSwitch
                 value={analyticsEnabled}
                 onValueChange={handleAnalyticsToggle}
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
                 style={styles.switchStyle}
               />
             </View>,
@@ -495,12 +478,9 @@ export default function SettingsScreen() {
                     Show the floating developer tools button
                   </Text>
                 </View>
-                <Switch
+                <NativeSwitch
                   value={showFloatingDevMenu}
                   onValueChange={toggleFloatingDevMenu}
-                  trackColor={trackColor}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={trackColor.false}
                   style={styles.switchStyle}
                 />
               </View>,

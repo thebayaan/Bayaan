@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {QariahMushafLoading} from '@/components/QariahMushafLoading'; // @ai Qariah
 import {Stack, useLocalSearchParams, useRoute} from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
+import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
@@ -179,20 +179,10 @@ export default function MushafScreen() {
     return undefined;
   }, [surah, ayah]);
 
-  // Allow landscape while the mushaf screen is open; re-lock portrait on exit.
-  // QARIAHV2-C (#54): both calls reject when an OEM killed the Activity (benign). `?.`: tests stub them.
-  useEffect(() => {
-    ScreenOrientation.unlockAsync()?.catch(() => {
-      /* Activity may be gone (OEM-killed); benign, swallow it. */
-    });
-    return () => {
-      ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.PORTRAIT_UP,
-      )?.catch(() => {
-        /* Activity may be gone (OEM-killed); benign, swallow it. */
-      });
-    };
-  }, []);
+  // Phones may turn to landscape while the mushaf screen is open and go back
+  // to portrait on exit. iPads aren't locked, so leaving the reader in
+  // landscape keeps the app in landscape. @ai
+  usePhoneOrientation('free'); // @ai
 
   // Track mushaf screen for session restore (MMKV — sync writes survive force-kill)
   useEffect(() => {
