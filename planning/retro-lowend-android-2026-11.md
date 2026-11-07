@@ -58,7 +58,7 @@ The RAM tag (#756) is a new device characteristic in PostHog events. The Release
 
 ## 5b. Builds and stamps
 
-- **No upload from the close-out** (hard rule #14). Another session published the internal beta 3.2.4 (3942) from `qariah/anr-return-closeout` during this close-out (TestFlight and Play internal, 16:51Z). It carries all of this work and its own player fix; an upload of 3951 would have replaced it on both internal tracks without that fix. That session was told (cross-session message), and the PERF-09 id stays theirs (this work's case is PERF-10).
+- **No upload from the close-out** (hard rule #14). Another session published the internal beta 3.2.4 (3942) from `qariah/anr-return-closeout` during this close-out (TestFlight and Play internal, 16:51Z). It carries the JS of this work and its own player fix. Its native layer missed the #773 and #779 patches: that worktree's `node_modules` predated them, and patch-package runs only at install (a correction from that session). It uploads a new build (3943 or later) from PR #791. An upload of 3951 would have collided with it on both internal tracks. That session was told (cross-session message), and the PERF-09 id stays theirs (this work's case is PERF-10).
 - **Stamps (`scripts/stamp-fixed-in.mjs --apply`):** #740 `fixed-in:3813` (PRs #741, #742, in the internal beta of 2026-11-03); #71 and #218 `fixed-in:3942` (PRs #703, #704). Ledger lines in `docs/operations/triage-state.md`. 3942 joins `engagement.buildsToWatch` with the close-out of its own session.
 - **Release notes:** the guide https://claude.ai/artifact/9muFj8tHnMNkCYFfc4LFpA asks the owner to sign off the 3.2.4 text before the public beta. After the update from 3.2.3 nothing opens by itself (the update pages stay at 3.2.3), so users read the notes only in Settings › What's New.
 
@@ -72,6 +72,7 @@ The RAM tag (#756) is a new device characteristic in PostHog events. The Release
 - **A reader left open confounded the cold-start numbers** (#399). The lab setup ended on the reader, so each cold start restored it, and the splash waits for its page. Rule: start a cold-start measurement from Listen, and record the last screen.
 - **The estimates of the expert review were 3–6 times too high** (30–80 MB against 0–12 MB). Rule: measure an option on the phone before you build it into a PR.
 - **The first patch-package run took 75,983 lines of build output** (`.cxx`, `build`). Rule: make an Android library patch with `--exclude` for the build folders, and read the patch size before the commit.
+- **A `node_modules` from before a patch change builds the old native code with no error.** This close-out met it at the start (the old expo-audio patch stayed applied, and patch-package refused the new one); the other session's 3942 shipped without the #773 and #779 patches. Rule: after a branch move or a merge that changes `patches/`, reverse the old patch and run `npx patch-package` before a native build, and check each changed patch in `node_modules`.
 - **A bare `#397` in a PR text links to GitHub issue #397**, an unrelated issue. Rule: write "TECH_DEBT row 397" in GitHub text.
 - **The Medium lock defect was in PR #702 for 11 days.** The PR waited for a merge, and nothing reviewed it. Rule: a PR that changes a shared device script gets a code review before it waits.
 
