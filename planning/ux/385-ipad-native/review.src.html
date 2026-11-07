@@ -299,6 +299,12 @@ footer{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:
 .scr .exm{font-size:13px;font-weight:700;color:var(--amber)}
 .scr .card560{position:absolute;inset-inline:0;margin:0 auto;width:min(560px,calc(100% - 48px));background:var(--bg);border-radius:20px;box-shadow:0 20px 60px rgba(6,21,28,.3);z-index:8;overflow:hidden;display:flex;flex-direction:column}
 .scr .scrim{position:absolute;inset:0;background:var(--dim);z-index:7}
+.scr .mpage{position:relative;flex:none;background:#f6f5ef;box-shadow:0 1px 10px rgba(6,21,28,.10);border-radius:4px;overflow:hidden}
+.scr .mpage img{width:100%;height:100%;display:block}
+.scr.dark .mpage{background:#0b1015;box-shadow:none}
+.scr.dark .mpage img{filter:invert(1) hue-rotate(180deg) brightness(.92)}
+.scr .mhl{position:absolute;background:rgba(33,150,243,.16);border-radius:6px}
+.scr .plabel{font-size:13px;color:var(--tx2);text-align:center}
 /* settings */
 .scr .slist{flex:none;border-inline-end:1px solid color-mix(in srgb,var(--tx) 8%,transparent);display:flex;flex-direction:column;overflow:hidden}
 .scr .sgh{font-size:13px;font-weight:600;letter-spacing:1.2px;color:var(--tx2);opacity:.85;padding:16px 16px 6px;text-transform:uppercase}
@@ -421,7 +427,7 @@ footer{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:
 <script>
 (function(){
 'use strict';
-var IMG={zaynab:'{{IMG:zaynab.jpg}}',atii:'{{IMG:atii.jpg}}',abeeer:'{{IMG:abeeer.jpg}}',aisha:'{{IMG:aisha.jpg}}',anwar:'{{IMG:anwar.jpg}}',asma:'{{IMG:asma.jpg}}',assiatou:'{{IMG:assiatou.jpg}}',bouchra:'{{IMG:bouchra.jpg}}',chaima:'{{IMG:chaima.jpg}}',chaimae:'{{IMG:chaimae.jpg}}',sabaha:'{{IMG:sabaha.jpg}}',ramla:'{{IMG:ramla.jpg}}',logo:'{{IMG:logo.png}}',logoD:'{{IMG:logo-dark.png}}',before:'{{IMG:before-13l.jpg}}'};
+var IMG={zaynab:'{{IMG:zaynab.jpg}}',atii:'{{IMG:atii.jpg}}',abeeer:'{{IMG:abeeer.jpg}}',aisha:'{{IMG:aisha.jpg}}',anwar:'{{IMG:anwar.jpg}}',asma:'{{IMG:asma.jpg}}',assiatou:'{{IMG:assiatou.jpg}}',bouchra:'{{IMG:bouchra.jpg}}',chaima:'{{IMG:chaima.jpg}}',chaimae:'{{IMG:chaimae.jpg}}',sabaha:'{{IMG:sabaha.jpg}}',ramla:'{{IMG:ramla.jpg}}',logo:'{{IMG:logo.png}}',page1:'{{IMG:page1.jpg}}',page2:'{{IMG:page2.jpg}}',logoD:'{{IMG:logo-dark.png}}',before:'{{IMG:before-13l.jpg}}'};
 
 /* ---------- icons (Feather) ---------- */
 var P={
@@ -584,6 +590,34 @@ function reader(o){
   return h;
 }
 
+/* ---------- Mushaf page view with the ayah panel ---------- */
+var ASPECT=637/870;
+function mushaf(o){
+  var c=o.c,W=o.w,H=o.h,open=!!o.panel,side=open&&c!=='medium',pw=side?360:0,tab=o.ptab||'tafsir';
+  var aw=W-pw-24,ah=H-24-64-84,spread=false,pgw;
+  if(c!=='medium'&&W>H){pgw=Math.min(640,Math.floor((aw-12)/2),Math.floor(ah*ASPECT));spread=pgw>=420;}
+  if(!spread)pgw=Math.min(720,aw,Math.floor(ah*ASPECT));
+  var pgh=Math.round(pgw/ASPECT);
+  var hl=open?'<span class="mhl" style="left:2.5%;width:64%;top:37.4%;height:6.6%"></span><span class="mhl" style="left:63%;width:29%;top:44.2%;height:6.6%"></span>':'';
+  var pg=function(img,num,h){return '<div class="col" style="gap:6px;align-items:center"><div class="mpage" style="width:'+pgw+'px;height:'+pgh+'px"><img src="'+IMG[img]+'" alt="Mushaf page '+num+'">'+(h||'')+'</div><span class="plabel">'+num+'</span></div>';};
+  var pages=spread?pg('page1',1,'')+pg('page2',2,hl):pg('page2',2,hl); /* the row is RTL: page 1 sits on the right, page 2 on the left */
+  var h='<div class="shell"><div class="pane"><div class="status"></div><div class="rtop"><span class="ib glass" aria-label="Back">'+ic('left','mir')+'</span><div class="tpill"><b>Al-Baqarah '+ic('down')+'</b><span>Page 2 · Juz 1 · Hafs</span></div><span class="ib glass" aria-label="Share">'+ic('share')+'</span><span class="ib glass" aria-label="Reading settings">'+ic('sliders')+'</span><span class="ib '+(open?'on':'glass')+'" aria-label="Ayah panel" aria-pressed="'+open+'">'+ic('sideR','mir')+'</span></div>';
+  h+='<div class="scroll"><div class="row" style="justify-content:center;gap:12px;padding-top:4px" dir="rtl">'+pages+'</div></div>';
+  h+='<div class="rbot"><span class="ib glass" aria-label="Search">'+ic('search')+'</span><span class="ib glass" aria-label="Play">'+ic('play')+'</span><span class="ib glass" aria-label="Reflections">'+ic('msg')+'</span></div></div>';
+  var P=ayahPanel('2:2','Al-Baqarah',tab,'There is no Doubt in the Qur\'an','The Book is the Qur\'an, and Rayb means doubt. Ibn Abi Hatim said, “I do not know of any disagreement over this explanation.”');
+  if(side)h+='<aside class="panel" style="width:'+pw+'px"><div class="status"></div>'+P+'</aside>';
+  h+='</div>';
+  if(open&&!side)h+='<div class="scrim"></div><div class="card560" style="top:'+Math.round(H*0.42)+'px"><div style="height:8px"></div>'+P+'</div>';
+  return h;
+}
+function ayahPanel(key,surah,tab,tTitle,tText){
+  var body;
+  if(tab==='tafsir')body='<div class="src2">Ibn Kathir (Abridged)</div><h4>'+tTitle+'</h4><p>'+tText+'</p>';
+  else if(tab==='refl')body='<div class="col" style="gap:10px;align-items:flex-start;padding-top:24px"><span class="ib round" aria-hidden="true">'+ic('users')+'</span><b style="font-size:16px">No reflections yet</b><span class="t2" style="font-size:16px">Publish reflections from a verse long-press to share them on QuranReflect.</span></div>';
+  else body='<div class="notec"><span class="exm">Example note</span><span>Memorize ayahs 1–5 this week.</span><span class="src2">5 Nov</span></div><span class="obtn" style="align-self:flex-start">'+ic('edit')+'Add Personal Note</span>';
+  return '<div class="phd"><div class="col" style="flex:1;line-height:1.25"><b style="font-size:16px">Ayah '+key+'</b><span class="src2">'+surah+'</span></div><span class="ib" aria-label="Close panel">'+ic('x')+'</span></div><div class="segc" role="tablist"><span data-ptab="tafsir" class="'+(tab==='tafsir'?'on':'')+'">Tafsir</span><span data-ptab="refl" class="'+(tab==='refl'?'on':'')+'">Reflections</span><span data-ptab="notes" class="'+(tab==='notes'?'on':'')+'">Personal Notes</span></div><div class="pbody">'+body+'</div>';
+}
+
 /* ---------- Collection: Loved ---------- */
 var LOVED=[['zaynab',36,"Hafs A'n Assem"],['chaimae',67,"Warsh A'n Nafi'"],['bouchra',18,"Warsh A'n Nafi'"],['asma',49,"Hafs A'n Assem"]];
 function collection(o){
@@ -630,7 +664,8 @@ function player(o){
 var SCREENS={
  listen:{label:'Listen',sel:'listen',fn:listen,shell:true,ar:true},
  profile:{label:'Qariah profile',sel:'listen',fn:profile,shell:true},
- reader:{label:'Reader and ayah panel',fn:reader,shell:false},
+ mushaf:{label:'Mushaf page',fn:mushaf,shell:false},
+ reader:{label:'Verse view and ayah panel',fn:reader,shell:false},
  collection:{label:'Collection',sel:'loved',selRail:'collection',fn:collection,shell:true},
  settings:{label:'Settings',sel:'settings',fn:settings,shell:true},
  player:{label:'Now Playing',fn:player,shell:false}
@@ -638,7 +673,7 @@ var SCREENS={
 
 function screenHTML(key,dev,o){
   var d=DEV[dev],c=wclass(d.w),t=T[o.lang==='ar'&&SCREENS[key].ar?'ar':'en'],sc=SCREENS[key];
-  var opt={c:c,t:t,w:d.w,h:d.h,dark:o.dark,lang:(t===T.ar?'ar':'en'),cl:o.cl,ptab:o.ptab,long:o.long};
+  var opt={c:c,t:t,w:d.w,h:d.h,dark:o.dark,lang:(t===T.ar?'ar':'en'),cl:o.cl,ptab:o.ptab,long:o.long,panel:o.panel};
   var inner;
   if(sc.shell){var sbW=sbw(c);opt.pw=d.w-sbW;var sel=c==='medium'&&sc.selRail?sc.selRail:sc.sel;
     inner='<div class="shell">'+sidebar(c,t,sel,o.playing!==false&&c!=='medium',o.dark)+'<div class="pane"><div class="status"></div>'+sc.fn(opt)+(c==='medium'&&o.playing!==false?dock(t):'')+'</div></div>';}
@@ -657,7 +692,7 @@ function frame(stage,w,h,html,zoom){
 
 var dark=matchMedia('(prefers-color-scheme: dark)').matches;
 var rootT=document.documentElement.getAttribute('data-theme');if(rootT)dark=rootT==='dark';
-var st={screen:'listen',dev:'l11',dark:dark,lang:'en',zoom:false,ptab:'tafsir',menu:null,long:false};
+var st={screen:'listen',dev:'l11',dark:dark,lang:'en',zoom:false,ptab:'tafsir',menu:null,long:false,panel:false};
 var mockStage=document.getElementById('mockStage'),fitMock=null;
 
 var NOTES={
@@ -665,6 +700,8 @@ var NOTES={
    qa:['The "Browse by" card lays its three tiles in one row beside the title from 900 pt; below 900 pt they sit under the title, as on the phone.','Each tile gets one caption line, cut with an ellipsis: "68 qariahs", "114 surahs", "Random recitation" (new strings, with Arabic lines).','Newly Added and Browse by Rewaya use the same column math as upstream shelves. A long name ("Anwar Mansour رحمها الله (~2010s)") cuts at one line.','Arabic mirrors the sidebar, the tiles and the rows; photos and the play icon stay.','<code>accessible={false}</code>: the Browse-by card, each Continue Listening card, the sidebar mini player and the dock (each holds buttons). "Clear" gets hitSlop to 44 pt.']},
  profile:{up:['Round photo hero (200 pt, 240 at 900+) with Play all, Shuffle, Favorite and Download.','Surah rows become a table with Revelation and Ayahs columns once the list is 720 pt wide.','The ••• opens an anchored menu, not a bottom sheet. Tap a ••• in the mock to see it.'],
    qa:['The country chip and the bio line stay under the name.','At 13-inch landscape the hero pins as a leading column and the table scrolls beside it (upstream "MAY" rule).','One rewayah shows as one tab, as on the phone. The sort chips are 36 pt with hitSlop 4 to 44 pt.','"Long name" shows the longest name in the photo set (33 characters): the hero wraps it when the column is narrow (Split View), a card cuts it at one line with the honorific isolated.','<code>accessible={false}</code>: the hero (it holds the actions) and each surah row (it holds the ••• button). Each ••• says "More options for {surah}".']},
+ mushaf:{up:['Each page sizes from the pane. In landscape from 900 pt, two facing pages show when each page can be 420 pt wide: the even page on the left, the odd page on the right, as in a printed Mushaf. Qariah has this already (Sprint 45, 46).','The page stays across rotation and window resizes (the native rotation stage, <code>readerListKey</code>, <code>pageForSpread</code>).','Space and Shift-Space or the arrow keys turn the page; tap zones on the outer 15% for a pointer or Pencil; Option-Space plays (upstream #447).','Reading settings open as a popover beside the button, not as a full-width sheet (upstream, 30 October).'],
+   qa:['New: the ayah panel opens beside the page. On a 13-inch iPad in landscape the spread stays (two pages of about 500 pt beside the 360 pt panel). On an 11-inch iPad it changes to one page and the panel. Below 900 pt it is a centred card. Press "Ayah panel open" to compare.','The selected ayah (2:2 here) stays highlighted on the page while the panel is open.','The page images are crops of a DigitalKhatt capture; dark pages invert the light capture as a stand-in for the dark-default reading theme.','<code>accessible={false}</code>: the panel and the card.']},
  reader:{up:['The verse column stays at most 680 pt, centred in the space left.','Two-page Mushaf spreads in landscape stay as they are.','Upstream asks for a trailing side panel for tafsir and verse actions from 900 pt; nobody has built it yet.'],
    qa:['New: a 360 pt ayah panel with Tafsir, Reflections and Personal Notes for the selected ayah. The page stays visible. Below 900 pt the same panel opens as a centred card.','Reused strings: Tafsir, Reflections, Personal Notes, Add Personal Note, No reflections yet, the reflections hint, Ibn Kathir (Abridged). New strings: "Ayah {key}" (panel title), and the labels "Ayah panel", "Close panel", "More options for ayah {key}".','Each ayah ••• is a 44 pt button; the segmented control is 44 pt.','Translation text is reading text (18 pt, user-sized); UI text is 16 and 13.','<code>accessible={false}</code>: the panel, the card and each verse card. Tap Tafsir, Reflections or Personal Notes in the mock.']},
  collection:{up:['Collection sections live in the sidebar from 900 pt, so Loved opens with one tap.','Rows inset from the pane edge by the page margin, with a 12 pt pressed and hover fill.'],
@@ -679,11 +716,11 @@ function renderControls(){
   cs.innerHTML='<span class="k">Screen</span>'+Object.keys(SCREENS).map(function(k){return '<button type="button" data-s="'+k+'" aria-pressed="'+(st.screen===k)+'">'+SCREENS[k].label+'</button>';}).join('');
   cd.innerHTML='<span class="k">Window</span>'+Object.keys(DEV).map(function(k){return '<button type="button" data-d="'+k+'" aria-pressed="'+(st.dev===k)+'">'+DEV[k].label+'</button>';}).join('');
   var arOk=!!SCREENS[st.screen].ar;
-  co.innerHTML='<span class="k">Look</span><button type="button" data-t="light" aria-pressed="'+(!st.dark)+'">Light</button><button type="button" data-t="dark" aria-pressed="'+st.dark+'">Dark</button><button type="button" data-l="en" aria-pressed="'+(st.lang==='en'||!arOk)+'">English</button><button type="button" data-l="ar" lang="ar" aria-pressed="'+(st.lang==='ar'&&arOk)+'"'+(arOk?'':' disabled title="Arabic is mocked on Listen only"')+'>العربية</button>'+(st.screen==='profile'?'<button type="button" data-long="1" aria-pressed="'+st.long+'">Long name</button>':'');
+  co.innerHTML='<span class="k">Look</span><button type="button" data-t="light" aria-pressed="'+(!st.dark)+'">Light</button><button type="button" data-t="dark" aria-pressed="'+st.dark+'">Dark</button><button type="button" data-l="en" aria-pressed="'+(st.lang==='en'||!arOk)+'">English</button><button type="button" data-l="ar" lang="ar" aria-pressed="'+(st.lang==='ar'&&arOk)+'"'+(arOk?'':' disabled title="Arabic is mocked on Listen only"')+'>العربية</button>'+(st.screen==='profile'?'<button type="button" data-long="1" aria-pressed="'+st.long+'">Long name</button>':'')+(st.screen==='mushaf'?'<button type="button" data-panel="1" aria-pressed="'+st.panel+'">Ayah panel open</button>':'');
 }
 function renderMock(){
   var d=DEV[st.dev];
-  fitMock=frame(mockStage,d.w,d.h,screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long}),st.zoom);
+  fitMock=frame(mockStage,d.w,d.h,screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long,panel:st.panel}),st.zoom);
   var c=wclass(d.w);
   var cap=document.createElement('p');cap.className='cap';cap.textContent=d.label+', '+d.w+' × '+d.h+' pt, width class "'+c+'"';mockStage.appendChild(cap);
   var n=NOTES[st.screen];
@@ -696,6 +733,7 @@ document.addEventListener('click',function(e){
   if(b&&b.dataset.t){st.dark=b.dataset.t==='dark';renderControls();renderMock();return;}
   if(b&&b.dataset.l&&!b.disabled){st.lang=b.dataset.l;renderControls();renderMock();return;}
   if(b&&b.dataset.long){st.long=!st.long;renderControls();renderMock();return;}
+  if(b&&b.dataset.panel){st.panel=!st.panel;renderControls();renderMock();return;}
   var pt=e.target.closest('[data-ptab]');if(pt){st.ptab=pt.dataset.ptab;renderMock();return;}
   var mm=e.target.closest('[data-menu]');
   var scr=mockStage.querySelector('.scr');
@@ -736,8 +774,8 @@ function renderInv(){
 document.getElementById('invF').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;invF=b.dataset.f;renderInv();});
 
 var hm=/^#m-([a-z]+)-([a-z0-9]+)((?:-[a-z]+)*)$/.exec(location.hash||'');
-if(hm&&SCREENS[hm[1]]&&DEV[hm[2]]){st.screen=hm[1];st.dev=hm[2];var fl=hm[3]||'';st.dark=fl.indexOf('-dark')>=0;st.lang=fl.indexOf('-ar')>=0?'ar':'en';var tb=/-tab([a-z]+)/.exec(fl);if(tb)st.ptab=tb[1];st.long=fl.indexOf('-long')>=0;
-  if(fl.indexOf('-solo')>=0){var d0=DEV[st.dev];document.querySelector('.wrap').outerHTML='<div id="solo">'+screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long})+'</div>';document.body.style.margin='0';return;}}
+if(hm&&SCREENS[hm[1]]&&DEV[hm[2]]){st.screen=hm[1];st.dev=hm[2];var fl=hm[3]||'';st.dark=fl.indexOf('-dark')>=0;st.lang=fl.indexOf('-ar')>=0?'ar':'en';var tb=/-tab([a-z]+)/.exec(fl);if(tb)st.ptab=tb[1];st.long=fl.indexOf('-long')>=0;st.panel=fl.indexOf('-panel')>=0;
+  if(fl.indexOf('-solo')>=0){var d0=DEV[st.dev];document.querySelector('.wrap').outerHTML='<div id="solo">'+screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long,panel:st.panel})+'</div>';document.body.style.margin='0';return;}}
 renderControls();renderMock();renderCmp();renderInv();
 var to;addEventListener('resize',function(){clearTimeout(to);to=setTimeout(function(){fitMock&&fitMock();fitCmp&&fitCmp();},80);});
 })();
