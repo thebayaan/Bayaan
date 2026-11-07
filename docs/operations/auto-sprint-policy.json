@@ -5,6 +5,7 @@
   "runLimits": {
     "_comment": "Hard limits for every scheduled run (planning/claude-cloud-migration-plan.md §9). ONE block holds every value; do not copy a value into a skill or a prompt. Readers: .claude/hooks/qariah-run-limits.sh (tool-call cap, wall clock, repeat stop, unbounded long commands), scripts/run-start.sh (disk floor, stale markers), scripts/bounded.sh users (commandMinutes). The hook and run-start.sh read this block from origin/qariah-main, so a change takes effect when it merges. The tool-call cap counts main-thread calls only; subagent calls are recorded but not capped. Calibration: loop days with no output used 33-95 calls; the clean ships on 09-10 and 09-24 used 126-188 main-thread calls and up to ~5 h 10 min.",
     "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
+    "upstreamSteward": { "maxToolCalls": 200, "maxWallMinutes": 120 },
     "drafts": { "maxToolCalls": 200, "maxWallMinutes": 180 },
     "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
     "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
@@ -34,6 +35,28 @@
     "ledgerOnlyPaths": [
       "docs/operations/triage-state.md"
     ],
+    "upstreamSync": {
+      "_comment": "The weekly upstream sync (owner decision 2026-11-04, docs/operations/feedback-graph.md → Decisions): an agent may merge an upstream sync into qariah-main after a green verification beta on both platforms. The cloud routine qariah-upstream-steward (.claude/routines/qariah-upstream-steward.md, Monday 18:00 UTC) resolves a conflict on a branch chore/upstream-sync-<date>, runs the static gates, writes the seam record, and opens the PR READY with the label. The auto-sprint adopts it like a loop draft (post-sprint Step 0.6): it rides the internal beta on both platforms with the Tier-2 boot gate, and merges only with every gate green, as a MERGE COMMIT (merge.method; a squash severs the upstream merge base). A sync PR is adopted ALONE: no loop draft rides the same sprint, so a red gate names the absorption. HELD for the owner (holdLabel, an owner-queue decision item when scripts/owner-queue.mjs exists, else a card line under HELD) when a conflict touches a seamPath, when the Expo major changes (a native absorption needs a Mac and a human sprint), or when more than maxConflictFiles files conflict.",
+      "label": "upstream-sync",
+      "branchPattern": "^chore/upstream-sync-",
+      "adoptAlone": true,
+      "seamPaths": [
+        "services/auth/",
+        "services/userState/",
+        "config/",
+        "assets/data/catalog.json",
+        "data/reciters-fallback.json"
+      ],
+      "maxConflictFiles": 60,
+      "holdLabel": "needs-decision",
+      "recordFile": "docs/operations/upstream-conflicts.ndjson",
+      "steward": {
+        "routine": ".claude/routines/qariah-upstream-steward.md",
+        "schedule": "0 18 * * 1 (UTC; two hours after upstream-sync.yml)",
+        "queueLimit": 6,
+        "pingDays": 7
+      }
+    },
     "requireChecksGreen": true,
     "checksGreenScript": "node scripts/local-pr-checks.mjs --pr=<n>",
     "advisoryWorkflows": [

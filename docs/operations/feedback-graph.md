@@ -152,12 +152,16 @@ Each role is one scheduled run with one skill. It reads the reports of the roles
 | **Device Verifier** | inside the Integrator and the Auditor; `qariah-boot-gate-verify` and the case scripts | a build, the case ids | PASS/FAIL per case id, screenshots, logs | the Maestro flows and the iPhone driver assert the screen tree; a FAIL carries the debug id | exists |
 | **Release Auditor** (adversarial) | Mac task after the Integrator; every two days for a public-beta candidate, Monday for a production candidate | the candidate build, its evidence directory, the telemetry of the builds in `buildsToWatch` | `READY` or `NOT READY` on the card, with the case verdicts | it installs the candidate fresh on all three devices and runs Stage 1 again; it opens five claimed screenshots and logs at random; it reruns five claimed cases | new |
 | **Promoter** | Mac task every 2 hours, 7am–11pm PT | `owner-reply:` comments on the card | the public beta, or the production submission; the source mirror; the privacy check; the fixed-in stamps | the store read-back (TestFlight build state, Play track state), the IPA plist check, the APK/AAB font check | new |
+| **Upstream Steward** | cloud routine, Monday 18:00 UTC (after `upstream-sync.yml`) | the sync PR or the conflict issue, `DIVERGENCE_LEDGER.md`, the open Qariah PRs on `thebayaan/Bayaan` | the sync PR ready with `upstream-sync` and every conflict file's resolution; `docs/operations/upstream-conflicts.ndjson`; the seam report on the PR; an RFC seed in `planning/rfc-seeds/`; a held sync as an owner decision | tsc, the full Jest suite, the duplicate-key, branding and URL-leak checks on the merged tree; the Integrator's beta on both platforms is the merge gate (`adopt.upstreamSync`) | new (2026-11-06), enabled |
 | **Rollout Watcher** | the mirror launch agent every 6 hours, plus triage Step 1.5 | `active-rollout.json`, Sentry release health, Play vitals | the Android fraction; a pause; the ramp completion; `prod-close.mjs` | the store read-back after every write | exists; pause and complete are new authority |
 | **Steward** | cloud routine every 2 hours (`qariah-steward`, Gmail connector) | the open `owner-queue` issues, the owner's replies, git, the repository, the read-only APIs | an answer and a close; `loop-actionable` with an Evidence block; a small docs PR; an assignment and one email for an owner-only item | it re-reads the live state before an escalation; it validates the Evidence block with `evidence-block.mjs`; its run-health line | new (2026-11-04) |
 
 ### The weekly cycle
 
 ```
+Monday        16:00 UTC upstream-sync.yml → 18:00 UTC Upstream Steward: the sync PR ready (`upstream-sync`)
+              next Integrator run adopts it ALONE → internal beta (both stores) → merge commit
+              a seam conflict, an Expo major or > 60 conflict files: HELD, an owner decision
 every day     08:13 UTC collectors → cloud Triage → card
               1pm   Fixer → draft PRs
               3pm   Integrator → auto/<date> → internal beta (both stores) → self-merge
@@ -238,7 +242,7 @@ A store cannot take a build back from a phone. A rollback is a **stop** plus a *
 Owner replies in chat, 2026-11-04, on the review of the nine practices (adversarial review, simplify reviews, upstream, test generation, retros, user feedback, scoping, UX, anomalies):
 
 - **Store replies stay with the owner.** Agents draft; the owner names the numbers; no auto-post.
-- **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` stay under the queue limit (about 6 open; S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; not built yet).
+- **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` stay under the queue limit (about 6 open; S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; built 2026-11-06: `.claude/routines/qariah-upstream-steward.md`, `adopt.upstreamSync` in the policy, `scripts/upstream-seam.mjs`, `scripts/upstream-queue.mjs`; the routine is enabled since 2026-11-06). A sync that conflicts in a Qariah seam file (auth, user-state, branding, flags, catalog), changes the Expo major, or conflicts in more than 60 files is HELD for the owner.
 - **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; not built yet).
 - **Build order:** anomaly detection and the rollback path (done above), then scoping (7), then the UX agent (8), then test generation and retros (4, 5), then upstream (3), then adversarial review, simplify reviews and feedback (1, 2, 6).
 - **Owner queue (2026-11-04, built 2026-11-05):** an unattended run does not use AskUserQuestion, and never leaves a finding as prose. It puts the question in the owner queue and ends the run: it has nobody to answer it, and a run that waits for an answer is skipped the next day and nobody is told. Each one is an `owner-queue` issue.
