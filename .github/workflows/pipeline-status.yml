@@ -1,0 +1,82 @@
+# Pipeline status: refresh the JSON that the ops console's Pipeline page reads.
+#
+# scripts/pipeline-status.mjs reads the "Daily card" issue, the owner queue, the
+# open pull requests, the rollout file and the collect workflows with REST
+# `gh api` (no model). It writes pipeline/status.json and
+# pipeline/daily/<LA date>.json to the private signals bucket. The script uses
+# Node builtins only, so the job installs nothing and takes about 20 seconds.
+#
+# When it runs:
+#   - a comment on the pinned "Daily card" issue (label `ops`): a run-health,
+#     release-audit or promotion line, a card, an owner reply. The routine lines
+#     of the Steward and the Promoter (every 2 hours) do not start a job;
+#   - an `owner-queue` issue opens, closes or reopens, or gets the `escalated` label;
+#   - twice a day as a fallback (16:00 and 01:00 UTC), so that a run that left
+#     no line shows as missing on the page the same day;
+#   - by hand: Actions → Pipeline status → Run workflow.
+# The filter is the job-level `if`: another event starts no job, so it costs no
+# Actions minutes.
+#
+# SECRETS (repository): SIGNALS_R2_ACCOUNT_ID, SIGNALS_R2_ACCESS_KEY_ID,
+# SIGNALS_R2_SECRET_ACCESS_KEY, SIGNALS_R2_BUCKET (the same keys as the signals
+# snapshot). Rules and verdicts: scripts/lib/pipeline-status.mjs.
+
+name: Pipeline status
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened, closed, reopened, labeled]
+  schedule:
+    - cron: '0 16 * * *'
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+# A newer event replaces a run that waits or runs: the newest status wins.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  refresh:
+    name: Refresh the pipeline status
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issue_comment' &&
+        !github.event.issue.pull_request &&
+        github.event.issue.title == 'Daily card' &&
+        contains(github.event.issue.labels.*.name, 'ops') &&
+        !startsWith(github.event.comment.body, 'run-health task=steward ') &&
+        !startsWith(github.event.comment.body, 'run-health task=promoter ')) ||
+      (github.event_name == 'issues' &&
+        contains(github.event.issue.labels.*.name, 'owner-queue') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'escalated'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: scripts
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Compute and upload
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+        run: node --dns-result-order=ipv4first scripts/pipeline-status.mjs --upload
