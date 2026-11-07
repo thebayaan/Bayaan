@@ -38,7 +38,7 @@ tags:
 
 # 3. In Lite mode the full player shows the text card until "Show text".
 - tapOn: 'Search'
-- tapOn: 'Search surahs or reciters'
+- tapOn: 'Search surahs or (qariahs|reciters)'  # "reciters" before #535
 - inputText: 'Zaynab'
 - hideKeyboard
 - extendedWaitUntil:
