@@ -14,7 +14,7 @@
 | #756 | `56947078` | PostHog events carry `ram_gb`. |
 | #764 | `222545cd` | TECH_DEBT #399 closed (a reader restore, not a defect). |
 | #773 | `50da4e0c` | The worklets frame queue pauses in the background (TECH_DEBT #397). |
-| Close-out PR | CLOSEOUT_PR | PR #702 (A10s plan, multi-device scripts, `android-archive.sh --lab`), the lock fix from its review, SET-08 and PERF-10 with `regression/settings/lite-mode.yaml`, two 3.2.4 changelog lines, the records. |
+| [#790](https://github.com/omar-zarka/qariah-v2/pull/790) | (this PR) | PR #702 (A10s plan, multi-device scripts, `android-archive.sh --lab`), the lock fix from its review, SET-08 and PERF-10 with `regression/settings/lite-mode.yaml`, two 3.2.4 changelog lines, the records. |
 
 ## What did not land
 
