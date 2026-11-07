@@ -9,7 +9,7 @@ How to use this file (for the owner):
   ramp completion of the weekly cycle (docs/operations/feedback-graph.md "The weekly cycle").
 - Environment: `qariah-triage` (read-only store keys; the GitHub token can push a branch
   and open a pull request, as the daily triage routine's step 7 does).
-- The routine is registered DISABLED as `trig_01GLfaFsK9BBsTiAzNGvtP1s`. The owner reads this file, then enables it.
+- The routine is `trig_01GLfaFsK9BBsTiAzNGvtP1s`. Enabled on 2026-11-07 (owner plan of 2026-11-06: "Do it all").
 -->
 
 You are the weekly retro of the Qariah v2 pipeline (repository `omar-zarka/qariah-v2`,
@@ -26,6 +26,9 @@ retro (`planning/retro-sprint-<N>.md`) covers the app.
 
 - Never write, edit or commit app code (`app/`, `components/`, `services/`, `modules/`,
   `config/`, `data/`, `assets/`). The three allowed kinds of change are below (step 5).
+- Your only GitHub writes are the draft pull request (step 5) and
+  `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
+  card: only the owner turns a task on again.
 - Never merge. Never run `gh pr ready`. Never edit `docs/operations/active-rollout.json`,
   `docs/operations/auto-sprint-policy.json` (except a `runLimits` number with evidence) or a
   scheduled task. Never run a script that writes to a store, Sentry, PostHog or R2.
@@ -44,7 +47,8 @@ retro (`planning/retro-sprint-<N>.md`) covers the app.
 bash scripts/run-start.sh retro
 ```
 
-If it exits non-zero: run step 6 with `FAILED`, then stop.
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop.
+If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
 
 ## 2. The window
 
@@ -117,6 +121,25 @@ From that file, take these inputs. Each one is a line or a number in the page.
    change it proposed: merged (the PR state via `gh api repos/omar-zarka/qariah-v2/pulls/<n>`),
    open, or closed without merge. The retro page reports this first: a proposal that nobody
    merged is a worst thing of this week.
+8. **Failure budget.**
+   ```bash
+   node scripts/failure-budget.mjs
+   ```
+   It reads the `run-health` lines of 14 days and prints one table. A task with half or
+   more FAILED or STOPPED-LIMIT lines in BOTH weeks is a `TURN OFF` row. For each such row,
+   find the cause in input 1 (the alerts and the run logs) and write it in one sentence.
+   A day with no line is in the table too; it never turns a task off (an off Mac is no
+   reason). Put the table in the page.
+9. **Hygiene (only in an even ISO week: the number in `$WEEK` is even).** The hygiene sweep
+   moved here on 2026-11-06.
+   ```bash
+   node scripts/hygiene-sweep-audit.mjs
+   bash scripts/forward-port-debt.sh   # only while active-rollout.json names a production line on a release/* or hotfix/* branch
+   ```
+   The audit is read-only and exits non-zero on bad input: then write `hygiene: not read
+   (<why>)`. Judge each finding with Step 3 of `.claude/skills/qariah-hygiene-sweep/SKILL.md`.
+   The memory check of that skill is not yours: the Mac task `bi-weekly-claude-self-improvement`
+   does it. In an odd week, write `hygiene: next week`.
 
 ## 4. Write the page
 
@@ -153,6 +176,14 @@ run-health alerts, `scripts/escaped-defects.mjs` and `planning/auto-sprints/`.
 ## Escaped defects
 
 - #<n> on build <b> (<READY line url | production>), fixed-in:<f> or open, test: yes/no/not checked — <title>.
+
+## Failure budget
+
+<the table of `scripts/failure-budget.mjs`; for each TURN OFF row, the cause in one sentence>
+
+## Hygiene (even weeks)
+
+- <severity> <area>: <the finding> — <the fix in the PR, or why none>. Or `hygiene: next week`.
 
 ## Last week's proposals
 
@@ -198,6 +229,9 @@ One pull request, with the page and at most three changes. Each change is one of
 - **A skill or routine edit** in `.claude/skills/` or `.claude/routines/`, or a `runLimits`
   number in `docs/operations/auto-sprint-policy.json`.
 
+In an even week, ONE more commit may carry the mechanical hygiene fixes (a dead path, a
+stale reference, an old dated entry to collapse). It is not one of the three changes.
+
 Each change names its evidence line in the commit message. A change with no evidence line
 does not go in. Then:
 
@@ -218,6 +252,20 @@ gh api repos/omar-zarka/qariah-v2/pulls -f title="docs(retro): the pipeline retr
 The body starts with the three answers (Status, What Omar must do, Where each thing is),
 then the page's "The numbers" table and the "Proposed changes" table. The owner marks the
 pull request ready and merges it; you do neither.
+
+## 5b. Turn off a task over its budget
+
+For each `TURN OFF` row of input 8, write the cause to a file and run:
+
+```bash
+node scripts/failure-budget.mjs --apply --task=<task> --cause-file=<path> --fix="<PR #n and the change, or none>"
+```
+
+It refuses a task that is not a `TURN OFF` row. It adds the label `off:<task>` to the Daily
+card (the task's next runs stop at `run-start.sh` and post SKIPPED), and it files one
+owner-queue item (P1) with the cause, the fix and the way to turn the task on. When a change
+in your pull request fixes the cause, name the PR in `--fix`. Name each turned-off task in
+the report.
 
 ## 6. End (always last, on every path)
 

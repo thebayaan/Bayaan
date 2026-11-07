@@ -54,7 +54,7 @@ git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://g
 git fetch upstream develop --no-tags --quiet
 ```
 
-If `run-start.sh` exits non-zero: run step 7 with `FAILED`, then stop.
+If `run-start.sh` exits 3, the pause switch stopped the run: run step 7 with `SKIPPED`, then stop. If it exits non-zero otherwise: run step 7 with `FAILED`, then stop.
 
 ## 2. The queue (always, before any merge work)
 

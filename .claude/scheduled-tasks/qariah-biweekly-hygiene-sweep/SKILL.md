@@ -3,6 +3,8 @@ name: qariah-biweekly-hygiene-sweep
 description: Bi-weekly Qariah v2 docs/state hygiene sweep (proposal-only — audits CLAUDE.md rotation, memory single-home rule, ledgers; never auto-commits to qariah-main)
 ---
 
+> **DISABLED on 2026-11-06 (owner plan).** The weekly retro (`.claude/routines/qariah-weekly-retro.md`) runs this sweep every second week, and the Mac task `bi-weekly-claude-self-improvement` does the memory check. This file stays for its history; the task does not fire.
+
 Run the bi-weekly Qariah v2 documentation + project-state hygiene sweep.
 
 Guard first: run `bash ~/.claude/skills/machine-preflight/preflight.sh`. If `~/claude/qariah-v2` is absent, or the machine is offline, or `auth:gh` reports a gap, note the named skip reason from the preflight output and exit cleanly — do not retry.

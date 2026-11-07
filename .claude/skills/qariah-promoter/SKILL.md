@@ -23,7 +23,7 @@ The scheduled task ran `promotion next`. The exit code decides:
 
 A failure in this list uses up nothing: run `run-end.sh promoter FAILED`, and the next firing tries again. Set `build` and `sha` from `node scripts/owner-reply.mjs promotion next --action=public-beta --write --json`.
 
-1. `bash scripts/run-start.sh promoter`, then arm the guard. The `noclobber` makes the arm fail when another run holds the marker. Then stop with `SKIPPED`.
+1. `bash scripts/run-start.sh promoter`, then arm the guard. If it exits 3, the pause switch stopped the run: run `bash scripts/run-end.sh promoter SKIPPED` and stop. The `noclobber` makes the arm fail when another run holds the marker. Then stop with `SKIPPED`.
 
    ```bash
    ( set -o noclobber; printf promoter > .claude/.autonomous-run )

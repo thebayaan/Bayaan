@@ -38,7 +38,7 @@ reason to leave out `<DRY>`.
 bash scripts/run-start.sh triage <START>
 ```
 
-If it exits non-zero: run step 6 with `FAILED`, then stop.
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop. If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
 
 ## 2. Prepare the session
 
