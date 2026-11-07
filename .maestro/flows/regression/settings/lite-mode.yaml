@@ -37,18 +37,22 @@ tags:
 - assertVisible: 'Now: On'
 
 # 3. In Lite mode the full player shows the text card until "Show text".
-- tapOn: 'Search'
-- tapOn: 'Search surahs or (qariahs|reciters)'  # "reciters" before #535
-- inputText: 'Zaynab'
+# A long surah (Al-Mulk, the play-pause.yaml path): a short one ends during the flow, and the
+# notification card (NTF-11) then covers the player.
+- tapOn: '.*Listen'
+- tapOn: 'Surahs'
+- tapOn: 'Search surahs.*'
+- inputText: 'Mulk'
 - hideKeyboard
-- extendedWaitUntil:
-    visible: '.*Zaynab Talha.*'
-    timeout: 10000
+- tapOn: '.*Al-Mulk.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element: '.*Zaynab Talha.*'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - tapOn: '.*Zaynab Talha.*'
-- extendedWaitUntil:
-    visible: '.*JUZ.*'
-    timeout: 20000
-- tapOn: '.*Al-Fatihah.*'
 - waitForAnimationToEnd:
     timeout: 5000
 - runFlow:
@@ -84,6 +88,14 @@ tags:
 - stopApp
 - launchApp:
     clearState: false
+# After a play, the background-playback prompt (S33) can open over the screen.
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow:
+    when:
+      visible: 'NOT NOW'
+    commands:
+      - tapOn: 'NOT NOW'
 - tapOn: 'Settings'
 - scrollUntilVisible:
     element: 'Lite mode'
