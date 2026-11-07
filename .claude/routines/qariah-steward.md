@@ -150,6 +150,9 @@ The Mac hooks file `info` items named `a run waits: <task>`, `a run failed: <tas
 `a run ended with no run-end: <task>` (`scripts/notify-owner-queue.sh`). For each:
 
 1. Read the run's `run-health` lines on the `Daily card` issue (#510) for that date.
+   To find a stuck stage, run `node scripts/pipeline-status.mjs --json` (no model, REST
+   only): each stage has a verdict, and STUCK means two due runs in a row failed or left
+   no line. The ops console's Pipeline page shows the same JSON to the owner.
 2. `a run waits`: the run is stalled on a prompt. You cannot end a Mac session. The item is
    lane d only when it blocks a release; else answer it with the stall and what the next
    firing does (`run-start.sh` removes a stale marker after `staleMarkerHours`).
