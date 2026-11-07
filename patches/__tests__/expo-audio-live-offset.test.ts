@@ -60,7 +60,10 @@ describe('expo-audio iOS live offset (issue #763)', () => {
   it('reads currentDate() only for a ready, live item', () => {
     const getter = bodyAfter(source, 'var currentOffsetFromLive: Double? {');
     const call = getter.search(/\.currentDate\(\)/);
-    expectPatched(call !== -1, 'currentOffsetFromLive no longer reads currentDate()');
+    expectPatched(
+      call !== -1,
+      'currentOffsetFromLive no longer reads currentDate()',
+    );
     const guard = getter.slice(0, call);
     expectPatched(
       /\.status\s*==\s*\.readyToPlay/.test(guard),
@@ -75,7 +78,9 @@ describe('expo-audio iOS live offset (issue #763)', () => {
   it('uses the time of the tick in the status of a time-observer tick', () => {
     const update = bodyAfter(source, 'func updateStatus(with dict:');
     expectPatched(
-      /currentStatus\(\s*knownCurrentTime:\s*dict\["currentTime"\]/.test(update),
+      /currentStatus\(\s*knownCurrentTime:\s*dict\["currentTime"\]/.test(
+        update,
+      ),
       'updateStatus() reads currentTime again instead of the known time',
     );
     const status = bodyAfter(source, 'func currentStatus(knownCurrentTime');
