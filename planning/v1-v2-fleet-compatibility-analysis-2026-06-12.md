@@ -9,6 +9,7 @@
 - The fleet is **bimodal: ~40 % Android 11, ~33 % Android 14**, ~54 % on Android 10–12 total, ~11 % on Android 15/16 (growing).
 - **OEM-heavy: OnePlus + Samsung + Xiaomi ≈ 87 %** — exactly the aggressive-battery / OEM-boot brands behind our bg-audio-kill (#9, fixed) and One UI 7 boot-hang (#140) issues.
 - **RAM floor ≈ 3 GB; no measurable ≤2 GB cohort** → **defer the low-RAM adaptive mode** (S34.2). Confirmed by Play `deviceRamBucket` + inferred from the device makeup.
+  > **Superseded 2026-10-26.** Sentry's `ram_tier` tag shows 95 Android users below 3 GB in 30 days (about 13% of tagged users), and Play has 5 ANRs from the 2 GB Galaxy A10s on vc2027. The Play privacy floor hid the cohort. See `planning/samsung-a10s-device-plan.md`.
 - **The addressable compat surface is NOT backward (minSdk) — it's (a) the Android-11 + OEM mid-fleet and (b) forward-compat (16 KB / Android 15-16).** Cold-start defer (S34.1) targets the single largest cohort (Android 11). 16 KB audit (S34.3) covers the forward edge.
 
 ## Method + the key caveat

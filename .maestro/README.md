@@ -8,10 +8,15 @@ The **same** YAML runs on a local attached device and on BrowserStack App Automa
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 export PATH="$HOME/.maestro/bin:$HOME/Library/Android/sdk/platform-tools:$PATH"
-# Serialize the single device (see "Device contention" below) — always for automated runs:
-scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke/
-scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke/00-launch.yaml
+# Lock the device (see "Device contention" below) — always for automated runs. Name the serial
+# twice: to the lock and to Maestro (Maestro does not read ANDROID_SERIAL).
+S=8BNX1CU9Z   # Pixel 3; the Samsung A10s is R9AR20A7FPJ; `adb devices` lists the rest
+scripts/with-device-lock.sh --serial=$S --label="smoke" -- maestro --device $S test .maestro/flows/smoke/
+scripts/with-device-lock.sh --serial=$S --label="smoke" -- maestro --device $S test .maestro/flows/smoke/00-launch.yaml
 ```
+
+The Samsung A10s (32-bit only) needs an `armeabi-v7a` build: `SIDELOAD_ARCHS=armeabi-v7a bash scripts/android-archive.sh --lab`.
+Smoke passed 4 of 4 on it on 2026-10-26 (`planning/samsung-a10s-device-plan.md`).
 
 ### iOS simulator
 
@@ -56,7 +61,7 @@ scripts/iphone-device-test.sh QP-04 QP-09          # case ids map to their flows
   `a11y <png>` (a box on each element that VoiceOver can reach), `alert accept`, `lock`,
   `orientation landscape`, `open qariah://…`. Start WebDriverAgent first: `scripts/iphone/wda.sh start`.
 
-## Device contention (there is ONE Pixel)
+## Device contention (one lock for each device: Pixel 3, Samsung A10s, emulator)
 
 `qariah-boot-gate-verify`, the daily `qariah-triage-loop` smoke, and any Maestro run all drive the same device. Two at once collide — the worst case is gotcha #7 (the Maestro gRPC instrumentation wedge). **Wrap every device command in the lock:**
 
@@ -64,7 +69,7 @@ scripts/iphone-device-test.sh QP-04 QP-09          # case ids map to their flows
 scripts/with-device-lock.sh --label="what-this-is" -- <adb|maestro command>
 ```
 
-`scripts/with-device-lock.sh` is a dependency-free cross-process mutex (atomic `mkdir` — macOS has no `flock`): exactly one holder at a time, auto-released on exit, a dead holder is reclaimed, and a blocked caller prints who holds it. It auto-detects the single serial and exports `ANDROID_SERIAL`. It's **re-entrant** (`QARIAH_DEVICE_LOCK_HELD`), so you can hold it for a whole session and still call scripts that self-lock — `scripts/android-device-smoke.sh` self-locks, so the triage loop is already covered. For a multi-command session, hold it once: `scripts/with-device-lock.sh --label="boot-gate" -- bash` then work in that subshell.
+`scripts/with-device-lock.sh` is a dependency-free cross-process mutex (atomic `mkdir` — macOS has no `flock`): exactly one holder at a time, auto-released on exit, a dead holder is reclaimed, and a blocked caller prints who holds it. It takes `--serial`, else an exported `ANDROID_SERIAL`, else the single attached device, and exports `ANDROID_SERIAL`; with several devices and no serial it stops and lists them. It's **re-entrant** (`QARIAH_DEVICE_LOCK_HELD`), so you can hold it for a whole session and still call scripts that self-lock — `scripts/android-device-smoke.sh` self-locks, so the triage loop is already covered. For a multi-command session, hold it once: `scripts/with-device-lock.sh --label="boot-gate" -- bash` then work in that subshell.
 
 ## Run on BrowserStack (Stage 1/2 — matrix)
 
