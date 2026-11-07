@@ -480,7 +480,7 @@ index d265606..649d2a9 100644
          if player.isActiveForLockScreen {
            player.metadata = nil
 diff --git a/node_modules/expo-audio/ios/AudioPlayer.swift b/node_modules/expo-audio/ios/AudioPlayer.swift
-index 0742943..0593b72 100644
+index 0742943..d245004 100644
 --- a/node_modules/expo-audio/ios/AudioPlayer.swift
 +++ b/node_modules/expo-audio/ios/AudioPlayer.swift
 @@ -4,6 +4,8 @@ import Combine
@@ -492,7 +492,35 @@ index 0742943..0593b72 100644
  }
  
  public class AudioPlayer: SharedRef<AVPlayer>, Playable {
-@@ -164,6 +166,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+@@ -69,7 +71,11 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+   }
+ 
+   var currentOffsetFromLive: Double? {
+-    guard let currentDate = ref.currentItem?.currentDate() else {
++    // Qariah patch (expo/expo#50724, expo-audio 58.0.7): currentDate() blocks until the item has
++    // loaded, and a still-loading item looks live too.
++    guard let item = ref.currentItem, item.status == .readyToPlay, item.duration.isIndefinite,
++      let currentDate = item.currentDate()
++    else {
+       return nil
+     }
+     return Date().timeIntervalSince1970 - currentDate.timeIntervalSince1970
+@@ -130,12 +136,12 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
+     }
+   }
+ 
+-  func currentStatus() -> [String: Any?] {
++  func currentStatus(knownCurrentTime: Double? = nil) -> [String: Any?] {
+     let currentDuration = ref.status == .readyToPlay ? duration : 0.0
+     let rate = isPlaying ? ref.rate : currentRate
+     return [
+       "id": id,
+-      "currentTime": currentTime,
++      "currentTime": knownCurrentTime ?? currentTime,
+       "playbackState": statusToString(status: ref.status),
+       "timeControlStatus": timeControlStatusString(status: ref.timeControlStatus),
+       "reasonForWaitingToPlay": reasonForWaitingToPlayString(status: ref.reasonForWaitingToPlay),
+@@ -164,8 +170,15 @@ public class AudioPlayer: SharedRef<AVPlayer>, Playable {
      }
    }
  
@@ -502,8 +530,13 @@ index 0742943..0593b72 100644
 +  }
 +
    func updateStatus(with dict: [String: Any]) {
-     var arguments = currentStatus()
+-    var arguments = currentStatus()
++    // Qariah patch (expo/expo#50724): reading currentTime waits on the player's lock while a
++    // source swap pauses it.
++    var arguments = currentStatus(knownCurrentTime: dict["currentTime"] as? Double)
      arguments.merge(dict) { _, new in
+       new
+     }
 diff --git a/node_modules/expo-audio/ios/AudioRecords.swift b/node_modules/expo-audio/ios/AudioRecords.swift
 index 33db27c..abbd45f 100644
 --- a/node_modules/expo-audio/ios/AudioRecords.swift

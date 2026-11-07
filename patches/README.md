@@ -120,3 +120,31 @@ installed source and fails when the fix is not there. Gradle builds the module
 from `node_modules`, so a native rebuild compiles the patch. Remove the patch
 when react-native-worklets is 0.13.0 or later (Bayaan `develop` already has
 0.13.0). The test then still passes.
+
+# expo-audio live offset off the time-observer tick (Qariah, issue #763)
+
+Qariah adds two hunks to the `ios/AudioPlayer.swift` section of
+`expo-audio+57.0.5.patch`. They backport expo/expo#50724, which is in
+expo-audio 58.0.7.
+
+The defect is on iOS: the hang QARIAHV2-7B ("App Hanging for at least 3000
+ms") of production 3.2.3 (3772). On each tick of the periodic time observer,
+expo-audio sends a status, and the status reads `currentOffsetFromLive`. That
+getter calls `AVPlayerItem.currentDate()` on the main thread. The call is a
+synchronous call to the media server, and it blocks until the item has
+loaded. So while a new recitation loads, the main thread waits on the
+network. expo-audio 55 (production 1718) did not have the getter; expo-audio
+56 added it.
+
+The first hunk reads `currentDate()` only for a ready, live item (an
+indefinite duration). Qariah plays files, not live streams, so the app does
+not read it now, and no JS code reads `currentOffsetFromLive`. The second hunk
+gives the status of a time-observer tick the tick's time, so the status does
+not read `currentTime()` again while a source swap holds the player's lock.
+
+`patches/__tests__/expo-audio-live-offset.test.ts` reads the installed source
+and fails when the fix is not there. The ExpoAudio pod builds from
+`node_modules` (`buildFromSource`), so a native rebuild compiles the patch.
+Remove the two hunks when expo-audio is 58.0.7 or later (Bayaan `develop`
+already has ~58.0.10). The test then still passes. When a Bayaan sync changes
+`expo-audio+57.0.5.patch`, keep these hunks.
