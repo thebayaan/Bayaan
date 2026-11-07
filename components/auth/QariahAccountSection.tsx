@@ -12,7 +12,7 @@ import React, {useEffect, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTranslation} from 'react-i18next';
 import {useAuth} from '@/services/auth';
 import {fetchQfUserInfo} from '@/services/userState/qfUserInfo';

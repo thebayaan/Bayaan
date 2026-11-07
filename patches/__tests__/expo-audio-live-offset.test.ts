@@ -1,5 +1,5 @@
 // @ai
-// DO NOT DROP — guards the Qariah hunk of patches/expo-audio+57.0.5.patch in
+// DO NOT DROP — guards the fix that the retired Qariah hunk of expo-audio+57.0.5.patch carried in
 // ios/AudioPlayer.swift (issue #763, Sentry QARIAHV2-7B).
 //
 // The defect (iOS, production 3.2.3 (3772), 10 users in 3 days): "App
@@ -32,7 +32,7 @@ function expectPatched(ok: boolean, what: string): void {
   if (!ok) {
     throw new Error(
       `${what}. Run \`npx patch-package\`: ` +
-        'patches/expo-audio+57.0.5.patch is not applied.',
+        'expo-audio must be 58.0.7 or later (expo/expo#50724); Pass D removed the 57.0.5 patch.',
     );
   }
 }

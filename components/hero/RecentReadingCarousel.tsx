@@ -1,6 +1,6 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {FlatList, View, ViewStyle, useWindowDimensions} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useFocusEffect} from 'expo-router';
 import {SURAHS, Surah} from '@/data/surahData';
 import {

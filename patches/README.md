@@ -1,6 +1,6 @@
 # Native tab direction
 
-Expo SDK 57 / React Native Screens 4.26 support native tab direction. Bayaan
+Expo SDK 57+ / React Native Screens 4.26+ support native tab direction. Bayaan
 passes `unstable_nativeProps={{direction: appDirection}}` to `NativeTabs`,
 placing Home on the right and the separate Search button on the left in Arabic
 while keeping the normal platform design. No Screens patch is required.
@@ -16,13 +16,21 @@ placement, tab switching, and regular/minimized mini-player accessories.
 
 # expo-audio lock screen next/previous
 
-`expo-audio+57.0.5.patch` adds opt-in next/previous track commands to the lock
-screen (iOS `MPRemoteCommandCenter`, Android media session `SEEK_TO_NEXT` /
-`SEEK_TO_PREVIOUS`). A player opts in per activation with
+`expo-audio+58.0.10.patch` adds opt-in next/previous track commands for a
+single `AudioPlayer` to the lock screen (iOS `MPRemoteCommandCenter`, Android
+media session `SEEK_TO_NEXT` / `SEEK_TO_PREVIOUS`). Upstream SDK 58 only offers
+these for `AudioPlaylist`; the patch plugs into the same `supportsNextTrack` /
+`nextTrack()` hooks. A player opts in per activation with
 `setActiveForLockScreen(..., {trackControls: {previous, next}})`, updates them
 with `setLockScreenTrackControls`, and receives `lockScreenTrackCommand`
 events. Players that do not opt in behave as upstream. Adhkar playback is the
 only user (`services/audio/LockScreenService.ts`).
+
+On iOS the patch also stops upstream from claiming `nextTrackCommand` /
+`previousTrackCommand` for players that did not ask for them. Upstream 58
+registers failing targets and disables both commands on every activation,
+which would take next/previous away from the CarPlay Now Playing screen
+(`modules/bayaan-car/ios/CarNowPlaying.swift`).
 
 Expo ships expo-audio prebuilt (an xcframework on iOS, an AAR in
 `local-maven-repo` on Android), which would ignore the patch, so
@@ -30,34 +38,48 @@ Expo ships expo-audio prebuilt (an xcframework on iOS, an AAR in
 When upgrading expo-audio, regenerate the patch against the new version and
 keep that setting.
 
-# react-native-screens tab selection (QP-08)
+# react-native-draggable-flatlist drag state
 
-`react-native-screens+4.29.0.patch` is the iOS part of
-software-mansion/react-native-screens#4862, which is in 4.30.0. The patched
-`ios/tabs/host/RNSTabBarController.mm` is byte-identical to the upstream
-result.
+`react-native-draggable-flatlist+4.0.3.patch` fixes three ways a drag left
+stale state behind in the iPad queue (`components/player/v2/tablet/QueuePane.tsx`,
+the only user):
 
-The defect is on iOS 26.1 and later. A Fabric mount transaction between
-`shouldSelectTab:` and `didSelectTab:` cleared the flag that marks a user
-selection. Then `didSelectTab:` sent no `onTabSelected`, and JS kept the
-previous tab as focused. expo-router gives each tab that JS does not think is
-focused `pointerEvents: 'none'`, so the visible tab took no touches.
+- A row dropped where it started changes no data, so upstream never reset
+  the drag. The next drag of that row started from the old scroll offset and
+  landed rows away from the finger. The patch resets after a drop in place.
+- A plain scroll of the list wrote its distance into the drag offset. The patch
+  only tracks the pan while a row is lifted.
+- When the scroll view took a touch from a lifted row, the pan ended without
+  `onEnd` or a touch up, so the row stayed lifted and the next swipe dragged
+  it. The patch ends the touch on cancel and finalize, which drops the row
+  in place.
 
-In the app, a change of the mini player (the tab-bar bottom accessory) causes
-that mount transaction. "Clear cache" empties the queue, so the accessory goes
-away and the safe area of each hidden tab changes. When the user selects such
-a tab, the iOS 26 `SafeAreaView` around its stack screen sends the new insets
-with an immediate state update. On the test iPhone (iOS 27), the Listen tab
-then ignored every tap until two more tab changes.
+Metro reads the package's `src` (its `react-native` field), so only `src` is
+patched. When upgrading the library, check whether these are fixed upstream
+before regenerating the patch.
 
-`patches/__tests__/react-native-screens-tab-selection.test.ts` reads the
-installed source and fails when the fix is not there. The RNScreens pod builds
-from `node_modules`, so a rebuild compiles the patch. Remove the patch when
-react-native-screens is 4.30.0 or later. The test then still passes.
+# Qariah patches after Pass D (2026-11-07)
+
+Pass D moved to Expo SDK 58. These Qariah patches are now part of the
+upstream packages, so Pass D removed them. Their tests in
+`patches/__tests__/` stay: each one fails if an upgrade or a downgrade loses
+the fix.
+
+- `react-native-screens+4.29.0.patch` (QP-08, TECH_DEBT #349). The fix is in
+  react-native-screens 4.30.0 (software-mansion/react-native-screens#4862).
+  The app has 4.30.1. Test: `react-native-screens-tab-selection.test.ts`.
+- The Qariah hunks of `expo-audio+57.0.5.patch`: the remote command targets
+  (TECH_DEBT #371, expo/expo#46020, expo-audio 58) and the live offset off
+  the time-observer tick (issue #763, expo/expo#50724, expo-audio 58.0.7).
+  The app has expo-audio 58.0.10 with the upstream patch above. Tests:
+  `expo-audio-remote-command-targets.test.ts`, `expo-audio-live-offset.test.ts`.
+- `react-native-worklets+0.10.1.patch` (TECH_DEBT #397). The fix is in
+  react-native-worklets 0.13.0. Test:
+  `react-native-worklets-background-pause.test.ts`.
 
 # FlashList initial scroll offset (TECH_DEBT #376)
 
-`@shopify+flash-list+2.0.2.patch` changes one method,
+`@shopify+flash-list+2.3.2.patch` changes one method,
 `RecyclerViewManager.applyInitialScrollAdjustment`, in `dist/` (the file that
 Metro bundles) and in `src/`.
 
@@ -65,86 +87,31 @@ The defect: the Mushaf reader in List + Vertical, with Community Reflections
 on, reopened on page 25 after a restore from page 50 (Android, Pixel 3). The
 list mounts with `initialScrollIndex`. Until the rows are measured, FlashList
 estimates them, and in each progressive render it moves the rows above the
-target. FlashList 2.0.2 read the target offset before that move, so its
-internal scroll offset kept the value of the previous render (162982 against
-a real 120506). Its `maintainVisibleContentPosition` then took a reference row
-from that wrong offset and scrolled by -50408 when the row went to its real
-place. The rows after the target also kept their old positions, so the
-search for the visible rows could return rows far from the target.
+target. FlashList 2.0.2 read the target offset before that move. FlashList
+2.3.0 fixes that read (Shopify/flash-list#2133). It still recomputes only the
+rows up to the target, so the rows after the target keep their old places,
+and the search for the visible rows can return rows far from the target.
 
-The patch:
-
-1. Recomputes all the rows, not only the rows up to the target.
-2. Reads the target offset after the recompute. This is the fix of
-   Shopify/flash-list#2133 (FlashList 2.3.0).
+The patch recomputes all the rows, not only the rows up to the target.
 
 `patches/__tests__/flash-list-initial-scroll-offset.test.ts` drives the
 installed `RecyclerViewManager` without React and fails when the patch is not
-there. When FlashList moves to 2.3.0 or later, regenerate the patch with item
-1 only, or remove it if the test passes without it.
+there. FlashList 2.3 ships ES modules, so the Jest config in `package.json`
+(`transformIgnorePatterns`) transforms `@shopify/flash-list`. When FlashList
+changes this method again, run the test without the patch first: remove the
+patch if the test passes.
 
-# expo-audio remote command targets (Qariah, TECH_DEBT #371)
+# react-native-mmkv App Group fallback (#69, QARIAHV2-P)
 
-Qariah adds one more hunk to the `ios/MediaController.swift` section of
-`expo-audio+57.0.5.patch`. In expo-audio 57.0.5, `enableRemoteCommands()`
-adds block targets to the play, pause, seek and skip commands, and
-`disableRemoteCommands()` calls `removeTarget(self)`, which does not remove a
-block target. After Settings → Storage → "Clear cache" cleared the lock screen
-entry, iOS kept an empty "Qariah" card in Control Center. Each activation also
-added one more set of handlers.
+`react-native-mmkv+4.3.2.patch` changes one method,
+`HybridMMKVPlatformContext.getAppGroupDirectory()`. When the App Group
+container is not available at an early start, the method returns nil (the
+default MMKV folder) instead of a throw that crashed the boot. Pass D ported
+the patch from 4.2.0 to 4.3.2 (the version that Android Gradle Plugin 9
+needs). `package.json` pins the exact version, so the patch applies.
 
-The hunk keeps each target by token, removes the earlier set before it adds a
-new one, and removes all of them in `disableRemoteCommands()`. expo-audio 58
-does the same (expo/expo#46020). Remove the hunk when expo-audio is 58 or
-later. `patches/__tests__/expo-audio-remote-command-targets.test.ts` reads the
-installed source and fails when the fix is not there; it still passes for 58.
-When a Bayaan sync changes `expo-audio+57.0.5.patch`, keep this hunk.
+# expo-share-intent prebuild duplicates (TECH_DEBT #291, #292)
 
-# react-native-worklets background pause (Qariah, TECH_DEBT #397)
-
-`react-native-worklets+0.10.1.patch` backports
-software-mansion/react-native-reanimated#10196, which is in
-react-native-worklets 0.13.0. It changes only `WorkletsModule.kt`, in both
-Android source sets (`networking` and `no-networking`).
-
-The defect is on Android. `WorkletsModule` has `onHostPause()` and
-`onHostResume()`, which pause and resume the `AnimationFrameQueue`, but 0.10.1
-never registers the module as a lifecycle listener. So a Reanimated animation
-that repeats, such as the Listen tab hero, kept the UI runtime running a frame
-60 times a second in the background, also with nothing playing. The patch
-registers the listener in `initialize()` and removes it in `invalidate()`, as
-upstream does.
-
-`patches/__tests__/react-native-worklets-background-pause.test.ts` reads the
-installed source and fails when the fix is not there. Gradle builds the module
-from `node_modules`, so a native rebuild compiles the patch. Remove the patch
-when react-native-worklets is 0.13.0 or later (Bayaan `develop` already has
-0.13.0). The test then still passes.
-
-# expo-audio live offset off the time-observer tick (Qariah, issue #763)
-
-Qariah adds two hunks to the `ios/AudioPlayer.swift` section of
-`expo-audio+57.0.5.patch`. They backport expo/expo#50724, which is in
-expo-audio 58.0.7.
-
-The defect is on iOS: the hang QARIAHV2-7B ("App Hanging for at least 3000
-ms") of production 3.2.3 (3772). On each tick of the periodic time observer,
-expo-audio sends a status, and the status reads `currentOffsetFromLive`. That
-getter calls `AVPlayerItem.currentDate()` on the main thread. The call is a
-synchronous call to the media server, and it blocks until the item has
-loaded. So while a new recitation loads, the main thread waits on the
-network. expo-audio 55 (production 1718) did not have the getter; expo-audio
-56 added it.
-
-The first hunk reads `currentDate()` only for a ready, live item (an
-indefinite duration). Qariah plays files, not live streams, so the app does
-not read it now, and no JS code reads `currentOffsetFromLive`. The second hunk
-gives the status of a time-observer tick the tick's time, so the status does
-not read `currentTime()` again while a source swap holds the player's lock.
-
-`patches/__tests__/expo-audio-live-offset.test.ts` reads the installed source
-and fails when the fix is not there. The ExpoAudio pod builds from
-`node_modules` (`buildFromSource`), so a native rebuild compiles the patch.
-Remove the two hunks when expo-audio is 58.0.7 or later (Bayaan `develop`
-already has ~58.0.10). The test then still passes. When a Bayaan sync changes
-`expo-audio+57.0.5.patch`, keep these hunks.
+`expo-share-intent+9.0.0.patch` changes the config plugin only. A prebuild
+with `--no-clean` adds each Android share filter once and the iOS App Group
+once. Pass D ported the patch from 8.0.1 to 9.0.0 with no change.

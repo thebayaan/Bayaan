@@ -5,7 +5,7 @@
 // reciter name and, for a partial recording, the ayah range.
 import React, {useCallback, useMemo} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {GlassView} from 'expo-glass-effect';
 import {useTranslation} from 'react-i18next';

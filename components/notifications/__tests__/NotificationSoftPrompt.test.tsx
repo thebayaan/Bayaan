@@ -6,6 +6,9 @@ import React from 'react';
 import {Modal, Platform} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
 
+// Pass D: Expo SDK 58's expo-font loads the icon font through expo-asset,
+// which has no asset registry in Jest. The icons are not under test.
+jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 jest.mock('@sentry/react-native', () => ({
   captureMessage: jest.fn(),
   captureException: jest.fn(),

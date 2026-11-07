@@ -24,6 +24,9 @@ const branding = {
   privacyUrl: 'https://qariah.org/privacy',
   // qariah.org serves the share paths /reciter, /quran, /mushaf and /adhkar (TECH_DEBT #95).
   shareBaseUrl: 'https://qariah.org',
+  // Upstream seam (thebayaan/Bayaan#499): the Settings "Contribute on GitHub" row
+  // (components/settings/settingsItems.ts). Same target as urls.github below.
+  githubUrl: 'https://github.com/Qariah',
   emailProductName: 'Qariah',
   catalog: {
     source: 'remote',
@@ -181,7 +184,8 @@ const branding = {
  * `require()` must run on access, never in the app.config.js eval (React Native imports).
  */
 Object.defineProperty(branding, 'listenTabTopComponent', {
-  enumerable: true,
+  // Not enumerable: a spread or Object.keys() of branding must not run the require().
+  enumerable: false,
   configurable: true,
   get() {
     return require('../components/hero/ListenTabTopGrid').ListenTabTopGrid;
@@ -190,7 +194,8 @@ Object.defineProperty(branding, 'listenTabTopComponent', {
 
 /** RFC-018: the inline reflections card. A getter for the same reason as listenTabTopComponent. */
 Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
-  enumerable: true,
+  // Not enumerable: a spread or Object.keys() of branding must not run the require().
+  enumerable: false,
   configurable: true,
   get() {
     return require('../components/mushaf/QuranReflectAyahReflections')
@@ -203,7 +208,8 @@ Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
  * sage on the dark theme. A getter, because the app.config.js Node eval cannot `require()` a PNG.
  */
 Object.defineProperty(branding, 'sidebarLogo', {
-  enumerable: true,
+  // Not enumerable: a spread or Object.keys() of branding must not run the require().
+  enumerable: false,
   configurable: true,
   get() {
     return {

@@ -12,7 +12,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {useFocusEffect} from 'expo-router';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
 import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
@@ -34,11 +34,17 @@ import {getSurahDisplayName} from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
 // @ai-start
 import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
+import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
+import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
+import {
+  CollectionOptionsMenu,
+  type CollectionOptionsPayload,
+} from '@/components/sheets/options/collectionOptions';
+import {useLibraryListBottomPadding} from '@/hooks/useBottomInset'; // @ai
 import {
   trackVerseBookmarkToggled,
   versesOfSaved,
 } from '@/services/analytics/verseAnnotationEvents'; // @ai TECH_DEBT #297
-import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
 import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams'; // @ai Qariah
 // @ai-end
 
@@ -50,9 +56,11 @@ interface BookmarkData {
 // @ai-start
 const BookmarksScreen = () => {
   const {theme} = useTheme();
+  const listBottomPadding = useLibraryListBottomPadding(); // @ai
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const {t} = useTranslation(['collection', 'common']);
+  const nativeMenus = useNativeOptionsMenu(); // @ai
 
   const [bookmarks, setBookmarks] = useState<BookmarkData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,30 +134,35 @@ const BookmarksScreen = () => {
   );
   // @ai-end
 
-  const handleOptionsPress = useCallback(
-    (item: BookmarkData) => {
-      SheetManager.show('collection-options', {
-        payload: {
-          title: item.surahName,
-          // @ai: the ayah in the numbering of the rewayah it was saved in
-          subtitle: savedVerseSubtitle(
-            describeSavedVerseNow(item.bookmark),
-            item.bookmark.ayahNumber,
-            number => t('common:labels.ayahNumber', {number}),
-          ),
-          options: [
-            {
-              label: t('bookmarksScreen.removeBookmark'),
-              icon: 'minus-circle',
-              destructive: true,
-              onPress: () => handleRemoveBookmark(item.bookmark),
-            },
-          ],
+  // @ai-start
+  const buildOptions = useCallback(
+    (item: BookmarkData): CollectionOptionsPayload => ({
+      title: item.surahName,
+      // @ai: the ayah in the numbering of the rewayah it was saved in
+      subtitle: savedVerseSubtitle(
+        describeSavedVerseNow(item.bookmark),
+        item.bookmark.ayahNumber,
+        number => t('common:labels.ayahNumber', {number}),
+      ),
+      options: [
+        {
+          label: t('bookmarksScreen.removeBookmark'),
+          icon: 'minus-circle',
+          destructive: true,
+          onPress: () => handleRemoveBookmark(item.bookmark),
         },
-      });
-    },
+      ],
+    }),
     [handleRemoveBookmark, t],
   );
+
+  const handleOptionsPress = useCallback(
+    (item: BookmarkData) => {
+      SheetManager.show('collection-options', {payload: buildOptions(item)});
+    },
+    [buildOptions],
+  );
+  // @ai-end
 
   const heroOuterBg = Color(theme.colors.textSecondary).alpha(0.1).toString();
   const heroInnerBg = Color(theme.colors.textSecondary).alpha(0.08).toString();
@@ -194,6 +207,14 @@ const BookmarksScreen = () => {
       rewayahId={item.bookmark.rewayahId}
       onPress={() => handleOpenBookmark(item.bookmark)} // @ai
       onOptionsPress={() => handleOptionsPress(item)}
+      optionsMenu={
+        nativeMenus ? (
+          <CollectionOptionsMenu
+            payload={buildOptions(item)}
+            layout="overlay"
+          />
+        ) : undefined
+      }
     />
   );
 
@@ -309,7 +330,10 @@ const BookmarksScreen = () => {
         renderItem={renderItem}
         keyExtractor={getItemKey}
         ListHeaderComponent={ListHeaderComponent}
-        contentContainerStyle={styles.listContentContainer}
+        contentContainerStyle={[
+          styles.listContentContainer,
+          {paddingBottom: listBottomPadding}, // @ai
+        ]}
         onScroll={RNAnimated.event(
           [{nativeEvent: {contentOffset: {y: scrollY}}}],
           {useNativeDriver: true},
@@ -368,7 +392,6 @@ const styles = StyleSheet.create({
   },
   listContentContainer: {
     flexGrow: 1,
-    paddingBottom: moderateScale(65),
   },
   fixedBackButton: {
     position: 'absolute',

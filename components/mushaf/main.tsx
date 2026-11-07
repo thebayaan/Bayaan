@@ -6,7 +6,7 @@ import {
   Text,
   Pressable,
   ScrollView,
-  ViewToken,
+  type ListViewToken,
   StatusBar,
   BackHandler,
   Platform,
@@ -32,13 +32,18 @@ import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
 import {BackButton} from '@/components/BackButton';
 import MushafSearchView from './MushafSearchView';
-import {moderateScale} from 'react-native-size-matters';
+// @ai-start
+import {TabletDialog} from '@/components/layout/TabletDialog';
+import {SHEET_MAX_HEIGHT} from '@/components/sheets/AdaptiveActionSheet';
+// @ai-end
+import {moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   getJuzForPage,
   getPageEdgeLayout,
   getPageLabelOffsets,
+  singlePageLayout, // @ai
   useMushafLayout,
   usesSymmetricPageEdges, // @ai
   type MushafLayoutMetrics,
@@ -90,13 +95,18 @@ import {
   mushafPageTestID,
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
-import {pageForSpread} from './rotationTurnState'; // @ai
 import {readerListKey} from './readerListKey'; // @ai
 import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
 import {
   noteReaderPageDrawn,
   readerViewReportsNoDraw,
 } from '@/services/mushaf/readerRestoreGate'; // @ai
+// @ai-start
+import {ReaderKeyCommands} from '@/components/keyboard/ReaderKeyCommands';
+import {keyCommandsSupported} from '@/services/keyboard/keyCommands';
+import {closeTopSheet} from '@/services/keyboard/keyActions';
+import {ReadingSettingsPopover} from '@/components/popovers/ToolPopovers'; // @ai
+// @ai-end
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -125,6 +135,15 @@ function pageToSpreadIndex(page: number): number {
 function spreadPrimaryPage(spread: Spread): number {
   return spread.right;
 }
+
+// @ai-start
+/** The page a visible spread stands for: the current page if the spread
+ *  holds it, otherwise the spread's first page. */
+function spreadPageToKeep(spread: Spread, current: number): number {
+  if (current === spread.right || current === spread.left) return current;
+  return spreadPrimaryPage(spread);
+}
+// @ai-end
 
 // ============================================================================
 // Helpers
@@ -588,9 +607,14 @@ export default function MushafViewer({
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
   const {t} = useTranslation(['reader', 'common', 'qariah']);
   const [currentPage, setCurrentPage] = useState(initialPage);
-  // @ai — read by onViewableItemsChanged, which must not change identity.
-  const currentPageRef = useRef(currentPage);
+  // @ai-start
+  // Read by the viewability handler, which must not change identity. A spread
+  // shows two pages, so keep whichever one the reader was already on instead
+  // of snapping to the spread's first page (page 2 would become page 1 after
+  // a round trip to landscape).
+  const currentPageRef = useRef(initialPage);
   currentPageRef.current = currentPage;
+  // @ai-end
   // @ai-start
   // Twelve pages open one surah and start another (591 has At-Tariq and
   // Al-A'la; 601-604 start three apiece). `pageToSurah` can only name one
@@ -712,6 +736,24 @@ export default function MushafViewer({
     containerHeight: isTablet ? containerSize?.height : undefined,
   });
   const listKey = readerListKey(metrics); // @ai — #258, #275
+  // @ai-start
+  // The vertical mushaf shows one page per row, also where the pager shows
+  // spreads.
+  const scrollMetrics = useMemo(() => singlePageLayout(metrics), [metrics]);
+  // iPad: the list and translation views take the measured pane, not the
+  // launch-time screen size. Phones keep their layout.
+  const readingPageSize = useMemo(
+    () =>
+      isTablet
+        ? {width: metrics.screenWidth, height: metrics.screenHeight}
+        : undefined,
+    [isTablet, metrics.screenWidth, metrics.screenHeight],
+  );
+  // A tap on the status bar scrolls a vertical reader back to page 1. On
+  // iPad the toolbar sits close enough to the status bar (the mini in
+  // landscape) that tapping its buttons did that too, so iPads turn it off.
+  const scrollsToTop = !isTablet;
+  // @ai-end
 
   // Reanimated overlay animation (same pattern as PlayerContent)
   const overlayOpacity = useSharedValue(1);
@@ -855,6 +897,12 @@ export default function MushafViewer({
     );
   }, [currentPage, isDarkMode, t]);
 
+  // @ai-start
+  const openReadingSettingsSheet = useCallback(() => {
+    SheetManager.show('mushaf-layout', {payload: {context: 'mushaf'}});
+  }, []);
+  // @ai-end
+
   // iOS 26: configure Stack navigator header based on current mode
   useEffect(() => {
     if (!USE_GLASS) return;
@@ -943,35 +991,41 @@ export default function MushafViewer({
           <Pressable
             onPress={handleSharePage}
             hitSlop={8}
-            // @ai Qariah (#259): a label, so VoiceOver and the regression flows find the iOS 26 header buttons.
-            accessibilityRole="button"
-            accessibilityLabel={t('qariah:a11y.sharePage')}>
+            accessibilityRole="button" // @ai
+            accessibilityLabel={t('mushaf.sharePage')} // @ai
+          >
             <Feather
               name="share"
               size={moderateScale(20)}
               color={theme.colors.text}
             />
           </Pressable>
-          <Pressable
-            onPress={() =>
-              SheetManager.show('mushaf-layout', {
-                payload: {context: 'mushaf'},
-              })
-            }
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={t('mushaf.settings')}
-            testID="mushaf-settings-button">
-            <Ionicons
-              name="options-outline"
-              size={moderateScale(22)}
-              color={theme.colors.text}
-            />
-          </Pressable>
+          {/* @ai-start */}
+          {/* iPad: a popover anchored to the button. Elsewhere: the sheet. */}
+          <ReadingSettingsPopover
+            context="mushaf"
+            onFallbackPress={openReadingSettingsSheet}>
+            {onPress => (
+              <Pressable
+                onPress={onPress}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('mushaf.settings')}
+                testID="mushaf-settings-button">
+                <Ionicons
+                  name="options-outline"
+                  size={moderateScale(22)}
+                  color={theme.colors.text}
+                />
+              </Pressable>
+            )}
+          </ReadingSettingsPopover>
+          {/* @ai-end */}
         </View>
       ),
     });
   }, [
+    openReadingSettingsSheet,
     isImmersive,
     isSearchMode,
     currentPage,
@@ -985,7 +1039,7 @@ export default function MushafViewer({
   ]);
 
   const onViewableItemsChanged = useCallback(
-    ({viewableItems}: {viewableItems: ViewToken[]}) => {
+    ({viewableItems}: {viewableItems: ListViewToken[]}) => {
       if (viewableItems.length === 0) return;
       const first = viewableItems[0].item;
       if (first == null) return;
@@ -995,10 +1049,7 @@ export default function MushafViewer({
       const page: number =
         typeof first === 'number'
           ? first
-          : pageForSpread(
-              currentPageRef.current,
-              spreadPrimaryPage(first as Spread),
-            );
+          : spreadPageToKeep(first as Spread, currentPageRef.current); // @ai
       setCurrentPage(page);
       useMushafPlayerStore.setState({currentPage: page});
       mushafSessionStore.setLastReadPage(page);
@@ -1022,10 +1073,11 @@ export default function MushafViewer({
 
   // Convert a logical page number to the current FlatList's item index
   // (spread index when facing-pages is active, page index otherwise).
+  // The List view pages singly even where the Mushaf shows spreads. @ai
+  const showsSpreads = metrics.facingPages && viewMode === 'mushaf'; // @ai
   const pageToFlatListIndex = useCallback(
-    (page: number) =>
-      metrics.facingPages ? pageToSpreadIndex(page) : page - 1,
-    [metrics.facingPages],
+    (page: number) => (showsSpreads ? pageToSpreadIndex(page) : page - 1), // @ai
+    [showsSpreads], // @ai
   );
 
   const navigateToPage = useCallback(
@@ -1248,6 +1300,16 @@ export default function MushafViewer({
     return () => sub.remove();
   }, [isSearchMode]);
 
+  // @ai-start
+  // Esc on an iPad keyboard (reading standards §6): the topmost overlay,
+  // then search, then immersive mode.
+  const handleEscapeKey = useCallback(() => {
+    if (closeTopSheet()) return;
+    if (isSearchMode) setIsSearchMode(false);
+    else if (isImmersive) toggleImmersive();
+  }, [isSearchMode, isImmersive, setIsSearchMode, toggleImmersive]);
+  // @ai-end
+
   return (
     <View
       onLayout={onContainerLayout}
@@ -1261,6 +1323,18 @@ export default function MushafViewer({
               : readingColors.card,
         },
       ]}>
+      {/* @ai-start */}
+      {keyCommandsSupported() && (
+        <ReaderKeyCommands
+          currentPage={currentPage}
+          pageStep={!isVertical && showsSpreads ? 2 : 1}
+          canTurnPage={!isSearchMode}
+          turnTo={navigateToPageAnimated}
+          openSearch={openSearchWithFocus}
+          onEscape={handleEscapeKey}
+        />
+      )}
+      {/* @ai-end */}
       {/* Content area: horizontal FlatList or vertical continuous view */}
       {/* @ai — the stage keeps the page coherent during an iOS rotation. */}
       <MushafRotationStage
@@ -1287,7 +1361,8 @@ export default function MushafViewer({
             onTap={toggleImmersive}
             initialPage={currentPage}
             onCurrentPageChange={handleContinuousPageChange}
-            metrics={metrics}
+            metrics={scrollMetrics} // @ai
+            scrollsToTop={scrollsToTop} // @ai
           />
         ) : isVertical && viewMode === 'list' ? (
           <ContinuousListView
@@ -1299,6 +1374,8 @@ export default function MushafViewer({
             onTap={toggleImmersive}
             initialPage={currentPage}
             onCurrentPageChange={handleContinuousPageChange}
+            width={readingPageSize?.width} // @ai
+            scrollsToTop={scrollsToTop} // @ai
           />
         ) : metrics.facingPages && viewMode === 'mushaf' ? (
           <FlatList
@@ -1364,6 +1441,7 @@ export default function MushafViewer({
                     onTap={toggleImmersive}
                     // @ai TECH_DEBT #265 — the page takes the pager item size.
                     metrics={metrics}
+                    pageSize={readingPageSize} // @ai
                   />
                 );
               }
@@ -1479,22 +1557,26 @@ export default function MushafViewer({
 
                 {/* Right: settings */}
                 <View style={[styles.headerSide, {alignItems: 'flex-end'}]}>
-                  <Pressable
-                    style={styles.headerIcon}
-                    onPress={() =>
-                      SheetManager.show('mushaf-layout', {
-                        payload: {context: 'mushaf'},
-                      })
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={t('mushaf.settings')}
-                    testID="mushaf-settings-button">
-                    <Ionicons
-                      name="options-outline"
-                      size={moderateScale(22)}
-                      color={theme.colors.text}
-                    />
-                  </Pressable>
+                  {/* @ai-start */}
+                  <ReadingSettingsPopover
+                    context="mushaf"
+                    onFallbackPress={openReadingSettingsSheet}>
+                    {onPress => (
+                      <Pressable
+                        style={styles.headerIcon}
+                        onPress={onPress}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('mushaf.settings')}
+                        testID="mushaf-settings-button">
+                        <Ionicons
+                          name="options-outline"
+                          size={moderateScale(22)}
+                          color={theme.colors.text}
+                        />
+                      </Pressable>
+                    )}
+                  </ReadingSettingsPopover>
+                  {/* @ai-end */}
                 </View>
               </View>
               {/* @ai — Hafs is standing in for a rewayah that failed to load */}
@@ -1556,7 +1638,29 @@ export default function MushafViewer({
       {/* ================================================================ */}
       {/* Search mode overlay                                               */}
       {/* ================================================================ */}
-      {isSearchMode && (
+      {/* @ai-start */}
+      {/* iPad: a centered card over the dimmed page, not a full screen */}
+      {isSearchMode && isTablet && (
+        <View style={styles.searchCardLayer}>
+          <TabletDialog
+            onClose={() => setIsSearchMode(false)}
+            height={SHEET_MAX_HEIGHT}>
+            <MushafSearchView
+              onNavigateToPage={navigateToPage}
+              onResumeChain={resumeChain}
+              onNavigateToSurah={navigateToSurah}
+              onNavigateToVerse={navigateToVerse}
+              onClose={() => setIsSearchMode(false)}
+              surahStartPages={surahStartPages}
+              pageToSurah={pageToSurah}
+              autoFocusSearch={autoFocusSearch}
+              inCard={true}
+            />
+          </TabletDialog>
+        </View>
+      )}
+      {/* @ai-end */}
+      {isSearchMode && !isTablet /* @ai */ && (
         <MushafSearchView
           onNavigateToPage={navigateToPage}
           onResumeChain={resumeChain}
@@ -1577,6 +1681,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  // @ai-start
+  searchCardLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 20,
+  },
+  // @ai-end
   page: {
     // width and height are provided inline per-page so pages stay in sync
     // with live window dimensions (rotation / iPad split-view aware).

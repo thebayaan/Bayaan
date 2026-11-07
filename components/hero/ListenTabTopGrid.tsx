@@ -28,7 +28,7 @@ import React, {useCallback, useMemo} from 'react';
 import {View, Text, StyleSheet, Pressable} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {Link} from 'expo-router';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import * as Haptics from 'expo-haptics';
 import Animated, {
   useSharedValue,
