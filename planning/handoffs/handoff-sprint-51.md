@@ -281,3 +281,25 @@ Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 1
   (`WAITING_FOR_BETA_REVIEW`; the internal group "Qariah v2 Pre-prod" has it now); source mirror `main` → `6d86a00`;
   PostHog transformation `01a18fc6-1788-0000-2a84-ac05919585e7` (drops the three SDK lifecycle events).
 - No R2 write, no upstream post, no production change.
+
+## ANR close-out (2026-11-07)
+
+**Headline.** The Android stall on return from a long background listen is fixed on `qariah-main` and closed out. Retro: `planning/retro-anr-background-return-2026-11-07.md`.
+
+**What landed.** PR [#748](https://github.com/omar-zarka/qariah-v2/pull/748) (merged 2026-11-04, `f3638022f`); the close-out PR (the review fix for four more queue readers, the lab test `scripts/lab/return-stall.sh`, catalog cases PERF-09 and PLY-14). PostHog flag `nonblocking_splash_v2` (914347) to every Android device (2026-11-03). Issue [thebayaan/Bayaan#506](https://github.com/thebayaan/Bayaan/issues/506) to Osman. No React Native report (owner).
+
+**Builds (internal, QF prelive), from `f0b0d1d7e` on `qariah/anr-return-closeout` (= `qariah-main` `6a463c20b` + the review fix):**
+- iOS TestFlight `com.qariah.app.beta` 3.2.4 (3942), Delivery UUID `29ce195d-e7f1-43ed-ab2d-b10280a52f27`.
+- Android Play internal versionCode 3942, Edit `09249610161762756763`. APK: `~/qariah-releases/qariah-3.2.4-3942-f0b0d1d7e.apk`.
+- Issue #749 is stamped `fixed-in:3942`; 3942 is in `engagement.buildsToWatch`.
+
+**Boot gate and cases (build 3942 or its commit):**
+- Pixel 3, the 3942 APK: smoke 4/4, QP-05 PASS, QP-08 PASS.
+- Test iPhone, a Release build of `f0b0d1d7e` (telemetry off): smoke 4/4, QP-05 to QP-08 PASS.
+- Galaxy A10s, the 3942 APK, PERF-09: playing 738 ms (limit 1,500 ms); paused: see the close-out PR body.
+
+**Owner test cases.** None: the work has no owner case, and the agents ran every case above.
+
+**Release notes.** The 3.2.4 entry in `data/changelog.json` already has "A smooth return after a long listen". An internal beta does not wait for the sign-off; a public beta or production needs the owner's approval of the screenshots (`qariah-post-sprint` Step 6.7).
+
+**Deferred.** TECH_DEBT #396 (400–880 ms remains), #398 (the Mushaf screen), #400 (a system dialog holds the player UI). The Bayaan PR waits for Osman's answer on #506; it is a new port to the rewritten upstream player. Close #749 when Play vitals show the effect.
