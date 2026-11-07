@@ -52,7 +52,7 @@ Builds: the lab APK 3.2.4 (3948) from `ed851508` (telemetry off; Pixel 3 and A10
 | Galaxy A10s (Android 10, 1.8 GB) | Smoke | 4/4 PASS |
 | Galaxy A10s | QP-05, QP-08 | PASS (as on the Pixel 3) |
 | Galaxy A10s | PERF-10 | PASS: idle 0 frames, 0 ticks; playing 0 frames, 31 ticks, audio on; the screen moves after the return |
-| Galaxy A10s | Regression, BGA-01 | A10S_REGRESSION |
+| Galaxy A10s | Regression, BGA-01 | PASS: regression 14/14, SET-08 included (Lite mode is automatic on this phone); BGA-01 playing at each 10 s check over 2 min on home and 5 min locked |
 | Test iPhone (iOS 27) | Smoke, regression (iOS), QP-05 to QP-08 | 22/22 PASS (smoke 4/4, regression 15/15, `play-pause` for QP-05, QP-06, QP-07, QP-08) |
 
 Not run: PERF-03 (needs the store account); PERF-05 and PERF-08 (catalog: not yet run); the PERF-01 time to content (only `TotalTime`); the 10-minute part of PERF-07; the fast row taps and the verse-sheet part of STB-03; the media card text of BGA-02.
