@@ -1,0 +1,34 @@
+<!doctype html>
+<!--
+  #531 — option A: chip in every list, two Listen rows
+  Plan (frontend-design, constrained by docs/design/design-rules.md): tokens from section 2
+  (light/dark by name; no new hue); Manrope for Latin UI and IBM Plex Sans Arabic for the Arabic cell
+  (section 1); the Listen row card (featured, 140) and the FollowAlongBadge shape (section 4: default
+  icon 9 + label 8, small 18 pt icon-only) for the badge; the profile header as shipped (section 11).
+  No motion in the mock. Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=grid|list]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>531 A</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"chip":true,"twoRows":true,"main":"listen"});</script>
+<!-- notes
+new string: "Memorize with me" / "احفظ معي" (qariah:badges.memorize, a row title and a badge label)
+new string: "Listen with me" / "استمع معي" (qariah:homeRows.listenWithMe, a row title)
+badges: FollowAlongBadge at its default size (icon 9 + label 8) on the subtitle line of a list row and a Listen card, as ReciterItem.tsx and BrowseReciterCard.tsx ship it; the Listen card uses the small icon-only badge (18 pt) because 140 pt holds no two labels; (proposed) the 3-column grid card gets a badge line under the subtitle, because two labelled badges do not fit beside the 9 pt subtitle; the shipped 9 pt subtitle at textSecondary 50 % is 2.96:1 on the card (C1), an existing fact for the owner
+new string: the card and row accessibility label, one interpolated key qariah:a11y.reciterCard "{{name}}, {{count}}, {{rewayah}}, {{tags}}" / "{{name}}، {{count}}، {{rewayah}}، {{tags}}", with {{tags}} from formatList (R5, V8); the tag text "Memorize with me: a qariah to learn from" is qariah:a11y.memorize; the card and the row are one accessibility element each (no inner control, so no accessible={false})
+touch: the rewayah chips are 32 pt with hitSlop 8 (A5); the list row options button is 44
+photos: placeholders drawn at text 15 %; the app shows the catalog photos
+font scale 130 %: not checked in the mock (px sizes); the Auditor checks it on the device (Gate 10)
+motion: none; the row cards keep the existing press spring (M1)
+homeRowConfig: two new ids, memorize-with-me and listen-with-me, after newly-added-recitations
+-->
+</body>
+</html>
