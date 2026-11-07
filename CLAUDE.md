@@ -241,6 +241,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 - **Read an iOS 26 Maestro failure as a flow fault until the same flow fails on iOS 18.2 too.** On the iOS 26.5 simulator, `01-tabs`, `notification-card`, `newly-added` and `browse-all` failed; the same build passed all 4 on iOS 18.2 (TECH_DEBT #337). **An agent does not change the owner's sound settings:** a case that needs sound from the Mac (a recitation played to a device mic) goes to the owner when the output is muted (`osascript -e 'output muted of (get volume settings)'`) (S49).
 
+- **Measure an Android return stall on the Galaxy A10s with `scripts/lab/return-stall.sh` (PERF-09), inside the device lock.** A run that exits 9 (`INVALID`: the lock screen stayed, nothing played, the app was not on top) does not count. When a run loses its process, read `adb shell dumpsys activity exit-info com.qariah.app` at once: another session's reinstall deletes the record. Single runs on one device show where the time goes; say that in the claim. Measure a fix on the device before you name the root cause: the position tick looked like the cause and removed only 30% of the stall (2026-11-04).
 ### RN / UI component gotchas
 
 - FlashList v2 `scrollToIndex` silently no-ops pre-measurement with no failure callback: combine `initialScrollIndex` (cold mount) + a 2-`requestAnimationFrame` deferred imperative scroll (data changes); `useMemo` the data for stable refs (S23).
@@ -254,6 +255,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - Android single-tab pagers never fire `onContentSizeChange` (opacity-0 + non-scrollable) — the `tabs.length <= 1` gate-dismissal `useEffect` in `ReciterProfile.tsx` must survive every absorption ("DO NOT DROP" comment) (2026-06-04).
 - Multi-line JSX `{/* */}` comments need `* `-prefixed continuation lines for the branding-lint comment filter (S13). Every expo-router route file needs a `Stack.Screen` registry entry or the header shows the filename (S14). `pickHeroTheme(seed)` accepts an optional seed (S14). Render top-N + "View more" for unbounded user-generated content, not full inline lists (S27). Sheet/nav visual choices (icons, colors, placement) → `AskUserQuestion` with options, not assumption-then-redo (S27).
 
+- **Android holds every UI change from JS while the activity is paused and applies all of them in one frame on return.** After 60 min with the full player open, that frame took 6 s on the A10s (PR #748). The player UI reads the position and the queue through `selectForegroundPosition` and `selectForegroundQueue` (`services/player/store/foregroundPlayerState.ts`); a new player component must use them, not `s.queue` or `s.playback.position`. The store stays live for the car, the widgets and session restore. A list `key` that changes in the background builds a new list on return: the Qariah `key={currentSurah}` on the player verse list was the largest cost (2026-11-04).
 ### QF / OAuth / SDK
 
 - Request granular CHILD scopes (`post.read`, `post.create`, …) — Hydra silently drops bare parents; and the SAME scope on a `client_credentials` vs `authorization_code` bearer ≠ equal authorization (QF content-feed reads need the cc-token; user-scoped writes need the user token) (S21, S27; `services/auth/qfClientCredentials.ts`).
@@ -317,7 +319,17 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - **The publish guard reads `-f` anywhere in a command that runs `git push` as a force-push.** Keep `rm -f` and `git push` in separate Bash calls (S51).
 - **When the app's base merge waits for the pinned-origin check** (a merge that changes sandbox-protected `.claude/` files): build the merge with `git merge-tree --write-tree`, resolve in a temporary index, `git commit-tree <tree> -p HEAD -p origin/qariah-main`, push, then `git update-ref` the branch and `git update-index --skip-worktree` the protected paths in the worktree. The merge then carries `qariah-main`'s exact versions of those files (S48).
 
+- **When `ssh-add -l` shows no key, fetch and push over HTTPS with the `gh` login:** `git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch https://github.com/omar-zarka/qariah-v2.git qariah-main:refs/remotes/origin/qariah-main` (and the same `-c` pair for `push`). The app's base merge also fails at its fetch step then (2026-11-04).
 ## Last updated
+
+2026-11-07 — **The Android stall on return from a long background listen: fixed on `qariah-main`, closed out.** PR [#748](https://github.com/omar-zarka/qariah-v2/pull/748) merged 2026-11-04 (`f3638022f`); the close-out PR adds the review fixes and the lab test. Retro: `planning/retro-anr-background-return-2026-11-07.md`. Root cause: `planning/android-anr-background-return-rca-2026-11-03.md`. Tracking issue [#749](https://github.com/omar-zarka/qariah-v2/issues/749) closes when Play vitals show the effect.
+
+1. **Fix:** the player UI holds the position and the queue while the app is in the background, so a track change does not build a new verse list. A10s, full player, 60 min: the longest frame on return fell from 5,965 ms to 767–881 ms; paused 465 ms.
+2. **Splash:** the PostHog flag `nonblocking_splash_v2` (914347) serves `treatment` to every Android device since 2026-11-03 (owner); the A/B had covered only `boot_risk` devices on 2027.
+3. **Upstream:** [thebayaan/Bayaan#506](https://github.com/thebayaan/Bayaan/issues/506) asks Osman about the approach; the PR is a new port to the rewritten upstream player. No React Native report (owner).
+4. **Open:** TECH_DEBT #396 (400–880 ms remains), #398 (the Mushaf screen), #400 (a system dialog holds the player UI).
+
+New standing rules (2026-11-07), folded into "Verification & testing", "RN / UI component gotchas" and "Process, agents & docs" above.
 
 2026-11-01 — **Production 3.2.3 from `qariah-main` on both stores, with the 7-day ramp; the Android ramp follows iOS.** Owner, in chat: "publish to all users. Use the 7 day ramp for iOS. Mirror it in Android." PR [#715](https://github.com/omar-zarka/qariah-v2/pull/715) merged (`7bec559c`, the mirror tooling). Handoff: `planning/handoffs/handoff-sprint-51.md` ("Production 3.2.3").
 
@@ -337,23 +349,13 @@ Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 1
 
 New standing rules (2026-10-30), folded into "Android build, devices & emulators", "iOS build & toolchain" and "Versioning & publishing" above.
 
-2026-10-28 — **Sprint 51 merged with the 3718 fix set; public beta 3.2.2 (3747) from `qariah-main`.** PR [#701](https://github.com/omar-zarka/qariah-v2/pull/701) (the fix set) merged into the Sprint 51 branch (`e6fc8184`), then PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) into `qariah-main` (`7179314b`), both merge commits (owner approval 2026-10-28). Retro addendum: `planning/retro-sprint-51.md`. Handoff: `planning/handoffs/handoff-sprint-51.md` ("Public beta 3.2.2 (3747)").
-
-Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%. Owner plan: production after a few days of the public beta.
-
-1. **The fix set:** #220 (the Shuffle message on iOS), #371 (Clear cache removes the iOS remote command targets), #374 (a widget play button starts a stopped app), #376, #377, #380 (a side-to-side drag on the progress bar seeks on Android; two commits), #384 (the iPad grid measures its own width), PLY-13 (a one-surah user playlist stops). Review: no High; PLY-13 also in the widget and car paths (fixed); #377 in an Arabic reader → #386 (Sprint 52).
-2. **Verification:** the local CI 7/7 on the PR head and on `qariah-main`; Tier 2 on 3747: Android (Pixel 3) smoke 4/4, QP-05, QP-08, #380 3/3; iOS (the test iPhone, telemetry off) smoke 4/4, QP-05 to QP-08 4/4. The owner run of 3718: 4/4.
-3. **Public beta 3747, QF production:** Play beta track versionCode 3747, Edit `16785842217446428822`, sent for review. TestFlight `com.qariah.app` (`--public-beta`, "Qariah PB"), Delivery UUID `d289d3af-4325-4cec-9a41-0a42e7c38479`, group "Public Beta" (Beta App Review submitted 2026-10-28). Source mirror `Qariah/mobile-app` `main` → `f7a5e15`; qariah.org/privacy (October 21, 2026) covers it. The Play global versionCode floor is now 3747.
-4. **Sprint 52 decisions:** #385 (iPad layout: raise the 720 pt column, or an iPad design; iPad is 7.1% of iOS installs) and #531 ("Memorize with me", icon A "Recite aloud"). TECH_DEBT next id #387.
-
-New standing rules (2026-10-28), folded into "iOS build & toolchain", "Versioning & publishing" and "Verification & testing" above.
-
 ---
 
-## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20, 2026-10-22, 2026-10-26, 2026-10-30 and 2026-11-01)
+## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20, 2026-10-22, 2026-10-26, 2026-10-30, 2026-11-01 and 2026-11-07)
 
 One line per closed entry, newest first; full narrative lives in `planning/retro-*` + `planning/handoffs/*` (+ each sprint's plan). Standing rules from these entries live in the consolidated section above. When an entry rotates out of "Last updated", it gets one line here.
 
+- 2026-10-28 — **Sprint 51 merged with the 3718 fix set; public beta 3.2.2 (3747) from `qariah-main`; PR #701 into the Sprint 51 branch, then PR #700 MERGED (`7179314b`)** — fixes #220, #371, #374, #376, #377, #380, #384, PLY-13; Tier 2 on 3747 on both platforms; public beta 3747 (Play beta, TestFlight "Qariah PB"). Rules folded above. → retro-sprint-51 addendum + handoff-sprint-51 ("Public beta 3.2.2 (3747)").
 - 2026-10-26 — **Sprint 51 (the release set) closed; PR #700 MERGED 2026-10-28 (`7179314b`)** — iOS widgets render (#353) and follow the app language (#357); iPad fixes (#354, #355, #339); `asc-phased-release.mjs status --require` (#188); tester requests #532, #555, #557, #680, #535; the widget-font guard; Tier 2 on both platforms; betas 3.2.2 (3718). Rules folded above. → retro/handoff-sprint-51.
 
 - 2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed; PR #668 MERGED 2026-10-23 (`6af73748`)** — the iPhone driver (WebDriverAgent; `scripts/iphone-device-test.sh`, `scripts/iphone.sh`); fixes QP-07, QP-08 (react-native-screens patch), #315 and three VoiceOver gaps; betas 3.2.2 (3490); #289 (the beta App Group) followed; public beta 3.2.2 (3506). Rules folded above. → retro/handoff-sprint-50.
