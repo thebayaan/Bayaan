@@ -29,7 +29,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test cases:** PLY (queue) `agent` queued for Tier 2.
 **Test plan:** `fix` — the flow is the test.  ·  **Mock:** none  ·  **Fork-discipline flags:** none.
 
-- [ ] Task 1b
+- [x] Task 1b (merged; widget resource fix `d922e0d29`)
 
 ### Task 2: Listen tab top card and rows on iPad
 
@@ -83,7 +83,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** `mocks/settings-l11.png`, `settings-l13.png`, `settings-p11.png`, `settings-half.png`
 **Fork-discipline flags:** divergence in upstream files → `upstream-first-refactor-check` first; ledger row; `config/branding` change → `config/__tests__/branding-invariants.test.ts`.
 
-- [ ] Task 5
+- [x] Task 5 (`07cc100ff`)
 
 ### Task 6: The Continue Reading carousel on iPad
 
