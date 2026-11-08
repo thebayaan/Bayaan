@@ -13,7 +13,7 @@
    - Mocks and the decision: `planning/ux/385-ipad-native/` (proposal artifact https://claude.ai/artifact/KijMfxnwcJ6fKXdDorW7zK).
    - Ayah-panel test plan and results: `planning/test-plans/sprint-52-ayah-panel.md`; evidence `planning/test-plans/evidence/`.
    - Tier 2 evidence: `~/claude/.scratch/sprint-52/tier2-android/`, `~/claude/.scratch/sprint-52/tier2-ios/`.
-   - Tester guide: published after the uploads (the link is in the GATE 2 report and the records PR).
+   - Tester guide (owner checks and the release-notes sign-off): https://claude.ai/artifact/XvwqFyjGdXV3QB5ecsneDC
 
 ## Headline
 
@@ -31,6 +31,8 @@ See the retro table. In short: Pass D (`ced2bf25f`, upstream `64f675a5d`, 137 co
 
 ## Deferred to Sprint 53
 
+- **PR [#803](https://github.com/omar-zarka/qariah-v2/pull/803)** — found after the merge, in the release-notes screenshots: the iOS Language screen and its alert said "Bayaan's Settings" (upstream keys with no Qariah override). The PR adds the overrides and a test that fails on the upstream app's name in any English or Arabic UI string. It must be in 3.2.5 before a public or production upload (the deployment-pipeline session owns 3.2.5).
+- **The 3.2.5 notes** (the pipeline's release PR): the update pages are still the 3.2.3 ones, the Arabic notes are English, and the iPhone lists the Android Lite-mode line.
 - **The iPad look on a real iPad** (an owner case; see below) and the fixes it finds.
 - **#407** — install the iOS 26.6 simulator platform (`xcodebuild -downloadPlatform iOS`, ~8–10 GB) and try Maestro on an iPad simulator again; then run DEV-03 to DEV-09 on iOS.
 - **#405** (error-screen event id), **#406** (`UIPrefersShowingLanguageSettings` on the test iPhone), **#408** (Android tablets letterbox), **#409** (tafsir range line in Arabic), **#410** (a deep link after a view-type change), **#402** (bidi cut of a name with an honorific).
