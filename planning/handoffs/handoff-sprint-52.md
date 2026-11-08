@@ -31,6 +31,7 @@ See the retro table. In short: Pass D (`ced2bf25f`, upstream `64f675a5d`, 137 co
 
 ## Deferred to Sprint 53
 
+- **Added 2026-11-08 (the divergence-audit close):** run owner case AUTH-13 on the first build that has #699 (SEM-S3, the shorter QF consent screen; owner-queue #815), and pick up the unblocked TECH_DEBT #359 (d) and (g). Detail: `planning/handoffs/handoff-divergence-audit-2026-10.md`.
 - **PR [#803](https://github.com/omar-zarka/qariah-v2/pull/803)** — found after the merge, in the release-notes screenshots: the iOS Language screen and its alert said "Bayaan's Settings" (upstream keys with no Qariah override). The PR adds the overrides and a test that fails on the upstream app's name in any English or Arabic UI string. It must be in 3.2.5 before a public or production upload (the deployment-pipeline session owns 3.2.5).
 - **The 3.2.5 notes** (the pipeline's release PR): the update pages are still the 3.2.3 ones, the Arabic notes are English, and the iPhone lists the Android Lite-mode line.
 - **The iPad look on a real iPad** (an owner case; see below) and the fixes it finds.
