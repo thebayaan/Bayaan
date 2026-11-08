@@ -5,6 +5,8 @@ description: One-command autonomous sprint runner for Qariah v2. Chains qariah-s
 
 # Qariah v2 Autonomous Sprint Runner
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/process-agents.md`, `docs/operations/standing-rules/verification-testing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 A thin wrapper that drives the three sprint skills as one pipeline so you intervene at **exactly two points**. It does NOT reimplement them — it invokes each in order and enforces the autonomy guardrails in between.
 
 ```

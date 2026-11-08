@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 // A scheduled run never asks a question in its session, and never leaves a
 // finding as prose in its report. It files the item here. The Steward
-// (.claude/routines/qariah-steward.md, a cloud routine every 2 hours) reads
+// (.claude/routines/qariah-steward.md, a cloud routine every 4 hours) reads
 // the open queue and answers it, fixes it, hands it to the Fixer, or
 // escalates it to the owner. The rules are in scripts/lib/owner-queue.mjs.
 //

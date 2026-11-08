@@ -5,6 +5,8 @@ description: Quarterly audit of Qariah v2's divergence from upstream Bayaan. Use
 
 # Qariah v2 Divergence Audit
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/fork-upstream.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 Run this skill quarterly (or before a major release) to keep fork debt visible and the upstream-PR queue prioritized. The goal is to minimize Qariah's long-term divergence by routinely upstreaming what can be upstreamed.
 
 ---

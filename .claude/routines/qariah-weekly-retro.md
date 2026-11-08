@@ -221,7 +221,8 @@ Rules for the page:
 
 One pull request, with the page and at most three changes. Each change is one of:
 
-- **A standing rule in `CLAUDE.md`**, under the theme it belongs to in "Standing rules"
+- **A standing rule**, in the theme file that it belongs to in `docs/operations/standing-rules/`
+  (the index is in "Standing rules" of `CLAUDE.md`; a rule that every session needs goes in "Always-on rules")
   (one bullet, with the date and the evidence line in it).
 - **A test or a check**: a script test in `scripts/__tests__/`, a case in
   `docs/operations/regression-test-plan.md`, a line in `scripts/ci-local.mjs`, or an

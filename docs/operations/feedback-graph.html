@@ -162,7 +162,7 @@ flowchart TB
     direction LR
     AUD["Release Auditor (adversarial)<br/>fresh install on 3 devices · Stage 1 again<br/>spot-checks the evidence · READY / NOT READY"]:::target
     APPR["Owner reply on the card<br/>go public-beta &lt;build&gt; · go prod &lt;build&gt;"]:::owner
-    PROM["Promoter (every 2 h)<br/>guard admits --public-beta / --prod<br/>only for the replied build"]:::target
+    PROM["Promoter (08:00 and 23:00 PT)<br/>guard admits --public-beta / --prod<br/>only for the replied build"]:::target
     RAMP["Rollout Watcher<br/>3-day ramp 1 · 2 · 5 → 100 %<br/>health gate: pause · complete"]:::target
   end
 

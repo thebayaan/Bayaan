@@ -3,6 +3,10 @@ name: qariah-daily-triage-fix-loop
 description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-only, never merges, never changes a rollout %
 ---
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/observability.md`, `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
 0. **First action, always:** `bash ~/claude/qariah-v2/scripts/run-start.sh drafts`. If it exits 3, the pause switch stopped the run: run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts SKIPPED`, then end with its STOP line. It prints the limits of this run, removes stale markers, and runs the machine preflight (`~/.claude/skills/machine-preflight/preflight.sh`), which names each absent tool and each absent credential. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts FAILED`, then write the report with its `FAIL` lines. Read the `GAP` and `note` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
@@ -28,7 +32,7 @@ A question, a finding or an owner item never stays as prose in the report. Do no
 node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=drafts [--reply="<the exact reply text>"] [--priority=P0|P1] [--due=<ISO>]
 ```
 
-`decision` = only Omar can decide (a `go`, a policy). `action` = only Omar can do it (a login, a password, a physical action, a console click). `info` = a finding an agent can answer or fix: the Steward (`.claude/routines/qariah-steward.md`, every 2 hours) answers it, hands it to the Fixer with an Evidence block, or opens a small PR. The report's "What Omar must do" lists the `owner-queue` issue numbers only, each with its reply text, or `Nothing`. `run-end.sh` ends the run: no follow-up work in this session (the run-limits hook denies a write after it).
+`decision` = only Omar can decide (a `go`, a policy). `action` = only Omar can do it (a login, a password, a physical action, a console click). `info` = a finding an agent can answer or fix: the Steward (`.claude/routines/qariah-steward.md`, every 4 hours) answers it, hands it to the Fixer with an Evidence block, or opens a small PR. The report's "What Omar must do" lists the `owner-queue` issue numbers only, each with its reply text, or `Nothing`. `run-end.sh` ends the run: no follow-up work in this session (the run-limits hook denies a write after it).
 
 ## Limits
 

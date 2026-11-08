@@ -5,6 +5,10 @@ description: The managed work-phase loop for a Qariah v2 sprint — runs BETWEEN
 
 # Qariah v2 Sprint Execution Loop
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/rn-ui.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 The managed middle of a sprint. `qariah-sprint-kickoff` sets up context + worktree + scope; `qariah-post-sprint` closes + publishes. **This skill owns everything in between** — the part that was previously unmanaged main-agent improvisation, where autonomy and quality leaked (verification got deferred to close-out instead of running per task).
 
 > **Dual-use engine.** Steps 2–3 (a fresh isolated subagent per task + the two-stage review) are the shared work engine **also** reused by `qariah-contribute` (the contributor-facing skill). Keep them generic — the scope-intake (Step 1, reads the sprint plan) and the verification surface (Step 4, local device) are the parts that legitimately differ per caller; don't bake sprint-only assumptions into the middle.
@@ -51,6 +55,7 @@ Before dispatching each task, choose the executor deliberately. This is where au
 
 **Implementation agent** (`Agent` tool, fresh per task — see Step 3):
 - `subagent_type: general-purpose` (or `claude`) for normal implementation.
+- `subagent_type: qariah-runner` (Sonnet) for a task that only runs a written procedure: a build, an archive, an upload, a device run, a CI watch, a read-back. Not for root-cause work, review, design or new code.
 - `subagent_type: Explore` when the task is read-only recon (trace a call path before changing it) — returns the conclusion, not file dumps.
 - `subagent_type: feature-dev:code-architect` when a task needs a design blueprint before code (rare inside a scoped sprint; usually kickoff already did this).
 
@@ -107,7 +112,7 @@ Work the task list **in order, one task at a time**. Per task:
 The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npm run typecheck` (tsc with an 8 GB heap) over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
 
 - Add or extend a Jest suite when the task adds/changes pure logic that has a natural test (a util, a store reducer, a parser). This is *not* TDD-first — write the test with or after the code, whatever's faster; the test is the regression guard, not a ceremony.
-- **Every fix task carries a test, or one written sentence why none is possible** (CLAUDE.md "Verification & testing", 2026-11-06). The test is a Jest suite, a script test (`scripts/__tests__/*.test.mjs`), a Maestro flow, or a case in `docs/operations/regression-test-plan.md`. When none is possible (a native race that no driver reproduces, a device setting), the commit message and the PR body carry one line `No test: <why>`. `node scripts/check-fix-has-test.mjs --pr=<n>` applies the rule to a PR; `scripts/ci-local.mjs --pr` prints it as an advisory line. A sprint PR that adopts fix drafts (`qariah-post-sprint` Step 0.6) owes the line for each adopted fix.
+- **Every fix task carries a test, or one written sentence why none is possible** (`docs/operations/standing-rules/verification-testing.md`, 2026-11-06). The test is a Jest suite, a script test (`scripts/__tests__/*.test.mjs`), a Maestro flow, or a case in `docs/operations/regression-test-plan.md`. When none is possible (a native race that no driver reproduces, a device setting), the commit message and the PR body carry one line `No test: <why>`. `node scripts/check-fix-has-test.mjs --pr=<n>` applies the rule to a PR; `scripts/ci-local.mjs --pr` prints it as an advisory line. A sprint PR that adopts fix drafts (`qariah-post-sprint` Step 0.6) owes the line for each adopted fix.
 - **boot-gate-lite is not the boot gate.** It catches "I obviously broke launch" early. The real hard-rule-#5 gate (`qariah-boot-gate-verify` release/both) runs at close in `qariah-post-sprint` — a green Tier-0 never substitutes for it.
 - Escalate any check that touches native deps / config plugins / `Podfile` / gradle: note in the task that **Tier 2 is now owed at close** (native changes are invisible to `tsc`/Jest).
 

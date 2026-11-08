@@ -5,6 +5,10 @@ description: Verifies Qariah v2 launches past splash on iOS (the agent test iPho
 
 # Qariah v2 Boot-Gate Verification
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/ios-build.md`, `docs/operations/standing-rules/android-build.md`, `docs/operations/standing-rules/verification-testing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 Single source of truth for the "did it actually launch past splash?" check. Called by both `qariah-sprint-kickoff` and `qariah-post-sprint`, and standalone whenever you need an unambiguous pass/fail before doing something downstream.
 
 **Hard-rule #5 (CLAUDE.md) is the operative rule:** typecheck-passing is not enough. A sprint, a publish, or a close-out commit is not done until both `npm run ios` and `npm run android` build and launch past splash. The phrases "deferred to next-build window," "real-device verification pending," and "matches Sprint N pattern" are BANNED as substitutes for running it. Sprints 12, 13, 14 each invoked one of those phrases and each one was the bug, not the precedent.
