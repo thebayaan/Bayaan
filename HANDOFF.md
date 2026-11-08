@@ -8,7 +8,7 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-> **Updated 2026-10-26.** The newest handoff is Sprint 51 (the release set): [`planning/handoffs/handoff-sprint-51.md`](./planning/handoffs/handoff-sprint-51.md). Its PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) is open (draft), for the owner after GATE 2. Sprint 52 is Bucket B of `planning/sprint-51-backlog-inventory.md` (§4.4). For the production state, read "Last updated" in `CLAUDE.md` first.
+> **Updated 2026-11-08.** The newest handoff is Sprint 52 (Qariah on iPad): [`planning/handoffs/handoff-sprint-52.md`](./planning/handoffs/handoff-sprint-52.md). Its PR [#800](https://github.com/omar-zarka/qariah-v2/pull/800) merges first; the internal betas follow from `qariah-main`. For the production state, read "Last updated" in `CLAUDE.md` first.
 
 ### Deferred to the next sprint (carryover — primary scope input)
 

@@ -141,4 +141,4 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Acceptance:** the catalog lint (if one exists) passes; each new case has an id, steps, the expected result and its runner (agent or owner).
 **Test cases:** this task writes them.  ·  **Test plan:** `none` (doc + runs).  ·  **Mock:** none.
 
-- [ ] Task 9
+- [x] Task 9 (`c72a23f37`; Tier 2 and the final gate PASS on both platforms, UPG-01/02 PASS)

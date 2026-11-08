@@ -66,3 +66,7 @@ Baseline (debug, both platforms) before S1; Tier 2 release boot gate on both pla
 - S1 fires two risk triggers: **Expo / React Native SDK upgrade** (every area of the case catalog; UPG, PLY, BGA, MSH, ROT, PERF and STB first; DEV-01 and DEV-02 if the minimum OS changes) and **upstream absorption** (FLG plus the areas of each hand-resolved file). It also adds a **native module** (`modules/bayaan-keyboard`: STB, PERF).
 - S2–S9: LST-08, RCP-06, ROT-04, UPG-07, EDG-20, DEV-03 (agent, iPad simulators), plus the new iPad cases of S9.
 - Owner cases: a real-iPad look (feel, Pencil, trackpad) — no physical iPad here.
+
+## Outcome (2026-11-08)
+
+All stories S1–S9 met their acceptance, except S3's pinned hero (TECH_DEBT #403). Tier 1 and Tier 2 pass on both platforms; the ayah-panel test plan has 18 PASS, 0 FAIL, 7 BLOCKED. Retro: `planning/retro-sprint-52.md`.
