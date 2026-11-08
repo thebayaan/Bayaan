@@ -13,6 +13,7 @@
 // Lite mode (Android), after Language. Support and Feature request open a
 // mail (`openSupportEmail`) instead of the support page.
 import {useMemo} from 'react';
+import {useSegments} from 'expo-router';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import {useAuthStatus} from '@/services/auth/AuthContext';
@@ -98,8 +99,12 @@ export function useQariahSettingsSections(
   sections: SettingsSection[],
 ): SettingsSection[] {
   const {t} = useTranslation(['settings', 'common', 'qariah']);
-  // The holdout is read again on each focus (S48.7).
-  const notificationsHoldout = useNotificationsHoldout();
+  // The holdout is read again on each focus (S48.7), and on each page change:
+  // the iPad split keeps this list on screen while its pages change.
+  const segments = useSegments();
+  const notificationsHoldout = useNotificationsHoldout(
+    segments[segments.length - 1] ?? '',
+  );
   // `'unauthenticated'` outside an <AuthProvider> (upstream's list tests).
   const status = useAuthStatus();
   const email = useQfAccountEmail(status);

@@ -34,8 +34,10 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({push: jest.fn()}),
-  // @ai Qariah: the Notifications row reads its holdout on each focus.
+  // @ai Qariah: the Notifications row reads its holdout on each focus and
+  // on each page change.
   useFocusEffect: jest.fn(),
+  useSegments: () => [],
 }));
 jest.mock('@/utils/reviewUtils', () => ({
   canOpenAppStoreForReview: () => true,

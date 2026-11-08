@@ -6,6 +6,11 @@
 // it: the rows (signed out, signed in, Android, the holdout), where they sit,
 // how `openSettingsItem` routes each one, and the iPad list in the split
 // (titles only) and below 900 pt (descriptions kept).
+//
+// The expected phone rows are the phone list at b700a828e (before Task 5):
+// `app/(tabs)/(d.settings)/index.tsx` kept its own `getSettingsSections`, with
+// "Write a Review" and "Contribute on GitHub" always on. The shared list keeps
+// both for Qariah (`branding.appStoreId`, `branding.githubUrl`).
 import React from 'react';
 import {existsSync} from 'fs';
 import {join} from 'path';
@@ -21,7 +26,7 @@ jest.mock('@/services/auth/AuthContext', () => ({
   useAuthStatus: () => mockAuthStatus,
 }));
 jest.mock('@/services/auth', () => ({
-  useAuth: () => ({signOut: mockSignOut}),
+  useAuth: () => ({status: mockAuthStatus, signOut: mockSignOut}),
 }));
 jest.mock('@/services/userState/qfUserInfo', () => ({
   fetchQfUserInfo: jest.fn(() =>
@@ -43,12 +48,19 @@ jest.mock('@/services/lite/liteMode', () => ({
 jest.mock('@/services/diagnostics/debugId', () => ({
   getDebugIdBlock: () => 'Debug ID: abc',
 }));
+let mockSegments: string[] = ['(tabs)', '(d.settings)'];
+const mockDismissAll = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({push: jest.fn()}),
+  useRouter: () => ({push: jest.fn(), dismissAll: mockDismissAll}),
+  useSegments: () => mockSegments,
   useFocusEffect: (callback: () => void) => {
     const {useEffect} = require('react');
     useEffect(callback, [callback]);
   },
+}));
+let mockResponsive = {isTablet: false, width: 390};
+jest.mock('@/hooks/useResponsive', () => ({
+  useResponsive: () => mockResponsive,
 }));
 // The sheet itself (gorhom) has its own suite; here only its props matter.
 jest.mock('@/components/auth/SignOutConfirmModal', () => ({
@@ -112,6 +124,8 @@ function setPlatform(os: 'ios' | 'android'): void {
 
 beforeEach(() => {
   mockAuthStatus = 'unauthenticated';
+  mockSegments = ['(tabs)', '(d.settings)'];
+  mockResponsive = {isTablet: false, width: 390};
   jest.mocked(isNotificationsHoldout).mockReturnValue(false);
   useSignOutPromptStore.setState({open: false});
   jest.clearAllMocks();
@@ -173,9 +187,12 @@ describe('the Settings list of the phone and the iPad (one source)', () => {
   it('Android adds Background playback after the reciter choice and Lite mode after Notifications', async () => {
     setPlatform('android');
     const {types} = await sectionTypes();
-    expect(types.slice(2, 4)).toEqual([
+    expect(types).toEqual([
+      [true, ['signIn']],
+      [false, ['mushafSettings', 'translations']],
       [false, ['defaultReciter', 'reciterChoice', 'backgroundPlayback']],
       [false, ['language', 'notifications', 'liteMode', 'storage']],
+      ...UPSTREAM_REST,
     ]);
   });
 
@@ -325,6 +342,19 @@ describe('the iPad list shows the Qariah rows', () => {
     expect(onOpenPage).toHaveBeenCalledWith('sign-in');
   });
 
+  it('signed in, in the split: the account row keeps its email, has no press and is one element', async () => {
+    mockAuthStatus = 'authenticated';
+    const r = render({onOpenPage: jest.fn(), selectedRoute: 'storage'});
+    await waitFor(() => expect(texts(r.root)).toContain('reader@example.org'));
+    const account = r.root.find(
+      n => n.props.accessible === true && texts(n)[0] === 'Signed in',
+    );
+    expect(account.props.onPress).toBeUndefined();
+    expect(texts(account)).toEqual(['Signed in', 'reader@example.org']);
+    // The other rows show titles only.
+    expect(texts(row(r, 'Your data'))).toEqual(['Your data']);
+  });
+
   it('signed in: the account row is one element with no press; Your data and Sign out open', async () => {
     mockAuthStatus = 'authenticated';
     const onOpenPage = jest.fn();
@@ -345,6 +375,27 @@ describe('the iPad list shows the Qariah rows', () => {
       await row(r, 'Sign out').props.onPress();
     });
     expect(useSignOutPromptStore.getState().open).toBe(true);
+  });
+
+  it('in the split the Notifications row follows the holdout on a page change, with no tab focus', () => {
+    mockSegments = ['(tabs)', '(d.settings)', 'storage'];
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <TabletSettingsList onOpenPage={jest.fn()} selectedRoute="storage" />,
+      );
+    });
+    expect(texts(renderer.root)).toContain('Notifications');
+
+    // The flag arrives; the user opens another page beside the list.
+    jest.mocked(isNotificationsHoldout).mockReturnValue(true);
+    mockSegments = ['(tabs)', '(d.settings)', 'language'];
+    act(() => {
+      renderer.update(
+        <TabletSettingsList onOpenPage={jest.fn()} selectedRoute="language" />,
+      );
+    });
+    expect(texts(renderer.root)).not.toContain('Notifications');
   });
 
   it('a switch row is the switch for VoiceOver: the title text is hidden, the switch has the title', () => {
@@ -382,6 +433,50 @@ describe('SignOutPrompt (the sheet the Sign out row opens)', () => {
     });
     expect(mockSignOut).toHaveBeenCalledTimes(1);
     expect(useSignOutPromptStore.getState().open).toBe(false);
+    act(() => renderer.unmount());
+  });
+
+  it.each([
+    [
+      'in the split, signed out, on Your data: opens the default page',
+      true,
+      'unauthenticated',
+      'data',
+      1,
+    ],
+    [
+      'in the split, signed in, on Your data: stays',
+      true,
+      'authenticated',
+      'data',
+      0,
+    ],
+    [
+      'in the split, signed out, on another page: stays',
+      true,
+      'unauthenticated',
+      'storage',
+      0,
+    ],
+    [
+      'on a phone, signed out, on Your data: stays (phones do not change)',
+      false,
+      'unauthenticated',
+      'data',
+      0,
+    ],
+  ])('%s', (_name, split, status, page, calls) => {
+    mockResponsive = split
+      ? {isTablet: true, width: 1180}
+      : {isTablet: false, width: 390};
+    mockAuthStatus = status as string;
+    mockSegments = ['(tabs)', '(d.settings)', page as string];
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<SignOutPrompt />);
+    });
+    expect(mockDismissAll).toHaveBeenCalledTimes(calls as number);
+    act(() => renderer.unmount());
   });
 
   it('closes on cancel without a sign-out', () => {
@@ -396,5 +491,6 @@ describe('SignOutPrompt (the sheet the Sign out row opens)', () => {
     act(() => modal.props.onCancel());
     expect(useSignOutPromptStore.getState().open).toBe(false);
     expect(mockSignOut).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
   });
 });

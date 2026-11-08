@@ -200,7 +200,10 @@ export function TabletSettingsList({
             <SettingsRow
               key={item.type}
               title={item.title}
-              description={inSplit ? undefined : item.description}
+              // A read-only row keeps its value (the signed-in email).
+              description={
+                inSplit && !item.readOnly ? undefined : item.description
+              }
               icon={iconFor(item)}
               role={external ? 'link' : 'button'}
               selected={!!routeName && routeName === selectedRoute}

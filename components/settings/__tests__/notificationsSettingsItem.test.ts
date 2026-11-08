@@ -106,6 +106,22 @@ describe('useNotificationsHoldout', () => {
     act(() => mockFocus?.());
     expect(result.current).toBe(true);
   });
+
+  it('reads the holdout again when the re-read key changes (Sprint 52 Task 5, the iPad split)', () => {
+    mockIsHoldout.mockReturnValue(false);
+    const {result, rerender} = renderHook(
+      ({page}: {page: string}) => useNotificationsHoldout(page),
+      {initialProps: {page: 'storage'}},
+    );
+    expect(result.current).toBe(false);
+
+    // The flag arrives; a page beside the list changes, with no new focus.
+    mockIsHoldout.mockReturnValue(true);
+    rerender({page: 'storage'});
+    expect(result.current).toBe(false);
+    rerender({page: 'language'});
+    expect(result.current).toBe(true);
+  });
 });
 
 describe('the Settings files use the row', () => {

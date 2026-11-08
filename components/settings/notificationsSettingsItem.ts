@@ -5,7 +5,7 @@
 // check the row and the holdout without a render of the whole screen. Since
 // Sprint 52 Task 5, `qariahSettingsSections.ts` adds it to the Settings list
 // of the phone and the iPad, and `branding.settingsRouteNames` routes it.
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {useFocusEffect} from 'expo-router';
 import type {TFunction} from 'i18next';
 import {isNotificationsHoldout} from '@/services/notifications/holdout';
@@ -50,13 +50,21 @@ export function getNotificationsSettingsItems(
  * written after the PostHog flag arrives (`holdoutEnrollment.ts`), which can
  * be after the Settings screen first rendered; a value read once would keep
  * the row (and the page) in the wrong state until the next start.
+ *
+ * `rereadKey` (Sprint 52 Task 5): the holdout is also read again each time
+ * the key changes. The iPad split keeps its list on screen while the pages
+ * beside it change, and the focus of the Settings tab does not change then;
+ * the list passes the current page as the key.
  */
-export function useNotificationsHoldout(): boolean {
+export function useNotificationsHoldout(rereadKey?: string): boolean {
   const [holdout, setHoldout] = useState(isNotificationsHoldout);
   useFocusEffect(
     useCallback(() => {
       setHoldout(isNotificationsHoldout());
     }, []),
   );
+  useEffect(() => {
+    if (rereadKey !== undefined) setHoldout(isNotificationsHoldout());
+  }, [rereadKey]);
   return holdout;
 }
