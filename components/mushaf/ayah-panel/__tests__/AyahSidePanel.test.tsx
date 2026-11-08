@@ -206,6 +206,12 @@ describe('AyahSidePanel', () => {
       false,
       false,
     ]);
+    // AP-22: each segment looks 38 pt high and takes touches over 44 pt.
+    for (const tab of tabs) {
+      expect(tab).toHaveStyle({minHeight: 38});
+      const slop = tab.props.hitSlop as {top: number; bottom: number};
+      expect(38 + slop.top + slop.bottom).toBeGreaterThanOrEqual(44);
+    }
     expect(screen.getByText('Tafseer')).toBeTruthy();
     expect(screen.getByText('Reflections')).toBeTruthy();
     expect(screen.getByText('Personal Notes')).toBeTruthy();

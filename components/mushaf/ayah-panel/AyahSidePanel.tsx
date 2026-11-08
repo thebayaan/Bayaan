@@ -50,6 +50,13 @@ import {
 } from './ayahPanelStore';
 import type {AyahPanelPresentation} from './useAyahPanelPresentation';
 
+/**
+ * A segment is 38 pt high inside the 44 pt track (3 pt padding), as in the
+ * mock; the touch area reaches the track edges: 44 pt.
+ */
+const SEGMENT_HEIGHT = 38;
+const SEGMENT_HIT_SLOP = {top: 3, bottom: 3};
+
 const TAB_LABELS = {
   tafsir: 'sheets:verseActions.tafseer',
   reflections: 'qariah:notes.reflections',
@@ -333,6 +340,7 @@ function AyahPanelBody({
               onPress={() => selectTab(id)}
               accessibilityRole="tab"
               accessibilityState={{selected}}
+              hitSlop={SEGMENT_HIT_SLOP}
               testID={`ayah-panel-tab-${id}`}
               style={[
                 styles.segment,
@@ -426,7 +434,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    minHeight: 38,
+    minHeight: SEGMENT_HEIGHT,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
