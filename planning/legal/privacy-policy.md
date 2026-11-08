@@ -154,7 +154,7 @@ We share information only with the service providers needed to run the app:
 | Provider | Purpose | What is shared |
 |---|---|---|
 | **Quran Foundation** | Sign-in and account data sync | Your account info (email, name, identifier) and the synced data in Section 6 |
-| **QuranReflect** (Quran Foundation) | Community reflections | Reflections you publish, plus likes/comments; reads are anonymous |
+| **QuranReflect** (Quran Foundation) | Community reflections | Reflections you publish; reads are anonymous |
 | **PostHog** (US) | Product usage analytics | Anonymous device ID + usage events + basic device characteristics (no name/email) |
 | **Sentry** | Crash & performance diagnostics | Crash/diagnostic data, device characteristics, masked on-error replay, pseudonymous account ID |
 | **Cloudflare** | Hosting/CDN for the reciter catalog, photos, and audio | Standard network request data (e.g. IP address) when fetching content |
