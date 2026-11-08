@@ -85,8 +85,12 @@ describe('main.tsx keys every reader list on readerListKey', () => {
     const open = SOURCE.indexOf('<MushafRotationStage');
     const close = SOURCE.indexOf('</MushafRotationStage>');
     const inside = SOURCE.slice(open, close);
-    // ContinuousMushafView, the spread list, the page list.
-    expect(inside.match(/key=\{listKey\}/g)).toHaveLength(3);
+    // ContinuousMushafView.
+    expect(inside.match(/key=\{listKey\}/g)).toHaveLength(1);
+    // The spread list and the page list (Sprint 52 Task 8): listKey and what
+    // the list shows.
+    expect(inside.match(/key=\{pagerKey\}/g)).toHaveLength(2);
+    expect(SOURCE).toMatch(/const pagerKey = `\$\{listKey\}\|\$\{viewMode\}\|/);
     expect(inside).not.toMatch(/key=\{orientationKey\}/);
   });
 
