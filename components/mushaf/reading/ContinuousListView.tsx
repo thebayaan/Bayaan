@@ -39,7 +39,7 @@ import SurahDivider from '@/components/player/v2/PlayerContent/QuranView/SurahDi
 import BasmalaHeader from '@/components/player/v2/PlayerContent/QuranView/BasmalaHeader';
 import {getTranslationName} from '@/utils/translationLookup';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
-import {readingColumnPadding} from '../constants'; // @ai
+import {readingListSidePadding} from '../readerListKey'; // @ai Sprint 52 Task 8
 // @ai-start
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits';
@@ -349,9 +349,7 @@ const ContinuousListView = forwardRef<
     // @ai TECH_DEBT #278: the live window width, so the rows follow a rotation.
     const {width: windowWidth} = useWindowDimensions();
     const sidePadding =
-      width === undefined
-        ? moderateScale(8)
-        : readingColumnPadding(width, moderateScale(8));
+      width === undefined ? moderateScale(8) : readingListSidePadding(width); // @ai — the list key's column too
     const contentWidth = (width ?? windowWidth) - sidePadding * 2;
 
     // Load annotations for visible surahs

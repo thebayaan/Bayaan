@@ -34,17 +34,24 @@ export function readerListKey(
 
 // @ai-start Sprint 52 Task 8
 /**
- * The key of the vertical list view (List + Vertical) on a tablet. Its rows
- * reflow to its text column (ContinuousListView: at most
- * READING_COLUMN_MAX_WIDTH, with the same side padding as here), so its
- * pixel offset keeps its verse while the column keeps its width. The pane
- * around a 680 pt column can change (the ayah panel opens beside it, an iPad
- * turns) and the list stays on its verse. It remounts at its page only when
- * the column itself changes width.
+ * Side padding of the vertical list view (List + Vertical) in a pane of
+ * `paneWidth` on a tablet: the text sits in a centred column of at most
+ * READING_COLUMN_MAX_WIDTH, at least 8 (scaled) from each side.
+ * ContinuousListView lays out with it, and `readingListKey` keys on the same
+ * column, so the two cannot drift.
+ */
+export function readingListSidePadding(paneWidth: number): number {
+  return readingColumnPadding(paneWidth, moderateScale(8));
+}
+
+/**
+ * The key of the vertical list view on a tablet. Its rows reflow to its text
+ * column, so its pixel offset keeps its verse while the column keeps its
+ * width. The pane around a 680 pt column can change (the ayah panel opens
+ * beside it, an iPad turns) and the list stays on its verse. It remounts at
+ * its page only when the column itself changes width.
  */
 export function readingListKey(paneWidth: number): string {
-  const column =
-    paneWidth - 2 * readingColumnPadding(paneWidth, moderateScale(8));
-  return `list-${column}`;
+  return `list-${paneWidth - 2 * readingListSidePadding(paneWidth)}`;
 }
 // @ai-end

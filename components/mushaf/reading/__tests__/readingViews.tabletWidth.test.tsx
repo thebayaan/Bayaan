@@ -134,6 +134,7 @@ jest.mock('@/services/timestamps/TimestampFetchService', () => ({
 }));
 
 import ContinuousListView from '../ContinuousListView';
+import {readingListKey} from '../../readerListKey';
 import ReadingPageView from '../ReadingPageView';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
@@ -272,6 +273,17 @@ describe('ContinuousListView on iPad', () => {
       mockRecorded.flashList?.contentContainerStyle?.paddingHorizontal,
     ).toBe(moderateScale(8));
     expect(mockRecorded.dividerWidths[0]).toBeCloseTo(690 - moderateScale(16));
+  });
+
+  // Sprint 52 Task 8: main.tsx keys this list on its column (readingListKey).
+  it('lays out the column that its list key names', () => {
+    for (const width of [1376, 1194, 1016, 834, 690, 672]) {
+      mockRecorded.dividerWidths.length = 0;
+      renderList(width);
+      expect(readingListKey(width)).toBe(
+        `list-${mockRecorded.dividerWidths[0]}`,
+      );
+    }
   });
 
   it('scrolls to the start on a status bar tap unless told not to', () => {

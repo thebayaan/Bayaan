@@ -88,6 +88,22 @@ describe('useAyahPanelHandOff', () => {
     expect(mockHide).not.toHaveBeenCalled();
   });
 
+  it('leaves another ayah to the sheet while the panel holds a draft', () => {
+    const {result} = renderHook(() =>
+      useAyahPanelHandOff(payload, false, 'verse-actions'),
+    );
+    expect(result.current('notes', {compose: true})).toBe(true);
+    mockHide.mockClear();
+    const other = {...payload, verseKey: '2:3', ayahNumber: 3};
+    const otherHandOff = renderHook(() =>
+      useAyahPanelHandOff(other, false, 'verse-actions'),
+    );
+    expect(otherHandOff.result.current('tafsir')).toBe(false);
+    expect(useAyahPanelStore.getState().payload).toBe(payload);
+    expect(useAyahPanelStore.getState().compose).toBe(true);
+    expect(mockHide).not.toHaveBeenCalled();
+  });
+
   it('leaves the sheet alone when no Mushaf reader is mounted', () => {
     unregister?.();
     unregister = null;
@@ -121,13 +137,7 @@ describe('the wiring in the upstream files (DO NOT DROP)', () => {
     expect(main).toMatch(/landscapeWindow: panelDocked/);
   });
 
-  it('the long-presses go through showVerseActions', () => {
-    for (const path of [
-      'components/mushaf/skia/verseUnitDragSelect.ts',
-      'components/mushaf/qcf/QCFPage.tsx',
-      'components/player/v2/PlayerContent/QuranView/VerseItem.tsx',
-    ]) {
-      expect(read(path)).toMatch(/showVerseActions\(/);
-    }
-  });
+  // The long-presses are behaviour tests: QCFPage.ayahPanel.test.tsx (QCF),
+  // VerseItem.ayahPanel.test.tsx (the list view), and
+  // verseUnitDragSelect.ayahPanel.test.tsx (the Skia unit drag-select).
 });

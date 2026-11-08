@@ -572,6 +572,12 @@ The plan uses the assumption in the last column until the implementer answers. W
 - **Q11:** inside the panel (the Personal Notes tab shows the note editor inline); the keyboard must not cover the field.
 - **Q12:** yes: the surah name under the title (the transliterated name in English, the Arabic name in Arabic; existing surah data, no new string).
 
+### Known behaviour (implementer, 2026-11-07)
+
+- Mushaf + Vertical reflows to the start of the page when the panel opens or closes (the list remounts at its page). List + Vertical keeps its verse while its column stays 680 pt.
+- The Tafsir tab shows the existing string "Tafseer" (`sheets:verseActions.tafseer`).
+- While the Personal Notes tab holds an unsaved note, a long-press on another ayah does not move the panel, and the verse actions for another ayah open their own Tafsir and Notes screens.
+
 ## 4. Proposal for the case catalog (Task 9)
 
 - Add one MSH case for the ayah panel (P1, agent (iPad simulator), Stage 2) from AP-01, AP-02, AP-06, AP-10 and AP-13.
