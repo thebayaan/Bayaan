@@ -97,7 +97,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** none (a defect against the look).
 **Fork-discipline flags:** `ContinueReadingHero.tsx` — check whether it is upstream-identical; if so → `upstream-first-refactor-check`; ledger row.
 
-- [ ] Task 6
+- [x] Task 6 (merged; review fixes `7eef4f2d1`)
 
 ### Task 7: Qariah prompts as centred cards on iPad; gate the Upload row
 
@@ -113,7 +113,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** none (upstream's card style).
 **Fork-discipline flags:** `AddToCollectionSheet.tsx` is upstream → `upstream-first-refactor-check`; ledger row; upstream candidate.
 
-- [ ] Task 7
+- [x] Task 7 (`f045ea72b`; review: Low only)
 
 ### Task 8: The ayah side panel
 
