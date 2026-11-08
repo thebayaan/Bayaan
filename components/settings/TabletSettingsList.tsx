@@ -19,10 +19,11 @@ import {
   SETTINGS_PAGE_MAX_WIDTH,
   SETTINGS_ROUTE_NAMES,
   customIconMap,
-  getSettingsSections,
   isExternalLink,
   openSettingsItem,
   settingsHref,
+  useSettingsSections,
+  type SettingsSection,
 } from './settingsItems';
 
 const ICON_TILE = 28;
@@ -59,7 +60,15 @@ function SettingsRow({
         {icon}
       </View>
       <View style={styles.rowText}>
-        <Text style={[styles.title, {color: text}]}>{title}</Text>
+        <Text
+          style={[styles.title, {color: text}]}
+          // @ai: a control carries the title as its label (one element).
+          accessibilityElementsHidden={!onPress && !!accessory}
+          importantForAccessibility={
+            !onPress && accessory ? 'no-hide-descendants' : 'auto'
+          }>
+          {title}
+        </Text>
         {description ? (
           <Text
             style={[styles.description, {color: theme.colors.textSecondary}]}>
@@ -71,7 +80,13 @@ function SettingsRow({
     </>
   );
   if (!onPress) {
-    return <View style={styles.row}>{body}</View>;
+    // @ai: a row with a control is not one element (the control is); a row
+    // that only shows a value is.
+    return (
+      <View style={styles.row} accessible={!accessory}>
+        {body}
+      </View>
+    );
   }
   return (
     <Pressable
@@ -150,7 +165,7 @@ export function TabletSettingsList({
   const {t} = useTranslation(['settings', 'common']);
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
-  const sections = getSettingsSections(t);
+  const sections = useSettingsSections(t); // @ai: with a fork's own rows
   const inSplit = selectedRoute !== undefined;
   const text = theme.colors.text;
   const secondary = theme.colors.textSecondary;
@@ -171,6 +186,49 @@ export function TabletSettingsList({
     );
   };
 
+  // @ai: a function, so that a fork's leading sections render above Appearance.
+  const renderSection = (section: SettingsSection) => (
+    <View key={section.section}>
+      <SectionHeader>{section.section}</SectionHeader>
+      <Group>
+        {section.items.map(item => {
+          const external = isExternalLink(item.type);
+          const routeName = SETTINGS_ROUTE_NAMES[item.type];
+          // Pages beside the list need no chevron; links keep their glyph.
+          const showChevron = !external && !inSplit && !item.readOnly;
+          return (
+            <SettingsRow
+              key={item.type}
+              title={item.title}
+              // A read-only row keeps its value (the signed-in email).
+              description={
+                inSplit && !item.readOnly ? undefined : item.description
+              }
+              icon={iconFor(item)}
+              role={external ? 'link' : 'button'}
+              selected={!!routeName && routeName === selectedRoute}
+              onPress={
+                item.readOnly
+                  ? undefined
+                  : () => openSettingsItem(item.type, onOpenPage)
+              }
+              accessory={
+                external || showChevron ? (
+                  <Feather
+                    name={external ? 'external-link' : 'chevron-right'}
+                    size={14}
+                    color={secondary}
+                    style={external ? undefined : flipX}
+                  />
+                ) : null
+              }
+            />
+          );
+        })}
+      </Group>
+    </View>
+  );
+
   return (
     <View>
       <Text
@@ -179,43 +237,12 @@ export function TabletSettingsList({
         {t('common:tabs.settings')}
       </Text>
 
+      {sections.filter(s => s.leading).map(renderSection)}
+
       <SectionHeader>{t('settings:index.appearance')}</SectionHeader>
       <ThemePicker />
 
-      {sections.map(section => (
-        <View key={section.section}>
-          <SectionHeader>{section.section}</SectionHeader>
-          <Group>
-            {section.items.map(item => {
-              const external = isExternalLink(item.type);
-              const routeName = SETTINGS_ROUTE_NAMES[item.type];
-              // Pages beside the list need no chevron; links keep their glyph.
-              const showChevron = !external && !inSplit;
-              return (
-                <SettingsRow
-                  key={item.type}
-                  title={item.title}
-                  description={inSplit ? undefined : item.description}
-                  icon={iconFor(item)}
-                  role={external ? 'link' : 'button'}
-                  selected={!!routeName && routeName === selectedRoute}
-                  onPress={() => openSettingsItem(item.type, onOpenPage)}
-                  accessory={
-                    external || showChevron ? (
-                      <Feather
-                        name={external ? 'external-link' : 'chevron-right'}
-                        size={14}
-                        color={secondary}
-                        style={external ? undefined : flipX}
-                      />
-                    ) : null
-                  }
-                />
-              );
-            })}
-          </Group>
-        </View>
-      ))}
+      {sections.filter(s => !s.leading).map(renderSection)}
 
       <SectionHeader>{t('settings:index.analytics.section')}</SectionHeader>
       <Group>
@@ -253,6 +280,7 @@ export function TabletSettingsList({
                 <NativeSwitch
                   value={showFloatingDevMenu}
                   onValueChange={toggleFloatingDevMenu}
+                  accessibilityLabel="Floating Dev Menu" // @ai
                 />
               }
             />
@@ -289,6 +317,8 @@ export function TabletSettingsHome() {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
+  // @ai: a fork's sheet, outside the scrolling list.
+  const ForkOverlay = branding.settingsOverlayComponent;
   return (
     <View style={[styles.fill, {backgroundColor: theme.colors.background}]}>
       <ScrollView
@@ -307,6 +337,7 @@ export function TabletSettingsHome() {
           />
         </View>
       </ScrollView>
+      {ForkOverlay ? <ForkOverlay /> : null}
     </View>
   );
 }

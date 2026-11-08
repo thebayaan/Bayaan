@@ -5,6 +5,7 @@ import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
 import type {CommunityReflectionsProvider} from '@/types/CommunityReflection';
 import type {AyahTimestamp} from '@/types/timestamps';
+import type {SettingsSection} from '@/components/settings/settingsItems';
 
 /** Catalog source config for the active branding. */
 export interface BrandingCatalogConfig {
@@ -394,6 +395,32 @@ export interface Branding {
    * `config/branding.js`.
    */
   githubUrl?: string;
+  /**
+   * A fork's own Settings pages: the route name in `app/(tabs)/(d.settings)/`
+   * of each page, by the item `type` of the row that opens it. They join
+   * `SETTINGS_ROUTE_NAMES`, and the Settings stack declares a screen for
+   * each one (the page sets its own title). Field absent → no extra pages.
+   */
+  settingsRouteNames?: Record<string, string>;
+  /**
+   * A hook that takes Bayaan's Settings sections and returns the fork's: it
+   * may add rows and sections (`leading` puts one above Appearance) and read
+   * state (an account, a flag). The phone list and the iPad list both call
+   * it through `useSettingsSections`. Field absent → Bayaan's list.
+   */
+  useSettingsSections?: (sections: SettingsSection[]) => SettingsSection[];
+  /**
+   * Opens a row that a fork handles itself (a row it added, or a Bayaan row
+   * that it opens another way). Returns true when it handled `type`; false
+   * leaves the row to `openSettingsItem`. Field absent → Bayaan's handling.
+   */
+  openSettingsItem?: (type: string) => boolean | Promise<boolean>;
+  /**
+   * Rendered once by each Settings screen, outside the scrolling list (a
+   * fork's confirm sheet that one of its rows opens). Field absent → none.
+   * A fork sets it with a getter that `require()`s the component on access.
+   */
+  settingsOverlayComponent?: ComponentType;
   // @ai-end
 }
 
