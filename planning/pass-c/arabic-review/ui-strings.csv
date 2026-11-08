@@ -903,3 +903,40 @@ data/qariahReleasePages.ts (update page 4, text)",Found a problem or have an ide
 app/reciter/[slug]/[surah].tsx (the toast title when a reciter link names a surah that no rewayah of the qariah has)","Recitation not available","التلاوة غير متاحة","Added 2026-11-02 for #732 (a reciter link to a surah outside the first rewayah gave a dead player). Pattern of reader:playback.unavailable (التشغيل غير متاح) and sheets translation.notAvailable. The owner reviews the Arabic; an agent proposed it.","medium","",""
 "378","P. Proposed new strings","qariah:deepLink.recitationUnavailableBody (NEW)
 app/reciter/[slug]/[surah].tsx (the toast text under the title; Android shows title and text on one line)","This surah is not available from this qariah.","هذه السورة غير متاحة لهذه القارئة.","Added 2026-11-02 for #732. Vocabulary of the U rows timestampsUnavailable / verseTimingUnavailable (غير متاح لهذه القارئة في هذه السورة). The owner reviews the Arabic; an agent proposed it.","medium","",""
+"379","P. Proposed new strings","qariah:listenTop.reciterCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Qariahs tile, iPad row layout)","{n} qariah / {n} qariahs","zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.reciters (row 175). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"380","P. Proposed new strings","qariah:listenTop.surahCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Surahs tile, iPad row layout)","{n} surah / {n} surahs","zero: لا توجد سور
+one: سورة واحدة
+two: سورتان
+few: {{count}} سور
+many: {{count}} سورة
+other: {{count}} سورة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.surahs (row 177). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"381","P. Proposed new strings","qariah:listenTop.shuffleCaption (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Shuffle tile, iPad row layout)","Random recitation","تلاوة عشوائية","Added 2026-11-07 for Sprint 52 Task 2 (iPad). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+382,U. Upstream strings: feminine override,"common:keyboard.findSurahOrReciter
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Find a Surah or Qariah,البحث عن سورة أو قارئة,Added in Sprint 52 Task 1b. Upstream Arabic: البحث عن سورة أو قارئ. Feminine form as in glossary row 1. The text of the custom keyboard search field.,not reviewed,,
+383,U. Upstream strings: feminine override,"home:browse.chooseReciterForSurah
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Choose a qariah · {{surah}},اختر قارئة · {{surah}},"Added in Sprint 52 Task 1b. Upstream Arabic: اختر قارئًا · {{surah}}. Feminine form; the user is addressed in the generic masculine, as in the rest of the app.",not reviewed,,
+384,U. Upstream strings: feminine override,"home:browse.reciterCount
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",{{count}} qariahs,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة",Added in Sprint 52 Task 1b. The same six forms as common:counts.reciters (the override of Qariah). Plural: six forms.,not reviewed,,
+385,U. Upstream strings: feminine override,"player:a11y.openReciter
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Opens the qariah's profile,يفتح صفحة القارئة,Added in Sprint 52 Task 1b. Upstream Arabic: يفتح صفحة القارئ. The VoiceOver hint of the reciter name in the player.,not reviewed,,
+386,U. Upstream strings: feminine override,"player:panes.reciters
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Qariahs,القارئات,Added in Sprint 52 Task 1b. Upstream Arabic: القرّاء. The title of the Qariahs pane in the iPad player. Glossary row 2.,not reviewed,,
+"387","P. Proposed new strings","qariah:ayahPanel.title (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the title of the iPad ayah panel and its card)","Ayah {key}","الآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8 (iPad ayah panel). {{key}} is the ayah, for example 67:1. Same pattern as row 40 (qariah:ayahRange.single, ""الآية {{from}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"388","P. Proposed new strings","qariah:ayahPanel.close (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the accessibility label of the close button of the ayah panel)","Close panel","إغلاق اللوحة","Added 2026-11-07 for Sprint 52 Task 8. ""إغلاق"" as in upstream common:actions.close. Alternative: ""إغلاق اللوحة الجانبية"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"389","P. Proposed new strings","qariah:ayahPanel.moreOptions (NEW)
+components/player/v2/PlayerContent/QuranView/VerseItem.tsx (the accessibility label of the ••• button of each verse in the list view)","More options for ayah {key}","خيارات إضافية للآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8. Pattern of upstream player:a11y.moreFor (""خيارات إضافية لـ {{title}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""

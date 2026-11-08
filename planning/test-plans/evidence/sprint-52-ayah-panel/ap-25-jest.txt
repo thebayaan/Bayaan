@@ -1,0 +1,1043 @@
+PASS components/mushaf/ayah-panel/__tests__/ayahPanelStore.test.ts
+PASS components/mushaf/qcf/__tests__/QCFPage.ayahPanel.test.tsx
+PASS components/mushaf/skia/__tests__/verseHighlightLayers.test.ts
+PASS components/mushaf/ayah-panel/__tests__/AyahSidePanel.test.tsx
+(node:4359) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+PASS components/mushaf/reading/__tests__/readingViews.verseUnits.test.tsx
+PASS components/mushaf/skia/__tests__/verseUnitLayers.test.ts
+PASS components/mushaf/skia/__tests__/pageTextIdentity.test.tsx
+PASS components/mushaf/__tests__/verseUnitsEndToEnd.test.tsx
+
+ReferenceError: You are trying to `import` a file after the Jest environment has been torn down. From components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx.
+
+      284 |         optionsIcon: Color(textColor).alpha(0.5).toString(),
+      285 |         translationSource: Color(textColor).alpha(0.6).toString(),
+    > 286 |         activeBg: Color(textColor).alpha(0.12).toString(),
+          |                                             ^
+      287 |       }),
+      288 |       [textColor],
+      289 |     );
+
+      at Object.get Pressable [as Pressable] (node_modules/react-native/index.js:50:12)
+      at VerseItem (components/player/v2/PlayerContent/QuranView/VerseItem.tsx:286:45)
+      at Object.react_stack_bottom_frame (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:16690:20)
+      at renderWithHooks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5126:22)
+      at updateFunctionComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7302:19)
+      at updateSimpleMemoComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7095:14)
+      at beginWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9042:18)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at performUnitOfWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14142:22)
+      at workLoopSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13986:41)
+      at renderRootSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13967:11)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13081:11)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+ReferenceError: You are trying to `import` a file after the Jest environment has been torn down. From components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx.
+
+      289 |     );
+      290 |
+    > 291 |     // Handle footnote press - uses module-scope cached data or translationLookup
+          |                                                                        ^
+      292 |     // @ai — `footnoteVerseKey`: the Hafs verse whose translation holds the
+      293 |     // footnote (a verse row passes each of its Hafs verses' own).
+      294 |     const toggleFootnote = useCallback(
+
+      at Object.get View [as View] (node_modules/react-native/index.js:97:12)
+      at VerseItem (components/player/v2/PlayerContent/QuranView/VerseItem.tsx:291:72)
+      at Object.react_stack_bottom_frame (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:16690:20)
+      at renderWithHooks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5126:22)
+      at updateFunctionComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7302:19)
+      at updateSimpleMemoComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7095:14)
+      at beginWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9042:18)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at performUnitOfWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14142:22)
+      at workLoopSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13986:41)
+      at renderRootSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13967:11)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13081:11)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+ReferenceError: You are trying to `import` a file after the Jest environment has been torn down. From components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx.
+
+      297 |         footnoteId: string,
+      298 |         footnoteNumber: string,
+    > 299 |       ) => {
+          |             ^
+      300 |         // If tapping the same footnote again, close it
+      301 |         if (activeFootnote && activeFootnote.id === footnoteId) {
+      302 |           setActiveFootnote(null);
+
+      at Object.get Text [as Text] (node_modules/react-native/index.js:76:12)
+      at VerseItem (components/player/v2/PlayerContent/QuranView/VerseItem.tsx:299:56)
+      at Object.react_stack_bottom_frame (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:16690:20)
+      at renderWithHooks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5126:22)
+      at updateFunctionComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7302:19)
+      at updateSimpleMemoComponent (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7095:14)
+      at beginWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:9042:18)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at performUnitOfWork (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14142:22)
+      at workLoopSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13986:41)
+      at renderRootSync (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13967:11)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13081:11)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?
+    Attempted to log "An error occurred in the <VerseItem> component.
+
+    Consider adding an error boundary to your tree to customize error handling behavior.
+    Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+    ".
+
+      at console.warn (node_modules/@jest/console/build/BufferedConsole.js:191:10)
+      at defaultOnUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6675:15)
+      at logUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6735:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at lane.callback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6765:9)
+      at callCallback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4878:16)
+      at commitCallbacks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4898:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at commitLayoutEffectOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:10825:15)
+      at flushLayoutEffects (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14735:15)
+      at completeRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14636:38)
+      at completeRootWhenReady (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13350:7)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13296:15)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+
+  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?
+    Attempted to log "An error occurred in the <VerseItem> component.
+
+    Consider adding an error boundary to your tree to customize error handling behavior.
+    Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+    ".
+
+      at console.warn (node_modules/@jest/console/build/BufferedConsole.js:191:10)
+      at defaultOnUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6675:15)
+      at logUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6735:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at lane.callback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6765:9)
+      at callCallback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4878:16)
+      at commitCallbacks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4898:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at commitLayoutEffectOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:10825:15)
+      at flushLayoutEffects (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14735:15)
+      at completeRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14636:38)
+      at completeRootWhenReady (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13350:7)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13296:15)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+
+  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?
+    Attempted to log "An error occurred in the <VerseItem> component.
+
+    Consider adding an error boundary to your tree to customize error handling behavior.
+    Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+    ".
+
+      at console.warn (node_modules/@jest/console/build/BufferedConsole.js:191:10)
+      at defaultOnUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6675:15)
+      at logUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6735:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at lane.callback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6765:9)
+      at callCallback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4878:16)
+      at commitCallbacks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4898:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at commitLayoutEffectOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:10825:15)
+      at flushLayoutEffects (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14735:15)
+      at completeRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14636:38)
+      at completeRootWhenReady (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13350:7)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13296:15)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+
+  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?
+    Attempted to log "An error occurred in the <VerseItem> component.
+
+    Consider adding an error boundary to your tree to customize error handling behavior.
+    Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+    ".
+
+      at console.warn (node_modules/@jest/console/build/BufferedConsole.js:191:10)
+      at defaultOnUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6675:15)
+      at logUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6735:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at lane.callback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6765:9)
+      at callCallback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4878:16)
+      at commitCallbacks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4898:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at commitLayoutEffectOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:10825:15)
+      at flushLayoutEffects (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14735:15)
+      at completeRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14636:38)
+      at completeRootWhenReady (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13350:7)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13296:15)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+
+  ●  Cannot log after tests are done. Did you forget to wait for something async in your test?
+    Attempted to log "An error occurred in the <VerseItem> component.
+
+    Consider adding an error boundary to your tree to customize error handling behavior.
+    Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
+    ".
+
+      at console.warn (node_modules/@jest/console/build/BufferedConsole.js:191:10)
+      at defaultOnUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6675:15)
+      at logUncaughtError (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6735:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at lane.callback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:6765:9)
+      at callCallback (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4878:16)
+      at commitCallbacks (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:4898:11)
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at commitLayoutEffectOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:10825:15)
+      at flushLayoutEffects (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14735:15)
+      at completeRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:14636:38)
+      at completeRootWhenReady (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13350:7)
+      at performWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:13296:15)
+      at performSyncWorkOnRoot (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3139:7)
+      at flushSyncWorkAcrossRoots_impl (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2980:21)
+      at processRootScheduleInMicrotask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:3012:9)
+      at processRootScheduleInImmediateTask (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2988:7)
+      at Immediate.performWorkUntilDeadline [as _onImmediate] (node_modules/scheduler/cjs/scheduler.native.development.js:45:48)
+
+PASS components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx
+  ● Console
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+    console.error
+      An update to VerseItem inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      39 |
+      40 |   clearSelection: () =>
+    > 41 |     set({
+         |     ^
+      42 |       selectedVerseKey: null,
+      43 |       selectedSurahNumber: null,
+      44 |       selectedAyahNumber: null,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at Object.set [as clearSelection] (store/verseSelectionStore.ts:41:5)
+      at clearSelection (components/mushaf/ayah-panel/ayahPanelStore.ts:289:37)
+      at closeAyahPanel (components/mushaf/ayah-panel/ayahPanelStore.ts:301:22)
+      at Object.<anonymous> (components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.ayahPanel.test.tsx:153:15)
+
+PASS components/sheets/__tests__/VerseActionsSheet.units.test.tsx
+  ● Console
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      752 |     await openSheet(warshUnitPayload(['1:7'], {source: 'player'}));
+      753 |     await press('Bookmark');
+    > 754 |     useMushafSettingsStore.setState({rewayah: 'warsh'});
+          |                            ^
+      755 |     await openSheet({
+      756 |       verseKey: '2:255',
+      757 |       surahNumber: 2,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.units.test.tsx:754:28)
+      at asyncGeneratorStep (node_modules/@babel/runtime/helpers/asyncToGenerator.js:3:17)
+      at _next (node_modules/@babel/runtime/helpers/asyncToGenerator.js:17:9)
+
+PASS components/mushaf/reading/__tests__/mushafVerseUnitRows.test.ts
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+
+ReferenceError: You are trying to access a property or method of the Jest environment after it has been torn down. From components/mushaf/reading/__tests__/readingViews.tabletWidth.test.tsx.
+
+      at Timeout._onTimeout (node_modules/@react-native/jest-preset/jest/setup.js:51:45)
+(node:4364) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/skia/__tests__/pageDrawTriggers.test.tsx
+PASS components/mushaf/__tests__/BookmarkChips.units.test.tsx
+(node:4367) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/reading/__tests__/readingViews.followAlong.test.tsx
+PASS components/mushaf/reading/__tests__/readingViews.hafsGolden.test.tsx
+PASS components/mushaf/__tests__/MushafSearchView.units.test.tsx
+PASS components/mushaf/__tests__/MushafScreenSavedVerseOpen.test.tsx
+PASS components/mushaf/skia/__tests__/verseUnitDragSelect.test.tsx
+PASS components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.hafsGolden.test.tsx
+PASS components/mushaf/reading/__tests__/ReadingPageView.size.test.tsx
+PASS components/notes/__tests__/useQariahVerseNotes.test.tsx
+PASS components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.unitRow.test.tsx
+PASS components/sheets/__tests__/VerseActionsSheet.similarVerses.test.tsx
+PASS components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.transliteration.test.tsx
+PASS components/mushaf/__tests__/MushafToolbar.test.tsx
+PASS components/mushaf/ayah-panel/__tests__/ayahPanelWiring.test.ts
+PASS components/sheets/__tests__/VerseActionsSheet.noteDelete.analytics.test.tsx
+PASS components/mushaf/__tests__/rotationStageGeometry.renderer.test.tsx
+PASS components/player/v2/PlayerContent/QuranView/__tests__/VerseItem.placeholder.test.tsx
+(node:4368) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/__tests__/mushafSearchVerses.test.ts
+PASS components/mushaf/__tests__/MushafScreenAnchorFlash.test.tsx
+PASS components/mushaf/__tests__/MushafScreenLinkPage.test.tsx
+PASS components/mushaf/__tests__/MushafScreenLoadError.test.tsx
+PASS components/mushaf/skia/__tests__/continuousMushafFontWait.test.tsx
+PASS components/mushaf/__tests__/pageDrawReport.test.tsx
+PASS components/mushaf/__tests__/spreadFloor.test.ts
+PASS components/mushaf/skia/__tests__/playbackBand.test.ts
+PASS components/mushaf/__tests__/mushafLayout.test.ts
+PASS components/mushaf/qcf/__tests__/QCFPage.layout.test.tsx
+PASS components/mushaf/skia/__tests__/justifiedSpaces.test.tsx
+PASS components/mushaf/__tests__/ReaderLinkRedirect.test.tsx
+PASS components/mushaf/__tests__/rotationStageGeometry.test.ts
+PASS components/mushaf/__tests__/MushafRotationStage.test.tsx
+(node:4358) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/__tests__/readerListKey.test.ts
+PASS components/mushaf/__tests__/readerLinkStack.test.ts
+PASS components/mushaf/__tests__/pagerDirection.test.ts
+PASS components/mushaf/__tests__/main.rotationStage.test.ts
+PASS components/mushaf/__tests__/readerLayout.test.ts
+PASS components/mushaf/__tests__/main.metrics-parity.test.ts
+PASS components/mushaf/__tests__/QuranVerseLink.test.tsx
+PASS components/mushaf/__tests__/rotationTurnState.test.ts
+PASS components/mushaf/__tests__/canvasBottomOverflow.test.ts
+PASS components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.test.tsx
+  ● Console
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      362 |       (
+      363 |         useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 364 |       ).setState({rewayah});
+          |         ^
+      365 |       timingNumberingService.reset();
+      366 |       c = {
+      367 |         rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.test.tsx:364:9)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      362 |       (
+      363 |         useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 364 |       ).setState({rewayah});
+          |         ^
+      365 |       timingNumberingService.reset();
+      366 |       c = {
+      367 |         rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.test.tsx:364:9)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      362 |       (
+      363 |         useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 364 |       ).setState({rewayah});
+          |         ^
+      365 |       timingNumberingService.reset();
+      366 |       c = {
+      367 |         rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.test.tsx:364:9)
+
+(node:4360) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS components/mushaf/reading/__tests__/mushafVerseUnitRows.alldbs.test.ts (10.266 s)
+PASS components/mushaf/__tests__/verseUnitsEndToEnd.alldbs.test.tsx (13.626 s)
+PASS components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx (21.121 s)
+  ● Console
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+    console.error
+      An update to VerseActionsSheet inside a test was not wrapped in act(...).
+      
+      When testing, code that causes React state updates should be wrapped into act(...):
+      
+      act(() => {
+        /* fire events that update state */
+      });
+      /* assert on the output */
+      
+      This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+      399 |         (
+      400 |           useMushafSettingsStore as unknown as {setState: (s: object) => void}
+    > 401 |         ).setState({rewayah});
+          |           ^
+      402 |         timingNumberingService.reset();
+      403 |         c = {
+      404 |           rewayah,
+
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15383:19
+      at runWithFiberInDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:2506:13)
+      at warnIfUpdatesNotWrappedWithActDEV (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:15382:9)
+      at scheduleUpdateOnFiber (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:12986:9)
+      at forceStoreRerender (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5703:24)
+      at node_modules/react-test-renderer/cjs/react-test-renderer.development.js:5688:11
+      at node_modules/zustand/vanilla.js:12:16
+          at Set.forEach (<anonymous>)
+      at setState (node_modules/zustand/vanilla.js:11:17)
+      at useBoundStore.api.setState (node_modules/zustand/middleware.js:502:7)
+      at Object.setState (components/sheets/__tests__/VerseActionsSheet.playback.endToEnd.alldbs.test.tsx:401:11)
+
+
+Test Suites: 57 passed, 57 total
+Tests:       581 passed, 581 total
+Snapshots:   0 total
+Time:        21.386 s
+Ran all test suites matching /components\/mushaf|components\/sheets\/__tests__\/VerseActionsSheet|components\/notes\/__tests__\/useQariahVerseNotes|components\/player\/v2\/PlayerContent\/QuranView\/__tests__\/VerseItem/i.
+exit=0

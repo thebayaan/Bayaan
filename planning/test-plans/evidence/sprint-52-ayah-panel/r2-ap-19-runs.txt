@@ -1,0 +1,6 @@
+21:11:00 EN fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-2 t='Ayah 2:2' ] closed=mushaf-page-2
+21:16:40 EN fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-2 t='Ayah 2:2' ] closed=mushaf-page-2 (long-press tries: 1)
+21:19:23 AR fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:20:47 AR fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-1 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:26:22 AR fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:28:06 AR fresh launch, head=[a54eb3811 Merge sprint-52-task-8: reader-list gate hardening (momentum release, pager key)] : before=mushaf-page-2 open=[mushaf-page-1 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)

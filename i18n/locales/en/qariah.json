@@ -56,7 +56,12 @@
     "reciters": "Qariahs",
     "surahs": "Surahs",
     "shuffle": "Shuffle",
-    "finding": "Finding random recitations from different qariahs..."
+    "finding": "Finding random recitations from different qariahs...",
+    "reciterCount_one": "{{count}} qariah",
+    "reciterCount_other": "{{count}} qariahs",
+    "surahCount_one": "{{count}} surah",
+    "surahCount_other": "{{count}} surahs",
+    "shuffleCaption": "Random recitation"
   },
   "recent": {
     "justNow": "just now",
@@ -402,6 +407,11 @@
   "deepLink": {
     "recitationUnavailableTitle": "Recitation not available",
     "recitationUnavailableBody": "This surah is not available from this qariah."
+  },
+  "ayahPanel": {
+    "title": "Ayah {{key}}",
+    "close": "Close panel",
+    "moreOptions": "More options for ayah {{key}}"
   },
   "countries": {
     "DZ": "Algeria",

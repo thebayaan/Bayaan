@@ -1,5 +1,5 @@
 // @ai
-// DO NOT DROP — guards patches/react-native-worklets+0.10.1.patch (TECH_DEBT #397).
+// DO NOT DROP — guards the TECH_DEBT #397 fix (react-native-worklets 0.13.0 and later).
 //
 // The defect (Android): the app ran a frame on the main thread 60 times a
 // second in the background, also with nothing playing. A Reanimated animation
@@ -32,7 +32,7 @@ function expectPatched(ok: boolean, what: string): void {
   if (!ok) {
     throw new Error(
       `${what}. Run \`npx patch-package\`: ` +
-        'patches/react-native-worklets+0.10.1.patch is not applied.',
+        'react-native-worklets must be 0.13.0 or later; Pass D removed the 0.10.1 patch.',
     );
   }
 }

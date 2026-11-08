@@ -9,7 +9,7 @@
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text} from 'react-native';
 import {useTranslation} from 'react-i18next';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 
 const TEXT_AFTER_MS = 3000;
 
