@@ -42,7 +42,6 @@ import {isFeatureEnabled} from '@/config/featureFlags'; // Qariah: hidden featur
 import {appLayoutDirection, flipX, isRTL} from '@/utils/rtl';
 import {useTabletSidebarStore} from '@/store/tabletSidebarStore';
 import {
-  LIBRARY_SECTIONS,
   TOP_ITEMS,
   canShowSidebar,
   selectedSidebarItem,
@@ -98,7 +97,10 @@ function ItemIcon({
     case 'bookmarks':
       return <Feather name="bookmark" color={color} size={size} />;
     case 'notes':
+    case 'personalNotes':
       return <Feather name="file-text" color={color} size={size} />;
+    case 'reflections':
+      return <Feather name="users" color={color} size={size} />;
     case 'playlists':
       return <PlaylistIcon color={color} size={size} />;
     case 'reciters':
@@ -186,9 +188,20 @@ const SidebarItem = React.memo(function SidebarItem({
 const topItems = TOP_ITEMS.filter(
   id => id !== 'adhkar' || isFeatureEnabled('adhkar'),
 );
-const librarySections = LIBRARY_SECTIONS.filter(
-  section => section.id !== 'uploads' || isFeatureEnabled('userUploads'),
-);
+// Qariah: upstream order, with the Notes item split in place into Personal
+// Notes and Reflections.
+const librarySections = (
+  [
+    'loved',
+    'downloads',
+    'bookmarks',
+    'personalNotes',
+    'reflections',
+    'playlists',
+    'reciters',
+    'uploads',
+  ] as const
+).filter(id => id !== 'uploads' || isFeatureEnabled('userUploads'));
 
 // @ai-start
 export const TabletSidebar: React.FC<BottomTabBarProps> = ({
@@ -197,7 +210,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
   emitter,
 }) => {
   const {theme, isDarkMode} = useTheme();
-  const {t} = useTranslation(['common', 'collection']);
+  const {t} = useTranslation(['common', 'collection', 'qariah']);
   const insets = useSafeAreaInsets();
   const {width} = useResponsive();
   const collapsed = useTabletSidebarStore(s => s.collapsed);
@@ -243,6 +256,8 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
       downloads: t('terms.downloads'),
       bookmarks: t('terms.bookmarks'),
       notes: t('collection:collectionScreen.notes'),
+      personalNotes: t('qariah:notes.personalNotes'),
+      reflections: t('qariah:notes.reflections'),
       playlists: t('terms.playlists'),
       reciters: t('terms.reciters'),
       uploads: t('terms.uploads'),
@@ -436,7 +451,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
               maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {labels.library}
             </Text>
-            {librarySections.map(section => item(section.id))}
+            {librarySections.map(item)}
           </>
         ) : (
           item('library')
