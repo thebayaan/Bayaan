@@ -24,14 +24,8 @@
  * field, `RecitersView` falls through to the upstream `RecitersHero`.
  */
 
-import React, {useCallback, useMemo, useState} from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  type LayoutChangeEvent,
-} from 'react-native';
+import React, {useCallback, useMemo} from 'react';
+import {View, Text, StyleSheet, Pressable} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {Link} from 'expo-router';
 import {moderateScale} from '@/utils/scale';
@@ -67,9 +61,9 @@ const RECITERS_ACCENT = '#2f5059'; // Sage/Teal — Qariah brand
 const SURAHS_ACCENT = '#5645a1'; // lightColors.accent (purple)
 const SHUFFLE_ACCENT = '#c97a3b'; // warm amber
 
-// @ai-start Sprint 52 Task 2: iPad. From this pane width the title block and
-// the three tiles share one row (upstream's 900 pt width class).
-const WIDE_PANE_MIN_WIDTH = 900;
+// @ai-start Sprint 52 Task 2: iPad. From this window width the title block and
+// the three tiles share one row (upstream's 900 pt window class; the mock).
+const WIDE_WINDOW_MIN_WIDTH = 900;
 const TITLE_BLOCK_SHARE = '20%';
 // @ai-end
 
@@ -149,17 +143,10 @@ export function ListenTabTopGrid() {
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  // @ai-start Sprint 52 Task 2: measure the pane (not the card) so the row
-  // layout follows the 900 pt class on iPad. Phones never measure.
+  // @ai-start Sprint 52 Task 2: the row layout follows upstream's 900 pt
+  // window class on iPad (no measure, so no first-frame jump). Phones: never.
   const {isTablet, width: windowWidth} = useResponsive();
-  const [paneWidth, setPaneWidth] = useState<number | null>(null);
-  const handleLayout = useCallback((e: LayoutChangeEvent) => {
-    const next = e.nativeEvent.layout.width;
-    setPaneWidth(prev => (prev === next ? prev : next));
-  }, []);
-  // Stacked is the safe default until the pane is measured.
-  const wide =
-    isTablet && paneWidth !== null && paneWidth >= WIDE_PANE_MIN_WIDTH;
+  const wide = isTablet && windowWidth >= WIDE_WINDOW_MIN_WIDTH;
   const tileGap = wide ? pageSpacing(windowWidth).gap : undefined;
   const recitersVersion = useRecitersVersion();
   const reciterCount = useMemo(
@@ -230,10 +217,7 @@ export function ListenTabTopGrid() {
   // @ai-end
 
   return (
-    <View
-      onLayout={isTablet ? handleLayout : undefined}
-      accessible={false}
-      testID="listen-top-pane">
+    <View accessible={false} testID="listen-top-pane">
       <View
         style={[styles.card, wide && styles.cardWide]}
         accessible={false}

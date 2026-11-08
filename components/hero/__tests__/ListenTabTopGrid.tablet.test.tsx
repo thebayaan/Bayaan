@@ -4,7 +4,7 @@
 // caption line. Below 900 pt, and on every phone, the layout is as before.
 
 import React from 'react';
-import {act, fireEvent, render} from '@testing-library/react-native';
+import {render} from '@testing-library/react-native';
 
 let mockIsTablet = true;
 let mockWindowWidth = 1180;
@@ -89,14 +89,6 @@ jest.mock('react-native-reanimated', () => {
 import {moderateScale} from '@/utils/scale';
 import {ListenTabTopGrid} from '../ListenTabTopGrid';
 
-function layoutPane(utils: ReturnType<typeof render>, width: number) {
-  act(() => {
-    fireEvent(utils.getByTestId('listen-top-pane'), 'layout', {
-      nativeEvent: {layout: {x: 0, y: 0, width, height: 200}},
-    });
-  });
-}
-
 const flat = (style: unknown) => Object.assign({}, ...[style].flat(3));
 
 describe('ListenTabTopGrid on iPad (Sprint 52 Task 2)', () => {
@@ -107,7 +99,6 @@ describe('ListenTabTopGrid on iPad (Sprint 52 Task 2)', () => {
 
   it('at 1180 pt puts the tiles in one row beside the title, with captions', () => {
     const utils = render(<ListenTabTopGrid />);
-    layoutPane(utils, 1180);
 
     const card = flat(utils.getByTestId('listen-top-card').props.style);
     expect(card.flexDirection).toBe('row');
@@ -125,16 +116,24 @@ describe('ListenTabTopGrid on iPad (Sprint 52 Task 2)', () => {
     }
   });
 
-  it('shows the stacked layout before the pane is measured', () => {
+  it('uses the window width, with no measure (a 1066 pt window with a sidebar)', () => {
+    // The 240 pt sidebar leaves an 826 pt pane: the window class decides (mock).
+    mockWindowWidth = 1066;
     const utils = render(<ListenTabTopGrid />);
     const card = flat(utils.getByTestId('listen-top-card').props.style);
-    expect(card.flexDirection).toBeUndefined();
-    expect(utils.queryByText('Random recitation')).toBeNull();
+    expect(card.flexDirection).toBe('row');
+    expect(utils.getByText('Random recitation')).toBeTruthy();
   });
 
-  it('keeps the stacked layout in a 640 pt pane of a 1180 pt window', () => {
+  it('puts the caption in the tile accessibility label', () => {
     const utils = render(<ListenTabTopGrid />);
-    layoutPane(utils, 640);
+    expect(utils.getByLabelText('Shuffle, Random recitation')).toBeTruthy();
+  });
+
+  it('keeps the stacked layout below 900 pt', () => {
+    mockWindowWidth = 700;
+    const utils = render(<ListenTabTopGrid />);
+
     const card = flat(utils.getByTestId('listen-top-card').props.style);
     expect(card.flexDirection).toBeUndefined();
     expect(utils.queryByText('Random recitation')).toBeNull();
@@ -144,16 +143,9 @@ describe('ListenTabTopGrid on iPad (Sprint 52 Task 2)', () => {
     ).toBeCloseTo(moderateScale(10), 5);
   });
 
-  it('puts the caption in the tile accessibility label', () => {
+  it('keeps the stacked layout in a Split View half window', () => {
+    mockWindowWidth = 683;
     const utils = render(<ListenTabTopGrid />);
-    layoutPane(utils, 1180);
-    expect(utils.getByLabelText('Shuffle, Random recitation')).toBeTruthy();
-  });
-
-  it('keeps the stacked layout below 900 pt', () => {
-    mockWindowWidth = 700;
-    const utils = render(<ListenTabTopGrid />);
-    layoutPane(utils, 640);
 
     const card = flat(utils.getByTestId('listen-top-card').props.style);
     expect(card.flexDirection).toBeUndefined();
