@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native';
+import {isRTL} from '@/utils/rtl'; // @ai Sprint 52 AP-19
 import {useResponsive} from '@/hooks/useResponsive';
 import {FlatList} from 'react-native-gesture-handler';
 import Animated, {
@@ -821,6 +822,32 @@ export default function MushafViewer({
     currentPage,
     page => (pagerShowsSpreads ? pageToSpreadIndex(page) : page - 1),
   );
+  // @ai-start Sprint 52 AP-19: on Android in RTL, a horizontal FlatList can
+  // draw index 0 although it mounted with `initialScrollIndex` (the reader
+  // then holds page 2 while the list shows page 1). Scroll each new pager
+  // list to its start once, two frames after the mount (the FlashList
+  // pattern in CLAUDE.md "RN / UI component gotchas"). The start gate above
+  // ignores the list's early reports, and the report of this scroll opens it.
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !isRTL || isVertical) return;
+    const index = pagerShowsSpreads
+      ? Math.min(pageToSpreadIndex(listStartPage), SPREAD_COUNT - 1)
+      : Math.min(listStartPage - 1, TOTAL_PAGES - 1);
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        flatListRef.current?.scrollToIndex({index, animated: false});
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+    // Once for each mount of a pager list (its key); the start page is
+    // frozen for that mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagerKey, isVertical]);
+  // @ai-end
   // @ai-end
   // @ai-start
   // The vertical mushaf shows one page per row, also where the pager shows
