@@ -78,6 +78,16 @@ Where the catalog sheets go (Sprint 47 Task 8):
 - `scripts/catalog-arabic-names.mjs` writes `name_arabic` (from `reciter-names.csv`) and `bio_ar` (from `reciter-bios.csv`) into a catalog file.
 - `scripts/i18n-qariah-from-review.mjs` writes `qariah:countries.*` from `countries.csv`, and `qariah:rewayat.*` from the rows of `rewayat.csv` that upstream's Arabic does not cover.
 
+## The changelog, section Q (2026-11-08)
+
+Owner request (2026-11-08): Settings › What's New shows the changelog in Arabic. `ui-strings.csv` rows 396–622 (section Q, 227 rows) hold every string of `data/changelog.json` that the screen shows: the entry title, each highlight title and text, and each line of New Features, Improvements and Bug Fixes, for all 7 entries (3.2.5 to 1.3). The Technical lines are not on the screen and have no rows.
+
+- An agent drafted the Arabic. Nobody reviewed it: every row says `not reviewed`. The owner or the operations team reviews it.
+- The key is `qariah:changelog.<version>.<field>`, for example `qariah:changelog.v3_2_5.fixes.0` (3.2.5, Bug Fixes, line 1). The second line of the key cell names the entry and the line.
+- 28 rows copy existing Arabic with the same English: 12 rows copy the 3.2.3 and 3.2.5 update pages (rows 330–332, 375–376 and 392–394), and 16 rows copy upstream's onboarding pages (the 2.0 and 2.1 highlights). The notes name the source. Rows 392–394 are not reviewed either.
+- Entries 2.2, 2.1, 2.0 and 1.3 are Bayaan's own releases, from before the Qariah fork. "Bayaan" stays in Latin script. The draft keeps the feminine for a reciter; two rows (2.0) note the masculine as an alternative, because Bayaan's catalog then had mostly men.
+- The app shows a row's Arabic only while the row's English is the text of `data/changelog.json`. A changed or a new changelog line shows in English until it has a row, and `i18n/__tests__/qariahChangelog.test.ts` fails until then. A new release entry therefore needs its section Q rows, then `node scripts/i18n-qariah-from-review.mjs`.
+
 ## The ten decisions to confirm first
 
 1. **The app name in Arabic.** The draft uses "قارئة" alone in brand places (sidebar, home screen) and "تطبيق قارئة" inside a sentence. Reason: "مرحبًا بك في قارئة" can read as "welcome to a female reciter". Alternative: keep the Latin "Qariah" everywhere, as upstream keeps "Bayaan".
@@ -128,7 +138,7 @@ Twelve names have a published Arabic spelling about the same woman (the source U
 
 ## Not in this pack
 
-- `data/changelog.json` (What's New, 20 KB). Upstream also keeps its changelog in English.
+- `data/changelog.json` (What's New) was here until 2026-11-08. It is now section Q of `ui-strings.csv` (below).
 - CarPlay and Android Auto text (about 40 strings in `services/car/` and `modules/bayaan-car/`). It is upstream text with no upstream Arabic yet. Ask upstream to localize it, then override the reciter forms.
 - `data/reciters-fallback.json`. It holds 224 Bayaan reciters and none of the 67 Qariah reciters. Qariah uses `assets/data/catalog.json` instead.
 - Developer-only text: logs, Sentry messages, analytics names, test IDs, and the hidden "synthetic crash" alert.
