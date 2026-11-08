@@ -348,6 +348,12 @@
       "recitationsBody": "The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the qariah and the range of a partial recitation.",
       "feedbackTitle": "Tell Us What You Think",
       "feedbackBody": "Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support."
+    },
+    "release_3_2_5": {
+      "ipadTitle": "Qariah on iPad",
+      "ipadBody": "A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.",
+      "fixesTitle": "Fixes on iPhone",
+      "fixesBody": "This update fixes a freeze when a recitation starts, and a crash in the Quran reader."
     }
   },
   "counts": {
