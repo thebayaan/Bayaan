@@ -2,7 +2,7 @@
 
 ## Status
 
-1. **Status:** DONE for the code: PR #800 has every task, Tier 1 and Tier 2 pass on both platforms, and UPG-01/UPG-02 pass. The internal betas are built after the merge from `qariah-main` (owner decision, 2026-11-08), so the build numbers are in the records PR that follows the merge.
+1. **Status:** DONE. PR #800 merged (`890b5e89f`, 2026-11-08). The internal betas 3.2.5 (4406) are on TestFlight (`com.qariah.app.beta`) and the Play internal track, built from `qariah-main` `971c500d1` (tag `v3.2.5`). Tier 1 and Tier 2 pass on both platforms.
 2. **What Omar must do:** 
    - Run the two owner checks and sign off the release notes in the tester guide (link below; about 35 min).
    - Choose the version of the iPad release (3.3.0 is the natural one). The release notes and the update pages follow it.
@@ -62,8 +62,16 @@ Owner test cases for the Sprint 52 internal beta: (1) the iPad look and feel —
 
 ## Builds
 
-Built from the sprint branch and checked, not uploaded (owner decision): iOS `com.qariah.app.beta` 3.2.4 (4400), Android AAB vc4400. The internal betas are built from `qariah-main` after the merge; the records PR gives their numbers and the iOS delivery UUID.
+Owner decision (2026-11-08): merge #800 first, then build the internal betas from `qariah-main` (the sprint branch's build number 4400 would have blocked the daily 3.2.4 betas). The deployment-pipeline session then merged #802 (the 3.2.5 notes) and tagged `v3.2.5` on `971c500d1`.
+
+| Platform | Build | Commit | Where |
+|---|---|---|---|
+| iOS | 3.2.5 (4406), `com.qariah.app.beta`, QF prelive | `971c500d1` | TestFlight, Delivery UUID `10b49b0a-48cd-4e10-834d-c7e1c4f8475b` (the archive ran with `VERIFY_FIX=1`: the committed native version files read 3.2.4) |
+| Android | vc4406 (3.2.5), QF prelive | `971c500d1` | Play internal track, Edit `08385802587398120297`, committed; APK `~/qariah-releases/qariah-3.2.5-4406-971c500d1.apk` |
+
+The publish commit differs from the gated commit (`b8c91b3ae`) in app code only by `data/changelog.json` (the 3.2.5 notes, PR #802); the What's New screenshots in the tester guide show it. Fixed-in stamp: none — build 4406 fixes no filed issue that a lower build did not already carry (#749 → 3942, #763 → 3774; #777 closed). Added to `engagement.buildsToWatch`.
 
 ## External writes
 
-None before the merge. After the merge: TestFlight `com.qariah.app.beta` and the Play internal track (the records PR lists them). No R2, no upstream PR.
+- TestFlight `com.qariah.app.beta` 3.2.5 (4406) and the Play internal track vc4406 (2026-11-08). No public beta, no production, no R2, no upstream PR.
+- The App Store 3.2.5 production version and the public beta belong to the deployment-pipeline session (`com.qariah.app`).
