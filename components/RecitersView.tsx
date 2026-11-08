@@ -575,18 +575,17 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     awaiting: 'catalog',
   });
 
-  // Size iPad shelves from the pane beside the sidebar. Until onLayout reports,
-  // the rows keep the phone sizes (one frame).
-  const {isTablet} = useResponsive();
+  // Size iPad shelves from the pane beside the sidebar. The window width is
+  // only a first guess until onLayout reports.
+  const {isTablet, width: windowWidth} = useResponsive();
   const [paneWidth, setPaneWidth] = useState<number | null>(null);
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const next = e.nativeEvent.layout.width;
     setPaneWidth(prev => (prev === next ? prev : next));
   }, []);
   const shelf = useMemo(
-    () =>
-      isTablet && paneWidth !== null ? getShelfSizes(paneWidth) : undefined,
-    [isTablet, paneWidth],
+    () => (isTablet ? getShelfSizes(paneWidth ?? windowWidth) : undefined),
+    [isTablet, paneWidth, windowWidth],
   );
   const renderAdhkarItem = useCallback(
     ({item}: {item: SuperCategory}) => (
