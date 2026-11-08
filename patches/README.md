@@ -76,6 +76,10 @@ the fix.
 - `react-native-worklets+0.10.1.patch` (TECH_DEBT #397). The fix is in
   react-native-worklets 0.13.0. Test:
   `react-native-worklets-background-pause.test.ts`.
+- `@shopify+react-native-skia+2.6.2.patch` (issue #777, merged on
+  `qariah-main` on 2026-11-08 after Pass D). The fix is in Skia 2.14.0, which
+  Expo SDK 58 brings, so the base merge into Sprint 52 removed the patch.
+  Test: `skia-memory-pressure.test.ts`.
 
 # FlashList initial scroll offset (TECH_DEBT #376)
 
