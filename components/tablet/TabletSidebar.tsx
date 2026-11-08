@@ -50,7 +50,6 @@ import {
   sidebarWidth,
   type SidebarItemId,
 } from '@/components/tablet/sidebarNav';
-import {useQariahNoteEntries} from '@/components/notes/useQariahNoteEntries';
 import {router, useIsFocused, type Href} from 'expo-router';
 import {useHover} from '@/hooks/useHover';
 import {useKeyCommands} from '@/hooks/useKeyCommands';
@@ -189,17 +188,17 @@ const SidebarItem = React.memo(function SidebarItem({
 const topItems = TOP_ITEMS.filter(
   id => id !== 'adhkar' || isFeatureEnabled('adhkar'),
 );
-// Qariah: Collection's sections in the order of the phone Collection tab, with
-// Personal Notes and Reflections in place of the one upstream Notes item.
+// Qariah: upstream order, with the Notes item split in place into Personal
+// Notes and Reflections.
 const librarySections = (
   [
-    'playlists',
-    'reciters',
-    'downloads',
     'loved',
+    'downloads',
     'bookmarks',
     'personalNotes',
     'reflections',
+    'playlists',
+    'reciters',
     'uploads',
   ] as const
 ).filter(id => id !== 'uploads' || isFeatureEnabled('userUploads'));
@@ -211,8 +210,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
   emitter,
 }) => {
   const {theme, isDarkMode} = useTheme();
-  const {t} = useTranslation(['common', 'collection']);
-  const {noteEntries} = useQariahNoteEntries(); // Qariah: the labels of the phone cards
+  const {t} = useTranslation(['common', 'collection', 'qariah']);
   const insets = useSafeAreaInsets();
   const {width} = useResponsive();
   const collapsed = useTabletSidebarStore(s => s.collapsed);
@@ -258,14 +256,13 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
       downloads: t('terms.downloads'),
       bookmarks: t('terms.bookmarks'),
       notes: t('collection:collectionScreen.notes'),
-      personalNotes:
-        noteEntries.find(e => e.id === 'personal-notes')?.label ?? '',
-      reflections: noteEntries.find(e => e.id === 'reflections')?.label ?? '',
+      personalNotes: t('qariah:notes.personalNotes'),
+      reflections: t('qariah:notes.reflections'),
       playlists: t('terms.playlists'),
       reciters: t('terms.reciters'),
       uploads: t('terms.uploads'),
     }),
-    [t, noteEntries],
+    [t],
   );
 
   // A short window (the iPad mini in landscape) can't fit every section, and
