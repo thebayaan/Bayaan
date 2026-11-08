@@ -91,31 +91,31 @@ answer that the run found for each open question in § 3.
 
 | Id | Title | Runner | Pri | Evidence | Result |
 |---|---|---|---|---|---|
-| AP-01 | Tafsir opens in the side panel; 13-inch landscape keeps the spread | agent (iPad simulator: L13) | P0 | `ap-01-*.png`, `ap-01-open.mp4`, `ap-01-hierarchy.json` | — |
-| AP-02 | Reflections opens in the side panel; 11-inch landscape changes to one page | agent (iPad simulator: L11) | P0 | `ap-02-*.png` | — |
-| AP-03 | Personal Notes opens in the side panel from the list view | agent (iPad simulator: L11) | P0 | `ap-03-*.png`, `ap-03-hierarchy.json` | — |
-| AP-04 | Tafsir in the side panel from the list view on 13-inch | agent (iPad simulator: L13) | P1 | `ap-04-l13-list-tafsir.png` | — |
-| AP-05 | 13-inch portrait (1032 pt) gets the side panel, not the card | agent (iPad simulator: P13) | P1 | `ap-05-*.png` | — |
-| AP-06 | Below 900 pt: the centred card (11-inch portrait) | agent (iPad simulator: P11) | P0 | `ap-06-*.png` | — |
-| AP-07 | Below 900 pt in Split View: the window width decides | agent (iPad simulator: HALF, fallback MINI) | P1 | `ap-07-*.png` | — |
-| AP-08 | The spread rule: two pages only when each page is at least 420 pt | agent (iPad simulator: L13, LA13, L11, L11M, LA16) | P0 | `ap-08-spread.md`, `ap-08-*.png` | — |
-| AP-09 | The selected ayah stays highlighted while the panel is open | agent (iPad simulator: L13) | P0 | `ap-09-step*.png` | — |
-| AP-10 | A long-press on another ayah moves the panel and keeps the tab | agent (iPad simulator: L13, L11) | P0 | `ap-10-*.png`, `ap-10.mp4` | — |
-| AP-11 | Fast moves show the last ayah, not an older one | agent (iPad simulator: L13) | P1 | `ap-11-*.png` | — |
-| AP-12 | The tabs, and a long tafsir that scrolls inside the panel | agent (iPad simulator: L11) | P1 | `ap-12-*.png` | — |
-| AP-13 | Close | agent (iPad simulator: L11, L13) | P0 | `ap-13-*.png`, `ap-13.mp4` | — |
-| AP-14 | The ••• button opens the verse actions for the ayah of the panel | agent (iPad simulator: L13) | P1 | `ap-14-*.png`, `ap-14-hierarchy.json` | — |
-| AP-15 | Empty Reflections shows the hint | agent (iPad simulator: L11; iPhone simulator: PH) | P1 | `ap-15-keys.txt`, `ap-15-*.png` | — |
-| AP-16 | Add a Personal Note from the panel | agent (iPad simulator: L11); step 7: agent (needs the QF test account) | P1 | `ap-16-*.png`, `ap-16-qf.txt` | — |
-| AP-17 | The page stays across panel open and close | agent (iPad simulator: L11, L13) | P0 | `ap-17.md`, `ap-17-*.png` | — |
-| AP-18 | Rotation with the panel open | agent (iPad simulator: L13/P13, L11/P11) | P0 | `ap-18-*.png`, `ap-18-*.mp4` | — |
-| AP-19 | Arabic UI mirrors the panel and the card | agent (iPad simulator: L13, P11) | P1 | `ap-19-*.png`, `ap-19-hierarchy-ar.json` | — |
-| AP-20 | Dark theme | agent (iPad simulator: L11, P11) | P1 | `ap-20-*.png`, `ap-20-open.mp4` | — |
-| AP-21 | VoiceOver labels, and every control in the panel is reachable | agent (iPad simulator: L13, P11) | P1 | `ap-21-*-tree.json`, `ap-21-taps.log` | — |
-| AP-22 | Touch targets are 44 pt | agent (iPad simulator: L13, L11) | P1 | `ap-22-frames.md` | — |
-| AP-23 | Phones do not change | agent (iPhone simulator: PH, PHMAX) | P0 | `ap-23-*.png` | — |
-| AP-24 | Android phone does not change; Android tablet gets the panel | agent (Pixel 3; `pixel_tablet` emulator) | P2 | `ap-24-*.png` | — |
-| AP-25 | The Tier 0 tests of Task 8 pass | agent (Jest) | P0 | `ap-25-jest.txt` | — |
+| AP-01 | Tafsir opens in the side panel; 13-inch landscape keeps the spread | agent (iPad simulator: L13) | P0 | `ap-01-*.png`, `ap-01-open.mp4`, `ap-01-hierarchy.json` | PASS (1066 dp, portrait) — Tafseer opens a 360 dp panel at the right with a border, title, subtitle, close, 3 tabs; 2:2 highlighted; reader controls stay in the pane; no card sub-screen in the video. Spread part BLOCKED (Android portrait lock). INFO: "No Tafaseer Downloaded" shows about 0.7 s before the tafsir loads (debug build). |
+| AP-02 | Reflections opens in the side panel; 11-inch landscape changes to one page | agent (iPad simulator: L11) | P0 | `ap-02-*.png` | BLOCKED — Android portrait lock: no spread to change to one page. The Reflections open itself passed (10 reflections for 2:2, `ap-02-refl-1066.png`). |
+| AP-03 | Personal Notes opens in the side panel from the list view | agent (iPad simulator: L11) | P0 | `ap-03-*.png`, `ap-03-hierarchy.json` | PASS (1066 dp) — the 67:1 ••• › "Add Personal Note" opens the Personal Notes tab with the inline editor; column 678 dp, centred; 67:1 filled; the list keeps its place. |
+| AP-04 | Tafsir in the side panel from the list view on 13-inch | agent (iPad simulator: L13) | P1 | `ap-04-l13-list-tafsir.png` | PASS (1280 dp stand-in, pane 920 dp) — Tafseer of 67:1 in the panel; verse column 680 dp, centred (150 px each side); 67:1 filled. |
+| AP-05 | 13-inch portrait (1032 pt) gets the side panel, not the card | agent (iPad simulator: P13) | P1 | `ap-05-*.png` | PASS — a 1066 dp portrait window gets the 360 dp side panel, not the card; one page (2) in the 706 dp pane. |
+| AP-06 | Below 900 pt: the centred card (11-inch portrait) | agent (iPad simulator: P11) | P0 | `ap-06-*.png` | PASS (800 dp) — a centred card of 559 dp over a dimmed reader; title, subtitle, close, 3 tabs; reader not resized; close (and a tap outside) removes it; page 2 kept. |
+| AP-07 | Below 900 pt in Split View: the window width decides | agent (iPad simulator: HALF, fallback MINI) | P1 | `ap-07-*.png` | BLOCKED — no Split View on the portrait-locked emulator; a density change resizes the whole screen and restarts the app, so it cannot show "window, not screen" or a live resize. |
+| AP-08 | The spread rule: two pages only when each page is at least 420 pt | agent (iPad simulator: L13, LA13, L11, L11M, LA16) | P0 | `ap-08-spread.md`, `ap-08-*.png` | BLOCKED — Android portrait lock (no spread). Jest `spreadFloor.test.ts` covers 820, 850, 1006 and 1016 pt panes and passes (AP-25). |
+| AP-09 | The selected ayah stays highlighted while the panel is open | agent (iPad simulator: L13) | P0 | `ap-09-step*.png` | PASS — 2:2 stays highlighted through tab changes, a panel scroll, 30 s, and a page turn and back (the panel stays on 2:2, Q5b); close clears it; page 2 kept. |
+| AP-10 | A long-press on another ayah moves the panel and keeps the tab | agent (iPad simulator: L13, L11) | P0 | `ap-10-*.png`, `ap-10.mp4` | PASS — 2:3 and 1:3 (page 1) move the panel with Reflections kept and the highlight moved; list 67:1 → 67:2 keeps Personal Notes with no stale note; no verse-actions card in the video. |
+| AP-11 | Fast moves show the last ayah, not an older one | agent (iPad simulator: L13) | P1 | `ap-11-*.png` | PASS — 1:4, 1:5, 1:6 within about 3 s end on "Ayah 1:6" with the 1:6 tafsir, stable after 8 s; the Reflections round ends on 1:3 with 1:3 content. |
+| AP-12 | The tabs, and a long tafsir that scrolls inside the panel | agent (iPad simulator: L11) | P1 | `ap-12-*.png` | PASS (2:2 tafsir, not 2:255) — the panel content scrolls, the header and tabs stay at the top, the reader does not move; each tab shows its own content. |
+| AP-13 | Close | agent (iPad simulator: L11, L13) | P0 | `ap-13-*.png`, `ap-13.mp4` | PASS (one page) — close gives full width, page kept, highlight cleared; reopen opens the tab chosen in the verse actions; blank page about 0.6 s after close (debug). INFO: after leaving and reopening the reader the panel is closed. Spread part BLOCKED. |
+| AP-14 | The ••• button opens the verse actions for the ayah of the panel | agent (iPad simulator: L13) | P1 | `ap-14-*.png`, `ap-14-hierarchy.json` | PASS (per Q4: no header •••) — each list ••• says "More options for ayah {key}"; with the panel open it opens the verse actions of 67:3, Bookmark runs and the panel stays on 67:2; Tafseer from that menu moves the one panel to 67:3. |
+| AP-15 | Empty Reflections shows the hint | agent (iPad simulator: L11; iPhone simulator: PH) | P1 | `ap-15-keys.txt`, `ap-15-*.png` | BLOCKED — no empty ayah in 20 tries (2:214–2:230, 26:138–26:141: 1 to 10 reflections each); the RNTL test "shows the Reflections empty state with the hint" passes. |
+| AP-16 | Add a Personal Note from the panel | agent (iPad simulator: L11); step 7: agent (needs the QF test account) | P1 | `ap-16-*.png`, `ap-16-qf.txt` | PASS — the editor opens inside the panel, the keyboard covers neither the field nor Save; the note shows with its date, follows 67:3 (not 67:2), and is listed in Collection › Personal Notes; deleted after. Step 7 BLOCKED (needs the QF test account). |
+| AP-17 | The page stays across panel open and close | agent (iPad simulator: L11, L13) | P0 | `ap-17.md`, `ap-17-*.png` | PASS (one page) — page 50 kept through 5 open/close cycles, page 2 kept, the list keeps 67:13 at the top. Spread rows BLOCKED (portrait lock). See AP-19 for an Arabic page jump. |
+| AP-18 | Rotation with the panel open | agent (iPad simulator: L13/P13, L11/P11) | P0 | `ap-18-*.png`, `ap-18-*.mp4` | BLOCKED — Android portrait lock; a density change restarts the app to Listen (`ap-18-dens240-from-card.png`), so it cannot stand in for a resize with the panel open. |
+| AP-19 | Arabic UI mirrors the panel and the card | agent (iPad simulator: L13, P11) | P1 | `ap-19-*.png`, `ap-19-hierarchy-ar.json` | FAIL — in Arabic the first panel open after a fresh launch moved the reader from page 2 to page 1, so 2:2 left the screen (2 of 2 fresh launches; English 0 of 2; later opens keep the page). Mirroring passes: panel at the left, border on its right, title right, close left, tabs right to left, Arabic strings, card mirrored. |
+| AP-20 | Dark theme | agent (iPad simulator: L11, P11) | P1 | `ap-20-*.png`, `ap-20-open.mp4` | PASS — dark panel, tabs, Reflections and notes readable; border and highlight visible; no white frame on open (frame mean at most 20/255). The dark card (step 4) was not captured. |
+| AP-21 | VoiceOver labels, and every control in the panel is reachable | agent (iPad simulator: L13, P11) | P1 | `ap-21-*-tree.json`, `ap-21-taps.log` | PASS — container `ayah-panel` (testID, Q9) is not one element; title "Ayah 2:2", "Close panel" button, 3 tabs with the selected state, content and "Add Personal Note" are elements; label taps act; the card has the same labels; the reader stays reachable. INFO: the "Add Personal Note" label starts with an icon glyph (U+F160). |
+| AP-22 | Touch targets are 44 pt | agent (iPad simulator: L13, L11) | P1 | `ap-22-frames.md` | FAIL — the three segments are 38 dp high inside a 44 dp track with no hitSlop (a tap 1 dp outside does nothing; code read: `AyahSidePanel.tsx` `segment.minHeight: 38`). Close, Add Personal Note and the list ••• (hitSlop) reach 44 dp. |
+| AP-23 | Phones do not change | agent (iPhone simulator: PH, PHMAX) | P0 | `ap-23-*.png` | BLOCKED — the Pixel 3 and the A10s are in use and no iOS simulator can be driven; Jest "does not change phones, also a phone wider than 900 pt" and "never shows it on a phone" pass. |
+| AP-24 | Android phone does not change; Android tablet gets the panel | agent (Pixel 3; `pixel_tablet` emulator) | P2 | `ap-24-*.png` | BLOCKED — phone part: devices in use. The tablet part passed in this run (the whole run is on the Pixel Tablet emulator: panel at 1066 dp, card at 800 dp, Arabic panel at the left). |
+| AP-25 | The Tier 0 tests of Task 8 pass | agent (Jest) | P0 | `ap-25-jest.txt` | PASS — 57 suites, 581 tests, exit 0; `spreadFloor` has the 820 × 820, 850 × 834 (Q10) and 1006 × 1024 cases; the panel RNTL covers the header, tabs, empty Reflections and close. |
 
 Every case is an agent case. No case needs a person: there is no sound, no feel, and no physical action, and the
 accessibility tree replaces a VoiceOver listen (AP-21). Only AP-16 step 7 waits for the QF test account.
@@ -584,3 +584,20 @@ The plan uses the assumption in the last column until the implementer answers. W
 - Add "with the panel open" to ROT-04 (AP-18 step 1).
 - Name AP-23 in DEV-03, or add a line to it: a phone keeps the verse-actions card at every width.
 - AP-01, AP-06 and AP-10 can become `.maestro` flows if the panel controls have labels that Maestro can find (AP-21).
+
+## 5. Run 1 (2026-11-07)
+
+Commit `e05078a66` (the Task 8 merge), debug dev client over Metro, on the Android Pixel Tablet emulator as the iPad stand-in (no iOS simulator can be driven on this Mac). Set-up, deviations and cleanup: `planning/test-plans/evidence/sprint-52-ayah-panel/run.md`.
+
+**Counts:** 16 PASS, 2 FAIL, 7 BLOCKED, 0 INFO.
+
+**FAIL**
+- AP-19: in Arabic, the first panel open after a fresh launch turns the reader from page 2 to page 1, so the selected ayah leaves the screen (2 of 2 fresh launches; English 0 of 2). The mechanism is not traced.
+- AP-22: the Tafseer, Reflections and Personal Notes segments are 38 dp high with no hitSlop, under the 44 pt rule.
+
+**BLOCKED:** the portrait lock on Android (AP-02, AP-07, AP-08, AP-18; Jest covers the spread floor), no empty Reflections ayah in 20 tries (AP-15; RNTL covers it), and the phones in use by other sessions (AP-23, AP-24 phone part; Jest covers the phone rule).
+
+**Found outside the cases (INFO)**
+- List view: the first `qariah://mushaf?page=562` deep link after a change of view type opened page 448 (English) or about page 457 (Arabic); the second link opened page 562. Not traced to Task 8.
+- The tafsir range line "VERSES 67:1 – 67:5" shows in English in the Arabic UI (`TafseerContent`; Task 8 did not change it).
+- The Expo dev-client "Tools" button sits on the panel close button and on the Mushaf settings button. Debug builds only.
