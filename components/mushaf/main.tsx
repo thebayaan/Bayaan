@@ -96,6 +96,7 @@ import {
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
 import {readerListKey, readingListKey} from './readerListKey'; // @ai
+import {useReaderListStart} from './readerListStart'; // @ai Sprint 52 Task 8
 // @ai-start Sprint 52 Task 8: the ayah panel
 import {AyahPanelHost} from './ayah-panel/AyahPanelHost';
 import {
@@ -799,6 +800,21 @@ export default function MushafViewer({
     landscapeWindow: panelDocked ? windowWidth >= windowHeight : undefined,
   });
   const listKey = readerListKey(metrics); // @ai — #258, #275
+  // @ai Sprint 52 Task 8 (AP-19): each pager list keeps the page it mounted
+  // at, and its reports move the reader only once it shows that page (on
+  // Android in RTL the scroll view first reports page 1; readerListStart.ts).
+  const {
+    page: listStartPage,
+    accepts: listAccepts,
+    release: listRelease,
+  } = useReaderListStart(
+    `${listKey}|${isVertical ? 'scroll' : 'pager'}`,
+    currentPage,
+    page =>
+      metrics.facingPages && viewMode === 'mushaf'
+        ? pageToSpreadIndex(page)
+        : page - 1,
+  );
   // @ai-start
   // The vertical mushaf shows one page per row, also where the pager shows
   // spreads.
@@ -1111,6 +1127,8 @@ export default function MushafViewer({
   const onViewableItemsChanged = useCallback(
     ({viewableItems}: {viewableItems: ListViewToken[]}) => {
       if (viewableItems.length === 0) return;
+      // @ai Sprint 52 Task 8: not before a new list shows its start page.
+      if (!listAccepts(viewableItems[0].index)) return;
       const first = viewableItems[0].item;
       if (first == null) return;
       // Page number depends on data shape: `number` for single-page data,
@@ -1131,7 +1149,7 @@ export default function MushafViewer({
         useMushafSettingsStore.getState().updateActiveChain(surahId, page);
       }
     },
-    [trackPageChange],
+    [trackPageChange, listAccepts], // @ai listAccepts
   );
 
   const viewabilityConfig = useMemo(
@@ -1175,13 +1193,21 @@ export default function MushafViewer({
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage);
       } else {
+        listRelease(); // @ai — the reader moves the list
         flatListRef.current?.scrollToIndex({
           index: pageToFlatListIndex(targetPage),
           animated: false,
         });
       }
     },
-    [isVertical, mushafRenderer, pageToFlatListIndex, readingColors.text], // @ai
+    // @ai: listRelease
+    [
+      isVertical,
+      mushafRenderer,
+      pageToFlatListIndex,
+      readingColors.text,
+      listRelease,
+    ],
   );
 
   const navigateToPageAnimated = useCallback(
@@ -1189,13 +1215,14 @@ export default function MushafViewer({
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage, true);
       } else {
+        listRelease(); // @ai — the reader moves the list
         flatListRef.current?.scrollToIndex({
           index: pageToFlatListIndex(targetPage),
           animated: true,
         });
       }
     },
-    [isVertical, pageToFlatListIndex],
+    [isVertical, pageToFlatListIndex, listRelease], // @ai
   );
 
   // In vertical mode, scroll to the exact verse during playback
@@ -1313,13 +1340,14 @@ export default function MushafViewer({
       if (isVertical) {
         continuousListRef.current?.scrollToPage(page);
       } else {
+        listRelease(); // @ai — the reader moves the list
         flatListRef.current?.scrollToIndex({
           index: pageToFlatListIndex(page),
           animated: false,
         });
       }
     },
-    [isVertical, pageToFlatListIndex],
+    [isVertical, pageToFlatListIndex, listRelease], // @ai
   );
 
   const openSearchMode = useCallback(() => setIsSearchMode(true, false), []);
@@ -1482,10 +1510,13 @@ export default function MushafViewer({
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
+            // @ai Sprint 52 Task 8: the page the list mounted at, not the
+            // live page that its own first reports could change.
             initialScrollIndex={Math.min(
-              pageToSpreadIndex(currentPage),
+              pageToSpreadIndex(listStartPage),
               SPREAD_COUNT - 1,
             )}
+            onScrollBeginDrag={listRelease} // @ai
             getItemLayout={(_, index) => ({
               length: metrics.screenWidth,
               offset: metrics.screenWidth * index,
@@ -1545,7 +1576,9 @@ export default function MushafViewer({
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
-            initialScrollIndex={Math.min(currentPage - 1, TOTAL_PAGES - 1)}
+            // @ai Sprint 52 Task 8: the page the list mounted at.
+            initialScrollIndex={Math.min(listStartPage - 1, TOTAL_PAGES - 1)}
+            onScrollBeginDrag={listRelease} // @ai
             getItemLayout={(_, index) => ({
               length: metrics.screenWidth,
               offset: metrics.screenWidth * index,
