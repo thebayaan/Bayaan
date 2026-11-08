@@ -1,7 +1,7 @@
 # Qariah — Privacy Policy
 
 **Effective date:** April 1, 2022
-**Last updated:** November 7, 2026
+**Last updated:** November 8, 2026
 
 ## 1. Overview
 
@@ -19,8 +19,7 @@ The app is operated by Qariah. Questions:
 - We collect **anonymous usage analytics** and **crash/performance diagnostics** to keep
   the app working. These are tied to a random device ID, **not** to your name or email.
 - If you **sign in** (with your Quran Foundation account), we sync your favorites,
-  reading position, bookmarks, collections, and private notes so they follow you across
-  devices.
+  reading position, and private notes so they follow you across devices.
 - If you choose to **publish a reflection**, it is posted **publicly** to QuranReflect
   under your name.
 - We **do not sell your data**, **do not use advertising IDs**, and **do not show ads**.
@@ -37,7 +36,7 @@ name, and a stable account identifier**. These are used to identify your account
 your data, and (one time) help restore your favorites from the original Qariah app.
 
 **Content you create.** Notes, favorites, bookmarks, collections, and reflections you
-create in the app (see Sections 6–7).
+create in the app (see Sections 6–8).
 
 ## 4. Information collected automatically
 
@@ -96,8 +95,6 @@ they're available across your devices:
   theme.
 - **Reading position / sessions** — the reciter, surah, and ayah you last read or played,
   so you can resume.
-- **Bookmarks** — the verses you bookmark and the collections they belong to.
-- **Collections** — collection names you create.
 - **Private notes** — the text of notes you write and the verses they're attached to.
   Notes are private to your account unless you choose to publish them (Section 7).
 
@@ -111,8 +108,7 @@ does not reveal your identity.
 
 If you choose to **publish** one of your notes as a reflection, its **text and the verse
 it refers to are posted publicly** to QuranReflect, attributed to your account name. You
-can unpublish (delete) a reflection you posted. Likes and comments you make on reflections
-are also sent to QuranReflect under your account. Content on QuranReflect is also governed
+can unpublish (delete) a reflection you posted. Content on QuranReflect is also governed
 by Quran Foundation's terms and privacy policy.
 
 ## 8. Data stored only on your device
@@ -120,7 +116,8 @@ by Quran Foundation's terms and privacy policy.
 Much of your data is **local-first** and never leaves your device unless you sign in or
 publish. This includes (depending on use) your playback state and queue, recently played
 items, downloaded recitations (stored in the app's storage and removed when you uninstall),
-playlists, on-device verse annotations and adhkar history, and local app settings. Your
+playlists, bookmarks and collections, on-device verse annotations and adhkar history, and
+local app settings. Your
 notification choices, the list of recitations the app has already told you about, and the
 information that Home Screen widgets show (such as what you last listened to or read) also
 stay on your device. Sign-in tokens are kept in the device's secure storage (iOS Keychain / Android encrypted
