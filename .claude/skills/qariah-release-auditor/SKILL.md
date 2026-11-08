@@ -42,13 +42,25 @@ A gate that fails, or that does not run, makes the verdict NOT READY. Write the 
 | 1 | Static gates on the candidate | `bash scripts/bounded.sh 45 -- node scripts/ci-local.mjs` in the tree (Tier 1). Do not trust a green check from another commit |
 | 2 | Release builds, QF production, telemetry off | QF production, because the public beta uses it: set `EXPO_PUBLIC_QF_*` from `QF_PROD_*`, as `android-archive.sh --prod` does, and search the bundle for the production host. Android: the rule in CLAUDE.md, "`android-archive.sh` cannot make a telemetry-off test APK". Keep `armeabi-v7a` in the APK, because the A10s is 32-bit (`unzip -l` proves it). iOS: `qariah-boot-gate-verify`, "Physical test iPhone": bundle id `com.qariah.app`, empty DSN and PostHog key. Search each bundle for the DSN org id: 0 hits. Run one platform at a time |
 | 3 | Fresh install on all three devices | Uninstall `com.qariah.app`, then install. Pixel 3 `8BNX1CU9Z`, Galaxy A10s `R9AR20A7FPJ`, test iPhone. Never the owner's own iPhone. An absent device is `NOT RUN — no device`, and the verdict is NOT READY: say which device to attach |
-| 4 | Stage 1 on each device | Android: `scripts/with-device-lock.sh --serial=<serial> --label=audit -- maestro test .maestro/flows/smoke/`, then QP-05 and QP-08. iPhone: `scripts/iphone-device-test.sh --app <Qariah.app> .maestro/flows/smoke QP-05 QP-06 QP-07 QP-08` |
+| 4 | Stage 1 on each device | Android: `scripts/with-device-lock.sh --serial=<serial> --label=audit -- maestro test .maestro/flows/smoke/`, then QP-05 and QP-08 with the committed flows (see "Gate 4: Android QP-05 and QP-08" below). iPhone: `scripts/iphone-device-test.sh --app <Qariah.app> .maestro/flows/smoke QP-05 QP-06 QP-07 QP-08` |
 | 5 | Sample of the evidence | See below |
 | 6 | Field health | `node scripts/release-health.mjs` and the Sentry issues of the newest build in `engagement.buildsToWatch`. A new fatal issue on the internal beta with no fix in this commit is a FAIL. An open `incident:*` umbrella that names the current code is a FAIL |
 | 7 | Source mirror | `bash scripts/bounded.sh 15 -- scripts/publish-to-public.sh --ref=<sha> --dry-run`. Gate 4 must print its ✓; an incomplete dry run is a FAIL |
 | 8 | Privacy policy | `qariah-post-sprint`, "After GATE 2", step 2. A site PR that is not merged is a FAIL |
 | 9 | Release notes | Each marketing version needs an entry in `data/changelog.json`. When `data/qariahReleasePages.ts` changed since the last public beta, make the screenshots and the Artifact (`qariah-post-sprint` Step 6.7), and put the link in the report. Omar's reply is his approval of them |
 | 10 | UX mocks | See below. For each UX task in the candidate, the device screenshots match the approved mock, or the report names the difference |
+
+### Gate 4: Android QP-05 and QP-08
+
+Run the committed flows on each Android phone. Do not write a QP-05 or QP-08 flow again: the 3936 audit lost about 40 minutes when it wrote QP-08 from nothing (#781). Each flow starts from `clearState` and starts the audio itself, so the order of the flows does not matter. Each `maestro` command goes inside `scripts/with-device-lock.sh --serial=<serial> --label=audit -- …`. Read the device right after each flow, before the next flow starts:
+
+| Case | Flow | Then read the device | Pass when |
+|---|---|---|---|
+| QP-05 | `maestro --device <serial> test .maestro/flows/regression/player/play-pause.yaml` | `adb -s <serial> shell dumpsys media_session` | the Qariah session shows `state=3` |
+| QP-08, first half | `maestro --device <serial> test .maestro/flows/regression/player/clear-cache-stops.yaml` | `adb -s <serial> shell dumpsys media_session` and `adb -s <serial> shell dumpsys notification --noredact` | no `state=3`, and 0 lines match `NotificationRecord.*com.qariah.app` |
+| QP-08, second half | `maestro --device <serial> test .maestro/flows/regression/player/clear-cache-replay.yaml` | `adb -s <serial> shell dumpsys media_session` | the Qariah session shows `state=3` |
+
+When a flow fails, look at the screenshot of the failure first. A fault in the app is a FAIL of Gate 4. When the fault is in the flow and not in the app, do not change the flow in this run: decide the case by its catalog steps (`docs/operations/regression-test-plan.md`, QP-05 or QP-08), and file the finding with the step and the screenshot, so that a fix goes to the committed flow.
 
 ### Gate 10: the UX mocks
 
