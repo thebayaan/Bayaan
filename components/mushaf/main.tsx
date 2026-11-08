@@ -105,7 +105,10 @@ import {
   registerAyahPanelHost,
   useAyahPanelStore,
 } from './ayah-panel/ayahPanelStore';
-import {useAyahPanelPresentation} from './ayah-panel/useAyahPanelPresentation';
+import {
+  readerAccessibility,
+  useAyahPanelPresentation,
+} from './ayah-panel/useAyahPanelPresentation';
 // @ai-end
 import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
 import {
@@ -1389,10 +1392,7 @@ export default function MushafViewer({
       onLayout={onContainerLayout}
       // @ai — the ayah card is modal: the reader under it is hidden from
       // VoiceOver and TalkBack.
-      accessibilityElementsHidden={ayahPanel === 'card'}
-      importantForAccessibility={
-        ayahPanel === 'card' ? 'no-hide-descendants' : 'auto'
-      }
+      {...readerAccessibility(ayahPanel)}
       style={[
         styles.container,
         styles.readerPane, // @ai

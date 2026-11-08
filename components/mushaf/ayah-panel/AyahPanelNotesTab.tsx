@@ -22,7 +22,10 @@ import {localizeDigits} from '@/i18n/format';
 import {currentLanguage} from '@/i18n/language';
 import {getIntlLocale} from '@/i18n/languages';
 import {
+  ayahPanelDraftKey,
+  clearAyahPanelDraft,
   setAyahPanelCompose,
+  setAyahPanelDraft,
   useAyahPanelStore,
   type AyahPanelPayload,
 } from './ayahPanelStore';
@@ -57,10 +60,24 @@ export function AyahPanelNotesTab({payload, selection}: Props) {
     openEditor,
   });
   const {refresh} = notes;
+  // The draft lives in the store, by ayah: the editor remounts when the
+  // window crosses 900 pt (panel <-> card), and a closed panel keeps it.
+  // Read, not subscribed: the editor takes it only when it mounts.
+  const draft = useAyahPanelStore.getState().drafts[ayahPanelDraftKey(payload)];
+  const publish = notes.editorPublish || !!draft?.publish;
+  const keepDraft = useCallback(
+    (text: string) => setAyahPanelDraft(payload, text, publish),
+    [payload, publish],
+  );
   const closeEditor = useCallback(() => {
+    clearAyahPanelDraft(payload);
     setAyahPanelCompose(false);
     refresh();
-  }, [refresh]);
+  }, [payload, refresh]);
+  const cancelEditor = useCallback(() => {
+    clearAyahPanelDraft(payload);
+    setAyahPanelCompose(false);
+  }, [payload]);
 
   const colors = useMemo(
     () => ({
@@ -86,11 +103,14 @@ export function AyahPanelNotesTab({payload, selection}: Props) {
       <View style={styles.flex} accessible={false}>
         <NoteContent
           selection={selection}
-          defaultPublish={notes.editorPublish}
+          defaultPublish={publish}
           onDone={closeEditor}
+          initialText={draft?.text ?? ''}
+          onTextChange={keepDraft}
         />
         <Pressable
-          onPress={() => setAyahPanelCompose(false)}
+          onPress={cancelEditor}
+          testID="ayah-panel-cancel-note"
           accessibilityRole="button"
           style={({pressed}) => [styles.cancel, pressed && styles.pressed]}>
           <Text style={[styles.cancelText, {color: colors.secondary}]}>

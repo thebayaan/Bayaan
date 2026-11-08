@@ -19,6 +19,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type ViewInstance,
 } from 'react-native';
 import {Feather} from '@expo/vector-icons';
@@ -70,36 +71,60 @@ export interface AyahSidePanelProps {
   bottomInset?: number;
 }
 
-/** The top edge (screen y) of the on-screen keyboard, or null while it is hidden. */
-function useKeyboardTop(enabled: boolean): number | null {
-  const [top, setTop] = useState<number | null>(null);
+/**
+ * The height of a keyboard event's keyboard that is docked at the bottom of
+ * the window, or 0. A floating (undocked) iPad keyboard is narrower than the
+ * window and covers no fixed band of the panel: it counts as 0.
+ */
+export function dockedKeyboardHeight(
+  keyboard: {width: number; height: number},
+  windowWidth: number,
+): number {
+  return keyboard.width < windowWidth ? 0 : keyboard.height;
+}
+
+/**
+ * The height of the docked on-screen keyboard (0 while it is hidden or
+ * floating), and a reset for a hidden editor.
+ */
+function useDockedKeyboard(
+  enabled: boolean,
+  windowWidth: number,
+): [number, () => void] {
+  const [height, setHeight] = useState(0);
+  const windowWidthRef = useRef(windowWidth);
+  windowWidthRef.current = windowWidth;
   useEffect(() => {
     if (!enabled) return;
     const show = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(show, e =>
-      setTop(e.endCoordinates.screenY),
+      setHeight(dockedKeyboardHeight(e.endCoordinates, windowWidthRef.current)),
     );
-    const hideSub = Keyboard.addListener(hide, () => setTop(null));
+    const hideSub = Keyboard.addListener(hide, () => setHeight(0));
     return () => {
       showSub.remove();
       hideSub.remove();
-      setTop(null);
+      setHeight(0);
     };
   }, [enabled]);
-  return top;
+  const reset = useCallback(() => setHeight(0), []);
+  return [height, reset];
 }
 
 /**
- * How much of a panel whose bottom edge is at `panelBottom` (window y) the
- * keyboard covers: 0 while it is hidden or below the panel.
+ * How much of a panel whose bottom edge is at `panelBottom` the docked
+ * keyboard covers, all in window coordinates: the keyboard's top is
+ * `windowHeight - keyboardHeight`. 0 while the keyboard is hidden or
+ * floating, or the panel is not measured yet.
  */
 export function keyboardOverlap(
   panelBottom: number | null,
-  keyboardTop: number | null,
+  windowHeight: number,
+  keyboardHeight: number,
 ): number {
-  if (panelBottom === null || keyboardTop === null) return 0;
-  return Math.max(0, panelBottom - keyboardTop);
+  if (panelBottom === null || keyboardHeight <= 0) return 0;
+  return Math.max(0, panelBottom - (windowHeight - keyboardHeight));
 }
 
 export function AyahSidePanel(props: AyahSidePanelProps) {
@@ -124,8 +149,10 @@ function AyahPanelBody({
   const side = presentation === 'side';
   // The card moves above the keyboard (TabletDialog); the side panel ends
   // above it, so the note editor's field stays in view. The overlap comes
-  // from the panel's measured frame and the keyboard's top edge.
-  const keyboardTop = useKeyboardTop(side);
+  // from the panel's measured frame and the docked keyboard, both in window
+  // coordinates.
+  const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+  const [keyboardHeight, resetKeyboard] = useDockedKeyboard(side, windowWidth);
   const panelRef = useRef<ViewInstance>(null);
   const [panelBottom, setPanelBottom] = useState<number | null>(null);
   const measurePanel = useCallback(() => {
@@ -133,7 +160,22 @@ function AyahPanelBody({
       setPanelBottom(y + height),
     );
   }, []);
-  const overlap = keyboardOverlap(panelBottom, keyboardTop);
+  // The iOS 26 header can change the inset with no layout of the panel.
+  useEffect(() => {
+    if (side) measurePanel();
+  }, [side, topInset, measurePanel]);
+  const overlap = keyboardOverlap(panelBottom, windowHeight, keyboardHeight);
+  // A hidden editor must not keep the keyboard up.
+  const selectTab = useCallback(
+    (id: AyahPanelTab) => {
+      if (id !== 'notes') {
+        Keyboard.dismiss();
+        resetKeyboard();
+      }
+      setAyahPanelTab(id);
+    },
+    [resetKeyboard],
+  );
 
   const key = ayahPanelKey(payload);
   const surahNumber = Number(key.split(':')[0]);
@@ -288,7 +330,7 @@ function AyahPanelBody({
           return (
             <Pressable
               key={id}
-              onPress={() => setAyahPanelTab(id)}
+              onPress={() => selectTab(id)}
               accessibilityRole="tab"
               accessibilityState={{selected}}
               testID={`ayah-panel-tab-${id}`}

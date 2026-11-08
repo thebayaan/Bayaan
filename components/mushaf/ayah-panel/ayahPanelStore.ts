@@ -42,6 +42,18 @@ interface AyahPanelState {
   revision: number;
   /** Readers mounted that can show the panel (the Mushaf on a tablet). */
   hosts: number;
+  /**
+   * Unsaved notes, by ayah (`ayahPanelDraftKey`). A draft outlives a remount
+   * of the editor (the panel turns into the card at 900 pt) and a close of
+   * the panel; a save or a cancel clears it.
+   */
+  drafts: Record<string, AyahPanelDraft>;
+}
+
+/** An unsaved note: its text, and whether it publishes (a Reflection). */
+export interface AyahPanelDraft {
+  text: string;
+  publish: boolean;
 }
 
 const CLOSED = {
@@ -55,6 +67,7 @@ const CLOSED = {
 export const useAyahPanelStore = create<AyahPanelState>(() => ({
   ...CLOSED,
   hosts: 0,
+  drafts: {},
 }));
 
 // ---------------------------------------------------------------------------
@@ -80,6 +93,36 @@ let keeping = false;
 /** The ayah key in the payload's own numbering ('S:A'). */
 export function ayahPanelKey(payload: AyahPanelPayload): string {
   return payload.unitKeys?.[0] ?? payload.verseKey;
+}
+
+/** The key of the ayah's draft: its key in its rewayah's own numbering. */
+export function ayahPanelDraftKey(payload: AyahPanelPayload): string {
+  return `${payload.rewayah ?? 'hafs'} ${ayahPanelKey(payload)}`;
+}
+
+function hasDraft(payload: AyahPanelPayload): boolean {
+  const draft = useAyahPanelStore.getState().drafts[ayahPanelDraftKey(payload)];
+  return !!draft && draft.text.length > 0;
+}
+
+/** Keeps (or, with empty text, drops) the draft of `payload`'s ayah. */
+export function setAyahPanelDraft(
+  payload: AyahPanelPayload,
+  text: string,
+  publish: boolean,
+): void {
+  const key = ayahPanelDraftKey(payload);
+  useAyahPanelStore.setState(s => {
+    const drafts = {...s.drafts};
+    if (text.length > 0) drafts[key] = {text, publish};
+    else delete drafts[key];
+    return {drafts};
+  });
+}
+
+/** Drops the draft of `payload`'s ayah (after a save or a cancel). */
+export function clearAyahPanelDraft(payload: AyahPanelPayload): void {
+  setAyahPanelDraft(payload, '', false);
 }
 
 /**
@@ -236,7 +279,8 @@ export function openAyahPanel(
   useAyahPanelStore.setState(s => ({
     payload,
     tab,
-    compose: tab === 'notes' && !!options.compose,
+    // A kept draft of this ayah opens in the editor again.
+    compose: tab === 'notes' && (!!options.compose || hasDraft(payload)),
     page: h.mushaf?.page ?? null,
     revision: s.revision + 1,
   }));
@@ -262,7 +306,7 @@ export function moveAyahPanel(payload: AyahPanelPayload): boolean {
   const h = takeHighlight(payload);
   useAyahPanelStore.setState(s => ({
     payload,
-    compose: false,
+    compose: s.tab === 'notes' && hasDraft(payload),
     page: h.mushaf?.page ?? null,
     revision: s.revision + 1,
   }));
@@ -273,7 +317,13 @@ export function moveAyahPanel(payload: AyahPanelPayload): boolean {
 
 /** A tab change keeps a note that is being written (the editor stays mounted). */
 export function setAyahPanelTab(tab: AyahPanelTab): void {
-  useAyahPanelStore.setState({tab});
+  const {payload, compose} = useAyahPanelStore.getState();
+  useAyahPanelStore.setState({
+    tab,
+    // The Notes tab shows a kept draft of the ayah in the editor again.
+    compose:
+      compose || (tab === 'notes' && payload !== null && hasDraft(payload)),
+  });
 }
 
 export function setAyahPanelCompose(compose: boolean): void {
