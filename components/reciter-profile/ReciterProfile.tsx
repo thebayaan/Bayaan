@@ -98,6 +98,8 @@ import {hasPagerReachedInitialPage} from './utils/pagerLayout'; // @ai
 import {NAVIGATION_TITLE_INSET} from './components/NavigationButtons'; // @ai
 import {runAfterFirstPaint} from '@/utils/runAfterFirstPaint'; // @ai Qariah
 import {TabletReciterHero} from './components/TabletReciterHero'; // @ai
+import {QariahReciterDetails} from './components/QariahReciterDetails'; // @ai Qariah (Sprint 52 Task 3)
+import {countUniqueSurahs} from './components/ReciterHeader'; // @ai Qariah (Sprint 52 Task 3)
 import {useResponsive} from '@/hooks/useResponsive'; // @ai
 
 interface ReciterProfileProps {
@@ -1183,6 +1185,14 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                   isDownloadingAll={isDownloadingAll}
                   downloadAllProgress={downloadAllProgress}
                   allDownloaded={allDownloaded}
+                  // @ai Qariah (Sprint 52 Task 3): the country and translation chips, the bio and the narration line.
+                  details={
+                    <QariahReciterDetails
+                      reciter={reciter}
+                      surahCount={countUniqueSurahs(reciter)}
+                      variant="tablet"
+                    />
+                  }
                 />
               ) : (
                 <>
