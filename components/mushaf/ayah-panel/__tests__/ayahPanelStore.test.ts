@@ -10,12 +10,14 @@ jest.mock('react-native-actions-sheet', () => ({
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {
+  ayahPanelKeepsDraft,
   canShowInAyahPanel,
   closeAyahPanel,
   isAyahPanelOpen,
   moveAyahPanel,
   openAyahPanel,
   registerAyahPanelHost,
+  setAyahPanelCompose,
   setAyahPanelTab,
   useAyahPanelStore,
   type AyahPanelPayload,
@@ -120,12 +122,10 @@ describe('openAyahPanel and closeAyahPanel', () => {
   });
 
   it('opens the note editor only on the notes tab', () => {
-    openAyahPanel(mushafPayload('2:2'), 'notes', {compose: true});
-    expect(useAyahPanelStore.getState().compose).toBe(true);
-    setAyahPanelTab('tafsir');
-    expect(useAyahPanelStore.getState().compose).toBe(false);
     openAyahPanel(mushafPayload('2:2'), 'tafsir', {compose: true});
     expect(useAyahPanelStore.getState().compose).toBe(false);
+    openAyahPanel(mushafPayload('2:2'), 'notes', {compose: true});
+    expect(useAyahPanelStore.getState().compose).toBe(true);
   });
 
   it('closes when the last reader unmounts', () => {
@@ -189,5 +189,53 @@ describe('a long-press while the panel is open', () => {
     showVerseActions(player);
     expect(mockShow).toHaveBeenCalledWith('verse-actions', {payload: player});
     expect(useAyahPanelStore.getState().payload?.verseKey).toBe('2:2');
+  });
+});
+
+// Review fix 1: a note that is being written is not lost.
+describe('an unsaved note in the Personal Notes tab', () => {
+  beforeEach(() => {
+    longPressPage('2:2', 2);
+    openAyahPanel(mushafPayload('2:2'), 'notes', {compose: true});
+  });
+
+  it('keeps the editor when the tab changes', () => {
+    const revision = useAyahPanelStore.getState().revision;
+    setAyahPanelTab('tafsir');
+    setAyahPanelTab('notes');
+    const state = useAyahPanelStore.getState();
+    expect(state.compose).toBe(true);
+    expect(state.revision).toBe(revision);
+  });
+
+  it('keeps the panel on its ayah after a long-press on another ayah', () => {
+    const revision = useAyahPanelStore.getState().revision;
+    longPressPage('2:3', 2);
+    showVerseActions(mushafPayload('2:3'));
+    expect(mockShow).not.toHaveBeenCalled();
+    const state = useAyahPanelStore.getState();
+    expect(state.payload?.verseKey).toBe('2:2');
+    expect(state.compose).toBe(true);
+    expect(state.revision).toBe(revision);
+    // The highlight goes back to the ayah of the note.
+    expect(useMushafVerseSelectionStore.getState().selectedVerseKeys).toEqual([
+      '2:2',
+    ]);
+  });
+
+  it('names a draft only for another ayah', () => {
+    expect(ayahPanelKeepsDraft(mushafPayload('2:3'))).toBe(true);
+    expect(ayahPanelKeepsDraft(mushafPayload('2:2'))).toBe(false);
+    setAyahPanelCompose(false);
+    expect(ayahPanelKeepsDraft(mushafPayload('2:3'))).toBe(false);
+  });
+
+  it('a hand-off for the same ayah changes the tab only', () => {
+    const revision = useAyahPanelStore.getState().revision;
+    openAyahPanel(mushafPayload('2:2'), 'tafsir');
+    const state = useAyahPanelStore.getState();
+    expect(state.tab).toBe('tafsir');
+    expect(state.compose).toBe(true);
+    expect(state.revision).toBe(revision);
   });
 });

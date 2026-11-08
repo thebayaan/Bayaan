@@ -28,6 +28,14 @@ jest.mock('@/hooks/useTheme', () => ({
 
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 
+const mockShow = jest.fn();
+jest.mock('react-native-actions-sheet', () => ({
+  SheetManager: {
+    show: (...args: unknown[]) => mockShow(...args),
+    hide: () => Promise.resolve(),
+  },
+}));
+
 jest.mock('@/store/mushafSettingsStore', () => ({
   // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
   useMushafSettingsStore: selector => selector({rewayah: 'hafs'}),
@@ -73,17 +81,30 @@ jest.mock('@/components/sheets/verse-actions/TafseerContent', () => {
   };
 });
 
+// The notes tab: its label, and a field that holds a draft in its own state
+// (as NoteContent does), so a remount would lose it.
 jest.mock('../AyahPanelNotesTab', () => {
-  const {createElement} = jest.requireActual('react');
-  const {Text: RNText} = jest.requireActual('react-native');
+  const {createElement, Fragment, useState} = jest.requireActual('react');
+  const {Text: RNText, TextInput} = jest.requireActual('react-native');
   return {
     // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
-    AyahPanelNotesTab: ({payload}) =>
-      createElement(
-        RNText,
-        {testID: 'notes-content'},
-        `notes ${payload.verseKey}`,
-      ),
+    AyahPanelNotesTab: ({payload: tabPayload}) => {
+      const [draft, setDraft] = useState('');
+      return createElement(
+        Fragment,
+        null,
+        createElement(
+          RNText,
+          {testID: 'notes-content'},
+          `notes ${tabPayload.verseKey}`,
+        ),
+        createElement(TextInput, {
+          testID: 'notes-draft',
+          value: draft,
+          onChangeText: setDraft,
+        }),
+      );
+    },
   };
 });
 
@@ -121,6 +142,8 @@ import {
   type AyahPanelTab,
 } from '../ayahPanelStore';
 import {ayahPanelPresentation} from '../useAyahPanelPresentation';
+import {keyboardOverlap} from '../AyahSidePanel';
+import {showVerseActions} from '../showVerseActions';
 
 function payload(key: string): AyahPanelPayload {
   const [surah, ayah] = key.split(':').map(Number);
@@ -267,6 +290,11 @@ describe('AyahPanelHost', () => {
   it('shows the card below 900 pt, and a tap outside closes it', () => {
     open('2:2');
     render(<AyahPanelHost presentation="card" />);
+    // Modal over the reader for VoiceOver.
+    expect(
+      screen.getByTestId('ayah-panel-card-layer').props
+        .accessibilityViewIsModal,
+    ).toBe(true);
     expect(screen.getByTestId('tablet-dialog')).toBeTruthy();
     expect(screen.getByText('Ayah 2:2')).toBeTruthy();
     fireEvent.press(screen.getByTestId('dialog-backdrop'));
@@ -298,5 +326,51 @@ describe('ayahPanelPresentation', () => {
   it('never shows it on a phone, also a phone wider than 900 pt', () => {
     expect(ayahPanelPresentation(false, 956)).toBeNull();
     expect(ayahPanelPresentation(false, 402)).toBeNull();
+  });
+});
+
+// Review fix 1: a note that is being written is not lost.
+describe('an unsaved note', () => {
+  function startDraft() {
+    open('2:2', 'notes');
+    act(() => {
+      useAyahPanelStore.setState({compose: true});
+    });
+    render(<AyahSidePanel presentation="side" />);
+    fireEvent.changeText(screen.getByTestId('notes-draft'), 'my draft');
+  }
+
+  it('survives a tab change', () => {
+    startDraft();
+    fireEvent.press(screen.getByTestId('ayah-panel-tab-tafsir'));
+    expect(screen.getByTestId('tafsir-content')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('ayah-panel-tab-notes'));
+    expect(screen.getByTestId('notes-draft').props.value).toBe('my draft');
+  });
+
+  it('keeps the panel on its ayah after a long-press on another ayah', () => {
+    startDraft();
+    useMushafVerseSelectionStore.getState().selectVerse('2:3', 2);
+    act(() => showVerseActions(payload('2:3')));
+    expect(mockShow).not.toHaveBeenCalled();
+    expect(screen.getByText('Ayah 2:2')).toBeTruthy();
+    expect(screen.getByTestId('notes-draft').props.value).toBe('my draft');
+    expect(useMushafVerseSelectionStore.getState().selectedVerseKeys).toEqual([
+      '2:2',
+    ]);
+  });
+});
+
+// Review fix 4: the keyboard overlap comes from the panel's measured frame.
+describe('keyboardOverlap', () => {
+  it('is the part of the panel under the keyboard top', () => {
+    // An 834 pt high panel and a keyboard whose top is at 470 pt.
+    expect(keyboardOverlap(834, 470)).toBe(364);
+  });
+
+  it('is 0 while the keyboard is hidden, below the panel, or not measured', () => {
+    expect(keyboardOverlap(834, null)).toBe(0);
+    expect(keyboardOverlap(600, 700)).toBe(0);
+    expect(keyboardOverlap(null, 470)).toBe(0);
   });
 });

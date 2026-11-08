@@ -10,7 +10,7 @@
  * The content reuses the verse-actions screens (TafseerContent,
  * CommunityReflectionsContent, NoteContent).
  */
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Keyboard,
@@ -19,6 +19,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ViewInstance,
 } from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
@@ -69,24 +70,36 @@ export interface AyahSidePanelProps {
   bottomInset?: number;
 }
 
-/** Height of the on-screen keyboard, or 0 while it is hidden. */
-function useKeyboardHeight(enabled: boolean): number {
-  const [height, setHeight] = useState(0);
+/** The top edge (screen y) of the on-screen keyboard, or null while it is hidden. */
+function useKeyboardTop(enabled: boolean): number | null {
+  const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     if (!enabled) return;
     const show = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(show, e =>
-      setHeight(e.endCoordinates.height),
+      setTop(e.endCoordinates.screenY),
     );
-    const hideSub = Keyboard.addListener(hide, () => setHeight(0));
+    const hideSub = Keyboard.addListener(hide, () => setTop(null));
     return () => {
       showSub.remove();
       hideSub.remove();
-      setHeight(0);
+      setTop(null);
     };
   }, [enabled]);
-  return height;
+  return top;
+}
+
+/**
+ * How much of a panel whose bottom edge is at `panelBottom` (window y) the
+ * keyboard covers: 0 while it is hidden or below the panel.
+ */
+export function keyboardOverlap(
+  panelBottom: number | null,
+  keyboardTop: number | null,
+): number {
+  if (panelBottom === null || keyboardTop === null) return 0;
+  return Math.max(0, panelBottom - keyboardTop);
 }
 
 export function AyahSidePanel(props: AyahSidePanelProps) {
@@ -105,12 +118,22 @@ function AyahPanelBody({
   const {t} = useTranslation(['qariah', 'sheets', 'common']);
   const storedTab = useAyahPanelStore(s => s.tab);
   const revision = useAyahPanelStore(s => s.revision);
+  const compose = useAyahPanelStore(s => s.compose);
   const tabs = ayahPanelTabs();
   const tab = tabs.includes(storedTab) ? storedTab : 'tafsir';
   const side = presentation === 'side';
   // The card moves above the keyboard (TabletDialog); the side panel ends
-  // above it, so the note editor's field stays in view.
-  const keyboardHeight = useKeyboardHeight(side);
+  // above it, so the note editor's field stays in view. The overlap comes
+  // from the panel's measured frame and the keyboard's top edge.
+  const keyboardTop = useKeyboardTop(side);
+  const panelRef = useRef<ViewInstance>(null);
+  const [panelBottom, setPanelBottom] = useState<number | null>(null);
+  const measurePanel = useCallback(() => {
+    panelRef.current?.measureInWindow((_x, y, _width, height) =>
+      setPanelBottom(y + height),
+    );
+  }, []);
+  const overlap = keyboardOverlap(panelBottom, keyboardTop);
 
   const key = ayahPanelKey(payload);
   const surahNumber = Number(key.split(':')[0]);
@@ -146,7 +169,7 @@ function AyahPanelBody({
     [theme],
   );
 
-  let content: React.ReactNode;
+  let content: React.ReactNode = null;
   if (!ready) {
     content = (
       <View style={styles.pending}>
@@ -200,18 +223,26 @@ function AyahPanelBody({
         }
       />
     );
-  } else {
-    content = (
-      <AyahPanelNotesTab
-        key={`notes-${revision}`}
-        payload={payload}
-        selection={ready}
-      />
-    );
   }
+  // The Personal Notes tab stays mounted, hidden, while a note is being
+  // written, so a tab change keeps the draft.
+  const notes =
+    ready && (tab === 'notes' || compose) ? (
+      <View
+        style={[styles.notes, tab !== 'notes' && styles.hidden]}
+        accessible={false}>
+        <AyahPanelNotesTab
+          key={`notes-${revision}`}
+          payload={payload}
+          selection={ready}
+        />
+      </View>
+    ) : null;
 
   return (
     <View
+      ref={panelRef}
+      onLayout={side ? measurePanel : undefined}
       testID="ayah-panel"
       accessible={false}
       style={[
@@ -287,9 +318,10 @@ function AyahPanelBody({
         accessible={false}
         style={[
           styles.content,
-          side && {paddingBottom: Math.max(bottomInset, keyboardHeight)},
+          side && {paddingBottom: Math.max(bottomInset, overlap)},
         ]}>
         {content}
+        {notes}
       </View>
     </View>
   );
@@ -373,6 +405,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 0,
     paddingHorizontal: 20,
+  },
+  notes: {
+    flex: 1,
+  },
+  hidden: {
+    display: 'none',
   },
   pending: {
     alignItems: 'center',

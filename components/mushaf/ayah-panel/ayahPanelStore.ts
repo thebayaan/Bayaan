@@ -140,6 +140,27 @@ function restoreList() {
   }
 }
 
+/**
+ * The selection shows the panel's ayah again, also when another ayah took it
+ * (a long-press that the panel refused while a note is being written).
+ */
+function putHighlightBack() {
+  const mushaf = useMushafVerseSelectionStore.getState();
+  if (highlight.mushaf) {
+    const h = highlight.mushaf;
+    mushaf.selectUnits(h.rewayah, h.units, h.page);
+  } else if (mushaf.selectedVerseKeys.length > 0) {
+    mushaf.clearSelection();
+  }
+  const list = useVerseSelectionStore.getState();
+  if (highlight.list) {
+    const h = highlight.list;
+    list.selectVerse(h.verseKey, h.surah, h.ayah, h.rewayah);
+  } else if (list.selectedVerseKey) {
+    list.clearSelection();
+  }
+}
+
 /** While the panel is open, an emptied selection gets the panel's ayah back. */
 function keepHighlight() {
   if (keeping) return;
@@ -160,6 +181,20 @@ function keepHighlight() {
 
 export function isAyahPanelOpen(): boolean {
   return useAyahPanelStore.getState().payload !== null;
+}
+
+/**
+ * True while the Personal Notes tab holds a note that is not saved and the
+ * payload names another ayah: the panel then keeps its ayah, so the draft
+ * is not lost.
+ */
+export function ayahPanelKeepsDraft(payload: AyahPanelPayload): boolean {
+  const state = useAyahPanelStore.getState();
+  return (
+    state.compose &&
+    state.payload !== null &&
+    ayahPanelKey(state.payload) !== ayahPanelKey(payload)
+  );
 }
 
 /**
@@ -185,6 +220,18 @@ export function openAyahPanel(
   options: {compose?: boolean} = {},
 ): void {
   keepHighlight();
+  const current = useAyahPanelStore.getState();
+  if (
+    current.compose &&
+    current.payload &&
+    ayahPanelKey(current.payload) === ayahPanelKey(payload)
+  ) {
+    // The same ayah while a note is being written: change the tab only, so
+    // the editor and its draft stay.
+    useAyahPanelStore.setState({tab});
+    putHighlightBack();
+    return;
+  }
   const h = takeHighlight(payload);
   useAyahPanelStore.setState(s => ({
     payload,
@@ -201,11 +248,16 @@ export function openAyahPanel(
  * A long-press on another ayah while the panel is open moves the panel there
  * (same tab, no verse-actions sheet). Returns false when the panel does not
  * take the payload: it is closed, or the payload names a range or comes
- * from the player.
+ * from the player. While a note is being written, the panel takes the
+ * long-press from the reader but stays on its ayah, with the draft.
  */
 export function moveAyahPanel(payload: AyahPanelPayload): boolean {
   const state = useAyahPanelStore.getState();
   if (!state.payload) return false;
+  if (state.compose && payload.source === 'mushaf') {
+    putHighlightBack();
+    return true;
+  }
   if (!canShowInAyahPanel(payload, true)) return false;
   const h = takeHighlight(payload);
   useAyahPanelStore.setState(s => ({
@@ -219,8 +271,9 @@ export function moveAyahPanel(payload: AyahPanelPayload): boolean {
   return true;
 }
 
+/** A tab change keeps a note that is being written (the editor stays mounted). */
 export function setAyahPanelTab(tab: AyahPanelTab): void {
-  useAyahPanelStore.setState({tab, compose: false});
+  useAyahPanelStore.setState({tab});
 }
 
 export function setAyahPanelCompose(compose: boolean): void {
