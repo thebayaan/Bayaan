@@ -37,6 +37,8 @@ import DotIndicator from './DotIndicator';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {appLayoutDirection, isRTL} from '@/utils/rtl';
+import {Platform} from 'react-native';
+import {visiblePageIndex} from './visiblePageIndex';
 // @ai-end
 
 const PAGES_MIN_HEIGHT = moderateScale(280); // @ai
@@ -153,14 +155,26 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
     flatListRef.current?.scrollToIndex({index: nextIndex, animated: true});
   }
 
+  // @ai-start Sprint 52: on Android in RTL the horizontal list lays the pages
+  // out from the left edge, where the last page sits, so its viewability
+  // index counts from the last page (the button said "Get Started" on page
+  // one). The dots already correct the offset; scrollToIndex is correct.
+  const pageCountRef = useRef(0);
+  pageCountRef.current = pages.length;
   const onViewableItemsChanged = useRef(
     ({viewableItems}: {viewableItems: ListViewToken[]}) => {
       if (viewableItems.length > 0 && viewableItems[0].index != null) {
-        currentPageRef.current = viewableItems[0].index; // @ai
-        setCurrentPage(viewableItems[0].index);
+        const index = visiblePageIndex(
+          viewableItems[0].index,
+          pageCountRef.current,
+          Platform.OS === 'android' && isRTL,
+        );
+        currentPageRef.current = index;
+        setCurrentPage(index);
       }
     },
   ).current;
+  // @ai-end
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 50,
