@@ -51,6 +51,7 @@ import {
   pct,
   planAndroid,
   promoteTrack,
+  supersededBy,
   trackForPlan,
 } from './lib/play-rollout-mirror.mjs';
 
@@ -126,9 +127,21 @@ async function readIos(versionString) {
     `apps/${APP_STORE_ID}/appStoreVersions?filter[platform]=IOS&filter[versionString]=${encodeURIComponent(versionString)}&limit=1`,
   );
   const v = vs.data?.[0];
-  if (!v) return {version: null, phased: null};
+  // Every recent iOS version: a newer live one supersedes the tracked one.
+  const all = await get(
+    `apps/${APP_STORE_ID}/appStoreVersions?filter[platform]=IOS&limit=20`,
+  );
+  const newer = supersededBy(
+    (all.data ?? []).map(x => x.attributes),
+    versionString,
+  );
+  if (!v) return {version: null, phased: null, supersededBy: newer};
   const pr = await get(`appStoreVersions/${v.id}/appStoreVersionPhasedRelease`);
-  return {version: v.attributes, phased: pr.data?.attributes ?? null};
+  return {
+    version: v.attributes,
+    phased: pr.data?.attributes ?? null,
+    supersededBy: newer,
+  };
 }
 
 // ── Google Play ──────────────────────────────────────────────────────────
@@ -275,7 +288,7 @@ if (cfg.enabled === false) {
 }
 
 const ios = await readIos(cfg.iosVersion);
-const target = iosTarget(ios.phased);
+const target = iosTarget(ios.phased, {supersededBy: ios.supersededBy});
 console.log(
   `iOS  ${cfg.iosVersion}: ${ios.version ? `state=${ios.version.appStoreState ?? ios.version.appVersionState}` : 'no such version'}; ${target.reason}`,
 );
