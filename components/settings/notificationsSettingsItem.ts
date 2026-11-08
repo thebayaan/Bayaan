@@ -1,23 +1,22 @@
 // @ai-generated
 // Qariah (Sprint 48, S48.7): the "Notifications" row of the Settings index.
 //
-// The row lives here, not inline in `app/(tabs)/(d.settings)/index.tsx`
-// (upstream), so that the upstream file changes by a few lines (one spread,
-// one hook call, the memo, one import and one `handleSettingPress` case), and
-// so that a test can check the row and the holdout without a render of the
-// whole Settings screen.
+// The row lives here, not inline in a Settings screen, so that a test can
+// check the row and the holdout without a render of the whole screen. Since
+// Sprint 52 Task 5, `qariahSettingsSections.ts` adds it to the Settings list
+// of the phone and the iPad, and `branding.settingsRouteNames` routes it.
 import {useCallback, useState} from 'react';
 import {useFocusEffect} from 'expo-router';
 import type {TFunction} from 'i18next';
 import {isNotificationsHoldout} from '@/services/notifications/holdout';
 
-/** The `type` of the row; `handleSettingPress` opens the page for it. */
+/** The `type` of the row; `openSettingsItem` opens the page for it. */
 export const NOTIFICATIONS_SETTINGS_TYPE = 'notifications';
 
-/** The route of the Notifications page. */
+/** The route of the Notifications page (the soft prompt opens it too). */
 export const NOTIFICATIONS_SETTINGS_ROUTE = '/(d.settings)/notifications';
 
-/** The shape of the other rows of `getSettingsSections` in the upstream file. */
+/** The shape of the other rows of `getSettingsSections` (settingsItems.ts). */
 export interface NotificationsSettingsItem {
   title: string;
   type: typeof NOTIFICATIONS_SETTINGS_TYPE;

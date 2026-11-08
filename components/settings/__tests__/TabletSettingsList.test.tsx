@@ -32,7 +32,11 @@ jest.mock('@/hooks/useBottomInset', () => ({useBottomInset: () => 0}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 24, bottom: 20, left: 0, right: 0}),
 }));
-jest.mock('expo-router', () => ({useRouter: () => ({push: jest.fn()})}));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({push: jest.fn()}),
+  // @ai Qariah: the Notifications row reads its holdout on each focus.
+  useFocusEffect: jest.fn(),
+}));
 jest.mock('@/utils/reviewUtils', () => ({
   canOpenAppStoreForReview: () => true,
   markAsRated: jest.fn(),

@@ -28,6 +28,9 @@ export const unstable_settings = {initialRouteName: 'index'};
 // Every page sits in the 640pt settings column on iPad (ipad-standards §5.3).
 const SCREEN_LAYOUT = capScreensExcept([], SETTINGS_PAGE_MAX_WIDTH);
 
+// A fork's own pages (`branding.settingsRouteNames`); each sets its own title.
+const FORK_PAGES = Object.values(branding.settingsRouteNames ?? {});
+
 export default function SettingsLayout() {
   const {theme} = useTheme();
   const {t} = useTranslation(['settings', 'common']);
@@ -56,7 +59,7 @@ export default function SettingsLayout() {
 
   // Pages beside the list are siblings: they swap in place, with no back
   // button or swipe back to the page that was there before.
-  const pageOptions = (title: string) =>
+  const pageOptions = (title?: string) =>
     split
       ? {
           title,
@@ -132,12 +135,17 @@ export default function SettingsLayout() {
         name="language"
         options={pageOptions(t('common:language.title'))}
       />
+      {FORK_PAGES.map(name => (
+        <Stack.Screen key={name} name={name} options={pageOptions()} />
+      ))}
     </Stack>
   );
 
   if (!split) {
     return stack;
   }
+  // A fork's sheet, over the list and the page.
+  const ForkOverlay = branding.settingsOverlayComponent;
   return (
     <View style={[styles.split, {backgroundColor: theme.colors.background}]}>
       <View
@@ -151,6 +159,7 @@ export default function SettingsLayout() {
         />
       </View>
       <View style={styles.page}>{stack}</View>
+      {ForkOverlay ? <ForkOverlay /> : null}
     </View>
   );
 }

@@ -1,4 +1,5 @@
 import type React from 'react';
+import {useMemo} from 'react'; // @ai
 import {Linking} from 'react-native';
 import type {Href} from 'expo-router';
 import type {TFunction} from 'i18next';
@@ -38,7 +39,28 @@ export const isExternalLink = (type: string): boolean => {
 };
 
 // @ai-start
-export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
+/** One row of the Settings list. */
+export interface SettingsItem {
+  title: string;
+  type: string;
+  description: string;
+  icon: string;
+  iconType: string;
+  /** A row that shows a value and opens nothing (a fork's signed-in row). */
+  readOnly?: boolean;
+}
+
+/** A titled group of rows. */
+export interface SettingsSection {
+  section: string;
+  items: SettingsItem[];
+  /** Shown first, above Appearance (a fork's account section). */
+  leading?: boolean;
+}
+
+export const getSettingsSections = (
+  t: TFunction<['settings', 'common']>,
+): SettingsSection[] => {
   const appName = branding.appName;
   return [
     {
@@ -185,6 +207,23 @@ export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
     },
   ];
 };
+
+const sameSections = (sections: SettingsSection[]) => sections;
+
+/**
+ * The Settings list that the phone screen and the iPad list show: the list
+ * above, with a fork's own rows (`branding.useSettingsSections`, a hook).
+ * Both lists read it, so they cannot show different rows.
+ */
+export function useSettingsSections(
+  t: TFunction<['settings', 'common']>,
+): SettingsSection[] {
+  const sections = useMemo(() => getSettingsSections(t), [t]);
+  // The field is set or absent for the life of the app, so the hook order
+  // does not change between renders.
+  const useForkSections = branding.useSettingsSections ?? sameSections;
+  return useForkSections(sections);
+}
 // @ai-end
 
 export const customIconMap: Record<
@@ -218,6 +257,8 @@ export const SETTINGS_ROUTE_NAMES: Record<string, string> = {
   whatsNew: 'whats-new',
   about: 'about',
   credits: 'credits',
+  // A fork's own pages in `(d.settings)` (`branding.settingsRouteNames`).
+  ...branding.settingsRouteNames,
 };
 
 export const settingsHref = (routeName: string): Href =>
@@ -234,6 +275,10 @@ export async function openSettingsItem(
   const routeName = SETTINGS_ROUTE_NAMES[type];
   if (routeName) {
     navigate(routeName);
+    return;
+  }
+  // A fork's own rows, and the rows it opens its own way.
+  if (await branding.openSettingsItem?.(type)) {
     return;
   }
   switch (type) {

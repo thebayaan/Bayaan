@@ -176,6 +176,37 @@ const branding = {
     return qariahCommunityReflectionsProvider(surahNumber, ayahNumber, locale);
   },
 
+  /**
+   * Settings seam (Sprint 52 Task 5): the Qariah pages in app/(tabs)/(d.settings)/, by the `type` of
+   * the row that opens each (components/settings/settingsItems.ts `SETTINGS_ROUTE_NAMES`). Plain data:
+   * settingsItems.ts reads it when it loads.
+   */
+  settingsRouteNames: {
+    signIn: 'sign-in',
+    yourData: 'data',
+    notifications: 'notifications',
+  },
+
+  /**
+   * Settings seam: the Qariah rows (Account, Notifications, Background playback, Lite mode) for the
+   * phone list and the iPad list. A hook. Lazy `require`: the auth chain must not load in the
+   * app.config.js eval.
+   */
+  useSettingsSections: sections => {
+    const {
+      useQariahSettingsSections,
+    } = require('../components/settings/qariahSettingsSections');
+    return useQariahSettingsSections(sections);
+  },
+
+  /** Settings seam: Support and Feature request open a mail; Sign out opens its sheet. Lazy `require`. */
+  openSettingsItem: type => {
+    const {
+      openQariahSettingsItem,
+    } = require('../components/settings/qariahSettingsSections');
+    return openQariahSettingsItem(type);
+  },
+
   // Keep ONE `homeRowConfig`: a duplicate key from a merge silently wins (CI no-dupe-keys guards it).
 };
 
@@ -200,6 +231,16 @@ Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
   get() {
     return require('../components/mushaf/QuranReflectAyahReflections')
       .QuranReflectAyahReflections;
+  },
+});
+
+/** Settings seam: the sign-out sheet that the "Sign out" row opens. A getter for the same reason as listenTabTopComponent. */
+Object.defineProperty(branding, 'settingsOverlayComponent', {
+  // Not enumerable: a spread or Object.keys() of branding must not run the require().
+  enumerable: false,
+  configurable: true,
+  get() {
+    return require('../components/auth/SignOutPrompt').SignOutPrompt;
   },
 });
 
