@@ -104,13 +104,15 @@ function Tile({iconName, iconColor, label, caption, onPress, href}: TileProps) {
       onPressOut={handlePressOut}
       style={[styles.pressable, caption ? styles.pressableWide : null]}
       accessibilityRole="button"
-      accessibilityLabel={label}>
+      accessibilityLabel={caption ? `${label}, ${caption}` : label}>
       <View style={styles.iconWrap}>
         <Feather name={iconName} size={moderateScale(26)} color={iconColor} />
       </View>
       {/* @ai-start Sprint 52 Task 2: iPad caption, one line. */}
       <View style={caption ? styles.textColumn : undefined}>
-        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.label} numberOfLines={caption ? 1 : undefined}>
+          {label}
+        </Text>
         {caption ? (
           <Text style={styles.caption} numberOfLines={1}>
             {caption}
@@ -149,8 +151,10 @@ export function ListenTabTopGrid() {
     const next = e.nativeEvent.layout.width;
     setPaneWidth(prev => (prev === next ? prev : next));
   }, []);
-  const wide = isTablet && (paneWidth ?? windowWidth) >= WIDE_PANE_MIN_WIDTH;
-  const tileGap = isTablet ? pageSpacing(windowWidth).gap : undefined;
+  // Stacked is the safe default until the pane is measured.
+  const wide =
+    isTablet && paneWidth !== null && paneWidth >= WIDE_PANE_MIN_WIDTH;
+  const tileGap = wide ? pageSpacing(windowWidth).gap : undefined;
   const recitersVersion = useRecitersVersion();
   const reciterCount = useMemo(
     () => RECITERS.length,
@@ -241,7 +245,9 @@ export function ListenTabTopGrid() {
         <View
           style={wide ? styles.titleBlockWide : undefined}
           testID="listen-top-title-block">
-          <Text style={styles.eyebrow}>{t('qariah:listenTop.eyebrow')}</Text>
+          <Text style={styles.eyebrow} numberOfLines={wide ? 1 : undefined}>
+            {t('qariah:listenTop.eyebrow')}
+          </Text>
           <Text style={styles.title}>{t('qariah:listenTop.title')}</Text>
         </View>
         <View
@@ -330,6 +336,7 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
     },
     titleBlockWide: {
+      marginEnd: moderateScale(12),
       width: TITLE_BLOCK_SHARE,
       justifyContent: 'center',
     },

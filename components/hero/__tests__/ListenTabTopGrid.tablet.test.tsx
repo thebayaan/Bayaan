@@ -80,6 +80,7 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
+import {moderateScale} from '@/utils/scale';
 import {ListenTabTopGrid} from '../ListenTabTopGrid';
 
 function layoutPane(utils: ReturnType<typeof render>, width: number) {
@@ -116,6 +117,31 @@ describe('ListenTabTopGrid on iPad (Sprint 52 Task 2)', () => {
     for (const caption of captions) {
       expect(caption.props.numberOfLines).toBe(1);
     }
+  });
+
+  it('shows the stacked layout before the pane is measured', () => {
+    const utils = render(<ListenTabTopGrid />);
+    const card = flat(utils.getByTestId('listen-top-card').props.style);
+    expect(card.flexDirection).toBeUndefined();
+    expect(utils.queryByText('Random recitation')).toBeNull();
+  });
+
+  it('keeps the stacked layout in a 640 pt pane of a 1180 pt window', () => {
+    const utils = render(<ListenTabTopGrid />);
+    layoutPane(utils, 640);
+    const card = flat(utils.getByTestId('listen-top-card').props.style);
+    expect(card.flexDirection).toBeUndefined();
+    expect(utils.queryByText('Random recitation')).toBeNull();
+    // The phone gap (moderateScale(10)), not a pageSpacing gap (16 to 24).
+    expect(
+      flat(utils.getByTestId('listen-top-tiles').props.style).gap,
+    ).toBeCloseTo(moderateScale(10), 5);
+  });
+
+  it('puts the caption in the tile accessibility label', () => {
+    const utils = render(<ListenTabTopGrid />);
+    layoutPane(utils, 1180);
+    expect(utils.getByLabelText('Shuffle, Random recitation')).toBeTruthy();
   });
 
   it('keeps the stacked layout below 900 pt', () => {
