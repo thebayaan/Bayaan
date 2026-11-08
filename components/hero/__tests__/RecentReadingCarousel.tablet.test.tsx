@@ -4,11 +4,12 @@
 // resumable track the carousel and Continue Listening share one row. A phone
 // keeps the window width and the early return.
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {FlatList, StyleSheet} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 
 let mockIsTablet = true;
 let mockResumable = true;
+let mockRecent = 2;
 
 jest.mock('@/hooks/useResponsive', () => ({
   useResponsive: () => ({isTablet: mockIsTablet}),
@@ -20,10 +21,11 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/services/mushaf/MushafSessionStore', () => ({
   mushafSessionStore: {
     getLastReadPage: () => 50,
-    getRecentPages: () => [
-      {page: 50, openedAt: Date.now() - 60_000},
-      {page: 2, openedAt: Date.now() - 120_000},
-    ],
+    getRecentPages: () =>
+      [
+        {page: 50, openedAt: Date.now() - 60_000},
+        {page: 2, openedAt: Date.now() - 120_000},
+      ].slice(0, mockRecent),
   },
 }));
 jest.mock('../HeroSection', () => ({
@@ -55,6 +57,14 @@ jest.mock('../continueReadingHistorySize', () => ({
 import {RecentReadingCarousel} from '../RecentReadingCarousel';
 import {ContinueReadingHero} from '../ContinueReadingHero';
 
+const layout = (r: ReturnType<typeof render>, width: number) => {
+  act(() => {
+    fireEvent(r.getByTestId('recent-reading-carousel'), 'layout', {
+      nativeEvent: {layout: {width}},
+    });
+  });
+};
+
 const widths = (r: ReturnType<typeof render>) =>
   r
     .getAllByTestId('carousel-card')
@@ -64,43 +74,55 @@ describe('Continue Reading on a tablet', () => {
   beforeEach(() => {
     mockIsTablet = true;
     mockResumable = true;
+    mockRecent = 2;
   });
 
   it('derives the card width from the measured width (700)', () => {
     const r = render(<RecentReadingCarousel historySize={5} />);
-    const wrapper = r.UNSAFE_getAllByType(View).find(v => v.props.onLayout);
-    act(() => {
-      fireEvent(wrapper as never, 'layout', {
-        nativeEvent: {layout: {width: 700}},
-      });
-    });
+    layout(r, 700);
     expect(widths(r)).toEqual([546, 546]); // 700 x 0.78
   });
 
   it('shows the carousel and Continue Listening in one row', () => {
     const r = render(<ContinueReadingHero />);
+    layout(r, 500);
     expect(r.getAllByTestId('carousel-card').length).toBe(2);
     expect(r.getByTestId('continue-listening')).toBeTruthy();
   });
 
   it('keeps the early return on a phone', () => {
     mockIsTablet = false;
-    mockResumable = false;
     const r = render(<ContinueReadingHero />);
     expect(r.getAllByTestId('carousel-card').length).toBe(2);
     expect(r.queryByTestId('continue-listening')).toBeNull();
+  });
+
+  it('draws no list before the first layout on a tablet', () => {
+    const r = render(<RecentReadingCarousel historySize={5} />);
+    expect(r.queryByTestId('carousel-card')).toBeNull();
+    expect(r.UNSAFE_queryByType(FlatList)).toBeNull();
+    layout(r, 700);
+    expect(r.getAllByTestId('carousel-card').length).toBe(2);
+  });
+
+  it('ignores a measured width of 0', () => {
+    const r = render(<RecentReadingCarousel historySize={5} />);
+    layout(r, 0);
+    expect(r.queryByTestId('carousel-card')).toBeNull();
+  });
+
+  it('gives a single entry the full cell width (bare)', () => {
+    mockRecent = 1;
+    const r = render(<RecentReadingCarousel historySize={5} bare />);
+    layout(r, 400);
+    expect(widths(r)).toEqual([400]);
   });
 
   it('ignores a measured width on a phone', () => {
     mockIsTablet = false;
     const r = render(<RecentReadingCarousel historySize={5} />);
     const before = widths(r);
-    const wrapper = r.UNSAFE_getAllByType(View).find(v => v.props.onLayout);
-    act(() => {
-      fireEvent(wrapper as never, 'layout', {
-        nativeEvent: {layout: {width: 700}},
-      });
-    });
+    layout(r, 700);
     expect(widths(r)).toEqual(before);
   });
 });

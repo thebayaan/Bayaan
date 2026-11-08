@@ -145,6 +145,7 @@ export function RecentReadingCarousel({
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
+    if (w <= 0) return;
     setMeasuredWidth(prev => (prev === w ? prev : w));
   }, []);
   const availableWidth =
@@ -153,6 +154,9 @@ export function RecentReadingCarousel({
       : bare
         ? windowWidth / 2
         : windowWidth;
+  // A tablet draws nothing until the pane is measured: no wrong first frame,
+  // no remount of the list on the first layout.
+  const awaitingLayout = isTablet && measuredWidth === null;
   const sidePadding = bare ? 0 : moderateScale(16);
   const cardWidth = carouselCardWidth(
     availableWidth,
@@ -192,8 +196,18 @@ export function RecentReadingCarousel({
   // affordance). FlatList still works but the unnecessary peek looks odd.
   // @ai-start
   const wrap = (content: React.ReactElement) => (
-    <View style={{width: '100%'}} onLayout={onLayout} accessible={false}>
-      {bare ? content : <HeroSection mainHero={content} randomHero={false} />}
+    <View
+      testID="recent-reading-carousel"
+      style={{width: '100%'}}
+      onLayout={onLayout}
+      accessible={false}>
+      {awaitingLayout ? (
+        <View style={{height: SECTION_HEIGHT}} />
+      ) : bare ? (
+        content
+      ) : (
+        <HeroSection mainHero={content} randomHero={false} />
+      )}
     </View>
   );
   // @ai-end
