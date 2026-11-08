@@ -72,6 +72,31 @@ export function ContinueReadingHero({
   // RFC-011: a history size above 1 with reading history shows the carousel; else the single hero below.
   const historySize = resolveContinueReadingHistorySize();
   if (historySize > 1 && lastReadPage !== null) {
+    // @ai-start
+    // Sprint 52 Task 6: an iPad keeps upstream's row, with the carousel in
+    // the reading card's place. A phone keeps the early return.
+    if (showListening) {
+      return (
+        <HeroSection
+          mainHero={
+            <View style={styles.tabletRow}>
+              <View style={styles.tabletCell}>
+                <RecentReadingCarousel
+                  onSurahLongPress={onSurahLongPress}
+                  historySize={historySize}
+                  bare
+                />
+              </View>
+              <View style={styles.tabletCell}>
+                <ContinueListeningHero style={styles.fill} />
+              </View>
+            </View>
+          }
+          randomHero={false}
+        />
+      );
+    }
+    // @ai-end
     return (
       <RecentReadingCarousel
         onSurahLongPress={onSurahLongPress}
