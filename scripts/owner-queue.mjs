@@ -14,6 +14,7 @@
 //        [--run=<task>] [--issue=<n>] [--key=<a-z0-9->] [--priority=P0|P1|P2] [--dry-run]
 //   node scripts/owner-queue.mjs list [--json] [--kind=<k>]
 //   node scripts/owner-queue.mjs answer <n> --by=steward|owner --text-file=<path> [--dry-run]
+//   node scripts/owner-queue.mjs handover <n> --text-file=<path> [--dry-run]
 //   node scripts/owner-queue.mjs escalate <n> [--dry-run]
 //   node scripts/owner-queue.mjs needs-you [--json]
 //
@@ -21,7 +22,9 @@
 // marker `<!-- owner-queue:<key> -->` (the key is `--key`, or a slug of the
 // title). An open issue with the same key is updated, not duplicated.
 // `--issue=<n>` updates that issue. `answer` records the answer as a comment
-// and closes the issue. `escalate` assigns the repository owner and adds the
+// and closes the issue. `handover` records the Steward's answer, removes the
+// `owner-queue` label and keeps the issue OPEN with `loop-actionable`, so the
+// Fixer's queue (open issues only) gets it. `escalate` assigns the repository owner and adds the
 // label `escalated` (the Steward does this for an owner-only item, with one
 // email). `needs-you` prints the card's `NEEDS YOU` lines from the open
 // `decision` and `action` items.
@@ -41,14 +44,17 @@ import {
   ghApi,
   isShadowRun,
   listIssues,
+  removeIssueLabel,
   updateIssue,
   upsertLabel,
 } from './lib/triage-common.mjs';
 import {
   LABEL,
   ESCALATED_LABEL,
+  FIXER_LABEL,
   QUEUE_PALETTE,
   answerBody,
+  handoverRefusal,
   keyOf,
   labelsFor,
   needsYouLines,
@@ -80,6 +86,7 @@ function usage(msg) {
       '        [--reply=<text>] [--due=<ISO>] [--run=<task>] [--issue=<n>] [--key=<k>] [--priority=P0|P1|P2] [--dry-run]',
       '  owner-queue.mjs list [--json] [--kind=<k>]',
       '  owner-queue.mjs answer <n> --by=steward|owner --text-file=<path> [--dry-run]',
+      '  owner-queue.mjs handover <n> --text-file=<path> [--dry-run]',
       '  owner-queue.mjs escalate <n> [--dry-run]',
       '  owner-queue.mjs needs-you [--json]',
     ].join('\n'),
@@ -219,6 +226,49 @@ function answer() {
   console.log(`✓ answered and closed #${n} ${issue.url}`);
 }
 
+// A hand-over to the Fixer: the answer comment, then the `owner-queue` label
+// comes off and the issue stays OPEN with `loop-actionable`, so the Fixer's
+// queue (open issues only) gets it, and the Steward does not read it again.
+function handover() {
+  const n = Number(num);
+  if (!Number.isInteger(n) || n <= 0) usage('handover needs an issue number');
+  const file = str('text-file');
+  if (!file) usage('handover needs --text-file=<path>');
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (e) {
+    usage(`cannot read ${file}: ${e.code || e.message}`);
+  }
+  let body;
+  try {
+    body = answerBody({
+      by: 'steward',
+      text,
+      at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    });
+  } catch (e) {
+    usage(e.message);
+  }
+  const issue = getIssue(n);
+  const why = handoverRefusal(issue);
+  if (why) {
+    console.error(`owner-queue: REFUSED handover of #${n}: ${why}`);
+    process.exit(1);
+  }
+  if (DRY) {
+    console.log(
+      `· DRY RUN — would comment on #${n}, remove the label ${LABEL}, and keep it open for the Fixer:\n---\n${body}\n---`,
+    );
+    return;
+  }
+  commentOnIssue(n, body);
+  removeIssueLabel(n, LABEL);
+  console.log(
+    `✓ handed #${n} to the Fixer: label ${LABEL} removed, ${FIXER_LABEL} kept, issue open ${issue.url}`,
+  );
+}
+
 function escalate() {
   const n = Number(num);
   if (!Number.isInteger(n) || n <= 0) usage('escalate needs an issue number');
@@ -259,6 +309,7 @@ try {
   if (cmd === 'ask') ask();
   else if (cmd === 'list') list();
   else if (cmd === 'answer') answer();
+  else if (cmd === 'handover') handover();
   else if (cmd === 'escalate') escalate();
   else if (cmd === 'needs-you') needsYou();
   else usage();
