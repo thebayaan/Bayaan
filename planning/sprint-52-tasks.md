@@ -43,7 +43,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** `planning/ux/385-ipad-native/decision.md` (path A), `mocks/listen-l11.png`, `listen-l13.png`, `listen-p11.png`, `listen-half.png`, `listen-l11-ar.png`
 **Fork-discipline flags:** Qariah-only files and a Qariah-differing file; no upstream file. A ledger line under the Pass D section for the tablet sizing.
 
-- [ ] Task 2
+- [x] Task 2 (`d4820fb1c`, `03a444c3b`)
 
 ### Task 3: Qariah profile hero on iPad
 
@@ -59,7 +59,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** `mocks/profile-l11.png`, `profile-l13.png`, `profile-p11.png`, `profile-half.png`, `profile-l11-long.png`, `profile-half-long.png`
 **Fork-discipline flags:** divergence in an upstream file (`TabletReciterHero.tsx`) → `upstream-first-refactor-check` first; ledger row.
 
-- [ ] Task 3
+- [x] Task 3 (`96589c9b6`; item 4 → TECH_DEBT #401)
 
 ### Task 4: Personal Notes and Reflections in the iPad sidebar
 
@@ -71,7 +71,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** `mocks/collection-l11.png`, `collection-l13.png`, `collection-p11.png`, `collection-half.png`
 **Fork-discipline flags:** divergence in an upstream file → `upstream-first-refactor-check` first; ledger row.
 
-- [ ] Task 4
+- [x] Task 4 (`9e59fbfea`)
 
 ### Task 5: Qariah rows in the iPad Settings split
 
@@ -119,13 +119,13 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 
 **Story:** S8  ·  **Files:** new `components/mushaf/ayah-panel/AyahSidePanel.tsx` (+ its store or context), `components/mushaf/main.tsx`, `components/sheets/VerseActionsSheet.tsx`, `components/mushaf/constants.ts` (upstream), `i18n` (via the review pack)
 **Change (from the mock notes):**
-1. From a window width of 900 pt, Tafsir, Reflections and Personal Notes of an ayah open in a 360 pt trailing panel beside the reader, not as a sub-screen of the verse-actions card. The reader (Mushaf pages and the list view) stays visible and the selected ayah stays highlighted while the panel is open. Below 900 pt the same content opens as today (the centred card).
-2. The panel: header "Ayah {{key}}" (`qariah:ayahPanel.title`), a ••• button (label "More options for ayah {{key}}", opens the verse actions), a close button (label "Close panel"); a 44 pt segmented control Tafsir / Reflections / Personal Notes (reuse the existing strings); the content reuses `TafseerContent`, `CommunityReflectionsContent` (with `noReflections` and `reflectionsHint` when empty), `NoteContent` and `QariahVerseNoteRows`. Container label "Ayah panel", `accessible={false}`.
-3. With the panel open, a long-press on another ayah moves the panel to that ayah (same tab).
+1. On a tablet with a window of 900 pt or more, Tafsir, Reflections and Personal Notes of an ayah open in a 360 pt trailing panel beside the reader, not as a sub-screen of the verse-actions card. The reader (Mushaf pages and the list view) stays visible and the selected ayah stays highlighted while the panel is open; the highlight clears on close. On a tablet below 900 pt the same panel component shows as a centred card of at most 560 pt. Phones keep today's flow at every width.
+2. The panel: header title "Ayah {{key}}" (`qariah:ayahPanel.title`, `accessibilityRole="header"`), the surah name under it (existing surah data), and a close button (label "Close panel"); no ••• in the header. A 44 pt segmented control Tafsir / Reflections / Personal Notes (reuse the existing strings); the content reuses `TafseerContent`, `CommunityReflectionsContent` (with `noReflections` and `reflectionsHint` when empty), `NoteContent` (the note editor inline, the keyboard must not cover it) and `QariahVerseNoteRows`. Container `accessible={false}`, `testID="ayah-panel"`. The existing per-ayah ••• in the list view gets the label "More options for ayah {{key}}".
+3. With the panel open, a long-press on another ayah only moves the panel to that ayah (same tab; no verse-actions card). The panel stays on its ayah when the page turns. When the window crosses 900 pt the panel becomes the card (same ayah and tab) and back. On an 11-inch iPad, opening the panel shows the page of the selected ayah; after close, the spread that holds it.
 4. Pane row in `main.tsx`: the reader takes `flex:1, minWidth:0`, the panel a fixed 360 pt with `borderStartWidth` (mirror for RTL), the pattern of the Settings split (`app/(tabs)/(d.settings)/_layout.tsx`). The reader re-measures, so the page size and the spread follow the narrower pane.
 5. `constants.ts` `getMushafLayout`: show two pages only when each page is at least 420 pt wide (ipad-standards: spread "when each page ≥ 420"). Today the floor is not enforced: 1180 minus 360 still gives a spread of 404 pt pages. This is an upstream bug fix (upstream candidate).
 6. Keep the page across the panel open and close (the rotation and resize anchors: `readerListKey`, `pageForSpread`).
-**Acceptance (Tier 0):** Jest for `getMushafLayout` (820×820 → one page; 1006×1024 → spread of 497 pt pages); RNTL for the panel (tabs, labels, empty Reflections, close); the existing Mushaf and VerseActions tests green.
+**Acceptance (Tier 0):** Jest for `getMushafLayout` (820×820 and 850×834 → one page; 1006×1024 → spread of 497 pt pages); RNTL for the panel (tabs, labels, empty Reflections, close); the existing Mushaf and VerseActions tests green.
 **Functional acceptance:** the feature test plan (below); simulator screenshots against `mocks/mushaf-*-panel.png` and `mocks/reader-*.png` (queued).
 **Test cases:** MSH, ROT-04, DEV-03 `agent` (simulator); the new panel case of Task 9.
 **Test plan:** `feature` — a fresh subagent writes `planning/test-plans/sprint-52-ayah-panel.md` from this task and the mocks before the implementer starts, and runs it after the reviews.
