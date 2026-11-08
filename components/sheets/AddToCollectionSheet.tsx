@@ -11,6 +11,7 @@ import Color from 'color';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {usePlaylists} from '@/hooks/usePlaylists';
 import {pickAndImportAudioFiles} from '@/utils/importAudio';
+import {isFeatureEnabled} from '@/config/featureFlags'; // @ai
 // @ai-start
 import {useTranslation} from 'react-i18next';
 // @ai-end
@@ -24,6 +25,8 @@ export const AddToCollectionSheet = (
   const {t} = useTranslation('sheets');
   const {importFile, importFiles} = useUploadsStore();
   const {playlists, createPlaylist} = usePlaylists();
+  // Sprint 52: the Upload row follows upstream's own `userUploads` flag.
+  const uploadsEnabled = isFeatureEnabled('userUploads');
 
   const existingPlaylistColors = useMemo(
     () => playlists.map(p => p.color).filter(Boolean) as string[],
@@ -87,23 +90,27 @@ export const AddToCollectionSheet = (
         </View>
 
         <View style={styles.card}>
-          <Pressable
-            style={({pressed}) => [
-              styles.option,
-              pressed && styles.optionPressed,
-            ]}
-            onPress={handleNewUpload}>
-            <Feather
-              name="mic"
-              size={moderateScale(18)}
-              color={theme.colors.text}
-            />
-            <Text style={styles.optionText}>
-              {t('addToCollection.uploadRecitation')}
-            </Text>
-          </Pressable>
+          {uploadsEnabled && (
+            <>
+              <Pressable
+                style={({pressed}) => [
+                  styles.option,
+                  pressed && styles.optionPressed,
+                ]}
+                onPress={handleNewUpload}>
+                <Feather
+                  name="mic"
+                  size={moderateScale(18)}
+                  color={theme.colors.text}
+                />
+                <Text style={styles.optionText}>
+                  {t('addToCollection.uploadRecitation')}
+                </Text>
+              </Pressable>
 
-          <View style={styles.divider} />
+              <View style={styles.divider} />
+            </>
+          )}
 
           <Pressable
             style={({pressed}) => [
