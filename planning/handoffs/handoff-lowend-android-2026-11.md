@@ -14,7 +14,7 @@
 | #756 | `56947078` | PostHog events carry `ram_gb`. |
 | #764 | `222545cd` | TECH_DEBT #399 closed (a reader restore, not a defect). |
 | #773 | `50da4e0c` | The worklets frame queue pauses in the background (TECH_DEBT #397). |
-| [#790](https://github.com/omar-zarka/qariah-v2/pull/790) | (this PR) | PR #702 (A10s plan, multi-device scripts, `android-archive.sh --lab`), the lock fix from its review, SET-08 and PERF-10 with `regression/settings/lite-mode.yaml`, two 3.2.4 changelog lines, the records. |
+| [#790](https://github.com/omar-zarka/qariah-v2/pull/790) | (this PR) | PR #702 (A10s plan, multi-device scripts, `android-archive.sh --lab`), the lock fix from its review, SET-08 and PERF-10 with `regression/settings/lite-mode.yaml`, one changelog line (now in the 3.2.5 entry), the records. |
 
 ## What did not land
 
@@ -59,7 +59,7 @@ Not run: PERF-03 (needs the store account); PERF-05 and PERF-08 (catalog: not ye
 
 ## Owner test cases
 
-Owner test cases for 3.2.4 (this close-out): none. The changes map to agent cases only, and the agents ran them (above). One owner decision: R1, the 3.2.4 release-notes sign-off, in the guide https://claude.ai/artifact/9muFj8tHnMNkCYFfc4LFpA (screenshots from the test iPhone and the Pixel 3, the TestFlight text and the store text). The public beta and the store release of 3.2.4 wait for "Approve". Run on the RC: the standing list, AUTH-05, BGA-04 and PLY-12 (`regression-test-plan.md`).
+Owner test cases for 3.2.4 (this close-out): none. The changes map to agent cases only, and the agents ran them (above). One owner decision: R1, the 3.2.4 release-notes sign-off, in the guide https://claude.ai/artifact/9muFj8tHnMNkCYFfc4LFpA (screenshots from the test iPhone and the Pixel 3, the TestFlight text and the store text). The public beta and the store release of 3.2.4 wait for "Approve". **Superseded 2026-11-08:** the owner chose 3.2.5 for the next trunk release (App Store 3.2.4 is the iOS hotfix 3774), and PR #802 turned the 3.2.4 entry into the 3.2.5 entry, with iPad first. The background-animations line of this work is in it; the iPhone freeze line went, because the 3.2.5 entry has the same fix (#763). The sign-off belongs to the 3.2.5 text now. Run on the RC: the standing list, AUTH-05, BGA-04 and PLY-12 (`regression-test-plan.md`).
 
 ## Builds
 
