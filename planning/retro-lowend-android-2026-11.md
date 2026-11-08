@@ -45,6 +45,8 @@ Builds: the lab APK 3.2.4 (3948) from `ed851508` (telemetry off; Pixel 3 and A10
 
 Not run: PERF-03 (needs the store account); PERF-05 and PERF-08 (catalog: not yet run); the PERF-01 time to content (only `TotalTime`); the 10-minute part of PERF-07; the fast row taps and the verse-sheet part of STB-03; the media card text of BGA-02.
 
+**SDK 58 re-run (2026-11-08, after PR #790 merged).** Sprint 52 moved `qariah-main` to Expo SDK 58, and the PR #773 patch went: `react-native-worklets` 0.13.0 has the fix. Build: the JS of `bfd5ccc4d` (telemetry off) in APK 4406 (`971c500d1`, the same native layer), on the Galaxy A10s. SET-08: PASS, 50 of 50 steps. PERF-10: PASS. With nothing playing: 0 frames in 4 s, 9 main-thread ticks in 60 s. With a surah playing: 0 frames, 21 ticks, and the audio still played after 60 s. After the return: 240 frames in 4 s.
+
 ## 4. Regression suite (Step 6.5)
 
 - **New:** SET-08 (Lite mode row, chooser, next-launch rule, Lite player card) with the flow `.maestro/flows/regression/settings/lite-mode.yaml` (tag `android-only`); PERF-10 (frames and main-thread CPU in the background, by its steps). Two path rows map the Lite files and the worklets and reanimated patches to these cases.
@@ -65,7 +67,7 @@ The RAM tag (#756) is a new device characteristic in PostHog events. The Release
 ## 6. What went well
 
 - One reference phone found the costs that the Pixel 3 hides. Each change had an A/B on the same build and the same phone, so the three review options that did not work stopped at the lab.
-- The frame count (`atrace`, the `Choreographer#onVsync` slices) and the main-thread ticks found the background cost in minutes, and the profile named the library.
+- The frame count (`atrace`, the `Choreographer#doFrame` slices; the first count used `Choreographer#onVsync`, which Android 10 does not have) and the main-thread ticks found the background cost in minutes, and the profile named the library.
 
 ## 7. What went wrong, and the rules from it
 
