@@ -42,6 +42,8 @@ import {visiblePageIndex} from './visiblePageIndex';
 // @ai-end
 
 const PAGES_MIN_HEIGHT = moderateScale(280); // @ai
+// @ai Sprint 52: list indices count from the last page here.
+const ANDROID_RTL = Platform.OS === 'android' && isRTL;
 
 export interface WhatsNewModalRef {
   show: () => void;
@@ -130,12 +132,16 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
   // @ai-start
   // Re-anchor on resize: a paged horizontal list keeps its pixel offset while
   // the item width changes, so the visible page would drift. scrollToIndex,
-  // not scrollToOffset: in RTL a raw offset counts from the last page.
+  // not scrollToOffset: in RTL a raw offset counts from the last page (on
+  // Android the index does too, so it is mapped).
   // show() resets the ref, so a new set of pages starts on page one.
   useEffect(() => {
     const index = currentPageRef.current;
     if (pages.length > 0) {
-      flatListRef.current?.scrollToIndex({index, animated: false});
+      flatListRef.current?.scrollToIndex({
+        index: visiblePageIndex(index, pages.length, ANDROID_RTL), // @ai
+        animated: false,
+      });
     }
     scrollX.value = index * pageWidth;
   }, [pageWidth, pages.length, scrollX]);
@@ -152,13 +158,18 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
       return;
     }
     const nextIndex = currentPage + 1;
-    flatListRef.current?.scrollToIndex({index: nextIndex, animated: true});
+    flatListRef.current?.scrollToIndex({
+      // @ai Android RTL counts list indices from the last page (Sprint 52).
+      index: visiblePageIndex(nextIndex, pages.length, ANDROID_RTL),
+      animated: true,
+    });
   }
 
   // @ai-start Sprint 52: on Android in RTL the horizontal list lays the pages
   // out from the left edge, where the last page sits, so its viewability
   // index counts from the last page (the button said "Get Started" on page
-  // one). The dots already correct the offset; scrollToIndex is correct.
+  // one). scrollToIndex counts the same way (the calls above and in
+  // handleNext map it too); the dots already correct the offset.
   const pageCountRef = useRef(0);
   pageCountRef.current = pages.length;
   const onViewableItemsChanged = useRef(
@@ -167,7 +178,7 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
         const index = visiblePageIndex(
           viewableItems[0].index,
           pageCountRef.current,
-          Platform.OS === 'android' && isRTL,
+          ANDROID_RTL,
         );
         currentPageRef.current = index;
         setCurrentPage(index);
