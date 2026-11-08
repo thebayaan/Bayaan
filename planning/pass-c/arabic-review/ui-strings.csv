@@ -903,3 +903,19 @@ data/qariahReleasePages.ts (update page 4, text)",Found a problem or have an ide
 app/reciter/[slug]/[surah].tsx (the toast title when a reciter link names a surah that no rewayah of the qariah has)","Recitation not available","التلاوة غير متاحة","Added 2026-11-02 for #732 (a reciter link to a surah outside the first rewayah gave a dead player). Pattern of reader:playback.unavailable (التشغيل غير متاح) and sheets translation.notAvailable. The owner reviews the Arabic; an agent proposed it.","medium","",""
 "378","P. Proposed new strings","qariah:deepLink.recitationUnavailableBody (NEW)
 app/reciter/[slug]/[surah].tsx (the toast text under the title; Android shows title and text on one line)","This surah is not available from this qariah.","هذه السورة غير متاحة لهذه القارئة.","Added 2026-11-02 for #732. Vocabulary of the U rows timestampsUnavailable / verseTimingUnavailable (غير متاح لهذه القارئة في هذه السورة). The owner reviews the Arabic; an agent proposed it.","medium","",""
+"379","P. Proposed new strings","qariah:listenTop.reciterCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Qariahs tile, iPad row layout)","{n} qariah / {n} qariahs","zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.reciters (row 175). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"380","P. Proposed new strings","qariah:listenTop.surahCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Surahs tile, iPad row layout)","{n} surah / {n} surahs","zero: لا توجد سور
+one: سورة واحدة
+two: سورتان
+few: {{count}} سور
+many: {{count}} سورة
+other: {{count}} سورة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.surahs (row 177). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"381","P. Proposed new strings","qariah:listenTop.shuffleCaption (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Shuffle tile, iPad row layout)","Random recitation","تلاوة عشوائية","Added 2026-11-07 for Sprint 52 Task 2 (iPad). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""

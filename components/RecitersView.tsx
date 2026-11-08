@@ -420,8 +420,7 @@ const RenderSectionItem = React.memo(
         <CountryCard
           country={country}
           onPress={() => onCountryPress?.(country)}
-          width={moderateScale(130)}
-          height={moderateScale(110)}
+          {...cardSize(shelf, moderateScale(130), moderateScale(110))}
         />
       );
     }
@@ -576,17 +575,18 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     awaiting: 'catalog',
   });
 
-  // Size iPad shelves from the pane beside the sidebar. The window width is
-  // only a first guess until onLayout reports.
-  const {isTablet, width: windowWidth} = useResponsive();
+  // Size iPad shelves from the pane beside the sidebar. Until onLayout reports,
+  // the rows keep the phone sizes (one frame).
+  const {isTablet} = useResponsive();
   const [paneWidth, setPaneWidth] = useState<number | null>(null);
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     const next = e.nativeEvent.layout.width;
     setPaneWidth(prev => (prev === next ? prev : next));
   }, []);
   const shelf = useMemo(
-    () => (isTablet ? getShelfSizes(paneWidth ?? windowWidth) : undefined),
-    [isTablet, paneWidth, windowWidth],
+    () =>
+      isTablet && paneWidth !== null ? getShelfSizes(paneWidth) : undefined,
+    [isTablet, paneWidth],
   );
   const renderAdhkarItem = useCallback(
     ({item}: {item: SuperCategory}) => (
@@ -962,6 +962,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           variant="country"
           onReciterPress={onReciterPress}
           onCountryPress={handleCountryPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
@@ -973,6 +974,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={honoredReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
@@ -984,12 +986,16 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={paradiseReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
 
     // Recitations, not reciters: the row renders nothing when no recitation is dated.
-    'newly-added-recitations': <NewlyAddedRecitationsRow />,
+    // @ai
+    'newly-added-recitations': (
+      <NewlyAddedRecitationsRow cardWidth={shelf?.cardWidth} />
+    ),
 
     'full-recording':
       fullRecordingReciters.length > 0 ? (
@@ -998,6 +1004,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={fullRecordingReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
