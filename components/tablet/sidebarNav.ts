@@ -45,6 +45,8 @@ export type LibrarySectionId =
   | 'downloads'
   | 'bookmarks'
   | 'notes'
+  | 'personalNotes' // @ai Qariah: two views of the notes screen
+  | 'reflections' // @ai
   | 'playlists'
   | 'reciters'
   | 'uploads';
@@ -66,11 +68,30 @@ export const ADHKAR_ROUTE = 'adhkar';
 export const LIBRARY_SECTIONS: readonly {
   id: LibrarySectionId;
   route: string;
+  // @ai-start Several sections can share a screen when it has views that
+  // route params choose. `paramDefaults` fill in a param that the route lacks.
+  params?: Readonly<Record<string, string>>;
+  paramDefaults?: Readonly<Record<string, string>>;
+  // @ai-end
 }[] = [
   {id: 'loved', route: 'collection/loved'},
   {id: 'downloads', route: 'collection/downloads'},
   {id: 'bookmarks', route: 'collection/bookmarks'},
   {id: 'notes', route: 'collection/notes'},
+  // @ai-start Qariah: the notes screen has a Personal Notes and a Reflections
+  // view (`?type=`); no type shows Personal Notes.
+  {
+    id: 'personalNotes',
+    route: 'collection/notes',
+    params: {type: 'personal'},
+    paramDefaults: {type: 'personal'},
+  },
+  {
+    id: 'reflections',
+    route: 'collection/notes',
+    params: {type: 'reflection'},
+  },
+  // @ai-end
   {id: 'playlists', route: 'collection/playlists'},
   {id: 'reciters', route: 'collection/favorite-reciters'},
   {id: 'uploads', route: 'collection/uploads'},
@@ -87,6 +108,7 @@ export const TOP_ITEMS: readonly (TabItemId | 'adhkar')[] = [
 interface RouteLike {
   name: string;
   key?: string;
+  params?: Readonly<Record<string, unknown>>; // @ai
   state?: StackStateLike;
 }
 
@@ -129,6 +151,29 @@ function shownRoutes(stack: StackStateLike): RouteLike[] {
   return stack.routes.slice(0, top + 1);
 }
 
+// @ai-start
+type LibrarySection = (typeof LIBRARY_SECTIONS)[number];
+
+/** True when the route is the screen of the section, in the section's view. */
+function routeIsSection(route: RouteLike, section: LibrarySection): boolean {
+  if (route.name !== section.route) return false;
+  if (!section.params) return true;
+  return Object.entries(section.params).every(
+    ([key, value]) =>
+      (route.params?.[key] ?? section.paramDefaults?.[key]) === value,
+  );
+}
+
+/** The `?query` of a section's params, or ''. */
+function sectionQuery(section: LibrarySection): string {
+  if (!section.params) return '';
+  const query = Object.entries(section.params)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
+  return `?${query}`;
+}
+// @ai-end
+
 /**
  * The Collection section a stack is showing: the nearest section screen at
  * or below the one on show, so a playlist opened from Playlists keeps
@@ -139,7 +184,10 @@ export function librarySectionOf(
 ): LibrarySectionId | null {
   const routes = shownRoutes(stack);
   for (let i = routes.length - 1; i >= 0; i--) {
-    const section = LIBRARY_SECTIONS.find(s => s.route === routes[i].name);
+    // @ai-start A section with params is more specific than one without.
+    const matches = LIBRARY_SECTIONS.filter(s => routeIsSection(routes[i], s));
+    const section = matches.find(s => s.params) ?? matches[0];
+    // @ai-end
     if (section) return section.id;
   }
   return null;
@@ -209,6 +257,7 @@ function openWithStack(
   focusTab: NavigationAction[],
   index: number,
   routes: readonly RouteLike[],
+  query = '', // @ai
 ): SidebarPress {
   if (tab.state) {
     // A reset needs the complete state, which the tab bar has; the routes
@@ -225,7 +274,10 @@ function openWithStack(
   // first screen goes under it are all there is to say.
   return {
     actions: [],
-    open: {href: `/${tab.name}/${routes[index].name}`, withAnchor: index > 0},
+    open: {
+      href: `/${tab.name}/${routes[index].name}${query}`, // @ai
+      withAnchor: index > 0,
+    },
   };
 }
 
@@ -294,8 +346,14 @@ export function sidebarPress(
 
   const section = LIBRARY_SECTIONS.find(s => s.id === item);
   if (section) {
-    if (root.name === section.route) return asTab;
-    return openWithStack(tab, focusTab, 0, [{name: section.route}]);
+    if (routeIsSection(root, section)) return asTab; // @ai
+    return openWithStack(
+      tab,
+      focusTab,
+      0,
+      [{name: section.route, ...(section.params && {params: section.params})}], // @ai
+      sectionQuery(section), // @ai
+    );
   }
 
   return asTab;

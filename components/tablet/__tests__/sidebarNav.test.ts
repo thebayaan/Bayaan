@@ -5,10 +5,16 @@ import {
   sidebarMode,
   sidebarPress,
   sidebarWidth,
+  librarySectionOf,
   tabStack,
 } from '../sidebarNav';
 
-type Route = {name: string; key?: string; state?: Stack};
+type Route = {
+  name: string;
+  key?: string;
+  state?: Stack;
+  params?: Record<string, string>;
+};
 type Stack = {key: string; index: number; routes: Route[]};
 type TabRoute = {name: string; key: string; state?: Stack};
 
@@ -247,5 +253,65 @@ describe('sidebarPress', () => {
     expect(
       sidebarPress(tabs('(c.collection)', {'(c.collection)': lib}), 'library'),
     ).toEqual({tabPress: '(c.collection)-tab', actions: []});
+  });
+});
+
+// @ai Qariah: Personal Notes and Reflections share one screen.
+describe('the two notes views', () => {
+  const notes = (params?: Record<string, string>): Stack => ({
+    key: 'stack-key',
+    index: 0,
+    routes: [{name: 'collection/notes', key: 'notes-key', params}],
+  });
+
+  it('marks the view that the route params name', () => {
+    expect(librarySectionOf(notes({type: 'personal'}))).toBe('personalNotes');
+    expect(librarySectionOf(notes({type: 'reflection'}))).toBe('reflections');
+  });
+
+  it('shows Personal Notes when the route has no type', () => {
+    expect(librarySectionOf(notes())).toBe('personalNotes');
+  });
+
+  it('keeps the view marked under a screen opened from it', () => {
+    const state = notes({type: 'reflection'});
+    state.routes.push({name: 'playlist/[id]', key: 'p'});
+    state.index = 1;
+    expect(librarySectionOf(state)).toBe('reflections');
+  });
+
+  it('opens each view with its params in a mounted stack', () => {
+    const lib = stack(['collection/loved']);
+    const state = tabs('(c.collection)', {'(c.collection)': lib});
+    expect(sidebarPress(state, 'reflections').actions).toEqual([
+      resets(lib, 0, [
+        {name: 'collection/notes', params: {type: 'reflection'}},
+      ]),
+    ]);
+    expect(sidebarPress(state, 'personalNotes').actions).toEqual([
+      resets(lib, 0, [{name: 'collection/notes', params: {type: 'personal'}}]),
+    ]);
+  });
+
+  it('opens each view by href before the stack mounts', () => {
+    const state = tabs('(a.home)');
+    expect(sidebarPress(state, 'reflections').open).toEqual({
+      href: '/(c.collection)/collection/notes?type=reflection',
+      withAnchor: false,
+    });
+    expect(sidebarPress(state, 'personalNotes').open).toEqual({
+      href: '/(c.collection)/collection/notes?type=personal',
+      withAnchor: false,
+    });
+  });
+
+  it('opens the other view when the first is on show', () => {
+    const lib = notes({type: 'personal'});
+    const state = tabs('(c.collection)', {'(c.collection)': lib});
+    expect(sidebarPress(state, 'personalNotes')).toEqual({
+      tabPress: '(c.collection)-tab',
+      actions: [],
+    });
+    expect(sidebarPress(state, 'reflections').actions).toHaveLength(1);
   });
 });

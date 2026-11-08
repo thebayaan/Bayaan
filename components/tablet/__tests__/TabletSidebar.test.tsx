@@ -243,12 +243,13 @@ describe('labelled sidebar', () => {
       'Surahs',
       'Search',
       'Adhkar',
-      'Loved',
-      'Downloads',
-      'Bookmarks',
-      'Notes',
       'Playlists',
       'Reciters',
+      'Downloads',
+      'Loved',
+      'Bookmarks',
+      'Personal Notes',
+      'Reflections',
       'Uploads',
       'Settings',
     ]);
@@ -276,9 +277,23 @@ describe('labelled sidebar', () => {
 
     // From another tab too.
     press(r, 'Search');
-    press(r, 'Notes');
+    press(r, 'Personal Notes');
     expect(onShow()).toEqual(['(c.collection)', 'collection/notes']);
     expect(stackOf('(c.collection)')).toEqual(['collection/notes']);
+    expect(selected(r)).toEqual(['Personal Notes']);
+  });
+
+  // @ai Qariah: the two notes views are two items, each selected on its own.
+  it('opens Personal Notes and Reflections as their own views', () => {
+    const r = renderApp();
+    press(r, 'Reflections');
+    expect(onShow()).toEqual(['(c.collection)', 'collection/notes']);
+    expect(selected(r)).toEqual(['Reflections']);
+    press(r, 'Personal Notes');
+    expect(stackOf('(c.collection)')).toEqual(['collection/notes']);
+    expect(selected(r)).toEqual(['Personal Notes']);
+    press(r, 'Reflections');
+    expect(selected(r)).toEqual(['Reflections']);
   });
 
   it('returns a section to its first screen when pressed again', () => {

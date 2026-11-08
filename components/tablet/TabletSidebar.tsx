@@ -42,7 +42,6 @@ import {isFeatureEnabled} from '@/config/featureFlags'; // Qariah: hidden featur
 import {appLayoutDirection, flipX, isRTL} from '@/utils/rtl';
 import {useTabletSidebarStore} from '@/store/tabletSidebarStore';
 import {
-  LIBRARY_SECTIONS,
   TOP_ITEMS,
   canShowSidebar,
   selectedSidebarItem,
@@ -51,6 +50,7 @@ import {
   sidebarWidth,
   type SidebarItemId,
 } from '@/components/tablet/sidebarNav';
+import {useQariahNoteEntries} from '@/components/notes/useQariahNoteEntries';
 import {router, useIsFocused, type Href} from 'expo-router';
 import {useHover} from '@/hooks/useHover';
 import {useKeyCommands} from '@/hooks/useKeyCommands';
@@ -98,7 +98,10 @@ function ItemIcon({
     case 'bookmarks':
       return <Feather name="bookmark" color={color} size={size} />;
     case 'notes':
+    case 'personalNotes':
       return <Feather name="file-text" color={color} size={size} />;
+    case 'reflections':
+      return <Feather name="users" color={color} size={size} />;
     case 'playlists':
       return <PlaylistIcon color={color} size={size} />;
     case 'reciters':
@@ -186,9 +189,20 @@ const SidebarItem = React.memo(function SidebarItem({
 const topItems = TOP_ITEMS.filter(
   id => id !== 'adhkar' || isFeatureEnabled('adhkar'),
 );
-const librarySections = LIBRARY_SECTIONS.filter(
-  section => section.id !== 'uploads' || isFeatureEnabled('userUploads'),
-);
+// Qariah: Collection's sections in the order of the phone Collection tab, with
+// Personal Notes and Reflections in place of the one upstream Notes item.
+const librarySections = (
+  [
+    'playlists',
+    'reciters',
+    'downloads',
+    'loved',
+    'bookmarks',
+    'personalNotes',
+    'reflections',
+    'uploads',
+  ] as const
+).filter(id => id !== 'uploads' || isFeatureEnabled('userUploads'));
 
 // @ai-start
 export const TabletSidebar: React.FC<BottomTabBarProps> = ({
@@ -198,6 +212,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
 }) => {
   const {theme, isDarkMode} = useTheme();
   const {t} = useTranslation(['common', 'collection']);
+  const {noteEntries} = useQariahNoteEntries(); // Qariah: the labels of the phone cards
   const insets = useSafeAreaInsets();
   const {width} = useResponsive();
   const collapsed = useTabletSidebarStore(s => s.collapsed);
@@ -243,11 +258,14 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
       downloads: t('terms.downloads'),
       bookmarks: t('terms.bookmarks'),
       notes: t('collection:collectionScreen.notes'),
+      personalNotes:
+        noteEntries.find(e => e.id === 'personal-notes')?.label ?? '',
+      reflections: noteEntries.find(e => e.id === 'reflections')?.label ?? '',
       playlists: t('terms.playlists'),
       reciters: t('terms.reciters'),
       uploads: t('terms.uploads'),
     }),
-    [t],
+    [t, noteEntries],
   );
 
   // A short window (the iPad mini in landscape) can't fit every section, and
@@ -436,7 +454,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
               maxFontSizeMultiplier={MAX_FONT_SCALE}>
               {labels.library}
             </Text>
-            {librarySections.map(section => item(section.id))}
+            {librarySections.map(item)}
           </>
         ) : (
           item('library')
