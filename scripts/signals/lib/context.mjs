@@ -16,7 +16,7 @@ import {promisify} from 'node:util';
 import {createPosthogClient, posthogConfig} from '../../lib/posthog-client.mjs';
 import {createSentryClient, sentryConfig} from '../../lib/sentry-client.mjs';
 import {getPlayAccessToken} from '../../lib/google-play-auth.mjs';
-import {retryBusy} from '../../lib/ab-card.mjs';
+import {retryBusy} from '../../lib/posthog-window.mjs';
 import {ghApi} from '../../lib/triage-common.mjs';
 import {signalsBucket} from './bucket.mjs';
 import {addDays, asOfFor, asOfSQL, laDate} from './rules.mjs';

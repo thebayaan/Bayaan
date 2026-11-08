@@ -1,40 +1,111 @@
 [
   {
-    "version": "3.3.0",
-    "releaseDate": "2026-10-20",
+    "version": "3.2.5",
+    "releaseDate": "2026-11-08",
+    "title": "Qariah on iPad",
+    "highlights": [
+      {
+        "title": "Qariah on iPad",
+        "description": "A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.",
+        "icon": "tablet-portrait-outline"
+      },
+      {
+        "title": "Fixes on iPhone",
+        "description": "Playback no longer freezes when a recitation starts, and a crash in the Quran reader is fixed.",
+        "icon": "checkmark-circle-outline"
+      },
+      {
+        "title": "Lite mode on low-memory Android phones",
+        "description": "On an Android phone with less than 3 GB of memory, Qariah starts in Lite mode: simpler screens that stay fast, with listening, downloads, background audio and the Mushaf. Change it anytime in Settings › Lite mode.",
+        "icon": "speedometer-outline"
+      },
+      {
+        "title": "Tell us what you think",
+        "description": "Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.",
+        "icon": "chatbubbles-outline"
+      }
+    ],
+    "fullChangelog": {
+      "features": [
+        "iPad: a layout made for the larger screen, with your Collection in a sidebar, wider rows, Settings in two columns and the player in two panes",
+        "iPad: Tafsir, Reflections and Personal Notes open in a panel beside the Mushaf page in a wide window, and as a centred card in a narrow one",
+        "Lite mode on Android phones with less than 3 GB of memory or a 32-bit processor: simpler and faster screens that keep listening, reciter profiles, downloads, background audio and Mushaf reading. Settings › Lite mode offers Automatic, On and Off; the choice applies at the next launch"
+      ],
+      "improvements": [
+        "The splash screen no longer waits for the Mushaf data on low-memory Android phones",
+        "A bookmark tap and the Repeat action in the verse sheet open the Mushaf reader at once",
+        "The app keeps the splash until a restored Mushaf page is drawn, so no blank page shows",
+        "The Mushaf keeps its line layout across launches and loads the word data faster",
+        "The player keeps its position and its queue up to date while the app is in the background, so the return after a long listen does not freeze",
+        "Android: lighter now-playing bars that stop when their screen is not on view",
+        "Android: the app stops its screen animations while it is in the background, so it uses less battery when you are not looking at it"
+      ],
+      "fixes": [
+        "iPhone: playback no longer freezes for a few seconds when a recitation starts",
+        "iPhone: the Quran reader no longer closes after many changes in List view with word by word on",
+        "A shared link to a Qariah plays the recitation that has the surah",
+        "Copy and share a translation as plain text, with no footnote code",
+        "The \"Share as Image\" file carries the Qariah’s name",
+        "The Mushaf fallback fonts load once, after a failed preload, and a failed load tries again",
+        "The player header uses the same Mushaf font as the reader",
+        "A change of the riwayah in the reader keeps the opened verse and the selection",
+        "A failed word-data read shows an error, and a retry draws the page again",
+        "The Home Screen widgets refresh their snapshot when the Mushaf data is ready"
+      ],
+      "technical": [
+        "A newer app engine: Expo SDK 58 and React Native 0.88"
+      ]
+    }
+  },
+  {
+    "version": "3.2.3",
+    "releaseDate": "2026-11-01",
     "title": "Qariah in Arabic, widgets and new recitations",
     "highlights": [
       {
         "title": "Qariah in Arabic",
-        "description": "Most of the app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
+        "description": "Most of the app is now in Arabic, with a right-to-left layout and the qariahs' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
         "icon": "language-outline"
       },
       {
         "title": "Home Screen widgets",
-        "description": "Add Qariah widgets to your Home Screen on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day.",
+        "description": "Add Qariah widgets to your Home Screen on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day. The play button works when the app is closed.",
         "icon": "grid-outline"
       },
       {
-        "title": "Newly Added recitations",
-        "description": "The Newly Added row on the Listen tab now lists the newest recitations, with the surah and the reciter. Tap one to play it.",
+        "title": "New recitations, smoother listening",
+        "description": "The Newly Added row on the Listen tab lists the newest recitations. Complete recitations come first, and when a surah ends, the next surah by the same Qariah plays.",
         "icon": "sparkles-outline"
+      },
+      {
+        "title": "Tell us what you think",
+        "description": "Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.",
+        "icon": "chatbubbles-outline"
       }
     ],
     "fullChangelog": {
       "features": [
         "Most of the app in Arabic, with a right-to-left layout. It follows your phone's language; change it in Settings › Language",
-        "Reciter names and bios in Arabic",
-        "Home Screen widgets on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day"
+        "Qariah names and bios in Arabic",
+        "Home Screen widgets on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day. The play button works when the app is closed",
+        "A shared link to a Qariah or a surah opens in the app"
       ],
       "improvements": [
-        "The Newly Added row on the Listen tab lists the newest recitations first, with the surah, the reciter and the ayah range of a partial recitation",
+        "The Newly Added row on the Listen tab lists the newest recitations first, with the surah, the Qariah and the ayah range of a partial recitation",
+        "Complete recitations are listed before partial ones",
+        "When a surah ends, the next surah by the same Qariah plays. A playlist with one surah stops at its end",
+        "A surah in a curated playlist opens the list of Qariahs who recite it",
+        "\"Arabic text only\" is the first option in Mushaf Settings",
+        "You can edit a reflection in place",
+        "iPad: the Qariah rows, the sidebar and the player fit the screen, and the country and riwayah pages show every Qariah",
         "You stay signed in to your Quran Foundation account through network errors and server outages"
       ],
       "fixes": [
         "iPhone and iPad: the Mushaf reader turns smoothly between portrait and landscape, without a cropped or squeezed page",
         "Android: in landscape, each Mushaf page lines up with the screen on phones with a camera cutout",
         "A link to a Mushaf page or a surah opens it in the reader that is already open, and a link no longer opens a second reader",
-        "Android: Play on the Continue Listening widget resumes where you stopped, not at the start of the surah"
+        "Android: Play on the Continue Listening widget resumes where you stopped, not at the start of the surah",
+        "Shuffle shows its message, and Clear cache no longer leaves an empty Qariah card in Control Center"
       ]
     }
   },

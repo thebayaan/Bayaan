@@ -61,7 +61,7 @@
 <body>
 <header>
   <h1>Qariah Feedback Graph</h1>
-  <div class="sub">How a report becomes a shipped, verified, closed fix — every gate drawn, every human decision named. Spec: <code>docs/operations/feedback-graph.md</code>. The spine without gate depth lives in <code>system-map.html</code>.</div>
+  <div class="sub">How a report becomes a shipped, verified, closed fix — every gate drawn, every human decision named. Dotted green = the 2026-11-01 target: a daily internal beta, a public beta every two days, production every week, two owner replies. Spec: <code>docs/operations/feedback-graph.md</code>. The spine without gate depth lives in <code>system-map.html</code>.</div>
 </header>
 
 <div class="wrap">
@@ -75,6 +75,7 @@ flowchart TB
   classDef owner fill:#eceff1,stroke:#607d8b,color:#28383f,stroke-dasharray:5 3;
   classDef blocked fill:#f7e9e2,stroke:#b5563a,color:#5a2a1c,stroke-dasharray:4 3;
   classDef store fill:#f3f1e8,stroke:#8a7d6b,color:#463c30;
+  classDef target fill:#e4f0e8,stroke:#4b7a5a,color:#1c3a2b,stroke-width:2.2px,stroke-dasharray:6 3;
 
   subgraph L0["L0 · Sources"]
     direction LR
@@ -133,7 +134,7 @@ flowchart TB
     T1["Tier 1<br/>tsc · test:ci · lint · branding · url-leak"]:::gate
     CR["/code-review<br/>+ /security-review when auth / secrets / external state"]:::gate
     T2["Tier 2 = boot-gate release BOTH<br/>Stage 1 smoke · A→Jest · B→Maestro/ADB"]:::gate
-    S2["Stage 2 full regression<br/>local runner; BrowserStack: no minutes<br/>policy mode: a trigger holds the PR"]:::blocked
+    S2["Stage 2 triggered areas<br/>Pixel 3 · test iPhone · Galaxy A10s<br/>target: runs here, no hold"]:::target
     S65["Step 6.5 regression flow"]:::exists
   end
 
@@ -154,8 +155,15 @@ flowchart TB
     PCLOSE["prod-close.mjs at production 100%<br/>close fixed-in ≤ prod · resolve Sentry"]:::new
     RDRAFT["review-reply.mjs draft<br/>one reply per review"]:::new
     RPOST["owner names numbers → post<br/>Play / App Store Connect"]:::owner
-    S3["Stage 3 soak → public beta / production"]:::owner
     RETRO["retro · standing rule · Step 6.5"]:::exists
+  end
+
+  subgraph L6B["L6b · Promote — target 2026-11-01"]
+    direction LR
+    AUD["Release Auditor (adversarial)<br/>fresh install on 3 devices · Stage 1 again<br/>spot-checks the evidence · READY / NOT READY"]:::target
+    APPR["Owner reply on the card<br/>go public-beta &lt;build&gt; · go prod &lt;build&gt;"]:::owner
+    PROM["Promoter (08:00 and 23:00 PT)<br/>guard admits --public-beta / --prod<br/>only for the replied build"]:::target
+    RAMP["Rollout Watcher<br/>3-day ramp 1 · 2 · 5 → 100 %<br/>health gate: pause · complete"]:::target
   end
 
   SEN & PH & PV & RH & TF & PR_ & AR --> COLL --> ISSUES
@@ -174,7 +182,7 @@ flowchart TB
   DRAFT <-->|"red check"| CIFU
   DRAFT -->|"checks green · mergeable"| ADOPT
   POLICY --> ADOPT --> T1 --> CR --> T2 --> S65
-  T2 -.->|"owed, skipped"| S2
+  T2 -->|"risk trigger"| S2
   S65 --> VS --> HOOK --> IOS & AND
   IOS & AND --> S14B --> S16 --> CARD
   S14B -.->|"buildsToWatch"| ROLL
@@ -184,7 +192,10 @@ flowchart TB
   ISSUES -->|"user-review issues"| RDRAFT --> CARD
   CARD -->|"owner reads"| RPOST
   CARD -->|"HELD"| NDEC
-  S3 -->|"promote"| PCLOSE
+  S16 -->|"merged build"| AUD -->|"READY on the card"| CARD
+  CARD -->|"owner reads"| APPR --> PROM
+  PROM -->|"public beta · production"| RAMP -->|"100 %"| PCLOSE
+  RAMP -.->|"pause on red"| CARD
   PCLOSE --> RETRO
   COF -.->|"recurrence on a newer build → reopen"| CLS
   S65 -.->|"next Tier 2 runs it"| T2
@@ -199,6 +210,7 @@ flowchart TB
     <span><i class="chip" style="background:#eceff1;border-color:#607d8b;border-style:dashed"></i>Owner-only, never automated</span>
     <span><i class="chip" style="background:#f7e9e2;border-color:#b5563a;border-style:dashed"></i>Blocked today</span>
     <span><i class="chip" style="background:#f3f1e8;border-color:#8a7d6b"></i>State store</span>
+    <span><i class="chip" style="background:#e4f0e8;border-color:#4b7a5a;border-style:dashed;border-width:2px"></i>Target 2026-11-01, not built</span>
     <span>— solid = data/handoff · dashed = gate/guard/feedback edge</span>
   </div>
 
@@ -249,7 +261,7 @@ stateDiagram-v2
       <ol class="keys">
         <li><b>needs-decision.</b> A fix that needs a design, copy, or product call. The loop labels it and asks one line; the card lists it under HELD. Nothing drafts until the owner answers.</li>
         <li><b>Review replies.</b> The loop drafts. The owner names the numbers from the card. Only then does <code>review-reply.mjs post</code> run.</li>
-        <li><b>Production promote.</b> Stage 3 soak, public beta, production, and rollout percentages are owner actions. <code>prod-close.mjs</code> runs after, never before.</li>
+        <li><b>Public beta and production.</b> Today: owner actions in a live session. Target: the Release Auditor writes <code>READY &lt;build&gt;</code> on the card; the owner replies <code>go public-beta &lt;build&gt;</code> or <code>go prod &lt;build&gt;</code>; the Promoter publishes that build only. The ramp (1 %, 2 %, 5 %, then 100 % on day 4) and a pause belong to the Rollout Watcher under the health gate; a resume is the owner's reply. <code>prod-close.mjs</code> runs after 100 %, never before.</li>
         <li><b>Held classes.</b> Feature requests, investigations without evidence, reviews, native crashes, release-health gates. The policy file lists them; the auto-sprint never scopes them.</li>
       </ol>
       <div class="callout">
@@ -258,7 +270,7 @@ stateDiagram-v2
     </div>
   </div>
 
-  <p class="note">Grounded in the live repo, 2026-09-07. Diagrams render via Mermaid (CDN on first open). Sibling map: <a href="./system-map.html">system-map.html</a>.</p>
+  <p class="note">Grounded in the live repo, 2026-09-07; target layer added 2026-11-01 (spec §[Target 2026-11-01]). Diagrams render via Mermaid (CDN on first open). Sibling map: <a href="./system-map.html">system-map.html</a>.</p>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>

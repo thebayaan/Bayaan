@@ -38,7 +38,7 @@ reason to leave out `<DRY>`.
 bash scripts/run-start.sh triage <START>
 ```
 
-If it exits non-zero: run step 6 with `FAILED`, then stop.
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop. If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
 
 ## 2. Prepare the session
 
@@ -81,6 +81,16 @@ Step 2 (read the queue), Step 2.5 (investigate, no device), Step 4 (review-reply
 clinical block), Step 4b (CI health) and Step 4c (catalog audio). Skip every step it lists as
 Mac-only.
 
+**Anomalies first (since 2026-11-04).** An open issue with the label `anomaly` that got a
+new reading today (its body or a comment names today's snapshot date) is the first
+candidate of Step 2.5, before the cap. `scripts/signals/anomaly.mjs` filed it with no
+model, one issue per signal, from the snapshot's own baseline. Investigate the signal,
+not the issue list: read the hint in the issue first (an ingestion gap looks like a
+product drop), then the card, the newest build and Sentry. End with one of: a `###
+Evidence` comment and an `incident:<key>` label (a real change, with the build it
+started on), or a close as `not planned` with the cause in one sentence (noise, an
+ingestion gap, a holiday). Never leave it with no comment.
+
 Add `<DRY>` to each command that can write:
 - `node scripts/prod-close.mjs --from-rollout <DRY>`
 - `node scripts/review-reply.mjs draft --issue=<n> --text-file=<file> <DRY>`
@@ -91,11 +101,18 @@ Commands that only read (`status`, `--dry-run`, `list`, `view`, `--json`) need n
 
 ## 4. Post the card
 
-Use the iOS phase and the Android fraction from Step 1.5
-(`node scripts/asc-phased-release.mjs status`):
+When `docs/operations/active-rollout.json` has `active: true`, pass the iOS phase and the
+Android fraction from Step 1.5 (`node scripts/asc-phased-release.mjs status`):
 
 ```bash
 node scripts/daily-card.mjs --sections=triage --ios='<phase>' --android='<fraction>' --post-issue='<CARD>'
+```
+
+When `active` is false, pass neither: the card prints no rollout lines then (since 2026-10-30).
+Its `BUILDS` table shows each build with more than 50 people in the last 7 days.
+
+```bash
+node scripts/daily-card.mjs --sections=triage --post-issue='<CARD>'
 ```
 
 Paste its output verbatim at the top of the report, under the `NEEDS YOU` lines (step 5). Do not write a headline by hand. If it
@@ -103,27 +120,19 @@ fails, say so at the top of the report and use status `FAILED` in step 6.
 
 ## 5. The report
 
-The card's `FREEZES (ANR) · last 7 days` block replaces the old ANR sections and the A/B
-section (since 2026-10-20, `planning/signals-anr-listens-design.md`). The card that you paste
-carries it; do not rewrite its numbers or its verdicts.
+The card's `FREEZES (ANR) · last 7 days` block replaces the old ANR sections (since
+2026-10-20, `planning/signals-anr-listens-design.md`). The card that you paste carries it; do
+not rewrite its numbers or its verdicts. The A/B of the 2027 rollout ended on 2026-10-30
+(treatment at 100%): the card has no A/B section and no `--ab` option any more.
 
 When `docs/operations/active-rollout.json` has `active: true` and a `rampCheck`, the first
-lines of the report are the ramp lines from Step 1.5 item 9:
-- Each stop line that the card prints directly under `FREEZES (ANR) · last 7 days`, copied
-  word for word: `⛔ A/B: <label> FAILED · see page` (one line for each blocking condition that
-  FAILED) and `A/B check: no data` (a blocking condition has no data).
-- When the card prints neither line, write `A/B · no blocking condition failed`.
-- At or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question.
-
-Then the blocking conditions with their counts: the card no longer prints them, so run
-`node scripts/daily-card.mjs --ab` and copy its `BLOCKING` block (the totals line and the three
-blocking conditions, never counted by hand). Then the report-only conditions, each with its
-denominator. Put the ramp state, without stop-condition counts, in the card's `--android` value,
-for example `--android='vc2027 40% staged, 30 h of 48'` (the `--ab` output carries the counts),
-and after the due time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is
-`HOLDING`, print the `DELIBERATE HOLD` line of `rampCheck.hold.reportAs` instead of the
-question, and add `, HOLDING (owner)` to `--android` instead of `DECISION DUE`. When `active` is
-false, write no ramp lines and do not run `--ab`. Never change the rollout.
+lines of the report are the ramp lines from Step 1.5 item 9: the ramp state, and at or after
+`rampCheck.decisionDueAtUtc` the `NEEDS YOU` ramp question. Put the ramp state in the card's
+`--android` value, for example `--android='vc2027 40% staged, 30 h of 48'`, and after the due
+time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is `HOLDING`, print the
+`DELIBERATE HOLD` line of `rampCheck.hold.reportAs` instead of the question, and add
+`, HOLDING (owner)` to `--android` instead of `DECISION DUE`. When `active` is false, write no
+ramp lines. Never change the rollout.
 
 The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
 checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of

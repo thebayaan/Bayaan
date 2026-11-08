@@ -2,19 +2,16 @@ import React, {useMemo} from 'react';
 import {
   View,
   Text,
-  Dimensions,
-  Switch,
+  useWindowDimensions,
   Pressable,
   StyleSheet,
 } from 'react-native';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {NativeSwitch} from '@/components/native/NativeSwitch'; // @ai
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import ActionSheet, {SheetProps, ScrollView} from 'react-native-actions-sheet';
+import {SheetProps, ScrollView} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
 import {
@@ -29,8 +26,6 @@ import {isRTL, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
 // @ai-end
-
-const SCREEN_HEIGHT = Dimensions.get('window').height;
 
 // Internal reusable component for font size control
 interface FontSizeControlProps {
@@ -135,7 +130,11 @@ const FontSizeControl: React.FC<FontSizeControlProps> = ({
 // @ai-start
 export const AdhkarLayoutSheet = (props: SheetProps<'adhkar-layout'>) => {
   const {theme} = useTheme();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const {height: screenHeight} = useWindowDimensions(); // TECH_DEBT #278
+  const styles = useMemo(
+    () => createStyles(theme, screenHeight),
+    [theme, screenHeight],
+  );
   const {t} = useTranslation(['sheets', 'common']);
 
   const {
@@ -150,11 +149,6 @@ export const AdhkarLayoutSheet = (props: SheetProps<'adhkar-layout'>) => {
     setTranslationFontSize,
     setTransliterationFontSize,
   } = useAdhkarSettingsStore();
-
-  const trackColor = {
-    false: Color(theme.colors.text).alpha(0.1).toString(),
-    true: Color(theme.colors.text).alpha(0.65).toString(),
-  };
 
   return (
     <ActionSheet
@@ -196,10 +190,7 @@ export const AdhkarLayoutSheet = (props: SheetProps<'adhkar-layout'>) => {
                 <Text style={styles.optionLabel}>
                   {t('adhkarLayout.showTranslation')}
                 </Text>
-                <Switch
-                  trackColor={trackColor}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={trackColor.false}
+                <NativeSwitch
                   onValueChange={toggleTranslation}
                   value={showTranslation}
                   style={styles.switchStyle}
@@ -229,10 +220,7 @@ export const AdhkarLayoutSheet = (props: SheetProps<'adhkar-layout'>) => {
                 <Text style={styles.optionLabel}>
                   {t('adhkarLayout.showTransliteration')}
                 </Text>
-                <Switch
-                  trackColor={trackColor}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={trackColor.false}
+                <NativeSwitch
                   onValueChange={toggleTransliteration}
                   value={showTransliteration}
                   style={styles.switchStyle}
@@ -261,14 +249,14 @@ export const AdhkarLayoutSheet = (props: SheetProps<'adhkar-layout'>) => {
 // @ai-end
 
 // @ai-start
-const createStyles = (theme: Theme) =>
+const createStyles = (theme: Theme, screenHeight: number) =>
   ScaledSheet.create({
     sheetContainer: {
       backgroundColor: theme.colors.background,
       borderTopLeftRadius: moderateScale(20),
       borderTopRightRadius: moderateScale(20),
       paddingTop: moderateScale(8),
-      height: SCREEN_HEIGHT * 0.6,
+      height: screenHeight * 0.6,
       borderTopWidth: StyleSheet.hairlineWidth,
       borderLeftWidth: StyleSheet.hairlineWidth,
       borderRightWidth: StyleSheet.hairlineWidth,

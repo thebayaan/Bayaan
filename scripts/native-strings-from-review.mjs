@@ -114,11 +114,20 @@ const ROWS = {
   ],
   11: [{widget: ['bayaan_widget_continue_listening_desc']}],
   12: [{catalog: ['Pick up where you left off.']}],
+  // Sprint 51 (TECH_DEBT #357): the bayaan_widget_text_* resources are the
+  // text inside the Android widgets, which WidgetLanguage.kt reads in the app
+  // language.
+  // ContinueListeningViews.swift reads the side title as a key since Sprint 51.
   13: [
-    {part: 0, skip: 'ContinueListeningViews.swift passes a String, not a key'},
-    {part: 1, skip: 'ContinueListeningViews.swift passes a String, not a key'},
+    {part: 0, catalog: ['Up next'], widget: ['bayaan_widget_text_up_next']},
+    {part: 1, catalog: ['Recent'], widget: ['bayaan_widget_text_recent']},
   ],
-  14: [{catalog: ['Start listening']}],
+  14: [
+    {
+      catalog: ['Start listening'],
+      widget: ['bayaan_widget_text_start_listening'],
+    },
+  ],
   15: [
     {
       catalog: ['Continue Reading'],
@@ -132,17 +141,27 @@ const ROWS = {
     },
   ],
   17: [
-    // The standalone "Juz {n}" is a String in ContinueReadingWidget.swift
-    // (`detail`); the Lock Screen line "<surah> · Juz {n}" is a key.
+    // The standalone "Juz {n}" (ContinueReadingWidget.swift `detail`) is a
+    // key since Sprint 51; so is the Lock Screen line "<surah> · Juz {n}".
+    {part: 0, catalog: ['Juz %lld'], placeholders: {n: '%lld'}},
     {
       part: 0,
       catalog: ['%@ · Juz %lld'],
       template: '%@ · {}',
       placeholders: {n: '%lld'},
     },
+    {part: 0, widget: ['bayaan_widget_text_juz'], placeholders: {n: '%1$d'}},
     {part: 1, catalog: ['Page %lld'], placeholders: {n: '%lld'}},
-    {part: 2, catalog: ['Start reading']},
-    {part: 3, catalog: ['Continue reading']},
+    {
+      part: 2,
+      catalog: ['Start reading'],
+      widget: ['bayaan_widget_text_start_reading'],
+    },
+    {
+      part: 3,
+      catalog: ['Continue reading'],
+      widget: ['bayaan_widget_text_continue_reading'],
+    },
   ],
   18: [{catalog: ['Quick Surah'], widget: ['bayaan_widget_quick_surah_label']}],
   19: [
@@ -164,11 +183,23 @@ const ROWS = {
     // The App Intents parameter summary and the accessibility label.
     {part: 0, catalog: ['Play ${surah}'], placeholders: {surah: '${surah}'}},
     {part: 0, catalog: ['Play %@'], placeholders: {surah: '%@'}},
-    {part: 1, skip: 'QuickSurahWidget.swift passes a String, not a key'},
+    {
+      part: 0,
+      widget: ['bayaan_widget_text_play_item'],
+      placeholders: {surah: '%1$s'},
+    },
+    {part: 1, skip: 'iOS: QuickSurahWidget.swift passes a String, not a key'},
+    {part: 1, widget: ['bayaan_widget_text_default_reciter']},
     {
       part: 2,
       catalog: ['Open %@ to set up'],
       placeholders: {app: '%@'},
+      namesApp: true,
+    },
+    {
+      part: 2,
+      widget: ['bayaan_widget_text_open_app_to_set_up'],
+      placeholders: {app: '%1$s'},
       namesApp: true,
     },
   ],
@@ -179,7 +210,14 @@ const ROWS = {
       widget: ['bayaan_widget_ayah_desc'],
     },
   ],
-  24: [{catalog: ['Open %@'], placeholders: {app: '%@'}, namesApp: true}],
+  24: [
+    {catalog: ['Open %@'], placeholders: {app: '%@'}, namesApp: true},
+    {
+      widget: ['bayaan_widget_text_open_app'],
+      placeholders: {app: '%1$s'},
+      namesApp: true,
+    },
+  ],
   25: [
     {part: 0, catalog: ['Play or Pause']},
     {part: 1, catalog: ['Play or pause your recitation.']},
@@ -207,8 +245,8 @@ const ROWS = {
     {part: 2, skip: 'Entities.swift passes a String, not a key'},
   ],
   29: [
-    {part: 0, catalog: ['Play']},
-    {part: 1, catalog: ['Pause']},
+    {part: 0, catalog: ['Play'], widget: ['bayaan_widget_text_play']},
+    {part: 1, catalog: ['Pause'], widget: ['bayaan_widget_text_pause']},
     {
       part: 2,
       catalog: ['Ayah %lld of %lld'],
@@ -219,6 +257,57 @@ const ROWS = {
     {part: 0, catalog: ['Play']},
     {part: 1, catalog: ['Pause']},
   ],
+  // Sprint 52 Task 1b (TECH_DEBT #357): the text of the upstream widget
+  // redesign (Pass D), String Catalog keys and Android resources.
+  31: [{catalog: ['Now playing'], widget: ['bayaan_widget_text_now_playing']}],
+  32: [{catalog: ['Paused'], widget: ['bayaan_widget_text_paused']}],
+  33: [
+    {catalog: ['%lldm left'], placeholders: {n: '%lld'}},
+    {widget: ['bayaan_widget_text_minutes_left'], placeholders: {n: '%1$d'}},
+  ],
+  34: [{catalog: ['%lldh %lldm left'], placeholders: {h: '%lld', m: '%lld'}}],
+  35: [
+    {catalog: ['Page %lld of %lld'], placeholders: {n: '%lld', total: '%lld'}},
+  ],
+  36: [
+    {
+      catalog: ['Page %lld · Juz %lld'],
+      placeholders: {n: '%lld', juz: '%lld'},
+    },
+    {
+      widget: ['bayaan_widget_text_page_juz'],
+      placeholders: {n: '%1$d', juz: '%2$d'},
+    },
+  ],
+  37: [{widget: ['bayaan_widget_text_page'], placeholders: {n: '%1$d'}}],
+  38: [
+    {
+      catalog: ['Resume reading'],
+      widget: ['bayaan_widget_text_resume_reading'],
+    },
+  ],
+  39: [{catalog: ['Open the mushaf']}],
+  40: [{widget: ['bayaan_widget_text_start']}],
+  41: [{widget: ['bayaan_widget_text_last_read']}],
+  42: [{catalog: ['page'], widget: ['bayaan_widget_text_page_label']}],
+  43: [
+    {widget: ['bayaan_widget_text_page_label_juz'], placeholders: {n: '%1$d'}},
+  ],
+  44: [
+    {catalog: ['with %@'], placeholders: {reciter: '%@'}},
+    {
+      widget: ['bayaan_widget_text_with_reciter'],
+      placeholders: {reciter: '%1$s'},
+    },
+  ],
+  45: [
+    {catalog: ['Ayah of the Day · %@'], placeholders: {ref: '%@'}},
+    {
+      widget: ['bayaan_widget_text_ayah_reference'],
+      placeholders: {ref: '%1$s'},
+    },
+  ],
+  46: [{catalog: ['Listen']}],
 };
 
 const CSV_PLACEHOLDER = /{(\w+)}/g;

@@ -21,6 +21,11 @@
 #      QARIAH_UPLOAD_STORE_FILE itself is a project property in
 #      ~/.gradle/gradle.properties.
 #
+# The script also copies the widget fonts (scripts/sync-widget-fonts.js) before
+# Gradle, and fails when the APK or the AAB lacks them (scripts/check-widget-fonts.mjs).
+# It deletes the failed build. Git ignores the font copies, so a fresh checkout
+# has none (Sprint 51). SKIP_WIDGET_FONT_CHECK=1 turns the check off (a WARNING).
+#
 # Branch-driven QF environment (mirrors scripts/ios-archive.sh):
 #   - On `qariah-main` → QF production (EXPO_PUBLIC_QF_* sourced from
 #     .env.local's QF_PROD_*). This is the build that represents the
@@ -37,6 +42,12 @@
 #   --clean     run ./gradlew clean before the release build
 #   --prod      force QF production env
 #   --prelive   force QF prelive env
+#   --lab       telemetry off: empty EXPO_PUBLIC_SENTRY_DSN and
+#               EXPO_PUBLIC_POSTHOG_API_KEY, no Sentry source-map upload.
+#               For a physical lab phone whose model real users also own
+#               (the Samsung A10s, SM-A107F), so lab runs never count as
+#               users (TECH_DEBT #222). The archive gets a "-lab" suffix.
+#               Not with --bundle or --upload: a store build keeps telemetry.
 #
 # Output:
 #   APK → android/app/build/outputs/apk/release/app-release.apk
@@ -85,6 +96,7 @@ BUNDLE=false
 CLEAN=false
 PROD_OVERRIDE=false
 PRELIVE_OVERRIDE=false
+LAB=false
 UPLOAD_TRACK=""
 for arg in "$@"; do
     case $arg in
@@ -100,6 +112,9 @@ for arg in "$@"; do
         --prelive)
             PRELIVE_OVERRIDE=true
             ;;
+        --lab)
+            LAB=true
+            ;;
         --upload=*)
             # Auto-invoke scripts/android-upload-play.sh after a successful
             # build. Implies --bundle (Play Console only accepts AABs).
@@ -108,7 +123,7 @@ for arg in "$@"; do
             ;;
         *)
             echo -e "${RED}❌ Unknown argument: $arg${NC}"
-            echo "Usage: ./scripts/android-archive.sh [--bundle] [--clean] [--prod|--prelive] [--upload=<internal|alpha|beta>]"
+            echo "Usage: ./scripts/android-archive.sh [--bundle] [--clean] [--prod|--prelive] [--lab] [--upload=<internal|alpha|beta>]"
             exit 1
             ;;
     esac
@@ -137,6 +152,11 @@ fi
 
 if [ "$PROD_OVERRIDE" = true ] && [ "$PRELIVE_OVERRIDE" = true ]; then
     echo -e "${RED}❌ --prod and --prelive are mutually exclusive.${NC}"
+    exit 1
+fi
+
+if [ "$LAB" = true ] && [ "$BUNDLE" = true ]; then
+    echo -e "${RED}❌ --lab builds a sideload APK only. A store build (--bundle / --upload) keeps telemetry.${NC}"
     exit 1
 fi
 
@@ -232,6 +252,20 @@ else
     echo -e "             ${YELLOW}$QF_REASON${NC}"
 fi
 
+# Lab build: clear the telemetry keys AFTER .env.local is sourced, because
+# `set -a; source` above overwrites any value the caller's shell set. Metro
+# reads the empty values at bundle time, so Sentry and PostHog stay off.
+if [ "$LAB" = true ]; then
+    export EXPO_PUBLIC_SENTRY_DSN=
+    export EXPO_PUBLIC_POSTHOG_API_KEY=
+    export SENTRY_DISABLE_AUTO_UPLOAD=true
+    # BuildConfig.QARIAH_LAB: the launch extra qariah_lab_nonblocking_splash
+    # picks the splash arm (control/treatment) for an A/B in one build.
+    # Without the extra, the build behaves as production.
+    export ORG_GRADLE_PROJECT_qariahLab=true
+    echo -e "  Telemetry: ${YELLOW}OFF (--lab)${NC} — no Sentry, no PostHog, no source-map upload; splash A/B extra on"
+fi
+
 # Assert version sync (app.config.js source-of-truth vs Info.plist +
 # android/app/build.gradle) BEFORE the expensive build. --fix auto-patches
 # the working tree on drift. Same step ios-archive.sh runs.
@@ -260,6 +294,12 @@ if [ ! -f "$REPO_ROOT/android/local.properties" ]; then
     echo -e "${RED}❌ android/local.properties still missing — set ANDROID_HOME and retry.${NC}"
     exit 1
 fi
+
+# Copy the widget fonts into the widget module (Sprint 51). Git ignores these
+# copies, and only `npm run prebuild` made them before. A build without them
+# has no Quran font in the Home Screen widgets (the builds 3490 and 3506).
+echo -e "\n${YELLOW}🔤 Copying the widget fonts...${NC}"
+node "$SCRIPT_DIR/sync-widget-fonts.js"
 
 cd "$REPO_ROOT/android"
 
@@ -296,6 +336,16 @@ if [ ! -f "$APK_PATH" ]; then
 fi
 echo -e "${GREEN}✅ Signed APK: $APK_PATH${NC}"
 
+# Stop when the APK has no widget fonts. This runs before the durable archive
+# copy and before the AAB build (Sprint 51). --root: this tree holds the widget
+# module, so the APK must hold the widget assets too. The failed APK is deleted:
+# android-upload-play.sh and a person who sideloads look at the default path.
+if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" --root "$REPO_ROOT" "$APK_PATH"; then
+    rm -f "$APK_PATH"
+    echo -e "${RED}❌ The APK has no widget fonts. Deleted $APK_PATH. Not archiving.${NC}"
+    exit 1
+fi
+
 if [ "$BUNDLE" = true ]; then
     echo -e "\n${YELLOW}📦 Building Release AAB (bundleRelease)...${NC}"
     ./gradlew bundleRelease
@@ -305,6 +355,14 @@ if [ "$BUNDLE" = true ]; then
         exit 1
     fi
     echo -e "${GREEN}✅ Signed AAB: $AAB_PATH${NC}"
+    # Stop before the upload when the AAB has no widget fonts (Sprint 51). The
+    # failed AAB is deleted, because a later run of only android-upload-play.sh
+    # would take it from this default path.
+    if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" --root "$REPO_ROOT" "$AAB_PATH"; then
+        rm -f "$AAB_PATH"
+        echo -e "${RED}❌ The AAB has no widget fonts. Deleted $AAB_PATH. Not uploading.${NC}"
+        exit 1
+    fi
 fi
 
 # Sprint 34 (S34.4, TECH_DEBT #141) — durable archive of every release APK.
@@ -352,7 +410,9 @@ if [ -z "$ARCHIVE_VC" ]; then
 fi
 ARCHIVE_SHA=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)
 if mkdir -p "$RELEASES_DIR" 2>/dev/null; then
-    ARCHIVED_APK="$RELEASES_DIR/qariah-${ARCHIVE_VN:-unknown}-${ARCHIVE_VC:-0}-${ARCHIVE_SHA}.apk"
+    ARCHIVE_SUFFIX=""
+    [ "$LAB" = true ] && ARCHIVE_SUFFIX="-lab"
+    ARCHIVED_APK="$RELEASES_DIR/qariah-${ARCHIVE_VN:-unknown}-${ARCHIVE_VC:-0}-${ARCHIVE_SHA}${ARCHIVE_SUFFIX}.apk"
     if cp "$APK_PATH" "$ARCHIVED_APK" 2>/dev/null; then
         echo -e "${GREEN}🗄  Durable archive: $ARCHIVED_APK${NC}"
     else

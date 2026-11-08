@@ -5,6 +5,10 @@ description: Verifies Qariah v2 launches past splash on iOS (the agent test iPho
 
 # Qariah v2 Boot-Gate Verification
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/ios-build.md`, `docs/operations/standing-rules/android-build.md`, `docs/operations/standing-rules/verification-testing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 Single source of truth for the "did it actually launch past splash?" check. Called by both `qariah-sprint-kickoff` and `qariah-post-sprint`, and standalone whenever you need an unambiguous pass/fail before doing something downstream.
 
 **Hard-rule #5 (CLAUDE.md) is the operative rule:** typecheck-passing is not enough. A sprint, a publish, or a close-out commit is not done until both `npm run ios` and `npm run android` build and launch past splash. The phrases "deferred to next-build window," "real-device verification pending," and "matches Sprint N pattern" are BANNED as substitutes for running it. Sprints 12, 13, 14 each invoked one of those phrases and each one was the bug, not the precedent.
@@ -99,7 +103,7 @@ The agent test iPhone is an iPhone 15 Pro on iOS 27.0, attached by USB. It is th
        DEVELOPMENT_TEAM="$TEAM" build > "$OUT/xcodebuild-device.log" 2>&1
    ```
    - **Identity:** `com.qariah.app`, signed for development. The test iPhone has no App Store Qariah, so nothing collides. A command-line `PRODUCT_BUNDLE_IDENTIFIER` does not work: it gives one id to all three targets (app, share extension, widget).
-   - **Telemetry off:** the empty `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_POSTHOG_API_KEY` turn off Sentry and PostHog in this build. A Release build on a physical device otherwise reports as a production user, and each `clearState` run adds a new user. Expo does not replace a variable that the shell already sets. To check, grep `main.jsbundle` for the Sentry ingest host: this build has 0 hits, and a normal build has 1. `SENTRY_DISABLE_AUTO_UPLOAD=true` stops the dSYM and source-map upload.
+   - **Telemetry off:** the empty `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_POSTHOG_API_KEY` turn off Sentry and PostHog in this build. A Release build on a physical device otherwise reports as a production user, and each `clearState` run adds a new user. Expo does not replace a variable that the shell already sets. To check, search `strings main.jsbundle` for the org id of our DSN (the `o…` part of `EXPO_PUBLIC_SENTRY_DSN` in `.env.local`): this build has 0 hits, and a normal build has 1. Do not search for `ingest.sentry.io`: the Sentry SDK carries its own constant with that host (`diagnose-sdk`), so every build has 1 hit (2026-10-28). `SENTRY_DISABLE_AUTO_UPLOAD=true` stops the dSYM and source-map upload.
    - **QF:** the build reads `.env.local`, so it signs in to QF prelive.
    - **Signing:** the API key let Xcode make the missing development profile for `com.qariah.app.widget`. The API key cannot register a new App ID.
    - The build ran in about 4 minutes. `xcodebuild` writes `** BUILD SUCCEEDED **` and exits 0.
@@ -130,7 +134,7 @@ The agent test iPhone is an iPhone 15 Pro on iOS 27.0, attached by USB. It is th
    - **Evidence:** PASS or FAIL, screenshots and `summary.json` in `~/claude/.scratch/iphone-device-test/<time>/` (or `--out`). Exit 0 = all PASS.
    - **clearState** uninstalls and installs the app again. The keychain survives an uninstall, so a QF sign-in survives too (the v1-restore sheet then shows at onboarding; the onboarding subflow taps "Skip for now").
    - **By hand** (the peer of `adb shell input`): `scripts/iphone.sh tap|type|swipe|wait|tree|screenshot|a11y|record|alert|lock|unlock|orientation|open …` (header of `scripts/iphone/cli.mjs`). `a11y <png>` draws each VoiceOver element; `record <dir>` saves frames from the WebDriverAgent MJPEG stream (for the QP-10 frame count; devicectl cannot record this phone).
-   - **Limits:** iOS blanks every screenshot of the locked screen; the cases read the system media controls in Control Center instead (the same remote commands). A cold start of the iOS Settings app opens at its "Apps" list (iOS 27); a second "Open Settings" opens the app's page. The MJPEG frames keep one buffer orientation: judge a rotation frame by its content.
+   - **Limits:** a screenshot of the locked screen needs the screen on: `POST /wda/pressButton {name:"home"}` wakes it and keeps it locked (a black file means that the screen is off). The cases read the system media controls in Control Center (the same remote commands). A cold start of the iOS Settings app opens at its "Apps" list (iOS 27); a second "Open Settings" opens the app's page. The MJPEG frames keep one buffer orientation: judge a rotation frame by its content.
    - **Results on 2026-10-21** (iOS 27.0, 3.2.2 (3367) Release with the Sprint 50 changes): smoke 4/4, NTF-08 (both halves), NTF-01 (the banner), QP-06, QP-10 PASS. Evidence: `~/claude/.scratch/sprint-50/driver/`, `~/claude/.scratch/sprint-50/qp10/`.
 
 ### iOS — simulator (fallback)

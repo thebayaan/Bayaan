@@ -20,13 +20,13 @@ components/hero/ListenTabTopGrid.tsx:187",START LISTENING,ابدأ الاستم�
 10,B. Listen tab and home rows,"qariah:listenTop.title
 components/hero/ListenTabTopGrid.tsx:188",Browse by,تصفّح حسب,"Card title; the three tiles below it complete the phrase. Upstream uses ""تصفّح"" for Browse",high,,
 11,B. Listen tab and home rows,"qariah:listenTop.reciters
-components/hero/ListenTabTopGrid.tsx:193",Reciters,القارئات,"Tile label. FEMININE: upstream uses ""القرّاء"" (masculine)",high,,
+components/hero/ListenTabTopGrid.tsx:193",Qariahs,القارئات,"Tile label. FEMININE: upstream uses ""القرّاء"" (masculine)",high,,
 12,B. Listen tab and home rows,"qariah:listenTop.surahs
 components/hero/ListenTabTopGrid.tsx:199",Surahs,السور,Tile label. Same as upstream common:terms.surahs,high,,
 13,B. Listen tab and home rows,"qariah:listenTop.shuffle
 components/hero/ListenTabTopGrid.tsx:205",Shuffle,تشغيل عشوائي,"Tile label. Same as upstream common:actions.shuffle. Shorter alternative for a small tile: ""عشوائي""",high,,
 14,B. Listen tab and home rows,"qariah:listenTop.finding
-components/hero/ListenTabTopGrid.tsx:148",Finding random recitations from different reciters...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,"Toast. Upstream key home:randomHero.finding has the masculine ""من قرّاء مختلفين""",high,,
+components/hero/ListenTabTopGrid.tsx:148",Finding random recitations from different qariahs...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,"Toast. Upstream key home:randomHero.finding has the masculine ""من قرّاء مختلفين""",high,,
 15,B. Listen tab and home rows,"qariah:recent.justNow
 components/hero/RecentReadingCarousel.tsx:42",just now,الآن,"Card title on the Mushaf tab carousel (English shows it in capitals). Alternative ""قبل لحظات"". Tip: Intl.RelativeTimeFormat(""ar"") gives these forms with no keys",high,,
 16,B. Listen tab and home rows,"qariah:recent.minutesAgo
@@ -68,9 +68,9 @@ components/RecitersView.tsx:898",Browse by Country,تصفّح حسب البلد,
 24,B. Listen tab and home rows,"qariah:homeRows.translation
 components/RecitersView.tsx:910",Browse by Translation,تصفّح حسب الترجمة,"Home row title. The row is hidden today (homeRowConfig ""translations"": false)",high,,
 25,B. Listen tab and home rows,"qariah:homeRows.honored
-components/RecitersView.tsx:922",Honored Reciters,قارئات مكرَّمات,"DECISION (README #4). The row lists 5 reciters who are blind or have Down syndrome (data/reciterCollections.ts:236). Alternatives: ""قارئات من أصحاب الهمم"" (the respectful Arabic term for people with disabilities, but it names the reason), ""قارئات مُلهِمات"" (inspiring)",low,,
+components/RecitersView.tsx:922",Honored Qariahs,قارئات مكرَّمات,"DECISION (README #4). The row lists 5 reciters who are blind or have Down syndrome (data/reciterCollections.ts:236). Alternatives: ""قارئات من أصحاب الهمم"" (the respectful Arabic term for people with disabilities, but it names the reason), ""قارئات مُلهِمات"" (inspiring)",low,,
 26,B. Listen tab and home rows,"qariah:homeRows.paradise
-components/RecitersView.tsx:933",Paradise Reciters,قارئات راحلات رحمهنّ الله,"DECISION (README #3) — RELIGIOUS. A literal ""قارئات الجنة"" states that these women are in Paradise; Muslim etiquette does not declare this for a named person. The row lists 8 deceased Egyptian reciters. Alternatives: ""قارئات رحلن عنّا"", ""في ذمّة الله""",low,,
+components/RecitersView.tsx:933",Paradise Qariahs,قارئات راحلات رحمهنّ الله,"DECISION (README #3) — RELIGIOUS. A literal ""قارئات الجنة"" states that these women are in Paradise; Muslim etiquette does not declare this for a named person. The row lists 8 deceased Egyptian reciters. Alternatives: ""قارئات رحلن عنّا"", ""في ذمّة الله""",low,,
 27,B. Listen tab and home rows,"qariah:homeRows.newlyAdded
 components/RecitersView.tsx:944",Newly Added,أُضيفت حديثًا,"Home row title (feminine verb, refers to the reciters). Alternative ""جديد التطبيق""",medium,,
 28,B. Listen tab and home rows,"qariah:homeRows.fullQuran
@@ -80,7 +80,7 @@ components/RecitersView.tsx:966",Trending This Week,الأكثر استماعً�
 30,B. Listen tab and home rows,"qariah:homeRows.mostPlayed
 components/RecitersView.tsx:977",Most Played by You,الأكثر تشغيلًا لديك,"Home row title. The row is hidden today (""most-played"": false)",high,,
 31,B. Listen tab and home rows,"qariah:countryCard.reciters
-components/cards/CountryCard.tsx:92",{n} reciter / {n} reciters,"zero: لا توجد قارئات
+components/cards/CountryCard.tsx:92",{n} qariah / {n} qariahs,"zero: لا توجد قارئات
 one: قارئة واحدة
 two: قارئتان
 few: {{count}} قارئات
@@ -116,7 +116,7 @@ few: {{count}} تلاوات مطابقة للفلاتر الحالية
 many: {{count}} تلاوة مطابقة للفلاتر الحالية
 other: {{count}} تلاوة مطابقة للفلاتر الحالية","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Wording follows upstream home:browse.recitersFound",high,,
 39,C. Reciter browse and profile,"qariah:browse.recitersFound
-components/browse/BrowseReciters.tsx:758",{n} reciters found with current filters,"zero: لا توجد قارئات مطابقة للفلاتر الحالية
+components/browse/BrowseReciters.tsx:758",{n} qariahs found with current filters,"zero: لا توجد قارئات مطابقة للفلاتر الحالية
 one: قارئة واحدة مطابقة للفلاتر الحالية
 two: قارئتان مطابقتان للفلاتر الحالية
 few: {{count}} قارئات مطابقات للفلاتر الحالية
@@ -285,7 +285,7 @@ app/(tabs)/(d.settings)/data.tsx:132",Your device may be out of storage. Free up
 110,G. Your Data (export and import),"qariah:data.importComplete
 app/(tabs)/(d.settings)/data.tsx:137",Import complete,اكتمل الاستيراد,Toast title,high,,
 111,G. Your Data (export and import),"qariah:data.importAdded
-app/(tabs)/(d.settings)/data.tsx:139","${r} reciters, ${n} recitations, ${s} surahs added",أُضيف: {{reciters}}، {{recitations}}، {{surahs}},Toast message. Each placeholder is a counted phrase from section O (qariah:counts.reciters / .recitations / .surahs). The English has no singular form today,medium,,
+app/(tabs)/(d.settings)/data.tsx:139","${r} qariahs, ${n} recitations, ${s} surahs added",أُضيف: {{reciters}}، {{recitations}}، {{surahs}},Toast message. Each placeholder is a counted phrase from section O (qariah:counts.reciters / .recitations / .surahs). The English has no singular form today,medium,,
 112,G. Your Data (export and import),"qariah:data.nothingNew
 app/(tabs)/(d.settings)/data.tsx:140",Nothing new to add,لا يوجد جديد لإضافته,Toast message,high,,
 113,G. Your Data (export and import),"qariah:data.importFailed
@@ -326,7 +326,7 @@ components/auth/V1RestoreModal.tsx:292",We found your account but no saved favor
 128,H. Restore from Qariah v1,"qariah:v1.foundList
 components/auth/V1RestoreModal.tsx:354",We found ${list} from your original Qariah account. Restore them now?,وجدنا في حسابك على تطبيق قارئة السابق: {{list}}. هل تريد استعادتها الآن؟,"Dialog body. {{list}} joins counted phrases from section O (counts.reciterFavorites etc.). Build it with Intl.ListFormat(""ar"") (""أ، ب وج""). The colon keeps the list in the nominative case",medium,,
 129,H. Restore from Qariah v1,"qariah:v1.skippedNote
-components/auth/V1RestoreModal.tsx:298",Note: {n} recitation(s) reference a reciter that isn't available in the new app yet — these will be skipped.,"zero: —
+components/auth/V1RestoreModal.tsx:298",Note: {n} recitation(s) reference a qariah that isn't available in the new app yet — these will be skipped.,"zero: —
 one: ملاحظة: تلاوة واحدة تعود لقارئة لم تُضَف إلى التطبيق الجديد بعد، ولن تُستعاد.
 two: ملاحظة: تلاوتان تعودان لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعادا.
 few: ملاحظة: {{count}} تلاوات تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
@@ -397,11 +397,11 @@ app/(tabs)/(d.settings)/about.tsx:51-52",Synthetic crash reported / A test excep
 161,L. About,"qariah:about.alhamdulillahBody
 app/(tabs)/(d.settings)/about.tsx:95","All praise belongs to Allah, who revealed His Book and made it easy to remember. Qariah was built out of love for the Qur'an and for the women whose voices carry it. We ask Allah to accept this small effort and make it a source of good for our daughters and for the whole Ummah.",الحمد لله الذي أنزل كتابه ويسّره للذِّكر. بُني تطبيق قارئة حبًّا في القرآن الكريم وفي النساء اللواتي تحمل أصواتهنّ تلاوته. نسأل الله أن يتقبّل هذا الجهد اليسير، وأن يجعله سببًا للخير لبناتنا وللأمة جمعاء.,"RELIGIOUS. ""made it easy to remember"" echoes Q 54:17 (وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ); the Arabic keeps that echo. The heading ""Alhamdulillah"" = upstream ""الحمد لله""",medium,,
 162,L. About,"qariah:about.missionBody
-app/(tabs)/(d.settings)/about.tsx:106","Qariah celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 reciters into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own.",يحتفي تطبيق قارئة بتلاوة النساء للقرآن الكريم، من المعاصرات ومن الأجيال السابقة، من شتّى أنحاء العالم وبروايات متعددة. جمعنا أكثر من 60 قارئة في مساحة واحدة هادئة وجميلة، حتى يجد كل من يستمع — ولا سيما فتيات الجيل القادم — في تلاوة القرآن صوتًا يشبهه.,"""narrations"" = rewayat (روايات). ""a voice that feels like their own"" = ""صوتًا يشبهه"" (a voice that resembles the listener)",medium,,
+app/(tabs)/(d.settings)/about.tsx:106","Qariah celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 qariahs into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own.",يحتفي تطبيق قارئة بتلاوة النساء للقرآن الكريم، من المعاصرات ومن الأجيال السابقة، من شتّى أنحاء العالم وبروايات متعددة. جمعنا أكثر من 60 قارئة في مساحة واحدة هادئة وجميلة، حتى يجد كل من يستمع — ولا سيما فتيات الجيل القادم — في تلاوة القرآن صوتًا يشبهه.,"""narrations"" = rewayat (روايات). ""a voice that feels like their own"" = ""صوتًا يشبهه"" (a voice that resembles the listener)",medium,,
 163,L. About,"qariah:about.commitmentBody
-app/(tabs)/(d.settings)/about.tsx:179","We're committed to honoring these reciters, and the Book they recite, with the care it deserves. Qariah will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding reciters and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all.",نلتزم بأن نمنح هؤلاء القارئات، والكتاب الذي يتلونه، ما يستحقان من عناية وتقدير. سيبقى تطبيق قارئة بيتًا للقرآن الكريم يليق به، يُنتقى محتواه بعناية، وسنواصل إضافة القارئات وتحسين التجربة، إن شاء الله. شكرًا لكونك جزءًا من هذه الرحلة. تقبّل الله منا ومنكم.,"""May Allah accept it from us all"" → the common formula ""تقبّل الله منا ومنكم""",medium,,
+app/(tabs)/(d.settings)/about.tsx:179","We're committed to honoring these qariahs, and the Book they recite, with the care it deserves. Qariah will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding qariahs and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all.",نلتزم بأن نمنح هؤلاء القارئات، والكتاب الذي يتلونه، ما يستحقان من عناية وتقدير. سيبقى تطبيق قارئة بيتًا للقرآن الكريم يليق به، يُنتقى محتواه بعناية، وسنواصل إضافة القارئات وتحسين التجربة، إن شاء الله. شكرًا لكونك جزءًا من هذه الرحلة. تقبّل الله منا ومنكم.,"""May Allah accept it from us all"" → the common formula ""تقبّل الله منا ومنكم""",medium,,
 164,L. About,"qariah:about.highQualityAudioDesc
-app/(tabs)/(d.settings)/about.tsx:140",Crystal clear recitations from the world's best Qaris with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,"FEMININE override of upstream settings:about.features.highQualityAudio.description (""لأفضل القرّاء"")",high,,
+app/(tabs)/(d.settings)/about.tsx:140",Crystal clear recitations from the world's best Qariahs with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,"FEMININE override of upstream settings:about.features.highQualityAudio.description (""لأفضل القرّاء"")",high,,
 165,M. Credits,"qariah:credits.builtOn
 app/(tabs)/(d.settings)/credits.tsx:26",Built on,مبنيّ على,Section header,high,,
 166,M. Credits,"qariah:credits.bayaanTitle
@@ -413,17 +413,17 @@ app/onboarding/index.tsx:40; data/onboardingPages.ts:44",Welcome to Qariah,مر�
 169,N. Onboarding,"qariah:onboarding.tagline
 app/onboarding/index.tsx:43; data/onboardingPages.ts:45",Hear the Qurʾan in her voice,القرآن بصوتها,"DECISION (README #2). The brand tagline. Neutral and short. Alternatives: ""استمع إلى القرآن بصوتها"" (masculine imperative), ""استمعي إلى القرآن بصوتها"" (feminine)",medium,,
 170,N. Onboarding,"qariah:onboarding.welcomeBody
-app/onboarding/index.tsx:46; data/onboardingPages.ts:47",The first Qurʾan app celebrating contemporary and historical women reciters — bringing voices long unheard to a global audience.,أول تطبيق للقرآن الكريم يحتفي بالقارئات المعاصرات والسابقات، ويوصل أصواتًا طال غيابها إلى جمهور في أنحاء العالم.,"""historical"" = from earlier generations (السابقات)",medium,,
+app/onboarding/index.tsx:46; data/onboardingPages.ts:47",The first Qurʾan app celebrating contemporary and historical qariahs — bringing voices long unheard to a global audience.,أول تطبيق للقرآن الكريم يحتفي بالقارئات المعاصرات والسابقات، ويوصل أصواتًا طال غيابها إلى جمهور في أنحاء العالم.,"""historical"" = from earlier generations (السابقات)",medium,,
 171,N. Onboarding,"qariah:onboarding.catalogTitle
 data/onboardingPages.ts:54",A Curated Catalog,مجموعة مختارة بعناية,"Onboarding page title. Alternative ""قارئات مختارات بعناية""",medium,,
 172,N. Onboarding,"qariah:onboarding.catalogBody
-data/onboardingPages.ts:56",Curated with over 60 women reciters across the world and across several narrations. And more on the way.,اخترنا بعناية أكثر من 60 قارئة من أنحاء العالم، بروايات متعددة. والمزيد في الطريق.,,high,,
+data/onboardingPages.ts:56",Curated with over 60 qariahs across the world and across several narrations. And more on the way.,اخترنا بعناية أكثر من 60 قارئة من أنحاء العالم، بروايات متعددة. والمزيد في الطريق.,,high,,
 173,N. Onboarding,"qariah:onboarding.followAlongBody
 data/onboardingPages.ts:75","Each ayah highlights in sync with the recitation so you never lose your place. Available for Zaynab Talha, expanding soon insha Allah.",تُظلَّل كل آية بالتزامن مع التلاوة فلا تفقد موضعك أبدًا. متاحة الآن لتلاوة زينب طلحة، وتتوسّع قريبًا إن شاء الله.,First sentence = upstream content:onboarding.highlighting.description. The reciter name must match the Reciter names sheet (row 23),medium,,
 174,N. Onboarding,"qariah:onboarding.memorizeBody
 data/onboardingPages.ts:85","Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review.",كرّر آية واحدة، أو شغّل نطاقًا من الآيات، أو كرّر صفحة كاملة. صُمّم للحفظ والمراجعة.,"Upstream says ""Perfect for hifdh"" (مثالي للحفظ والمراجعة); Qariah says ""Built for""",high,,
 175,O. Shared counted phrases,"qariah:counts.reciters
-V1RestoreModal.tsx:218; data.tsx:139; CountryCard.tsx:92",{n} reciter(s),"zero: لا توجد قارئات
+V1RestoreModal.tsx:218; data.tsx:139; CountryCard.tsx:92",{n} qariah(s),"zero: لا توجد قارئات
 one: قارئة واحدة
 two: قارئتان
 few: {{count}} قارئات
@@ -451,7 +451,7 @@ few: {{count}} ملاحظات شخصية
 many: {{count}} ملاحظة شخصية
 other: {{count}} ملاحظة شخصية","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
 179,O. Shared counted phrases,"qariah:counts.reciterFavorites
-V1RestoreModal.tsx:343; ImportConfirmModal.tsx:73",{n} reciter favorite(s),"zero: لا توجد قارئات مفضلات
+V1RestoreModal.tsx:343; ImportConfirmModal.tsx:73",{n} qariah favorite(s),"zero: لا توجد قارئات مفضلات
 one: قارئة مفضلة واحدة
 two: قارئتان مفضلتان
 few: {{count}} قارئات مفضلات
@@ -512,9 +512,9 @@ app/(tabs)/(d.settings)/index.tsx (the Settings row description)",Choose the not
 317,P. Proposed new strings,"qariah:settings.notifications.typesSection (NEW)
 app/(tabs)/(d.settings)/notifications.tsx (section header)",Notification types,أنواع الإشعارات,Added in Sprint 48 Task 17. The section header above the five switches. The app shows it in capitals in English; Arabic has no capitals.,high,,
 318,P. Proposed new strings,"qariah:settings.notifications.followedRecitation (NEW)
-app/(tabs)/(d.settings)/notifications.tsx (switch title)",New from reciters you follow,الجديد من قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The switch of the type followed_recitation. In Qariah a reciter that you ""follow"" is a reciter in your Favorite Reciters list, so the Arabic names that list (upstream overrides: القارئات المفضّلات). Alternative: الجديد من القارئات اللواتي تتابعهنّ.",medium,,
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The switch of the type followed_recitation. In Qariah a reciter that you ""follow"" is a reciter in your Favorite Reciters list, so the Arabic names that list (upstream overrides: القارئات المفضّلات). Alternative: الجديد من القارئات اللواتي تتابعهنّ.",medium,,
 319,P. Proposed new strings,"qariah:settings.notifications.followedRecitationDesc (NEW)
-app/(tabs)/(d.settings)/notifications.tsx (switch description)",When one of your favorite reciters adds a recitation,عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The Arabic uses the verbal noun (إضافة), so no verb has to agree with the reciter.",high,,
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When one of your favorite qariahs adds a recitation,عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The Arabic uses the verbal noun (إضافة), so no verb has to agree with the reciter.",high,,
 320,P. Proposed new strings,"qariah:settings.notifications.newRecitation (NEW)
 app/(tabs)/(d.settings)/notifications.tsx (switch title)",New recitations,التلاوات الجديدة,Added in Sprint 48 Task 17. The switch of the type new_recitation (any reciter).,high,,
 321,P. Proposed new strings,"qariah:settings.notifications.newRecitationDesc (NEW)
@@ -538,7 +538,7 @@ app/(tabs)/(d.settings)/notifications.tsx (the banner button when the system can
 330,P. Proposed new strings,"qariah:onboarding.release_3_3.arabicTitle (NEW)
 data/qariahReleasePages.ts (update page 1, title)",Qariah in Arabic,تطبيق قارئة بالعربية,"Added in Sprint 48 Task 18. An update page (updateOnly; shown after the upgrade to 3.3.0, a draft version). README decision 1: ""تطبيق قارئة"", because ""قارئة بالعربية"" alone reads as ""a reciter in Arabic"". Upstream's own page title is content:onboarding.arabic.title (الآن بالعربية).",high,,
 331,P. Proposed new strings,"qariah:onboarding.release_3_3.arabicBody (NEW)
-data/qariahReleasePages.ts (update page 1, text)","Most of the app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",أصبح معظم التطبيق متاحًا بالعربية، بتخطيط من اليمين إلى اليسار، مع أسماء القارئات ونبذاتهنّ بالعربية. يتبع لغة هاتفك، ويمكنك تغييرها في أي وقت من الإعدادات › اللغة.,"Added in Sprint 48 Task 18. The second sentence follows upstream content:onboarding.arabic.description (… ويمكنك تغييرها في أي وقت من الإعدادات › اللغة). نبذة (bio) as in qariah:reciter.expandBio. ""Most of the app"", not ""the whole app"": some upstream and native text is not in Arabic yet. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic.",high,,
+data/qariahReleasePages.ts (update page 1, text)","Most of the app is now in Arabic, with a right-to-left layout and the qariahs' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",أصبح معظم التطبيق متاحًا بالعربية، بتخطيط من اليمين إلى اليسار، مع أسماء القارئات ونبذاتهنّ بالعربية. يتبع لغة هاتفك، ويمكنك تغييرها في أي وقت من الإعدادات › اللغة.,"Added in Sprint 48 Task 18. The second sentence follows upstream content:onboarding.arabic.description (… ويمكنك تغييرها في أي وقت من الإعدادات › اللغة). نبذة (bio) as in qariah:reciter.expandBio. ""Most of the app"", not ""the whole app"": some upstream and native text is not in Arabic yet. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic.",high,,
 332,P. Proposed new strings,"qariah:onboarding.release_3_3.widgetsTitle (NEW)
 data/qariahReleasePages.ts (update page 2, title)",Home Screen Widgets,أدوات مصغّرة للشاشة الرئيسية,"Added in Sprint 48 Task 18. Upstream's term for widgets: الأدوات المصغّرة (content:onboarding.widgets.title); ""شاشتك الرئيسية"" for the Home Screen, as in upstream content:onboarding.widgets.description. Alternative: ""الأدوات المصغّرة"".",high,,
 333,P. Proposed new strings,"qariah:onboarding.release_3_3.widgetsBody (NEW)
@@ -546,7 +546,7 @@ data/qariahReleasePages.ts (update page 2, text)","Add Qariah widgets to your Ho
 334,P. Proposed new strings,"qariah:onboarding.release_3_3.recitationsTitle (NEW)
 data/qariahReleasePages.ts (update page 3, title)",New Recitations,تلاوات جديدة,"Added in Sprint 48 Task 18. Indefinite, as a page title. The switch of row 320 is the definite ""التلاوات الجديدة"".",high,,
 335,P. Proposed new strings,"qariah:onboarding.release_3_3.recitationsBody (NEW)
-data/qariahReleasePages.ts (update page 3, text)","The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the reciter and the range of a partial recitation.",يعرض صف «التلاوات المضافة حديثًا» في تبويب الاستماع الآن أحدث التلاوات: السورة، والقارئة، ونطاق الآيات في التلاوة الجزئية.,"Added in Sprint 48 Task 18. «أُضيفت حديثًا» = qariah:homeRows.newlyAdded; الاستماع = qariah:tabs.listen; ""الآيات"" as in qariah:ayahRange.range. ""تبويب الاستماع"" (the Listen tab); alternative: ""صفحة الاستماع"". The page does not name the notifications (controller decision 2026-10-20), so the old row 336 (the text for the notifications holdout) is removed. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic. 2026-10-20: the row is renamed ""Newly Added Recitations"" (row 364), so the quoted title changed: re-review this Arabic.",medium,,
+data/qariahReleasePages.ts (update page 3, text)","The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the qariah and the range of a partial recitation.",يعرض صف «التلاوات المضافة حديثًا» في تبويب الاستماع الآن أحدث التلاوات: السورة، والقارئة، ونطاق الآيات في التلاوة الجزئية.,"Added in Sprint 48 Task 18. «أُضيفت حديثًا» = qariah:homeRows.newlyAdded; الاستماع = qariah:tabs.listen; ""الآيات"" as in qariah:ayahRange.range. ""تبويب الاستماع"" (the Listen tab); alternative: ""صفحة الاستماع"". The page does not name the notifications (controller decision 2026-10-20), so the old row 336 (the text for the notifications holdout) is removed. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic. 2026-10-20: the row is renamed ""Newly Added Recitations"" (row 364), so the quoted title changed: re-review this Arabic.",medium,,
 337,P. Proposed new strings,"qariah:announcement.2026-10-sprint48.title (NEW)
 config/qariahAnnouncement.ts (the ""new features"" notification, title)",New in this update,الجديد في هذا التحديث,"Added in Sprint 48 Task 18. The title of the S48.8 notification (type whats_new). The system shows the app name above it, so the title does not repeat the name. Keep it short (about 40 characters at most).",high,,
 338,P. Proposed new strings,"qariah:announcement.2026-10-sprint48.body (NEW)
@@ -560,7 +560,7 @@ services/notifications/scheduler.ts (the same notice, text)",Surah {{surahName}}
 342,P. Proposed new strings,"qariah:notifications.followedRecitation.bodyRange (NEW)
 services/notifications/scheduler.ts (the same notice for a partial recording, text)","Surah {{surahName}}, ayahs {{from}}–{{to}}, is ready to listen.",سورة {{surahName}}، الآيات {{from}}–{{to}}، متاحة الآن للاستماع.,"Added in Sprint 48 Task 16. A partial recording names its ayah range. ""الآيات {{from}}–{{to}}"" as in qariah:ayahRange.range. The Arabic comma is ،.",high,,
 343,P. Proposed new strings,"qariah:notifications.followedRecitationSummary.title (NEW)
-services/notifications/scheduler.ts (the summary of 2 or more new recitations of favorite reciters, title)",New from your favorite reciters,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The same Arabic as the switch of row 318. A tap opens the Listen tab.,high,,
+services/notifications/scheduler.ts (the summary of 2 or more new recitations of favorite reciters, title)",New from your favorite qariahs,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The same Arabic as the switch of row 318. A tap opens the Listen tab.,high,,
 344,P. Proposed new strings,"qariah:notifications.followedRecitationSummary.body (NEW)
 services/notifications/scheduler.ts (the same summary, text; plural on the count, always 2 or more)","{n} new recitation, including {{reciterName}}. / {n} new recitations, including {{reciterName}}.","zero: —
 one: تلاوة جديدة بصوت {{reciterName}}.
@@ -592,7 +592,7 @@ services/notifications/scheduler.ts (the """"continue listening"""" notice, titl
 353,P. Proposed new strings,"qariah:notifications.continueListening.body (NEW)
 services/notifications/scheduler.ts (the """"continue listening"""" notice, text)",Surah {{surahName}} by {{reciterName}} is waiting for you.,سورة {{surahName}} بصوت {{reciterName}} بانتظارك.,Added in Sprint 48 Task 16. The track of the last play. The notice fires 3 days after the last play; a tap restores the session. بانتظارك (is waiting for you); alternative: في انتظارك.,high,,
 354,P. Proposed new strings,"qariah:notifications.channels.followedRecitation (NEW)
-services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New from reciters you follow,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The name of the Android notification channel of followed_recitation (Settings › Apps › Qariah › Notifications). The same text as the switch of row 318.,medium,,
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The name of the Android notification channel of followed_recitation (Settings › Apps › Qariah › Notifications). The same text as the switch of row 318.,medium,,
 355,P. Proposed new strings,"qariah:notifications.channels.newRecitation (NEW)
 services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New recitations,التلاوات الجديدة,Added in Sprint 48 Task 16. The channel of new_recitation. The same text as the switch of row 320.,high,,
 356,P. Proposed new strings,"qariah:notifications.channels.kahfFriday (NEW)
@@ -627,6 +627,28 @@ components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: th
 components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,
 372,P. Proposed new strings,"qariah:a11y.player.positionValue (NEW)
 components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (iOS: the value that VoiceOver says after the slider label ""Playback position"")",{{position}} of {{duration}},{{position}} من {{duration}},"Added in Sprint 50 (review follow-up of Task 20). {{position}} and {{duration}} are times such as 1:23 and 4:56, in the digits of the app language. The same pattern as upstream home:adhkar.position ({{current}} من {{total}}). Not reviewed by a native speaker yet (#308).",high,,
+377,P. Proposed new strings,"qariah:lite.settingsTitle (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row title and chooser title)",Lite mode,الوضع الخفيف,"Added for Lite mode step 1 (planning/lite-mode-design.md). The name of the mode. Alternative: ""الوضع المبسّط"".",medium,,
+378,P. Proposed new strings,"qariah:lite.current (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row description)",Now: {{value}},الآن: {{value}},Added for Lite mode step 1 (planning/lite-mode-design.md). {{value}} is one of the four values below.,high,,
+379,P. Proposed new strings,"qariah:lite.autoOnForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (on for this phone),تلقائي (مفعّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""تلقائي"" is upstream settings:themePicker.system.",high,,
+380,P. Proposed new strings,"qariah:lite.autoOffForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (off for this phone),تلقائي (معطّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""معطّل"" as qariah:a11y.player.repeatOff.",high,,
+381,P. Proposed new strings,"qariah:lite.auto (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button)",Automatic,تلقائي,Added for Lite mode step 1 (planning/lite-mode-design.md). Upstream settings:themePicker.system.,high,,
+382,P. Proposed new strings,"qariah:lite.on (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",On,مفعّل,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+383,P. Proposed new strings,"qariah:lite.off (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",Off,معطّل,Added for Lite mode step 1 (planning/lite-mode-design.md). As qariah:a11y.player.repeatOff.,high,,
+384,P. Proposed new strings,"qariah:lite.chooserBody (NEW)
+components/settings/liteModeSettingsItem.ts (chooser text)","Lite mode keeps listening, downloads and the Mushaf. It makes the screens simpler and faster on phones with less memory. Your choice applies the next time you open the app.",يحتفظ الوضع الخفيف بالاستماع والتنزيلات والمصحف، ويجعل الشاشات أبسط وأسرع على الهواتف ذات الذاكرة الأقل. يُطبَّق اختيارك عند فتح التطبيق في المرة القادمة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
+385,P. Proposed new strings,"qariah:lite.showText (NEW)
+components/lite/LitePlayerTextCard.tsx (button in the full player)",Show text,إظهار النص,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+386,P. Proposed new strings,"qariah:lite.textHidden (NEW)
+components/lite/LitePlayerTextCard.tsx (note in the full player)",Lite mode hides the verse text to keep playback smooth.,يُخفي الوضع الخفيف نص الآيات لتبقى التلاوة سلسة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
+387,P. Proposed new strings,"qariah:mushafLoading.text (NEW)
+components/QariahMushafLoading.tsx (under the reader spinner, after 3 s)",Preparing the Mushaf. This may take a few seconds.,جارٍ تجهيز المصحف. قد يستغرق ذلك بضع ثوانٍ.,"Added 2026-10-28 (Lite mode testing; wording by the owner). On a slow phone the reader can wait about 12 s with only a spinner; the line shows when the wait passes 3 s, on any launch.",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
@@ -869,3 +891,520 @@ data/onboardingPages.ts (mushaf, translations, themes, indopak, downloads, playl
 data/onboardingPages.ts:73, :83",Follow Along / Listen to Memorize (titles),المتابعة مع التلاوة / الاستماع للحفظ,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
 299,Z. Same as an upstream key: no review needed,"home:home.continueListening
 components/RecitersView.tsx (continue-listening row)",Continue Listening,متابعة الاستماع,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+373,P. Proposed new strings,"qariah:mushafSettings.arabicOnly (NEW)
+components/mushaf/ArabicOnlySwitch.tsx (the switch at the top of Mushaf Settings)",Arabic text only,النص العربي فقط,"Added in Sprint 51 Task 21 (#680); nobody reviewed it. The switch at the top of Mushaf Settings hides the translation, the transliteration and word by word. The Arabic joins two upstream strings: ""النص العربي"" (sheets:copy.arabic) and ""فقط"" (settings:mushafSettings.hafsOnlyFont).",medium,,
+374,P. Proposed new strings,"qariah:mushafSettings.arabicOnlyPageView (NEW)
+components/mushaf/ArabicOnlySwitch.tsx (the line under the switch, and its accessibility hint, in the page view)",The Mushaf view shows the Arabic text only. Choose List to see the translation.,The Mushaf view shows the Arabic text only. Choose List to see the translation.,"Added in Sprint 51 (Lane M review, L2); nobody reviewed it. NO ARABIC YET: the Arabic cell holds the English as a fallback, so the Arabic UI shows this English line until the reviewer writes the Arabic in ""Reviewer: correction"". ""Mushaf"" and ""List"" are the View Type choices (settings:mushafSettings.viewMushaf, settings:mushafSettings.viewList).",none (English fallback),,
+375,P. Proposed new strings,"qariah:onboarding.release_3_3.feedbackTitle (NEW)
+data/qariahReleasePages.ts (update page 4, title)",Tell Us What You Think,شاركنا رأيك,"Added 2026-10-30 for the 3.2.3 release (owner rule: every release notes screen ends with the feedback link). Masculine imperative, as the other update pages (""أضف"", ""تابع"", ""شغّل""). Alternative: ""أخبرنا برأيك"".",medium,,
+376,P. Proposed new strings,"qariah:onboarding.release_3_3.feedbackBody (NEW)
+data/qariahReleasePages.ts (update page 4, text)",Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.,هل وجدت مشكلة أو لديك فكرة؟ أرسل إلينا ملاحظاتك في أي وقت من الإعدادات › الملاحظات › المساعدة والدعم.,"Added 2026-10-30 for the 3.2.3 release. The path uses the labels that the Arabic Settings screen shows: الإعدادات (common:tabs.settings), الملاحظات (settings:index.sections.feedback), المساعدة والدعم (settings:index.items.support.title). Keep them equal to those labels.",medium,,
+"377","P. Proposed new strings","qariah:deepLink.recitationUnavailableTitle (NEW)
+app/reciter/[slug]/[surah].tsx (the toast title when a reciter link names a surah that no rewayah of the qariah has)","Recitation not available","التلاوة غير متاحة","Added 2026-11-02 for #732 (a reciter link to a surah outside the first rewayah gave a dead player). Pattern of reader:playback.unavailable (التشغيل غير متاح) and sheets translation.notAvailable. The owner reviews the Arabic; an agent proposed it.","medium","",""
+"378","P. Proposed new strings","qariah:deepLink.recitationUnavailableBody (NEW)
+app/reciter/[slug]/[surah].tsx (the toast text under the title; Android shows title and text on one line)","This surah is not available from this qariah.","هذه السورة غير متاحة لهذه القارئة.","Added 2026-11-02 for #732. Vocabulary of the U rows timestampsUnavailable / verseTimingUnavailable (غير متاح لهذه القارئة في هذه السورة). The owner reviews the Arabic; an agent proposed it.","medium","",""
+"379","P. Proposed new strings","qariah:listenTop.reciterCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Qariahs tile, iPad row layout)","{n} qariah / {n} qariahs","zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.reciters (row 175). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"380","P. Proposed new strings","qariah:listenTop.surahCount (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Surahs tile, iPad row layout)","{n} surah / {n} surahs","zero: لا توجد سور
+one: سورة واحدة
+two: سورتان
+few: {{count}} سور
+many: {{count}} سورة
+other: {{count}} سورة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.surahs (row 177). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"381","P. Proposed new strings","qariah:listenTop.shuffleCaption (NEW)
+components/hero/ListenTabTopGrid.tsx (the caption of the Shuffle tile, iPad row layout)","Random recitation","تلاوة عشوائية","Added 2026-11-07 for Sprint 52 Task 2 (iPad). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+382,U. Upstream strings: feminine override,"common:keyboard.findSurahOrReciter
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Find a Surah or Qariah,البحث عن سورة أو قارئة,Added in Sprint 52 Task 1b. Upstream Arabic: البحث عن سورة أو قارئ. Feminine form as in glossary row 1. The text of the custom keyboard search field.,not reviewed,,
+383,U. Upstream strings: feminine override,"home:browse.chooseReciterForSurah
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Choose a qariah · {{surah}},اختر قارئة · {{surah}},"Added in Sprint 52 Task 1b. Upstream Arabic: اختر قارئًا · {{surah}}. Feminine form; the user is addressed in the generic masculine, as in the rest of the app.",not reviewed,,
+384,U. Upstream strings: feminine override,"home:browse.reciterCount
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",{{count}} qariahs,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة",Added in Sprint 52 Task 1b. The same six forms as common:counts.reciters (the override of Qariah). Plural: six forms.,not reviewed,,
+385,U. Upstream strings: feminine override,"player:a11y.openReciter
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Opens the qariah's profile,يفتح صفحة القارئة,Added in Sprint 52 Task 1b. Upstream Arabic: يفتح صفحة القارئ. The VoiceOver hint of the reciter name in the player.,not reviewed,,
+386,U. Upstream strings: feminine override,"player:panes.reciters
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Qariahs,القارئات,Added in Sprint 52 Task 1b. Upstream Arabic: القرّاء. The title of the Qariahs pane in the iPad player. Glossary row 2.,not reviewed,,
+"387","P. Proposed new strings","qariah:ayahPanel.title (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the title of the iPad ayah panel and its card)","Ayah {key}","الآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8 (iPad ayah panel). {{key}} is the ayah, for example 67:1. Same pattern as row 40 (qariah:ayahRange.single, ""الآية {{from}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"388","P. Proposed new strings","qariah:ayahPanel.close (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the accessibility label of the close button of the ayah panel)","Close panel","إغلاق اللوحة","Added 2026-11-07 for Sprint 52 Task 8. ""إغلاق"" as in upstream common:actions.close. Alternative: ""إغلاق اللوحة الجانبية"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"389","P. Proposed new strings","qariah:ayahPanel.moreOptions (NEW)
+components/player/v2/PlayerContent/QuranView/VerseItem.tsx (the accessibility label of the ••• button of each verse in the list view)","More options for ayah {key}","خيارات إضافية للآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8. Pattern of upstream player:a11y.moreFor (""خيارات إضافية لـ {{title}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+390,U. Upstream strings: feminine override,"common:language.iosNote
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json","iOS keeps Qariah's language in Settings. When you change it there, the app reopens in the new language.",يحفظ iOS لغة تطبيق قارئة في الإعدادات. عند تغييرها هناك، يُعاد فتح التطبيق باللغة الجديدة.,"Added 2026-11-08 (Sprint 52 release-notes run). Upstream names its own app (بيان) in this sentence, and the call passes no {{appName}}, so the name is written out: تطبيق قارئة inside a sentence (README decision 1). An upstream candidate: pass {{appName}}.",not reviewed,,
+391,U. Upstream strings: feminine override,"common:language.iosSettingsMessage
+upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Tap Language in Qariah's Settings and pick a language. The app reopens in it.,اضغط على «اللغة» في إعدادات تطبيق قارئة واختر لغة، وسيُعاد فتح التطبيق بها.,Added 2026-11-08 (Sprint 52 release-notes run). As row 390.,not reviewed,,
+392,"P. Proposed new strings","qariah:onboarding.release_3_2_5.ipadTitle (NEW)
+data/qariahReleasePages.ts (3.2.5 update page 1, title)","Qariah on iPad","تطبيق قارئة على iPad","Added 2026-11-08 for the 3.2.5 release (TECH_DEBT #390 rule: every release shows its update pages). README decision 1: ""تطبيق قارئة"", because ""قارئة على iPad"" alone reads as ""a reciter on iPad""; the same choice as row 330. iPad stays in Latin script (brand name), as in upstream content:onboarding.ipad.title (تصميم جديد لـ iPad). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+393,"P. Proposed new strings","qariah:onboarding.release_3_2_5.ipadBody (NEW)
+data/qariahReleasePages.ts (3.2.5 update page 1, text)","A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.","تخطيط مصمَّم للشاشة الأكبر: «مكتبتي» في شريط جانبي، و«الإعدادات» في عمودين، والمشغّل بعرض مقسّم. اقرأ التفسير والتدبّرات وملاحظاتك بجانب صفحة المصحف.","Added 2026-11-08 for the 3.2.5 release. The English is the 3.2.5 changelog highlight. مكتبتي = common:tabs.collection; الإعدادات = common:tabs.settings; شريط جانبي as in common:actions.showSidebar; ""بعرض مقسّم"" (a split view) as in upstream content:onboarding.ipad.description; alternative: ""في لوحتين"" (in two panes). التفسير = sheets:verseActions.tafseer; التدبّرات = README decision 5; ملاحظاتك = glossary row 22 (Note). Masculine imperative ""اقرأ"", as ""أضف"" in row 333. The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+394,"P. Proposed new strings","qariah:onboarding.release_3_2_5.fixesTitle (NEW)
+data/qariahReleasePages.ts (3.2.5 update page 2, title)","Fixes on iPhone","إصلاحات على iPhone","Added 2026-11-08 for the 3.2.5 release. Upstream settings:changelog.fixes is ""إصلاح الأخطاء"" (Bug Fixes). iPhone stays in Latin script (brand name). Alternative: ""إصلاحات لـ iPhone"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+395,"P. Proposed new strings","qariah:onboarding.release_3_2_5.fixesBody (NEW)
+data/qariahReleasePages.ts (3.2.5 update page 2, text)","This update fixes a freeze when a recitation starts, and a crash in the Quran reader.","يُصلح هذا التحديث تجمّد التطبيق عند بدء تشغيل تلاوة، وإغلاقًا مفاجئًا في شاشة قراءة القرآن.","Added 2026-11-08 for the 3.2.5 release. The two iPhone fixes of the 3.2.5 changelog: playback froze for a few seconds when a recitation started; the Quran reader closed after many changes in List view with word by word on. ""شاشة قراءة القرآن"" (the Quran reading screen), not ""قارئ القرآن"": قارئ also means a reciter. ""إغلاق مفاجئ"" (an unexpected close) for a crash; alternative: ""تعطّل"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"396","Q. What's New (changelog)","qariah:changelog.v3_2_5.title (NEW)
+data/changelog.json (3.2.5: entry title)","Qariah on iPad","تطبيق قارئة على iPad","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 392 (qariah:onboarding.release_3_2_5.ipadTitle). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete.","not reviewed","",""
+"397","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.0.title (NEW)
+data/changelog.json (3.2.5: highlight 1, title)","Qariah on iPad","تطبيق قارئة على iPad","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 392 (qariah:onboarding.release_3_2_5.ipadTitle).","not reviewed","",""
+"398","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.0.description (NEW)
+data/changelog.json (3.2.5: highlight 1, text)","A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.","تخطيط مصمَّم للشاشة الأكبر: «مكتبتي» في شريط جانبي، و«الإعدادات» في عمودين، والمشغّل بعرض مقسّم. اقرأ التفسير والتدبّرات وملاحظاتك بجانب صفحة المصحف.","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 393 (qariah:onboarding.release_3_2_5.ipadBody).","not reviewed","",""
+"399","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.1.title (NEW)
+data/changelog.json (3.2.5: highlight 2, title)","Fixes on iPhone","إصلاحات على iPhone","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 394 (qariah:onboarding.release_3_2_5.fixesTitle).","not reviewed","",""
+"400","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.1.description (NEW)
+data/changelog.json (3.2.5: highlight 2, text)","Playback no longer freezes when a recitation starts, and a crash in the Quran reader is fixed.","لم يعد التشغيل يتجمّد عند بدء تلاوة، وأُصلح إغلاق مفاجئ في شاشة قراءة القرآن.","Added 2026-11-08 (the changelog in Arabic, owner request). Terms as row 395: شاشة قراءة القرآن (not قارئ القرآن, which also means a reciter), إغلاق مفاجئ for a crash.","not reviewed","",""
+"401","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.2.title (NEW)
+data/changelog.json (3.2.5: highlight 3, title)","Lite mode on low-memory Android phones","الوضع الخفيف على هواتف Android ذات الذاكرة المحدودة","Added 2026-11-08 (the changelog in Arabic, owner request). الوضع الخفيف = qariah:lite.settingsTitle.","not reviewed","",""
+"402","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.2.description (NEW)
+data/changelog.json (3.2.5: highlight 3, text)","On an Android phone with less than 3 GB of memory, Qariah starts in Lite mode: simpler screens that stay fast, with listening, downloads, background audio and the Mushaf. Change it anytime in Settings › Lite mode.","على هاتف Android بذاكرة أقل من 3 غيغابايت، يبدأ تطبيق قارئة في الوضع الخفيف: شاشات أبسط تبقى سريعة، مع الاستماع والتنزيلات والتشغيل في الخلفية والمصحف. يمكنك تغييره في أي وقت من الإعدادات › الوضع الخفيف.","Added 2026-11-08 (the changelog in Arabic, owner request). الوضع الخفيف = qariah:lite.settingsTitle. README decision 1: تطبيق قارئة inside a sentence. ""background audio"" = التشغيل في الخلفية.","not reviewed","",""
+"403","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.3.title (NEW)
+data/changelog.json (3.2.5: highlight 4, title)","Tell us what you think","شاركنا رأيك","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 375 (qariah:onboarding.release_3_3.feedbackTitle). The English differs only in capital letters from qariah:onboarding.release_3_3.feedbackTitle; its Arabic is copied.","not reviewed","",""
+"404","Q. What's New (changelog)","qariah:changelog.v3_2_5.highlights.3.description (NEW)
+data/changelog.json (3.2.5: highlight 4, text)","Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.","هل وجدت مشكلة أو لديك فكرة؟ أرسل إلينا ملاحظاتك في أي وقت من الإعدادات › الملاحظات › المساعدة والدعم.","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 376 (qariah:onboarding.release_3_3.feedbackBody). Same English as qariah:onboarding.release_3_3.feedbackBody; its Arabic is copied.","not reviewed","",""
+"405","Q. What's New (changelog)","qariah:changelog.v3_2_5.features.0 (NEW)
+data/changelog.json (3.2.5: Features, line 1)","iPad: a layout made for the larger screen, with your Collection in a sidebar, wider rows, Settings in two columns and the player in two panes","iPad: تخطيط مصمَّم للشاشة الأكبر، مع «مكتبتي» في شريط جانبي، وصفوف أعرض، و«الإعدادات» في عمودين، والمشغّل بعرض مقسّم","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"406","Q. What's New (changelog)","qariah:changelog.v3_2_5.features.1 (NEW)
+data/changelog.json (3.2.5: Features, line 2)","iPad: Tafsir, Reflections and Personal Notes open in a panel beside the Mushaf page in a wide window, and as a centred card in a narrow one","iPad: يُفتح التفسير والتدبّرات والملاحظات الشخصية في لوحة بجانب صفحة المصحف في النافذة العريضة، وفي بطاقة في وسط الشاشة في النافذة الضيقة","Added 2026-11-08 (the changelog in Arabic, owner request). التدبّرات = README decision 5; الملاحظات الشخصية = qariah:notes.personalNotes.","not reviewed","",""
+"407","Q. What's New (changelog)","qariah:changelog.v3_2_5.features.2 (NEW)
+data/changelog.json (3.2.5: Features, line 3)","Lite mode on Android phones with less than 3 GB of memory or a 32-bit processor: simpler and faster screens that keep listening, reciter profiles, downloads, background audio and Mushaf reading. Settings › Lite mode offers Automatic, On and Off; the choice applies at the next launch","الوضع الخفيف على هواتف Android ذات الذاكرة الأقل من 3 غيغابايت أو المعالج 32 بت: شاشات أبسط وأسرع تحتفظ بالاستماع، وصفحات القارئات، والتنزيلات، والتشغيل في الخلفية، وقراءة المصحف. وفي الإعدادات › الوضع الخفيف ثلاثة خيارات: «تلقائي» و«مفعّل» و«معطّل»، ويُطبَّق الاختيار عند فتح التطبيق في المرة القادمة","Added 2026-11-08 (the changelog in Arabic, owner request). الوضع الخفيف = qariah:lite.settingsTitle. The three options are qariah:lite.auto, .on and .off.","not reviewed","",""
+"408","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.0 (NEW)
+data/changelog.json (3.2.5: Improvements, line 1)","The splash screen no longer waits for the Mushaf data on low-memory Android phones","لم تعد شاشة البدء تنتظر بيانات المصحف على هواتف Android ذات الذاكرة المحدودة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"409","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.1 (NEW)
+data/changelog.json (3.2.5: Improvements, line 2)","A bookmark tap and the Repeat action in the verse sheet open the Mushaf reader at once","يفتح الضغط على علامة مرجعية، وإجراء «تكرار» في قائمة الآية، شاشة المصحف فورًا","Added 2026-11-08 (the changelog in Arabic, owner request). تكرار = sheets:verseActions.repeat. ""the verse sheet"" = the sheet of verse actions: قائمة الآية.","not reviewed","",""
+"410","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.2 (NEW)
+data/changelog.json (3.2.5: Improvements, line 3)","The app keeps the splash until a restored Mushaf page is drawn, so no blank page shows","يُبقي التطبيق شاشة البدء حتى تظهر صفحة المصحف المستعادة، فلا تظهر صفحة فارغة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"411","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.3 (NEW)
+data/changelog.json (3.2.5: Improvements, line 4)","The Mushaf keeps its line layout across launches and loads the word data faster","يحتفظ المصحف بتخطيط أسطره بين مرات فتح التطبيق، ويحمّل بيانات الكلمات أسرع","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"412","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.4 (NEW)
+data/changelog.json (3.2.5: Improvements, line 5)","The player keeps its position and its queue up to date while the app is in the background, so the return after a long listen does not freeze","يُبقي المشغّل موضع التشغيل وقائمة الانتظار محدَّثين أثناء عمل التطبيق في الخلفية، فلا يتجمّد التطبيق عند العودة إليه بعد استماع طويل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"413","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.5 (NEW)
+data/changelog.json (3.2.5: Improvements, line 6)","Android: lighter now-playing bars that stop when their screen is not on view","Android: مؤشرات تشغيل متحركة أخفّ، تتوقف حين لا تكون شاشتها ظاهرة","Added 2026-11-08 (the changelog in Arabic, owner request). ""now-playing bars"" = the small moving bars beside the item that plays. Alternative: أشرطة «قيد التشغيل».","not reviewed","",""
+"623","Q. What's New (changelog)","qariah:changelog.v3_2_5.improvements.6 (NEW)
+data/changelog.json (3.2.5: Improvements, line 7)","Android: the app stops its screen animations while it is in the background, so it uses less battery when you are not looking at it","Android: يوقف التطبيق الرسوم المتحركة على الشاشة أثناء عمله في الخلفية، فيستهلك بطارية أقل حين لا تنظر إليه","Added 2026-11-08 (the low-end Android close-out, PR #790: the background frame fix, PR #773).","not reviewed","",""
+"414","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.0 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 1)","iPhone: playback no longer freezes for a few seconds when a recitation starts","iPhone: لم يعد التشغيل يتجمّد بضع ثوانٍ عند بدء تلاوة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"415","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.1 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 2)","iPhone: the Quran reader no longer closes after many changes in List view with word by word on","iPhone: لم تعد شاشة قراءة القرآن تُغلق بعد تغييرات كثيرة في عرض القائمة مع تفعيل «كلمة بكلمة»","Added 2026-11-08 (the changelog in Arabic, owner request). عرض القائمة as settings:mushafSettings.communityReflectionsHelper; كلمة بكلمة = settings:mushafSettings.wordByWord.","not reviewed","",""
+"416","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.2 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 3)","A shared link to a Qariah plays the recitation that has the surah","رابط القارئة المُشارَك يشغّل التلاوة التي فيها السورة","Added 2026-11-08 (the changelog in Arabic, owner request). Here ""a Qariah"" is a reciter (القارئة), not the app.","not reviewed","",""
+"417","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.3 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 4)","Copy and share a translation as plain text, with no footnote code","نسخ الترجمة ومشاركتها نصًا عاديًا، من دون رموز الحواشي","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"418","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.4 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 5)","The ""Share as Image"" file carries the Qariah’s name","يحمل ملف «مشاركة كصورة» اسم القارئة","Added 2026-11-08 (the changelog in Arabic, owner request). مشاركة كصورة = sheets:share.asImage.","not reviewed","",""
+"419","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.5 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 6)","The Mushaf fallback fonts load once, after a failed preload, and a failed load tries again","تُحمَّل خطوط المصحف البديلة مرة واحدة بعد تعذّر التحميل المسبق، ويُعاد التحميل الذي تعذّر","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"420","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.6 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 7)","The player header uses the same Mushaf font as the reader","يستخدم رأس المشغّل خط المصحف نفسه الذي تستخدمه شاشة القراءة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"421","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.7 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 8)","A change of the riwayah in the reader keeps the opened verse and the selection","عند تغيير الرواية في شاشة القراءة، تبقى الآية المفتوحة والتحديد كما هما","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"422","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.8 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 9)","A failed word-data read shows an error, and a retry draws the page again","عند تعذّر قراءة بيانات الكلمات تظهر رسالة خطأ، وتعرض إعادة المحاولة الصفحة من جديد","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"423","Q. What's New (changelog)","qariah:changelog.v3_2_5.fixes.9 (NEW)
+data/changelog.json (3.2.5: Bug Fixes, line 10)","The Home Screen widgets refresh their snapshot when the Mushaf data is ready","تُحدِّث الأدوات المصغّرة على الشاشة الرئيسية محتواها عندما تصبح بيانات المصحف جاهزة","Added 2026-11-08 (the changelog in Arabic, owner request). الأدوات المصغّرة = content:onboarding.widgets.title.","not reviewed","",""
+"424","Q. What's New (changelog)","qariah:changelog.v3_2_3.title (NEW)
+data/changelog.json (3.2.3: entry title)","Qariah in Arabic, widgets and new recitations","تطبيق قارئة بالعربية، وأدوات مصغّرة، وتلاوات جديدة","Added 2026-11-08 (the changelog in Arabic, owner request). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete.","not reviewed","",""
+"425","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.0.title (NEW)
+data/changelog.json (3.2.3: highlight 1, title)","Qariah in Arabic","تطبيق قارئة بالعربية","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 330 (qariah:onboarding.release_3_3.arabicTitle).","not reviewed","",""
+"426","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.0.description (NEW)
+data/changelog.json (3.2.3: highlight 1, text)","Most of the app is now in Arabic, with a right-to-left layout and the qariahs' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.","أصبح معظم التطبيق متاحًا بالعربية، بتخطيط من اليمين إلى اليسار، مع أسماء القارئات ونبذاتهنّ بالعربية. يتبع لغة هاتفك، ويمكنك تغييرها في أي وقت من الإعدادات › اللغة.","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 331 (qariah:onboarding.release_3_3.arabicBody).","not reviewed","",""
+"427","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.1.title (NEW)
+data/changelog.json (3.2.3: highlight 2, title)","Home Screen widgets","أدوات مصغّرة للشاشة الرئيسية","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 332 (qariah:onboarding.release_3_3.widgetsTitle). The English differs only in capital letters from qariah:onboarding.release_3_3.widgetsTitle; its Arabic is copied.","not reviewed","",""
+"428","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.1.description (NEW)
+data/changelog.json (3.2.3: highlight 2, text)","Add Qariah widgets to your Home Screen on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day. The play button works when the app is closed.","أضف الأدوات المصغّرة لتطبيق قارئة إلى شاشتك الرئيسية على iPhone وAndroid: «متابعة الاستماع»، و«متابعة القراءة»، و«سورة سريعة»، و«آية اليوم». ويعمل زر التشغيل والتطبيق مغلق.","Added 2026-11-08 (the changelog in Arabic, owner request). The widget names come from native-strings.csv: متابعة الاستماع, متابعة القراءة, سورة سريعة, آية اليوم.","not reviewed","",""
+"429","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.2.title (NEW)
+data/changelog.json (3.2.3: highlight 3, title)","New recitations, smoother listening","تلاوات جديدة واستماع أكثر سلاسة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"430","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.2.description (NEW)
+data/changelog.json (3.2.3: highlight 3, text)","The Newly Added row on the Listen tab lists the newest recitations. Complete recitations come first, and when a surah ends, the next surah by the same Qariah plays.","يعرض صف «أُضيفت حديثًا» في تبويب الاستماع أحدث التلاوات. وتأتي التلاوات الكاملة أولًا، وعند انتهاء سورة تُشغَّل السورة التالية بصوت القارئة نفسها.","Added 2026-11-08 (the changelog in Arabic, owner request). أُضيفت حديثًا = qariah:homeRows.newlyAdded; بصوت as in collection:searchModal.rewayahBy.","not reviewed","",""
+"431","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.3.title (NEW)
+data/changelog.json (3.2.3: highlight 4, title)","Tell us what you think","شاركنا رأيك","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 375 (qariah:onboarding.release_3_3.feedbackTitle). The English differs only in capital letters from qariah:onboarding.release_3_3.feedbackTitle; its Arabic is copied.","not reviewed","",""
+"432","Q. What's New (changelog)","qariah:changelog.v3_2_3.highlights.3.description (NEW)
+data/changelog.json (3.2.3: highlight 4, text)","Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.","هل وجدت مشكلة أو لديك فكرة؟ أرسل إلينا ملاحظاتك في أي وقت من الإعدادات › الملاحظات › المساعدة والدعم.","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is copied from row 376 (qariah:onboarding.release_3_3.feedbackBody). Same English as qariah:onboarding.release_3_3.feedbackBody; its Arabic is copied.","not reviewed","",""
+"433","Q. What's New (changelog)","qariah:changelog.v3_2_3.features.0 (NEW)
+data/changelog.json (3.2.3: Features, line 1)","Most of the app in Arabic, with a right-to-left layout. It follows your phone's language; change it in Settings › Language","معظم التطبيق بالعربية، بتخطيط من اليمين إلى اليسار. يتبع لغة هاتفك، ويمكنك تغييرها من الإعدادات › اللغة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"434","Q. What's New (changelog)","qariah:changelog.v3_2_3.features.1 (NEW)
+data/changelog.json (3.2.3: Features, line 2)","Qariah names and bios in Arabic","أسماء القارئات ونبذاتهنّ بالعربية","Added 2026-11-08 (the changelog in Arabic, owner request). As in qariah:onboarding.release_3_3.arabicBody.","not reviewed","",""
+"435","Q. What's New (changelog)","qariah:changelog.v3_2_3.features.2 (NEW)
+data/changelog.json (3.2.3: Features, line 3)","Home Screen widgets on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day. The play button works when the app is closed","أدوات مصغّرة للشاشة الرئيسية على iPhone وAndroid: «متابعة الاستماع»، و«متابعة القراءة»، و«سورة سريعة»، و«آية اليوم». ويعمل زر التشغيل والتطبيق مغلق","Added 2026-11-08 (the changelog in Arabic, owner request). The widget names come from native-strings.csv: متابعة الاستماع, متابعة القراءة, سورة سريعة, آية اليوم.","not reviewed","",""
+"436","Q. What's New (changelog)","qariah:changelog.v3_2_3.features.3 (NEW)
+data/changelog.json (3.2.3: Features, line 4)","A shared link to a Qariah or a surah opens in the app","يُفتح الرابط المُشارَك لقارئة أو لسورة داخل التطبيق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"437","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.0 (NEW)
+data/changelog.json (3.2.3: Improvements, line 1)","The Newly Added row on the Listen tab lists the newest recitations first, with the surah, the Qariah and the ayah range of a partial recitation","يعرض صف «أُضيفت حديثًا» في تبويب الاستماع أحدث التلاوات أولًا، مع السورة، والقارئة، ونطاق الآيات في التلاوة الجزئية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"438","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.1 (NEW)
+data/changelog.json (3.2.3: Improvements, line 2)","Complete recitations are listed before partial ones","تظهر التلاوات الكاملة قبل التلاوات الجزئية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"439","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.2 (NEW)
+data/changelog.json (3.2.3: Improvements, line 3)","When a surah ends, the next surah by the same Qariah plays. A playlist with one surah stops at its end","عند انتهاء سورة تُشغَّل السورة التالية بصوت القارئة نفسها. وتتوقف قائمة التشغيل التي فيها سورة واحدة عند نهايتها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"440","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.3 (NEW)
+data/changelog.json (3.2.3: Improvements, line 4)","A surah in a curated playlist opens the list of Qariahs who recite it","يفتح الضغط على سورة في قائمة تشغيل مختارة قائمةَ القارئات اللواتي يتلونها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"441","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.4 (NEW)
+data/changelog.json (3.2.3: Improvements, line 5)","""Arabic text only"" is the first option in Mushaf Settings","«النص العربي فقط» هو الخيار الأول في إعدادات المصحف","Added 2026-11-08 (the changelog in Arabic, owner request). النص العربي فقط = qariah:mushafSettings.arabicOnly; إعدادات المصحف = settings:mushafSettings.title.","not reviewed","",""
+"442","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.5 (NEW)
+data/changelog.json (3.2.3: Improvements, line 6)","You can edit a reflection in place","يمكنك تعديل التدبّر في مكانه","Added 2026-11-08 (the changelog in Arabic, owner request). التدبّر = README decision 5.","not reviewed","",""
+"443","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.6 (NEW)
+data/changelog.json (3.2.3: Improvements, line 7)","iPad: the Qariah rows, the sidebar and the player fit the screen, and the country and riwayah pages show every Qariah","iPad: تتلاءم صفوف القارئات والشريط الجانبي والمشغّل مع الشاشة، وتعرض صفحات البلدان والروايات كل القارئات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"444","Q. What's New (changelog)","qariah:changelog.v3_2_3.improvements.7 (NEW)
+data/changelog.json (3.2.3: Improvements, line 8)","You stay signed in to your Quran Foundation account through network errors and server outages","يبقى تسجيل دخولك إلى حساب Quran Foundation رغم أخطاء الشبكة وتوقّف الخادم","Added 2026-11-08 (the changelog in Arabic, owner request). Quran Foundation stays in Latin script (glossary row 37).","not reviewed","",""
+"445","Q. What's New (changelog)","qariah:changelog.v3_2_3.fixes.0 (NEW)
+data/changelog.json (3.2.3: Bug Fixes, line 1)","iPhone and iPad: the Mushaf reader turns smoothly between portrait and landscape, without a cropped or squeezed page","iPhone وiPad: تنتقل شاشة المصحف بسلاسة بين الوضعين الرأسي والأفقي، من دون صفحة مقصوصة أو مضغوطة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"446","Q. What's New (changelog)","qariah:changelog.v3_2_3.fixes.1 (NEW)
+data/changelog.json (3.2.3: Bug Fixes, line 2)","Android: in landscape, each Mushaf page lines up with the screen on phones with a camera cutout","Android: في الوضع الأفقي، تتطابق كل صفحة من المصحف مع الشاشة على الهواتف التي فيها فتحة للكاميرا","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"447","Q. What's New (changelog)","qariah:changelog.v3_2_3.fixes.2 (NEW)
+data/changelog.json (3.2.3: Bug Fixes, line 3)","A link to a Mushaf page or a surah opens it in the reader that is already open, and a link no longer opens a second reader","يفتح رابط صفحة المصحف أو السورة في شاشة القراءة المفتوحة، ولم يعد الرابط يفتح شاشة قراءة ثانية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"448","Q. What's New (changelog)","qariah:changelog.v3_2_3.fixes.3 (NEW)
+data/changelog.json (3.2.3: Bug Fixes, line 4)","Android: Play on the Continue Listening widget resumes where you stopped, not at the start of the surah","Android: يستأنف زر التشغيل في أداة «متابعة الاستماع» من حيث توقفت، لا من بداية السورة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"449","Q. What's New (changelog)","qariah:changelog.v3_2_3.fixes.4 (NEW)
+data/changelog.json (3.2.3: Bug Fixes, line 5)","Shuffle shows its message, and Clear cache no longer leaves an empty Qariah card in Control Center","يعرض «تشغيل عشوائي» رسالته، ولم يعد «مسح ذاكرة التخزين المؤقت» يترك بطاقة فارغة لتطبيق قارئة في مركز التحكم","Added 2026-11-08 (the changelog in Arabic, owner request). تشغيل عشوائي = common:actions.shuffle; مسح ذاكرة التخزين المؤقت = settings:storage.clearCacheTitle. Here ""Qariah card"" is the app’s card in the iOS Control Center (مركز التحكم).","not reviewed","",""
+"450","Q. What's New (changelog)","qariah:changelog.v3_1_3.title (NEW)
+data/changelog.json (3.1.3: entry title)","Qariah, rebuilt on Bayaan","تطبيق قارئة، بُني من جديد على Bayaan","Added 2026-11-08 (the changelog in Arabic, owner request). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete. Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"451","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.0.title (NEW)
+data/changelog.json (3.1.3: highlight 1, title)","A new Qariah, built on Bayaan","تطبيق قارئة الجديد، مبني على Bayaan","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"452","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.0.description (NEW)
+data/changelog.json (3.1.3: highlight 1, text)","Qariah has been rebuilt from the ground up on top of Bayaan, the open-source Quran app. You get a modern app and design with a much fuller feature set — and Qariah's mission stays the same: celebrating contemporary women reciters.","أُعيد بناء تطبيق قارئة بالكامل على Bayaan، تطبيق القرآن مفتوح المصدر. تحصل على تطبيق وتصميم حديثين مع ميزات أوسع بكثير، وتبقى رسالة تطبيق قارئة كما هي: الاحتفاء بالقارئات المعاصرات.","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"453","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.1.title (NEW)
+data/changelog.json (3.1.3: highlight 2, title)","Reciters with translations","قارئات بترجمات معاني القرآن","Added 2026-11-08 (the changelog in Arabic, owner request). README decision 6: a recited translation is ترجمة معاني القرآن. Shorter alternative: قارئات بالترجمة.","not reviewed","",""
+"454","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.1.description (NEW)
+data/changelog.json (3.1.3: highlight 2, text)","New reciters with translations of the Quran into English, Spanish, Russian, and more — alongside the classical Hafs catalog. Translation reciters are tagged on every profile.","قارئات جديدات بترجمات معاني القرآن إلى الإنجليزية والإسبانية والروسية وغيرها، إلى جانب تلاوات رواية حفص. وتظهر شارة الترجمة في صفحة كل قارئة للترجمة.","Added 2026-11-08 (the changelog in Arabic, owner request). README decision 6. ""the classical Hafs catalog"" = the recitations in the Hafs rewayah: تلاوات رواية حفص.","not reviewed","",""
+"455","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.2.title (NEW)
+data/changelog.json (3.1.3: highlight 3, title)","Rich reciter profiles","صفحات غنية للقارئات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"456","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.2.description (NEW)
+data/changelog.json (3.1.3: highlight 3, text)","Every reciter now has a profile with their photo, country, bio, recitation count, and the rewayat they recite in. Browse by country with stylized country badges.","لكل قارئة الآن صفحة فيها صورتها وبلدها ونبذة عنها وعدد تلاواتها والروايات التي تتلو بها. وتصفّح حسب البلد بشارات مميّزة للبلدان.","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"457","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.3.title (NEW)
+data/changelog.json (3.1.3: highlight 4, title)","Curated Listen tab","تبويب استماع مختار بعناية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"458","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.3.description (NEW)
+data/changelog.json (3.1.3: highlight 4, text)","A redesigned Listen tab with stacked Reciter and Surah pills, a tall Shuffle pill, and curated rows: Honored Reciters, Paradise Reciters, Newly Added, Full Recordings, Stories of the Prophets, and more.","تبويب الاستماع بتصميم جديد، فيه زرّا «القارئات» و«السور» أحدهما فوق الآخر، وزر طويل لـ«التشغيل العشوائي»، وصفوف مختارة: «قارئات مكرَّمات»، و«قارئات راحلات رحمهنّ الله»، و«أُضيفت حديثًا»، و«التسجيلات الكاملة»، و«قصص الأنبياء»، وغيرها.","Added 2026-11-08 (the changelog in Arabic, owner request). Row names as the app shows them: قارئات مكرَّمات (decision 4), قارئات راحلات رحمهنّ الله (decision 3), أُضيفت حديثًا (qariah:homeRows.newlyAdded). ""Full Recordings"" is the old name of the row that the app now calls القرآن كاملًا; the draft translates the old name. قصص الأنبياء = content:systemPlaylists.storiesProphets.title. ""pills"" = the rounded buttons: زر.","not reviewed","",""
+"459","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.4.title (NEW)
+data/changelog.json (3.1.3: highlight 5, title)","Multiple rewayat","روايات متعددة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"460","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.4.description (NEW)
+data/changelog.json (3.1.3: highlight 5, text)","Read and listen in eight rewayat — Hafs, Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri, and Al-Susi — with per-letter and whole-word diff highlighting in the mushaf.","اقرأ واستمع بثماني روايات: حفص، وورش، وقالون، والبزي، وقنبل، وشعبة، والدوري، والسوسي، مع تمييز مواضع الاختلاف حرفًا حرفًا وكلمةً كلمة في المصحف.","Added 2026-11-08 (the changelog in Arabic, owner request). Rewayah names = content:rewayah.short.*. ""diff highlighting"" = the marking of the places where a rewayah differs from Hafs: تمييز مواضع الاختلاف.","not reviewed","",""
+"461","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.5.title (NEW)
+data/changelog.json (3.1.3: highlight 6, title)","Full mushaf with tajweed","المصحف كاملًا مع التجويد","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"462","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.5.description (NEW)
+data/changelog.json (3.1.3: highlight 6, text)","The complete Uthmani mushaf with tajweed coloring, ayah-by-ayah follow-along highlighting, page jumps, bookmarks, and an immersive reading mode.","المصحف العثماني كاملًا مع تلوين التجويد، وتظليل كل آية مع التلاوة، والانتقال إلى أي صفحة، والعلامات المرجعية، ووضع قراءة غامر.","Added 2026-11-08 (the changelog in Arabic, owner request). Terms from upstream content:onboarding.mushaf.description (تلوين التجويد, وضع قراءة غامر).","not reviewed","",""
+"463","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.6.title (NEW)
+data/changelog.json (3.1.3: highlight 7, title)","Sign in to restore your favorites","سجّل الدخول لاستعادة مفضلتك","Added 2026-11-08 (the changelog in Arabic, owner request). As qariah:account.signInDesc (استعِد مفضلتك).","not reviewed","",""
+"464","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.6.description (NEW)
+data/changelog.json (3.1.3: highlight 7, text)","Sign in with your Quran Foundation account to automatically restore your favorite reciters and surahs from the original Qariah app. Or export and import your data from Settings › Your Data.","سجّل الدخول بحساب Quran Foundation لتستعيد تلقائيًا قارئاتك وسورك المفضلة من تطبيق قارئة السابق. أو صدّر بياناتك واستوردها من الإعدادات › بياناتك.","Added 2026-11-08 (the changelog in Arabic, owner request). تطبيق قارئة السابق = README decision 8; بياناتك = qariah:settings.screens.yourData.","not reviewed","",""
+"465","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.7.title (NEW)
+data/changelog.json (3.1.3: highlight 8, title)","Offline downloads & custom playlists","التنزيلات دون اتصال وقوائم التشغيل المخصصة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"466","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.7.description (NEW)
+data/changelog.json (3.1.3: highlight 8, text)","Download individual surahs or entire playlists for offline listening. Create your own playlists, or use curated ones like Surahs of the Prophets and Stories from the Quran.","نزّل سورًا مفردة أو قوائم تشغيل كاملة للاستماع دون اتصال. وأنشئ قوائم التشغيل الخاصة بك، أو استخدم قوائم مختارة مثل «سور الأنبياء» و«قصص من القرآن».","Added 2026-11-08 (the changelog in Arabic, owner request). First sentence as upstream content:onboarding.downloads.description. The two playlist names have no Arabic in the app yet.","not reviewed","",""
+"467","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.8.title (NEW)
+data/changelog.json (3.1.3: highlight 9, title)","Open source","مفتوح المصدر","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"468","Q. What's New (changelog)","qariah:changelog.v3_1_3.highlights.8.description (NEW)
+data/changelog.json (3.1.3: highlight 9, text)","Qariah is open source on GitHub. Star the repo, report issues, or open a pull request. Link in Settings › Contribute on GitHub.","تطبيق قارئة مفتوح المصدر على GitHub. أضف نجمة إلى المستودع، أو أبلغ عن مشكلة، أو افتح طلب دمج. الرابط في الإعدادات › ساهم عبر GitHub.","Added 2026-11-08 (the changelog in Arabic, owner request). As qariah:settings.githubDesc; ساهم عبر GitHub = settings:index.items.github.title.","not reviewed","",""
+"469","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.0 (NEW)
+data/changelog.json (3.1.3: Features, line 1)","Rebuilt from the ground up on top of Bayaan (github.com/thebayaan/Bayaan), the open-source Quran app — Qariah inherits Bayaan's full feature surface verbatim, with Qariah-specific catalog, branding, and curation layered on top","أُعيد بناؤه بالكامل على Bayaan، تطبيق القرآن مفتوح المصدر (github.com/thebayaan/Bayaan). يرث تطبيق قارئة كل ميزات Bayaan كما هي، ويضيف فوقها مجموعة القارئات والهوية والاختيارات الخاصة به","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39). The link moved to the end of the first sentence, so that it does not break the right-to-left order after the name.","not reviewed","",""
+"470","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.1 (NEW)
+data/changelog.json (3.1.3: Features, line 2)","Reciter catalog of contemporary women reciters, hosted on Cloudflare R2 with a bundled offline fallback","مجموعة من القارئات المعاصرات، مستضافة على Cloudflare R2، مع نسخة احتياطية مضمَّنة في التطبيق تعمل دون اتصال","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"471","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.2 (NEW)
+data/changelog.json (3.1.3: Features, line 3)","Reciters with translations of the Quran into English, Spanish, Russian, and more — tagged on every profile","قارئات بترجمات معاني القرآن إلى الإنجليزية والإسبانية والروسية وغيرها، مع شارة في صفحة كل قارئة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"472","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.3 (NEW)
+data/changelog.json (3.1.3: Features, line 4)","Rich reciter profiles: photo, country, bio, recitation count, narration tabs, and surah list per rewayah","صفحات غنية للقارئات: الصورة، والبلد، والنبذة، وعدد التلاوات، وتبويبات الروايات، وقائمة السور لكل رواية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"473","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.4 (NEW)
+data/changelog.json (3.1.3: Features, line 5)","Browse reciters by country with stylized 2-letter ISO country badges and tap-to-filter","تصفّح القارئات حسب البلد بشارات مميّزة فيها رمز البلد من حرفين (ISO)، واضغط على البلد لتصفية القائمة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"474","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.5 (NEW)
+data/changelog.json (3.1.3: Features, line 6)","Curated Listen-tab rows: Honored Reciters, Paradise Reciters, Newly Added, Full Recordings, Explore by Surah, Explore by Country, Your Favorites, and more","صفوف مختارة في تبويب الاستماع: «قارئات مكرَّمات»، و«قارئات راحلات رحمهنّ الله»، و«أُضيفت حديثًا»، و«التسجيلات الكاملة»، و«استكشف حسب السورة»، و«استكشف حسب البلد»، و«المفضلة»، وغيرها","Added 2026-11-08 (the changelog in Arabic, owner request). Row names as the app shows them: قارئات مكرَّمات (decision 4), قارئات راحلات رحمهنّ الله (decision 3), أُضيفت حديثًا (qariah:homeRows.newlyAdded). ""Full Recordings"" is the old name of the row that the app now calls القرآن كاملًا; the draft translates the old name. ""Explore by Country"" is the old name of the row that the app now calls تصفّح حسب البلد (qariah:homeRows.country). المفضلة = home:home.yourFavorites.","not reviewed","",""
+"475","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.6 (NEW)
+data/changelog.json (3.1.3: Features, line 7)","Redesigned Listen-tab top: stacked Reciter and Surah pills with a tall Shuffle pill","تصميم جديد لأعلى تبويب الاستماع: زرّا «القارئات» و«السور» أحدهما فوق الآخر، مع زر طويل لـ«التشغيل العشوائي»","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"476","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.7 (NEW)
+data/changelog.json (3.1.3: Features, line 8)","Mushaf reading with the full Uthmani script, tajweed coloring, ayah-level follow-along, page jumps, bookmarks, and immersive reading mode","قراءة المصحف بالرسم العثماني الكامل، مع تلوين التجويد، والمتابعة مع التلاوة آيةً آية، والانتقال إلى أي صفحة، والعلامات المرجعية، ووضع القراءة الغامر","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"477","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.8 (NEW)
+data/changelog.json (3.1.3: Features, line 9)","Eight rewayat — Hafs, Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri (Abu Amr), Al-Susi — with per-letter and whole-word diff highlighting; calligraphy glyphs (ScheherazadeNew) on every rewayah card","ثماني روايات: حفص، وورش، وقالون، والبزي، وقنبل، وشعبة، والدوري (أبو عمرو)، والسوسي، مع تمييز مواضع الاختلاف حرفًا حرفًا وكلمةً كلمة، وخط عربي (ScheherazadeNew) على بطاقة كل رواية","Added 2026-11-08 (the changelog in Arabic, owner request). Rewayah names = content:rewayah.short.*. ""diff highlighting"" = the marking of the places where a rewayah differs from Hafs: تمييز مواضع الاختلاف.","not reviewed","",""
+"478","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.9 (NEW)
+data/changelog.json (3.1.3: Features, line 10)","Rewayah-aware player: verse text renders in the currently-playing rewayah; bookmarks remember their rewayah; a toast tells you when it switches","مشغّل يراعي الرواية: يظهر نص الآية بالرواية التي تُشغَّل الآن، وتحفظ العلامات المرجعية روايتها، وتُعلمك رسالة قصيرة عند تغيّر الرواية","Added 2026-11-08 (the changelog in Arabic, owner request). ""a toast"" = a short message on the screen: رسالة قصيرة.","not reviewed","",""
+"479","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.10 (NEW)
+data/changelog.json (3.1.3: Features, line 11)","Custom playlists with reorder + delete, plus curated playlists: Surahs of the Prophets (expanded), Stories from the Quran, and more","قوائم تشغيل مخصصة يمكن إعادة ترتيبها وحذفها، وقوائم مختارة: «سور الأنبياء» (بعد توسيعها)، و«قصص من القرآن»، وغيرها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"480","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.11 (NEW)
+data/changelog.json (3.1.3: Features, line 12)","Sign in with your Quran Foundation account to restore favorite reciters and surahs from the original Qariah app","سجّل الدخول بحساب Quran Foundation لتستعيد القارئات والسور المفضلة من تطبيق قارئة السابق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"481","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.12 (NEW)
+data/changelog.json (3.1.3: Features, line 13)","Export and Import your data as JSON from Settings › Your Data — round-trippable backups, no account required","صدّر بياناتك واستوردها بصيغة JSON من الإعدادات › بياناتك: نسخ احتياطية تستعيد كل شيء، من دون حساب","Added 2026-11-08 (the changelog in Arabic, owner request). ""round-trippable"" = an export that an import restores in full.","not reviewed","",""
+"482","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.13 (NEW)
+data/changelog.json (3.1.3: Features, line 14)","Offline downloads for individual surahs and entire playlists, with progress tracking and storage management","تنزيل سور مفردة وقوائم تشغيل كاملة للاستماع دون اتصال، مع متابعة التقدّم وإدارة مساحة التخزين","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"483","Q. What's New (changelog)","qariah:changelog.v3_1_3.features.14 (NEW)
+data/changelog.json (3.1.3: Features, line 15)","Deep-linkable share buttons on verses, surahs, mushaf pages, reciters, and recitations","أزرار مشاركة بروابط تفتح التطبيق مباشرة، للآيات والسور وصفحات المصحف والقارئات والتلاوات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"484","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.0 (NEW)
+data/changelog.json (3.1.3: Improvements, line 1)","Settings › Default Reciter now lists all reciters with the complete Quran without requiring a search query","تعرض الإعدادات › القارئة الافتراضية الآن كل القارئات اللواتي لهنّ القرآن كاملًا، من دون الحاجة إلى البحث","Added 2026-11-08 (the changelog in Arabic, owner request). القارئة الافتراضية = settings:index.items.defaultReciter.title.","not reviewed","",""
+"485","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.1 (NEW)
+data/changelog.json (3.1.3: Improvements, line 2)","Default reciter on first launch is now guaranteed to have a complete Quran","أصبحت القارئة الافتراضية عند فتح التطبيق أول مرة قارئةً لها القرآن كاملًا دائمًا","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"486","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.2 (NEW)
+data/changelog.json (3.1.3: Improvements, line 3)","Mini-player no longer blocks scroll in Browse All","لم يعد المشغّل المصغّر يمنع التمرير في «تصفّح الكل»","Added 2026-11-08 (the changelog in Arabic, owner request). تصفّح الكل = home:browse.browseAll.","not reviewed","",""
+"487","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.3 (NEW)
+data/changelog.json (3.1.3: Improvements, line 4)","Queue and player rows now show reciter photos instead of colored placeholders","تعرض صفوف قائمة الانتظار والمشغّل الآن صور القارئات بدلًا من مربعات ملوّنة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"488","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.4 (NEW)
+data/changelog.json (3.1.3: Improvements, line 5)","Reciter name now shows as subtitle on Queue rows","يظهر اسم القارئة الآن عنوانًا فرعيًا في صفوف قائمة الانتظار","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"489","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.5 (NEW)
+data/changelog.json (3.1.3: Improvements, line 6)","Stories of the Prophets expanded to include Al-A'raf","توسّعت قائمة «قصص الأنبياء» لتشمل سورة الأعراف","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"490","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.6 (NEW)
+data/changelog.json (3.1.3: Improvements, line 7)","Browse All Surahs header fixed and surah tap now goes straight to the filtered reciter list","إصلاح رأس صفحة «تصفّح جميع السور»، والضغط على سورة يفتح الآن قائمة القارئات المصفّاة مباشرة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"491","Q. What's New (changelog)","qariah:changelog.v3_1_3.improvements.7 (NEW)
+data/changelog.json (3.1.3: Improvements, line 8)","Translations are now a tagged badge on the reciter profile rather than a noisy filter pill","أصبحت الترجمة شارة في صفحة القارئة بدلًا من زر تصفية مزدحم","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"492","Q. What's New (changelog)","qariah:changelog.v3_1_3.fixes.0 (NEW)
+data/changelog.json (3.1.3: Bug Fixes, line 1)","Default Reciter screen no longer requires typing in the search bar to show options","لم تعد شاشة «القارئة الافتراضية» تتطلب الكتابة في شريط البحث لعرض الخيارات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"493","Q. What's New (changelog)","qariah:changelog.v3_1_3.fixes.1 (NEW)
+data/changelog.json (3.1.3: Bug Fixes, line 2)","Calligraphy on rewayah cards no longer gets cut off","لم يعد الخط العربي على بطاقات الروايات يُقصّ","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"494","Q. What's New (changelog)","qariah:changelog.v3_1_3.fixes.2 (NEW)
+data/changelog.json (3.1.3: Bug Fixes, line 3)","Country tap on the Explore-by-Country row filters the reciter list correctly","يصفّي الضغط على بلد في صف «استكشف حسب البلد» قائمة القارئات بشكل صحيح","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"495","Q. What's New (changelog)","qariah:changelog.v3_1_3.fixes.3 (NEW)
+data/changelog.json (3.1.3: Bug Fixes, line 4)","Browse All Surahs no longer shows a duplicate header","لم تعد صفحة «تصفّح جميع السور» تعرض رأسًا مكررًا","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"496","Q. What's New (changelog)","qariah:changelog.v3_1_3.fixes.4 (NEW)
+data/changelog.json (3.1.3: Bug Fixes, line 5)","Onboarding carousel updated: the Ambient Sounds slide was removed (the feature is still available in the player)","تحديث شاشات التعريف: حُذفت شاشة «الأصوات المحيطة» (الميزة ما زالت متاحة في المشغّل)","Added 2026-11-08 (the changelog in Arabic, owner request). الأصوات المحيطة = content:onboarding.ambient.title.","not reviewed","",""
+"497","Q. What's New (changelog)","qariah:changelog.v2_2.title (NEW)
+data/changelog.json (2.2: entry title)","A More Personal Mushaf","مصحف بلمسة شخصية","Added 2026-11-08 (the changelog in Arabic, owner request). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete. A literal مصحف أكثر خصوصية can read as ""more private"". Alternative: مصحف أقرب إليك.","not reviewed","",""
+"498","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.0.title (NEW)
+data/changelog.json (2.2: highlight 1, title)","Bayaan is now Open Source","Bayaan الآن مفتوح المصدر","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan’s own release, before the Qariah fork. Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"499","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.0.description (NEW)
+data/changelog.json (2.2: highlight 1, text)","Bayaan is now AGPL-3.0 and on GitHub. Star the repo, report issues, or open a pull request. Link in Settings › About Bayaan","أصبح Bayaan مرخّصًا برخصة AGPL-3.0 ومتاحًا على GitHub. أضف نجمة إلى المستودع، أو أبلغ عن مشكلة، أو افتح طلب دمج. الرابط في الإعدادات › عن تطبيق Bayaan","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39). عن تطبيق … = settings:index.items.about.title.","not reviewed","",""
+"500","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.1.title (NEW)
+data/changelog.json (2.2: highlight 2, title)","7 More Rewayat","7 روايات إضافية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"501","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.1.description (NEW)
+data/changelog.json (2.2: highlight 2, text)","Read the mushaf in Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri, and Al-Susi alongside Hafs, with per-letter and whole-word diff highlighting","اقرأ المصحف بروايات ورش وقالون والبزي وقنبل وشعبة والدوري والسوسي إلى جانب حفص، مع تمييز مواضع الاختلاف حرفًا حرفًا وكلمةً كلمة","Added 2026-11-08 (the changelog in Arabic, owner request). ""diff highlighting"" = the marking of the places where a rewayah differs from Hafs: تمييز مواضع الاختلاف.","not reviewed","",""
+"502","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.2.title (NEW)
+data/changelog.json (2.2: highlight 3, title)","Rewayah Everywhere","الرواية في كل مكان","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"503","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.2.description (NEW)
+data/changelog.json (2.2: highlight 3, text)","The player renders verse text in the currently-playing rewayah, saved bookmarks remember which rewayah they were made in, and a toast tells you when it switches","يعرض المشغّل نص الآية بالرواية التي تُشغَّل الآن، وتحفظ العلامات المرجعية الرواية التي أُنشئت بها، وتُعلمك رسالة قصيرة عند تغيّر الرواية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"504","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.3.title (NEW)
+data/changelog.json (2.2: highlight 4, title)","Share Anything","شارك أي شيء","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"505","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.3.description (NEW)
+data/changelog.json (2.2: highlight 4, text)","New share buttons on verses, surahs, mushaf pages, reciters, recitations, adhkar, and dhikr. Deep links open straight back into the app","أزرار مشاركة جديدة للآيات والسور وصفحات المصحف والقارئات والتلاوات والأذكار والذكر. وتفتح الروابط التطبيق مباشرة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"506","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.4.title (NEW)
+data/changelog.json (2.2: highlight 5, title)","Surahs Tab","تبويب السور","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"507","Q. What's New (changelog)","qariah:changelog.v2_2.highlights.4.description (NEW)
+data/changelog.json (2.2: highlight 5, text)","A dedicated tab for the whole mushaf, with juz groupings and a continue-reading hero that remembers where you left off","تبويب مخصص للمصحف كله، مع تجميع حسب الأجزاء، وبطاقة «متابعة القراءة» التي تتذكر أين توقفت","Added 2026-11-08 (the changelog in Arabic, owner request). متابعة القراءة = home:hero.continueReading. ""hero"" = the large card at the top: بطاقة.","not reviewed","",""
+"508","Q. What's New (changelog)","qariah:changelog.v2_2.features.0 (NEW)
+data/changelog.json (2.2: Features, line 1)","Bayaan is now open source at github.com/thebayaan/Bayaan under AGPL-3.0; a new Contribute on GitHub link in Settings › About Bayaan opens the repo","أصبح Bayaan مفتوح المصدر على github.com/thebayaan/Bayaan برخصة AGPL-3.0، ويفتح رابط «ساهم عبر GitHub» الجديد في الإعدادات › عن تطبيق Bayaan المستودع","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"509","Q. What's New (changelog)","qariah:changelog.v2_2.features.1 (NEW)
+data/changelog.json (2.2: Features, line 2)","7 new rewayat with full mushaf text and diff highlighting: Shu'bah, Al-Bazzi, Qunbul, Warsh, Qalun, Al-Duri (Abu Amr), Al-Susi. 8 rewayat with text in total, Hafs included","7 روايات جديدة بنص المصحف كاملًا مع تمييز مواضع الاختلاف: شعبة، والبزي، وقنبل، وورش، وقالون، والدوري (أبو عمرو)، والسوسي. فيصبح عدد الروايات ذات النص 8 روايات، منها حفص","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"510","Q. What's New (changelog)","qariah:changelog.v2_2.features.2 (NEW)
+data/changelog.json (2.2: Features, line 3)","Canonical rewayah identity module with support for all 20 qira'at narrations; the 12 text-less rewayat appear in the picker as audio-only entries","وحدة موحّدة لتعريف الروايات تدعم روايات القراءات العشرين كلها، وتظهر الروايات الاثنتا عشرة التي ليس لها نص في قائمة الاختيار بالصوت فقط","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"511","Q. What's New (changelog)","qariah:changelog.v2_2.features.3 (NEW)
+data/changelog.json (2.2: Features, line 4)","Rewayah-aware player: verse text renders in the currently-playing rewayah; bookmarks, notes, highlights, and share URLs carry the rewayah stamp","مشغّل يراعي الرواية: يظهر نص الآية بالرواية التي تُشغَّل الآن، وتحمل العلامات المرجعية والملاحظات والتظليلات وروابط المشاركة اسم الرواية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"512","Q. What's New (changelog)","qariah:changelog.v2_2.features.4 (NEW)
+data/changelog.json (2.2: Features, line 5)","Char-level tajweed highlights for Warsh/Qalun (madd al-badal, tashil, ibdal, taghliz al-lam, silah) plus whole-word mukhtalif tinting for Al-Duri/Al-Susi","تمييز أحكام التجويد حرفًا حرفًا لروايتي ورش وقالون (مدّ البدل، والتسهيل، والإبدال، وتغليظ اللام، والصلة)، وتلوين الكلمات المختلف فيها كاملةً لروايتي الدوري والسوسي","Added 2026-11-08 (the changelog in Arabic, owner request). The tajweed terms are the standard Arabic names of the rules that the English transliterates.","not reviewed","",""
+"513","Q. What's New (changelog)","qariah:changelog.v2_2.features.5 (NEW)
+data/changelog.json (2.2: Features, line 6)","""Now reading"" toast when the currently-playing track's rewayah transitions","رسالة قصيرة «الرواية الحالية» عند تغيّر رواية المقطع الذي يُشغَّل","Added 2026-11-08 (the changelog in Arabic, owner request). The toast text is content:toasts.nowReading (الرواية الحالية).","not reviewed","",""
+"514","Q. What's New (changelog)","qariah:changelog.v2_2.features.6 (NEW)
+data/changelog.json (2.2: Features, line 7)","Consistent foreground diff highlighting across paginated mushaf, vertical mushaf, and list modes. Previously only the paginated view painted them","تمييز موحّد لمواضع الاختلاف في عرض الصفحات، والعرض العمودي، وعرض القائمة. وكان عرض الصفحات وحده يميّزها من قبل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"515","Q. What's New (changelog)","qariah:changelog.v2_2.features.7 (NEW)
+data/changelog.json (2.2: Features, line 8)","Collapsible accordion for the rewayat picker in mushaf settings with the diff toggle promoted above it; color legend disclosure per rewayah","قائمة قابلة للطي لاختيار الرواية في إعدادات المصحف، ومفتاح تمييز الاختلاف فوقها، ودليل الألوان لكل رواية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"516","Q. What's New (changelog)","qariah:changelog.v2_2.features.8 (NEW)
+data/changelog.json (2.2: Features, line 9)","Shareable deep links for verses, surahs, mushaf pages, reciters, recitations, adhkar super-categories, and individual dhikr. All open back into the app","روابط قابلة للمشاركة للآيات والسور وصفحات المصحف والقارئات والتلاوات وفئات الأذكار الرئيسية وكل ذكر على حدة، وكلها تفتح التطبيق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"517","Q. What's New (changelog)","qariah:changelog.v2_2.features.9 (NEW)
+data/changelog.json (2.2: Features, line 10)","Share buttons in player options, surah options, verse actions, mushaf header, adhkar index, dhikr screen, and the recent-reciter long-press sheet","أزرار مشاركة في خيارات المشغّل، وخيارات السورة، وإجراءات الآية، ورأس المصحف، وفهرس الأذكار، وشاشة الذكر، والقائمة التي تظهر عند الضغط المطوّل على قارئة استمعت إليها مؤخرًا","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"518","Q. What's New (changelog)","qariah:changelog.v2_2.features.10 (NEW)
+data/changelog.json (2.2: Features, line 11)","Theme-aware Open Graph images (light/dark) generated server-side with custom fonts for surah and verse share links","صور Open Graph تتبع المظهر (فاتح أو داكن)، يُنشئها الخادم بخطوط مخصصة لروابط مشاركة السور والآيات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"519","Q. What's New (changelog)","qariah:changelog.v2_2.features.11 (NEW)
+data/changelog.json (2.2: Features, line 12)","New Surahs tab with juz groupings, continue-reading hero that resumes at your last-read page, and shared gradient-mesh styling with the hero","تبويب السور الجديد مع تجميع حسب الأجزاء، وبطاقة «متابعة القراءة» التي تفتح آخر صفحة قرأتها، وتنسيق بألوان متدرّجة مشترك مع البطاقة الرئيسية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"520","Q. What's New (changelog)","qariah:changelog.v2_2.features.12 (NEW)
+data/changelog.json (2.2: Features, line 13)","Listening insights: anonymous PostHog analytics (30s/10% meaningful-listen threshold) with opt-out, Sentry crash reporting, local MMKV aggregation for offline events","إحصاءات الاستماع: تحليلات PostHog مجهولة الهوية (يُحسب الاستماع بعد 30 ثانية أو 10% من التلاوة) مع خيار الإيقاف، وتقارير الأعطال عبر Sentry، وتجميع محلي عبر MMKV للأحداث دون اتصال","Added 2026-11-08 (the changelog in Arabic, owner request). Product names (PostHog, Sentry, MMKV) stay in Latin script.","not reviewed","",""
+"521","Q. What's New (changelog)","qariah:changelog.v2_2.features.13 (NEW)
+data/changelog.json (2.2: Features, line 14)","Bayaan backend API integration for reciter catalog. App now pulls from api.thebayaan.com with a local bundled fallback and cache","ربط مجموعة القارئات بواجهة API لخادم Bayaan. يجلب التطبيق البيانات الآن من api.thebayaan.com، مع نسخة احتياطية مضمَّنة وذاكرة تخزين مؤقت محلية","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan stays in Latin script (glossary row 39).","not reviewed","",""
+"522","Q. What's New (changelog)","qariah:changelog.v2_2.features.14 (NEW)
+data/changelog.json (2.2: Features, line 15)","Community-fork friendly: app runs without an API key using the bundled fallback catalog","مناسب للنسخ المجتمعية: يعمل التطبيق من دون مفتاح API باستخدام المجموعة الاحتياطية المضمَّنة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"523","Q. What's New (changelog)","qariah:changelog.v2_2.features.15 (NEW)
+data/changelog.json (2.2: Features, line 16)","iOS 26 Liquid Glass treatment for the search-tab browse tiles","مظهر Liquid Glass في iOS 26 لمربعات التصفّح في تبويب البحث","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"524","Q. What's New (changelog)","qariah:changelog.v2_2.features.16 (NEW)
+data/changelog.json (2.2: Features, line 17)","Cross-platform network-status toasts on connection loss, recovery, and backend-fallback transitions. Replaces the persistent pill banner","رسائل قصيرة عن حالة الشبكة على كل الأنظمة عند انقطاع الاتصال وعودته وعند التحوّل إلى البيانات الاحتياطية، بدلًا من الشريط الدائم","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"525","Q. What's New (changelog)","qariah:changelog.v2_2.features.17 (NEW)
+data/changelog.json (2.2: Features, line 18)","Share recent-played recitation from the reciter long-press sheet with reciter + surah + rewayah context","مشاركة آخر تلاوة استمعت إليها من القائمة التي تظهر عند الضغط المطوّل على القارئة، مع اسم القارئة والسورة والرواية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"526","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.0 (NEW)
+data/changelog.json (2.2: Improvements, line 1)","iOS 26 polish pass: inset handling across scroll views, search-keyboard edge cases, surah-card cleanup","تحسينات لـ iOS 26: هوامش قوائم التمرير، وحالات خاصة في لوحة مفاتيح البحث، وتنظيف بطاقات السور","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"527","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.1 (NEW)
+data/changelog.json (2.2: Improvements, line 2)","Mini-player auto-collapses on scroll in the mushaf-settings and search tabs (iOS 26)","يُطوى المشغّل المصغّر تلقائيًا عند التمرير في إعدادات المصحف وتبويب البحث (iOS 26)","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"528","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.2 (NEW)
+data/changelog.json (2.2: Improvements, line 3)","Adhkar cards now show titles below the artwork with sharper corners, preserving the home-screen vertical rhythm","تعرض بطاقات الأذكار الآن العناوين أسفل الصورة بزوايا أكثر حدّة، مع الحفاظ على تناسق المسافات في الشاشة الرئيسية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"529","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.3 (NEW)
+data/changelog.json (2.2: Improvements, line 4)","Clearer 'Add reciter to favorites' vs 'Add to loved' labels in the recent-reciter sheet; heart icon for loved is bigger","تسميات أوضح للتمييز بين «إضافة القارئة إلى المفضلة» و«إضافة إلى المحبّبة» في قائمة القارئة التي استمعت إليها مؤخرًا، وأيقونة القلب للمحبّبة أكبر","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"530","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.4 (NEW)
+data/changelog.json (2.2: Improvements, line 5)","Review and Learn About icons render at full text color (were previously dimmed by hardcoded opacity)","تظهر أيقونتا «التقييم» و«تعرّف على» بلون النص الكامل (كانتا باهتتين من قبل)","Added 2026-11-08 (the changelog in Arabic, owner request). تعرّف على as sheets:options.learnAboutSurah (تعرّف على السورة).","not reviewed","",""
+"531","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.5 (NEW)
+data/changelog.json (2.2: Improvements, line 6)","Adhkar See More button, rewayah-aware navigation context, and canonical category ordering","زر «عرض المزيد» في الأذكار، وتنقّل يراعي الرواية، وترتيب موحّد للفئات","Added 2026-11-08 (the changelog in Arabic, owner request). عرض المزيد = home:home.seeMore.","not reviewed","",""
+"532","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.6 (NEW)
+data/changelog.json (2.2: Improvements, line 7)","Rewayah displayed in mushaf header meta","تظهر الرواية في معلومات رأس المصحف","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"533","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.7 (NEW)
+data/changelog.json (2.2: Improvements, line 8)","Quran tab icon resized for visual balance","تغيير حجم أيقونة تبويب القرآن لتوازن بصري أفضل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"534","Q. What's New (changelog)","qariah:changelog.v2_2.improvements.8 (NEW)
+data/changelog.json (2.2: Improvements, line 9)","Cached reciter data is used immediately on startup (no blank state while the API responds)","تُستخدم بيانات القارئات المخزَّنة فور فتح التطبيق (لا شاشة فارغة أثناء انتظار ردّ الخادم)","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"535","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.0 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 1)","Recovered users stuck on a stale pre-canonical rewayah slug (""qaloon"", ""shouba"", etc.) where the mushaf would fail to load","معالجة حالة المستخدمين الذين بقوا على معرّف رواية قديم (مثل «qaloon» و«shouba») كان يمنع المصحف من التحميل","Added 2026-11-08 (the changelog in Arabic, owner request). The two slugs are code values and stay in Latin script.","not reviewed","",""
+"536","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.1 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 2)","Android toasts now show the full text instead of dropping the subtitle line","تعرض الرسائل القصيرة على Android الآن النص كاملًا بدلًا من إسقاط السطر الثاني","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"537","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.2 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 3)","Explore-tab bento tiles no longer double-pad under the iOS 26 search bar","لم تعد مربعات تبويب الاستكشاف تحصل على هامش مضاعف أسفل شريط البحث في iOS 26","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"538","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.3 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 4)","Share sheet from the recent-reciter options no longer conflicts with the dismissing action sheet","لم تعد نافذة المشاركة من خيارات القارئة التي استمعت إليها مؤخرًا تتعارض مع قائمة الإجراءات التي تُغلق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"539","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.4 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 5)","Fixed 4 codepoints that weren't in the DigitalKhatt font (substituted cleanly)","إصلاح 4 محارف لم تكن في خط DigitalKhatt (استُبدلت بمحارف مناسبة)","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"540","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.5 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 6)","Android crash on setColorScheme(null); settings top-inset fix","إصلاح إغلاق مفاجئ على Android عند setColorScheme(null)، وإصلاح الهامش العلوي في الإعدادات","Added 2026-11-08 (the changelog in Arabic, owner request). setColorScheme(null) is code and stays as it is.","not reviewed","",""
+"541","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.6 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 7)","Adhkar header styling and settings-screen scroll behavior","تنسيق رأس الأذكار، وسلوك التمرير في شاشة الإعدادات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"542","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.7 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 8)","What's New onboarding now filters by version","تعرض شاشات «ما الجديد» الآن ما يناسب الإصدار فقط","Added 2026-11-08 (the changelog in Arabic, owner request). ما الجديد = settings:index.items.whatsNew.title.","not reviewed","",""
+"543","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.8 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 9)","TrackInfo navigation cleanup and hydration timeout fallback","تنظيف التنقّل في معلومات المقطع، وحل احتياطي عند تأخّر تحميل البيانات المحفوظة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"544","Q. What's New (changelog)","qariah:changelog.v2_2.fixes.9 (NEW)
+data/changelog.json (2.2: Bug Fixes, line 10)","Floating player, player-sheet header, and upload UI refinements","تحسينات في المشغّل العائم، ورأس شاشة المشغّل، وواجهة استيراد الملفات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"545","Q. What's New (changelog)","qariah:changelog.v2_1.title (NEW)
+data/changelog.json (2.1: entry title)","Deeper Understanding","فهم أعمق","Added 2026-11-08 (the changelog in Arabic, owner request). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete.","not reviewed","",""
+"546","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.0.title (NEW)
+data/changelog.json (2.1: highlight 1, title)","Word by Word","كلمة بكلمة","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.wbw.title (""Word by Word"").","not reviewed","",""
+"547","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.0.description (NEW)
+data/changelog.json (2.1: highlight 1, text)","Tap any word to see its meaning, transliteration, and grammar right in the mushaf or player","اضغط على أي كلمة لترى معناها ونطقها بالحروف اللاتينية وإعرابها، مباشرة في المصحف أو المشغّل","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.wbw.description (""Tap any word to see its meaning, transliteration, and grammar — right in the mushaf or player.""), without the full stop, as the English.","not reviewed","",""
+"548","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.1.title (NEW)
+data/changelog.json (2.1: highlight 2, title)","Translations & Tafseer","الترجمات والتفاسير","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.translations.title (""Translations & Tafseer"").","not reviewed","",""
+"549","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.1.description (NEW)
+data/changelog.json (2.1: highlight 2, text)","Browse dozens of translations and scholarly commentaries in multiple languages, all downloadable for offline use","تصفّح عشرات الترجمات والتفاسير بلغات متعددة، وكلها قابلة للتنزيل للاستخدام دون اتصال","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.translations.description (""Browse dozens of translations and scholarly commentaries in multiple languages, all downloadable for offline use.""), without the full stop, as the English.","not reviewed","",""
+"550","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.2.title (NEW)
+data/changelog.json (2.1: highlight 3, title)","Thematic Highlighting","التظليل الموضوعي","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.themes.title (""Thematic Highlighting"").","not reviewed","",""
+"551","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.2.description (NEW)
+data/changelog.json (2.1: highlight 3, text)","Verses are color-coded by theme so you can see the structure and topics of each surah at a glance","تُلوَّن الآيات حسب موضوعاتها لترى بنية كل سورة وموضوعاتها بنظرة واحدة","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.themes.description (""Verses are color-coded by theme so you can see the structure and topics of each surah at a glance.""), without the full stop, as the English.","not reviewed","",""
+"552","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.3.title (NEW)
+data/changelog.json (2.1: highlight 4, title)","IndoPak Script","الخط الهندي","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.indopak.title (""IndoPak Script"").","not reviewed","",""
+"553","Q. What's New (changelog)","qariah:changelog.v2_1.highlights.3.description (NEW)
+data/changelog.json (2.1: highlight 4, text)","Switch to the IndoPak Nastaliq script in the mushaf for the style used across South Asia","انتقل إلى خط النستعليق الهندي في المصحف، وهو النمط المستخدم في جنوب آسيا","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.indopak.description (""Switch to the IndoPak Nastaliq script in the mushaf for the style used across South Asia.""), without the full stop, as the English.","not reviewed","",""
+"554","Q. What's New (changelog)","qariah:changelog.v2_0.title (NEW)
+data/changelog.json (2.0: entry title)","A New Chapter","فصل جديد","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.welcome.subtitle (""A New Chapter""). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete.","not reviewed","",""
+"555","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.0.title (NEW)
+data/changelog.json (2.0: highlight 1, title)","The Mushaf","المصحف","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.mushaf.title (""The Mushaf"").","not reviewed","",""
+"556","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.0.description (NEW)
+data/changelog.json (2.0: highlight 1, text)","A dedicated reading screen with full Uthmani script, tajweed coloring, and immersive mode","شاشة قراءة مخصصة بالرسم العثماني الكامل، وتلوين التجويد، ووضع قراءة غامر","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.mushaf.description (""A dedicated reading screen with the full Uthmani script, beautiful tajweed coloring, and an immersive reading mode.""), without the full stop, as the English. Upstream’s English is longer (""the full Uthmani script, beautiful tajweed coloring, and an immersive reading mode""); its Arabic fits this shorter English.","not reviewed","",""
+"557","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.1.title (NEW)
+data/changelog.json (2.0: highlight 2, title)","Follow Along","المتابعة مع التلاوة","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.highlighting.title (""Follow Along"").","not reviewed","",""
+"558","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.1.description (NEW)
+data/changelog.json (2.0: highlight 2, text)","Each ayah highlights in sync with the recitation, available for most reciters","تُظلَّل كل آية بالتزامن مع التلاوة، وهي متاحة لمعظم القارئات","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan's own release, before the Qariah fork. The draft keeps the feminine for a reciter (README convention); Bayaan's catalog then had mostly men, so a reviewer can choose the masculine قرّاء / قارئًا. First clause as upstream content:onboarding.highlighting.description.","not reviewed","",""
+"559","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.2.title (NEW)
+data/changelog.json (2.0: highlight 3, title)","Ambient Sounds","الأصوات المحيطة","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.ambient.title (""Ambient Sounds"").","not reviewed","",""
+"560","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.2.description (NEW)
+data/changelog.json (2.0: highlight 3, text)","Layer nature soundscapes over your recitation for a focused experience","أضف أصواتًا طبيعية إلى التلاوة لتجربة أكثر تركيزًا","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"561","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.3.title (NEW)
+data/changelog.json (2.0: highlight 4, title)","Verse Interactions","التفاعل مع الآيات","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.verseInteractions.title (""Verse Interactions"").","not reviewed","",""
+"562","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.3.description (NEW)
+data/changelog.json (2.0: highlight 4, text)","Bookmark, highlight, take notes, copy, and share any verse","أضف علامة مرجعية إلى أي آية، أو ظلّلها، أو دوّن عليها ملاحظة، أو انسخها وشاركها","Added 2026-11-08 (the changelog in Arabic, owner request). The first sentence of upstream content:onboarding.verseInteractions.description.","not reviewed","",""
+"563","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.4.title (NEW)
+data/changelog.json (2.0: highlight 5, title)","Personal Recitations","تلاواتك الخاصة","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.uploads.title (""Personal Recitations"").","not reviewed","",""
+"564","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.4.description (NEW)
+data/changelog.json (2.0: highlight 5, text)","Import, tag, and organize your own audio recordings","استورد تسجيلاتك الصوتية، وأضف إليها البيانات، ونظّمها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"565","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.5.title (NEW)
+data/changelog.json (2.0: highlight 6, title)","Adhkar (Remembrance)","الأذكار","Added 2026-11-08 (the changelog in Arabic, owner request). The Arabic is upstream's content:onboarding.adhkar.title (""Adhkar (Remembrance)"").","not reviewed","",""
+"566","Q. What's New (changelog)","qariah:changelog.v2_0.highlights.5.description (NEW)
+data/changelog.json (2.0: highlight 6, text)","Complete Hisnul Muslim collection with audio playback and saved favorites","مجموعة حصن المسلم كاملة مع التشغيل الصوتي وحفظ المفضلة","Added 2026-11-08 (the changelog in Arabic, owner request). As upstream content:onboarding.adhkar.description, without ""Play All mode"".","not reviewed","",""
+"567","Q. What's New (changelog)","qariah:changelog.v2_0.features.0 (NEW)
+data/changelog.json (2.0: Features, line 1)","Digital Uthmani Mushaf with Skia rendering and tajweed coloring","مصحف عثماني رقمي يُرسم بتقنية Skia، مع تلوين التجويد","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"568","Q. What's New (changelog)","qariah:changelog.v2_0.features.1 (NEW)
+data/changelog.json (2.0: Features, line 2)","Ayah-by-ayah timestamp tracking and auto-scroll for 43 reciters","تتبّع توقيت كل آية والتمرير التلقائي لتلاوات 43 قارئة","Added 2026-11-08 (the changelog in Arabic, owner request). Bayaan's own release, before the Qariah fork. The draft keeps the feminine for a reciter (README convention); Bayaan's catalog then had mostly men, so a reviewer can choose the masculine قرّاء / قارئًا.","not reviewed","",""
+"569","Q. What's New (changelog)","qariah:changelog.v2_0.features.2 (NEW)
+data/changelog.json (2.0: Features, line 3)","Complete Hisnul Muslim adhkar collection with audio and Play All","أذكار حصن المسلم كاملة مع الصوت و«تشغيل الكل»","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"570","Q. What's New (changelog)","qariah:changelog.v2_0.features.3 (NEW)
+data/changelog.json (2.0: Features, line 4)","8 ambient nature soundscapes with gapless dual-player crossfade","8 أصوات طبيعية محيطة، مع انتقال سلس بين مشغّلين من دون انقطاع","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"571","Q. What's New (changelog)","qariah:changelog.v2_0.features.4 (NEW)
+data/changelog.json (2.0: Features, line 5)","Verse annotations: bookmark, highlight, notes, copy, share","التعليقات على الآيات: علامة مرجعية، وتظليل، وملاحظات، ونسخ، ومشاركة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"572","Q. What's New (changelog)","qariah:changelog.v2_0.features.5 (NEW)
+data/changelog.json (2.0: Features, line 6)","Personal recitations upload with metadata tagging","استيراد التلاوات الخاصة مع إضافة بياناتها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"573","Q. What's New (changelog)","qariah:changelog.v2_0.features.6 (NEW)
+data/changelog.json (2.0: Features, line 7)","Immersive reading mode with tap-to-hide chrome","وضع قراءة غامر، تُخفي فيه أدوات الشاشة بلمسة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"574","Q. What's New (changelog)","qariah:changelog.v2_0.features.7 (NEW)
+data/changelog.json (2.0: Features, line 8)","Mushaf audio player with ayah-by-ayah playback","مشغّل صوتي في المصحف يشغّل التلاوة آيةً آية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"575","Q. What's New (changelog)","qariah:changelog.v2_0.features.8 (NEW)
+data/changelog.json (2.0: Features, line 9)","Verse share cards with Skia rendering","بطاقات لمشاركة الآيات تُرسم بتقنية Skia","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"576","Q. What's New (changelog)","qariah:changelog.v2_0.features.9 (NEW)
+data/changelog.json (2.0: Features, line 10)","Similar verses and shared phrases discovery","اكتشاف الآيات المتشابهة والعبارات المشتركة","Added 2026-11-08 (the changelog in Arabic, owner request). Terms = sheets:verseActions.similarVerses and .sharedPhrases.","not reviewed","",""
+"577","Q. What's New (changelog)","qariah:changelog.v2_0.features.10 (NEW)
+data/changelog.json (2.0: Features, line 11)","Mushaf session restore on app relaunch","استعادة جلسة المصحف عند إعادة فتح التطبيق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"578","Q. What's New (changelog)","qariah:changelog.v2_0.features.11 (NEW)
+data/changelog.json (2.0: Features, line 12)","Skia surah headers and mushaf-style basmala in player","عناوين السور بتقنية Skia، والبسملة بخط المصحف في المشغّل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"579","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.0 (NEW)
+data/changelog.json (2.0: Improvements, line 1)","New expo-audio engine replacing react-native-track-player","محرك الصوت الجديد expo-audio بدلًا من react-native-track-player","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"580","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.1 (NEW)
+data/changelog.json (2.0: Improvements, line 2)","Redesigned search with dual-mode browse/search crossfade","بحث بتصميم جديد مع انتقال سلس بين وضعي التصفّح والبحث","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"581","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.2 (NEW)
+data/changelog.json (2.0: Improvements, line 3)","Redesigned reciter profiles with centered layout","صفحات القارئات بتصميم جديد وتخطيط في الوسط","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"582","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.3 (NEW)
+data/changelog.json (2.0: Improvements, line 4)","Adhkar category card illustrations (dark/light variants)","رسوم لبطاقات فئات الأذكار (بنسختين داكنة وفاتحة)","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"583","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.4 (NEW)
+data/changelog.json (2.0: Improvements, line 5)","Mushaf deep-linking by surah, page, or ayah","روابط تفتح المصحف على سورة أو صفحة أو آية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"584","Q. What's New (changelog)","qariah:changelog.v2_0.improvements.5 (NEW)
+data/changelog.json (2.0: Improvements, line 6)","Lock screen controls with reliable metadata and artwork","أزرار التحكم في شاشة القفل مع معلومات وصورة موثوقة للتلاوة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"585","Q. What's New (changelog)","qariah:changelog.v2_0.fixes.0 (NEW)
+data/changelog.json (2.0: Bug Fixes, line 1)","Queue auto-advance and previous button reliability","موثوقية الانتقال التلقائي في قائمة الانتظار وزر «السابق»","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"586","Q. What's New (changelog)","qariah:changelog.v2_0.fixes.1 (NEW)
+data/changelog.json (2.0: Bug Fixes, line 2)","Lock screen controls showing empty metadata","أزرار التحكم في شاشة القفل كانت تعرض معلومات فارغة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"587","Q. What's New (changelog)","qariah:changelog.v2_0.fixes.2 (NEW)
+data/changelog.json (2.0: Bug Fixes, line 3)","Player sheet panning and gesture coordination","سحب شاشة المشغّل والتنسيق بين الإيماءات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"588","Q. What's New (changelog)","qariah:changelog.v2_0.fixes.3 (NEW)
+data/changelog.json (2.0: Bug Fixes, line 4)","Android mushaf gesture conflicts","تعارض الإيماءات في المصحف على Android","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"589","Q. What's New (changelog)","qariah:changelog.v2_0.fixes.4 (NEW)
+data/changelog.json (2.0: Bug Fixes, line 5)","Verse annotations database race condition","تعارض في التوقيت في قاعدة بيانات التعليقات على الآيات","Added 2026-11-08 (the changelog in Arabic, owner request). ""race condition"" = تعارض في التوقيت.","not reviewed","",""
+"590","Q. What's New (changelog)","qariah:changelog.v1_3.title (NEW)
+data/changelog.json (1.3: entry title)","Offline Mode, Playlists & More!","الوضع دون اتصال، وقوائم التشغيل، والمزيد!","Added 2026-11-08 (the changelog in Arabic, owner request). The entry title. The What’s New screen does not show it today; it is in the pack so that the entry is complete.","not reviewed","",""
+"591","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.0.title (NEW)
+data/changelog.json (1.3: highlight 1, title)","Offline Mode","الوضع دون اتصال","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"592","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.0.description (NEW)
+data/changelog.json (1.3: highlight 1, text)","Download surahs for offline listening","نزّل السور للاستماع دون اتصال","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"593","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.1.title (NEW)
+data/changelog.json (1.3: highlight 2, title)","Custom Playlists","قوائم تشغيل مخصصة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"594","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.1.description (NEW)
+data/changelog.json (1.3: highlight 2, text)","Create and manage your own playlists","أنشئ قوائم التشغيل الخاصة بك وأدِرها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"595","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.2.title (NEW)
+data/changelog.json (1.3: highlight 3, title)","Redesigned Search","بحث بتصميم جديد","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"596","Q. What's New (changelog)","qariah:changelog.v1_3.highlights.2.description (NEW)
+data/changelog.json (1.3: highlight 3, text)","Beautiful bento layout with curated system playlists","تخطيط جميل بمربعات متناسقة، مع قوائم تشغيل مختارة","Added 2026-11-08 (the changelog in Arabic, owner request). ""bento layout"" = a grid of tiles of different sizes: مربعات متناسقة.","not reviewed","",""
+"597","Q. What's New (changelog)","qariah:changelog.v1_3.features.0 (NEW)
+data/changelog.json (1.3: Features, line 1)","Complete offline download system with progress tracking","نظام تنزيل كامل للاستماع دون اتصال، مع متابعة التقدّم","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"598","Q. What's New (changelog)","qariah:changelog.v1_3.features.1 (NEW)
+data/changelog.json (1.3: Features, line 2)","Bulk download for playlists and collections","تنزيل قوائم التشغيل والمجموعات دفعة واحدة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"599","Q. What's New (changelog)","qariah:changelog.v1_3.features.2 (NEW)
+data/changelog.json (1.3: Features, line 3)","Create, edit, and manage custom playlists","إنشاء قوائم تشغيل مخصصة وتعديلها وإدارتها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"600","Q. What's New (changelog)","qariah:changelog.v1_3.features.3 (NEW)
+data/changelog.json (1.3: Features, line 4)","Reorder and delete playlist items","إعادة ترتيب عناصر قائمة التشغيل وحذفها","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"601","Q. What's New (changelog)","qariah:changelog.v1_3.features.4 (NEW)
+data/changelog.json (1.3: Features, line 5)","Juz-based surah grouping in browse and reciter screens","تجميع السور حسب الأجزاء في شاشتي التصفّح والقارئة","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"602","Q. What's New (changelog)","qariah:changelog.v1_3.features.5 (NEW)
+data/changelog.json (1.3: Features, line 6)","Enhanced collection screen with rewayat-aware downloads","تحسين شاشة «مكتبتي» مع تنزيلات تراعي الرواية","Added 2026-11-08 (the changelog in Arabic, owner request). مكتبتي = common:tabs.collection.","not reviewed","",""
+"603","Q. What's New (changelog)","qariah:changelog.v1_3.features.6 (NEW)
+data/changelog.json (1.3: Features, line 7)","Download state indicators throughout the app","مؤشرات لحالة التنزيل في كل أنحاء التطبيق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"604","Q. What's New (changelog)","qariah:changelog.v1_3.features.7 (NEW)
+data/changelog.json (1.3: Features, line 8)","Storage management with usage breakdown","إدارة مساحة التخزين مع تفصيل الاستخدام","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"605","Q. What's New (changelog)","qariah:changelog.v1_3.features.8 (NEW)
+data/changelog.json (1.3: Features, line 9)","Gradient text highlighting for currently playing track","تمييز اسم المقطع الذي يُشغَّل الآن بنص متدرّج الألوان","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"606","Q. What's New (changelog)","qariah:changelog.v1_3.features.9 (NEW)
+data/changelog.json (1.3: Features, line 10)","Juz section separators in browse all surahs screen","فواصل الأجزاء في شاشة «تصفّح جميع السور»","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"607","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.0 (NEW)
+data/changelog.json (1.3: Improvements, line 1)","Eliminated navigation lag in explore view","إزالة البطء في التنقّل في شاشة الاستكشاف","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"608","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.1 (NEW)
+data/changelog.json (1.3: Improvements, line 2)","Fixed play icon flickering","إصلاح وميض أيقونة التشغيل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"609","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.2 (NEW)
+data/changelog.json (1.3: Improvements, line 3)","Optimized button interactions across the app","تحسين استجابة الأزرار في كل أنحاء التطبيق","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"610","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.3 (NEW)
+data/changelog.json (1.3: Improvements, line 4)","Significant performance boost for main UI","تحسين كبير في أداء الواجهة الرئيسية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"611","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.4 (NEW)
+data/changelog.json (1.3: Improvements, line 5)","Improved FloatingPlayer visibility logic","تحسين منطق ظهور المشغّل العائم","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"612","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.5 (NEW)
+data/changelog.json (1.3: Improvements, line 6)","Better audio player state management","إدارة أفضل لحالة مشغّل الصوت","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"613","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.6 (NEW)
+data/changelog.json (1.3: Improvements, line 7)","Enhanced download performance to prevent freezing","تحسين أداء التنزيل لمنع التجمّد","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"614","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.7 (NEW)
+data/changelog.json (1.3: Improvements, line 8)","Improved collection and playlist organization","تنظيم أفضل لـ«مكتبتي» وقوائم التشغيل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"615","Q. What's New (changelog)","qariah:changelog.v1_3.improvements.8 (NEW)
+data/changelog.json (1.3: Improvements, line 9)","Better touch zones for surah list items","مساحات لمس أفضل لعناصر قائمة السور","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"616","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.0 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 1)","Resolved TestFlight file corruption issues","حل مشكلات تلف الملفات في TestFlight","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"617","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.1 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 2)","Fixed audio playback race conditions","إصلاح تعارضات التوقيت في تشغيل الصوت","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"618","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.2 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 3)","Fixed double-tap bugs","إصلاح أخطاء الضغط المزدوج","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"619","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.3 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 4)","Corrected playback behavior inconsistencies","تصحيح تفاوت سلوك التشغيل","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"620","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.4 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 5)","Fixed download UI freezing during operations","إصلاح تجمّد واجهة التنزيل أثناء العمليات","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"621","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.5 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 6)","Resolved bottom sheet positioning issues","حل مشكلات موضع النوافذ السفلية","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""
+"622","Q. What's New (changelog)","qariah:changelog.v1_3.fixes.6 (NEW)
+data/changelog.json (1.3: Bug Fixes, line 7)","Fixed various TypeScript type issues","إصلاح مشكلات متنوعة في أنواع TypeScript","Added 2026-11-08 (the changelog in Arabic, owner request).","not reviewed","",""

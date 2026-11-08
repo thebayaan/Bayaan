@@ -92,6 +92,9 @@ cat >"$QARIAH_POLICY_FILE" <<'JSON'
   "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
   "drafts": { "maxToolCalls": 6, "maxWallMinutes": 180 },
   "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+  "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
+  "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
+  "steward": { "maxToolCalls": 120, "maxWallMinutes": 60 },
   "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
   "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
   "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
@@ -116,10 +119,21 @@ expect allow "other session is not limited" "$LIMITS" other-session Bash "npx es
 expect allow "call 6 = the cap, still allowed" "$LIMITS" "$S" Read '{"file_path":"/y"}'
 expect deny "call 7 > cap 6 → run limit" "$LIMITS" "$S" Read '{"file_path":"/w"}' "" "RUN LIMIT: the tool-call cap"
 expect deny "at the cap, other tools denied too" "$LIMITS" "$S" Grep '{"pattern":"z"}' "" "STOPPED-LIMIT"
+expect allow "at the cap, the promotion end line is allowed" "$LIMITS" "$S" Bash "node scripts/owner-reply.mjs promotion end --state=FAILED --note=limit"
+expect deny "at the cap, a second command behind it is denied" "$LIMITS" "$S" Bash "node scripts/owner-reply.mjs promotion end --state=FAILED; rm x" "" "RUN LIMIT"
 expect allow "at the cap, run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts STOPPED-LIMIT"
 [ ! -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "state file removed at run-end" || bad "state file removed at run-end" "still there"
 [ -f "$QARIAH_RUN_STATE_DIR/$S.last.json" ] && ok ".last.json written" || bad ".last.json written" "missing"
 expect allow "after run-end: no limits" "$LIMITS" "$S" Bash "npx eslint ."
+expect allow "after run-end: a read" "$LIMITS" "$S" Read '{"file_path":"/x"}'
+expect deny "after run-end: git push is follow-up work" "$LIMITS" "$S" Bash "git push origin x" "" "RUN OVER"
+expect deny "after run-end: gh pr merge" "$LIMITS" "$S" Bash "gh pr merge 753 --merge" "" "RUN OVER"
+expect deny "after run-end: a commit behind a read" "$LIMITS" "$S" Bash "git status && git commit -m x" "" "RUN OVER"
+expect deny "after run-end: Edit" "$LIMITS" "$S" Edit '{"file_path":"/x","old_string":"a","new_string":"b"}' "" "RUN OVER"
+expect allow "after run-end: owner-queue ask" "$LIMITS" "$S" Bash "node scripts/owner-queue.mjs ask --kind=info --title=x --body-file=y"
+expect allow "after run-end: a gh api read" "$LIMITS" "$S" Bash "gh api repos/omar-zarka/qariah-v2/issues/1"
+node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.endedAt-=25*3600000;require("fs").writeFileSync(f,JSON.stringify(j))' "$QARIAH_RUN_STATE_DIR/$S.last.json"
+expect allow "25 h after run-end: the rule ends" "$LIMITS" "$S" Bash "git push origin x"
 
 S=test-sched-2
 expect allow "run-start autoSprint" "$LIMITS" "$S" Bash "bash scripts/run-start.sh autoSprint"
@@ -142,6 +156,23 @@ jest passes
 EOF"
 expect allow "run-end drafts" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts DONE"
 
+S=test-sched-6
+expect allow "run-start auditor" "$LIMITS" "$S" Bash "bash scripts/run-start.sh auditor"
+grep -q '"task": "auditor"' "$QARIAH_RUN_STATE_DIR/$S.json" && ok "auditor state file" || bad "auditor state file" "missing"
+for tree in ".claude/worktrees/qariah-v2-deployment-pipeline-2b5dd4" "\$d" "\$HOME/claude/qariah-v2/.claude/worktrees/agent-1/../live"; do
+  expect deny "another tree: git worktree remove $tree" "$LIMITS" "$S" Bash "git -C ~/claude/qariah-v2 worktree remove --force $tree" "" "WORKTREE"
+done
+expect deny "another tree: xargs hides the target" "$LIMITS" "$S" Bash "git worktree list | xargs git worktree remove" "" "WORKTREE"
+expect deny "another tree: rm -rf" "$LIMITS" "$S" Bash "rm -rf ~/claude/qariah-v2/.claude/worktrees/live-session" "" "WORKTREE"
+expect deny "another tree: rm in a loop" "$LIMITS" "$S" Bash 'for d in .claude/worktrees/*; do rm -rf "$d"; done' "" "WORKTREE"
+expect allow "own tree: the audit tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-audit-1a2b3c4d"
+expect allow "own tree: an agent tree" "$LIMITS" "$S" Bash "git worktree remove .claude/worktrees/agent-a3d77ac3"
+expect allow "own tree: build output in an agent tree" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/agent-a3d77ac3/android/build"
+expect allow "rm -rf with no worktree in the command" "$LIMITS" "$S" Bash "rm -rf android/build"
+expect allow "run-end auditor" "$LIMITS" "$S" Bash "bash scripts/run-end.sh auditor SKIPPED"
+expect allow "run-start promoter" "$LIMITS" "$S" Bash "bash scripts/run-start.sh promoter"
+expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh promoter DONE 3790"
+
 S=test-sched-5
 QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"
 
@@ -152,6 +183,13 @@ if out="$(bash "$here/qariah-publish-guard.test.sh" 2>&1)"; then
   ok "qariah-publish-guard.test.sh ($(printf '%s' "$out" | tail -1))"
 else
   bad "qariah-publish-guard.test.sh" "$(printf '%s' "$out" | grep -E '^(FAIL|not ok)|failed' | head -5)"
+fi
+
+echo "notify-owner-queue — the hook of the Notification, StopFailure and SessionEnd events"
+if out="$(bash "$here/notify-owner-queue.test.sh" 2>&1)"; then
+  ok "notify-owner-queue.test.sh ($(printf '%s' "$out" | tail -1))"
+else
+  bad "notify-owner-queue.test.sh" "$(printf '%s' "$out" | grep -E '^  FAIL' -A1 | head -6)"
 fi
 
 echo

@@ -5,6 +5,10 @@
 # engagement page and the daily brief, checks the file (schema, small cells,
 # size, required sections), and writes snapshots/daily/<date>.json and
 # snapshots/latest.json to the private signals bucket. Then
+# `scripts/signals/anomaly.mjs` compares the newest day with its baseline (no
+# model), writes anomalies/<date>.json, and files or updates one `anomaly`
+# issue per fired signal; the cloud triage routine investigates it the same day
+# (docs/operations/feedback-graph.md, "Anomaly detection"). Then
 # `scripts/signals/check.mjs` compares YESTERDAY's snapshot with yesterday's
 # Daily card (the card posts about 40 minutes after this job) and writes
 # checks/<date>.json. Phase 1 is done when `check.mjs --streak` reaches 7.
@@ -39,7 +43,7 @@ concurrency:
 
 permissions:
   contents: read
-  issues: read
+  issues: write # the anomaly step files and comments on `anomaly` issues
 
 jobs:
   snapshot:
@@ -70,6 +74,7 @@ jobs:
       # The keys reach only the two steps that need them, not checkout or
       # npm ci (package install scripts run there).
       - name: Snapshot
+        id: snapshot
         env:
           POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
@@ -91,6 +96,25 @@ jobs:
           RUN_DATE: ${{ inputs.date }}
         run: |
           node --dns-result-order=ipv4first scripts/signals/snapshot.mjs --upload ${RUN_DATE:+--date=$RUN_DATE}
+
+      # Exit 2 means a signal fired and an issue was filed: not a failure of
+      # this job. Exit 1 is a real error.
+      - name: Anomalies → issues
+        if: ${{ !cancelled() && env.HAS_POSTHOG == 'true' }}
+        env:
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          node --dns-result-order=ipv4first scripts/signals/anomaly.mjs --latest --upload --issue
+          code=$?
+          set -e
+          if [ "$code" = 2 ]; then echo "::notice::an anomaly fired; see the anomaly issues"; code=0; fi
+          exit $code
 
       - name: Check yesterday against its Daily card
         if: ${{ !cancelled() && env.HAS_POSTHOG == 'true' }}

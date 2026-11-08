@@ -5,6 +5,10 @@ description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over 
 
 # Qariah v2 — Daily Triage-Fix Loop (draft-PRs, never merge)
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/observability.md`, `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 The automated remediation half of the monitoring pipeline, run as a daily loop:
 
 ```
@@ -99,7 +103,7 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 | 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
 | 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). When the file has `active:true`, pass `platforms.android.current` instead (for example `--android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'`). Do item 9 (stop conditions and the ramp decision) in the cloud too. Never ask for more Play permissions. |
 | 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
-| 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
+| 2.5 | Yes, without a device: the `anomaly` issues with a new reading first, then the Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
 | 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
 | 4 | Yes: `review-reply.mjs list` + `draft`; the card with `node scripts/daily-card.mjs --sections=triage --post-issue='<Daily card or Daily card (shadow)>'`; the clinical block. Do not refresh the digest issue (the Diagnostics Watch digest job and the Mac own it). No PushNotification: the card comment is the notification. |
 | 4b | Yes: `node scripts/check-ci-health.mjs` (REST). |
@@ -142,6 +146,14 @@ move, so that line means nobody checked them. An item with `closedOn` is finishe
 nothing. Each check reads live
 state, so a step is done only when its check says so. The loop never marks an owner step done
 by hand. Its only edit to `owner-actions.json` is the `noFixBuilds` record of Step 1.6.
+
+**The owner queue (since 2026-11-04).** The card's `NEEDS YOU` section also prints one
+`Q #<n>` line for each open `decision` or `action` issue with the label `owner-queue`
+(`scripts/owner-queue.mjs needs-you`; `scripts/owner-actions.mjs` prints the same lines). A
+queue issue whose key equals an `owner-actions.json` item id owns that line. A question or
+a finding of this run goes to the queue (`owner-queue.mjs ask`), never to the report as
+prose, and this run never asks a question. The Steward (`.claude/routines/qariah-steward.md`)
+works the queue every 4 hours.
 
 When Omar replies with one of these phrases, a session (not the loop) does what the
 `replies` table in `owner-actions.json` says, in a small PR:
@@ -328,52 +340,12 @@ failure here (the v1→v2 data migration) never files an issue at all.
    as *fixed* recurring IS a real regression: escalate it.
 
 9. **Stop conditions and the ramp decision** — only when the JSON has `stopConditions` and
-   `rampCheck` (added 2026-09-28 for the Android 3.2.1 (2027) ramp). Do this on every run,
-   on the Mac and in the cloud:
-   - Only a condition with `blocking: true` can FAIL the ramp (owner, 2026-10-11:
-     `ownerDecision2026_10_11_blocking`). There are three: `treatment-anr` (an ANR in a
-     treatment process before it reached the reveal, while the non-blocking splash ran),
-     `new-crash-class-on-2027` (a crash that 2027 caused)
-     and `crash-guard-fallback-launches` (the treatment boot failed). Since 2026-10-20 the card
-     prints only stop lines for them, directly under `FREEZES (ANR) · last 7 days`:
-     `⛔ A/B: <label> FAILED · see page` for each condition that FAILED, and `A/B check: no data`
-     when a condition has no data. Copy those lines word for word (none: write
-     `A/B · no blocking condition failed`). For the counts, run `node scripts/daily-card.mjs --ab`:
-     its `BLOCKING` lines are a totals line (`BLOCKING · <n> pass · <n> fail · <n> not judged`),
-     then each condition with `PASS`, `FAIL`, `TOO FEW` or `NO DATA` and its denominator. Copy
-     those lines. Never count the conditions by hand: on 2026-10-10 a hand count put "2 pass
-     2 fail" on the card.
-   - Report every other finding separately, under the blocking lines: the `OTHER`
-     lines of the `--ab` output (a treatment ANR after the reveal, for example QARIAHV2-3J on
-     2026-10-11), each Sentry issue that is not a FAIL with its tag, and the conditions with
-     `blocking: false` (`crash-free-gate`, `past-splash-rate-vs-1717`), as `OK`, `BELOW` or `TOO FEW` with
-     the denominator. They never FAIL the ramp and never count in the ramp question. Exclude
-     lab devices. Read `stopConditions.notAStopCondition` first: a `splash_stalled` rise on
-     2027 is expected, not a failure.
-   - A blocking `FAIL` goes to the first line of the report the same day, with the question
-     "halt 2027?". Do not wait for the decision date.
-   - `new-crash-class-on-2027` judges cause, not timing (`scripts/lib/ab-card.mjs`
-     `judgeFirstSeen`). The `--ab` output tags each Sentry issue first seen on 2027: `2027` (a frame in a
-     file 2027 changed) and `repeat` (no in-app frame, 2 or more users) block; `not 2027` (old
-     code that 1717 also runs), `ANR` (an ANR: `treatment-anr` judges it) and `watch` (no
-     in-app frame, one user) do not. Name each one on its own line with its tag. On
-     2026-10-08 a run reported QARIAHV2-58 and -52 as a FAIL: the first was old code, and the
-     second froze in a control process before its device enrolled.
-   - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
-   - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
-     `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.
-   - When `rampCheck.hold.status` is `HOLDING`, the owner has answered: report the hold as
-     `rampCheck.hold.reportAs` says (a DELIBERATE HOLD with the sample so far) instead of the
-     `NEEDS YOU` question, until both `rampCheck.hold.reviewWhen` minimums are met. A `FAIL`
-     still goes to the top of the report at once.
-   - Count lab devices out of every denominator, the Sentry session count too: Sentry release
-     health includes them (2026-10-05: 101 sessions for 2027, 32 of them real).
-   - Count the A/B arms only over devices with a `boot_risk_enrolled` event (flag
-     `nonblocking_splash_v2`), and report the non-enrolled devices on a separate line.
-     `boot_splash_mode = 'control'` is also the default for every device that is not
-     enrolled. On 2026-10-06 a run reported "56 control, 1 treatment"; the truth was 5
-     enrolled devices (1 treatment, 4 control) and about 60 non-enrolled devices.
-   - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
+   `rampCheck` at the top level. The Android 3.2.1 (2027) ramp completed on 2026-10-19, and its
+   A/B (`nonblocking_splash_v2`) ended on 2026-10-30 with treatment at 100%. Its stop
+   conditions, ramp check and A/B settings are history: `previousRollout_3_2_1_vc2027` in the
+   JSON. The card has no A/B section and no `--ab` option any more (owner, 2026-10-30). For a
+   new staged rollout, write its stop conditions and ramp check into the JSON first. Never
+   change the rollout.
 
 ### The pause gate
 
@@ -520,6 +492,16 @@ not evidence. This step is how a claim becomes evidence. It **opens no branch an
 its only outputs are comments and labels. Cap: **4 issues per run**, newest first, skipping
 any issue that already carries `loop-actionable`, `needs-decision`, `investigate`,
 `remediation-drafted`, or a `### Evidence` comment less than 7 days old.
+
+**An `anomaly` issue with a new reading today goes first, before the cap** (since
+2026-11-04). `scripts/signals/anomaly.mjs` files it from the signals snapshot with no model,
+one open issue per signal (a daily series that left its own baseline, a WORSE freeze
+verdict, a Play ANR rise, a production build that loses users at loading), and comments on
+it when the signal stays fired. Investigate the signal: read the hint in the issue (an
+ingestion gap looks like a product drop: 2026-10-28), then the card, the newest build and
+Sentry. End with a `### Evidence` comment and an `incident:<key>` label (a real change,
+with the build it started on), or a close as `not planned` with the cause in one sentence.
+`docs/operations/feedback-graph.md`, "Anomaly detection".
 
 For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
 
@@ -828,9 +810,9 @@ set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
 WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Lint & Typecheck`, `Test`; the branding
 check is a step of Lint) gets its own query of push runs on each release line. The trunk
-gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head three
-times a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
-Main check has no completed run on `qariah-main` or its newest run is more than 24 h
+gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head once
+a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
+Main check has no completed run on `qariah-main` or its newest run is more than 36 h
 older than the newest `qariah-main` commit (`gate-silent`), or when the newest Main check
 run, or the newest push run of a gate on a release line in use, failed. A gate whose runs could not be read is "not checked", and the headline then never
 says healthy. Other disabled workflows are listed, not flagged.

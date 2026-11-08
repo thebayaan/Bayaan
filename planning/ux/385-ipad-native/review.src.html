@@ -1,0 +1,782 @@
+<title>Qariah on iPad</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Scheherazade+New:wght@400;700&display=swap">
+<!--
+Plan. Color: the page sits on a sage-tinted ground taken from the brand sage (#a4bba9) and
+teal (#2f5059); the mocks use the app's own theme tokens (docs/design/design-rules.md §2),
+light and dark. Type: Manrope for Latin, IBM Plex Sans Arabic for Arabic UI, Scheherazade New
+as the web stand-in for the DigitalKhatt Quran font. Layout: one reading column; the mock
+viewer is the one bold element (a true-scale iPad frame that re-lays out for each window
+size), everything around it is quiet. Motion: none, except the before/after slider the
+reader drags.
+-->
+<style>
+:root{
+  /* layout: one column, max 1120; the mock frame may use the full column */
+  --ground:#e6ebe4; --surface:#f6f7f3; --ink:#0d1f24; --muted:#475b5f; --line:rgba(13,31,36,.14);
+  --teal:#2f5059; --sage:#a4bba9; --soft:#d3dfd5; --bezel:#151a1c; --ok:#2d6a4e; --hold:#8a5a12;
+  --f-ui:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-ar:'IBM Plex Sans Arabic','Geeza Pro','Segoe UI',sans-serif;
+  --f-q:'Scheherazade New','Amiri Quran','Geeza Pro',serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ground:#071116; --surface:#0e1b21; --ink:#e7eeeb; --muted:#9fb2ae; --line:rgba(231,238,235,.15);
+  --teal:#8fbcb1; --sage:#5d7d6c; --soft:#16302c; --bezel:#000; --ok:#7fc6a2; --hold:#e2b35d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ground:#071116; --surface:#0e1b21; --ink:#e7eeeb; --muted:#9fb2ae; --line:rgba(231,238,235,.15);
+  --teal:#8fbcb1; --sage:#5d7d6c; --soft:#16302c; --bezel:#000; --ok:#7fc6a2; --hold:#e2b35d; color-scheme:dark}
+
+body{background:var(--ground);color:var(--ink);font:15px/1.6 var(--f-ui);-webkit-text-size-adjust:100%}
+.wrap{max-width:1120px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 72px;display:flex;flex-direction:column;gap:56px}
+h1,h2,h3{text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.08;font-weight:800;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-.01em}
+h3{font-size:17px;line-height:1.3;font-weight:700}
+p{margin:0;max-width:68ch}
+.lede{font-size:18px;line-height:1.55;color:var(--muted);max-width:60ch}
+.sec{display:flex;flex-direction:column;gap:18px}
+.muted{color:var(--muted)}
+a{color:var(--teal)}
+code{font-size:.9em;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 5px;border-radius:5px;word-break:break-word}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px;border-radius:6px}
+
+/* header */
+.top{display:flex;flex-direction:column;gap:14px}
+.mark{display:flex;align-items:center;gap:10px;color:var(--muted);font-weight:600;font-size:14px}
+.mark img{width:28px;height:28px;border-radius:7px}
+.mark .lg-d{display:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .mark .lg-l{display:none}:root:not([data-theme="light"]) .mark .lg-d{display:inline}}
+:root[data-theme="dark"] .mark .lg-l{display:none} :root[data-theme="dark"] .mark .lg-d{display:inline}
+
+/* decision */
+.decide{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.decide .q{font-size:19px;font-weight:700;line-height:1.35}
+.opts{display:grid;gap:10px}
+.opt{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:start;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--ground)}
+.opt.rec{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 8%,var(--surface))}
+.opt .L{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.opt.rec .L{background:var(--teal);color:var(--surface)}
+.opt b{font-weight:700}
+.opt .why{color:var(--muted);font-size:14px;margin-top:4px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--teal);color:var(--surface);margin-inline-start:6px;vertical-align:2px}
+.reply{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.reply code{font-size:15px;padding:6px 10px;user-select:all}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;cursor:pointer}
+.btn:hover{border-color:var(--teal)}
+
+/* facts */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.fact{background:var(--surface);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px;border:1px solid var(--line)}
+.fact .n{font-size:28px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fact p{font-size:14px;color:var(--muted)}
+
+/* frames */
+.stage{width:100%}
+.device{background:var(--bezel);border-radius:30px;padding:12px;width:fit-content;max-width:100%;margin:0 auto;box-sizing:border-box}
+.holder{position:relative;overflow:hidden;border-radius:18px}
+.holder.zoom{overflow:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.screenbox{transform-origin:0 0;position:absolute;inset-block-start:0;inset-inline-start:0}
+.holder.zoom .screenbox{position:relative}
+.cap{font-size:13px;color:var(--muted);text-align:center;margin-top:10px}
+
+/* compare */
+.cmp .before{position:absolute;inset:0;z-index:2;clip-path:inset(0 calc(100% - var(--x,50%)) 0 0)}
+.cmp .before img{width:100%;height:100%;display:block}
+.cmp .handle{position:absolute;top:0;bottom:0;left:var(--x,50%);width:2px;margin-left:-1px;background:#fff;z-index:3;box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none}
+.cmp .handle::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+.cmp input{position:absolute;inset:0;width:100%;height:100%;opacity:0;z-index:4;cursor:ew-resize;margin:0}
+.cmp .lab{position:absolute;top:10px;z-index:5;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(6,21,28,.78);color:#fff;pointer-events:none}
+.cmp .lab.l{left:10px}.cmp .lab.r{right:10px}
+
+/* viewer controls */
+.ctrls{display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg .k{font-size:13px;color:var(--muted);min-width:64px;font-weight:600}
+.seg button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.note{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.note h3{margin-bottom:8px;font-size:15px}
+.note ul{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+.note.q h3{color:var(--teal)}
+
+/* today strip */
+.strip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.strip figure{margin:0;flex:0 0 auto;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;width:min(300px,78vw)}
+.strip img{border-radius:12px;border:1px solid var(--line);width:100%;height:auto;background:#f4f3ec}
+.strip figcaption{font-size:13px;color:var(--muted)}
+
+/* inventory */
+.inv-f{display:flex;flex-wrap:wrap;gap:6px}
+.inv{display:flex;flex-direction:column;gap:14px}
+.grp{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.grp>summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;gap:10px;align-items:baseline;justify-content:space-between}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary h3{font-size:16px}
+.grp>summary .c{font-size:13px;color:var(--muted);white-space:nowrap}
+.grp .tw{overflow-x:auto;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13.5px;min-width:720px}
+th,td{text-align:start;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:700;color:var(--muted);font-size:12.5px;background:color-mix(in srgb,var(--ink) 3%,transparent)}
+td.r{white-space:nowrap}
+.src{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.src.up{background:color-mix(in srgb,var(--teal) 16%,transparent);color:var(--teal)}
+.src.qa{background:color-mix(in srgb,var(--hold) 18%,transparent);color:var(--hold)}
+.src.nc{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--muted)}
+
+/* plan */
+.steps{display:grid;gap:12px;counter-reset:s}
+.step{display:grid;grid-template-columns:40px 1fr;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.step::before{counter-increment:s;content:counter(s);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--soft);color:var(--ink)}
+.step p{font-size:14px;color:var(--muted);margin-top:4px}
+.risk{display:grid;gap:10px}
+.risk li{font-size:14.5px}
+ul.plain{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:8px}
+footer{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+
+/* ============ the app mock (sizes in px = pt) ============ */
+.scr{--bg:#f4f3ec;--bg2:#edebe3;--tx:#06151C;--tx2:#052c39;--bd:#a4a4a4;--sec:#f0f0f0;--lt:#f4f4f4;--pri:#2196F3;--cbg:#ffffff;--tile:#ffffff;--segon:#ffffff;--card:color-mix(in srgb,var(--tx) 4%,transparent);--amber:#8a5a12;--love:#FF6B6B;--dim:rgba(6,21,28,.28);
+  position:relative;overflow:hidden;background:var(--bg);color:var(--tx);font-family:var(--f-ui);font-size:15px;line-height:1.35;-webkit-font-smoothing:antialiased}
+.scr.dark{--bg:#050b10;--bg2:#06151C;--tx:#ffffff;--tx2:#B0B0B0;--bd:#332f38;--sec:#1c1a1e;--lt:#242326;--cbg:#242326;--tile:#242326;--segon:color-mix(in srgb,#ffffff 16%,transparent);--amber:#e2b35d;--dim:rgba(0,0,0,.55)}
+.scr[dir="rtl"]{font-family:var(--f-ar)}
+.scr *{box-sizing:border-box}
+.scr .ic{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.scr .ic.f{fill:currentColor;stroke:none}
+.scr[dir="rtl"] .ic.mir{transform:scaleX(-1)}
+.scr .status{height:24px;flex:none}
+.scr .row{display:flex;align-items:center}
+.scr .col{display:flex;flex-direction:column}
+.scr .t2{color:var(--tx2)}
+.scr .a8{color:color-mix(in srgb,var(--tx) 62%,transparent)}
+.scr .shell{display:flex;height:100%;width:100%}
+.scr .pane{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;height:100%}
+.scr .scroll{flex:1;overflow:hidden;position:relative}
+/* sidebar */
+.scr .sb{background:var(--bg2);display:flex;flex-direction:column;flex:none;border-inline-end:1px solid color-mix(in srgb,var(--tx) 7%,transparent)}
+.scr .sb .hd{display:flex;align-items:center;gap:10px;padding:10px 16px 14px;height:56px}
+.scr .sb .hd img{width:28px;height:28px}
+.scr .sb .hd b{font-size:17px;font-weight:700;flex:1}
+.scr .sb .it{display:flex;align-items:center;gap:12px;height:44px;margin:2px 10px;padding:0 10px;border-radius:10px;font-size:16px;font-weight:500;color:color-mix(in srgb,var(--tx) 82%,transparent)}
+.scr .sb .it.on{background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx);font-weight:600}
+.scr .sb .gh{font-size:13px;font-weight:600;color:var(--tx2);opacity:.85;padding:16px 20px 6px}
+.scr .sb .sp{flex:1}
+.scr .sb .mp{margin:10px 10px 28px;padding:8px 10px;border-radius:14px;background:color-mix(in srgb,var(--tx) 6%,transparent);display:flex;align-items:center;gap:10px}
+.scr .sb .mp img{width:40px;height:40px;border-radius:8px;object-fit:cover}
+.scr .sb .mp .tt{flex:1;min-width:0;line-height:1.25}
+.scr .sb .mp .tt b{display:block;font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scr .sb .mp .tt span{font-size:13px;color:var(--tx2)}
+/* rail */
+.scr .rail{width:88px;align-items:center}
+.scr .rail .hd{justify-content:center;padding:10px 0 12px}
+.scr .rail .it{flex-direction:column;gap:4px;height:58px;width:68px;margin:2px 0;padding:6px 0;justify-content:center;font-size:11px;font-weight:600}
+/* docked mini player at medium */
+.scr .dock{position:absolute;inset-inline:16px;inset-block-end:28px;height:62px;border-radius:16px;background:var(--tile);box-shadow:0 2px 14px rgba(6,21,28,.14);display:flex;align-items:center;gap:12px;padding:0 10px;z-index:4}
+.scr.dark .dock{box-shadow:none;background:var(--tile);border:1px solid color-mix(in srgb,var(--tx) 10%,transparent)}
+.scr .dock img{width:44px;height:44px;border-radius:8px;object-fit:cover}
+.scr .dock .tt{flex:1;min-width:0;line-height:1.25}
+.scr .dock .tt b{display:block;font-size:16px;font-weight:600}
+.scr .dock .tt span{font-size:13px;color:var(--tx2)}
+.scr .dock .pr{position:absolute;inset-inline:16px;inset-block-end:0;height:2px;background:color-mix(in srgb,var(--tx) 12%,transparent);border-radius:2px}
+.scr .dock .pr i{display:block;height:100%;width:6%;background:var(--tx)}
+.scr .ib{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;flex:none}
+.scr .pill2{display:flex;align-items:center;gap:8px;padding:0 4px;height:44px;border-radius:22px;background:var(--tile);box-shadow:0 1px 8px rgba(6,21,28,.12)}
+.scr.dark .pill2{box-shadow:none;background:color-mix(in srgb,var(--tx) 10%,transparent)}
+.scr .ib.round{background:color-mix(in srgb,var(--tx) 7%,transparent)}
+.scr .ib.glass{background:var(--tile);box-shadow:0 1px 8px rgba(6,21,28,.12)}
+.scr.dark .ib.glass{box-shadow:none;background:color-mix(in srgb,var(--tx) 10%,transparent)}
+/* type */
+.scr .h-sec{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.scr .h-disp{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
+.scr[dir="rtl"] .h-sec,.scr[dir="rtl"] .h-disp{letter-spacing:0}
+.scr .eyebrow{font-size:13px;font-weight:600;letter-spacing:1.2px;color:var(--tx2);opacity:.8}
+.scr[dir="rtl"] .eyebrow{letter-spacing:0}
+/* listen */
+.scr .browse{border-radius:20px;padding:22px 24px;background:linear-gradient(125deg,#dff1ea 0%,#ecf5f0 45%,#f1f0e8 100%);display:flex;gap:24px}
+.scr.dark .browse{background:linear-gradient(125deg,#0b2224 0%,#0a181d 55%,#0a1216 100%)}
+.scr .tile{flex:1;min-width:0;background:var(--tile);border-radius:16px;display:flex;align-items:center;gap:12px;padding:0 16px;height:96px;box-shadow:0 1px 6px rgba(6,21,28,.06)}
+.scr.dark .tile{box-shadow:none}
+.scr .tile>div{min-width:0}
+.scr .tile .ti{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;flex:none}
+.scr .tile .ti .ic{width:26px;height:26px;stroke-width:1.8}
+.scr .tile b{font-size:16px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scr .tile span{font-size:13px;color:var(--tx2);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scr .browse.stack{flex-direction:column;gap:16px}
+.scr .browse.stack .tile{flex-direction:column;justify-content:center;gap:8px;height:120px;text-align:center}
+.scr .shelfh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.scr .shelfh a{font-size:16px;color:var(--tx2);text-decoration:none;min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+.scr .shelf{display:flex;overflow:hidden}
+.scr .cc{flex:none;background:var(--card);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px}
+.scr .cc img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.scr .cc .nm{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.scr .cc .pg{background:color-mix(in srgb,var(--tx) 5%,transparent);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.scr .cc .pg span{font-size:13px;color:var(--tx2)}
+.scr .cc .bar{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2)}
+.scr .cc .bar .ic{width:14px;height:14px}
+.scr .cc .bar i{flex:1;height:3px;border-radius:2px;background:color-mix(in srgb,var(--tx) 14%,transparent);position:relative}
+.scr .cc .bar i::after{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:var(--p,20%);background:var(--tx);border-radius:2px}
+.scr .na{flex:none;background:var(--card);border-radius:14px;overflow:hidden}
+.scr .na img{width:100%;aspect-ratio:1.12;object-fit:cover;display:block}
+.scr .na .b{padding:10px 12px 12px;line-height:1.3}
+.scr .na b{display:block;font-size:16px;font-weight:700}
+.scr .na span{display:block;font-size:13px;color:var(--tx2)}
+.scr .na em{display:block;font-style:normal;font-size:13px;color:var(--tx2);opacity:.8;margin-top:2px}
+.scr .rw{flex:none;height:104px;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;color:#06151C;position:relative;overflow:hidden}
+.scr.dark .rw{color:#fff}
+.scr .rw b{font-size:16px;font-weight:700;position:relative}
+.scr .rw span{font-size:13px;opacity:.75;position:relative}
+.scr .rw .ar{font-family:var(--f-q);font-size:22px;line-height:1.2;text-align:end;opacity:.85;direction:rtl}
+.scr .rw .lb{display:flex;flex-direction:column;gap:2px;min-width:0}
+.scr .rw .lb b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* profile */
+.scr .hero{display:flex;gap:28px;align-items:center}
+.scr .hero .ph{border-radius:50%;object-fit:cover;flex:none}
+.scr .meta{font-size:16px;color:var(--tx2)}
+.scr .chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:12px;background:color-mix(in srgb,var(--tx) 6%,transparent);font-size:13px;font-weight:500;color:var(--tx2)}
+.scr .acts{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scr .pbtn{height:44px;padding:0 22px;border-radius:22px;background:var(--tx);color:var(--bg);display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:16px}
+.scr .pbtn .ic{width:16px;height:16px}
+.scr .obtn{height:44px;padding:0 18px;border-radius:22px;border:1px solid color-mix(in srgb,var(--tx) 18%,transparent);display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:16px}
+.scr .obtn .ic{width:16px;height:16px}
+.scr .tabs{display:flex;gap:24px;border-bottom:1px solid color-mix(in srgb,var(--tx) 10%,transparent)}
+.scr .tabs span{padding:12px 2px;font-size:16px;font-weight:600;color:var(--tx2)}
+.scr .tabs span.on{color:var(--tx);box-shadow:inset 0 -3px 0 var(--tx)}
+.scr .sort{display:flex;gap:8px;align-items:center}
+.scr .sort span{height:36px;padding:0 14px;border-radius:18px;display:inline-flex;align-items:center;font-size:13px;font-weight:600;color:var(--tx2)}
+.scr .sort span.on{background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx)}
+.scr .tbl .th{display:flex;align-items:center;height:32px;font-size:13px;font-weight:600;color:var(--tx2);opacity:.85}
+.scr .tbl .jz{font-size:13px;font-weight:700;letter-spacing:.6px;color:var(--tx2);padding:14px 0 4px}
+.scr[dir="rtl"] .tbl .jz{letter-spacing:0}
+.scr .tbl .tr{display:flex;align-items:center;min-height:60px;border-radius:12px;padding:0 8px;margin:0 -8px}
+.scr .tbl .tr.play{background:color-mix(in srgb,var(--tx) 5%,transparent)}
+.scr .tbl .gl{width:84px;font-family:var(--f-q);font-size:20px;text-align:center;flex:none;white-space:nowrap;overflow:hidden;padding-inline-end:12px}
+.scr .tbl .nm{flex:1;min-width:0;line-height:1.3}
+.scr .tbl .nm b{display:block;font-size:16px;font-weight:600}
+.scr .tbl .nm span{font-size:13px;color:var(--tx2)}
+.scr .tbl .c2{width:130px;font-size:13px;flex:none}
+.scr .tbl .c3{width:90px;font-size:13px;flex:none;font-variant-numeric:tabular-nums}
+.scr .bars{display:inline-flex;gap:2px;align-items:flex-end;height:14px;margin-inline-start:8px}
+.scr .bars i{width:3px;background:#2e8b57;border-radius:1px}
+/* menu popover */
+.scr .menu{position:absolute;width:300px;background:var(--tile);border-radius:14px;box-shadow:0 10px 40px rgba(6,21,28,.22),0 0 0 1px color-mix(in srgb,var(--tx) 8%,transparent);padding:6px 0;z-index:9}
+.scr.dark .menu{box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+.scr .menu .mi{display:flex;align-items:center;gap:12px;height:44px;padding:0 16px;font-size:16px}
+.scr .menu .mi .ic{width:18px;height:18px;color:var(--tx2)}
+.scr .menu hr{border:0;height:1px;background:color-mix(in srgb,var(--tx) 9%,transparent);margin:4px 0}
+/* reader */
+.scr .rtop{display:flex;align-items:center;gap:10px;padding:4px 16px 8px;flex:none}
+.scr .tpill{flex:none;margin:0 auto;padding:6px 18px;border-radius:18px;text-align:center;background:color-mix(in srgb,var(--tx) 6%,transparent);line-height:1.25}
+.scr .tpill b{font-size:16px;font-weight:700;display:inline-flex;align-items:center;gap:4px}
+.scr .tpill span{display:block;font-size:13px;color:var(--tx2)}
+.scr .ib.on{background:var(--tx);color:var(--bg)}
+.scr .quran{font-family:var(--f-q);direction:rtl;text-align:right}
+.scr .vc{border-radius:14px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.scr .vc.sel{background:color-mix(in srgb,var(--tx) 6%,transparent)}
+.scr .vk{display:flex;justify-content:space-between;align-items:center}
+.scr .vk .ib{margin:-12px -10px -12px 0}
+.scr .vk>span:first-child{font-size:13px;font-weight:600;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--tx) 8%,transparent);color:var(--tx2)}
+.scr .vc .quran{font-size:30px;line-height:2.05}
+.scr .am{display:inline-grid;place-items:center;width:1.15em;height:1.15em;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--tx) 45%,transparent);font-size:.55em;line-height:1;margin:0 .25em;vertical-align:.15em;font-family:var(--f-ar)}
+.scr .tr18{font-size:18px;line-height:1.55}
+.scr .src2{font-size:13px;color:var(--tx2);opacity:.85}
+.scr .shead{border:2px solid color-mix(in srgb,var(--tx) 70%,transparent);border-radius:8px;padding:4px;margin:4px 0 6px}
+.scr .shead div{border:1px solid color-mix(in srgb,var(--tx) 45%,transparent);border-radius:5px;text-align:center;font-family:var(--f-q);font-size:24px;padding:6px 0;background:repeating-linear-gradient(90deg,transparent 0 10px,color-mix(in srgb,var(--tx) 5%,transparent) 10px 11px)}
+.scr .shead div span{background:var(--bg);padding:0 22px;border-radius:12px}
+.scr .bism{font-family:var(--f-q);font-size:26px;text-align:center;direction:rtl}
+.scr .rbot{position:absolute;inset-inline:0;inset-block-end:28px;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
+.scr .panel{flex:none;background:var(--bg2);border-inline-start:1px solid color-mix(in srgb,var(--tx) 9%,transparent);display:flex;flex-direction:column;height:100%}
+.scr .phd{display:flex;align-items:center;gap:10px;padding-block:8px 10px;padding-inline:20px 12px}
+.scr .segc{display:flex;background:color-mix(in srgb,var(--tx) 7%,transparent);border-radius:12px;padding:3px;margin:0 20px}
+.scr .segc span{flex:1;text-align:center;font-size:13px;font-weight:600;height:38px;display:grid;place-items:center;border-radius:8px;color:var(--tx2);cursor:pointer}
+.scr .segc span.on{background:var(--segon);color:var(--tx);box-shadow:0 1px 3px rgba(6,21,28,.12)}
+.scr .pbody{padding:18px 20px;display:flex;flex-direction:column;gap:12px;font-size:16px;line-height:1.6;overflow:hidden}
+.scr .pbody h4{margin:0;font-size:16px;font-weight:700}
+.scr .pbody p{margin:0}
+.scr .notec{background:var(--tile);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.scr .exm{font-size:13px;font-weight:700;color:var(--amber)}
+.scr .card560{position:absolute;inset-inline:0;margin:0 auto;width:min(560px,calc(100% - 48px));background:var(--bg);border-radius:20px;box-shadow:0 20px 60px rgba(6,21,28,.3);z-index:8;overflow:hidden;display:flex;flex-direction:column}
+.scr .scrim{position:absolute;inset:0;background:var(--dim);z-index:7}
+.scr .mpage{position:relative;flex:none;background:#f6f5ef;box-shadow:0 1px 10px rgba(6,21,28,.10);border-radius:4px;overflow:hidden}
+.scr .mpage img{width:100%;height:100%;display:block}
+.scr.dark .mpage{background:#0b1015;box-shadow:none}
+.scr.dark .mpage img{filter:invert(1) hue-rotate(180deg) brightness(.92)}
+.scr .mhl{position:absolute;background:rgba(33,150,243,.16);border-radius:6px}
+.scr .plabel{font-size:13px;color:var(--tx2);text-align:center}
+/* settings */
+.scr .slist{flex:none;border-inline-end:1px solid color-mix(in srgb,var(--tx) 8%,transparent);display:flex;flex-direction:column;overflow:hidden}
+.scr .sgh{font-size:13px;font-weight:600;letter-spacing:1.2px;color:var(--tx2);opacity:.85;padding:16px 16px 6px;text-transform:uppercase}
+.scr .sgrp{background:color-mix(in srgb,var(--tx) 4%,transparent);border:1px solid color-mix(in srgb,var(--tx) 6%,transparent);border-radius:14px;margin:0 16px;overflow:hidden}
+.scr .srow{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px;position:relative}
+.scr .srow+.srow::before{content:"";position:absolute;inset-block-start:0;inset-inline:52px 0;height:1px;background:color-mix(in srgb,var(--tx) 8%,transparent)}
+.scr .srow .tic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--tx) 7%,transparent)}
+.scr .srow .tic .ic{width:17px;height:17px}
+.scr .srow .tx{flex:1;min-width:0;line-height:1.3}
+.scr .srow .tx b{display:block;font-size:16px;font-weight:500}
+.scr .srow .tx span{display:block;font-size:13px;color:var(--tx2)}
+.scr .srow.on{background:color-mix(in srgb,var(--tx) 8%,transparent)}
+.scr .sw{width:51px;height:31px;border-radius:16px;background:color-mix(in srgb,var(--tx) 65%,transparent);position:relative;flex:none}
+.scr .sw::after{content:"";position:absolute;top:2px;inset-inline-end:2px;width:27px;height:27px;border-radius:50%;background:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.scr .sw.off{background:color-mix(in srgb,var(--tx) 10%,transparent)}
+.scr .sw.off::after{inset-inline-end:auto;inset-inline-start:2px}
+/* player */
+.scr .seg3{display:inline-flex;background:color-mix(in srgb,var(--tx) 7%,transparent);border-radius:18px;padding:3px}
+.scr .seg3 span{padding:0 16px;height:38px;display:inline-flex;align-items:center;border-radius:15px;font-size:13px;font-weight:600;color:var(--tx2)}
+.scr .seg3 span.on{background:var(--segon);color:var(--tx);box-shadow:0 1px 3px rgba(6,21,28,.12)}
+.scr .scrub{height:4px;border-radius:2px;background:color-mix(in srgb,var(--tx) 14%,transparent);position:relative}
+.scr .scrub i{position:absolute;inset-block:0;inset-inline-start:0;width:1%;background:var(--tx);border-radius:2px}
+.scr .tport{display:flex;justify-content:space-between;align-items:center}
+.scr .tport .ic{width:28px;height:28px}
+.scr .tport .big .ic{width:44px;height:44px}
+.scr .tools{display:flex;justify-content:space-between;color:var(--tx2)}
+.scr .tools .ic{width:20px;height:20px}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <div class="mark"><img class="lg-l" src="{{IMG:logo.png}}" alt=""><img class="lg-d" src="{{IMG:logo-dark.png}}" alt=""> Proposal for TECH_DEBT #385, 7 November 2026</div>
+  <h1>Qariah on iPad</h1>
+  <p class="lede">Most of the iPad-native design already exists upstream: Bayaan rebuilt its iPad layout two weeks ago, and Qariah has none of it yet. I recommend that we take it, then fit the screens that only Qariah has to the same rules.</p>
+</header>
+
+<section class="decide" aria-labelledby="dq">
+  <p class="q" id="dq">How does the iPad layout reach Qariah?</p>
+  <div class="opts">
+    <div class="opt rec"><span class="L">A</span><div><b>Absorb upstream, then fit the Qariah screens</b><span class="tag">Recommended</span>
+      <p class="why">One sprint: merge <code>upstream/develop</code> (Expo SDK 58 and Bayaan's iPad set, PRs #425–#466), then apply the iPad rules to the Qariah-only screens below and build the reading side panel. The mocks show this end state.</p></div></div>
+    <div class="opt"><span class="L">B</span><div><b>Port only the iPad PRs onto SDK 57 now</b>
+      <p class="why">About 45 PRs cherry-picked onto our base. Faster to a beta, but every later sync conflicts with the copies, and SDK 58 still has to come. Same mocks.</p></div></div>
+    <div class="opt"><span class="L">C</span><div><b>A Qariah-only iPad design</b>
+      <p class="why">Our own layout in upstream files. It would repeat work Osman has finished and conflict on every weekly sync (hard rule 1). Not mocked.</p></div></div>
+  </div>
+  <div class="reply"><span class="muted">Reply in the chat with the letter and any change, for example</span> <code id="rt">ipad 385: A</code> <button class="btn" id="cp" type="button">Copy</button></div>
+</section>
+
+<section class="sec" aria-labelledby="h-cmp">
+  <h2 id="h-cmp">Listen tab, iPad Pro 13-inch in landscape</h2>
+  <p class="muted">Drag across the frame. Left: build 3.2.2 (3718) on 26 October. Right: the proposal with the same rows.</p>
+  <div class="stage" id="cmpStage"></div>
+</section>
+
+<section class="sec" aria-labelledby="h-f">
+  <h2 id="h-f">What I found</h2>
+  <div class="facts">
+    <div class="fact"><span class="n">7.1%</span><p>of iOS installs are iPads (327 of 4,618 in 30 days). Android tablets are 4.7% of Android installs.</p></div>
+    <div class="fact"><span class="n">57%</span><p>of iPad use is in landscape. 41% of iPads are only ever landscape.</p></div>
+    <div class="fact"><span class="n">75%</span><p>of iPads are the base iPad (52%) or an Air (23%): the 11-inch class, 1180 × 820 pt in landscape. The mocks start there.</p></div>
+    <div class="fact"><span class="n">382</span><p>upstream commits are not in <code>qariah-main</code>, among them the whole iPad set and Expo SDK 58. The weekly sync waits on conflicts (#739).</p></div>
+  </div>
+  <p>Today every tab sits in a 720 pt column, cards keep phone sizes, sheets rise full width from the bottom, and the player splits into three narrow columns. Upstream fixed each of these, and wrote the rules down in <code>docs/design/ipad-standards.md</code>: layout follows the window width (compact under 600 pt, medium to 899, expanded to 1279, large above), grids and shelves add columns, detail screens get a two-column hero, menus open beside the button that opened them, and the player shows the text beside the controls.</p>
+  <div class="strip" aria-label="Qariah on iPad today">
+    <figure><img src="{{IMG:today-listen-p.jpg}}" alt="Listen tab on an iPad in portrait: a narrow column with empty space at both sides" loading="lazy"><figcaption>Listen, portrait: a 720 pt column</figcaption></figure>
+    <figure><img src="{{IMG:today-profile-l.jpg}}" alt="Qariah profile in landscape: content in the centre, the right third empty" loading="lazy"><figcaption>Qariah profile, landscape</figcaption></figure>
+    <figure><img src="{{IMG:today-browse-p.jpg}}" alt="Browse All grid with three columns of phone-size cards" loading="lazy"><figcaption>Browse All: three phone-size columns</figcaption></figure>
+    <figure><img src="{{IMG:today-collection-p.jpg}}" alt="Collection list in a narrow column" loading="lazy"><figcaption>Collection, portrait</figcaption></figure>
+    <figure><img src="{{IMG:today-player-l.jpg}}" alt="Full player in landscape split into three narrow columns" loading="lazy"><figcaption>Player, landscape: three narrow columns</figcaption></figure>
+    <figure><img src="{{IMG:today-sheet-l.jpg}}" alt="Mushaf Settings sheet that spans the full width of the iPad" loading="lazy"><figcaption>A sheet across the full width</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec" aria-labelledby="h-d">
+  <h2 id="h-d">The design</h2>
+  <p class="muted">Each mock is drawn at the real point size and re-lays out for the window you pick, as the app will. Content is real catalog data; items marked as examples come from the store-screenshot seed.</p>
+  <div class="ctrls">
+    <div class="seg" role="group" aria-label="Screen" id="cScreen"><span class="k">Screen</span></div>
+    <div class="seg" role="group" aria-label="Window" id="cDev"><span class="k">Window</span></div>
+    <div class="seg" role="group" aria-label="Theme and language" id="cOpt"><span class="k">Look</span></div>
+  </div>
+  <div class="stage" id="mockStage"></div>
+  <div class="row-btns" style="display:flex;justify-content:center;gap:10px"><button class="btn" id="zoomBtn" type="button" aria-pressed="false">Show at actual size</button></div>
+  <div class="notes" id="mockNotes"></div>
+</section>
+
+<section class="sec" aria-labelledby="h-i">
+  <h2 id="h-i">Every screen</h2>
+  <p class="muted">Each route and overlay in <code>app/</code> and <code>components/sheets/</code>, what it does on an iPad today, and where its iPad layout comes from.</p>
+  <div class="inv-f seg" role="group" aria-label="Filter" id="invF"></div>
+  <div class="inv" id="inv"></div>
+</section>
+
+<section class="sec" aria-labelledby="h-p">
+  <h2 id="h-p">The sprint, if you choose A</h2>
+  <div class="steps">
+    <div class="step"><div><h3>Absorb upstream (Pass D)</h3><p>Merge <code>upstream/develop</code> into the sprint branch: Expo SDK 58, React Native 0.88, and the iPad set. Keep every Qariah seam (branding, catalog, QF sign-in and sync, the Listen rows). Regenerate iOS native with <code>expo prebuild</code>, as in Sprint 40.</p></div></div>
+    <div class="step"><div><h3>Fit the Qariah screens to the iPad rules</h3><p>The Listen top card and rows, the qariah profile (country chip, bio, one rewayah tab), Collection's Personal Notes and Reflections in the sidebar, Qariah's Settings rows (account, notifications, your data) in the split, sign-in and the v1 restore as centred cards, the notification prompt as a card.</p></div></div>
+    <div class="step"><div><h3>Build the reading side panel</h3><p>Tafsir, Reflections and My notes for the selected ayah in a 360 pt panel beside the verse view and the Mushaf from 900 pt, a centred card below. Upstream's standard asks for it and nobody has built it; Qariah's reflections and notes make it ours to lead, and it goes upstream after.</p></div></div>
+    <div class="step"><div><h3>Verify on iPad and phone</h3><p>Stage 1 on the Pixel 3 and the test iPhone (phones must not change). The iPad cases on the iPad Pro 13-inch and iPad (A16) simulators, both orientations, Split View and Arabic. Then an internal beta on both stores.</p></div></div>
+  </div>
+  <h3>Risks</h3>
+  <ul class="plain">
+    <li>The merge is large: 137 files conflict today (<code>git merge-tree</code>, 7 November), two of them Qariah seams (<code>config/branding.js</code> and <code>.d.ts</code>). The upstream rule holds such a merge for you; choosing A is that go-ahead. A conflict in <code>services/auth/</code> or <code>services/userState/</code> would still stop the run for you.</li>
+    <li>An Expo SDK change fires the full regression: every area of the case catalog, on the Pixel 3, the Galaxy A10s and the test iPhone, before the internal beta.</li>
+    <li>The iOS 3.2.4 hotfix ships from <code>hotfix/3.2.3-ios-hang</code>, so SDK 58 on <code>qariah-main</code> does not touch it. A later Android hotfix for vc3763 would need its own branch from <code>cfaa0c8e</code>.</li>
+    <li>There is no physical iPad here. The simulators cover layout, taps, rotation and Split View; a real-iPad look by you or the director covers feel, Pencil and a trackpad.</li>
+  </ul>
+</section>
+
+<footer>
+  <span>Sources: <code>docs/design/ipad-standards.md</code> and <code>docs/design/screen-inventory.md</code> on <code>upstream/develop</code>; <code>docs/design/design-rules.md</code>; <code>~/claude/.scratch/ipad-usage/report.md</code>; store screenshots <code>assets/screenshots/ipad/</code>; Sprint 51 iPad captures.</span>
+  <span>A separate critic agent checked the mocks twice against <code>docs/design/ux-critique-checklist.md</code>: 35 findings, 32 fixed, 3 kept with a reason (<code>planning/ux/385-ipad-native/critique.md</code>).</span>
+  <span>Files: <code>planning/ux/385-ipad-native/</code> in the worktree <code>claude/ipad-native-ui-design-279f17</code>. Nothing is committed.</span>
+</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+var IMG={zaynab:'{{IMG:zaynab.jpg}}',atii:'{{IMG:atii.jpg}}',abeeer:'{{IMG:abeeer.jpg}}',aisha:'{{IMG:aisha.jpg}}',anwar:'{{IMG:anwar.jpg}}',asma:'{{IMG:asma.jpg}}',assiatou:'{{IMG:assiatou.jpg}}',bouchra:'{{IMG:bouchra.jpg}}',chaima:'{{IMG:chaima.jpg}}',chaimae:'{{IMG:chaimae.jpg}}',sabaha:'{{IMG:sabaha.jpg}}',ramla:'{{IMG:ramla.jpg}}',logo:'{{IMG:logo.png}}',page1:'{{IMG:page1.jpg}}',page2:'{{IMG:page2.jpg}}',logoD:'{{IMG:logo-dark.png}}',before:'{{IMG:before-13l.jpg}}'};
+
+/* ---------- icons (Feather) ---------- */
+var P={
+ headphones:'<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>',
+ book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+ search:'<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+ heart:'<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+ dl:'<circle cx="12" cy="12" r="10"/><polyline points="8 12 12 16 16 12"/><line x1="12" y1="8" x2="12" y2="16"/>',
+ bookmark:'<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+ note:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+ users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+ list:'<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+ user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+ gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+ play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+ pause:'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+ prev:'<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/>',
+ next:'<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/>',
+ back15:'<polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+ fwd15:'<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+ shuffle:'<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+ star:'<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+ share:'<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/>',
+ more:'<circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="12" r="1.2"/>',
+ left:'<polyline points="15 18 9 12 15 6"/>', right:'<polyline points="9 18 15 12 9 6"/>', down:'<polyline points="6 9 12 15 18 9"/>',
+ sliders:'<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+ x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+ sideL:'<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>',
+ sideR:'<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>',
+ grid:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+ clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+ repeat:'<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+ cross:'<circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/>',
+ bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+ globe:'<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+ msg:'<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+ moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+ db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
+ info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+ login:'<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
+ plus:'<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+ layers:'<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+ type:'<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+ vol:'<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'
+};
+function ic(n,c){var f=(n==='play'||n==='pause'||n==='prev'||n==='next')?' f':'';return '<svg class="ic'+f+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+P[n]+'</svg>';}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function ar(n){return String(n).replace(/[0-9]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[d];});}
+
+/* ---------- data: catalog, surahData, quran.json ---------- */
+var Q={
+ zaynab:{n:'Zaynab Talha',a:'زينب طلحة',c:'Algeria',ca:'الجزائر',img:'zaynab'},
+ atii:{n:"A'tii Qah Suhaimi",a:'عتيقة سهيمي',img:'atii'},
+ sabaha:{n:'Sabaha Salik',a:'صباحة سالك',img:'sabaha'},
+ ramla:{n:'Ramla Hasan',a:'رملة حسن',img:'ramla'},
+ chaimae:{n:'Chaimae Zaroual',a:'شيماء زروال',img:'chaimae'},
+ asma:{n:'Asma Huda Zubair',a:'أسماء هدى زبير',img:'asma'},
+ bouchra:{n:'Bouchra Ferhat',a:'بشرى فرحات',img:'bouchra'},
+ abeeer:{n:'Abeeer Alhomaidi',a:'عبير الحميدي',img:'abeeer'},
+ assiatou:{n:'Assiatou Jallow',a:'آسية جالو',img:'assiatou'},
+ anwar:{n:'Anwar Mansour \u2068رحمها الله\u2069 (~2010s)',a:'أنوار منصور رحمها الله (العقد الثاني من القرن الحادي والعشرين)',c:'Egypt',img:'anwar'}
+};
+var S={1:['Al-Fatihah','الفاتحة','The Opener','Makkah',7],2:['Al-Baqarah','البقرة','The Cow','Madinah',286],3:["Ali 'Imran",'آل عمران','Family of Imran','Madinah',200],4:['An-Nisa','النساء','The Women','Madinah',176],5:["Al-Ma'idah",'المائدة','The Table Spread','Madinah',120],6:["Al-An'am",'الأنعام','The Cattle','Makkah',165],7:["Al-A'raf",'الأعراف','The Heights','Makkah',206],8:['Al-Anfal','الأنفال','The Spoils of War','Madinah',75],12:['Yusuf','يوسف','Joseph','Makkah',111],31:['Luqman','لقمان','Luqman','Makkah',34],48:['Al-Fath','الفتح','The Victory','Madinah',29],50:['Qaf','ق','The Letter "Qaf"','Makkah',45],59:['Al-Hashr','الحشر','The Exile','Madinah',24],15:['Al-Hijr','الحجر','The Rocky Tract','Makkah',99],18:['Al-Kahf','الكهف','The Cave','Makkah',110],36:['Ya-Sin','يس','Ya Sin','Makkah',83],44:['Ad-Dukhan','الدخان','The Smoke','Makkah',59],49:['Al-Hujurat','الحجرات','The Rooms','Madinah',18],67:['Al-Mulk','الملك','The Sovereignty','Makkah',30],80:["'Abasa",'عبس','He Frowned','Makkah',42],81:['At-Takwir','التكوير','The Overthrowing','Makkah',29],104:['Al-Humazah','الهمزة','The Traducer','Makkah',9],109:['Al-Kafirun','الكافرون','The Disbelievers','Makkah',6]};
+var CL=[['zaynab',36,'18m',8],['anwar',31,'3m',70],['atii',109,'26s',92],['chaimae',67,'6m',55],['asma',49,'9m',30],['bouchra',18,'31m',12],['abeeer',44,'14m',40]]; /* example listening history */
+var NA=[['sabaha',2,[1,69]],['ramla',80,null],['ramla',81,null],['sabaha',3,[178,181]],['sabaha',15,[52,58]],['sabaha',104,null]]; /* newest in the catalog: Sabaha Salik 2026-10-07, Ramla Hasan 2026-10-06 */
+var RW=[["Hafs A'n Assem",'حفص عن عاصم',40,'#e7dcf7','#2a1f4a'],["Warsh A'n Nafi'",'ورش عن نافع',21,'#f6e7c8','#3d2d0c'],["Qalon A'n Nafi'",'قالون عن نافع',5,'#d3ece6','#0c3330'],["Shu'bah A'n Assem",'شعبة عن عاصم',2,'#f5dbe2','#3d1520'],["Assosi A'n Abi Amr",'السوسي عن أبي عمرو',2,'#dbe2f6','#18213d'],["Al-Kisa'i",'قراءة الكسائي',1,'#d6efdc','#0f3319']];
+var V36=[['36:1','يسٓ','١','Yā, Seen.'],['36:2','وَٱلۡقُرۡءَانِ ٱلۡحَكِيمِ','٢','By the wise Qur’ān,'],['36:3','إِنَّكَ لَمِنَ ٱلۡمُرۡسَلِينَ','٣','Indeed you, [O Muḥammad], are from among the messengers,'],['36:4','عَلَىٰ صِرَٰطٖ مُّسۡتَقِيمٖ','٤','On a straight path.'],['36:5','تَنزِيلَ ٱلۡعَزِيزِ ٱلرَّحِيمِ','٥','[This is] a revelation of the Exalted in Might, the Merciful,']];
+var V67=[['67:1','تَبَٰرَكَ ٱلَّذِي بِيَدِهِ ٱلۡمُلۡكُ وَهُوَ عَلَىٰ كُلِّ شَيۡءٖ قَدِيرٌ','١','Blessed is He in whose hand is dominion, and He is over all things competent -'],['67:2','ٱلَّذِي خَلَقَ ٱلۡمَوۡتَ وَٱلۡحَيَوٰةَ لِيَبۡلُوَكُمۡ أَيُّكُمۡ أَحۡسَنُ عَمَلٗاۚ وَهُوَ ٱلۡعَزِيزُ ٱلۡغَفُورُ','٢','[He] who created death and life to test you [as to] which of you is best in deed - and He is the Exalted in Might, the Forgiving -'],['67:3','ٱلَّذِي خَلَقَ سَبۡعَ سَمَٰوَٰتٖ طِبَاقٗاۖ مَّا تَرَىٰ فِي خَلۡقِ ٱلرَّحۡمَٰنِ مِن تَفَٰوُتٖۖ فَٱرۡجِعِ ٱلۡبَصَرَ هَلۡ تَرَىٰ مِن فُطُورٖ','٣','[And] who created seven heavens in layers. You do not see in the creation of the Most Merciful any inconsistency. So return [your] vision [to the sky]; do you see any breaks?']];
+var BISM='بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
+
+var T={en:{listen:'Listen',mushaf:'Mushaf',search:'Search',collection:'Collection',settings:'Settings',loved:'Loved',downloads:'Downloads',bookmarks:'Bookmarks',notes:'Personal Notes',reflections:'Reflections',playlists:'Playlists',qariahs:'Qariahs',eyebrow:'START LISTENING',browse:'Browse by',surahs:'Surahs',shuffle:'Shuffle',qCount:'68 qariahs',sCount:'114 surahs',shDesc:'Random recitation',cl:'Continue Listening',clear:'Clear',na:'Newly Added Recitations',rw:'Browse by Rewaya',range:function(a,b){return 'ayahs '+a+'–'+b;},count:function(n){return n===1?'1 qariah':n+' qariahs';},app:'Qariah'},
+ ar:{listen:'الاستماع',mushaf:'المصحف',search:'بحث',collection:'مكتبتي',settings:'الإعدادات',loved:'المفضّلة',downloads:'التنزيلات',bookmarks:'العلامات',notes:'ملاحظاتي',reflections:'التأملات',playlists:'قوائم التشغيل',qariahs:'القارئات',eyebrow:'ابدأ الاستماع',browse:'تصفّح حسب',surahs:'السور',shuffle:'تشغيل عشوائي',qCount:'٦٨ قارئة',sCount:'١١٤ سورة',shDesc:'تلاوة عشوائية',cl:'متابعة الاستماع',clear:'مسح',na:'التلاوات المضافة حديثًا',rw:'تصفّح حسب الرواية',range:function(a,b){return 'الآيات '+ar(a)+'–'+ar(b);},count:function(n){return n===1?'قارئة واحدة':n===2?'قارئتان':(n<=10?ar(n)+' قارئات':ar(n)+' قارئة');},app:'قارئة'}};
+
+/* ---------- layout rules (upstream ipad-standards §2, §5, §6) ---------- */
+var DEV={l11:{w:1180,h:820,label:'11-inch, landscape'},p11:{w:820,h:1180,label:'11-inch, portrait'},l13:{w:1376,h:1032,label:'13-inch, landscape'},half:{w:683,h:1032,label:'Split View, half of 13-inch'}};
+function wclass(w){return w>=1280?'large':w>=900?'expanded':w>=600?'medium':'compact';}
+var SP={medium:{m:24,g:16,s:32},expanded:{m:32,g:20,s:32},large:{m:40,g:24,s:40}};
+function sbw(c){return c==='large'?280:c==='expanded'?240:88;}
+function shelfN(c){return c==='large'?5:c==='expanded'?4:3;}
+
+/* ---------- shell ---------- */
+function sidebar(c,t,sel,playing,dark){
+  var logo=dark?IMG.logoD:IMG.logo;
+  if(c==='medium'){
+    var it=function(k,i){return '<div class="it'+(sel===k?' on':'')+'">'+ic(i)+'<span>'+t[k]+'</span></div>';};
+    return '<nav class="sb rail" style="width:88px" aria-label="Sidebar"><div class="status"></div><div class="hd"><img src="'+logo+'" alt=""></div>'+it('listen','headphones')+it('mushaf','book')+it('search','search')+it('collection','layers')+'<div class="sp"></div>'+it('settings','gear')+'<div style="height:28px"></div></nav>';
+  }
+  var row=function(k,i){return '<div class="it'+(sel===k?' on':'')+'">'+ic(i)+'<span>'+t[k]+'</span></div>';};
+  var h='<nav class="sb" style="width:'+sbw(c)+'px" aria-label="Sidebar"><div class="status"></div><div class="hd"><img src="'+logo+'" alt=""><b>'+t.app+'</b><span class="ib" aria-label="Fold sidebar">'+ic('sideL','mir')+'</span></div>';
+  h+=row('listen','headphones')+row('mushaf','book')+row('search','search');
+  h+='<div class="gh">'+t.collection+'</div>'+row('loved','heart')+row('downloads','dl')+row('bookmarks','bookmark')+row('notes','note')+row('reflections','users')+row('playlists','list')+row('qariahs','user');
+  h+='<div class="sp"></div>'+row('settings','gear');
+  if(playing){h+='<div class="mp"><img src="'+IMG.zaynab+'" alt=""><div class="tt"><b>'+(t===T.ar?'يس':'Ya-Sin')+'</b><span>'+(t===T.ar?Q.zaynab.a:Q.zaynab.n)+'</span></div><span class="ib" aria-label="Pause">'+ic('pause')+'</span></div>';}
+  else h+='<div style="height:28px"></div>';
+  return h+'</nav>';
+}
+function dock(t){return '<div class="dock"><img src="'+IMG.zaynab+'" alt=""><div class="tt"><b>'+(t===T.ar?'يس':'Ya-Sin')+'</b><span>'+(t===T.ar?Q.zaynab.a:Q.zaynab.n)+'</span></div><span class="ib" aria-label="Pause">'+ic('pause')+'</span><span class="ib" aria-label="Next">'+ic('next')+'</span><div class="pr"><i></i></div></div>';}
+
+/* ---------- Listen ---------- */
+function listen(o){
+  var c=o.c,t=o.t,sp=SP[c],P=o.pw,C=P-2*sp.m,isAr=o.lang==='ar';
+  var h='<div class="scroll"><div class="col" style="padding:16px '+sp.m+'px 120px;gap:'+sp.s+'px">';
+  var tile=function(icn,col,label,cap){return '<div class="tile"><span class="ti" style="background:'+col+'1f;color:'+col+'">'+ic(icn)+'</span><div><b>'+label+'</b>'+(c==='medium'?'':'<span>'+cap+'</span>')+'</div></div>';};
+  var tiles=tile('user','#2f5059',t.qariahs,t.qCount)+tile('book','#5645a1',t.surahs,t.sCount)+tile('shuffle','#c97a3b',t.shuffle,t.shDesc);
+  if(c==='medium'){h+='<div class="browse stack"><div><div class="eyebrow">'+t.eyebrow+'</div><div class="h-disp" style="font-size:30px;margin-top:4px">'+t.browse+'</div></div><div class="row" style="gap:12px">'+tiles+'</div></div>';}
+  else{h+='<div class="browse" style="align-items:center"><div style="width:'+Math.round(C*0.2)+'px;flex:none"><div class="eyebrow">'+t.eyebrow+'</div><div class="h-disp" style="font-size:30px;margin-top:6px">'+t.browse+'</div></div><div class="row" style="gap:12px;flex:1;min-width:0">'+tiles+'</div></div>';}
+  var n=shelfN(c),g=sp.g,cw=Math.floor((C-n*g)/(n+0.3));
+  if(o.cl!==false){
+    h+='<div><div class="shelfh"><span class="h-sec">'+t.cl+'</span><a>'+t.clear+'</a></div><div class="shelf" style="gap:'+g+'px">';
+    CL.forEach(function(r){var q=Q[r[0]],s=S[r[1]];h+='<div class="cc" style="width:'+cw+'px"><img src="'+IMG[q.img]+'" alt=""><div class="nm">'+(isAr?q.a:esc(q.n))+'</div><div class="pg"><span>'+(isAr?s[1]:esc(s[0]))+'</span><div class="bar">'+ic('play')+'<i style="--p:'+r[3]+'%"></i>'+(isAr?ar(r[2].replace('m',' د').replace('s',' ث')):r[2])+'</div></div></div>';});
+    h+='</div></div>';
+  }
+  h+='<div><div class="shelfh"><span class="h-sec">'+t.na+'</span></div><div class="shelf" style="gap:'+g+'px">';
+  NA.forEach(function(r){var q=Q[r[0]],s=S[r[1]];h+='<div class="na" style="width:'+cw+'px"><img src="'+IMG[q.img]+'" alt=""><div class="b"><b>'+(isAr?s[1]:esc(s[0]))+'</b><span>'+(isAr?q.a:esc(q.n))+'</span>'+(r[2]?'<em>'+t.range(r[2][0],r[2][1])+'</em>':'<em>&nbsp;</em>')+'</div></div>';});
+  h+='</div></div>';
+  var cols=Math.max(2,Math.floor((C+g)/(200+g))),rwW=Math.floor((C-(cols-1)*g)/cols);
+  h+='<div><div class="shelfh"><span class="h-sec">'+t.rw+'</span></div><div class="shelf" style="gap:'+g+'px">';
+  RW.slice(0,cols).forEach(function(r){h+='<div class="rw" style="width:'+rwW+'px;background:linear-gradient(135deg,'+(o.dark?r[4]:r[3])+','+(o.dark?'#0b161c':'#ffffff')+')">'+(isAr?'<span></span>':'<span class="ar">'+r[1]+'</span>')+'<div class="lb"><b>'+(isAr?r[1]:esc(r[0]))+'</b><span>'+t.count(r[2])+'</span></div></div>';});
+  h+='</div></div></div></div>';
+  return h;
+}
+
+/* ---------- Qariah profile ---------- */
+var PROF={zaynab:{q:'zaynab',meta:'114 surahs · 1 rewayah',bio:'Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D',rows:[[1,1,1],[1,2,0],[3,3,0],[4,4,0],[6,5,0],[7,6,0],[8,7,0],[9,8,0]]},
+  anwar:{q:'anwar',meta:'7 surahs · 1 rewayah',bio:'',rows:[[1,1,0],[1,2,0],[12,12,0],[21,31,0],[26,48,0],[26,50,0],[28,59,0]]}};
+function profile(o){
+  var pr=PROF[o.long?'anwar':'zaynab'],c=o.c,sp=SP[c],P=o.pw,C=P-2*sp.m,q=Q[pr.q],pinned=c==='large',bot=c==='medium'?110:40;
+  var ph=c==='medium'?152:(pinned?220:200),bp=c==='medium'?'padding:0 16px':'';
+  var top='<div class="row" style="padding:4px '+(sp.m-8)+'px 0;height:52px;justify-content:space-between"><span class="ib glass" aria-label="Back">'+ic('left','mir')+'</span><div class="row pill2"><span class="ib" aria-label="Share">'+ic('share')+'</span><span class="ib" aria-label="Search surahs">'+ic('search')+'</span></div></div>';
+  var heroTxt='<div class="col" style="gap:10px;min-width:0"><div class="h-disp">'+esc(q.n)+'</div><div class="meta">'+pr.meta+'</div><div class="row" style="gap:8px"><span class="chip">'+q.c+'</span></div>'+(pr.bio?'<div class="meta" style="max-width:520px">'+pr.bio+'</div>':'')+'<div class="acts" style="margin-top:6px"><span class="pbtn" style="'+bp+'">'+ic('play')+'Play all</span><span class="obtn" style="'+bp+'">'+ic('shuffle')+'Shuffle</span><span class="ib round" aria-label="Favorite">'+ic('star')+'</span><span class="ib round" aria-label="Download all">'+ic('dl')+'</span></div></div>';
+  var table=function(w){var wide=w>=640,r='<div class="col" style="gap:14px"><div class="tabs"><span class="on">Hafs · Murattal</span></div><div class="row" style="justify-content:space-between"><div class="sort"><span class="on">Asc</span><span>Desc</span><span>Rev</span></div><div class="row" style="gap:8px"><span class="ib" aria-label="Show loved only">'+ic('heart')+'</span><span class="ib" aria-label="Grid view">'+ic('grid')+'</span></div></div><div class="tbl">';
+    if(wide)r+='<div class="th"><span style="width:84px"></span><span style="flex:1">Surah</span><span class="c2">Revelation</span><span class="c3">Ayahs</span><span style="width:44px"></span></div>';
+    var jz=0;pr.rows.forEach(function(x){var s=S[x[1]];if(x[0]!==jz){jz=x[0];r+='<div class="jz">JUZ '+jz+'</div>';}
+      r+='<div class="tr"><span class="gl">'+s[1]+'</span><div class="nm"><b>'+x[1]+'. '+esc(s[0])+(x[2]?' <span style="color:var(--love)" aria-label="Loved">♥</span>':'')+'</b><span>'+s[2]+(wide?'':' · '+s[3])+'</span></div>'+(wide?'<span class="c2">'+s[3]+'</span><span class="c3">'+s[4]+'</span>':'')+'<span class="ib" data-menu="'+x[1]+'" aria-label="More options for '+esc(s[0])+'" style="cursor:pointer">'+ic('more')+'</span></div>';});
+    return r+'</div></div>';};
+  var h='<div class="scroll">'+top;
+  if(pinned){var lw=380;h+='<div class="row" style="align-items:flex-start;gap:40px;padding:8px '+sp.m+'px '+bot+'px"><div class="col" style="width:'+lw+'px;flex:none;gap:18px"><img class="ph" src="'+IMG[q.img]+'" style="width:'+ph+'px;height:'+ph+'px;border-radius:50%" alt="">'+heroTxt+'</div><div style="flex:1;min-width:0">'+table(C-lw-40)+'</div></div>';}
+  else{h+='<div class="col" style="padding:8px '+sp.m+'px '+bot+'px;gap:28px"><div class="hero"><img class="ph" src="'+IMG[q.img]+'" style="width:'+ph+'px;height:'+ph+'px" alt="">'+heroTxt+'</div>'+table(C)+'</div>';}
+  return h+'</div>';
+}
+function surahMenu(){return '<div class="mi">'+ic('play')+'Play Now</div><div class="mi">'+ic('list')+'Add to Queue</div><div class="mi">'+ic('heart')+'Add to Loved</div><div class="mi">'+ic('plus')+'Add to Collection</div><hr><div class="mi">'+ic('dl')+'Download</div><div class="mi">'+ic('share')+'Share</div><div class="mi">'+ic('info')+'Learn About Surah</div>';}
+
+/* ---------- Reader with the side panel ---------- */
+function reader(o){
+  var c=o.c,W=o.w,side=c!=='medium',pw=side?360:0,mainW=W-pw,col=Math.min(680,mainW-64),tab=o.ptab||'tafsir';
+  var h='<div class="shell"><div class="pane"><div class="status"></div><div class="rtop"><span class="ib glass" aria-label="Back">'+ic('left','mir')+'</span><div class="tpill"><b>Al-Mulk '+ic('down')+'</b><span>Page 562 · Juz 29 · Hafs</span></div><span class="ib glass" aria-label="Share">'+ic('share')+'</span><span class="ib glass" aria-label="Reading settings">'+ic('sliders')+'</span><span class="ib on" aria-label="Ayah panel" aria-pressed="true">'+ic('sideR','mir')+'</span></div>';
+  h+='<div class="scroll"><div class="col" style="width:'+col+'px;margin:0 auto;gap:6px;padding-top:4px;padding-bottom:96px"><div class="shead"><div><span>سُورَةُ ٱلۡمُلۡكِ</span></div></div><div class="bism">'+BISM+'</div>';
+  V67.forEach(function(v,i){h+='<div class="vc'+(i===0?' sel':'')+'"><div class="vk"><span>'+v[0]+'</span><span class="ib" aria-label="More options for ayah '+v[0]+'">'+ic('more')+'</span></div><div class="quran">'+v[1]+'<span class="am">'+v[2]+'</span></div><div class="tr18">'+v[3]+'</div><div class="src2">Saheeh International</div></div>';});
+  h+='</div></div><div class="rbot"><span class="ib glass" aria-label="Search">'+ic('search')+'</span><span class="ib glass" aria-label="Play">'+ic('play')+'</span><span class="ib glass" aria-label="Reflections">'+ic('msg')+'</span></div></div>';
+  var body;
+  if(tab==='tafsir')body='<div class="src2">Ibn Kathir (Abridged)</div><h4>The Virtues of Surat Al-Mulk</h4><p style="margin:0">Imam Ahmad recorded from Abu Hurayrah that Allah\'s Messenger ﷺ said, “Verily, there is a chapter in the Qur\'an which contains thirty Ayat that will intercede on behalf of its reciter until he is forgiven.”</p><p style="margin:0" class="t2">This Hadith was collected by At-Tirmidhi and the four Sunan Compilers.</p>';
+  else if(tab==='refl')body='<div class="col" style="gap:10px;align-items:flex-start;padding-top:24px"><span class="ib round" aria-hidden="true">'+ic('users')+'</span><b style="font-size:16px">No reflections yet</b><span class="t2" style="font-size:16px">Publish reflections from a verse long-press to share them on QuranReflect.</span></div>';
+  else body='<div class="notec"><span class="exm">Example note</span><span>Memorize ayahs 1–5 this week.</span><span class="src2">5 Nov</span></div><span class="obtn" style="align-self:flex-start">'+ic('edit')+'Add Personal Note</span>';
+  var seg='<div class="segc" role="tablist"><span data-ptab="tafsir" class="'+(tab==='tafsir'?'on':'')+'">Tafsir</span><span data-ptab="refl" class="'+(tab==='refl'?'on':'')+'">Reflections</span><span data-ptab="notes" class="'+(tab==='notes'?'on':'')+'">Personal Notes</span></div>';
+  var head='<div class="phd"><div class="col" style="flex:1;line-height:1.25"><b style="font-size:16px">Ayah 67:1</b><span class="src2">Al-Mulk</span></div><span class="ib" aria-label="Close panel">'+ic('x')+'</span></div>';
+  if(side)h+='<aside class="panel" style="width:'+pw+'px"><div class="status"></div>'+head+seg+'<div class="pbody">'+body+'</div></aside>';
+  h+='</div>';
+  if(!side)h+='<div class="scrim"></div><div class="card560" style="top:'+Math.round(o.h*0.42)+'px"><div style="height:8px"></div>'+head+seg+'<div class="pbody" style="max-height:340px">'+body+'</div></div>';
+  return h;
+}
+
+/* ---------- Mushaf page view with the ayah panel ---------- */
+var ASPECT=637/870;
+function mushaf(o){
+  var c=o.c,W=o.w,H=o.h,open=!!o.panel,side=open&&c!=='medium',pw=side?360:0,tab=o.ptab||'tafsir';
+  var aw=W-pw-24,ah=H-24-64-84,spread=false,pgw;
+  if(c!=='medium'&&W>H){pgw=Math.min(640,Math.floor((aw-12)/2),Math.floor(ah*ASPECT));spread=pgw>=420;}
+  if(!spread)pgw=Math.min(720,aw,Math.floor(ah*ASPECT));
+  var pgh=Math.round(pgw/ASPECT);
+  var hl=open?'<span class="mhl" style="left:2.5%;width:64%;top:37.4%;height:6.6%"></span><span class="mhl" style="left:63%;width:29%;top:44.2%;height:6.6%"></span>':'';
+  var pg=function(img,num,h){return '<div class="col" style="gap:6px;align-items:center"><div class="mpage" style="width:'+pgw+'px;height:'+pgh+'px"><img src="'+IMG[img]+'" alt="Mushaf page '+num+'">'+(h||'')+'</div><span class="plabel">'+num+'</span></div>';};
+  var pages=spread?pg('page1',1,'')+pg('page2',2,hl):pg('page2',2,hl); /* the row is RTL: page 1 sits on the right, page 2 on the left */
+  var h='<div class="shell"><div class="pane"><div class="status"></div><div class="rtop"><span class="ib glass" aria-label="Back">'+ic('left','mir')+'</span><div class="tpill"><b>Al-Baqarah '+ic('down')+'</b><span>Page 2 · Juz 1 · Hafs</span></div><span class="ib glass" aria-label="Share">'+ic('share')+'</span><span class="ib glass" aria-label="Reading settings">'+ic('sliders')+'</span><span class="ib '+(open?'on':'glass')+'" aria-label="Ayah panel" aria-pressed="'+open+'">'+ic('sideR','mir')+'</span></div>';
+  h+='<div class="scroll"><div class="row" style="justify-content:center;gap:12px;padding-top:4px" dir="rtl">'+pages+'</div></div>';
+  h+='<div class="rbot"><span class="ib glass" aria-label="Search">'+ic('search')+'</span><span class="ib glass" aria-label="Play">'+ic('play')+'</span><span class="ib glass" aria-label="Reflections">'+ic('msg')+'</span></div></div>';
+  var P=ayahPanel('2:2','Al-Baqarah',tab,'There is no Doubt in the Qur\'an','The Book is the Qur\'an, and Rayb means doubt. Ibn Abi Hatim said, “I do not know of any disagreement over this explanation.”');
+  if(side)h+='<aside class="panel" style="width:'+pw+'px"><div class="status"></div>'+P+'</aside>';
+  h+='</div>';
+  if(open&&!side)h+='<div class="scrim"></div><div class="card560" style="top:'+Math.round(H*0.42)+'px"><div style="height:8px"></div>'+P+'</div>';
+  return h;
+}
+function ayahPanel(key,surah,tab,tTitle,tText){
+  var body;
+  if(tab==='tafsir')body='<div class="src2">Ibn Kathir (Abridged)</div><h4>'+tTitle+'</h4><p>'+tText+'</p>';
+  else if(tab==='refl')body='<div class="col" style="gap:10px;align-items:flex-start;padding-top:24px"><span class="ib round" aria-hidden="true">'+ic('users')+'</span><b style="font-size:16px">No reflections yet</b><span class="t2" style="font-size:16px">Publish reflections from a verse long-press to share them on QuranReflect.</span></div>';
+  else body='<div class="notec"><span class="exm">Example note</span><span>Memorize ayahs 1–5 this week.</span><span class="src2">5 Nov</span></div><span class="obtn" style="align-self:flex-start">'+ic('edit')+'Add Personal Note</span>';
+  return '<div class="phd"><div class="col" style="flex:1;line-height:1.25"><b style="font-size:16px">Ayah '+key+'</b><span class="src2">'+surah+'</span></div><span class="ib" aria-label="Close panel">'+ic('x')+'</span></div><div class="segc" role="tablist"><span data-ptab="tafsir" class="'+(tab==='tafsir'?'on':'')+'">Tafsir</span><span data-ptab="refl" class="'+(tab==='refl'?'on':'')+'">Reflections</span><span data-ptab="notes" class="'+(tab==='notes'?'on':'')+'">Personal Notes</span></div><div class="pbody">'+body+'</div>';
+}
+
+/* ---------- Collection: Loved ---------- */
+var LOVED=[['zaynab',36,"Hafs A'n Assem"],['chaimae',67,"Warsh A'n Nafi'"],['bouchra',18,"Warsh A'n Nafi'"],['asma',49,"Hafs A'n Assem"]];
+function collection(o){
+  var c=o.c,sp=SP[c],C=o.pw-2*sp.m,wide=C>=640;
+  var h='<div class="scroll"><div class="col" style="padding:'+(c==='medium'?'8px':'20px')+' '+sp.m+'px '+(c==='medium'?110:40)+'px;gap:22px">';
+  if(c==='medium')h+='<div class="row" style="height:48px;margin-inline-start:-8px"><span class="ib glass" aria-label="Back">'+ic('left','mir')+'</span></div>';
+  h+='<div class="row" style="gap:22px;align-items:flex-end"><div style="width:150px;height:150px;border-radius:20px;background:color-mix(in srgb,var(--love) 15%,transparent);display:grid;place-items:center;flex:none">'+ic('heart').replace('class="ic"','class="ic" style="width:56px;height:56px;fill:var(--love);stroke:var(--love)"')+'</div><div class="col" style="gap:8px"><div class="h-disp">Loved</div><div class="row" style="gap:10px"><span class="meta">4 surahs</span><span class="exm">Example data</span></div><div class="acts"><span class="pbtn">'+ic('play')+'Play all</span><span class="obtn">'+ic('shuffle')+'Shuffle</span></div></div></div><div class="tbl">';
+  if(wide)h+='<div class="th"><span style="width:60px"></span><span style="flex:1">Surah</span><span class="c2" style="width:200px">Qariah</span><span class="c2" style="width:170px">Rewayah</span><span style="width:44px"></span></div>';
+  LOVED.forEach(function(r,i){var q=Q[r[0]],s=S[r[1]];h+='<div class="tr'+(i===0?' play':'')+'"><img src="'+IMG[q.img]+'" style="width:44px;height:44px;border-radius:8px;object-fit:cover;margin-inline-end:16px" alt=""><div class="nm"><b>'+r[1]+'. '+esc(s[0])+(i===0?'<span class="bars"><i style="height:6px"></i><i style="height:12px"></i><i style="height:8px"></i></span>':'')+'</b><span>'+(wide?s[2]:esc(q.n))+'</span></div>'+(wide?'<span class="c2" style="width:200px">'+esc(q.n)+'</span><span class="c2" style="width:170px">'+esc(r[2])+'</span>':'')+'<span class="ib" aria-label="More options for '+esc(s[0])+'">'+ic('more')+'</span></div>';});
+  return h+'</div></div></div>';
+}
+
+/* ---------- Settings ---------- */
+function settings(o){
+  var c=o.c,split=c!=='medium',lw=split?340:o.pw;
+  var r=function(i,ti,de,on,sw){return '<div class="srow'+(on?' on':'')+'"><span class="tic">'+ic(i)+'</span><div class="tx"><b>'+ti+'</b>'+(de&&!split?'<span>'+de+'</span>':'')+'</div>'+(sw?'<span class="sw"></span>':(split?'':ic('right','mir')))+'</div>';};
+  var list='<div class="col" style="padding:8px 0 '+(split?40:110)+'px">'+(split?'<div style="padding:12px 16px 4px"><span class="h-disp" style="font-size:28px">Settings</span></div>':'<div style="padding:12px 24px 4px"><span class="h-disp" style="font-size:28px">Settings</span></div>');
+  list+='<div class="sgh">Account</div><div class="sgrp">'+r('login','Sign in','Sign in with Quran Foundation')+'</div>';
+  list+='<div class="sgh">Appearance</div><div class="sgrp"><div class="srow"><span class="tic">'+ic('moon')+'</span><div class="tx"></div><div class="seg3" role="group" aria-label="Appearance"><span>Light</span><span>Dark</span><span class="on">System</span></div></div>'+r('globe','Language','English')+'</div>';
+  list+='<div class="sgh">Quran</div><div class="sgrp">'+r('book','Mushaf Settings','Customize Quran display options')+r('type','Translations & Tafaseer','Manage Quran translations and commentary')+'</div>';
+  list+='<div class="sgh">Audio &amp; Playback</div><div class="sgrp">'+r('user','Default Qariah','Choose your preferred qariah')+r('vol','Background Playback','Keep audio playing when the screen is off',false,true)+'</div>';
+  list+='<div class="sgh">App &amp; Data</div><div class="sgrp">'+r('bell','Notifications','Choose the notifications you get',split)+r('db','Storage','View and manage storage usage')+r('layers','Your Data','')+'</div></div>';
+  if(!split)return '<div class="scroll"><div style="max-width:640px;margin:0 auto">'+list.replace(/padding:12px 24px 4px/,'padding:12px 16px 4px')+'</div></div>';
+  var sw=function(ti,de,on){return '<div class="srow"><div class="tx"><b>'+ti+'</b><span>'+de+'</span></div><span class="sw'+(on?'':' off')+'"></span></div>';};
+  var det='<div class="col" style="flex:1;min-width:0;padding:20px 32px;gap:6px;max-width:640px"><span class="h-disp" style="font-size:28px">Notifications</span><div class="sgh" style="padding-inline:0">Notification types</div><div class="sgrp" style="margin:0">'+sw('New from qariahs you follow','When one of your favorite qariahs adds a recitation',true)+sw('New recitations','When Qariah adds a new recitation',true)+sw('Friday Al-Kahf reminder','Each Friday morning, a reminder to listen to Surah Al-Kahf',true)+sw('Continue listening','A few days after you last listened, a reminder to continue where you stopped',false)+sw('New features','When an update brings new features',true)+'</div></div>';
+  return '<div class="row" style="height:100%;align-items:stretch"><div class="slist" style="width:'+lw+'px">'+list+'</div>'+det+'</div>';
+}
+
+/* ---------- Full player ---------- */
+function player(o){
+  var c=o.c,W=o.w,H=o.h,two=W>=900;
+  var art=function(sz){return '<img src="'+IMG.zaynab+'" style="width:'+sz+'px;height:'+sz+'px;border-radius:20px;object-fit:cover;display:block" alt="">';};
+  var info='<div class="row" style="gap:10px;align-items:flex-start"><div class="col" style="flex:1;gap:4px"><b style="font-size:22px">Ya-Sin</b><span class="t2" style="font-size:16px">Zaynab Talha</span><span class="chip" style="height:26px;align-self:flex-start;margin-top:4px">Hafs · Murattal</span></div><span class="ib round" aria-label="Loved">'+ic('heart')+'</span><span class="ib round" aria-label="More options">'+ic('more')+'</span></div>';
+  var scrub='<div class="col" style="gap:6px"><div class="scrub"><i></i></div><div class="row t2" style="justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums"><span>0:07</span><span>-18:42</span></div></div>';
+  var tp='<div class="tport"><span class="ib" aria-label="Back 15 seconds">'+ic('back15')+'</span><span class="ib" aria-label="Previous">'+ic('prev')+'</span><span class="ib big" style="width:64px;height:64px" aria-label="Pause">'+ic('pause')+'</span><span class="ib" aria-label="Next">'+ic('next')+'</span><span class="ib" aria-label="Forward 15 seconds">'+ic('fwd15')+'</span></div>';
+  var tools='<div class="tools"><span class="ib" aria-label="Speed" style="font-weight:700;font-size:13px">1x</span><span class="ib" aria-label="Repeat">'+ic('repeat')+'</span><span class="ib" aria-label="Sleep timer">'+ic('clock')+'</span><span class="ib on" aria-label="Follow along" aria-pressed="true">'+ic('cross')+'</span></div>';
+  var text=function(w){var r='<div class="col" style="width:'+w+'px;margin:0 auto;gap:4px"><div class="shead"><div><span>سُورَةُ يسٓ</span></div></div><div class="bism">'+BISM+'</div>';V36.forEach(function(v,i){r+='<div class="vc'+(i===0?' sel':'')+'"><div class="vk"><span>'+v[0]+'</span><span class="ib" aria-label="More options for ayah '+v[0]+'">'+ic('more')+'</span></div><div class="quran">'+v[1]+'<span class="am">'+v[2]+'</span></div><div class="tr18">'+v[3]+'</div><div class="src2">Saheeh International</div></div>';});return r+'</div>';};
+  var seg='<div class="seg3"><span class="on">Text</span><span>Queue</span><span>Qariahs</span></div>';
+  if(two){var lw=Math.max(380,Math.min(520,Math.round(W*0.4))),az=Math.min(lw-64,420,H-466);
+    return '<div class="shell"><div class="col" style="width:'+lw+'px;flex:none;padding:0 32px;gap:22px;border-inline-end:1px solid color-mix(in srgb,var(--tx) 8%,transparent)"><div class="status"></div><div class="row" style="height:44px"><span class="ib round" aria-label="Close player">'+ic('down')+'</span></div><div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px">'+art(az)+info+scrub+tp+tools+'</div><div style="height:24px"></div></div><div class="pane"><div class="status"></div><div class="row" style="height:52px;padding:0 20px;justify-content:center;position:relative">'+seg+'<div class="row" style="position:absolute;inset-inline-end:16px"><span class="ib" aria-label="Text size">'+ic('type')+'</span></div></div><div class="scroll" style="padding-top:8px">'+text(Math.min(680,W-lw-80))+'</div></div></div>';}
+  return '<div class="pane"><div class="status"></div><div class="row" style="height:52px;padding:0 16px;justify-content:space-between"><span class="ib round" aria-label="Close player">'+ic('down')+'</span>'+seg+'<span class="ib" aria-label="Text size">'+ic('type')+'</span></div><div class="scroll"><div style="padding-bottom:320px">'+text(Math.min(680,W-48))+'</div></div><div style="position:absolute;inset-inline:0;bottom:28px;margin:0 auto;width:min(680px,calc(100% - 32px));background:var(--tile);border-radius:22px;box-shadow:0 8px 32px rgba(6,21,28,.18);padding:16px 20px;display:flex;flex-direction:column;gap:12px"><div class="row" style="gap:12px"><img src="'+IMG.zaynab+'" style="width:52px;height:52px;border-radius:10px;object-fit:cover" alt=""><div class="col" style="flex:1"><b style="font-size:16px">Ya-Sin</b><span class="t2" style="font-size:13px">Zaynab Talha</span></div><span class="ib round" aria-label="Loved">'+ic('heart')+'</span><span class="ib round" aria-label="More options" style="margin-inline-start:8px">'+ic('more')+'</span></div>'+scrub+tp+tools+'</div></div>';
+}
+
+var SCREENS={
+ listen:{label:'Listen',sel:'listen',fn:listen,shell:true,ar:true},
+ profile:{label:'Qariah profile',sel:'listen',fn:profile,shell:true},
+ mushaf:{label:'Mushaf page',fn:mushaf,shell:false},
+ reader:{label:'Verse view and ayah panel',fn:reader,shell:false},
+ collection:{label:'Collection',sel:'loved',selRail:'collection',fn:collection,shell:true},
+ settings:{label:'Settings',sel:'settings',fn:settings,shell:true},
+ player:{label:'Now Playing',fn:player,shell:false}
+};
+
+function screenHTML(key,dev,o){
+  var d=DEV[dev],c=wclass(d.w),t=T[o.lang==='ar'&&SCREENS[key].ar?'ar':'en'],sc=SCREENS[key];
+  var opt={c:c,t:t,w:d.w,h:d.h,dark:o.dark,lang:(t===T.ar?'ar':'en'),cl:o.cl,ptab:o.ptab,long:o.long,panel:o.panel};
+  var inner;
+  if(sc.shell){var sbW=sbw(c);opt.pw=d.w-sbW;var sel=c==='medium'&&sc.selRail?sc.selRail:sc.sel;
+    inner='<div class="shell">'+sidebar(c,t,sel,o.playing!==false&&c!=='medium',o.dark)+'<div class="pane"><div class="status"></div>'+sc.fn(opt)+(c==='medium'&&o.playing!==false?dock(t):'')+'</div></div>';}
+  else inner=sc.fn(opt);
+  return '<div class="scr'+(o.dark?' dark':'')+'" dir="'+(t===T.ar?'rtl':'ltr')+'" lang="'+(t===T.ar?'ar':'en')+'" style="width:'+d.w+'px;height:'+d.h+'px">'+inner+'</div>';
+}
+
+/* ---------- framing ---------- */
+function frame(stage,w,h,html,zoom){
+  stage.innerHTML='<div class="device"><div class="holder'+(zoom?' zoom':'')+'"><div class="screenbox">'+html+'</div></div></div>';
+  var dv=stage.firstChild,ho=dv.firstChild,bx=ho.firstChild;
+  function fit(){var avail=stage.clientWidth-24,s=zoom?1:Math.min(1,avail/w);bx.style.transform=zoom?'none':'scale('+s+')';
+    if(zoom){ho.style.width=Math.min(avail,w)+'px';ho.style.height=h+'px';}else{ho.style.width=Math.round(w*s)+'px';ho.style.height=Math.round(h*s)+'px';}}
+  fit();return fit;
+}
+
+var dark=matchMedia('(prefers-color-scheme: dark)').matches;
+var rootT=document.documentElement.getAttribute('data-theme');if(rootT)dark=rootT==='dark';
+var st={screen:'listen',dev:'l11',dark:dark,lang:'en',zoom:false,ptab:'tafsir',menu:null,long:false,panel:false};
+var mockStage=document.getElementById('mockStage'),fitMock=null;
+
+var NOTES={
+ listen:{up:['Width classes and margins from the window (24, 32, 40 pt).','Shelves show whole cards plus 30% of the next: 5 on 13-inch, 4 on 11-inch, 3 below 900 pt.','Labeled sidebar from 900 pt (240, 280 at 1280), icon rail below; Collection sections in the sidebar; the mini player in the sidebar footer, or docked under the content on the rail. Rows are 44 pt.'],
+   qa:['The "Browse by" card lays its three tiles in one row beside the title from 900 pt; below 900 pt they sit under the title, as on the phone.','Each tile gets one caption line, cut with an ellipsis: "68 qariahs", "114 surahs", "Random recitation" (new strings, with Arabic lines).','Newly Added and Browse by Rewaya use the same column math as upstream shelves. A long name ("Anwar Mansour رحمها الله (~2010s)") cuts at one line.','Arabic mirrors the sidebar, the tiles and the rows; photos and the play icon stay.','<code>accessible={false}</code>: the Browse-by card, each Continue Listening card, the sidebar mini player and the dock (each holds buttons). "Clear" gets hitSlop to 44 pt.']},
+ profile:{up:['Round photo hero (200 pt, 240 at 900+) with Play all, Shuffle, Favorite and Download.','Surah rows become a table with Revelation and Ayahs columns once the list is 720 pt wide.','The ••• opens an anchored menu, not a bottom sheet. Tap a ••• in the mock to see it.'],
+   qa:['The country chip and the bio line stay under the name.','At 13-inch landscape the hero pins as a leading column and the table scrolls beside it (upstream "MAY" rule).','One rewayah shows as one tab, as on the phone. The sort chips are 36 pt with hitSlop 4 to 44 pt.','"Long name" shows the longest name in the photo set (33 characters): the hero wraps it when the column is narrow (Split View), a card cuts it at one line with the honorific isolated.','<code>accessible={false}</code>: the hero (it holds the actions) and each surah row (it holds the ••• button). Each ••• says "More options for {surah}".']},
+ mushaf:{up:['Each page sizes from the pane. In landscape from 900 pt, two facing pages show when each page can be 420 pt wide: the even page on the left, the odd page on the right, as in a printed Mushaf. Qariah has this already (Sprint 45, 46).','The page stays across rotation and window resizes (the native rotation stage, <code>readerListKey</code>, <code>pageForSpread</code>).','Space and Shift-Space or the arrow keys turn the page; tap zones on the outer 15% for a pointer or Pencil; Option-Space plays (upstream #447).','Reading settings open as a popover beside the button, not as a full-width sheet (upstream, 30 October).'],
+   qa:['New: the ayah panel opens beside the page. On a 13-inch iPad in landscape the spread stays (two pages of about 500 pt beside the 360 pt panel). On an 11-inch iPad it changes to one page and the panel. Below 900 pt it is a centred card. Press "Ayah panel open" to compare.','The selected ayah (2:2 here) stays highlighted on the page while the panel is open.','The page images are crops of a DigitalKhatt capture; dark pages invert the light capture as a stand-in for the dark-default reading theme.','<code>accessible={false}</code>: the panel and the card.']},
+ reader:{up:['The verse column stays at most 680 pt, centred in the space left.','Two-page Mushaf spreads in landscape stay as they are.','Upstream asks for a trailing side panel for tafsir and verse actions from 900 pt; nobody has built it yet.'],
+   qa:['New: a 360 pt ayah panel with Tafsir, Reflections and Personal Notes for the selected ayah. The page stays visible. Below 900 pt the same panel opens as a centred card.','Reused strings: Tafsir, Reflections, Personal Notes, Add Personal Note, No reflections yet, the reflections hint, Ibn Kathir (Abridged). New strings: "Ayah {key}" (panel title), and the labels "Ayah panel", "Close panel", "More options for ayah {key}".','Each ayah ••• is a 44 pt button; the segmented control is 44 pt.','Translation text is reading text (18 pt, user-sized); UI text is 16 and 13.','<code>accessible={false}</code>: the panel, the card and each verse card. Tap Tafsir, Reflections or Personal Notes in the mock.']},
+ collection:{up:['Collection sections live in the sidebar from 900 pt, so Loved opens with one tap.','Rows inset from the pane edge by the page margin, with a 12 pt pressed and hover fill.'],
+   qa:['Personal Notes and Reflections join the sidebar list, in the order of the Collection tab today.','The Loved tile uses the app loved color, #FF6B6B with a 15% fill, in both themes.','The loved surahs here are example data from the store seed.','<code>accessible={false}</code>: each row (it holds the ••• button). Each ••• says "More options for {surah}".']},
+ settings:{up:['A list-detail split from 900 pt: a 340 pt list with the page beside it.','Below 900 pt the list pushes, with iPad-size rows, in a 640 pt column.'],
+   qa:['Qariah rows join the split: Sign in with Quran Foundation, Notifications, Background Playback, Your Data.','Each switch row is one accessibility element with the switch role and its title as the label; the Appearance row is <code>accessible={false}</code>, so its three segments are reachable.','In the split the list shows titles only, as the iPad Settings app does; each description moves to the top of its page. Below 900 pt the rows keep their description.','The Notifications page shows its own five types, as the phone does. Switches use the app track colors.','The Light, Dark and System control has the label "Appearance".']},
+ player:{up:['From 900 pt: Now Playing on the leading side (40% of the window, 380–520 pt) and a trailing pane that switches between Text, Queue and Qariahs.','Below 900 pt: the text in a 680 pt column with a floating transport card.','Play and pause is the bare icon with a 64 pt target, as on the phone.'],
+   qa:['Qariah wording: "Qariahs" for the third pane.','One Follow along button, in the tools row, filled when on (<code>accessibilityState.selected</code>). Follow-along highlights the ayah that plays (36:1 here).','Below 900 pt the transport card holds Loved, •••, the transport and the tools row.','<code>accessible={false}</code>: the Now Playing column and the transport card.']}
+};
+function renderControls(){
+  var cs=document.getElementById('cScreen'),cd=document.getElementById('cDev'),co=document.getElementById('cOpt');
+  cs.innerHTML='<span class="k">Screen</span>'+Object.keys(SCREENS).map(function(k){return '<button type="button" data-s="'+k+'" aria-pressed="'+(st.screen===k)+'">'+SCREENS[k].label+'</button>';}).join('');
+  cd.innerHTML='<span class="k">Window</span>'+Object.keys(DEV).map(function(k){return '<button type="button" data-d="'+k+'" aria-pressed="'+(st.dev===k)+'">'+DEV[k].label+'</button>';}).join('');
+  var arOk=!!SCREENS[st.screen].ar;
+  co.innerHTML='<span class="k">Look</span><button type="button" data-t="light" aria-pressed="'+(!st.dark)+'">Light</button><button type="button" data-t="dark" aria-pressed="'+st.dark+'">Dark</button><button type="button" data-l="en" aria-pressed="'+(st.lang==='en'||!arOk)+'">English</button><button type="button" data-l="ar" lang="ar" aria-pressed="'+(st.lang==='ar'&&arOk)+'"'+(arOk?'':' disabled title="Arabic is mocked on Listen only"')+'>العربية</button>'+(st.screen==='profile'?'<button type="button" data-long="1" aria-pressed="'+st.long+'">Long name</button>':'')+(st.screen==='mushaf'?'<button type="button" data-panel="1" aria-pressed="'+st.panel+'">Ayah panel open</button>':'');
+}
+function renderMock(){
+  var d=DEV[st.dev];
+  fitMock=frame(mockStage,d.w,d.h,screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long,panel:st.panel}),st.zoom);
+  var c=wclass(d.w);
+  var cap=document.createElement('p');cap.className='cap';cap.textContent=d.label+', '+d.w+' × '+d.h+' pt, width class "'+c+'"';mockStage.appendChild(cap);
+  var n=NOTES[st.screen];
+  document.getElementById('mockNotes').innerHTML='<div class="note"><h3>From upstream Bayaan</h3><ul>'+n.up.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div><div class="note q"><h3>Qariah design</h3><ul>'+n.qa.map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul></div>';
+}
+document.addEventListener('click',function(e){
+  var b=e.target.closest('button');
+  if(b&&b.dataset.s){st.screen=b.dataset.s;st.menu=null;renderControls();renderMock();return;}
+  if(b&&b.dataset.d){st.dev=b.dataset.d;renderControls();renderMock();return;}
+  if(b&&b.dataset.t){st.dark=b.dataset.t==='dark';renderControls();renderMock();return;}
+  if(b&&b.dataset.l&&!b.disabled){st.lang=b.dataset.l;renderControls();renderMock();return;}
+  if(b&&b.dataset.long){st.long=!st.long;renderControls();renderMock();return;}
+  if(b&&b.dataset.panel){st.panel=!st.panel;renderControls();renderMock();return;}
+  var pt=e.target.closest('[data-ptab]');if(pt){st.ptab=pt.dataset.ptab;renderMock();return;}
+  var mm=e.target.closest('[data-menu]');
+  var scr=mockStage.querySelector('.scr');
+  if(scr){var old=scr.querySelector('.menu');if(old){old.remove();if(!mm)return;}}
+  if(mm&&scr){var r=mm.getBoundingClientRect(),sr=scr.getBoundingClientRect(),k=sr.width/scr.offsetWidth;
+    var x=(r.left-sr.left)/k,y=(r.top-sr.top)/k,mw=300,mh=330,H=scr.offsetHeight,W=scr.offsetWidth;
+    var left=Math.max(24,x-mw-12),top=y+mh+24>H?Math.max(24,y-mh+20):y;
+    if(left<24)left=Math.min(W-mw-24,x+56);
+    var m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');m.style.left=left+'px';m.style.top=top+'px';m.innerHTML=surahMenu();scr.appendChild(m);}
+});
+document.getElementById('zoomBtn').addEventListener('click',function(){st.zoom=!st.zoom;this.setAttribute('aria-pressed',st.zoom);this.textContent=st.zoom?'Fit to the page':'Show at actual size';renderMock();});
+document.getElementById('cp').addEventListener('click',function(){var t=document.getElementById('rt').textContent,btn=this;
+  try{navigator.clipboard.writeText(t).then(function(){btn.textContent='Copied';},function(){sel();});}catch(_){sel();}
+  function sel(){var r=document.createRange();r.selectNodeContents(document.getElementById('rt'));var s=getSelection();s.removeAllRanges();s.addRange(r);btn.textContent='Selected';}});
+
+/* compare */
+var cmpStage=document.getElementById('cmpStage'),fitCmp;
+function renderCmp(){
+  var w=1376,h=1032;
+  fitCmp=frame(cmpStage,w,h,screenHTML('listen','l13',{dark:false,lang:'en',cl:false,playing:false}),false);
+  var ho=cmpStage.querySelector('.holder');ho.classList.add('cmp');
+  ho.insertAdjacentHTML('beforeend','<div class="before"><img src="'+IMG.before+'" alt="Qariah 3.2.2 Listen tab on iPad Pro 13-inch in landscape: content in a 720 point column with about half of the screen empty"></div><div class="handle"></div><span class="lab l">Today</span><span class="lab r">Proposed</span><input type="range" min="0" max="100" value="50" aria-label="Compare today and the proposal">');
+  var inp=ho.querySelector('input');inp.addEventListener('input',function(){ho.style.setProperty('--x',inp.value+'%');});
+  var cap=document.createElement('p');cap.className='cap';cap.textContent='1376 × 1032 pt, width class "large". Both sides show the light theme with nothing playing.';cmpStage.appendChild(cap);
+}
+
+/* inventory */
+var INVENTORY=[/*INV*/];
+var invF='all';
+function renderInv(){
+  var counts={all:0,up:0,qa:0,nc:0};INVENTORY.forEach(function(g){g.rows.forEach(function(r){counts.all++;counts[r[3]]++;});});
+  var lab={all:'All',up:'From upstream',qa:'Qariah design',nc:'No change'};
+  document.getElementById('invF').innerHTML=['all','up','qa','nc'].map(function(k){return '<button type="button" data-f="'+k+'" aria-pressed="'+(invF===k)+'">'+lab[k]+' ('+counts[k]+')</button>';}).join('');
+  var srcL={up:'Upstream',qa:'Qariah design',nc:'No change'};
+  document.getElementById('inv').innerHTML=INVENTORY.map(function(g){var rows=g.rows.filter(function(r){return invF==='all'||r[3]===invF;});if(!rows.length)return '';
+    return '<details class="grp" open><summary><h3>'+g.name+'</h3><span class="c">'+rows.length+' of '+g.rows.length+'</span></summary><div class="tw"><table><thead><tr><th>Screen</th><th>Today on iPad</th><th>On iPad after the sprint</th><th>Source</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td class="r"><span class="src '+r[3]+'">'+srcL[r[3]]+'</span></td></tr>';}).join('')+'</tbody></table></div></details>';}).join('');
+}
+document.getElementById('invF').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;invF=b.dataset.f;renderInv();});
+
+var hm=/^#m-([a-z]+)-([a-z0-9]+)((?:-[a-z]+)*)$/.exec(location.hash||'');
+if(hm&&SCREENS[hm[1]]&&DEV[hm[2]]){st.screen=hm[1];st.dev=hm[2];var fl=hm[3]||'';st.dark=fl.indexOf('-dark')>=0;st.lang=fl.indexOf('-ar')>=0?'ar':'en';var tb=/-tab([a-z]+)/.exec(fl);if(tb)st.ptab=tb[1];st.long=fl.indexOf('-long')>=0;st.panel=fl.indexOf('-panel')>=0;
+  if(fl.indexOf('-solo')>=0){var d0=DEV[st.dev];document.querySelector('.wrap').outerHTML='<div id="solo">'+screenHTML(st.screen,st.dev,{dark:st.dark,lang:st.lang,ptab:st.ptab,long:st.long,panel:st.panel})+'</div>';document.body.style.margin='0';return;}}
+renderControls();renderMock();renderCmp();renderInv();
+var to;addEventListener('resize',function(){clearTimeout(to);to=setTimeout(function(){fitMock&&fitMock();fitCmp&&fitCmp();},80);});
+})();
+</script>

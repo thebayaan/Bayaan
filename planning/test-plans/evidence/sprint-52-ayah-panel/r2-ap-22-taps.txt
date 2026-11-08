@@ -1,0 +1,6 @@
+tap above Reflections at (1330,136) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Reflections' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 
+tap below Personal-Notes at (1487,199) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Personal Notes' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 
+tap above Tafseer at (1174,136) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Tafseer' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 
+tap below Reflections at (1330,199) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Reflections' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 
+tap above Personal-Notes at (1487,136) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Personal Notes' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 
+tap below Tafseer at (1174,199) [2 dp = 3 px outside the 38 dp frame] -> selected cd='Tafseer' ; frames b=[1096,139][1252,196] b=[1252,139][1409,196] b=[1409,139][1566,196] 

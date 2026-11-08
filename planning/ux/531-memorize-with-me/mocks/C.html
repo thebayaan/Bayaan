@@ -1,0 +1,33 @@
+<!doctype html>
+<!--
+  #531 — option C: tag on the profile only, one Listen row
+  Plan (frontend-design, constrained by docs/design/design-rules.md): tokens from section 2
+  (light/dark by name; no new hue); Manrope for Latin UI and IBM Plex Sans Arabic for the Arabic cell
+  (section 1); the Listen row card (featured, 140) and the FollowAlongBadge shape (section 4: default
+  icon 9 + label 8, small 18 pt icon-only) for the badge; the profile header as shipped (section 11).
+  No motion in the mock. Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=listen]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>531 C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"chip":false,"twoRows":false,"profileLine":true,"main":"profile"});</script>
+<!-- notes
+new string: "Memorize with me" / "احفظ معي" (qariah:badges.memorize, a row title and the profile tag line)
+no badge in lists or cards; the tag line sits under the country chip, each tag its own labelled element
+icon-only: none (the tag line has text)
+touch: nothing new is tappable
+photos: placeholders drawn at text 15 %; the app shows the catalog photos
+font scale 130 %: not checked in the mock (px sizes); the Auditor checks it on the device (Gate 10)
+motion: none
+homeRowConfig: one new id, memorize-with-me, after newly-added-recitations
+-->
+</body>
+</html>

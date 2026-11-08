@@ -5,18 +5,16 @@ import {
   Pressable,
   StyleSheet,
   useWindowDimensions,
-  Dimensions,
-  Alert,
 } from 'react-native';
-import {ScaledSheet, moderateScale} from 'react-native-size-matters';
+import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
+import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {QueueIcon, HeartIcon, PlayIcon} from '@/components/Icons';
+import {SheetProps, SheetManager, ScrollView} from 'react-native-actions-sheet';
 import ActionSheet, {
-  SheetProps,
-  SheetManager,
-  ScrollView,
-} from 'react-native-actions-sheet';
+  useSheetWidth,
+} from '@/components/sheets/AdaptiveActionSheet';
 import {Feather} from '@expo/vector-icons';
 import {useLoved} from '@/hooks/useLoved';
 import Color from 'color';
@@ -31,8 +29,6 @@ import {getSurahDisplayName, getSurahMeaning} from '@/i18n/format';
 // @ai-end
 
 const surahInfo = require('@/data/surahInfo.json');
-
-const SCREEN_HEIGHT = Dimensions.get('window').height;
 
 const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
   enableExperimentalMarginCollapsing: true,
@@ -56,12 +52,15 @@ const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
 // @ai-start
 export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
   const {theme} = useTheme();
-  const styles = createStyles(theme);
+  const {height: screenHeight} = useWindowDimensions(); // TECH_DEBT #278
+  const styles = createStyles(theme, screenHeight);
   const {t} = useTranslation(['sheets', 'common']);
-  const {width} = useWindowDimensions();
-  const [showSurahInfo, setShowSurahInfo] = useState(false);
-
+  // Size HTML from the sheet, which stops at 560pt on iPad. @ai
+  const width = useSheetWidth(); // @ai
   const payload = props.payload;
+  // A native menu's "Learn about this surah" opens the sheet on the info. @ai
+  const [showSurahInfo, setShowSurahInfo] = useState(!!payload?.showInfo);
+
   const download = payload?.download;
   const surah = payload?.surah;
   const reciterId = payload?.reciterId;
@@ -146,21 +145,16 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
 
   const handleRemoveDownload = useCallback(() => {
     if (!download) return;
-    Alert.alert(
-      t('downloadOptions.removeTitle'),
-      t('downloadOptions.removeMessage'),
-      [
-        {text: t('common:actions.cancel'), style: 'cancel'},
-        {
-          text: t('common:actions.remove'),
-          style: 'destructive',
-          onPress: () => {
-            handleClose();
-            onRemoveDownload?.();
-          },
-        },
-      ],
-    );
+    confirmDestructive({
+      title: t('downloadOptions.removeTitle'),
+      message: t('downloadOptions.removeMessage'),
+      confirmText: t('common:actions.remove'),
+      cancelText: t('common:actions.cancel'),
+      onConfirm: () => {
+        handleClose();
+        onRemoveDownload?.();
+      },
+    });
   }, [download, handleClose, onRemoveDownload, t]);
 
   const handleSheetChange = useCallback((index: number) => {
@@ -179,6 +173,7 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
   return (
     <ActionSheet
       id={props.sheetId}
+      tabletPresentation={showSurahInfo ? 'card' : 'menu'}
       containerStyle={[
         styles.sheetContainer,
         showSurahInfo && styles.sheetContainerExpanded,
@@ -346,7 +341,8 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
 };
 // @ai-end
 
-const createStyles = (theme: Theme) =>
+// @ai TECH_DEBT #278: screenHeight is the live window height.
+const createStyles = (theme: Theme, screenHeight: number) =>
   ScaledSheet.create({
     sheetContainer: {
       backgroundColor: theme.colors.background,
@@ -359,7 +355,7 @@ const createStyles = (theme: Theme) =>
       paddingTop: moderateScale(8),
     },
     sheetContainerExpanded: {
-      height: SCREEN_HEIGHT * 0.85,
+      height: screenHeight * 0.85,
     },
     indicator: {
       backgroundColor: Color(theme.colors.text).alpha(0.3).toString(),

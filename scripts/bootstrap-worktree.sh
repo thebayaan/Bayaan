@@ -17,12 +17,17 @@
 #     misread as "no device" (Sprint 36).
 #   - iOS boot-gate needs `pod install` with SENTRY_DISABLE_AUTO_UPLOAD=true, and
 #     Metro started FROM the worktree (Sprint 28 rule #2).
+#   - The widget fonts are git-ignored copies that only `npm run prebuild` made.
+#     A build without them has no Quran font in the Home Screen widgets (the
+#     builds 3490 and 3506), so this script runs scripts/sync-widget-fonts.js
+#     (Sprint 51).
 #
 # Usage:
 #   scripts/bootstrap-worktree.sh            # copy gitignored files + report
 #   scripts/bootstrap-worktree.sh --ios      # also run `pod install` for iOS builds
 #
-# Safe to re-run: only copies a file when the worktree copy is absent.
+# Safe to re-run: only copies a file when the worktree copy is absent. The widget
+# font copies are the exception: they are made again from the fonts in git.
 # Called by qariah-sprint-kickoff Step 6 (before qariah-boot-gate-verify).
 
 set -euo pipefail
@@ -61,6 +66,16 @@ if [[ "$MAIN" != "$HERE" ]]; then
   copy_if_missing "ios/ExportOptions.beta.plist"
 fi
 
+# --- Widget fonts (Sprint 51): git-ignored copies of fonts that are in git
+#     (data/mushaf/digitalkhatt/, assets/fonts/). The script copies them into
+#     targets/widgets/ and modules/bayaan-widgets/android/.../assets/fonts/. It
+#     runs in the main checkout too, and it is safe to run again. ------------
+if command -v node >/dev/null 2>&1; then
+  node "$HERE/scripts/sync-widget-fonts.js"
+else
+  echo "  ! node not on PATH — run: node scripts/sync-widget-fonts.js"
+fi
+
 # --- adb PATH caveat (Sprint 36 — a bare `adb` not-found was misread as
 #     "no device"). Can't mutate the caller's shell; verify + advise. ----------
 ADB_SDK="$HOME/Library/Android/sdk/platform-tools/adb"
@@ -77,7 +92,7 @@ fi
 #     #2 — Debug fails on the Sentry upload step without sentry.properties). ----
 if [[ "${1:-}" == "--ios" ]]; then
   echo "→ Running pod install (SENTRY_DISABLE_AUTO_UPLOAD=true) ..."
-  ( cd "$HERE/ios" && SENTRY_DISABLE_AUTO_UPLOAD=true pod install )
+  ( cd "$HERE/ios" && LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 SENTRY_DISABLE_AUTO_UPLOAD=true pod install )
   echo "  ✓ pods installed"
   echo "  ↳ Reminder: start Metro FROM THIS WORKTREE, or the device loads the"
   echo "    wrong bundle (Sprint 28 rule #2)."

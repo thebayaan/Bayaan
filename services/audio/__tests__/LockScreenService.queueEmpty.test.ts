@@ -210,21 +210,47 @@ describe('LockScreenService: the main queue has no current track (#235)', () => 
     expect(mockMainPlayer.clearLockScreenControls).not.toHaveBeenCalled();
   });
 
-  it('while the Mushaf plays, cleanup() clears neither player; the main controls clear when the Mushaf goes idle', async () => {
+  it('while the Mushaf plays, cleanup() clears the main controls at once and not the Mushaf controls', async () => {
     await usePlayerStore.getState().updateQueue([makeTrack('a')], 0);
     await flush();
     setMushaf({playbackState: 'playing'});
 
     await usePlayerStore.getState().cleanup();
-    expect(mockMainPlayer.clearLockScreenControls).not.toHaveBeenCalled();
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
     expect(mockMushafPlayer.clearLockScreenControls).not.toHaveBeenCalled();
 
-    // The Mushaf stops. Its own controls clear (existing behaviour), and the
-    // main player has no track to show, so its controls clear too.
+    // The Mushaf stops. Its own controls clear (existing behaviour). The main
+    // player has no track to show, so nothing shows or clears its controls.
     setMushaf({playbackState: 'idle'});
     expect(mockMushafPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
     expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
     expect(activatedTitles()).toEqual(['Track a']);
+  });
+
+  // @ai TECH_DEBT #350: Settings -> Clear cache calls clearMainPlayer() after cleanup().
+  it('clearMainPlayer() clears the main controls and not the Mushaf controls while the Mushaf plays', async () => {
+    await usePlayerStore.getState().updateQueue([makeTrack('a')], 0);
+    await flush();
+    setMushaf({playbackState: 'playing'});
+    await usePlayerStore.getState().cleanup();
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
+
+    lockScreenService.clearMainPlayer();
+
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(2);
+    expect(mockMushafPlayer.clearLockScreenControls).not.toHaveBeenCalled();
+  });
+
+  it('clearMainPlayer() after the queue-empty clear: the next track shows its controls again', async () => {
+    await usePlayerStore.getState().updateQueue([makeTrack('a')], 0);
+    await flush();
+    await usePlayerStore.getState().cleanup();
+    lockScreenService.clearMainPlayer();
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(2);
+
+    await usePlayerStore.getState().updateQueue([makeTrack('a')], 0);
+    await flush();
+    expect(activatedTitles()).toEqual(['Track a', 'Track a']);
   });
 
   it('(safety) the Mushaf goes idle with a main track in the queue: the main controls come back, nothing clears them', async () => {

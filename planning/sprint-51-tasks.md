@@ -101,35 +101,35 @@ agent over each lane's commits, commit by commit.
 **Change:** When a surah ends and the queue has no next item, load the next surah number that the same reciter (same rewayah) has; skip surahs the reciter does not have; stop after the reciter's last surah. Run `upstream-first-refactor-check` (upstream has the same behaviour gap; prefer a generic option).
 **Acceptance:** Jest for the resolver (gaps, the last surah, a real queue item first); tsc.
 **Functional acceptance:** jest + `queued for Tier 2` (play An-Naba's last ayat; the next surah starts). **Test cases:** PLY, BGA.
-- [ ] Task 11
+- [x] Task 11
 
 ### Task 12: Clear cache clears the iOS Now Playing entry (TECH_DEBT #350 (1))
 **Story:** S51.3 · **Files:** `services/player/utils/storage.ts` (`clearPlayerCache`), `LockScreenService`
 **Change:** After the pause and cleanup, clear the Now Playing info (the same call a stop uses).
 **Acceptance:** a Jest test that Clear cache calls the clear; tsc.
 **Functional acceptance:** jest + `queued for Tier 2` (iPhone: Clear cache while audio plays → Control Center has no Qariah entry). **Test cases:** PLY, BGA.
-- [ ] Task 12
+- [x] Task 12
 
 ### Task 13: A remote Play goes through `playerStore.play()` (TECH_DEBT #277)
 **Story:** S51.3 · **Files:** the remote-command handlers (lock screen, notification, headset) in `services/audio/` or `services/player/`
 **Change:** Route remote Play through `playerStore.play()`, which loads a track that has no source.
 **Acceptance:** a Jest test: a remote Play on a player with no source loads the current track.
 **Functional acceptance:** jest + `queued for Tier 2`. **Test cases:** PLY, BGA.
-- [ ] Task 13
+- [x] Task 13
 
 ### Task 14: A restored queue checks every track URL (TECH_DEBT #276)
 **Story:** S51.4 · **Files:** the restore path from the #271 fix (`restoreSession`, `services/player/`)
 **Change:** Give each restored track the same file check and URL rebuild as the current track (lazily at load time is fine).
 **Acceptance:** a Jest test with a deleted download in the queue.
 **Functional acceptance:** jest. **Test cases:** PLY, BGA, DLD-04.
-- [ ] Task 14
+- [x] Task 14
 
 ### Task 15: Sentry in the headless Android Auto root (TECH_DEBT #287)
 **Story:** S51.4 · **Files:** `entry.ts`, the car root, the Sentry init helper
 **Change:** Initialize Sentry (same options as `app/_layout.tsx`, once per process) before `CarRoot` boots.
 **Acceptance:** a Jest test that the car entry calls the shared init; tsc.
 **Functional acceptance:** jest. **Test cases:** CAR, STB, PERF-01, UPG-06, EDG-04.
-- [ ] Task 15
+- [x] Task 15
 
 ## Lane R — reciter profile and iPad UI
 
@@ -175,21 +175,21 @@ agent over each lane's commits, commit by commit.
 **Change:** First find what "Arabic only" means in the reader today (the translation/reading-aid toggle, `showTranslation`, the view modes) and where it lives. Then make it reachable in one obvious place from the reader (for example a labelled toggle at the top of the reader settings). If this needs a product or layout choice beyond that, stop and report BLOCKED with two options.
 **Acceptance:** tsc; an RNTL test of the toggle if one is added.
 **Functional acceptance:** `queued for Tier 2`. **Test cases:** MSH, ROT.
-- [ ] Task 21
+- [x] Task 21
 
 ### Task 22: The app says "Qariahs" (GitHub #535)
 **Story:** S51.2 · **Files:** `i18n/overrides/en.json`, `i18n/locales/en/qariah.json`; never an upstream locale file
 **Change:** Override every English string that says "Reciter"/"Reciters"/"reciter(s)" in the UI with "Qariah"/"Qariahs" (keep case). List each overridden key in the commit body. Do not change the Arabic here: write the list of keys whose Arabic needs the new word into `planning/pass-c/arabic-review/` (Task 23 makes the pack).
 **Acceptance:** the i18n tests; a scan that no English UI string still says "reciter" (allow-list the exceptions with a reason).
 **Functional acceptance:** jest + `queued for Tier 2` (screenshots of Listen, Search, a profile). **Test cases:** I18N-08, I18N-09, LST, SRC, RCP, PLY.
-- [ ] Task 22
+- [x] Task 22
 
 ### Task 23: One Arabic review pack (TECH_DEBT #308)
 **Story:** S51.1 · **Files:** `planning/pass-c/arabic-review/sprint-51-pack.*` (follow the format of the existing pack)
 **Change:** Collect only the Arabic that no reviewer saw: the #308 items (Samia Mubarak's name and bio, the unreviewed UI strings) and the #535 keys. One file the owner's reviewer can read in one sitting, with the English beside each line.
 **Acceptance:** the file exists; each row names its key and file.
 **Functional acceptance:** doc. **Test cases:** none.
-- [ ] Task 23
+- [x] Task 23
 
 ## Lane N — notifications and links
 
@@ -198,21 +198,21 @@ agent over each lane's commits, commit by commit.
 **Change:** The beta app (`com.qariah.app.beta`) registers `qariah-beta://` (and `exp+qariah-beta`) instead of `qariah://`; links the app builds use the scheme of the running app. Keep the OAuth rule: the callback scheme is not an iOS URL scheme.
 **Acceptance:** `npx expo config --type public` for both variants shows the right schemes; tsc.
 **Functional acceptance:** config read + `queued for Tier 2` (`unzip -p … Info.plist` of the beta build). **Test cases:** LNK, AUTH-01.
-- [ ] Task 24
+- [x] Task 24
 
 ### Task 25: The notification card opens the notification settings on iOS 26+ (TECH_DEBT #348)
 **Story:** S51.4 · **Files:** the notification card and Settings item (`components/notifications/`, `components/settings/notificationsSettingsItem.ts`)
 **Change:** On iOS 26 and later, open the notification-settings URL; keep `Linking.openSettings()` elsewhere.
 **Acceptance:** a Jest test of the URL choice by OS version.
 **Functional acceptance:** jest + `queued for Tier 2` (iPhone, iOS 27). **Test cases:** NTF, SET-01.
-- [ ] Task 25
+- [x] Task 25
 
 ### Task 26: One daily notice in total (TECH_DEBT #328)
 **Story:** S51.4 · **Files:** `services/notifications/`
 **Change:** When the app posts a notice on a day that also has a scheduled one (Friday Al-Kahf, continue listening), move or drop one, so a user gets at most one notice a day.
 **Acceptance:** a Jest test for a Friday.
 **Functional acceptance:** jest. **Test cases:** NTF, SET-01.
-- [ ] Task 26
+- [x] Task 26
 
 ## Lane Q — QF
 
@@ -221,14 +221,15 @@ agent over each lane's commits, commit by commit.
 **Change:** Read QF's contract for editing a post (the `@quranjs/api` client code and the QF docs, not a generic section). If an edit endpoint exists, edit the post in place and fall back to today's create-then-delete on a 404/405. The live prelive check is an owner case at GATE 2 (no agent token).
 **Acceptance:** Jest for both paths; tsc.
 **Functional acceptance:** jest; owner case AUTH-07 on the beta. **Test cases:** AUTH, RFL, UPG-05, AUTH-07.
-- [ ] Task 27
+- [x] Task 27
 
 ### Task 28: Remove the unused QF OAuth scopes (SEM-S3) — OWN BRANCH, held
 **Story:** S51.6 · **Files:** `services/auth/` scope list; branch `s51/sem-s3` from the sprint base, its own draft PR to `qariah-main`
 **Change:** Follow `planning/divergence-audit-2026-10-24/seams_qariah_only.md` SEM-S3. Keep every scope a call still needs (grep each API call).
 **Acceptance:** tsc; auth tests.
 **Functional acceptance:** owner prelive sign-in at GATE 2. **Test cases:** AUTH, UPG-05.
-- [ ] Task 28
+**Result:** draft PR #699 (`d6e1c4fe`, base: the sprint branch), held for the owner check.
+- [x] Task 28
 
 ## Lane W — widgets (uses devices)
 
@@ -237,14 +238,14 @@ agent over each lane's commits, commit by commit.
 **Change:** Find why every small and medium widget renders a grey placeholder (the row says the large sizes render) and fix it. Prove it on the iOS simulator (a Release build, the Home Screen with each widget).
 **Acceptance:** a simulator screenshot of each small and medium widget with content.
 **Functional acceptance:** device (simulator). **Test cases:** WID, LNK-02, STB, PERF.
-- [ ] Task 29
+- [x] Task 29
 
 ### Task 30: Android widgets follow the app language (TECH_DEBT #357)
 **Story:** S51.1 · **Files:** `modules/bayaan-widgets/` (Android), `services/widgets/`
 **Change:** Find where the widget text and data pick a language; use the app language. Check iOS once #353 renders.
 **Acceptance:** emulator screenshot with the app in Arabic on an English device.
 **Functional acceptance:** device (emulator, through the device lock). **Test cases:** WID, I18N-07.
-- [ ] Task 30
+- [x] Task 30
 
 ## Lane I — field-crash investigations (read first)
 
@@ -297,10 +298,10 @@ agent over each lane's commits, commit by commit.
 
 ### Task 39: Merge the Sprint 49 records PR #662 (R2 keep)
 Merge `qariah-main` into `docs/sprint-49-records` (no force-push), resolve the conflicts, run `node scripts/ci-local.mjs --pr`, merge with `--merge`.
-- [ ] Task 39
+- [x] Task 39
 
 ### Task 40: Merge the hygiene PR #592 after a local check
-- [ ] Task 40
+- [x] Task 40
 
 ### Task 41: Close the stale crash issues
 Read `docs/operations/triage-state.md`; close only the issues its rules allow (for example no event for N days on a build that is no longer served), with a comment each.
@@ -309,7 +310,8 @@ Read `docs/operations/triage-state.md`; close only the issues its rules allow (f
 ### Task 42: Lint candidates and window-size reads (TECH_DEBT #35, #278) — after all lanes merge
 Wide footprint, so last. #35: the 13 real-bug candidates (wire, drop or suppress with a reason). #278: the 22 files that read the window size at module load → read it in render (`useWindowDimensions`).
 **Test cases:** the areas of the touched screens; `queued for Tier 2`.
-- [ ] Task 42
+**Result:** #278 in 15 files (`4cca7bde`, `1263de54`); #35: no real bug, reasons in TECH_DEBT #35 (the disable-line commit was reverted).
+- [x] Task 42
 
 ### Task 43: TECH_DEBT archive pass (S51.9)
 At close (post-sprint Step 11): archive the rows of inventory §5, plus #139, #140, #151, #22, and every row this sprint closed.

@@ -2,6 +2,7 @@ import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStor
 import {
   usePlayerStore,
   currentPlayOpId,
+  setTrackUrlResolver, // @ai TECH_DEBT #276
 } from '@/services/player/store/playerStore';
 import {
   getAvailableSurahsForRewayat,
@@ -16,6 +17,7 @@ import {Track} from '@/types/audio';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {createUserUploadTrack} from '@/utils/track';
 import * as FileSystem from 'expo-file-system/legacy';
+import {File} from 'expo-file-system'; // @ai TECH_DEBT #276: the synchronous file check
 import {resolveFilePath} from '@/services/downloadService';
 import {hasCarReplacedQueue} from '@/services/car/sessionGate';
 
@@ -293,6 +295,48 @@ function withCurrentContainer(track: Track): Track {
     ? {...track, url: resolveFilePath(track.url)}
     : track;
 }
+
+/** A synchronous file check (one stat). An error, or no answer, keeps the file: the load decides. */
+function fileExistsNow(uri: string): boolean {
+  try {
+    return new File(uri).exists !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * TECH_DEBT #276: the URL to load for a queued track, when it loads (playerStore.loadTrackAtIndex).
+ * The other restored tracks get only withCurrentContainer() at the restore, so a download deleted after
+ * the play, or a stream host that the catalog retired, failed when the queue reached it. Same order as
+ * withPlayableUrl: the upload's file, a download whose file exists, else generateSmartAudioUrl. Null
+ * keeps the queued URL. Synchronous on purpose: see setTrackUrlResolver.
+ */
+export function playableUrlAtLoad(track: Track): string | null {
+  try {
+    if (track.isUserUpload) {
+      const recitation = useUploadsStore
+        .getState()
+        .recitations.find(r => r.id === track.userRecitationId);
+      return recitation ? createUserUploadTrack(recitation).url : null;
+    }
+    if (isLocalFile(track.url)) {
+      const local = resolveFilePath(track.url);
+      if (fileExistsNow(local)) return local;
+    }
+    const reciter = getReciterByIdSync(track.reciterId);
+    if (!reciter || !track.surahId) return null;
+    // Without a rewayah id, only a reciter with one rewayah: never switch the rewayah.
+    if (!track.rewayatId && reciter.rewayat.length !== 1) return null;
+    return generateSmartAudioUrl(reciter, track.surahId, track.rewayatId);
+  } catch {
+    // generateAudioUrl() throws when the rewayah is not in the catalog.
+    return null;
+  }
+}
+
+// Optional call: suites that mock the player store leave it out.
+setTrackUrlResolver?.(playableUrlAtLoad);
 
 /** The title, artist and artwork in the current language and catalog. An upload keeps its labels. */
 function withCurrentLabels(track: Track): Track {

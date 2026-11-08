@@ -17,7 +17,7 @@
 > status list at the bottom.
 
 **Effective date:** April 1, 2022
-**Last updated:** October 21, 2026
+**Last updated:** November 7, 2026
 
 ## 1. Overview
 
@@ -60,7 +60,8 @@ create in the app (see Sections 6–7).
 **Usage analytics (PostHog).** To understand how the app is used and what to improve,
 we collect anonymous product-usage events — for example, that a recitation was played,
 a mushaf page was opened, a search was run, or a download started — along with content
-identifiers (such as surah, reciter, and narration) and aggregate session metrics.
+identifiers (such as surah, reciter, and narration), aggregate session metrics, and
+basic device characteristics (such as the device model, OS version, and memory size).
 These events are associated with a **random, app-generated device identifier**, not with
 your name, email, or account. We do **not** attach personally identifying information to
 analytics events. Analytics are processed by PostHog (US region, `us.i.posthog.com`).
@@ -157,7 +158,7 @@ We share information only with the service providers needed to run the app:
 |---|---|---|
 | **Quran Foundation** | Sign-in and account data sync | Your account info (email, name, identifier) and the synced data in Section 6 |
 | **QuranReflect** (Quran Foundation) | Community reflections | Reflections you publish, plus likes/comments; reads are anonymous |
-| **PostHog** (US) | Product usage analytics | Anonymous device ID + usage events (no name/email) |
+| **PostHog** (US) | Product usage analytics | Anonymous device ID + usage events + basic device characteristics (no name/email) |
 | **Sentry** | Crash & performance diagnostics | Crash/diagnostic data, device characteristics, masked on-error replay, pseudonymous account ID |
 | **Cloudflare** | Hosting/CDN for the reciter catalog, photos, and audio | Standard network request data (e.g. IP address) when fetching content |
 

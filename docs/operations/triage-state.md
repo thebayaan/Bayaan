@@ -44,6 +44,18 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #740 — fixed-in:3813 — the Mushaf fallback fonts load once, only after a failed preload (PRs #741, #742); internal beta 3.2.3 (3813). Stamped at the low-end close-out, 2026-11-07. Close at production.
+- #71 — fixed-in:3942 — the Mushaf data load leaves the splash path, and Lite mode on phones below 3 GB (PRs #703, #704); internal beta 3.2.4 (3942). A partial fix: `splash-hide-timeout` also comes from other boot steps, so close only when the signal is quiet on builds ≥ 3942.
+- #218 — fixed-in:3942 — the same fix as #71 (PR #703); internal beta 3.2.4 (3942). Close only when quiet on builds ≥ 3942.
+- #732 — fixed-in:3813 — a reciter deep link plays the rewayah that has the surah (PR #735, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production via prod-close.mjs.
+- #730 — fixed-in:3813 — Copy and Share as Text give plain translation text, no footnote HTML (PR #737, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
+- #731 — fixed-in:3813 — the Share as Image file is qariah-share.png (PR #738, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
+- #532 — fixed-in:3718 — a surah's reciter list shows complete recitations first (Sprint 51, PR #700); internal beta 3.2.2 (3718). Close at production via prod-close.mjs.
+- #535 — fixed-in:3718 — the English UI says "Qariah(s)" (Sprint 51); the Arabic word waits for the reviewer (TECH_DEBT #308). Close at production.
+- #555 — fixed-in:3718 — a curated-playlist surah opens its reciter list (Sprint 51). Close at production.
+- #557 — fixed-in:3718 — a one-reciter run of surahs continues with the next surah by the same reciter; playlists stop (Sprint 51). Close at production.
+- #680 — fixed-in:3718 — "Arabic text only" is the first control of Mushaf Settings (Sprint 51). Close at production.
+- #603 — fixed-in:3718 — `boot-not-completed`, `playback-killed-in-background`, `screen-content-stalled` and `reciter-profile-surahs-stalled` pass `fingerprint: [message]` (`c7571290`). QARIAHV2-1V held only lab and internal-beta events; the production signal stays on #122 / #187. **Sentry note:** from 3718 these four messages open NEW Sentry issues; the old ones (QARIAHV2-W / #122 for `boot-not-completed`, #213 for `playback-killed-in-background`) stop receiving events from 3718 on — compare across both ids.
 - #637 — fixed-in:3358 — upstream-sync conflicts covered by the Sprint 48 absorption of `5a813e23` (PR #653)
 - #533 — fixed-in:3358 — "Newly Added" lists recitations, newest first (PR #653, Sprint 48 S48.3)
 - #534 — fixed-in:3358 — "Trending This Week" removed by owner decision 2026-10-18 (PR #653, Sprint 48 S48.1)
@@ -81,6 +93,7 @@ these once the signal is quiet on builds ≥ that versionCode (and reopens on a 
 - #186 — fixed-in:1361 — `deeplink-dropped` cold-start replay; fixed by PR #225. Close umbrella when members quiet on ≥1361. (Sprint 39.)
 - #213 — fixed-in:1361 — `playback-killed-in-background` (single event, SM-N975W); S33.2 battery-unrestrict prompt + #156 bounded re-prompt ship in 1361. Reopen only on a multi-user ≥1361 recurrence. (Sprint 39.)
 - #261 — fixed-in:1625 — QARIAHV2-1R `fetch failed: The network connection was lost`. A best-effort community-reflections `.catch` was escalating transient iOS -1005 network blips to Sentry; S41.6 `beforeSend` drop (`ce452fce`) stops the over-reporting. Ships in the SDK-56 launch base 1625/1626; resolves on quiet once a build ≥1625 is out. (Sprint 42 triage.)
+- #749 — fixed-in:3942 — the player UI holds the position and the queue in the background, so the return frame is short (PR #748, close-out PR)
 
 ## Resolved / duplicate — do not reopen
 

@@ -13,6 +13,30 @@
         }
       }
     },
+    "%lldh %lldm left" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بقي %lld س %lld د"
+          }
+        }
+      }
+    },
+    "%lldm left" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بقي %lld د"
+          }
+        }
+      }
+    },
     "A new ayah every day, in Digital Khatt." : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -57,6 +81,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "آية اليوم"
+          }
+        }
+      }
+    },
+    "Ayah of the Day · %@" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آية اليوم · %@"
           }
         }
       }
@@ -121,6 +157,42 @@
         }
       }
     },
+    "Juz %lld" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الجزء %lld"
+          }
+        }
+      }
+    },
+    "Listen" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استمع"
+          }
+        }
+      }
+    },
+    "Now playing" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُشغَّل الآن"
+          }
+        }
+      }
+    },
     "Open %@" : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -145,6 +217,18 @@
         }
       }
     },
+    "Open the mushaf" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح المصحف"
+          }
+        }
+      }
+    },
     "Page %lld" : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
@@ -153,6 +237,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "صفحة %lld"
+          }
+        }
+      }
+    },
+    "Page %lld of %lld" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة %lld من %lld"
+          }
+        }
+      }
+    },
+    "Page %lld · Juz %lld" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة %lld · الجزء %lld"
           }
         }
       }
@@ -177,6 +285,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إيقاف التلاوة مؤقتًا"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوقف مؤقتًا"
           }
         }
       }
@@ -248,13 +368,19 @@
       }
     },
     "Play Reciter" : {
-      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "comment" : "Qariah (RFC-021 seam, #535): the English says \"qariah\" where upstream says \"reciter\". scripts/native-strings-from-review.mjs writes the Arabic from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "تشغيل قارئة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play Qariah"
           }
         }
       }
@@ -272,13 +398,19 @@
       }
     },
     "Play a chosen surah with your default reciter." : {
-      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "comment" : "Qariah (RFC-021 seam, #535): the English says \"qariah\" where upstream says \"reciter\". scripts/native-strings-from-review.mjs writes the Arabic from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "شغّل سورة تختارها بصوت قارئتك الافتراضية."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play a chosen surah with your default qariah."
           }
         }
       }
@@ -374,7 +506,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plays a surah in Qariah with your default reciter."
+            "value" : "Plays a surah in Qariah with your default qariah."
           }
         }
       }
@@ -391,14 +523,32 @@
         }
       }
     },
-    "Reciter" : {
+    "Recent" : {
       "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "الأخيرة"
+          }
+        }
+      }
+    },
+    "Reciter" : {
+      "comment" : "Qariah (RFC-021 seam, #535): the English says \"qariah\" where upstream says \"reciter\". scripts/native-strings-from-review.mjs writes the Arabic from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "القارئة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qariah"
           }
         }
       }
@@ -411,6 +561,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "استئناف التلاوة"
+          }
+        }
+      }
+    },
+    "Resume reading" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استأنف القراءة"
           }
         }
       }
@@ -513,6 +675,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "السورة الثالثة"
+          }
+        }
+      }
+    },
+    "Up next" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التالي"
+          }
+        }
+      }
+    },
+    "page" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة"
+          }
+        }
+      }
+    },
+    "with %@" : {
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بصوت %@"
           }
         }
       }

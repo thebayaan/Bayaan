@@ -5,6 +5,8 @@ description: Guided contributor development loop for Qariah v2 — for a Claude 
 
 # Qariah v2 Contributor Dev Loop
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/rn-ui.md`, `docs/operations/standing-rules/fork-upstream.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 The contributor-facing counterpart to `qariah-sprint-run`. A Claude Cloud
 collaborator brings **their own** idea/feature/bug; this skill walks it from
 understanding → implementation → validation → a PR to `qariah-main`, with the
@@ -124,7 +126,7 @@ ship decision.
 
 ## Step 4 — Open the PR to `qariah-main` and STOP
 
-- `gh pr create --base qariah-main --head "$(git branch --show-current)"`.
+- `gh pr create --draft --base qariah-main --head "$(git branch --show-current)"`. A draft runs no CI. When the work is complete, run `gh pr ready`: CI runs then.
 - Fill **Summary** (what + why) and **Test plan** (what you verified + the EAS
   build URL + the BrowserStack smoke-run result/link + any flow you added). Flag
   any owner-gated escalation from Step 2.

@@ -52,6 +52,20 @@ VERDICT: SHIP / HOLD — reason:
 
 ## Results log (most recent first)
 
+### a10s-phase1 — 2026-10-26 — NO VERDICT (device baseline and field-issue experiments, not a release gate)
+- Builds: production 3.2.1 (vc2027, `b5b032f9`, from the AAB with bundletool, signed with the upload key); lab 3.2.2 (3632 `78b70538`, 3633 `edacdc50`; `--lab`: telemetry off, QF prelive, `armeabi-v7a`).
+- Device: Samsung Galaxy A10s `R9AR20A7FPJ` (Android 10, One UI Core 2.1, 32-bit only, 1.8 GB RAM). Tester: agent. Network: USB tether (gnirehtet); the phone cannot join the home Wi-Fi.
+- **Production-telemetry window (rule 4 of the A10s plan):** 2026-10-27T02:19:56Z to 02:44:47Z, `SM-A107F`, vc2027. Discount Sentry and PostHog events from this model in this window.
+- Smoke: lab 3632 4/4 PASS. vc2027 3/4: `02-browse-to-play` KNOWN (vc2027 shows "N recitations", the flow expects the `qariah-main` "N surahs · N rewaya" line, TECH_DEBT #306); the surah rows rendered.
+- UPG (3.2.1 vc2027 → 3.2.2 lab 3632, same key): P. Last seen version 3.2.1, Continue Listening and the mini player kept.
+- PERF-01 (ready = process start → `boot splash dismissed`, 5 runs each): vc2027 treatment 15.6 s (first frame 0.59 s); lab 3633 after the upgrade: control 16.7 s, treatment 17.0 s (first frame 0.76 s). Lab 3632 on a fresh install, onboarded: 14.4 s.
+- PERF-04 (Listen, perf script): jank 21–47%, p99 48–57 ms (Pixel 3 floor about 6% and 40 ms).
+- F1 splash ANR: a key press, a tap or BACK 2 s into a 16.7 s splash gave 0 ANRs in 13 launches (control 8, treatment 5).
+- F1 H1 (start the Mushaf preload after the splash hides; test build, not committed): ready 10.5–10.9 s against 16.7 s. The first tap after the hide then waits about 9 s, until `DigitalKhattDataService Loaded hafs`.
+- F2 FGS ANR (vc2027, CPU load): 60 play/pause toggles and 8 play-then-swipe-away cycles: 0 ANRs, 0 crashes. Not reproduced.
+- Detail and the follow-up: `planning/samsung-a10s-device-plan.md`, section 3.
+
+
 ### release-1318 — 2026-06-13 — SHIP (expo-audio runBlocking deadlock fix)
 - Build: 3.1.8 (1318)  variant: release  pkg: com.qariah.app  SHA: 70d381c
 - Devices: **Samsung Galaxy A35 (SM-A356U1) — One UI 7 / Android 15** (full A1–A9) + **Pixel 3 8BNX1CU9Z — Android 12** (boot-gate + audio-fix cross-OS). Both adb-over-WiFi. Tester: Claude (adb-driven). Env: prod QF + prod catalog.
