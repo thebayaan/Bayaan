@@ -91,7 +91,7 @@ answer that the run found for each open question in § 3.
 
 | Id | Title | Runner | Pri | Evidence | Result |
 |---|---|---|---|---|---|
-| AP-01 | Tafsir opens in the side panel; 13-inch landscape keeps the spread | agent (iPad simulator: L13) | P0 | `ap-01-*.png`, `ap-01-open.mp4`, `ap-01-hierarchy.json` | PASS on e05078a66; PASS again on a54eb3811 (run 2, English, `r2-ap-01-*`): 360 dp panel, page 2 kept, 2:2 highlighted. Spread part BLOCKED (Android portrait lock). |
+| AP-01 | Tafsir opens in the side panel; 13-inch landscape keeps the spread | agent (iPad simulator: L13) | P0 | `ap-01-*.png`, `ap-01-open.mp4`, `ap-01-hierarchy.json` | PASS on e05078a66, a54eb3811 and b97b42b02 (run 3, English, `r3-ap-01-panel-en.png`): 360 dp panel, page 2 kept, 2:2 highlighted. Spread part BLOCKED (Android portrait lock). |
 | AP-02 | Reflections opens in the side panel; 11-inch landscape changes to one page | agent (iPad simulator: L11) | P0 | `ap-02-*.png` | BLOCKED — Android portrait lock: no spread to change to one page. The Reflections open itself passed (10 reflections for 2:2, `ap-02-refl-1066.png`). |
 | AP-03 | Personal Notes opens in the side panel from the list view | agent (iPad simulator: L11) | P0 | `ap-03-*.png`, `ap-03-hierarchy.json` | PASS (1066 dp) — the 67:1 ••• › "Add Personal Note" opens the Personal Notes tab with the inline editor; column 678 dp, centred; 67:1 filled; the list keeps its place. |
 | AP-04 | Tafsir in the side panel from the list view on 13-inch | agent (iPad simulator: L13) | P1 | `ap-04-l13-list-tafsir.png` | PASS (1280 dp stand-in, pane 920 dp) — Tafseer of 67:1 in the panel; verse column 680 dp, centred (150 px each side); 67:1 filled. |
@@ -109,7 +109,7 @@ answer that the run found for each open question in § 3.
 | AP-16 | Add a Personal Note from the panel | agent (iPad simulator: L11); step 7: agent (needs the QF test account) | P1 | `ap-16-*.png`, `ap-16-qf.txt` | PASS — the editor opens inside the panel, the keyboard covers neither the field nor Save; the note shows with its date, follows 67:3 (not 67:2), and is listed in Collection › Personal Notes; deleted after. Step 7 BLOCKED (needs the QF test account). |
 | AP-17 | The page stays across panel open and close | agent (iPad simulator: L11, L13) | P0 | `ap-17.md`, `ap-17-*.png` | PASS (one page) — page 50 kept through 5 open/close cycles, page 2 kept, the list keeps 67:13 at the top. Spread rows BLOCKED (portrait lock). See AP-19 for an Arabic page jump. |
 | AP-18 | Rotation with the panel open | agent (iPad simulator: L13/P13, L11/P11) | P0 | `ap-18-*.png`, `ap-18-*.mp4` | BLOCKED — Android portrait lock; a density change restarts the app to Listen (`ap-18-dens240-from-card.png`), so it cannot stand in for a resize with the panel open. |
-| AP-19 | Arabic UI mirrors the panel and the card | agent (iPad simulator: L13, P11) | P1 | `ap-19-*.png`, `ap-19-hierarchy-ar.json` | FAIL on e05078a66 (2 of 2 Arabic fresh launches); still FAIL on a54eb3811 (run 2): 2 of 4 Arabic fresh launches show page 1 (Al-Fatihah) beside the panel while the header says page 2, so 2:2 is off screen; close then shows page 2. English 0 of 2. Mirroring passes. Evidence `r2-ap-19-*`. |
+| AP-19 | Arabic UI mirrors the panel and the card | agent (iPad simulator: L13, P11) | P1 | `ap-19-*.png`, `ap-19-hierarchy-ar.json` | FAIL on e05078a66 and a54eb3811, PASS on b97b42b02 (run 3): 4 of 4 Arabic fresh launches kept page 2 with 2:2 highlighted beside the panel, and page 2 after close; English 1 of 1 kept. Mirroring passes. Evidence `r3-ap-19-*`. |
 | AP-20 | Dark theme | agent (iPad simulator: L11, P11) | P1 | `ap-20-*.png`, `ap-20-open.mp4` | PASS — dark panel, tabs, Reflections and notes readable; border and highlight visible; no white frame on open (frame mean at most 20/255). The dark card (step 4) was not captured. |
 | AP-21 | VoiceOver labels, and every control in the panel is reachable | agent (iPad simulator: L13, P11) | P1 | `ap-21-*-tree.json`, `ap-21-taps.log` | PASS — container `ayah-panel` (testID, Q9) is not one element; title "Ayah 2:2", "Close panel" button, 3 tabs with the selected state, content and "Add Personal Note" are elements; label taps act; the card has the same labels; the reader stays reachable. INFO: the "Add Personal Note" label starts with an icon glyph (U+F160). |
 | AP-22 | Touch targets are 44 pt | agent (iPad simulator: L13, L11) | P1 | `ap-22-frames.md` | FAIL on e05078a66; PASS on a54eb3811 (run 2, `r2-ap-22-taps.txt`): a tap 2 dp (3 px) above or below each of the three 38 dp segments selects it. Close, Add Personal Note and the list ••• reach 44 dp. |
@@ -590,7 +590,7 @@ The plan uses the assumption in the last column until the implementer answers. W
 
 Commit `e05078a66` (the Task 8 merge), debug dev client over Metro, on the Android Pixel Tablet emulator as the iPad stand-in (no iOS simulator can be driven on this Mac). Set-up, deviations and cleanup: `planning/test-plans/evidence/sprint-52-ayah-panel/run.md`.
 
-**Counts:** 16 PASS, 2 FAIL, 7 BLOCKED, 0 INFO. After run 2 (§ 6, head `a54eb3811`): 17 PASS, 1 FAIL (AP-19), 7 BLOCKED, 0 INFO.
+**Counts:** 16 PASS, 2 FAIL, 7 BLOCKED, 0 INFO. After run 2 (§ 6, head `a54eb3811`): 17 PASS, 1 FAIL (AP-19), 7 BLOCKED, 0 INFO. After run 3 (§ 6, head `b97b42b02`): 18 PASS, 0 FAIL, 7 BLOCKED, 0 INFO.
 
 **FAIL**
 - AP-19: in Arabic, the first panel open after a fresh launch turns the reader from page 2 to page 1, so the selected ayah leaves the screen (2 of 2 fresh launches; English 0 of 2). The mechanism is not traced.
@@ -603,7 +603,7 @@ Commit `e05078a66` (the Task 8 merge), debug dev client over Metro, on the Andro
 - The tafsir range line "VERSES 67:1 – 67:5" shows in English in the Arabic UI (`TafseerContent`; Task 8 did not change it).
 - The Expo dev-client "Tools" button sits on the panel close button and on the Mushaf settings button. Debug builds only.
 
-## 6. Run 2 (2026-11-07): re-check of AP-19 and AP-22, with AP-01 and AP-13
+## 6. Runs 2 and 3 (2026-11-07): re-checks of AP-19 and AP-22, with AP-01 and AP-13
 
 Head `a54eb3811` (Merge sprint-52-task-8: reader-list gate hardening). The first runs of this round used `a8085d4cb`; the head moved during the round, so every result below is from `a54eb3811`. I force-stopped the app and relaunched the dev client before each fresh launch. Same emulator and densities as run 1. Log with the head of each run: `evidence/sprint-52-ayah-panel/r2-ap-19-runs.txt`.
 
@@ -612,4 +612,12 @@ Head `a54eb3811` (Merge sprint-52-task-8: reader-list gate hardening). The first
 - AP-22: PASS. A tap 2 dp above or below each segment selects it (6 taps, `r2-ap-22-taps.txt`).
 - AP-01 and AP-13 (English): PASS. Page 2 is kept on open and on close; the blank after close is about 0.5 s (debug build).
 - AP-19: still FAIL. Arabic fresh launches: 2 of 4 showed page 1 (Al-Fatihah) beside the panel while the header said page 2 (`r2-ap-19-ar-open-212750.png`); after close the reader showed page 2. English fresh launches: 0 of 2. The symptom changed from run 1: the page state stays 2 and only the drawn page is wrong, and close repairs it.
+
+**Run 3**, head `b97b42b02` (fix(mushaf): scroll a new Android RTL pager list to its start page). Force-stop and relaunch of the dev client before each fresh launch. Log with the head of each run: `evidence/sprint-52-ayah-panel/r3-ap-19-runs.txt`.
+
+**Counts after run 3:** 18 PASS, 0 FAIL, 7 BLOCKED, 0 INFO.
+
+- AP-19: PASS. Arabic fresh launches: 4 of 4 kept page 2 with 2:2 highlighted beside the panel (`r3-ap-19-open-*.png`), and page 2 after close. English fresh launch: 1 of 1 kept page 2.
+- AP-01 (English): PASS (`r3-ap-01-panel-en.png`).
+- Limit: 5 launches cannot prove that an intermittent race is gone (run 2 showed it in 2 of 4). A release build on the tablet emulator and on an iPad is the stronger check.
 

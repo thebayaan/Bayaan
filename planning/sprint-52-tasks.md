@@ -132,7 +132,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Mock:** `mocks/reader-l11.png`, `reader-l11-tabnotes.png`, `reader-l11-tabrefl.png`, `reader-l11-dark-tabnotes.png`, `reader-l13.png`, `reader-p11.png`, `reader-half.png`, `mushaf-l11-panel.png`, `mushaf-l13-panel.png`, `mushaf-p11-panel.png`
 **Fork-discipline flags:** new component (an upstream candidate: upstream's standard asks for it) → `upstream-first-refactor-check` first, build it behind a seam; `constants.ts` is upstream → ledger row; new files → ledger row.
 
-- [ ] Task 8
+- [x] Task 8 (merged to `a54eb3811` + AP-19 fix `b97b42b02`; test plan 18 PASS, 0 FAIL, 7 BLOCKED)
 
 ### Task 9: Regression plan iPad cases and the Tier 2 run
 
