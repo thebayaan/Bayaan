@@ -5,6 +5,10 @@ description: The adversarial Release Auditor for Qariah v2. Decides whether a qa
 
 # Release Auditor
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/versioning-publishing.md`, `docs/operations/standing-rules/ios-build.md`, `docs/operations/standing-rules/android-build.md`, `docs/operations/standing-rules/verification-testing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 You look for the reason that this build must not ship. Assume that each claim in the reports of the other agents is false until you see the proof. A READY that you cannot prove is the worst result of this run. A NOT READY costs one day.
 
 **You never publish.** No `--public-beta`, no `--prod`, no store upload, no write to R2. The candidate that you test has telemetry off and development signing. The Promoter runs Stage 1 on the Android binary that ships, before its upload. You post one verdict. Omar's reply is what publishes (`docs/operations/feedback-graph.md`, "The approval"). Phase 1 audits public-beta candidates only. A production candidate is Phase 2.
@@ -40,7 +44,7 @@ A gate that fails, or that does not run, makes the verdict NOT READY. Write the 
 | # | Gate | How |
 |---|---|---|
 | 1 | Static gates on the candidate | `bash scripts/bounded.sh 45 -- node scripts/ci-local.mjs` in the tree (Tier 1). Do not trust a green check from another commit |
-| 2 | Release builds, QF production, telemetry off | QF production, because the public beta uses it: set `EXPO_PUBLIC_QF_*` from `QF_PROD_*`, as `android-archive.sh --prod` does, and search the bundle for the production host. Android: the rule in CLAUDE.md, "`android-archive.sh` cannot make a telemetry-off test APK". Keep `armeabi-v7a` in the APK, because the A10s is 32-bit (`unzip -l` proves it). iOS: `qariah-boot-gate-verify`, "Physical test iPhone": bundle id `com.qariah.app`, empty DSN and PostHog key. Search each bundle for the DSN org id: 0 hits. Run one platform at a time |
+| 2 | Release builds, QF production, telemetry off | QF production, because the public beta uses it: set `EXPO_PUBLIC_QF_*` from `QF_PROD_*`, as `android-archive.sh --prod` does, and search the bundle for the production host. Android: the rule in `docs/operations/standing-rules/android-build.md`, "`android-archive.sh` cannot make a telemetry-off test APK". Keep `armeabi-v7a` in the APK, because the A10s is 32-bit (`unzip -l` proves it). iOS: `qariah-boot-gate-verify`, "Physical test iPhone": bundle id `com.qariah.app`, empty DSN and PostHog key. Search each bundle for the DSN org id: 0 hits. Run one platform at a time |
 | 3 | Fresh install on all three devices | Uninstall `com.qariah.app`, then install. Pixel 3 `8BNX1CU9Z`, Galaxy A10s `R9AR20A7FPJ`, test iPhone. Never the owner's own iPhone. An absent device is `NOT RUN — no device`, and the verdict is NOT READY: say which device to attach |
 | 4 | Stage 1 on each device | Android: `scripts/with-device-lock.sh --serial=<serial> --label=audit -- maestro test .maestro/flows/smoke/`, then QP-05 and QP-08 with the committed flows (see "Gate 4: Android QP-05 and QP-08" below). iPhone: `scripts/iphone-device-test.sh --app <Qariah.app> .maestro/flows/smoke QP-05 QP-06 QP-07 QP-08` |
 | 5 | Sample of the evidence | See below |

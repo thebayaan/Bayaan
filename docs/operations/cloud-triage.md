@@ -138,7 +138,7 @@ All reads work and no write reaches GitHub. The PR that added this file shows th
 
 The Steward works the owner queue (`docs/operations/feedback-graph.md` → "Owner queue and the
 Steward"). Same repository and environment as the triage routine (`qariah-triage`, read-only
-keys), every 2 hours, with the Gmail connector attached (the escalation email). The prompt is
+keys), every 4 hours, with the Gmail connector attached (the escalation email). The prompt is
 one line:
 
 ```text
@@ -156,7 +156,7 @@ none is named).
 ```json
 {
   "name": "qariah-steward",
-  "cron_expression": "0 1-23/2 * * *",
+  "cron_expression": "0 1-23/4 * * *",
   "enabled": false,
   "job_config": {
     "ccr": {

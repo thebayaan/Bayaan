@@ -5,6 +5,8 @@ description: Local draft-PR remediation routine for Qariah v2. Works the queue o
 
 # Qariah v2 — Triage Remediation (draft-PR)
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/observability.md`, `docs/operations/standing-rules/verification-testing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 The remediation half of the monitoring pipeline. The detection half
 (`.github/workflows/diagnostics-watch.yml`) files triaged GitHub issues twice a
 day; this routine turns the **actionable, stack-traced** ones into reviewed

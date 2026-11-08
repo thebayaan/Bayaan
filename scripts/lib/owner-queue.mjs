@@ -9,7 +9,7 @@
 // read it, nobody owned it, and a question (AskUserQuestion) stalled the run
 // with no notice (owner, 2026-11-04). Now every question and every finding is
 // one GitHub issue with the label `owner-queue`. The Steward (a cloud routine,
-// .claude/routines/qariah-steward.md) reads the open queue every 2 hours and
+// .claude/routines/qariah-steward.md) reads the open queue every 4 hours and
 // answers it, fixes it, hands it to the Fixer, or escalates it to the owner.
 // The owner gets a push only for a decision of his.
 //
@@ -164,7 +164,7 @@ export function renderBody({
   if (asked) L.push(`- asked: ${asked}`);
   L.push('', String(body).trim(), '', '## Reply', '', String(reply).trim(), '');
   L.push(
-    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 2 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends one email._',
+    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 4 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends one email._',
   );
   return L.join('\n');
 }
@@ -325,7 +325,7 @@ export function escalationPlan(items, {hourPT}) {
     if (i.priority === 'P0') now.push(i);
     else if (i.priority === 'P1') batch.push(i);
   }
-  // The routine fires at the odd UTC hours (0 1-23/2 * * *): 17:00 UTC is 9am
+  // The routine fires at 01, 05, 09, 13, 17 and 21 UTC (0 1-23/4 * * *): 17:00 UTC is 9am
   // PST or 10am PDT, so the batch run is the one whose PT hour is 9 or 10.
   const batchDue = hourPT === 9 || hourPT === 10;
   return {now, batch, sendBatch: batchDue && batch.length > 0};
@@ -358,6 +358,6 @@ export function escalationEmail(items, {repo}) {
       '',
     );
   }
-  lines.push('Reply on the issue. The Steward reads it within 2 hours.');
+  lines.push('Reply on the issue. The Steward reads it within 4 hours.');
   return lines.join('\n');
 }

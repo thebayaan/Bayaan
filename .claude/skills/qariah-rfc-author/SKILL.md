@@ -5,6 +5,8 @@ description: Use when you draft, revise, or open an upstream RFC (an RFC PR that
 
 # Write an upstream Bayaan RFC
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/fork-upstream.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 Qariah proposes config seams and behavior contracts to `thebayaan/Bayaan` as RFCs in `docs/rfcs/`, before the code PR. This skill gives the procedure to write one. Use it each time you draft, revise or open an upstream RFC.
 
 **`CONTRIBUTING-QARIAH.md` § "Write upstream RFCs" holds the rules.** This skill gives the steps and points to those rules. If this skill and that section disagree, the section is correct.

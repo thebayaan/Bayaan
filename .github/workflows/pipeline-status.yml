@@ -9,7 +9,7 @@
 # When it runs:
 #   - a comment on the pinned "Daily card" issue (label `ops`): a run-health,
 #     release-audit or promotion line, a card, an owner reply. The routine lines
-#     of the Steward and the Promoter (every 2 hours) do not start a job;
+#     of the Steward (every 4 hours) and the Promoter (twice a day) do not start a job;
 #   - an `owner-queue` issue opens, closes or reopens, or gets the `escalated` label;
 #   - twice a day as a fallback (16:00 and 01:00 UTC), so that a run that left
 #     no line shows as missing on the page the same day;

@@ -5,6 +5,8 @@ description: Periodic (every second week, from the weekly retro) documentation +
 
 # Qariah v2 Hygiene Sweep (proposal-only)
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 CLAUDE.md is large and append-only; `memory/`, `TECH_DEBT.md`, `DIVERGENCE_LEDGER.md`, and `ACTIVE_SPRINTS.md` drift between sprints. This sweep keeps them honest **without** the risk of an autonomous agent silently rewriting the operational source of truth. Like the upstream-sync cron and the triage-bot, it **proposes; the human approves** — it writes a report / opens a PR, and **never auto-commits to `qariah-main`.**
 
 **Cadence:** every other week (the 1-day sprint cadence churns these files fast). Trigger-on-size is a fine alternative — also run when CLAUDE.md crosses a line budget.

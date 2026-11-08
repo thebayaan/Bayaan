@@ -327,7 +327,7 @@ function writeJson(file, obj) {
 
 // ---- RUN OVER ----------------------------------------------------------------------------
 // After run-end.sh, the session of a scheduled run is over: it writes the report and ends.
-// Follow-up work in that session is forbidden (CLAUDE.md "Process, agents & docs"): on
+// Follow-up work in that session is forbidden (CLAUDE.md "Always-on rules"): on
 // 2026-11-03 the Auditor session stayed open 24 h and merged a pull request itself. The
 // <sid>.last.json file that run-end.sh leaves marks the session for 24 h. In it, a write
 // tool or a Bash command that changes the repository or GitHub is denied; a read, the
@@ -351,7 +351,7 @@ function runOver(lastFile, tool, cmd) {
     FOLLOW_UP_TOOLS.has(tool) ||
     (cmd && !QUEUE_CMD.test(cmd) && FOLLOW_UP_CMD.test(cmd));
   if (!hit) return null;
-  return `RUN OVER: this scheduled run (${last.task}) ended with run-end.sh. No follow-up work in this session (CLAUDE.md "Process, agents & docs"). File it: node scripts/owner-queue.mjs ask --kind=info --title=... --body-file=... --run=${last.task}. A new session does the work.`;
+  return `RUN OVER: this scheduled run (${last.task}) ended with run-end.sh. No follow-up work in this session (CLAUDE.md "Always-on rules"). File it: node scripts/owner-queue.mjs ask --kind=info --title=... --body-file=... --run=${last.task}. A new session does the work.`;
 }
 
 // ---- decisions ---------------------------------------------------------------------------

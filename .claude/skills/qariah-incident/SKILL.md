@@ -5,6 +5,8 @@ description: Production incident response for Qariah v2 — an ACTIVE crash spik
 
 # Qariah v2 Incident Response
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/observability.md`, `docs/operations/standing-rules/versioning-publishing.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 For an **active** production problem where the job is triage → mitigate → communicate → postmortem, fast. Distinct from `qariah-triage-remediate` (which works the already-filed diagnostics backlog at leisure) and from `qariah-hygiene-sweep` (docs hygiene).
 
 It runs the generic **`engineering:incident-response`** workflow with Qariah's signal sources and guardrails wired in — most importantly the attribution checks, because Qariah's history is full of "incidents" that were measurement artifacts.

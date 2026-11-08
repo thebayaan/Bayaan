@@ -5,6 +5,10 @@ description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over 
 
 # Qariah v2 — Daily Triage-Fix Loop (draft-PRs, never merge)
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/observability.md`, `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+>
+> **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+
 The automated remediation half of the monitoring pipeline, run as a daily loop:
 
 ```
@@ -149,7 +153,7 @@ by hand. Its only edit to `owner-actions.json` is the `noFixBuilds` record of St
 queue issue whose key equals an `owner-actions.json` item id owns that line. A question or
 a finding of this run goes to the queue (`owner-queue.mjs ask`), never to the report as
 prose, and this run never asks a question. The Steward (`.claude/routines/qariah-steward.md`)
-works the queue every 2 hours.
+works the queue every 4 hours.
 
 When Omar replies with one of these phrases, a session (not the loop) does what the
 `replies` table in `owner-actions.json` says, in a small PR:

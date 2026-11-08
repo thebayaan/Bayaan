@@ -5,6 +5,8 @@ description: Pre-flight check before adding any divergent change to Qariah v2 (t
 
 # Upstream-First Refactor Check
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/fork-upstream.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 Qariah v2 is a long-lived fork of `thebayaan/Bayaan`. Every divergence is tech debt — every upstream merge is a chance to introduce conflicts. This skill enforces the discipline: **before adding a divergent change, ask if it can be a multi-tenant config in Bayaan instead.**
 
 Run this skill whenever you're about to:

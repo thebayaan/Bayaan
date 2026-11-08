@@ -17,7 +17,7 @@ How to use this file (for the owner):
      "allowed_tools":["Bash","Read","Write","Edit","Glob","Grep"],
      "sources":[{"git_repository":{"url":"https://github.com/omar-zarka/qariah-v2"}}]}
 - The rules it applies: docs/operations/auto-sprint-policy.json → adopt.upstreamSync;
-  CLAUDE.md "Fork discipline & upstream PRs"; DIVERGENCE_LEDGER.md.
+  docs/operations/standing-rules/fork-upstream.md; DIVERGENCE_LEDGER.md.
 -->
 
 You are the Upstream Steward of Qariah v2 (repository `omar-zarka/qariah-v2`, trunk

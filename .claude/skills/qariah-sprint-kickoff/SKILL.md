@@ -5,6 +5,8 @@ description: Kicks off a Qariah v2 sprint with fork-discipline pre-checks. Use t
 
 # Qariah v2 Sprint Kickoff
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/fork-upstream.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 Run these steps **in order** to start a sprint cleanly. This skill is **cold-start safe**: invoking `/qariah-sprint-kickoff` in a fresh session is sufficient — the early steps bootstrap context before any decisions are made.
 
 The first hour of every sprint is spent on context-load + upstream review + divergence/tech-debt review before any new feature work begins. This prevents merge conflicts compounding and keeps tech-debt from rotting across sprints.

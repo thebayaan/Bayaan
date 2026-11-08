@@ -468,7 +468,7 @@ export function computeStatus(s) {
       details.unshift(`publishing ${publishing.map(c => c.build).join(', ')}`);
     } else if (!lastPublic || age > everyDays) verdict = 'LATE';
     else verdict = 'OK';
-    add('promote', 'Promote', verdict, 'Promoter · every 2 h', details);
+    add('promote', 'Promote', verdict, 'Promoter · 08:00 and 23:00 PT', details);
   }
 
   // 7. Ramp: the production rollout.
