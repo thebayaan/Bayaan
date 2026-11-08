@@ -141,8 +141,11 @@ import {
   type AyahPanelPayload,
   type AyahPanelTab,
 } from '../ayahPanelStore';
-import {ayahPanelPresentation} from '../useAyahPanelPresentation';
-import {keyboardOverlap} from '../AyahSidePanel';
+import {
+  ayahPanelPresentation,
+  readerAccessibility,
+} from '../useAyahPanelPresentation';
+import {dockedKeyboardHeight, keyboardOverlap} from '../AyahSidePanel';
 import {showVerseActions} from '../showVerseActions';
 
 function payload(key: string): AyahPanelPayload {
@@ -310,6 +313,24 @@ describe('AyahPanelHost', () => {
   });
 });
 
+describe('readerAccessibility', () => {
+  it('hides the reader from VoiceOver and TalkBack under the modal card', () => {
+    expect(readerAccessibility('card')).toEqual({
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    });
+  });
+
+  it('keeps the reader reachable beside the panel and with no panel', () => {
+    for (const presentation of ['side', null] as const) {
+      expect(readerAccessibility(presentation)).toEqual({
+        accessibilityElementsHidden: false,
+        importantForAccessibility: 'auto',
+      });
+    }
+  });
+});
+
 describe('ayahPanelPresentation', () => {
   it('puts the panel beside the reader from 900 pt on a tablet', () => {
     expect(ayahPanelPresentation(true, 1376)).toBe('side');
@@ -362,15 +383,32 @@ describe('an unsaved note', () => {
 });
 
 // Review fix 4: the keyboard overlap comes from the panel's measured frame.
+// Window coordinates only: the panel's measured bottom, the window height,
+// and the docked keyboard's height.
 describe('keyboardOverlap', () => {
-  it('is the part of the panel under the keyboard top', () => {
-    // An 834 pt high panel and a keyboard whose top is at 470 pt.
-    expect(keyboardOverlap(834, 470)).toBe(364);
+  it('is the part of the panel under the docked keyboard', () => {
+    // An 11-inch iPad in landscape: the panel ends at the window bottom
+    // (834 pt) and the keyboard is 364 pt high.
+    expect(keyboardOverlap(834, 834, 364)).toBe(364);
+    // A panel that ends 100 pt above the window bottom.
+    expect(keyboardOverlap(734, 834, 364)).toBe(264);
   });
 
   it('is 0 while the keyboard is hidden, below the panel, or not measured', () => {
-    expect(keyboardOverlap(834, null)).toBe(0);
-    expect(keyboardOverlap(600, 700)).toBe(0);
-    expect(keyboardOverlap(null, 470)).toBe(0);
+    expect(keyboardOverlap(834, 834, 0)).toBe(0);
+    expect(keyboardOverlap(400, 834, 364)).toBe(0);
+    expect(keyboardOverlap(null, 834, 364)).toBe(0);
+  });
+});
+
+describe('dockedKeyboardHeight', () => {
+  it('counts a keyboard as wide as the window or wider', () => {
+    expect(dockedKeyboardHeight({width: 1194, height: 364}, 1194)).toBe(364);
+    // Split View: the docked keyboard spans the screen, wider than the window.
+    expect(dockedKeyboardHeight({width: 1376, height: 380}, 680)).toBe(380);
+  });
+
+  it('ignores a floating (undocked) iPad keyboard', () => {
+    expect(dockedKeyboardHeight({width: 320, height: 260}, 1194)).toBe(0);
   });
 });

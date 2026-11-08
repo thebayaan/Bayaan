@@ -577,6 +577,7 @@ The plan uses the assumption in the last column until the implementer answers. W
 - Mushaf + Vertical reflows to the start of the page when the panel opens or closes (the list remounts at its page). List + Vertical keeps its verse while its column stays 680 pt.
 - The Tafsir tab shows the existing string "Tafseer" (`sheets:verseActions.tafseer`).
 - While the Personal Notes tab holds an unsaved note, a long-press on another ayah does not move the panel, and the verse actions for another ayah open their own Tafsir and Notes screens.
+- An unsaved note is kept by ayah: it survives the change between the panel and the card at 900 pt, and a close (X, Esc, back, a tap outside). The Notes tab of that ayah shows it again. Save or Cancel drops it. A tab change away from Notes closes the keyboard.
 
 ## 4. Proposal for the case catalog (Task 9)
 

@@ -30,3 +30,23 @@ export function useAyahPanelPresentation(
   const open = useAyahPanelStore(s => s.payload !== null);
   return open ? ayahPanelPresentation(isTablet, width) : null;
 }
+
+/**
+ * The reader's accessibility while the panel shows: the card below 900 pt is
+ * modal, so VoiceOver (`accessibilityElementsHidden`) and TalkBack
+ * (`importantForAccessibility`) skip the reader under it. The reader root
+ * holds all of the screen's own UI on Android (its header and bottom bar);
+ * the card layer is rendered after it, with `accessibilityViewIsModal`.
+ */
+export function readerAccessibility(
+  presentation: AyahPanelPresentation | null,
+): {
+  accessibilityElementsHidden: boolean;
+  importantForAccessibility: 'no-hide-descendants' | 'auto';
+} {
+  const underCard = presentation === 'card';
+  return {
+    accessibilityElementsHidden: underCard,
+    importantForAccessibility: underCard ? 'no-hide-descendants' : 'auto',
+  };
+}
