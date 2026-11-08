@@ -102,6 +102,8 @@ PASS_B_ALLOWED=(
   '^\./utils/__tests__/(reviewUtils|audioFileUrl)\.test\.ts:'
   # The mock of the BayaanKeyboard native module in a Qariah sidebar test.
   '^\./components/tablet/__tests__/tabletSidebarLogo\.test\.tsx:[0-9]+:[[:space:]]*BayaanKeyboard: \{$'
+  # The pattern of the test that fails when a UI string names the upstream app.
+  '^\./i18n/__tests__/qariahNoUpstreamAppName\.test\.ts:[0-9]+:.*/\\bBayaan\\b/'
 )
 PASS_B="$(IFS='|'; echo "${PASS_B_ALLOWED[*]}")"
 
