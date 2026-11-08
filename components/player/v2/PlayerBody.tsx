@@ -4,6 +4,7 @@ import {isFeatureEnabled} from '@/config/featureFlags'; // Qariah
 import {SheetManager} from 'react-native-actions-sheet';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background (#749)
 import {SURAHS} from '@/data/surahData';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import {useTimestampStore} from '@/store/timestampStore';
@@ -33,7 +34,7 @@ export const PlayerBody = () => {
   const {navigateToReciterProfile} = useReciterNavigation();
 
   const {setSheetMode, setRate, updateSettings} = usePlayerActions();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const playbackRate = usePlayerStore(s => s.playback.rate);
 
   const currentTrack = queue?.tracks?.[queue?.currentIndex ?? -1];

@@ -1,6 +1,7 @@
 // @ai-generated
 import {useCallback, useEffect, useState} from 'react';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background (#749)
 import {useLoved} from '@/hooks/useLoved';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import {useCurrentTrackResolvedRewayah} from '@/hooks/useCurrentTrackRewayah';
@@ -16,7 +17,7 @@ import type {Rewayat} from '@/data/reciterData';
  * handler that opens the reciter's profile.
  */
 export function useNowPlayingMeta() {
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const currentTrack = queue?.tracks?.[queue?.currentIndex ?? -1];
   const resolvedRewayah = useCurrentTrackResolvedRewayah();
   const {navigateToReciterProfile} = useReciterNavigation();

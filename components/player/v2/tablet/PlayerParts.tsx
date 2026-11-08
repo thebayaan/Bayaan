@@ -21,6 +21,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerA11y} from '@/hooks/usePlayerA11y';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background (#749)
 import {useAmbientStore} from '@/store/ambientStore';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useRewayatFollowAlong} from '@/hooks/useFollowAlong';
@@ -164,7 +165,7 @@ export function LoveButton({
  */
 export function NowPlayingArtwork({size}: {size: number}) {
   const {theme} = useTheme();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const currentTrack = queue?.tracks?.[queue?.currentIndex ?? -1];
   const radius = Math.min(20, Math.max(8, size * 0.06));
   const frame = {width: size, height: size, borderRadius: radius};
@@ -483,7 +484,7 @@ export function ReadingTools({
   onMushafLayoutPress: () => void;
 }) {
   const a11y = usePlayerA11y();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const currentTrack = queue?.tracks?.[queue?.currentIndex ?? -1];
   const available = useRewayatFollowAlong(currentTrack?.rewayatId);
   const enabled = useTimestampStore(s => s.followAlongEnabled);
