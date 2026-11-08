@@ -28,6 +28,11 @@ interface TabletReciterHeroProps extends ActionButtonsProps {
   paddingTop: number;
   /** Page margin, so the hero lines up with the table below it. */
   margin: number;
+  // @ai-start Qariah (Sprint 52 Task 3): a slot under the meta line, empty by
+  // default, for a fork's own reciter details (a country, a bio). Upstream candidate.
+  /** Extra reciter details, shown under the meta line, above the actions. */
+  details?: React.ReactNode;
+  // @ai-end
 }
 
 /**
@@ -47,6 +52,7 @@ export function TabletReciterHero({
   isDownloadingAll = false,
   downloadAllProgress = 0,
   allDownloaded = false,
+  details, // @ai
 }: TabletReciterHeroProps) {
   const {theme} = useTheme();
   const {t} = useTranslation(['player', 'common']);
@@ -85,7 +91,10 @@ export function TabletReciterHero({
     : t('common:actions.download');
 
   return (
-    <View style={[styles.container, {paddingTop, paddingHorizontal: margin}]}>
+    <View
+      style={[styles.container, {paddingTop, paddingHorizontal: margin}]}
+      accessible={false} // @ai: it holds the action buttons (VoiceOver, XCUITest)
+    >
       {USE_GLASS ? <Link.AppleZoomTarget>{photo}</Link.AppleZoomTarget> : photo}
       <View style={styles.details}>
         <Text style={styles.overline}>{t('common:terms.reciter')}</Text>
@@ -97,6 +106,7 @@ export function TabletReciterHero({
             {metaParts.join(' · ')}
           </Text>
         )}
+        {details /* @ai */}
         <View style={styles.actions}>
           <Pressable
             style={({pressed}) => [
