@@ -241,6 +241,8 @@ Some reports name `(session scratch list)` files. Rebuild them with
 
 ## 12. Execution status (2026-10-24)
 
+**Closed 2026-11-08.** The final state, the metric after the close and the lessons are in `retro.md` in this folder.
+
 The owner decided on 2026-10-24: post wave 1 now, post wave 2 when wave 1 closes, run the downstream
 batches, and keep thebayaan/Bayaan#317 open.
 
