@@ -800,21 +800,28 @@ export default function MushafViewer({
     landscapeWindow: panelDocked ? windowWidth >= windowHeight : undefined,
   });
   const listKey = readerListKey(metrics); // @ai — #258, #275
-  // @ai Sprint 52 Task 8 (AP-19): each pager list keeps the page it mounted
-  // at, and its reports move the reader only once it shows that page (on
-  // Android in RTL the scroll view first reports page 1; readerListStart.ts).
+  // @ai-start Sprint 52 Task 8 (AP-19)
+  // The key of the two horizontal page lists: the geometry (listKey) and
+  // what the list shows. A switch between Mushaf and List on a tablet that
+  // shows spreads changes the list's items (spreads or pages), so the list
+  // remounts at the reader's page instead of keeping a spread offset.
+  const pagerShowsSpreads = metrics.facingPages && viewMode === 'mushaf';
+  const pagerKey = `${listKey}|${viewMode}|${
+    pagerShowsSpreads ? 'spreads' : 'pages'
+  }`;
+  // Each pager list keeps the page it mounted at, and its reports move the
+  // reader only once it shows that page (on Android in RTL the scroll view
+  // first reports page 1; readerListStart.ts).
   const {
     page: listStartPage,
     accepts: listAccepts,
     release: listRelease,
   } = useReaderListStart(
-    `${listKey}|${isVertical ? 'scroll' : 'pager'}`,
+    `${pagerKey}|${isVertical ? 'scroll' : 'pager'}`,
     currentPage,
-    page =>
-      metrics.facingPages && viewMode === 'mushaf'
-        ? pageToSpreadIndex(page)
-        : page - 1,
+    page => (pagerShowsSpreads ? pageToSpreadIndex(page) : page - 1),
   );
+  // @ai-end
   // @ai-start
   // The vertical mushaf shows one page per row, also where the pager shows
   // spreads.
@@ -1488,7 +1495,7 @@ export default function MushafViewer({
           />
         ) : metrics.facingPages && viewMode === 'mushaf' ? (
           <FlatList
-            key={listKey}
+            key={pagerKey} // @ai Sprint 52 Task 8
             ref={flatListRef}
             data={spreads}
             renderItem={({item}) => (
@@ -1517,6 +1524,9 @@ export default function MushafViewer({
               SPREAD_COUNT - 1,
             )}
             onScrollBeginDrag={listRelease} // @ai
+            // @ai — a settled scroll is a real one (also a VoiceOver or
+            // TalkBack page turn, which sends no drag).
+            onMomentumScrollEnd={listRelease}
             getItemLayout={(_, index) => ({
               length: metrics.screenWidth,
               offset: metrics.screenWidth * index,
@@ -1533,7 +1543,7 @@ export default function MushafViewer({
           />
         ) : (
           <FlatList
-            key={listKey}
+            key={pagerKey} // @ai Sprint 52 Task 8
             ref={flatListRef}
             data={pages}
             renderItem={({item}) => {
@@ -1579,6 +1589,9 @@ export default function MushafViewer({
             // @ai Sprint 52 Task 8: the page the list mounted at.
             initialScrollIndex={Math.min(listStartPage - 1, TOTAL_PAGES - 1)}
             onScrollBeginDrag={listRelease} // @ai
+            // @ai — a settled scroll is a real one (also a VoiceOver or
+            // TalkBack page turn, which sends no drag).
+            onMomentumScrollEnd={listRelease}
             getItemLayout={(_, index) => ({
               length: metrics.screenWidth,
               offset: metrics.screenWidth * index,

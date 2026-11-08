@@ -56,6 +56,17 @@ describe('useReaderListStart (AP-19)', () => {
     expect(hook.result.current.accepts(3)).toBe(true);
   });
 
+  it('opens on a settled scroll when the list never reports its exact start', () => {
+    // A width that rounds the start to the next index, or a VoiceOver or
+    // TalkBack page turn (no drag): the reports name another index.
+    const hook = mountList('pages-706.5|pager', 50);
+    expect(hook.result.current.accepts(50)).toBe(false);
+    expect(hook.result.current.accepts(48)).toBe(false);
+    // onMomentumScrollEnd: the scroll has settled.
+    hook.result.current.release();
+    expect(hook.result.current.accepts(50)).toBe(true);
+  });
+
   it('uses the spread index of the start page for spreads', () => {
     // Page 50 is in spread 24 (pages 49|50).
     const hook = mountList('spreads-1016|pager', 50, spreadIndex);
@@ -81,6 +92,18 @@ describe('main.tsx uses the list start (AP-19)', () => {
     expect(source).toMatch(/pageToSpreadIndex\(listStartPage\)/);
     expect(source).toMatch(/initialScrollIndex=\{Math\.min\(listStartPage - 1/);
     expect(source.match(/onScrollBeginDrag=\{listRelease\}/g)).toHaveLength(2);
+    expect(source.match(/onMomentumScrollEnd=\{listRelease\}/g)).toHaveLength(
+      2,
+    );
+  });
+
+  it('keys the start on the list key and what the list shows', () => {
+    expect(source).toMatch(
+      /useReaderListStart\(\s*`\$\{pagerKey\}\|\$\{isVertical \? 'scroll' : 'pager'\}`/,
+    );
+    expect(source).toMatch(
+      /page => \(pagerShowsSpreads \? pageToSpreadIndex\(page\) : page - 1\)/,
+    );
   });
 
   it('gates the viewability reports', () => {
