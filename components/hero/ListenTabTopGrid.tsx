@@ -102,7 +102,13 @@ function Tile({iconName, iconColor, label, caption, onPress, href}: TileProps) {
       onPress={onPress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      style={[styles.pressable, caption ? styles.pressableWide : null]}
+      // An expo-router `Link asChild` (Slot) rejects an array style (SDK 58),
+      // so flatten it. @ai
+      style={
+        caption
+          ? StyleSheet.flatten([styles.pressable, styles.pressableWide])
+          : styles.pressable
+      }
       accessibilityRole="button"
       accessibilityLabel={caption ? `${label}, ${caption}` : label}>
       <View style={styles.iconWrap}>

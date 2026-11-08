@@ -58,8 +58,14 @@ jest.mock('@/components/hero/heroThemes', () => ({
 }));
 
 jest.mock('expo-router', () => ({
+  // Like expo-router's Slot (SDK 58), reject an array style on the child.
   // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
-  Link: ({children}) => children,
+  Link: ({children}) => {
+    if (Array.isArray(children?.props?.style)) {
+      throw new Error('array style passed to a child of <Link asChild>');
+    }
+    return children;
+  },
 }));
 
 jest.mock('expo-haptics', () => ({
