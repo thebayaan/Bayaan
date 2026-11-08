@@ -44,6 +44,15 @@ const OPEN_STATES = new Set([
   'DEVELOPER_REJECTED',
 ]);
 
+/**
+ * The App Store Connect path that finds a TestFlight group by name.
+ * `/v1/apps/{id}/betaGroups` no longer accepts `filter[name]` (HTTP 400 on
+ * 2026-11-08, public beta 4419), so the lookup uses the top-level
+ * `/v1/betaGroups` with `filter[app]` and `filter[name]`.
+ */
+export const betaGroupPath = (appId, name) =>
+  `/v1/betaGroups?filter[app]=${encodeURIComponent(appId)}&filter[name]=${encodeURIComponent(name)}&limit=5`;
+
 /** @returns {boolean} true when TestFlight cannot take more builds of this version. */
 export const trainClosed = state => Boolean(state) && !OPEN_STATES.has(state);
 
@@ -155,10 +164,7 @@ async function apply(build, whatsNew, jwt) {
   }
 
   if (!s.groups.includes(GROUP)) {
-    const g = await ascGet(
-      `/v1/apps/${s.appId}/betaGroups?filter[name]=${encodeURIComponent(GROUP)}&limit=5`,
-      jwt,
-    );
+    const g = await ascGet(betaGroupPath(s.appId, GROUP), jwt);
     const group = (g.data || []).find(x => x.attributes?.name === GROUP);
     if (!group) throw new Error(`no TestFlight group "${GROUP}"`);
     const r = await fetch(
