@@ -382,7 +382,8 @@ export function MushafToolbar() {
   // The toolbar spans the window. Beside the ayah panel, a fixed space as
   // wide as the panel ends it, so its buttons stay over the reader pane.
   const {isTablet} = useResponsive();
-  const panelDocked = useAyahPanelPresentation(isTablet) === 'side';
+  const panelPresentation = useAyahPanelPresentation(isTablet);
+  const panelDocked = panelPresentation === 'side';
   const panelSpace = panelDocked ? (
     <Stack.Toolbar.Spacer width={AYAH_PANEL_WIDTH} />
   ) : null;
@@ -465,7 +466,8 @@ export function MushafToolbar() {
   }, []);
 
   // Hide toolbar in immersive or search mode
-  if (isImmersive || isSearchMode) return null;
+  // @ai Sprint 52 Task 8: and while the ayah card (modal) shows.
+  if (isImmersive || isSearchMode || panelPresentation === 'card') return null;
 
   if (isIdle) {
     // Idle: [Search] — spacer — [Play] — spacer — [Options]

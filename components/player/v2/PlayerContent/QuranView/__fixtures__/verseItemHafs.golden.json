@@ -4,7 +4,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -242,7 +242,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -415,7 +415,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -575,7 +575,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -748,7 +748,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -907,7 +907,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -1120,7 +1120,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -1313,7 +1313,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -1422,7 +1422,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -1616,7 +1616,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -1789,7 +1789,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -2007,7 +2007,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -2180,7 +2180,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -2397,7 +2397,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},
@@ -2606,7 +2606,7 @@
    {
     "type": "View",
     "props": {
-     "accessible": false,
+     "accessible": true,
      "accessibilityState": {},
      "focusable": true,
      "accessibilityValue": {},

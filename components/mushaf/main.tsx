@@ -972,7 +972,8 @@ export default function MushafViewer({
   useEffect(() => {
     if (!USE_GLASS) return;
 
-    if (isImmersive || isSearchMode) {
+    // @ai Sprint 52 Task 8: the ayah card is modal, as the search card.
+    if (isImmersive || isSearchMode || ayahPanel === 'card') {
       // Hide native header — search overlay renders its own UI
       navigation.setOptions({
         headerShown: false,
@@ -1090,6 +1091,7 @@ export default function MushafViewer({
       ),
     });
   }, [
+    ayahPanel, // @ai
     openReadingSettingsSheet,
     isImmersive,
     isSearchMode,
@@ -1385,6 +1387,12 @@ export default function MushafViewer({
   const reader = (
     <View
       onLayout={onContainerLayout}
+      // @ai — the ayah card is modal: the reader under it is hidden from
+      // VoiceOver and TalkBack.
+      accessibilityElementsHidden={ayahPanel === 'card'}
+      importantForAccessibility={
+        ayahPanel === 'card' ? 'no-hide-descendants' : 'auto'
+      }
       style={[
         styles.container,
         styles.readerPane, // @ai

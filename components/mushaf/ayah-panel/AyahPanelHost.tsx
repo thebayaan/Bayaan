@@ -63,7 +63,13 @@ export function AyahPanelHost({
   }
   if (presentation === 'card') {
     return (
-      <View style={styles.cardLayer} accessible={false}>
+      // Modal over the whole reader: the reader hides its chrome and its
+      // content from assistive technology while the card shows (main.tsx).
+      <View
+        style={styles.cardLayer}
+        testID="ayah-panel-card-layer"
+        accessible={false}
+        accessibilityViewIsModal={true}>
         <TabletDialog onClose={closeAyahPanel} height={CARD_HEIGHT}>
           <AyahSidePanel presentation="card" />
         </TabletDialog>

@@ -21,6 +21,7 @@ import {
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {SheetManager} from 'react-native-actions-sheet';
 import {showVerseActions} from '@/components/mushaf/ayah-panel/showVerseActions'; // @ai
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {mediumHaptics} from '@/utils/haptics';
 import {tajweedColors} from '@/constants/tajweedColors';
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
@@ -163,6 +164,7 @@ export const VerseItem = memo<VerseItemProps>(
   }) => {
     const {theme} = useTheme();
     const {t} = useTranslation(['player', 'common', 'qariah']); // @ai qariah
+    const {isTablet} = useResponsive(); // @ai Sprint 52 Task 8
     const verseKey = verse.verse_key;
     const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
     const mushafRewayah = useMushafSettingsStore(s => s.rewayah);
@@ -602,9 +604,10 @@ export const VerseItem = memo<VerseItemProps>(
         style={containerStyle}
         onPress={handlePress}
         onLongPress={handleLongPress}
-        // @ai Sprint 52 Task 8: the card holds the ••• button, so VoiceOver
-        // and XCUITest must reach it as its own element.
-        accessible={false}>
+        // @ai Sprint 52 Task 8: on a tablet the card holds the ••• button, so
+        // VoiceOver and XCUITest must reach it as its own element. Phones
+        // keep the card as one element, as before.
+        accessible={isTablet ? false : undefined}>
         {/* @ai — the unnumbered basmala row: no number, no actions */}
         {isUnnumbered ? null : (
           <View style={styles.verseInfoContainer}>
