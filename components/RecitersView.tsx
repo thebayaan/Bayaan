@@ -420,8 +420,7 @@ const RenderSectionItem = React.memo(
         <CountryCard
           country={country}
           onPress={() => onCountryPress?.(country)}
-          width={moderateScale(130)}
-          height={moderateScale(110)}
+          {...cardSize(shelf, moderateScale(130), moderateScale(110))}
         />
       );
     }
@@ -962,6 +961,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           variant="country"
           onReciterPress={onReciterPress}
           onCountryPress={handleCountryPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
@@ -973,6 +973,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={honoredReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
@@ -984,12 +985,16 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={paradiseReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
 
     // Recitations, not reciters: the row renders nothing when no recitation is dated.
-    'newly-added-recitations': <NewlyAddedRecitationsRow />,
+    // @ai
+    'newly-added-recitations': (
+      <NewlyAddedRecitationsRow cardWidth={shelf?.cardWidth} />
+    ),
 
     'full-recording':
       fullRecordingReciters.length > 0 ? (
@@ -998,6 +1003,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={fullRecordingReciters}
           variant="default"
           onReciterPress={onReciterPress}
+          shelf={shelf} // @ai
           theme={theme}
         />
       ) : null,
