@@ -408,6 +408,11 @@
     "recitationUnavailableTitle": "Recitation not available",
     "recitationUnavailableBody": "This surah is not available from this qariah."
   },
+  "ayahPanel": {
+    "title": "Ayah {{key}}",
+    "close": "Close panel",
+    "moreOptions": "More options for ayah {{key}}"
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",

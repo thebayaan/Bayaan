@@ -919,3 +919,9 @@ many: {{count}} سورة
 other: {{count}} سورة","Added 2026-11-07 for Sprint 52 Task 2 (iPad). Same forms as qariah:counts.surahs (row 177). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
 "381","P. Proposed new strings","qariah:listenTop.shuffleCaption (NEW)
 components/hero/ListenTabTopGrid.tsx (the caption of the Shuffle tile, iPad row layout)","Random recitation","تلاوة عشوائية","Added 2026-11-07 for Sprint 52 Task 2 (iPad). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"382","P. Proposed new strings","qariah:ayahPanel.title (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the title of the iPad ayah panel and its card)","Ayah {key}","الآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8 (iPad ayah panel). {{key}} is the ayah, for example 67:1. Same pattern as row 40 (qariah:ayahRange.single, ""الآية {{from}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"383","P. Proposed new strings","qariah:ayahPanel.close (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the accessibility label of the close button of the ayah panel)","Close panel","إغلاق اللوحة","Added 2026-11-07 for Sprint 52 Task 8. ""إغلاق"" as in upstream common:actions.close. Alternative: ""إغلاق اللوحة الجانبية"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"384","P. Proposed new strings","qariah:ayahPanel.moreOptions (NEW)
+components/player/v2/PlayerContent/QuranView/VerseItem.tsx (the accessibility label of the ••• button of each verse in the list view)","More options for ayah {key}","خيارات إضافية للآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8. Pattern of upstream player:a11y.moreFor (""خيارات إضافية لـ {{title}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
