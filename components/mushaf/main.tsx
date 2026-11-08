@@ -95,7 +95,18 @@ import {
   mushafPageTestID,
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
-import {readerListKey} from './readerListKey'; // @ai
+import {readerListKey, readingListKey} from './readerListKey'; // @ai
+// @ai-start Sprint 52 Task 8: the ayah panel
+import {AyahPanelHost} from './ayah-panel/AyahPanelHost';
+import {
+  AYAH_PANEL_WIDTH,
+  closeAyahPanel,
+  isAyahPanelOpen,
+  registerAyahPanelHost,
+  useAyahPanelStore,
+} from './ayah-panel/ayahPanelStore';
+import {useAyahPanelPresentation} from './ayah-panel/useAyahPanelPresentation';
+// @ai-end
 import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
 import {
   noteReaderPageDrawn,
@@ -697,6 +708,32 @@ export default function MushafViewer({
   // shrinking the height never remounts the reader.
   // @ai — the lists remount on `listKey` (readerListKey.ts, #275); `orientationKey` starts a rotation turn.
   const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
+  // @ai-start Sprint 52 Task 8
+  // The ayah panel: beside the reader pane from 900 pt, a card below. Only a
+  // tablet reader registers, so phones keep the verse-actions sheet.
+  const ayahPanel = useAyahPanelPresentation(isTablet);
+  const panelDocked = ayahPanel === 'side';
+  const panelDockedRef = useRef(panelDocked);
+  panelDockedRef.current = panelDocked;
+  useEffect(() => (isTablet ? registerAyahPanelHost() : undefined), [isTablet]);
+  // The panel shows the page of its ayah. When the ayah is on the other page
+  // of the reader's spread, the reader takes the ayah's page, in this render,
+  // before a list remounts: one page beside the panel (an 11-inch iPad) is
+  // that page, and the spread after close holds it.
+  const panelPage = useAyahPanelStore(s => s.page);
+  const panelRevision = useAyahPanelStore(s => s.revision);
+  const [pageSyncRevision, setPageSyncRevision] = useState(panelRevision);
+  if (pageSyncRevision !== panelRevision) {
+    setPageSyncRevision(panelRevision);
+    if (
+      panelPage !== null &&
+      panelPage !== currentPage &&
+      pageToSpreadIndex(panelPage) === pageToSpreadIndex(currentPage)
+    ) {
+      setCurrentPage(panelPage);
+    }
+  }
+  // @ai-end
 
   // Measured size of the FlatList container. Using `useWindowDimensions()`
   // alone overestimates the available space on iPad because the stack
@@ -705,15 +742,30 @@ export default function MushafViewer({
   const [containerSize, setContainerSize] = useState<{
     width: number;
     height: number;
+    docked?: boolean; // @ai Sprint 52 Task 8: measured beside the panel
   } | null>(null);
 
   const onContainerLayout = useCallback((e: LayoutChangeEvent) => {
     const {width, height} = e.nativeEvent.layout;
+    const docked = panelDockedRef.current; // @ai
     setContainerSize(prev => {
-      if (prev && prev.width === width && prev.height === height) return prev;
-      return {width, height};
+      if (
+        prev &&
+        prev.width === width &&
+        prev.height === height &&
+        prev.docked === docked // @ai
+      )
+        return prev;
+      return {width, height, docked}; // @ai docked
     });
   }, []);
+  // @ai Sprint 52 Task 8: a size measured with the panel open (or closed) is
+  // stale once it closes (or opens); the window size less the panel stands
+  // in until onLayout measures again, so the list remounts once.
+  const measuredSize =
+    containerSize && !!containerSize.docked === panelDocked
+      ? containerSize
+      : null;
 
   // On rotation the measured size is stale for a frame — fall back to window
   // dims until `onLayout` reports the new size.
@@ -732,8 +784,16 @@ export default function MushafViewer({
     insets,
     toolbarHeight: USE_GLASS ? 0 : 60,
     headerHeight: USE_GLASS ? 0 : 60,
-    containerWidth: isTablet ? containerSize?.width : undefined,
-    containerHeight: isTablet ? containerSize?.height : undefined,
+    // @ai — beside the ayah panel the pane is narrower than the window, also
+    // before onLayout measures it.
+    containerWidth: isTablet
+      ? (measuredSize?.width ??
+        (panelDocked ? windowWidth - AYAH_PANEL_WIDTH : undefined))
+      : undefined,
+    containerHeight: isTablet ? measuredSize?.height : undefined, // @ai
+    // @ai — a pane beside the panel in a landscape window keeps a spread
+    // when each page is 420 pt or more (the 13-inch iPad).
+    landscapeWindow: panelDocked ? windowWidth >= windowHeight : undefined,
   });
   const listKey = readerListKey(metrics); // @ai — #258, #275
   // @ai-start
@@ -754,6 +814,11 @@ export default function MushafViewer({
   // landscape) that tapping its buttons did that too, so iPads turn it off.
   const scrollsToTop = !isTablet;
   // @ai-end
+  // @ai Sprint 52 Task 8: the vertical list keeps its verse while its text
+  // column keeps its width (the ayah panel opening beside a 680 pt column).
+  const verticalListKey = readingPageSize
+    ? readingListKey(readingPageSize.width)
+    : listKey;
 
   // Reanimated overlay animation (same pattern as PlayerContent)
   const overlayOpacity = useSharedValue(1);
@@ -1305,16 +1370,24 @@ export default function MushafViewer({
   // then search, then immersive mode.
   const handleEscapeKey = useCallback(() => {
     if (closeTopSheet()) return;
+    // @ai Sprint 52 Task 8: then the ayah panel.
+    if (isAyahPanelOpen()) {
+      closeAyahPanel();
+      return;
+    }
     if (isSearchMode) setIsSearchMode(false);
     else if (isImmersive) toggleImmersive();
   }, [isSearchMode, isImmersive, setIsSearchMode, toggleImmersive]);
   // @ai-end
 
-  return (
+  // @ai Sprint 52 Task 8: the reader pane; on a tablet the ayah panel sits
+  // beside it (below).
+  const reader = (
     <View
       onLayout={onContainerLayout}
       style={[
         styles.container,
+        styles.readerPane, // @ai
         {
           backgroundColor: isVertical
             ? readingColors.background
@@ -1366,7 +1439,7 @@ export default function MushafViewer({
           />
         ) : isVertical && viewMode === 'list' ? (
           <ContinuousListView
-            key={listKey}
+            key={verticalListKey} // @ai Sprint 52 Task 8
             ref={continuousListRef}
             textColor={readingColors.text}
             labelColor={readingColors.textSecondary}
@@ -1674,13 +1747,44 @@ export default function MushafViewer({
       )}
     </View>
   );
+
+  // @ai-start Sprint 52 Task 8
+  // Phones: the reader alone, as before. Tablets: a row of the reader pane
+  // (`flex: 1, minWidth: 0`, so it measures the space left) and the ayah
+  // panel at the trailing edge, the pattern of the Settings split. The
+  // reader keeps its place in the tree, so opening the panel does not
+  // remount it. In RTL the row mirrors and the panel is at the left.
+  if (!isTablet) return reader;
+  return (
+    <View style={[styles.container, styles.panelRow]} accessible={false}>
+      {reader}
+      <AyahPanelHost
+        presentation={ayahPanel}
+        // The iOS 26 Stack header and toolbar span the window, over the panel.
+        topInset={USE_GLASS ? rawHeaderHeight : insets.top}
+        bottomInset={insets.bottom + (USE_GLASS ? GLASS_TOOLBAR_HEIGHT : 0)}
+      />
+    </View>
+  );
+  // @ai-end
 }
 // @ai-end
+
+// @ai Sprint 52 Task 8: height of the iOS 26 Stack toolbar over the panel.
+const GLASS_TOOLBAR_HEIGHT = 50;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  // @ai-start Sprint 52 Task 8
+  panelRow: {
+    flexDirection: 'row',
+  },
+  readerPane: {
+    minWidth: 0,
+  },
+  // @ai-end
   // @ai-start
   searchCardLayer: {
     ...StyleSheet.absoluteFill,

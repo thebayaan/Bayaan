@@ -22,7 +22,8 @@
 // (main.tsx measures it one render later). A window key would remount the
 // list in that render, with the old item width, and the next render would
 // then change the item width under the mounted list.
-import type {MushafLayoutMetrics} from './constants';
+import {moderateScale} from '@/utils/scale';
+import {readingColumnPadding, type MushafLayoutMetrics} from './constants';
 
 export function readerListKey(
   metrics: Pick<MushafLayoutMetrics, 'screenWidth' | 'facingPages'>,
@@ -30,3 +31,20 @@ export function readerListKey(
   const shape = metrics.facingPages ? 'spreads' : 'pages';
   return `${shape}-${metrics.screenWidth}`;
 }
+
+// @ai-start Sprint 52 Task 8
+/**
+ * The key of the vertical list view (List + Vertical) on a tablet. Its rows
+ * reflow to its text column (ContinuousListView: at most
+ * READING_COLUMN_MAX_WIDTH, with the same side padding as here), so its
+ * pixel offset keeps its verse while the column keeps its width. The pane
+ * around a 680 pt column can change (the ayah panel opens beside it, an iPad
+ * turns) and the list stays on its verse. It remounts at its page only when
+ * the column itself changes width.
+ */
+export function readingListKey(paneWidth: number): string {
+  const column =
+    paneWidth - 2 * readingColumnPadding(paneWidth, moderateScale(8));
+  return `list-${column}`;
+}
+// @ai-end

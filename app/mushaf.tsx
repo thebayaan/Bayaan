@@ -48,6 +48,9 @@ import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
 import {useMushafData} from '@/hooks/useMushafData';
 import {isRewayahId, type RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
+import {useResponsive} from '@/hooks/useResponsive';
+import {AYAH_PANEL_WIDTH} from '@/components/mushaf/ayah-panel/ayahPanelStore';
+import {useAyahPanelPresentation} from '@/components/mushaf/ayah-panel/useAyahPanelPresentation';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -375,6 +378,15 @@ export function MushafToolbar() {
   // @ai-end
   const isImmersive = useMushafPlayerStore(s => s.isImmersive);
   const isSearchMode = useMushafPlayerStore(s => s.isSearchMode);
+  // @ai-start Sprint 52 Task 8
+  // The toolbar spans the window. Beside the ayah panel, a fixed space as
+  // wide as the panel ends it, so its buttons stay over the reader pane.
+  const {isTablet} = useResponsive();
+  const panelDocked = useAyahPanelPresentation(isTablet) === 'side';
+  const panelSpace = panelDocked ? (
+    <Stack.Toolbar.Spacer width={AYAH_PANEL_WIDTH} />
+  ) : null;
+  // @ai-end
 
   const isIdle = playbackState === 'idle';
   const isPlaying = playbackState === 'playing';
@@ -470,6 +482,7 @@ export function MushafToolbar() {
         <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
           {t('toolbar.options')}
         </Stack.Toolbar.Button>
+        {panelSpace /* @ai */}
       </Stack.Toolbar>
     );
   }
@@ -501,6 +514,7 @@ export function MushafToolbar() {
       <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
         {t('toolbar.options')}
       </Stack.Toolbar.Button>
+      {panelSpace /* @ai */}
     </Stack.Toolbar>
   );
 }
