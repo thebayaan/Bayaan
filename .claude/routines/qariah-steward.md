@@ -87,8 +87,13 @@ add the label:
 ```bash
 node scripts/gh-issue.mjs view <n> | node scripts/lib/evidence-block.mjs
 node scripts/gh-issue.mjs label <n> loop-actionable bug
-node scripts/owner-queue.mjs answer <n> --by=steward --text-file=<file>
+node scripts/owner-queue.mjs handover <n> --text-file=<file>
 ```
+
+Use `handover`, never `answer`, for this lane. `handover` keeps the issue OPEN and removes the
+`owner-queue` label: the Fixer reads only open issues, so a closed hand-over reaches no lane.
+Before 2026-11-08 this step closed the issue, and #777, #781, #793 and #795 waited with
+nobody on them. `handover` refuses an issue with no `loop-actionable` label.
 
 The answer file says: "Handed to the Fixer (`loop-actionable`): <what the fix is>". When the
 block does not validate (exit 1), you have no hard pointer: the item stays open with a
