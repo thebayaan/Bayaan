@@ -34,8 +34,10 @@ tags:
 #    player/playlist-session-restore.yaml, which passes on both platforms.
 - tapOn: '.*Listen'
 - tapOn: '(Qariahs|Reciters)'  # the Browse by tile; "Reciters" before #535
-- tapOn:
-    point: 17%,35%
+# Sprint 52: select the qariah by name. Pass D changed the grid order (the
+# first cell is no longer A'tii Qah Suhaimi), and since Sprint 50 each card is
+# its own accessibility element on iOS too.
+- tapOn: '.*Suhaimi.*'
 - extendedWaitUntil:
     visible: '.*JUZ.*'
     timeout: 10000
