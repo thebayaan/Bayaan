@@ -13,9 +13,11 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {
+  FIXER_LABEL,
   KINDS,
   LABEL,
   answerBody,
+  handoverRefusal,
   defaultReply,
   dropOverlap,
   escalationEmail,
@@ -353,5 +355,33 @@ describe('the CLI usage exits (no GitHub call)', () => {
   it('exits 2 on answer with no number or no --by', () => {
     assert.equal(run(['answer']).status, 2);
     assert.equal(run(['answer', '12']).status, 2);
+  });
+});
+
+describe('handoverRefusal', () => {
+  const L = (...names) => names.map(name => ({name}));
+  it('lets an open owner-queue issue with loop-actionable go', () => {
+    assert.equal(
+      handoverRefusal({state: 'open', labels: L(LABEL, 'info', FIXER_LABEL, 'bug')}),
+      '',
+    );
+  });
+  it('refuses an issue with no loop-actionable label (no validated Evidence block)', () => {
+    assert.match(
+      handoverRefusal({state: 'open', labels: L(LABEL, 'info')}),
+      /no loop-actionable label/,
+    );
+  });
+  it('refuses a closed issue: the Fixer reads only open issues (#777, #781, #795)', () => {
+    assert.match(
+      handoverRefusal({state: 'closed', labels: L(LABEL, FIXER_LABEL)}),
+      /closed/,
+    );
+  });
+  it('refuses an issue outside the owner queue', () => {
+    assert.match(
+      handoverRefusal({state: 'open', labels: L(FIXER_LABEL)}),
+      /not an owner-queue issue/,
+    );
   });
 });
