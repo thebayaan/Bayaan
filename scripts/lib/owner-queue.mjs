@@ -283,6 +283,29 @@ export function answerBody({by, text, at}) {
   ].join('\n');
 }
 
+/** The label that puts an open issue in the Fixer's queue (scripts/lib/triage-taxonomy.mjs). */
+export const FIXER_LABEL = 'loop-actionable';
+
+/**
+ * Why a hand-over to the Fixer is refused, or '' when it may go. A hand-over
+ * keeps the issue OPEN: the Fixer reads only open issues
+ * (`scripts/triage-digest.mjs` → loopQueue), so an `answer` (which closes the
+ * issue) loses the work. Before 2026-11-08 the Steward closed every hand-over,
+ * and #777, #781, #793 and #795 reached no lane. The Steward adds the Fixer
+ * label only after `scripts/lib/evidence-block.mjs` validates the block, so a
+ * hand-over without the label is refused.
+ * @param {{labels?: {name:string}[], state?: string}} issue
+ */
+export function handoverRefusal(issue) {
+  const names = (issue.labels || []).map(l => l.name);
+  if (!names.includes(LABEL)) return 'it is not an owner-queue issue';
+  if (String(issue.state || 'open').toLowerCase() !== 'open')
+    return 'it is closed';
+  if (!names.includes(FIXER_LABEL))
+    return `it has no ${FIXER_LABEL} label (validate the Evidence block, then add the label)`;
+  return '';
+}
+
 /**
  * The escalation plan of the Steward for one run: which open items go to the
  * owner now, and which wait for the 9am PT batch. A P0 goes at once. A P1
