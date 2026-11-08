@@ -934,3 +934,9 @@ other: {{count}} قارئة",Added in Sprint 52 Task 1b. The same six forms as c
 upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Opens the qariah's profile,يفتح صفحة القارئة,Added in Sprint 52 Task 1b. Upstream Arabic: يفتح صفحة القارئ. The VoiceOver hint of the reciter name in the player.,not reviewed,,
 386,U. Upstream strings: feminine override,"player:panes.reciters
 upstream i18n/locales/ar (Pass D, 64f675a5d); English in i18n/overrides/en.json",Qariahs,القارئات,Added in Sprint 52 Task 1b. Upstream Arabic: القرّاء. The title of the Qariahs pane in the iPad player. Glossary row 2.,not reviewed,,
+"387","P. Proposed new strings","qariah:ayahPanel.title (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the title of the iPad ayah panel and its card)","Ayah {key}","الآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8 (iPad ayah panel). {{key}} is the ayah, for example 67:1. Same pattern as row 40 (qariah:ayahRange.single, ""الآية {{from}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"388","P. Proposed new strings","qariah:ayahPanel.close (NEW)
+components/mushaf/ayah-panel/AyahSidePanel.tsx (the accessibility label of the close button of the ayah panel)","Close panel","إغلاق اللوحة","Added 2026-11-07 for Sprint 52 Task 8. ""إغلاق"" as in upstream common:actions.close. Alternative: ""إغلاق اللوحة الجانبية"". The owner reviews the Arabic; an agent proposed it.","not reviewed","",""
+"389","P. Proposed new strings","qariah:ayahPanel.moreOptions (NEW)
+components/player/v2/PlayerContent/QuranView/VerseItem.tsx (the accessibility label of the ••• button of each verse in the list view)","More options for ayah {key}","خيارات إضافية للآية {{key}}","Added 2026-11-07 for Sprint 52 Task 8. Pattern of upstream player:a11y.moreFor (""خيارات إضافية لـ {{title}}""). The owner reviews the Arabic; an agent proposed it.","not reviewed","",""

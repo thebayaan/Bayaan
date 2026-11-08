@@ -512,6 +512,11 @@
     "recitationUnavailableTitle": "التلاوة غير متاحة",
     "recitationUnavailableBody": "هذه السورة غير متاحة لهذه القارئة."
   },
+  "ayahPanel": {
+    "title": "الآية {{key}}",
+    "close": "إغلاق اللوحة",
+    "moreOptions": "خيارات إضافية للآية {{key}}"
+  },
   "countries": {
     "DZ": "الجزائر",
     "AU": "أستراليا",

@@ -81,11 +81,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -317,11 +319,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -488,11 +492,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -646,11 +652,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -817,11 +825,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -994,11 +1004,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -1185,11 +1197,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -1376,11 +1390,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -1483,11 +1499,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -1675,11 +1693,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -1849,11 +1869,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -2062,11 +2084,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -2236,11 +2260,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -2448,11 +2474,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857
@@ -2655,11 +2683,13 @@
          {
           "type": "View",
           "props": {
+           "accessibilityRole": "button",
+           "accessibilityLabel": "More options for ayah 2:1",
            "accessible": true,
            "accessibilityState": {},
            "focusable": true,
            "accessibilityValue": {},
-           "hitSlop": 8,
+           "hitSlop": 10,
            "style": {
             "marginLeft": "auto",
             "padding": 4.457142857142857

@@ -99,6 +99,7 @@ import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsC
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {useQariahVerseNotes} from '@/components/notes/useQariahVerseNotes';
 import {QariahVerseNoteRows} from '@/components/notes/QariahVerseNoteRows';
+import {useAyahPanelHandOff} from '@/components/mushaf/ayah-panel/useAyahPanelHandOff'; // @ai
 
 const surahData = require('@/data/surahData.json');
 
@@ -379,6 +380,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const handleNote = useCallback(() => {
     setActiveScreen('note');
   }, []);
+  // @ai Qariah (Sprint 52 Task 8): on a tablet in the Mushaf reader, Tafsir,
+  // Reflections and Personal Notes open the ayah panel beside the page.
+  const openInAyahPanel = useAyahPanelHandOff(payload, isRange, props.sheetId);
   // @ai Qariah: Personal Notes and Reflections (components/notes).
   const qariahNotes = useQariahVerseNotes({
     sheetId: props.sheetId,
@@ -387,6 +391,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     selection: readySelection,
     openEditor: handleNote,
   });
+  // @ai Sprint 52 Task 8: the Personal Notes tab of the panel; the editor
+  // opens in it when the verse has no note yet.
+  const handlePersonalNote = useCallback(() => {
+    if (openInAyahPanel('notes', {compose: !qariahNotes.hasPersonalNote})) {
+      return;
+    }
+    qariahNotes.onPersonalNote();
+  }, [openInAyahPanel, qariahNotes]);
 
   // @ai-start
   const handleCopy = useCallback(async () => {
@@ -457,8 +469,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, []);
 
   const handleTafseer = useCallback(() => {
+    if (openInAyahPanel('tafsir')) return; // @ai
     setActiveScreen('tafseer');
-  }, []);
+  }, [openInAyahPanel]); // @ai
 
   const handleTheme = useCallback(() => {
     setActiveScreen('theme');
@@ -471,8 +484,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // RFC-018 — open the community-reflections popup. Only reachable when a
   // fork wires branding.communityReflectionsProvider (the row is gated).
   const handleCommunityReflections = useCallback(() => {
+    if (openInAyahPanel('reflections')) return; // @ai
     setActiveScreen('community-reflections');
-  }, []);
+  }, [openInAyahPanel]); // @ai
 
   // QUL data: theme label and per-feature availability
   const [hasSimilarVerses, setHasSimilarVerses] = useState(false);
@@ -1025,7 +1039,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   styles.option,
                   pressed && styles.optionPressed,
                 ]}
-                onPress={qariahNotes.onPersonalNote}>
+                onPress={handlePersonalNote /* @ai */}>
                 <PageQuillIcon
                   size={moderateScale(18)}
                   color={theme.colors.text}

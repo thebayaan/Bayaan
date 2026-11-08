@@ -41,7 +41,7 @@ import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import {runOnJS} from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import Color from 'color';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showVerseActions} from '@/components/mushaf/ayah-panel/showVerseActions'; // @ai
 import {
   digitalKhattDataService,
   BASMALLAH_TEXT,
@@ -877,14 +877,13 @@ const QCFPage: React.FC<QCFPageProps> = ({
 
     const firstKey = keys[0];
     const [surahStr, ayahStr] = firstKey.split(':');
-    SheetManager.show('verse-actions', {
-      payload: {
-        verseKey: firstKey,
-        surahNumber: parseInt(surahStr, 10),
-        ayahNumber: parseInt(ayahStr, 10),
-        verseKeys: keys.length > 1 ? keys : undefined,
-        source: 'mushaf',
-      },
+    // @ai Sprint 52 Task 8: or moves the ayah panel
+    showVerseActions({
+      verseKey: firstKey,
+      surahNumber: parseInt(surahStr, 10),
+      ayahNumber: parseInt(ayahStr, 10),
+      verseKeys: keys.length > 1 ? keys : undefined,
+      source: 'mushaf',
     });
 
     dragStartVerseKeyRef.current = null;
