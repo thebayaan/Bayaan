@@ -562,7 +562,7 @@ The plan uses the assumption in the last column until the implementer answers. W
 - **Q1:** the new card of the mocks: the same panel component (title, close, three tabs), shown as a centred card of at most 560 pt on a tablet below 900 pt. Phones keep today's verse-actions flow.
 - **Q2:** yes. The panel and the card are for tablets only: `isTablet` and a window of 900 pt or more for the panel; `isTablet` below 900 pt for the card.
 - **Q3:** the trailing side. In Arabic that is the left edge, with the border on the panel's right edge (`borderStartWidth`).
-- **Q4:** the header has the title, a subtitle and the close button only (as in the mocks). No ••• in the header. The label "More options for ayah {{key}}" goes on the existing per-ayah ••• of the list view. The toolbar button is out of scope (TECH_DEBT #402).
+- **Q4:** the header has the title, a subtitle and the close button only (as in the mocks). No ••• in the header. The label "More options for ayah {{key}}" goes on the existing per-ayah ••• of the list view. The toolbar button is out of scope (TECH_DEBT #404).
 - **Q5:** (a) it only moves the panel; (b) the panel stays on the selected ayah when the page turns.
 - **Q6:** yes, the highlight clears when the panel closes.
 - **Q7:** the page of the selected ayah. After close, the spread that holds that page.

@@ -23,7 +23,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Change:**
 1. Arabic for the strings that Pass D added with English only: the 6 new English "Qariah" strings and the about 24 new widget strings. Find them by a diff of the English and Arabic files (`qariah` namespace, `i18n/overrides/`, the widget String Catalog and Android `strings.xml`). Draft each as a review-pack row, then run `scripts/i18n-qariah-from-review.mjs` and `scripts/native-strings-from-review.mjs`.
 2. `.maestro/flows/regression/player/queue-remove.yaml`: upstream's new queue has no ✕ on the current row. Remove a row that is not current (`queue-remove-1`), and assert that the queue count falls by one.
-3. TECH_DEBT rows (ids from #401): the error screen lost Qariah's Sentry event-id text (upstream `ErrorBoundary` taken); check how upstream's `UIPrefersShowingLanguageSettings` and Qariah's own iOS language code work together (a Tier 2 device check).
+3. TECH_DEBT rows (ids from #401; renumbered to #405–#406 at the base merge): the error screen lost Qariah's Sentry event-id text (upstream `ErrorBoundary` taken); check how upstream's `UIPrefersShowingLanguageSettings` and Qariah's own iOS language code work together (a Tier 2 device check).
 **Acceptance (Tier 0):** the generators run clean; the Arabic files have no key with English text from this list; `bash scripts/check-branding.sh`; `npx jest i18n` green.
 **Functional acceptance:** `jest`; the Maestro flow runs at Tier 2 (queued).
 **Test cases:** PLY (queue) `agent` queued for Tier 2.
@@ -59,7 +59,7 @@ Plan: `planning/sprint-52-plan.md`. Mocks: `planning/ux/385-ipad-native/decision
 **Test plan:** `fix`.  ·  **Mock:** `mocks/profile-l11.png`, `profile-l13.png`, `profile-p11.png`, `profile-half.png`, `profile-l11-long.png`, `profile-half-long.png`
 **Fork-discipline flags:** divergence in an upstream file (`TabletReciterHero.tsx`) → `upstream-first-refactor-check` first; ledger row.
 
-- [x] Task 3 (`96589c9b6`; item 4 → TECH_DEBT #401)
+- [x] Task 3 (`96589c9b6`; item 4 → TECH_DEBT #403)
 
 ### Task 4: Personal Notes and Reflections in the iPad sidebar
 

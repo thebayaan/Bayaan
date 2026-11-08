@@ -53,8 +53,8 @@ S2, S4, S5, S7 change upstream files or Qariah seams: run `upstream-first-refact
 None this sprint. Candidates after it: the ayah side panel (an RFC), and the card bidi truncation fix.
 
 ## TECH_DEBT
-- Reserved #400–#409.
-- New at kickoff: #400 — a card cuts a Latin name with an Arabic honorific inside the honorific ("Anwar Mansour رحمها الله (~2010s)"), on phones and tablets (critique round 2, finding 4).
+- Used #402–#410 (reserved #400–#409 on the unpushed branch; qariah-main took #400–#401 on 2026-11-07, so the rows were renumbered at the base merge).
+- New at kickoff: #402 — a card cuts a Latin name with an Arabic honorific inside the honorific ("Anwar Mansour رحمها الله (~2010s)"), on phones and tablets (critique round 2, finding 4).
 
 ## Loop-drafted PRs to adopt
 None (an interactive sprint; GATE 1 named none).
