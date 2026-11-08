@@ -20,10 +20,15 @@ import {TrackInfo} from './TrackInfo';
 import {PlaybackControls} from './PlaybackControls';
 import {ControlButtons} from './ControlButtons';
 import {UploadPlaceholder} from './UploadPlaceholder';
+// @ai Qariah (Lite mode, step 1): the player shows the verse text on request.
+import {LitePlayerTextCard} from '@/components/lite/LitePlayerTextCard';
+import {isLiteMode} from '@/services/lite/liteMode';
+import {startMushafDataLoad} from '@/services/lite/startMushafDataLoad';
 import {Header} from './Header';
 import {moderateScale} from 'react-native-size-matters';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useTheme} from '@/hooks/useTheme';
 import {useReadingThemeColors} from '@/hooks/useReadingThemeColors';
@@ -65,6 +70,8 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
   const readingColors = useReadingThemeColors();
   const glassColorScheme = useGlassColorScheme();
   const [showQueue, setShowQueue] = useState(false);
+  // @ai Qariah (Lite mode): false until the listener asks for the verse text.
+  const [liteTextShown, setLiteTextShown] = useState(false);
   const {
     updateQueue,
     removeFromQueue,
@@ -77,7 +84,7 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
   // Mount ayah timestamp hooks
   useTimestampLoader();
   useAyahTracker();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const isImmersive = usePlayerStore(s => s.isImmersive);
   const insets = useSafeAreaInsets();
 
@@ -277,6 +284,22 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
           <View style={styles.fullArea}>
             {isUntaggedUpload ? (
               <UploadPlaceholder currentTrack={currentTrack} />
+            ) : isLiteMode() && !liteTextShown ? (
+              // @ai Qariah (Lite mode): the text loads the Mushaf data first.
+              <LitePlayerTextCard
+                surah={currentSurah ?? 1}
+                reciter={
+                  currentTrack ? getTrackArtistDisplay(currentTrack) : undefined
+                }
+                textColor={readingColors.text}
+                accentColor={theme.colors.text}
+                contentPaddingTop={insets.top + moderateScale(4) + headerHeight}
+                contentPaddingBottom={controlsHeight}
+                onShowText={() => {
+                  setLiteTextShown(true);
+                  startMushafDataLoad();
+                }}
+              />
             ) : (
               <QuranView
                 currentSurah={currentSurah ?? 1}

@@ -23,7 +23,7 @@ The scheduled task ran `promotion next`. The exit code decides:
 
 A failure in this list uses up nothing: run `run-end.sh promoter FAILED`, and the next firing tries again. Set `build` and `sha` from `node scripts/owner-reply.mjs promotion next --action=public-beta --write --json`.
 
-1. `bash scripts/run-start.sh promoter`, then arm the guard. The `noclobber` makes the arm fail when another run holds the marker. Then stop with `SKIPPED`.
+1. `bash scripts/run-start.sh promoter`, then arm the guard. If it exits 3, the pause switch stopped the run: run `bash scripts/run-end.sh promoter SKIPPED` and stop. The `noclobber` makes the arm fail when another run holds the marker. Then stop with `SKIPPED`.
 
    ```bash
    ( set -o noclobber; printf promoter > .claude/.autonomous-run )
@@ -84,8 +84,14 @@ A failure in this section does not undo the publish. Say what did not run in the
 node scripts/owner-reply.mjs promotion end --state=DONE --note="<version>: TestFlight <review state>, Play beta <track state>"
 ```
 
-On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
+On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Remove no other tree or cache. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
 
-**Tell Omar.** A comment from his own login sends him no GitHub notice. Load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is out`, or `public beta <build> failed: <what>. Reply to retry`. The `RELEASE` section of the next Daily card says the same, if the tool is absent.
+**Tell Omar only for a decision.** A publish that is out needs nothing from him: the `RELEASE` section of the next Daily card says it, and no push goes out. A FAILED publish is his decision (retry, or not): file it, P0, with the retry text, then push one line:
 
-Start the report with the three answers from the global reporting rule: the status, what Omar must do, and where each thing is. After a FAILED line, the exact comment for a retry is `owner-reply: go public-beta <build>`.
+```bash
+node scripts/owner-queue.mjs ask --kind=decision --priority=P0 --run=promoter --key=retry-<build> --title="Public beta <build> failed: retry?" --reply="owner-reply: go public-beta <build>" --body-file=<what failed, and which store already has the build>
+```
+
+Then load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send `public beta <build> failed: <what>. Reply to retry`. The Steward escalates the issue at once (P0). A record step that did not run (section 6) is an `info` item for the Steward, not a line for Omar.
+
+Start the report with the three answers from the global reporting rule: the status, what Omar must do (the `owner-queue` issue numbers only, or `Nothing`), and where each thing is. The run ends after the report (`run-end.sh`): no follow-up work in this session.

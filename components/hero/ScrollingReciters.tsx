@@ -5,7 +5,6 @@ import {
   StyleSheet,
   Pressable,
   TouchableOpacity,
-  InteractionManager,
 } from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import Animated, {
@@ -33,6 +32,7 @@ import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {runAfterFirstPaint} from '@/utils/runAfterFirstPaint'; // @ai Qariah
 // @ai-end
 
 // Error Boundary for ScrollingHero
@@ -281,11 +281,13 @@ const Column = React.memo(
         );
       };
 
-      const task = InteractionManager.runAfterInteractions(() => {
+      // @ai Qariah: after the screen transition (runAfterInteractions runs at
+      // once in React Native 0.86).
+      const task = runAfterFirstPaint(() => {
         if (isAnimating.value && isComponentMounted.current) {
           startAnimation();
         }
-      });
+      }, 300);
 
       return () => {
         isComponentMounted.current = false;

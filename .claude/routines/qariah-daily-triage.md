@@ -38,7 +38,7 @@ reason to leave out `<DRY>`.
 bash scripts/run-start.sh triage <START>
 ```
 
-If it exits non-zero: run step 6 with `FAILED`, then stop.
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop. If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
 
 ## 2. Prepare the session
 
@@ -80,6 +80,16 @@ lists for the cloud, in order: Step 1.5 (rollout watch, standing measurements, p
 Step 2 (read the queue), Step 2.5 (investigate, no device), Step 4 (review-reply drafts, the
 clinical block), Step 4b (CI health) and Step 4c (catalog audio). Skip every step it lists as
 Mac-only.
+
+**Anomalies first (since 2026-11-04).** An open issue with the label `anomaly` that got a
+new reading today (its body or a comment names today's snapshot date) is the first
+candidate of Step 2.5, before the cap. `scripts/signals/anomaly.mjs` filed it with no
+model, one issue per signal, from the snapshot's own baseline. Investigate the signal,
+not the issue list: read the hint in the issue first (an ingestion gap looks like a
+product drop), then the card, the newest build and Sentry. End with one of: a `###
+Evidence` comment and an `incident:<key>` label (a real change, with the build it
+started on), or a close as `not planned` with the cause in one sentence (noise, an
+ingestion gap, a holiday). Never leave it with no comment.
 
 Add `<DRY>` to each command that can write:
 - `node scripts/prod-close.mjs --from-rollout <DRY>`

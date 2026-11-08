@@ -1,6 +1,6 @@
 ---
 name: qariah-hygiene-sweep
-description: Periodic (bi-weekly) documentation + project-state hygiene sweep for Qariah v2. PROPOSAL-ONLY — it audits CLAUDE.md, memory/, TECH_DEBT, DIVERGENCE_LEDGER, ACTIVE_SPRINTS, skills cross-references, and stale file/flag/script references, then writes a report or opens a chore PR; it NEVER auto-commits to qariah-main. Use when the user says "hygiene sweep", "clean up the docs", "audit CLAUDE.md", "tidy project state", or on the bi-weekly schedule.
+description: Periodic (every second week, from the weekly retro) documentation + project-state hygiene sweep for Qariah v2. PROPOSAL-ONLY — it audits CLAUDE.md, memory/, TECH_DEBT, DIVERGENCE_LEDGER, ACTIVE_SPRINTS, skills cross-references, and stale file/flag/script references, then writes a report or opens a chore PR; it NEVER auto-commits to qariah-main. Use when the user says "hygiene sweep", "clean up the docs", "audit CLAUDE.md", "tidy project state", or when the weekly retro runs it (every second week).
 ---
 
 # Qariah v2 Hygiene Sweep (proposal-only)

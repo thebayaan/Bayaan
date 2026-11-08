@@ -5,7 +5,7 @@ description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-
 
 Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
-0. **First action, always:** `bash ~/claude/qariah-v2/scripts/run-start.sh drafts`. It prints the limits of this run, removes stale markers, and runs the machine preflight (`~/.claude/skills/machine-preflight/preflight.sh`), which names each absent tool and each absent credential. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts FAILED`, then write the report with its `FAIL` lines. Read the `GAP` and `note` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
+0. **First action, always:** `bash ~/claude/qariah-v2/scripts/run-start.sh drafts`. If it exits 3, the pause switch stopped the run: run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts SKIPPED`, then end with its STOP line. It prints the limits of this run, removes stale markers, and runs the machine preflight (`~/.claude/skills/machine-preflight/preflight.sh`), which names each absent tool and each absent credential. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts FAILED`, then write the report with its `FAIL` lines. Read the `GAP` and `note` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
 2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error. Name the cause from the preflight output. Do not write "missing dependency".
 3. **Read the cutover switch** (`triageRunsInCloud` in `docs/operations/auto-sprint-policy.json`):
@@ -18,6 +18,17 @@ Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 ## Owner actions (every run)
 
 The card prints a `NEEDS YOU` section: the owner's next steps from `docs/operations/owner-actions.json`, checked against live state every day. When this run prints no card (`TRIAGE_IN_CLOUD`), run `~/.claude/bin/qariah-run node scripts/owner-actions.mjs --only=mac` instead (the cloud card has the rest). Copy each `NEEDS YOU` line to the top of the report, word for word, above everything else. Never edit `owner-actions.json` and never mark a step done yourself: a step is done only when its check says so. The skill's "Owner actions" section lists the reply phrases.
+
+
+## Owner queue (every run, owner decision 2026-11-04)
+
+A question, a finding or an owner item never stays as prose in the report. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked. File each one:
+
+```bash
+node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=drafts [--reply="<the exact reply text>"] [--priority=P0|P1] [--due=<ISO>]
+```
+
+`decision` = only Omar can decide (a `go`, a policy). `action` = only Omar can do it (a login, a password, a physical action, a console click). `info` = a finding an agent can answer or fix: the Steward (`.claude/routines/qariah-steward.md`, every 2 hours) answers it, hands it to the Fixer with an Evidence block, or opens a small PR. The report's "What Omar must do" lists the `owner-queue` issue numbers only, each with its reply text, or `Nothing`. `run-end.sh` ends the run: no follow-up work in this session (the run-limits hook denies a write after it).
 
 ## Limits
 

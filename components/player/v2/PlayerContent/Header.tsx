@@ -12,13 +12,14 @@ import {
   Group,
   Skia,
   BlendMode,
-  useFonts,
 } from '@shopify/react-native-skia';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {getQCFSurahNameChar} from '@/constants/surahNameGlyphs';
 import {useResponsive} from '@/hooks/useResponsive';
+import {useMushafFontMgr} from '@/hooks/useMushafFontMgr'; // @ai one shared font provider
 import {useTranslation} from 'react-i18next'; // @ai Qariah: the button labels
 
 const fallbackSurahNames: Record<number, string> = {};
@@ -38,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({onOptionsPress}) => {
   const {isTablet} = useResponsive();
   const glassColorScheme = useGlassColorScheme();
   const {setSheetMode} = usePlayerActions();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
 
   const iconSize = moderateScale(isTablet ? 15 : 18);
   const pillSize = moderateScale(isTablet ? 36 : 44);
@@ -54,9 +55,9 @@ export const Header: React.FC<HeaderProps> = ({onOptionsPress}) => {
     ? parseInt(currentTrack.surahId, 10)
     : undefined;
 
-  const fontMgr = useFonts({
-    SurahNameQCF: [require('@/data/mushaf/surah-name-qcf.ttf')],
-  });
+  // @ai The preloaded provider has SurahNameQCF. `useFonts` read the file again
+  // at each mount. Until the preload ends, the header shows the Arabic name.
+  const fontMgr = useMushafFontMgr();
 
   const qcfChar = useMemo(
     () => (surahNumber ? getQCFSurahNameChar(surahNumber) : ''),

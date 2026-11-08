@@ -93,6 +93,10 @@ import {
 import {pageForSpread} from './rotationTurnState'; // @ai
 import {readerListKey} from './readerListKey'; // @ai
 import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
+import {
+  noteReaderPageDrawn,
+  readerViewReportsNoDraw,
+} from '@/services/mushaf/readerRestoreGate'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -197,6 +201,7 @@ const DKPageViewBase: React.FC<{
   const handleReady = useCallback(() => {
     setPageReady(true);
     rotationStage.notePagePainted(pageNumber);
+    noteReaderPageDrawn(); // @ai Qariah: Listen may render now (readerRestoreGate.ts).
   }, [rotationStage, pageNumber]);
   const insets = useSafeAreaInsets();
   // Each later draw of the page drops the stage's portrait snapshot (#272).
@@ -638,6 +643,12 @@ export default function MushafViewer({
     s => s.rewayahFallbackFrom,
   ); // @ai
   const isVertical = scrollDirection === 'vertical';
+  // @ai Qariah: the continuous views and the reading view report no page draw;
+  // Listen renders after them (services/mushaf/readerRestoreGate.ts).
+  const reportsNoDraw = readerViewReportsNoDraw(scrollDirection, viewMode);
+  useEffect(() => {
+    if (reportsNoDraw) noteReaderPageDrawn();
+  }, [reportsNoDraw]);
   const isBookLayout = pageLayout === 'book';
   const edgeBg = isDarkMode ? '#000' : readingColors.card;
   const pageBg = isDarkMode ? readingColors.card : readingColors.background;

@@ -48,6 +48,7 @@ import {
   handleQariahSettingPress,
 } from '@/components/settings/backgroundPlaybackSettingsItem';
 import {DebugIdRow} from '@/components/settings/DebugIdRow';
+import {getLiteModeSettingsItems} from '@/components/settings/liteModeSettingsItem';
 import {useQariahAccountSettings} from '@/components/auth/QariahAccountSection';
 // @ai-end
 
@@ -120,6 +121,7 @@ const getSettingsSections = (
         },
         // @ai Qariah (S48.7): the Notifications page; no row in the holdout.
         ...getNotificationsSettingsItems(t, notificationsHoldout),
+        ...getLiteModeSettingsItems(t), // @ai Qariah (Lite mode, step 1)
         {
           title: t('settings:index.items.storage.title'),
           type: 'storage',

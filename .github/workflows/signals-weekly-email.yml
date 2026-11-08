@@ -1,0 +1,80 @@
+# Signals: the weekly email
+#
+# Sunday early in the morning in Los Angeles (owner, 2026-11-01): 06:15 in
+# summer and 05:15 in winter. The numbers go through Saturday, so the job makes
+# its own file: the daily snapshot of Saturday ends on Friday. This file stays
+# in the job (no --upload). `scripts/signals/email-digest.mjs` then asks PostHog
+# for the builds and the journey of each week, and sends the email from
+# metrics@qariah.org.
+#
+# SECRETS (repository): SIGNALS_SMTP_PASSWORD, BRIEF_RECIPIENTS,
+# POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID, SENTRY_READ_TOKEN,
+# GOOGLE_PLAY_SA_JSON, and the optional V1_DB_RO_URL.
+#
+# Manual run: Actions tab → this workflow → Run workflow. Keep "test" on to send
+# only to metrics@qariah.org.
+
+name: Signals weekly email
+
+on:
+  schedule:
+    - cron: '15 13 * * 0'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send only to metrics@qariah.org'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  email:
+    name: Weekly email
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # The keys reach only the two steps that need them, not checkout or
+      # npm ci (package install scripts run there).
+      - name: Snapshot of the sections in the email
+        id: snapshot
+        env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+          V1_DB_RO_URL: ${{ secrets.V1_DB_RO_URL }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --dns-result-order=ipv4first scripts/signals/snapshot.mjs --only=active,use,listens,focus
+
+      - name: Email the numbers
+        env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          SIGNALS_EMAIL_FROM: metrics@qariah.org
+          SIGNALS_SMTP_PASSWORD: ${{ secrets.SIGNALS_SMTP_PASSWORD }}
+          SIGNALS_EMAIL_TO: ${{ inputs.test && 'metrics@qariah.org' || secrets.BRIEF_RECIPIENTS }}
+        run: node --dns-result-order=ipv4first scripts/signals/email-digest.mjs

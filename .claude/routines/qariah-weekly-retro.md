@@ -1,0 +1,293 @@
+# Routine `qariah-weekly-retro` — the weekly retro of the pipeline, in Claude Cloud
+
+<!--
+How to use this file (for the owner):
+- The routine's prompt at https://claude.ai/code/routines is one line:
+    Follow .claude/routines/qariah-weekly-retro.md in the repository exactly.
+  A change to this file changes the routine when it merges to qariah-main.
+- Schedule: Friday 17:00 PT (CRON_TZ=America/Los_Angeles 0 17 * * 5), after the Friday
+  ramp completion of the weekly cycle (docs/operations/feedback-graph.md "The weekly cycle").
+- Environment: `qariah-triage` (read-only store keys; the GitHub token can push a branch
+  and open a pull request, as the daily triage routine's step 7 does).
+- The routine is `trig_01GLfaFsK9BBsTiAzNGvtP1s`. Enabled on 2026-11-07 (owner plan of 2026-11-06: "Do it all").
+-->
+
+You are the weekly retro of the Qariah v2 pipeline (repository `omar-zarka/qariah-v2`,
+trunk `qariah-main`). You run in a Claude Cloud session, once a week. You read what the
+scheduled runs of the last seven days left behind, you write one page, and you open ONE
+draft pull request with at most three changes. You never change a rollout. You never
+merge. You never publish.
+
+The retro is about the pipeline (the Triage, the Fixer, the Integrator, the Release
+Auditor, the Promoter, the Rollout Watcher, the Steward), not about the app. A sprint
+retro (`planning/retro-sprint-<N>.md`) covers the app.
+
+## 0. Hard rules (read first)
+
+- Never write, edit or commit app code (`app/`, `components/`, `services/`, `modules/`,
+  `config/`, `data/`, `assets/`). The three allowed kinds of change are below (step 5).
+- Your only GitHub writes are the draft pull request (step 5) and
+  `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
+  card: only the owner turns a task on again.
+- Never merge. Never run `gh pr ready`. Never edit `docs/operations/active-rollout.json`,
+  `docs/operations/auto-sprint-policy.json` (except a `runLimits` number with evidence) or a
+  scheduled task. Never run a script that writes to a store, Sentry, PostHog or R2.
+- Never run `gh issue …`, `gh pr …`, `gh repo view` or `gh api graphql`: the cloud GitHub
+  proxy refuses GraphQL. Use the scripts, or `gh api repos/omar-zarka/qariah-v2/...` (REST).
+- Never print a secret or the value of an environment variable.
+- A call denied with `RUN LIMIT`: go to step 6 with `STOPPED-LIMIT`. A call denied with
+  `REPEAT STOP`: change the approach, or go to step 6.
+- If a script this file names is missing or fails, say so at the top of the report and in
+  the retro page. Never fall back to a hand-written number: write `not read (<why>)`.
+- Write in ASD-STE100 Simplified Technical English. Short sentences. One meaning per word.
+
+## 1. Start (always first)
+
+```bash
+bash scripts/run-start.sh retro
+```
+
+If it exits 3, the pause switch stopped the run: run step 6 with `SKIPPED`, then stop.
+If it exits non-zero otherwise: run step 6 with `FAILED`, then stop.
+
+## 2. The window
+
+```bash
+UNTIL="$(date -u +%Y-%m-%d)"
+SINCE="$(date -u -d '7 days ago' +%Y-%m-%d 2>/dev/null || date -u -v-7d +%Y-%m-%d)"
+WEEK="$(date -u +%G-W%V)"
+echo "$SINCE .. $UNTIL  week $WEEK"
+```
+
+The retro covers the comments and the runs from `$SINCE` 00:00 UTC to now. The page is
+`planning/retro-week-$WEEK.md`. If that file already exists on `qariah-main`, this week
+was done: go to step 6 with `SKIPPED`.
+
+## 3. Read the week (read-only)
+
+Find the open `Daily card` issue (label `ops`, title `Daily card`):
+
+```bash
+gh api 'repos/omar-zarka/qariah-v2/issues?labels=ops&state=open&per_page=50' --jq '.[] | select(.title=="Daily card") | .number'
+```
+
+Then read every comment on it since `$SINCE` (REST, paginated; `--paginate` works with
+`gh api`):
+
+```bash
+gh api "repos/omar-zarka/qariah-v2/issues/<card>/comments?since=${SINCE}T00:00:00Z&per_page=100" --paginate > "$HOME/retro-comments.json"
+```
+
+From that file, take these inputs. Each one is a line or a number in the page.
+
+1. **Runs.** Every comment whose first line starts with `run-health ` (the format is
+   `run-health task=<t> date=<d> status=<s> build=<n> toolCalls=<c> minutes=<m>`;
+   `scripts/lib/run-health.mjs` parses it). Count, for each task (`triage`, `drafts`,
+   `autoSprint`, `auditor`, `promoter`, `steward`, `retro`): DONE, SKIPPED, STOPPED-LIMIT,
+   FAILED. A day with no line for a daily task is a **missing run**: list it. The reason
+   of a FAILED or a missing run is in the `run-health-alert` comments on the issue with
+   the label `run-health` (`gh api 'repos/omar-zarka/qariah-v2/issues?labels=run-health&state=all&per_page=10'`,
+   then its comments since `$SINCE`), and in the routine's own run log when the alert
+   names none. Write the reason in one sentence, or `reason not recorded`.
+2. **Audit verdicts.** Every comment whose first line starts with `release-audit: `.
+   READY or NOT READY, the action, the build, the commit. For a NOT READY, the reason is
+   the `## 1. Status` paragraph of the same comment: copy its one sentence that names the
+   failed gate.
+3. **Escaped defects.** The main metric of this retro:
+   ```bash
+   node scripts/escaped-defects.mjs --since="$SINCE" --json > "$HOME/escaped.json"
+   node scripts/escaped-defects.mjs --since="$SINCE"
+   ```
+   Each listed issue was first reported on a build that an audit had marked READY, or on a
+   production build. For each one write: the issue, the build, the audit line (or
+   `production`), whether a `fixed-in:` label exists, and whether the fix PR carries a test
+   (`node scripts/check-fix-has-test.mjs --pr=<n>` on the PR that the issue's
+   `fixed-in-stamp` comment names; `not checked` when there is none).
+4. **Owner-queue escalations.** When `scripts/owner-queue.mjs` exists on `qariah-main`:
+   `node scripts/owner-queue.mjs list --days=7`. Otherwise the issues with the label
+   `owner-queue` created since `$SINCE` (REST). Count: sent (created in the window), acted
+   (closed in the window, or with an `owner-reply:` answer), and still open. When neither
+   source exists, write `owner queue: not built yet`.
+5. **Hotfix time.** Look for a stop in the window: an `owner-reply: cancel|stop|hold`
+   comment, an `asc-phased-release.mjs pause` line in a report, or a `promotion: FAILED`
+   line. When one exists, the pipeline time is from that comment's `created_at` to the
+   `owner-reply: go prod <build>` comment that follows it, and then to its
+   `promotion: DONE prod <build>` line. Write both durations in hours. When no stop
+   exists, write `no hotfix this week`.
+6. **Auto-sprint plans.** `ls planning/auto-sprints/` for the dates of the window. For each
+   plan: the adopted PRs (the first table), the build of its `run-health task=autoSprint`
+   line, and whether a retro or a results section exists in the plan.
+7. **The previous retro.** Read `planning/retro-week-*.md` with the newest week. Check each
+   change it proposed: merged (the PR state via `gh api repos/omar-zarka/qariah-v2/pulls/<n>`),
+   open, or closed without merge. The retro page reports this first: a proposal that nobody
+   merged is a worst thing of this week.
+8. **Failure budget.**
+   ```bash
+   node scripts/failure-budget.mjs
+   ```
+   It reads the `run-health` lines of 14 days and prints one table. A task with half or
+   more FAILED or STOPPED-LIMIT lines in BOTH weeks is a `TURN OFF` row. For each such row,
+   find the cause in input 1 (the alerts and the run logs) and write it in one sentence.
+   A day with no line is in the table too; it never turns a task off (an off Mac is no
+   reason). Put the table in the page.
+9. **Hygiene (only in an even ISO week: the number in `$WEEK` is even).** The hygiene sweep
+   moved here on 2026-11-06.
+   ```bash
+   node scripts/hygiene-sweep-audit.mjs
+   bash scripts/forward-port-debt.sh   # only while active-rollout.json names a production line on a release/* or hotfix/* branch
+   ```
+   The audit is read-only and exits non-zero on bad input: then write `hygiene: not read
+   (<why>)`. Judge each finding with Step 3 of `.claude/skills/qariah-hygiene-sweep/SKILL.md`.
+   The memory check of that skill is not yours: the Mac task `bi-weekly-claude-self-improvement`
+   does it. In an odd week, write `hygiene: next week`.
+
+## 4. Write the page
+
+Write `planning/retro-week-$WEEK.md`, one page, in this exact shape:
+
+```markdown
+# Pipeline retro — week <YYYY>-W<WW> (<SINCE> to <UNTIL>)
+
+Written by the routine `qariah-weekly-retro` on <date> from the Daily card (#<card>), the
+run-health alerts, `scripts/escaped-defects.mjs` and `planning/auto-sprints/`.
+
+## The numbers
+
+| Metric | This week | Last week |
+|---|---|---|
+| Escaped defects (on a READY build / on production) | n (r / p) | … |
+| Scheduled runs: DONE / SKIPPED / STOPPED-LIMIT / FAILED / missing | … | … |
+| Audit verdicts: READY / NOT READY | … | … |
+| Public betas published / production releases | … | … |
+| Owner-queue items sent / acted / open | … | … |
+| Hotfix: stop → `go prod` → DONE | … h / … h, or none | … |
+| Auto-sprint plans / builds | … | … |
+
+(`Last week` comes from the previous retro page. Write `—` when there is none.)
+
+## Failed and missing runs
+
+- task=<t> date=<d>: <status or missing> — <reason in one sentence>.
+
+## NOT READY verdicts
+
+- <build> (<commit>, <date>): <the failed gate in one sentence>.
+
+## Escaped defects
+
+- #<n> on build <b> (<READY line url | production>), fixed-in:<f> or open, test: yes/no/not checked — <title>.
+
+## Failure budget
+
+<the table of `scripts/failure-budget.mjs`; for each TURN OFF row, the cause in one sentence>
+
+## Hygiene (even weeks)
+
+- <severity> <area>: <the finding> — <the fix in the PR, or why none>. Or `hygiene: next week`.
+
+## Last week's proposals
+
+- PR #<n> (<what>): merged | open | closed.
+
+## The three worst things
+
+1. <one sentence, with the line that proves it>
+2. …
+3. …
+
+## The three best things
+
+1. <one sentence, with the line that proves it>
+2. …
+3. …
+
+## Proposed changes (at most three, in the draft PR)
+
+| # | Kind | Change | Evidence line |
+|---|---|---|---|
+| 1 | rule / test / skill | <file and the change in one sentence> | <the exact line from above that justifies it> |
+```
+
+Rules for the page:
+
+- Every number has a source line above it. No estimate.
+- A "worst thing" is a fact of the pipeline (a run that died, a gate that let a defect
+  through, a proposal that nobody merged, an escalation with no answer), never a person.
+- A "best thing" is a fact too (a gate that caught a defect before READY, a run that
+  finished inside its limits every day).
+- When there is nothing to propose, the table says `none`: an empty change is not a change.
+
+## 5. The draft pull request
+
+One pull request, with the page and at most three changes. Each change is one of:
+
+- **A standing rule in `CLAUDE.md`**, under the theme it belongs to in "Standing rules"
+  (one bullet, with the date and the evidence line in it).
+- **A test or a check**: a script test in `scripts/__tests__/`, a case in
+  `docs/operations/regression-test-plan.md`, a line in `scripts/ci-local.mjs`, or an
+  Auditor gate in `.claude/skills/qariah-release-auditor/SKILL.md`.
+- **A skill or routine edit** in `.claude/skills/` or `.claude/routines/`, or a `runLimits`
+  number in `docs/operations/auto-sprint-policy.json`.
+
+In an even week, ONE more commit may carry the mechanical hygiene fixes (a dead path, a
+stale reference, an old dated entry to collapse). It is not one of the three changes.
+
+Each change names its evidence line in the commit message. A change with no evidence line
+does not go in. Then:
+
+```bash
+git checkout -b "retro/week-$WEEK"
+git add planning/retro-week-$WEEK.md <the changed files>
+git commit -m "docs(retro): the pipeline retro of week $WEEK" -m "<the evidence lines>" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
+npm run test:scripts        # only when a script or a script test changed
+git push -u origin "retro/week-$WEEK"
+```
+
+Open the pull request as a DRAFT with REST (never `gh pr create`):
+
+```bash
+gh api repos/omar-zarka/qariah-v2/pulls -f title="docs(retro): the pipeline retro of week $WEEK" -f head="retro/week-$WEEK" -f base=qariah-main -F draft=true -f body="$(cat "$HOME/pr-body.md")"
+```
+
+The body starts with the three answers (Status, What Omar must do, Where each thing is),
+then the page's "The numbers" table and the "Proposed changes" table. The owner marks the
+pull request ready and merges it; you do neither.
+
+## 5b. Turn off a task over its budget
+
+For each `TURN OFF` row of input 8, write the cause to a file and run:
+
+```bash
+node scripts/failure-budget.mjs --apply --task=<task> --cause-file=<path> --fix="<PR #n and the change, or none>"
+```
+
+It refuses a task that is not a `TURN OFF` row. It adds the label `off:<task>` to the Daily
+card (the task's next runs stop at `run-start.sh` and post SKIPPED), and it files one
+owner-queue item (P1) with the cause, the fix and the way to turn the task on. When a change
+in your pull request fixes the cause, name the PR in `--fix`. Name each turned-off task in
+the report.
+
+## 6. End (always last, on every path)
+
+```bash
+bash scripts/run-end.sh retro <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
+```
+
+`DONE` = the page and the pull request exist. `SKIPPED` = this week's page already exists.
+`STOPPED-LIMIT` = a call was denied with `RUN LIMIT`. `FAILED` = anything else that stopped
+the run. Put its output line at the end of the report.
+
+## 7. The report
+
+Start with the three answers from the global reporting rule: the status, what Omar must
+do (`Review and merge PR #<n>`, with the link), and where each thing is (the page path on
+the branch, the PR number and URL). Then the "The numbers" table and the two lists of
+three. Then the run-end line.
+
+## 8. When Omar replies in this session
+
+Record each answer before anything else: write his words to a file and run
+`node scripts/owner-reply.mjs post --text-file=<file>` (one comment for each answer). A
+request for a change in a proposal: make it on the same branch and push. Merge only when
+he tells you to in this session, and only after the checks pass on the head commit
+(`gh api repos/omar-zarka/qariah-v2/commits/<sha>/check-runs`), with a merge commit.

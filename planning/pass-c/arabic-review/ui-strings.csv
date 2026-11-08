@@ -627,6 +627,28 @@ components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: th
 components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,
 372,P. Proposed new strings,"qariah:a11y.player.positionValue (NEW)
 components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (iOS: the value that VoiceOver says after the slider label ""Playback position"")",{{position}} of {{duration}},{{position}} من {{duration}},"Added in Sprint 50 (review follow-up of Task 20). {{position}} and {{duration}} are times such as 1:23 and 4:56, in the digits of the app language. The same pattern as upstream home:adhkar.position ({{current}} من {{total}}). Not reviewed by a native speaker yet (#308).",high,,
+377,P. Proposed new strings,"qariah:lite.settingsTitle (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row title and chooser title)",Lite mode,الوضع الخفيف,"Added for Lite mode step 1 (planning/lite-mode-design.md). The name of the mode. Alternative: ""الوضع المبسّط"".",medium,,
+378,P. Proposed new strings,"qariah:lite.current (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row description)",Now: {{value}},الآن: {{value}},Added for Lite mode step 1 (planning/lite-mode-design.md). {{value}} is one of the four values below.,high,,
+379,P. Proposed new strings,"qariah:lite.autoOnForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (on for this phone),تلقائي (مفعّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""تلقائي"" is upstream settings:themePicker.system.",high,,
+380,P. Proposed new strings,"qariah:lite.autoOffForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (off for this phone),تلقائي (معطّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""معطّل"" as qariah:a11y.player.repeatOff.",high,,
+381,P. Proposed new strings,"qariah:lite.auto (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button)",Automatic,تلقائي,Added for Lite mode step 1 (planning/lite-mode-design.md). Upstream settings:themePicker.system.,high,,
+382,P. Proposed new strings,"qariah:lite.on (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",On,مفعّل,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+383,P. Proposed new strings,"qariah:lite.off (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",Off,معطّل,Added for Lite mode step 1 (planning/lite-mode-design.md). As qariah:a11y.player.repeatOff.,high,,
+384,P. Proposed new strings,"qariah:lite.chooserBody (NEW)
+components/settings/liteModeSettingsItem.ts (chooser text)","Lite mode keeps listening, downloads and the Mushaf. It makes the screens simpler and faster on phones with less memory. Your choice applies the next time you open the app.",يحتفظ الوضع الخفيف بالاستماع والتنزيلات والمصحف، ويجعل الشاشات أبسط وأسرع على الهواتف ذات الذاكرة الأقل. يُطبَّق اختيارك عند فتح التطبيق في المرة القادمة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
+385,P. Proposed new strings,"qariah:lite.showText (NEW)
+components/lite/LitePlayerTextCard.tsx (button in the full player)",Show text,إظهار النص,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+386,P. Proposed new strings,"qariah:lite.textHidden (NEW)
+components/lite/LitePlayerTextCard.tsx (note in the full player)",Lite mode hides the verse text to keep playback smooth.,يُخفي الوضع الخفيف نص الآيات لتبقى التلاوة سلسة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
+387,P. Proposed new strings,"qariah:mushafLoading.text (NEW)
+components/QariahMushafLoading.tsx (under the reader spinner, after 3 s)",Preparing the Mushaf. This may take a few seconds.,جارٍ تجهيز المصحف. قد يستغرق ذلك بضع ثوانٍ.,"Added 2026-10-28 (Lite mode testing; wording by the owner). On a slow phone the reader can wait about 12 s with only a spinner; the line shows when the wait passes 3 s, on any launch.",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
@@ -877,3 +899,7 @@ components/mushaf/ArabicOnlySwitch.tsx (the line under the switch, and its acces
 data/qariahReleasePages.ts (update page 4, title)",Tell Us What You Think,شاركنا رأيك,"Added 2026-10-30 for the 3.2.3 release (owner rule: every release notes screen ends with the feedback link). Masculine imperative, as the other update pages (""أضف"", ""تابع"", ""شغّل""). Alternative: ""أخبرنا برأيك"".",medium,,
 376,P. Proposed new strings,"qariah:onboarding.release_3_3.feedbackBody (NEW)
 data/qariahReleasePages.ts (update page 4, text)",Found a problem or have an idea? Send us your feedback anytime in Settings › Feedback › Help & Support.,هل وجدت مشكلة أو لديك فكرة؟ أرسل إلينا ملاحظاتك في أي وقت من الإعدادات › الملاحظات › المساعدة والدعم.,"Added 2026-10-30 for the 3.2.3 release. The path uses the labels that the Arabic Settings screen shows: الإعدادات (common:tabs.settings), الملاحظات (settings:index.sections.feedback), المساعدة والدعم (settings:index.items.support.title). Keep them equal to those labels.",medium,,
+"377","P. Proposed new strings","qariah:deepLink.recitationUnavailableTitle (NEW)
+app/reciter/[slug]/[surah].tsx (the toast title when a reciter link names a surah that no rewayah of the qariah has)","Recitation not available","التلاوة غير متاحة","Added 2026-11-02 for #732 (a reciter link to a surah outside the first rewayah gave a dead player). Pattern of reader:playback.unavailable (التشغيل غير متاح) and sheets translation.notAvailable. The owner reviews the Arabic; an agent proposed it.","medium","",""
+"378","P. Proposed new strings","qariah:deepLink.recitationUnavailableBody (NEW)
+app/reciter/[slug]/[surah].tsx (the toast text under the title; Android shows title and text on one line)","This surah is not available from this qariah.","هذه السورة غير متاحة لهذه القارئة.","Added 2026-11-02 for #732. Vocabulary of the U rows timestampsUnavailable / verseTimingUnavailable (غير متاح لهذه القارئة في هذه السورة). The owner reviews the Arabic; an agent proposed it.","medium","",""

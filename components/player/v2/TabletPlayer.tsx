@@ -41,6 +41,7 @@ import {useLoved} from '@/hooks/useLoved';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {useProgress} from '@/services/player/store/progressStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
@@ -153,7 +154,7 @@ const TabletPlayer: React.FC<TabletPlayerProps> = ({
     setSheetMode,
   } = usePlayerActions();
 
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const isImmersive = usePlayerStore(s => s.isImmersive);
   const playbackState = usePlayerStore(s => s.playback.state);
   const playbackRate = usePlayerStore(s => s.playback.rate);

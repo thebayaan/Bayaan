@@ -14,6 +14,7 @@ import BottomSheet, {
 } from '@gorhom/bottom-sheet';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {selectForegroundQueue} from '@/services/player/store/foregroundPlayerState'; // @ai Qariah: no new views in the background
 import {useTheme} from '@/hooks/useTheme';
 import PlayerContent from './PlayerContent';
 import TabletPlayer from './TabletPlayer';
@@ -60,7 +61,7 @@ export const PlayerSheet = () => {
 
   const {setSheetMode, setRate, updateSettings, setImmersive} =
     usePlayerActions();
-  const queue = usePlayerStore(s => s.queue);
+  const queue = usePlayerStore(selectForegroundQueue);
   const loading = usePlayerStore(s => s.loading);
   const sheetMode = usePlayerStore(s => s.sheetMode);
   const isImmersive = usePlayerStore(s => s.isImmersive);

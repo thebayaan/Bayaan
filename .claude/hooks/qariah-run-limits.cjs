@@ -8,7 +8,7 @@
 //
 // THE HANDSHAKE (one state file for each session, so the 1pm loop and the 3pm sprint can
 // overlap in the same project directory)
-//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | auditor | promoter).
+//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward | retro).
 //      This hook sees that Bash call BEFORE it runs. It reads runLimits.<task> and writes
 //      <root>/.claude/.run-state/<session_id>.json = {task, startedAt, calls, limits, ...}.
 //      If it cannot read the limits, it denies run-start.sh (fail closed), so the run stops.
@@ -16,6 +16,7 @@
 //        - the tool-call cap and the wall clock (deny all but run-end.sh at a cap),
 //        - the repeat stop (the same tool + the same input N times in a row),
 //        - a long command (runLimits.boundedCommands) that scripts/bounded.sh does not wrap.
+//        - a command that removes a worktree this run did not make.
 //   3. The run calls `bash scripts/run-end.sh <task> <status> [build]`. The hook sees that
 //      call first. It writes the final counts to <session_id>.last.json and deletes
 //      <session_id>.json. run-end.sh cannot know the session_id, so it reads the newest
@@ -50,7 +51,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {execFileSync} = require('child_process');
 
-const TASKS = ['triage', 'drafts', 'autoSprint', 'auditor', 'promoter'];
+const TASKS = ['triage', 'drafts', 'autoSprint', 'auditor', 'promoter', 'steward', 'upstreamSteward', 'retro'];
 const POLICY_REL = 'docs/operations/auto-sprint-policy.json';
 const ARCHIVE_SCRIPTS =
   /^(ios-archive\.sh|android-archive\.sh|android-upload-play\.sh)$/;
@@ -207,6 +208,39 @@ function scriptCall(cmd, name) {
   return null;
 }
 
+// A scheduled run removes only a tree that it made itself. On 2026-11-02 the Auditor
+// stopped at the disk floor, followed the SAFE lines of qariah-disk-report.sh, and removed
+// the worktrees of two open sessions. Its task text forbade that, so the limit is here too.
+// A `git worktree remove` target that this check cannot read (a variable, xargs) is denied.
+const OWN_TREE =
+  /(?:^|\/)(?:qariah-v2-(?:audit|auto|promote)-[\w.-]+|\.claude\/worktrees\/(?:agent-[\w.-]+|hygiene-audit))(?:\/|$)/;
+
+function isOwnTree(token) {
+  const t = token.replace(/^['"]|['"]$/g, '').replace(/^(?:\.\.\/)+/, '');
+  return !/\$|\*|(?:^|\/)\.\.(?:\/|$)/.test(t) && OWN_TREE.test(t);
+}
+
+// Returns the part of the command that removes another tree, or null.
+function removesAnotherTree(cmd) {
+  const namesWorktrees = /worktrees/.test(cmd);
+  for (const seg of segments(cmd)) {
+    const toks = seg.split(/\s+/).filter(Boolean);
+    const remove = toks.indexOf('remove');
+    if (remove > 0 && toks[remove - 1] === 'worktree' && toks.includes('git')) {
+      const targets = toks.slice(remove + 1).filter(t => !t.startsWith('-'));
+      if (!targets.length || !targets.every(isOwnTree)) return seg.trim();
+    }
+    const rm = toks.indexOf('rm');
+    if (rm >= 0 && namesWorktrees) {
+      const args = toks.slice(rm + 1);
+      const recursive = args.some(t => /^-[a-zA-Z]*[rR]/.test(t) || t === '--recursive');
+      const targets = args.filter(t => !t.startsWith('-'));
+      if (recursive && !targets.every(isOwnTree)) return seg.trim();
+    }
+  }
+  return null;
+}
+
 // For each segment: find the command word past env assignments and wrapper words.
 // Returns {needs: [segment...], minutes} for segments that must be bounded.
 function unboundedLongCommands(cmd, limits) {
@@ -291,6 +325,35 @@ function writeJson(file, obj) {
   fs.renameSync(tmp, file);
 }
 
+// ---- RUN OVER ----------------------------------------------------------------------------
+// After run-end.sh, the session of a scheduled run is over: it writes the report and ends.
+// Follow-up work in that session is forbidden (CLAUDE.md "Process, agents & docs"): on
+// 2026-11-03 the Auditor session stayed open 24 h and merged a pull request itself. The
+// <sid>.last.json file that run-end.sh leaves marks the session for 24 h. In it, a write
+// tool or a Bash command that changes the repository or GitHub is denied; a read, the
+// report, and a queue filing (scripts/owner-queue.mjs) stay allowed, so the run can still
+// say what it found. A short answer to the owner needs no write.
+const RUN_OVER_HOURS = 24;
+const FOLLOW_UP_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+const FOLLOW_UP_CMD =
+  /(^|[;&|]\s*)(git\s+(push|merge|commit|rebase|cherry-pick|checkout\s+-b|switch\s+-c|worktree\s+add)|gh\s+pr\s+(merge|create|ready|edit|close)|gh\s+api\b[^;&|]*(-X|--method)[= ]\s*(POST|PATCH|PUT|DELETE)|npm\s+(install|ci)\b|node\s+\S*(stamp-fixed-in|prod-close|catalog-r2-mutate|asc-phased-release)\.mjs\b[^;&|]*--apply)/;
+const QUEUE_CMD = /^\s*node\s+\S*owner-queue\.mjs\s+(ask|answer)\b/;
+
+function runOver(lastFile, tool, cmd) {
+  let last;
+  try {
+    last = JSON.parse(fs.readFileSync(lastFile, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!last || !(Date.now() - last.endedAt < RUN_OVER_HOURS * 3600000)) return null;
+  const hit =
+    FOLLOW_UP_TOOLS.has(tool) ||
+    (cmd && !QUEUE_CMD.test(cmd) && FOLLOW_UP_CMD.test(cmd));
+  if (!hit) return null;
+  return `RUN OVER: this scheduled run (${last.task}) ended with run-end.sh. No follow-up work in this session (CLAUDE.md "Process, agents & docs"). File it: node scripts/owner-queue.mjs ask --kind=info --title=... --body-file=... --run=${last.task}. A new session does the work.`;
+}
+
 // ---- decisions ---------------------------------------------------------------------------
 
 function deny(reason) {
@@ -347,7 +410,11 @@ function hookMain(raw) {
     allow();
   }
 
-  if (!fs.existsSync(file)) allow();
+  if (!fs.existsSync(file)) {
+    const over = runOver(path.join(dir, `${sid}.last.json`), tool, cmd);
+    if (over) deny(over);
+    allow();
+  }
 
   const d = withLock(file, () =>
     decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd),
@@ -418,6 +485,15 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
     return {
       deny: `REPEAT STOP: the same call ran ${L.sameCallInARow} times in a row. Change the approach or end the run.`,
     };
+  }
+
+  if (cmd) {
+    const other = removesAnotherTree(cmd);
+    if (other) {
+      return {
+        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*), named in full. Refused: "${other.slice(0, 120)}". If the disk is the problem, end the run and report it.`,
+      };
+    }
   }
 
   if (cmd) {

@@ -162,6 +162,7 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
 - **Adopt** every loop draft that `node scripts/local-pr-checks.mjs --pr=<n>` reports
   GREEN (mergeable, no failed check, and a run of each required gate), up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
   (CI follow-up), not adopted.
+- **Adopt the weekly upstream-sync PR** (label `upstream-sync`, not a draft, not `needs-decision`) the same way, ALONE (`adopt.upstreamSync`; post-sprint Step 0.6b): a run with a green sync PR takes no loop draft and no pickup.
 - **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
   that have **no** open draft PR and whose body + comments pass
   `node scripts/lib/evidence-block.mjs`, up to `pickup.max`. Each becomes one story.
