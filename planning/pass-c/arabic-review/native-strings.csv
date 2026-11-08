@@ -59,3 +59,35 @@ targets/widgets/_shared/SurahEntity.swift:9; Support/Entities.swift:7, :24",Sura
 targets/widgets/LiveActivity/NowPlayingLiveActivity.swift:138, :219",Play / Pause / Ayah {n} of {count},تشغيل / إيقاف مؤقت / الآية {n} من {count},Upstream-owned. Lock Screen and Dynamic Island,high,,
 30,5. Accessibility in widgets,"ContinueListening a11y
 ContinueListeningViews.swift:129, :136",Play / Pause,تشغيل / إيقاف مؤقت,Upstream-owned,high,,
+31,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Now playing
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Now playing,يُشغَّل الآن,Added in Sprint 52 Task 1b. Eyebrow of a widget that plays. Nobody reviewed it.,not reviewed,,
+32,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Paused
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Paused,متوقف مؤقتًا,"Added in Sprint 52 Task 1b. Eyebrow of a widget that is paused. ""إيقاف مؤقت"" (row 29) is the verb; this is the state.",not reviewed,,
+33,"6. Widget redesign text (Pass D, TECH_DEBT #357)","%lldm left / bayaan_widget_text_minutes_left
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",{n}m left,بقي {n} د,Added in Sprint 52 Task 1b. Minutes left of the recitation. د = دقيقة. Alternative: متبقٍّ {n} دقيقة (longer; the widget label is narrow).,not reviewed,,
+34,"6. Widget redesign text (Pass D, TECH_DEBT #357)","%lldh %lldm left
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",{h}h {m}m left,بقي {h} س {m} د,"Added in Sprint 52 Task 1b. Hours and minutes left (Live Activity, 52 pt label). س = ساعة, د = دقيقة. The order of the numbers is the same as in English.",not reviewed,,
+35,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Page %lld of %lld
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Page {n} of {total},صفحة {n} من {total},Added in Sprint 52 Task 1b. Pattern as upstream home:adhkar.position ({{current}} من {{total}}).,not reviewed,,
+36,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Page %lld · Juz %lld / bayaan_widget_text_page_juz
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Page {n} · Juz {juz},صفحة {n} · الجزء {juz},"Added in Sprint 52 Task 1b. Same words as row 17 (صفحة, الجزء).",not reviewed,,
+37,"6. Widget redesign text (Pass D, TECH_DEBT #357)","bayaan_widget_text_page
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Page {n},صفحة {n},Added in Sprint 52 Task 1b. The Android widget text. The same Arabic as row 17 part 1.,not reviewed,,
+38,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Resume reading
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Resume reading,استأنف القراءة,"Added in Sprint 52 Task 1b. Button text. Row 17 has ""تابع القراءة"" for ""Continue reading""; استأنف is the closer word for resume.",not reviewed,,
+39,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Open the mushaf
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Open the mushaf,افتح المصحف,Added in Sprint 52 Task 1b. Button text when the user has not read yet. المصحف as glossary row 10.,not reviewed,,
+40,"6. Widget redesign text (Pass D, TECH_DEBT #357)","bayaan_widget_text_start
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Start,ابدأ,"Added in Sprint 52 Task 1b. Android widget button. The same verb as ""ابدأ القراءة"" (row 17).",not reviewed,,
+41,"6. Widget redesign text (Pass D, TECH_DEBT #357)","bayaan_widget_text_last_read
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Last read,آخر قراءة,Added in Sprint 52 Task 1b. Android widget caption over the last page read.,not reviewed,,
+42,"6. Widget redesign text (Pass D, TECH_DEBT #357)","page / bayaan_widget_text_page_label
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",page,صفحة,Added in Sprint 52 Task 1b. The small word under the page number (lower case in English).,not reviewed,,
+43,"6. Widget redesign text (Pass D, TECH_DEBT #357)","bayaan_widget_text_page_label_juz
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",page · Juz {n},صفحة · الجزء {n},Added in Sprint 52 Task 1b. Android: the same caption with the Juz.,not reviewed,,
+44,"6. Widget redesign text (Pass D, TECH_DEBT #357)","with %@ / bayaan_widget_text_with_reciter
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",with {reciter},بصوت {reciter},"Added in Sprint 52 Task 1b. ""with <name of the qariah>"" in the Quick Surah widget. بصوت = in the voice of, as in row 6 (""بصوت قارئتك الافتراضية""). Alternative: مع {reciter}.",not reviewed,,
+45,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Ayah of the Day · %@ / bayaan_widget_text_ayah_reference
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Ayah of the Day · {ref},آية اليوم · {ref},"Added in Sprint 52 Task 1b. {ref} is the surah and ayah, for example Al-Baqarah 255. آية اليوم as row 22.",not reviewed,,
+46,"6. Widget redesign text (Pass D, TECH_DEBT #357)","Listen
+targets/widgets/_shared/Localizable.xcstrings; modules/bayaan-widgets/android/.../strings.xml",Listen,استمع,"Added in Sprint 52 Task 1b. The play button label (Ayah of the Day, Adhkar). The pause state uses row 29. A verb, as the other buttons.",not reviewed,,
