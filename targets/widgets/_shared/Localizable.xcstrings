@@ -14,17 +14,27 @@
       }
     },
     "%lldh %lldm left" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بقي %lld س %lld د"
+          }
+        }
       }
     },
     "%lldm left" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بقي %lld د"
+          }
+        }
       }
     },
     "A new ayah every day, in Digital Khatt." : {
@@ -76,10 +86,15 @@
       }
     },
     "Ayah of the Day · %@" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "آية اليوم · %@"
+          }
+        }
       }
     },
     "Choose the surah this control plays." : {
@@ -155,17 +170,27 @@
       }
     },
     "Listen" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استمع"
+          }
+        }
       }
     },
     "Now playing" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يُشغَّل الآن"
+          }
+        }
       }
     },
     "Open %@" : {
@@ -193,10 +218,15 @@
       }
     },
     "Open the mushaf" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "افتح المصحف"
+          }
+        }
       }
     },
     "Page %lld" : {
@@ -212,17 +242,27 @@
       }
     },
     "Page %lld of %lld" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة %lld من %lld"
+          }
+        }
       }
     },
     "Page %lld · Juz %lld" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة %lld · الجزء %lld"
+          }
+        }
       }
     },
     "Pause" : {
@@ -250,10 +290,15 @@
       }
     },
     "Paused" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "متوقف مؤقتًا"
+          }
+        }
       }
     },
     "Pauses the recitation playing in Bayaan." : {
@@ -521,10 +566,15 @@
       }
     },
     "Resume reading" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استأنف القراءة"
+          }
+        }
       }
     },
     "Resumes your recitation in Bayaan, or plays your most recent surah." : {
@@ -642,17 +692,27 @@
       }
     },
     "page" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "صفحة"
+          }
+        }
       }
     },
     "with %@" : {
-      "comment" : "Qariah (Sprint 52, Pass D, TECH_DEBT #357): text of the upstream widget redesign. It needs Arabic from the review pack (planning/pass-c/arabic-review/native-strings.csv)",
+      "comment" : "Qariah (Sprint 47, Pass C): Arabic for upstream text (RFC-021 seam). scripts/native-strings-from-review.mjs writes it from planning/pass-c/arabic-review/native-strings.csv",
       "extractionState" : "manual",
       "localizations" : {
-
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "بصوت %@"
+          }
+        }
       }
     }
   },
