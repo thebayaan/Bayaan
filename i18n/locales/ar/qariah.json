@@ -56,7 +56,20 @@
     "reciters": "القارئات",
     "surahs": "السور",
     "shuffle": "تشغيل عشوائي",
-    "finding": "جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…"
+    "finding": "جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…",
+    "reciterCount_zero": "لا توجد قارئات",
+    "reciterCount_one": "قارئة واحدة",
+    "reciterCount_two": "قارئتان",
+    "reciterCount_few": "{{count}} قارئات",
+    "reciterCount_many": "{{count}} قارئة",
+    "reciterCount_other": "{{count}} قارئة",
+    "surahCount_zero": "لا توجد سور",
+    "surahCount_one": "سورة واحدة",
+    "surahCount_two": "سورتان",
+    "surahCount_few": "{{count}} سور",
+    "surahCount_many": "{{count}} سورة",
+    "surahCount_other": "{{count}} سورة",
+    "shuffleCaption": "تلاوة عشوائية"
   },
   "recent": {
     "justNow": "الآن",
@@ -498,6 +511,11 @@
   "deepLink": {
     "recitationUnavailableTitle": "التلاوة غير متاحة",
     "recitationUnavailableBody": "هذه السورة غير متاحة لهذه القارئة."
+  },
+  "ayahPanel": {
+    "title": "الآية {{key}}",
+    "close": "إغلاق اللوحة",
+    "moreOptions": "خيارات إضافية للآية {{key}}"
   },
   "countries": {
     "DZ": "الجزائر",

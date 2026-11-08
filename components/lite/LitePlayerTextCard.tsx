@@ -6,7 +6,7 @@
 // instead, and the text only when the listener asks for it.
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTranslation} from 'react-i18next';
 import {SURAHS} from '@/data/surahData';
 import {getSurahDisplayName} from '@/i18n/format';

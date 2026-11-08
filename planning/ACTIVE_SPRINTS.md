@@ -33,7 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
+- **Sprint 52 — iPad layout (Pass D absorption + Qariah iPad screens)** — Status: `Closing` (2026-11-08: all tasks done, Tier 1 and Tier 2 PASS; PR #800 merges first, then the internal betas from `qariah-main` (owner)) · Branch: `sprint-52-qariah-ipad` (off `qariah-main` `f1d86d8f`) · Worktree: `~/claude/qariah-v2/.claude/worktrees/angry-sanderson-965b17` · Kickoff: 2026-11-07 (`qariah-sprint-run`, GATE 1 "A" by the owner) · Stories: S1 absorb `upstream/develop` `64f675a5` (Expo SDK 58, Bayaan iPad set #425–#466), S2–S7 Qariah screens to the iPad rules, S8 ayah side panel, S9 regression-plan iPad cases (TECH_DEBT #385) · Footprint: the whole tree (an absorption: 137 conflicting files at kickoff, incl. `config/branding.js`, `config/branding.d.ts`), `package.json`, `package-lock.json`, `ios/`, `android/`, `components/tablet/*`, `components/hero/ListenTabTopGrid.tsx`, `components/RecitersView.tsx`, `app/(tabs)/**`, `components/mushaf/*`, `components/sheets/*`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, `docs/operations/regression-test-plan.md` · External-state writes: internal TestFlight (`com.qariah.app.beta`) + Play internal only; no R2, no upstream PR · Reserved counters: TECH_DEBT #402–#410 (renumbered at the base merge; qariah-main used #400–#401); DATA_VERSION unchanged · Beta: `pending`
 
 ---
 

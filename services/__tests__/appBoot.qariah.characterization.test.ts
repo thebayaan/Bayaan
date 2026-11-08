@@ -262,6 +262,18 @@ jest.mock('@/store/reciterStore', () => ({
   useReciterStore: mockStore({defaultReciter: {id: ''}}),
 }));
 jest.mock('@/store/ambientStore', () => ({useAmbientStore: mockStore({})}));
+// Pass D: bootApp() starts upstream's foreground rehydrate over every
+// persisted store (services/persistedStores), whose imports reach native
+// audio modules. The boot order under test does not depend on them.
+jest.mock('@/services/persistedStores', () => ({PERSISTED_STORES: []}));
+jest.mock('@/services/rehydrateOnForeground', () => ({
+  initForegroundRehydration: jest.fn(),
+}));
+// Upstream's reciter-merge migration runs before the playlists load; the
+// merge list names Bayaan reciters only.
+jest.mock('@/services/reciterMergeMigration', () => ({
+  applyReciterMergesToSavedData: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('@/store/adhkarSettingsStore', () => ({
   useAdhkarSettingsStore: mockStore({}),
 }));
@@ -443,10 +455,12 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       'database.initialize',
       'playlist.initialize',
       'analytics.initialize',
-      'playlistsStore.loadPlaylists',
       'timestamps.initialize',
       'themeData.init',
       'fonts.loadAsync',
+      // Pass D: the playlists service awaits upstream's reciter-merge
+      // migration first, so its load comes after the others start.
+      'playlistsStore.loadPlaylists',
       'timestampStore.loadFollowAlongRegistry',
       // AppInitializer starts the car integration after the services.
       'car.snapshotService.start',

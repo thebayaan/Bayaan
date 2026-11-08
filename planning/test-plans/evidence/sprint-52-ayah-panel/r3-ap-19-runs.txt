@@ -1,0 +1,5 @@
+21:33:35 EN fresh launch, head=[b97b42b02 fix(mushaf): scroll a new Android RTL pager list to its start page (AP-19)] : before=mushaf-page-2 open=[mushaf-page-2 t='Ayah 2:2' ] closed=mushaf-page-2 (long-press tries: 1)
+21:36:30 AR fresh launch, head=[b97b42b02 fix(mushaf): scroll a new Android RTL pager list to its start page (AP-19)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:37:51 AR fresh launch, head=[b97b42b02 fix(mushaf): scroll a new Android RTL pager list to its start page (AP-19)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:39:14 AR fresh launch, head=[b97b42b02 fix(mushaf): scroll a new Android RTL pager list to its start page (AP-19)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
+21:40:40 AR fresh launch, head=[b97b42b02 fix(mushaf): scroll a new Android RTL pager list to its start page (AP-19)] : before=mushaf-page-2 open=[mushaf-page-2 t='الآية ٢:٢' ] closed=mushaf-page-2 (long-press tries: 1)
