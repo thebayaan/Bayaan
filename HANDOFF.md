@@ -8,7 +8,7 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-> **Updated 2026-11-08.** The newest handoff is Sprint 52 (Qariah on iPad): [`planning/handoffs/handoff-sprint-52.md`](./planning/handoffs/handoff-sprint-52.md). Its PR [#800](https://github.com/omar-zarka/qariah-v2/pull/800) merges first; the internal betas follow from `qariah-main`. For the production state, read "Last updated" in `CLAUDE.md` first. The low-end Android close-out (Lite mode step 1, the background frame fix, the A10s device plan) has its own handoff: [`planning/handoffs/handoff-lowend-android-2026-11.md`](./planning/handoffs/handoff-lowend-android-2026-11.md) (PR [#790](https://github.com/omar-zarka/qariah-v2/pull/790)).
+> **Updated 2026-11-08.** The newest handoff is Sprint 52 (Qariah on iPad): [`planning/handoffs/handoff-sprint-52.md`](./planning/handoffs/handoff-sprint-52.md). Its PR [#800](https://github.com/omar-zarka/qariah-v2/pull/800) merged 2026-11-08 (`890b5e89f`); the internal betas are 3.2.5 (4406) from `qariah-main` `971c500d1`. For the production state, read "Last updated" in `CLAUDE.md` first. The low-end Android close-out (Lite mode step 1, the background frame fix, the A10s device plan) has its own handoff: [`planning/handoffs/handoff-lowend-android-2026-11.md`](./planning/handoffs/handoff-lowend-android-2026-11.md) (PR [#790](https://github.com/omar-zarka/qariah-v2/pull/790)).
 
 ### Deferred to the next sprint (carryover — primary scope input)
 
