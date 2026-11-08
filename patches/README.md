@@ -148,3 +148,40 @@ and fails when the fix is not there. The ExpoAudio pod builds from
 Remove the two hunks when expo-audio is 58.0.7 or later (Bayaan `develop`
 already has ~58.0.10). The test then still passes. When a Bayaan sync changes
 `expo-audio+57.0.5.patch`, keep these hunks.
+
+# Skia memory pressure (Qariah, issue #777)
+
+`@shopify+react-native-skia+2.6.2.patch` changes one line in each of seven
+headers in `cpp/api/`: the number that `getMemoryPressure()` returns. The new
+numbers are the numbers of Shopify/react-native-skia#4090, which is in Skia
+2.14.0 and 3.x.
+
+The defect is a fatal Hermes abort, "OOM: Max heap size was exceeded"
+(Sentry QARIAHV2-7C, iOS production 3.2.3 (3772)). Skia gives Hermes a size
+for each Skia object (`setExternalMemoryPressure`). Hermes adds these sizes
+to its heap size, and it aborts when the total is more than its limit of
+3 GB (`HadesGC::heapFootprint()` counts the external bytes). A size stays
+counted until the GC frees the object, or until `dispose()` sets it to
+256 bytes. Skia 2.6.2 gives 1 MB for each paragraph, paragraph builder,
+picture recorder, shader and image filter, and 5 MB for each canvas
+recording. A paragraph builder has no `dispose()`, and Skia makes a new
+recording each time a `<Canvas>` renders. Skia 2.2.12 (production 1718) gave
+8 KB, 4 KB and 16 KB.
+
+The Mushaf reader makes hundreds of these objects for each settings change.
+On the test iPhone, in List view with word by word, the counted external
+memory was 46 MB at launch, about 1 GB at rest and 1.7 GB at a peak, while
+the JS heap stayed at about 160 MB. Hermes also ran about 545 collections for
+each font size tap. A slower phone, or a larger screen with more text on it,
+goes past 3 GB. Upstream issue Shopify/react-native-skia#3999 reports the
+same abort with flat real memory.
+
+The patch gives 16 KB for a paragraph and 256 bytes (`kMinMemoryPressure`)
+for the other six objects. Objects that report a real size (data, images,
+typefaces, pictures) do not change.
+
+`patches/__tests__/skia-memory-pressure.test.ts` reads the installed headers
+and fails when the patch is not there. The Skia pod and the Android CMake
+build compile `cpp/` from `node_modules`, so a native rebuild compiles the
+patch. Remove the patch when Skia is 2.14.0 or later (Bayaan `develop`
+already has 2.14.0, with Expo SDK 58). The test then still passes.
