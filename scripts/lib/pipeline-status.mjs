@@ -40,6 +40,28 @@ import {
   parseQueueIssue,
   sortQueue,
 } from './owner-queue.mjs';
+import {
+  ageText,
+  auditReason,
+  biggestGroup,
+  buildRef,
+  clean,
+  dayAge,
+  fixedByBuild,
+  iosFullDate,
+  links,
+  notBeforeReady,
+  parseReplies,
+  ptDay,
+  ptWhen,
+  queueDetail,
+  rolloutPlatforms,
+  rolloutSub,
+  runEntry,
+  runNote,
+  storeBuilds,
+  storeText,
+} from './pipeline-flow.mjs';
 
 export const SCHEMA_VERSION = 1;
 const HOUR = 36e5;
@@ -95,7 +117,9 @@ export function ago(iso, now) {
 }
 const ageDays = (iso, now) =>
   iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null;
-const short = iso => (iso ? iso.slice(5, 10) : '');
+// A date of a timestamp is its date in Los Angeles, like its time: a run at
+// 05:34Z on 11-08 is "11-07 21:34 PT" (it was "11-08 21:34 PT" before).
+const short = ptDay;
 const hhmmPT = iso =>
   iso
     ? new Date(iso).toLocaleTimeString('en-GB', {
@@ -278,6 +302,8 @@ export function computeStatus(s) {
   const lines = parseRunLines(comments, {owner});
   const events = parseEvents(comments, {owner});
   const card = latestCard(comments);
+  const builds = storeBuilds(s.store, {lines, events});
+  const platforms = rolloutPlatforms(s.rollout, card);
   const stages = [];
   const add = (key, name, verdict, who, details, problem = null) =>
     stages.push({
@@ -319,11 +345,14 @@ export function computeStatus(s) {
         problems.push(`${name} has no run for ${hours} h`);
       } else if (!ok(r0))
         problems.push(
-          `${name} ended with ${r0.conclusion}${r1 && !ok(r1) ? ' twice' : ''} (${short(r0.created_at)})`,
+          `${name} ended with ${r0.conclusion}${
+            r1 && !ok(r1) ? ' twice' : ''
+          } (${short(r0.created_at)})`,
         );
       parts.push(
-        `${name} ${short(r0.created_at)} ${hhmmPT(r0.created_at)} PT ${r0.conclusion}` +
-          (hours >= COLLECT_STALE_HOURS ? ` (no run for ${hours} h)` : ''),
+        `${name} ${short(r0.created_at)} ${hhmmPT(r0.created_at)} PT ${
+          r0.conclusion
+        }` + (hours >= COLLECT_STALE_HOURS ? ` (no run for ${hours} h)` : ''),
       );
     }
     const filed = issues.filter(
@@ -354,7 +383,12 @@ export function computeStatus(s) {
     )
       verdict = 'BACKLOG';
     const details = [
-      `${plural(inv.length, 'investigate issue')} · ${untouched} untouched for ${LIMITS.investigateUntouchedDays} days or more`,
+      `${plural(
+        inv.length,
+        'investigate issue',
+      )} · ${untouched} untouched for ${
+        LIMITS.investigateUntouchedDays
+      } days or more`,
     ];
     if (card)
       details.push(`last card ${card.date}, posted ${hhmmPT(card.at)} PT`);
@@ -377,7 +411,10 @@ export function computeStatus(s) {
     )
       verdict = 'BACKLOG';
     const details = [
-      `${plural(loopDrafts.length, 'loop draft')} for adoption · ${plural(actionable, 'loop-actionable issue')}`,
+      `${plural(loopDrafts.length, 'loop draft')} for adoption · ${plural(
+        actionable,
+        'loop-actionable issue',
+      )}`,
     ];
     if (drafts.verdict === 'LATE' || drafts.verdict === 'STUCK')
       details.push(`not done: ${runProblem(drafts)}`);
@@ -391,12 +428,28 @@ export function computeStatus(s) {
       .reverse()
       .find(l => l.task === 'autoSprint' && l.status === 'DONE' && l.build) ||
     null;
+  // A build in the store that is newer than the auto-sprint's was made by hand.
+  const handInternal =
+    builds.internal.find(
+      b =>
+        b.by === 'hand' &&
+        (!lastInternal || Number(b.build) > Number(lastInternal.build)),
+    ) || null;
   {
-    const details = [
+    const details = [];
+    if (handInternal)
+      details.push(
+        `newest internal beta ${buildRef(handInternal)}, built by hand${
+          handInternal.at ? ` (${short(handInternal.at)})` : ''
+        }`,
+      );
+    details.push(
       lastInternal
-        ? `last internal beta ${lastInternal.build} (${lastInternal.date}) · ${ago(lastInternal.at, now)}`
-        : 'no internal beta on the card in 21 days',
-    ];
+        ? `last internal beta ${handInternal ? 'from the auto-sprint ' : ''}${
+            lastInternal.build
+          } (${lastInternal.date}) · ${ago(lastInternal.at, now)}`
+        : 'no internal beta from the auto-sprint on the card in 21 days',
+    );
     if (sprint.verdict === 'IDLE')
       details.push('nothing to ship on the last run');
     if (sprint.verdict === 'LATE' || sprint.verdict === 'STUCK')
@@ -419,7 +472,11 @@ export function computeStatus(s) {
   {
     const details = [
       lastVerdict
-        ? `last verdict: ${lastVerdict.kind === 'ready' ? 'READY' : 'NOT READY'} ${lastVerdict.action} ${lastVerdict.build} (${short(lastVerdict.at)})`
+        ? `last verdict: ${
+            lastVerdict.kind === 'ready' ? 'READY' : 'NOT READY'
+          } ${lastVerdict.action} ${lastVerdict.build} (${short(
+            lastVerdict.at,
+          )})`
         : 'no verdict on the card in 21 days',
     ];
     if (audit.verdict === 'LATE' || audit.verdict === 'STUCK')
@@ -443,20 +500,24 @@ export function computeStatus(s) {
       )
       .pop() || null;
   const everyDays = Number(policy?.promotion?.publicBetaEveryDays) || 2;
+  const failed = cands.find(c => c.state === 'failed' || c.state === 'stale');
   {
-    const failed = cands.find(c => c.state === 'failed' || c.state === 'stale');
     const age = lastPublic ? ageDays(lastPublic.at, now) : null;
     let verdict;
     const details = [
       lastPublic
-        ? `last public beta ${lastPublic.build} (${short(lastPublic.at)}) · ${ago(lastPublic.at, now)}`
+        ? `last public beta ${lastPublic.build} (${short(
+            lastPublic.at,
+          )}) · ${ago(lastPublic.at, now)}`
         : 'no public beta from the Promoter yet',
       `target: every ${everyDays} days`,
     ];
     if (failed) {
       verdict = 'LATE';
       details.unshift(
-        `the publish of ${failed.build} ${failed.state === 'stale' ? 'stopped' : 'failed'}`,
+        `the publish of ${failed.build} ${
+          failed.state === 'stale' ? 'stopped' : 'failed'
+        }`,
       );
     } else if (waitingGo.length) {
       verdict = 'WAITS';
@@ -468,7 +529,13 @@ export function computeStatus(s) {
       details.unshift(`publishing ${publishing.map(c => c.build).join(', ')}`);
     } else if (!lastPublic || age > everyDays) verdict = 'LATE';
     else verdict = 'OK';
-    add('promote', 'Promote', verdict, 'Promoter · 08:00 and 23:00 PT', details);
+    add(
+      'promote',
+      'Promote',
+      verdict,
+      'Promoter · 08:00 and 23:00 PT',
+      details,
+    );
   }
 
   // 7. Ramp: the production rollout.
@@ -497,7 +564,9 @@ export function computeStatus(s) {
     ).length;
     if (anomalies) details.push(`${plural(anomalies, 'anomaly issue')} open`);
     const who = active
-      ? `${s.rollout.release || '?'} · started ${s.rollout.startedAt || '?'}`
+      ? platforms.ios || platforms.android
+        ? `${rolloutSub(platforms)} · started ${s.rollout.startedAt || '?'}`
+        : `${s.rollout.release || '?'} · started ${s.rollout.startedAt || '?'}`
       : 'no rollout';
     add('ramp', 'Ramp', verdict, who, details);
   }
@@ -507,7 +576,7 @@ export function computeStatus(s) {
     const fixed = issues.filter(i =>
       labelsOf(i).some(l => /^fixed-in:\d+$/.test(l)),
     );
-    const builds = [
+    const fixedBuilds = [
       ...new Set(
         fixed.flatMap(i =>
           labelsOf(i)
@@ -519,7 +588,9 @@ export function computeStatus(s) {
     const verdict = fixed.length ? 'WAITS' : 'OK';
     add('close', 'Close', verdict, 'prod-close · after 100 %', [
       fixed.length
-        ? `${plural(fixed.length, 'issue')} fixed in ${builds.join(', ')} ${fixed.length === 1 ? 'waits' : 'wait'} for production at 100 %`
+        ? `${plural(fixed.length, 'issue')} fixed in ${fixedBuilds.join(', ')} ${
+            fixed.length === 1 ? 'waits' : 'wait'
+          } for production at 100 %`
         : 'no fixed issue waits for production',
     ]);
   }
@@ -527,12 +598,19 @@ export function computeStatus(s) {
   // Needs you: the owner's decisions and actions, the READY builds, the PRs.
   const queue = issues
     .filter(i => labelsOf(i).includes(QUEUE_LABEL))
-    .map(parseQueueIssue);
+    .map(i => ({...parseQueueIssue(i), body: i.body || ''}));
   const mine = sortQueue(queue).filter(
     i => i.kind === 'decision' || i.kind === 'action',
   );
+  const newestInternal =
+    Math.max(
+      0,
+      ...builds.internal.map(b => Number(b.build)),
+      lastInternal ? Number(lastInternal.build) : 0,
+    ) || null;
+  const qItem = i => queueItem(i, now, {newestInternal});
   const items = [
-    ...mine.filter(i => i.priority === 'P0').map(i => queueItem(i, now)),
+    ...mine.filter(i => i.priority === 'P0').map(qItem),
     ...waitingGo.map(c => ({
       type: 'approve',
       title: `Public beta ${c.build} is READY`,
@@ -542,8 +620,15 @@ export function computeStatus(s) {
       ageDays: ageDays(c.ready?.at, now),
       url: c.ready?.url || '',
       priority: 'P1',
+      age: ageText(c.ready?.at, now),
+      why: `The Release Auditor marked ${c.action} ${c.build} READY. The Promoter publishes it only after your go.`,
+      do: 'Comment on the Daily card with the exact text.',
+      replies: [{text: `owner-reply: go ${c.action} ${c.build}`}],
+      notBefore: null,
+      blocks: ['go', 'promote'],
+      group: 'now',
     })),
-    ...mine.filter(i => i.priority !== 'P0').map(i => queueItem(i, now)),
+    ...mine.filter(i => i.priority !== 'P0').map(qItem),
     ...pulls
       .filter(p => !isLoopDraft(p, policy.adopt))
       .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
@@ -556,17 +641,41 @@ export function computeStatus(s) {
         ageDays: ageDays(p.created_at, now),
         url: p.html_url,
         priority: 'P2',
+        age: ageText(p.created_at, now),
+        group: 'review',
       })),
   ];
+  // An issue that the triage holds for the owner (the card's "HELD" block).
+  const held = issues
+    .filter(
+      i =>
+        labelsOf(i).includes('needs-decision') &&
+        !labelsOf(i).includes(QUEUE_LABEL),
+    )
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+    .map(i => ({
+      type: 'held',
+      number: i.number,
+      title: i.title,
+      since: i.created_at,
+      ageDays: ageDays(i.created_at, now),
+      age: ageText(i.created_at, now),
+      url: i.html_url,
+      note: 'Held on the Daily card for your decision. Reply on the issue in one line: fix it, or close it.',
+    }));
   const needsYou = {
     counts: {
       decisions: items.filter(i => i.type === 'decision').length,
       actions: items.filter(i => i.type === 'action').length,
       approvals: items.filter(i => i.type === 'approve').length,
       reviews: items.filter(i => i.type === 'review').length,
+      now: items.filter(i => i.group === 'now').length,
+      later: items.filter(i => i.group === 'later').length,
+      held: held.length,
     },
     stewardInfo: queue.filter(i => i.kind === 'info').length,
     items,
+    held,
   };
 
   // The Steward: it posts a line only when the queue has items.
@@ -581,7 +690,9 @@ export function computeStatus(s) {
   for (const st of stages.filter(x => x.verdict === 'STUCK')) {
     const o = outcomes[st.key];
     bottlenecks.push(
-      `${st.name} stopped two due days in a row: ${o ? runProblem(o) : st.problem || st.who}.`,
+      `${st.name} stopped two due days in a row: ${
+        o ? runProblem(o) : st.problem || st.who
+      }.`,
     );
   }
   for (const i of items.filter(x => x.priority === 'P0'))
@@ -599,7 +710,11 @@ export function computeStatus(s) {
   );
   if (old.length)
     bottlenecks.push(
-      `${plural(old.length, 'item')} ${old.length === 1 ? 'waits' : 'wait'} for you more than ${LIMITS.ownerWaitDays} days (the oldest: ${old[0].number ? `#${old[0].number}` : old[0].title}, ${old[0].ageDays} days).`,
+      `${plural(old.length, 'item')} ${
+        old.length === 1 ? 'waits' : 'wait'
+      } for you more than ${LIMITS.ownerWaitDays} days (the oldest: ${
+        old[0].number ? `#${old[0].number}` : old[0].title
+      }, ${old[0].ageDays} days).`,
     );
   if (stewardBad)
     bottlenecks.push(
@@ -627,6 +742,49 @@ export function computeStatus(s) {
   if (level !== 'GREEN' && bottlenecks.length)
     reason = bottlenecks[0].replace(/\.$/, '');
 
+  const week = weekStats({
+    now,
+    lines,
+    events,
+    policy,
+    queue,
+    closedQueue: s.closedQueue || [],
+  });
+  const bodies = new Map(comments.map(x => [x.id, x.body]));
+  const flow = buildFlow({
+    now,
+    owner,
+    stages,
+    lines,
+    events,
+    issues,
+    comments,
+    card,
+    cardIssue: s.cardIssue || null,
+    L: links(s.repo),
+    workflows: s.workflows,
+    triage,
+    drafts,
+    sprint,
+    audit,
+    queue,
+    closedQueue: (s.closedQueue || []).map(parseQueueIssue),
+    stewardBad,
+    week,
+    loopDrafts,
+    lastInternal,
+    handInternal,
+    builds,
+    verdicts,
+    bodyOf: id => bodies.get(id) || '',
+    waitingGo,
+    cands,
+    lastPublic,
+    everyDays,
+    failedPublish: failed || null,
+    platforms,
+  });
+
   return {
     schemaVersion: SCHEMA_VERSION,
     computedAt: new Date(now).toISOString(),
@@ -635,15 +793,13 @@ export function computeStatus(s) {
     overall: {level, reason},
     needsYou,
     stages,
+    // The 10 steps of the Pipeline page, in its order: the 8 stages (the same
+    // objects as `stages`) plus the Steward and the owner's go (n: null).
+    flow,
+    rollout: platforms,
+    builds,
     bottlenecks,
-    week: weekStats({
-      now,
-      lines,
-      events,
-      policy,
-      queue,
-      closedQueue: s.closedQueue || [],
-    }),
+    week,
     runs48h: recentRuns({now, lines, events, policy}),
     sources: {
       cardIssue: s.cardIssue || null,
@@ -654,7 +810,9 @@ export function computeStatus(s) {
   };
 }
 
-function queueItem(i, now) {
+function queueItem(i, now, {newestInternal = null} = {}) {
+  const d = queueDetail(i.body, {run: i.run});
+  const ready = notBeforeReady(d.notBefore, {now, newestInternal});
   return {
     type: i.kind,
     number: i.number,
@@ -666,6 +824,15 @@ function queueItem(i, now) {
     due: i.due || null,
     escalated: i.escalated,
     url: i.url,
+    age: ageText(i.createdAt, now),
+    why: d.why,
+    do: d.do,
+    replies: parseReplies(i.reply),
+    notBefore: d.notBefore ? {...d.notBefore, ready} : null,
+    blocks: d.blocks,
+    // "later": a "not before" condition that does not hold yet, or that the
+    // page cannot check. The item shows under "Later and held" with its text.
+    group: d.notBefore && ready !== true ? 'later' : 'now',
   };
 }
 
@@ -809,7 +976,906 @@ export function recentRuns({now, lines, events, policy}) {
       p.count = (p.count || 1) + 1;
       continue;
     }
-    out.push({...r});
+    out.push({...r, when: ptWhen(r.at)});
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// The flow of the Pipeline page: 10 steps with their detail
+// ---------------------------------------------------------------------------
+
+/** The order of the page: the 8 stages, plus the Steward after Triage and the owner's go after Audit. */
+export const FLOW_KEYS = [
+  'collect',
+  'triage',
+  'steward',
+  'fix',
+  'integrate',
+  'audit',
+  'go',
+  'promote',
+  'ramp',
+  'close',
+];
+
+const QUEUE_MAX = 6;
+
+/** "today at 15:00 PT" or "tomorrow at 15:00 PT": the next start of a daily task. */
+export function nextRun(task, now) {
+  const today = ownerDate(now);
+  const at = DAILY[task];
+  if (zonedToUtc(today, at) > now) return `today at ${at} PT`;
+  return `tomorrow at ${at} PT`;
+}
+
+const lineRow = l =>
+  runEntry({
+    at: l.at,
+    name: taskName(l.task),
+    note: runNote(l),
+    result: l.status,
+    url: l.url,
+  });
+
+const lastText = (o, task) => {
+  const d = o.days[0];
+  if (!d) return `${taskName(task)}: no due run yet`;
+  if (!d.line) return `${d.date} · ${d.status}`;
+  return `${ptWhen(d.line.at)} PT · ${d.status}`;
+};
+
+const queueOf = ({title, items, total, more = null, empty = ''}) => ({
+  title,
+  total: total ?? items.length,
+  items: items.slice(0, QUEUE_MAX),
+  more: more && more.url ? more : null,
+  empty,
+});
+
+const issueRow = (i, now, {age = 'created', suffix = ''} = {}) => ({
+  ref: `#${i.number}`,
+  title: `${i.title}${suffix}`,
+  age: ageText(age === 'updated' ? i.updated_at : i.created_at, now),
+  url: i.html_url,
+});
+
+const fixedSuffix = i => {
+  const b = labelsOf(i)
+    .filter(l => /^fixed-in:\d+$/.test(l))
+    .map(l => l.slice(9));
+  return b.length ? ` · fixed in ${b.join(', ')}` : '';
+};
+
+/**
+ * Add the detail fields to each stage, and make the two side steps. The stage
+ * objects of `stages` gain the fields in place; `flow` holds the same objects
+ * in the page's order.
+ */
+function buildFlow(c) {
+  const {now, stages, lines, events, issues, card, L} = c;
+  const by = Object.fromEntries(stages.map(x => [x.key, x]));
+  const set = (key, fields) => Object.assign(by[key], fields);
+
+  // 1. Collect
+  {
+    const st = by.collect;
+    const rows = [];
+    const notes = [];
+    for (const [file, name] of Object.entries(COLLECT_WORKFLOWS)) {
+      const runs = (c.workflows?.[file] || [])
+        .filter(r => r.status === 'completed')
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      if (runs[0])
+        rows.push(
+          runEntry({
+            at: runs[0].created_at,
+            name,
+            note: 'scheduled',
+            result: runs[0].conclusion,
+            url: runs[0].html_url,
+          }),
+        );
+      const fails = runs.filter(
+        r =>
+          r.conclusion !== 'success' &&
+          now - Date.parse(r.created_at) < 7 * DAY,
+      );
+      if (fails.length && runs[0]?.conclusion === 'success')
+        notes.push(
+          `${name} failed ${
+            fails.length === 1 ? 'once' : `${fails.length} times`
+          } in the last 7 days (${short(
+            fails[0].created_at,
+          )}); the next run passed.`,
+        );
+    }
+    rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+    const filed = issues
+      .filter(i => now - Date.parse(i.created_at) < DAY)
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const why =
+      st.verdict === 'OK'
+        ? [
+            'Both collect workflows ran in the last 30 hours, and the newest run of each passed.',
+            ...notes,
+          ].join(' ')
+        : `${st.problem || 'A collect workflow did not run'}.`;
+    set('collect', {
+      sub: Object.values(COLLECT_WORKFLOWS).join(' · '),
+      last: rows[0]
+        ? `${rows[0].when} PT · ${rows[0].result}`
+        : 'no scheduled run',
+      backlog: {
+        n: filed.length,
+        unit: `${filed.length === 1 ? 'issue' : 'issues'} filed in 24 h`,
+      },
+      why,
+      runs: rows,
+      queue: queueOf({
+        title: `${filed.length} filed in 24 h · ${issues.length} open`,
+        items: filed.map(i => issueRow(i, now)),
+        total: filed.length,
+        more: {
+          text: `Open the ${issues.length} open issues, the newest first`,
+          url: L.issues('sort:created-desc'),
+        },
+        empty: 'No issue was filed in the last 24 hours.',
+      }),
+      unblock:
+        st.verdict === 'OK'
+          ? 'Nothing. Both workflows run once a day on their own.'
+          : 'Open the newest failed run, and fix its cause. The next scheduled run that passes clears this.',
+      rule: 'LATE when the newest scheduled run failed or is older than 30 hours. STUCK when the last two failed.',
+    });
+  }
+
+  // 2. Triage
+  {
+    const st = by.triage;
+    const o = c.triage;
+    const inv = issues.filter(i => labelsOf(i).includes('investigate'));
+    const untouched = inv.filter(
+      i =>
+        now - Date.parse(i.updated_at) >= LIMITS.investigateUntouchedDays * DAY,
+    ).length;
+    const group = biggestGroup(inv);
+    const mine = lines.filter(l => l.task === 'triage');
+    const rows = mine.slice(-1).map(lineRow);
+    if (card)
+      rows.push(
+        runEntry({
+          at: card.at,
+          name: 'Daily card',
+          note: `card of ${card.date}`,
+          result: 'posted',
+          url: card.url,
+        }),
+      );
+    if (st.verdict === 'LATE' || st.verdict === 'STUCK')
+      rows.push(...mine.slice(-2, -1).map(lineRow));
+    rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+    let why;
+    if (st.verdict === 'LATE' || st.verdict === 'STUCK')
+      why = `The triage did not finish on its due day: ${runProblem(o)}.`;
+    else
+      why =
+        `The triage ran on ${o.days[0].date}${
+          card ? ` and posted the card at ${hhmmPT(card.at)} PT` : ''
+        }.` +
+        (st.verdict === 'BACKLOG'
+          ? ` The queue is the problem: ${untouched} of the ${inv.length} investigate issues have had no update for ${LIMITS.investigateUntouchedDays} days or more. The limit is ${LIMITS.investigateUntouched}.`
+          : ` ${untouched} of the ${inv.length} investigate issues have had no update for ${LIMITS.investigateUntouchedDays} days; the limit is ${LIMITS.investigateUntouched}.`);
+    const oldest = [...inv].sort((a, b) =>
+      a.updated_at < b.updated_at ? -1 : 1,
+    );
+    set('triage', {
+      sub: 'Cloud routine · writes the Daily card',
+      last: lastText(o, 'triage'),
+      backlog: {
+        n: untouched,
+        unit: `untouched for ${LIMITS.investigateUntouchedDays} days`,
+      },
+      why,
+      runs: rows,
+      queue: queueOf({
+        title: `${inv.length} investigate issues, the oldest first`,
+        items: oldest.slice(0, 3).map(i => issueRow(i, now, {age: 'updated'})),
+        total: inv.length,
+        more: {
+          text:
+            group && group.count > 1
+              ? `${group.count} of the ${inv.length} are in one incident group, ${group.group}. Open the list`
+              : 'Open the list',
+          url: L.issues('label:investigate sort:updated-asc'),
+        },
+        empty: 'No investigate issue is open.',
+      }),
+      unblock:
+        st.verdict === 'BACKLOG'
+          ? `Not your item. The queue must fall below ${
+              LIMITS.investigateUntouched
+            } untouched issues: a triage or hygiene session can close or group the old ${
+              group ? group.group : ''
+            } reports.`.replace('  ', ' ')
+          : st.verdict === 'LATE' || st.verdict === 'STUCK'
+            ? `Read the failed run of the cloud routine qariah-daily-triage. The next run, ${nextRun(
+                'triage',
+                now,
+              )}, clears this when it passes.`
+            : `Nothing. The routine runs every day at ${DAILY.triage} PT.`,
+      rule: `BACKLOG when ${LIMITS.investigateUntouched} or more investigate issues have no update for ${LIMITS.investigateUntouchedDays} days. LATE or STUCK come from the run line, as for every daily run.`,
+    });
+  }
+
+  // The Steward (a side step after Triage).
+  let steward;
+  {
+    const mine = lines.filter(l => l.task === 'steward');
+    const last = mine[mine.length - 1] || null;
+    const open = sortQueue(c.queue);
+    const forYou = open.filter(
+      i => i.kind === 'decision' || i.kind === 'action',
+    ).length;
+    let verdict = 'OK';
+    if (c.stewardBad) verdict = 'STUCK';
+    else if (open.length && (!last || now - Date.parse(last.at) > 8 * HOUR))
+      verdict = 'LATE';
+    else if (!last) verdict = 'IDLE';
+    const w = c.week.steward;
+    const closed = (c.closedQueue || []).length;
+    let why;
+    if (verdict === 'STUCK')
+      why =
+        'The last two Steward runs failed. Questions in the queue get no answer.';
+    else if (verdict === 'LATE')
+      why = `${plural(open.length, 'item')} ${
+        open.length === 1 ? 'is' : 'are'
+      } open, and the newest Steward run is ${
+        last ? `from ${ptWhen(last.at)} PT` : 'missing'
+      }.`;
+    else if (verdict === 'IDLE')
+      why = 'The queue is empty, and the Steward left no run line in 21 days.';
+    else
+      why = `The last two Steward runs passed: ${plural(
+        w.runs,
+        'run',
+      )} this week, ${
+        w.failed
+      } failed. In the last 7 days it answered or closed ${plural(
+        closed,
+        'queue item',
+      )}.`;
+    steward = {
+      n: null,
+      key: 'steward',
+      name: 'Owner queue · Steward',
+      verdict,
+      who: last
+        ? `Steward · ${ptWhen(last.at)} PT · ${last.status}`
+        : 'Steward · no run line',
+      details: [`${plural(open.length, 'open item')} · ${forYou} for you`],
+      problem: null,
+      sub: 'Cloud routine · answers, hands fixes to Fix, asks you',
+      last: last ? `${ptWhen(last.at)} PT · ${last.status}` : 'no run line',
+      backlog: {n: open.length, unit: 'owner items open'},
+      why,
+      runs: mine.slice(-2).reverse().map(lineRow),
+      noRunsText:
+        'The Steward writes a run line only when the queue has items.',
+      queue: queueOf({
+        title: `${plural(open.length, 'open item')}${
+          open.length
+            ? `, ${forYou === open.length ? 'all' : forYou} for you`
+            : ''
+        }`,
+        items: open.map(i => ({
+          ref: `#${i.number}`,
+          title: i.title,
+          age: ageText(i.createdAt, now),
+          url: i.url,
+        })),
+        more:
+          open.length > QUEUE_MAX
+            ? {text: 'Open the queue', url: L.issues('label:owner-queue')}
+            : null,
+        empty: 'The owner queue is empty.',
+      }),
+      unblock:
+        verdict === 'STUCK' || verdict === 'LATE'
+          ? 'Read the newest run of the cloud routine qariah-steward. The next run that passes clears this.'
+          : forYou
+            ? 'Your replies. Needs you, at the top of the page, has the exact text.'
+            : 'Nothing.',
+      rule: 'STUCK when its last two runs failed: questions then get no answer. LATE when items are open and its newest run is older than 8 hours.',
+    };
+  }
+
+  // 3. Fix
+  {
+    const st = by.fix;
+    const o = c.drafts;
+    const actionable = issues.filter(i =>
+      labelsOf(i).includes('loop-actionable'),
+    );
+    const withFix = actionable.filter(i => fixedSuffix(i)).length;
+    const why =
+      st.verdict === 'LATE' || st.verdict === 'STUCK'
+        ? `The fix loop did not finish on its due day: ${runProblem(o)}.`
+        : `The fix loop ran on ${o.days[0].date}${
+            o.days[0].line ? ` at ${hhmmPT(o.days[0].line.at)} PT` : ''
+          }. ` +
+          (c.loopDrafts.length
+            ? `${plural(c.loopDrafts.length, 'loop draft')} ${
+                c.loopDrafts.length === 1 ? 'waits' : 'wait'
+              } for the auto-sprint.`
+            : 'No loop draft is open.') +
+          (actionable.length
+            ? ` ${plural(actionable.length, 'loop-actionable issue')} ${
+                actionable.length === 1 ? 'is' : 'are'
+              } open; ${withFix} of them already ${
+                withFix === 1 ? 'has' : 'have'
+              } a fix in a build.`
+            : '');
+    set('fix', {
+      sub: 'Daily fix loop · opens draft PRs',
+      last: lastText(o, 'drafts'),
+      backlog: {n: c.loopDrafts.length, unit: 'loop drafts'},
+      why,
+      runs: lines
+        .filter(l => l.task === 'drafts')
+        .slice(-2)
+        .reverse()
+        .map(lineRow),
+      queue: queueOf({
+        title: `${plural(
+          actionable.length,
+          'loop-actionable issue',
+        )} · ${plural(c.loopDrafts.length, 'loop draft')}`,
+        items: [
+          ...c.loopDrafts.map(p => ({
+            ref: `#${p.number}`,
+            title: `${p.title} (draft PR)`,
+            age: ageText(p.created_at, now),
+            url: p.html_url,
+          })),
+          ...actionable.map(i => issueRow(i, now, {suffix: fixedSuffix(i)})),
+        ],
+        total: actionable.length + c.loopDrafts.length,
+        more:
+          actionable.length + c.loopDrafts.length > QUEUE_MAX
+            ? {text: 'Open the list', url: L.issues('label:loop-actionable')}
+            : null,
+        empty: 'No loop-actionable issue and no loop draft.',
+      }),
+      unblock:
+        st.verdict === 'BACKLOG'
+          ? `The auto-sprint must adopt the drafts: more than ${LIMITS.loopDrafts} wait.`
+          : st.verdict === 'LATE' || st.verdict === 'STUCK'
+            ? `Read the failed run of the Mac task qariah-daily-triage-fix-loop. The next run, ${nextRun(
+                'drafts',
+                now,
+              )}, clears this when it passes.`
+            : 'Nothing. A NOT READY audit with a code fault comes back here as a new issue (the dashed line from Audit).',
+      rule: `BACKLOG over ${LIMITS.loopDrafts} loop drafts. LATE when the run of the last due day is missing or failed.`,
+    });
+  }
+
+  // 4. Integrate
+  {
+    const st = by.integrate;
+    const o = c.sprint;
+    const d0 = o.days[0];
+    const hand = c.handInternal;
+    let why;
+    if (st.verdict === 'LATE' || st.verdict === 'STUCK')
+      why = `The auto-sprint did not finish on its due day: ${runProblem(o)}.`;
+    else if (st.verdict === 'IDLE')
+      why = `The auto-sprint ran on ${d0.date} and found nothing to ship.`;
+    else
+      why = `The auto-sprint ran on ${d0.date}${
+        c.lastInternal ? ` and built ${c.lastInternal.build}` : ''
+      }.`;
+    if (hand)
+      why += ` The newest internal beta, ${buildRef(hand)}, was built by hand${
+        hand.at ? ` on ${short(hand.at)}` : ''
+      }, not by the auto-sprint.`;
+    else if (c.builds.errors.length)
+      why +=
+        ' The page could not read the stores, so it does not show a build made by hand.';
+    why += ` Its next run is ${nextRun('autoSprint', now)}.`;
+    const rows = [];
+    for (const b of c.builds.internal.slice(0, 3))
+      rows.push({
+        ref: buildRef(b),
+        title: `${
+          b.by === 'auto-sprint'
+            ? 'From the auto-sprint'
+            : 'Built by hand, not by the auto-sprint'
+        } · ${storeText(b, {android: 'Play internal track'})}`,
+        age: b.at ? dayAge(b.at, now) : '',
+        url: L.pulls(b.build),
+      });
+    if (
+      c.lastInternal &&
+      !c.builds.internal.some(b => b.build === c.lastInternal.build)
+    )
+      rows.push({
+        ref: c.lastInternal.build,
+        title: 'The last internal beta from the auto-sprint',
+        age: dayAge(c.lastInternal.at, now),
+        url: c.lastInternal.url,
+      });
+    set('integrate', {
+      sub: 'Auto-sprint · builds the internal beta',
+      last: lastText(o, 'autoSprint'),
+      backlog: {n: c.loopDrafts.length, unit: 'drafts to adopt'},
+      why,
+      runs: lines
+        .filter(l => l.task === 'autoSprint')
+        .slice(-2)
+        .reverse()
+        .map(l => ({
+          ...lineRow(l),
+          note: [l.status === 'SKIPPED' ? 'nothing to ship' : null, runNote(l)]
+            .filter(Boolean)
+            .join(' · '),
+        })),
+      queue: queueOf({
+        title: 'internal betas',
+        items: rows,
+        empty: c.builds.errors.length
+          ? `The stores did not answer: ${c.builds.errors.join('; ')}.`
+          : 'No internal beta in the stores.',
+      }),
+      unblock:
+        st.verdict === 'LATE' || st.verdict === 'STUCK'
+          ? `Read the failed run of the Mac task qariah-daily-auto-sprint. The next run, ${nextRun(
+              'autoSprint',
+              now,
+            )}, clears this when it passes.`
+          : 'Nothing. It ships when a loop draft or an upstream sync waits for adoption.',
+      rule: 'IDLE when the last run was SKIPPED: it had nothing to ship. LATE when the run of the last due day is missing or failed.',
+    });
+  }
+
+  // 5. Audit
+  const verdictRows = c.verdicts
+    .slice(-4)
+    .reverse()
+    .map(e => {
+      const r = auditReason(c.bodyOf(e.id));
+      const closed = new Set((c.closedQueue || []).map(i => i.number));
+      return {
+        build: e.build,
+        action: e.action,
+        result: e.kind === 'ready' ? 'READY' : 'NOT READY',
+        at: e.at,
+        when: ptWhen(e.at),
+        reason: r.text,
+        tags: r.tags,
+        issues: r.issues,
+        url: e.url,
+        closedIssues: r.issues.filter(n => closed.has(n)),
+      };
+    });
+  {
+    const st = by.audit;
+    const o = c.audit;
+    const lv = verdictRows[0] || null;
+    const tagCount = {};
+    for (const v of verdictRows)
+      for (const t of v.tags) tagCount[t] = (tagCount[t] || 0) + 1;
+    const repeat = Object.entries(tagCount).sort((a, b) => b[1] - a[1])[0];
+    let why;
+    if (st.verdict === 'LATE' || st.verdict === 'STUCK')
+      why = `The Auditor did not finish on its due day: ${runProblem(o)}.`;
+    else if (st.verdict === 'IDLE')
+      why = 'The last Auditor run had no new candidate (SKIPPED).';
+    else why = 'The run finished, so the stage reads OK.';
+    if (lv)
+      why += ` Its verdict was ${lv.result} for ${lv.build}${
+        lv.reason
+          ? `: ${lv.reason.charAt(0).toLowerCase()}${lv.reason.slice(1)}`
+          : ''
+      }.`;
+    if (repeat && repeat[1] > 1)
+      why += ` The ${repeat[0]} stopped ${repeat[1]} of the last ${verdictRows.length} audits.`;
+    const allNot =
+      verdictRows.length && verdictRows.every(v => v.result === 'NOT READY');
+    const openBlocker =
+      lv && lv.result === 'NOT READY'
+        ? lv.issues.find(n => c.queue.some(q => q.number === n))
+        : null;
+    const blockerTitle = openBlocker
+      ? c.queue.find(q => q.number === openBlocker).title
+      : '';
+    const verdictOf = l => verdictRows.find(v => v.build === l.build) || null;
+    set('audit', {
+      sub: `Release Auditor · ${DAILY.auditor} PT${
+        lv ? ` · verdict ${lv.result} ${lv.build}` : ''
+      }`,
+      last: lastText(o, 'auditor'),
+      backlog: {
+        n: lv && lv.result === 'NOT READY' ? 1 : 0,
+        unit: 'candidate blocked',
+      },
+      why,
+      runs: lines
+        .filter(l => l.task === 'auditor')
+        .slice(-2)
+        .reverse()
+        .map(l => {
+          const v = verdictOf(l);
+          return {
+            ...lineRow(l),
+            note: [
+              v
+                ? `${v.action} ${v.build}`
+                : l.build
+                  ? `build ${l.build}`
+                  : null,
+              runNote(l, {build: false}),
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            result: v ? v.result : l.status,
+            url: v ? v.url : l.url,
+          };
+        }),
+      verdicts: verdictRows,
+      queue: queueOf({
+        title: verdictRows.length
+          ? `the last ${plural(verdictRows.length, 'verdict')}${
+              allNot
+                ? `, ${verdictRows.length === 1 ? '' : 'all '}NOT READY`
+                : ''
+            }`
+          : 'verdicts',
+        items: verdictRows.map(v => ({
+          ref: v.build,
+          title: `${v.result === 'READY' ? 'READY' : v.reason || 'NOT READY'}${
+            v.issues.length
+              ? ` (${v.issues
+                  .map(
+                    n => `#${n}${v.closedIssues.includes(n) ? ', done' : ''}`,
+                  )
+                  .join('; ')})`
+              : ''
+          }`,
+          age: ptDay(v.at),
+          url: v.url,
+        })),
+        empty: 'No verdict on the card in 21 days.',
+      }),
+      unblock: openBlocker
+        ? `#${openBlocker}: ${
+            blockerTitle.length > 90
+              ? `${blockerTitle.slice(0, 88)}…`
+              : blockerTitle
+          }. The next run, ${nextRun(
+            'auditor',
+            now,
+          )}, audits the head of qariah-main.`
+        : `Nothing. The next run, ${nextRun(
+            'auditor',
+            now,
+          )}, audits the head of qariah-main.`,
+      rule: 'OK when the run of the last due day is DONE. The verdict itself (READY or NOT READY) feeds Your go.',
+    });
+    c.auditBlocker = openBlocker || null;
+    c.verdictRows = verdictRows;
+  }
+
+  // Your go (a side step after Audit).
+  let go;
+  {
+    const waiting = c.waitingGo;
+    const lastReady =
+      [...c.verdicts].reverse().find(e => e.kind === 'ready') || null;
+    let streak = 0;
+    for (const v of c.verdictRows) {
+      if (v.result !== 'NOT READY') break;
+      streak++;
+    }
+    go = {
+      n: null,
+      key: 'go',
+      name: 'Your go',
+      verdict: 'GATE',
+      verdictText: 'YOU',
+      who: 'You · a reply on the Daily card',
+      details: [
+        waiting.length
+          ? `READY ${waiting.map(w => w.build).join(', ')} waits for your go`
+          : 'no READY build waits',
+      ],
+      problem: null,
+      sub: 'You approve a READY build on the Daily card',
+      last: waiting.length
+        ? `READY ${waiting[0].build} since ${ptWhen(waiting[0].ready?.at)} PT`
+        : lastReady
+          ? `Last READY build ${lastReady.build} on ${ptDay(lastReady.at)}`
+          : 'No READY build in 21 days',
+      backlog: {n: waiting.length, unit: 'builds to approve'},
+      whyTitle: waiting.length ? 'WHY IT WAITS' : 'WHY NOTHING WAITS',
+      why: waiting.length
+        ? `${plural(waiting.length, 'READY build')} ${
+            waiting.length === 1 ? 'waits' : 'wait'
+          } for your go. The Promoter publishes only after it.`
+        : streak && streak === c.verdictRows.length
+          ? `Nothing waits for you here. The last ${plural(
+              streak,
+              'audit',
+            )} all said NOT READY.`
+          : 'Nothing waits for you here. No READY build is open.',
+      runs: [],
+      noRunsText:
+        'This step is you. The Promoter reads your reply at 08:00 and 23:00 PT.',
+      queue: queueOf({
+        title: 'READY builds',
+        items: waiting.map(w => ({
+          ref: w.build,
+          title: `READY ${w.action} · reply: owner-reply: go ${w.action} ${w.build}`,
+          age: ageText(w.ready?.at, now),
+          url: w.ready?.url || '',
+        })),
+        more: c.cardIssue
+          ? {
+              text: `Open the Daily card (#${c.cardIssue})`,
+              url: L.issue(c.cardIssue),
+            }
+          : null,
+        empty: 'No READY build waits for your go.',
+      }),
+      unblock:
+        'When a build is READY, comment on the Daily card with exactly: owner-reply: go public-beta <build>',
+      rule: 'A READY verdict with no go puts Promote at WAITS and adds the build to Needs you.',
+    };
+  }
+
+  // 6. Promote
+  {
+    const st = by.promote;
+    const promoterLines = lines.filter(l => l.task === 'promoter');
+    const promoEvents = events.filter(e => e.kind === 'promotion');
+    const runs = [
+      ...promoterLines.map(lineRow),
+      ...promoEvents.map(e =>
+        runEntry({
+          at: e.at,
+          name: 'Promoter',
+          note: `${e.action} ${e.build}`,
+          result: e.state,
+          url: e.url,
+        }),
+      ),
+    ]
+      .sort((a, b) => (a.at < b.at ? 1 : -1))
+      .slice(0, 2);
+    const lastRun = runs[0] || null;
+    const handPublic =
+      c.builds.public.find(
+        b =>
+          b.by === 'hand' &&
+          (!c.lastPublic || Number(b.build) > Number(c.lastPublic.build)),
+      ) || null;
+    let why;
+    if (st.verdict === 'WAITS') why = 'A READY build waits for your go.';
+    else if (st.verdict === 'LATE' && c.failedPublish)
+      why = `The publish of ${c.failedPublish.build} ${
+        c.failedPublish.state === 'stale' ? 'stopped' : 'failed'
+      }.`;
+    else if (st.verdict === 'LATE')
+      why = c.lastPublic
+        ? `The target is a public beta every ${
+            c.everyDays
+          } days. The last one from the Promoter is ${
+            c.lastPublic.build
+          }, ${ago(c.lastPublic.at, now)}.`
+        : `The target is a public beta every ${c.everyDays} days, and the Promoter has not published one yet.`;
+    else
+      why = c.lastPublic
+        ? `The Promoter published ${c.lastPublic.build} ${ago(
+            c.lastPublic.at,
+            now,
+          )}.`
+        : 'The Promoter has a build in progress.';
+    if (handPublic)
+      why += ` Public beta ${buildRef(handPublic)} went out by hand${
+        handPublic.at ? ` on ${short(handPublic.at)}` : ''
+      } (${storeText(handPublic, {
+        android: 'Play beta track',
+      })}). The rule counts only Promoter builds${
+        st.verdict === 'LATE' ? ', so the stage still reads LATE' : ''
+      }.`;
+    const approved = c.cands.filter(
+      x => x.state === 'approved' || x.state === 'in-progress',
+    );
+    set('promote', {
+      sub: 'Promoter · 08:00 and 23:00 PT · public beta',
+      last: lastRun
+        ? `${lastRun.when} PT · ${lastRun.result}`
+        : 'No public beta from the Promoter yet',
+      backlog: {n: approved.length, unit: 'approved builds'},
+      why,
+      runs,
+      lastRun,
+      noRunsText:
+        'The Promoter writes a run line only when it publishes. It has none in 21 days.',
+      queue: queueOf({
+        title: 'public betas',
+        items: c.builds.public.slice(0, 3).map(b => ({
+          ref: buildRef(b),
+          title: `${
+            b.by === 'Promoter' ? 'By the Promoter' : 'By hand'
+          } · ${storeText(b, {android: 'Play beta track'})}`,
+          age: b.at ? dayAge(b.at, now) : '',
+          url: L.pulls(b.build),
+        })),
+        empty: c.builds.errors.length
+          ? `The stores did not answer: ${c.builds.errors.join('; ')}.`
+          : 'No public beta in the stores.',
+      }),
+      unblock:
+        st.verdict === 'WAITS'
+          ? 'Your go. Needs you, at the top of the page, has the exact text.'
+          : `A READY verdict and your go.${
+              c.auditBlocker ? ` The audit needs #${c.auditBlocker} first.` : ''
+            }`,
+      rule: `LATE when there is no Promoter public beta, or the last one is older than ${c.everyDays} days. WAITS when a READY build waits for your go.`,
+    });
+  }
+
+  // 7. Ramp
+  {
+    const st = by.ramp;
+    const p = c.platforms;
+    const rolloutLines = c.comments
+      .filter(
+        x =>
+          /^rollout:/.test(String(x.body || '')) &&
+          String(x.user?.login || '').toLowerCase() === c.owner.toLowerCase(),
+      )
+      .sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+    const rl = rolloutLines[rolloutLines.length - 1];
+    const runs = [];
+    if (card)
+      runs.push(
+        runEntry({
+          at: card.at,
+          name: 'Daily card',
+          note: 'Rollout lines',
+          result: 'posted',
+          url: card.url,
+        }),
+      );
+    if (rl)
+      runs.push(
+        runEntry({
+          at: rl.created_at,
+          name: 'Rollout line',
+          note: clean(
+            String(rl.body)
+              .split('\n')[0]
+              .replace(/^rollout:\s*/, ''),
+          ).slice(0, 90),
+          result: 'line',
+          url: rl.html_url,
+        }),
+      );
+    const anomalies = issues.filter(i => labelsOf(i).includes('anomaly'));
+    const full = iosFullDate(p, card?.date);
+    const liveText = [p.ios?.line, p.android?.line]
+      .filter(Boolean)
+      .map(x => x.replace(/\.$/, ''))
+      .join('. ');
+    let why;
+    if (st.verdict === 'IDLE') why = 'No rollout is in flight.';
+    else if (st.verdict === 'WAITS')
+      why = `The Rollout lines of the card show a pause, a halt or a review: ${liveText}.`;
+    else
+      why = `A rollout is in flight and the card shows no pause, halt or review.${
+        liveText ? ` ${liveText}.` : ''
+      }`;
+    set('ramp', {
+      sub: rolloutSub(p),
+      last: card
+        ? `Card of ${ptDay(card.at)} · ${hhmmPT(card.at)} PT`
+        : 'no card in 21 days',
+      backlog: {n: anomalies.length, unit: 'anomaly issues'},
+      why,
+      runs,
+      queue: queueOf({
+        title: `${plural(anomalies.length, 'anomaly issue')} open`,
+        items: anomalies.map(i => issueRow(i, now, {suffix: fixedSuffix(i)})),
+        empty: 'No anomaly issue is open.',
+      }),
+      unblock:
+        st.verdict === 'WAITS'
+          ? 'A person resumes the ramp, or the store review ends. The card shows the state each day.'
+          : st.verdict === 'IDLE'
+            ? 'Nothing.'
+            : full
+              ? `Nothing. If nobody pauses it, iOS reaches 100 % on day 7, about ${full.slice(
+                  5,
+                )}.`
+              : 'Nothing. The card shows the state each day.',
+      rule: 'WAITS when the Rollout lines of the card say PAUSED, HALTED or review. IDLE when no rollout is in flight.',
+    });
+    c.iosFull = full;
+  }
+
+  // 8. Close
+  {
+    const groups = fixedByBuild(issues);
+    const fixedN = issues.filter(i =>
+      labelsOf(i).some(l => /^fixed-in:\d+$/.test(l)),
+    ).length;
+    const p = c.platforms;
+    const notFull = [
+      p.ios && p.ios.phased !== 'COMPLETE'
+        ? `iOS ${p.ios.version || ''}`.trim()
+        : null,
+      p.android && p.android.percent != null && p.android.percent < 100
+        ? 'Android'
+        : null,
+    ].filter(Boolean);
+    set('close', {
+      sub: 'prod-close · after 100 % on both stores',
+      last: fixedN
+        ? notFull.length
+          ? `Waits for 100 % on ${notFull.join(' and ')}`
+          : 'Waits for prod-close'
+        : 'Nothing waits',
+      backlog: {n: fixedN, unit: 'fixed issues wait'},
+      why: fixedN
+        ? `${plural(fixedN, 'open issue')} ${
+            fixedN === 1 ? 'has' : 'have'
+          } a fix in a build that is not at 100 % in production yet. prod-close closes them, and resolves their Sentry issues, only when the rollout ends.`
+        : 'No open issue carries a fixed-in label.',
+      fixedByBuild: groups,
+      runs: [],
+      noRunsText:
+        'prod-close runs once the rollout reaches 100 % on both stores.',
+      queue: queueOf({
+        title: `${plural(fixedN, 'issue')}, by the build that fixes them`,
+        items: groups.map(g => ({
+          ref: g.build,
+          title:
+            g.count <= 3
+              ? g.issues.map(i => `#${i.number}`).join(', ')
+              : 'fixed issues',
+          age: plural(g.count, 'issue'),
+          url: L.issues(`label:fixed-in:${g.build}`),
+        })),
+        total: fixedN,
+        more:
+          groups.length > QUEUE_MAX
+            ? {
+                text: 'Open every issue with a fixed-in label',
+                url: L.issues(
+                  `label:${groups.map(g => `fixed-in:${g.build}`).join(',')}`,
+                ),
+              }
+            : null,
+        empty: 'No fixed issue waits.',
+      }),
+      unblock: fixedN
+        ? `${
+            notFull.length
+              ? `${notFull.join(' and ')} at 100 %${
+                  c.iosFull && notFull[0]?.startsWith('iOS')
+                    ? ` (about ${c.iosFull.slice(5)})`
+                    : ''
+                }. `
+              : ''
+          }Then the rollout file closes and prod-close runs.`
+        : 'Nothing.',
+      rule: 'WAITS while any open issue carries a fixed-in label. OK when none does.',
+    });
+  }
+
+  const all = {...by, steward, go};
+  return FLOW_KEYS.map(k => all[k]);
 }

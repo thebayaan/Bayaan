@@ -11,6 +11,7 @@ import {
   cardRollout,
   computeStatus,
   dueDates,
+  FLOW_KEYS,
   isLoopDraft,
   parseRunLines,
   recentRuns,
@@ -358,6 +359,9 @@ test('a P0 owner decision is first in "needs you" and makes the overall RED', ()
     actions: 1,
     approvals: 0,
     reviews: 1,
+    now: 2,
+    later: 0,
+    held: 0,
   });
   assert.equal(st.needsYou.stewardInfo, 1);
   assert.ok(
@@ -577,4 +581,206 @@ test('the CLI on the fixture file prints the status JSON', () => {
     text,
     /^pipeline 2026-11-10: RED · Audit stopped two due days in a row/,
   );
+});
+
+// ---------------------------------------------------------------------------
+// The flow of the Pipeline page (scripts/lib/pipeline-flow.mjs)
+// ---------------------------------------------------------------------------
+
+test('bug: a run line shows its date in Los Angeles, not the UTC date', () => {
+  // The auditor of 11-09 posts at 05:40Z on 11-10: 21:40 PT on 11-09. Before
+  // the fix the line read "11-10 21:40 PT", a UTC date with a PT time.
+  const st = computeStatus(sources());
+  const audit = stage(st, 'audit');
+  assert.equal(audit.who, 'Auditor · 2026-11-09 · 11-09 21:40 PT · SKIPPED');
+  assert.doesNotMatch(audit.who, /11-10 21:40/);
+  assert.equal(audit.last, '11-09 21:40 PT · SKIPPED');
+  assert.equal(audit.runs[0].when, '11-09 21:40');
+  assert.equal(audit.runs[1].when, '11-08 21:40');
+  // The same rule for a workflow run and a verdict.
+  const late = computeStatus(
+    sources({
+      workflows: {
+        ...goodWorkflows(),
+        'signals-snapshot.yml': [
+          wfRun('2026-11-10T05:30:00Z', 'failure'),
+          wfRun('2026-11-09T19:30:00Z'),
+        ],
+      },
+    }),
+  );
+  assert.match(
+    stage(late, 'collect').who,
+    /Signals snapshot 11-09 21:30 PT failure/,
+  );
+});
+
+test('the flow has 10 steps; the 8 stages are the same objects with the detail fields', () => {
+  const st = computeStatus(sources());
+  assert.deepEqual(
+    st.flow.map(s => s.key),
+    FLOW_KEYS,
+  );
+  assert.equal(st.stages.length, 8);
+  for (const s of st.stages)
+    assert.equal(st.flow.find(f => f.key === s.key).n, s.n);
+  const steward = st.flow.find(s => s.key === 'steward');
+  const go = st.flow.find(s => s.key === 'go');
+  assert.equal(steward.n, null);
+  assert.equal(go.n, null);
+  assert.equal(go.verdict, 'GATE');
+  assert.equal(go.verdictText, 'YOU');
+  // The side steps do not change the overall line.
+  assert.equal(st.overall.level, 'GREEN');
+  for (const s of st.flow) {
+    for (const k of ['sub', 'last', 'why', 'unblock', 'rule']) {
+      assert.equal(typeof s[k], 'string', `${s.key}.${k}`);
+      assert.ok(s[k].length > 0, `${s.key}.${k} is empty`);
+    }
+    assert.equal(typeof s.backlog.n, 'number', `${s.key}.backlog`);
+    assert.ok(Array.isArray(s.runs), `${s.key}.runs`);
+    assert.ok(Array.isArray(s.queue.items), `${s.key}.queue`);
+    for (const r of s.runs) assert.match(r.when, /^\d{2}-\d{2} \d{2}:\d{2}$/);
+  }
+  // The rows of the last 48 hours carry the PT time too.
+  for (const r of st.runs48h) assert.match(r.when, /^\d{2}-\d{2} \d{2}:\d{2}$/);
+});
+
+test('the fixture: hand builds, audit reasons, needs-you groups, rollout, close', () => {
+  const st = computeStatus(JSON.parse(readFileSync(FIXTURE, 'utf8')));
+  const by = Object.fromEntries(st.flow.map(s => [s.key, s]));
+  // Integrate: the auto-sprint built 3901; 3902 was built by hand after it.
+  assert.match(
+    by.integrate.details[0],
+    /newest internal beta 3\.2\.6 \(3902\), built by hand/,
+  );
+  assert.match(by.integrate.details[1], /from the auto-sprint 3901/);
+  assert.match(by.integrate.why, /3\.2\.6 \(3902\), was built by hand/);
+  assert.deepEqual(
+    by.integrate.queue.items.map(i => i.ref),
+    ['3.2.6 (3902)', '3.2.6 (3901)'],
+  );
+  assert.match(by.integrate.queue.items[1].title, /^From the auto-sprint/);
+  // Promote: the public beta 3880 went out by hand; the Promoter made none.
+  assert.match(by.promote.why, /Public beta 3\.2\.6 \(3880\) went out by hand/);
+  assert.equal(by.promote.lastRun, null);
+  // Audit: the reason of each verdict.
+  const v = by.audit.verdicts;
+  assert.deepEqual(
+    v.map(x => [x.build, x.result]),
+    [
+      ['3895', 'READY'],
+      ['3890', 'NOT READY'],
+    ],
+  );
+  assert.equal(v[1].reason, 'Disk floor: 21 GB free, 28 GB needed');
+  assert.deepEqual(v[1].tags, ['disk floor']);
+  assert.deepEqual(v[1].issues, [14]);
+  // Your go: READY 3895 waits.
+  assert.equal(by.go.backlog.n, 1);
+  assert.equal(by.go.queue.items[0].ref, '3895');
+  // Needs you: the approval and the P1 action are "now"; AUTH-13 waits for a build above 3902.
+  const ny = st.needsYou;
+  const n14 = ny.items.find(i => i.number === 14);
+  assert.equal(
+    n14.do,
+    'Run ~/.claude/bin/qariah-disk-report.sh, then delete the lines it marks SAFE.',
+  );
+  assert.deepEqual(n14.replies, [{text: 'done'}]);
+  assert.deepEqual(n14.blocks, ['audit', 'promote']);
+  assert.equal(n14.group, 'now');
+  const n15 = ny.items.find(i => i.number === 15);
+  assert.equal(n15.group, 'later');
+  assert.deepEqual(n15.notBefore, {
+    text: 'build>3902',
+    build: 3902,
+    date: null,
+    ready: false,
+  });
+  assert.equal(n15.do, 'Run case AUTH-13 on iOS and on Android');
+  assert.equal(
+    ny.items.find(i => i.type === 'approve').replies[0].text,
+    'owner-reply: go public-beta 3895',
+  );
+  assert.deepEqual(
+    ny.held.map(h => h.number),
+    [16],
+  );
+  assert.equal(ny.counts.held, 1);
+  assert.equal(ny.counts.later, 1);
+  assert.equal(ny.counts.now, 3); // #11 (decision), #14 (action), the approval
+  // Ramp: each platform.
+  assert.equal(st.rollout.ios.build, '3772');
+  assert.equal(st.rollout.android.percent, 50);
+  assert.equal(
+    by.ramp.sub,
+    'iOS 3.2.3 (3772) phased day 6 · Android vc3763 50 %',
+  );
+  // Close: the issues by the build that fixes them.
+  assert.deepEqual(by.close.fixedByBuild, [
+    {build: '3901', count: 1, issues: [{number: 13, title: 'Fixed in 3901'}]},
+  ]);
+  assert.equal(by.close.queue.items[0].ref, '3901');
+  // The stores answered.
+  assert.deepEqual(st.builds.errors, []);
+});
+
+test('a store that does not answer gives a plain line, and no hand build', () => {
+  const st = computeStatus(
+    sources({
+      store: {
+        errors: ['Google Play: Play 403 on POST edits'],
+        ios: null,
+        android: null,
+      },
+    }),
+  );
+  const integrate = st.flow.find(s => s.key === 'integrate');
+  assert.match(
+    integrate.queue.empty,
+    /The stores did not answer: Google Play: Play 403/,
+  );
+  assert.match(integrate.why, /could not read the stores/);
+  assert.deepEqual(st.builds.errors, ['Google Play: Play 403 on POST edits']);
+});
+
+test('the Steward step: STUCK after two failed runs; LATE when items wait and no run for 8 h', () => {
+  const q = issueBody => ({
+    number: 31,
+    title: 'Pick a name',
+    labels: ['owner-queue', 'decision'],
+    body: issueBody,
+    created_at: '2026-11-10T00:00:00Z',
+    updated_at: '2026-11-10T00:00:00Z',
+    html_url: 'https://example.test/i/31',
+  });
+  const two = [
+    run('steward', '2026-11-10', 'FAILED', '2026-11-10T17:00:00Z'),
+    run('steward', '2026-11-10', 'FAILED', '2026-11-10T19:00:00Z'),
+  ];
+  const stuck = computeStatus(
+    sources({
+      comments: [...goodRuns(), ...two],
+      issues: [q('## Reply\n\nA | B')],
+    }),
+  );
+  assert.equal(stuck.flow.find(s => s.key === 'steward').verdict, 'STUCK');
+  assert.equal(stuck.overall.level, 'AMBER');
+  const late = computeStatus(
+    sources({
+      comments: [
+        ...goodRuns(),
+        run('steward', '2026-11-10', 'DONE', '2026-11-10T08:00:00Z'),
+      ],
+      issues: [q('## Reply\n\nA | B')],
+    }),
+  );
+  const s = late.flow.find(x => x.key === 'steward');
+  assert.equal(s.verdict, 'LATE');
+  assert.deepEqual(
+    s.queue.items.map(i => i.ref),
+    ['#31'],
+  );
+  const ok = computeStatus(sources());
+  assert.equal(ok.flow.find(x => x.key === 'steward').verdict, 'IDLE');
 });

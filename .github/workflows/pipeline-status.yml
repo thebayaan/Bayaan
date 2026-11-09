@@ -19,7 +19,13 @@
 #
 # SECRETS (repository): SIGNALS_R2_ACCOUNT_ID, SIGNALS_R2_ACCESS_KEY_ID,
 # SIGNALS_R2_SECRET_ACCESS_KEY, SIGNALS_R2_BUCKET (the same keys as the signals
-# snapshot). Rules and verdicts: scripts/lib/pipeline-status.mjs.
+# snapshot). For the store read (read only: the newest TestFlight builds and
+# the Play tracks, to show a beta that a person made by hand):
+# APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
+# APP_STORE_CONNECT_API_KEY_P8_B64, GOOGLE_PLAY_SA_JSON (the same keys as the
+# Diagnostics Watch). A store that does not answer gives an `errors` line in
+# the status; the job still passes. Rules and verdicts:
+# scripts/lib/pipeline-status.mjs and scripts/lib/pipeline-flow.mjs.
 
 name: Pipeline status
 
@@ -65,7 +71,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 1
-          sparse-checkout: scripts
+          # config/ holds branding.js: scripts/lib/app-ids.mjs reads the app ids from it.
+          sparse-checkout: |
+            scripts
+            config
 
       - uses: actions/setup-node@v5
         with:
@@ -79,4 +88,8 @@ jobs:
           SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
           SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
           SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
         run: node --dns-result-order=ipv4first scripts/pipeline-status.mjs --upload
