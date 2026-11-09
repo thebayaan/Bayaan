@@ -1475,9 +1475,7 @@ function buildFlow(c) {
     else why = 'The run finished, so the stage reads OK.';
     if (lv)
       why += ` Its verdict was ${lv.result} for ${lv.build}${
-        lv.reason
-          ? `: ${lv.reason.charAt(0).toLowerCase()}${lv.reason.slice(1)}`
-          : ''
+        lv.reason && lv.result !== 'READY' ? ` (${lv.reason})` : ''
       }.`;
     if (repeat && repeat[1] > 1)
       why += ` The ${repeat[0]} stopped ${repeat[1]} of the last ${verdictRows.length} audits.`;
@@ -1549,11 +1547,7 @@ function buildFlow(c) {
         empty: 'No verdict on the card in 21 days.',
       }),
       unblock: openBlocker
-        ? `#${openBlocker}: ${
-            blockerTitle.length > 90
-              ? `${blockerTitle.slice(0, 88)}…`
-              : blockerTitle
-          }. The next run, ${nextRun(
+        ? `#${openBlocker}: ${blockerTitle.replace(/[.…\s]+$/, '')}. The next run, ${nextRun(
             'auditor',
             now,
           )}, audits the head of qariah-main.`

@@ -784,3 +784,26 @@ test('the Steward step: STUCK after two failed runs; LATE when items wait and no
   const ok = computeStatus(sources());
   assert.equal(ok.flow.find(x => x.key === 'steward').verdict, 'IDLE');
 });
+
+test('the audit texts: the reason in brackets, the blocker title in full', () => {
+  const st = computeStatus(JSON.parse(readFileSync(FIXTURE, 'utf8')));
+  const audit = st.flow.find(s => s.key === 'audit');
+  // The newest verdict of the fixture is READY 3895: no reason in brackets.
+  assert.match(audit.why, /Its verdict was READY for 3895\./);
+  const late = computeStatus({
+    ...JSON.parse(readFileSync(FIXTURE, 'utf8')),
+    comments: JSON.parse(readFileSync(FIXTURE, 'utf8')).comments.filter(
+      c => !/^release-audit: READY/.test(c.body),
+    ),
+  });
+  const a = late.flow.find(s => s.key === 'audit');
+  assert.match(
+    a.why,
+    /NOT READY for 3890 \(Disk floor: 21 GB free, 28 GB needed\)\./,
+  );
+  assert.match(
+    a.unblock,
+    /^#14: Free 11 GB on the Mac for the Auditor\. The next run/,
+  );
+  assert.doesNotMatch(a.unblock, /…\./);
+});
