@@ -92,3 +92,23 @@ Another session installed its PR #798 test app between the parts of the run; eac
 ## Deferred
 
 TECH_DEBT #402 (bidi cut of a name with an honorific), #411 (a bookmark in List view opens at page 1), #403 (pinned profile hero), #404 (reader toolbar panel button), #405 (the error screen's event id), #406 (`UIPrefersShowingLanguageSettings` check), #407 (no iOS simulator driver), #408 (Android tablets letterbox), #409 (tafsir range line in Arabic), #410 (a deep link after a view-type change). The Arabic drafts of this sprint (review pack rows 379–389, native rows 31–46) wait for the native-speaker review. Upstream candidates (not posted): the `TabletReciterHero` `details` slot, the sidebar section params, the Settings sections seam, the `userUploads` gate in `AddToCollectionSheet`, the 420 pt spread floor, the ayah panel (an RFC), the Android RTL pager start.
+
+## After the merge (2026-11-08)
+
+The owner chose 3.2.5 for the iPad release (relayed by the deployment-pipeline session, which owns the 3.2.5 public beta and production). This session merged #800, uploaded the internal betas 3.2.5 (4406) from `qariah-main` `971c500d1` (tag `v3.2.5`), and closed the release-notes step:
+
+| PR | What | Merge |
+|---|---|---|
+| [#803](https://github.com/omar-zarka/qariah-v2/pull/803) | The iOS Language screen and its alert said "Bayaan's Settings" (upstream `common:language.iosNote`, `iosSettingsMessage`, no Qariah override; came in with Pass D). Overrides plus `i18n/__tests__/qariahNoUpstreamAppName.test.ts`, which fails on the upstream app's name in any resolved English or Arabic UI string. | `17adff4ba` |
+| [#804](https://github.com/omar-zarka/qariah-v2/pull/804) | The records: the betas, `buildsToWatch` += 4406, the manifest row Closed. | `2603a10ba` |
+| [#808](https://github.com/omar-zarka/qariah-v2/pull/808) | The 3.2.5 update pages: one page set for each release (`QARIAH_RELEASE_SETS`), newest first, the 3.2.3 set kept, the feedback page once; and the Android RTL fix of the update sheet. | `7a8645985` |
+
+**An escaped defect, found by the release-notes run:** on Android in Arabic, the update sheet's button followed a mirrored page index (a horizontal FlatList in RTL counts both its viewability index and `scrollToIndex` from the last page). Page one showed "Get Started" and closed the sheet, so an Arabic Android user saw only the first update page. It was already in 3.2.3 (the Arabic UI shipped there). The test that catches it: `components/modals/WhatsNewOnboarding/__tests__/visiblePageIndex.test.ts`; device evidence after a real 3.2.4 → 3.2.5 update, EN and AR, on the Pixel 3 and the test iPhone, is in the tester guide. The first fix mapped only the viewability index; the device re-run showed "Next" on page two going back, and the second fix mapped `scrollToIndex` too.
+
+**Two process slips, and the rule:**
+1. #803 went to GitHub with a blocking branding failure: the new test names the upstream app on purpose, and the local branding check did not run before the push. Fixed with one allowlist line. Rule: run `node scripts/ci-local.mjs` (it holds the branding step) before every push of a fix PR, not only before marking a sprint PR ready.
+2. A push was chained after `ci-local … | tail`, so the pipe's exit code (tail's) hid a Jest FAIL. The push went to a feature branch with no PR, the full Jest run then passed (6037 tests; a flake of that run), and the branch was checked again before its PR. Rule: capture the gate's exit code before any pipe, and push only on that code.
+
+**Closes:** TECH_DEBT #385 (the iPad layout) and #349 (the screens patch at react-native-screens 4.30) move to the archive.
+
+**Owner items left:** the tester guide (https://claude.ai/artifact/XvwqFyjGdXV3QB5ecsneDC): the two owner checks and the 3.2.5 text sign-off; the Arabic review of rows 379–395.
