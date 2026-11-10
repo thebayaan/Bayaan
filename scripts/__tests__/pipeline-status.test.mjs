@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {
   cardRollout,
   computeStatus,
+  newestPublicBeta,
   dueDates,
   FLOW_KEYS,
   isLoopDraft,
@@ -266,15 +267,115 @@ test('a READY build with no go WAITS, and it is a "needs you" item with the exac
   assert.match(stage(go, 'promote').details[0], /publishing 3905/);
 });
 
-test('a public beta older than the target is LATE, and AMBER overall', () => {
+// Owner rule (2026-11-09): an old public beta is not a problem when nothing
+// waits to go out.
+test('an old public beta with nothing READY is OK, not LATE', () => {
   const comments = [
     ...goodRuns(),
     ...promotionDone('3880', '2026-11-05T18:00:00Z'),
   ];
   const st = computeStatus(sources({comments}));
-  assert.equal(stage(st, 'promote').verdict, 'LATE');
+  const p = stage(st, 'promote');
+  assert.equal(p.verdict, 'OK');
+  assert.equal(p.details[0], 'nothing waits to go out');
+  assert.match(p.details[1], /last public beta 3880 .* by the Promoter/);
+  assert.doesNotMatch(st.overall.reason || '', /Promote is late/);
+  const flow = Object.fromEntries(st.flow.map(s => [s.key, s]));
+  assert.match(flow.promote.why, /^Nothing waits to go out\./);
+  assert.doesNotMatch(flow.promote.rule, /every \d+ days/);
+});
+
+test('an approved build that is not out 24 hours after the go is LATE', () => {
+  const comments = [
+    ...goodRuns(),
+    ...promotionDone('3890', '2026-11-08T18:00:00Z'),
+    comment(
+      `release-audit: READY public-beta 3905 commit=${SHA}`,
+      '2026-11-09T05:45:00Z',
+    ),
+    comment('owner-reply: go public-beta 3905', '2026-11-09T15:00:00Z'),
+  ];
+  const st = computeStatus(sources({comments}));
+  const p = stage(st, 'promote');
+  assert.equal(p.verdict, 'LATE');
+  assert.match(p.details[0], /3905 approved 29 h ago, not published/);
   assert.equal(st.overall.level, 'AMBER');
-  assert.match(st.overall.reason, /Promote is late: last public beta 3880/);
+  const flow = Object.fromEntries(st.flow.map(s => [s.key, s]));
+  assert.match(flow.promote.why, /You approved 3905 29 h ago/);
+  // Under 24 hours, the same approval is still "publishing".
+  const early = computeStatus(
+    sources({comments, now: Date.parse('2026-11-10T10:00:00Z')}),
+  );
+  assert.equal(stage(early, 'promote').verdict, 'OK');
+  assert.match(stage(early, 'promote').details[0], /publishing 3905/);
+});
+
+test('a public beta made by hand covers the READY builds up to its number', () => {
+  const comments = [
+    ...goodRuns(),
+    ...promotionDone('3890', '2026-11-08T18:00:00Z'),
+    comment(
+      `release-audit: READY public-beta 3895 commit=${SHA}`,
+      '2026-11-09T05:45:00Z',
+    ),
+  ];
+  const store = {
+    readAt: '2026-11-10T19:59:00Z',
+    ios: {
+      app: [
+        {
+          build: '3899',
+          version: '3.2.6',
+          uploadedAt: '2026-11-09T18:00:00Z',
+          internal: 'IN_BETA_TESTING',
+          external: 'IN_BETA_TESTING',
+          expired: false,
+        },
+      ],
+      beta: [],
+    },
+    android: {
+      internal: [],
+      beta: [{versionCodes: ['3899'], status: 'completed', name: '3899'}],
+      production: [],
+    },
+  };
+  const st = computeStatus(sources({comments, store}));
+  const p = stage(st, 'promote');
+  assert.equal(p.verdict, 'OK');
+  assert.match(p.details[1], /last public beta 3899 .*by hand/);
+  assert.equal(st.needsYou.counts.approvals, 0, 'no go for a covered build');
+  // A READY build above the hand build still waits for the go.
+  const newer = computeStatus(
+    sources({
+      store,
+      comments: [
+        ...comments,
+        comment(
+          `release-audit: READY public-beta 3905 commit=${SHA}`,
+          '2026-11-10T05:45:00Z',
+        ),
+      ],
+    }),
+  );
+  assert.equal(stage(newer, 'promote').verdict, 'WAITS');
+  assert.equal(newer.needsYou.counts.approvals, 1);
+});
+
+test('newestPublicBeta takes the higher build of the Promoter line and the stores', () => {
+  assert.equal(newestPublicBeta(null, []), null);
+  assert.deepEqual(
+    newestPublicBeta({build: '3890', at: '2026-11-08T18:00:00Z'}, [
+      {build: '3899', at: null, by: 'hand'},
+      {build: '3880', at: null, by: 'hand'},
+    ]),
+    {build: '3899', at: null, by: 'hand'},
+  );
+  assert.equal(
+    newestPublicBeta({build: '3900', at: 'x'}, [{build: '3899', by: 'hand'}])
+      .by,
+    'Promoter',
+  );
 });
 
 test('collect: two failed snapshots are STUCK; no run for 30 hours is LATE', () => {
@@ -662,7 +763,10 @@ test('the fixture: hand builds, audit reasons, needs-you groups, rollout, close'
   );
   assert.match(by.integrate.queue.items[1].title, /^From the auto-sprint/);
   // Promote: the public beta 3880 went out by hand; the Promoter made none.
-  assert.match(by.promote.why, /Public beta 3\.2\.6 \(3880\) went out by hand/);
+  assert.match(
+    by.promote.why,
+    /The newest public beta is 3\.2\.6 \(3880\), published by hand/,
+  );
   assert.equal(by.promote.lastRun, null);
   // Audit: the reason of each verdict.
   const v = by.audit.verdicts;

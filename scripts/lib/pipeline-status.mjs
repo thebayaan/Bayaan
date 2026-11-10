@@ -117,6 +117,26 @@ export function ago(iso, now) {
 }
 const ageDays = (iso, now) =>
   iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / DAY)) : null;
+const hoursSince = (iso, now) =>
+  iso && Number.isFinite(Date.parse(iso)) ? (now - Date.parse(iso)) / HOUR : 0;
+// The Promoter runs at 08:00 and 23:00 PT, so an approved build goes out in
+// less than a day. Promote is LATE after this many hours.
+export const PROMOTE_WITHIN_HOURS = 24;
+
+/**
+ * The newest public beta, from the Promoter's DONE line or from the stores
+ * (a build made by hand counts too). → {build, at, by} or null.
+ */
+export function newestPublicBeta(lastPublic, storePublic = []) {
+  const all = [
+    ...(lastPublic
+      ? [{build: lastPublic.build, at: lastPublic.at, by: 'Promoter'}]
+      : []),
+    ...storePublic.map(b => ({build: b.build, at: b.at || null, by: b.by})),
+  ].filter(b => Number(b.build) > 0);
+  if (!all.length) return null;
+  return all.reduce((a, b) => (Number(b.build) > Number(a.build) ? b : a));
+}
 // A date of a timestamp is its date in Los Angeles, like its time: a run at
 // 05:34Z on 11-08 is "11-07 21:34 PT" (it was "11-08 21:34 PT" before).
 const short = ptDay;
@@ -485,11 +505,11 @@ export function computeStatus(s) {
   }
 
   // 6. Promote: the owner's go and the Promoter.
+  // Owner rule (2026-11-09): Promote is LATE only when a build that must go out
+  // does not go out. A public beta that is already in the stores, from the
+  // Promoter or by hand, covers every READY build up to its number. When no
+  // READY build waits, there is nothing to publish, and the stage is OK.
   const cands = candidates(events, {now});
-  const waitingGo = cands.filter(c => c.state === 'no-approval');
-  const publishing = cands.filter(
-    c => c.state === 'approved' || c.state === 'in-progress',
-  );
   const lastPublic =
     events
       .filter(
@@ -499,18 +519,31 @@ export function computeStatus(s) {
           e.action === 'public-beta',
       )
       .pop() || null;
-  const everyDays = Number(policy?.promotion?.publicBetaEveryDays) || 2;
-  const failed = cands.find(c => c.state === 'failed' || c.state === 'stale');
+  const newestPublic = newestPublicBeta(lastPublic, builds.public);
+  const open = cands.filter(
+    c => !newestPublic || Number(c.build) > Number(newestPublic.build),
+  );
+  const waitingGo = open.filter(c => c.state === 'no-approval');
+  const publishing = open.filter(
+    c => c.state === 'approved' || c.state === 'in-progress',
+  );
+  const overdue =
+    open.find(
+      c =>
+        c.state === 'approved' &&
+        hoursSince(c.approval?.at, now) > PROMOTE_WITHIN_HOURS,
+    ) || null;
+  const failed = open.find(c => c.state === 'failed' || c.state === 'stale');
   {
-    const age = lastPublic ? ageDays(lastPublic.at, now) : null;
     let verdict;
     const details = [
-      lastPublic
-        ? `last public beta ${lastPublic.build} (${short(
-            lastPublic.at,
-          )}) · ${ago(lastPublic.at, now)}`
-        : 'no public beta from the Promoter yet',
-      `target: every ${everyDays} days`,
+      newestPublic
+        ? `last public beta ${newestPublic.build}${
+            newestPublic.at ? ` (${short(newestPublic.at)})` : ''
+          } · ${newestPublic.by === 'hand' ? 'by hand' : 'by the Promoter'}${
+            newestPublic.at ? ` · ${ago(newestPublic.at, now)}` : ''
+          }`
+        : 'no public beta yet',
     ];
     if (failed) {
       verdict = 'LATE';
@@ -518,6 +551,14 @@ export function computeStatus(s) {
         `the publish of ${failed.build} ${
           failed.state === 'stale' ? 'stopped' : 'failed'
         }`,
+      );
+    } else if (overdue) {
+      verdict = 'LATE';
+      details.unshift(
+        `${overdue.build} approved ${ago(
+          overdue.approval.at,
+          now,
+        )}, not published`,
       );
     } else if (waitingGo.length) {
       verdict = 'WAITS';
@@ -527,8 +568,10 @@ export function computeStatus(s) {
     } else if (publishing.length) {
       verdict = 'OK';
       details.unshift(`publishing ${publishing.map(c => c.build).join(', ')}`);
-    } else if (!lastPublic || age > everyDays) verdict = 'LATE';
-    else verdict = 'OK';
+    } else {
+      verdict = 'OK';
+      details.unshift('nothing waits to go out');
+    }
     add(
       'promote',
       'Promote',
@@ -780,7 +823,8 @@ export function computeStatus(s) {
     waitingGo,
     cands,
     lastPublic,
-    everyDays,
+    newestPublic,
+    overdue,
     failedPublish: failed || null,
     platforms,
   });
@@ -1648,41 +1692,32 @@ function buildFlow(c) {
       .sort((a, b) => (a.at < b.at ? 1 : -1))
       .slice(0, 2);
     const lastRun = runs[0] || null;
-    const handPublic =
-      c.builds.public.find(
-        b =>
-          b.by === 'hand' &&
-          (!c.lastPublic || Number(b.build) > Number(c.lastPublic.build)),
-      ) || null;
+    const np = c.newestPublic;
+    const npStore = np
+      ? c.builds.public.find(b => String(b.build) === String(np.build))
+      : null;
+    const newestText = np
+      ? `The newest public beta is ${npStore ? buildRef(npStore) : np.build}, ${
+          np.by === 'hand' ? 'published by hand' : 'from the Promoter'
+        }${np.at ? `, ${ago(np.at, now)}` : ''}${
+          npStore ? ` (${storeText(npStore, {android: 'Play beta track'})})` : ''
+        }.`
+      : 'No public beta is in the stores yet.';
     let why;
     if (st.verdict === 'WAITS') why = 'A READY build waits for your go.';
     else if (st.verdict === 'LATE' && c.failedPublish)
       why = `The publish of ${c.failedPublish.build} ${
         c.failedPublish.state === 'stale' ? 'stopped' : 'failed'
       }.`;
-    else if (st.verdict === 'LATE')
-      why = c.lastPublic
-        ? `The target is a public beta every ${
-            c.everyDays
-          } days. The last one from the Promoter is ${
-            c.lastPublic.build
-          }, ${ago(c.lastPublic.at, now)}.`
-        : `The target is a public beta every ${c.everyDays} days, and the Promoter has not published one yet.`;
-    else
-      why = c.lastPublic
-        ? `The Promoter published ${c.lastPublic.build} ${ago(
-            c.lastPublic.at,
-            now,
-          )}.`
-        : 'The Promoter has a build in progress.';
-    if (handPublic)
-      why += ` Public beta ${buildRef(handPublic)} went out by hand${
-        handPublic.at ? ` on ${short(handPublic.at)}` : ''
-      } (${storeText(handPublic, {
-        android: 'Play beta track',
-      })}). The rule counts only Promoter builds${
-        st.verdict === 'LATE' ? ', so the stage still reads LATE' : ''
-      }.`;
+    else if (st.verdict === 'LATE' && c.overdue)
+      why = `You approved ${c.overdue.build} ${ago(
+        c.overdue.approval.at,
+        now,
+      )}, and the Promoter has not published it. It runs at 08:00 and 23:00 PT.`;
+    else if (st.details[0]?.startsWith('publishing'))
+      why = `The Promoter is publishing ${st.details[0].slice(11)}.`;
+    else why = `Nothing waits to go out. ${newestText}`;
+    if (st.verdict !== 'OK' && np) why += ` ${newestText}`;
     const approved = c.cands.filter(
       x => x.state === 'approved' || x.state === 'in-progress',
     );
@@ -1717,7 +1752,7 @@ function buildFlow(c) {
           : `A READY verdict and your go.${
               c.auditBlocker ? ` The audit needs #${c.auditBlocker} first.` : ''
             }`,
-      rule: `LATE when there is no Promoter public beta, or the last one is older than ${c.everyDays} days. WAITS when a READY build waits for your go.`,
+      rule: `LATE when a publish failed or stopped, or when an approved build is not out ${PROMOTE_WITHIN_HOURS} hours after your go. WAITS when a READY build waits for your go. OK otherwise: a public beta in the stores, from the Promoter or by hand, covers each READY build up to its number.`,
     });
   }
 
