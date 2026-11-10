@@ -52,6 +52,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "workerIdleMemoryLimit": "1GB",
     "modulePathIgnorePatterns": [
       "<rootDir>/.claude/worktrees/"
     ],
