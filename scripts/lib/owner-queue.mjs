@@ -176,7 +176,7 @@ export function validateAsk(f = {}) {
   if (out.replyKind !== undefined) {
     if (!Object.hasOwn(REPLY_KINDS, out.replyKind))
       errors.push(`--reply-kind must be ${Object.keys(REPLY_KINDS).join('|')}`);
-    else if (!/^\d+$/.test(String(out.build ?? '')))
+    else if (!/^[1-9]\d*$/.test(String(out.build ?? '')))
       errors.push('--reply-kind needs --build=<digits>');
     else if (out.reply !== undefined)
       errors.push('give --reply or --reply-kind, not both');

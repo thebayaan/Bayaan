@@ -39,6 +39,7 @@ import {
   sortQueue,
   validateAsk,
 } from '../lib/owner-queue.mjs';
+import {parseEvents} from '../lib/promotion-approval.mjs';
 
 const CLI = fileURLToPath(new URL('../owner-queue.mjs', import.meta.url));
 
@@ -130,6 +131,14 @@ describe('validateAsk --reply-kind (#835)', () => {
     assert.equal(v.fields.reply, approval('4487'));
     assert.equal(REPLY_KINDS.promotion('3790'), approval('3790'));
   });
+  it('builds a reply that the Promoter reads as an approval of the same build', () => {
+    const [e] = parseEvents(
+      [{id: 1, user: {login: 'owner'}, body: REPLY_KINDS.promotion('4487')}],
+      {owner: 'owner'},
+    );
+    assert.equal(e && e.kind, 'approve');
+    assert.equal(String(e.build), '4487');
+  });
   it('refuses an unknown reply kind', () => {
     const v = validateAsk(rk({replyKind: 'prod', build: '4487'}));
     assert.equal(v.ok, false);
@@ -137,7 +146,7 @@ describe('validateAsk --reply-kind (#835)', () => {
     assert.equal(validateAsk(rk({replyKind: true, build: '1'})).ok, false);
   });
   it('refuses a build that is not digits, or no build', () => {
-    for (const build of [undefined, '', true, '44a7', '-1', '4487 x'])
+    for (const build of [undefined, '', true, '44a7', '-1', '4487 x', '04487'])
       assert.match(
         validateAsk(rk({replyKind: 'promotion', build})).errors.join(' '),
         /--build=<digits>/,
