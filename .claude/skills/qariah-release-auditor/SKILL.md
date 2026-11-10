@@ -95,10 +95,10 @@ node scripts/release-audit.mjs post --verdict=READY --action=public-beta --build
 
 Use `--verdict=NOT-READY` when any gate failed. The script refuses a READY with no `### What to Test` section, with a table row that says FAIL or NOT RUN, for a commit that is not on `qariah-main`, for a build that is not above the newest build on App Store Connect, and for a closed train. A refusal means NOT READY: post that.
 
-**Tell Omar through the queue.** A READY is his decision: file it, with the exact reply text, due in 2 days:
+**Tell Omar through the queue.** A READY is his decision: file it, with the exact reply text, due in 2 days. Use `--reply-kind=promotion --build=<build>`. The script writes the reply text from `approvalReply` in `scripts/lib/promotion-approval.mjs`, the source that the Promoter reads. Do not put the reply text in `--reply`: the publish guard denies a command that holds the text of a release approval (#835).
 
 ```bash
-node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply="owner-reply: go public-beta <build>" --due=<date +2 days> --body-file=<the report>
+node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply-kind=promotion --build=<build> --due=<date +2 days> --body-file=<the report>
 ```
 
 The Steward escalates it (an assignment and one email at 9am PT). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked.

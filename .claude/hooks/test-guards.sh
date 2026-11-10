@@ -70,6 +70,13 @@ touch "$CLAUDE_PROJECT_DIR/.claude/.autonomous-run"
 expect deny "--prod" "$GUARD" s0 Bash "node scripts/release.mjs --prod" "" "AUTONOMOUS"
 expect deny "--public-beta" "$GUARD" s0 Bash "bash scripts/x.sh --public-beta" "" "AUTONOMOUS"
 expect allow "git status" "$GUARD" s0 Bash "git status"
+# #835: the Auditor files its READY decision with --reply-kind, so the command holds no
+# approval text. The old form, with the text in --reply, stays denied. The text is built
+# from parts so that this file does not hold it whole.
+oq="node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-4487 --title='Publish public beta 4487?' --due=2026-11-12 --body-file=report.md"
+expect allow "owner-queue ask --reply-kind=promotion (#835)" "$GUARD" s0 Bash "$oq --reply-kind=promotion --build=4487"
+appr="owner-reply: g""o public-beta 4487"
+expect deny "owner-queue ask with the approval text in --reply" "$GUARD" s0 Bash "$oq --reply='$appr'" "" "release approval"
 branch="$(git -C "$top" rev-parse --abbrev-ref HEAD)"
 if [ "$branch" != qariah-main ] && [ "$branch" != HEAD ]; then
   expect allow "archive, plain shape (branch $branch)" "$GUARD" s0 Bash "bash scripts/ios-archive.sh --upload -y"
