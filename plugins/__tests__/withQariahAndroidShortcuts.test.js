@@ -72,3 +72,37 @@ describe('withQariahAndroidShortcuts', () => {
     expect(() => plugin.appScheme({})).toThrow(/no app scheme/);
   });
 });
+
+// SC-12: a launch from Recents after process death must not run a shortcut again.
+describe('the MainActivity history guard', () => {
+  const MAIN = path.join(
+    ROOT,
+    'android',
+    'app',
+    'src',
+    'main',
+    'java',
+    'com',
+    'qariah',
+    'app',
+    'MainActivity.kt',
+  );
+
+  it('the committed MainActivity has the block, before super.onCreate', () => {
+    const src = fs.readFileSync(MAIN, 'utf8');
+    expect(plugin.addHistoryGuard(src, 'qariah')).toBe(src);
+    const guard = src.indexOf('FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY');
+    expect(guard).toBeGreaterThan(0);
+    expect(guard).toBeLessThan(src.indexOf('super.onCreate(null)'));
+    for (const s of plugin.SHORTCUTS) expect(src).toContain(`"${s.route}"`);
+    expect(src).toContain('intent.data?.scheme == "qariah"');
+  });
+
+  it('adds the block once', () => {
+    const bare =
+      'class A {\n  fun onCreate() {\n    super.onCreate(null)\n  }\n}\n';
+    const once = plugin.addHistoryGuard(bare, 'qariah');
+    expect(plugin.addHistoryGuard(once, 'qariah')).toBe(once);
+    expect(once.match(/qariah-shortcut-history/g)).toHaveLength(2);
+  });
+});
