@@ -18,6 +18,7 @@
  */
 import type {Rewayat} from '@/data/reciterData';
 import type {AyahTimestamp} from '@/types/timestamps';
+import {parseWordSegments} from './wordSegments'; // Qariah (#847)
 
 /** The catalog field `timestamps_rev`: one revision, or one for each surah. */
 export type TimestampRevision = number | Record<string, number>;
@@ -58,17 +59,21 @@ export function timestampFileQuery(
 }
 
 /**
- * Keeps the five fields of an ayah timing and drops all other keys. A
- * published file can carry more keys (the word times come later, as `words`).
- * The app ignores them, and it does not keep them in memory.
+ * Keeps the five fields of an ayah timing and its word times (`segments`,
+ * #847: validated and sorted by start, see wordSegments.ts), and drops all
+ * other keys. A published file can carry more keys; the app ignores them,
+ * and it does not keep them in memory.
  */
 export function toAyahTimestamp(x: AyahTimestamp): AyahTimestamp {
-  return {
+  const timestamp: AyahTimestamp = {
     surahNumber: x.surahNumber,
     ayahNumber: x.ayahNumber,
     timestampFrom: x.timestampFrom,
     timestampTo: x.timestampTo,
     durationMs: x.durationMs,
   };
+  const segments = parseWordSegments(x.segments);
+  if (segments) timestamp.segments = segments;
+  return timestamp;
 }
 // @ai-end

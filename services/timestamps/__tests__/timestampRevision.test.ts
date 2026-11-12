@@ -264,7 +264,11 @@ describeSqlite('timing revision through the SQLite cache', () => {
     global.fetch = fetchMock as unknown as typeof fetch;
   });
 
-  it('no revision: the cache of an older build stays valid after the update, and nothing is fetched', async () => {
+  it('no revision: the cache of an older build stays valid after the update', async () => {
+    // #847: the build also tries once to fetch the file again for its word
+    // times (an older build dropped them). Here that fetch fails, and the
+    // cached file is shown.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     // The cache as a build before #846 wrote it: no rev column.
     const {DatabaseSync} = require('node:sqlite') as {
       DatabaseSync: new (file: string) => SqliteDb;
@@ -303,8 +307,9 @@ describeSqlite('timing revision through the SQLite cache', () => {
     expect(await service.getTimestampsForSurah(REWAYAT_ID, 1)).toEqual(
       firstFile(1),
     );
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchedUrls()).toEqual([fileUrl(1, 'v=2')]); // #847: no r
     expect(cachedRev(1)).toBe(0);
+    warn.mockRestore();
   });
 
   it('no revision: an uncached surah is fetched at the URL of today (?v=2, no r)', async () => {

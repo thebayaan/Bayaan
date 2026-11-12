@@ -46,7 +46,17 @@ class TimestampService {
         rewayatId,
         surahNumber,
       );
-      if (cachedRev !== null && isCurrent(cachedRev)) {
+      // Qariah (#847): an older build dropped the word times of the file it
+      // cached. While the catalog covers the surah, fetch it once again (the
+      // new row keeps them); with no network the cached file is shown below.
+      const wordTimesDue =
+        cachedRev !== null &&
+        !(await timestampDatabaseService.keepsWordTimes(
+          rewayatId,
+          surahNumber,
+        )) &&
+        timestampFetchService.hasSurah(rewayatId, surahNumber);
+      if (cachedRev !== null && isCurrent(cachedRev) && !wordTimesDue) {
         const dbTimestamps =
           await timestampDatabaseService.getTimestampsForSurah(
             rewayatId,
