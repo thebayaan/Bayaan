@@ -2234,3 +2234,23 @@ the owner before the upstream PR).
 | `services/shortcuts/appShortcuts.ts` (NEW) + `app/continue-listening.tsx`, `app/continue-reading.tsx`, `app/search.tsx` (NEW link routes) | Continue listening = `resumeLastSession()` of `services/notifications/tapActions.ts` (else the Listen tab); Continue reading = `ReaderLinkRedirect` to the last page read (else page 1); Search = the Search tab, after `useLeaveLinkRoute` | Android opens `qariah://<route>`; the iOS command pushes the same route | ✅ Yes (Bayaan would take the routes with the intents) | Local-only | — |
 | `services/diagnostics/deepLinkWatchdog.ts` (Qariah's `REDIRECT_LANDINGS`) | The landings of the three routes, so the cold-start replay does not navigate a second time | The same | ❌ No (Qariah watchdog) | Local-only | — |
 | `withQariahAndroidShortcuts.js` (NEW plugin) + `app.config.js` (Qariah's plugin list) → `android/app/src/main/res/xml/qariah_shortcuts.xml`, `values/qariah_shortcuts.xml`, `drawable/qariah_shortcut_{listen,read,search}.xml` (NEW) + one `meta-data` line in `AndroidManifest.xml` | The three Android static shortcuts. English labels; the Arabic goes through the review pack (TECH_DEBT row 305) | Android had no app shortcuts | ✅ Yes (Bayaan's Android has none) | Local-only | — |
+
+## Timing revision: a phone fetches a corrected timing file (2026-11-11, issue #846)
+
+Owner decision 2026-11-10 (follow-along publishing plan, app issue 2). A phone kept each timing file in SQLite and never
+fetched it again, and the CDN serves the file as `immutable`, so a corrected file stayed wrong on every phone that had
+it. The catalog row now carries `timestamps_rev` (one integer for the row, or `{"<surah>": <integer>}`); the app keeps
+the revision of each cached surah and puts it in the URL (`?v=2&r=<n>`). A missing field is revision 0 and keeps the
+behavior before the change. Upstream candidate (`upstream-first-refactor-check`, category 1): Bayaan has the same cache,
+and its own fix for regenerated timings (`12e2ae814`, 2026-10-27) deleted every cached file with a new database name
+(`timestamps_v4.db`) and `?v=2`. A per-file revision is a catalog contract next to RFC-015 (`timestampCdnBase`) and
+RFC-019 (`timestampLocalProvider`). Ship on the Qariah side first; the owner decides on an upstream RFC.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/timestampRevision.ts` (NEW) | Reads `timestamps_rev` (both shapes; a value that is not an integer of 0 or more is 0), makes the URL query (`v=2`, or `v=2&r=<n>` above 0), and keeps the five ayah fields of a fetched file (a `words` key is dropped) | The revision contract in one file, outside Bayaan's code | ✅ Yes — the seam itself | Local-only | — |
+| `data/reciterData.ts` (Bayaan's file) | `Rewayat.timestamps_rev?: number \| Record<string, number> \| null` | The catalog field | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `cached_surahs.rev INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` when the column is missing (an older build's rows get 0), `getCachedRevision()`, and a `rev` argument (default 0) on `writeTimestamps()`. The `@ai` blocks mark the lines | The SQLite cache key of a file includes its revision | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampFetchService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `revision()`; the URL query from `timestampFileQuery`; the R2 and `'local'` writes carry the revision; a fetched file goes through `toAyahTimestamp` | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file; identical to `upstream/develop` before this) | The memory and SQLite caches are used only when their revision is the catalog's revision (any revision when the catalog has no row). When the new file does not arrive and the catalog still covers the surah, the older file is shown and the next call tries again | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/__tests__/timestampRevision.test.ts` (NEW) | 18 cases: both field shapes, no field, a higher and an equal revision, an older build's cache, no network, a surah taken out of the list, a `words` key. Real SQL through node:sqlite | The regression test of the seam | ✅ Yes (with the rows above) | Local-only | — |
