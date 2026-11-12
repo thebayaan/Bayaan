@@ -170,9 +170,13 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
   `node scripts/lib/evidence-block.mjs`, up to `pickup.max`. Each becomes one story.
 - **Pick up scoped work** (`scopedPickup`, owner 2026-11-11): issues of the bucket `scoped`
   (label `scoped`, not pinned, no open PR) whose body passes `node scripts/lib/scope-block.mjs`,
-  lowest `order:<n>` label first, else oldest, up to `scopedPickup.max`. Each becomes one story,
-  and its Scope block is the task spec (Files, Acceptance, Test). A run that adopts the
-  upstream-sync PR takes none.
+  one bundle a run (owner, 2026-11-12): the bundle of the eligible issue with the lowest
+  `order:<n>` label (else the oldest) — every eligible issue with the same `bundle:<type>`
+  label, in `order:<n>` order, up to `scopedPickup.max`; an issue with no `bundle:` label is a
+  bundle of one. An issue whose block waits for an open PR ("Start after PR #N merges") is not
+  eligible. Each becomes one story, and its Scope block is the task spec (Files, Acceptance,
+  Test). An unfinished item stays open, and the next run takes its bundle first. A run that
+  adopts the upstream-sync PR takes none.
 - **Hold** everything in `hold.buckets` / `hold.labels`. List them for the card's `HELD`
   section; do not scope them.
 - Write the result to `planning/auto-sprints/<YYYY-MM-DD>-plan.md` (goal: "daily bug-fix

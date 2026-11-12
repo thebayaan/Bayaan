@@ -83,13 +83,14 @@
     "max": 3
   },
   "scopedPickup": {
-    "_comment": "Scoped TECH_DEBT and feature work (owner, 2026-11-11: 'scope the entire feature and tech debt backlog so it gets picked up by the auto sprints automatically ... a sprint a day'). Issues with the label `scoped` and a valid ### Scope block (scripts/lib/scope-block.mjs; size S or M, risk low or medium, no protected area). The sprint re-validates each block, then implements the item as a story through qariah-sprint-execute, in the order of the `order:<n>` label (lowest first), else oldest first. A failed block, or a story that needs a product decision, gets `needs-decision` and is dropped from the run, as onBlockedProductDecision says. A run that adopts an upstream-sync PR takes none. When the item ships, post-sprint Step 14b stamps fixed-in:<build> on the issue, and the TECH_DEBT row moves to the archive at production (prod-close).",
+    "_comment": "Scoped TECH_DEBT and feature work (owner, 2026-11-11: 'scope the entire feature and tech debt backlog so it gets picked up by the auto sprints automatically ... a sprint a day'). Issues with the label `scoped` and a valid ### Scope block (scripts/lib/scope-block.mjs; size S or M, risk low or medium, no protected area). One bundle a run (owner, 2026-11-12: 'bundle them by type and close them faster ... Doesn't feel necessary at all to do 2 at a time'): the run takes the bundle of the eligible issue with the lowest `order:<n>` label (else the oldest), that is every eligible issue with the same `bundle:<type>` label, in `order:<n>` order, up to `max`. An issue with no bundle label is a bundle of one. An issue whose block waits for an open PR is not eligible. The sprint re-validates each block, then implements each item as a story through qariah-sprint-execute. An unfinished item stays open, and the next run takes its bundle first. A failed block, or a story that needs a product decision, gets `needs-decision` and is dropped from the run, as onBlockedProductDecision says. A run that adopts an upstream-sync PR takes none. When the item ships, post-sprint Step 14b stamps fixed-in:<build> on the issue, and the TECH_DEBT row moves to the archive at production (prod-close).",
     "bucket": "scoped",
     "label": "scoped",
     "requireScopeBlock": true,
     "excludePinned": true,
     "orderLabelPrefix": "order:",
-    "max": 2
+    "bundleLabelPrefix": "bundle:",
+    "max": 6
   },
   "hold": {
     "_comment": "Never scoped by the auto-sprint. Listed in the daily card under HELD with the owner's question. `decision` = label needs-decision (design / copy / product). `investigation`/`feedback`/`review` = no evidence yet — the loop's investigate step promotes them when it finds some.",
