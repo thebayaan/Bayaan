@@ -154,7 +154,9 @@ Proof that the pump runs (Pixel 3, 150 s in the background, the same profile flo
 
 Code review (one `feature-dev:code-reviewer` agent over the two native modules, the JS wiring and the Play script, 2026-11-12): no High finding. One Medium, an operations rule and not a code defect: PostHog answers `false` for a flag when no condition matches, and `false` is the off switch of the splash, so the flag `nonblocking_splash_v2` must keep no condition except the platform. Four Low findings are fixed in `6d8616812` (the pump state on one thread; no retry after a failed dispatch call; the return-frame report counts deep sleep and drops a frame above 30 s; a 30 s limit on a Play request). One Low is recorded in TECH_DEBT #412 (the pump starts on a commit, not on a view command).
 
-The device gates ran on `39445da59`. After them, `qariah-main` gained PR #877 (one JS fix for the verse sheet on iPhone, with its own gate), and the branch merged it as `96ba092d6`; CI ran on that head, the phones did not.
+Final head for app code (`61d7e5fce`: the review fixes and the pump off by default; build `qariah-3.2.5-4533-61d7e5fce-lab.apk`): Pixel 3 smoke 4 of 4 PASS, STB-09 default `mode=treatment`, no ANR, no crash. The Galaxy A10s and the test iPhone did not run this build: the A10s ran a 60-minute trace, and the change since their gate is Android error paths, telemetry and one default.
+
+The earlier device gates ran on `39445da59`. After them, `qariah-main` gained PR #877 (one JS fix for the verse sheet on iPhone, with its own gate), and the branch merged it as `96ba092d6`; CI ran on that head, the phones did not.
 | Smoke suite | Galaxy A10s (Android 10), build `b5b486153` lab | 4 of 4 PASS |
 | STB-09, default and first launch | Galaxy A10s, build `b5b486153` lab | `mode=treatment`, no ANR; longest frame 783 ms and 626 ms |
 | PERF-10, a surah playing | Galaxy A10s, build `b5b486153` lab | 0 frames in the background; 33 main-thread ticks in 60 s (31 before the pump); the audio played on |
