@@ -153,16 +153,23 @@ export function readSources(repo, now) {
   const rollout = file('docs/operations/active-rollout.json');
   const policy = file('docs/operations/auto-sprint-policy.json');
   const workflows = {};
-  for (const wf of Object.keys(COLLECT_WORKFLOWS)) {
-    const out = gh([
-      `repos/${repo}/actions/workflows/${wf}/runs?event=schedule&per_page=5`,
+  // The newest manual run that passed: it clears a failed scheduled run that came
+  // before it (2026-11-11: a fixed Diagnostics Watch stayed LATE for a day).
+  const workflowsManual = {};
+  const runsOf = query =>
+    gh([
+      `repos/${repo}/actions/workflows/${query}`,
       '--jq',
       '.workflow_runs[] | {status, conclusion, created_at, html_url} | tojson',
-    ]);
-    workflows[wf] = out
+    ])
       .split('\n')
       .filter(Boolean)
       .map(l => JSON.parse(l));
+  for (const wf of Object.keys(COLLECT_WORKFLOWS)) {
+    workflows[wf] = runsOf(`${wf}/runs?event=schedule&per_page=5`);
+    workflowsManual[wf] = runsOf(
+      `${wf}/runs?event=workflow_dispatch&status=success&per_page=1`,
+    );
   }
   // Keep only the fields that the rules read: a saved fixture stays small.
   const slimIssue = i => ({
@@ -205,6 +212,7 @@ export function readSources(repo, now) {
     rollout,
     policy,
     workflows,
+    workflowsManual,
   };
 }
 

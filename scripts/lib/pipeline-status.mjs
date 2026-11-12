@@ -341,6 +341,7 @@ export function computeStatus(s) {
     let verdict = 'OK';
     const parts = [];
     const problems = [];
+    const notes = [];
     const worse = v => {
       const rank = {OK: 0, LATE: 1, STUCK: 2};
       if (rank[v] > rank[verdict]) verdict = v;
@@ -357,13 +358,30 @@ export function computeStatus(s) {
         continue;
       }
       const ok = r => r && r.conclusion === 'success';
-      if (!ok(r0) && r1 && !ok(r1)) worse('STUCK');
-      else if (!ok(r0)) worse('LATE');
+      // A manual run that passed after the failed scheduled run clears the failure
+      // (2026-11-11). The scheduled run's age still decides "no run for N h".
+      const manual = (s.workflowsManual?.[file] || []).find(
+        r =>
+          r.status === 'completed' &&
+          ok(r) &&
+          !ok(r0) &&
+          r.created_at > r0.created_at,
+      );
+      if (manual) {
+        notes.push(
+          `${name}: the scheduled run of ${short(r0.created_at)} failed; a manual run passed ${ago(
+            manual.created_at,
+            now,
+          )}`,
+        );
+      }
+      if (!manual && !ok(r0) && r1 && !ok(r1)) worse('STUCK');
+      else if (!manual && !ok(r0)) worse('LATE');
       const hours = Math.floor((now - Date.parse(r0.created_at)) / HOUR);
       if (hours >= COLLECT_STALE_HOURS) {
         worse('LATE');
         problems.push(`${name} has no run for ${hours} h`);
-      } else if (!ok(r0))
+      } else if (!manual && !ok(r0))
         problems.push(
           `${name} ended with ${r0.conclusion}${
             r1 && !ok(r1) ? ' twice' : ''
@@ -383,7 +401,7 @@ export function computeStatus(s) {
       'Collect',
       verdict,
       parts.join(' · '),
-      [`${plural(filed, 'issue')} filed in 24 h · ${issues.length} open`],
+      [`${plural(filed, 'issue')} filed in 24 h · ${issues.length} open`, ...notes],
       problems.join('; ') || null,
     );
   }
