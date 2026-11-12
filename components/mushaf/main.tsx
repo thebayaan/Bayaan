@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import {useRouter, useNavigation} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
+import {useMushafWordTracking} from '@/hooks/useMushafWordTracking'; // @ai Qariah (#847)
 import {useReadingThemeColors} from '@/hooks/useReadingThemeColors';
 import {Ionicons, Feather} from '@expo/vector-icons';
 import {mushafShareUrl, shareUrl} from '@/utils/shareUtils';
@@ -683,6 +684,8 @@ export default function MushafViewer({
   const rewayahFallbackFrom = useMushafSettingsStore(
     s => s.rewayahFallbackFrom,
   ); // @ai
+  // @ai Qariah (#847): the word mark, in the Skia page and scroll views only.
+  useMushafWordTracking(mushafRenderer !== 'qcf_v2' && viewMode === 'mushaf');
   const isVertical = scrollDirection === 'vertical';
   // @ai Qariah: the continuous views and the reading view report no page draw;
   // Listen renders after them (services/mushaf/readerRestoreGate.ts).

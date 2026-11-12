@@ -2255,6 +2255,50 @@ a post to Bayaan needs the owner's OK.
 | `patches/expo-router+58.0.28.patch` (NEW) + `patches/__tests__/expo-router-toolbar-accessibility-label.test.ts` (NEW) | The toolbar item's `accessibilityLabel` and `accessibilityHint` props also set `routerAccessibilityLabel` and `routerAccessibilityHint`, which the iOS bar button reads | Without it the `app/mushaf.tsx` labels above never reached VoiceOver (the test iPhone, 2026-11-12, also on the qariah-main build 4487) | ✅ Yes (an expo-router defect; a report to expo/expo needs the owner's OK) | Local-only | — |
 | `i18n/locales/{en,ar}/qariah.json` (via the review pack rows 630–631) | `qariah:a11y.reciterProfile.lovedOnly`, `gridView`. Row 631 has no Arabic yet (the English as a fallback, as row 374) | The two new labels | ❌ No (Qariah text) | Local-only | — |
 
+## Timing revision: a phone fetches a corrected timing file (2026-11-11, issue #846)
+
+Owner decision 2026-11-10 (follow-along publishing plan, app issue 2). A phone kept each timing file in SQLite and never
+fetched it again, and the CDN serves the file as `immutable`, so a corrected file stayed wrong on every phone that had
+it. The catalog row now carries `timestamps_rev` (one integer for the row, or `{"<surah>": <integer>}`); the app keeps
+the revision of each cached surah and puts it in the URL (`?v=2&r=<n>`). A missing field is revision 0 and keeps the
+behavior before the change. Upstream candidate (`upstream-first-refactor-check`, category 1): Bayaan has the same cache,
+and its own fix for regenerated timings (`12e2ae814`, 2026-10-27) deleted every cached file with a new database name
+(`timestamps_v4.db`) and `?v=2`. A per-file revision is a catalog contract next to RFC-015 (`timestampCdnBase`) and
+RFC-019 (`timestampLocalProvider`). Ship on the Qariah side first; the owner decides on an upstream RFC.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/timestampRevision.ts` (NEW) | Reads `timestamps_rev` (both shapes; a value that is not an integer of 0 or more is 0), makes the URL query (`v=2`, or `v=2&r=<n>` above 0), and keeps the five ayah fields of a fetched file (a `words` key is dropped) | The revision contract in one file, outside Bayaan's code | ✅ Yes — the seam itself | Local-only | — |
+| `data/reciterData.ts` (Bayaan's file) | `Rewayat.timestamps_rev?: number \| Record<string, number> \| null` | The catalog field | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `cached_surahs.rev INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` when the column is missing (an older build's rows get 0), `getCachedRevision()`, and a `rev` argument (default 0) on `writeTimestamps()`. The `@ai` blocks mark the lines | The SQLite cache key of a file includes its revision | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampFetchService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `revision()`; the URL query from `timestampFileQuery`; the R2 and `'local'` writes carry the revision; a fetched file goes through `toAyahTimestamp` | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file; identical to `upstream/develop` before this) | The memory and SQLite caches are used only when their revision is the catalog's revision (any revision when the catalog has no row). When the new file does not arrive and the catalog still covers the surah, the older file is shown and the next call tries again | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/__tests__/timestampRevision.test.ts` (NEW) | 18 cases: both field shapes, no field, a higher and an equal revision, an older build's cache, no network, a surah taken out of the list, a `words` key. Real SQL through node:sqlite | The regression test of the seam | ✅ Yes (with the rows above) | Local-only | — |
+
+## Mushaf word highlight, option B (2026-11-12, issue #847)
+
+Owner decision 2026-11-12 ("word highlight B"; `planning/ux/mushaf-word-highlight/decision.md` on PR #868). While a timed
+ayah plays, the DigitalKhatt Mushaf marks only the word being recited (`text` at 30 % light, 28 % dark), with no ayah
+tint. An ayah with no word times keeps the ayah tint. The word times are `segments: [[word index, start_ms, end_ms], ...]`
+on each ayah of a timing file (the ops console's `buildTimestampFile`). `upstream-first-refactor-check`: category 2, a
+Qariah-only feature (Bayaan's timing files have no word times). The logic is in new files; the Bayaan files get small
+`@ai` seams. Upstream candidate later (the `segments` cache seam and the poll seam), when Bayaan has word times. Merge
+after #862 (it changes the same timing services).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/wordSegments.ts`, `services/timestamps/wordTimesCache.ts`, `services/mushaf/unitWords.ts`, `services/audio/mushafWordTracker.ts`, `store/mushafWordMarkStore.ts`, `hooks/useMushafWordTracking.ts`, `components/mushaf/skia/wordMark.tsx` (NEW) | The segment parse and lookup (both forms: first recitation in word order, or every recitation in time order), the SQLite columns, the words of a verse unit, the tracker, the mark store, the hold hook and the line mark | The feature, outside Bayaan's code | Later (with word times upstream) | Local-only | — |
+| `types/timestamps.ts` (Bayaan's file) | `WordSegment` and `AyahTimestamp.segments?` in `@ai` lines | The word times travel with the ayah timing | Later | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file) | `ayah_timestamps.segments TEXT` and `cached_surahs.word_times INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` (`migrateWordTimesColumns`); the read and write carry `segments`; `keepsWordTimes()` | Old rows stay valid; a row of an older build has `word_times` 0 | Later | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file) | A cached row with `word_times` 0 is fetched once again while the catalog covers the surah (no network: the cached file) | #862 dropped the extra keys of a fetched file, so an upgrade must fetch the file once to get its word times | Later | Local-only | — |
+| `services/timestamps/timestampRevision.ts` (Qariah's file, #862) | `toAyahTimestamp` keeps valid `segments` | The same | — | Local-only | — |
+| `services/audio/MushafAudioService.ts` (Bayaan's file) | `setOnTrackingTick()` (called after the poll's ayah check) and `setTrackingIntervalMs()` (default 200 ms, restarts a running poll) | The word needs a read every 50–100 ms; the tracker asks for 80 ms only while the Mushaf shows and a timed ayah plays | Later | Local-only | — |
+| `components/mushaf/skia/SkiaLine.tsx` (Bayaan's file) | `useLineWordMark(...)` and `{wordMark}` under the text in both draw branches | Only the line that gets or loses the mark redraws | Later | Local-only | — |
+| `components/mushaf/skia/verseHighlightLayers.ts` (Bayaan's file) | `playbackTintHidden`: the playback layer paints nothing, and its verses still hide the lower layers | "Only the current word has a tint" | Later | Local-only | — |
+| `components/mushaf/skia/SkiaPage.tsx`, `components/mushaf/skia/ContinuousMushafView.tsx` (Bayaan's files) | `usePlaybackWordLit()` → `playbackTintHidden` | The same | Later | Local-only | — |
+| `components/mushaf/main.tsx` (Bayaan's file) | `useMushafWordTracking(...)` for the DigitalKhatt page and scroll views (not QCF, not the list view) | The tracker runs only while the Mushaf shows, the screen has the focus and the app is in the foreground | Later | Local-only | — |
+| `assets/data/timings/wordTimesTest.ts` + `assets/data/timings/word-times-test/f543c610-837d-5fc5-825f-0b51752aa3a4-036.json` (NEW) + 3 lines in `assets/data/timings/index.ts` (Qariah's file) | A test timing file with word times (Zaynab Talha, Ya-Sin), loaded only when the build sets `EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST=1` | No published file has word times yet; a store build has no trace of the file in its bundle | ❌ No (a test path) | **Temporary** — remove when the ops console publishes files with word times | — |
+
 ## #845: a notice when a surah gets follow-along (2026-11-11)
 
 Owner decision 2026-11-10 (the follow-along publishing plan, decision 5). From late November the ops console
