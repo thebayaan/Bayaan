@@ -184,15 +184,17 @@ export const qariahFeatureFlags = {
    * @ai Qariah (ANR investigation WS-C, hypothesis H1) — Android non-blocking
    * boot splash. When active, the app window draws at once and a native
    * overlay keeps the splash look until the app is ready, so a BACK/VOLUME key
-   * during a long boot no longer ANRs with "No focused window". Local
-   * hard-off: the runtime activation is ALSO gated by the PostHog multivariate
-   * flag `nonblocking_splash_v2` (only variant `treatment` arms; fails closed;
-   * applies at the NEXT cold start because MainActivity reads it before JS
-   * runs; since 2026-11-03 every Android device gets `treatment` — see
-   * services/bootSplash). iOS is unaffected. Flip to false to
-   * hard-disable in the next build. See modules/qariah-boot-splash.
+   * during a long boot no longer ANRs with "No focused window". It is the
+   * DEFAULT on Android since 2026-11 (the ANR floor work): a fresh install and
+   * an update use it at the first launch, with no flag response. The PostHog
+   * multivariate flag `nonblocking_splash_v2` is the remote off switch: the
+   * variant `control` (or the value false) from a good response turns it off
+   * at the NEXT cold start, because MainActivity reads the marker before JS
+   * runs; a failed flag request changes nothing (see services/bootSplash).
+   * iOS is unaffected. Flip to false to hard-disable from the second launch
+   * of the next build. See modules/qariah-boot-splash.
    */
-  nonBlockingSplash: true, // v2; gated further by `nonblocking_splash_v2`
+  nonBlockingSplash: true, // v2; default ON, `nonblocking_splash_v2` = remote off
 } as const;
 
 export type QariahFeatureFlag = keyof typeof qariahFeatureFlags;

@@ -68,8 +68,9 @@ function QariahPreConnectEffects(): null {
   //    connects analyticsService (AnalyticsConnector), so the first events
   //    already carry it. Skipped where the native module is absent (iOS), so
   //    iOS is unchanged.
-  // 2. The experiment controller (services/bootSplash) reads the flag
-  //    `nonblocking_splash_v2` and writes the marker for the NEXT cold start.
+  // 2. The non-blocking splash is the default. The controller
+  //    (services/bootSplash) reads the flag `nonblocking_splash_v2`, the
+  //    remote off switch, and writes the value for the NEXT cold start.
   //    This component only reports what the flag RESOLVED to. The build flag
   //    `nonBlockingSplash` is the hard-off; the controller writes OFF for it.
   useEffect(() => {
