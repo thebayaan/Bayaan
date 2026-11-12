@@ -2255,6 +2255,30 @@ RFC-019 (`timestampLocalProvider`). Ship on the Qariah side first; the owner dec
 | `services/timestamps/TimestampService.ts` (Bayaan's file; identical to `upstream/develop` before this) | The memory and SQLite caches are used only when their revision is the catalog's revision (any revision when the catalog has no row). When the new file does not arrive and the catalog still covers the surah, the older file is shown and the next call tries again | The same | ✅ Yes (with the row above) | Local-only | — |
 | `services/timestamps/__tests__/timestampRevision.test.ts` (NEW) | 18 cases: both field shapes, no field, a higher and an equal revision, an older build's cache, no network, a surah taken out of the list, a `words` key. Real SQL through node:sqlite | The regression test of the seam | ✅ Yes (with the rows above) | Local-only | — |
 
+## Mushaf word highlight, option B (2026-11-12, issue #847)
+
+Owner decision 2026-11-12 ("word highlight B"; `planning/ux/mushaf-word-highlight/decision.md` on PR #868). While a timed
+ayah plays, the DigitalKhatt Mushaf marks only the word being recited (`text` at 30 % light, 28 % dark), with no ayah
+tint. An ayah with no word times keeps the ayah tint. The word times are `segments: [[word index, start_ms, end_ms], ...]`
+on each ayah of a timing file (the ops console's `buildTimestampFile`). `upstream-first-refactor-check`: category 2, a
+Qariah-only feature (Bayaan's timing files have no word times). The logic is in new files; the Bayaan files get small
+`@ai` seams. Upstream candidate later (the `segments` cache seam and the poll seam), when Bayaan has word times. Merge
+after #862 (it changes the same timing services).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/wordSegments.ts`, `services/timestamps/wordTimesCache.ts`, `services/mushaf/unitWords.ts`, `services/audio/mushafWordTracker.ts`, `store/mushafWordMarkStore.ts`, `hooks/useMushafWordTracking.ts`, `components/mushaf/skia/wordMark.tsx` (NEW) | The segment parse and lookup (both forms: first recitation in word order, or every recitation in time order), the SQLite columns, the words of a verse unit, the tracker, the mark store, the hold hook and the line mark | The feature, outside Bayaan's code | Later (with word times upstream) | Local-only | — |
+| `types/timestamps.ts` (Bayaan's file) | `WordSegment` and `AyahTimestamp.segments?` in `@ai` lines | The word times travel with the ayah timing | Later | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file) | `ayah_timestamps.segments TEXT` and `cached_surahs.word_times INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` (`migrateWordTimesColumns`); the read and write carry `segments`; `keepsWordTimes()` | Old rows stay valid; a row of an older build has `word_times` 0 | Later | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file) | A cached row with `word_times` 0 is fetched once again while the catalog covers the surah (no network: the cached file) | #862 dropped the extra keys of a fetched file, so an upgrade must fetch the file once to get its word times | Later | Local-only | — |
+| `services/timestamps/timestampRevision.ts` (Qariah's file, #862) | `toAyahTimestamp` keeps valid `segments` | The same | — | Local-only | — |
+| `services/audio/MushafAudioService.ts` (Bayaan's file) | `setOnTrackingTick()` (called after the poll's ayah check) and `setTrackingIntervalMs()` (default 200 ms, restarts a running poll) | The word needs a read every 50–100 ms; the tracker asks for 80 ms only while the Mushaf shows and a timed ayah plays | Later | Local-only | — |
+| `components/mushaf/skia/SkiaLine.tsx` (Bayaan's file) | `useLineWordMark(...)` and `{wordMark}` under the text in both draw branches | Only the line that gets or loses the mark redraws | Later | Local-only | — |
+| `components/mushaf/skia/verseHighlightLayers.ts` (Bayaan's file) | `playbackTintHidden`: the playback layer paints nothing, and its verses still hide the lower layers | "Only the current word has a tint" | Later | Local-only | — |
+| `components/mushaf/skia/SkiaPage.tsx`, `components/mushaf/skia/ContinuousMushafView.tsx` (Bayaan's files) | `usePlaybackWordLit()` → `playbackTintHidden` | The same | Later | Local-only | — |
+| `components/mushaf/main.tsx` (Bayaan's file) | `useMushafWordTracking(...)` for the DigitalKhatt page and scroll views (not QCF, not the list view) | The tracker runs only while the Mushaf shows, the screen has the focus and the app is in the foreground | Later | Local-only | — |
+| `assets/data/timings/wordTimesTest.ts` + `assets/data/timings/word-times-test/f543c610-837d-5fc5-825f-0b51752aa3a4-036.json` (NEW) + 3 lines in `assets/data/timings/index.ts` (Qariah's file) | A test timing file with word times (Zaynab Talha, Ya-Sin), loaded only when the build sets `EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST=1` | No published file has word times yet; a store build has no trace of the file in its bundle | ❌ No (a test path) | **Temporary** — remove when the ops console publishes files with word times | — |
+
 ## #845: a notice when a surah gets follow-along (2026-11-11)
 
 Owner decision 2026-11-10 (the follow-along publishing plan, decision 5). From late November the ops console
