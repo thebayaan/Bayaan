@@ -1,15 +1,16 @@
 # Android ANR rate above Google's limit — root causes and fixes (2026-11-11)
 
-**Status: PARTIAL.** The root causes are known. The fixes are on `qariah-main` or in the pull request of this work. Production users do not have them yet: Google Play still serves build 2027.
+**Status: PARTIAL.** The root causes are known, and the fixes are on `qariah-main` or in PR #867, with lab proof on three phones. Production users do not have them yet: Google Play serves build 3763 (3.2.3) since 2026-11-12, and it has none of them. The Play rate can fall only after a fixed build reaches the users.
 
-**What Omar must do:** see section 7. Each item is an owner decision or a console button with no API.
+**What Omar must do:** two decisions, in section 7: when the fixed build goes to production, and "Managed publishing" in the Play Console.
 
 **Where each thing is:**
 
 - This report: `planning/android-anr-floor-rca-2026-11-11.md`.
-- The lab script: `scripts/lab/anr-probe.sh` (catalog case STB-09).
-- The lab runs: `planning/regression-test-results.md`, the entries of 2026-11-11.
-- The queries: section 9.
+- The lab scripts: `scripts/lab/anr-probe.sh` (catalog case STB-09) and `scripts/lab/return-stall.sh` (PERF-09).
+- The pull request: #867, https://github.com/omar-zarka/qariah-v2/pull/867.
+- The lab runs: `planning/regression-test-results.md`, the entry of 2026-11-11 and 2026-11-12.
+- The queries: section 10.
 
 ---
 
@@ -89,13 +90,19 @@ The main-thread watchdog of build 2027 confirms the mechanism: 27 of the 60 user
 |---|---|---|---|---|
 | A1 | The non-blocking splash for every Android device (PostHog flag) | A | Owner, 2026-11-03 | Half of the cold starts (section 4) |
 | A2 | The Mushaf data load leaves the splash path; the words load on demand | A | PR #703, PR #704, on `qariah-main` | No (3.2.5) |
-| **A3** | **The non-blocking splash is the default.** No flag response is necessary. The flag stays as the remote off switch (`control` or `false`). A failed flag request changes nothing | A | **This work** | No |
+| **A3** | **The non-blocking splash is the default.** No flag response is necessary: a fresh install and an update use it at the first launch. The flag `nonblocking_splash_v2` stays as the remote off switch (`control` or `false`). A failed flag request changes nothing | A | **PR #867** | No |
 | B1 | The player UI holds the position and the queue in the background | B | PR #748, on `qariah-main` | No (3.2.5) |
-| B2 | A hold for the screens that PR #748 does not cover (Mushaf, reciter profile). Not started: it waits for the return runs of section 6 | B | Open | No |
+| **B2** | **The mount pump.** While the activity is paused, the app applies the queued UI changes about once a second (`modules/qariah-mount-pump`). The return frame then has only the changes of the last second, on every screen. The PostHog flag `background_mount_pump` turns it on or off at once | B | **PR #867** | No |
+| **B3** | **The return-frame report.** A first frame of 1,500 ms or more after a return sends the PostHog event `app_return_slow` (`frame_ms`, `background_s`, `mount_pump`); from 700 ms it leaves a Sentry breadcrumb | B (signal) | **PR #867** | No |
+| **R1** | **The Play release state.** `node scripts/play-track.mjs <track>` prints a `lifecycle` line for each release and exits 3 with `OWNER ACTION` when a release waits for a person. The daily triage routine runs it | Finding 1 | **PR #867** | Tooling |
 
-## 6. Lab results (2026-11-11)
+Why B2 and not more holds like B1: B1 holds two values for the player screens. 45 files read the player state live, and each new screen needs its own hold. B2 removes the queue itself. It calls the function that React Native calls when a commit comes from the UI thread (`MountItemDispatcher.tryDispatchMountItems()`), which is not a public API: TECH_DEBT #412 has the upgrade check. React Native has its own fix behind a flag that no release level of 0.88.1 turns on (`enableMountingCoordinatorPullModelAndroid`).
 
-Build: `~/qariah-releases/qariah-3.2.5-4508-54195faa7-lab.apk` (this branch, telemetry off). Script: `scripts/lab/anr-probe.sh` (a key press each second).
+## 6. Lab results (2026-11-11 and 2026-11-12)
+
+All runs: release builds with telemetry off, inside `scripts/with-device-lock.sh`. The full table is in `planning/regression-test-results.md`.
+
+### Cold start (`scripts/lab/anr-probe.sh`, a key press each second)
 
 | Phone | Arm | Window drawn | Longest frame | ANR |
 |---|---|---|---|---|
@@ -105,21 +112,69 @@ Build: `~/qariah-releases/qariah-3.2.5-4508-54195faa7-lab.apk` (this branch, tel
 | Galaxy A10s | default, 6 runs | 0.8 s to 1.5 s | 1.6 s to 2.2 s | No |
 | Galaxy A10s, first launch after a data clear | default | 1.5 s | 0.5 s | No |
 
-Not complete: the 25-minute return runs (`scripts/lab/return-stall.sh`, modes `profile` on the A10s and `mushaf` on the Pixel 3) were in progress when this session stopped. Fix B2 depends on them. Not run: a cold start in full mode (Lite mode off) on the A10s.
+The blocking arm is the same build with the lab extra. So the cause is still in `qariah-main` for each launch that uses the blocking splash, and A3 removes those launches.
+
+### Return from the background (`scripts/lab/return-stall.sh`, 25 minutes, audio playing)
+
+| Phone | Screen in the background | Build | Longest frame on return |
+|---|---|---|---|
+| Galaxy A10s | Mushaf reader, Al-Mulk playing | no pump (`54195faa7` lab) | 457 ms |
+| Galaxy A10s | Reciter profile with the mini player, from Ad-Duhaa: a track change about each minute | no pump (`54195faa7` lab) | **1,330 ms** |
+| Galaxy A10s | The same | pump (`b5b486153` lab) | **669 ms** |
+
+- The Mushaf reader is not at risk on the current code (TECH_DEBT #398 asked for this run).
+- On a reciter profile the queue grows with each track change, also with fix B1. 25 track changes cost about 0.9 s on the A10s. In the earlier work the unfixed player went from 2,036 ms at 20 minutes to 5,965 ms at 60 minutes, so a night of listening can pass the 5 s limit on this screen too. The field shows it: two of the return ANRs of build 2027 came on a reciter profile after 20 and 35 minutes in the background.
+- With the pump the return frame is about half, and it does not depend on the number of track changes.
+- Each value is one run. The two earlier A10s runs of one scenario differed by 13% (767 ms and 881 ms).
+
+Proof that the pump runs (Pixel 3, 150 s in the background, the same profile flow, `atrace -a com.qariah.app`): the pump build has 2 `MountItemDispatcher::mountViews` sections on the main thread while the activity is paused (one for each track change); the build with no pump has 0.
+
+### Gates on the pump builds
+
+| Check | Device | Result |
+|---|---|---|
+| Smoke suite | Pixel 3 (Android 12), build `b5b486153` lab | 4 of 4 PASS |
+| Regression suite (16 Android flows) | Pixel 3, build `5ccd9705c` lab (the pump; no return-frame report yet) | 16 of 16 PASS |
+| Smoke suite | test iPhone (iOS 27.2), Release build of `b5b486153`, telemetry off | 4 of 4 PASS (the pump module is Android only) |
+| Local CI (`node scripts/ci-local.mjs --pr`) | Mac | 7 of 7 PASS |
+| Smoke suite | Galaxy A10s (Android 10), build `b5b486153` lab | 4 of 4 PASS |
+| STB-09, default and first launch | Galaxy A10s, build `b5b486153` lab | `mode=treatment`, no ANR; longest frame 783 ms and 626 ms |
+| PERF-10, a surah playing | Galaxy A10s, build `b5b486153` lab | 0 frames in the background; 33 main-thread ticks in 60 s (31 before the pump); the audio played on |
 
 ## 7. What Omar must do
 
-1. Open the Play Console, "Publishing overview". If "Managed publishing" is on, releases 3763 (production) and 4419 (beta) wait there. Not checked: no console access from this Mac. Decide: publish them, or turn managed publishing off.
-2. After the pull request of this work merges: release a `qariah-main` build with fixes A2, A3 and B1 to Android production. Build 3763 does not have them.
+The page for these decisions: https://claude.ai/artifact/XdTLa8boH2ny6QdzguuZX1 ("Android ANR Floor").
+
+1. **Decide when the fixed build goes to production.** Build 3763 (3.2.3), which Play serves since 2026-11-12, has none of the fixes. The next audited build of `qariah-main` after PR #867 has all of them. Reply `ship the next audited build to production` (with the 7-day ramp) or `keep the weekly cadence`.
+2. **Decide on "Managed publishing"** (Play Console, "Publishing overview"). While it is on, each approved release waits for the button "Publish changes", and no API presses it. Reply `I turned managed publishing off` or `keep it on`. With `keep it on`, the daily triage now files an owner item each time a release waits.
+3. **The mount pump: no action is necessary.** It is on by default in PR #867. Reply `run the pump as a 50% experiment` if you prefer field data first: an agent then makes the PostHog flag `background_mount_pump` at 50%, and the events `app_return_slow` and the ANR exits show both arms.
 
 ## 8. What "below the limit" needs
 
+- Production users must get a build with A2, A3, B1 and B2. Build 3763 (3.2.3), which Play serves since 2026-11-12, has none of them.
+- Expect no fall this week. Each user's first launch of 3763 after the update is in the blocking splash, so the update wave can raise the rate.
 - Google's 28-day rate moves slowly. After a fixed build reaches most users, the 7-day rate shows the effect in about a week, and the 28-day rate in about four weeks.
-- The daily card prints "Google's score" for the production builds. The number to watch is the 7-day rate of the new production build in `node scripts/play-vitals.mjs rates --dims=versionCode --metric=anr`.
+- Expected level: causes A and B make about 85% of the ANR exits of build 2027. If the fixes remove most of them, the rate is about 0.2% to 0.4%. This is an estimate from 21 incidents, not a measurement.
+- Numbers to watch, from the first day of the release:
+  - Play: `node scripts/play-vitals.mjs rates --dims=versionCode --metric=anr` (the new versionCode against 2027 and 3763).
+  - PostHog: `cold_start_began` with `prev_exit_reason = anr`, by `$app_build`; and `app_return_slow` by `mount_pump`.
+  - Play release state: `node scripts/play-track.mjs production` (only `lifecycle: PUBLISHED` is live).
+- Remote switches, with no new build:
+  - The splash: set the variant `control` of the PostHog flag `nonblocking_splash_v2` to 100% (it applies at the next cold start).
+  - The pump: make the PostHog flag `background_mount_pump` (boolean) with the value `false` for everyone (it applies at once).
 
-## 9. Method
+## 9. Still open
+
+- TECH_DEBT #412: the mount pump calls React Native internals. Check it at each React Native upgrade.
+- TECH_DEBT #413: the first screen takes one frame of 1.6 s to 2.2 s on the Galaxy A10s. Full mode is not measured.
+- Class C (14% of the incidents): one system audio fault, two unknown. No fix.
+- The foreground-service start ANR (7 users in 28 days, Android 9 to 11). Google does not count it in the user-perceived rate. Not reproduced on the A10s (2026-10-26).
+- Field proof. Every number in section 6 is a lab number.
+
+## 10. Method
 
 - Play: `scripts/play-vitals.mjs`, and the Play Developer Reporting API (`anrRateMetricSet` with `userPerceivedAnrRate28dUserWeighted`, `errorIssues:search`, `errorReports:search`).
-- Play release state: `GET androidpublisher/v3/applications/com.qariah.app/tracks/<track>/releases` (the publisher scope).
+- Play release state: `GET androidpublisher/v3/applications/com.qariah.app/tracks/<track>/releases` (the publisher scope); now `scripts/play-track.mjs`.
 - PostHog: HogQL through `scripts/lib/posthog-client.mjs` with `labExclusionSQL()`. Events `cold_start_began` (`boot_splash_mode`, `prev_exit_reason`, `prev_process_boot_splash_mode`, `prev_reached_reveal`) and `boot_splash_flag_resolved`.
 - Sentry: `error.type:ApplicationNotResponding release:com.qariah.app@3.2.1+2027`, each event with its breadcrumbs; `message:main-thread-stall` for the stall stacks.
+- What went wrong in the work: an edit of `scripts/lab/return-stall.sh` during two runs broke both (bash reads a script as it runs); a zsh loop passed the probe options as one word, so eight runs used the defaults; the first set-up flows of the return runs were not tested before the 25-minute runs. Each cost one run of 25 minutes or more.
