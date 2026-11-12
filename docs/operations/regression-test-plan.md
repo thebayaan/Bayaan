@@ -302,7 +302,7 @@ A path that is not in the table: find the screen that the code draws, and use th
 | `components/mushaf/` (not the rotation files), `app/mushaf.tsx` — these draw the page, so a layout change can break a turn | MSH, ROT | — |
 | `services/mushaf/`, `services/rewayah/`, `store/mushaf*.ts`, `components/sheets/Mushaf*.tsx` | MSH | — |
 | `modules/rotation-stage/`, `components/mushaf/MushafRotationStage.tsx`, `components/mushaf/rotation*.ts` | ROT | EDG-20 |
-| `components/sheets/VerseActionsSheet.tsx`, `components/sheets/VerseNoteSheet.tsx`, `hooks/useVerseActions.ts`, `hooks/useVerseAnnotations.ts`, `services/verse-annotations/`, `store/verseAnnotationsStore.ts` | VRS | UPG-02 |
+| `components/sheets/VerseActionsSheet.tsx`, `components/sheets/VerseNoteSheet.tsx`, `hooks/useVerseActions.ts`, `hooks/useVerseAnnotations.ts`, `services/verse-annotations/`, `store/verseAnnotationsStore.ts` | VRS | UPG-02, MSH-12 |
 | `components/share/` | — | VRS-04, LNK-01 |
 | `components/mushaf/AyahCommunityReflections.tsx`, `components/mushaf/QuranReflectAyahReflections.tsx` | RFL | AUTH-07 |
 | another `components/sheets/` file | the area of the screen that opens the sheet | — |
@@ -452,6 +452,7 @@ Stage 1 fails if one step fails. Stop and report it with the debug ID (rule R4).
 | MSH-09 | In the reader, tap the page once. Then tap it again. Do it in Mushaf + Horizontal and in List + Vertical. | The first tap hides the reader controls and the status bar. The second tap shows them again. While the controls are hidden, the page still swipes or scrolls. | P2 | agent | — | Stage 2 |
 | MSH-10 | Settings → Mushaf Settings → VIEW TYPE List. Turn "Translation" on. Open Al-Baqarah. Then turn "Translation" off. | On: list view shows a translation under each verse. Off: list view shows the Arabic only. | P2 | agent | — | Stage 2 |
 | MSH-11 | 1. Turn on transliteration. 2. Mushaf Settings → "Arabic text only" (the first control) on. 3. Off. 4. Force-quit and reopen. 5. In the reader's Mushaf (page) view, open Mushaf Settings. Do it from the reader in List view, from the full player and from Settings; English and Arabic. | Step 2 hides the translation, transliteration and word by word. Step 3 brings back transliteration (the set from before), also after step 4. Step 5: the switch is on, disabled, with a line that says why (#680). | P1 | agent | — | Stage 2 |
+| MSH-12 | iPhone, Release build. 1. In the reader, tap Play in the toolbar, then Play in "Playback Settings". 2. Stop. 3. Long-press a verse → "Play from Here" (the audio starts at once, with no sheet). 4. Pause. 5. Stop. Do steps 3–5 three times. | Step 3: the sheet closes, and the main window has one full-screen view (a second one is the verse sheet's Modal that stayed presented). Step 4: the button shows Play and the audio stops. Step 5: the toolbar shows Search, Play and Options. Before the fix, step 4 did nothing on 4487 and 4521 (5 of 5): the reader ignored every touch until a restart (#876). | P0 | agent | iOS: `scripts/iphone-device-test.sh MSH-12` (a case script). PASS on the test iPhone, 2026-11-12 | Stage 2 |
 
 ### ROT — rotation
 
