@@ -191,6 +191,8 @@ export const qariahFeatureFlags = {
    * variant `control` (or the value false) from a good response turns it off
    * at the NEXT cold start, because MainActivity reads the marker before JS
    * runs; a failed flag request changes nothing (see services/bootSplash).
+   * Keep that flag with no condition except the platform: PostHog also
+   * answers false when no condition matches, and false is the off switch.
    * iOS is unaffected. Flip to false to hard-disable from the second launch
    * of the next build. See modules/qariah-boot-splash.
    */

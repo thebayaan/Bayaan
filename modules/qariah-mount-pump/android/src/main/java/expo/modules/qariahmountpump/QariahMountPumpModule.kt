@@ -48,8 +48,13 @@ import java.lang.reflect.Method
  *
  * THE RETURN-FRAME REPORT. At each host resume the module measures the time
  * from the resume to the end of the first frame. When it is RETURN_REPORT_MS
- * or more, JS gets the event `onReturnFrame` (telemetry only). It works with
+ * or more (and not above RETURN_REPORT_MAX_MS: such a frame waited for the
+ * display), JS gets the event `onReturnFrame` (telemetry only). It works with
  * the pump on and off, so the field can compare them.
+ *
+ * KNOWN LIMIT. The listener fires for a commit (scheduleMountItem). A view
+ * command or a state update that JS sends with no commit waits in the queue
+ * until the next commit or the resume. TECH_DEBT #412.
  *
  * The release build has no code shrinker (android.enableMinifyInReleaseBuilds
  * is false), so the names are stable. If the shrinker is turned on, keep
@@ -79,6 +84,7 @@ class QariahMountPumpModule : Module() {
   private var dispatcher: Any? = null
   private var tryDispatch: Method? = null
   private var flushes = 0
+  // elapsedRealtime (it counts deep sleep), 0 when no pause is recorded.
   private var pausedAtMs = 0L
 
   // Any thread: React Native calls didScheduleMountItems on the thread that
@@ -105,8 +111,9 @@ class QariahMountPumpModule : Module() {
     // The JS switch. It applies at once, also while the app is in the background.
     Function("setEnabled") { on: Boolean ->
       enabled = on
-      if (state != STATE_UNAVAILABLE) state = if (on) STATE_ON else STATE_OFF
       mainHandler.post {
+        // Main thread only, like bind(): a late "on" must not hide "unavailable".
+        if (state != STATE_UNAVAILABLE) state = if (on) STATE_ON else STATE_OFF
         if (on) {
           // Find the dispatcher now, so that getState says "unavailable"
           // soon after the start, not only after the first pause.
@@ -128,7 +135,7 @@ class QariahMountPumpModule : Module() {
     // Host pause: React Native stopped its frame callback just now.
     OnActivityEntersBackground {
       paused = true
-      pausedAtMs = SystemClock.uptimeMillis()
+      pausedAtMs = SystemClock.elapsedRealtime()
       if (enabled) {
         bind()
         // A change that JS sent just before the pause can be in the queue.
@@ -166,20 +173,23 @@ class QariahMountPumpModule : Module() {
     val pausedAt = pausedAtMs
     pausedAtMs = 0L
     if (pausedAt == 0L) return // the first resume of the process: a cold start
+    val backgroundSeconds = (SystemClock.elapsedRealtime() - pausedAt) / 1000L
     val resumedAt = SystemClock.uptimeMillis()
     val pumpState = state
     try {
       Choreographer.getInstance().postFrameCallback {
         mainHandler.post {
           val frameMs = SystemClock.uptimeMillis() - resumedAt
-          if (frameMs >= RETURN_REPORT_MS) {
+          // A frame that waited longer than this waited for the display (a
+          // resume with the screen off), not for the app: no report.
+          if (frameMs in RETURN_REPORT_MS..RETURN_REPORT_MAX_MS) {
             try {
               sendEvent(
                 "onReturnFrame",
                 mapOf(
                   "frameMs" to frameMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                   "backgroundSeconds" to
-                    ((resumedAt - pausedAt) / 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                    backgroundSeconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                   "pump" to pumpState
                 )
               )
@@ -254,7 +264,11 @@ class QariahMountPumpModule : Module() {
         throw RuntimeException(cause)
       }
     } catch (t: Throwable) {
+      // The call itself failed (not a mount item). Stop for this process, so
+      // that the next flush does not try again each second.
       state = STATE_UNAVAILABLE
+      dispatcher = null
+      tryDispatch = null
       Log.w(TAG, "mount pump stopped: ${t.javaClass.simpleName}: ${t.message}")
     }
   }
@@ -263,6 +277,7 @@ class QariahMountPumpModule : Module() {
     private const val TAG = "QariahMountPump"
     private const val FLUSH_DELAY_MS = 1000L
     private const val RETURN_REPORT_MS = 700L
+    private const val RETURN_REPORT_MAX_MS = 30_000L
     private const val DISPATCHER_FIELD = "mMountItemDispatcher"
     private const val DISPATCH_METHOD = "tryDispatchMountItems"
     private const val STATE_OFF = "off"

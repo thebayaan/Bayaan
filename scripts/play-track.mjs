@@ -19,6 +19,9 @@
 // release waits for the owner (APPROVED_NOT_PUBLISHED or NOT_APPROVED): the
 // last lines start with `OWNER ACTION`.
 
+// The repo's eslint config declares no Node globals; this is a Node 18+ builtin.
+/* global AbortSignal */
+
 import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 import {needsOwner, releaseStates} from './lib/play-release-state.mjs';
@@ -40,6 +43,8 @@ async function main() {
     const r = await fetch(`${BASE}/${path}`, {
       method,
       headers: {Authorization: `Bearer ${token}`},
+      // A hung request must end as an API error (exit 1), not as a hung run.
+      signal: AbortSignal.timeout(30_000),
     });
     if (!r.ok)
       throw new Error(`Play ${r.status} on ${method} ${path.split('/').pop()}`);
