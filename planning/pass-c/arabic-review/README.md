@@ -95,6 +95,13 @@ Owner request (2026-11-08): Settings › What's New shows the changelog in Arabi
 - Entries 2.2, 2.1, 2.0 and 1.3 are Bayaan's own releases, from before the Qariah fork. "Bayaan" stays in Latin script. The draft keeps the feminine for a reciter; two rows (2.0) note the masculine as an alternative, because Bayaan's catalog then had mostly men.
 - The app shows a row's Arabic only while the row's English is the text of `data/changelog.json`. A changed or a new changelog line shows in English until it has a row, and `i18n/__tests__/qariahChangelog.test.ts` fails until then. A new release entry therefore needs its section Q rows, then `node scripts/i18n-qariah-from-review.mjs`.
 
+## The follow-along notice, rows 624–629 (2026-11-11, #845)
+
+`ui-strings.csv` rows 624–629 (section P, after row 623) hold the text of the new notice "a surah gets follow-along": the switch and its description in Settings › Notifications, the notice title, the text for one surah, the summary for 2 or more surahs (plural), and the Android channel name.
+
+- **No Arabic yet.** Each Arabic cell holds the English as a fallback, as row 374 does, so the Arabic UI shows this English. The generator does not take an empty cell: a value with a placeholder must keep the placeholder. Write the Arabic in `Reviewer: correction`, then run `node scripts/i18n-qariah-from-review.mjs`.
+- Row 628 is plural. Give all six forms (zero to other); the summary shows for 2 or more surahs, so zero and one never show.
+
 ## The ten decisions to confirm first
 
 1. **The app name in Arabic.** The draft uses "قارئة" alone in brand places (sidebar, home screen) and "تطبيق قارئة" inside a sentence. Reason: "مرحبًا بك في قارئة" can read as "welcome to a female reciter". Alternative: keep the Latin "Qariah" everywhere, as upstream keeps "Bayaan".

@@ -30,7 +30,9 @@
       "whatsNewDesc": "When an update brings new features",
       "permissionOff": "Notifications are off for {{appName}} in your phone settings.",
       "allow": "Allow notifications",
-      "readFailed": "We could not read your notification choices. Try again later."
+      "readFailed": "We could not read your notification choices. Try again later.",
+      "followAlong": "New follow-along",
+      "followAlongDesc": "When a surah of a qariah gets follow-along"
     }
   },
   "a11y": {
@@ -292,13 +294,22 @@
       "newRecitation": "New recitations",
       "kahfFriday": "Friday Al-Kahf reminder",
       "continueListening": "Continue listening",
-      "whatsNew": "New features"
+      "whatsNew": "New features",
+      "followAlong": "New follow-along"
     },
     "softPrompt": {
       "allow": "Allow",
       "title": "Notifications from {{appName}}",
       "footer": "You choose which ones you get in Settings.",
       "choose": "Choose notifications"
+    },
+    "followAlong": {
+      "title": "New follow-along",
+      "body": "{{reciterName}} · {{surahName}} now has follow-along."
+    },
+    "followAlongSummary": {
+      "body_one": "{{count}} surah now has follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
     }
   },
   "storage": {

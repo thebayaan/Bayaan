@@ -30,7 +30,9 @@
       "whatsNewDesc": "عند صدور تحديث يضم ميزات جديدة",
       "permissionOff": "الإشعارات معطّلة لتطبيق {{appName}} في إعدادات هاتفك.",
       "allow": "السماح بالإشعارات",
-      "readFailed": "تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا."
+      "readFailed": "تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا.",
+      "followAlong": "New follow-along",
+      "followAlongDesc": "When a surah of a qariah gets follow-along"
     }
   },
   "a11y": {
@@ -368,13 +370,26 @@
       "newRecitation": "التلاوات الجديدة",
       "kahfFriday": "تذكير سورة الكهف يوم الجمعة",
       "continueListening": "متابعة الاستماع",
-      "whatsNew": "الميزات الجديدة"
+      "whatsNew": "الميزات الجديدة",
+      "followAlong": "New follow-along"
     },
     "softPrompt": {
       "allow": "السماح",
       "title": "إشعارات تطبيق {{appName}}",
       "footer": "يمكنك اختيار الإشعارات التي تصلك من الإعدادات.",
       "choose": "اختيار الإشعارات"
+    },
+    "followAlong": {
+      "title": "New follow-along",
+      "body": "{{reciterName}} · {{surahName}} now has follow-along."
+    },
+    "followAlongSummary": {
+      "body_zero": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_one": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_two": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_few": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_many": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
+      "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
     }
   },
   "storage": {
