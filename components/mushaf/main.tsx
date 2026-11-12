@@ -67,6 +67,7 @@ import {
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
+import {evenHitSlop, headerIconSize} from './mushafHitSlop'; // @ai Qariah
 import SkiaPage from './skia/SkiaPage';
 import QCFPage from './qcf/QCFPage';
 import ReadingPageView from './reading/ReadingPageView';
@@ -1722,6 +1723,7 @@ export default function MushafViewer({
                       <Pressable
                         style={styles.headerIcon}
                         onPress={onPress}
+                        hitSlop={HEADER_ICON_HIT_SLOP} // @ai Qariah
                         accessibilityRole="button"
                         accessibilityLabel={t('mushaf.settings')}
                         testID="mushaf-settings-button">
@@ -1852,6 +1854,13 @@ export default function MushafViewer({
   );
   // @ai-end
 }
+// @ai-end
+
+// @ai-start Qariah (UX critique 2026-11-11): Mushaf settings in the header
+// is 34 pt (padding 6, icon 22). It sits at the end of its 44 pt header slot
+// and in the middle of the header row, so it grows the same on each side to
+// 44 pt and stays in the slot: no change on screen (mushafHitSlop.ts).
+const HEADER_ICON_HIT_SLOP = evenHitSlop(headerIconSize(moderateScale));
 // @ai-end
 
 // @ai Sprint 52 Task 8: height of the iOS 26 Stack toolbar over the panel.

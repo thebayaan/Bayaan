@@ -78,6 +78,13 @@ Where the catalog sheets go (Sprint 47 Task 8):
 - `scripts/catalog-arabic-names.mjs` writes `name_arabic` (from `reciter-names.csv`) and `bio_ar` (from `reciter-bios.csv`) into a catalog file.
 - `scripts/i18n-qariah-from-review.mjs` writes `qariah:countries.*` from `countries.csv`, and `qariah:rewayat.*` from the rows of `rewayat.csv` that upstream's Arabic does not cover.
 
+## Two reciter-profile labels, rows 630–631 (2026-11-12)
+
+`ui-strings.csv` rows 630 and 631 (section P, after row 372) are the screen-reader labels of the two toggles in the sort row of a reciter profile. The UX critique of 2026-11-11 found that they had no label.
+
+- Row 630, "Loved only": the Arabic joins two upstream strings, as row 373 does. Nobody reviewed it.
+- Row 631, "Grid view": **no Arabic yet.** No upstream or Qariah string has the word "grid", so the Arabic cell holds the English, as row 374 does. Write the Arabic in `Reviewer: correction`, then run `node scripts/i18n-qariah-from-review.mjs`.
+
 ## The changelog, section Q (2026-11-08)
 
 Owner request (2026-11-08): Settings › What's New shows the changelog in Arabic. `ui-strings.csv` rows 396–623 (section Q, 228 rows; row 623, added 2026-11-08 with PR #790, sits after row 413) hold every string of `data/changelog.json` that the screen shows: the entry title, each highlight title and text, and each line of New Features, Improvements and Bug Fixes, for all 7 entries (3.2.5 to 1.3). The Technical lines are not on the screen and have no rows.

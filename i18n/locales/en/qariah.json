@@ -50,6 +50,10 @@
       "repeatQueue": "Queue",
       "repeatTrack": "Current recitation",
       "positionValue": "{{position}} of {{duration}}"
+    },
+    "reciterProfile": {
+      "lovedOnly": "Loved only",
+      "gridView": "Grid view"
     }
   },
   "listenTop": {

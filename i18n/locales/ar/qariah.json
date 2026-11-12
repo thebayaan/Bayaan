@@ -50,6 +50,10 @@
       "repeatQueue": "قائمة الانتظار",
       "repeatTrack": "التلاوة الحالية",
       "positionValue": "{{position}} من {{duration}}"
+    },
+    "reciterProfile": {
+      "lovedOnly": "المحبّبة فقط",
+      "gridView": "Grid view"
     }
   },
   "listenTop": {
