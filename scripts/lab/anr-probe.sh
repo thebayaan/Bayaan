@@ -7,6 +7,7 @@
 # Usage:
 #   scripts/lab/anr-probe.sh <serial> <out-dir> [--arm=default|control|treatment]
 #       [--load=N] [--seconds=N] [--clear] [--keys=off] [--back-at=N]
+#       [--link=URL --link-at=N]
 #
 #   --arm      default = a launcher start (the build decides the splash mode).
 #              control / treatment = the lab extra (a --lab build only).
@@ -16,6 +17,9 @@
 #   --keys     off = no key presses (frames only).
 #   --back-at  also press BACK N seconds after the start (the field pattern of
 #              the "No focused window" ANR: the user leaves a slow splash).
+#   --link=URL --link-at=N   open an app link N seconds after the start, for
+#              the cost of a screen (example: qariah://mushaf?surah=2). The
+#              result line "after link" has the longest frames after the link.
 #
 # The key is SHIFT_LEFT: the app ignores it, but InputDispatcher must deliver
 # it. With no focused window it waits; a wait of 5 s is the ANR.
@@ -28,7 +32,7 @@ ADB="${ADB:-${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb}"
 PKG=com.qariah.app
 [ $# -ge 2 ] || { sed -n '2,24p' "$0"; exit 2; }
 D=$1; O=$2; shift 2
-ARM=default; LOAD=0; SECS=30; CLEAR=0; KEYS=on; BACK_AT=0
+ARM=default; LOAD=0; SECS=30; CLEAR=0; KEYS=on; BACK_AT=0; LINK=; LINK_AT=0
 for arg in "$@"; do
   case "$arg" in
     --arm=*) ARM="${arg#*=}" ;;
@@ -37,6 +41,8 @@ for arg in "$@"; do
     --clear) CLEAR=1 ;;
     --keys=*) KEYS="${arg#*=}" ;;
     --back-at=*) BACK_AT="${arg#*=}" ;;
+    --link=*) LINK="${arg#*=}" ;;
+    --link-at=*) LINK_AT="${arg#*=}" ;;
     *) echo "anr-probe: unknown option $arg" >&2; exit 2 ;;
   esac
 done
@@ -57,7 +63,7 @@ sleep 2
 a logcat -c
 a logcat -b events -c
 
-say "run: serial=$D arm=$ARM load=$LOAD seconds=$SECS clear=$CLEAR keys=$KEYS back_at=$BACK_AT"
+say "run: serial=$D arm=$ARM load=$LOAD seconds=$SECS clear=$CLEAR keys=$KEYS back_at=$BACK_AT link=${LINK:-none}@$LINK_AT"
 say "build: $(a shell dumpsys package "$PKG" | grep -m1 versionCode | tr -s ' ' | cut -c1-60)"
 
 # The load: N busy loops that end by themselves.
@@ -81,6 +87,9 @@ esac
 
 if [ "$BACK_AT" -gt 0 ]; then
   (sleep "$BACK_AT"; a shell input keyevent KEYCODE_BACK) &
+fi
+if [ -n "$LINK" ] && [ "$LINK_AT" -gt 0 ]; then
+  (sleep "$LINK_AT"; a shell am start -a android.intent.action.VIEW -d "'$LINK'" "$PKG" > /dev/null 2>&1) &
 fi
 if [ "$KEYS" = on ]; then
   a shell "i=0; while [ \$i -lt $((SECS - 3)) ]; do input keyevent 59; sleep 1; i=\$((i+1)); done" > /dev/null 2>&1 &
@@ -106,6 +115,10 @@ grep -E -A3 "ANR in $PKG" "$O/logcat.txt" | grep -E "ANR in|Reason:" | sed -E 's
 grep -E "am_anr" "$O/events.txt" | sed -E 's/^.*am_anr/  am_anr/' | cut -c1-220 | tee -a "$O/result.txt"
 if [ -n "$PID" ] && [ -s "$O/probe.trace" ]; then
   node "$REPO/scripts/lab/frame-trace.mjs" "$O/probe.trace" "$PID" | tee -a "$O/result.txt"
+  if [ -n "$LINK" ] && [ "$LINK_AT" -gt 0 ]; then
+    # The trace starts 1 s before the launch.
+    say "after link ($LINK at ${LINK_AT}s): $(node "$REPO/scripts/lab/frame-trace.mjs" "$O/probe.trace" "$PID" --after="$((LINK_AT + 1))" | sed -n 2p)"
+  fi
 else
   say "frames: no process or no trace (pid='$PID')"
 fi

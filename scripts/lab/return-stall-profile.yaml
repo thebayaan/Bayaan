@@ -1,6 +1,7 @@
 # @ai Qariah: PERF-09 set-up for a reciter profile. Opens Zaynab Talha (a complete recitation; the
-# first Qariah of the grid can lack the short surahs) and plays Ad-Duhaa (93), so that 21 short
-# surahs follow (many track changes), and leaves the mini player on the profile.
+# first Qariah of the grid can lack the short surahs) and plays Ad-Duhaa (93) from the descending
+# list, so that short surahs follow (a track change about each minute), and leaves the mini player
+# on the profile.
 appId: com.qariah.app
 ---
 - launchApp:
@@ -16,10 +17,13 @@ appId: com.qariah.app
 - extendedWaitUntil:
     visible: '.*JUZ.*'
     timeout: 20000
+# Descending order: Ad-Duhaa is then 22 rows down, not 93 (93 rows took more than 240 s).
+- tapOn: 'Desc'
 - scrollUntilVisible:
     element: '.*Ad-Duhaa.*'
     direction: DOWN
     timeout: 240000
+    speed: 60
     centerElement: true
 - tapOn: '.*Ad-Duhaa.*'
 - waitForAnimationToEnd:
