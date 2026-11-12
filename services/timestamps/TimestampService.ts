@@ -3,7 +3,8 @@ import {timestampFetchService} from './TimestampFetchService';
 import type {AyahTimestamp} from '@/types/timestamps';
 
 class TimestampService {
-  private cache = new Map<string, AyahTimestamp[]>();
+  // @ai Qariah (#846): each entry keeps the timing revision of its file.
+  private cache = new Map<string, {rev: number; timestamps: AyahTimestamp[]}>();
 
   async initialize(): Promise<void> {
     await timestampDatabaseService.initialize();
@@ -27,22 +28,37 @@ class TimestampService {
     surahNumber: number,
   ): Promise<AyahTimestamp[] | null> {
     const key = `${rewayatId}-${surahNumber}`;
+    // @ai-start
+    // Qariah (#846): a cached file is current when its revision is the
+    // catalog's revision. With no catalog row (null), any revision is current.
+    const wanted = timestampFetchService.revision(rewayatId, surahNumber);
+    const isCurrent = (rev: number) => wanted === null || rev === wanted;
+    // @ai-end
 
     // 1. In-memory cache
     const cached = this.cache.get(key);
-    if (cached) return cached;
+    if (cached && isCurrent(cached.rev)) return cached.timestamps; // @ai
 
     try {
       // 2. SQLite cache
-      const dbTimestamps = await timestampDatabaseService.getTimestampsForSurah(
+      // @ai-start
+      const cachedRev = await timestampDatabaseService.getCachedRevision(
         rewayatId,
         surahNumber,
       );
+      if (cachedRev !== null && isCurrent(cachedRev)) {
+        const dbTimestamps =
+          await timestampDatabaseService.getTimestampsForSurah(
+            rewayatId,
+            surahNumber,
+          );
 
-      if (dbTimestamps.length > 0) {
-        this.cache.set(key, dbTimestamps);
-        return dbTimestamps;
+        if (dbTimestamps.length > 0) {
+          this.cache.set(key, {rev: cachedRev, timestamps: dbTimestamps});
+          return dbTimestamps;
+        }
       }
+      // @ai-end
 
       // 3. Fetch from API and cache
       const fetched = await timestampFetchService.fetchAndCache(
@@ -51,9 +67,26 @@ class TimestampService {
       );
 
       if (fetched) {
-        this.cache.set(key, fetched);
+        this.cache.set(key, {rev: wanted ?? 0, timestamps: fetched}); // @ai
         return fetched;
       }
+
+      // @ai-start
+      // Qariah (#846): the file of the new revision did not arrive (no
+      // network, a server error). While the catalog still covers the surah,
+      // the older file is better than none. It does not go into the memory
+      // cache, so the next call tries the fetch again.
+      if (
+        cachedRev !== null &&
+        timestampFetchService.hasSurah(rewayatId, surahNumber)
+      ) {
+        const older = await timestampDatabaseService.getTimestampsForSurah(
+          rewayatId,
+          surahNumber,
+        );
+        if (older.length > 0) return older;
+      }
+      // @ai-end
 
       return null;
     } catch {
