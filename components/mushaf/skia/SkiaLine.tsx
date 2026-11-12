@@ -465,6 +465,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     yPos,
     adjustedYPos,
     lineHeight,
+    fontSize,
   });
 
   if (!paragraph) return null;
