@@ -523,7 +523,7 @@ export interface NotificationPermissionResultProps {
 
 /** A notice went into the schedule (a new one), or posted now. */
 export interface NotificationScheduledProps {
-  /** One of the five types of services/notifications/types.ts. */
+  /** One of the six types of services/notifications/types.ts. */
   type: string;
   trigger: 'immediate' | 'date' | 'weekly';
   /**
