@@ -41,6 +41,13 @@ import {forceLTR} from '@/utils/rtl';
 import {showToast} from '@/utils/toastUtils'; // @ai
 
 // @ai-start
+// Qariah (UX critique 2026-11-11): 44 pt hit areas, with no visible change.
+// mushafHitSlop.ts says how each one grows and why no two overlap.
+import {playerBarHitSlops} from './mushafHitSlop';
+const HIT_SLOP = playerBarHitSlops(moderateScale);
+// @ai-end
+
+// @ai-start
 const surahNameOf = (surah: number): string =>
   surah >= 1 && surah <= 114 ? getSurahDisplayName(SURAHS[surah - 1]) : '';
 // @ai-end
@@ -179,6 +186,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
         <Pressable
           style={styles.edgeButton}
           onPress={onSearch}
+          hitSlop={HIT_SLOP.idleEdge} // @ai Qariah
           accessibilityRole="button"
           accessibilityLabel={t('common:actions.search')}>
           <Feather
@@ -195,6 +203,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
               {backgroundColor: Color(theme.colors.text).alpha(0.1).toString()},
             ]}
             onPress={handlePlayPress}
+            hitSlop={HIT_SLOP.idlePlay} // @ai Qariah
             accessibilityRole="button"
             accessibilityLabel={t('common:actions.play')}>
             <PlayIcon color={theme.colors.text} size={moderateScale(16)} />
@@ -204,6 +213,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
         <Pressable
           style={styles.edgeButton}
           onPress={handleOptions}
+          hitSlop={HIT_SLOP.idleEdge} // @ai Qariah
           accessibilityRole="button"
           accessibilityLabel={t('playerBar.playbackOptions')}>
           <Ionicons
@@ -240,6 +250,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
         <Pressable
           style={styles.edgeButton}
           onPress={handleStop}
+          hitSlop={HIT_SLOP.activeEdge} // @ai Qariah
           accessibilityRole="button"
           accessibilityLabel={t('toolbar.stop')}>
           <Ionicons
@@ -253,6 +264,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           <Pressable
             style={styles.chevronButton}
             onPress={handlePrevAyah}
+            hitSlop={HIT_SLOP.chevron} // @ai Qariah
             disabled={verseNavDisabled}
             accessibilityRole="button"
             accessibilityLabel={t('playerBar.previousAyah')}
@@ -267,6 +279,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           <Pressable
             style={styles.playPauseButton}
             onPress={handlePlayPause}
+            hitSlop={HIT_SLOP.playPause} // @ai Qariah
             disabled={isLoading}
             accessibilityRole="button"
             accessibilityLabel={
@@ -286,6 +299,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           <Pressable
             style={styles.chevronButton}
             onPress={handleNextAyah}
+            hitSlop={HIT_SLOP.chevron} // @ai Qariah
             disabled={verseNavDisabled}
             accessibilityRole="button"
             accessibilityLabel={t('playerBar.nextAyah')}
@@ -301,6 +315,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
         <Pressable
           style={styles.edgeButton}
           onPress={handleOptions}
+          hitSlop={HIT_SLOP.activeEdge} // @ai Qariah
           accessibilityRole="button"
           accessibilityLabel={t('playerBar.playbackOptions')}>
           <Ionicons
@@ -312,11 +327,15 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
       </View>
 
       {/* Row 2: verse info */}
-      <Text
-        style={[styles.verseInfo, {color: theme.colors.textSecondary}]}
-        numberOfLines={1}>
-        {infoText}
-      </Text>
+      {/* @ai Qariah: the verse line takes no touch, so the hit areas of the
+       * buttons above it can grow over it (mushafHitSlop.ts). */}
+      <View pointerEvents="none" testID="mushaf-bar-verse-line">
+        <Text
+          style={[styles.verseInfo, {color: theme.colors.textSecondary}]}
+          numberOfLines={1}>
+          {infoText}
+        </Text>
+      </View>
     </View>
   );
 };
