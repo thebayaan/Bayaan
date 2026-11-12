@@ -1,0 +1,366 @@
+<title>Follow-along mocks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: one phone-width column; each decision first, then the mocks as horizontal strips of phone cells. */
+:root {
+  --bg: #f4f3ec;
+  --surface: #edebe3;
+  --fg: #06151c;
+  --fg2: #052c39;
+  --muted: #4a5a60;
+  --line: rgba(6, 21, 28, 0.12);
+  --chip: rgba(6, 21, 28, 0.06);
+  --pick: #2f5059;
+  --pick-fg: #ffffff;
+  --mark: rgba(6, 21, 28, 0.12);
+  --mark-strong: rgba(6, 21, 28, 0.3);
+  --font-ui: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ar: 'IBM Plex Sans Arabic', 'Geeza Pro', sans-serif;
+  --font-q: 'Scheherazade New', 'Amiri', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #050b10;
+    --surface: #06151c;
+    --fg: #ffffff;
+    --fg2: #c9d1d4;
+    --muted: #9aa7ac;
+    --line: rgba(255, 255, 255, 0.12);
+    --chip: rgba(255, 255, 255, 0.07);
+    --pick: #a4bba9;
+    --pick-fg: #06151c;
+    --mark: rgba(255, 255, 255, 0.1);
+    --mark-strong: rgba(255, 255, 255, 0.28);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #050b10;
+  --surface: #06151c;
+  --fg: #ffffff;
+  --fg2: #c9d1d4;
+  --muted: #9aa7ac;
+  --line: rgba(255, 255, 255, 0.12);
+  --chip: rgba(255, 255, 255, 0.07);
+  --pick: #a4bba9;
+  --pick-fg: #06151c;
+  --mark: rgba(255, 255, 255, 0.1);
+  --mark-strong: rgba(255, 255, 255, 0.28);
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 760px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px; }
+h1 { font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -0.4px; margin: 4px 0 6px; text-wrap: balance; }
+h2 { font-size: 21px; line-height: 1.25; font-weight: 800; margin: 0 0 4px; text-wrap: balance; }
+h3 { font-size: 17px; line-height: 1.3; font-weight: 700; margin: 0; }
+p { margin: 0; }
+.lede { color: var(--fg2); max-width: 62ch; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.92em; }
+.ar { font-family: var(--font-ar); }
+.q { font-family: var(--font-q); font-size: 1.25em; line-height: 1.6; }
+
+/* reply */
+.reply { margin: 18px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.reply .label { width: 100%; font-weight: 600; font-size: 14px; color: var(--fg2); }
+.reply code { font-size: 17px; font-weight: 600; padding: 6px 10px; border-radius: 8px; background: var(--chip); user-select: all; min-width: 0; overflow-wrap: anywhere; }
+.reply button { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+.reply button:focus-visible, a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.reply .hint { width: 100%; font-size: 13px; color: var(--muted); }
+
+/* decision cards */
+.decisions { display: grid; gap: 14px; margin-top: 14px; }
+.decision { padding: 16px; border-radius: 16px; border: 1px solid var(--line); }
+.decision .q2 { font-size: 16px; font-weight: 700; margin: 6px 0 10px; }
+.opts { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.opts li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; align-items: start; }
+.opts .l { width: 28px; height: 28px; border-radius: 8px; background: var(--chip); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.opts li.rec .l { background: var(--pick); color: var(--pick-fg); }
+.rec-note { padding: 12px; border-radius: 12px; background: var(--chip); }
+.rec-note b { display: block; margin-bottom: 2px; }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; background: var(--pick); color: var(--pick-fg); vertical-align: 2px; margin-inline-start: 6px; }
+.same { font-size: 14px; color: var(--fg2); margin-top: 10px; }
+
+/* mock sections */
+section.set { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--line); }
+.opt { margin-top: 26px; }
+.opt .diff { color: var(--fg2); margin: 2px 0 10px; }
+.strip { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+figure { margin: 0; flex: 0 0 auto; scroll-snap-align: start; }
+figure img { display: block; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); height: auto; max-width: calc(100vw - 40px); }
+figure.a10s img { width: 360px; }
+figure.iphone img { width: 393px; }
+figure.zoom img { width: 360px; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; max-width: 360px; }
+.critic { font-size: 14px; color: var(--fg2); margin-top: 8px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); }
+.notes { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--surface); }
+.notes h3 { margin-bottom: 6px; }
+.notes ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; }
+.notes li { font-size: 14px; }
+.scrollhint { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+/* the repeat: the recited list in time order */
+.timeline { margin-top: 12px; display: grid; gap: 4px; }
+.tl { display: grid; grid-template-columns: 78px minmax(0, 1fr) 96px; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.tl .t { font-size: 13px; color: var(--muted); }
+.tl .w { font-family: var(--font-q); font-size: 20px; line-height: 1.5; text-align: right; direction: rtl; }
+.tl .p { font-size: 12px; line-height: 1.3; color: var(--muted); text-align: end; }
+.pair > *, .timeline, .opt, .decision { min-width: 0; }
+.tl.back { border-top: 2px dashed var(--line); padding-top: 8px; margin-top: 4px; }
+.tl.now { background: var(--mark-strong); }
+.tl.now .t, .tl.now .p { color: var(--fg); font-weight: 600; }
+.pair { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 720px) { .pair { grid-template-columns: 1fr 1fr; } }
+.small { font-size: 13px; color: var(--muted); }
+footer { margin-top: 40px; font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+</style>
+
+<div class="wrap">
+  <p class="small">Qariah · UX review · 11 November 2026</p>
+  <h1>Follow-along mocks</h1>
+  <p class="lede">Two screen changes for follow-along. Each has three options. Pick one letter for each, then send the reply line.</p>
+
+  <div class="reply" role="group" aria-labelledby="reply-label">
+    <span class="label" id="reply-label">Reply line (my recommendation)</span>
+    <code id="reply-text">ux 847: C · word: A</code>
+    <button type="button" id="copy">Copy</button>
+    <span class="hint">To change a detail, add it after a comma: <code>ux 847: C, put the row after Newly Added · word: A</code></span>
+  </div>
+
+  <div class="decisions">
+    <article class="decision" aria-labelledby="d1">
+      <h2 id="d1">#847 · Show which recitations have follow-along</h2>
+      <p class="q2">How does the app show follow-along: the mark on a surah row, and what does the Listen row list?</p>
+      <ul class="opts">
+        <li><span class="l">A</span><span><b>Icon mark.</b> A small follow-along icon after the surah name. The Listen row lists qariahs (the upstream row).</span></li>
+        <li><span class="l">B</span><span><b>Labelled chip.</b> A "Follow Along" chip beside Makkah / Madinah. The Listen row lists qariahs.</span></li>
+        <li class="rec"><span class="l">C</span><span><b>Chip and a recitations row.</b> The chip of B. The Listen row lists recitations: a surah by a qariah. A tap plays it.<span class="tag">Recommended</span></span></li>
+      </ul>
+      <div class="rec-note">
+        <b>Recommendation: C.</b>
+        <p>When operations publishes, most Hafs qariahs will have follow-along in some surahs. A row of qariahs then lists almost every Hafs qariah, and it does not say which surah has it. A row of recitations names the surah and plays it in one tap. It uses the card of "Newly Added Recitations", so it adds no new component. The chip is better than the icon because it says "Follow Along" in words. The icon alone does not tell a new user what it means.</p>
+      </div>
+      <p class="same">The same in all three: the row title is "Follow Along"; the row comes after "Continue Listening"; it turns on in the first build after operations publishes follow-along for 3 or more qariahs, and it hides when it is empty. A surah with no timings has no mark. No new strings.</p>
+    </article>
+
+    <article class="decision" aria-labelledby="d2">
+      <h2 id="d2">Word highlight in the Mushaf</h2>
+      <p class="q2">How does the reader show the word that the qariah recites now?</p>
+      <ul class="opts">
+        <li class="rec"><span class="l">A</span><span><b>Ayah tint and a stronger word tint.</b> The ayah keeps today's tint. The current word gets a second, stronger tint.<span class="tag">Recommended</span></span></li>
+        <li><span class="l">B</span><span><b>Word only.</b> No ayah tint. Only the current word has a tint.</span></li>
+        <li><span class="l">C</span><span><b>Ayah tint and an underline.</b> The ayah keeps today's tint. A thin line goes under the current word.</span></li>
+      </ul>
+      <div class="rec-note">
+        <b>Recommendation: A.</b>
+        <p>A keeps today's ayah tint, so the reader still sees which ayah plays and where it ends. The word mark uses the same tint, a little stronger, so nothing new comes onto the page. A tint sits behind the letters, so the marks above and below the letters stay clear. At a repeat, the word mark goes back inside the lit ayah, and the eye can follow it. B loses the ayah: one small mark jumps from line to line. C puts a line where the marks under the letters (kasra) and the tails of ر و ي م sit.</p>
+      </div>
+      <p class="same">The same in all three: at a repeat the mark goes back to the earlier word; between two words the last word stays marked; no fade. The player bar does not change. No new strings.</p>
+    </article>
+  </div>
+
+  <!-- ===================== #847 ===================== -->
+  <section class="set" aria-labelledby="s847">
+    <h2 id="s847">#847 · The mocks</h2>
+    <p class="lede">The profile is Wardatun Nisa' Hasan (Hafs, 15 surahs). Her 8 full surahs can get follow-along. Her 7 range files cannot yet (range files are a later step). So her list shows both kinds of row. Photos and the screens around the change are from the Galaxy A10s today.</p>
+    <p class="scrollhint">Swipe each strip sideways: A10s light, A10s dark, iPhone light, iPhone dark, Arabic, then the other screen.</p>
+
+    <div class="opt">
+      <h3>A · Icon mark</h3>
+      <p class="diff">The small follow-along icon (18 pt, no label) after the surah name. The Listen row lists qariahs.</p>
+      <div class="strip">
+        <figure class="a10s"><img src="847/A-light-a10s.png" alt="Option A, profile, Galaxy A10s, light" loading="lazy"><figcaption>A10s · light · profile</figcaption></figure>
+        <figure class="a10s"><img src="847/A-dark-a10s.png" alt="Option A, profile, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="847/A-light-iphone.png" alt="Option A, profile, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="847/A-dark-iphone.png" alt="Option A, profile, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="847/A-rtl-a10s.png" alt="Option A, profile, Arabic" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="847/A-light-a10s-listen.png" alt="Option A, Listen tab with the Follow Along row of qariahs" loading="lazy"><figcaption>Listen tab · the row of qariahs</figcaption></figure>
+      </div>
+      <p class="critic">Critic: the screen reader now hears "Follow Along" right after the surah name, in the order of the row (fixed). The long-name card is Anwar Mansour رحمها الله (~2010s) (fixed). The 9 pt "Hafs" caption on the qariah cards is 2.96:1: it ships like this on every qariah card today (kept, see the notes).</p>
+    </div>
+
+    <div class="opt">
+      <h3>B · Labelled chip</h3>
+      <p class="diff">The "Follow Along" chip beside Makkah / Madinah, on the line that holds chips today. The row does not get taller. The Listen row lists qariahs.</p>
+      <div class="strip">
+        <figure class="a10s"><img src="847/B-light-a10s.png" alt="Option B, profile, Galaxy A10s, light" loading="lazy"><figcaption>A10s · light · profile</figcaption></figure>
+        <figure class="a10s"><img src="847/B-dark-a10s.png" alt="Option B, profile, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="847/B-light-iphone.png" alt="Option B, profile, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="847/B-dark-iphone.png" alt="Option B, profile, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="847/B-rtl-a10s.png" alt="Option B, profile, Arabic" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="847/B-light-a10s-listen.png" alt="Option B, Listen tab with the Follow Along row of qariahs" loading="lazy"><figcaption>Listen tab · the row of qariahs</figcaption></figure>
+      </div>
+      <p class="critic">Critic: the long-name card is fixed. The "Hafs" caption contrast is kept, as in A.</p>
+    </div>
+
+    <div class="opt">
+      <h3>C · Chip and a recitations row <span class="tag">Recommended</span></h3>
+      <p class="diff">The chip of B on the profile. The Listen row lists recitations, with the card of "Newly Added Recitations". A tap plays the recitation.</p>
+      <div class="strip">
+        <figure class="a10s"><img src="847/C-light-a10s.png" alt="Option C, Listen tab, Galaxy A10s, light" loading="lazy"><figcaption>A10s · light · Listen</figcaption></figure>
+        <figure class="a10s"><img src="847/C-dark-a10s.png" alt="Option C, Listen tab, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="847/C-light-iphone.png" alt="Option C, Listen tab, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="847/C-dark-iphone.png" alt="Option C, Listen tab, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="847/C-rtl-a10s.png" alt="Option C, Listen tab, Arabic" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="847/C-light-a10s-profile.png" alt="Option C, profile with the Follow Along chip" loading="lazy"><figcaption>Profile · the chip of B</figcaption></figure>
+      </div>
+      <p class="critic">Critic: round 2 found nothing in C. Round 1: the long-name card is fixed; the 70 % qariah line on the card ships like this in "Newly Added Recitations" (kept).</p>
+    </div>
+
+    <div class="notes">
+      <h3>Notes</h3>
+      <ul>
+        <li><b>New strings: none.</b> "Follow Along" is <code>collection:followAlongBadge</code> and <code>home:followAlong</code>; Arabic <span class="ar">المتابعة مع التلاوة</span>. The card label of C is <code>qariah:a11y.playRecitation</code>.</li>
+        <li><b>Containers with <code>accessible={false}</code>: none new.</b> The surah row stays one element; its label gets "Follow Along". Each card stays one element.</li>
+        <li><b>Coverage in the mock is an example.</b> The cards are full surahs whose recordings are in the review queue. Which surahs publish first is not known. Zaynab Talha has follow-along on all 114 surahs today, so her list shows the mark on every row.</li>
+        <li><b>The long name.</b> Anwar Mansour رحمها الله (~2010s) is the longest name that can have follow-along at launch. The two 40-character names have range files only.</li>
+        <li><b>A and B need no code for the row:</b> the seam turns the upstream row on. <b>C</b> adds one Qariah row, like "Newly Added Recitations", from the catalog's <code>has_timestamps</code> and <code>timestamps_surah_list</code>.</li>
+        <li><b>Ships like this today, not part of this decision:</b> the 9 pt "Hafs" caption on qariah cards is 2.96:1 (an upstream card); the qariah line on recitation cards is text at 70 %.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== word highlight ===================== -->
+  <section class="set" aria-labelledby="sword">
+    <h2 id="sword">Word highlight · The mocks</h2>
+    <p class="lede">The page is Mushaf page 440, from the app's own data and font. Zaynab Talha recites Ya-Sin 36:10. The word times are hers, from the timing pipeline's catalog run.</p>
+
+    <div class="pair">
+      <figure class="zoom"><img src="word/today-zoom-light.png" alt="Today on the Galaxy A10s: the whole ayah 36:10 has a light tint" loading="lazy"><figcaption>Today, on the A10s (3.2.5, build 4508): the whole ayah has a tint.</figcaption></figure>
+      <div>
+        <h3>The repeat in 36:10</h3>
+        <p class="small">She recites words 1 to 6. Then she goes back to word 3 and recites 3 to 6 again. The cells show 93.0 s and 96.0 s.</p>
+        <div class="timeline" role="list">
+          <div class="tl" role="listitem"><span class="t">82.7–85.7 s</span><span class="w">وَسَوَآءٌ</span><span class="p">word 1</span></div>
+          <div class="tl" role="listitem"><span class="t">86.3–87.4 s</span><span class="w">عَلَيْهِمْ</span><span class="p">word 2</span></div>
+          <div class="tl" role="listitem"><span class="t">87.7–90.5 s</span><span class="w">ءَأَنذَرْتَهُمْ</span><span class="p">word 3</span></div>
+          <div class="tl" role="listitem"><span class="t">90.7–91.1 s</span><span class="w">أَمْ</span><span class="p">word 4</span></div>
+          <div class="tl" role="listitem"><span class="t">91.3–91.7 s</span><span class="w">لَمْ</span><span class="p">word 5</span></div>
+          <div class="tl now" role="listitem"><span class="t">91.9–94.1 s</span><span class="w">تُنذِرْهُمْ</span><span class="p">word 6 · 93.0 s</span></div>
+          <div class="tl back now" role="listitem"><span class="t">95.2–98.0 s</span><span class="w">ءَأَنذَرْتَهُمْ</span><span class="p">word 3 again · 96.0 s</span></div>
+          <div class="tl" role="listitem"><span class="t">98.2–98.6 s</span><span class="w">أَمْ</span><span class="p">word 4 again</span></div>
+          <div class="tl" role="listitem"><span class="t">98.9–99.2 s</span><span class="w">لَمْ</span><span class="p">word 5 again</span></div>
+          <div class="tl" role="listitem"><span class="t">99.4–101.7 s</span><span class="w">تُنذِرْهُمْ</span><span class="p">word 6 again</span></div>
+          <div class="tl" role="listitem"><span class="t">102.0–102.2 s</span><span class="w">لَا</span><span class="p">word 7</span></div>
+          <div class="tl" role="listitem"><span class="t">102.6–105.5 s</span><span class="w">يُؤْمِنُونَ</span><span class="p">word 8</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="scrollhint">Swipe each strip sideways: A10s light, A10s dark, iPhone light, iPhone dark, Arabic, the repeat, then the close-ups at the A10s pixel size.</p>
+
+    <div class="opt">
+      <h3>A · Ayah tint and a stronger word tint <span class="tag">Recommended</span></h3>
+      <p class="diff">The ayah keeps today's tint (text at 12 % light, 10 % dark). The word gets a second tint over it (about 30 % with the ayah tint).</p>
+      <div class="strip">
+        <figure class="a10s"><img src="word/A-light-a10s.png" alt="Option A, Mushaf, Galaxy A10s, light, 93.0 s" loading="lazy"><figcaption>A10s · light · 93.0 s</figcaption></figure>
+        <figure class="a10s"><img src="word/A-dark-a10s.png" alt="Option A, Mushaf, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="word/A-light-iphone.png" alt="Option A, Mushaf, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="word/A-dark-iphone.png" alt="Option A, Mushaf, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="word/A-rtl-a10s.png" alt="Option A, Mushaf, Arabic interface" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="word/A-light-a10s-repeat.png" alt="Option A at the repeat, 96.0 s, word 3 lit again" loading="lazy"><figcaption>The repeat · 96.0 s · word 3 again</figcaption></figure>
+        <figure class="zoom"><img src="word/A-zoom-light.png" alt="Option A close-up, light, 93.0 s" loading="lazy"><figcaption>Close-up · light · 93.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/A-zoom-light-repeat.png" alt="Option A close-up, light, 96.0 s" loading="lazy"><figcaption>Close-up · light · 96.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/A-zoom-dark.png" alt="Option A close-up, dark, 93.0 s" loading="lazy"><figcaption>Close-up · dark · 93.0 s</figcaption></figure>
+      </div>
+      <p class="critic">Critic: the word on its mark is 8.6:1 (light) and 8.2:1 (dark). The mark stands out from the ayah tint at 1.5:1 (light) and 1.9:1 (dark).</p>
+    </div>
+
+    <div class="opt">
+      <h3>B · Word only</h3>
+      <p class="diff">No ayah tint. The word has one tint (text at 30 % light, 28 % dark).</p>
+      <div class="strip">
+        <figure class="a10s"><img src="word/B-light-a10s.png" alt="Option B, Mushaf, Galaxy A10s, light, 93.0 s" loading="lazy"><figcaption>A10s · light · 93.0 s</figcaption></figure>
+        <figure class="a10s"><img src="word/B-dark-a10s.png" alt="Option B, Mushaf, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="word/B-light-iphone.png" alt="Option B, Mushaf, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="word/B-dark-iphone.png" alt="Option B, Mushaf, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="word/B-rtl-a10s.png" alt="Option B, Mushaf, Arabic interface" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="word/B-light-a10s-repeat.png" alt="Option B at the repeat, 96.0 s" loading="lazy"><figcaption>The repeat · 96.0 s · word 3 again</figcaption></figure>
+        <figure class="zoom"><img src="word/B-zoom-light.png" alt="Option B close-up, light, 93.0 s" loading="lazy"><figcaption>Close-up · light · 93.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/B-zoom-light-repeat.png" alt="Option B close-up, light, 96.0 s" loading="lazy"><figcaption>Close-up · light · 96.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/B-zoom-dark.png" alt="Option B close-up, dark, 93.0 s" loading="lazy"><figcaption>Close-up · dark · 93.0 s</figcaption></figure>
+      </div>
+      <p class="critic">Critic: the word on its mark is 8.5:1 (light) and 8.2:1 (dark). The mark stands out from the page at 2.0:1 (light) and 2.4:1 (dark).</p>
+    </div>
+
+    <div class="opt">
+      <h3>C · Ayah tint and an underline</h3>
+      <p class="diff">The ayah keeps today's tint. A 2 pt line in the text color goes under the word.</p>
+      <div class="strip">
+        <figure class="a10s"><img src="word/C-light-a10s.png" alt="Option C, Mushaf, Galaxy A10s, light, 93.0 s" loading="lazy"><figcaption>A10s · light · 93.0 s</figcaption></figure>
+        <figure class="a10s"><img src="word/C-dark-a10s.png" alt="Option C, Mushaf, Galaxy A10s, dark" loading="lazy"><figcaption>A10s · dark</figcaption></figure>
+        <figure class="iphone"><img src="word/C-light-iphone.png" alt="Option C, Mushaf, iPhone, light" loading="lazy"><figcaption>iPhone · light</figcaption></figure>
+        <figure class="iphone"><img src="word/C-dark-iphone.png" alt="Option C, Mushaf, iPhone, dark" loading="lazy"><figcaption>iPhone · dark</figcaption></figure>
+        <figure class="a10s"><img src="word/C-rtl-a10s.png" alt="Option C, Mushaf, Arabic interface" loading="lazy"><figcaption>Arabic · A10s</figcaption></figure>
+        <figure class="a10s"><img src="word/C-light-a10s-repeat.png" alt="Option C at the repeat, 96.0 s" loading="lazy"><figcaption>The repeat · 96.0 s · word 3 again</figcaption></figure>
+        <figure class="zoom"><img src="word/C-zoom-light.png" alt="Option C close-up, light, 93.0 s" loading="lazy"><figcaption>Close-up · light · 93.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/C-zoom-light-repeat.png" alt="Option C close-up, light, 96.0 s" loading="lazy"><figcaption>Close-up · light · 96.0 s</figcaption></figure>
+        <figure class="zoom"><img src="word/C-zoom-dark.png" alt="Option C close-up, dark, 93.0 s" loading="lazy"><figcaption>Close-up · dark · 93.0 s</figcaption></figure>
+      </div>
+      <p class="critic">Critic: the underline is about 13:1. It sits where the marks under the letters and the tails of ر و ي م reach (a legibility risk with diacritics).</p>
+    </div>
+
+    <div class="notes">
+      <h3>Notes</h3>
+      <ul>
+        <li><b>New strings: none.</b> The mark has no text. The player bar keeps "Ya-Sin 36:10".</li>
+        <li><b>Containers with <code>accessible={false}</code>: none new.</b> The screen reader does not announce the mark.</li>
+        <li><b>The mark moves with the audio,</b> with no fade: a 150 ms fade is longer than half of a 240 ms word. Between two words the last word stays marked. A selected ayah (18 % / 15 %) stays different from the word mark.</li>
+        <li><b>The page in the mock</b> is the app's own text and font, laid out by the browser. The app stretches letters (kashida) to fill a line; the browser widens the spaces. The tint has the height that the A10s draws today.</li>
+      </ul>
+    </div>
+
+    <div class="notes">
+      <h3>Questions for the build (not part of this decision)</h3>
+      <ul>
+        <li><b>Galaxy A10s:</b> the mark changes 2 to 4 times a second (لَا lasts 240 ms). Today the page redraws its tint once per ayah. Can the page redraw only the mark at that rate without dropped frames? Measure it on a release build. If it cannot, Lite mode keeps today's ayah tint only.</li>
+        <li><b>Lag:</b> the mark follows the audio position. A 240 ms word needs a position read every 50 to 100 ms.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="set" aria-labelledby="sfound">
+    <h2 id="sfound">Found on the way</h2>
+    <p class="lede">These ship today. They are not part of the two decisions. Each can be its own small fix.</p>
+    <div class="notes">
+      <ul>
+        <li>Reciter profile: Back, Share, Search (Android), Share and Search (iOS), the loved-only heart and the grid toggle have no screen-reader label.</li>
+        <li>Mushaf, Android: Stop, Pause, the skip buttons and the settings icon are 34 to 38 pt, under the 44 pt minimum.</li>
+        <li>Mushaf, iOS 26 toolbar: the skip buttons have no label, and the pause button's label is the verse text, not "Pause".</li>
+        <li>Qariah cards: the 9 pt rewayah caption ("Hafs") is 2.96:1. The card is an upstream file.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    <span>Files: <code>planning/ux/847-follow-along-marks/</code> and <code>planning/ux/mushaf-word-highlight/</code> (brief, mocks, critique), branch <code>worktree-agent-a5e3d581900eda8b6</code>.</span>
+    <span>Each set had two rounds of a fresh critic against the UX checklist. Every finding is fixed, or kept with the rule named in <code>critique.md</code>.</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var btn = document.getElementById('copy');
+  var text = document.getElementById('reply-text');
+  btn.addEventListener('click', function () {
+    var value = text.textContent;
+    function selectIt() {
+      var r = document.createRange();
+      r.selectNodeContents(text);
+      var s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+      btn.textContent = 'Selected';
+    }
+    try {
+      navigator.clipboard.writeText(value).then(function () {
+        btn.textContent = 'Copied';
+      }, selectIt);
+    } catch (e) {
+      selectIt();
+    }
+  });
+})();
+</script>

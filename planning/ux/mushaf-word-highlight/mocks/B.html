@@ -1,0 +1,37 @@
+<!doctype html>
+<!--
+  Mushaf word highlight — option B: the current word only, no ayah tint.
+  Plan (frontend-design, constrained by docs/design/design-rules.md): the reader themes `default` and
+  `dark-default` (P6) with the tokens of section 2 by name, no new hue: each tint is the text color at an
+  alpha, as SkiaPage.tsx draws the playing ayah today. Type: the Quran text in the app's own DigitalKhatt
+  font (data/mushaf/digitalkhatt/DigitalKhattFont.otf, the default renderer dk_v1; Scheherazade New is
+  only the fallback), the surah frame in QuranCommon with the QCF surah name, the UI in Manrope (IBM Plex
+  Sans Arabic in the Arabic cell). Layout: the reader as shipped (the main.tsx header, the 15-line page,
+  MushafPlayerBar on Android, the iOS 26 toolbar); only the highlight changes. Motion: none in the mock;
+  the notes say how the highlight moves. Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=repeat]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Word highlight B</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Scheherazade+New:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"ayah":false,"word":"tint"});</script>
+<!-- notes
+change: no ayah band; the current word is one layer of text 30 % (light) or 28 % (dark), as strong as the A word with its band; a selected ayah is 18 % / 15 %
+new strings: none (the highlight has no text; the player bar keeps "Ya-Sin 36:10")
+accessibility: the highlight is not announced; VoiceOver and TalkBack read the reader as today; no container changes, so no new accessible={false}
+icon-only buttons, Android (MushafPlayerBar.tsx, main.tsx; the labels exist in reader.json and common.json): Back, Search surahs (the title pill), Mushaf settings, Stop, Previous ayah, Pause, Next ayah, Playback options
+icon-only buttons, iOS 26 (app/mushaf.tsx, as shipped): Back, Search surahs, Share page, Mushaf settings; the toolbar: Stop, (no label), "Ya-Sin 36:10" (the pause button's title), (no label), Options. The two skip buttons have no label today, and the pause button's label is the verse text, which does not say "Pause": an existing defect that this change does not touch. Proposed TECH_DEBT row: label the skip buttons with reader:playerBar.previousAyah / nextAyah (the mock shows them) and the pause button with common:actions.pause / play, the verse label as its hint
+touch, drawn as shipped and not part of this change: the Android bar's Stop and Playback options are 36 pt, Pause 38 pt, the skip chevrons 38 pt tall, the header settings icon 34 pt, none with hitSlop (under the 44 pt floor, A5); the iOS header icons have hitSlop 8
+proposed follow-up, not part of this change (a TECH_DEBT row): hitSlop so each of those Android controls reaches 44 pt, with no visible change
+motion: the word moves to the next word when the audio reaches it, with no fade; between two words the last word stays lit; at a repeat it goes back to the earlier word (screen=repeat: 96.0 s, word 3 again); the page shows no ayah while the basmala or a pause plays
+content: page 440 from the app's own data and font, laid out by the browser (the app justifies with kashida, the browser widens the spaces); the times are Zaynab Talha's 36:10 from the catalog run
+-->
+</body>
+</html>

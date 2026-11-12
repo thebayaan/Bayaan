@@ -1,0 +1,122 @@
+/* Tokens from docs/design/design-rules.md: section 2 (styles/colorSchemes.ts) and P6 (the reader themes
+   `default` and `dark-default` of constants/readingThemes.ts). Sizes in CSS px = pt at 1x.
+   The tints follow components/mushaf/skia/SkiaPage.tsx: the playing ayah is `text` at 12 % (light) and
+   10 % (dark); a selected ayah is `text` at 18 % and 15 %. */
+@font-face {
+  font-family: 'DigitalKhatt';
+  src: url('../../../../data/mushaf/digitalkhatt/DigitalKhattFont.otf');
+}
+@font-face {
+  font-family: 'QuranCommon';
+  src: url('../../../../data/mushaf/quran-common.ttf');
+}
+@font-face {
+  font-family: 'SurahNameQCF';
+  src: url('../../../../data/mushaf/surah-name-qcf.ttf');
+}
+:root {
+  --bg: #f4f3ec;
+  --text: #06151c;
+  --text2: #052c39;
+  --chip-bg: rgba(6, 21, 28, 0.06);
+  --pill-bg: rgba(6, 21, 28, 0.06);
+  --hair: rgba(6, 21, 28, 0.12);
+  --ayah: rgba(6, 21, 28, 0.12);
+  --word-over: rgba(6, 21, 28, 0.2);
+  --word-alone: rgba(6, 21, 28, 0.3);
+  --underline: #06151c;
+  --font-ui: 'Manrope', sans-serif;
+}
+html[data-theme='dark'] {
+  --bg: #050b10;
+  --text: #ffffff;
+  --text2: #b0b0b0;
+  --chip-bg: rgba(255, 255, 255, 0.06);
+  --pill-bg: rgba(255, 255, 255, 0.08);
+  --hair: rgba(255, 255, 255, 0.12);
+  --ayah: rgba(255, 255, 255, 0.1);
+  --word-over: rgba(255, 255, 255, 0.2);
+  --word-alone: rgba(255, 255, 255, 0.28);
+  --underline: #ffffff;
+}
+html[lang='ar'] {
+  --font-ui: 'IBM Plex Sans Arabic', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { width: var(--vw); height: var(--vh); overflow: hidden; }
+body {
+  width: var(--vw);
+  height: var(--vh);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: default; }
+.screen { position: absolute; inset: 0; }
+.status { position: absolute; left: 0; right: 0; top: 0; height: var(--status-h); }
+/* header: Android (main.tsx, non-glass) and iOS 26 (Stack header, glass) */
+.hdr { position: absolute; left: 0; right: 0; top: var(--status-h); height: var(--hdr-h); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+html[data-w='a10s'] .hdr { border-bottom: 1px solid var(--hair); }
+.hdr .btn { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; color: var(--text); }
+html[data-w='iphone'] .hdr .btn, html[data-w='iphone'] .hdr .pair { background: var(--pill-bg); }
+/* iOS headerRight: one capsule, the two icons 20 pt apart, each with hitSlop 8 (main.tsx) */
+.hdr .pair { display: flex; align-items: center; gap: 20px; height: 44px; padding: 0 14px; border-radius: 22px; }
+.hdr .pair .ic { display: flex; align-items: center; justify-content: center; color: var(--text); }
+.hdr .pair .ic:first-child svg { width: 20px; height: 20px; }
+.hdr .pair .ic:last-child svg { width: 22px; height: 22px; }
+.hdr svg { width: 24px; height: 24px; }
+/* Android settings: options-outline 22 with padding 6 = 34 pt, no hitSlop (main.tsx headerIcon), as shipped */
+html[data-w='a10s'] .hdr .btn.set { width: 34px; height: 34px; }
+html[data-w='a10s'] .hdr .btn.set svg { width: 22px; height: 22px; }
+/* the title pill: radius 14, padding 14 x 6; name moderateScale(16) SemiBold (16 at 360, 17 at 393),
+   meta moderateScale(12) Regular (main.tsx headerSurahName, headerMeta) */
+.hdr .title { display: flex; flex-direction: column; align-items: center; padding: 6px 14px; border-radius: 14px; background: var(--pill-bg); min-width: 0; }
+html[data-w='iphone'] .hdr .title { border-radius: 22px; }
+.hdr .title b { font-size: 16px; line-height: 22px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+html[data-w='iphone'] .hdr .title b { font-size: 17px; }
+.hdr .title b svg { width: 14px; height: 14px; }
+.hdr .title span { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--text2); white-space: nowrap; }
+/* the page: 15 lines of the 15-line DigitalKhatt layout (data/mushaf/digitalkhatt/digital-khatt-15-lines.db) */
+.page { position: absolute; left: var(--margin); right: var(--margin); top: var(--page-top); height: var(--page-h); direction: rtl; }
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.mark { position: absolute; border-radius: 4px; }
+.mark.ayah { background: var(--ayah); }
+.mark.word { background: var(--word-over); }
+.mark.word.alone { background: var(--word-alone); }
+.mark.uline { background: var(--underline); border-radius: 1px; height: 2px; }
+.line { position: relative; height: var(--line-h); line-height: var(--line-h); white-space: nowrap; font-family: 'DigitalKhatt', 'Scheherazade New', serif; font-size: var(--q-size); color: var(--text); text-align: justify; text-align-last: justify; }
+.line.center { text-align: center; text-align-last: center; }
+.line .w { display: inline-block; }
+.line.header { text-align: center; text-align-last: center; }
+.line.header .div { font-family: 'QuranCommon'; display: inline-block; transform: scaleY(0.85); }
+.line.header .nm { font-family: 'SurahNameQCF'; position: absolute; left: 0; right: 0; top: 0; text-align: center; }
+.pno { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; line-height: 14px; color: var(--text2); }
+/* bottom: Android MushafPlayerBar (52 + insets), iOS 26 Stack.Toolbar (glass) */
+.bar { position: absolute; left: 0; right: 0; }
+html[data-w='a10s'] .bar { top: var(--bar-top); height: 59px; border-top: 1px solid var(--hair); background: var(--bg); padding: 4px 8px 0; }
+.bar .row { display: flex; align-items: center; height: 36px; }
+/* as shipped (MushafPlayerBar.tsx): edge 36, play/pause 38, chevrons 22 + padding 8 x 12, no hitSlop */
+.bar .edge { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; }
+.bar .edge svg { width: 20px; height: 20px; }
+.bar .mid { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; direction: ltr; }
+.bar .mid button { height: 38px; padding: 0 12px; display: flex; align-items: center; justify-content: center; }
+.bar .mid button.pp { width: 38px; padding: 0; }
+.bar .mid svg { width: 22px; height: 22px; }
+.bar .info { text-align: center; font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text2); margin-top: 1px; }
+html[data-w='iphone'] .bar { top: var(--bar-top); height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+html[data-w='iphone'] .bar .glass { height: 48px; border-radius: 24px; background: var(--pill-bg); display: flex; align-items: center; padding: 0 2px; }
+html[data-w='iphone'] .bar .glass button { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+html[data-w='iphone'] .bar .glass svg { width: 20px; height: 20px; }
+html[data-w='iphone'] .bar .glass.center { direction: ltr; }
+.nav { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center; justify-content: space-around; padding: 0 60px; color: var(--text2); opacity: 0.35; }
+.nav svg { width: 18px; height: 18px; }
+.home { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; justify-content: center; }
+.home i { width: 134px; height: 5px; border-radius: 3px; background: var(--text); opacity: 0.9; }

@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  #847 — option C: the chip of B on the surah row, and the Listen row lists recitations, not qariahs.
+  Plan (frontend-design, constrained by docs/design/design-rules.md): the tokens of section 2 by name, light
+  and dark, no new hue; the row reuses the RecitationCard of "Newly Added Recitations" (120 x 164: photo,
+  surah, qariah, an ayah range line when the file is a range); the profile chip is B's FollowAlongBadge.
+  Type: Manrope (IBM Plex Sans Arabic in the Arabic cell) at the card sizes of RecitationCard.tsx and the
+  section title of RecitersView.tsx (18 SemiBold). Layout: the Listen tab as shipped, scrolled to the new
+  row; only the row content is new. Lite mode on the A10s (P7): no shadow. Motion: none.
+  Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=profile]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>847 C</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Scheherazade+New:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"mark":"chip","row":"recitations","main":"listen"});</script>
+<!-- notes
+Listen row: "Follow Along" (home:followAlong) lists recitations with follow-along: RecitationCard as in "Newly Added Recitations" (components/listen/NewlyAddedRecitationsRow.tsx), one card per qariah, 10 cards, shuffled per session (the existing seed); a tap plays the recitation (playRecitation), and the player shows the follow-along verse view; homeRowConfig gets {id: 'follow-along', enabled: true} after continue-listening, and the row reads the catalog's has_timestamps + timestamps_surah_list (a Qariah row, like newly-added-recitations)
+when the row appears: the first build after operations publishes follow-along for 3 or more qariahs (today only Zaynab Talha has it, so the row stays off); it hides while it has no card
+mark on the profile (screen=profile): B's FollowAlongBadge (default: icon + "Follow Along") on the chip line of each surah with follow-along
+new strings: none ("Follow Along" is home:followAlong and collection:followAlongBadge, ar "المتابعة مع التلاوة"; the card label is qariah:a11y.playRecitation "Play {{surah}} by {{reciter}}")
+accessibility: each card is one accessibility element (as in Newly Added Recitations); the surah row label gains "Follow Along" (surahItem.a11ySeparator); no container change, so no new accessible={false}
+touch: a card is 120 x 164; the "Clear" text button of Continue Listening is as shipped
+icon-only buttons on the profile: More options (the row ••• zone, surahItem.moreOptions) has its label. Unlabelled as shipped, not part of this change: Back, Share and Search on Android (NavigationButtons/index.tsx), Share and Search on iOS (ReciterProfile.tsx), and the loved-only heart and the grid toggle on both. The mock gives them the labels a follow-up would add: common:actions.back, share, search (existing) and two new strings for that follow-up, not for this change: "Show loved surahs only" and "Grid view" (the Arabic in the mock is a draft; the real line comes from the review pack)
+proposed follow-up (a TECH_DEBT row): label those five controls; the touch sizes of the sort row (about 30 pt) and the ••• zone stay as shipped
+coverage in the mock: the cards are full surahs whose recordings are in the operations review queue (Ya-Sin, Qaf, Al-Mulk, Ar-Rahman, Al-Kahf); which ones publish first is not known
+long name: Anwar Mansour رحمها الله (~2010s) (33 characters; Arabic 62) on the second card (Qaf) and in the mini player: the longest name that can have follow-along at launch; the 40-character names in the catalog have range files only
+as shipped, not part of this change: the card's qariah line is 9.5 pt text at 70 % (RecitationCard.tsx, reciterName), as in Newly Added Recitations; the row reuses the card unchanged
+motion: none; the cards keep the existing press feedback
+-->
+</body>
+</html>
