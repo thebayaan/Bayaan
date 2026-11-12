@@ -2235,6 +2235,113 @@ the owner before the upstream PR).
 | `services/diagnostics/deepLinkWatchdog.ts` (Qariah's `REDIRECT_LANDINGS`) | The landings of the three routes, so the cold-start replay does not navigate a second time | The same | ❌ No (Qariah watchdog) | Local-only | — |
 | `withQariahAndroidShortcuts.js` (NEW plugin) + `app.config.js` (Qariah's plugin list) → `android/app/src/main/res/xml/qariah_shortcuts.xml`, `values/qariah_shortcuts.xml`, `drawable/qariah_shortcut_{listen,read,search}.xml` (NEW) + one `meta-data` line in `AndroidManifest.xml` | The three Android static shortcuts. English labels; the Arabic goes through the review pack (TECH_DEBT row 305) | Android had no app shortcuts | ✅ Yes (Bayaan's Android has none) | Local-only | — |
 
+## Accessibility fixes from the UX critique (2026-11-11)
+
+The UX critics of #847 and of the Mushaf word highlight named defects in screens that ship ("Found on the way" in
+`planning/ux/847-follow-along-marks/decision.md` and `planning/ux/mushaf-word-highlight/decision.md`). The owner
+asked for the fixes (2026-11-12). No change is visible, except the caption colour of the first row. Each fix is
+generic: Bayaan has the same lines, so each row is upstream-able. Only the caption row has a prepared upstream branch;
+a post to Bayaan needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/browse/BrowseReciterCard.tsx` (Bayaan's file, `reciterInfo`) | The rewayah caption is `textSecondary` at full alpha, not at 50 % | 9 pt text at 50 % was 2.96:1 on the card (3.02:1 dark), under the 4.5:1 floor; now 12.2:1 and 8.5:1 | ✅ Yes (the same line is on `upstream/develop`) | Local-only. The upstream change is ready on the local branch `fix/browse-card-caption-contrast` (off `upstream/develop`); not pushed, not posted | — |
+| `components/reciter-profile/components/NavigationButtons/index.tsx` (Bayaan's file) | Back, Share and Search have `accessibilityRole` and a label (`common:actions.*`). Hit areas of 44 pt: Back had no hitSlop (24 pt), Share and Search had 8 (36 pt). The slops come from the icon sizes, the two end icons share their 16 pt gap, no slop goes more than 6 pt below the icons (the pinned sort row), and left and right swap in RTL (a hitSlop is physical) | TalkBack read the three icons as "button" only | ✅ Yes (labels; the hit areas are generic) | Local-only | — |
+| `components/reciter-profile/ReciterProfile.tsx` (Bayaan's file) | iOS 26 header: Share and Search have a label. The sort row: the heart ("Loved only", `qariah:a11y.reciterProfile.lovedOnly`) and the grid toggle ("Grid view", `qariah:a11y.reciterProfile.gridView`) have `accessibilityRole`, a label and `accessibilityState.selected` | VoiceOver and TalkBack read them as "button" only | ⚠️ Partial (upstream would add the two strings to its own locale) | Local-only | — |
+| `components/BackButton.tsx` (Bayaan's file) | `accessibilityRole` and the label `common:actions.back` | The Android Mushaf back button had no label | ✅ Yes | Local-only | — |
+| `components/mushaf/MushafPlayerBar.tsx` (Bayaan's file) + `components/mushaf/mushafHitSlop.ts` (NEW) | Each bar button has a hitSlop to 44 pt (Search, Play, Stop, the chevrons, Pause, Playback options). The active row grows down only, over the verse line, which is now in a `pointerEvents="none"` view (a later view takes a touch before an earlier view's hitSlop). The centre group keeps its 8 pt gap, and no two hit areas overlap (`mushafHitSlop.test.ts`, at 320, 360, 393 and 411 pt) | Stop and Playback options were 36.5 pt, Pause and the chevrons 38.5 pt on the A10s | ✅ Yes | Local-only | — |
+| `components/mushaf/main.tsx` (Bayaan's file) | The Mushaf settings icon of the Android header has a hitSlop to 44 pt (`HEADER_ICON_HIT_SLOP`) | It was 34.5 pt on the A10s | ✅ Yes | Local-only | — |
+| `app/mushaf.tsx` (Bayaan's file, the iOS 26 toolbar) | Previous ayah and Next ayah have a label (`reader:playerBar.*`). The pause button's label is "Pause" or "Play" (`common:actions.*`), and the verse is its hint | VoiceOver read the skip buttons with no name, and the pause button as the verse text | ✅ Yes | Local-only | — |
+| `patches/expo-router+58.0.28.patch` (NEW) + `patches/__tests__/expo-router-toolbar-accessibility-label.test.ts` (NEW) | The toolbar item's `accessibilityLabel` and `accessibilityHint` props also set `routerAccessibilityLabel` and `routerAccessibilityHint`, which the iOS bar button reads | Without it the `app/mushaf.tsx` labels above never reached VoiceOver (the test iPhone, 2026-11-12, also on the qariah-main build 4487) | ✅ Yes (an expo-router defect; a report to expo/expo needs the owner's OK) | Local-only | — |
+| `i18n/locales/{en,ar}/qariah.json` (via the review pack rows 630–631) | `qariah:a11y.reciterProfile.lovedOnly`, `gridView`. Row 631 has no Arabic yet (the English as a fallback, as row 374) | The two new labels | ❌ No (Qariah text) | Local-only | — |
+
+## #847: show which recitations have follow-along (2026-11-12)
+
+Owner decision C (2026-11-12; mocks `planning/ux/847-follow-along-marks/` on branch `qariah/ux-847-word-highlight`,
+PR #868). Two marks: a "Follow Along" chip on the chip line of each surah row with follow-along, and a Listen row of
+RECITATIONS with follow-along (the card of "Newly Added Recitations"). The upstream `follow-along` row lists qariahs; it
+stays registered and off (hard rule #2). Both marks use the player's rule (`hooks/useFollowAlongCoverage.ts`: the
+registry has the rewayah, and `timestampFetchService.hasSurah`), so a mark never claims follow-along that the player
+cannot show. No new strings: the chip is `collection:followAlongBadge`, the row title and the row label
+`home:home.followAlong`.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/SurahItem.tsx` (upstream) | One optional prop `showFollowAlong` (default `false`, so every upstream caller is unchanged). On the place-chip line, a row (`chipLine`) holds the place chip and then upstream's `FollowAlongBadge`; the row label gets "Follow Along" after the verse count. Not in the iPad table and not on a row with `rewayatName` (no place chip there). At an absorption: take upstream's place-chip block and wrap it in the `chipLine` View again (the wrapper re-indents that block) | #847: a user cannot see which surahs of a qariah have follow-along | ✅ Yes — a generic per-surah chip; Bayaan has the same catalog fields. Offer it after a beta | Local-only | — |
+| `components/reciter-profile/components/SurahList/index.tsx`, `components/reciter-profile/components/SearchView/index.tsx` (upstream) | One `useFollowAlongSurahs(rewayatId)` call each and `showFollowAlong={…}` on each `SurahItem` (the profile list, the inline list, the profile search). The grid cards (`SurahCard`) get no chip | The mock shows the profile list | ✅ Yes (with the row above) | Local-only | — |
+| `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | One import, one `useFollowAlongRecitations(sessionSeed + 14)` call, one `rowNodes` entry `'follow-along-recitations'` (null while it has no card), and one filter line so that a hidden row takes no Lite first-screen slot | The row and its data stay in Qariah files | ❌ No — Qariah lists recitations, upstream lists qariahs | Local-only | — |
+| `config/branding.d.ts`, `config/branding.js` | New fork-only `HomeRowId` `'follow-along-recitations'`, on, right after `'continue-listening'` (so "Newly Added Recitations" is now the third visible row) | The mock places the row after Continue Listening | ❌ No | Local-only | — |
+| `components/listen/FollowAlongRecitationsRow.tsx`, `components/listen/followAlongRow.ts`, `hooks/useFollowAlongCoverage.ts`, `utils/followAlongCoverage.ts` (NEW, Qariah) + their tests | One card for each qariah with follow-along (a complete recitation first), at most 10, in the seeded order of the session; no card while fewer than 3 qariahs have follow-along. A tap plays the recitation (`playRecitation`). `EXPO_PUBLIC_FOLLOW_ALONG_PREVIEW` adds test coverage only in a build with no telemetry keys (`android-archive.sh --lab`), so a store build cannot use it | The live catalog has follow-along for 1 qariah (the bundled Zaynab Talha timings); the row shows from the first build after operations publishes it for 3 or more | ❌ No | Local-only | — |
+| `components/cards/RecitationCard.tsx` (Qariah) | Generic over the row's recitation type; the qariah line is `textSecondary`, not `text` at 70 % (the critique's kept round-1 finding H4). The "Newly Added Recitations" cards change the same way | The owner's coordinator asked for the kept finding | ❌ No (Qariah card) | Local-only | — |
+
+## Timing revision: a phone fetches a corrected timing file (2026-11-11, issue #846)
+
+Owner decision 2026-11-10 (follow-along publishing plan, app issue 2). A phone kept each timing file in SQLite and never
+fetched it again, and the CDN serves the file as `immutable`, so a corrected file stayed wrong on every phone that had
+it. The catalog row now carries `timestamps_rev` (one integer for the row, or `{"<surah>": <integer>}`); the app keeps
+the revision of each cached surah and puts it in the URL (`?v=2&r=<n>`). A missing field is revision 0 and keeps the
+behavior before the change. Upstream candidate (`upstream-first-refactor-check`, category 1): Bayaan has the same cache,
+and its own fix for regenerated timings (`12e2ae814`, 2026-10-27) deleted every cached file with a new database name
+(`timestamps_v4.db`) and `?v=2`. A per-file revision is a catalog contract next to RFC-015 (`timestampCdnBase`) and
+RFC-019 (`timestampLocalProvider`). Ship on the Qariah side first; the owner decides on an upstream RFC.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/timestampRevision.ts` (NEW) | Reads `timestamps_rev` (both shapes; a value that is not an integer of 0 or more is 0), makes the URL query (`v=2`, or `v=2&r=<n>` above 0), and keeps the five ayah fields of a fetched file (a `words` key is dropped) | The revision contract in one file, outside Bayaan's code | ✅ Yes — the seam itself | Local-only | — |
+| `data/reciterData.ts` (Bayaan's file) | `Rewayat.timestamps_rev?: number \| Record<string, number> \| null` | The catalog field | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `cached_surahs.rev INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` when the column is missing (an older build's rows get 0), `getCachedRevision()`, and a `rev` argument (default 0) on `writeTimestamps()`. The `@ai` blocks mark the lines | The SQLite cache key of a file includes its revision | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampFetchService.ts` (Bayaan's file; identical to `upstream/develop` before this) | `revision()`; the URL query from `timestampFileQuery`; the R2 and `'local'` writes carry the revision; a fetched file goes through `toAyahTimestamp` | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file; identical to `upstream/develop` before this) | The memory and SQLite caches are used only when their revision is the catalog's revision (any revision when the catalog has no row). When the new file does not arrive and the catalog still covers the surah, the older file is shown and the next call tries again | The same | ✅ Yes (with the row above) | Local-only | — |
+| `services/timestamps/__tests__/timestampRevision.test.ts` (NEW) | 18 cases: both field shapes, no field, a higher and an equal revision, an older build's cache, no network, a surah taken out of the list, a `words` key. Real SQL through node:sqlite | The regression test of the seam | ✅ Yes (with the rows above) | Local-only | — |
+
+## Mushaf word highlight, option B (2026-11-12, issue #847)
+
+Owner decision 2026-11-12 ("word highlight B"; `planning/ux/mushaf-word-highlight/decision.md` on PR #868). While a timed
+ayah plays, the DigitalKhatt Mushaf marks only the word being recited (`text` at 30 % light, 28 % dark), with no ayah
+tint. An ayah with no word times keeps the ayah tint. The word times are `segments: [[word index, start_ms, end_ms], ...]`
+on each ayah of a timing file (the ops console's `buildTimestampFile`). `upstream-first-refactor-check`: category 2, a
+Qariah-only feature (Bayaan's timing files have no word times). The logic is in new files; the Bayaan files get small
+`@ai` seams. Upstream candidate later (the `segments` cache seam and the poll seam), when Bayaan has word times. Merge
+after #862 (it changes the same timing services).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/timestamps/wordSegments.ts`, `services/timestamps/wordTimesCache.ts`, `services/mushaf/unitWords.ts`, `services/audio/mushafWordTracker.ts`, `store/mushafWordMarkStore.ts`, `hooks/useMushafWordTracking.ts`, `components/mushaf/skia/wordMark.tsx` (NEW) | The segment parse and lookup (both forms: first recitation in word order, or every recitation in time order), the SQLite columns, the words of a verse unit, the tracker, the mark store, the hold hook and the line mark | The feature, outside Bayaan's code | Later (with word times upstream) | Local-only | — |
+| `types/timestamps.ts` (Bayaan's file) | `WordSegment` and `AyahTimestamp.segments?` in `@ai` lines | The word times travel with the ayah timing | Later | Local-only | — |
+| `services/timestamps/TimestampDatabaseService.ts` (Bayaan's file) | `ayah_timestamps.segments TEXT` and `cached_surahs.word_times INTEGER NOT NULL DEFAULT 0` by `ALTER TABLE` (`migrateWordTimesColumns`); the read and write carry `segments`; `keepsWordTimes()` | Old rows stay valid; a row of an older build has `word_times` 0 | Later | Local-only | — |
+| `services/timestamps/TimestampService.ts` (Bayaan's file) | A cached row with `word_times` 0 is fetched once again while the catalog covers the surah (no network: the cached file) | #862 dropped the extra keys of a fetched file, so an upgrade must fetch the file once to get its word times | Later | Local-only | — |
+| `services/timestamps/timestampRevision.ts` (Qariah's file, #862) | `toAyahTimestamp` keeps valid `segments` | The same | — | Local-only | — |
+| `services/audio/MushafAudioService.ts` (Bayaan's file) | `setOnTrackingTick()` (called after the poll's ayah check) and `setTrackingIntervalMs()` (default 200 ms, restarts a running poll) | The word needs a read every 50–100 ms; the tracker asks for 80 ms only while the Mushaf shows and a timed ayah plays | Later | Local-only | — |
+| `components/mushaf/skia/SkiaLine.tsx` (Bayaan's file) | `useLineWordMark(...)` and `{wordMark}` under the text in both draw branches | Only the line that gets or loses the mark redraws | Later | Local-only | — |
+| `components/mushaf/skia/verseHighlightLayers.ts` (Bayaan's file) | `playbackTintHidden`: the playback layer paints nothing, and its verses still hide the lower layers | "Only the current word has a tint" | Later | Local-only | — |
+| `components/mushaf/skia/SkiaPage.tsx`, `components/mushaf/skia/ContinuousMushafView.tsx` (Bayaan's files) | `usePlaybackWordLit()` → `playbackTintHidden` | The same | Later | Local-only | — |
+| `components/mushaf/main.tsx` (Bayaan's file) | `useMushafWordTracking(...)` for the DigitalKhatt page and scroll views (not QCF, not the list view) | The tracker runs only while the Mushaf shows, the screen has the focus and the app is in the foreground | Later | Local-only | — |
+| `assets/data/timings/wordTimesTest.ts` + `assets/data/timings/word-times-test/f543c610-837d-5fc5-825f-0b51752aa3a4-036.json` (NEW) + 3 lines in `assets/data/timings/index.ts` (Qariah's file) | A test timing file with word times (Zaynab Talha, Ya-Sin), loaded only when the build sets `EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST=1` | No published file has word times yet; a store build has no trace of the file in its bundle | ❌ No (a test path) | **Temporary** — remove when the ops console publishes files with word times | — |
+
+## #845: a notice when a surah gets follow-along (2026-11-11)
+
+Owner decision 2026-11-10 (the follow-along publishing plan, decision 5). From late November the ops console
+publishes ayah timings for each approved Hafs surah, and the app shows follow-along with no release. The local
+notification engine of Sprint 48 now tells the user. All rows are Qariah files; the engine is already the RFC-023
+candidate, so the new type goes with it.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/notifications/catalogDiff.ts`, `catalogCheck.ts`, `catalogTask.ts`, `backgroundTask.ts` (Qariah) | A second snapshot: the surahs with follow-along (`rewayahId\|surah`, MMKV `qariah-notifications` key `qariah-notif-timing-snapshot`), the listed surahs that `r2HasSurah` accepts (an empty `timestamps_surah_list` = every listed surah). The rules of the recitation snapshot (a first check saves a baseline; a key is never new twice; held-back keys stay out), except that an empty coverage is a baseline. A surah whose recitation is new in the same check gets only the recitation notice. The holdout and no permission clear it; the version gate needs it, so the first run of the build downloads once for the baseline | One notice when the ops console adds timings | ✅ Yes (RFC-023) | Local-only | — |
+| `services/notifications/types.ts`, `scheduler.ts`, `prefsStore.ts`, `expoNotifier.ts`, `tapRouter.ts` (through `NOTIFICATION_TYPES`), `app/(tabs)/(d.settings)/notifications.tsx` (Qariah) | The sixth type `follow_along`: priority after `new_recitation`; one candidate (one surah, or a summary for 2 or more, a favorite reciter first) with the `recitation` target; ON by default (prefs version stays 1: zustand's merge gives the new key its default); its own Android channel `qariah-follow-along`; a switch after "New recitations". The notification card still lists five types | The same | ✅ Yes (RFC-023) | Local-only | — |
+| `services/notifications/devTools.ts` (Qariah, DEV only) | `timingKeys`, `forgetTimingKeys`, `stageFollowAlong(rewayahId, surahs)` (a foreground check on a copy of the catalog in memory, with follow-along on those surahs) | The device check needs a staged catalog | ❌ No (DEV helper) | Local-only | — |
+| `i18n/locales/{en,ar}/qariah.json` (via the review pack rows 624–629) | `qariah:notifications.followAlong.*`, `followAlongSummary.body`, `channels.followAlong`, `settings.notifications.followAlong*`. The Arabic cells hold the English as a fallback (as row 374) until the reviewer writes the Arabic | The same | ❌ No (Qariah text) | Local-only | — |
+
+## Reflection publish count (2026-11-12, TECH_DEBT #369)
+
+Owner decision 2026-11-12 ("just count every time we publish to QF"), for the open decision D6 (keep or drop the
+QuranReflect publish feature).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/analytics/qariahEvents.ts`, `services/userState/notes.ts` (Qariah files) | `reflection_published`, with no property, after each publish that QF accepts | Bayaan has no QuranReflect publish | ❌ No (Qariah feature) | Local-only | — |
+| `docs/features/analytics.md` (Bayaan's file) | A "QuranReflect Events (Qariah)" table with the one event | The event list of the app | ❌ No (Qariah text) | Local-only | — |
+
 ### 2026-11-12 — Android ANR floor work: the splash default and the mount pump (PR #867)
 
 Off-sprint. **Impact:** the Play user-perceived ANR rate is 1.48% (28 days); Google's limit is 0.47%. Two causes make about 85% of the ANR exits on build 2027: the blocking splash at a cold start, and the UI queue that React Native applies in one frame on return from the background. Report: `planning/android-anr-floor-rca-2026-11-11.md`.
