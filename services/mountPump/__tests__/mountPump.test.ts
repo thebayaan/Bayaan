@@ -28,6 +28,7 @@ jest.mock('@/config/qariahFeatureFlags', () => ({
 
 import {
   applyMountPump,
+  labMountPumpOverride,
   mountPumpWanted,
   MOUNT_PUMP_DEFAULT_ON,
   MOUNT_PUMP_FLAG,
@@ -68,6 +69,23 @@ describe('mountPumpWanted', () => {
   );
 });
 
+describe('labMountPumpOverride', () => {
+  it.each([
+    ['on', true],
+    ['off', false],
+    [undefined, undefined],
+    ['', undefined],
+    ['1', undefined],
+  ] as const)('%p → %p', (value, expected) => {
+    expect(labMountPumpOverride(value)).toBe(expected);
+  });
+
+  it('a store build has no override', () => {
+    expect(process.env.EXPO_PUBLIC_QARIAH_LAB_MOUNT_PUMP).toBeUndefined();
+    expect(labMountPumpOverride()).toBeUndefined();
+  });
+});
+
 describe('applyMountPump', () => {
   it('uses the default before any flag response', () => {
     applyMountPump(undefined);
@@ -75,10 +93,18 @@ describe('applyMountPump', () => {
     expect(mockSetEnabled).toHaveBeenLastCalledWith(MOUNT_PUMP_DEFAULT_ON);
   });
 
-  it('follows the remote off switch in both directions', () => {
+  it('is off by default: the field must show its value first', () => {
+    expect(MOUNT_PUMP_DEFAULT_ON).toBe(false);
+    applyMountPump(undefined);
+    expect(mockSetEnabled).toHaveBeenLastCalledWith(false);
+  });
+
+  it('follows the remote flag in both directions', () => {
+    applyMountPump(true);
+    expect(mockSetEnabled).toHaveBeenLastCalledWith(true);
     applyMountPump(false);
     expect(mockSetEnabled).toHaveBeenLastCalledWith(false);
-    applyMountPump(true);
+    applyMountPump('treatment');
     expect(mockSetEnabled).toHaveBeenLastCalledWith(true);
   });
 

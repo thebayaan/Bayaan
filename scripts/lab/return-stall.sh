@@ -67,7 +67,9 @@ if [ -n "${TRIM:-}" ]; then
   echo "trim: $TRIM $(a shell am send-trim-memory com.qariah.app "$TRIM" 2>&1 | tr -d '\r')" | tee -a "$O/result.txt"
   sleep 3
 fi
-a shell "atrace -b 8000 -t 14 view gfx am wm -o /data/local/tmp/return-stall.trace" > "$O/atrace.log" 2>&1 &
+# -a: the app's own trace sections too (React Native names its mount work
+# "MountItemDispatcher::mountViews ..."), so the trace shows what the return frame holds.
+a shell "atrace -a com.qariah.app -b 8000 -t 14 view gfx am wm -o /data/local/tmp/return-stall.trace" > "$O/atrace.log" 2>&1 &
 TP=$!
 sleep 2
 a shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.qariah.app/.MainActivity > /dev/null 2>&1

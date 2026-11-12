@@ -150,9 +150,9 @@ function QariahPreConnectEffects(): null {
     setPlaybackHealthEnabled(playbackHealthFlag === true);
   }, [playbackHealthFlag]);
 
-  // @ai Qariah (ANR floor work, class B) — the Android mount pump. ON by
-  // default: `undefined` (flags not loaded, or no such flag) keeps it on, and
-  // only the value false turns it off. Every change applies at once.
+  // @ai Qariah (ANR floor work, class B) — the Android mount pump. OFF by
+  // default: `undefined` (flags not loaded, or no such flag) keeps it off, and
+  // the PostHog flag turns it on or off. Every change applies at once.
   // (services/mountPump; a no-op on iOS, where the native module is absent.)
   // The return-frame report (telemetry only): a slow first frame after a
   // return sends `app_return_slow`, with the pump on or off.

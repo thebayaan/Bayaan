@@ -76,6 +76,8 @@ VERDICT: SHIP / HOLD — reason:
 | PERF-09, mode `mushaf` (TECH_DEBT #398) | Galaxy A10s | no pump | 25 min, the reader open, Al-Mulk playing | Longest return frame 457 ms. PASS (the limit is 1,500 ms). The script was stopped during the wait; the return was traced by hand at 1,500 s |
 | PERF-09, mode `profile` | Galaxy A10s | no pump | 25 min, a reciter profile, a track change about each minute | 1,330 ms. Below the limit, and it grows with the track changes |
 | PERF-09, mode `profile` | Galaxy A10s | pump | The same | **669 ms** |
+| PERF-09, mode `profile`, 3,600 s | Galaxy A10s | no pump (`54195faa7`) | 60 min, the same flow | 1,771 ms (`animation` 1,158 ms, `traversal` 612 ms) |
+| PERF-09, mode `profile`, 3,600 s | Galaxy A10s | pump (`39445da59`) | 60 min, the same flow | 1,815 ms (`animation` 826 ms, `traversal` 987 ms). No gain: the pump is OFF by default from this result |
 | Pump proof (`atrace -a com.qariah.app`, 150 s in the background, the profile flow) | Pixel 3 | pump / no pump | Count of `MountItemDispatcher::mountViews` sections on the main thread while paused | 2 / 0 |
 | Smoke (Stage 1) | Pixel 3 | pump (`b5b486153`) | `.maestro/flows/smoke/` | 4 of 4 PASS |
 | Regression (Stage 2) | Pixel 3 | pump (`5ccd9705c` lab: the pump, no return-frame report) | `maestro test --include-tags=regression --exclude-tags=ios-only,wip .maestro/` | 16 of 16 PASS |

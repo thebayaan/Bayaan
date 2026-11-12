@@ -204,14 +204,16 @@ export const qariahFeatureFlags = {
    * and it applies the whole queue in the first frame on return. After a long
    * listen that frame can last seconds: the window has no input focus, and
    * Android reports an ANR. The pump (modules/qariah-mount-pump) applies the
-   * queue about once a second in the background, so the return frame stays
-   * short on every screen. ON by default; the PostHog flag
-   * `background_mount_pump` with the value false turns it off at once
-   * (services/mountPump). It fails safe: when the React Native internals that
-   * it calls are not there, the app behaves as before. iOS is unaffected
-   * (iOS has no such queue). Flip to false to hard-disable in the next build.
+   * queue about once a second in the background, so the return frame has no
+   * queue. OFF by default: the lab result is mixed (25 minutes: 1,330 ms to
+   * 669 ms on a Galaxy A10s; 60 minutes: no difference), so the PostHog flag
+   * `background_mount_pump` turns it on for an experiment and off again, at
+   * once (services/mountPump). It fails safe: when the React Native internals
+   * that it calls are not there, the app behaves as before. iOS is unaffected
+   * (iOS has no such queue). This build flag is the hard-off: false removes
+   * the remote switch too.
    */
-  backgroundMountPump: true, // v2; default ON, `background_mount_pump` = remote off
+  backgroundMountPump: true, // v2; OFF until the PostHog flag `background_mount_pump` turns it on
 } as const;
 
 export type QariahFeatureFlag = keyof typeof qariahFeatureFlags;

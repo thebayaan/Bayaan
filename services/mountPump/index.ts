@@ -6,12 +6,20 @@
 // listen in the background then freezes the return, up to an ANR.
 // planning/android-anr-floor-rca-2026-11-11.md, section 3, class B.
 //
-// The pump is ON by default. Two switches turn it off:
-//   - the build flag `backgroundMountPump` (config/qariahFeatureFlags.ts);
-//   - the PostHog flag `background_mount_pump` with the value false (the
-//     remote off switch). A flag that is missing, or not loaded yet, is ON:
-//     the fix must not wait for a flag response.
-// Every change applies at once, in both directions.
+// The pump is OFF by default (2026-11-12). The lab result is mixed: on a
+// Galaxy A10s it removed the queue from the return frame after 25 minutes
+// (1,330 ms to 669 ms), and after 60 minutes the two return frames were the
+// same (1,771 ms and 1,815 ms). So the field must show its value first:
+//   - the PostHog flag `background_mount_pump` turns it ON (true, 'on',
+//     'treatment') or OFF (false, 'off', 'control') at once, in both
+//     directions; a 50% flag is the experiment;
+//   - the event `app_return_slow` carries `mount_pump`, so the two arms
+//     compare;
+//   - the build flag `backgroundMountPump` (config/qariahFeatureFlags.ts) is
+//     the hard-off.
+// A lab build can force it: `EXPO_PUBLIC_QARIAH_LAB_MOUNT_PUMP=on` (or `off`)
+// in the environment of `scripts/android-archive.sh --lab`. A store build
+// never sets it.
 
 import * as Sentry from '@sentry/react-native';
 import {
@@ -28,10 +36,19 @@ import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 export const MOUNT_PUMP_FLAG = 'background_mount_pump';
 
 /**
- * What the pump does when the flag is missing or not loaded yet. See the
- * header: the lab result of 2026-11-12 decides this value.
+ * What the pump does when the flag is missing or not loaded yet. OFF: see
+ * the header for the lab result that decided it.
  */
-export const MOUNT_PUMP_DEFAULT_ON = true;
+export const MOUNT_PUMP_DEFAULT_ON = false;
+
+/** The lab override from the build environment: true, false, or none. */
+export function labMountPumpOverride(
+  value: string | undefined = process.env.EXPO_PUBLIC_QARIAH_LAB_MOUNT_PUMP,
+): boolean | undefined {
+  if (value === 'on') return true;
+  if (value === 'off') return false;
+  return undefined;
+}
 
 /**
  * The build flag is the hard-off. Then the remote flag decides: true, 'on' or
@@ -51,11 +68,13 @@ export function mountPumpWanted(
   return defaultOn;
 }
 
-/** Apply the two switches to the native pump. Never throws. */
+/** Apply the switches to the native pump. Never throws. */
 export function applyMountPump(remote: string | boolean | undefined): void {
   try {
+    const buildFlag = isQariahFeatureEnabled('backgroundMountPump');
+    const lab = labMountPumpOverride();
     setMountPumpEnabled(
-      mountPumpWanted(isQariahFeatureEnabled('backgroundMountPump'), remote),
+      lab === undefined ? mountPumpWanted(buildFlag, remote) : buildFlag && lab,
     );
   } catch {
     /* the pump keeps its state */
