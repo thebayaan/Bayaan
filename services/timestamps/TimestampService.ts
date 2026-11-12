@@ -1,6 +1,7 @@
 import {timestampDatabaseService} from './TimestampDatabaseService';
 import {timestampFetchService} from './TimestampFetchService';
 import type {AyahTimestamp} from '@/types/timestamps';
+import {isWordTimesTestSurah} from '@/assets/data/timings/wordTimesTest'; // @ai Qariah (#847)
 
 class TimestampService {
   // @ai Qariah (#846): each entry keeps the timing revision of its file.
@@ -49,13 +50,15 @@ class TimestampService {
       // Qariah (#847): an older build dropped the word times of the file it
       // cached. While the catalog covers the surah, fetch it once again (the
       // new row keeps them); with no network the cached file is shown below.
+      // A test build always loads its test surah again (wordTimesTest.ts).
       const wordTimesDue =
-        cachedRev !== null &&
-        !(await timestampDatabaseService.keepsWordTimes(
-          rewayatId,
-          surahNumber,
-        )) &&
-        timestampFetchService.hasSurah(rewayatId, surahNumber);
+        (cachedRev !== null &&
+          !(await timestampDatabaseService.keepsWordTimes(
+            rewayatId,
+            surahNumber,
+          )) &&
+          timestampFetchService.hasSurah(rewayatId, surahNumber)) ||
+        isWordTimesTestSurah(rewayatId, surahNumber);
       if (cachedRev !== null && isCurrent(cachedRev) && !wordTimesDue) {
         const dbTimestamps =
           await timestampDatabaseService.getTimestampsForSurah(

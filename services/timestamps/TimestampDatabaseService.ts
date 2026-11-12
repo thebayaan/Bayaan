@@ -9,6 +9,7 @@ import {
   segmentsColumn,
   type AyahTimestampRowWithSegments,
 } from './wordTimesCache'; // Qariah (#847)
+import {isWordTimesTestFile} from '@/assets/data/timings/wordTimesTest'; // Qariah (#847)
 // @ai-end
 
 // v4: the R2 timings for several reciters were regenerated (2026-10-27), and a
@@ -197,11 +198,19 @@ class TimestampDatabaseService {
 
       // Mark surah as cached
       // @ai-start
-      // Qariah (#847): word_times 1, this build keeps the word times.
+      // Qariah (#847): word_times 1, this build keeps the word times (0 for
+      // the test file of a test build: a later build fetches the real file).
       await this.db!.runAsync(
         `INSERT OR REPLACE INTO cached_surahs (rewayat_id, surah_number, source, fetched_at, rev, word_times)
-         VALUES (?, ?, ?, ?, ?, 1)`,
-        [rewayatId, surahNumber, source, Date.now(), rev],
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          rewayatId,
+          surahNumber,
+          source,
+          Date.now(),
+          rev,
+          isWordTimesTestFile(timestamps) ? 0 : 1,
+        ],
       );
       // @ai-end
     });

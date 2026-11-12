@@ -420,4 +420,40 @@ describeSqlite('word times through the SQLite timing cache', () => {
     expect(result?.[0]).toEqual(plainFile(1)[0]);
     expect(result?.[1].segments).toEqual(AYAH_2_WORDS);
   });
+
+  describe('the test build (EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST=1)', () => {
+    const ZAYNAB = 'f543c610-837d-5fc5-825f-0b51752aa3a4';
+    const wordTimes = () =>
+      timingDb()
+        .prepare(
+          'SELECT word_times FROM cached_surahs WHERE rewayat_id = ? AND surah_number = 36',
+        )
+        .get(ZAYNAB)?.word_times;
+    afterEach(() => {
+      delete process.env.EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST;
+    });
+
+    it('loads the test file over the cache, and a later store build of this version loads the real file again', async () => {
+      // A store build caches the bundled Ya-Sin (no word times).
+      let service = await launch([]);
+      let result = await service.getTimestampsForSurah(ZAYNAB, 36);
+      expect(result?.some(t => t.segments)).toBe(false);
+      expect(wordTimes()).toBe(1);
+
+      // The test build: the test file, with word times, over the cache.
+      process.env.EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST = '1';
+      service = await launch([]);
+      result = await service.getTimestampsForSurah(ZAYNAB, 36);
+      expect(result?.[9].segments?.[6]).toEqual([2, 95160, 97960]);
+      expect(wordTimes()).toBe(0);
+
+      // A store build again: the test file does not stay.
+      delete process.env.EXPO_PUBLIC_QARIAH_WORD_TIMES_TEST;
+      service = await launch([]);
+      result = await service.getTimestampsForSurah(ZAYNAB, 36);
+      expect(result?.some(t => t.segments)).toBe(false);
+      expect(wordTimes()).toBe(1);
+      expect(fetchMock).not.toHaveBeenCalled(); // bundled: no network
+    });
+  });
 });
