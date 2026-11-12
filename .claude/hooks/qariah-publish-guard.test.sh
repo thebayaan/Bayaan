@@ -280,6 +280,20 @@ rm -f "$PROMO/scripts/changed-by-hand.sh"
 mkdir -p "$FIX/evil"; : >"$FIX/evil/testflight-public-beta.mjs"
 check "approved: the TestFlight group step for the build is ALLOWED" 0 \
   "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+# 2026-11-12 (#865): the plain form, as the Promoter skill writes it, is the one way in.
+# The script finds its App Store Connect key settings itself, so no form that loads
+# .env.local in front of it is needed, and the guard keeps every such form out: a
+# --env-file or a variable can also set NODE_OPTIONS and run other code first.
+check "approved: the plain TestFlight step with a What to Test file is ALLOWED" 0 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply --whats-new-file=$FIX/what-to-test.txt" "$MAIN" 1
+check "approved: node --env-file before the TestFlight step is DENIED" 2 \
+  "node --env-file=.env.local scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "approved: a key variable before the TestFlight step is DENIED" 2 \
+  "APP_STORE_CONNECT_API_KEY_ID=X node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "approved: a sourced .env.local before the TestFlight step is DENIED" 2 \
+  "set -a && . .env.local && set +a && node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "approved: a cd before the TestFlight step is DENIED" 2 \
+  "cd $MAIN && node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
 check "approved: a TestFlight script from another directory is DENIED" 2 \
   "node $FIX/evil/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
 check "approved: the TestFlight group step for another build is DENIED" 2 \
