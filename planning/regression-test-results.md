@@ -83,6 +83,7 @@ VERDICT: SHIP / HOLD — reason:
 | Smoke (Stage 1) | Galaxy A10s | pump (`b5b486153`) | `.maestro/flows/smoke/` | 4 of 4 PASS |
 | STB-09 (a) | Galaxy A10s | pump (`b5b486153`) | `--arm=default`; `--arm=default --clear` | `mode=treatment`; window at 1.50 s and 1.17 s; longest frame 783 ms and 626 ms; 0 ANR. PASS |
 | PERF-10 (a surah playing) | Galaxy A10s | pump (`b5b486153`) | 60 s in the background | 0 frames in 4 s; 33 main-thread ticks in 60 s (31 on 2026-11-07, 21 on 2026-11-08); the audio played on. PASS |
+| Smoke (Stage 1) and STB-09 (a), the merged head | Pixel 3 and Galaxy A10s | `qariah-3.2.5-4508-39445da59-lab.apk` (`origin/qariah-main` merged into the PR branch) | `.maestro/flows/smoke/`; `anr-probe.sh --arm=default` | 4 of 4 PASS on each phone; `mode=treatment`; window at 0.29 s (Pixel 3) and 1.66 s (A10s); 0 ANR; crash buffer empty |
 
 Invalid runs, not counted: the first A10s run (atrace refused a 16,000 kB buffer, so the run lasted 7 s); a set of runs where zsh did not split the options (all ran as `--arm=default`: they are 4 of the 5 default runs above); the first two return runs of 2026-11-11 (the set-up flows failed: the first Qariah of the grid has no surah 93, and a tap on "Al-Mulk" hit the mini player). On 2026-11-12: one Pixel 3 `profile` run (an edit of `return-stall.sh` during the run broke it), and three set-up failures of the profile flow (the sort chip).
 

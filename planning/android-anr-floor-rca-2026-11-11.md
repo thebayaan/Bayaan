@@ -136,7 +136,8 @@ Proof that the pump runs (Pixel 3, 150 s in the background, the same profile flo
 | Smoke suite | Pixel 3 (Android 12), build `b5b486153` lab | 4 of 4 PASS |
 | Regression suite (16 Android flows) | Pixel 3, build `5ccd9705c` lab (the pump; no return-frame report yet) | 16 of 16 PASS |
 | Smoke suite | test iPhone (iOS 27.2), Release build of `b5b486153`, telemetry off | 4 of 4 PASS (the pump module is Android only) |
-| Local CI (`node scripts/ci-local.mjs --pr`) | Mac | 7 of 7 PASS |
+| Local CI (`node scripts/ci-local.mjs --pr`) | Mac | 7 of 7 PASS, also on the merged head `39445da59` |
+| Android boot gate on the merged head (`qariah-main` merged in, build `39445da59` lab): smoke suite and STB-09 default | Pixel 3 and Galaxy A10s | 4 of 4 PASS on each phone; `mode=treatment`, no ANR, no crash, no pump warning |
 | Smoke suite | Galaxy A10s (Android 10), build `b5b486153` lab | 4 of 4 PASS |
 | STB-09, default and first launch | Galaxy A10s, build `b5b486153` lab | `mode=treatment`, no ANR; longest frame 783 ms and 626 ms |
 | PERF-10, a surah playing | Galaxy A10s, build `b5b486153` lab | 0 frames in the background; 33 main-thread ticks in 60 s (31 before the pump); the audio played on |
