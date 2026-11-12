@@ -124,6 +124,17 @@ describe('idle bar', () => {
   });
 });
 
+describe('error bar', () => {
+  it('gives Change qariah a 44 pt hit height', () => {
+    const root = renderBar({timestampError: 'No timings for this surah'});
+    const b = button(root, 'Change qariah');
+    const pad = style(b).paddingVertical;
+    const {top, bottom} = b.props.hitSlop;
+    // 12 pt text has a line height of at least 16 pt.
+    expect(16 + 2 * pad + top + bottom).toBeGreaterThanOrEqual(44);
+  });
+});
+
 describe('active bar', () => {
   const playing = {
     playbackState: 'playing',

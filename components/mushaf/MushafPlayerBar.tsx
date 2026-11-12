@@ -169,6 +169,11 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
             {backgroundColor: Color(theme.colors.text).alpha(0.08).toString()},
           ]}
           onPress={handleChangeReciter}
+          // @ai: the button is about 33 pt tall (12 pt text, 8 pt padding);
+          // 6 pt above and below give a 44 pt hit area with no visible change
+          // (UX critique 2026-11-11, rule T1). Nothing else in the error row
+          // takes a tap, so the slop overlaps no other control.
+          hitSlop={{top: moderateScale(6), bottom: moderateScale(6)}}
           accessibilityRole="button"
           accessibilityLabel={t('playerBar.changeReciter')}>
           <Text style={[styles.changeReciterText, {color: theme.colors.text}]}>
