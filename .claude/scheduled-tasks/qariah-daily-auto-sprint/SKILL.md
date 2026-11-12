@@ -57,8 +57,11 @@ Shut down every device this run booted itself, and only those: `adb -s <serial> 
 for the emulator, `xcrun simctl shutdown <udid>` for the simulator. A device that was
 already running when the run began belongs to the owner — leave it. Then
 `git -C ~/claude/qariah-v2 worktree remove --force ../qariah-v2-auto-<date>` if the merge
-happened (an unmerged sprint keeps its worktree for the owner). Say in the card what was
-shut down.
+happened. An unmerged sprint keeps its worktree, and pushes its branch first: the next
+build run's `scripts/disk-floor.sh build` removes a held tree from an earlier day when it
+is safe (`scripts/prune-held-trees.mjs`: pushed, only version-file changes, no process in
+it), so a held tree cannot block the next day's disk floor (2026-11-10 and 11-11). Say in
+the card what was shut down, and the path and branch of a kept tree.
 
 ## Report
 

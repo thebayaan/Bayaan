@@ -378,6 +378,40 @@ test('newestPublicBeta takes the higher build of the Promoter line and the store
   );
 });
 
+// 2026-11-11: a fixed Diagnostics Watch stayed LATE for a day after a manual rerun passed.
+test('collect: a manual run that passed after a failed scheduled run clears it', () => {
+  const failed = goodWorkflows();
+  failed['diagnostics-watch.yml'] = [
+    wfRun('2026-11-10T16:13:00Z', 'failure'),
+    wfRun('2026-11-09T16:13:00Z'),
+  ];
+  const late = computeStatus(sources({workflows: failed}));
+  assert.equal(stage(late, 'collect').verdict, 'LATE');
+  const fixed = computeStatus(
+    sources({
+      workflows: failed,
+      workflowsManual: {
+        'diagnostics-watch.yml': [wfRun('2026-11-10T18:00:00Z')],
+      },
+    }),
+  );
+  assert.equal(stage(fixed, 'collect').verdict, 'OK');
+  assert.ok(
+    stage(fixed, 'collect').details.some(d => /a manual run passed/.test(d)),
+    JSON.stringify(stage(fixed, 'collect').details),
+  );
+  // A manual run from before the failure does not clear it.
+  const older = computeStatus(
+    sources({
+      workflows: failed,
+      workflowsManual: {
+        'diagnostics-watch.yml': [wfRun('2026-11-10T10:00:00Z')],
+      },
+    }),
+  );
+  assert.equal(stage(older, 'collect').verdict, 'LATE');
+});
+
 test('collect: two failed snapshots are STUCK; no run for 30 hours is LATE', () => {
   const two = goodWorkflows();
   two['signals-snapshot.yml'] = [
