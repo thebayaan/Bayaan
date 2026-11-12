@@ -2332,6 +2332,16 @@ candidate, so the new type goes with it.
 | `services/notifications/devTools.ts` (Qariah, DEV only) | `timingKeys`, `forgetTimingKeys`, `stageFollowAlong(rewayahId, surahs)` (a foreground check on a copy of the catalog in memory, with follow-along on those surahs) | The device check needs a staged catalog | ❌ No (DEV helper) | Local-only | — |
 | `i18n/locales/{en,ar}/qariah.json` (via the review pack rows 624–629) | `qariah:notifications.followAlong.*`, `followAlongSummary.body`, `channels.followAlong`, `settings.notifications.followAlong*`. The Arabic cells hold the English as a fallback (as row 374) until the reviewer writes the Arabic | The same | ❌ No (Qariah text) | Local-only | — |
 
+## Reflection publish count (2026-11-12, TECH_DEBT #369)
+
+Owner decision 2026-11-12 ("just count every time we publish to QF"), for the open decision D6 (keep or drop the
+QuranReflect publish feature).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/analytics/qariahEvents.ts`, `services/userState/notes.ts` (Qariah files) | `reflection_published`, with no property, after each publish that QF accepts | Bayaan has no QuranReflect publish | ❌ No (Qariah feature) | Local-only | — |
+| `docs/features/analytics.md` (Bayaan's file) | A "QuranReflect Events (Qariah)" table with the one event | The event list of the app | ❌ No (Qariah text) | Local-only | — |
+
 ## The verse sheet closes with no LayoutAnimation (2026-11-12, issue #876)
 
 Upstream (`upstream/develop` 64f675a5d) has the same `handleOnClose` (`setActiveScreen(null)`, which configures a

@@ -98,6 +98,10 @@ export const QARIAH_ANALYTICS_EVENTS = {
   NOTIFICATION_PERMISSION_RESULT: 'notification_permission_result',
   NOTIFICATION_SCHEDULED: 'notification_scheduled',
   NOTIFICATION_OPENED: 'notification_opened',
+  // TECH_DEBT #369 (owner, 2026-11-12: "just count every time we publish to
+  // QF"): one event for each Reflection that QuranReflect accepts. It carries
+  // no property: no note text, no id, no verse key.
+  REFLECTION_PUBLISHED: 'reflection_published',
 } as const;
 
 // --- Onboarding funnel (S35.3) ---
@@ -825,6 +829,16 @@ export const qariahAnalytics = {
     analyticsService.captureDiagnosticEvent(
       QARIAH_ANALYTICS_EVENTS.NOTIFICATION_OPENED,
       {...props},
+    );
+  },
+
+  // --- QuranReflect (TECH_DEBT #369) ---
+
+  /** A Reflection was published to QuranReflect. No property, by design. */
+  trackReflectionPublished(): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.REFLECTION_PUBLISHED,
+      {},
     );
   },
 };
