@@ -99,6 +99,16 @@ Add `<DRY>` to each command that can write:
 
 Commands that only read (`status`, `--dry-run`, `list`, `view`, `--json`) need nothing.
 
+### Play release state (each run)
+
+Run `node scripts/play-track.mjs production` and `node scripts/play-track.mjs beta`. Each prints a
+`lifecycle` line for each release. Exit 3 with an `OWNER ACTION` line means that Google approved a
+release and Google Play does not serve it ("Managed publishing" is on, and nobody pressed "Publish
+changes"), or that Google rejected it. File one owner-queue item (`--kind=action`) with that line,
+unless an open item has it already, and write it under the card's owner actions. Do not report a
+build as live, or a rollout as complete, when its `lifecycle` is not `PUBLISHED`. (2026-11-12: the
+production release 3763 waited four days this way, and the card said 100%.)
+
 ## 4. Post the card
 
 When `docs/operations/active-rollout.json` has `active: true`, pass the iOS phase and the

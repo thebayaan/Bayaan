@@ -30,6 +30,7 @@ const TRACKS: Array<[keyof typeof qariahAnalytics, string]> = [
   ['trackColdStartBegan', 'cold_start_began'],
   ['trackBootSplashFlagResolved', 'boot_splash_flag_resolved'],
   ['trackBootRiskEnrolled', 'boot_risk_enrolled'],
+  ['trackAppReturnSlow', 'app_return_slow'],
   ['trackScreenContentStalled', 'screen_content_stalled'],
   ['trackScreenContentRendered', 'screen_content_rendered'],
   ['trackPlaybackStoppedInBackground', 'playback_stopped_in_background'],

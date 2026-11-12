@@ -60,6 +60,10 @@ export const QARIAH_ANALYTICS_EVENTS = {
   // @ai ANR hotfix v2 — the device became a boot risk (enrolled in the
   // `nonblocking_splash_v2` experiment). Fires once, when a device enrols.
   BOOT_RISK_ENROLLED: 'boot_risk_enrolled',
+  // @ai ANR floor work (class B) — the first frame after a return to the app
+  // took 1.5 s or more (Android). A leading signal for the return ANR: the
+  // ANR itself needs 5 s and a waiting input event, so it is rare.
+  APP_RETURN_SLOW: 'app_return_slow',
   // @ai v1 → v2 favorites restore funnel. The 3.2.0 rollout's declared PRIMARY
   // risk signal (~1,573 v1 users get their favorites back only on QF sign-in)
   // was effectively UNINSTRUMENTED: the sole instrument was a Sentry
@@ -215,6 +219,15 @@ export interface BootSplashFlagResolvedProps {
 }
 
 /** @ai The device became a boot risk (ANR hotfix v2). `reason` is the trigger. */
+export interface AppReturnSlowProps {
+  /** From the activity resume to the end of the first frame, in ms. */
+  frame_ms: number;
+  /** How long the app was in the background, in seconds. */
+  background_s: number;
+  /** 'on' | 'off' | 'unavailable': the mount pump at the resume. */
+  mount_pump: string;
+}
+
 export interface BootRiskEnrolledProps {
   reason: BootRiskReason;
   /** The boot-splash mode of THIS process (Android). Explicit, because the
@@ -672,6 +685,14 @@ export const qariahAnalytics = {
   trackBootRiskEnrolled(props: BootRiskEnrolledProps): void {
     analyticsService.captureDiagnosticEvent(
       QARIAH_ANALYTICS_EVENTS.BOOT_RISK_ENROLLED,
+      {...props},
+    );
+  },
+
+  // @ai ANR floor work — a slow first frame after a return to the app.
+  trackAppReturnSlow(props: AppReturnSlowProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.APP_RETURN_SLOW,
       {...props},
     );
   },

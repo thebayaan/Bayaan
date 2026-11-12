@@ -84,7 +84,7 @@ node scripts/testflight-public-beta.mjs --build=<build> --apply --whats-new-file
 A publish is done when the stores say so, not when the scripts exit 0.
 
 - TestFlight: the last command prints `groups` with `Public Beta`, and a `review` state.
-- Play: `node scripts/play-track.mjs beta` shows the approved versionCode. "In review" is a normal state.
+- Play: `node scripts/play-track.mjs beta` shows the versionCode and a `lifecycle` line for each release. `IN_REVIEW` is a normal state. `APPROVED_NOT_PUBLISHED` (exit 3, `OWNER ACTION`) is not: Google approved the release and Play does not serve it until a person presses "Publish changes" in the Play Console. File an owner-queue item (`kind=action`) with that line.
 
 ## 6. Records
 
