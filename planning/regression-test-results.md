@@ -52,6 +52,25 @@ VERDICT: SHIP / HOLD — reason:
 
 ## Results log (most recent first)
 
+### 2026-11-11 and 2026-11-12 — ANR floor work: STB-09 (the ANR probe), lab builds of PR #867
+
+- **Builds:** `~/qariah-releases/qariah-3.2.5-4508-54195faa7-lab.apk` (`qariah-main` `54195faa7` + the default-on splash, telemetry off, QF prelive). Both phones.
+- **Script:** `scripts/lab/anr-probe.sh` inside `scripts/with-device-lock.sh`: one cold start, a key press each second.
+- **Report:** `planning/android-anr-floor-rca-2026-11-11.md`, section 6.
+
+| Case | Device | Run | Window drawn | Longest frame | ANR | Result |
+|---|---|---|---|---|---|---|
+| STB-09 (c) | Pixel 3 (Android 12) | `--arm=control --load=32 --back-at=2` | 7.98 s | — | 1: "Application does not have a focused window" | PASS (the positive control gives the field ANR) |
+| STB-09 (b) | Pixel 3 | `--arm=treatment --load=32 --back-at=2` | 0.66 s | 65 ms | 0 | PASS |
+| STB-09 | Pixel 3 | `--arm=control --load=8` and `--load=12` | 3.2 s, 3.4 s | 264 ms, 315 ms | 0 | Below 5 s: this phone needs 32 busy loops for the control ANR |
+| STB-09 (a) | Pixel 3 | `--arm=default` | 0.37 s (`mode=treatment`) | 212 ms | 0 | PASS |
+| STB-09 (a) | Galaxy A10s (Android 10) | `--arm=default`, 5 runs | 0.81 s to 0.87 s (`mode=treatment`) | 1,570 ms to 1,950 ms | 0 | PASS |
+| STB-09 (a) | Galaxy A10s | `--arm=default --clear` (first launch) | 1.49 s (`mode=treatment`) | 531 ms | 0 | PASS |
+| STB-09 | Galaxy A10s | `--arm=treatment --load=6` | 1.30 s | 2,218 ms | 0 | PASS |
+| STB-09 | Galaxy A10s | `--arm=control`; `--arm=control --load=6` | 7.94 s; 10.89 s | 1,304 ms; 1,918 ms | 0 | The window has no frame for 8 s to 11 s. Android 10 does not report this as an ANR; Android 11 and later do |
+
+Invalid runs, not counted: the first A10s run (atrace refused a 16,000 kB buffer, so the run lasted 7 s); a set of runs where zsh did not split the options (all ran as `--arm=default`: they are 4 of the 5 default runs above); the first two return runs of 2026-11-11 (the set-up flows failed: the first Qariah of the grid has no surah 93, and a tap on "Al-Mulk" hit the mini player).
+
 ### a10s-phase1 — 2026-10-26 — NO VERDICT (device baseline and field-issue experiments, not a release gate)
 - Builds: production 3.2.1 (vc2027, `b5b032f9`, from the AAB with bundletool, signed with the upload key); lab 3.2.2 (3632 `78b70538`, 3633 `edacdc50`; `--lab`: telemetry off, QF prelive, `armeabi-v7a`).
 - Device: Samsung Galaxy A10s `R9AR20A7FPJ` (Android 10, One UI Core 2.1, 32-bit only, 1.8 GB RAM). Tester: agent. Network: USB tether (gnirehtet); the phone cannot join the home Wi-Fi.

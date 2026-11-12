@@ -81,6 +81,7 @@ The main-thread watchdog of build 2027 confirms the mechanism: 27 of the 60 user
 - Build 2027, 2026-11-05 to 2026-11-12: 700 of 1,233 users (57%) made one cold start. 657 of those starts were in the blocking splash.
 - On 2026-11-11, 135 users started in `control` and 164 in `treatment`.
 - A failed flag request turned the fix off for one launch. The field shows the sequences `control, treatment, control`.
+- Build 3763, the first 7 hours after its publish (2026-11-12): all 22 users whose first launch after the update has no record of a previous process started in `control`. So each update put the user back in the blocking splash for one launch.
 
 ## 5. The fixes
 

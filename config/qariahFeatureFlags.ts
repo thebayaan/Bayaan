@@ -195,6 +195,21 @@ export const qariahFeatureFlags = {
    * of the next build. See modules/qariah-boot-splash.
    */
   nonBlockingSplash: true, // v2; default ON, `nonblocking_splash_v2` = remote off
+
+  /**
+   * @ai Qariah (ANR floor work, class B) — Android mount pump. While the app
+   * is in the background, React Native queues each UI change that JS sends,
+   * and it applies the whole queue in the first frame on return. After a long
+   * listen that frame can last seconds: the window has no input focus, and
+   * Android reports an ANR. The pump (modules/qariah-mount-pump) applies the
+   * queue about once a second in the background, so the return frame stays
+   * short on every screen. ON by default; the PostHog flag
+   * `background_mount_pump` with the value false turns it off at once
+   * (services/mountPump). It fails safe: when the React Native internals that
+   * it calls are not there, the app behaves as before. iOS is unaffected
+   * (iOS has no such queue). Flip to false to hard-disable in the next build.
+   */
+  backgroundMountPump: true, // v2; default ON, `background_mount_pump` = remote off
 } as const;
 
 export type QariahFeatureFlag = keyof typeof qariahFeatureFlags;
