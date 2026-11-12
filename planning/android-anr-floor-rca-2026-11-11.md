@@ -40,7 +40,9 @@ Google counts a user on a day when the user had one or more "Input dispatching t
 
 Not checked in the console: the Google account in Chrome on this Mac has no Play developer account.
 
-Build 3763 does not contain the fixes of section 4 (it is from 2026-10-30). Build 4419 (3.2.5) contains fixes A2 and B1.
+Build 3763 does not contain the fixes of section 5 (it is from 2026-10-30). Build 4419 (3.2.5) contains fixes A2 and B1.
+
+**Update 2026-11-12:** the owner published both releases in the Play Console. Read-back: production `3763` is `PUBLISHED` (2027 is off the track); beta `4419` is `PUBLISHED` and `4487` is `IN_REVIEW`. PostHog shows the first organic cold start on 3763 at 06:42 UTC, and 24 users in the first 7 hours. So production users now move to 3.2.3. That build has the same splash rule as 2027 and no fix A2, A3 or B1: do not expect its ANR rate to be lower.
 
 ## 3. Finding 2 — two causes make about 85% of the ANRs
 

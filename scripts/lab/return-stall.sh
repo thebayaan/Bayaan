@@ -43,7 +43,9 @@ WANT=3
   if [ "$M" = mini ] || [ "$M" = profile ]; then
     printf -- "- waitForAnimationToEnd:\n    timeout: 500\n"
   elif [ "$M" = mushaf ]; then
-    printf -- "- tapOn: '.*Mushaf'\n- scrollUntilVisible:\n    element: '.*Al-Mulk.*'\n    direction: DOWN\n    timeout: 90000\n    centerElement: true\n- tapOn: '.*Al-Mulk.*'\n- extendedWaitUntil:\n    visible:\n      id: 'mushaf-settings-button'\n    timeout: 30000\n"
+    # A link, not a tap on the surah row: the mini player also shows "Al-Mulk",
+    # and a tap on that text opens the full player.
+    printf -- "- openLink: 'qariah://mushaf?surah=67'\n- extendedWaitUntil:\n    visible:\n      id: 'mushaf-settings-button'\n    timeout: 30000\n"
   else
     printf -- "- tapOn:\n    id: 'mini-player-expand'\n- waitForAnimationToEnd:\n    timeout: 3000\n"
   fi

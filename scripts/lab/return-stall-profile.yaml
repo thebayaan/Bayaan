@@ -1,13 +1,18 @@
-# @ai Qariah: PERF-09 set-up for a reciter profile. Opens the first Qariah and plays Ad-Duhaa (93),
-# so that 21 short surahs follow (many track changes), and leaves the mini player on the profile.
+# @ai Qariah: PERF-09 set-up for a reciter profile. Opens Zaynab Talha (a complete recitation; the
+# first Qariah of the grid can lack the short surahs) and plays Ad-Duhaa (93), so that 21 short
+# surahs follow (many track changes), and leaves the mini player on the profile.
 appId: com.qariah.app
 ---
 - launchApp:
     clearState: true
 - runFlow: ../../.maestro/subflows/skip-onboarding.yaml
 - tapOn: '(Qariahs|Reciters)'
-- tapOn:
-    point: 50%,32%
+- scrollUntilVisible:
+    element: '.*Zaynab Talha.*'
+    direction: DOWN
+    timeout: 120000
+    centerElement: true
+- tapOn: '.*Zaynab Talha.*'
 - extendedWaitUntil:
     visible: '.*JUZ.*'
     timeout: 20000
