@@ -19,7 +19,8 @@
  *
  * TWO CLASSES, AND MISSING EITHER ONE INVENTS FAILURES
  * ----------------------------------------------------
- *   1. PHYSICAL test hardware — the boot-gate Pixel 3 and OnePlus 8 Pro. The
+ *   1. PHYSICAL test hardware — the boot-gate Pixel 3, the OnePlus 8 Pro and
+ *      the Galaxy A10s (`LAB_EXACT`). The
  *      clean uninstall/reinstall each run mints a fresh person_id every cycle,
  *      so one machine becomes many "users".
  *   2. EMULATORS AND SIMULATORS — sdk_gphone* / Simulator iOS. Dev and CI

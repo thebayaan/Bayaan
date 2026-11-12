@@ -47,6 +47,8 @@
 #               For a physical lab phone whose model real users also own
 #               (the Samsung A10s, SM-A107F), so lab runs never count as
 #               users (TECH_DEBT #222). The archive gets a "-lab" suffix.
+#               A store candidate keeps its telemetry: lab-exclusion.mjs
+#               drops SM-A107F by name for those runs (#854).
 #               Not with --bundle or --upload: a store build keeps telemetry.
 #
 # Output:
