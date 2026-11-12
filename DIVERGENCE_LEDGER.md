@@ -2341,3 +2341,14 @@ QuranReflect publish feature).
 |---|---|---|---|---|---|
 | `services/analytics/qariahEvents.ts`, `services/userState/notes.ts` (Qariah files) | `reflection_published`, with no property, after each publish that QF accepts | Bayaan has no QuranReflect publish | ❌ No (Qariah feature) | Local-only | — |
 | `docs/features/analytics.md` (Bayaan's file) | A "QuranReflect Events (Qariah)" table with the one event | The event list of the app | ❌ No (Qariah text) | Local-only | — |
+
+## The verse sheet closes with no LayoutAnimation (2026-11-12, issue #876)
+
+Upstream (`upstream/develop` 64f675a5d) has the same `handleOnClose` (`setActiveScreen(null)`, which configures a
+LayoutAnimation) and the same unawaited close in "Play from Here", on the same React Native 0.88.1, so Bayaan
+probably has the defect on iOS too (not checked on a Bayaan build). An upstream PR needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/sheets/VerseActionsSheet.tsx` (Bayaan's file) + `components/sheets/__tests__/VerseActionsSheet.closeLayoutAnimation.test.tsx` (NEW) | `handleOnClose` resets the screen with `setActiveScreenRaw(null)` (no `LayoutAnimation.configureNext`) in an `@ai` block. Screen changes inside the open sheet still animate | Issue #876: the library calls `onClose` in the task that unmounts the sheet's `Modal`. When "Play from Here" started playback at the same time, the LayoutAnimation of that commit ran its 250 ms and the Modal host was never removed, so UIKit kept the Modal's view controller presented and its empty full-screen view took every touch until a restart (iOS, Expo SDK 58, React Native 0.88.1; 3.2.4 on React Native 0.86.3 does not show it) | ✅ Yes (the same two lines upstream) | Local-only | — |
+| `scripts/iphone/cases.mjs` (Qariah) | The case script `MSH-12` (`docs/operations/regression-test-plan.md`) | The defect needs a physical iPhone and a Release build | — | Local-only | — |
