@@ -2235,6 +2235,25 @@ the owner before the upstream PR).
 | `services/diagnostics/deepLinkWatchdog.ts` (Qariah's `REDIRECT_LANDINGS`) | The landings of the three routes, so the cold-start replay does not navigate a second time | The same | ❌ No (Qariah watchdog) | Local-only | — |
 | `withQariahAndroidShortcuts.js` (NEW plugin) + `app.config.js` (Qariah's plugin list) → `android/app/src/main/res/xml/qariah_shortcuts.xml`, `values/qariah_shortcuts.xml`, `drawable/qariah_shortcut_{listen,read,search}.xml` (NEW) + one `meta-data` line in `AndroidManifest.xml` | The three Android static shortcuts. English labels; the Arabic goes through the review pack (TECH_DEBT row 305) | Android had no app shortcuts | ✅ Yes (Bayaan's Android has none) | Local-only | — |
 
+## #847: show which recitations have follow-along (2026-11-12)
+
+Owner decision C (2026-11-12; mocks `planning/ux/847-follow-along-marks/` on branch `qariah/ux-847-word-highlight`,
+PR #868). Two marks: a "Follow Along" chip on the chip line of each surah row with follow-along, and a Listen row of
+RECITATIONS with follow-along (the card of "Newly Added Recitations"). The upstream `follow-along` row lists qariahs; it
+stays registered and off (hard rule #2). Both marks use the player's rule (`hooks/useFollowAlongCoverage.ts`: the
+registry has the rewayah, and `timestampFetchService.hasSurah`), so a mark never claims follow-along that the player
+cannot show. No new strings: the chip is `collection:followAlongBadge`, the row title and the row label
+`home:home.followAlong`.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/SurahItem.tsx` (upstream) | One optional prop `showFollowAlong` (default `false`, so every upstream caller is unchanged). On the place-chip line, a row (`chipLine`) holds the place chip and then upstream's `FollowAlongBadge`; the row label gets "Follow Along" after the verse count. Not in the iPad table and not on a row with `rewayatName` (no place chip there). At an absorption: take upstream's place-chip block and wrap it in the `chipLine` View again (the wrapper re-indents that block) | #847: a user cannot see which surahs of a qariah have follow-along | ✅ Yes — a generic per-surah chip; Bayaan has the same catalog fields. Offer it after a beta | Local-only | — |
+| `components/reciter-profile/components/SurahList/index.tsx`, `components/reciter-profile/components/SearchView/index.tsx` (upstream) | One `useFollowAlongSurahs(rewayatId)` call each and `showFollowAlong={…}` on each `SurahItem` (the profile list, the inline list, the profile search). The grid cards (`SurahCard`) get no chip | The mock shows the profile list | ✅ Yes (with the row above) | Local-only | — |
+| `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | One import, one `useFollowAlongRecitations(sessionSeed + 14)` call, one `rowNodes` entry `'follow-along-recitations'` (null while it has no card), and one filter line so that a hidden row takes no Lite first-screen slot | The row and its data stay in Qariah files | ❌ No — Qariah lists recitations, upstream lists qariahs | Local-only | — |
+| `config/branding.d.ts`, `config/branding.js` | New fork-only `HomeRowId` `'follow-along-recitations'`, on, right after `'continue-listening'` (so "Newly Added Recitations" is now the third visible row) | The mock places the row after Continue Listening | ❌ No | Local-only | — |
+| `components/listen/FollowAlongRecitationsRow.tsx`, `components/listen/followAlongRow.ts`, `hooks/useFollowAlongCoverage.ts`, `utils/followAlongCoverage.ts` (NEW, Qariah) + their tests | One card for each qariah with follow-along (a complete recitation first), at most 10, in the seeded order of the session; no card while fewer than 3 qariahs have follow-along. A tap plays the recitation (`playRecitation`). `EXPO_PUBLIC_FOLLOW_ALONG_PREVIEW` adds test coverage only in a build with no telemetry keys (`android-archive.sh --lab`), so a store build cannot use it | The live catalog has follow-along for 1 qariah (the bundled Zaynab Talha timings); the row shows from the first build after operations publishes it for 3 or more | ❌ No | Local-only | — |
+| `components/cards/RecitationCard.tsx` (Qariah) | Generic over the row's recitation type; the qariah line is `textSecondary`, not `text` at 70 % (the critique's kept round-1 finding H4). The "Newly Added Recitations" cards change the same way | The owner's coordinator asked for the kept finding | ❌ No (Qariah card) | Local-only | — |
+
 ## Timing revision: a phone fetches a corrected timing file (2026-11-11, issue #846)
 
 Owner decision 2026-11-10 (follow-along publishing plan, app issue 2). A phone kept each timing file in SQLite and never
