@@ -184,14 +184,14 @@ function fetchedUrls(): string[] {
   });
 }
 
-function db(): SqliteDb {
+function timingDb(): SqliteDb {
   const file = mockSqliteFiles.get(DB_NAME);
   if (!file) throw new Error('no timing database');
   return file;
 }
 
 function columns(table: string): string[] {
-  return db()
+  return timingDb()
     .prepare(`PRAGMA table_info(${table})`)
     .all()
     .map(c => String(c.name));
@@ -253,7 +253,7 @@ describeSqlite('word times through the SQLite timing cache', () => {
     mockSqliteFiles.clear();
     fetchMock.mockReset();
     global.fetch = fetchMock as unknown as typeof fetch;
-    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
   afterEach(() => warn.mockRestore());
 
@@ -271,7 +271,7 @@ describeSqlite('word times through the SQLite timing cache', () => {
     );
     expect(fetchedUrls()).toEqual([fileUrl(1, 'v=2')]);
     expect(
-      db()
+      timingDb()
         .prepare(
           'SELECT word_times FROM cached_surahs WHERE rewayat_id = ? AND surah_number = ?',
         )
@@ -397,7 +397,7 @@ describeSqlite('word times through the SQLite timing cache', () => {
     );
     expect(fetchedUrls()).toEqual([fileUrl(1, 'v=2&r=3')]);
     expect(
-      db()
+      timingDb()
         .prepare(
           'SELECT rev, word_times FROM cached_surahs WHERE rewayat_id = ? AND surah_number = ?',
         )
@@ -409,7 +409,7 @@ describeSqlite('word times through the SQLite timing cache', () => {
     serve(wordFile(1));
     let service = await launch(catalog());
     await service.getTimestampsForSurah(REWAYAT_ID, 1);
-    db()
+    timingDb()
       .prepare(
         'UPDATE ayah_timestamps SET segments = ? WHERE rewayat_id = ? AND ayah_number = 1',
       )

@@ -85,7 +85,7 @@ export function currentWordIndex(
   let high = segments.length - 1;
   let last = 0;
   while (low <= high) {
-    const mid = (low + high) >>> 1;
+    const mid = Math.floor((low + high) / 2);
     if (segments[mid][1] <= positionMs) {
       last = mid;
       low = mid + 1;

@@ -59,7 +59,7 @@ function input(
 
 describe('the playback layer while a timed word is lit', () => {
   it('without a lit word: the ayah tint as before', () => {
-    const map = computePageHighlightLayers(input())!;
+    const map = computePageHighlightLayers(input()) ?? new Map();
     expect(map.get(0)).toEqual([
       {start: 0, end: 9, color: 'Y'},
       {start: 11, end: 40, color: 'PLAY'},
@@ -71,7 +71,9 @@ describe('the playback layer while a timed word is lit', () => {
   });
 
   it('with a lit word: no ayah tint, and the bookmark and colour of the recited ayah stay hidden', () => {
-    const map = computePageHighlightLayers(input({playbackTintHidden: true}))!;
+    const map =
+      computePageHighlightLayers(input({playbackTintHidden: true})) ??
+      new Map();
     // Only the other verses keep their tints.
     expect(map.get(0)).toEqual([{start: 0, end: 9, color: 'Y'}]);
     expect(map.get(1)).toEqual([{start: 22, end: 50, color: 'BOOKMARK'}]);
@@ -91,9 +93,10 @@ describe('the playback layer while a timed word is lit', () => {
   });
 
   it('a selection still paints over the recited ayah', () => {
-    const map = computePageHighlightLayers(
-      input({playbackTintHidden: true, selectedVerseKeys: ['36:10']}),
-    )!;
+    const map =
+      computePageHighlightLayers(
+        input({playbackTintHidden: true, selectedVerseKeys: ['36:10']}),
+      ) ?? new Map();
     expect(map.get(0)).toContainEqual({start: 11, end: 40, color: 'SELECT'});
   });
 });

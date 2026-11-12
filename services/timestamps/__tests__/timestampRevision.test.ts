@@ -268,7 +268,9 @@ describeSqlite('timing revision through the SQLite cache', () => {
     // #847: the build also tries once to fetch the file again for its word
     // times (an older build dropped them). Here that fetch fails, and the
     // cached file is shown.
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     // The cache as a build before #846 wrote it: no rev column.
     const {DatabaseSync} = require('node:sqlite') as {
       DatabaseSync: new (file: string) => SqliteDb;
@@ -420,7 +422,9 @@ describeSqlite('timing revision through the SQLite cache', () => {
   });
 
   it('with no network, a newer revision keeps the older file, and the next call tries again', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     serve(firstFile(1));
     let service = await launch(catalog(1));
     await service.getTimestampsForSurah(REWAYAT_ID, 1);

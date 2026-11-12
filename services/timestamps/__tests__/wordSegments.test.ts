@@ -174,9 +174,9 @@ describe('the test timing file (Zaynab Talha, Ya-Sin)', () => {
   });
 
   it('36:10 at 93.0 s marks word 6, and at 96.0 s word 3 again', () => {
-    const ayah10 = timings[9];
-    expect(ayah10.segments).toEqual(YASIN_10_RECITED);
-    expect(currentWordIndex(ayah10.segments!, 93000)).toBe(5);
-    expect(currentWordIndex(ayah10.segments!, 96000)).toBe(2);
+    const segments = timings[9].segments ?? [];
+    expect(segments).toEqual(YASIN_10_RECITED);
+    expect(currentWordIndex(segments, 93000)).toBe(5);
+    expect(currentWordIndex(segments, 96000)).toBe(2);
   });
 });

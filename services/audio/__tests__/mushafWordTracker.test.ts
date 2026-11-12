@@ -85,6 +85,12 @@ import {
 
 const dk = digitalKhattDataService as unknown as FakeDKService;
 
+/** One audio poll, as MushafAudioService calls the tracker. */
+function tick(positionMs: number): void {
+  if (!mockAudio.tick) throw new Error('the tracker is not on the poll');
+  mockAudio.tick(positionMs);
+}
+
 // Page 440: line 1 = 36:10 words 1-4; line 2 = 36:10 words 5-8 and its
 // marker, then 36:11 words 1-2; line 3 = 36:11 word 3 and its marker. The
 // texts stand for the words (w1 ...): only their lengths matter here.
@@ -308,13 +314,13 @@ describe('holdMushafWordTracking (the Mushaf shows)', () => {
     expect(mockAudio.intervals).toEqual([WORD_TRACKING_INTERVAL_MS]);
 
     // The poll: the repeat.
-    mockAudio.tick!(96000);
+    tick(96000);
     expect(useMushafWordMarkStore.getState().mark?.wordIndex).toBe(2);
 
     // The poll reports 36:11 (no word times): the ayah tint, the default rate.
     const prev = mockPlayer.state;
     mockPlayer.state = playing(11);
-    mockAudio.tick!(108000);
+    tick(108000);
     expect(useMushafWordMarkStore.getState().mark).toBeNull();
     expect(mockAudio.intervals.at(-1)).toBeNull();
 
@@ -347,10 +353,10 @@ describe('holdMushafWordTracking (the Mushaf shows)', () => {
     const release = holdMushafWordTracking();
     const calls: unknown[] = [];
     const unsubscribe = useMushafWordMarkStore.subscribe(s => calls.push(s));
-    mockAudio.tick!(93080);
-    mockAudio.tick!(93160);
+    tick(93080);
+    tick(93160);
     expect(calls).toHaveLength(0);
-    mockAudio.tick!(95200);
+    tick(95200);
     expect(calls).toHaveLength(1);
     unsubscribe();
     release();
