@@ -68,7 +68,7 @@ const yaSin = {
   revelation_place: 'makkah',
 } as unknown as Surah;
 
-function renderRow(element: React.ReactElement) {
+function renderRow(element: Parameters<typeof TestRenderer.create>[0]) {
   let renderer!: TestRenderer.ReactTestRenderer;
   act(() => {
     renderer = TestRenderer.create(element);
