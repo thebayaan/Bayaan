@@ -8,7 +8,8 @@
 # the Mushaf reader while the audio plays (mushaf, TECH_DEBT #398), pauses
 # (fullpause), goes home for <seconds>, then traces 14 s around the return.
 # profile = the mini player on a reciter profile, from Ad-Duhaa (a track change
-# about each minute; return-stall-profile.yaml). It writes
+# about each minute; return-stall-profile.yaml). TRIM=COMPLETE in the
+# environment sends a memory trim before the return. It writes
 # result.txt in <out-dir>. Exit 9 = INVALID run (the app was not on top, the
 # playback state was wrong, or the process died); read invalid.png.
 # Run it inside scripts/with-device-lock.sh. Planning record:
@@ -59,6 +60,13 @@ a shell input keyevent KEYCODE_HOME
 sleep "$T"
 PID=$(a shell pidof com.qariah.app | tr -d '\r')
 [ -n "$PID" ] || bad "the process died in the background"
+# TRIM=<level> (COMPLETE, RUNNING_CRITICAL, ...): tell the app to free memory
+# before the return, as Android does on a phone with little RAM. The app then
+# makes its GPU resources again in the return frame.
+if [ -n "${TRIM:-}" ]; then
+  echo "trim: $TRIM $(a shell am send-trim-memory com.qariah.app "$TRIM" 2>&1 | tr -d '\r')" | tee -a "$O/result.txt"
+  sleep 3
+fi
 a shell "atrace -b 8000 -t 14 view gfx am wm -o /data/local/tmp/return-stall.trace" > "$O/atrace.log" 2>&1 &
 TP=$!
 sleep 2
