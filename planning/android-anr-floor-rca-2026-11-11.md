@@ -140,6 +140,8 @@ Proof that the pump runs (Pixel 3, 150 s in the background, the same profile flo
 | Local CI (`node scripts/ci-local.mjs --pr`) | Mac | 7 of 7 PASS, also on the merged heads `39445da59` and `96ba092d6` |
 | Android boot gate on the merged head (`qariah-main` merged in, build `39445da59` lab): smoke suite and STB-09 default | Pixel 3 and Galaxy A10s | 4 of 4 PASS on each phone; `mode=treatment`, no ANR, no crash, no pump warning |
 
+Code review (one `feature-dev:code-reviewer` agent over the two native modules, the JS wiring and the Play script, 2026-11-12): no High finding. One Medium, an operations rule and not a code defect: PostHog answers `false` for a flag when no condition matches, and `false` is the off switch of the splash, so the flag `nonblocking_splash_v2` must keep no condition except the platform. Four Low findings are fixed in `6d8616812` (the pump state on one thread; no retry after a failed dispatch call; the return-frame report counts deep sleep and drops a frame above 30 s; a 30 s limit on a Play request). One Low is recorded in TECH_DEBT #412 (the pump starts on a commit, not on a view command).
+
 The device gates ran on `39445da59`. After them, `qariah-main` gained PR #877 (one JS fix for the verse sheet on iPhone, with its own gate), and the branch merged it as `96ba092d6`; CI ran on that head, the phones did not.
 | Smoke suite | Galaxy A10s (Android 10), build `b5b486153` lab | 4 of 4 PASS |
 | STB-09, default and first launch | Galaxy A10s, build `b5b486153` lab | `mode=treatment`, no ANR; longest frame 783 ms and 626 ms |
@@ -164,7 +166,7 @@ The page for these decisions: https://claude.ai/artifact/XdTLa8boH2ny6QdzguuZX1 
   - PostHog: `cold_start_began` with `prev_exit_reason = anr`, by `$app_build`; and `app_return_slow` by `mount_pump`.
   - Play release state: `node scripts/play-track.mjs production` (only `lifecycle: PUBLISHED` is live).
 - Remote switches, with no new build:
-  - The splash: set the variant `control` of the PostHog flag `nonblocking_splash_v2` to 100% (it applies at the next cold start).
+  - The splash: set the variant `control` of the PostHog flag `nonblocking_splash_v2` to 100% (it applies at the next cold start). Keep this flag with no condition except the platform: PostHog answers `false` when no condition matches, and `false` turns the splash default off.
   - The pump: make the PostHog flag `background_mount_pump` (boolean) with the value `false` for everyone (it applies at once).
 
 ## 9. Still open
