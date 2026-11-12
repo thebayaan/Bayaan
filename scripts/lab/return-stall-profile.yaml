@@ -1,0 +1,32 @@
+# @ai Qariah: PERF-09 set-up for a reciter profile. Opens the first Qariah and plays Ad-Duhaa (93),
+# so that 21 short surahs follow (many track changes), and leaves the mini player on the profile.
+appId: com.qariah.app
+---
+- launchApp:
+    clearState: true
+- runFlow: ../../.maestro/subflows/skip-onboarding.yaml
+- tapOn: '(Qariahs|Reciters)'
+- tapOn:
+    point: 50%,32%
+- extendedWaitUntil:
+    visible: '.*JUZ.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element: '.*Ad-Duhaa.*'
+    direction: DOWN
+    timeout: 240000
+    centerElement: true
+- tapOn: '.*Ad-Duhaa.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      visible:
+        id: 'player-close'
+    commands:
+      - tapOn:
+          id: 'player-close'
+- extendedWaitUntil:
+    visible:
+      id: 'mini-player-play-pause'
+    timeout: 10000

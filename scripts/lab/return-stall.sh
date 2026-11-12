@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # @ai Qariah: PERF-09, the longest frame when the app returns from the background.
 #
-# Usage: scripts/lab/return-stall.sh <serial> <seconds> <full|fullpause|mini> <out-dir>
+# Usage: scripts/lab/return-stall.sh <serial> <seconds> <full|fullpause|mini|mushaf|profile> <out-dir>
 #
 # Install the release build first. The script plays Al-Mulk, opens the full
-# player (full, fullpause) or keeps the mini player (mini), pauses (fullpause),
-# goes home for <seconds>, then traces 14 s around the return. It writes
+# player (full, fullpause), keeps the mini player (mini) or opens Al-Mulk in
+# the Mushaf reader while the audio plays (mushaf, TECH_DEBT #398), pauses
+# (fullpause), goes home for <seconds>, then traces 14 s around the return.
+# profile = the mini player on a reciter profile, from Ad-Duhaa (a track change
+# about each minute; return-stall-profile.yaml). It writes
 # result.txt in <out-dir>. Exit 9 = INVALID run (the app was not on top, the
 # playback state was wrong, or the process died); read invalid.png.
 # Run it inside scripts/with-device-lock.sh. Planning record:
@@ -22,9 +25,11 @@ wake() { a shell input keyevent KEYCODE_WAKEUP; a shell svc power stayon true; a
 state() { a shell dumpsys media_session | grep -m1 -E 'state=PlaybackState' | cut -c1-70; }
 
 wake
+PLAY="$REPO/scripts/lab/return-stall-play.yaml"
+[ "$M" = profile ] && PLAY="$REPO/scripts/lab/return-stall-profile.yaml"
 ok=0
 for _ in 1 2 3; do
-  "$MAESTRO" --device "$D" test "$REPO/scripts/lab/return-stall-play.yaml" > "$O/maestro.txt" 2>&1 && { ok=1; break; }
+  "$MAESTRO" --device "$D" test "$PLAY" > "$O/maestro.txt" 2>&1 && { ok=1; break; }
   wake
 done
 [ "$ok" = 1 ] || bad "play flow failed"
@@ -35,8 +40,10 @@ WANT=3
 {
   printf 'appId: com.qariah.app\n---\n'
   if [ "$M" = fullpause ]; then WANT=2; printf -- "- tapOn:\n    id: 'mini-player-play-pause'\n"; fi
-  if [ "$M" = mini ]; then
+  if [ "$M" = mini ] || [ "$M" = profile ]; then
     printf -- "- waitForAnimationToEnd:\n    timeout: 500\n"
+  elif [ "$M" = mushaf ]; then
+    printf -- "- tapOn: '.*Mushaf'\n- scrollUntilVisible:\n    element: '.*Al-Mulk.*'\n    direction: DOWN\n    timeout: 90000\n    centerElement: true\n- tapOn: '.*Al-Mulk.*'\n- extendedWaitUntil:\n    visible:\n      id: 'mushaf-settings-button'\n    timeout: 30000\n"
   else
     printf -- "- tapOn:\n    id: 'mini-player-expand'\n- waitForAnimationToEnd:\n    timeout: 3000\n"
   fi
