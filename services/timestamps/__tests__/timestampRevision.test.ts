@@ -415,7 +415,9 @@ describeSqlite('timing revision through the SQLite cache', () => {
   });
 
   it('with no network, a newer revision keeps the older file, and the next call tries again', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     serve(firstFile(1));
     let service = await launch(catalog(1));
     await service.getTimestampsForSurah(REWAYAT_ID, 1);
