@@ -17,7 +17,7 @@
 > status list at the bottom.
 
 **Effective date:** April 1, 2022
-**Last updated:** November 8, 2026
+**Last updated:** November 12, 2026
 
 ## 1. Overview
 
@@ -205,9 +205,9 @@ children's use of the app.
 The app requests only the permissions it needs:
 
 - **Notifications** — to show audio playback controls while a recitation plays in the
-  background, and, if you allow them, to send the notifications you choose in Settings →
-  Notifications: new recitations from reciters you follow, new recitations, a Friday
-  Al-Kahf reminder, a reminder to continue listening, and news about new app features.
+  background, and, if you allow them, to send the notifications that you turn on in
+  Settings → Notifications — for example, new recitations, reminders to listen, and news
+  about the app. You can turn each type on or off there at any time.
   These notifications are created on your device. We do not use a push-notification
   service and do not receive a device push token.
 - **Background refresh** — to check for new recitations, the app may run briefly in the

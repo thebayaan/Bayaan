@@ -20,13 +20,27 @@
 //   node scripts/testflight-public-beta.mjs --train=3.2.3
 //       read only: can TestFlight still take builds of this marketing version?
 //
-// Env: APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_ISSUER_ID (.env.local).
+// Key settings: APP_STORE_CONNECT_API_KEY_ID and APP_STORE_CONNECT_ISSUER_ID from
+// the environment, then from `.env.local` (this checkout, then the main
+// checkout); the private key from APP_STORE_CONNECT_API_KEY_P8_B64 or
+// ~/.appstoreconnect/private_keys/AuthKey_<id>.p8 (scripts/lib/asc-client.mjs,
+// ascKeySettings). The script finds them itself. Until 2026-11-12 it read the
+// environment only, and the publish guard admits the `--apply` step only as the
+// plain `node scripts/testflight-public-beta.mjs ...` command, with no
+// `--env-file`, variable or `source` in front. So the Promoter could not run it,
+// and public beta 4487 stopped before the Public Beta group (#865).
 // Exit 0 = done, 1 = an API error or the build is not ready, 2 = usage error.
 
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {IOS_BUNDLE_ID} from './lib/app-ids.mjs';
-import {ascGet, ascJwt, ascPost, resolveAppId} from './lib/asc-client.mjs';
+import {
+  ascGet,
+  ascJwtFromSettings,
+  ascKeySettings,
+  ascPost,
+  resolveAppId,
+} from './lib/asc-client.mjs';
 
 const BUNDLE_ID = IOS_BUNDLE_ID;
 const GROUP = 'Public Beta';
@@ -206,7 +220,8 @@ async function main() {
       .filter(Boolean)
       .map(m => [m[1], m[2] ?? true]),
   );
-  const jwt = ascJwt();
+  const settings = ascKeySettings();
+  const jwt = ascJwtFromSettings(settings);
   if (typeof flags.train === 'string') {
     console.log(JSON.stringify(await trainState(flags.train, jwt)));
     return;
@@ -220,7 +235,7 @@ async function main() {
   if (flags['wait-minutes']) {
     const end = Date.now() + Number(flags['wait-minutes']) * 60000;
     for (;;) {
-      const s = await readState(flags.build, ascJwt());
+      const s = await readState(flags.build, ascJwtFromSettings(settings));
       if (s.found && s.processing === 'VALID') break;
       if (Date.now() > end) {
         console.error(

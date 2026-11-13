@@ -30,16 +30,26 @@ A failure in this list uses up nothing: run `run-end.sh promoter FAILED`, and th
    ```bash
    ( set -o noclobber; printf promoter > .claude/.autonomous-run )
    ```
-2. `git worktree add --detach ../qariah-v2-promote-<build> <sha>`.
-3. In the tree: `bash scripts/disk-floor.sh build`, `npm ci`, `scripts/bootstrap-worktree.sh --ios`, and copy `ios/ExportOptions.plist` from the main checkout.
-4. In the tree, `node scripts/generate-version.js` must print the approved build. If it does not, stop with `FAILED`, and say so: this is not a fault that a retry fixes.
-5. `node scripts/owner-reply.mjs promotion start`. This is the point of no return. After it, every failure ends in a `FAILED` line (step 7), and Omar's new reply is the retry. This stops a broken publish from running again at each firing.
+2. Read the two stores. Run these commands in the main checkout, as written:
+
+   ```bash
+   node scripts/testflight-public-beta.mjs --build=<build>
+   node scripts/play-track.mjs beta
+   ```
+
+   TestFlight has the build when the first command prints `"found":true`. Play has the build when the `versionCodes` of the second command hold it. If a command fails, stop with `FAILED`.
+
+   **When both stores have the build, the run is a retry after a partial publish, and no build runs.** Skip steps 3, 4 and 5: they make a tree, check the 28 GB build floor and install the packages for a build that does not happen. Do step 6, then go to section 4. (Public beta 4487 on 2026-11-12: both uploads were done, and only the TestFlight group step was missing.)
+3. `git worktree add --detach ../qariah-v2-promote-<build> <sha>`.
+4. In the tree: `bash scripts/disk-floor.sh build`, `npm ci`, `scripts/bootstrap-worktree.sh --ios`, and copy `ios/ExportOptions.plist` from the main checkout.
+5. In the tree, `node scripts/generate-version.js` must print the approved build. If it does not, stop with `FAILED`, and say so: this is not a fault that a retry fixes.
+6. `node scripts/owner-reply.mjs promotion start`. This is the point of no return. After it, every failure ends in a `FAILED` line (section 7), and Omar's new reply is the retry. This stops a broken publish from running again at each firing.
 
 ## 3. Publish
 
 Run each command as written, with the tree as the first word. Never run iOS and Android builds at the same time.
 
-**Skip a store that already has the build** (a retry after a partial publish). `node scripts/testflight-public-beta.mjs --build=<build>` says `found`, and `node scripts/play-track.mjs beta` lists the versionCode.
+**Skip a store that already has the build** (a retry after a partial publish). Step 2.2 read the two stores. Skip the iOS archive when TestFlight has the build. Skip the Android build, the smoke and the upload when Play beta has the build.
 
 ```bash
 cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --public-beta -y
@@ -59,18 +69,22 @@ cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/android-upload-play.sh -
 
 ## 4. Put the build in front of testers
 
+Run these commands in the main checkout, one in each Bash call, as written. Give the scratch file as an absolute path with no variable in it.
+
 ```bash
 node scripts/release-audit.mjs what-to-test --build=<build> --out=<scratch file>
 node scripts/testflight-public-beta.mjs --build=<build> --wait-minutes=45
 node scripts/testflight-public-beta.mjs --build=<build> --apply --whats-new-file=<scratch file>
 ```
 
+`testflight-public-beta.mjs` finds its App Store Connect key settings itself: the environment, then `.env.local` of its checkout, then `.env.local` of the main checkout. Do not put `--env-file`, a variable, `source .env.local` or a `cd` in front of it. The guard admits the `--apply` step only in the plain form above.
+
 ## 5. Read back
 
 A publish is done when the stores say so, not when the scripts exit 0.
 
 - TestFlight: the last command prints `groups` with `Public Beta`, and a `review` state.
-- Play: `node scripts/play-track.mjs beta` shows the approved versionCode. "In review" is a normal state.
+- Play: `node scripts/play-track.mjs beta` shows the versionCode and a `lifecycle` line for each release. `IN_REVIEW` is a normal state. `APPROVED_NOT_PUBLISHED` (exit 3, `OWNER ACTION`) is not: Google approved the release and Play does not serve it until a person presses "Publish changes" in the Play Console. File an owner-queue item (`kind=action`) with that line.
 
 ## 6. Records
 
@@ -86,7 +100,7 @@ A failure in this section does not undo the publish. Say what did not run in the
 node scripts/owner-reply.mjs promotion end --state=DONE --note="<version>: TestFlight <review state>, Play beta <track state>"
 ```
 
-On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Remove no other tree or cache. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
+On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree, if this run made one: `git worktree remove --force ../qariah-v2-promote-<build>`. Remove no other tree or cache. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
 
 **Tell Omar only for a decision.** A publish that is out needs nothing from him: the `RELEASE` section of the next Daily card says it, and no push goes out. A FAILED publish is his decision (retry, or not): file it, P0, with the retry text, then push one line:
 

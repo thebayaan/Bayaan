@@ -52,6 +52,44 @@ VERDICT: SHIP / HOLD — reason:
 
 ## Results log (most recent first)
 
+### 2026-11-11 and 2026-11-12 — ANR floor work: STB-09 (the ANR probe), lab builds of PR #867
+
+- **Builds:** `~/qariah-releases/qariah-3.2.5-4508-54195faa7-lab.apk` (`qariah-main` `54195faa7` + the default-on splash, telemetry off, QF prelive). Both phones.
+- **Script:** `scripts/lab/anr-probe.sh` inside `scripts/with-device-lock.sh`: one cold start, a key press each second.
+- **Report:** `planning/android-anr-floor-rca-2026-11-11.md`, section 6.
+
+| Case | Device | Run | Window drawn | Longest frame | ANR | Result |
+|---|---|---|---|---|---|---|
+| STB-09 (c) | Pixel 3 (Android 12) | `--arm=control --load=32 --back-at=2` | 7.98 s | — | 1: "Application does not have a focused window" | PASS (the positive control gives the field ANR) |
+| STB-09 (b) | Pixel 3 | `--arm=treatment --load=32 --back-at=2` | 0.66 s | 65 ms | 0 | PASS |
+| STB-09 | Pixel 3 | `--arm=control --load=8` and `--load=12` | 3.2 s, 3.4 s | 264 ms, 315 ms | 0 | Below 5 s: this phone needs 32 busy loops for the control ANR |
+| STB-09 (a) | Pixel 3 | `--arm=default` | 0.37 s (`mode=treatment`) | 212 ms | 0 | PASS |
+| STB-09 (a) | Galaxy A10s (Android 10) | `--arm=default`, 5 runs | 0.81 s to 0.87 s (`mode=treatment`) | 1,570 ms to 1,950 ms | 0 | PASS |
+| STB-09 (a) | Galaxy A10s | `--arm=default --clear` (first launch) | 1.49 s (`mode=treatment`) | 531 ms | 0 | PASS |
+| STB-09 | Galaxy A10s | `--arm=treatment --load=6` | 1.30 s | 2,218 ms | 0 | PASS |
+| STB-09 | Galaxy A10s | `--arm=control`; `--arm=control --load=6` | 7.94 s; 10.89 s | 1,304 ms; 1,918 ms | 0 | The window has no frame for 8 s to 11 s. Android 10 does not report this as an ANR; Android 11 and later do |
+
+**Return from the background (PERF-09, `scripts/lab/return-stall.sh <serial> 1500 <mode>`, audio playing) and the mount pump.** Builds: `qariah-3.2.5-4508-54195faa7-lab.apk` (no pump) and `qariah-3.2.5-4508-b5b486153-lab.apk` (the pump and the return-frame report; PR #867 head for app code), both in `~/qariah-releases/`.
+
+| Case | Device | Build | Run | Result |
+|---|---|---|---|---|
+| PERF-09, mode `mushaf` (TECH_DEBT #398) | Galaxy A10s | no pump | 25 min, the reader open, Al-Mulk playing | Longest return frame 457 ms. PASS (the limit is 1,500 ms). The script was stopped during the wait; the return was traced by hand at 1,500 s |
+| PERF-09, mode `profile` | Galaxy A10s | no pump | 25 min, a reciter profile, a track change about each minute | 1,330 ms. Below the limit, and it grows with the track changes |
+| PERF-09, mode `profile` | Galaxy A10s | pump | The same | **669 ms** |
+| PERF-09, mode `profile`, 3,600 s | Galaxy A10s | no pump (`54195faa7`) | 60 min, the same flow | 1,771 ms (`animation` 1,158 ms, `traversal` 612 ms) |
+| PERF-09, mode `profile`, 3,600 s | Galaxy A10s | pump (`39445da59`) | 60 min, the same flow | 1,815 ms (`animation` 826 ms, `traversal` 987 ms). No gain: the pump is OFF by default from this result |
+| Pump proof (`atrace -a com.qariah.app`, 150 s in the background, the profile flow) | Pixel 3 | pump / no pump | Count of `MountItemDispatcher::mountViews` sections on the main thread while paused | 2 / 0 |
+| Smoke (Stage 1) | Pixel 3 | pump (`b5b486153`) | `.maestro/flows/smoke/` | 4 of 4 PASS |
+| Regression (Stage 2) | Pixel 3 | pump (`5ccd9705c` lab: the pump, no return-frame report) | `maestro test --include-tags=regression --exclude-tags=ios-only,wip .maestro/` | 16 of 16 PASS |
+| Smoke (Stage 1) | test iPhone (iOS 27.2) | Release build of `b5b486153`, telemetry off | `scripts/iphone-device-test.sh`, 4 flows | 4 of 4 PASS; logs in `~/claude/.scratch/anr-ios-gate/` |
+| Smoke (Stage 1) | Galaxy A10s | pump (`b5b486153`) | `.maestro/flows/smoke/` | 4 of 4 PASS |
+| STB-09 (a) | Galaxy A10s | pump (`b5b486153`) | `--arm=default`; `--arm=default --clear` | `mode=treatment`; window at 1.50 s and 1.17 s; longest frame 783 ms and 626 ms; 0 ANR. PASS |
+| PERF-10 (a surah playing) | Galaxy A10s | pump (`b5b486153`) | 60 s in the background | 0 frames in 4 s; 33 main-thread ticks in 60 s (31 on 2026-11-07, 21 on 2026-11-08); the audio played on. PASS |
+| Smoke (Stage 1) and STB-09 (a), the merged head | Pixel 3 and Galaxy A10s | `qariah-3.2.5-4508-39445da59-lab.apk` (`origin/qariah-main` merged into the PR branch) | `.maestro/flows/smoke/`; `anr-probe.sh --arm=default` | 4 of 4 PASS on each phone; `mode=treatment`; window at 0.29 s (Pixel 3) and 1.66 s (A10s); 0 ANR; crash buffer empty |
+| Smoke (Stage 1) and STB-09 (a), the final head for app code | Pixel 3 | `qariah-3.2.5-4533-61d7e5fce-lab.apk` (the review fixes; the pump off by default) | `.maestro/flows/smoke/`; `anr-probe.sh --arm=default` | 4 of 4 PASS; `mode=treatment`; window at 0.29 s; 0 ANR; crash buffer empty. An earlier run of this gate did not count: another session had installed build 4533, so the 4508 APK did not install and the suite ran on that build |
+
+Invalid runs, not counted: the first A10s run (atrace refused a 16,000 kB buffer, so the run lasted 7 s); a set of runs where zsh did not split the options (all ran as `--arm=default`: they are 4 of the 5 default runs above); the first two return runs of 2026-11-11 (the set-up flows failed: the first Qariah of the grid has no surah 93, and a tap on "Al-Mulk" hit the mini player). On 2026-11-12: one Pixel 3 `profile` run (an edit of `return-stall.sh` during the run broke it), and three set-up failures of the profile flow (the sort chip).
+
 ### a10s-phase1 — 2026-10-26 — NO VERDICT (device baseline and field-issue experiments, not a release gate)
 - Builds: production 3.2.1 (vc2027, `b5b032f9`, from the AAB with bundletool, signed with the upload key); lab 3.2.2 (3632 `78b70538`, 3633 `edacdc50`; `--lab`: telemetry off, QF prelive, `armeabi-v7a`).
 - Device: Samsung Galaxy A10s `R9AR20A7FPJ` (Android 10, One UI Core 2.1, 32-bit only, 1.8 GB RAM). Tester: agent. Network: USB tether (gnirehtet); the phone cannot join the home Wi-Fi.
