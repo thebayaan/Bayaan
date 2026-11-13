@@ -174,11 +174,11 @@ const funnel = ({
 // @ai Qariah (TECH_DEBT #391): an insight's count changed meaning at a build.
 // The runner writes `description` when the spec has one.
 const PAUSE_NOTE =
-  'Pauses by the user and interruptions. Until TECH_DEBT #391 (PR #TBD391) the app also sent one at the end of each track, and older builds still do, so the count falls as people update.';
+  'Pauses by the user and interruptions. Until TECH_DEBT #391 (PR #925) the app also sent one at the end of each track, and older builds still do, so the count falls as people update.';
 const SKIP_NOTE =
-  'Since TECH_DEBT #391 (PR #TBD391), playback_skipped is a skip by the user only. Older builds also send one for each automatic advance at a track end, so the count falls as people update; an automatic advance is playback_started with source = autoplay.';
+  'Since TECH_DEBT #391 (PR #925), playback_skipped is a skip by the user only. Older builds also send one for each automatic advance at a track end, so the count falls as people update; an automatic advance is playback_started with source = autoplay.';
 const OPEN_NOTE =
-  'Since TECH_DEBT #391 (PR #TBD391), iOS sends no app_opened when the user closes Control Center or the notification list (the app was inactive, not in the background). Older builds still send one.';
+  'Since TECH_DEBT #391 (PR #925), iOS sends no app_opened when the user closes Control Center or the notification list (the app was inactive, not in the background). Older builds still send one.';
 
 const DASHBOARDS = [
   {
