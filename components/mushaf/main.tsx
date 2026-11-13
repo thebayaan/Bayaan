@@ -80,6 +80,7 @@ import PageEdgeDecoration, {
   EDGE_HORIZONTAL_INSET,
 } from './PageEdgeDecoration';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {firstOpenInSession} from '@/services/analytics/qariahEventGates'; // @ai Qariah (TECH_DEBT #391)
 import {
   qcfFontLoader,
   getQCFFontVariant,
@@ -957,6 +958,7 @@ export default function MushafViewer({
   const sessionStartRef = useRef<number>(Date.now());
   const pagesOpenedRef = useRef<number>(1);
   const pagesReadRef = useRef<number>(0);
+  const openedPagesRef = useRef(new Set<number>()); // @ai Qariah (TECH_DEBT #391)
 
   const trackPageChange = useCallback(
     (page: number) => {
@@ -964,11 +966,14 @@ export default function MushafViewer({
       const juzNumber = getJuzForPage(page);
 
       // Fire page_opened
-      analyticsService.trackMushafPageOpened({
-        page_number: page,
-        surah_id: surahId,
-        juz_number: juzNumber,
-      });
+      // @ai Qariah (TECH_DEBT #391): once for each page in a Mushaf session.
+      if (firstOpenInSession(openedPagesRef.current, page)) {
+        analyticsService.trackMushafPageOpened({
+          page_number: page,
+          surah_id: surahId,
+          juz_number: juzNumber,
+        });
+      }
       pagesOpenedRef.current += 1;
 
       // Clear existing page_read timer
