@@ -176,6 +176,20 @@ Post the report as a comment on the sync PR (`gh pr comment <n> --body-file buil
 Commit it on the sync branch (or on the record PR when the sync is HELD). It is never posted:
 a person turns it into an RFC with the `qariah-rfc-author` skill, and only under the queue limit.
 
+### 5b. Rows that wait for an absorption (every run with a sync, since 2026-11-13)
+
+A TECH_DEBT row can wait for a sync with the text `Revisit at the next absorption:` and a list of
+paths in backticks. Find them, and the paths that this sync changes:
+
+```bash
+grep -n "Revisit at the next absorption:" TECH_DEBT.md
+git diff --name-only origin/qariah-main...<the sync branch>
+```
+
+For each row with a named path in that diff, file one owner-queue decision:
+`node scripts/owner-queue.mjs ask --kind=decision --key=absorption-revisit-<row> --title="TECH_DEBT #<row>: the sync changes <paths>; decide now" --body-file=<the row's note and the changed paths> --reply="<the replies that the row names>" --run=upstreamSteward`.
+A row with no named path in the diff waits for the next sync. Do not edit the row.
+
 ## 6. The PR body
 
 The body of a sync PR holds, in this order:

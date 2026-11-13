@@ -121,6 +121,15 @@ in `scripts/lib/pump-experiment.mjs` (harm at a 99% interval after 500 cold star
 the result at 6,700 cold starts in each arm, or 56 days after the first day of an arm). The
 step ends by itself: when the flag is off, gone or not 50/50, the line says `stopped`.
 
+### v1 restore watch (each run, since 2026-11-13)
+
+Run `node scripts/v1-restore-watch.mjs --check <DRY>`. It reads PostHog and the closed owner-queue
+items only, and prints one line `V1 RESTORE: <state> — <reason>`. Copy that line into the report.
+For `retire` (fewer than 5 people got v1 favorites back in 30 days), the command itself files one
+owner-queue decision (key `v1-restore-retire`), so do not file another. `keep`, `no-data` and
+`snoozed` (the owner answered in the last 90 days) file nothing. Do not change the app or the
+bucket: the owner decides (TECH_DEBT #137, closed 2026-11-13 with this watch).
+
 ## 4. Post the card
 
 When `docs/operations/active-rollout.json` has `active: true`, pass the iOS phase and the
