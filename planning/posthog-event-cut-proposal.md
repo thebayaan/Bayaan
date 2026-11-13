@@ -1,7 +1,8 @@
 # PostHog event cut: a proposal (TECH_DEBT #391, 2026-10-30)
 
 **Status:** the PostHog drop filters are live: step 1 since 2026-10-30, and steps 7, 8 and the old-build part of 5 since
-2026-10-31 (owner yes each time). The source fixes (steps 2–6 and 9) are Sprint 52 item 7.
+2026-10-31 (owner yes each time). The source fixes (steps 2–6 and 9) are in the app since PR #925 (2026-11-13, owner
+`391 A`); they act on the builds that have it. Upstream issues: thebayaan/Bayaan#510, #511 and #512.
 
 ## The problem
 
