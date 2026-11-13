@@ -87,7 +87,7 @@ Where the catalog sheets go (Sprint 47 Task 8):
 
 ## The changelog, section Q (2026-11-08)
 
-Owner request (2026-11-08): Settings › What's New shows the changelog in Arabic. `ui-strings.csv` rows 396–623 (section Q, 228 rows; row 623, added 2026-11-08 with PR #790, sits after row 413) hold every string of `data/changelog.json` that the screen shows: the entry title, each highlight title and text, and each line of New Features, Improvements and Bug Fixes, for all 7 entries (3.2.5 to 1.3). The Technical lines are not on the screen and have no rows.
+Owner request (2026-11-08): Settings › What's New shows the changelog in Arabic. `ui-strings.csv` rows 396–623, 632 and 633 (section Q, 230 rows; row 623, added 2026-11-08 with PR #790, sits after row 413; rows 632 and 633, added 2026-11-12 for issue #887, sit after rows 407 and 623) hold every string of `data/changelog.json` that the screen shows: the entry title, each highlight title and text, and each line of New Features, Improvements and Bug Fixes, for all 7 entries (3.2.5 to 1.3). The Technical lines are not on the screen and have no rows.
 
 - An agent drafted the Arabic. Nobody reviewed it: every row says `not reviewed`. The owner or the operations team reviews it.
 - The key is `qariah:changelog.<version>.<field>`, for example `qariah:changelog.v3_2_5.fixes.0` (3.2.5, Bug Fixes, line 1). The second line of the key cell names the entry and the line.
