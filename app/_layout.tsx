@@ -67,6 +67,7 @@ import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 // Qariah: the Qariah-only imports sit in this one block (TECH_DEBT #243).
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
+import {appLifecycleListener} from '@/services/analytics/qariahEventGates';
 import {createQariahPostHogClient} from '@/services/analytics/qariahPostHogClient';
 import {
   qariahSentryOptions,
@@ -187,13 +188,9 @@ function AnalyticsConnector(): null {
 
   // Track app foreground/background transitions
   useEffect(() => {
-    function handleAppStateChange(nextState: AppStateStatus): void {
-      if (nextState === 'background' || nextState === 'inactive') {
-        analyticsService.trackAppBackgrounded();
-      } else if (nextState === 'active') {
-        analyticsService.trackAppOpened();
-      }
-    }
+    // @ai Qariah (TECH_DEBT #391): `inactive` (Control Center, the notification list) is not a background.
+    const handleAppStateChange: (nextState: AppStateStatus) => void =
+      appLifecycleListener(AppState.currentState);
     const subscription = AppState.addEventListener(
       'change',
       handleAppStateChange,

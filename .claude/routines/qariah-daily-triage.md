@@ -109,6 +109,27 @@ unless an open item has it already, and write it under the card's owner actions.
 build as live, or a rollout as complete, when its `lifecycle` is not `PUBLISHED`. (2026-11-12: the
 production release 3763 waited four days this way, and the card said 100%.)
 
+### Mount pump experiment (each run, since 2026-11-13)
+
+Run `node scripts/pump-experiment.mjs --check <DRY>`. It reads PostHog only, and prints one line
+`PUMP CHECK: <state> — <reason>`. Copy that line into the report. For `harm`, `result` and `cap`,
+the command itself files one owner-queue decision (key `pump-experiment-harm` or
+`pump-experiment-result`; an open item with the key is updated, not duplicated), so do not file
+another. `wait` and `stopped` file nothing. Do not turn the flag off and do not answer the item:
+the decision is the owner's, and the PostHog key here is read only. The rules are `decideCheck()`
+in `scripts/lib/pump-experiment.mjs` (harm at a 99% interval after 500 cold starts in each arm;
+the result at 6,700 cold starts in each arm, or 56 days after the first day of an arm). The
+step ends by itself: when the flag is off, gone or not 50/50, the line says `stopped`.
+
+### v1 restore watch (each run, since 2026-11-13)
+
+Run `node scripts/v1-restore-watch.mjs --check <DRY>`. It reads PostHog and the closed owner-queue
+items only, and prints one line `V1 RESTORE: <state> — <reason>`. Copy that line into the report.
+For `retire` (fewer than 5 people got v1 favorites back in 30 days), the command itself files one
+owner-queue decision (key `v1-restore-retire`), so do not file another. `keep`, `no-data` and
+`snoozed` (the owner answered in the last 90 days) file nothing. Do not change the app or the
+bucket: the owner decides (TECH_DEBT #137, closed 2026-11-13 with this watch).
+
 ## 4. Post the card
 
 When `docs/operations/active-rollout.json` has `active: true`, pass the iOS phase and the

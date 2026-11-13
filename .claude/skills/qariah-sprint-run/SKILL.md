@@ -58,7 +58,17 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
    run that adopts a sync PR adopts no loop draft and picks up no issue, so a red gate names the
    absorption; the Upstream Steward (`.claude/routines/qariah-upstream-steward.md`) made it ready; **pick up** at most
    `pickup.max` loop-actionable issues that carry a valid `### Evidence` block
-   (`node scripts/lib/evidence-block.mjs`) and are not pinned; **hold** everything in
+   (`node scripts/lib/evidence-block.mjs`) and are not pinned; **pick up** at most
+   `scopedPickup.max` issues of the `scoped` bucket (TECH_DEBT rows and feature asks, label
+   `scoped`) whose `### Scope` block passes `node scripts/lib/scope-block.mjs`: **one bundle
+   a run** (owner, 2026-11-12) — find the eligible issue with the lowest `order:<n>` label
+   (else the oldest), then take every eligible issue with its `bundle:<type>` label, in
+   `order:<n>` order (an issue with no `bundle:` label is a bundle of one). An issue whose
+   block says "Start after PR #N merges" while #N is open is not eligible; it stays for a
+   later run. Build each issue as a story with its Scope block as the task spec (its Files,
+   its Acceptance, its Test). An item that the run does not finish stays open, and the next
+   run takes its bundle first; a block that fails, or a story that turns
+   out to need a product decision, gets `needs-decision` and leaves this run; **hold** everything in
    `hold.buckets` / `hold.labels`. Log the computed scope into the plan file
    (`planning/auto-sprints/<date>-plan.md`); do not ask. **If the scope is empty, stop
    here with "nothing to ship" — no branch, no build, no beta** (`skipWhenEmpty`).
