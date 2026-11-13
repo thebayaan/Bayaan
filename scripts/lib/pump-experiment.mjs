@@ -55,7 +55,8 @@ export function splitQuery({by = 'arm', since = EXPERIMENT_START, labSQL}) {
   countIf(event = 'cold_start_began' AND properties.prev_exit_reason = 'anr') AS anr_exits,
   countIf(event = 'app_return_slow') AS slow_returns,
   quantileIf(0.5)(toFloat(properties.frame_ms), event = 'app_return_slow') AS slow_p50_ms,
-  quantileIf(0.9)(toFloat(properties.frame_ms), event = 'app_return_slow') AS slow_p90_ms
+  quantileIf(0.9)(toFloat(properties.frame_ms), event = 'app_return_slow') AS slow_p90_ms,
+  toString(toDate(min(timestamp))) AS first_day
 FROM events
 WHERE timestamp >= toDateTime('${since} 00:00:00')
   AND event IN ('cold_start_began', 'app_return_slow')
@@ -76,6 +77,7 @@ const COLUMNS = [
   'slow_returns',
   'slow_p50_ms',
   'slow_p90_ms',
+  'first_day',
 ];
 
 /** HogQL rows (arrays) to objects, with numbers where the column is a count. */
@@ -85,8 +87,10 @@ export function rowsToSplits(rows) {
     COLUMNS.forEach((c, i) => {
       const v = r[i];
       o[c] =
-        c === 'split'
-          ? String(v)
+        c === 'split' || c === 'first_day'
+          ? v === null || v === undefined
+            ? null
+            : String(v)
           : v === null || v === undefined
             ? null
             : Number(v);
@@ -110,10 +114,10 @@ export function normalCdf(z) {
 
 /**
  * Two proportions, x1/n1 (treatment) against x2/n2 (control): the difference,
- * its 95% interval and the two-sided p value (pooled z test). Null when an
- * arm has no trials.
+ * its interval (95% by default; `z` sets it) and the two-sided p value (pooled
+ * z test). Null when an arm has no trials.
  */
-export function compareProportions(x1, n1, x2, n2) {
+export function compareProportions(x1, n1, x2, n2, zCrit = 1.96) {
   if (!(n1 > 0) || !(n2 > 0)) return null;
   const p1 = x1 / n1;
   const p2 = x2 / n2;
@@ -126,24 +130,25 @@ export function compareProportions(x1, n1, x2, n2) {
     p1,
     p2,
     diff,
-    low: diff - 1.96 * se,
-    high: diff + 1.96 * se,
+    low: diff - zCrit * se,
+    high: diff + zCrit * se,
     p: 2 * (1 - normalCdf(Math.abs(z))),
   };
 }
 
 /**
  * Two event rates, x1/t1 (treatment) against x2/t2 (control): the rate ratio
- * and its 95% interval (log method). Null when a count or an exposure is 0.
+ * and its interval (95% by default; `z` sets it; log method). Null when a
+ * count or an exposure is 0.
  */
-export function compareRates(x1, t1, x2, t2) {
+export function compareRates(x1, t1, x2, t2, zCrit = 1.96) {
   if (!(x1 > 0) || !(x2 > 0) || !(t1 > 0) || !(t2 > 0)) return null;
   const ratio = x1 / t1 / (x2 / t2);
   const se = Math.sqrt(1 / x1 + 1 / x2);
   return {
     ratio,
-    low: Math.exp(Math.log(ratio) - 1.96 * se),
-    high: Math.exp(Math.log(ratio) + 1.96 * se),
+    low: Math.exp(Math.log(ratio) - zCrit * se),
+    high: Math.exp(Math.log(ratio) + zCrit * se),
   };
 }
 
@@ -272,4 +277,203 @@ export function renderReport({since, arms, states, comparison, flag}) {
     );
   }
   return lines;
+}
+
+// ---------------------------------------------------------------------------
+// The daily check (owner, 2026-11-13): the triage cloud routine runs
+// `node scripts/pump-experiment.mjs --check` each day
+// (.claude/routines/qariah-daily-triage.md, "Mount pump experiment"). The
+// rules below are fixed before the data comes, so a daily look does not
+// pick the result.
+
+/**
+ * The planned sample: the cold starts in each arm that show a halving of the
+ * ANR exits (0.7% to 0.35% of cold starts, the Android rate of 2026-10-18 to
+ * 2026-11-13) with 80% power at a two-sided 5% level.
+ */
+export const PLANNED_COLD_STARTS_PER_ARM = 6700;
+/** The cap: a result item this many days after the first day of an arm. */
+export const CAP_DAYS = 56;
+/** Harm uses a 99% interval, because the check looks every day. */
+export const HARM_Z = 2.576;
+
+export const HARM_KEY = 'pump-experiment-harm';
+export const RESULT_KEY = 'pump-experiment-result';
+
+/** Add days to a YYYY-MM-DD date. */
+export function addDays(day, n) {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Is the experiment still running? It runs while the flag is active and both
+ * variants have a share. `flag` is {active, deleted, variants} or null.
+ */
+export function flagRunning(flag) {
+  if (!flag || flag.deleted) return {running: false, why: 'the flag is gone'};
+  if (!flag.active) {
+    return {running: false, why: 'the flag is off (the kill switch)'};
+  }
+  const share = k =>
+    (flag.variants || []).find(v => v.key === k)?.rollout_percentage ?? 0;
+  if (!(share('control') > 0) || !(share('treatment') > 0)) {
+    return {
+      running: false,
+      why: `the split is control ${share('control')}%, treatment ${share('treatment')}% (a decision is in force)`,
+    };
+  }
+  return {running: true, why: ''};
+}
+
+/** The recommendation from the 95% directions of the two measures. */
+export function recommend(comparison) {
+  const a = comparison.anrDirection;
+  const s = comparison.slowDirection;
+  if (a === 'higher' || s === 'higher') {
+    return 'turn the pump off: the pump arm is worse on a measure';
+  }
+  if (a === 'lower' && s === 'lower') {
+    return 'pump default on: the pump arm is lower on both measures';
+  }
+  if (a === 'lower' || s === 'lower') {
+    return 'your call: the pump arm is lower on one measure and not clearly different on the other';
+  }
+  return 'turn the pump off: no clear gain, and the pump calls React Native internals (TECH_DEBT #412)';
+}
+
+/**
+ * Decide what the daily check files. Returns {state, reason} and, for a state
+ * that files an item, {key, kind, priority, title, reply}. States:
+ *   stopped — the flag is off, gone or not 50/50: nothing to watch.
+ *   wait    — no item (not enough data, or no clear harm before the sample).
+ *   harm    — the pump arm is worse at the 99% level: P1 decision.
+ *   result  — the planned sample is reached: P2 decision.
+ *   cap     — CAP_DAYS passed before the sample: P2 decision.
+ * `today` is YYYY-MM-DD (UTC).
+ */
+export function decideCheck({arms, flag, today}) {
+  const run = flagRunning(flag);
+  if (!run.running) return {state: 'stopped', reason: run.why};
+  const t = arms.find(a => a.split === 'treatment');
+  const c = arms.find(a => a.split === 'control');
+  if (!t || !c) {
+    return {
+      state: 'wait',
+      reason: 'no user is in both arms yet (no live build >= 4552)',
+    };
+  }
+  const minOk =
+    t.cold_starts >= MIN_COLD_STARTS_PER_ARM &&
+    c.cold_starts >= MIN_COLD_STARTS_PER_ARM;
+  if (minOk) {
+    const anr99 = compareProportions(
+      t.anr_exits,
+      t.cold_starts,
+      c.anr_exits,
+      c.cold_starts,
+      HARM_Z,
+    );
+    const slow99 = compareRates(
+      t.slow_returns,
+      t.person_days,
+      c.slow_returns,
+      c.person_days,
+      HARM_Z,
+    );
+    const anrHarm = Boolean(anr99 && anr99.low > 0);
+    const slowHarm = Boolean(slow99 && slow99.low > 1);
+    if (anrHarm || slowHarm) {
+      const what = [
+        anrHarm ? 'more ANR exits per cold start' : null,
+        slowHarm ? 'more slow returns per person-day' : null,
+      ]
+        .filter(Boolean)
+        .join(' and ');
+      return {
+        state: 'harm',
+        reason: `the pump arm has ${what} (99% interval)`,
+        key: HARM_KEY,
+        kind: 'decision',
+        priority: 'P1',
+        title: `Mount pump experiment: the pump arm has ${what}`,
+        reply: 'Reply `turn the pump off` or `keep running`.',
+      };
+    }
+  }
+  const progress = `cold starts ${t.cold_starts} and ${c.cold_starts} of ${PLANNED_COLD_STARTS_PER_ARM} in each arm`;
+  if (
+    t.cold_starts >= PLANNED_COLD_STARTS_PER_ARM &&
+    c.cold_starts >= PLANNED_COLD_STARTS_PER_ARM
+  ) {
+    return {
+      state: 'result',
+      reason: `the planned sample is reached (${progress})`,
+      key: RESULT_KEY,
+      kind: 'decision',
+      priority: 'P2',
+      title: 'Mount pump experiment: the result is ready',
+      reply: 'Reply `pump default on` or `turn the pump off`.',
+    };
+  }
+  const firsts = [t.first_day, c.first_day].filter(Boolean).sort();
+  const capDay = firsts.length ? addDays(firsts[0], CAP_DAYS) : null;
+  if (capDay && today >= capDay) {
+    return {
+      state: 'cap',
+      reason: `${CAP_DAYS} days since ${firsts[0]}, before the planned sample (${progress})`,
+      key: RESULT_KEY,
+      kind: 'decision',
+      priority: 'P2',
+      title: `Mount pump experiment: ${CAP_DAYS} days and no planned sample`,
+      reply: 'Reply `pump default on` or `turn the pump off`.',
+    };
+  }
+  return {
+    state: 'wait',
+    reason: `${progress}${capDay ? `; the cap is ${capDay}` : ''}`,
+  };
+}
+
+/** The body of the owner-queue item: impact first, then the numbers. */
+export function renderCheckBody({decision, comparison, reportLines}) {
+  const impact = {
+    harm: 'Android users in the pump arm have a worse experience than the other half. Turn the pump off unless you want more data.',
+    result:
+      'The experiment has enough data to decide if the mount pump stays on for all Android users.',
+    cap: `The experiment ran ${CAP_DAYS} days without the planned sample. Decide on the data that it has.`,
+  }[decision.state];
+  return [
+    `**Impact:** ${impact}`,
+    '',
+    `**Why now:** ${decision.reason}.`,
+    '',
+    `**Recommendation:** ${
+      decision.state === 'harm'
+        ? `turn the pump off: ${decision.reason}`
+        : recommend(comparison)
+    }.`,
+    '',
+    "**Whose decision:** the owner's (the owner started the experiment on 2026-11-12). The Steward escalates this item; it does not answer it.",
+    '',
+    '**What each reply does:**',
+    '- `turn the pump off`: an agent turns the PostHog flag `background_mount_pump` (id 1073123) off. The pump stops at once on every phone. Then the module goes (TECH_DEBT #412).',
+    decision.state === 'harm'
+      ? null
+      : '- `pump default on`: an agent sets `treatment` to 100%, then makes the pump the build default in a PR.',
+    decision.state === 'harm'
+      ? '- `keep running`: nothing changes. The check files this item again each day while the harm stays.'
+      : null,
+    '',
+    '**The report** (`node scripts/pump-experiment.mjs`):',
+    '',
+    '```',
+    ...reportLines,
+    '```',
+    '',
+    'Rules: `scripts/lib/pump-experiment.mjs` (`decideCheck`), fixed on 2026-11-13 before the data came.',
+  ]
+    .filter(l => l !== null)
+    .join('\n');
 }

@@ -10,9 +10,18 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addDays,
+  CAP_DAYS,
   compareArms,
   compareProportions,
   compareRates,
+  decideCheck,
+  flagRunning,
+  HARM_KEY,
+  PLANNED_COLD_STARTS_PER_ARM,
+  recommend,
+  renderCheckBody,
+  RESULT_KEY,
   FIRST_PUMP_BUILD,
   normalCdf,
   PUMP_FLAG_KEY,
@@ -60,7 +69,9 @@ describe('splitQuery', () => {
 
 describe('rowsToSplits', () => {
   it('names the columns and keeps a missing quantile as null', () => {
-    const [s] = rowsToSplits([['treatment', '3', 4, 10, 1, 2, null, 1900]]);
+    const [s] = rowsToSplits([
+      ['treatment', '3', 4, 10, 1, 2, null, 1900, '2026-11-14'],
+    ]);
     assert.deepEqual(s, {
       split: 'treatment',
       persons: 3,
@@ -70,6 +81,7 @@ describe('rowsToSplits', () => {
       slow_returns: 2,
       slow_p50_ms: null,
       slow_p90_ms: 1900,
+      first_day: '2026-11-14',
     });
   });
 });
@@ -188,5 +200,184 @@ describe('renderReport', () => {
       ),
     );
     assert.ok(lines.some(l => /ratio 0\.25/.test(l)));
+  });
+});
+
+const RUNNING = {
+  active: true,
+  deleted: false,
+  variants: [
+    {key: 'control', rollout_percentage: 50},
+    {key: 'treatment', rollout_percentage: 50},
+  ],
+};
+const day = (split, cold, anr, days, slow, first = '2026-11-20') => ({
+  ...arm(split, cold, anr, days, slow),
+  first_day: first,
+});
+
+describe('flagRunning', () => {
+  it('runs only while the flag is on and 50/50', () => {
+    assert.equal(flagRunning(RUNNING).running, true);
+    assert.match(flagRunning(null).why, /gone/);
+    assert.match(flagRunning({...RUNNING, active: false}).why, /kill switch/);
+    assert.match(
+      flagRunning({
+        ...RUNNING,
+        variants: [
+          {key: 'control', rollout_percentage: 0},
+          {key: 'treatment', rollout_percentage: 100},
+        ],
+      }).why,
+      /treatment 100%/,
+    );
+  });
+});
+
+describe('decideCheck', () => {
+  const today = '2026-11-25';
+
+  it('files nothing when the flag is off', () => {
+    const d = decideCheck({
+      arms: [
+        day('treatment', 9000, 200, 4000, 900),
+        day('control', 9000, 10, 4000, 90),
+      ],
+      flag: {...RUNNING, active: false},
+      today,
+    });
+    assert.equal(d.state, 'stopped');
+    assert.equal(d.key, undefined);
+  });
+
+  it('waits while an arm is empty', () => {
+    const d = decideCheck({arms: [], flag: RUNNING, today});
+    assert.equal(d.state, 'wait');
+  });
+
+  it('files a P1 harm item when the pump arm is worse at 99%', () => {
+    const d = decideCheck({
+      arms: [
+        day('treatment', 2000, 40, 900, 60),
+        day('control', 2000, 8, 900, 55),
+      ],
+      flag: RUNNING,
+      today,
+    });
+    assert.equal(d.state, 'harm');
+    assert.equal(d.key, HARM_KEY);
+    assert.equal(d.priority, 'P1');
+    assert.match(d.title, /more ANR exits/);
+  });
+
+  it('does not call harm below the minimum cold starts', () => {
+    const d = decideCheck({
+      arms: [
+        day('treatment', 400, 30, 200, 10),
+        day('control', 400, 1, 200, 10),
+      ],
+      flag: RUNNING,
+      today,
+    });
+    assert.equal(d.state, 'wait');
+  });
+
+  it('does not call harm on a 95%-only difference', () => {
+    // 22/2000 against 10/2000: the 95% interval is above 0, the 99% one is not.
+    const r95 = compareProportions(22, 2000, 10, 2000);
+    const r99 = compareProportions(22, 2000, 10, 2000, 2.576);
+    assert.ok(r95.low > 0 && r99.low <= 0);
+    const d = decideCheck({
+      arms: [
+        day('treatment', 2000, 22, 900, 50),
+        day('control', 2000, 10, 900, 50),
+      ],
+      flag: RUNNING,
+      today,
+    });
+    assert.equal(d.state, 'wait');
+  });
+
+  it('files the result at the planned sample', () => {
+    const n = PLANNED_COLD_STARTS_PER_ARM;
+    const d = decideCheck({
+      arms: [
+        day('treatment', n, 25, 3000, 100),
+        day('control', n, 45, 3000, 200),
+      ],
+      flag: RUNNING,
+      today,
+    });
+    assert.equal(d.state, 'result');
+    assert.equal(d.key, RESULT_KEY);
+    assert.equal(d.priority, 'P2');
+  });
+
+  it('files the result at the cap before the sample', () => {
+    const first = '2026-11-20';
+    const arms = [
+      day('treatment', 3000, 20, 1500, 60, first),
+      day('control', 3000, 22, 1500, 62, first),
+    ];
+    assert.equal(
+      decideCheck({arms, flag: RUNNING, today: addDays(first, CAP_DAYS - 1)})
+        .state,
+      'wait',
+    );
+    const d = decideCheck({
+      arms,
+      flag: RUNNING,
+      today: addDays(first, CAP_DAYS),
+    });
+    assert.equal(d.state, 'cap');
+    assert.equal(d.key, RESULT_KEY);
+  });
+});
+
+describe('addDays and recommend', () => {
+  it('adds days across a month and a year', () => {
+    assert.equal(addDays('2026-11-20', 56), '2027-01-15');
+  });
+
+  it('recommends from the two directions', () => {
+    assert.match(
+      recommend({anrDirection: 'lower', slowDirection: 'lower'}),
+      /^pump default on/,
+    );
+    assert.match(
+      recommend({anrDirection: 'higher', slowDirection: 'lower'}),
+      /^turn the pump off/,
+    );
+    assert.match(
+      recommend({anrDirection: 'lower', slowDirection: 'no clear difference'}),
+      /^your call/,
+    );
+    assert.match(
+      recommend({verdict: 'not enough data'}),
+      /^turn the pump off: no clear gain/,
+    );
+  });
+});
+
+describe('renderCheckBody', () => {
+  it('leads with the impact and names the kill switch', () => {
+    const arms = [
+      day('treatment', 2000, 40, 900, 60),
+      day('control', 2000, 8, 900, 55),
+    ];
+    const decision = decideCheck({arms, flag: RUNNING, today: '2026-11-25'});
+    const body = renderCheckBody({
+      decision,
+      comparison: compareArms(arms),
+      reportLines: ['line one'],
+    });
+    assert.match(body, /^\*\*Impact:\*\* Android users in the pump arm/);
+    assert.match(
+      body,
+      /Recommendation:\*\* turn the pump off: the pump arm has more ANR exits/,
+    );
+    assert.match(body, /id 1073123/);
+    assert.match(body, /`keep running`/);
+    assert.match(body, /line one/);
   });
 });
