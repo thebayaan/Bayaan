@@ -169,7 +169,7 @@ The page for these decisions: https://claude.ai/artifact/XdTLa8boH2ny6QdzguuZX1 
 2. **Decide on "Managed publishing"** (Play Console, "Publishing overview"). While it is on, each approved release waits for the button "Publish changes", and no API presses it. Reply `I turned managed publishing off` or `keep it on`. With `keep it on`, the daily triage now files an owner item each time a release waits.
 3. **Decide on the pump experiment.** The pump is OFF by default in PR #867, because the 60-minute lab run showed no gain. Reply `run the pump as a 50% experiment` and an agent makes the PostHog flag `background_mount_pump` (boolean, 50%); the event `app_return_slow` and the ANR exits then compare the two halves on the next production build. Reply `leave the pump off` to wait for more lab data.
 
-Owner replies of 2026-11-12: `keep the weekly cadence` for item 1; "Managed publishing off" for item 2 (the API cannot read this setting: `node scripts/play-track.mjs production` shows at the next release that no release waits).
+Owner replies of 2026-11-12: `keep the weekly cadence` for item 1; "Managed publishing off" for item 2 (the API cannot read this setting: `node scripts/play-track.mjs production` shows at the next release that no release waits). Item 3, later on 2026-11-12: "Run the mount pump as a 50% experiment", only on builds that contain PR #867, with the flag as the kill switch. Done 2026-11-13: section 8, "The pump".
 
 ## 8. What "below the limit" needs
 
@@ -183,7 +183,12 @@ Owner replies of 2026-11-12: `keep the weekly cadence` for item 1; "Managed publ
   - Play release state: `node scripts/play-track.mjs production` (only `lifecycle: PUBLISHED` is live).
 - Remote switches, with no new build:
   - The splash: set the variant `control` of the PostHog flag `nonblocking_splash_v2` to 100% (it applies at the next cold start). Keep this flag with no condition except the platform: PostHog answers `false` when no condition matches, and `false` turns the splash default off.
-  - The pump: it is off unless the PostHog flag `background_mount_pump` gives `true`; the flag value applies at once, in both directions.
+  - The pump: it is off unless the PostHog flag `background_mount_pump` gives `true` or `treatment`; the flag value applies at once, in both directions.
+    - **The experiment (since 2026-11-13, owner).** Flag id 1073123, multivariate: `control` (pump off) 50%, `treatment` (pump on) 50%, for the person properties `$os_name = Android` and `$app_build >= 4552`. Build 4552 is the merge of PR #867 (`2f0ea3f88`), so no older build and no iOS build is in an arm; they get `false`. Read back through `/flags?v=2` on 2026-11-13: Android 4552 and 4554 get a variant; Android 4551, 3763 and 2027 and iOS 4554 get `false`; 200 test ids on Android 4554 gave 91 `control` and 109 `treatment`.
+    - **Kill switch:** turn the flag off in PostHog, or set `control` to 100%. The pump stops at once on every phone that has the flag.
+    - **The comparison:** `node scripts/pump-experiment.mjs` (read only; `--since=YYYY-MM-DD`, `--json`). It splits by the arm (`$feature/background_mount_pump`) and by what the pump did (`mount_pump`), and prints the ANR exits per cold start (`cold_start_began`, `prev_exit_reason = anr`) and the slow returns per person-day (`app_return_slow`), with 95% intervals. It says "not enough data" until each arm has 500 cold starts and both arms have 20 ANR exits.
+    - **Who is in it:** no user before public beta 4554 is live on Play, and few until a production build with PR #867 ships (the weekly cadence). On 2026-11-13 the Play beta track serves 4419, and production serves 3763.
+    - **Decide after one production release** (TECH_DEBT #412): if treatment is lower on both measures, make the pump the default; if it is not lower, turn the flag off and remove the module.
 
 ## 9. Still open
 
