@@ -1,8 +1,8 @@
 # PostHog event cut: a proposal (TECH_DEBT #391, 2026-10-30)
 
 **Status:** the PostHog drop filters are live: step 1 since 2026-10-30, and steps 7, 8 and the old-build part of 5 since
-2026-10-31 (owner yes each time), and five more filters since 2026-11-14 (owner `filters 1-5`; section
-"The November 2026 filters" below). The source fixes (steps 2–6 and 9) are in the app since PR #925 (2026-11-13, owner
+2026-10-31 (owner yes each time), five more filters since 2026-11-14 (owner `filters 1-5`; section
+"The November 2026 filters" below), and four more since 2026-11-14 20:17Z (owner `A`; section "The filters N6–N9"). The source fixes (steps 2–6 and 9) are in the app since PR #925 (2026-11-13, owner
 `391 A`); they act on the builds that have it. Upstream issues: thebayaan/Bayaan#510, #511 and #512.
 
 ## The problem
@@ -102,5 +102,44 @@ from 4577 sends `playback_paused` and `playback_skipped` only for a real pause o
 by itself. Until then the saved insights "Playback paused", "Skip vs completion" and "Most-skipped surahs" count only the
 builds from 4577. N1, N2 and N3 stay on.
 
-Not possible in a filter, because one event does not show it: the repeat `mushaf_page_opened` (about 1,400 a day), the
-iOS flicker `app_opened` (about 500 a day) and the merged seeks. Only the in-app change (PR #925) cuts them.
+Not possible in a filter, because one event does not show it: the repeat `mushaf_page_opened` (about 1,400 a day) and
+the iOS flicker `app_opened` (about 500 a day). Only the in-app change (PR #925) cuts them. (N7 below drops every
+`playback_seeked`, so the merged seeks of PR #925 no longer reach PostHog.)
+
+## The filters N6–N9 (live since 2026-11-14 20:17Z)
+
+**The question (owner, 2026-11-14):** is about 1 M events a month reasonable for a user base as small as Qariah's?
+**The answer:** yes. PostHog counts actions, not people. From 2026-11-07 to 11-13 (HogQL, 253,150 events) about 832
+people a day used the app and each sent about 43 events a day; 8,789 people used it in the 30 days to 11-14. A track
+played sends about 5.0 playback events (2.6 after N1–N5 and PR #925). No device or bug sends a large share: the median
+user sent 31 events in the week, and the top 10 users sent 6.6%. The decision page:
+https://claude.ai/artifact/HcxkBeDcE3dRdAp1jZLoay (owner reply `A`).
+
+These four events had no reader: no script in `scripts/`, no saved insight (25 checked), no test case in
+`docs/operations/regression-test-plan.md`, and no PostHog experiment. The counts are events a day, 2026-11-07 to 11-13.
+Before each went live, a test call dropped each matching event and kept each near miss (14 calls, all correct).
+
+| Filter | Hog function id | Drops | Saves a day | What we lose |
+| --- | --- | --- | --- | --- |
+| N6 | `01a1dbb4-e5ec-0000-eed2-f9dd0ddce914` | every `app_backgrounded` (step 5's filter for under 3 s stays on, as the fallback when N6 is off) | 3,186 | the session length `session_duration_ms`; nothing reads it |
+| N7 | `01a1dbb4-e794-0000-ecd7-98a4b041eecb` | every `playback_seeked` | 1,234 | the seek count |
+| N8 | `01a1dbb4-e9cd-0000-28df-49a2b8649031` | `onboarding_step_viewed` (`onboarding_started`, `_completed` and `_skipped` stay) | 357 | the views of each onboarding step |
+| N9 | `01a1dbb4-ebad-0000-b603-77f3446413a3` | `$feature_flag_called` and `$experiment_exposure` where `$feature_flag` = `local_notifications_holdout` | 361 | nothing: each event carries the arm in the super property `notif_holdout` |
+
+Together about 5,100 events a day, about 154,000 in 30 days. After N1–N9 the app sends about 23,700 events a day (about
+28 for each daily user), so the free 1 M lasts until about 1,170 people a day (about 1,270 when production has PR #925).
+To add an event back, disable its filter; the events of the gap stay lost. Script and state:
+`~/claude/.scratch/posthog-filters/filters-n6.py`, `filters-state-n6.json`.
+
+**The quota stop.** The PostHog account has no payment method, so at 1 M events PostHog stores nothing more until the
+next period (2026-10-28 to 11-01). Every Qariah event is anonymous (`$process_person_profile` false on 253,150 of
+253,150), and above 1 M an anonymous event costs $0.00005 ($5 for each 100,000). Owner decision `A`: the owner adds a
+payment method and a $25 monthly billing limit on Product analytics (1.5 M events), so a busy month costs at most $25
+and does not stop the data at 1 M.
+
+**Not done, on purpose: a count on the device in place of each event** (owner question, 2026-11-14). For an event with
+no reader a drop is better than a count (a daily count of `app_backgrounded` still sends about 830 events a day). A
+summary event for each track saves only about 2,000 events a day after N1–N5 and PR #925 (about $3 a month above the
+free 1 M). A count arrives late or never when Android kills the app or the app freezes, and those are the sessions that
+the ANR and background-kill work needs. A count also loses the order and the time that `scripts/lib/journey-steps.mjs`
+reads. Look again when the PostHog bill passes $50 a month (about 2 M events).
