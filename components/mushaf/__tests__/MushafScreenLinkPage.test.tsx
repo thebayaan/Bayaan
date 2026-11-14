@@ -310,3 +310,80 @@ it("a hit's verse goes after 3 s; a verse selected meanwhile stays", () => {
     jest.useRealTimers();
   }
 });
+
+it('opens mushaf-player-options once on the new page when player Repeat dismisses to an open reader', () => {
+  const {SheetManager} = require('react-native-actions-sheet');
+  const {useMushafPlayerStore} = require('@/store/mushafPlayerStore');
+  const showSheet = SheetManager.show as jest.Mock;
+  showSheet.mockClear();
+
+  // Reader opened normally on page 50 (no playerOptions).
+  route({page: '50'});
+  expect(showSheet).not.toHaveBeenCalled();
+
+  // Player Repeat hands off 2:255 (page 42) with playerOptions: '1'.
+  route({surah: '2', ayah: '255', playerOptions: '1'});
+  expect(request()).toMatchObject({
+    targetPage: 42,
+    targetVerseKey: '2:255',
+    requestId: 1,
+  });
+  expect(useMushafPlayerStore.getState().currentPage).toBe(42);
+  // Must fire once on the NEW page (42), never on the stale mount page (50).
+  expect(showSheet).toHaveBeenCalledTimes(1);
+  expect(showSheet).toHaveBeenLastCalledWith('mushaf-player-options', {
+    payload: {currentPage: 42},
+  });
+
+  // A second Repeat to another verse opens the options on that new page too.
+  showSheet.mockClear();
+  route({page: '100', surah: '4', ayah: '135', playerOptions: '1'});
+  expect(useMushafPlayerStore.getState().currentPage).toBe(100);
+  expect(showSheet).toHaveBeenCalledTimes(1);
+  expect(showSheet).toHaveBeenLastCalledWith('mushaf-player-options', {
+    payload: {currentPage: 100},
+  });
+});
+
+it('keeps lastScreenWasMushaf and the incoming verse highlight when one Mushaf overlaps another', () => {
+  const {mushafSessionStore} = require('@/services/mushaf/MushafSessionStore');
+  const setFlag = mushafSessionStore.setLastScreenWasMushaf as jest.Mock;
+  setFlag.mockClear();
+
+  let first: TestRenderer.ReactTestRenderer | null = null;
+  let second: TestRenderer.ReactTestRenderer | null = null;
+  try {
+    mockRoute.params = {page: '50'};
+    act(() => {
+      first = TestRenderer.create(<MushafScreen />);
+    });
+    expect(setFlag).toHaveBeenLastCalledWith(true);
+
+    // Replacement Mushaf mounts and flashes 2:255 before the old one unmounts.
+    mockRoute.params = {page: '42', surah: '2', ayah: '255'};
+    act(() => {
+      second = TestRenderer.create(<MushafScreen />);
+    });
+    expect(useMushafVerseSelectionStore.getState().selectedVerseKeys).toEqual([
+      '2:255',
+    ]);
+    setFlag.mockClear();
+
+    act(() => first?.unmount());
+    first = null;
+    expect(setFlag).not.toHaveBeenCalledWith(false);
+    expect(useMushafVerseSelectionStore.getState().selectedVerseKeys).toEqual([
+      '2:255',
+    ]);
+
+    act(() => second?.unmount());
+    second = null;
+    expect(setFlag).toHaveBeenCalledWith(false);
+    expect(useMushafVerseSelectionStore.getState().selectedVerseKeys).toEqual(
+      [],
+    );
+  } finally {
+    act(() => first?.unmount());
+    act(() => second?.unmount());
+  }
+});

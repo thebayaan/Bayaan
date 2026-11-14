@@ -373,6 +373,42 @@ describe('a result tapped in Similar Verses', () => {
     readerClosed();
   });
 
+  it('from the audio player over Translations above the reader: pops Translations to reveal the reader', async () => {
+    const {
+      registerNavigationContainer,
+      unregisterNavigationContainer,
+    } = require('@/services/navigation/openFromTabs');
+    const dispatch = jest.fn();
+    const container = {
+      isReady: () => true,
+      getRootState: () => ({
+        key: 'root',
+        index: 2,
+        routes: [{name: '(tabs)'}, {name: 'mushaf'}, {name: 'translations'}],
+      }),
+      dispatch,
+    };
+    registerNavigationContainer(container);
+    const readerClosed = useMushafNavigationStore.getState().readerOpened();
+    try {
+      await openSheet('hafs', 'player');
+      await tapResult();
+      expect(mockSetSheetMode).toHaveBeenCalledWith('hidden');
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'POP',
+          payload: {count: 1},
+          target: 'root',
+        }),
+      );
+      expect(request()).toEqual({targetVerseKey: '2:255', targetPage: 42});
+      expect(router.push).not.toHaveBeenCalled();
+    } finally {
+      readerClosed();
+      unregisterNavigationContainer(container);
+    }
+  });
+
   it('asks the reader only once the sheet has closed, so its closing cannot clear the flash', async () => {
     const readerClosed = useMushafNavigationStore.getState().readerOpened();
     let sheetClosed: () => void = () => undefined;

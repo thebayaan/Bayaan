@@ -18,6 +18,7 @@ export type MushafOpenParams = {
   anchor?: string;
   rewayah?: string;
   words?: string;
+  playerOptions?: string;
 };
 
 export type MushafOpenTarget = {
@@ -37,6 +38,8 @@ export type MushafOpenTarget = {
    * search matched (MushafScreenParams.words).
    */
   words?: readonly number[];
+  /** The player's Repeat opened the reader: show the player options. */
+  playerOptions?: boolean;
 };
 
 export type MushafOpenState =
@@ -60,8 +63,17 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
   const verseKey = surah && ayah ? `${surah}:${ayah}` : undefined;
   const flash = parseFlashWords(params.words);
   const words = verseKey && flash.length ? flash : undefined;
+  const playerOptions = params.playerOptions === '1' ? true : undefined;
   const p = page ? parseInt(page, 10) : NaN;
-  if (p >= 1 && p <= 604) return {page: p, verseKey, anchor, words};
+  if (p >= 1 && p <= 604) {
+    return {
+      page: p,
+      verseKey,
+      anchor,
+      words,
+      ...(playerOptions ? {playerOptions} : {}),
+    };
+  }
   const dk = digitalKhattDataService;
   const s = surah ? parseInt(surah, 10) : NaN;
   const surahStart = dk.getSurahStartPages()[s];
@@ -79,6 +91,7 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
     verseKey,
     anchor,
     words,
+    ...(playerOptions ? {playerOptions} : {}),
   };
 }
 

@@ -17,6 +17,17 @@ import {Linking} from 'react-native';
 import TestRenderer from 'react-test-renderer';
 
 const mockRouter = {push: jest.fn()};
+const mockDispatch = jest.fn();
+let mockRootState: unknown = {
+  key: 'root',
+  index: 0,
+  routes: [{name: '(tabs)'}],
+};
+const mockNavContainer = {
+  isReady: () => true,
+  getRootState: () => mockRootState,
+  dispatch: mockDispatch,
+};
 const mockSession = {
   lastScreenWasMushaf: false,
   lastReadPage: null as null | number,
@@ -58,7 +69,12 @@ jest.mock('expo-router', () => {
   Stack.Screen = function Screen() {
     return null;
   };
-  return {Stack, useRouter: () => mockRouter};
+  return {
+    Stack,
+    router: {push: (...args: unknown[]) => mockRouter.push(...args)},
+    useRouter: () => mockRouter,
+    useNavigationContainerRef: () => mockNavContainer,
+  };
 });
 jest.mock('expo-share-intent', () => ({useShareIntent: () => mockShare}));
 jest.mock('expo-font', () => ({
@@ -125,9 +141,11 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('expo-router/react-navigation', () => {
   const ReactActual = jest.requireActual('react');
+  const navActual = jest.requireActual('expo-router/react-navigation');
   return {
     LocaleDirContext: ReactActual.createContext('ltr'),
     ThemeProvider: mockChildren,
+    StackActions: navActual.StackActions,
   };
 });
 jest.mock('@/components/player/v2/PlayerHost', () => ({
@@ -272,6 +290,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockBoot.ms = 0;
   mockRouter.push.mockClear();
+  mockDispatch.mockClear();
+  mockRootState = {key: 'root', index: 0, routes: [{name: '(tabs)'}]};
   mockSplash.hideAsync.mockClear();
   mockSession.lastScreenWasMushaf = false;
   mockSession.lastReadPage = null;
@@ -447,6 +467,31 @@ describe('a launch with a share intent', () => {
     // Phone tabs are lazy: with the Collection tab not opened yet, a push
     // without the anchor made Uploads the first screen of that stack, and
     // the screen leaves its back arrow out there.
+    expect(mockRouter.push).toHaveBeenCalledWith('/collection/uploads', {
+      withAnchor: true,
+    });
+  });
+
+  it('pops the Mushaf before opening Uploads after a multi-file share', async () => {
+    mockRootState = {
+      key: 'root',
+      index: 1,
+      routes: [{name: '(tabs)'}, {name: 'mushaf'}],
+    };
+    mockShare.hasShareIntent = true;
+    mockShare.shareIntent.files = [
+      {mimeType: 'audio/mpeg', path: 'file:///a.mp3', fileName: 'a.mp3'},
+      {mimeType: 'audio/mpeg', path: 'file:///b.mp3', fileName: 'b.mp3'},
+    ];
+    await launch();
+    await settle();
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'POP_TO',
+        payload: expect.objectContaining({name: '(tabs)'}),
+        target: 'root',
+      }),
+    );
     expect(mockRouter.push).toHaveBeenCalledWith('/collection/uploads', {
       withAnchor: true,
     });
