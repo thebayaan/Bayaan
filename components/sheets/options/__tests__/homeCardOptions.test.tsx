@@ -21,7 +21,10 @@ jest.mock('react-native-actions-sheet', () => ({
   SheetManager: {show: jest.fn(), hide: jest.fn()},
 }));
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({useRouter: () => ({push: mockPush})}));
+jest.mock('expo-router', () => ({
+  router: {push: (...args: unknown[]) => mockPush(...args)},
+  useRouter: () => ({push: mockPush}),
+}));
 jest.mock('@/hooks/useFavoriteReciters', () => ({
   useFavoriteReciters: () => ({
     isFavoriteReciter: () => false,
@@ -308,10 +311,13 @@ describe("an upload's card", () => {
         userRecitationId: 'u1',
       },
     });
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(tabs)/(a.home)/reciter/[id]',
-      params: {id: 'A'},
-    });
+    expect(mockPush).toHaveBeenCalledWith(
+      {
+        pathname: '/(tabs)/(a.home)/reciter/[id]',
+        params: {id: 'A'},
+      },
+      {withAnchor: true},
+    );
     jest.useRealTimers();
 
     expect(menuIds(untaggedCard)).toEqual([

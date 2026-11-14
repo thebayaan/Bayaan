@@ -87,6 +87,11 @@ export type MushafScreenParams = {
   // @ai-end
 };
 
+// Mounted Mushaf screens / readers (see the session-restore and highlight
+// cleanup effects). @ai
+let openMushafScreens = 0;
+let mountedMushafReaders = 0;
+
 export default function MushafScreen() {
   const params = useLocalSearchParams<MushafScreenParams>(); // @ai
   // @ai-start
@@ -111,17 +116,25 @@ export default function MushafScreen() {
 
   // Track mushaf screen for session restore (MMKV — sync writes survive force-kill)
   useEffect(() => {
+    openMushafScreens += 1; // @ai
     mushafSessionStore.setLastScreenWasMushaf(true);
     return () => {
-      mushafSessionStore.setLastScreenWasMushaf(false);
-      // With no reader there is nothing to wait for: a return to Home renders
-      // it at once. @ai
-      reportRestore('closed'); // @ai
-      // Reset UI state in store when leaving mushaf
-      useMushafPlayerStore.setState({
-        isImmersive: false,
-        isSearchMode: false,
-      });
+      // @ai-start
+      // A Mushaf opened over another (from the player) mounts before the
+      // old one unmounts; only the last one out clears the flag and UI state.
+      openMushafScreens = Math.max(0, openMushafScreens - 1);
+      if (openMushafScreens === 0) {
+        mushafSessionStore.setLastScreenWasMushaf(false);
+        // With no reader there is nothing to wait for: a return to Home
+        // renders it at once.
+        reportRestore('closed');
+        // Reset UI state in store when leaving mushaf
+        useMushafPlayerStore.setState({
+          isImmersive: false,
+          isSearchMode: false,
+        });
+      }
+      // @ai-end
     };
   }, [reportRestore]); // @ai
 
@@ -132,7 +145,7 @@ export default function MushafScreen() {
       <>
         <MushafReader
           target={open.target}
-          playerOptions={params.playerOptions === '1'}
+          playerOptions={Boolean(open.target.playerOptions)}
           covered={open.data !== 'ready'}
           onFirstContent={onFirstContent}
         />
@@ -236,6 +249,7 @@ function MushafReader({
 
   // Set verse highlight on mount, auto-clear after 3s, clear on unmount
   useEffect(() => {
+    mountedMushafReaders += 1; // @ai
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flash = () => {
@@ -275,8 +289,13 @@ function MushafReader({
     return () => {
       cancelled = true;
       if (timer !== null) clearTimeout(timer);
-      useMushafVerseSelectionStore.getState().clearSelection();
-      useMushafWordFlashStore.getState().clear();
+      // Only clear shared selection/flash stores when the last mounted reader
+      // leaves so an outgoing reader cannot wipe an incoming reader's flash. @ai
+      mountedMushafReaders = Math.max(0, mountedMushafReaders - 1);
+      if (mountedMushafReaders === 0) {
+        useMushafVerseSelectionStore.getState().clearSelection();
+        useMushafWordFlashStore.getState().clear();
+      }
     };
   }, [anchor, verseKey, page, words]);
 

@@ -30,6 +30,10 @@ const mockNavigation = {
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
+  router: {
+    push: (...args: unknown[]) => mockPush(...args),
+    replace: (...args: unknown[]) => mockReplace(...args),
+  },
   useRouter: () => ({push: mockPush, replace: mockReplace}),
   useNavigation: () => mockNavigation,
 }));
@@ -77,6 +81,10 @@ jest.mock('@/services/player/store/playerStore', () => ({
 }));
 
 import RecitationDeepLinkReceiver from '@/app/reciter/[slug]/[surah]';
+import {
+  registerNavigationContainer,
+  unregisterNavigationContainer,
+} from '@/services/navigation/openFromTabs';
 
 async function openLink(params: Params): Promise<void> {
   mockParams = params;
@@ -129,10 +137,13 @@ describe('a link to a recitation', () => {
     );
 
     await settle();
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(tabs)/(a.home)/reciter/[id]',
-      params: {id: 'r1'},
-    });
+    expect(mockPush).toHaveBeenCalledWith(
+      {
+        pathname: '/(tabs)/(a.home)/reciter/[id]',
+        params: {id: 'r1'},
+      },
+      {withAnchor: true},
+    );
     // A redirect from here is what stacked a second tab navigator.
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockSeekTo).not.toHaveBeenCalled();
@@ -159,6 +170,42 @@ describe('a link to a recitation', () => {
     });
 
     expect(mockUpdateQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('pops a Mushaf underneath before opening the reciter in the tabs', async () => {
+    const dispatch = jest.fn();
+    const navContainer = {
+      isReady: () => true,
+      getRootState: () => ({
+        key: 'root',
+        index: 1,
+        routes: [{name: '(tabs)'}, {name: 'mushaf'}],
+      }),
+      dispatch,
+    };
+    registerNavigationContainer(navContainer);
+    try {
+      await openLink({slug: 'mishary', surah: '2'});
+      await settle();
+
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(dispatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'POP_TO',
+          payload: expect.objectContaining({name: '(tabs)'}),
+          target: 'root',
+        }),
+      );
+      expect(mockPush).toHaveBeenCalledWith(
+        {
+          pathname: '/(tabs)/(a.home)/reciter/[id]',
+          params: {id: 'r1'},
+        },
+        {withAnchor: true},
+      );
+    } finally {
+      unregisterNavigationContainer(navContainer);
+    }
   });
 });
 

@@ -1,7 +1,7 @@
 // @ai-generated
 import React, {useCallback} from 'react';
 import {SheetManager} from 'react-native-actions-sheet';
-import {useRouter} from 'expo-router';
+import {openFromTabs} from '@/services/navigation/openFromTabs'; // @ai
 import {useTranslation} from 'react-i18next';
 import {useFavoriteReciters} from '@/hooks/useFavoriteReciters';
 import {useLoved} from '@/hooks/useLoved';
@@ -47,7 +47,6 @@ export function useHomeCardOptions(
   payload: HomeCardOptionsPayload,
   close: () => void,
 ) {
-  const router = useRouter();
   const {t} = useTranslation(['sheets', 'common']);
   const {isFavoriteReciter, toggleFavorite} = useFavoriteReciters();
   const {isLovedWithRewayat, toggleLoved} = useLoved();
@@ -108,12 +107,14 @@ export function useHomeCardOptions(
     handleClose();
     if (actionReciterId === undefined) return; // @ai
     setTimeout(() => {
-      router.push({
+      // A root screen (such as the Mushaf) may open during the 300ms sheet
+      // close delay: openFromTabs ensures the profile opens in the tabs. @ai
+      openFromTabs({
         pathname: '/(tabs)/(a.home)/reciter/[id]',
         params: {id: actionReciterId}, // @ai
       });
     }, 300);
-  }, [handleClose, router, actionReciterId]); // @ai
+  }, [handleClose, actionReciterId]); // @ai
 
   const handleToggleFavorite = useCallback(async () => {
     // @ai-start

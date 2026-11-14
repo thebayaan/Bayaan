@@ -12,6 +12,7 @@ let mockSegments: string[] = [];
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useSegments: () => mockSegments,
+  router: {push: (...args: unknown[]) => mockPush(...args)},
   useRouter: () => ({push: mockPush}),
 }));
 const mockUpdateQueue = jest.fn(async () => undefined);
@@ -126,10 +127,13 @@ describe('playWithReciter', () => {
       'Choose another reciter for it.',
       'error',
     );
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(tabs)/(b.search)/reciter/browse',
-      params: {view: 'all', surahId: 2},
-    });
+    expect(mockPush).toHaveBeenCalledWith(
+      {
+        pathname: '/(tabs)/(b.search)/reciter/browse',
+        params: {view: 'all', surahId: 2},
+      },
+      {withAnchor: true},
+    );
   });
 
   it('does nothing with the placeholder default reciter before the catalogue loads', async () => {

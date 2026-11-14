@@ -11,6 +11,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 let mockSegments: string[] = [];
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
+  router: {push: (...args: unknown[]) => mockPush(...args)},
   useRouter: () => ({push: mockPush}),
   useSegments: () => mockSegments,
 }));
@@ -99,8 +100,11 @@ it.each([
   await browseAllFrom(segments);
 
   expect(mockHide).toHaveBeenCalledWith('select-reciter');
-  expect(mockPush).toHaveBeenCalledWith({
-    pathname: `/(tabs)/${tab}/reciter/browse`,
-    params: {view: 'all', surahId: '36'},
-  });
+  expect(mockPush).toHaveBeenCalledWith(
+    {
+      pathname: `/(tabs)/${tab}/reciter/browse`,
+      params: {view: 'all', surahId: '36'},
+    },
+    {withAnchor: true},
+  );
 });
