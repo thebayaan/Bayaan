@@ -1,7 +1,8 @@
 # PostHog event cut: a proposal (TECH_DEBT #391, 2026-10-30)
 
 **Status:** the PostHog drop filters are live: step 1 since 2026-10-30, and steps 7, 8 and the old-build part of 5 since
-2026-10-31 (owner yes each time). The source fixes (steps 2–6 and 9) are in the app since PR #925 (2026-11-13, owner
+2026-10-31 (owner yes each time), and five more filters since 2026-11-14 (owner `filters 1-5`; section
+"The November 2026 filters" below). The source fixes (steps 2–6 and 9) are in the app since PR #925 (2026-11-13, owner
 `391 A`); they act on the builds that have it. Upstream issues: thebayaan/Bayaan#510, #511 and #512.
 
 ## The problem
@@ -78,3 +79,28 @@ triage and the daily card read both.
   the Qariah side first, then send an upstream PR (Bayaan's PostHog bill has the same side effects).
 - After the fix: update the saved insight "Playback paused (daily, possible audio issue signal)" and the daily card's
   "Mushaf pages" label.
+
+## The November 2026 filters (live since 2026-11-14 19:29Z)
+
+On 2026-11-14 the period (2026-11-01 13:08Z to 2026-12-01 13:08Z) had 461,873 stored events at about 38,000 a day, so it
+would run out on about 2026-11-28. PR #925 is in no released build, so these five filters act on the installed builds
+until people update. The counts are events a day, 2026-11-07 to 11-14 (HogQL). Before each went live, a test call
+dropped a matching event and kept a near miss (and a missing or non-number `$app_build`, which filters 4 and 5 keep).
+
+| Filter | Hog function id | Drops | Saves a day | Real data lost a day |
+| --- | --- | --- | --- | --- |
+| N1 | `01a1db88-76c5-0000-810c-316bf28f7a2b` | `playback_resumed` where `position_ms` < 3000 (97% of the resumes at a track start, 5% of the resumes after a real pause) | 1,848 | about 18 real resumes |
+| N2 | `01a1db88-7803-0000-c0c7-e97f8471e312` | `$feature_flag_called` where `$feature_flag` = `playback_health` | 392 | none |
+| N3 | `01a1db88-791d-0000-0609-f9edfb10fc38` | `$feature_flag_called` and `$experiment_exposure` where `$feature_flag` = `nonblocking_splash_v2` (the A/B ended 2026-10-30; STB-07 and PERF-01 read `boot_splash_flag_resolved`, which stays) | 648 | none |
+| N4 | `01a1db88-7a3c-0000-a042-3400fde73c9b` | `playback_paused` where `$app_build` < 4577 (74% are a track end) | 2,675 | about 698 real pauses |
+| N5 | `01a1db88-7b66-0000-0ace-ffb7fcddf470` | `playback_skipped` where `$app_build` < 4577 (91% are the automatic advance) | 1,729 | about 163 real skips |
+
+Build 4577 is the first `qariah-main` build with PR #925 (`e41215ad2`: 4,192 commits plus the offset 385). A build
+from 4577 sends `playback_paused` and `playback_skipped` only for a real pause or skip, so N4 and N5 keep its events.
+
+**Stop rule for N4 and N5:** disable them when production on both stores is build 4577 or later. Nothing disables them
+by itself. Until then the saved insights "Playback paused", "Skip vs completion" and "Most-skipped surahs" count only the
+builds from 4577. N1, N2 and N3 stay on.
+
+Not possible in a filter, because one event does not show it: the repeat `mushaf_page_opened` (about 1,400 a day), the
+iOS flicker `app_opened` (about 500 a day) and the merged seeks. Only the in-app change (PR #925) cuts them.
