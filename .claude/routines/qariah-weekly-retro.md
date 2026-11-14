@@ -71,11 +71,18 @@ Find the open `Daily card` issue (label `ops`, title `Daily card`):
 gh api 'repos/omar-zarka/qariah-v2/issues?labels=ops&state=open&per_page=50' --jq '.[] | select(.title=="Daily card") | .number'
 ```
 
-Then read every comment on it since `$SINCE` (REST, paginated; `--paginate` works with
-`gh api`):
+Then read every comment on it since `$SINCE` (REST, one page at a time). Do not use
+`--paginate`: the next-page link names `repositories/<id>/...`, and the cloud proxy refuses
+it (`Numeric-ID repository paths ... are not supported through this proxy (HTTP 403)`,
+retro of 2026-W46). Ask for each page by number until a page has fewer than 100 comments:
 
 ```bash
-gh api "repos/omar-zarka/qariah-v2/issues/<card>/comments?since=${SINCE}T00:00:00Z&per_page=100" --paginate > "$HOME/retro-comments.json"
+p=1; echo '[]' > "$HOME/retro-comments.json"
+while :; do
+  gh api "repos/omar-zarka/qariah-v2/issues/<card>/comments?since=${SINCE}T00:00:00Z&per_page=100&page=$p" > "$HOME/rc-page.json" || break
+  node -e 'const f=require("fs"),a=JSON.parse(f.readFileSync(process.argv[1])),b=JSON.parse(f.readFileSync(process.argv[2]));f.writeFileSync(process.argv[1],JSON.stringify(a.concat(b)));process.exit(b.length<100?1:0)' "$HOME/retro-comments.json" "$HOME/rc-page.json" || break
+  p=$((p+1))
+done
 ```
 
 From that file, take these inputs. Each one is a line or a number in the page.
@@ -103,6 +110,11 @@ From that file, take these inputs. Each one is a line or a number in the page.
    `production`), whether a `fixed-in:` label exists, and whether the fix PR carries a test
    (`node scripts/check-fix-has-test.mjs --pr=<n>` on the PR that the issue's
    `fixed-in-stamp` comment names; `not checked` when there is none).
+   The script cannot tell an app defect from a pipeline defect. An issue about a script, a
+   skill or a routine (an audit finding `Audit <build> F<n>: ...`, a `scoped` triage-script
+   issue) did not reach a user: list it, mark it `pipeline`, and do not count it in the
+   main number. Write the count as `n (r / p), m pipeline`. (2026-W46: #835 and #907 were
+   counted as escaped on 4487 and 3763; both are pipeline issues.)
 4. **Owner-queue escalations.** When `scripts/owner-queue.mjs` exists on `qariah-main`:
    `node scripts/owner-queue.mjs list --days=7`. Otherwise the issues with the label
    `owner-queue` created since `$SINCE` (REST). Count: sent (created in the window), acted
@@ -133,6 +145,7 @@ From that file, take these inputs. Each one is a line or a number in the page.
 9. **Hygiene (only in an even ISO week: the number in `$WEEK` is even).** The hygiene sweep
    moved here on 2026-11-06.
    ```bash
+   git fetch -q origin '+refs/heads/*:refs/remotes/origin/*'   # the cloud clone has one remote branch
    node scripts/hygiene-sweep-audit.mjs
    bash scripts/forward-port-debt.sh   # only while active-rollout.json names a production line on a release/* or hotfix/* branch
    ```
