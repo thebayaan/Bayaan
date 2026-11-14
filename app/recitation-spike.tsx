@@ -7,7 +7,8 @@ import {
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Redirect, router} from 'expo-router';
+import {useNavigation} from 'expo-router'; // @ai
+import {leaveLinkRoute, useLeaveLinkRoute} from '@/hooks/useLeaveLinkRoute'; // @ai
 import {moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {RECITATION_DOWNLOAD_MB} from '@/constants/recitation';
@@ -68,15 +69,25 @@ function rms(pcm: Float32Array): number {
   return Math.sqrt(sum / pcm.length);
 }
 
+// @ai-start
+function LeaveRecitationSpike(): null {
+  useLeaveLinkRoute();
+  return null;
+}
+
 export default function RecitationSpikeRoute(): React.JSX.Element {
-  // Development only; release builds land on the home screen.
-  if (!__DEV__) return <Redirect href="/" />;
+  // Development only; release builds step off the root stack back to the
+  // screen underneath (Redirect to "/" would stack a second copy of the tabs
+  // over an open Mushaf).
+  if (!__DEV__) return <LeaveRecitationSpike />;
   return <RecitationSpikeScreen />;
 }
+// @ai-end
 
 function RecitationSpikeScreen(): React.JSX.Element {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation(); // @ai
   const [phase, setPhase] = useState<Phase>('checking');
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -206,11 +217,7 @@ function RecitationSpikeScreen(): React.JSX.Element {
 
   async function handleClose(): Promise<void> {
     if (micRef.current) await handleStop();
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    router.replace('/');
+    leaveLinkRoute(navigation); // @ai
   }
 
   async function handleDelete(): Promise<void> {
