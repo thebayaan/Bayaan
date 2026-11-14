@@ -44,6 +44,9 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #740 — fixed-in:3813 — the Mushaf fallback fonts load once, only after a failed preload (PRs #741, #742); internal beta 3.2.3 (3813). Stamped at the low-end close-out, 2026-11-07. Close at production.
+- #71 — fixed-in:3942 — the Mushaf data load leaves the splash path, and Lite mode on phones below 3 GB (PRs #703, #704); internal beta 3.2.4 (3942). A partial fix: `splash-hide-timeout` also comes from other boot steps, so close only when the signal is quiet on builds ≥ 3942.
+- #218 — fixed-in:3942 — the same fix as #71 (PR #703); internal beta 3.2.4 (3942). Close only when quiet on builds ≥ 3942.
 - #732 — fixed-in:3813 — a reciter deep link plays the rewayah that has the surah (PR #735, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production via prod-close.mjs.
 - #730 — fixed-in:3813 — Copy and Share as Text give plain translation text, no footnote HTML (PR #737, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
 - #731 — fixed-in:3813 — the Share as Image file is qariah-share.png (PR #738, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
@@ -90,6 +93,9 @@ these once the signal is quiet on builds ≥ that versionCode (and reopens on a 
 - #186 — fixed-in:1361 — `deeplink-dropped` cold-start replay; fixed by PR #225. Close umbrella when members quiet on ≥1361. (Sprint 39.)
 - #213 — fixed-in:1361 — `playback-killed-in-background` (single event, SM-N975W); S33.2 battery-unrestrict prompt + #156 bounded re-prompt ship in 1361. Reopen only on a multi-user ≥1361 recurrence. (Sprint 39.)
 - #261 — fixed-in:1625 — QARIAHV2-1R `fetch failed: The network connection was lost`. A best-effort community-reflections `.catch` was escalating transient iOS -1005 network blips to Sentry; S41.6 `beforeSend` drop (`ce452fce`) stops the over-reporting. Ships in the SDK-56 launch base 1625/1626; resolves on quiet once a build ≥1625 is out. (Sprint 42 triage.)
+- #749 — fixed-in:3942 — the player UI holds the position and the queue in the background, so the return frame is short (PR #748, close-out PR)
+- #822 — fixed-in:4483 — the .env.local hint names only this repository's worktrees (PR #829, loop draft #827)
+- #823 — fixed-in:4483 — the bundled fallback catalog matches the live R2 catalog (PR #829, loop draft #828)
 
 ## Resolved / duplicate — do not reopen
 

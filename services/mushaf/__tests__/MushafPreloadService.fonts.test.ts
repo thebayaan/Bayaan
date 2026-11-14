@@ -15,6 +15,11 @@ const mockDk = {
   switchRewayah: jest.fn(() => Promise.resolve()),
   onRewayahChange: jest.fn(() => () => undefined),
 };
+// Pass D: expo-localization 58 loads `expo`, whose asset effect needs the
+// Image.resolveAssetSource that the font tests replace with a spy.
+jest.mock('expo-localization', () => ({
+  getLocales: () => [{languageCode: 'en', languageTag: 'en-US'}],
+}));
 jest.mock('../DigitalKhattDataService', () => ({
   get digitalKhattDataService() {
     return mockDk;

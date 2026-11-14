@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import {QariahMushafLoading} from '@/components/QariahMushafLoading'; // @ai Qariah
 import {Stack, useLocalSearchParams, useRoute} from 'expo-router';
-import * as ScreenOrientation from 'expo-screen-orientation';
+import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
@@ -48,6 +48,9 @@ import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
 import {useMushafData} from '@/hooks/useMushafData';
 import {isRewayahId, type RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
+import {useResponsive} from '@/hooks/useResponsive';
+import {AYAH_PANEL_WIDTH} from '@/components/mushaf/ayah-panel/ayahPanelStore';
+import {useAyahPanelPresentation} from '@/components/mushaf/ayah-panel/useAyahPanelPresentation';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -179,20 +182,10 @@ export default function MushafScreen() {
     return undefined;
   }, [surah, ayah]);
 
-  // Allow landscape while the mushaf screen is open; re-lock portrait on exit.
-  // QARIAHV2-C (#54): both calls reject when an OEM killed the Activity (benign). `?.`: tests stub them.
-  useEffect(() => {
-    ScreenOrientation.unlockAsync()?.catch(() => {
-      /* Activity may be gone (OEM-killed); benign, swallow it. */
-    });
-    return () => {
-      ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.PORTRAIT_UP,
-      )?.catch(() => {
-        /* Activity may be gone (OEM-killed); benign, swallow it. */
-      });
-    };
-  }, []);
+  // Phones may turn to landscape while the mushaf screen is open and go back
+  // to portrait on exit. iPads aren't locked, so leaving the reader in
+  // landscape keeps the app in landscape. @ai
+  usePhoneOrientation('free'); // @ai
 
   // Track mushaf screen for session restore (MMKV — sync writes survive force-kill)
   useEffect(() => {
@@ -385,6 +378,16 @@ export function MushafToolbar() {
   // @ai-end
   const isImmersive = useMushafPlayerStore(s => s.isImmersive);
   const isSearchMode = useMushafPlayerStore(s => s.isSearchMode);
+  // @ai-start Sprint 52 Task 8
+  // The toolbar spans the window. Beside the ayah panel, a fixed space as
+  // wide as the panel ends it, so its buttons stay over the reader pane.
+  const {isTablet} = useResponsive();
+  const panelPresentation = useAyahPanelPresentation(isTablet);
+  const panelDocked = panelPresentation === 'side';
+  const panelSpace = panelDocked ? (
+    <Stack.Toolbar.Spacer width={AYAH_PANEL_WIDTH} />
+  ) : null;
+  // @ai-end
 
   const isIdle = playbackState === 'idle';
   const isPlaying = playbackState === 'playing';
@@ -463,7 +466,8 @@ export function MushafToolbar() {
   }, []);
 
   // Hide toolbar in immersive or search mode
-  if (isImmersive || isSearchMode) return null;
+  // @ai Sprint 52 Task 8: and while the ayah card (modal) shows.
+  if (isImmersive || isSearchMode || panelPresentation === 'card') return null;
 
   if (isIdle) {
     // Idle: [Search] — spacer — [Play] — spacer — [Options]
@@ -480,6 +484,7 @@ export function MushafToolbar() {
         <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
           {t('toolbar.options')}
         </Stack.Toolbar.Button>
+        {panelSpace /* @ai */}
       </Stack.Toolbar>
     );
   }
@@ -491,26 +496,37 @@ export function MushafToolbar() {
         {t('toolbar.stop')}
       </Stack.Toolbar.Button>
       <Stack.Toolbar.Spacer />
+      {/* @ai-start Qariah (UX critique 2026-11-11): VoiceOver labels. The
+       * skip buttons had none, and the pause button said only the verse. The
+       * verse is now its hint. */}
       <Stack.Toolbar.Button
         icon="backward.end.fill"
         onPress={handlePrev}
         disabled={verseNavDisabled} // @ai
+        accessibilityLabel={t('playerBar.previousAyah')}
       />
       <Stack.Toolbar.Button
         icon={isPlaying ? 'pause.fill' : 'play.fill'}
         onPress={handlePlayPause}
-        disabled={isLoading}>
+        disabled={isLoading}
+        accessibilityLabel={
+          isPlaying ? t('common:actions.pause') : t('common:actions.play')
+        }
+        accessibilityHint={verseLabel || undefined}>
         {verseLabel}
       </Stack.Toolbar.Button>
       <Stack.Toolbar.Button
         icon="forward.end.fill"
         onPress={handleNext}
         disabled={verseNavDisabled} // @ai
+        accessibilityLabel={t('playerBar.nextAyah')}
       />
+      {/* @ai-end */}
       <Stack.Toolbar.Spacer />
       <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
         {t('toolbar.options')}
       </Stack.Toolbar.Button>
+      {panelSpace /* @ai */}
     </Stack.Toolbar>
   );
 }

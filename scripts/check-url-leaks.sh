@@ -94,6 +94,8 @@ STATIC_EXCLUDES=(
   'planning/' '.planning/' '.claude/'
   'CLAUDE.md' 'HANDOFF.md' 'DIVERGENCE_LEDGER.md' 'TECH_DEBT.md' 'TECH_DEBT_ARCHIVE.md'
   'CONTRIBUTING-CLAUDE-CLOUD.md' 'COLLABORATORS.md'
+  # The text of CLAUDE.md moved here on 2026-11-08 (docs/operations/ is stripped at publish).
+  'docs/operations/standing-rules/' 'docs/operations/claude-md-history.md'
   'assets/data/catalog.json' 'data/reciters-fallback.json'
   'assets/data/timestampManifest.json' 'data/timestampManifest.json'
   'scripts/oss-placeholders/'

@@ -1,23 +1,23 @@
 [
   {
-    "version": "3.2.4",
-    "releaseDate": "2026-11-04",
-    "title": "Faster on low-memory Android phones",
+    "version": "3.2.5",
+    "releaseDate": "2026-11-08",
+    "title": "Qariah on iPad",
     "highlights": [
+      {
+        "title": "Qariah on iPad",
+        "description": "A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.",
+        "icon": "tablet-portrait-outline"
+      },
+      {
+        "title": "Fixes on iPhone",
+        "description": "Playback no longer freezes when a recitation starts, and a crash in the Quran reader is fixed.",
+        "icon": "checkmark-circle-outline"
+      },
       {
         "title": "Lite mode on low-memory Android phones",
         "description": "On an Android phone with less than 3 GB of memory, Qariah starts in Lite mode: simpler screens that stay fast, with listening, downloads, background audio and the Mushaf. Change it anytime in Settings › Lite mode.",
         "icon": "speedometer-outline"
-      },
-      {
-        "title": "The Mushaf opens at once",
-        "description": "A bookmark, a verse in the player and a restored reader open the Mushaf right away. The app no longer waits on the splash screen while the Mushaf data loads.",
-        "icon": "book-outline"
-      },
-      {
-        "title": "A smooth return after a long listen",
-        "description": "After a long listen with the player open, the app returns from the background without a freeze. A shared translation is plain text, and a shared image carries the Qariah’s name.",
-        "icon": "headset-outline"
       },
       {
         "title": "Tell us what you think",
@@ -27,7 +27,10 @@
     ],
     "fullChangelog": {
       "features": [
-        "Lite mode on Android phones with less than 3 GB of memory or a 32-bit processor: simpler and faster screens that keep listening, reciter profiles, downloads, background audio and Mushaf reading. Settings › Lite mode offers Automatic, On and Off; the choice applies at the next launch"
+        "iPad: a layout made for the larger screen, with your Collection in a sidebar, wider rows, Settings in two columns and the player in two panes",
+        "iPad: Tafsir, Reflections and Personal Notes open in a panel beside the Mushaf page in a wide window, and as a centred card in a narrow one",
+        "Lite mode on Android phones with less than 3 GB of memory or a 32-bit processor: simpler and faster screens that keep listening, reciter profiles, downloads, background audio and Mushaf reading. Settings › Lite mode offers Automatic, On and Off; the choice applies at the next launch",
+        "Shortcuts to Continue listening, Continue reading and Search: touch and hold the Qariah icon on Android, or type Qariah in Spotlight on iPhone and iPad"
       ],
       "improvements": [
         "The splash screen no longer waits for the Mushaf data on low-memory Android phones",
@@ -35,9 +38,13 @@
         "The app keeps the splash until a restored Mushaf page is drawn, so no blank page shows",
         "The Mushaf keeps its line layout across launches and loads the word data faster",
         "The player keeps its position and its queue up to date while the app is in the background, so the return after a long listen does not freeze",
-        "Android: lighter now-playing bars that stop when their screen is not on view"
+        "Android: lighter now-playing bars that stop when their screen is not on view",
+        "Android: the app stops its screen animations while it is in the background, so it uses less battery when you are not looking at it",
+        "Accessibility: VoiceOver reads the toolbar buttons on iPhone and iPad, small buttons have a larger touch area, and card captions have more contrast"
       ],
       "fixes": [
+        "iPhone: playback no longer freezes for a few seconds when a recitation starts",
+        "iPhone: the Quran reader no longer closes after many changes in List view with word by word on",
         "A shared link to a Qariah plays the recitation that has the surah",
         "Copy and share a translation as plain text, with no footnote code",
         "The \"Share as Image\" file carries the Qariah’s name",
@@ -46,6 +53,9 @@
         "A change of the riwayah in the reader keeps the opened verse and the selection",
         "A failed word-data read shows an error, and a retry draws the page again",
         "The Home Screen widgets refresh their snapshot when the Mushaf data is ready"
+      ],
+      "technical": [
+        "A newer app engine: Expo SDK 58 and React Native 0.88"
       ]
     }
   },

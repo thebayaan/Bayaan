@@ -5,6 +5,8 @@ description: Kicks off a Qariah v2 sprint with fork-discipline pre-checks. Use t
 
 # Qariah v2 Sprint Kickoff
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/fork-upstream.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 Run these steps **in order** to start a sprint cleanly. This skill is **cold-start safe**: invoking `/qariah-sprint-kickoff` in a fresh session is sufficient — the early steps bootstrap context before any decisions are made.
 
 The first hour of every sprint is spent on context-load + upstream review + divergence/tech-debt review before any new feature work begins. This prevents merge conflicts compounding and keeps tech-debt from rotting across sprints.
@@ -163,9 +165,19 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
 - **Adopt** every loop draft that `node scripts/local-pr-checks.mjs --pr=<n>` reports
   GREEN (mergeable, no failed check, and a run of each required gate), up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
   (CI follow-up), not adopted.
+- **Adopt the weekly upstream-sync PR** (label `upstream-sync`, not a draft, not `needs-decision`) the same way, ALONE (`adopt.upstreamSync`; post-sprint Step 0.6b): a run with a green sync PR takes no loop draft and no pickup.
 - **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
   that have **no** open draft PR and whose body + comments pass
   `node scripts/lib/evidence-block.mjs`, up to `pickup.max`. Each becomes one story.
+- **Pick up scoped work** (`scopedPickup`, owner 2026-11-11): issues of the bucket `scoped`
+  (label `scoped`, not pinned, no open PR) whose body passes `node scripts/lib/scope-block.mjs`,
+  one bundle a run (owner, 2026-11-12): the bundle of the eligible issue with the lowest
+  `order:<n>` label (else the oldest) — every eligible issue with the same `bundle:<type>`
+  label, in `order:<n>` order, up to `scopedPickup.max`; an issue with no `bundle:` label is a
+  bundle of one. An issue whose block waits for an open PR ("Start after PR #N merges") is not
+  eligible. Each becomes one story, and its Scope block is the task spec (Files, Acceptance,
+  Test). An unfinished item stays open, and the next run takes its bundle first. A run that
+  adopts the upstream-sync PR takes none.
 - **Hold** everything in `hold.buckets` / `hold.labels`. List them for the card's `HELD`
   section; do not scope them.
 - Write the result to `planning/auto-sprints/<YYYY-MM-DD>-plan.md` (goal: "daily bug-fix

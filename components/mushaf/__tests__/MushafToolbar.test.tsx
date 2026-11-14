@@ -108,6 +108,8 @@ interface ButtonProps {
   icon?: string;
   disabled?: boolean;
   children?: unknown;
+  accessibilityLabel?: string; // @ai
+  accessibilityHint?: string; // @ai
 }
 
 let renderer: TestRenderer.ReactTestRenderer | null = null;
@@ -217,6 +219,60 @@ describe('verse label', () => {
   });
 });
 
+// @ai-start Qariah (UX critique 2026-11-11): VoiceOver reads each button of
+// the active toolbar by what it does. The skip buttons had no label, and the
+// pause button said only the verse ("Ya-Sin 36:10"), not "Pause".
+describe('VoiceOver labels', () => {
+  const playing = {
+    playbackState: 'playing',
+    currentSurah: 36,
+    currentAyah: 10,
+    currentVerseKey: '36:10',
+    currentVerseKeys: ['36:10'],
+    currentVerseLabel: '36:10',
+    numberingMode: 'hafs',
+  };
+
+  it('labels the skip buttons', () => {
+    setPlayer(playing);
+    expect(button('backward.end.fill').accessibilityLabel).toBe(
+      'Previous ayah',
+    );
+    expect(button('forward.end.fill').accessibilityLabel).toBe('Next ayah');
+  });
+
+  it('says "Pause" while it plays, with the verse as the hint', () => {
+    setPlayer(playing);
+    expect(playPause().icon).toBe('pause.fill');
+    expect(playPause().accessibilityLabel).toBe('Pause');
+    expect(playPause().accessibilityHint).toBe('Ya-Sin 36:10');
+  });
+
+  it('says "Play" while it is paused', () => {
+    setPlayer({...playing, playbackState: 'paused'});
+    expect(playPause().icon).toBe('play.fill');
+    expect(playPause().accessibilityLabel).toBe('Play');
+    expect(playPause().accessibilityHint).toBe('Ya-Sin 36:10');
+  });
+
+  it('keeps the labels when there is no verse tracking', () => {
+    setPlayer({
+      playbackState: 'playing',
+      currentSurah: 67,
+      currentAyah: 0,
+      numberingMode: 'disabled',
+    });
+    expect(button('backward.end.fill').accessibilityLabel).toBe(
+      'Previous ayah',
+    );
+    expect(playPause().accessibilityLabel).toBe('Pause');
+    expect(playPause().accessibilityHint).toBe(
+      'Al-Mulk · Verse tracking unavailable',
+    );
+  });
+});
+// @ai-end
+
 describe('notices', () => {
   it('a refused playback request is surfaced', () => {
     setPlayer({timestampError: VERSE_TIMING_UNAVAILABLE_ERROR});
@@ -256,3 +312,63 @@ describe('notices', () => {
     expect(mockShowToast).not.toHaveBeenCalled();
   });
 });
+
+// @ai-start Sprint 52 Task 8: the ayah panel. Beside the reader (a window of
+// 900 pt or more) a 360 pt space ends the toolbar, so its buttons stay over
+// the reader pane; the centred card below 900 pt is modal, so the toolbar
+// goes while it shows.
+describe('the ayah panel', () => {
+  const {Dimensions} = jest.requireActual('react-native');
+  const {closeAyahPanel, openAyahPanel, registerAyahPanelHost} =
+    jest.requireActual('@/components/mushaf/ayah-panel/ayahPanelStore');
+  let unregister: (() => void) | null = null;
+  const original = Dimensions.get('window');
+
+  function setWindow(width: number, height: number) {
+    act(() => {
+      Dimensions.set({
+        window: {width, height, scale: 2, fontScale: 1},
+        screen: {width, height, scale: 2, fontScale: 1},
+      });
+    });
+  }
+
+  function openPanel() {
+    unregister = registerAyahPanelHost();
+    act(() =>
+      openAyahPanel(
+        {verseKey: '2:2', surahNumber: 2, ayahNumber: 2, source: 'mushaf'},
+        'tafsir',
+      ),
+    );
+  }
+
+  afterEach(() => {
+    act(() => {
+      unregister?.();
+      closeAyahPanel();
+    });
+    unregister = null;
+    setWindow(original.width, original.height);
+  });
+
+  const panelSpaces = () =>
+    renderer?.root.findAll(n => n.props.width === 360 && !n.props.icon) ?? [];
+
+  it('ends the toolbar with a 360 pt space beside the reader', () => {
+    setWindow(1194, 834);
+    expect(panelSpaces()).toHaveLength(0);
+    openPanel();
+    expect(button('play.fill')).toBeDefined();
+    expect(panelSpaces().length).toBeGreaterThan(0);
+  });
+
+  it('hides the toolbar while the modal card shows', () => {
+    setWindow(834, 1194);
+    openPanel();
+    expect(buttons()).toEqual([]);
+    act(() => closeAyahPanel());
+    expect(buttons().length).toBeGreaterThan(0);
+  });
+});
+// @ai-end

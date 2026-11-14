@@ -51,6 +51,6 @@ The emulator check after a real track end: Al-Mulk ended in the background after
 
 - **One process loss.** In the first paused run of the combined fix, the process was gone after 60 min. The repeat run kept the process. Another session reinstalled the app before its exit record was read, so the cause is unknown.
 - **Remaining stall.** 767–881 ms at 60 min, and about 400 ms at any time. ExpoAudioProvider still commits about 2 times a second, and the player buttons still change state in the background. TECH_DEBT #396.
-- **Background frames.** The app draws at 60 fps in the background (239–240 frames in 4 s). The cause is unknown. TECH_DEBT #397.
+- **Background frames.** The app drew at 60 fps in the background (239–240 frames in 4 s). The cause was react-native-worklets 0.10.1: it never registered its pause listener, so a repeating Reanimated animation kept running. Fixed by `patches/react-native-worklets+0.10.1.patch` on 2026-11-06 (TECH_DEBT #397, resolved).
 - **Not tested.** Background playback with the Mushaf screen open, which has a verse tick and page turns. TECH_DEBT #398.
 - **Lab limits.** One device and single runs. Sentry drops a `main-thread-stall` over 30 s, so the longest field stalls may be missing.

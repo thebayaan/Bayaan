@@ -17,7 +17,7 @@ import {
 /** The `type` of the row. */
 export const BACKGROUND_PLAYBACK_SETTINGS_TYPE = 'backgroundPlayback';
 
-/** The shape of the other rows of `getSettingsSections` in the upstream file. */
+/** The shape of the other rows of `getSettingsSections` (settingsItems.ts). */
 export interface BackgroundPlaybackSettingsItem {
   title: string;
   type: typeof BACKGROUND_PLAYBACK_SETTINGS_TYPE;
@@ -43,9 +43,9 @@ export function getBackgroundPlaybackSettingsItems(
 }
 
 /**
- * The press of a Qariah row that the upstream `handleSettingPress` switch
- * does not know (its `default` branch calls this). Does nothing for any other
- * `type`, as the upstream `default` branch did.
+ * The press of the Android Qariah rows (Background playback, Lite mode);
+ * `openQariahSettingsItem` (qariahSettingsSections.ts) calls it. Does nothing
+ * for any other `type`.
  */
 export function handleQariahSettingPress(type: string): void {
   if (type === BACKGROUND_PLAYBACK_SETTINGS_TYPE) showBackgroundPlaybackGuide();

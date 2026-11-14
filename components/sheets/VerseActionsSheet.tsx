@@ -13,14 +13,11 @@ import {
   type StyleProp, // @ai
   type ViewStyle, // @ai
 } from 'react-native';
-import {ScaledSheet, moderateScale} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import ActionSheet, {
-  SheetProps,
-  SheetManager,
-  ScrollView,
-} from 'react-native-actions-sheet';
+import {SheetProps, SheetManager, ScrollView} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
@@ -102,6 +99,7 @@ import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsC
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {useQariahVerseNotes} from '@/components/notes/useQariahVerseNotes';
 import {QariahVerseNoteRows} from '@/components/notes/QariahVerseNoteRows';
+import {useAyahPanelHandOff} from '@/components/mushaf/ayah-panel/useAyahPanelHandOff'; // @ai
 
 const surahData = require('@/data/surahData.json');
 
@@ -131,6 +129,13 @@ const SCREEN_TITLE_KEYS = {
   wbw: 'verseActions.wordByWord',
   'community-reflections': 'verseActions.communityReflections',
 } as const;
+// @ai-end
+
+// @ai-start
+// Share of the window height a sub-screen (translation, tafsir…) fills.
+// Read from useWindowDimensions at render, not once at import: the Mushaf
+// rotates, and a portrait height overflows the screen in landscape.
+const SHEET_HEIGHT_FRACTION = 0.85;
 // @ai-end
 
 // Enable LayoutAnimation on Android
@@ -198,7 +203,7 @@ const pendingStyles = StyleSheet.create({
 
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
-  const {height: windowHeight} = useWindowDimensions(); // @ai TECH_DEBT #278
+  const {height: windowHeight} = useWindowDimensions(); // @ai
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(null);
@@ -375,6 +380,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const handleNote = useCallback(() => {
     setActiveScreen('note');
   }, []);
+  // @ai Qariah (Sprint 52 Task 8): on a tablet in the Mushaf reader, Tafsir,
+  // Reflections and Personal Notes open the ayah panel beside the page.
+  const openInAyahPanel = useAyahPanelHandOff(payload, isRange, props.sheetId);
   // @ai Qariah: Personal Notes and Reflections (components/notes).
   const qariahNotes = useQariahVerseNotes({
     sheetId: props.sheetId,
@@ -383,6 +391,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     selection: readySelection,
     openEditor: handleNote,
   });
+  // @ai Sprint 52 Task 8: the Personal Notes tab of the panel; the editor
+  // opens in it when the verse has no note yet.
+  const handlePersonalNote = useCallback(() => {
+    if (openInAyahPanel('notes', {compose: !qariahNotes.hasPersonalNote})) {
+      return;
+    }
+    qariahNotes.onPersonalNote();
+  }, [openInAyahPanel, qariahNotes]);
 
   // @ai-start
   const handleCopy = useCallback(async () => {
@@ -453,8 +469,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, []);
 
   const handleTafseer = useCallback(() => {
+    if (openInAyahPanel('tafsir')) return; // @ai
     setActiveScreen('tafseer');
-  }, []);
+  }, [openInAyahPanel]); // @ai
 
   const handleTheme = useCallback(() => {
     setActiveScreen('theme');
@@ -467,8 +484,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // RFC-018 — open the community-reflections popup. Only reachable when a
   // fork wires branding.communityReflectionsProvider (the row is gated).
   const handleCommunityReflections = useCallback(() => {
+    if (openInAyahPanel('reflections')) return; // @ai
     setActiveScreen('community-reflections');
-  }, []);
+  }, [openInAyahPanel]); // @ai
 
   // QUL data: theme label and per-feature availability
   const [hasSimilarVerses, setHasSimilarVerses] = useState(false);
@@ -719,7 +737,15 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, [activeScreen]);
 
   const handleOnClose = useCallback(() => {
-    setActiveScreen(null);
+    // @ai-start
+    // No LayoutAnimation on close (#876). The library calls onClose in the
+    // task that unmounts the sheet's React Native Modal, so an animation
+    // configured here also covers that unmount. On iOS, when "Play from
+    // Here" started playback at the same time, the animation lost the
+    // removal of the Modal host: UIKit kept the Modal's empty full-screen
+    // view on top, and the Mushaf ignored every touch until a restart.
+    setActiveScreenRaw(null);
+    // @ai-end
     useVerseSelectionStore.getState().clearSelection();
     useMushafVerseSelectionStore.getState().clearSelection();
   }, []);
@@ -747,7 +773,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       id={props.sheetId}
       containerStyle={[
         styles.sheetContainer,
-        activeScreen && {height: windowHeight * 0.85}, // @ai
+        activeScreen && {height: windowHeight * SHEET_HEIGHT_FRACTION}, // @ai
       ]}
       indicatorStyle={activeScreen ? {height: 0} : styles.indicator}
       gestureEnabled={true}
@@ -765,6 +791,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
             <View style={styles.backRowContainer}>
               <Pressable
                 onPress={handleBack}
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.backRow,
                   pressed && {opacity: 0.6},
@@ -789,14 +816,17 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     hideCurrentSheet();
                     usePlayerStore.getState().setSheetMode('hidden');
                     setTimeout(() => {
-                      router.push('/(tabs)/(a.home)/translations');
+                      router.push('/translations'); // @ai
                     }, 300);
                   }}
                   style={({pressed}) => [
                     styles.settingsButton,
                     pressed && {opacity: 0.6},
                   ]}
-                  hitSlop={8}>
+                  hitSlop={8}
+                  // @ai
+                  accessibilityRole="button"
+                  accessibilityLabel={t('sheets:verseActions.contentSettings')}>
                   <Feather
                     name="settings"
                     size={moderateScale(16)}
@@ -918,6 +948,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
             {/* LISTEN */}
             <View style={styles.card}>
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
@@ -938,6 +969,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               </Pressable>
               <View style={styles.divider} />
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
@@ -962,6 +994,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
             {/* STUDY */}
             <View style={styles.card}>
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
@@ -1009,11 +1042,12 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               )}
               <View style={styles.divider} />
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
                 ]}
-                onPress={qariahNotes.onPersonalNote}>
+                onPress={handlePersonalNote /* @ai */}>
                 <PageQuillIcon
                   size={moderateScale(18)}
                   color={theme.colors.text}
@@ -1032,6 +1066,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
             {/* EXPLORE */}
             <View style={styles.card}>
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
@@ -1050,6 +1085,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1069,6 +1105,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1088,6 +1125,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1111,6 +1149,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1131,6 +1170,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1150,6 +1190,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <>
                   <View style={styles.divider} />
                   <Pressable
+                    accessibilityRole="button" // @ai
                     style={({pressed}) => [
                       styles.option,
                       pressed && styles.optionPressed,
@@ -1170,6 +1211,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
             {/* SHARE */}
             <View style={styles.card}>
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,
@@ -1197,6 +1239,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               </Pressable>
               <View style={styles.divider} />
               <Pressable
+                accessibilityRole="button" // @ai
                 style={({pressed}) => [
                   styles.option,
                   pressed && styles.optionPressed,

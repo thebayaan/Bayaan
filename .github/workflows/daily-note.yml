@@ -1,0 +1,143 @@
+# Daily health note: one email at 06:00 in Los Angeles (owner, 2026-11-10).
+#
+# scripts/signals/daily-note.mjs says whether Qariah is healthy: the Pipeline
+# light, the Field light, what needs the owner, DAU and WAU, the ramp, the
+# crash-free users, the Play ANR rate and the builds. It uses no model.
+# Approved mock: https://claude.ai/artifact/11E1mk9eQkWfhUpP34JdRJ
+#
+# Why 06:00: the Release Auditor (21:30 PT) and the evening Promoter (23:00 PT)
+# are done, and the morning Promoter (08:00 PT) publishes a go that the owner
+# gives after he reads the note.
+#
+# GitHub cron has no time zone, so there are two crons: 13:00 UTC is 06:00 in
+# summer, 14:00 UTC is 06:00 in winter. The script sends only for the one that
+# is 06:00 in Los Angeles today, so one note goes out each day.
+#
+# The job makes its own numbers: a fresh pipeline status (uploaded, so the
+# Pipeline page shows the same), a fresh snapshot of `active` and `health`
+# (the daily snapshot runs at 11:30 PT), and a live read of the App Store
+# phased release and the Play rollout. The ANR rate and the top crashes come
+# from the newest daily snapshot (Play publishes with a delay of 1 to 2 days).
+#
+# SECRETS (repository): the keys of pipeline-status.yml (SIGNALS_R2_*,
+# APP_STORE_CONNECT_*, GOOGLE_PLAY_SA_JSON), of the weekly email
+# (SIGNALS_SMTP_PASSWORD, POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID,
+# SENTRY_READ_TOKEN), and BRIEF_RECIPIENTS: the note goes to its first address
+# (the owner). The optional secret DAILY_NOTE_TO replaces that address.
+#
+# Manual run: Actions → Daily health note → Run workflow. Keep "test" on to
+# send only to metrics@qariah.org.
+
+name: Daily health note
+
+on:
+  schedule:
+    - cron: '0 13 * * *'
+    - cron: '0 14 * * *'
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 'Send only to metrics@qariah.org'
+        type: boolean
+        required: false
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  note:
+    name: Daily health note
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      # Stop here on the cron that is not 06:00 in Los Angeles today. The
+      # script has no dependencies to install for this test.
+      - name: Is it 06:00 in Los Angeles
+        id: when
+        env:
+          CRON: ${{ github.event.schedule }}
+        run: |
+          send=$(node --input-type=module -e "import {shouldSend} from './scripts/signals/daily-note.mjs'; console.log(shouldSend(process.env.CRON))")
+          echo "send=$send" >> "$GITHUB_OUTPUT"
+          echo "Send the note: $send"
+
+      - name: Install dependencies
+        if: steps.when.outputs.send == 'true'
+        run: npm ci --no-audit --no-fund
+
+      # The keys reach only the steps that need them, not checkout or npm ci
+      # (package install scripts run there).
+      - name: Pipeline status
+        if: steps.when.outputs.send == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+        run: |
+          mkdir -p build/note
+          node --dns-result-order=ipv4first scripts/pipeline-status.mjs --upload --out=build/note/status.json > /dev/null
+
+      - name: Users and release health
+        if: steps.when.outputs.send == 'true'
+        env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --dns-result-order=ipv4first scripts/signals/snapshot.mjs --only=active,health --out=build/note/snap
+
+      - name: Ramp (App Store phased release, Play rollout)
+        if: steps.when.outputs.send == 'true'
+        continue-on-error: true
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+        run: node --dns-result-order=ipv4first scripts/asc-phased-release.mjs status | tee build/note/ramp.txt
+
+      - name: Send the note
+        if: steps.when.outputs.send == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          SIGNALS_EMAIL_FROM: metrics@qariah.org
+          SIGNALS_SMTP_PASSWORD: ${{ secrets.SIGNALS_SMTP_PASSWORD }}
+          DAILY_NOTE_TO: ${{ (github.event_name == 'workflow_dispatch' && inputs.test) && 'metrics@qariah.org' || secrets.DAILY_NOTE_TO }}
+          BRIEF_RECIPIENTS: ${{ secrets.BRIEF_RECIPIENTS }}
+        run: |
+          snap=$(ls build/note/snap/snapshot-*.json | tail -1)
+          node --dns-result-order=ipv4first scripts/signals/daily-note.mjs \
+            --status=build/note/status.json --snapshot="$snap" --ramp=build/note/ramp.txt

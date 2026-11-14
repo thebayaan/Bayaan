@@ -68,7 +68,7 @@ PASS_B_ALLOWED=(
   '^\./modules/bayaan-'
   '^\./services/car/'
   '^\./services/widgets/'
-  '^\./plugins/with(BayaanCar|AppShortcuts|BayaanWidgets)\.js:'
+  '^\./plugins/with(BayaanCar|AppShortcuts|BayaanWidgets|BayaanKeyboard)\.js:'
   '^\./plugins/__tests__/withBayaanWidgets\.test\.js:'
   '^\./targets/widgets/expo-target\.config\.js:'
   # The widget id BayaanNow (an identifier; the label comes from the plugin).
@@ -79,7 +79,7 @@ PASS_B_ALLOWED=(
   "^\./utils/surahArtworkBase\.ts:[0-9]+:.*'https://cdn\.thebayaan\.com/assets/car/surah/'"
   '^\./utils/__tests__/surahArtworkBase\.test\.ts:'
   # app.config.js: the App Group Info.plist key and the plugin paths.
-  "^\./app\.config\.js:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets)\.js',)"
+  "^\./app\.config\.js:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets|BayaanKeyboard)\.js',)"
   # The mock of the BayaanCar native module (Sprint 46 boot test).
   '^\./services/__tests__/appBoot\.qariah\.characterization\.test\.ts:[0-9]+:[[:space:]]*BayaanCar: \{$'
   # Upstream's collection function getBayaanOriginalsReciters (an identifier;
@@ -91,6 +91,19 @@ PASS_B_ALLOWED=(
   # with appName 'Bayaan' (a fixture value, never shown to a user). Kept
   # byte-identical to upstream.
   "^\./services/audio/__tests__/LockScreenService\.adhkar\.test\.ts:[0-9]+:.*'Bayaan'"
+  # Pass D (Sprint 52): upstream's iPad keyboard module (BayaanKeyboard, an
+  # identifier, as BayaanCar above) and the upstream suites that mock it or
+  # that set Bayaan's own branding as a fixture. Kept byte-identical to upstream.
+  '^\./services/keyboard/'
+  '^\./plugins/__tests__/with(BayaanCar|BayaanKeyboard)\.test\.js:'
+  '^\./components/keyboard/__tests__/ReaderKeyCommands\.test\.tsx:'
+  '^\./components/tablet/__tests__/TabletSidebar\.test\.tsx:'
+  '^\./components/settings/__tests__/settingsItems\.test\.ts:'
+  '^\./utils/__tests__/(reviewUtils|audioFileUrl)\.test\.ts:'
+  # The mock of the BayaanKeyboard native module in a Qariah sidebar test.
+  '^\./components/tablet/__tests__/tabletSidebarLogo\.test\.tsx:[0-9]+:[[:space:]]*BayaanKeyboard: \{$'
+  # The pattern of the test that fails when a UI string names the upstream app.
+  '^\./i18n/__tests__/qariahNoUpstreamAppName\.test\.ts:[0-9]+:.*/\\bBayaan\\b/'
 )
 PASS_B="$(IFS='|'; echo "${PASS_B_ALLOWED[*]}")"
 

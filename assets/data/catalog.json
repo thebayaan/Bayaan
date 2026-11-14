@@ -5166,12 +5166,13 @@
         "name": "Warsh A'n Nafi'",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/warsh",
-        "surah_total": 80,
+        "surah_total": 81,
         "surah_list": [
           12,
           18,
           19,
           20,
+          35,
           36,
           37,
           38,
@@ -5275,6 +5276,11 @@
             "surah": 20,
             "is_full": true,
             "added_at": "2021-12-10"
+          },
+          {
+            "surah": 35,
+            "is_full": true,
+            "added_at": "2026-10-26"
           },
           {
             "surah": 36,
@@ -5660,7 +5666,7 @@
       }
     ],
     "slug": "somaya-ait-iguize",
-    "recitationsCount": 80,
+    "recitationsCount": 81,
     "country": "Morocco",
     "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner",
     "bio_ar": "حافظة، حاصلة على إجازات، فائزة في مسابقات قرآنية"
@@ -9013,9 +9019,10 @@
             "is_full": false,
             "range": {
               "from": 1,
-              "to": 69
+              "to": 141
             },
-            "added_at": "2026-10-07"
+            "audio_path": "suffixed",
+            "added_at": "2026-11-09"
           },
           {
             "surah": 3,
@@ -9537,7 +9544,7 @@
     "name_arabic": "منى عبدي فاتار عبدي فرح",
     "date": "2022-03-01T20:19:15.303Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/photo.jpg?v=1779080237053",
-    "recitationsCount": 63,
+    "recitationsCount": 66,
     "rewayat": [
       {
         "id": "32725c65-30e8-52d1-ab67-be64f97ffabf",
@@ -9545,12 +9552,15 @@
         "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/hafs",
-        "surah_total": 63,
+        "surah_total": 66,
         "surah_list": [
           2,
           5,
           7,
           16,
+          46,
+          47,
+          48,
           49,
           50,
           57,
@@ -9651,13 +9661,24 @@
             "added_at": "2022-03-01"
           },
           {
+            "surah": 46,
+            "is_full": true,
+            "added_at": "2026-10-26"
+          },
+          {
+            "surah": 47,
+            "is_full": true,
+            "added_at": "2026-10-26"
+          },
+          {
+            "surah": 48,
+            "is_full": true,
+            "added_at": "2026-10-26"
+          },
+          {
             "surah": 49,
-            "is_full": false,
-            "range": {
-              "from": 13,
-              "to": 18
-            },
-            "added_at": "2022-03-01"
+            "is_full": true,
+            "added_at": "2026-10-26"
           },
           {
             "surah": 50,
@@ -12928,9 +12949,10 @@
             "is_full": false,
             "range": {
               "from": 1,
-              "to": 16
+              "to": 59
             },
-            "added_at": "2026-09-22"
+            "audio_path": "suffixed",
+            "added_at": "2026-11-08"
           }
         ]
       }

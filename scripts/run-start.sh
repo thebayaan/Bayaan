@@ -2,7 +2,7 @@
 # run-start.sh — the FIRST action of every scheduled run.
 #
 # Usage:
-#   bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]
+#   bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]
 #
 #   --shadow (triage only): the shadow week of the cloud routine. Writes the marker
 #   <root>/.claude/.shadow-run. While it exists, the REST write helpers in
@@ -23,7 +23,8 @@
 #   Steps 3 and 4 are skipped when CLAUDE_CODE_REMOTE=true (a cloud session).
 #
 # Exit 0 = start the run. Exit 1 = do not start; write the report, and run
-# `bash scripts/run-end.sh <task> FAILED` first.
+# `bash scripts/run-end.sh <task> FAILED` first. Exit 3 = the pause switch (step 1b)
+# stops the run; run `bash scripts/run-end.sh <task> SKIPPED`, then end.
 #
 # The PreToolUse hook .claude/hooks/qariah-run-limits.sh sees THIS command before it
 # runs and starts the limits for the session (see the handshake in qariah-run-limits.cjs).
@@ -34,9 +35,9 @@ set -uo pipefail
 task="${1:-}"
 shadow="${2:-}"
 case "$task" in
-  triage | drafts | autoSprint | auditor | promoter) ;;
+  triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward | retro) ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -49,7 +50,7 @@ case "$shadow" in
     }
     ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -80,6 +81,20 @@ echo "run-start: task=$task maxToolCalls=$(get limits.maxToolCalls) maxWallMinut
   "commandMinutes=default:$(get limits.commandMinutes.default)/build:$(get limits.commandMinutes.build)/upload:$(get limits.commandMinutes.upload)" \
   "repeatStop=$(get limits.sameCallInARow) diskFloorGB=${floor_gb:-none} (source: $(get source))"
 echo "run-start: wrap each long command as: bash scripts/bounded.sh <minutes> -- <command>"
+
+# --- 1b. the pause switch ------------------------------------------------------------
+# A label on the pinned Daily card stops the run: `pipeline-paused` stops every task,
+# `off:<task>` stops one (scripts/lib/pipeline-switch.mjs). A failed read does not stop
+# the run. Exit 3 = stopped: the run posts SKIPPED and ends.
+if [ -f "$tree/scripts/pipeline-switch.mjs" ]; then
+  sw_out="$(cd "$tree" && node scripts/pipeline-switch.mjs "$task" 2>&1)"
+  sw=$?
+  printf '%s\n' "$sw_out" | sed 's/^/run-start: /'
+  if [ "$sw" -eq 3 ]; then
+    echo "run-start: STOP. The pause switch stops this run. Run: bash scripts/run-end.sh $task SKIPPED, then end the run. Its report is the STOP line above." >&2
+    exit 3
+  fi
+fi
 
 # --- 2. stale markers ----------------------------------------------------------------
 stale_min=$(( ${stale_h:-8} * 60 ))

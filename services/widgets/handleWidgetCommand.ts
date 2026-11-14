@@ -336,5 +336,26 @@ export async function handleWidgetCommand(
       );
       return;
     }
+    // @ai-start
+    case 'playAdhkar': {
+      const {playAdhkarFromWidget} =
+        require('@/services/adhkar/playback/widgetPlay') as typeof import('@/services/adhkar/playback/widgetPlay');
+      await playAdhkarFromWidget(command.superId, command.dhikrId);
+      return;
+    }
+    case 'setAdhkarPlayback': {
+      const {setAdhkarPlaybackFromWidget} =
+        require('@/services/adhkar/playback/widgetPlay') as typeof import('@/services/adhkar/playback/widgetPlay');
+      setAdhkarPlaybackFromWidget(command.playing);
+      return;
+    }
+    // Qariah (2026-11-11): an iOS App Shortcut opens its screen.
+    case 'openShortcut': {
+      const {openAppShortcutRoute} =
+        require('@/services/shortcuts/appShortcuts') as typeof import('@/services/shortcuts/appShortcuts');
+      await openAppShortcutRoute(command.target);
+      return;
+    }
+    // @ai-end
   }
 }

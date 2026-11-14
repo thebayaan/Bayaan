@@ -438,3 +438,5 @@ Run `/qariah-sprint-kickoff`. Step 0 reads this file before any other action. St
 ## How to close a sprint
 
 Run `/qariah-post-sprint`. Step 14 (TestFlight publish) runs the external-state HEAD-check against this file first; Step 13 (handoff) moves the sprint's row from **Closing** to **Closed (last 30 days)** after the PR merges. Rows older than 30 days are pruned at the next sprint kickoff to keep the file readable.
+
+- **Docs — CLAUDE.md rotation + simplify analysis** · Status: **MERGED 2026-10-05** — PR [#280](https://github.com/omar-zarka/qariah-v2/pull/280) · Docs only, no app runtime (moved here at the Sprint 45 close; it had stayed under "Closing").

@@ -5,6 +5,8 @@ description: Guided contributor development loop for Qariah v2 — for a Claude 
 
 # Qariah v2 Contributor Dev Loop
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/rn-ui.md`, `docs/operations/standing-rules/fork-upstream.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
 The contributor-facing counterpart to `qariah-sprint-run`. A Claude Cloud
 collaborator brings **their own** idea/feature/bug; this skill walks it from
 understanding → implementation → validation → a PR to `qariah-main`, with the

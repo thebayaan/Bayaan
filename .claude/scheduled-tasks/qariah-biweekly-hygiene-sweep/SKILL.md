@@ -3,6 +3,10 @@ name: qariah-biweekly-hygiene-sweep
 description: Bi-weekly Qariah v2 docs/state hygiene sweep (proposal-only — audits CLAUDE.md rotation, memory single-home rule, ledgers; never auto-commits to qariah-main)
 ---
 
+> **Standing rules to load first:** read `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
+
+> **DISABLED on 2026-11-06 (owner plan).** The weekly retro (`.claude/routines/qariah-weekly-retro.md`) runs this sweep every second week, and the Mac task `bi-weekly-claude-self-improvement` does the memory check. This file stays for its history; the task does not fire.
+
 Run the bi-weekly Qariah v2 documentation + project-state hygiene sweep.
 
 Guard first: run `bash ~/.claude/skills/machine-preflight/preflight.sh`. If `~/claude/qariah-v2` is absent, or the machine is offline, or `auth:gh` reports a gap, note the named skip reason from the preflight output and exit cleanly — do not retry.
@@ -55,6 +59,6 @@ Two items the script deliberately leaves to a human read:
 
 3. **DIVERGENCE_LEDGER drift** — a light pass only. The deep quarterly pass is the separate `qariah-quarterly-divergence-audit` task; do not duplicate it here.
 
-The CLAUDE.md rotation convention (established 2026-07-19, first actually enforced on `qariah-main` by commit `b557bcdb` / PR #359 on 2026-09-01): `## Last updated` holds at most 3 full dated entries; older entries are one-liners under `## Dated history (collapsed …)`; new standing rules are folded, deduplicated, into the themed `## Standing rules (consolidated …)` section. The script checks all three mechanically.
+The CLAUDE.md rotation convention (established 2026-07-19, first actually enforced on `qariah-main` by commit `b557bcdb` / PR #359 on 2026-09-01): since 2026-11-08, `## Last updated` in CLAUDE.md holds the newest dated entry (the script allows at most 3); older entries and the `## Dated history (collapsed …)` one-liners live in `docs/operations/claude-md-history.md`; new standing rules are folded, deduplicated, into the theme files in `docs/operations/standing-rules/` (CLAUDE.md keeps the index, `## Standing rules (consolidated …)`). The script checks all three mechanically.
 
 Output: a concise report of findings + proposals (and the chore-PR link if one was opened). If everything is clean, say so in two sentences and stop — do not invent work.

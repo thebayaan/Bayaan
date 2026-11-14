@@ -101,8 +101,13 @@ const ghJson = (args) => {
 // ---------------------------------------------------------------- 1. CLAUDE.md rotation
 const claude = show('CLAUDE.md', { required: true });
 const datedEntries = (claude.match(/^20\d\d-\d\d-\d\d — /gm) || []).length;
-const hasCollapsed = /^## Dated history \(collapsed/m.test(claude);
-const hasConsolidated = /^## Standing rules \(consolidated/m.test(claude);
+// Since 2026-11-08 the collapsed history lives in docs/operations/claude-md-history.md and the
+// standing rules live in one file per theme; CLAUDE.md keeps the index and the newest entry.
+const historyDoc = show('docs/operations/claude-md-history.md');
+const hasCollapsed = /^## Dated history \(collapsed/m.test(historyDoc);
+const indexed = [...claude.matchAll(/docs\/operations\/standing-rules\/([a-z0-9-]+\.md)/g)].map((m) => m[1]);
+const missingThemes = [...new Set(indexed)].filter((f) => !show(`docs/operations/standing-rules/${f}`));
+const hasConsolidated = /^## Standing rules \(consolidated/m.test(claude) && indexed.length > 0 && missingThemes.length === 0;
 const claudeKb = Math.round(claude.length / 1024);
 
 if (datedEntries > 3 || !hasCollapsed || !hasConsolidated) {
@@ -110,9 +115,14 @@ if (datedEntries > 3 || !hasCollapsed || !hasConsolidated) {
     'high',
     'CLAUDE.md rotation',
     `${datedEntries} full dated entries (convention: <=3); ` +
-      `collapsed-history section ${hasCollapsed ? 'present' : 'ABSENT'}; ` +
-      `consolidated-standing-rules section ${hasConsolidated ? 'present' : 'ABSENT'}; ${claudeKb} KB.`
+      `collapsed-history file ${hasCollapsed ? 'present' : 'ABSENT'}; ` +
+      `standing-rules index and theme files ${hasConsolidated ? 'present' : 'ABSENT'}${missingThemes.length ? ' (missing: ' + missingThemes.join(', ') + ')' : ''}; ${claudeKb} KB.`
   );
+}
+
+if (claude.length > 50 * 1024) {
+  note('medium', 'CLAUDE.md size',
+    `${claudeKb} KB (budget: 50 KB). CLAUDE.md loads in each session: move text to docs/operations/claude-md-history.md or a theme file.`);
 }
 
 // ---------------------------------------------------------------- 2. Branch model vs reality
@@ -162,8 +172,24 @@ for (const b of sprintBranches) {
 }
 
 // ---------------------------------------------------------------- 4. Open PRs
-const openPrs = ghJson(['pr', 'list', '--repo', REPO, '--state', 'open', '--limit', '50',
-  '--json', 'number,title,baseRefName,isDraft,updatedAt']) || [];
+// REST, not `gh pr list`: the Claude Cloud GitHub proxy refuses GraphQL, and the
+// weekly retro runs this script in a cloud session (since 2026-11-06).
+const restPulls = (repo) => {
+  const rows = ghJson(['api', '-X', 'GET', `repos/${repo}/pulls`, '-f', 'state=open', '-f', 'per_page=50']);
+  if (!Array.isArray(rows)) {
+    note('low', 'GitHub', `could not read the open PRs of ${repo}; the PR checks did not run.`);
+    return [];
+  }
+  return rows.map((p) => ({
+    number: p.number,
+    title: p.title,
+    baseRefName: p.base?.ref,
+    isDraft: Boolean(p.draft),
+    updatedAt: p.updated_at,
+    author: { login: p.user?.login },
+  }));
+};
+const openPrs = restPulls(REPO);
 for (const pr of openPrs) {
   const age = Math.round((Date.parse(TODAY) - Date.parse(pr.updatedAt)) / 86400000);
   if (age > 30) {
@@ -233,7 +259,8 @@ for (const m of evergreen.matchAll(refRe)) {
 // The project memory path is derived from the account's home dir, so it silently goes
 // stale after a machine/account migration and every "read working memory" instruction
 // then points at nothing.
-for (const m of claude.matchAll(/~\/\.claude\/projects\/(-[A-Za-z0-9-]+)\/memory/g)) {
+// A cloud session has another $HOME and no memory folder: the check is the Mac's.
+for (const m of process.env.CLAUDE_CODE_REMOTE === 'true' ? [] : claude.matchAll(/~\/\.claude\/projects\/(-[A-Za-z0-9-]+)\/memory/g)) {
   const slug = m[1];
   const expected = '-' + process.env.HOME.replace(/^\//, '').replace(/\//g, '-') + '-claude-qariah-v2';
   if (slug !== expected) {
@@ -265,8 +292,7 @@ for (const d of skillDirs) {
 for (const s of skillIssues) note('medium', 'Skills', s);
 
 // ---------------------------------------------------------------- 9. Upstream PR queue
-const upstreamPrs = ghJson(['pr', 'list', '--repo', UPSTREAM, '--state', 'open', '--limit', '50',
-  '--json', 'number,title,author,updatedAt']) || [];
+const upstreamPrs = restPulls(UPSTREAM);
 const ours = upstreamPrs.filter((p) => p.author?.login === 'omar-zarka');
 const stalest = ours.length
   ? Math.max(...ours.map((p) => Math.round((Date.parse(TODAY) - Date.parse(p.updatedAt)) / 86400000)))

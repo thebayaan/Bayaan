@@ -59,6 +59,7 @@ import {execFileSync} from 'node:child_process';
 import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
 import {shallowWatchBuilds} from './lib/release-watch.mjs';
 import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
+import {dropOverlap, needsYouLines} from './lib/owner-queue.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
 import {briefLines} from './lib/scoper.mjs';
 import {loadBriefs} from './lib/scoper-facts.mjs';
@@ -73,6 +74,7 @@ import {
   loadOwnerActionsWithReplies,
   makeFacts,
   noFixBuildsOf,
+  readOwnerQueue,
 } from './lib/owner-actions-facts.mjs';
 import {ownerDate} from './lib/run-health.mjs';
 import {
@@ -200,7 +202,10 @@ const hogql = query =>
 // The other three are the depth behind that headline:
 //   • meaningful_listen  — fired at 10% of the track or 30s, whichever is SMALLER
 //   • playback_completed — played through to the end
-//   • mushaf_page_opened — the reading side, which the play count is blind to
+//   • mushaf_page_opened — the reading side, which the play count is blind to.
+//     Since TECH_DEBT #391 an app build sends it once for each page in a Mushaf
+//     session (a swipe back to a page is not a new page), so "Mushaf pages" now
+//     counts distinct pages of each session, and falls as people update.
 const USAGE = [
   {key: 'plays', label: 'Recitations', events: ['playback_started']},
   {key: 'heard', label: 'Heard properly', events: ['meaningful_listen']},
@@ -1047,12 +1052,19 @@ function ownerActions() {
     // (scripts/lib/owner-replies.mjs), so an answered step does not come back.
     const {list, repliesError} = loadOwnerActionsWithReplies();
     if (!list) return {error: 'docs/operations/owner-actions.json is missing'};
+    // The owner queue (scripts/owner-queue.mjs): one line for each open
+    // decision or action. A queue key that equals an item id owns the line.
+    const queue = readOwnerQueue();
     return {
-      results: evaluateOwnerActions(list, {
-        today: ownerDate(Date.now()),
-        cloud: isCloudSession(),
-        facts: makeFacts(list),
-      }),
+      results: dropOverlap(
+        evaluateOwnerActions(list, {
+          today: ownerDate(Date.now()),
+          cloud: isCloudSession(),
+          facts: makeFacts(list),
+        }),
+        queue.items,
+      ),
+      queue,
       repliesError,
     };
   } catch (e) {
@@ -1067,6 +1079,13 @@ function ownerLines(owner) {
   const lines = cardSection(owner.results, 42).flatMap(l =>
     l.length > 42 ? wrap(l, 42, '   ') : [l],
   );
+  const queued = needsYouLines((owner.queue && owner.queue.items) || []);
+  if (queued.length) {
+    if (lines[0] === 'none') lines.shift();
+    lines.push(...queued.flatMap(l => wrap(`Q ${l}`, 42, '   ')));
+  }
+  if (owner.queue && owner.queue.error)
+    lines.push(...wrap(`owner queue not read (${owner.queue.error})`, 42));
   if (owner.repliesError)
     lines.push(...wrap(`owner replies not read (${owner.repliesError})`, 42));
   return lines;

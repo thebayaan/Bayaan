@@ -64,7 +64,7 @@ export const DEFINITIONS = {
   active:
     'distinct installs with any event, all versions, lab excluded, events received by header.measuredAt, in the trailing 24 hours (dau), 7 days (wau) and 30 days (mau) that end at header.measuredAt (Today), 1 day before (Yesterday) and 2 days before (Day before)',
   usage:
-    'event totals, all versions, lab excluded, events received by header.measuredAt, in the trailing day, week and month that end at header.measuredAt: plays = playback_started, heard = meaningful_listen, finished = playback_completed, pages = mushaf_page_opened. Plain integers, not eventCell: each total sums the events of thousands of installs, and the card does not report the installs behind a total',
+    'event totals, all versions, lab excluded, events received by header.measuredAt, in the trailing day, week and month that end at header.measuredAt: plays = playback_started, heard = meaningful_listen, finished = playback_completed, pages = mushaf_page_opened (since TECH_DEBT #391 an app build sends it once for each page in a Mushaf session, before: each open; so pages falls as people update). Plain integers, not eventCell: each total sums the events of thousands of installs, and the card does not report the installs behind a total',
   failures:
     'installs on the production builds in the last 7 days (since 2026-10-24; before, since the launch) with an install or update event, a session of 2 s or more and no screen_content_rendered, and a session of 12 s or more or a splash_stalled event: "never got in" = no cold_start_began; "stuck on loading" = no splash_hidden. A shorter session with no splash_stalled is "left during the splash": leftDuringSplash, not a failure',
   crashes:
