@@ -251,6 +251,9 @@ async function mockWda({elements = {}, source = tree, windowSize} = {}) {
     const rectPath = path.match(/\/element\/uuid-(.+)\/rect$/);
     if (rectPath) return elements[rectPath[1]];
     if (path.endsWith('/wda/tap')) return null;
+    if (/\/element\/uuid-.+\/name$/.test(path)) return 'XCUIElementTypeButton';
+    const labelPath = path.match(/\/element\/uuid-(.+)\/attribute\/label$/);
+    if (labelPath) return `Label of ${labelPath[1]}`;
     throw new Error(`unexpected call ${method} ${path}`);
   };
   return {wda, calls};
@@ -268,6 +271,8 @@ test('tap: an id selector taps with no tree request', async () => {
   assert.equal(treeReads(calls), 0);
   assert.deepEqual(taps(calls)[0].body, {x: 322, y: 82});
   assert.equal(node.id, 'search-button');
+  assert.equal(node.type, 'XCUIElementTypeButton');
+  assert.equal(node.label, 'Label of search-button');
   assert.deepEqual(node.rect, rect(300, 60, 44, 44));
 });
 

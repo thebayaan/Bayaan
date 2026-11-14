@@ -333,6 +333,22 @@ export class Wda {
     if (!isOnScreen(node, screen)) return null;
     if (coveringOverlay(node, this.lastOverlays || [])) return null;
     await this.tapNode(node);
+    // The type and the label after the tap, so that a caller gets the same fields as from the
+    // tree path. A stale element (the tap changed the screen) keeps the defaults.
+    const opts = {timeoutMs: 5000, retry: false};
+    node.type = await this.s('GET', `/element/${uuid}/name`, null, opts).then(
+      v => (typeof v === 'string' && v ? v : node.type),
+      () => node.type,
+    );
+    node.label = await this.s(
+      'GET',
+      `/element/${uuid}/attribute/label`,
+      null,
+      opts,
+    ).then(
+      v => (v == null ? '' : String(v)),
+      () => '',
+    );
     return node;
   }
 
