@@ -2367,3 +2367,22 @@ probably has the defect on iOS too (not checked on a Bayaan build). An upstream 
 |---|---|---|---|---|---|
 | `components/sheets/VerseActionsSheet.tsx` (Bayaan's file) + `components/sheets/__tests__/VerseActionsSheet.closeLayoutAnimation.test.tsx` (NEW) | `handleOnClose` resets the screen with `setActiveScreenRaw(null)` (no `LayoutAnimation.configureNext`) in an `@ai` block. Screen changes inside the open sheet still animate | Issue #876: the library calls `onClose` in the task that unmounts the sheet's `Modal`. When "Play from Here" started playback at the same time, the LayoutAnimation of that commit ran its 250 ms and the Modal host was never removed, so UIKit kept the Modal's view controller presented and its empty full-screen view took every touch until a restart (iOS, Expo SDK 58, React Native 0.88.1; 3.2.4 on React Native 0.86.3 does not show it) | ✅ Yes (the same two lines upstream) | Local-only | — |
 | `scripts/iphone/cases.mjs` (Qariah) | The case script `MSH-12` (`docs/operations/regression-test-plan.md`) | The defect needs a physical iPhone and a Release build | — | Local-only | — |
+
+## The app behind the open full player is hidden from TalkBack (2026-11-14, issue #896)
+
+Upstream (`upstream/develop` 64f675a5d) has the same morph player: `PlayerSurface` sets `accessibilityViewIsModal`,
+which is iOS only, so Bayaan probably has the same Android defect (not checked on a Bayaan build). An upstream PR
+needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/player/v2/PlayerModalStack.tsx` (NEW), `app/_layout.tsx` (Bayaan's file; the import and the `<Stack>` tags, `@ai`), `components/player/v2/__tests__/miniPlayerA11y.test.tsx` (3 cases) | The root `Stack` renders inside a `View` that has `importantForAccessibility="no-hide-descendants"` on Android while `sheetMode === 'full'` | TECH_DEBT #260: on the Pixel 3 (vc4570) TalkBack focused rows of the screen behind the open full player, and the uiautomator dump listed that screen and the mini player under the player | Yes (a multi-tenant-neutral a11y fix) | Active | Auto-sprint 2026-11-14 |
+
+## A bookmark opens the List views at its verse (2026-11-14, issue #899)
+
+Upstream opens the List views at the first verse of the start page. Bayaan has the same behaviour for a verse link
+(not checked on a Bayaan build).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/reading/listStartIndex.ts` (NEW), `components/mushaf/reading/ContinuousListView.tsx` (prop `initialVerseKey`, `@ai`), `components/mushaf/reading/ReadingPageView.tsx` (prop `startVerseKey`, `@ai`), `components/mushaf/main.tsx` (passes `initialVerseKey`, `@ai`), `components/mushaf/__tests__/bookmarkOpenListView.test.tsx` (NEW) | List + Vertical starts at the row of the verse when it is on the start page; List + Horizontal scrolls the start page to the verse once, when its row is laid out | TECH_DEBT #411: on the Pixel 3 (vc4570) a 2:255 bookmark opened from Collection showed page 42 from 2:253 in both List views | Yes | Active | Auto-sprint 2026-11-14 |
