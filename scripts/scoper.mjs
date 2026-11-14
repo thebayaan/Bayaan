@@ -19,11 +19,16 @@
 //       File one brief (label `brief`) from a Markdown body that a session
 //       wrote in the brief form. Refuses a body that misses a section, a
 //       metric path or a target, and refuses a third brief in one week. Then
-//       comments on each source issue. Exit 0 = filed, 1 = refused.
+//       comments on each source issue, and files one owner-queue `decision`
+//       item (key `brief-<n>`, P1), so NEEDS YOU and the Steward carry the
+//       question. Exit 0 = filed, 1 = refused or the queue item failed.
 //
 //   node scripts/scoper.mjs replies [--days=30] [--dry-run]
-//       Apply the owner's `go|later|drop feature <n>` replies from the Daily
-//       card to the briefs. Each reply applies once (a marker comment).
+//       Apply the owner's `go|later|drop feature <n>` replies to the briefs:
+//       the `owner-reply:` comments on the Daily card, and the owner's
+//       comments on an open `brief-<n>` queue item. Each reply applies once (a
+//       marker comment). Then close each open `brief-<n>` item whose brief is
+//       decided.
 //
 //   node scripts/scoper.mjs read [--snapshot=<file>] [--date=YYYY-MM-DD] [--dry-run]
 //       For each brief whose build is in production (the prod-close comment),
@@ -53,6 +58,15 @@ import {
   removeIssueLabel,
   upsertLabel,
 } from './lib/triage-common.mjs';
+import {
+  LABEL as QUEUE_LABEL,
+  QUEUE_PALETTE,
+  answerBody,
+  keyOf,
+  labelsFor,
+  renderBody,
+  validateAsk,
+} from './lib/owner-queue.mjs';
 import {ROOT, readOwnerReplies} from './lib/owner-actions-facts.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
 import {laDate} from './signals/lib/rules.mjs';
@@ -64,9 +78,12 @@ import {
   NOT_MET_LABEL,
   addDays,
   appliedReplies,
+  briefDecided,
   briefLines,
   briefMarker,
+  briefOfQueueKey,
   briefProblems,
+  briefQueueItem,
   briefsLeftThisWeek,
   candidateLines,
   cardNumbers,
@@ -76,6 +93,7 @@ import {
   parseBrief,
   parseBriefMarker,
   parseFeatureReply,
+  queueItemReplies,
   rankCandidates,
   readPath,
   readingComment,
@@ -281,6 +299,10 @@ function file() {
     );
     for (const n of parsed.sources)
       would(`comment on #${n}: a brief covers this`);
+    const q = briefQueueItem({number: '<n>', title});
+    would(
+      `file owner-queue ${q.kind} ${q.priority} "${q.title}" (key ${q.key}, reply: ${q.reply})`,
+    );
     say('---');
     say(text);
     return;
@@ -298,21 +320,87 @@ function file() {
       console.warn(`  ⚠ could not comment on #${n}: ${e.message}`);
     }
   }
+  askOwnerQueue(made, title);
+}
+
+// The owner queue is how an unattended run asks the owner (2026-11-04). One
+// `decision` item a brief; `replies` closes it. A failure here leaves the
+// brief filed and exits 1, so the run reports it.
+function askOwnerQueue(made, title) {
+  const v = validateAsk(
+    briefQueueItem({number: made.number, title, url: made.url}),
+  );
+  if (!v.ok) {
+    console.error(`  ⚠ owner-queue item not filed: ${v.errors.join('; ')}`);
+    process.exitCode = 1;
+    return;
+  }
+  const f = v.fields;
+  const labels = labelsFor(f);
+  try {
+    for (const l of labels) {
+      try {
+        upsertLabel(l, QUEUE_PALETTE[l] || 'ededed');
+      } catch {
+        /* exists, or a race */
+      }
+    }
+    const asked = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const q = createIssue({
+      title: f.title,
+      body: renderBody({...f, asked}),
+      labels,
+    });
+    say(
+      `✓ owner-queue #${q.number} (decision, P1) asks for brief #${made.number}`,
+    );
+  } catch (e) {
+    console.error(
+      `  ⚠ owner-queue item not filed for brief #${made.number}: ${e.message}. File it: node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --key=brief-${made.number} --run=triage ...`,
+    );
+    process.exitCode = 1;
+  }
 }
 
 // --- replies --------------------------------------------------------------------
 
+// The open `brief-<n>` owner-queue items → [{number, brief}]
+function openBriefItems() {
+  return listIssues({state: 'open', labels: QUEUE_LABEL, limit: 500})
+    .map(i => ({number: i.number, brief: briefOfQueueKey(keyOf(i.body))}))
+    .filter(i => i.brief);
+}
+
 function replies() {
   const days = Number(flags.days) || 30;
   const since = addDays(TODAY, -days);
-  const {replies: all} = readOwnerReplies();
-  const feature = all
-    .map(r => ({...r, parsed: parseFeatureReply(r.text)}))
-    .filter(r => r.parsed && r.date >= since);
-  if (!feature.length) {
-    say('no feature replies');
-    return;
+  const {replies: onCard} = readOwnerReplies();
+  // The owner may also answer on the brief's queue item (the Steward's
+  // escalation points him there).
+  const items = openBriefItems();
+  const owner = ownerOf(GH_REPO);
+  const onItems = [];
+  for (const q of items) {
+    try {
+      const {comments} = getIssue(q.number, {comments: true});
+      onItems.push(...queueItemReplies(comments, {owner, brief: q.brief}));
+    } catch (err) {
+      say(
+        `  ⚠ cannot read the owner-queue item #${q.number} (${String(err.message).slice(0, 60)})`,
+      );
+    }
   }
+  const feature = [...onCard, ...onItems]
+    .map(r => ({...r, parsed: parseFeatureReply(r.text)}))
+    .filter(r => r.parsed && r.date >= since)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const decidedNow = new Set();
+  if (!feature.length) say('no feature replies');
+  else applyFeatureReplies(feature, decidedNow);
+  closeDecidedItems(items, decidedNow);
+}
+
+function applyFeatureReplies(feature, decidedNow) {
   ensureBriefLabels();
   let applied = 0;
   for (const r of feature) {
@@ -337,6 +425,7 @@ function replies() {
       continue;
     }
     const e = replyEffect({verb, at: r.at, date: r.date});
+    decidedNow.add(n);
     if (DRY) {
       would(
         `${verb} on #${n}: +${e.add.join(' +') || '-'} -${e.remove.join(' -') || '-'}${e.close ? ', close as not planned' : ''}`,
@@ -353,6 +442,41 @@ function replies() {
   say(
     `${DRY ? 'would apply' : 'applied'} ${DRY ? feature.length : applied} of ${feature.length}`,
   );
+}
+
+// Close each open `brief-<n>` queue item whose brief is decided: a reply was
+// applied (now or before), or the brief is closed.
+function closeDecidedItems(items, decidedNow) {
+  for (const q of items) {
+    let brief;
+    try {
+      brief = getIssue(q.brief, {comments: true});
+    } catch (err) {
+      say(
+        `  ⚠ cannot read brief #${q.brief} of the owner-queue item #${q.number} (${String(err.message).slice(0, 60)})`,
+      );
+      continue;
+    }
+    if (!decidedNow.has(q.brief) && !briefDecided(brief)) continue;
+    if (DRY) {
+      would(
+        `close the owner-queue item #${q.number}: brief #${q.brief} is decided`,
+      );
+      continue;
+    }
+    const at = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    closeIssue(q.number, {
+      reason: 'completed',
+      comment: answerBody({
+        by: 'owner',
+        at,
+        text: `The owner decided brief #${q.brief}. \`node scripts/scoper.mjs replies\` applied the reply on the brief; this item is done.`,
+      }),
+    });
+    say(
+      `✓ closed the owner-queue item #${q.number}: brief #${q.brief} is decided`,
+    );
+  }
 }
 
 // --- read -----------------------------------------------------------------------

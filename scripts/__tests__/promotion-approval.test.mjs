@@ -100,6 +100,11 @@ test('a near miss is reported as ignored', () => {
   assert.equal(ev[0].kind, 'ignored');
 });
 
+test('a feature brief reply is not a promotion event', () => {
+  const ev = events([c('2026-11-09T02:00:00Z', 'owner-reply: go feature 950')]);
+  assert.equal(ev.length, 0);
+});
+
 test('an edited comment does not count', () => {
   const edited = c('2026-11-09T02:00:00Z', 'owner-reply: go public-beta 3790', {
     updated_at: '2026-11-09T03:00:00Z',

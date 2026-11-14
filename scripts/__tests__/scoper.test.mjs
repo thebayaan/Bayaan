@@ -12,15 +12,25 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matchPhrase} from '../lib/owner-replies.mjs';
 import {
+  keyOf,
+  labelsFor,
+  renderBody,
+  validateAsk,
+} from '../lib/owner-queue.mjs';
+import {
   APPROVED_LABEL,
   LATER_LABEL,
   MAX_BRIEFS_PER_WEEK,
   MET_LABEL,
   NOT_MET_LABEL,
   appliedReplies,
+  briefDecided,
   briefLines,
   briefMarker,
+  briefOfQueueKey,
   briefProblems,
+  briefQueueItem,
+  briefQueueKey,
   briefState,
   briefsLeftThisWeek,
   candidateLines,
@@ -33,6 +43,7 @@ import {
   parseBriefMarker,
   parseFeatureReply,
   parseMetric,
+  queueItemReplies,
   rankCandidates,
   readPath,
   readingComment,
@@ -613,5 +624,99 @@ describe('the Daily card BRIEFS lines', () => {
       'to decide, comment here: owner-reply: go feature <n> | later feature <n> | drop feature <n>',
     ]);
     assert.deepEqual(briefLines([]), ['none']);
+  });
+});
+
+describe('the owner-queue item of a brief', () => {
+  it('briefQueueItem is a valid P1 decision with the three reply phrases', () => {
+    const item = briefQueueItem({
+      number: 950,
+      title: '[brief] Memorize with me',
+      url: 'https://github.com/omar-zarka/qariah-v2/issues/950',
+    });
+    const v = validateAsk(item);
+    assert.ok(v.ok, v.errors.join('; '));
+    assert.equal(v.fields.key, 'brief-950');
+    assert.equal(v.fields.title, 'Feature brief #950: Memorize with me');
+    assert.deepEqual(labelsFor(v.fields), [
+      'owner-queue',
+      'decision',
+      'priority:P1',
+    ]);
+    assert.equal(
+      v.fields.reply,
+      'go feature 950 | later feature 950 | drop feature 950',
+    );
+    const body = renderBody({...v.fields, asked: '2026-11-16T21:00:00Z'});
+    assert.equal(briefOfQueueKey(keyOf(body)), 950);
+    for (const phrase of ['go feature', 'later feature', 'drop feature']) {
+      const r = matchPhrase(`${phrase} 950`, ACTIONS.replies);
+      assert.ok(r, `${phrase} 950 is a reply phrase of owner-actions.json`);
+    }
+  });
+
+  it('briefOfQueueKey reads only a brief key', () => {
+    assert.equal(briefQueueKey(12), 'brief-12');
+    assert.equal(briefOfQueueKey('brief-12'), 12);
+    assert.equal(briefOfQueueKey('brief-x'), null);
+    assert.equal(briefOfQueueKey('pump-experiment-harm'), null);
+    assert.equal(briefOfQueueKey(null), null);
+  });
+
+  it('queueItemReplies takes the owner reply for this brief only', () => {
+    const comments = [
+      {
+        user: {login: 'omar-zarka'},
+        body: 'go feature 950',
+        created_at: '2026-11-17T08:00:00Z',
+      },
+      {
+        author: {login: 'omar-zarka'},
+        body: 'owner-reply: later feature #950\nnot this month',
+        createdAt: '2026-11-17T09:00:00Z',
+      },
+      {
+        user: {login: 'omar-zarka'},
+        body: 'go feature 951',
+        created_at: '2026-11-17T10:00:00Z',
+      },
+      {
+        user: {login: 'someone-else'},
+        body: 'drop feature 950',
+        created_at: '2026-11-17T11:00:00Z',
+      },
+      {
+        user: {login: 'omar-zarka'},
+        body: 'Escalated: assigned, email sent',
+        created_at: '2026-11-17T12:00:00Z',
+      },
+    ];
+    const got = queueItemReplies(comments, {owner: 'omar-zarka', brief: 950});
+    assert.deepEqual(
+      got.map(r => [r.date, r.text]),
+      [
+        ['2026-11-17', 'go feature 950'],
+        ['2026-11-17', 'later feature #950'],
+      ],
+    );
+    assert.deepEqual(parseFeatureReply(got[1].text), {
+      verb: 'later',
+      issue: 950,
+    });
+  });
+
+  it('briefDecided is true after an applied reply or a close', () => {
+    assert.equal(briefDecided(null), false);
+    assert.equal(briefDecided({state: 'open', comments: [{body: 'x'}]}), false);
+    assert.equal(
+      briefDecided({
+        state: 'open',
+        comments: [
+          {body: '<!-- scoper-reply go at=2026-11-17T08:00:00Z -->\nok'},
+        ],
+      }),
+      true,
+    );
+    assert.equal(briefDecided({state: 'closed', comments: []}), true);
   });
 });

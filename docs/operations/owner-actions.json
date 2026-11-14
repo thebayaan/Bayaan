@@ -65,7 +65,7 @@
       "notBefore": null,
       "check": "applied-elsewhere",
       "promptWhenDue": "Never printed: the check is always done.",
-      "doneWhen": "Always. The replies `go feature <n>`, `later feature <n>` and `drop feature <n>` are applied by `node scripts/scoper.mjs replies` (the cloud routine, step 2b), once each. The Daily card's BRIEFS section shows each brief and its state; nothing prints under NEEDS YOU for it."
+      "doneWhen": "Always. The replies `go feature <n>`, `later feature <n>` and `drop feature <n>` are applied by `node scripts/scoper.mjs replies` (the cloud routine, step 2b), once each. The Daily card's BRIEFS section shows each brief and its state. The question to the owner is the owner-queue item `brief-<n>` that `scoper.mjs file` files (it prints under NEEDS YOU); this item never prints."
     },
     {
       "id": "play-vitals-permission",

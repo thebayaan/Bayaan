@@ -8,7 +8,8 @@
 //
 // The Scoper is the weekly step that turns evidence into at most two feature
 // briefs. A brief is a GitHub issue with the label `brief`. The owner answers
-// each brief with one reply on the Daily card:
+// each brief with one reply, on the Daily card or on the brief's owner-queue
+// item `brief-<n>` (scoper.mjs file files it; replies closes it):
 //
 //   owner-reply: go feature <issue>      → label brief:approved
 //   owner-reply: later feature <issue>   → label brief:later
@@ -544,7 +545,7 @@ export function replyEffect({verb, at, date}) {
       add: [APPROVED_LABEL],
       remove: [LATER_LABEL],
       close: false,
-      comment: `${marker}\nThe owner replied \`go feature\` on ${date}. This brief is sprint scope: the next sprint kickoff (Step 3.5) or the auto-sprint under its policy may take it. The fix PR must carry \`Refs #<this issue>\`, so that the build is stamped and the Scoper can read the metric.`,
+      comment: `${marker}\nThe owner replied \`go feature\` on ${date}. This brief is sprint scope: the next sprint kickoff (Step 3.5) may take it, and the auto-sprint takes a part of it only as a \`scoped\` issue with a \`### Scope\` block (\`scopedPickup\`). The fix PR must carry \`Refs #<this issue>\`, so that the build is stamped and the Scoper can read the metric.`,
     };
   if (verb === 'later')
     return {
@@ -559,6 +560,93 @@ export function replyEffect({verb, at, date}) {
     close: true,
     comment: `${marker}\nThe owner replied \`drop feature\` on ${date}. Closed as not planned.`,
   };
+}
+
+// --- the owner queue ------------------------------------------------------------------
+//
+// The owner queue is how an unattended run asks the owner (2026-11-04,
+// scripts/owner-queue.mjs). So each filed brief also gets one `decision` item
+// with the key `brief-<n>`: the card's NEEDS YOU, the daily note and the
+// Pipeline page show it, and the Steward escalates it in its 9am PT batch (P1).
+// `scoper.mjs replies` applies the owner's reply (on the Daily card, or a
+// comment on the item) and closes the item.
+
+export const QUEUE_KEY_PREFIX = 'brief-';
+
+/** The owner-queue key of a brief. */
+export const briefQueueKey = n => `${QUEUE_KEY_PREFIX}${n}`;
+
+/** `brief-740` → 740; else null. */
+export function briefOfQueueKey(key) {
+  const m = String(key || '').match(/^brief-(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * The fields of the owner-queue item for a filed brief, in the shape of
+ * scripts/lib/owner-queue.mjs validateAsk.
+ */
+export function briefQueueItem({number, title, url}) {
+  const name = String(title || '')
+    .replace(/^\[brief\]\s*/i, '')
+    .trim();
+  return {
+    kind: 'decision',
+    priority: 'P1',
+    key: briefQueueKey(number),
+    run: 'triage',
+    title: `Feature brief #${number}: ${name}`,
+    do: `Read brief #${number}, then reply go, later or drop`,
+    body: [
+      `The Scoper filed the feature brief #${number}${url ? ` (${url})` : ''}. It waits for your decision.`,
+      '',
+      `- \`go feature ${number}\`: sprint scope (label \`brief:approved\`).`,
+      `- \`later feature ${number}\`: held (label \`brief:later\`).`,
+      `- \`drop feature ${number}\`: the brief closes as not planned.`,
+      '',
+      `Reply on the Daily card (\`owner-reply: go feature ${number}\`), or comment here with the same words. \`node scripts/scoper.mjs replies\` applies the reply in the next daily triage run and closes this item. The Steward does not answer it.`,
+    ].join('\n'),
+    reply: `go feature ${number} | later feature ${number} | drop feature ${number}`,
+  };
+}
+
+/**
+ * The owner's feature replies in the comments of a brief's queue item: a
+ * comment by `owner` whose first line, with or without `owner-reply:`, is
+ * `go|later|drop feature <brief>`. A reply for another issue is not taken.
+ * Comments: the REST shape or the getIssue shape of triage-common.
+ * → [{date, at, text, url}], oldest first
+ */
+export function queueItemReplies(comments, {owner, brief}) {
+  const out = [];
+  for (const c of comments || []) {
+    const login =
+      (c.user && c.user.login) || (c.author && c.author.login) || '';
+    if (!owner || login.toLowerCase() !== String(owner).toLowerCase()) continue;
+    const text = String(c.body || '')
+      .trim()
+      .replace(/^owner-reply:\s*/i, '');
+    const parsed = parseFeatureReply(text);
+    if (!parsed || parsed.issue !== brief) continue;
+    const at = c.created_at || c.createdAt || '';
+    out.push({
+      date: at.slice(0, 10),
+      at,
+      text: text.split('\n')[0].trim(),
+      url: c.html_url || c.url || '',
+    });
+  }
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+/**
+ * Whether the owner decided a brief: a reply was applied to it, or it is
+ * closed. Its queue item can close then.
+ */
+export function briefDecided(issue) {
+  if (!issue) return false;
+  if (issue.state === 'closed') return true;
+  return appliedReplies(issue.comments).size > 0;
 }
 
 // --- shipped, and the readings ------------------------------------------------------
