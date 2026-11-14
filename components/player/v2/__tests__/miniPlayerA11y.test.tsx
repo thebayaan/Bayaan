@@ -173,3 +173,27 @@ describe.each(bars)('$name accessibility (#401)', ({Component}) => {
     expect(mockExpandPlayerSheet).toHaveBeenCalledTimes(1);
   });
 });
+
+// @ai TECH_DEBT #260 (issue #896): on Android, `accessibilityViewIsModal` on
+// the full player does nothing, so TalkBack walked the screens and the mini
+// player behind the open player. The root Stack's wrapper hides them.
+describe('the app behind the open full player (Android)', () => {
+  const {
+    behindPlayerImportance,
+  } = require('@/components/player/v2/PlayerModalStack');
+
+  it('hides the app behind the open player from TalkBack', () => {
+    expect(behindPlayerImportance('full', 'android')).toBe(
+      'no-hide-descendants',
+    );
+  });
+
+  it('keeps the app and the mini player reachable while the player is closed', () => {
+    expect(behindPlayerImportance('hidden', 'android')).toBe('auto');
+    expect(behindPlayerImportance('mini', 'android')).toBe('auto');
+  });
+
+  it('leaves iOS to accessibilityViewIsModal', () => {
+    expect(behindPlayerImportance('full', 'ios')).toBe('auto');
+  });
+});
