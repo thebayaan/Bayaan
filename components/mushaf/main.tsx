@@ -621,6 +621,7 @@ type AskedSurah = {surahId: number; page: number}; // @ai
 export default function MushafViewer({
   pageNumber: initialPage,
   initialSurahId,
+  initialVerseKey, // @ai TECH_DEBT #411: the List views start at it
 }: MushafViewerProps) {
   // QARIAHV2-C: an OEM can destroy the Activity in the background; ignore the benign deactivate rejection.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
@@ -1528,6 +1529,7 @@ export default function MushafViewer({
             onCurrentPageChange={handleContinuousPageChange}
             width={readingPageSize?.width} // @ai
             scrollsToTop={scrollsToTop} // @ai
+            initialVerseKey={initialVerseKey} // @ai TECH_DEBT #411
           />
         ) : metrics.facingPages && viewMode === 'mushaf' ? (
           <FlatList
@@ -1600,6 +1602,11 @@ export default function MushafViewer({
                     // @ai TECH_DEBT #265 — the page takes the pager item size.
                     metrics={metrics}
                     pageSize={readingPageSize} // @ai
+                    // @ai TECH_DEBT #411: the page the reader opened at
+                    // starts at the verse it opened for.
+                    startVerseKey={
+                      item === initialPage ? initialVerseKey : undefined
+                    }
                   />
                 );
               }

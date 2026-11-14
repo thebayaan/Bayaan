@@ -30,6 +30,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {LocaleDirContext, ThemeProvider} from 'expo-router/react-navigation';
 // @ai-end
 import {PlayerHost} from '@/components/player/v2/PlayerHost';
+import {PlayerModalStack} from '@/components/player/v2/PlayerModalStack'; // @ai TECH_DEBT #260
 import {
   WhatsNewModal,
   WhatsNewModalRef,
@@ -621,7 +622,8 @@ function RootLayout() {
                       <NetworkStatusMonitor />
                       <ConfirmationDialogHost /* @ai: iPad confirmations */ />
                       <SheetProvider>
-                        <Stack
+                        {/* @ai TECH_DEBT #260: the Stack, hidden from Android screen readers while the full player is open */}
+                        <PlayerModalStack
                           screenOptions={{
                             headerShown: false,
                             contentStyle: {
@@ -694,7 +696,7 @@ function RootLayout() {
                             }
                           />
                           {/* @ai-end */}
-                        </Stack>
+                        </PlayerModalStack>
                         <PlayerHost />
                         {keyCommandsSupported() && <AppKeyCommands />}
                         <WhatsNewModal ref={whatsNewModalRef} />
