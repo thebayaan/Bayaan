@@ -218,15 +218,20 @@ test('--run-start: moves the tree, syncs the changed files, keeps a backup, writ
       'not ours\n',
     );
     // The copies that ran are saved.
-    const backups = readdirSync(join(f.home, '.claude')).filter(n =>
-      n.startsWith('scheduled-tasks-backup-'),
+    // in the run's state folder, not in ~/.claude.
+    assert.deepEqual(
+      readdirSync(join(f.home, '.claude')).filter(n =>
+        n.startsWith('scheduled-tasks-backup-'),
+      ),
+      [],
     );
+    const backups = readdirSync(join(f.state, 'task-backups'));
     assert.equal(backups.length, 1);
     assert.equal(
       readFileSync(
         join(
-          f.home,
-          '.claude',
+          f.state,
+          'task-backups',
           backups[0],
           'qariah-daily-triage-fix-loop',
           'SKILL.md',
@@ -284,9 +289,8 @@ test('--check: a live edit is a DRIFT line; the next --run-start repairs it and 
       liveText(f, 'qariah-promoter'),
       skill('qariah-promoter', 'v1'),
     );
-    const saved = readdirSync(join(f.home, '.claude'))
-      .filter(n => n.startsWith('scheduled-tasks-backup-'))
-      .map(n => join(f.home, '.claude', n, 'qariah-promoter', 'SKILL.md'))
+    const saved = readdirSync(join(f.state, 'task-backups'))
+      .map(n => join(f.state, 'task-backups', n, 'qariah-promoter', 'SKILL.md'))
       .filter(existsSync);
     assert.equal(readFileSync(saved[0], 'utf8'), 'edited in the app\n');
   } finally {
@@ -495,6 +499,80 @@ test('run-start.sh: syncs on the Mac (after a FAIL too), never in a cloud sessio
     assert.match(
       readFileSync(join(f.state, 'task-sync.drafts.txt'), 'utf8'),
       /^tasks=synced at=/,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('--run-start: only the newest 5 backup folders stay; with no --state-file nothing is saved', () => {
+  const f = fakeHome();
+  try {
+    const root = join(f.state, 'task-backups');
+    const old = ['20200101-000000', '20200102-000000', '20200103-000000'];
+    const newer = ['20250101-000000', '20250102-000000'];
+    for (const n of [...old, ...newer])
+      put(join(root, n, 'qariah-promoter', 'SKILL.md'), `${n}\n`);
+    put(join(root, 'README'), 'not a backup folder\n');
+    const r = runSync(f); // the triage loop and the auto-sprint files differ: one backup
+    assert.equal(r.last, 'tasks=synced');
+    const left = readdirSync(root).sort();
+    // 6 folders (5 before + the new one): the oldest one goes.
+    assert.equal(left.length, 6, left.join(' ')); // 5 folders + the README
+    assert.deepEqual(left.slice(0, 4), [
+      '20200102-000000',
+      '20200103-000000',
+      ...newer,
+    ]);
+    assert.ok(/^\d{8}-\d{6}$/.test(left[4]), left[4]);
+    assert.equal(left[5], 'README');
+    assert.equal(existsSync(join(root, old[0])), false);
+    // No --state-file: the repo copy still wins, and the line says nothing was saved.
+    put(join(f.live, 'qariah-promoter', 'SKILL.md'), 'edited in the app\n');
+    const n = spawnSync('bash', [LINK, '--run-start', 'drafts'], {
+      encoding: 'utf8',
+      env: f.env,
+      cwd: f.base,
+    });
+    assert.equal(n.status, 0);
+    assert.match(n.stdout, /qariah-promoter .*\n.*was NOT saved/);
+    assert.equal(
+      liveText(f, 'qariah-promoter'),
+      skill('qariah-promoter', 'v1'),
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('--run-start: a commit in the task tree that is not on origin/qariah-main → stale, nothing copied', () => {
+  const f = fakeHome();
+  try {
+    // A person commits in the detached tree: a checkout would leave the commit.
+    put(join(f.tree, REL, 'qariah-promoter', 'SKILL.md'), 'local commit\n');
+    git(f.tree, 'commit', '-q', '-am', 'local');
+    const local = git(f.tree, 'rev-parse', 'HEAD');
+    const r = runSync(f);
+    assert.equal(r.status, 0);
+    assert.equal(r.last, 'tasks=stale', r.stdout);
+    assert.match(
+      r.stdout,
+      /which is not on origin\/qariah-main .*so it stays there/,
+    );
+    assert.match(r.stdout, /nothing was copied/);
+    assert.equal(git(f.tree, 'rev-parse', 'HEAD'), local, 'the commit is kept');
+    for (const t of [
+      'qariah-daily-triage-fix-loop',
+      'qariah-daily-auto-sprint',
+      'qariah-promoter',
+    ])
+      assert.equal(liveText(f, t), skill(t, 'v1'), t);
+    assert.equal(
+      lstatSync(
+        join(f.live, 'qariah-release-auditor', 'SKILL.md'),
+      ).isSymbolicLink(),
+      true,
+      'not touched',
     );
   } finally {
     f.cleanup();

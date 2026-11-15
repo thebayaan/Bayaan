@@ -51,11 +51,15 @@
 #       #   synced   it copied one or more task files; no drift is left
 #       #   current  each live copy already matched; nothing to copy
 #       #   stale    the task tree did not reach origin/qariah-main (a failed fetch,
-#       #            local changes, a failed checkout); it synced from the commit it has
+#       #            local changes, a local commit, a failed checkout). It synced from the
+#       #            commit it has when that commit is on origin/qariah-main; else it
+#       #            copied nothing
 #       #   drift    a live copy still differs after the sync (the lines say which)
 #       #   no-tree  the task tree is missing; nothing was synced
 #       # It exits 0 on each of these (2 on a usage error): a sync problem never stops
-#       # the run. --state-file writes `tasks=<state> at=<epoch ms>` for run-end.sh.
+#       # the run. --state-file writes `tasks=<state> at=<epoch ms>` for run-end.sh, and
+#       # a live copy that differed is saved in <its folder>/task-backups/<time>/ (the
+#       # newest 5 stay).
 #
 #   --check and --run-start compare with the task file at the COMMIT of the task tree
 #   (`git show HEAD:<path>`), so an uncommitted edit in the tree never reaches a live
@@ -125,7 +129,35 @@ fi
 TASKS_TREE="${QARIAH_TASKS_TREE:-$HOME/claude/.qariah-tasks}"
 TRACKED_REL=".claude/scheduled-tasks"
 REPO_ROOT="$TASKS_TREE/$TRACKED_REL"
-BACKUP="$(dirname "$LIVE_ROOT")/scheduled-tasks-backup-$(date +%Y%m%d-%H%M%S)"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+# Where a live copy that differed is saved before the repo copy replaces it. A person's
+# run: ~/.claude/scheduled-tasks-backup-<time>/, as before. --run-start: the run's state
+# folder (<dirname of --state-file>/task-backups/<time>/), and only the newest
+# BACKUPS_KEPT of them stay, so a daily run does not add a folder to ~/.claude each day.
+# With no --state-file, a run saves nothing (the repo copy is in git; an edit made in the
+# app is then lost, and the line says so).
+BACKUPS_KEPT=5
+if [ "$MODE" = run ]; then
+  BACKUP_ROOT=""
+  [ -n "$STATE_FILE" ] && BACKUP_ROOT="$(dirname "$STATE_FILE")/task-backups"
+  BACKUP="${BACKUP_ROOT:+$BACKUP_ROOT/$STAMP}"
+else
+  BACKUP="$(dirname "$LIVE_ROOT")/scheduled-tasks-backup-$STAMP"
+fi
+
+# Delete all but the newest $2 backup folders in $1 (the names sort by time).
+prune_backups() {
+  local root="$1" keep="$2" d i n
+  local all=()
+  for d in "$root"/[0-9]*; do
+    [ -d "$d" ] && all+=("$d")
+  done
+  n=${#all[@]}
+  [ "$n" -le "$keep" ] && return 0
+  for ((i = 0; i < n - keep; i++)); do
+    rm -rf "${all[$i]}"
+  done
+}
 
 # Only tasks belonging to THIS project. Other tasks (backups, self-improvement)
 # are not this repo's business and are deliberately left alone.
@@ -242,6 +274,12 @@ update_tree() {
     say "WARN the task tree has local changes ($(printf '%s\n' "$dirty" | head -1 | cut -c1-120)), so it stays at $before. Nothing in it was changed." warn
     return
   fi
+  # A commit made in the tree is not on origin/qariah-main: a checkout would leave it.
+  if ! git -C "$TASKS_TREE" merge-base --is-ancestor HEAD origin/qariah-main 2>/dev/null; then
+    tree_ok=0
+    say "WARN the task tree is at $before, which is not on origin/qariah-main (a local commit, or no origin/qariah-main), so it stays there." warn
+    return
+  fi
   if ! git -C "$TASKS_TREE" checkout --detach --quiet origin/qariah-main 2>"$scratch/checkout.err"; then
     tree_ok=0
     say "WARN the checkout of origin/qariah-main failed ($(first_line "$scratch/checkout.err")). The tree stays at $before." warn
@@ -255,6 +293,14 @@ update_tree() {
   fi
 }
 update_tree
+
+# --run-start with a stale tree: copy from the tree's commit only when that commit is on
+# origin/qariah-main (reviewed text, only older). Else copy nothing.
+if [[ $MODE == run && $tree_ok -eq 0 ]] &&
+  ! git -C "$TASKS_TREE" merge-base --is-ancestor HEAD origin/qariah-main 2>/dev/null; then
+  say "WARN nothing was copied: the commit of the task tree is not on origin/qariah-main. The live files stay as they are." warn
+  finish_run stale
+fi
 
 # The tracked copy of a task. --check and --run-start: the file at the tree's commit,
 # in a temporary file. The default mode: the file in the tree. Prints the path; fails
@@ -346,10 +392,12 @@ for task in "${TASKS[@]}"; do
   else
     # A real file that differs. The REPO wins now — it is the reviewed copy —
     # but never discard the live one silently: it is what actually ran.
-    mkdir -p "$BACKUP/$task"
-    cp -p "$live" "$BACKUP/$task/SKILL.md"
     say "!  $task — live copy DIFFERED from the repo; repo wins" warn
-    say "   the live copy that ran is saved at $BACKUP/$task/SKILL.md — diff it" warn
+    if [ -n "$BACKUP" ] && mkdir -p "$BACKUP/$task" 2>/dev/null && cp -p "$live" "$BACKUP/$task/SKILL.md" 2>/dev/null; then
+      say "   the live copy that ran is saved at $BACKUP/$task/SKILL.md — diff it" warn
+    else
+      say "   the live copy that ran was NOT saved (no backup folder); the repo copy is in git" warn
+    fi
   fi
 
   if install_copy "$tracked" "$live" && [[ ! -L "$live" ]] && cmp -s "$live" "$tracked"; then
@@ -369,6 +417,7 @@ done
 at="$(git -C "$TASKS_TREE" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
 if [[ $MODE == run ]]; then
+  [ -n "$BACKUP_ROOT" ] && [ -d "$BACKUP_ROOT" ] && prune_backups "$BACKUP_ROOT" "$BACKUPS_KEPT"
   if [ "$drift" -ne 0 ]; then
     say "drift is left in: ${drifted[*]}"
     finish_run drift
