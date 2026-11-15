@@ -46,6 +46,8 @@
 #     archiving (TECH_DEBT #25).
 #   - records uploaded build metadata in `build/last-{beta,public-beta,prod}-
 #     build.json` + appends to `build/testflight-uploads.ndjson` (audit trail).
+#   - applies patches/ to node_modules (scripts/apply-patches.sh) and stops on
+#     a failure, before pod install and the archive (TECH_DEBT #401).
 #   - copies the widget fonts (scripts/sync-widget-fonts.js) before the archive.
 #     The child script then fails the archive when the widget extension lacks
 #     the fonts (scripts/check-widget-fonts.mjs), before the export (Sprint 51).
@@ -229,6 +231,16 @@ done
 
 if [ "$DRY_RUN" = true ] && [ "$UPLOAD" = true ]; then
     echo -e "${RED}❌ --dry-run and --upload are mutually exclusive.${NC}"
+    exit 1
+fi
+
+# Apply patches/ to node_modules before pod install and the archive (TECH_DEBT
+# #401). A node_modules from an older install can lack a new or changed patch:
+# 3.2.4 (3942) shipped without the #773 and #779 patches. Stop when one fails.
+# A dry run applies them too: it changes node_modules only, as postinstall does.
+echo -e "\n${YELLOW}🩹 Checking patches/ against node_modules...${NC}"
+if ! bash "$SCRIPT_DIR/apply-patches.sh" "$REPO_ROOT"; then
+    echo -e "${RED}❌ patch-package failed (see above). No pod install and no archive ran.${NC}"
     exit 1
 fi
 
