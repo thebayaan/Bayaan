@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # disk-floor.sh — check free disk on $HOME against runLimits.diskFloorGB.<kind>.
 #
-# Usage: bash scripts/disk-floor.sh <build|other>
+# Usage: bash scripts/disk-floor.sh <build|build-ios|other>
 #
 # The auto-sprint runs `disk-floor.sh build` once its scope is not empty, before the
 # first build. A both-platform gate uses 25–28 GB, and ENOSPC stopped the runs of
 # 09-10, 09-14 and 09-24. A skip day builds nothing, so run-start.sh checks only the
 # small `other` floor.
+#
+# `build-ios` is the check before the iOS half, after the Android half has run. It reads
+# runLimits.diskFloorGB.buildIos (the iOS Release build and the archive only). The
+# `build` floor counts both halves, so a second `build` check after Android needed about
+# 40 GB at the start: the auto-sprint held before iOS on 11-10, 11-11 and 11-14 with
+# 21 GB free (issue #944). `build-ios` purges the same way as `build`.
 #
 # For `build`: when free space is below the floor, it first removes the trees of held or
 # dead runs that hold nothing to lose (scripts/prune-held-trees.mjs: an earlier day's
@@ -35,9 +41,10 @@ set -uo pipefail
 
 kind="${1:-}"
 case "$kind" in
-  build | other) ;;
+  build | other) key="$kind" ;;
+  build-ios) key=buildIos ;;
   *)
-    echo "usage: bash scripts/disk-floor.sh <build|other>" >&2
+    echo "usage: bash scripts/disk-floor.sh <build|build-ios|other>" >&2
     exit 2
     ;;
 esac
@@ -48,9 +55,9 @@ limits_json="$(cd "$tree" && node "$tree/.claude/hooks/qariah-run-limits.cjs" --
   echo "disk-floor: FAIL cannot read runLimits ($limits_json)" >&2
   exit 1
 }
-floor_gb="$(printf '%s' "$limits_json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=((JSON.parse(s).limits||{}).diskFloorGB||{})[process.argv[1]];console.log(v==null?"":v)})' "$kind")"
+floor_gb="$(printf '%s' "$limits_json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=((JSON.parse(s).limits||{}).diskFloorGB||{})[process.argv[1]];console.log(v==null?"":v)})' "$key")"
 if [ -z "$floor_gb" ]; then
-  echo "disk-floor: FAIL runLimits.diskFloorGB.$kind is not set" >&2
+  echo "disk-floor: FAIL runLimits.diskFloorGB.$key is not set" >&2
   exit 1
 fi
 
@@ -63,20 +70,23 @@ if [ -z "$gb" ]; then
 fi
 kb_before="$(free_kb)"
 purged=0
-if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
+# Only a build check purges; `other` (run-start.sh) never deletes anything.
+purge=0
+case "$kind" in build | build-ios) purge=1 ;; esac
+if [ "$gb" -lt "$floor_gb" ] && [ "$purge" -eq 1 ]; then
   purged=1
-  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Removing the held run trees that hold nothing to lose."
+  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB $kind floor. Removing the held run trees that hold nothing to lose."
   (cd "$tree" && node "$tree/scripts/prune-held-trees.mjs")
   gb="$(free_gb)"
 fi
-if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
-  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Deleting the regenerable output of idle trees."
+if [ "$gb" -lt "$floor_gb" ] && [ "$purge" -eq 1 ]; then
+  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB $kind floor. Deleting the regenerable output of idle trees."
   # --releases: the retention rule for ~/qariah-releases runs only here, below the floor.
   (cd "$tree" && node "$tree/scripts/disk-purge.mjs" --releases)
   gb="$(free_gb)"
 fi
-if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
-  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Purging the build caches once."
+if [ "$gb" -lt "$floor_gb" ] && [ "$purge" -eq 1 ]; then
+  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB $kind floor. Purging the build caches once."
   if pgrep -x xcodebuild >/dev/null 2>&1; then
     echo "disk-floor: kept DerivedData: an xcodebuild runs."
   else

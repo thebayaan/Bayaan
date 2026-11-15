@@ -1296,11 +1296,13 @@ test('only disk-floor.sh passes --releases (below the floor); run-end.sh never d
     calls.map(l => l.trim()),
     ['(cd "$tree" && node "$tree/scripts/disk-purge.mjs" --releases)'],
   );
-  // The call sits in the block that runs only when free disk is below the build floor.
+  // The call sits in the block that runs only when free disk is below a build floor
+  // (`build` or `build-ios`, issue #944). `other` never purges.
   const before = floor.slice(0, floor.indexOf(calls[0]));
   assert.match(
     before.slice(before.lastIndexOf('if [')),
-    /^if \[ "\$gb" -lt "\$floor_gb" \] && \[ "\$kind" = build \]; then/,
+    /^if \[ "\$gb" -lt "\$floor_gb" \] && \[ "\$purge" -eq 1 \]; then/,
   );
+  assert.match(floor, /^case "\$kind" in build \| build-ios\) purge=1 ;; esac$/m);
   assert.equal(/--releases/.test(read('run-end.sh')), false);
 });
