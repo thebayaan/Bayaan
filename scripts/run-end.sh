@@ -14,11 +14,19 @@
 #   2. autoSprint, auditor, promoter: removes the .claude/.autonomous-run marker that the run
 #      armed. The auditor and the promoter write their name in it. A run does not remove the
 #      marker of another run (an empty marker is the auto-sprint's).
+#   2b. autoSprint on the Mac: deletes android/app/build and ios/build of the run's own tree
+#      (`../qariah-v2-auto-<date>`), held or not (scripts/disk-purge.mjs --own-build-output).
+#      The APK is in ~/qariah-releases (android-archive.sh copies it), the IPA too
+#      (qariah-ios-archive.sh), and the evidence is in ~/qariah-releases/evidence/. A store
+#      build with no copy there moves to ~/qariah-releases/saved-builds/ first.
 #   3. Posts one line as a comment on the pinned GitHub issue "Daily card" (label `ops`),
 #      and creates and pins that issue if it is missing:
-#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n>
+#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n>
 #      date is the date in the owner's time zone (QARIAH_TZ, default America/Los_Angeles)
 #      when the run started. On the Mac that is the local date; a cloud VM runs on UTC.
+#      freeGB is the free disk on $HOME now. purgedGB is the GB that this run's purges
+#      freed: the disk-floor.sh lines in <state dir>/disk-freed.ndjson since the run
+#      started (the last 8 h when the start is unknown), and step 2b.
 #   4. Shadow mode: when `run-start.sh triage --shadow` wrote <root>/.claude/.shadow-run,
 #      the line goes to the issue "Daily card (shadow)" instead, and this script removes
 #      the marker.
@@ -50,7 +58,7 @@ root="$(dirname "${common:-$here/../.git}")"
 state_dir="${QARIAH_RUN_STATE_DIR:-$root/.claude/.run-state}"
 
 # --- 1. counts -----------------------------------------------------------------------
-read -r tool_calls minutes run_date < <(
+read -r tool_calls minutes run_date started_ms < <(
   STATE_DIR="$state_dir" TASK="$task" node -e '
     const fs = require("fs"), path = require("path");
     const dir = process.env.STATE_DIR, task = process.env.TASK;
@@ -67,11 +75,48 @@ read -r tool_calls minutes run_date < <(
     } catch {}
     const d = new Date(best ? best.startedAt : Date.now());
     const date = d.toLocaleDateString("en-CA", { timeZone: process.env.QARIAH_TZ || "America/Los_Angeles" });
-    console.log(best ? `${best.toolCalls} ${best.minutes} ${date}` : `unknown unknown ${date}`);
-  ' 2>/dev/null || echo "unknown unknown $(date +%F)"
+    const started = best && Number.isFinite(best.startedAt) ? best.startedAt : "unknown";
+    console.log(best ? `${best.toolCalls} ${best.minutes} ${date} ${started}` : `unknown unknown ${date} unknown`);
+  ' 2>/dev/null || echo "unknown unknown $(date +%F) unknown"
 )
 
-line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes"
+# --- 1b. the auto-sprint's own build output ---------------------------------------------
+free_kb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print $4}'; }
+own_freed_kb=0
+if [ "$task" = autoSprint ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
+  own_tree="$(dirname "$root")/qariah-v2-auto-$run_date"
+  if [ -d "$own_tree" ]; then
+    kb0="$(free_kb)"
+    if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
+      node "$here/disk-purge.mjs" --own-build-output="$own_tree" --dry-run 2>&1 | sed 's/^/run-end: /'
+    else
+      node "$here/disk-purge.mjs" --own-build-output="$own_tree" 2>&1 | sed 's/^/run-end: /'
+    fi
+    kb1="$(free_kb)"
+    if [ -n "$kb0" ] && [ -n "$kb1" ] && [ "$kb1" -gt "$kb0" ]; then own_freed_kb=$((kb1 - kb0)); fi
+  fi
+fi
+
+# --- 1c. disk: free now, and what this run's purges freed -------------------------------
+free_gb="$(df -k "$HOME" 2>/dev/null | awk 'NR==2 {print int($4 / 1024 / 1024)}')"
+purged_gb="$(
+  STATE_DIR="$state_dir" STARTED="$started_ms" OWN_KB="$own_freed_kb" node -e '
+    const fs = require("fs"), path = require("path");
+    const since = /^[0-9]+$/.test(process.env.STARTED || "") ? Number(process.env.STARTED) : Date.now() - 8 * 3600e3;
+    let gb = Number(process.env.OWN_KB || 0) / 1024 / 1024;
+    try {
+      for (const l of fs.readFileSync(path.join(process.env.STATE_DIR, "disk-freed.ndjson"), "utf8").split("\n")) {
+        try {
+          const j = JSON.parse(l);
+          if (j.at >= since && Number.isFinite(j.freedGB)) gb += j.freedGB;
+        } catch {}
+      }
+    } catch {}
+    console.log(gb.toFixed(1));
+  ' 2>/dev/null || echo unknown
+)"
+
+line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes freeGB=${free_gb:-unknown} purgedGB=${purged_gb:-unknown}"
 echo "$line"
 
 # --- 2. marker -----------------------------------------------------------------------

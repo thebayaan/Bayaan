@@ -12,10 +12,18 @@
 # dead runs that hold nothing to lose (scripts/prune-held-trees.mjs: an earlier day's
 # `qariah-v2-auto-<date>`, a leftover `qariah-v2-audit-<sha>`; pushed, only version-file
 # changes, no process inside). A held sprint kept its 17 GB tree, so each later run failed
-# this floor too (2026-11-10 and 11-11). Then, if still below, it purges what a build makes
+# this floor too (2026-11-10 and 11-11). Then, if still below, it deletes the regenerable
+# output of idle trees (scripts/disk-purge.mjs: node_modules, ios/Pods and the build
+# folders of an earlier auto-sprint tree, of a worktree with no change in 3 days, and of a
+# scratch checkout with no change in 24 hours; old lab APKs; DerivedData/Bayaan-* and
+# DerivedData/WebDriverAgent-*; the simulators of a removed runtime). The run held at this
+# floor on 11-10, 11-11, 11-13 and 11-14 while that output used most of the disk.
+# Then, if still below, it purges what a build makes
 # again by itself, once: DerivedData/Qariah-*, the Gradle transforms, the npm and CocoaPods
 # caches, and the `expo-sqlite-*` folders that a full Jest run leaves in $TMPDIR (older than
 # one hour, TECH_DEBT #317). The next build is slower. Nothing is lost.
+# When a purge ran, it adds one line to <state dir>/disk-freed.ndjson (the GB before, after
+# and freed). scripts/run-end.sh puts the sum in the run's run-health line (purgedGB=).
 # The Gradle transforms stay while a Gradle daemon runs, and DerivedData stays while an
 # xcodebuild runs: on 2026-11-11 the purge deleted the transforms under an idle daemon, and
 # the next build of another session failed with NoSuchFileException.
@@ -44,14 +52,23 @@ if [ -z "$floor_gb" ]; then
 fi
 
 free_gb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print int($4 / 1024 / 1024)}'; }
+free_kb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print $4}'; }
 gb="$(free_gb)"
 if [ -z "$gb" ]; then
   echo "disk-floor: FAIL df could not read $HOME" >&2
   exit 1
 fi
+kb_before="$(free_kb)"
+purged=0
 if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
+  purged=1
   echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Removing the held run trees that hold nothing to lose."
   (cd "$tree" && node "$tree/scripts/prune-held-trees.mjs")
+  gb="$(free_gb)"
+fi
+if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
+  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Deleting the regenerable output of idle trees."
+  (cd "$tree" && node "$tree/scripts/disk-purge.mjs")
   gb="$(free_gb)"
 fi
 if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
@@ -69,6 +86,21 @@ if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
   rm -rf "$HOME"/.npm/_cacache "$HOME"/Library/Caches/CocoaPods
   find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'expo-sqlite-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
   gb="$(free_gb)"
+fi
+if [ "$purged" -eq 1 ]; then
+  kb_after="$(free_kb)"
+  freed="$(awk -v a="${kb_after:-0}" -v b="${kb_before:-0}" 'BEGIN { d = (a - b) / 1024 / 1024; if (d < 0) d = 0; printf "%.1f", d }')"
+  echo "disk-floor: the purge freed ${freed} GB (df)"
+  common="$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
+  if [ -n "$common" ]; then
+    state_dir="${QARIAH_RUN_STATE_DIR:-$(dirname "$common")/.claude/.run-state}"
+    mkdir -p "$state_dir" 2>/dev/null &&
+      printf '{"at":%s,"kind":"%s","beforeGB":%s,"afterGB":%s,"freedGB":%s}\n' \
+        "$(node -e 'console.log(Date.now())')" "$kind" \
+        "$(awk -v k="${kb_before:-0}" 'BEGIN { printf "%.1f", k / 1024 / 1024 }')" \
+        "$(awk -v k="${kb_after:-0}" 'BEGIN { printf "%.1f", k / 1024 / 1024 }')" \
+        "$freed" >>"$state_dir/disk-freed.ndjson"
+  fi
 fi
 if [ "$gb" -lt "$floor_gb" ]; then
   echo "disk-floor: FAIL only ${gb} GB free on \$HOME. A $kind step needs ${floor_gb} GB. Do not delete anything to continue: a scheduled run never removes a worktree or a cache by hand. Stop, and report this line and the prune-held-trees lines above (they name each tree that was kept, and why)." >&2
