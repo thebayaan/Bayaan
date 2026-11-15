@@ -18,8 +18,18 @@ const pkg = JSON.parse(
   readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
 );
 
-for (const name of ['android', 'ios', 'eas-build-pre-install', 'prebuild']) {
+for (const name of ['android', 'ios', 'prebuild']) {
   test(`npm script "${name}" copies the widget fonts first`, () => {
     assert.match(pkg.scripts[name], /^node scripts\/sync-widget-fonts\.js && /);
   });
 }
+
+// EAS runs this npm hook after the install, before the Gradle or Xcode build.
+// Not eas-build-pre-install: upstream's rewayahDataManifest.test.ts requires
+// that hook to be the manifest check and nothing else.
+test('npm script "eas-build-post-install" copies the widget fonts', () => {
+  assert.equal(
+    pkg.scripts['eas-build-post-install'],
+    'node scripts/sync-widget-fonts.js',
+  );
+});

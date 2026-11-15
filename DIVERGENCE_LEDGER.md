@@ -2372,12 +2372,12 @@ probably has the defect on iOS too (not checked on a Bayaan build). An upstream 
 ## #904: build guards (2026-11-15, TECH_DEBT #394, #401, #363)
 
 Off-sprint backlog item (owner reply `Backlog go`, 2026-11-13). Upstream-first check: upstream `package.json` has
-the same `android`, `ios` and `eas-build-pre-install` scripts, and its widget fonts are also git-ignored copies that
+the same `android` and `ios` scripts and no EAS font copy, and its widget fonts are also git-ignored copies that
 only `prebuild` makes. So the font row is a generic fix. An upstream chore PR needs the owner's OK and a message to
 Osman first. The other rows change Qariah files only.
 
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
-| `package.json` scripts `android`, `ios`, `eas-build-pre-install` | Each script runs `node scripts/sync-widget-fonts.js` first (`prebuild` already does, as upstream). `scripts/__tests__/widget-fonts-npm-scripts.test.mjs` (NEW) checks the four scripts | A dev build or an EAS build had widgets with no Quran font (TECH_DEBT #363) | ✅ Yes — upstream has the same gap | Upstream candidate (chore PR, owner's OK first). A sync that takes upstream's script lines fails the test | — |
+| `package.json` scripts `android`, `ios` and the new `eas-build-post-install` | `android` and `ios` run `node scripts/sync-widget-fonts.js` first (`prebuild` already does, as upstream). EAS runs the copy in a new `eas-build-post-install` hook, after the install and before the Gradle or Xcode build. Not in `eas-build-pre-install`: upstream's `services/mushaf/__tests__/rewayahDataManifest.test.ts` requires that hook to be the manifest check only. `scripts/__tests__/widget-fonts-npm-scripts.test.mjs` (NEW) checks the four scripts | A dev build or an EAS build had widgets with no Quran font (TECH_DEBT #363) | ✅ Yes — upstream has the same gap | Upstream candidate (chore PR, owner's OK first). A sync that takes upstream's script lines fails the test | — |
 | `scripts/apply-patches.sh` (NEW), `scripts/android-archive.sh`, `scripts/qariah-ios-archive.sh`, `scripts/__tests__/apply-patches.test.mjs` (NEW) | Both archive scripts run `patch-package --error-on-fail` before the build and stop when a patch does not apply. The inherited `scripts/ios-archive.sh` does not change | 3.2.4 (3942) shipped without the #773 and #779 patches (TECH_DEBT #401) | ❌ No (Qariah files) | Local-only | — |
 | `scripts/check-branding.sh` check 1b, `scripts/__tests__/check-branding.test.mjs` | The brand file-name match is case-blind and the separator is optional (`BAYAAN-share.png`, `bayaanShare.png`). No new allowlist line: the new match finds no line on the tree that the old match did not find | TECH_DEBT #394 | ❌ No (Qariah files) | Local-only | — |
