@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>920 mock current</title>
+<!--
+Plan (current). The shipped state, for comparison: the card cuts the whole display name at the end of the line (design rule C5), so the cut can land inside the honorific.
+Color: the theme tokens of docs/design/design-rules.md section 2 by name (background, backgroundSecondary, text, textSecondary, card, light), light and dark; card fills are text at 4 %, borders text at 6 %; no new hue. The A10s cells are Lite mode (P7): flat fills, no gradient, no shadow. The iPhone cells approximate the iOS glass card with a translucent fill.
+Type: Manrope for the Latin UI, IBM Plex Sans Arabic for the Arabic UI (i18n/fonts.ts). In the English UI the Arabic honorific falls back to IBM Plex Sans Arabic here; the phone uses its system Arabic font, a few pt different in width. Sizes are the code's moderateScale(n) values: name 11 (BrowseReciterCard) and 11.5 (RecentReciterCard), caption 9, section title 18.
+Layout: the shipped components only: BrowseReciterCard (120 x 140) on the Listen rows, RecentReciterCard (120) on Continue Listening. No new component.
+Motion: none.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<div id="device"></div>
+<script>window.OPTION = 'current';</script>
+<script src="screens.js"></script>
+</body>
+<!-- notes
+Not an option. The shipped cut, drawn with the browser's end-of-line ellipsis. The phone's cut point can differ by a letter; the defect is the same: the cut lands inside, or just before, the honorific.
+New strings: none.
+-->
+</html>

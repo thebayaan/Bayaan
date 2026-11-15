@@ -1,0 +1,424 @@
+/* Shared styles of the #920 mock set (current, A, B). Tokens: docs/design/design-rules.md, section 2. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+html.theme-light {
+  --bg: #f4f3ec;
+  --bg2: #edebe3;
+  --text: #06151c;
+  --text2: #052c39;
+  --card: #dcdeda;
+  --light: #f4f4f4;
+  --t: 6, 21, 28;
+  --t2: 5, 44, 57;
+  --glass: rgba(255, 255, 255, 0.55);
+  --bar: rgba(237, 235, 227, 0.96);
+}
+html.theme-dark {
+  --bg: #050b10;
+  --bg2: #06151c;
+  --text: #ffffff;
+  --text2: #b0b0b0;
+  --card: #050b10;
+  --light: #242326;
+  --t: 255, 255, 255;
+  --t2: 176, 176, 176;
+  --glass: rgba(255, 255, 255, 0.07);
+  --bar: rgba(6, 21, 28, 0.96);
+}
+html[lang='en'] {
+  --ui: 'Manrope', 'IBM Plex Sans Arabic', sans-serif;
+}
+html[lang='ar'] {
+  --ui: 'IBM Plex Sans Arabic', 'Manrope', sans-serif;
+}
+body {
+  background: var(--bg);
+}
+#device {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--ui);
+}
+button,
+a {
+  font-family: inherit;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sb);
+  background: var(--bg);
+  z-index: 5;
+}
+.content {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+/* Sections of the Listen tab (components/RecitersView.tsx) */
+.sec {
+  margin-bottom: calc(24px * var(--f));
+}
+.sec-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 calc(16px * var(--f));
+  margin-bottom: calc(16px * var(--f));
+}
+.sec-t {
+  font-size: calc(18px * var(--f));
+  font-weight: 600;
+  line-height: 1.35;
+}
+.sec-a {
+  font-size: calc(13px * var(--f));
+  font-weight: 500;
+  color: rgba(var(--t2), 0.5);
+  padding: calc(8px * var(--f)) 0;
+}
+.row {
+  display: flex;
+  gap: calc(8px * var(--f));
+  padding: 0 calc(16px * var(--f));
+}
+
+/* The qariah name line. `.split` is the new row: the name cuts, the honorific does not. */
+.nm {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.nm.split {
+  display: flex;
+  align-items: baseline;
+  gap: 0.28em;
+  text-overflow: clip;
+}
+.nm.split .base {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nm.split .hon {
+  flex: none;
+  white-space: nowrap;
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
+  letter-spacing: 0;
+}
+
+/* BrowseReciterCard, 120 x 140 */
+.bcard {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: calc(120px * var(--f));
+  height: calc(140px * var(--f));
+  border-radius: calc(14px * var(--f));
+  overflow: hidden;
+  border: 1px solid rgba(var(--t), 0.06);
+  background: rgba(var(--t), 0.04);
+  text-align: start;
+}
+.ios .bcard,
+.ios .rcard {
+  background: var(--glass);
+  border-color: rgba(var(--t), 0.04);
+}
+.bimg,
+.rimg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  color: var(--light);
+}
+.bimg {
+  flex: 1;
+}
+.bcontent {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1px * var(--f));
+  padding: calc(6px * var(--f)) calc(8px * var(--f));
+}
+.bname {
+  font-size: calc(11px * var(--f));
+  font-weight: 600;
+  line-height: calc(14px * var(--f));
+  letter-spacing: -0.2px;
+}
+.bcap {
+  font-size: calc(9px * var(--f));
+  line-height: calc(12px * var(--f));
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* RecentReciterCard (Continue Listening), 120 wide */
+.rcard {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--f));
+  width: calc(120px * var(--f));
+  padding: calc(6px * var(--f));
+  border-radius: calc(14px * var(--f));
+  overflow: hidden;
+  border: 1px solid rgba(var(--t), 0.06);
+  background: rgba(var(--t), 0.04);
+}
+.rimg {
+  aspect-ratio: 1;
+  border-radius: calc(8px * var(--f));
+}
+.rname {
+  font-size: calc(11.5px * var(--f));
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+}
+.rzone {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4px * var(--f));
+  width: 100%;
+  padding: calc(5px * var(--f)) calc(6px * var(--f));
+  border-radius: calc(8px * var(--f));
+  background: rgba(var(--t), 0.06);
+  text-align: start;
+}
+.rsurah {
+  font-size: calc(9.5px * var(--f));
+  font-weight: 500;
+  color: rgba(var(--t), 0.7);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rprog {
+  display: flex;
+  align-items: center;
+  gap: calc(4px * var(--f));
+  direction: ltr;
+}
+.rprog svg {
+  width: calc(12px * var(--f));
+  height: calc(12px * var(--f));
+  flex: none;
+}
+.rtrack {
+  flex: 1;
+  height: calc(4px * var(--f));
+  border-radius: 2px;
+  background: rgba(var(--t), 0.08);
+  overflow: hidden;
+}
+.rfill {
+  height: 100%;
+  background: rgba(var(--t), 0.35);
+}
+.rtime {
+  font-size: calc(7.5px * var(--f));
+  font-weight: 700;
+  color: rgba(var(--t), 0.5);
+  min-width: calc(12px * var(--f));
+  text-align: right;
+}
+
+/* The "Browse by" top card (components/hero/ListenTabTopGrid.tsx), Lite: one flat tint */
+.btop {
+  margin: calc(8px * var(--f)) calc(16px * var(--f)) calc(24px * var(--f));
+  padding: calc(18px * var(--f)) calc(16px * var(--f)) calc(16px * var(--f));
+  border-radius: calc(20px * var(--f));
+  background: rgba(164, 187, 169, 0.28);
+}
+.theme-dark .btop {
+  background: rgba(47, 80, 89, 0.45);
+}
+.eyebrow {
+  font-size: calc(10px * var(--f));
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--text2);
+}
+[lang='ar'] .eyebrow,
+[lang='ar'] .bname,
+[lang='ar'] .rname {
+  letter-spacing: 0;
+}
+.btitle {
+  font-size: calc(22px * var(--f));
+  font-weight: 700;
+  margin: calc(4px * var(--f)) 0 calc(14px * var(--f));
+}
+.tiles {
+  display: flex;
+  gap: calc(8px * var(--f));
+}
+.tile {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(8px * var(--f));
+  padding: calc(16px * var(--f)) 0 calc(14px * var(--f));
+  border-radius: calc(14px * var(--f));
+  background: rgba(255, 255, 255, 0.85);
+  font-size: calc(13px * var(--f));
+  font-weight: 700;
+}
+.theme-dark .tile {
+  background: rgba(255, 255, 255, 0.06);
+}
+.tile svg {
+  width: calc(26px * var(--f));
+  height: calc(26px * var(--f));
+}
+
+/* Chrome: Android floating player + tab bar; iOS mini player + tab bar + home indicator */
+.fplayer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: calc(10px * var(--f));
+  padding: 0 calc(8px * var(--f));
+  background: var(--bar);
+  border: 1px solid rgba(var(--t), 0.1);
+  z-index: 6;
+}
+.fp-art {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  color: var(--light);
+}
+.fp-text {
+  flex: 1;
+  min-width: 0;
+}
+.fp-t {
+  font-size: calc(14px * var(--f));
+  font-weight: 600;
+  line-height: 1.3;
+}
+.fp-s {
+  font-size: calc(12px * var(--f));
+  color: rgba(var(--t2), 0.7);
+  line-height: 1.3;
+}
+.fp-play {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fp-play svg {
+  width: 22px;
+  height: 22px;
+}
+.tabbar {
+  position: absolute;
+  display: flex;
+  background: var(--bar);
+  border: 1px solid rgba(var(--t), 0.1);
+  z-index: 6;
+}
+.tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin: 5px 0;
+  border-radius: 100px;
+  font-size: calc(10px * var(--f));
+  font-weight: 500;
+  color: rgba(var(--t), 0.5);
+}
+.tab.on {
+  color: var(--text);
+  background: rgba(var(--t), 0.08);
+}
+.tab svg {
+  width: 22px;
+  height: 22px;
+}
+.search-btn {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bar);
+  border: 1px solid rgba(var(--t), 0.1);
+  border-radius: 50%;
+  z-index: 6;
+}
+.search-btn svg {
+  width: 24px;
+  height: 24px;
+}
+.home-ind {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 134px;
+  height: 5px;
+  margin-left: -67px;
+  border-radius: 3px;
+  background: var(--text);
+  z-index: 7;
+}
+
+/* RecitationCard, 120 x 164, a fixed 56 text block */
+.ncard {
+  height: calc(164px * var(--f));
+}
+.ncontent {
+  height: calc(56px * var(--f));
+}
+.nname {
+  font-size: calc(9.5px * var(--f));
+  font-weight: 500;
+  line-height: calc(13px * var(--f));
+  color: var(--text2);
+}
+.nrange {
+  opacity: 0.6;
+}

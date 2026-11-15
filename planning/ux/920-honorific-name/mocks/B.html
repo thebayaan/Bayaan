@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>920 mock B</title>
+<!--
+Plan (B). The name line cuts only the name; the honorific stays whole after it; the era note moves to the caption line of a BrowseReciterCard, after the rewayah, only when the whole caption fits.
+Color: the theme tokens of docs/design/design-rules.md section 2 by name (background, backgroundSecondary, text, textSecondary, card, light), light and dark; card fills are text at 4 %, borders text at 6 %; no new hue. The A10s cells are Lite mode (P7): flat fills, no gradient, no shadow. The iPhone cells approximate the iOS glass card with a translucent fill.
+Type: Manrope for the Latin UI, IBM Plex Sans Arabic for the Arabic UI (i18n/fonts.ts). In the English UI the Arabic honorific falls back to IBM Plex Sans Arabic here; the phone uses its system Arabic font, a few pt different in width. Sizes are the code's moderateScale(n) values: name 11 (BrowseReciterCard) and 11.5 (RecentReciterCard), caption 9, section title 18.
+Layout: the shipped components only: BrowseReciterCard (120 x 140) on the Listen rows, RecentReciterCard (120) on Continue Listening. No new component.
+Motion: none.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<div id="device"></div>
+<script>window.OPTION = 'B';</script>
+<script src="screens.js"></script>
+</body>
+<!-- notes
+Name line: as in A (two texts; the name cuts; the honorific does not cut, IBM Plex Sans Arabic SemiBold, letterSpacing 0).
+Caption (BrowseReciterCard only): the rewayah label, then the era note without its parentheses ("Hafs · ~2010s"), only when the whole caption fits on its line (measure with onTextLayout). When it does not fit, the caption is the rewayah alone, as today. Result: the era note shows on 7 of 8 English Paradise cards (not Zahiyya Sharkas: "4 rewayat available · ~2010s" is 115 pt of a 103 pt line) and on 0 of 8 Arabic cards (the shortest, "حفص · ثمانينيات القرن العشرين", is 108 pt). Cards with no qariah caption (RecentReciterCard, CircularReciterCard, RecitationCard, the Continue Listening hero) do not show the era note.
+new string: qariah:reciterCard.rewayahWithEra, en "{{rewayah}} · {{era}}", ar "{{rewayah}} · {{era}}" (from the review pack, design rules V8 and R7). Not formatList: it joins two items with "and".
+Accessibility: as in A. BrowseReciterCard's linked Pressable gets accessibilityRole="button" and accessibilityLabel = the full catalog name and the caption; the RecentReciterCard name row is one element with the full name.
+Same-name cards: "Wadouda AlManialawia" and "Wadouda Badr" both show "Wadouda… رحمها الله" and "Hafs · ~1920s" at 120 pt; the photo and the label tell them apart.
+Icon-only labels: none new.
+Motion: none.
+-->
+</html>
