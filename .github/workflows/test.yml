@@ -3,6 +3,7 @@ name: Test
 # Qariah branches: upstream's main/develop never run on the fork.
 # A merge to qariah-main does not run it again: main-check.yml calls it on the
 # qariah-main head three times a day (2026-10-25, to save Actions minutes).
+# Qariah's own blocking steps run in qariah-checks.yml (TECH_DEBT #359).
 on:
   workflow_call:
   push:
@@ -71,8 +72,3 @@ jobs:
             set -- --testPathIgnorePatterns /node_modules/ '\.alldbs\.' allDbSuitesInCi
           fi
           npm run test:ci -- --maxWorkers=2 "$@"
-
-      # Jest does not collect the node:test *.test.mjs files (TECH_DEBT #175).
-      - name: Script tests (node --test)
-        if: success() || failure()
-        run: npm run test:scripts
