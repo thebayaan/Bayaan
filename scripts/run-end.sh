@@ -18,7 +18,8 @@
 #      (`../qariah-v2-auto-<date>`), held or not (scripts/disk-purge.mjs --own-build-output).
 #      The APK is in ~/qariah-releases (android-archive.sh copies it), the IPA too
 #      (qariah-ios-archive.sh), and the evidence is in ~/qariah-releases/evidence/. A store
-#      build with no copy there moves to ~/qariah-releases/saved-builds/ first.
+#      build, the R8 mapping or the native debug symbols with no copy there move to
+#      ~/qariah-releases/saved-builds/ first.
 #   3. Posts one line as a comment on the pinned GitHub issue "Daily card" (label `ops`),
 #      and creates and pins that issue if it is missing:
 #        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n>

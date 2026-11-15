@@ -6,7 +6,7 @@
 // scripts/disk-purge.mjs deletes regenerable build output when the disk is below the build
 // floor. The daily auto-sprint held at that floor on 2026-11-10, 11-11, 11-13 and 11-14.
 // These tests check the selection rules: what it deletes, what it keeps, and that it
-// never deletes a store build.
+// never deletes a store build, a symbol file or a simulator.
 //
 // Run:  node --test scripts/__tests__/disk-purge.test.mjs
 //
@@ -20,12 +20,14 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {
   existsSync,
   lstatSync,
+  lutimesSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -39,7 +41,10 @@ import {
   duBytes,
   isRegenerable,
   isStoreBuild,
+  isSymbolFile,
+  lsofBusy,
   parseWorktreeList,
+  parseWorktrees,
   plan,
   readSessions,
   recentChange,
@@ -63,12 +68,15 @@ function ageAll(dir, ms) {
   if (s.isDirectory()) {
     for (const name of readdirSync(dir)) ageAll(join(dir, name), ms);
   }
-  if (!s.isSymbolicLink()) utimesSync(dir, ms / 1000, ms / 1000);
+  if (s.isSymbolicLink()) lutimesSync(dir, ms / 1000, ms / 1000);
+  else utimesSync(dir, ms / 1000, ms / 1000);
 }
 
 function touch(path, ms = NOW) {
   utimesSync(path, ms / 1000, ms / 1000);
 }
+
+const tmp = () => realpathSync(mkdtempSync(join(tmpdir(), 'disk-purge-')));
 
 test('isRegenerable: only the five folders, at any depth', () => {
   for (const p of [
@@ -85,16 +93,22 @@ test('isRegenerable: only the five folders, at any depth', () => {
     assert.equal(isRegenerable(p.split('/')), false, p);
 });
 
-test('isStoreBuild: an aab, an ipa, a release apk; not a debug apk', () => {
+test('isStoreBuild and isSymbolFile: the files that a build cannot make again the same', () => {
   assert.equal(isStoreBuild('bundle/release/app-release.aab'), true);
   assert.equal(isStoreBuild('export/Qariah.ipa'), true);
   assert.equal(isStoreBuild('apk/release/app-release.apk'), true);
   assert.equal(isStoreBuild('apk/debug/app-debug.apk'), false);
   assert.equal(isStoreBuild('apk/release/output-metadata.json'), false);
+  assert.equal(isSymbolFile('mapping/release/mapping.txt'), true);
+  assert.equal(
+    isSymbolFile('native-debug-symbols/release/native-debug-symbols.zip'),
+    true,
+  );
+  assert.equal(isSymbolFile('logs/manifest-merger-release-report.txt'), false);
 });
 
 test('recentChange: sees a source edit, not a deep file in node_modules or .git', () => {
-  const root = mkdtempSync(join(tmpdir(), 'disk-purge-'));
+  const root = tmp();
   try {
     put(join(root, 'src', 'a.ts'));
     put(join(root, 'node_modules', 'pkg', 'lib', 'deep', 'b.js'));
@@ -115,35 +129,96 @@ test('recentChange: sees a source edit, not a deep file in node_modules or .git'
   }
 });
 
-test('parseWorktreeList, readSessions and sessionActivity', () => {
-  assert.deepEqual(
-    parseWorktreeList(
-      'worktree /a/main\nHEAD 1\nbranch refs/heads/x\n\nworktree /a/wt\nHEAD 2\ndetached\n',
-    ),
-    ['/a/main', '/a/wt'],
-  );
-  const root = mkdtempSync(join(tmpdir(), 'disk-purge-'));
+test('parseWorktrees: the paths and the locked trees', () => {
+  const porcelain =
+    'worktree /a/main\nHEAD 1\nbranch refs/heads/x\n\n' +
+    'worktree /a/wt\nHEAD 2\ndetached\nlocked\n\n' +
+    'worktree /a/wt2\nHEAD 3\nbranch refs/heads/y\nlocked agent at work\n\n' +
+    'worktree /a/wt3\nHEAD 4\nbranch refs/heads/z\nprunable gitdir file points to non-existent location\n';
+  assert.deepEqual(parseWorktrees(porcelain), [
+    {path: '/a/main', locked: false},
+    {path: '/a/wt', locked: true},
+    {path: '/a/wt2', locked: true},
+    {path: '/a/wt3', locked: false},
+  ]);
+  assert.deepEqual(parseWorktreeList(porcelain), [
+    '/a/main',
+    '/a/wt',
+    '/a/wt2',
+    '/a/wt3',
+  ]);
+});
+
+test('readSessions fails closed; sessionActivity compares real paths', () => {
+  const root = tmp();
   try {
-    assert.deepEqual(readSessions(join(root, 'missing')), []);
+    assert.equal(
+      readSessions(join(root, 'missing')),
+      null,
+      'no folder → unknown',
+    );
     const dir = join(root, 'sessions');
     put(
+      join(dir, 'acct', 'env', 'local_0.json'),
+      JSON.stringify({lastActivityAt: 7}),
+    );
+    assert.equal(readSessions(dir), null, 'no record names a path → unknown');
+    mkdirSync(join(root, 'w', 'a'), {recursive: true});
+    mkdirSync(join(root, 'w', 'b', 'sub'), {recursive: true});
+    symlinkSync(join(root, 'w', 'a'), join(root, 'link-a'));
+    put(
       join(dir, 'acct', 'env', 'local_1.json'),
-      JSON.stringify({worktreePath: '/w/a', cwd: '/w/a', lastActivityAt: 5}),
+      JSON.stringify({cwd: join(root, 'link-a'), lastActivityAt: 5}),
     );
     put(
       join(dir, 'acct', 'env', 'local_2.json'),
-      JSON.stringify({cwd: '/w/b/sub', lastActivityAt: 9, isArchived: true}),
+      JSON.stringify({
+        cwd: join(root, 'w', 'b', 'sub'),
+        lastActivityAt: 9,
+        isArchived: true,
+      }),
     );
     const s = readSessions(dir);
-    assert.equal(s.length, 2);
-    assert.equal(sessionActivity('/w/a', s), 5);
-    assert.equal(sessionActivity('/w/b', s), 0, 'an archived session');
-    assert.equal(sessionActivity('/w', s), 5, 'a session inside the tree');
+    assert.equal(s.length, 2, 'the record with no path is left out');
+    assert.equal(
+      sessionActivity(join(root, 'w', 'a'), s),
+      5,
+      'a session that names the tree through a symlink',
+    );
+    assert.equal(sessionActivity(join(root, 'w', 'b'), s), 0, 'archived');
+    assert.equal(sessionActivity(join(root, 'w'), s), 5, 'inside the tree');
     put(join(dir, 'acct', 'env', 'local_3.json'), '{not json');
     assert.equal(readSessions(dir), null, 'unreadable → unknown');
   } finally {
     rmSync(root, {recursive: true, force: true});
   }
+});
+
+test('lsofBusy: fails closed when the listing is not complete', () => {
+  const listing = 'p1\nfcwd\nn/a/tree\np2\nn/b/file.txt\n';
+  const ok = lsofBusy(() => listing);
+  assert.equal(ok('/a/tree'), true);
+  assert.equal(ok('/a'), true, 'a cwd inside the path');
+  assert.equal(ok('/b'), true, 'an open file inside the path');
+  assert.equal(ok('/c'), false);
+  const err = props => () => {
+    throw Object.assign(new Error('lsof'), props);
+  };
+  assert.equal(
+    lsofBusy(err({status: 1, stdout: listing}))('/c'),
+    false,
+    'exit 1 with a listing: the listing is good',
+  );
+  assert.equal(
+    lsofBusy(err({code: 'ENOBUFS', stdout: listing}))('/c'),
+    true,
+    'output too big: fail closed',
+  );
+  assert.equal(
+    lsofBusy(err({status: null, signal: 'SIGTERM', stdout: listing}))('/c'),
+    true,
+  );
+  assert.equal(lsofBusy(err({code: 'ENOENT'}))('/c'), true, 'no lsof');
 });
 
 test('defaultPaths: the env vars first, then $HOME', () => {
@@ -162,7 +237,7 @@ test('defaultPaths: the env vars first, then $HOME', () => {
 
 /** A fake home with a repository, worktrees, scratch, releases and DerivedData. */
 function fakeHome() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), 'disk-purge-')));
+  const base = tmp();
   const home = join(base, 'home');
   const g = (cwd, ...args) =>
     execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
@@ -197,38 +272,29 @@ function fakeHome() {
     return path;
   };
   const t = {};
-  // An earlier auto-sprint tree: pushed, clean. Its build folder holds an AAB with no copy
-  // and an APK with a copy in the releases folder.
+  const out = join('android', 'app', 'build', 'outputs');
+  // An earlier auto-sprint tree: pushed, clean. Its build folder holds an AAB, the R8
+  // mapping and the native debug symbols with no copy, and an APK with a copy.
   t.autoOld = add(
     join(home, 'claude', 'qariah-v2-auto-2026-11-10'),
     'auto/2026-11-10',
   );
   put(join(t.autoOld, 'ios', 'Pods', 'Manifest.lock'));
   put(
-    join(
-      t.autoOld,
-      'android',
-      'app',
-      'build',
-      'outputs',
-      'bundle',
-      'release',
-      'app-release.aab',
-    ),
+    join(t.autoOld, out, 'bundle', 'release', 'app-release.aab'),
     'aab-11-10\n',
   );
+  put(join(t.autoOld, out, 'apk', 'release', 'app-release.apk'), 'apk-11-10\n');
+  put(join(t.autoOld, out, 'mapping', 'release', 'mapping.txt'), 'map-11-10\n');
   put(
     join(
       t.autoOld,
-      'android',
-      'app',
-      'build',
-      'outputs',
-      'apk',
+      out,
+      'native-debug-symbols',
       'release',
-      'app-release.apk',
+      'native-debug-symbols.zip',
     ),
-    'apk-11-10\n',
+    'sym-11-10\n',
   );
   put(
     join(
@@ -249,16 +315,7 @@ function fakeHome() {
     `auto/${TODAY}`,
   );
   put(
-    join(
-      t.autoToday,
-      'android',
-      'app',
-      'build',
-      'outputs',
-      'bundle',
-      'release',
-      'app-release.aab',
-    ),
+    join(t.autoToday, out, 'bundle', 'release', 'app-release.aab'),
     'aab-today\n',
   );
   put(join(t.autoToday, 'ios', 'build', 'Build', 'Products', 'x.o'));
@@ -281,11 +338,25 @@ function fakeHome() {
   t.session = add(wt('session'), 'w/session', {push: false});
   t.noPackage = add(wt('no-package'), 'w/no-package', {push: false});
   rmSync(join(t.noPackage, 'package.json'));
-  // Scratch checkouts.
+  t.locked = add(wt('locked'), 'w/locked', {push: false});
+  g(main, 'worktree', 'lock', '--reason', 'an agent works here', t.locked);
+  // A tree whose ios/ is a symlink into another idle tree.
+  t.podsOwner = add(wt('pods-owner'), 'w/pods-owner', {push: false});
+  put(join(t.podsOwner, 'ios', 'Pods', 'Manifest.lock'));
+  t.iosLink = add(wt('ios-link'), 'w/ios-link', {push: false});
+  rmSync(join(t.iosLink, 'ios'), {recursive: true, force: true});
+  symlinkSync(join(t.podsOwner, 'ios'), join(t.iosLink, 'ios'));
+  // An active tree whose node_modules is a symlink to an idle tree's install.
+  t.nmTarget = add(wt('nm-target'), 'w/nm-target', {push: false});
+  t.nmLink = add(wt('nm-link'), 'w/nm-link', {push: false});
+  rmSync(join(t.nmLink, 'node_modules'), {recursive: true, force: true});
+  symlinkSync(join(t.nmTarget, 'node_modules'), join(t.nmLink, 'node_modules'));
+  // Scratch checkouts: not git checkouts.
   const scratch = join(home, 'claude', '.scratch');
   t.scratchOld = join(scratch, 'old-task', 'repo');
   put(join(t.scratchOld, 'package.json'), '{}\n');
   put(join(t.scratchOld, 'node_modules', 'pkg', 'index.js'));
+  put(join(t.scratchOld, 'ios', 'build', 'notes-of-the-agent.txt'));
   t.scratchNew = join(scratch, 'new-task', 'repo');
   put(join(t.scratchNew, 'package.json'), '{}\n');
   put(join(t.scratchNew, 'node_modules', 'pkg', 'index.js'));
@@ -307,11 +378,13 @@ function fakeHome() {
   const dd = join(home, 'Library', 'Developer', 'Xcode', 'DerivedData');
   t.ddBayaanOld = join(dd, 'Bayaan-old');
   put(join(t.ddBayaanOld, 'info.plist'));
+  t.ddWdaOld = join(dd, 'WebDriverAgent-old');
+  put(join(t.ddWdaOld, 'info.plist'));
   t.ddWdaNew = join(dd, 'WebDriverAgent-new');
   put(join(t.ddWdaNew, 'info.plist'));
   t.ddQariah = join(dd, 'Qariah-abc');
   put(join(t.ddQariah, 'info.plist'));
-  // Simulators.
+  // Simulators: never a candidate.
   put(
     join(
       home,
@@ -328,6 +401,7 @@ function fakeHome() {
   // Everything is old, then a few things are new.
   ageAll(base, OLD);
   put(join(t.recent, 'src', 'a.ts'), 'export const y = 2;\n');
+  put(join(t.nmLink, 'src', 'a.ts'), 'export const z = 3;\n');
   put(join(scratch, 'new-task', 'repo', 'log.txt'), 'running\n');
   touch(t.labNew);
   put(join(t.ddWdaNew, 'Logs', 'x.log'));
@@ -337,17 +411,15 @@ function fakeHome() {
     releasesDir: rel,
     scratchDir: scratch,
   };
-  const worktrees = parseWorktreeList(
-    g(main, 'worktree', 'list', '--porcelain'),
-  );
-  const simctlCalls = [];
+  const trees = parseWorktrees(g(main, 'worktree', 'list', '--porcelain'));
   const ctx = {
     now: NOW,
     today: TODAY,
     paths,
     main,
     self: join(base, 'not-a-tree'),
-    worktrees,
+    worktrees: trees.map(w => w.path),
+    locked: trees.filter(w => w.locked).map(w => w.path),
     deps: {
       busy: p => p === t.busy || p.startsWith(`${t.busy}/`),
       git: (root, args) =>
@@ -360,7 +432,6 @@ function fakeHome() {
         {paths: [t.idle], lastActivityAt: NOW - 36e5, isArchived: true},
       ],
       xcodebuildRuns: () => false,
-      simctlUnavailable: () => ['U1'],
       du: duBytes,
     },
   };
@@ -370,7 +441,6 @@ function fakeHome() {
     main,
     t,
     ctx,
-    simctlCalls,
     cleanup: () => rmSync(base, {recursive: true, force: true}),
   };
 }
@@ -392,16 +462,19 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
     assert.equal(action(join(t.autoOld, 'ios', 'Pods')), 'delete');
     const build = m.get(join(t.autoOld, 'android', 'app', 'build'));
     assert.equal(build.action, 'delete');
-    // The AAB has no copy: it moves first. The APK has a copy. The intermediates are not store builds.
+    // The AAB, the mapping and the symbols have no copy: they move first. The APK has a
+    // copy. The intermediates are not saved.
+    const to = r =>
+      savedBuildPath(f.ctx.paths.releasesDir, 'qariah-v2-auto-2026-11-10', r);
     assert.deepEqual(
-      build.saves.map(s => s.to),
+      build.saves.map(s => s.to).sort(),
       [
-        savedBuildPath(
-          f.ctx.paths.releasesDir,
-          'qariah-v2-auto-2026-11-10',
-          'android/app/build/outputs/bundle/release/app-release.aab',
+        to('android/app/build/outputs/bundle/release/app-release.aab'),
+        to('android/app/build/outputs/mapping/release/mapping.txt'),
+        to(
+          'android/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip',
         ),
-      ],
+      ].sort(),
     );
     // Today's tree, an unpushed tree, the main checkout: kept.
     assert.equal(action(join(t.autoToday, 'node_modules')), 'keep');
@@ -427,9 +500,38 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
     assert.match(reason(join(t.session, 'node_modules')), /session/);
     assert.equal(action(join(t.noPackage, 'node_modules')), 'keep');
     assert.match(reason(join(t.noPackage, 'node_modules')), /package\.json/);
+    assert.equal(action(join(t.locked, 'node_modules')), 'keep');
+    assert.match(reason(join(t.locked, 'node_modules')), /locked/);
 
-    // Scratch.
+    // Symlinks: a symlink in the path, and the target of another tree's symlink.
+    assert.equal(action(join(t.iosLink, 'ios', 'Pods')), 'keep');
+    assert.match(
+      reason(join(t.iosLink, 'ios', 'Pods')),
+      /part of its path is a symlink/,
+    );
+    assert.equal(action(join(t.podsOwner, 'ios', 'Pods')), 'keep');
+    assert.match(
+      reason(join(t.podsOwner, 'ios', 'Pods')),
+      /symlink .*ios-link.* points into it/,
+    );
+    assert.equal(
+      action(join(t.podsOwner, 'node_modules')),
+      'delete',
+      'its own install is idle',
+    );
+    assert.equal(action(join(t.nmTarget, 'node_modules')), 'keep');
+    assert.match(
+      reason(join(t.nmTarget, 'node_modules')),
+      /symlink .*nm-link.* points into it/,
+    );
+
+    // Scratch: not a git checkout, so only node_modules.
     assert.equal(action(join(t.scratchOld, 'node_modules')), 'delete');
+    assert.equal(action(join(t.scratchOld, 'ios', 'build')), 'keep');
+    assert.match(
+      reason(join(t.scratchOld, 'ios', 'build')),
+      /not a git checkout/,
+    );
     assert.equal(action(join(t.scratchNew, 'node_modules')), 'keep');
     assert.match(reason(join(t.scratchNew, 'node_modules')), /24 h/);
 
@@ -439,15 +541,21 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
     for (const p of [t.storeApk, t.storeAab, t.storeIpa, t.evidenceApk])
       assert.equal(m.has(p), false, `${p} is never a candidate`);
 
-    // DerivedData: old Bayaan goes, new WebDriverAgent stays, Qariah-* is not this script's.
+    // DerivedData: old Bayaan goes; the newest WebDriverAgent stays, an older one goes;
+    // Qariah-* is not this script's.
     assert.equal(action(t.ddBayaanOld), 'delete');
+    assert.equal(action(t.ddWdaOld), 'delete');
     assert.equal(action(t.ddWdaNew), 'keep');
+    assert.match(reason(t.ddWdaNew), /newest WebDriverAgent/);
     assert.equal(m.has(t.ddQariah), false);
 
-    // Simulators.
-    assert.equal(action('xcrun simctl delete unavailable'), 'simctl');
+    // Never a simulator.
+    assert.equal(
+      items.some(i => /simctl|CoreSimulator/.test(`${i.path} ${i.reason}`)),
+      false,
+    );
 
-    // Nothing outside the five folders, the lab APKs, DerivedData and simctl is a candidate.
+    // Nothing outside the five folders, the lab APKs and DerivedData is a candidate.
     for (const it of items.filter(i => i.action === 'delete')) {
       const ok =
         /\/(node_modules|ios\/Pods|android\/app\/build|android\/build|ios\/build)$/.test(
@@ -463,17 +571,14 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
       lines.join('\n'),
       /would delete .*qariah-v2-auto-2026-11-10\/node_modules \(\d+\.\d GB\)/,
     );
-    assert.match(
-      lines.join('\n'),
-      /first, would save the store build .*app-release\.aab/,
-    );
+    assert.match(lines.join('\n'), /first, would save .*app-release\.aab/);
     assert.match(lines.at(-1), /^disk-purge: total \d+\.\d GB would be freed/);
   } finally {
     f.cleanup();
   }
 });
 
-test('plan: an unreadable session list keeps the other worktrees; an xcodebuild keeps DerivedData', () => {
+test('plan: unknown sessions keep the other worktrees; an xcodebuild keeps DerivedData', () => {
   const f = fakeHome();
   try {
     f.ctx.deps.sessions = () => null;
@@ -496,22 +601,60 @@ test('plan: an unreadable session list keeps the other worktrees; an xcodebuild 
   }
 });
 
-test('apply: deletes the plan, moves the AAB first, keeps every store build', () => {
+test('plan: the newest WebDriverAgent stays when each one is old', () => {
+  const base = tmp();
+  try {
+    const dd = join(base, 'Library', 'Developer', 'Xcode', 'DerivedData');
+    put(join(dd, 'WebDriverAgent-a', 'info.plist'));
+    put(join(dd, 'WebDriverAgent-b', 'info.plist'));
+    ageAll(join(dd, 'WebDriverAgent-a'), OLD - 24 * 36e5);
+    ageAll(join(dd, 'WebDriverAgent-b'), OLD);
+    const items = plan({
+      now: NOW,
+      today: TODAY,
+      paths: defaultPaths({}, base),
+      main: join(base, 'none'),
+      self: join(base, 'none'),
+      worktrees: [],
+      deps: {
+        busy: () => false,
+        git: () => '',
+        sessions: () => [],
+        xcodebuildRuns: () => false,
+        du: duBytes,
+      },
+    });
+    const m = byPath(items);
+    assert.equal(m.get(join(dd, 'WebDriverAgent-b')).action, 'keep');
+    assert.equal(m.get(join(dd, 'WebDriverAgent-a')).action, 'delete');
+  } finally {
+    rmSync(base, {recursive: true, force: true});
+  }
+});
+
+test('apply: deletes the plan, saves the files first, checks busy again before each delete', () => {
   const f = fakeHome();
   try {
     const {t} = f;
     const items = plan(f.ctx);
     const log = [];
-    let simctl = 0;
-    const freed = apply(items, {log: l => log.push(l), simctl: () => simctl++});
+    const busyNow = p => p === join(t.scratchOld, 'node_modules'); // started after the plan
+    const freed = apply(items, {log: l => log.push(l), busy: busyNow});
     assert.ok(freed > 0);
-    assert.equal(simctl, 1);
     assert.equal(existsSync(join(t.autoOld, 'node_modules')), false);
     assert.equal(existsSync(join(t.autoOld, 'android', 'app', 'build')), false);
     assert.equal(existsSync(join(t.idle, 'node_modules')), false);
-    assert.equal(existsSync(join(t.scratchOld, 'node_modules')), false);
     assert.equal(existsSync(t.labOld), false);
     assert.equal(existsSync(t.ddBayaanOld), false);
+    assert.equal(
+      existsSync(join(t.scratchOld, 'node_modules')),
+      true,
+      'busy again → kept',
+    );
+    assert.ok(
+      log.some(l => /kept .*old-task.* open in it now/.test(l)),
+      log.join('\n'),
+    );
     // The work stays: the version-file change, the uncommitted note, the branch.
     assert.match(
       readFileSync(join(t.autoOld, 'android', 'app', 'build.gradle'), 'utf8'),
@@ -519,38 +662,55 @@ test('apply: deletes the plan, moves the AAB first, keeps every store build', ()
     );
     assert.equal(existsSync(join(t.idle, 'src', 'notes.txt')), true);
     assert.equal(existsSync(join(t.idle, 'package.json')), true);
-    // The AAB moved to saved-builds; the store builds of the releases folder stay.
-    const saved = savedBuildPath(
-      f.ctx.paths.releasesDir,
-      'qariah-v2-auto-2026-11-10',
-      'android/app/build/outputs/bundle/release/app-release.aab',
+    // The AAB, the mapping and the symbols moved to saved-builds.
+    const saved = r =>
+      savedBuildPath(f.ctx.paths.releasesDir, 'qariah-v2-auto-2026-11-10', r);
+    assert.equal(
+      readFileSync(
+        saved('android/app/build/outputs/bundle/release/app-release.aab'),
+        'utf8',
+      ),
+      'aab-11-10\n',
     );
-    assert.equal(readFileSync(saved, 'utf8'), 'aab-11-10\n');
+    assert.equal(
+      readFileSync(
+        saved('android/app/build/outputs/mapping/release/mapping.txt'),
+        'utf8',
+      ),
+      'map-11-10\n',
+    );
+    assert.equal(
+      readFileSync(
+        saved(
+          'android/app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip',
+        ),
+        'utf8',
+      ),
+      'sym-11-10\n',
+    );
+    // The store builds of the releases folder, and the kept trees, stay whole.
     for (const p of [
       t.storeApk,
       t.storeAab,
       t.storeIpa,
       t.evidenceApk,
       t.labNew,
-    ])
-      assert.equal(existsSync(p), true, p);
-    // Kept trees are whole.
-    for (const p of [
       join(t.busy, 'node_modules'),
       join(t.recent, 'node_modules'),
       join(t.tracked, 'node_modules'),
       join(t.session, 'node_modules'),
+      join(t.locked, 'node_modules'),
+      join(t.nmTarget, 'node_modules', 'pkg', 'index.js'),
+      join(t.podsOwner, 'ios', 'Pods', 'Manifest.lock'),
+      join(t.scratchOld, 'ios', 'build', 'notes-of-the-agent.txt'),
       join(t.scratchNew, 'node_modules'),
       join(t.autoToday, 'node_modules'),
       join(f.main, 'node_modules'),
-      f.t.ddWdaNew,
-      f.t.ddQariah,
+      t.ddWdaNew,
+      t.ddQariah,
+      join(f.home, 'Library', 'Developer', 'CoreSimulator', 'Devices', 'U1'),
     ])
       assert.equal(existsSync(p), true, p);
-    assert.ok(
-      log.some(l => /saved the store build/.test(l)),
-      log.join('\n'),
-    );
   } finally {
     f.cleanup();
   }
@@ -579,12 +739,13 @@ test('own build output (run-end.sh): only android/app/build and ios/build of tha
       true,
       'node_modules stays',
     );
-    // Never the main checkout, never a path that is not a worktree.
+    // Never the main checkout, a path that is not a worktree, or a locked tree.
     assert.equal(plan({...f.ctx, own: f.main})[0].action, 'keep');
     assert.equal(
       plan({...f.ctx, own: join(f.base, 'elsewhere')})[0].action,
       'keep',
     );
+    assert.match(plan({...f.ctx, own: t.locked})[0].reason, /locked/);
   } finally {
     f.cleanup();
   }

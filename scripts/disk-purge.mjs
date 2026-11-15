@@ -15,26 +15,31 @@
 //     - an auto-sprint tree `qariah-v2-auto-<date>` from an earlier day: HEAD equals its
 //       upstream, `git status` shows no change outside the version files that the build
 //       scripts patch, and no process runs in it;
-//     - any other worktree of the repository: no process runs in it, and no file and no
-//       desktop-app session changed in WORKTREE_IDLE_DAYS;
+//     - any other worktree of the repository: it is not locked, no process runs in it,
+//       and no file and no desktop-app session changed in WORKTREE_IDLE_DAYS (when the
+//       session records cannot be read, it keeps each of these trees);
 //     - a checkout in a folder of the scratch directory (~/claude/.scratch/<task>/): no file
-//       in <task>/ changed in SCRATCH_IDLE_HOURS, and no process runs in it;
+//       in <task>/ changed in SCRATCH_IDLE_HOURS, and no process runs in it. In a folder
+//       that is not a git checkout, only node_modules (with a package.json beside it);
 //   `*-lab.apk` in ~/qariah-releases older than LAB_APK_DAYS;
-//   the simulators of a removed runtime (`xcrun simctl delete unavailable`);
 //   DerivedData/Bayaan-* and DerivedData/WebDriverAgent-* with no change in
-//   DERIVED_DATA_DAYS, when no xcodebuild runs.
+//   DERIVED_DATA_DAYS, when no xcodebuild runs. It keeps the newest WebDriverAgent-*:
+//   scripts/iphone-device-test.sh uses it.
 // It never deletes the output of the main checkout, of the task tree ($QARIAH_TASKS_TREE)
-// or of the tree that runs it; a tracked or a not-ignored file; a branch; a commit;
-// anything in ~/qariah-releases but an old lab APK. Before it deletes a build folder, it
-// moves each store build in it (an .aab, an .ipa, a release .apk) that has no copy in
-// ~/qariah-releases to ~/qariah-releases/saved-builds/<tree>/. A move on one volume uses no
-// new space.
+// or of the tree that runs it; a folder whose real path is not <tree>/<folder> (a symlink
+// in the path); a folder that a symlink of another tree points to; a tracked or a
+// not-ignored file; a branch; a commit; a simulator; anything in ~/qariah-releases but an
+// old lab APK. Before it deletes a build folder, it moves each file that a build cannot
+// make again the same (an .aab, an .ipa, a release .apk, the R8 mapping, the native debug
+// symbols) with no copy in ~/qariah-releases to ~/qariah-releases/saved-builds/<tree>/. A
+// move on one volume uses no new space. Just before each delete it checks again that no
+// process has a file open in the path.
 //
 //   node scripts/disk-purge.mjs --dry-run      list each path, its size and the reason
 //   node scripts/disk-purge.mjs                delete (scripts/disk-floor.sh build runs it)
 //   node scripts/disk-purge.mjs --own-build-output=<tree> [--dry-run]
 //       scripts/run-end.sh autoSprint: delete android/app/build and ios/build of the run's
-//       own tree, held or not. No age rule; the store-build and the process rules apply.
+//       own tree, held or not. No age rule; the other rules apply.
 //
 // The size is the `du` size. An APFS clone shares its blocks with its source, so the space
 // that a delete frees can be smaller. disk-floor.sh measures the real gain with df.
@@ -80,6 +85,7 @@ export const SCRATCH_IDLE_HOURS = 24;
 export const LAB_APK_DAYS = 2;
 export const DERIVED_DATA_DAYS = 2;
 export const DERIVED_DATA_PREFIXES = ['Bayaan-', 'WebDriverAgent-'];
+const WDA_PREFIX = 'WebDriverAgent-';
 const HOUR = 36e5;
 const DAY = 24 * HOUR;
 /** In a regenerable folder, look only this deep for a recent change. */
@@ -95,7 +101,6 @@ export function defaultPaths(env = process.env, home = homedir()) {
     scratchDir: env.QARIAH_SCRATCH_DIR || join(home, 'claude', '.scratch'),
     tasksTree: env.QARIAH_TASKS_TREE || join(home, 'claude', '.qariah-tasks'),
     derivedData: join(home, 'Library', 'Developer', 'Xcode', 'DerivedData'),
-    simDevices: join(home, 'Library', 'Developer', 'CoreSimulator', 'Devices'),
     sessionsDir: join(
       home,
       'Library',
@@ -104,6 +109,15 @@ export function defaultPaths(env = process.env, home = homedir()) {
       'claude-code-sessions',
     ),
   };
+}
+
+/** The real path, or the resolved path when it does not exist. */
+export function realOr(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
 }
 
 /** Is `segs` (a path split on "/") a folder in REGENERABLE, at any depth? */
@@ -168,17 +182,59 @@ export function recentChange(top, sinceMs, {maxDepth = Infinity} = {}) {
   return null;
 }
 
-/** `git worktree list --porcelain` → the paths. */
-export function parseWorktreeList(porcelain) {
-  return String(porcelain || '')
-    .split('\n')
-    .filter(l => l.startsWith('worktree '))
-    .map(l => resolve(l.slice('worktree '.length)));
+/** The newest mtime of `top` and of its entries down to `maxDepth`; 0 when it is gone. */
+export function newestMtime(top, {maxDepth = 3} = {}) {
+  const st = safeLstat(top);
+  if (!st) return 0;
+  let newest = st.mtimeMs;
+  if (!st.isDirectory()) return newest;
+  const stack = [{dir: top, depth: 0}];
+  while (stack.length) {
+    const {dir, depth} = stack.pop();
+    let names;
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const s = safeLstat(join(dir, name));
+      if (!s) continue;
+      newest = Math.max(newest, s.mtimeMs);
+      if (s.isDirectory() && depth + 1 < maxDepth)
+        stack.push({dir: join(dir, name), depth: depth + 1});
+    }
+  }
+  return newest;
 }
 
-/** The desktop-app session records: [{paths, lastActivityAt, isArchived}]; null = unreadable. */
+/** `git worktree list --porcelain` → [{path, locked}]. */
+export function parseWorktrees(porcelain) {
+  const out = [];
+  for (const block of String(porcelain || '').split(/\n\s*\n/)) {
+    const lines = block.split('\n');
+    const head = lines.find(l => l.startsWith('worktree '));
+    if (!head) continue;
+    out.push({
+      path: resolve(head.slice('worktree '.length)),
+      locked: lines.some(l => l === 'locked' || l.startsWith('locked ')),
+    });
+  }
+  return out;
+}
+
+/** `git worktree list --porcelain` → the paths. */
+export function parseWorktreeList(porcelain) {
+  return parseWorktrees(porcelain).map(w => w.path);
+}
+
+/**
+ * The desktop-app session records: [{paths, lastActivityAt, isArchived}]. null = unknown
+ * (the folder is missing or unreadable, or no record names a path): then each tree that
+ * the session rule judges is kept.
+ */
 export function readSessions(sessionsDir) {
-  if (!existsSync(sessionsDir)) return [];
+  if (!existsSync(sessionsDir)) return null;
   const out = [];
   try {
     for (const a of readdirSync(sessionsDir)) {
@@ -190,8 +246,12 @@ export function readSessions(sessionsDir) {
         for (const f of readdirSync(db)) {
           if (!/^local_.*\.json$/.test(f)) continue;
           const d = JSON.parse(readFileSync(join(db, f), 'utf8'));
+          const paths = [d.worktreePath, d.cwd].filter(
+            p => typeof p === 'string' && p,
+          );
+          if (!paths.length) continue;
           out.push({
-            paths: [d.worktreePath, d.cwd].filter(Boolean),
+            paths,
             lastActivityAt: Number(d.lastActivityAt || d.createdAt || 0),
             isArchived: Boolean(d.isArchived),
           });
@@ -201,16 +261,20 @@ export function readSessions(sessionsDir) {
   } catch {
     return null;
   }
-  return out;
+  return out.length ? out : null;
 }
 
 /** The newest activity of a session that is not archived and works in `root`; 0 for none. */
 export function sessionActivity(root, sessions) {
+  const r = realOr(root);
   let ms = 0;
   for (const s of sessions) {
     if (s.isArchived) continue;
-    if (s.paths.some(p => p === root || p.startsWith(`${root}/`)))
-      ms = Math.max(ms, s.lastActivityAt);
+    if (
+      s.paths.map(realOr).some(p => p === r || p.startsWith(`${r}/`)) &&
+      s.lastActivityAt > ms
+    )
+      ms = s.lastActivityAt;
   }
   return ms;
 }
@@ -230,22 +294,25 @@ const run = (cmd, args, opts = {}) =>
     ...opts,
   });
 
-/** A function path → "a process has its cwd or an open file in it". Unknown → always true. */
-export function lsofBusy() {
+const openNames = out =>
+  String(out)
+    .split('\n')
+    .filter(l => l.startsWith('n/'))
+    .map(l => l.slice(1));
+
+/**
+ * A function path → "a process has its cwd or an open file in it". When the listing is
+ * not complete (lsof is missing, the output is too big, a signal), it is always true.
+ * lsof exits 1 when it cannot read one process; that output is complete for this user.
+ */
+export function lsofBusy(list = () => run('lsof', ['-n', '-P', '-Fn'])) {
   let names;
   try {
-    names = run('lsof', ['-n', '-P', '-Fn'])
-      .split('\n')
-      .filter(l => l.startsWith('n/'))
-      .map(l => l.slice(1));
+    names = openNames(list());
   } catch (e) {
-    // lsof exits 1 when it cannot read one process; its output is still good.
     const out = e && typeof e.stdout === 'string' ? e.stdout : '';
-    if (!out) return () => true;
-    names = out
-      .split('\n')
-      .filter(l => l.startsWith('n/'))
-      .map(l => l.slice(1));
+    if (e?.code === 'ENOBUFS' || e?.status !== 1 || !out) return () => true;
+    names = openNames(out);
   }
   return path => {
     const forms = new Set([path]);
@@ -280,16 +347,26 @@ export function isStoreBuild(relPath) {
 }
 
 /**
- * The store builds in a build folder, as absolute paths: the .aab and the release .apk
- * under android/app/build/outputs/, and each .ipa under ios/build/. Gradle's
- * intermediates are not store builds.
+ * Is `relPath` (relative to android/app/build/outputs/) a symbol file? The R8 mapping and
+ * the native debug symbols turn a crash report back into names; the next build makes
+ * different ones.
  */
-export function storeBuildsIn(root, rel) {
-  const STORE_BASE = {
+export function isSymbolFile(relPath) {
+  return /^(mapping|native-debug-symbols)\//.test(relPath);
+}
+
+/**
+ * The files in a build folder that a build cannot make again the same, as absolute
+ * paths: the .aab, the release .apk, the mapping and the native debug symbols under
+ * android/app/build/outputs/, and each .ipa under ios/build/. Gradle's intermediates are
+ * not in the list.
+ */
+export function filesToSave(root, rel) {
+  const BASE = {
     'android/app/build': join(root, rel, 'outputs'),
     'ios/build': join(root, rel),
   };
-  const base = STORE_BASE[rel];
+  const base = BASE[rel];
   if (!base || !safeLstat(base)?.isDirectory()) return [];
   const found = [];
   const stack = [base];
@@ -309,9 +386,12 @@ export function storeBuildsIn(root, rel) {
         // An app bundle or a framework holds no store build.
         if (!/\.(app|framework|dSYM|xcframework|bundle)$/.test(name))
           stack.push(p);
-      } else if (s.isFile() && isStoreBuild(relative(base, p))) {
-        found.push(p);
+        continue;
       }
+      if (!s.isFile()) continue;
+      const r = relative(base, p);
+      if (isStoreBuild(r) || (rel === 'android/app/build' && isSymbolFile(r)))
+        found.push(p);
     }
   }
   return found;
@@ -362,7 +442,7 @@ export function copyInReleases(file, releasesDir) {
   return null;
 }
 
-/** Where a store build with no copy goes: <releases>/saved-builds/<tree>/<path with dashes>. */
+/** Where a saved file goes: <releases>/saved-builds/<tree>/<path with dashes>. */
 export function savedBuildPath(releasesDir, treeName, relPath) {
   return join(
     releasesDir,
@@ -373,33 +453,25 @@ export function savedBuildPath(releasesDir, treeName, relPath) {
 }
 
 /**
- * The plan: [{path, action: 'delete'|'keep'|'simctl', bytes, reason, saves: [{from, to}]}].
- * `ctx`: {now, today, paths, main, self, worktrees, own?, deps: {busy, git, sessions,
- * xcodebuildRuns, simctlUnavailable, du}}. Pure apart from reads of the file system and
- * the calls in deps.
+ * The plan: [{path, action: 'delete'|'keep'|'note', bytes, reason, saves: [{from, to}]}].
+ * `ctx`: {now, today, paths, main, self, worktrees, locked?, own?, deps: {busy, git,
+ * sessions, xcodebuildRuns, du}}. Pure apart from reads of the file system and the calls
+ * in deps.
  */
 export function plan(ctx) {
   const {now, today, deps} = ctx;
   // Compare real paths: git prints them (on macOS /var is a symlink to /private/var).
-  const real = p => {
-    try {
-      return realpathSync(p);
-    } catch {
-      return resolve(p);
-    }
-  };
+  const real = realOr;
   const paths = {...ctx.paths, tasksTree: real(ctx.paths.tasksTree)};
-  ctx = {
-    ...ctx,
-    main: real(ctx.main),
-    self: real(ctx.self),
-    worktrees: ctx.worktrees.map(real),
-  };
+  const mainRoot = real(ctx.main);
+  const self = real(ctx.self);
+  const worktrees = ctx.worktrees.map(real);
+  const locked = new Set((ctx.locked || []).map(real));
   const items = [];
   const keep = (path, reason) => items.push({path, action: 'keep', reason});
   const note = text => items.push({path: null, action: 'note', reason: text});
   const git = (root, args) => deps.git(root, args);
-  const isGitCheckout = root => {
+  const inGitTree = root => {
     try {
       git(root, ['rev-parse', '--show-toplevel']);
       return true;
@@ -407,79 +479,15 @@ export function plan(ctx) {
       return false;
     }
   };
-
-  // The checks of one folder before it is deleted. Returns a keep reason or null.
-  const folderProblem = (root, rel, path) => {
-    const st = safeLstat(path);
-    if (!st) return 'it is gone';
-    if (st.isSymbolicLink()) return 'it is a symlink';
-    if (!st.isDirectory()) return 'it is not a folder';
-    const source = SOURCE_OF[rel];
-    if (source && !existsSync(join(root, source)))
-      return `no ${source} to make it again`;
-    if (deps.busy(path)) return 'a process has a file open in it';
-    if (isGitCheckout(root)) {
-      try {
-        if (git(root, ['ls-files', '--', rel]).trim())
-          return 'git tracks a file in it';
-        const extra = git(root, [
-          'status',
-          '--porcelain',
-          '--untracked-files=all',
-          '--',
-          rel,
-        ]).trim();
-        if (extra)
-          return `git shows a file in it that is not ignored (${
-            extra.split('\n')[0]
-          })`;
-      } catch (e) {
-        return `git cannot read it (${String(e.message).slice(0, 80)})`;
-      }
+  const isCheckoutTop = root => {
+    try {
+      return real(git(root, ['rev-parse', '--show-toplevel']).trim()) === root;
+    } catch {
+      return false;
     }
-    return null;
   };
 
-  // A folder to delete: plan the moves of its store builds first.
-  const addDelete = (root, rel, reason) => {
-    const path = join(root, rel);
-    const problem = folderProblem(root, rel, path);
-    if (problem) return keep(path, problem);
-    const saves = [];
-    for (const file of storeBuildsIn(root, rel)) {
-      if (copyInReleases(file, paths.releasesDir)) continue;
-      saves.push({
-        from: file,
-        to: savedBuildPath(
-          paths.releasesDir,
-          basename(root),
-          relative(root, file),
-        ),
-      });
-    }
-    items.push({path, action: 'delete', bytes: deps.du(path), reason, saves});
-  };
-
-  // --- the auto-sprint's own build output (run-end.sh) -------------------------------
-  if (ctx.own) {
-    const root = real(ctx.own);
-    if (root === ctx.main || root === paths.tasksTree) {
-      keep(root, 'the main checkout or the task tree: never its build output');
-      return items;
-    }
-    if (!ctx.worktrees.includes(root)) {
-      keep(root, 'not a worktree of this repository');
-      return items;
-    }
-    for (const rel of OWN_BUILD_OUTPUT) {
-      if (existsSync(join(root, rel)))
-        addDelete(root, rel, 'the build output of this run');
-    }
-    return items;
-  }
-
-  // --- worktrees and scratch checkouts -----------------------------------------------
-  const sessions = deps.sessions();
+  // --- the trees: worktrees and scratch checkouts ------------------------------------
   const scratch = real(paths.scratchDir);
   const scratchTop = root => {
     const r = relative(scratch, root);
@@ -487,7 +495,7 @@ export function plan(ctx) {
     return join(scratch, r.split('/')[0]);
   };
   const roots = new Map(); // root → {kind}
-  for (const wt of ctx.worktrees) {
+  for (const wt of worktrees) {
     if (!existsSync(wt)) continue;
     roots.set(wt, {kind: 'worktree'});
   }
@@ -521,6 +529,106 @@ export function plan(ctx) {
     }
   }
 
+  // The real targets of each regenerable folder whose path has a symlink in it, in all
+  // trees. Tree A can link to tree B's node_modules: B's is then not idle output.
+  const linkTargets = new Map(); // target → the link path
+  for (const root of [...roots.keys(), mainRoot, self]) {
+    for (const rel of REGENERABLE) {
+      const p = join(root, rel);
+      if (!safeLstat(p)) continue;
+      const rp = real(p);
+      if (rp !== join(root, rel)) linkTargets.set(rp, p);
+    }
+  }
+  const linkedFrom = path => {
+    const rp = real(path);
+    for (const [t, from] of linkTargets) {
+      if (t === rp || t.startsWith(`${rp}/`) || rp.startsWith(`${t}/`))
+        return from;
+    }
+    return null;
+  };
+
+  // The checks of one folder before it is deleted. Returns a keep reason or null.
+  const folderProblem = (root, rel, path) => {
+    const st = safeLstat(path);
+    if (!st) return 'it is gone';
+    if (st.isSymbolicLink()) return 'it is a symlink';
+    if (!st.isDirectory()) return 'it is not a folder';
+    if (real(path) !== join(real(root), rel))
+      return `a part of its path is a symlink (it is ${real(path)})`;
+    const from = linkedFrom(path);
+    if (from) return `the symlink ${from} points into it`;
+    const source = SOURCE_OF[rel];
+    if (source && !existsSync(join(root, source)))
+      return `no ${source} to make it again`;
+    if (deps.busy(path)) return 'a process has a file open in it';
+    if (inGitTree(root)) {
+      try {
+        if (git(root, ['ls-files', '--', rel]).trim())
+          return 'git tracks a file in it';
+        const extra = git(root, [
+          'status',
+          '--porcelain',
+          '--untracked-files=all',
+          '--',
+          rel,
+        ]).trim();
+        if (extra)
+          return `git shows a file in it that is not ignored (${
+            extra.split('\n')[0]
+          })`;
+      } catch (e) {
+        return `git cannot read it (${String(e.message).slice(0, 80)})`;
+      }
+    }
+    return null;
+  };
+
+  // A folder to delete: plan the moves of the files that a build cannot make again.
+  const addDelete = (root, rel, reason) => {
+    const path = join(root, rel);
+    const problem = folderProblem(root, rel, path);
+    if (problem) return keep(path, problem);
+    const saves = [];
+    for (const file of filesToSave(root, rel)) {
+      if (copyInReleases(file, paths.releasesDir)) continue;
+      saves.push({
+        from: file,
+        to: savedBuildPath(
+          paths.releasesDir,
+          basename(root),
+          relative(root, file),
+        ),
+      });
+    }
+    items.push({path, action: 'delete', bytes: deps.du(path), reason, saves});
+  };
+
+  // --- the auto-sprint's own build output (run-end.sh) -------------------------------
+  if (ctx.own) {
+    const root = real(ctx.own);
+    if (root === mainRoot || root === paths.tasksTree) {
+      keep(root, 'the main checkout or the task tree: never its build output');
+      return items;
+    }
+    if (!worktrees.includes(root)) {
+      keep(root, 'not a worktree of this repository');
+      return items;
+    }
+    if (locked.has(root)) {
+      keep(root, 'the worktree is locked (git worktree lock)');
+      return items;
+    }
+    for (const rel of OWN_BUILD_OUTPUT) {
+      if (safeLstat(join(root, rel)))
+        addDelete(root, rel, 'the build output of this run');
+    }
+    return items;
+  }
+
+  // --- worktrees and scratch checkouts -----------------------------------------------
+  const sessions = deps.sessions();
   const topVerdict = new Map();
   const judgeTop = top => {
     if (topVerdict.has(top)) return topVerdict.get(top);
@@ -540,11 +648,11 @@ export function plan(ctx) {
   for (const [root, {kind}] of [...roots].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
-    const present = REGENERABLE.filter(rel => safeLstat(join(root, rel)));
+    let present = REGENERABLE.filter(rel => safeLstat(join(root, rel)));
     if (!present.length) continue;
     const keepAll = reason =>
       present.forEach(rel => keep(join(root, rel), reason));
-    if (root === ctx.main) {
+    if (root === mainRoot) {
       keepAll('the main checkout: the scheduled runs use it');
       continue;
     }
@@ -552,8 +660,12 @@ export function plan(ctx) {
       keepAll('the task tree of the scheduled tasks');
       continue;
     }
-    if (root === ctx.self) {
+    if (root === self) {
       keepAll('the tree that runs this script');
+      continue;
+    }
+    if (locked.has(root)) {
+      keepAll('the worktree is locked (git worktree lock)');
       continue;
     }
     if (deps.busy(root)) {
@@ -567,6 +679,16 @@ export function plan(ctx) {
         keepAll(v);
         continue;
       }
+    }
+    if (kind === 'scratch' && !isCheckoutTop(root)) {
+      // Not a git checkout: nothing shows what in ios/ or android/ is source.
+      for (const rel of present.filter(r => r !== 'node_modules'))
+        keep(
+          join(root, rel),
+          'not a git checkout: only node_modules is deleted here',
+        );
+      present = present.filter(r => r === 'node_modules');
+      if (!present.length) continue;
     }
     const auto = /^qariah-v2-auto-(\d{4}-\d{2}-\d{2})$/.exec(basename(root));
     let reason;
@@ -707,13 +829,30 @@ export function plan(ctx) {
     }
     const dd = names
       .filter(n => DERIVED_DATA_PREFIXES.some(p => n.startsWith(p)))
+      .filter(n => safeLstat(join(paths.derivedData, n))?.isDirectory())
       .sort();
     const xcode = dd.length ? deps.xcodebuildRuns() : false;
+    // The newest WebDriverAgent build stays: scripts/iphone-device-test.sh uses it.
+    let newestWda = null;
+    let newestWdaMs = -1;
+    for (const name of dd.filter(n => n.startsWith(WDA_PREFIX))) {
+      const ms = newestMtime(join(paths.derivedData, name));
+      if (ms > newestWdaMs) {
+        newestWdaMs = ms;
+        newestWda = name;
+      }
+    }
     for (const name of dd) {
       const path = join(paths.derivedData, name);
-      if (!safeLstat(path)?.isDirectory()) continue;
       if (xcode) {
         keep(path, 'an xcodebuild runs');
+        continue;
+      }
+      if (name === newestWda) {
+        keep(
+          path,
+          'the newest WebDriverAgent build: scripts/iphone-device-test.sh uses it',
+        );
         continue;
       }
       const ch = recentChange(path, now - DERIVED_DATA_DAYS * DAY, {
@@ -742,53 +881,19 @@ export function plan(ctx) {
       });
     }
   }
-
-  // --- simulators of a removed runtime ---------------------------------------------------
-  if (existsSync(paths.simDevices)) {
-    const udids = deps.simctlUnavailable();
-    if (udids === null) {
-      keep(
-        'xcrun simctl delete unavailable',
-        'xcrun simctl cannot list the devices',
-      );
-    } else if (!udids.length) {
-      note('no simulator of a runtime that is not installed');
-    } else {
-      const bytes = udids.reduce(
-        (n, u) => n + deps.du(join(paths.simDevices, u)),
-        0,
-      );
-      items.push({
-        path: 'xcrun simctl delete unavailable',
-        action: 'simctl',
-        bytes,
-        reason: `${udids.length} simulator(s) of a runtime that is not installed`,
-        saves: [],
-      });
-    }
-  }
   return items;
 }
 
-/** Do the plan. Returns the du bytes of what it deleted. */
-export function apply(items, {log = console.log, simctl} = {}) {
+/**
+ * Do the plan. `busy` is checked again just before each delete, so a process that started
+ * after the plan keeps its folder. Returns the du bytes of what it deleted.
+ */
+export function apply(items, {log = console.log, busy = () => false} = {}) {
   let freed = 0;
   for (const it of items) {
-    if (it.action === 'keep' || it.action === 'note') continue;
-    if (it.action === 'simctl') {
-      try {
-        if (!simctl) throw new Error('no simctl runner');
-        simctl();
-        freed += it.bytes;
-        log(`disk-purge: ran ${it.path} (${gb(it.bytes)} GB): ${it.reason}`);
-      } catch (e) {
-        log(
-          `disk-purge: could not run ${it.path}: ${String(e.message).slice(
-            0,
-            120,
-          )}`,
-        );
-      }
+    if (it.action !== 'delete') continue;
+    if (busy(it.path)) {
+      log(`disk-purge: kept ${it.path}: a process has a file open in it now`);
       continue;
     }
     let saved = true;
@@ -798,13 +903,13 @@ export function apply(items, {log = console.log, simctl} = {}) {
         let to = s.to;
         for (let i = 2; existsSync(to); i++) to = `${s.to}.${i}`;
         renameSync(s.from, to);
-        log(`disk-purge: saved the store build ${s.from} to ${to}`);
+        log(`disk-purge: saved ${s.from} to ${to}`);
       } catch (e) {
         saved = false;
         log(
-          `disk-purge: kept ${it.path}: could not save the store build ${
-            s.from
-          } (${String(e.message).slice(0, 80)})`,
+          `disk-purge: kept ${it.path}: could not save ${s.from} (${String(
+            e.message,
+          ).slice(0, 80)})`,
         );
         break;
       }
@@ -840,14 +945,11 @@ export function describe(items) {
       continue;
     }
     total += it.bytes;
-    const verb = it.action === 'simctl' ? 'would run' : 'would delete';
     lines.push(
-      `disk-purge: ${verb} ${it.path} (${gb(it.bytes)} GB): ${it.reason}`,
+      `disk-purge: would delete ${it.path} (${gb(it.bytes)} GB): ${it.reason}`,
     );
     for (const s of it.saves)
-      lines.push(
-        `disk-purge:   first, would save the store build ${s.from} to ${s.to}`,
-      );
+      lines.push(`disk-purge:   first, would save ${s.from} to ${s.to}`);
   }
   lines.push(
     `disk-purge: total ${gb(
@@ -872,19 +974,6 @@ function realDeps() {
         return e?.status !== 1; // 1 = no match; anything else = cannot tell
       }
     },
-    simctlUnavailable: () => {
-      try {
-        const j = JSON.parse(
-          run('xcrun', ['simctl', 'list', 'devices', 'unavailable', '-j']),
-        );
-        return Object.values(j.devices || {})
-          .flat()
-          .map(d => d.udid)
-          .filter(Boolean);
-      } catch {
-        return null;
-      }
-    },
     du: duBytes,
   };
 }
@@ -903,7 +992,7 @@ function main() {
   const here = dirname(fileURLToPath(import.meta.url));
   const self = resolve(here, '..');
   let mainTree;
-  let worktrees;
+  let trees;
   try {
     const common = run('git', [
       '-C',
@@ -913,7 +1002,7 @@ function main() {
       '--git-common-dir',
     ]).trim();
     mainTree = dirname(common);
-    worktrees = parseWorktreeList(
+    trees = parseWorktrees(
       run('git', ['-C', mainTree, 'worktree', 'list', '--porcelain']),
     );
   } catch (e) {
@@ -925,16 +1014,16 @@ function main() {
     );
     return;
   }
-  const deps = realDeps();
   const items = plan({
     now: Date.now(),
     today: laDate(),
     paths: defaultPaths(),
     main: mainTree,
     self,
-    worktrees,
+    worktrees: trees.map(w => w.path),
+    locked: trees.filter(w => w.locked).map(w => w.path),
     own: ownArg ? ownArg.split('=').slice(1).join('=') : null,
-    deps,
+    deps: realDeps(),
   });
   if (dry) {
     for (const l of describe(items)) console.log(l);
@@ -945,9 +1034,8 @@ function main() {
       console.log(`disk-purge: kept ${it.path}: ${it.reason}`);
     if (it.action === 'note') console.log(`disk-purge: ${it.reason}`);
   }
-  const freed = apply(items, {
-    simctl: () => run('xcrun', ['simctl', 'delete', 'unavailable']),
-  });
+  // A new lsof listing for each delete: a process can start after the plan.
+  const freed = apply(items, {busy: p => lsofBusy()(p)});
   console.log(
     `disk-purge: total ${gb(
       freed,
