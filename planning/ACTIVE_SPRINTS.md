@@ -39,7 +39,8 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
-- **auto/2026-11-14** — Status: **Closing — HELD 2026-11-14 (disk floor before the iOS build; sprint PR open)** · Branch: `auto/2026-11-14` · Worktree: `~/claude/qariah-v2-auto-2026-11-14` · Kickoff: 2026-11-14 (daily auto-sprint, policy mode; supersedes #859) · Stories: adopt #839 #840 #841; bundle `ui-a11y-build` #895–#900 · External state: none written (no upload) · TestFlight beta: n/a · Play internal: n/a (Android 4615 built and verified, not uploaded). Plan: `planning/auto-sprints/2026-11-14-plan.md`.
+- **auto/2026-11-14** — Status: **Superseded 2026-11-15 by `auto/2026-11-15`** (was HELD 2026-11-14 by the disk floor before the iOS build) · Branch: `auto/2026-11-14` · Worktree: `~/claude/qariah-v2-auto-2026-11-14` · Kickoff: 2026-11-14 (daily auto-sprint, policy mode; supersedes #859) · Stories: adopt #839 #840 #841; bundle `ui-a11y-build` #895–#900 · External state: none written (no upload) · TestFlight beta: n/a · Play internal: n/a (Android 4615 built and verified, not uploaded). Plan: `planning/auto-sprints/2026-11-14-plan.md`.
+- **auto/2026-11-15** — Status: **Active** · Branch: `auto/2026-11-15` · Worktree: `~/claude/qariah-v2-auto-2026-11-15` · Kickoff: 2026-11-15 (daily auto-sprint, policy mode; carries the held PR #943 forward, bundle `ui-a11y-build`) · External-state claims: TestFlight internal beta, Play internal track · Plan: `planning/auto-sprints/2026-11-15-plan.md`
 
 > Reconstructed 2026-09-01 by the hygiene sweep. Sprints 41–43 each registered themselves only on
 > their own branch, so `qariah-main` read `Closing: (none)` while four branches were in flight — the
