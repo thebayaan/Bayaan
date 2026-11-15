@@ -3,6 +3,7 @@ name: Lint & Typecheck
 # Qariah branches: upstream's main/develop never run on the fork.
 # A merge to qariah-main does not run it again: main-check.yml calls it on the
 # qariah-main head three times a day (2026-10-25, to save Actions minutes).
+# Qariah's own blocking steps run in qariah-checks.yml (TECH_DEBT #359).
 on:
   workflow_call:
   push:
@@ -34,6 +35,7 @@ jobs:
     # runs when the PR is ready, and on each later push (owner, 2026-11-01).
     if: github.event.pull_request.draft != true
     # Do not rename: a required status check (scripts/configure-branch-protection.sh).
+    # The duplicate-key, Qariah-owned ESLint and branding steps moved to qariah-checks.yml.
     name: TypeScript, duplicate keys, Qariah-owned ESLint, branding (blocking); Prettier, full ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
@@ -49,11 +51,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # Prettier and the full ESLint run are non-blocking while we work down
-      # pre-existing formatting and lint debt. Both steps surface issues but
-      # don't fail the job. TODO: once the codebase is clean, flip
-      # `continue-on-error: false`. ESLint on the Qariah-owned files is a
-      # separate step below, and it blocks.
+      # Prettier and ESLint are non-blocking while we work down pre-existing
+      # formatting and lint debt. Both steps surface issues but don't fail the
+      # job. TODO: once the codebase is clean, flip `continue-on-error: false`.
       #
       # Prettier specifically shows a ~44-file discrepancy between CI and
       # local runs even with matched node/prettier versions — root cause
@@ -70,49 +70,10 @@ jobs:
         continue-on-error: true
         run: npm run lint
 
-      # Blocking: tsc does not check JS files for duplicate keys. ESLint skips dot-folders: hence `.claude/hooks`.
-      - name: Duplicate object keys (JS)
-        if: success() || failure()
-        run: >-
-          npx eslint --no-eslintrc --no-inline-config
-          --no-error-on-unmatched-pattern
-          --env es2024,node,browser
-          --parser-options 'ecmaVersion:latest'
-          --parser-options 'sourceType:module'
-          --rule 'no-dupe-keys: error'
-          --ext .js,.cjs,.mjs
-          --ignore-pattern 'node_modules/'
-          --ignore-pattern 'ios/'
-          --ignore-pattern 'android/'
-          --ignore-pattern '.claude/worktrees/'
-          . .claude/hooks
-
-      # Blocking (TECH_DEBT #236): ESLint on the files absent from the upstream tree at the pinned SHA
-      # (scripts/lint-qariah-owned.upstream-sha; each absorption PR updates it). A failed fetch fails the step.
-      - name: Fetch the upstream file names
-        if: success() || failure()
-        run: |
-          PIN="$(node scripts/lint-qariah-owned.mjs --print-pin)"
-          git remote add upstream https://github.com/thebayaan/Bayaan.git
-          for attempt in 1 2 3; do
-            git fetch --no-tags --depth=1 --filter=blob:none upstream "$PIN" && exit 0
-            echo "Fetch attempt $attempt failed." >&2
-            sleep $((attempt * 5))
-          done
-          exit 1
-
-      - name: ESLint (Qariah-owned files)
-        if: success() || failure()
-        run: node scripts/lint-qariah-owned.mjs
-
       - name: TypeScript
         if: success() || failure()
         # The full-project typecheck needs >2GB heap; bump from the default
         # ~1.7GB to avoid OOM on GitHub-hosted runners (4GB stopped being enough once CarPlay landed).
-        # Qariah: `npm run typecheck` carries the 8 GB heap, so a local run and CI use one command.
-        run: npm run typecheck
-
-      # Qariah (hard rule #4). A step, not a workflow: a job costs a billable minute.
-      - name: Branding (no hardcoded Bayaan brand strings)
-        if: success() || failure()
-        run: bash scripts/check-branding.sh
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: npx tsc --noEmit

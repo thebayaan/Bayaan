@@ -99,7 +99,7 @@ checks. Without it the PR opens fine but bot-authored events don't trigger the
 
 ## Every absorption PR updates the lint pin (Sprint 50, TECH_DEBT #236)
 
-The blocking ESLint step of `.github/workflows/lint.yml` lints only the
+The blocking ESLint step of `.github/workflows/qariah-checks.yml` lints only the
 Qariah-owned files. A Qariah-owned file is a tracked `.js`, `.ts` or `.tsx` file
 that is not in the upstream tree at the pinned commit. The pin is the SHA in
 `scripts/lint-qariah-owned.upstream-sha`: the newest `upstream/develop` commit

@@ -18,7 +18,12 @@ const workflow = file =>
 
 describe('ci-local', () => {
   it('runs every blocking step of the gate workflows, and only those', () => {
-    for (const file of ['url-leak-guard.yml', 'lint.yml', 'test.yml']) {
+    for (const file of [
+      'url-leak-guard.yml',
+      'lint.yml',
+      'test.yml',
+      'qariah-checks.yml',
+    ]) {
       const want = blockingSteps(workflow(file)).sort();
       const have = STEPS.filter(([f]) => f === file)
         .map(([, n]) => n)

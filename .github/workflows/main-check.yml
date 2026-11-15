@@ -5,9 +5,10 @@ name: Main check
 # qariah-main head once a day (three times until 2026-11-02; owner, to save
 # GitHub minutes), and only when the head has a commit that no earlier run checked (scripts/main-check-decide.mjs). It finds two green
 # pull requests that break each other. Its Jest run also runs the *.alldbs
-# suites (every verse of every rewayah), which pull requests skip.
+# suites (every verse of every rewayah), which pull requests skip. Since
+# 2026-11-15 it also runs Qariah checks (qariah-checks.yml, TECH_DEBT #359).
 #
-# Cost: about 1 billable minute for a run with no new commit, about 12 for a
+# Cost: about 1 billable minute for a run with no new commit, about 14 for a
 # full run. scripts/check-ci-health.mjs reads the newest run of this workflow
 # as the state of qariah-main.
 
@@ -53,3 +54,11 @@ jobs:
     needs: [decide, test]
     if: ${{ !cancelled() && needs.decide.outputs.run == 'true' }}
     uses: ./.github/workflows/lint.yml
+
+  qariah:
+    # Qariah's own blocking steps (TECH_DEBT #359). After Lint, for the same
+    # reason as Lint after Test: a called workflow's concurrency group contains
+    # the caller's name. A Lint failure does not stop it.
+    needs: [decide, lint]
+    if: ${{ !cancelled() && needs.decide.outputs.run == 'true' }}
+    uses: ./.github/workflows/qariah-checks.yml

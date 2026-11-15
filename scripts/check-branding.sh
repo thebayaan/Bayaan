@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Branding conformance (hard-rule #4): no hardcoded Bayaan brand strings.
 #
-# CI runs this script as a step of .github/workflows/lint.yml. Run it
+# CI runs this script as a step of .github/workflows/qariah-checks.yml. Run it
 # locally the same way, from anywhere in the checkout:
 #
 #   bash scripts/check-branding.sh

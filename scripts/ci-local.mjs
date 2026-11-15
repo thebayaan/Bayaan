@@ -4,7 +4,8 @@
 // scripts/ci-local.mjs
 // --------------------
 // Run the blocking CI gates on this machine, with the commands of the
-// workflow files themselves: url-leak-guard.yml, lint.yml and test.yml. Use it
+// workflow files themselves: url-leak-guard.yml, lint.yml, test.yml and
+// qariah-checks.yml (Qariah's own steps, TECH_DEBT #359). Use it
 // when GitHub Actions does not start jobs (a billing stop, see
 // docs/operations/standing-rules/process-agents.md). The advisory steps (Prettier, the full ESLint)
 // and the install steps do not run.
@@ -28,12 +29,12 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 /** [workflow file, step name]: the blocking gate steps, in run order. */
 export const STEPS = [
   ['url-leak-guard.yml', 'Scan for storage-origin tokens'],
-  ['lint.yml', 'Duplicate object keys (JS)'],
-  ['lint.yml', 'ESLint (Qariah-owned files)'],
+  ['qariah-checks.yml', 'Duplicate object keys (JS)'],
+  ['qariah-checks.yml', 'ESLint (Qariah-owned files)'],
   ['lint.yml', 'TypeScript'],
-  ['lint.yml', 'Branding (no hardcoded Bayaan brand strings)'],
+  ['qariah-checks.yml', 'Branding (no hardcoded Bayaan brand strings)'],
   ['test.yml', 'Jest'],
-  ['test.yml', 'Script tests (node --test)'],
+  ['qariah-checks.yml', 'Script tests (node --test)'],
 ];
 
 // Steps that CI needs and a local checkout does not (or does differently).
