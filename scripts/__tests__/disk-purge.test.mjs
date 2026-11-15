@@ -35,7 +35,9 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
+  RETENTION_DAYS,
   apply,
+  buildNumberOfOutput,
   defaultPaths,
   describe as describePlan,
   duBytes,
@@ -43,14 +45,20 @@ import {
   isStoreBuild,
   isSymbolFile,
   lsofBusy,
+  namedBuildNumbers,
   parseWorktreeList,
   parseWorktrees,
   plan,
+  readRolloutRecords,
   readSessions,
   recentChange,
+  releaseBuildNumber,
+  releaseFileKind,
+  releasesPlan,
   savedBuildPath,
   sessionActivity,
 } from '../disk-purge.mjs';
+import {laDate} from '../prune-held-trees.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../disk-purge.mjs', import.meta.url));
 const NOW = Date.parse('2026-11-15T20:00:00Z');
@@ -433,6 +441,7 @@ function fakeHome() {
       ],
       xcodebuildRuns: () => false,
       du: duBytes,
+      namedBuilds: () => ({numbers: new Set([4501]), from: ['test']}),
     },
   };
   return {
@@ -535,11 +544,15 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
     assert.equal(action(join(t.scratchNew, 'node_modules')), 'keep');
     assert.match(reason(join(t.scratchNew, 'node_modules')), /24 h/);
 
-    // Releases: only the old lab APK. Never a store build, never evidence.
+    // Releases: the old lab APK goes. The store builds are 10 d old, so the retention
+    // rule keeps them (14 d). Evidence is never looked into.
     assert.equal(action(t.labOld), 'delete');
     assert.equal(action(t.labNew), 'keep');
-    for (const p of [t.storeApk, t.storeAab, t.storeIpa, t.evidenceApk])
-      assert.equal(m.has(p), false, `${p} is never a candidate`);
+    for (const p of [t.storeApk, t.storeAab, t.storeIpa]) {
+      assert.equal(action(p), 'keep', p);
+      assert.match(reason(p), /the rule keeps 14 d/);
+    }
+    assert.equal(m.has(t.evidenceApk), false, 'evidence is never a candidate');
 
     // DerivedData: old Bayaan goes; the newest WebDriverAgent stays, an older one goes;
     // Qariah-* is not this script's.
@@ -757,4 +770,433 @@ test('the command line refuses an unknown argument', () => {
   });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /usage/);
+});
+
+// --- the retention rule for ~/qariah-releases -------------------------------------------
+
+test('releaseBuildNumber and releaseFileKind: the names that the build scripts write', () => {
+  const cases = {
+    'qariah-3.2.3-3763-cfaa0c8e6.aab': 3763,
+    'qariah-3.2.5-4419-7a8645985-public-beta.ipa': 4419,
+    'qariah-3.2.4-3774-14851787a.ipa': 3774,
+    '3.2.1-2027-anr-hotfix-v2/qariah-3.2.1-2027-b5b032f9-hotfix-v2-arm64.apk': 2027,
+    'auto-2026-11-14-android/qariah-4571-auto-2026-11-14-android.apk': 4571,
+    'saved-builds/qariah-v2-auto-2026-11-10/4401/android-app-build-outputs-bundle-release-app-release.aab': 4401,
+    'saved-builds/qariah-v2-auto-2026-11-10/android-app-build-outputs-bundle-release-app-release.aab':
+      null,
+    'qariah-unknown-0-nogit.apk': null,
+    'shortcuts-850/notes.txt': null,
+  };
+  for (const [rel, want] of Object.entries(cases))
+    assert.equal(releaseBuildNumber(rel), want, rel);
+  const kind = rel => {
+    const k = releaseFileKind(rel);
+    return k ? `${k.platform}/${k.kind}` : null;
+  };
+  assert.equal(kind('qariah-3.2.3-3763-cfaa0c8e6.aab'), 'android/build');
+  assert.equal(kind('x/qariah-3.2.3-3763-cfaa0c8e6.apk'), 'android/build');
+  assert.equal(kind('qariah-3.2.5-4419-7a8645985.ipa'), 'ios/build');
+  assert.equal(
+    kind(
+      'saved-builds/t/4401/android-app-build-outputs-bundle-release-app-release.aab.2',
+    ),
+    'android/build',
+    'a second saved copy',
+  );
+  assert.equal(
+    kind(
+      'saved-builds/t/4401/android-app-build-outputs-mapping-release-mapping.txt',
+    ),
+    'android/symbols',
+  );
+  assert.equal(
+    kind(
+      'saved-builds/t/4401/android-app-build-outputs-native-debug-symbols-release-native-debug-symbols.zip',
+    ),
+    'android/symbols',
+  );
+  assert.equal(
+    kind('saved-builds/qariah-v2-mapping-fix/4401/x-app-release.aab'),
+    'android/build',
+    'a tree name with "mapping" in it',
+  );
+  assert.equal(kind('qariah-3.2.5-4500-aaaaaaa-lab.apk'), null, 'the lab rule');
+  assert.equal(kind('bootgate-4570/launch.png'), null);
+  assert.equal(kind('3.2.1-2027-anr-hotfix-v2/SHA256SUMS'), null);
+});
+
+test('namedBuildNumbers and readRolloutRecords: every number of each copy that parses', () => {
+  const nums = namedBuildNumbers([
+    '{"build": 3763, "buildsToWatch": ["4419"], "note": "3775 NOT SHIPPED; edit 06248358679598113796"}',
+  ]);
+  for (const n of [3763, 4419, 3775]) assert.ok(nums.has(n), String(n));
+  assert.equal(nums.has(4487), false);
+  assert.equal(
+    nums.has(6248),
+    false,
+    'a part of a longer number is not a number',
+  );
+
+  const files = {
+    '/self/docs/operations/active-rollout.json': '{"build": 4100}',
+    '/main/docs/operations/active-rollout.json': '{"build": 4200',
+  };
+  const r = readRolloutRecords({
+    mainTree: '/main',
+    self: '/self',
+    gitShow: () => '{"build": 4300}',
+    readFile: p => {
+      if (!(p in files)) throw new Error('ENOENT');
+      return files[p];
+    },
+  });
+  assert.deepEqual(r.from, ['origin/qariah-main', 'this tree']);
+  assert.ok(r.numbers.has(4100) && r.numbers.has(4300));
+  assert.equal(r.numbers.has(4200), false, 'a cut copy does not count');
+  assert.equal(
+    readRolloutRecords({
+      mainTree: '/main',
+      self: '/self',
+      gitShow: () => {
+        throw new Error('no origin/qariah-main');
+      },
+      readFile: () => {
+        throw new Error('ENOENT');
+      },
+    }),
+    null,
+    'no copy → null (each file stays)',
+  );
+});
+
+test('buildNumberOfOutput: the versionCode of the build folder, null when two sources disagree', () => {
+  const root = tmp();
+  try {
+    const out = join(root, 'android', 'app', 'build');
+    assert.equal(buildNumberOfOutput(root, 'android/app/build'), null);
+    put(
+      join(out, 'outputs', 'apk', 'release', 'output-metadata.json'),
+      JSON.stringify({elements: [{versionCode: 4401, versionName: '3.2.5'}]}),
+    );
+    assert.equal(buildNumberOfOutput(root, 'android/app/build'), 4401);
+    const manifest = join(
+      out,
+      'intermediates',
+      'merged_manifest',
+      'release',
+      'processReleaseMainManifest',
+      'AndroidManifest.xml',
+    );
+    put(
+      manifest,
+      '<manifest android:versionCode="4401" android:versionName="3.2.5">',
+    );
+    assert.equal(buildNumberOfOutput(root, 'android/app/build'), 4401);
+    put(manifest, '<manifest android:versionCode="4402">');
+    assert.equal(
+      buildNumberOfOutput(root, 'android/app/build'),
+      null,
+      'disagree → unknown',
+    );
+    put(
+      join(root, 'ios', 'build', 'Qariah-beta.xcarchive', 'Info.plist'),
+      '<dict><key>ApplicationProperties</key><dict><key>CFBundleVersion</key>\n<string>4403</string></dict></dict>',
+    );
+    assert.equal(buildNumberOfOutput(root, 'ios/build'), 4403);
+    assert.equal(
+      savedBuildPath('/r', 'tree', 'android/app/build/outputs/x.aab', 4401),
+      join(
+        '/r',
+        'saved-builds',
+        'tree',
+        '4401',
+        'android-app-build-outputs-x.aab',
+      ),
+    );
+    assert.equal(
+      savedBuildPath('/r', 'tree', 'android/app/build/outputs/x.aab'),
+      join('/r', 'saved-builds', 'tree', 'android-app-build-outputs-x.aab'),
+    );
+  } finally {
+    rmSync(root, {recursive: true, force: true});
+  }
+});
+
+/** A fake ~/qariah-releases. Each file is 30 d old unless the test says otherwise. */
+function fakeReleases() {
+  const base = tmp();
+  const rel = join(base, 'qariah-releases');
+  const OLD30 = NOW - 30 * 24 * 36e5;
+  const r = {};
+  const file = (key, path, ms = OLD30) => {
+    r[key] = join(rel, path);
+    put(r[key], `${key}\n`);
+    utimesSync(r[key], ms / 1000, ms / 1000);
+  };
+  const saved = 'saved-builds';
+  const aab = 'android-app-build-outputs-bundle-release-app-release.aab';
+  const map = 'android-app-build-outputs-mapping-release-mapping.txt';
+  const sym =
+    'android-app-build-outputs-native-debug-symbols-release-native-debug-symbols.zip';
+  file('named', 'qariah-3.2.3-3763-aaaaaaa.aab');
+  file('unnamed', 'qariah-3.2.5-4487-bbbbbbb.apk');
+  file('unnamedOld', 'qariah-3.2.5-4615-ccccccc.apk', NOW - 20 * 24 * 36e5);
+  file('recent', 'qariah-3.2.5-4700-ddddddd.apk', NOW - 5 * 24 * 36e5);
+  file('ipaNamed', 'qariah-3.2.4-3774-eeeeeee.ipa');
+  file('ipaNewest', 'qariah-3.2.4-3775-fffffff.ipa');
+  file('ipaOld', 'qariah-3.2.3-3700-ggggggg.ipa');
+  file('noNumber', 'qariah-unknown-0-nogit.apk');
+  file('busy', 'qariah-3.2.5-4488-hhhhhhh.apk');
+  file('lab', 'qariah-3.2.5-4500-iiiiiii-lab.apk');
+  file(
+    'autoFolder',
+    'auto-2026-10-14-android/qariah-4571-auto-2026-10-14-android.apk',
+  );
+  file('notBuild', 'bootgate-4570/launch.png');
+  file('audit', 'audits/4593/qariah-3.2.5-4593-jjjjjjj.apk');
+  file('evidence', 'evidence/auto-2026-10-01/qariah-3.2.5-4400-kkkkkkk.aab');
+  file('savedAab', `${saved}/qariah-v2-auto-2026-10-10/4400/${aab}`);
+  file('savedMap', `${saved}/qariah-v2-auto-2026-10-10/4400/${map}`);
+  file('savedSym', `${saved}/qariah-v2-auto-2026-10-10/4400/${sym}`);
+  file('savedNamedMap', `${saved}/qariah-v2-auto-2026-10-11/3763/${map}`);
+  file('keptBuild', 'qariah-3.2.5-4420-lllllll.aab', NOW - 3 * 24 * 36e5);
+  file('keptBuildSym', `${saved}/qariah-v2-auto-2026-10-12/4420/${sym}`);
+  file('legacy', `${saved}/qariah-v2-auto-2026-10-13/${aab}`);
+  // Everything (the folders too) is 30 d old. Then a folder that a run made today.
+  ageAll(base, OLD30);
+  for (const k of Object.keys(r)) utimesSync(r[k], OLD30 / 1000, OLD30 / 1000);
+  utimesSync(
+    r.unnamedOld,
+    (NOW - 20 * 24 * 36e5) / 1000,
+    (NOW - 20 * 24 * 36e5) / 1000,
+  );
+  utimesSync(
+    r.recent,
+    (NOW - 5 * 24 * 36e5) / 1000,
+    (NOW - 5 * 24 * 36e5) / 1000,
+  );
+  utimesSync(
+    r.keptBuild,
+    (NOW - 3 * 24 * 36e5) / 1000,
+    (NOW - 3 * 24 * 36e5) / 1000,
+  );
+  r.todayFolder = join(rel, 'auto-today-android');
+  r.today = join(r.todayFolder, 'qariah-3.2.5-4300-mmmmmmm.aab');
+  put(r.today, 'today\n');
+  utimesSync(r.today, OLD30 / 1000, OLD30 / 1000);
+  symlinkSync(r.unnamed, join(rel, 'qariah-3.2.5-4489-nnnnnnn.apk'));
+  return {
+    base,
+    rel,
+    r,
+    ctx: {
+      now: NOW,
+      today: laDate(Date.now()),
+      releasesDir: rel,
+      named: {numbers: new Set([3763, 3774, 2026, 11]), from: ['test']},
+      busy: p => p === r.busy,
+    },
+    cleanup: () => rmSync(base, {recursive: true, force: true}),
+  };
+}
+
+test('releasesPlan: keeps the recent, the named, the newest and their symbols; deletes the rest', () => {
+  const f = fakeReleases();
+  try {
+    const {r} = f;
+    const items = releasesPlan(f.ctx);
+    const m = byPath(items);
+    const action = p => m.get(p)?.action;
+    const reason = p => m.get(p)?.reason || '';
+    // Deleted: old, not named, not the newest.
+    for (const k of [
+      'unnamed',
+      'unnamedOld',
+      'ipaOld',
+      'autoFolder',
+      'savedAab',
+    ])
+      assert.equal(action(r[k]), 'delete', k);
+    assert.match(
+      reason(r.unnamed),
+      /build 4487 \(android\) from 30 d ago: not named/,
+    );
+    // The symbols of a build that goes, go too.
+    assert.equal(action(r.savedMap), 'delete');
+    assert.equal(action(r.savedSym), 'delete');
+    assert.match(reason(r.savedSym), /no build of it stays/);
+    // Kept, each with its reason.
+    assert.match(
+      reason(r.named),
+      /build 3763 is named in docs\/operations\/active-rollout\.json/,
+    );
+    assert.match(reason(r.ipaNamed), /build 3774 is named/);
+    assert.match(reason(r.ipaNewest), /the newest ios build \(3775\)/);
+    assert.match(reason(r.recent), /from 5 d ago; the rule keeps 14 d/);
+    assert.match(reason(r.noNumber), /no build number/);
+    assert.match(reason(r.legacy), /no build number/);
+    assert.match(reason(r.busy), /a process has the file open/);
+    assert.match(reason(r.savedNamedMap), /build 3763 is named/);
+    assert.match(
+      reason(r.keptBuildSym),
+      /the mapping or the symbols of build 4420, which stays/,
+    );
+    for (const k of [
+      'named',
+      'ipaNamed',
+      'ipaNewest',
+      'recent',
+      'noNumber',
+      'legacy',
+      'busy',
+      'savedNamedMap',
+      'keptBuild',
+      'keptBuildSym',
+    ])
+      assert.equal(action(r[k]), 'keep', k);
+    // The newest Android build is 4700 (recent), so 4615 is not "the newest".
+    assert.match(reason(r.unnamedOld), /not the newest android build/);
+    // Never looked into: audits/, evidence/, a folder made today, a symlink, a lab APK, a
+    // file that is not a build.
+    assert.equal(action(join(f.rel, 'audits')), 'keep');
+    assert.equal(action(join(f.rel, 'evidence')), 'keep');
+    assert.equal(action(r.todayFolder), 'keep');
+    assert.match(reason(r.todayFolder), /made this folder today/);
+    for (const k of ['audit', 'evidence', 'today', 'lab', 'notBuild'])
+      assert.equal(m.has(r[k]), false, k);
+    assert.equal(
+      m.has(join(f.rel, 'qariah-3.2.5-4489-nnnnnnn.apk')),
+      false,
+      'symlink',
+    );
+    // Each keep and each delete has a size; one note gives the totals.
+    for (const it of items.filter(
+      i => i.action !== 'note' && i.bytes !== undefined,
+    ))
+      assert.ok(it.bytes > 0, it.path);
+    const lines = describePlan(items).join('\n');
+    assert.match(
+      lines,
+      /would delete .*qariah-3\.2\.5-4487-bbbbbbb\.apk \(0\.0 GB\): build 4487/,
+    );
+    assert.match(
+      lines,
+      /kept .*qariah-3\.2\.3-3763-aaaaaaa\.aab \(0\.0 GB\): build 3763 is named/,
+    );
+    assert.match(
+      lines,
+      /retention in .*: 17 build and symbol files; keep .* GB, delete .* GB; the record: docs\/operations\/active-rollout\.json at test/,
+    );
+
+    // apply deletes only those files; the folders and the other files stay.
+    apply(items, {log: () => undefined});
+    for (const k of [
+      'unnamed',
+      'unnamedOld',
+      'ipaOld',
+      'autoFolder',
+      'savedAab',
+      'savedMap',
+      'savedSym',
+    ])
+      assert.equal(existsSync(r[k]), false, k);
+    for (const k of [
+      'named',
+      'ipaNamed',
+      'ipaNewest',
+      'recent',
+      'noNumber',
+      'legacy',
+      'busy',
+      'savedNamedMap',
+      'keptBuild',
+      'keptBuildSym',
+      'audit',
+      'evidence',
+      'today',
+      'lab',
+      'notBuild',
+    ])
+      assert.equal(existsSync(r[k]), true, k);
+    assert.equal(
+      existsSync(join(f.rel, 'auto-2026-10-14-android')),
+      true,
+      'the folder stays',
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('releasesPlan: with no readable record, each file stays (fail closed)', () => {
+  const f = fakeReleases();
+  try {
+    const items = releasesPlan({...f.ctx, named: null});
+    assert.equal(items.filter(i => i.action === 'delete').length, 0);
+    assert.match(
+      byPath(items).get(f.r.unnamed).reason,
+      /no copy of docs\/operations\/active-rollout\.json can be read/,
+    );
+    assert.match(items.at(-1).reason, /not readable, so each file stays/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test(`plan: the retention rule runs with the other rules; a saved build goes into its <build> folder (${RETENTION_DAYS} d)`, () => {
+  const f = fakeHome();
+  try {
+    const {t} = f;
+    const out = join(t.autoOld, 'android', 'app', 'build', 'outputs');
+    put(
+      join(out, 'apk', 'release', 'output-metadata.json'),
+      JSON.stringify({elements: [{versionCode: 4401}]}),
+    );
+    const old = join(f.ctx.paths.releasesDir, 'qariah-3.2.5-4400-ooooooo.apk');
+    put(old, 'old\n');
+    const ms = NOW - 30 * 24 * 36e5;
+    utimesSync(old, ms / 1000, ms / 1000);
+    const items = plan(f.ctx);
+    const m = byPath(items);
+    assert.equal(m.get(old).action, 'delete');
+    assert.equal(m.get(t.storeAab).action, 'keep');
+    const build = m.get(join(t.autoOld, 'android', 'app', 'build'));
+    const to = r =>
+      savedBuildPath(
+        f.ctx.paths.releasesDir,
+        'qariah-v2-auto-2026-11-10',
+        r,
+        4401,
+      );
+    assert.ok(
+      build.saves.some(
+        s =>
+          s.to ===
+          to('android/app/build/outputs/bundle/release/app-release.aab'),
+      ),
+      build.saves.map(s => s.to).join('\n'),
+    );
+    // Without the record the store build stays.
+    f.ctx.deps.namedBuilds = () => null;
+    assert.equal(byPath(plan(f.ctx)).get(old).action, 'keep');
+    // --own-build-output (run-end.sh) never runs the retention rule.
+    assert.equal(
+      plan({...f.ctx, own: t.autoToday}).some(i => i.path === old),
+      false,
+    );
+    f.ctx.deps.namedBuilds = () => ({numbers: new Set(), from: ['test']});
+    apply(plan(f.ctx), {log: () => undefined});
+    assert.equal(existsSync(old), false);
+    assert.equal(
+      readFileSync(
+        to('android/app/build/outputs/bundle/release/app-release.aab'),
+        'utf8',
+      ),
+      'aab-11-10\n',
+    );
+    for (const p of [t.storeApk, t.storeAab, t.storeIpa, t.evidenceApk])
+      assert.equal(existsSync(p), true, p);
+  } finally {
+    f.cleanup();
+  }
 });

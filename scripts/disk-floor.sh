@@ -16,7 +16,9 @@
 # output of idle trees (scripts/disk-purge.mjs: node_modules, ios/Pods and the build
 # folders of an earlier auto-sprint tree, of a worktree with no change in 3 days, and of a
 # scratch checkout with no change in 24 hours; old lab APKs; old DerivedData/Bayaan-* and
-# DerivedData/WebDriverAgent-*, but the newest WebDriverAgent-*). It never deletes a
+# DerivedData/WebDriverAgent-*, but the newest WebDriverAgent-*; and, by its retention
+# rule, the store builds in ~/qariah-releases older than 14 days that
+# docs/operations/active-rollout.json does not name). It never deletes a
 # simulator. The run held at this
 # floor on 11-10, 11-11, 11-13 and 11-14 while that output used most of the disk.
 # Then, if still below, it purges what a build makes
