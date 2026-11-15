@@ -1,0 +1,460 @@
+<title>Honorific card options</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap">
+<style>
+  /* Layout: one phone-first column; the decision first, then a close-up of the change, then one band per option with its cells in a sideways strip. Tokens follow the app (docs/design/design-rules.md). */
+  :root {
+    --bg: #f4f3ec;
+    --surface: #ebe9e0;
+    --fg: #06151c;
+    --muted: #3d4f56;
+    --line: rgba(6, 21, 28, 0.12);
+    --accent: #2f5059;
+    --accent-ink: #f4f3ec;
+    --pick: #dde6df;
+    --ui: 'Manrope', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    --ar: 'IBM Plex Sans Arabic', 'Manrope', system-ui, sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #050b10;
+      --surface: #0b1820;
+      --fg: #ffffff;
+      --muted: #b0b0b0;
+      --line: rgba(255, 255, 255, 0.12);
+      --accent: #a4bba9;
+      --accent-ink: #050b10;
+      --pick: #14262b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #050b10;
+    --surface: #0b1820;
+    --fg: #ffffff;
+    --muted: #b0b0b0;
+    --line: rgba(255, 255, 255, 0.12);
+    --accent: #a4bba9;
+    --accent-ink: #050b10;
+    --pick: #14262b;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 400 15px/1.55 var(--ui);
+  }
+  .wrap {
+    max-width: 760px;
+    margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 20px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    text-wrap: balance;
+    line-height: 1.25;
+  }
+  h1 {
+    font-size: 24px;
+    font-weight: 700;
+  }
+  h2 {
+    font-size: 19px;
+    font-weight: 700;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 700;
+  }
+  p,
+  ul {
+    margin: 0;
+  }
+  ul {
+    padding-left: 20px;
+  }
+  li + li {
+    margin-top: 4px;
+  }
+  .meta {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .ar {
+    font-family: var(--ar);
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* The decision */
+  .decision {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .question {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+  .settled {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .opts {
+    display: grid;
+    gap: 10px;
+  }
+  .opt {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    align-items: start;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .opt.rec {
+    border: 2px solid var(--accent);
+    background: var(--pick);
+  }
+  .letter {
+    grid-row: span 2;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    font-size: 17px;
+    border: 1.5px solid var(--fg);
+  }
+  .rec .letter {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .opt-t {
+    font-weight: 600;
+  }
+  .tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 99px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    vertical-align: 2px;
+  }
+  .reply-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .reply {
+    font-family: var(--mono);
+    font-size: 15px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    user-select: all;
+  }
+  .copy {
+    font: 600 13px var(--ui);
+    padding: 6px 12px;
+    min-height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--fg);
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .copy:focus-visible,
+  .strip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .why {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Close-ups */
+  .glance {
+    display: grid;
+    gap: 14px;
+  }
+  .gl-row {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .gl-label {
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .gl-label span {
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .gl-row img {
+    width: 100%;
+    max-width: 540px;
+    height: auto;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    display: block;
+  }
+
+  /* Option bands */
+  .band {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+  .strip {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+  figure {
+    margin: 0;
+    flex: none;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  figure img {
+    display: block;
+    width: min(360px, 78vw);
+    max-width: 100%;
+    height: auto;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+  }
+  figure.iphone img {
+    width: min(393px, 82vw);
+  }
+  figcaption {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .critic {
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .table-wrap {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 100%;
+  }
+  th,
+  td {
+    text-align: left;
+    vertical-align: top;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  th {
+    font-weight: 700;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .strip {
+      scroll-behavior: auto;
+    }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="meta">Issue #920 · TECH_DEBT #402 · UX agent, 2026-11-14</p>
+    <h1>Keep the honorific whole on a card</h1>
+  </header>
+
+  <section class="decision" aria-labelledby="q">
+    <p class="question" id="q">Where does the era note of a name, for example “(~2010s)”, go on a card?</p>
+    <p class="settled">Settled by you on 2026-11-13 (D2 A): the honorific <span class="ar">رحمها الله</span> stays whole on the name line, and only the name before it cuts. Both options do this. They differ only in the era note.</p>
+    <div class="opts">
+      <div class="opt rec">
+        <span class="letter">A</span>
+        <span class="opt-t">The card does not show the era note. <span class="tag">RECOMMENDED</span></span>
+        <span class="meta">The profile, the player and the screen-reader label keep the full name.</span>
+      </div>
+      <div class="opt">
+        <span class="letter">B</span>
+        <span class="opt-t">The era note goes to the caption line, after the rewayah, when it fits.</span>
+        <span class="meta">“Hafs · ~1920s”. Only the Listen-row qariah card has a caption line. A caption that does not fit stays “Hafs”.</span>
+      </div>
+    </div>
+
+    <div class="why">
+      <h3>Why A</h3>
+      <ul>
+        <li>A looks the same in English and in Arabic. B shows the era note on 7 of 8 English Paradise cards and on 0 of 8 Arabic cards: each Arabic era note is too long for the 103 pt caption.</li>
+        <li>B does not tell the two Wadouda cards apart. Both show “Wadouda… <span class="ar">رحمها الله</span>” and “Hafs · ~1920s”.</li>
+        <li>A needs less code. B needs a text measurement on each card and one new string.</li>
+      </ul>
+    </div>
+
+    <div class="why">
+      <h3>Reply on #920 or in chat</h3>
+      <div class="reply-row"><code class="reply" id="r-a">ux 920: A</code><button class="copy" type="button" data-copy="r-a">Copy</button></div>
+      <div class="reply-row"><code class="reply" id="r-b">ux 920: B</code><button class="copy" type="button" data-copy="r-b">Copy</button></div>
+      <p class="meta">Add a change after a comma: <code>ux 920: A, &lt;your change&gt;</code>. To stop the set: <code>ux 920: none</code>.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="glance">
+    <h2 id="glance">The change, close up</h2>
+    <p class="meta">The last Listen row, “Paradise Qariahs”, at the Galaxy A10s width. Every card in this row has an honorific.</p>
+    <div class="glance">
+      <div class="gl-row"><p class="gl-label">Today <span>· the cut lands inside the honorific: “Wadouda Badr <span class="ar">الله</span>…”</span></p><img src="{{crop:current-en-row}}" alt="Today: Wadouda AlManial…, Wadouda Badr followed by a broken piece of the honorific, Zahiyya Sharka…" width="720" height="104"></div>
+      <div class="gl-row"><p class="gl-label">A <span>· name cuts, honorific whole, caption unchanged</span></p><img src="{{crop:A-en-row}}" alt="Option A: Wadouda… رحمها الله, Hafs; Wadouda… رحمها الله, Hafs; Zahiyya S… رحمها الله, 4 rewayat available" width="720" height="104"></div>
+      <div class="gl-row"><p class="gl-label">B <span>· as A, plus the era note in the caption when it fits</span></p><img src="{{crop:B-en-row}}" alt="Option B: Wadouda… رحمها الله, Hafs · ~1920s; Wadouda… رحمها الله, Hafs · ~1920s; Zahiyya S… رحمها الله, 4 rewayat available" width="720" height="104"></div>
+      <div class="gl-row"><p class="gl-label">Arabic: today <span>· “<span class="ar">ودودة المنيلاوية رحمـ…</span>”</span></p><img src="{{crop:current-ar-row}}" alt="Today in Arabic: the honorific of ودودة المنيلاوية is cut" width="720" height="104"></div>
+      <div class="gl-row"><p class="gl-label">Arabic: A and B <span>· the same; no Arabic era note fits the caption</span></p><img src="{{crop:A-ar-row}}" alt="Arabic, options A and B: ودودة المن… رحمها الله; ودودة بدر رحمها الله; زاهية شركس رحمها الله" width="720" height="104"></div>
+      <div class="gl-row"><p class="gl-label">Continue Listening: today <span>· “Anwar Mansour <span class="ar">الله</span>…”, the case in TECH_DEBT #402</span></p><img src="{{crop:current-recent-row}}" alt="Today on Continue Listening: Anwar Mansour followed by a broken piece of the honorific" width="720" height="132"></div>
+      <div class="gl-row"><p class="gl-label">Continue Listening: A and B <span>· the same; this card has no caption line</span></p><img src="{{crop:A-recent-row}}" alt="Options A and B on Continue Listening: Anwar M… رحمها الله; Wadouda… رحمها الله; Ruwaida Shaba…" width="720" height="132"></div>
+    </div>
+    <p class="meta">Why the era note cannot stay on the name line: on a 120 pt card, “<span class="ar">رحمها الله</span> (~2010s)” takes 98 of the 110 pt line. The card then shows only “…” for the name.</p>
+  </section>
+
+  <section class="band" aria-labelledby="opt-a">
+    <h2 id="opt-a">A · The card does not show the era note</h2>
+    <p>The name line is two texts. The name cuts with “…”. The honorific does not cut. A name with no honorific looks as it does today.</p>
+    <div class="strip" tabindex="0" role="group" aria-label="Option A cells">
+      <figure><img src="{{img:A-light-a10s}}" alt="Option A, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Light · Galaxy A10s (360 pt)</figcaption></figure>
+      <figure class="iphone"><img src="{{img:A-light-iphone}}" alt="Option A, light, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Light · iPhone 15 Pro (393 pt)</figcaption></figure>
+      <figure><img src="{{img:A-dark-a10s}}" alt="Option A, dark, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="iphone"><img src="{{img:A-dark-iphone}}" alt="Option A, dark, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure><img src="{{img:A-rtl-a10s}}" alt="Option A, Arabic UI, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Arabic UI (RTL) · Galaxy A10s</figcaption></figure>
+      <figure><img src="{{img:A-light-a10s-recent}}" alt="Option A, Continue Listening, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Continue Listening · light · A10s</figcaption></figure>
+    </div>
+    <p class="critic"><strong>Critique:</strong> 3 findings touched A, all fixed. The two Wadouda cards are now side by side. The honorific gets IBM Plex Sans Arabic with no letter spacing. The Listen card gets a role and a full-name label (it has neither today). The name row is its own screen-reader element only on the Continue Listening card.</p>
+  </section>
+
+  <section class="band" aria-labelledby="opt-b">
+    <h2 id="opt-b">B · The era note goes to the caption when it fits</h2>
+    <p>The name line is the same as A. The caption of the Listen-row qariah card shows “Hafs · ~1920s” when the whole caption fits. Otherwise it shows “Hafs”, as today.</p>
+    <div class="strip" tabindex="0" role="group" aria-label="Option B cells">
+      <figure><img src="{{img:B-light-a10s}}" alt="Option B, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Light · Galaxy A10s (360 pt)</figcaption></figure>
+      <figure class="iphone"><img src="{{img:B-light-iphone}}" alt="Option B, light, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Light · iPhone 15 Pro (393 pt)</figcaption></figure>
+      <figure><img src="{{img:B-dark-a10s}}" alt="Option B, dark, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="iphone"><img src="{{img:B-dark-iphone}}" alt="Option B, dark, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure><img src="{{img:B-rtl-a10s}}" alt="Option B, Arabic UI, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Arabic UI (RTL) · Galaxy A10s</figcaption></figure>
+      <figure><img src="{{img:B-light-a10s-recent}}" alt="Option B, Continue Listening, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Continue Listening · light · A10s</figcaption></figure>
+    </div>
+    <p class="critic"><strong>Critique:</strong> 6 findings touched B, all fixed. The three A fixes apply. In addition, a cut era note in Arabic (“<span class="ar">حفص · العقد الثاني من القر…</span>”) and in English (“4 rewayat available · ~2…”) is gone: the caption now shows the era note only when the whole caption fits. The caption pattern is now marked as a new string, with an Arabic line.</p>
+  </section>
+
+  <section class="band" aria-labelledby="today">
+    <h2 id="today">Today, for comparison</h2>
+    <p>The shipped card cuts the whole name at the end of the line (design rule C5). The cut can land inside the honorific or just before it.</p>
+    <div class="strip" tabindex="0" role="group" aria-label="Shipped cells">
+      <figure><img src="{{img:current-light-a10s}}" alt="Today, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Light · Galaxy A10s</figcaption></figure>
+      <figure class="iphone"><img src="{{img:current-light-iphone}}" alt="Today, light, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Light · iPhone 15 Pro</figcaption></figure>
+      <figure><img src="{{img:current-dark-a10s}}" alt="Today, dark, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Dark · Galaxy A10s</figcaption></figure>
+      <figure class="iphone"><img src="{{img:current-dark-iphone}}" alt="Today, dark, iPhone 15 Pro" width="393" height="852" loading="lazy"><figcaption>Dark · iPhone 15 Pro</figcaption></figure>
+      <figure><img src="{{img:current-rtl-a10s}}" alt="Today, Arabic UI, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Arabic UI (RTL) · Galaxy A10s</figcaption></figure>
+      <figure><img src="{{img:current-light-a10s-recent}}" alt="Today, Continue Listening, light, Galaxy A10s" width="360" height="760" loading="lazy"><figcaption>Continue Listening · light · A10s</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="band notes" aria-labelledby="notes">
+    <h2 id="notes">Notes for the build</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Item</th><th>A</th><th>B</th></tr></thead>
+        <tbody>
+          <tr><td>New strings</td><td>None</td><td><code>qariah:reciterCard.rewayahWithEra</code><br>en <code>{{rewayah}} · {{era}}</code><br>ar <code>{{rewayah}} · {{era}}</code> (from the review pack)</td></tr>
+          <tr><td>Name line</td><td colspan="2">Two texts in a row. The name: <code>numberOfLines={1}</code>, <code>flexShrink: 1</code>. The honorific: no shrink, IBM Plex Sans Arabic SemiBold at the name size, <code>letterSpacing: 0</code>.</td></tr>
+          <tr><td>Accessibility</td><td colspan="2">BrowseReciterCard (Listen rows): the linked Pressable gets <code>accessibilityRole="button"</code> and a label with the full name and the caption. RecentReciterCard: the name row is one element with the full name as its label.</td></tr>
+          <tr><td>Other cards</td><td colspan="2">The same name line on ContinueListeningHero, RecitationCard and CircularReciterCard. They have no qariah caption, so B shows no era note there.</td></tr>
+          <tr><td>Helper</td><td colspan="2"><code>utils/qariahNameParts.ts</code> splits the name, the honorific and the era note, in Latin and in Arabic names. Test the double space in “Shaykha Mabrooka <span class="ar">رحمها الله</span>  (~1910s)”.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="meta">
+      <li>Photos: the mocks show the app’s no-photo placeholder. The page loads no network image.</li>
+      <li>The English UI draws the honorific in IBM Plex Sans Arabic here. Today the phone draws it in its system Arabic font, a few pt different in width.</li>
+      <li>Not checked on a device: no Android device was attached, and another session had the iPhone simulator open on a Mushaf page. The “today” cells show the browser’s cut, which matches the cut that TECH_DEBT #402 records.</li>
+      <li>Not checked: the font scale at 130 % (checklist F3). The Release Auditor’s UX gate checks it on the device.</li>
+      <li>The critique ran one round (6 findings, all fixed). A second round did not run, because this run was told to fix once.</li>
+      <li>The chosen set is in <code>planning/ux/920-honorific-name/</code>.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.getAttribute('data-copy'));
+      var text = el.textContent;
+      function selectIt() {
+        var r = document.createRange();
+        r.selectNodeContents(el);
+        var s = window.getSelection();
+        s.removeAllRanges();
+        s.addRange(r);
+      }
+      try {
+        navigator.clipboard.writeText(text).then(
+          function () {
+            btn.textContent = 'Copied';
+            setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+          },
+          selectIt,
+        );
+      } catch (e) {
+        selectIt();
+      }
+    });
+  });
+</script>

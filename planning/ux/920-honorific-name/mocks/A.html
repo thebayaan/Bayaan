@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>920 mock A</title>
+<!--
+Plan (A). The name line cuts only the name; the honorific stays whole after it; the card does not show the era note.
+Color: the theme tokens of docs/design/design-rules.md section 2 by name (background, backgroundSecondary, text, textSecondary, card, light), light and dark; card fills are text at 4 %, borders text at 6 %; no new hue. The A10s cells are Lite mode (P7): flat fills, no gradient, no shadow. The iPhone cells approximate the iOS glass card with a translucent fill.
+Type: Manrope for the Latin UI, IBM Plex Sans Arabic for the Arabic UI (i18n/fonts.ts). In the English UI the Arabic honorific falls back to IBM Plex Sans Arabic here; the phone uses its system Arabic font, a few pt different in width. Sizes are the code's moderateScale(n) values: name 11 (BrowseReciterCard) and 11.5 (RecentReciterCard), caption 9, section title 18.
+Layout: the shipped components only: BrowseReciterCard (120 x 140) on the Listen rows, RecentReciterCard (120) on Continue Listening. No new component.
+Motion: none.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&display=block" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<div id="device"></div>
+<script>window.OPTION = 'A';</script>
+<script src="screens.js"></script>
+</body>
+<!-- notes
+Name line: a row of two texts. The name: numberOfLines={1}, flexShrink: 1. The honorific: no shrink, one space before it, fontFamily IBM Plex Sans Arabic SemiBold at the name size, letterSpacing 0 (design rule T4). A name with no honorific renders as before (one Text).
+Era note: not on any card. The profile header, the player and the accessibility label keep the full catalog name.
+Accessibility, BrowseReciterCard (the Link path, Listen rows): the linked Pressable gets accessibilityRole="button" and accessibilityLabel = the full catalog name and the caption (today it has neither). The name row inside it is not its own element.
+Accessibility, RecentReciterCard: the name sits outside both controls, so the name row is one accessibility element (accessible, accessibilityLabel = the full name). VoiceOver and TalkBack then read 'Anwar Mansour رحمها الله (~2010s)' once, not two fragments.
+Same-name cards: "Wadouda AlManialawia" and "Wadouda Badr" both show "Wadouda… رحمها الله" at 120 pt; the photo and the label tell them apart.
+New strings: none.
+Icon-only labels: none new.
+Motion: none.
+-->
+</html>
