@@ -22,12 +22,15 @@
 #      ~/qariah-releases/saved-builds/ first.
 #   3. Posts one line as a comment on the pinned GitHub issue "Daily card" (label `ops`),
 #      and creates and pins that issue if it is missing:
-#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n>
+#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n> tasks=<state>
 #      date is the date in the owner's time zone (QARIAH_TZ, default America/Los_Angeles)
 #      when the run started. On the Mac that is the local date; a cloud VM runs on UTC.
 #      freeGB is the free disk on $HOME now. purgedGB is the GB that this run's purges
 #      freed: the disk-floor.sh lines in <state dir>/disk-freed.ndjson since the run
-#      started (the last 8 h when the start is unknown), and step 2b.
+#      started (the last 8 h when the start is unknown), and step 2b. tasks is what the
+#      sync of the live task files did at run-start.sh: synced, current, stale, drift or
+#      no-tree (scripts/link-scheduled-tasks.sh --run-start); unknown when this run has no
+#      record of it, and cloud in a cloud session.
 #   4. Shadow mode: when `run-start.sh triage --shadow` wrote <root>/.claude/.shadow-run,
 #      the line goes to the issue "Daily card (shadow)" instead, and this script removes
 #      the marker.
@@ -117,7 +120,27 @@ purged_gb="$(
   ' 2>/dev/null || echo unknown
 )"
 
-line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes freeGB=${free_gb:-unknown} purgedGB=${purged_gb:-unknown}"
+# --- 1d. the live task files: what run-start.sh's sync did in this run ------------------
+# run-start.sh wrote <state dir>/task-sync.<task>.txt (`tasks=<state> at=<epoch ms>`).
+# A file from before this run started (or, with no start time, older than 12 h) is from
+# another run: then the state is `unknown`. A cloud session has no live task files.
+tasks_state=unknown
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
+  tasks_state=cloud
+elif [ -f "$state_dir/task-sync.$task.txt" ]; then
+  tasks_state="$(
+    STARTED="$started_ms" node -e '
+      const t = require("fs").readFileSync(process.argv[1], "utf8");
+      const s = (t.match(/\btasks=([a-z-]+)/) || [])[1];
+      const at = Number((t.match(/\bat=(\d+)/) || [])[1]);
+      const started = /^[0-9]+$/.test(process.env.STARTED || "") ? Number(process.env.STARTED) : null;
+      const fresh = Number.isFinite(at) && (started !== null ? at >= started - 120e3 : Date.now() - at < 12 * 3600e3);
+      console.log(s && fresh ? s : "unknown");
+    ' "$state_dir/task-sync.$task.txt" 2>/dev/null || echo unknown
+  )"
+fi
+
+line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes freeGB=${free_gb:-unknown} purgedGB=${purged_gb:-unknown} tasks=${tasks_state:-unknown}"
 echo "$line"
 
 # --- 2. marker -----------------------------------------------------------------------

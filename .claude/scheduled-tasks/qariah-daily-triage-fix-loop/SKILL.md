@@ -17,7 +17,7 @@ Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
    node -e 'process.exit(require("./docs/operations/auto-sprint-policy.json").triageRunsInCloud===true?0:1)' && echo TRIAGE_IN_CLOUD
    ```
    - Prints nothing (`false`, the default): do everything below, as before.
-   - Prints `TRIAGE_IN_CLOUD`: the cloud routine `qariah-daily-triage` does the triage and posts the card (`.claude/routines/qariah-daily-triage.md`). **Skip PART A and the skill's Steps 1.5, 2.5, 4 and 4b.** In PART B, run the skill's Steps 0–2 to read the queue, then only Steps 3 and 3.5. The report is the draft list and the CI follow-up only: no card, no clinical block. The skill's "Cloud mode" section explains the split.
+   - Prints `TRIAGE_IN_CLOUD`: the cloud routine `qariah-daily-triage` does the triage and posts the card (`.claude/routines/qariah-daily-triage.md`). **Skip PART A and the skill's Steps 1.5, 2.5, 4 and 4b.** In PART B, run the skill's Steps 0–2 to read the queue, then only Steps 3 and 3.5. The report is the draft list, the CI follow-up and the `tasks-check` line ("End of the run") only: no card, no clinical block. The skill's "Cloud mode" section explains the split.
 
 ## Owner actions (every run)
 
@@ -156,6 +156,14 @@ Never print a percentage without its denominator, and never print an uninstrumen
 zero — say `not instrumented`.
 
 ## End of the run
+
+Before `run-end.sh`, on every path that reached step 1, check the live task files (both modes, with a card or not):
+
+```bash
+bash scripts/link-scheduled-tasks.sh --check
+```
+
+Copy its last line (`tasks-check: ok ...` or `tasks-check: DRIFT in <tasks> ...`) into the report: under `OWNER-OWED` when the run prints the clinical block, else after the draft list. Do not repair a drift in this run. `run-start.sh` syncs the live files at the start of each Mac run, so a drift here means that sync failed; its `run-start: tasks:` lines at the top of this run say why, and the next run tries again.
 
 The LAST action before the report, on every path (an offline skip, a normal run, a limit, a failure):
 
