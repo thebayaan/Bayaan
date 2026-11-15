@@ -544,15 +544,12 @@ test('plan: deletes only regenerable output of idle trees, keeps the rest with a
     assert.equal(action(join(t.scratchNew, 'node_modules')), 'keep');
     assert.match(reason(join(t.scratchNew, 'node_modules')), /24 h/);
 
-    // Releases: the old lab APK goes. The store builds are 10 d old, so the retention
-    // rule keeps them (14 d). Evidence is never looked into.
+    // Releases: only the old lab APK. Without --releases (ctx.releases) the retention
+    // rule does not run, so a store build is never a candidate; evidence never is.
     assert.equal(action(t.labOld), 'delete');
     assert.equal(action(t.labNew), 'keep');
-    for (const p of [t.storeApk, t.storeAab, t.storeIpa]) {
-      assert.equal(action(p), 'keep', p);
-      assert.match(reason(p), /the rule keeps 14 d/);
-    }
-    assert.equal(m.has(t.evidenceApk), false, 'evidence is never a candidate');
+    for (const p of [t.storeApk, t.storeAab, t.storeIpa, t.evidenceApk])
+      assert.equal(m.has(p), false, `${p} is never a candidate`);
 
     // DerivedData: old Bayaan goes; the newest WebDriverAgent stays, an older one goes;
     // Qariah-* is not this script's.
@@ -780,7 +777,10 @@ test('releaseBuildNumber and releaseFileKind: the names that the build scripts w
     'qariah-3.2.5-4419-7a8645985-public-beta.ipa': 4419,
     'qariah-3.2.4-3774-14851787a.ipa': 3774,
     '3.2.1-2027-anr-hotfix-v2/qariah-3.2.1-2027-b5b032f9-hotfix-v2-arm64.apk': 2027,
-    'auto-2026-11-14-android/qariah-4571-auto-2026-11-14-android.apk': 4571,
+    'auto-2026-11-14-android/qariah-4571-auto-2026-11-14-android.apk': null,
+    'qariah-3.2.5-9999-debug.apk': null,
+    'qariah-9999.apk': null,
+    'qariah-unknown-4600-nogit.apk': 4600,
     'saved-builds/qariah-v2-auto-2026-11-10/4401/android-app-build-outputs-bundle-release-app-release.aab': 4401,
     'saved-builds/qariah-v2-auto-2026-11-10/android-app-build-outputs-bundle-release-app-release.aab':
       null,
@@ -944,22 +944,22 @@ function fakeReleases() {
   file('recent', 'qariah-3.2.5-4700-ddddddd.apk', NOW - 5 * 24 * 36e5);
   file('ipaNamed', 'qariah-3.2.4-3774-eeeeeee.ipa');
   file('ipaNewest', 'qariah-3.2.4-3775-fffffff.ipa');
-  file('ipaOld', 'qariah-3.2.3-3700-ggggggg.ipa');
+  file('ipaOld', 'qariah-3.2.3-3700-1a1a1a1.ipa');
   file('noNumber', 'qariah-unknown-0-nogit.apk');
-  file('busy', 'qariah-3.2.5-4488-hhhhhhh.apk');
-  file('lab', 'qariah-3.2.5-4500-iiiiiii-lab.apk');
-  file(
-    'autoFolder',
-    'auto-2026-10-14-android/qariah-4571-auto-2026-10-14-android.apk',
-  );
+  file('busy', 'qariah-3.2.5-4488-2b2b2b2.apk');
+  file('lab', 'qariah-3.2.5-4500-3c3c3c3-lab.apk');
+  file('autoFolder', 'auto-2026-10-14-android/qariah-3.2.5-4571-7b7b7b7.apk');
+  // Names that no archive script writes: no build number, so they stay.
+  file('handNamed', 'qariah-4572-auto-2026-10-14-android.apk');
+  file('debug', 'qariah-3.2.5-9999-debug.apk');
   file('notBuild', 'bootgate-4570/launch.png');
-  file('audit', 'audits/4593/qariah-3.2.5-4593-jjjjjjj.apk');
-  file('evidence', 'evidence/auto-2026-10-01/qariah-3.2.5-4400-kkkkkkk.aab');
+  file('audit', 'audits/4593/qariah-3.2.5-4593-4d4d4d4.apk');
+  file('evidence', 'evidence/auto-2026-10-01/qariah-3.2.5-4400-5e5e5e5.aab');
   file('savedAab', `${saved}/qariah-v2-auto-2026-10-10/4400/${aab}`);
   file('savedMap', `${saved}/qariah-v2-auto-2026-10-10/4400/${map}`);
   file('savedSym', `${saved}/qariah-v2-auto-2026-10-10/4400/${sym}`);
   file('savedNamedMap', `${saved}/qariah-v2-auto-2026-10-11/3763/${map}`);
-  file('keptBuild', 'qariah-3.2.5-4420-lllllll.aab', NOW - 3 * 24 * 36e5);
+  file('keptBuild', 'qariah-3.2.5-4420-6f6f6f6.aab', NOW - 3 * 24 * 36e5);
   file('keptBuildSym', `${saved}/qariah-v2-auto-2026-10-12/4420/${sym}`);
   file('legacy', `${saved}/qariah-v2-auto-2026-10-13/${aab}`);
   // Everything (the folders too) is 30 d old. Then a folder that a run made today.
@@ -981,10 +981,10 @@ function fakeReleases() {
     (NOW - 3 * 24 * 36e5) / 1000,
   );
   r.todayFolder = join(rel, 'auto-today-android');
-  r.today = join(r.todayFolder, 'qariah-3.2.5-4300-mmmmmmm.aab');
+  r.today = join(r.todayFolder, 'qariah-3.2.5-4300-7a7a7a7.aab');
   put(r.today, 'today\n');
   utimesSync(r.today, OLD30 / 1000, OLD30 / 1000);
-  symlinkSync(r.unnamed, join(rel, 'qariah-3.2.5-4489-nnnnnnn.apk'));
+  symlinkSync(r.unnamed, join(rel, 'qariah-3.2.5-4489-8b8b8b8.apk'));
   return {
     base,
     rel,
@@ -1034,6 +1034,8 @@ test('releasesPlan: keeps the recent, the named, the newest and their symbols; d
     assert.match(reason(r.ipaNewest), /the newest ios build \(3775\)/);
     assert.match(reason(r.recent), /from 5 d ago; the rule keeps 14 d/);
     assert.match(reason(r.noNumber), /no build number/);
+    assert.match(reason(r.handNamed), /no build number/);
+    assert.match(reason(r.debug), /no build number/);
     assert.match(reason(r.legacy), /no build number/);
     assert.match(reason(r.busy), /a process has the file open/);
     assert.match(reason(r.savedNamedMap), /build 3763 is named/);
@@ -1052,6 +1054,8 @@ test('releasesPlan: keeps the recent, the named, the newest and their symbols; d
       'savedNamedMap',
       'keptBuild',
       'keptBuildSym',
+      'handNamed',
+      'debug',
     ])
       assert.equal(action(r[k]), 'keep', k);
     // The newest Android build is 4700 (recent), so 4615 is not "the newest".
@@ -1065,7 +1069,7 @@ test('releasesPlan: keeps the recent, the named, the newest and their symbols; d
     for (const k of ['audit', 'evidence', 'today', 'lab', 'notBuild'])
       assert.equal(m.has(r[k]), false, k);
     assert.equal(
-      m.has(join(f.rel, 'qariah-3.2.5-4489-nnnnnnn.apk')),
+      m.has(join(f.rel, 'qariah-3.2.5-4489-8b8b8b8.apk')),
       false,
       'symlink',
     );
@@ -1085,7 +1089,7 @@ test('releasesPlan: keeps the recent, the named, the newest and their symbols; d
     );
     assert.match(
       lines,
-      /retention in .*: 17 build and symbol files; keep .* GB, delete .* GB; the record: docs\/operations\/active-rollout\.json at test/,
+      /retention in .*: 19 build and symbol files; keep .* GB, delete .* GB; the record: docs\/operations\/active-rollout\.json at test/,
     );
 
     // apply deletes only those files; the folders and the other files stay.
@@ -1116,6 +1120,8 @@ test('releasesPlan: keeps the recent, the named, the newest and their symbols; d
       'today',
       'lab',
       'notBuild',
+      'handNamed',
+      'debug',
     ])
       assert.equal(existsSync(r[k]), true, k);
     assert.equal(
@@ -1152,10 +1158,13 @@ test(`plan: the retention rule runs with the other rules; a saved build goes int
       join(out, 'apk', 'release', 'output-metadata.json'),
       JSON.stringify({elements: [{versionCode: 4401}]}),
     );
-    const old = join(f.ctx.paths.releasesDir, 'qariah-3.2.5-4400-ooooooo.apk');
+    const old = join(f.ctx.paths.releasesDir, 'qariah-3.2.5-4400-9c9c9c9.apk');
     put(old, 'old\n');
     const ms = NOW - 30 * 24 * 36e5;
     utimesSync(old, ms / 1000, ms / 1000);
+    // Without --releases the retention rule does not run.
+    assert.equal(byPath(plan(f.ctx)).has(old), false, 'no --releases');
+    f.ctx.releases = true;
     const items = plan(f.ctx);
     const m = byPath(items);
     assert.equal(m.get(old).action, 'delete');
@@ -1179,7 +1188,7 @@ test(`plan: the retention rule runs with the other rules; a saved build goes int
     // Without the record the store build stays.
     f.ctx.deps.namedBuilds = () => null;
     assert.equal(byPath(plan(f.ctx)).get(old).action, 'keep');
-    // --own-build-output (run-end.sh) never runs the retention rule.
+    // --own-build-output (run-end.sh) never runs the retention rule, with releases: true too.
     assert.equal(
       plan({...f.ctx, own: t.autoToday}).some(i => i.path === old),
       false,
@@ -1199,4 +1208,99 @@ test(`plan: the retention rule runs with the other rules; a saved build goes int
   } finally {
     f.cleanup();
   }
+});
+
+test('releasesPlan: a debug APK with a higher number does not take the place of the newest store build', () => {
+  const base = tmp();
+  try {
+    const rel = join(base, 'qariah-releases');
+    const OLD30 = NOW - 30 * 24 * 36e5;
+    const files = {
+      store: join(rel, 'qariah-3.2.5-4800-abcdef1.apk'),
+      older: join(rel, 'qariah-3.2.5-4790-abcdef2.apk'),
+      debug: join(rel, 'qariah-3.2.5-9999-debug.apk'),
+      bare: join(rel, 'qariah-9998-debug.apk'),
+    };
+    for (const p of Object.values(files)) put(p, 'apk\n');
+    ageAll(base, OLD30);
+    const m = byPath(
+      releasesPlan({
+        now: NOW,
+        today: laDate(Date.now()),
+        releasesDir: rel,
+        named: {numbers: new Set(), from: ['test']},
+        busy: () => false,
+      }),
+    );
+    assert.equal(m.get(files.store).action, 'keep');
+    assert.match(
+      m.get(files.store).reason,
+      /the newest android build \(4800\)/,
+    );
+    assert.equal(m.get(files.older).action, 'delete');
+    for (const p of [files.debug, files.bare]) {
+      assert.equal(m.get(p).action, 'keep', p);
+      assert.match(m.get(p).reason, /no build number/);
+    }
+  } finally {
+    rmSync(base, {recursive: true, force: true});
+  }
+});
+
+test('the command line: an --own-build-output run (run-end.sh) deletes no release file', () => {
+  const base = tmp();
+  try {
+    const rel = join(base, 'qariah-releases');
+    const old = join(rel, 'qariah-3.2.5-4400-abcdef3.apk');
+    put(old, 'old\n');
+    const ms = NOW - 60 * 24 * 36e5;
+    utimesSync(old, ms / 1000, ms / 1000);
+    const env = {
+      ...process.env,
+      HOME: join(base, 'home'),
+      QARIAH_RELEASES_DIR: rel,
+      QARIAH_SCRATCH_DIR: join(base, 'scratch'),
+      QARIAH_TASKS_TREE: join(base, 'tasks'),
+    };
+    // A path that is not a worktree: the own rule keeps it, and nothing else runs.
+    const r = spawnSync(
+      process.execPath,
+      [SCRIPT, `--own-build-output=${join(base, 'not-a-tree')}`],
+      {encoding: 'utf8', env},
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(old), true);
+    assert.doesNotMatch(r.stdout, /disk-purge: deleted|qariah-releases/);
+    assert.match(r.stdout, /disk-purge: total 0\.0 GB deleted/);
+    // --releases with --own-build-output is a usage error: the end of a run never
+    // deletes a store build.
+    const both = spawnSync(
+      process.execPath,
+      [SCRIPT, `--own-build-output=${join(base, 'x')}`, '--releases'],
+      {encoding: 'utf8', env},
+    );
+    assert.equal(both.status, 2);
+    assert.match(both.stderr, /usage/);
+    assert.equal(existsSync(old), true);
+  } finally {
+    rmSync(base, {recursive: true, force: true});
+  }
+});
+
+test('only disk-floor.sh passes --releases (below the floor); run-end.sh never does', () => {
+  const read = name =>
+    readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), 'utf8');
+  const floor = read('disk-floor.sh');
+  const calls = floor.split('\n').filter(l => /disk-purge\.mjs"/.test(l));
+  assert.deepEqual(
+    calls.map(l => l.trim()),
+    ['(cd "$tree" && node "$tree/scripts/disk-purge.mjs" --releases)'],
+  );
+  // The call sits in the block that runs only when free disk is below the build floor.
+  const before = floor.slice(0, floor.indexOf(calls[0]));
+  assert.match(
+    before.slice(before.lastIndexOf('if [')),
+    /^if \[ "\$gb" -lt "\$floor_gb" \] && \[ "\$kind" = build \]; then/,
+  );
+  assert.equal(/--releases/.test(read('run-end.sh')), false);
 });

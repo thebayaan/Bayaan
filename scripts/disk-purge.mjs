@@ -53,11 +53,16 @@
 //     (SENTRY_ALLOW_FAILURE=true: a failed Sentry upload does not stop the archive).
 //     This script saves no dSYM.
 //
-//   node scripts/disk-purge.mjs --dry-run      list each path, its size and the reason
-//   node scripts/disk-purge.mjs                delete (scripts/disk-floor.sh build runs it)
+//   node scripts/disk-purge.mjs --dry-run [--releases]  list each path, its size and the reason
+//   node scripts/disk-purge.mjs --releases     delete (scripts/disk-floor.sh build runs it,
+//                                              only when free disk is below the build floor)
+//   node scripts/disk-purge.mjs                delete, but not by the retention rule
 //   node scripts/disk-purge.mjs --own-build-output=<tree> [--dry-run]
 //       scripts/run-end.sh autoSprint: delete android/app/build and ios/build of the run's
-//       own tree, held or not. No age rule; the other rules apply.
+//       own tree, held or not. No age rule; the other rules apply. --releases is refused
+//       here: the end of a run never deletes a store build.
+// --releases turns on the retention rule for ~/qariah-releases. The owner approved it only
+// below the floor (2026-11-15), so only disk-floor.sh passes it, after its df check.
 //
 // The size is the `du` size. An APFS clone shares its blocks with its source, so the space
 // that a delete frees can be smaller. disk-floor.sh measures the real gain with df.
@@ -582,19 +587,23 @@ export function namedBuildNumbers(texts) {
 
 /**
  * The build number in the path of a file in ~/qariah-releases (relative path), or null.
- *   qariah-<version>-<build>-<sha>[-<variant>].<ext>   (android-archive.sh, qariah-ios-archive.sh)
- *   qariah-<build>-<label>.<ext>
+ * Only the names that the archive scripts and this script write:
+ *   qariah-<version>-<build>-<sha>[-<variant>].<ext>   (android-archive.sh, qariah-ios-archive.sh;
+ *                                                       <version> is x.y.z or "unknown",
+ *                                                       <sha> is a short hash or "nogit")
  *   saved-builds/<tree>/<build>/<file>                  (this script, since 2026-11-15)
+ * Another name (for example qariah-4571-auto-2026-11-14-android.apk, or a debug APK) has
+ * no number: the file stays, and it cannot take the "newest build" place of a store build.
  */
+export const RELEASE_NAME =
+  /^qariah-(?:\d+\.\d+\.\d+|unknown)-(\d+)-(?:[0-9a-f]{7,40}|nogit)(?:-[A-Za-z0-9-]+)?\.(?:aab|apk|ipa)(?:\.\d+)?$/;
 export function releaseBuildNumber(rel) {
   const segs = rel.split('/');
   let n = null;
   if (segs[0] === 'saved-builds') {
     if (segs.length >= 4 && /^\d+$/.test(segs[2])) n = Number(segs[2]);
   } else {
-    const m = /^qariah-(?:(?:\d+(?:\.\d+)*|unknown)-)?(\d+)-/.exec(
-      segs[segs.length - 1],
-    );
+    const m = RELEASE_NAME.exec(segs[segs.length - 1]);
     if (m) n = Number(m[1]);
   }
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -761,8 +770,9 @@ export function releasesPlan({now, today, releasesDir, named, busy}) {
 
 /**
  * The plan: [{path, action: 'delete'|'keep'|'note', bytes, reason, saves: [{from, to}]}].
- * `ctx`: {now, today, paths, main, self, worktrees, locked?, own?, deps: {busy, git,
- * sessions, xcodebuildRuns, du}}. Pure apart from reads of the file system and the calls
+ * `ctx`: {now, today, paths, main, self, worktrees, locked?, own?, releases?, deps: {busy,
+ * git, sessions, xcodebuildRuns, du, namedBuilds?}}. `releases: true` adds the retention
+ * rule (releasesPlan); `own` returns before it in each case. Pure apart from reads of the file system and the calls
  * in deps.
  */
 export function plan(ctx) {
@@ -1194,6 +1204,8 @@ export function plan(ctx) {
   }
 
   // --- the store builds in ~/qariah-releases (the retention rule) ----------------------
+  // Only with --releases (ctx.releases): disk-floor.sh passes it below the build floor.
+  if (ctx.releases !== true) return items;
   let named = null;
   try {
     named = deps.namedBuilds ? deps.namedBuilds() : null;
@@ -1346,11 +1358,18 @@ function realDeps({mainTree, self} = {}) {
 function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry-run');
+  const releases = args.includes('--releases');
   const ownArg = args.find(a => a.startsWith('--own-build-output='));
-  const unknown = args.filter(a => a !== '--dry-run' && a !== ownArg);
-  if (unknown.length || (ownArg && !ownArg.split('=')[1])) {
+  const unknown = args.filter(
+    a => a !== '--dry-run' && a !== '--releases' && a !== ownArg,
+  );
+  if (
+    unknown.length ||
+    (ownArg && !ownArg.split('=')[1]) ||
+    (ownArg && releases)
+  ) {
     console.error(
-      'usage: node scripts/disk-purge.mjs [--dry-run] [--own-build-output=<tree>]',
+      'usage: node scripts/disk-purge.mjs [--dry-run] [--releases | --own-build-output=<tree>]',
     );
     process.exit(2);
   }
@@ -1388,6 +1407,7 @@ function main() {
     worktrees: trees.map(w => w.path),
     locked: trees.filter(w => w.locked).map(w => w.path),
     own: ownArg ? ownArg.split('=').slice(1).join('=') : null,
+    releases,
     deps: realDeps({mainTree, self}),
   });
   if (dry) {
