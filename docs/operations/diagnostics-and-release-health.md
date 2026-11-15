@@ -206,3 +206,77 @@ need their own check).
 | `behind-flag:<key>` | the fix in the `fixed-in:` build ships OFF behind the PostHog flag `<key>`. `prod-close.mjs` closes the issue only when production reaches the build AND the flag is on for the production build (active, and one group at 100% with no property filter, or with only an `$app_build` filter that includes that build); lifecycle never closes it. Written by `scripts/stamp-fixed-in.mjs --flag=<key>` |
 | `reply-draft` → `replied` | a store-review reply is drafted / has been posted (`scripts/review-reply.mjs`) |
 | `user-feedback` | **deprecated** — orphaned label the taxonomy ignores; use `feedback` |
+
+---
+
+## 8. End the notifications holdout
+
+The notifications experiment (Sprint 48) keeps 15% of users without notifications. The PostHog flag
+`local_notifications_holdout` (id **976784**, production project) has two variants: `holdout` 15% and `notify` 85%.
+`services/notifications/holdoutEnrollment.ts` decides the arm once and writes it to MMKV
+(`qariah-notifications`, keys `holdout_arm` and `holdout_enrollment`). The super property `notif_holdout`
+(`holdout`, `notify` or `unenrolled`) marks each later event with the arm.
+
+### Read the result first
+
+Run this HogQL query in PostHog (SQL editor, or `scripts/lib/posthog-client.mjs` `hogql()`). Replace `<REAL>` with
+the predicate of `labExclusionSQL()` in `scripts/lib/lab-exclusion.mjs`. Do not read `$feature_flag_called` or
+`$experiment_exposure` for this flag: the PostHog filter N9 drops them since 2026-11-14
+(`planning/posthog-event-cut-proposal.md`).
+
+```sql
+-- D1, D7 and D28 return by arm (real people). Day 0 is the first UTC day with an arm.
+-- A person counts for day N only when day N is complete (day N is before today).
+-- `dN_back` of `dN_people` came back on day N exactly.
+SELECT arm,
+       count() AS people,
+       countIf(first_day + 1 < today()) AS d1_people,
+       countIf(first_day + 1 < today() AND has(days, first_day + 1)) AS d1_back,
+       countIf(first_day + 7 < today()) AS d7_people,
+       countIf(first_day + 7 < today() AND has(days, first_day + 7)) AS d7_back,
+       countIf(first_day + 28 < today()) AS d28_people,
+       countIf(first_day + 28 < today() AND has(days, first_day + 28)) AS d28_back
+FROM (
+  SELECT person_id,
+         argMin(properties.notif_holdout, timestamp) AS arm,
+         min(toDate(timestamp)) AS first_day,
+         groupUniqArray(toDate(timestamp)) AS days
+  FROM events
+  WHERE timestamp >= toDateTime('2026-10-20 00:00:00')
+    AND properties.notif_holdout IN ('holdout', 'notify')
+    AND event IN ('app_opened', 'Application Opened', 'Application Became Active',
+                  'playback_started', 'mushaf_page_opened')
+    AND <REAL>
+  GROUP BY person_id
+)
+GROUP BY arm
+ORDER BY arm
+LIMIT 10
+```
+
+- Compare `dN_back / dN_people` of `holdout` with that of `notify` for D1, D7 and D28.
+- `unenrolled` people are not in the experiment (analytics consent OFF, or no variant in 7 days). The query leaves
+  them out.
+- The method and the sample size are in `planning/sprint-51-data.md`, section "#329". For a D7 return of about 30%,
+  about 470 `holdout` people can show a difference of about 6 percentage points.
+- The query has no D28 result before 2026-11-17 (the flag started on 2026-10-20).
+
+### End the experiment
+
+Before you start, read the last paragraph of this section: the users in the holdout stay there (TECH_DEBT #416).
+
+1. In PostHog, open the flag `local_notifications_holdout` (id 976784).
+2. Set the variant `notify` to 100% and the variant `holdout` to 0%. Keep the flag active.
+3. Save the flag. Read it back: `request('/feature_flags/976784/')` of `scripts/lib/posthog-client.mjs` shows
+   `notify` at 100% in `filters.multivariate.variants`, and `active: true`.
+4. Write the date and the readout in `planning/` and in TECH_DEBT #416.
+
+**Do not turn the flag off, and do not delete it.** Then no user gets a variant. A new user with no variant counts
+as the holdout: no notice, no permission card and no Notifications page. After 7 days with no variant
+(`HOLDOUT_UNKNOWN_TIMEOUT_MS`, enrollment `unenrolled_timeout`) the arm becomes `notify`. So a flag that is off keeps
+each new user without notifications for 7 days.
+
+**A user who already has the arm `holdout` stays in the holdout.** The app writes the arm once and never reads the
+flag again (`holdoutEnrollment.ts`). Step 2 changes the arm of new users only. A user in the holdout gets
+notifications only after a reinstall or a cleared app storage. To release these users, the app needs a code change
+(TECH_DEBT #416).

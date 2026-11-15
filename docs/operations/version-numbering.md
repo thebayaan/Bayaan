@@ -89,6 +89,14 @@ Each bump of `VERSION_CODE_OFFSET`, newest last. The constant in `scripts/genera
 - 2026-09-07 (first daily auto-sprint): the 3.2.x line shipped from release/3.2.0-pre-sdk56, whose commit count ran ahead of qariah-main; the last uploads were Play internal vc1767 + TestFlight 3.2.1 (1767) on 2026-09-05, while qariah-main derived 1663. New value = 1767 (highest shipped versionCode) − 1409 (count after this offset-bump commit) + 1 = 359. 1409 + 359 = 1768, clearing 1767 on both platforms, symmetric. Recorded in planning/ACTIVE_SPRINTS.md (auto/2026-09-07 row).
 - 2026-10-21 (Sprint 50, TECH_DEBT #336): the beta-only Sprint 49 branch uploaded TestFlight `com.qariah.app.beta` 3.2.2 (3402); its count ran about 32 commits ahead of qariah-main, which derived 3375. App Store Connect refuses a later 3.2.2 build with a lower number on that app. New value = 3402 (highest shipped build) − 3018 (count after this offset-bump commit) + 1 = 385. 3018 + 385 = 3403, above the TestFlight floor 3402 and the Play floor 3369. Recorded in planning/ACTIVE_SPRINTS.md (Sprint 50 row).
 
+### Crash lineage — v1 (Flutter) or v2
+
+The old Flutter app (v1) and this app (v2) use the same package `com.qariah.app`. A crash report of v1 can reach Play vitals and Sentry, but v2 code cannot fix it.
+
+- **Use the frame lineage first.** A frame of `libflutter.so`, `io.flutter`, `dart:`, `FlutterRenderer`, `com.ryanheise` or `just_audio` is v1: a React Native build cannot contain one. A frame of `com.facebook.react`, `libhermes.so`, `libjsi.so`, `com.swmansion.` or `expo.modules` is v2.
+- **Do not use a versionCode to tell v1 from v2.** The late v1 builds reached vc1255, and v2 started at about vc812, so the two ranges overlap. A versionCode is only a weak tiebreaker when no frame of either list is present, and then the lineage stays `unknown`.
+- The rule is code in `scripts/lib/app-lineage.mjs` (`classifyAppLineage()`). `scripts/play-vitals-triage.mjs` and `scripts/sentry-triage.mjs` both use it. The Sentry triage files no GitHub issue for a `v1` issue, and its summary prints the count (`v1 skipped N`).
+
 ---
 
 ## The flow per sprint
