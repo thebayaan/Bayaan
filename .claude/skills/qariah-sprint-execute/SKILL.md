@@ -93,6 +93,13 @@ Work the task list **in order, one task at a time**. Per task:
    - The worktree absolute path + branch (it must work in the sprint worktree, never the main checkout — hard-rule #10).
    - The relevant CLAUDE.md hard-rules for this task (e.g. branding conformance, "feature flags not deletions", lazy-`require()` in `config/branding.js`, no `--no-verify`, no amend).
    - The exact Tier-0 acceptance the task must pass before it reports DONE.
+   - **The machine and clean-up rules (2026-11-15).** Put these lines in each brief:
+     - "Run Jest with `--maxWorkers=2`."
+     - "Run `bash scripts/disk-floor.sh build` before a native build. If it exits 1, stop and report BLOCKED."
+     - "Run one native build at a time. After a Gradle build, run `./gradlew --stop` in `android/` when `pgrep -f GradleWrapperMain` finds no other Gradle build."
+     - "For a second `node_modules`, make an APFS clone of an install with the same `package-lock.json`: `cp -cR <tree>/node_modules <your tree>/node_modules`. Do not run `npm ci` for it. A clone uses no new space until a file in it changes."
+     - "When you finish, delete the installs and the build output in each tree or folder that you made for this task: `node_modules`, `ios/Pods`, `android/app/build`, `android/build`, `ios/build`, and your DerivedData. Copy an APK, an IPA or a `.app` that a later step needs to `~/qariah-releases/` first. Do not delete the output of the sprint tree or of another session."
+     - "Shut down each emulator and simulator that you started."
 2. **Answer clarifying questions** fully before it proceeds. If it can't proceed without a product/design decision, that's a `BLOCKED` → escalate to the user (Step 5).
 3. The subagent **implements, runs its Tier-0 checks, commits** (one focused commit, real message, `Co-Authored-By` trailer), and **self-reviews against the task spec**. It reports one of four statuses:
    - **DONE** → proceed to review (4).
@@ -106,6 +113,14 @@ Work the task list **in order, one task at a time**. Per task:
 6. **Mark the checkbox** in `sprint-{N}-tasks.md` + TodoWrite **only after both review stages pass**, then **continue to the next task without a human check-in** (the autonomy property — keep going unless `BLOCKED` or a scope change surfaces).
 
 **One implementer at a time.** Parallel implementers are allowed **only** when tasks are genuinely independent AND each gets its own `git worktree` (hard-rule #10 + the `Agent` `isolation: "worktree"` option). Agents racing in one tree stash-juggle each other's edits — confirmed dead-locked in Sprint 10. When in doubt, serial.
+
+**Limits for agents that run in parallel on this Mac (2026-11-15).** The Mac has 24 GB of memory. On 2026-11-15 at about 17:28Z the desktop app stopped because the Mac had no free memory: the process tree of the app used about 33 GB, with about 110 child processes (eight agents with Jest, Gradle daemons and simulators at the same time). The app window used less than 1 GB. Obey these limits:
+- Run a maximum of three agents at the same time. Count each agent of each session on the Mac.
+- Run Jest with `--maxWorkers=2`.
+- Run one native build at a time: one Gradle build or one xcodebuild, never two.
+- Run `./gradlew --stop` in `android/` after each Gradle build, when no other Gradle build runs (`pgrep -f GradleWrapperMain` finds none). An idle Gradle daemon keeps its memory for three hours. `--stop` stops each daemon of that Gradle version, and the build of another session with it.
+- Shut down each emulator and simulator that no task uses. Do not shut down a device that the owner started.
+- Make each worktree's `node_modules` an APFS clone (`cp -cR <tree>/node_modules <worktree>/node_modules`) when the two trees have the same `package-lock.json`. A clone uses no new space until a file in it changes; an `npm ci` writes a full copy.
 
 ## Step 4 — Per-task verification is Tier 0
 

@@ -8,6 +8,14 @@ description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe
 > **Standing rules to load first:** read `docs/operations/standing-rules/versioning-publishing.md`, `docs/operations/standing-rules/ios-build.md`, `docs/operations/standing-rules/android-build.md`, `docs/operations/standing-rules/verification-testing.md`, `docs/operations/standing-rules/oss-mirror.md`, `docs/operations/standing-rules/process-agents.md` before you start (CLAUDE.md, "Standing rules", says when each file applies).
 >
 > **Agent model:** Dispatch a build, archive, upload, device-run, CI-watch or read-back agent with the `qariah-runner` agent type (Sonnet). Use the default model for root-cause work, code review, design and new code (CLAUDE.md, "Always-on rules").
+>
+> **Machine limits (2026-11-15).** The Mac has 24 GB of memory. On 2026-11-15 at about 17:28Z the desktop app stopped because the Mac had no free memory: the process tree of the app used about 33 GB, with about 110 child processes (eight agents with Jest, Gradle daemons and simulators at the same time). The app window used less than 1 GB. Obey these limits in each step below:
+> - Run a maximum of three agents at the same time.
+> - Run Jest with `--maxWorkers=2`.
+> - Run one native build at a time: one Gradle build or one xcodebuild, never two.
+> - Run `./gradlew --stop` in `android/` after each Gradle build, when no other Gradle build runs (`pgrep -f GradleWrapperMain` finds none). `--stop` stops each daemon of that Gradle version, and the build of another session with it.
+> - Shut down each emulator and simulator that no step uses. Do not shut down a device that the owner started.
+> - Run `bash scripts/disk-floor.sh build` before each native build. Below the build floor it deletes the regenerable output of idle trees (`scripts/disk-purge.mjs`). If it exits 1, stop the build. Step 16b gives the clean-up at close.
 
 Run these steps **in order** to close out a sprint cleanly before the next kickoff. This skill is **cold-start safe**: invoking `/qariah-post-sprint` in a fresh session is sufficient — Step 0 bootstraps context.
 
@@ -412,6 +420,18 @@ and write the unmet item into the card's `SHIPPED` section (`merged: no — <rea
 run `stampCommand`: print it under the card, so the owner runs it after a hand merge. The
 owner merges by hand or the next day's run re-adopts nothing (the sprint PR is not a draft, so
 it is not re-adopted) — say so.
+
+## Step 16b — Clean up the build output (every sprint, merged or held)
+
+The sessions on this Mac share one disk. The daily auto-sprint held at its disk floor on 2026-11-10, 11-11, 11-13 and 11-14 (PR #943: 21 GB free after the purge), so 0 of the 26 scoped backlog issues closed. The space was build output that a build or an install makes again: `node_modules` (9.5 GB), `android/app/build` (4.4 GB) and `ios/Pods` (1.4 GB) of a held tree, the installs of idle worktrees and agent folders, and lab APKs. Do these steps at close:
+
+1. Delete the build output of the sprint tree. The store builds stay: `android-archive.sh` keeps the APK and `qariah-ios-archive.sh` keeps the IPA in `~/qariah-releases`, and Step 5 keeps the evidence in `~/qariah-releases/evidence/`. Run `node scripts/disk-purge.mjs --own-build-output=<sprint tree> --dry-run` and read the list. Then run the same command without `--dry-run`. It moves each file with no copy that a build cannot make again the same (the AAB, the R8 mapping, the native debug symbols) to `~/qariah-releases/saved-builds/<tree>/` before the delete. In policy mode, `run-end.sh autoSprint` does this step.
+2. Make sure that each agent of the sprint deleted its own installs and build output when it finished (`qariah-sprint-execute` Step 3 tells it to). Remove a merged agent worktree at once: `git worktree remove <path>`.
+3. Run `./gradlew --stop` in `android/` after the last Gradle build, when no other Gradle build runs (`pgrep -f GradleWrapperMain` finds none).
+4. Shut down each emulator and simulator that the sprint started.
+5. Write the free GB (`df -h "$HOME"`) in the retro (Step 7) and in the handoff (Step 13).
+
+Do not delete a tree or a folder of another session by hand. `scripts/disk-floor.sh build` runs `scripts/disk-purge.mjs` below the floor: it deletes only the regenerable output of idle trees, with the rules in its header. `node scripts/disk-purge.mjs --dry-run` shows what it would delete.
 
 ---
 
