@@ -117,3 +117,18 @@ export function roundUpText(
     [`<!-- round-up target: #${target.number} -->`, ...body].join('\n') + '\n'
   );
 }
+
+// @ai-start
+/**
+ * The owner of a GitHub remote URL, for example `omar-zarka` from
+ * `git@github.com:omar-zarka/qariah-v2.git` or a proxy URL that ends in
+ * `/omar-zarka/qariah-v2`. The fork's owner is the author of its upstream PRs.
+ * Returns '' when the URL has no owner/repo at its end.
+ */
+export function ownerFromRemote(url) {
+  const m = /[/:]([A-Za-z0-9-]+)\/[A-Za-z0-9._-]+?(?:\.git)?\/?\s*$/.exec(
+    String(url || ''),
+  );
+  return m ? m[1] : '';
+}
+// @ai-end

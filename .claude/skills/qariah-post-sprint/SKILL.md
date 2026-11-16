@@ -69,7 +69,7 @@ Then split:
 
 ### Step 0.6b — Adopt the weekly upstream-sync PR (owner decision 2026-11-04)
 
-The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud routine, Monday 18:00 UTC) makes the weekly sync PR ready: label `upstream-sync`, branch `chore/upstream-sync-<date>-<sha>`, a body with every conflict file and its resolution, the static gates green (`docs/operations/auto-sprint-policy.json` → `adopt.upstreamSync`). **An absorption merges only after a green verification beta on both platforms** — this step is that beta. Adopt it like a loop draft, with three differences:
+The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud routine, Tuesday 06:00 UTC) makes the weekly sync PR ready: label `upstream-sync`, branch `chore/upstream-sync-<date>-<sha>`, a body with every conflict file and its resolution, the static gates green (`docs/operations/auto-sprint-policy.json` → `adopt.upstreamSync`). **An absorption merges only after a green verification beta on both platforms** — this step is that beta. Adopt it like a loop draft, with three differences:
 
 1. **Alone.** A run that adopts a sync PR adopts no loop draft and picks up no issue (`adopt.upstreamSync.adoptAlone`). A red gate then names the absorption, not a mix. The loop drafts wait one day.
 2. **Never when `needs-decision`.** A held sync (a conflict in a Qariah seam file — auth, user-state, branding, flags, catalog —, an Expo major change, or more than `maxConflictFiles` conflict files) waits for the owner: the Steward filed the owner-queue item or the card line. Skip it and say so.
