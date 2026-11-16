@@ -2421,3 +2421,53 @@ Upstream opens the List views at the first verse of the start page. Bayaan has t
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `components/mushaf/reading/listStartIndex.ts` (NEW), `components/mushaf/reading/ContinuousListView.tsx` (prop `initialVerseKey`, `@ai`), `components/mushaf/reading/ReadingPageView.tsx` (prop `startVerseKey`, `@ai`), `components/mushaf/main.tsx` (passes `initialVerseKey`, `@ai`), `components/mushaf/__tests__/bookmarkOpenListView.test.tsx` (NEW) | List + Vertical starts at the row of the verse when it is on the start page; List + Horizontal scrolls the start page to the verse once, when its row is laid out | TECH_DEBT #411: on the Pixel 3 (vc4570) a 2:255 bookmark opened from Collection showed page 42 from 2:253 in both List views | Yes | Active | Auto-sprint 2026-11-14 |
+
+## "Memorize with me": the chip and the Listen row (2026-11-16, issue #531, #903)
+
+Owner decision B (2026-11-06; mocks `planning/ux/531-memorize-with-me/`, icon A "Recite aloud"). A reciter whose
+catalog entry has the tag `memorize-with-me` gets a chip beside "Follow Along" on each card and list row, and the
+Listen tab gets one row, "Memorize with me", after "Newly Added Recitations". The live catalog has no tags yet (the tags
+and the ops-console field are an owner sprint), so no screen changes with the shipped catalog. New strings
+`qariah:badges.memorize` (the chip and the row title) and `qariah:a11y.memorize` (the screen-reader text), from the
+review pack rows 634 and 635. `upstream-first-refactor-check`: the optional `tags` catalog field is category 1 (a
+generic catalog field that Bayaan could read; ✅ upstream candidate, not posted); the chip, the row and the tag name are
+category 2 (Qariah product; ❌), so their logic lives in Qariah files and the upstream files get the smallest seam.
+Not done: `qariah:a11y.reciterCard` of the mock notes (one label template for every card); the cards keep their labels.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `data/reciterData.ts` (upstream; Qariah fields already diverge) | Optional `Reciter.tags?: string[] \| null` (`@ai`). A missing field means no tag | #531: the catalog marks a qariah as "Memorize with me" | ✅ Yes — a generic tag list on a catalog entry. Upstream candidate, not posted | Local-only | Auto-sprint 2026-11-16 |
+| `data/qariahReciterCollections.ts` (Qariah) | `MEMORIZE_WITH_ME_TAG`, `hasReciterTag`, `isMemorizeWithMe`, `getMemorizeWithMeReciters` (`@ai`). A malformed `tags` field is no tag | The tag rule in one place | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/badges/MemorizeWithMeBadge.tsx` (NEW, Qariah) | The chip: `default` (icon 9 + label 8) and `small` (18 pt, icon only, with the a11y label), the shapes of upstream's `FollowAlongBadge`; the icon is a Feather-style SVG | The approved mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseReciterCard.tsx` (upstream, `@ai`) | For a tagged reciter only: on a Listen row both chips go small on the caption line; with the new prop `badgeLine` (the Browse grid, not on iPad) the labelled chips go on their own line under the caption. The choice card label adds the a11y text. An untagged reciter renders as before | The mock cells B-light-a10s.png and B-light-a10s-grid.png | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseGrid.tsx` (upstream) | Passes `badgeLine` (one line, `// @ai`) | The grid cell of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/ReciterItem.tsx` (upstream, `@ai`) | The labelled chip after `FollowAlongBadge` for a tagged reciter | The list cell of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | Two imports, one `useRecitersVersion` + `getMemorizeWithMeReciters` memo (seed + 15), one `rowNodes` entry `'memorize-with-me'` (variant `featured`, null while no qariah has the tag), one filter line so that a hidden row takes no Lite first-screen slot | The row of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `config/branding.d.ts`, `config/branding.js` | New fork-only `HomeRowId` `'memorize-with-me'`, on, right after `'newly-added-recitations'` | The mock places the row there | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/__tests__/MemorizeWithMe.test.tsx` (NEW), `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts` | A test catalog that tags 2 reciters: the row has 2 cards and the chips show; the shipped catalog selects none; `tags`, when present, is an array of unique non-empty strings; the row order | Acceptance of #903 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+
+## The Arabic honorific stays whole on a one-line card name (2026-11-16, TECH_DEBT #402, #920)
+
+Owner decision B (2026-11-14; mock `planning/ux/920-honorific-name/decision.md`). A card that cut "Anwar Mansour رحمها
+الله (~2010s)" on one line showed a part of the honorific in the wrong order. Now the name and the honorific are two
+texts in one row: the name cuts with "…", the honorific does not shrink (IBM Plex Sans Arabic SemiBold at the name size,
+`letterSpacing: 0`). The era note leaves the name line; the Listen-row card shows it in the caption ("Hafs · ~2010s")
+only when the whole caption fits and no badge shares the line. A name with no honorific renders as one Text, as before.
+New string `qariah:reciterCard.rewayahWithEra` (review pack row 636). `upstream-first-refactor-check`: the split helper
+and the name component are category 1 candidates (a generic name rule; Bayaan may have names with an honorific too, not
+checked; ✅ upstream candidate, not posted); the era caption is category 2 (❌, Qariah catalog names), so the logic lives
+in Qariah files and each upstream card swaps one `Text` for the component.
+
+Cards that call `getReciterDisplayName` and were checked: changed — `BrowseReciterCard`, `RecentReciterCard`,
+`ContinueListeningHero`, `RecitationCard`, `CircularReciterCard`, `TrackCard`, `ReciterDownloadsStackCard`; not changed
+(the name wraps, or the text is not a one-line qariah name) — `ReciterItem`, `TrackItem`, `CollectionView`,
+`ReciterDownloadsListItem`, `ListenTabTopGrid`, `RandomRecitationHero`, `TabletSearchResults`, the reciter profile
+header and hero, the player and queue views, and the sheets.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `utils/qariahNameParts.ts`, `components/QariahReciterName.tsx` (NEW, Qariah) + `utils/__tests__/qariahNameParts.test.ts`, `components/__tests__/QariahReciterName.test.tsx` | `splitQariahName` (name, honorific, era note; the honorific pattern is written as escapes) and the one-line name row. The row takes the layout keys of the text style (width, margins, `textAlign: 'center'`) | TECH_DEBT #402 | ✅ Yes — a generic name rule. Upstream candidate, not posted | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseReciterCard.tsx` (upstream, `@ai`) | The name line is `QariahReciterName`; the caption adds the era note when an invisible copy measures one line (`onTextLayout`); the linked `Pressable` gets `accessibilityRole="button"` and `accessibilityLabel` = the full name, the caption and the tag | Option B | ❌ No (the era caption) | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecentReciterCard.tsx`, `components/cards/CircularReciterCard.tsx`, `components/cards/TrackCard.tsx`, `components/cards/ReciterDownloadsStackCard.tsx`, `components/hero/ContinueListeningHero.tsx` (upstream, `@ai`) | One `Text` becomes `QariahReciterName` (in `RecentReciterCard` the row is one accessibility element with the full name) | TECH_DEBT #402 | ✅ With the helper row above | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecitationCard.tsx` (Qariah) | The same swap | TECH_DEBT #402 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `i18n/fonts.ts` (Qariah) | Registers `IBMPlexSansArabic-SemiBold` under its own name in both UI languages (one more font file in the splash-time font load) | Design rule T4: the honorific draws in Plex Sans Arabic in English too | ❌ No | Local-only | Auto-sprint 2026-11-16 |
