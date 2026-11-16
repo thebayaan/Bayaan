@@ -2445,3 +2445,29 @@ Not done: `qariah:a11y.reciterCard` of the mock notes (one label template for ev
 | `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | Two imports, one `useRecitersVersion` + `getMemorizeWithMeReciters` memo (seed + 15), one `rowNodes` entry `'memorize-with-me'` (variant `featured`, null while no qariah has the tag), one filter line so that a hidden row takes no Lite first-screen slot | The row of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
 | `config/branding.d.ts`, `config/branding.js` | New fork-only `HomeRowId` `'memorize-with-me'`, on, right after `'newly-added-recitations'` | The mock places the row there | ❌ No | Local-only | Auto-sprint 2026-11-16 |
 | `components/__tests__/MemorizeWithMe.test.tsx` (NEW), `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts` | A test catalog that tags 2 reciters: the row has 2 cards and the chips show; the shipped catalog selects none; `tags`, when present, is an array of unique non-empty strings; the row order | Acceptance of #903 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+
+## The Arabic honorific stays whole on a one-line card name (2026-11-16, TECH_DEBT #402, #920)
+
+Owner decision B (2026-11-14; mock `planning/ux/920-honorific-name/decision.md`). A card that cut "Anwar Mansour رحمها
+الله (~2010s)" on one line showed a part of the honorific in the wrong order. Now the name and the honorific are two
+texts in one row: the name cuts with "…", the honorific does not shrink (IBM Plex Sans Arabic SemiBold at the name size,
+`letterSpacing: 0`). The era note leaves the name line; the Listen-row card shows it in the caption ("Hafs · ~2010s")
+only when the whole caption fits and no badge shares the line. A name with no honorific renders as one Text, as before.
+New string `qariah:reciterCard.rewayahWithEra` (review pack row 636). `upstream-first-refactor-check`: the split helper
+and the name component are category 1 candidates (a generic name rule; Bayaan may have names with an honorific too, not
+checked; ✅ upstream candidate, not posted); the era caption is category 2 (❌, Qariah catalog names), so the logic lives
+in Qariah files and each upstream card swaps one `Text` for the component.
+
+Cards that call `getReciterDisplayName` and were checked: changed — `BrowseReciterCard`, `RecentReciterCard`,
+`ContinueListeningHero`, `RecitationCard`, `CircularReciterCard`, `TrackCard`, `ReciterDownloadsStackCard`; not changed
+(the name wraps, or the text is not a one-line qariah name) — `ReciterItem`, `TrackItem`, `CollectionView`,
+`ReciterDownloadsListItem`, `ListenTabTopGrid`, `RandomRecitationHero`, `TabletSearchResults`, the reciter profile
+header and hero, the player and queue views, and the sheets.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `utils/qariahNameParts.ts`, `components/QariahReciterName.tsx` (NEW, Qariah) + `utils/__tests__/qariahNameParts.test.ts`, `components/__tests__/QariahReciterName.test.tsx` | `splitQariahName` (name, honorific, era note; the honorific pattern is written as escapes) and the one-line name row. The row takes the layout keys of the text style (width, margins, `textAlign: 'center'`) | TECH_DEBT #402 | ✅ Yes — a generic name rule. Upstream candidate, not posted | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseReciterCard.tsx` (upstream, `@ai`) | The name line is `QariahReciterName`; the caption adds the era note when an invisible copy measures one line (`onTextLayout`); the linked `Pressable` gets `accessibilityRole="button"` and `accessibilityLabel` = the full name, the caption and the tag | Option B | ❌ No (the era caption) | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecentReciterCard.tsx`, `components/cards/CircularReciterCard.tsx`, `components/cards/TrackCard.tsx`, `components/cards/ReciterDownloadsStackCard.tsx`, `components/hero/ContinueListeningHero.tsx` (upstream, `@ai`) | One `Text` becomes `QariahReciterName` (in `RecentReciterCard` the row is one accessibility element with the full name) | TECH_DEBT #402 | ✅ With the helper row above | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecitationCard.tsx` (Qariah) | The same swap | TECH_DEBT #402 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `i18n/fonts.ts` (Qariah) | Registers `IBMPlexSansArabic-SemiBold` under its own name in both UI languages (one more font file in the splash-time font load) | Design rule T4: the honorific draws in Plex Sans Arabic in English too | ❌ No | Local-only | Auto-sprint 2026-11-16 |

@@ -26,6 +26,7 @@ import {
   getSurahDisplayName,
   localizeDigits,
 } from '@/i18n/format';
+import {QariahReciterName} from '@/components/QariahReciterName';
 // @ai-end
 
 // @ai-start
@@ -269,9 +270,11 @@ export const TrackCard: React.FC<TrackCardProps> = ({
             style={styles.downloadIcon}
           />
         ) : null}
-        <Text style={styles.reciterName} numberOfLines={1}>
-          {getReciterDisplayName(reciter)}
-        </Text>
+        {/* Qariah (#920): an Arabic honorific stays whole. */}
+        <QariahReciterName
+          name={getReciterDisplayName(reciter)}
+          style={styles.reciterName}
+        />
       </View>
       {rewayat && (
         <Text style={styles.rewayatText} numberOfLines={1}>

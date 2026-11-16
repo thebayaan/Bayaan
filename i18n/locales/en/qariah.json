@@ -804,6 +804,9 @@
   "badges": {
     "memorize": "Memorize with me"
   },
+  "reciterCard": {
+    "rewayahWithEra": "{{rewayah}} · {{era}}"
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",

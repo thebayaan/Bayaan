@@ -912,6 +912,9 @@
   "badges": {
     "memorize": "احفظ معي"
   },
+  "reciterCard": {
+    "rewayahWithEra": "{{rewayah}} · {{era}}"
+  },
   "countries": {
     "DZ": "الجزائر",
     "AU": "أستراليا",

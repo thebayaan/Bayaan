@@ -1,5 +1,11 @@
-import React, {useMemo} from 'react';
-import {View, Text, Pressable, StyleSheet} from 'react-native';
+import React, {useMemo, useState} from 'react'; // @ai
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  type TextLayoutEvent, // @ai
+} from 'react-native';
 import {moderateScale} from '@/utils/scale';
 import {Reciter} from '@/data/reciterData';
 import {Theme} from '@/utils/themeUtils';
@@ -18,6 +24,8 @@ import type {ReciterProfilePathname} from '@/hooks/useTabReciterPath'; // @ai
 import {PlayIcon} from '@/components/Icons';
 import {MemorizeWithMeBadge} from '@/components/badges/MemorizeWithMeBadge';
 import {isMemorizeWithMe} from '@/data/qariahReciterCollections';
+import {QariahReciterName} from '@/components/QariahReciterName';
+import {splitQariahName} from '@/utils/qariahNameParts';
 // @ai-end
 
 interface BrowseReciterCardProps {
@@ -133,6 +141,14 @@ function createStyles(theme: Theme, width: number, height: number) {
       fontSize: 12,
       lineHeight: 16,
     },
+    // #920: an invisible copy of the long caption, to measure if it fits.
+    captionMeasure: {
+      position: 'absolute',
+      top: 0,
+      start: 0,
+      opacity: 0,
+      flexShrink: 0,
+    },
     badgeLine: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -187,9 +203,43 @@ const BrowseReciterCard = React.memo(
     const memorize = isMemorizeWithMe(reciter);
     const tagsOnOwnLine = memorize && badgeLine && !tabletText;
     const smallBadges = memorize && !tagsOnOwnLine;
+    const displayName = getReciterDisplayName(reciter);
     const a11yLabel = memorize
-      ? `${getReciterDisplayName(reciter)}, ${t('qariah:a11y.memorize')}`
-      : getReciterDisplayName(reciter);
+      ? `${displayName}, ${t('qariah:a11y.memorize')}`
+      : displayName;
+
+    // Qariah (#920, option B): the caption adds the era note of the name
+    // ("Hafs · ~2010s") only when the whole caption fits on its line and no
+    // badge shares the line. Else it is the rewayah alone, as before.
+    const rewayahCaption =
+      uniqueRewayatNames.length > 1
+        ? t('reciterCard.rewayatAvailable', {
+            count: uniqueRewayatNames.length,
+          })
+        : getDisplayLabelFromName(reciter.rewayat[0]?.name);
+    const era = splitQariahName(displayName).era;
+    const rowHasBadge = (showFollowAlong && !tagsOnOwnLine) || smallBadges;
+    const eraCaption =
+      era && !rowHasBadge
+        ? t('qariah:reciterCard.rewayahWithEra', {
+            rewayah: rewayahCaption,
+            era,
+          })
+        : null;
+    const [fittingCaption, setFittingCaption] = useState<string | null>(null);
+    const caption =
+      eraCaption && fittingCaption === eraCaption ? eraCaption : rewayahCaption;
+    const captionWidth = width - 2 * (tabletText ? 10 : moderateScale(8));
+    const handleCaptionMeasure = (e: TextLayoutEvent) => {
+      const fits = e.nativeEvent.lines.length === 1;
+      setFittingCaption(fits ? eraCaption : null);
+    };
+    // The linked card is one button: the full name, the caption, the tag.
+    const linkA11yLabel = [
+      displayName,
+      caption,
+      ...(memorize ? [t('qariah:a11y.memorize')] : []),
+    ].join(', ');
 
     const content = (
       <>
@@ -209,21 +259,32 @@ const BrowseReciterCard = React.memo(
 
         <View
           style={[styles.contentContainer, tabletText && styles.tabletContent]}>
-          <Text
+          <QariahReciterName
+            name={displayName}
             style={[styles.reciterName, tabletText && styles.tabletName]}
-            numberOfLines={1}>
-            {getReciterDisplayName(reciter)}
-          </Text>
+          />
           <View style={styles.secondaryRow}>
             <Text
               style={[styles.reciterInfo, tabletText && styles.tabletInfo]}
               numberOfLines={1}>
-              {uniqueRewayatNames.length > 1
-                ? t('reciterCard.rewayatAvailable', {
-                    count: uniqueRewayatNames.length,
-                  })
-                : getDisplayLabelFromName(reciter.rewayat[0]?.name)}
+              {caption}
             </Text>
+            {eraCaption && (
+              <Text
+                style={[
+                  styles.reciterInfo,
+                  tabletText && styles.tabletInfo,
+                  styles.captionMeasure,
+                  {width: captionWidth},
+                ]}
+                onTextLayout={handleCaptionMeasure}
+                testID="caption-measure"
+                accessible={false}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants">
+                {eraCaption}
+              </Text>
+            )}
             {showFollowAlong && !tagsOnOwnLine && (
               <FollowAlongBadge size={smallBadges ? 'small' : 'default'} />
             )}
@@ -276,7 +337,11 @@ const BrowseReciterCard = React.memo(
     if (USE_GLASS) {
       return (
         <Link href={linkHref} asChild>
-          <Pressable onLongPress={onLongPress}>
+          <Pressable
+            onLongPress={onLongPress}
+            accessibilityRole="button" // @ai Qariah (#920)
+            accessibilityLabel={linkA11yLabel} // @ai
+          >
             <Link.AppleZoom>
               <GlassView
                 style={StyleSheet.flatten([
@@ -295,7 +360,12 @@ const BrowseReciterCard = React.memo(
 
     return (
       <Link href={linkHref} asChild>
-        <Pressable onLongPress={onLongPress} style={styles.container}>
+        <Pressable
+          onLongPress={onLongPress}
+          style={styles.container}
+          accessibilityRole="button" // @ai Qariah (#920)
+          accessibilityLabel={linkA11yLabel} // @ai
+        >
           {content}
         </Pressable>
       </Link>
