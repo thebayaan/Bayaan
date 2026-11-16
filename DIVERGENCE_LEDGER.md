@@ -2421,3 +2421,14 @@ Upstream opens the List views at the first verse of the start page. Bayaan has t
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `components/mushaf/reading/listStartIndex.ts` (NEW), `components/mushaf/reading/ContinuousListView.tsx` (prop `initialVerseKey`, `@ai`), `components/mushaf/reading/ReadingPageView.tsx` (prop `startVerseKey`, `@ai`), `components/mushaf/main.tsx` (passes `initialVerseKey`, `@ai`), `components/mushaf/__tests__/bookmarkOpenListView.test.tsx` (NEW) | List + Vertical starts at the row of the verse when it is on the start page; List + Horizontal scrolls the start page to the verse once, when its row is laid out | TECH_DEBT #411: on the Pixel 3 (vc4570) a 2:255 bookmark opened from Collection showed page 42 from 2:253 in both List views | Yes | Active | Auto-sprint 2026-11-14 |
+
+## Phone landscape: the surah and Juz labels go below the reader header (2026-11-16, issue #901)
+
+Upstream (`upstream/develop`) has the same landscape formula (`headerH + insetTop + 12`) and the same assumed header
+height (60), so Bayaan probably has the same defect (not checked on a Bayaan build). `upstream-first-refactor-check`:
+not a multi-tenant config and not a Qariah-only feature; it is a generic bug fix, so it is an upstream PR candidate.
+An upstream PR needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/constants.ts` (`@ai`: `READER_HEADER_FALLBACK_HEIGHT`, `readerHeaderBodyHeight()`, the phone-landscape `paddingTop`), `components/mushaf/main.tsx` (`@ai`: the header `onLayout`, `headerHeight` in phone landscape), `components/mushaf/__tests__/mushafLayout.test.ts` (`@ai`: the non-glass `paddingTop` is 112), `components/mushaf/__tests__/getMushafLayout.landscape.test.ts` (NEW) | Phone landscape `paddingTop` is `header + insetTop + PAGE_LABEL_BAND` (was `max(header + insetTop + 12, insetTop + PAGE_LABEL_BAND)`). In phone landscape the reader passes the measured non-glass header height less the top inset (at least 60); portrait and tablets keep 60. | TECH_DEBT #382: on the Pixel 3 the labels were at y 66–83 dp, behind the header (to 97 dp). | ✅ Yes — a generic bug fix; Bayaan has the same code | Local-only | auto-sprint 2026-11-16 |

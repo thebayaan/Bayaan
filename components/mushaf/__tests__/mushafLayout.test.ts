@@ -377,8 +377,11 @@ describe('getPageLabelOffsets — labels stay on the page (#475)', () => {
     };
     const m = getMushafLayout(nonGlass);
 
-    // 60 + 0 + 12 and 60 + 21 + 8 — the pre-#475 arithmetic verbatim.
-    expect(m.paddingTop).toBe(72);
+    // @ai-start Qariah (TECH_DEBT #382): the top gutter holds the label band
+    // below the header (60 + 0 + PAGE_LABEL_BAND); it was 60 + 0 + 12.
+    expect(m.paddingTop).toBe(112);
+    // @ai-end
+    // 60 + 21 + 8 — the pre-#475 arithmetic verbatim.
     expect(m.paddingBottom).toBe(89);
   });
 

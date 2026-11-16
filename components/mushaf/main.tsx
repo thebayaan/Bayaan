@@ -45,6 +45,8 @@ import {
   getJuzForPage,
   getPageEdgeLayout,
   getPageLabelOffsets,
+  READER_HEADER_FALLBACK_HEIGHT, // @ai #382
+  readerHeaderBodyHeight, // @ai #382
   singlePageLayout, // @ai
   useMushafLayout,
   usesSymmetricPageEdges, // @ai
@@ -784,6 +786,22 @@ export default function MushafViewer({
     setContainerSize(null);
   }, [windowWidth, windowHeight]);
 
+  // @ai-start Qariah (TECH_DEBT #382, issue #901)
+  // The phone header is taller than the 60 the layout assumed (73 on the
+  // Pixel 3), so phone landscape measures it: its labels go below it. The
+  // inset of the render that laid the header out is the one to subtract.
+  const insetTopRef = useRef(insets.top);
+  insetTopRef.current = insets.top;
+  const [headerBodyHeight, setHeaderBodyHeight] = useState<number | null>(null);
+  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    const body = readerHeaderBodyHeight(
+      e.nativeEvent.layout.height,
+      insetTopRef.current,
+    );
+    setHeaderBodyHeight(prev => (prev === body ? prev : body));
+  }, []);
+  // @ai-end
+
   // Live mushaf layout metrics — tracks rotation / iPad / safe area.
   // On non-glass devices the `MushafPlayerBar` renders as a fixed-height
   // absolute bar; account for it so the page never sits underneath.
@@ -794,7 +812,15 @@ export default function MushafViewer({
   const metrics = useMushafLayout({
     insets,
     toolbarHeight: USE_GLASS ? 0 : 60,
-    headerHeight: USE_GLASS ? 0 : 60,
+    // @ai-start #382: phone landscape uses the measured header (measured
+    // already in portrait, so a turn changes the metrics once). Portrait and
+    // tablets keep 60, so their metrics do not change when it is measured.
+    headerHeight: USE_GLASS
+      ? 0
+      : !isTablet && windowWidth > windowHeight
+        ? (headerBodyHeight ?? READER_HEADER_FALLBACK_HEIGHT)
+        : READER_HEADER_FALLBACK_HEIGHT,
+    // @ai-end
     // @ai — beside the ayah panel the pane is narrower than the window, also
     // before onLayout measures it.
     containerWidth: isTablet
@@ -1674,6 +1700,7 @@ export default function MushafViewer({
                   borderBottomColor: theme.colors.border,
                 },
               ]}
+              onLayout={onHeaderLayout} // @ai #382
               pointerEvents={isImmersive ? 'none' : 'auto'}>
               <View style={styles.headerRow}>
                 {/* Left: back button */}

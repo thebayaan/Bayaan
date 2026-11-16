@@ -41,6 +41,28 @@ export const PAGE_LABEL_BAND = 52;
 export const SURAH_JUZ_LABEL_OFFSET = 30;
 export const PAGE_NUMBER_LABEL_OFFSET = 35;
 
+// @ai-start Qariah (TECH_DEBT #382, issue #901)
+/** The header height that the reader assumed before it measured its header. */
+export const READER_HEADER_FALLBACK_HEIGHT = 60;
+
+/**
+ * The height of the non-glass reader header below the status bar, from its
+ * measured height (the header pads its top by the top inset). The Pixel 3
+ * header is 73: the old constant 60 put the landscape labels behind it.
+ * Never less than the old constant, so a short measure cannot raise the page.
+ */
+export function readerHeaderBodyHeight(
+  measuredHeight: number | null | undefined,
+  insetTop: number,
+): number {
+  if (!measuredHeight) return READER_HEADER_FALLBACK_HEIGHT;
+  return Math.max(
+    Math.ceil(measuredHeight - insetTop),
+    READER_HEADER_FALLBACK_HEIGHT,
+  );
+}
+// @ai-end
+
 /** Where the per-page labels sit, INWARD from the page edge. Book layout (the default) differs. */
 export function getPageLabelOffsets(
   metrics: Pick<MushafLayoutMetrics, 'paddingTop' | 'paddingBottom'>,
@@ -292,11 +314,14 @@ export function getMushafLayout(
     // harakat never overlap the line below.
     const headerH = opts.headerHeight ?? 60;
     const toolbarH = opts.toolbarHeight ?? 60;
-    // Floor on PAGE_LABEL_BAND, or the labels clip under the iOS 26+ glass chrome (#475). Free: the page scrolls.
-    const landscapePaddingTop = Math.max(
-      headerH + insetTop + 12,
-      insetTop + PAGE_LABEL_BAND,
-    );
+    // @ai-start Qariah (TECH_DEBT #382, issue #901)
+    // The surah and Juz labels sit SURAH_JUZ_LABEL_OFFSET above `paddingTop`,
+    // so the label band goes BELOW the header: a gutter of 12 put the labels
+    // behind the non-glass header (Pixel 3: labels at y 66-83, header to 97).
+    // Glass chrome passes `headerHeight: 0`, so the #475 floor is unchanged.
+    // Free: the page scrolls.
+    const landscapePaddingTop = headerH + insetTop + PAGE_LABEL_BAND;
+    // @ai-end
     const landscapePaddingBottom = Math.max(
       toolbarH + insetBottom + 8,
       insetBottom + PAGE_LABEL_BAND,
