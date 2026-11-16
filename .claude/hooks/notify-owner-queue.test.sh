@@ -78,7 +78,7 @@ export CLAUDE_PROJECT_DIR="$proj"
 mkdir -p "$proj/.claude" "$proj/scripts"
 cp "$HOOK" "$proj/scripts/notify-owner-queue.sh"
 cp "$top/scripts/owner-queue.mjs" "$proj/scripts/owner-queue.mjs"
-mkdir -p "$proj/scripts/lib" && cp "$top"/scripts/lib/owner-queue.mjs "$top"/scripts/lib/owner-replies.mjs "$top"/scripts/lib/triage-common.mjs "$proj/scripts/lib/"
+mkdir -p "$proj/scripts/lib" && cp "$top"/scripts/lib/owner-queue.mjs "$top"/scripts/lib/owner-replies.mjs "$top"/scripts/lib/promotion-approval.mjs "$top"/scripts/lib/triage-common.mjs "$proj/scripts/lib/"
 HOOK="$proj/scripts/notify-owner-queue.sh"
 printf promoter >"$proj/.claude/.autonomous-run"
 expect_file "marker names the task" s-m Notification "needs input" '"a run waits: promoter"'

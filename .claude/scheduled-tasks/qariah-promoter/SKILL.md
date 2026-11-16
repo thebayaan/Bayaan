@@ -25,7 +25,7 @@ Run the Qariah v2 **Promoter**.
 A question, a finding or an owner item never stays as prose in the report. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked. File each one:
 
 ```bash
-node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=promoter [--reply="<the exact reply text>"] [--priority=P0|P1] [--due=<ISO>]
+node scripts/owner-queue.mjs ask --kind=decision|action|info --title="<text>" --body-file=<path> --run=promoter [--reply="<the exact reply text>" | --reply-kind=promotion --build=<n>] [--priority=P0|P1] [--due=<ISO>]
 ```
 
 `decision` = only Omar can decide (a `go`, a policy). `action` = only Omar can do it (a login, a password, a physical action, a console click). `info` = a finding an agent can answer or fix: the Steward (`.claude/routines/qariah-steward.md`, every 4 hours) answers it, hands it to the Fixer with an Evidence block, or opens a small PR. The report's "What Omar must do" lists the `owner-queue` issue numbers only, each with its reply text, or `Nothing`. `run-end.sh` ends the run: no follow-up work in this session (the run-limits hook denies a write after it).

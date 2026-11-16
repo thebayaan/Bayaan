@@ -44,6 +44,12 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #832 — fixed-in:4642 — each Android evidence directory records the installed build (PR #839); internal beta 3.2.5 (4642) (PR #959)
+- #835 — fixed-in:4642 — the owner queue builds the promotion reply itself (PR #840); internal beta 3.2.5 (4642) (PR #959)
+- #895 — fixed-in:4642 — a WDA tap by accessibility id makes no full tree read (PR #943); internal beta 3.2.5 (4642) (PR #959)
+- #898 — fixed-in:4642 — an errored reflection fetches again after a back-off; the tafsir range line in the app language (PR #943) (PR #959)
+- #899 — fixed-in:4642 — the List views open a bookmark at its verse (PR #943) (PR #959)
+- #900 — fixed-in:4642 — an update from a pre-Pass-D build keeps the in-app language (PR #943) (PR #959)
 - #740 — fixed-in:3813 — the Mushaf fallback fonts load once, only after a failed preload (PRs #741, #742); internal beta 3.2.3 (3813). Stamped at the low-end close-out, 2026-11-07. Close at production.
 - #71 — fixed-in:3942 — the Mushaf data load leaves the splash path, and Lite mode on phones below 3 GB (PRs #703, #704); internal beta 3.2.4 (3942). A partial fix: `splash-hide-timeout` also comes from other boot steps, so close only when the signal is quiet on builds ≥ 3942.
 - #218 — fixed-in:3942 — the same fix as #71 (PR #703); internal beta 3.2.4 (3942). Close only when quiet on builds ≥ 3942.
