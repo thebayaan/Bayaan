@@ -32,6 +32,10 @@ jest.mock('@/services/recitation/micStream', () => ({
 }));
 // The size with the second look turned off.
 jest.mock('@/constants/recitation', () => ({RECITATION_DOWNLOAD_MB: 75}));
+// @ai Qariah: the screen redirects unless recitation is available (#291).
+jest.mock('@/services/recitation/recitationAvailability', () => ({
+  RECITATION_AVAILABLE: true,
+}));
 
 // React Native's lazy requires run inside the first render, and take a while on a
 // cold transform cache.
