@@ -76,14 +76,13 @@ jest.mock('@/store/reciterStore', () => ({
 jest.mock('@/store/themeStore', () => ({
   useThemeStore: {subscribe: (cb: () => void) => mockSubscribe(cb)},
 }));
-const mockDkSubscribe = jest.fn((cb: () => void) => {
-  mockDkListeners.push(cb);
-  return () => undefined;
-});
 const mockDkListeners: (() => void)[] = [];
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
-    subscribeCacheChanges: (cb: () => void) => mockDkSubscribe(cb),
+    subscribeCacheChanges: (cb: () => void) => {
+      mockDkListeners.push(cb);
+      return () => undefined;
+    },
   },
 }));
 jest.mock('@/services/dataService', () => ({

@@ -160,7 +160,8 @@ export interface FakeDKService {
   getBasmalaSurah(line: DKLine): number | null; // @ai
   getVerseWords(verseKey: string, rewayah?: RewayahId): DKWordInfo[];
   getVerseText(verseKey: string, rewayah?: RewayahId): string;
-  getPageForVerse(verseKey: string): number | undefined; // @ai
+  /** @ai The page of the verse's first word, as the real service gives. */
+  getPageForVerse(verseKey: string): number | undefined;
   load(db: FixtureDb): void;
   /** Loads arbitrary words ([id, 'surah:ayah:word', text]) and layout lines. */
   loadData(data: {
@@ -226,7 +227,6 @@ export function createFakeDKService(): FakeDKService {
       return joinSlotTexts(this.getVerseWords(verseKey, requested));
     },
     // @ai-start
-    // The real service reads no word for this; here the fixture has few pages.
     getPageForVerse(verseKey) {
       const pages = [...lines.keys()].sort((a, b) => a - b);
       for (const page of pages) {

@@ -6,24 +6,25 @@
  * restores the rewayah when the data is ready, and then opens the page of
  * the verse. Before, the list looked the page up at the tap: with no data the
  * reader opened at page 1, and a wait for the data held the tap for seconds.
- * The options of the player's Repeat wait for the same point.
+ * The options of the player's Repeat wait for the same point. The page is
+ * worked out once: a rewayah switch in the reader later keeps it and the
+ * reader's selection. A /quran link opens the same way, with no page.
  * Lives outside app/ because every file there is bundled as a route.
  */
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 
 const mockParams: Record<string, string> = {};
+const mockRoute: {params: Record<string, string>} = {params: mockParams}; // @ai
 const mockViewer: {props: {pageNumber: number} | null} = {props: null};
 const mockDk: {
   initialized: boolean;
   rewayah: string;
-  version: number;
   listeners: Set<() => void>;
   finishSwitch: (() => void) | null;
 } = {
   initialized: false,
   rewayah: 'hafs',
-  version: 0,
   listeners: new Set(),
   finishSwitch: null,
 };
@@ -35,21 +36,29 @@ const mockVersePages: Record<string, Record<string, number>> = {
 };
 
 function mockNotify(): void {
-  mockDk.version += 1;
   for (const listener of [...mockDk.listeners]) listener();
 }
 
-// A new object means a new navigation, as in expo-router.
-const mockRoute: {params: Record<string, string>} = {params: mockParams};
-const mockPreload = {
-  state: 'loading',
-  subscribe: () => () => undefined,
-  initialize: () => Promise.resolve(),
-};
-
+// Recitation follow-along pulls in native audio and ONNX modules.
+jest.mock('@/services/recitation/RecitationTrackingService', () => ({
+  stopRecitationTracking: jest.fn(),
+}));
+jest.mock('@/components/mushaf/RecitationMicButton', () => ({
+  RecitationMicButton: () => null,
+  useRecitationFollowAlong: jest.fn(),
+  useRecitationStatusText: () => null,
+  useRecitationMic: () => ({
+    enabled: false,
+    status: 'off',
+    progress: 0,
+    busy: false,
+    toggle: jest.fn(),
+  }),
+}));
 jest.mock('expo-router', () => ({
   Stack: {Toolbar: () => null},
   useLocalSearchParams: () => mockParams,
+  // @ai Qariah (#281): a new object means a new navigation, as in expo-router.
   useRoute: () => mockRoute,
 }));
 
@@ -81,8 +90,8 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     get rewayah() {
       return mockDk.rewayah;
     },
-    getRewayahLoadState: () => 'loading',
     getSurahStartPages: () => ({1: 1, 2: 2}),
+    getRewayahLoadState: () => 'loading',
     getPageForVerse: (key: string) => mockVersePages[mockDk.rewayah]?.[key],
     switchRewayah: jest.fn(
       (next: string) =>
@@ -98,18 +107,22 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       mockDk.listeners.add(listener);
       return () => mockDk.listeners.delete(listener);
     },
-    getCacheVersion: () => mockDk.version,
   },
 }));
 
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
-  get mushafPreloadService() {
-    return mockPreload;
+  mushafPreloadService: {
+    // The preload ends with the data load: the reader waits for both.
+    get initialized() {
+      return mockDk.initialized;
+    },
+    get state() {
+      return mockDk.initialized ? 'ready' : 'loading';
+    },
+    subscribe: () => () => undefined,
+    initialize: () => Promise.resolve(),
+    startIfIdle: jest.fn(),
   },
-}));
-
-jest.mock('@/services/mushaf/readerRestoreGate', () => ({
-  noteReaderPageDrawn: jest.fn(),
 }));
 
 jest.mock('@/services/mushaf/MushafSessionStore', () => ({
@@ -150,8 +163,8 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
-import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams';
-import {noteReaderPageDrawn} from '@/services/mushaf/readerRestoreGate';
+import {useMushafNavigationStore} from '@/store/mushafNavigationStore'; // @ai
+import {savedVerseRouteParams} from '@/services/verse-annotations/unitAnnotations';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -182,9 +195,7 @@ const switchRewayah = digitalKhattDataService.switchRewayah as jest.Mock;
 beforeEach(() => {
   jest.useFakeTimers();
   for (const key of Object.keys(mockParams)) delete mockParams[key];
-  mockRoute.params = mockParams;
-  mockPreload.state = 'loading';
-  (noteReaderPageDrawn as jest.Mock).mockClear();
+  mockRoute.params = mockParams; // @ai
   mockViewer.props = null;
   mockDk.initialized = false;
   mockDk.rewayah = 'hafs';
@@ -206,13 +217,13 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const HAFS_BOOKMARK = savedVerseOpenParams({
+const HAFS_BOOKMARK = savedVerseRouteParams({
   verseKey: '2:255',
   surahNumber: 2,
   ayahNumber: 255,
   rewayahId: 'hafs',
 });
-const WARSH_BOOKMARK = savedVerseOpenParams({
+const WARSH_BOOKMARK = savedVerseRouteParams({
   verseKey: '2:255',
   surahNumber: 2,
   ayahNumber: 255,
@@ -230,9 +241,12 @@ it('opens during the load, then shows the page of the verse', async () => {
   expect(selectedKeys()).toEqual(['2:255']);
 });
 
-it('opens with the data ready: the page of the verse at once', () => {
+it('opens with the data ready: the page of the verse, with no wait', async () => {
   mockDk.initialized = true;
   open(HAFS_BOOKMARK);
+  // restoreSavedRewayah returns at once: the rewayah is already Hafs.
+  await act(async () => undefined);
+  expect(switchRewayah).not.toHaveBeenCalled();
   expect(shownPage()).toBe(42);
 });
 
@@ -255,56 +269,6 @@ it('another rewayah, not before the load: no switch during it', () => {
   open(WARSH_BOOKMARK);
   expect(switchRewayah).not.toHaveBeenCalled();
   expect(shownPage()).toBeNull();
-});
-
-// The page of a saved verse is worked out once for each open. A later rewayah
-// switch in the reader moves the reader by itself (MushafViewer); this screen
-// must not open the verse again.
-it('a rewayah switch in the reader keeps the opened page and the selection', async () => {
-  mockDk.initialized = true;
-  open(HAFS_BOOKMARK);
-  expect(shownPage()).toBe(42);
-  act(() => {
-    useMushafVerseSelectionStore.getState().selectVerse('2:260', 44);
-  });
-
-  await act(async () => {
-    mockDk.rewayah = 'warsh';
-    mockNotify();
-  });
-
-  expect(shownPage()).toBe(42);
-  expect(selectedKeys()).toEqual(['2:260']);
-});
-
-it('a new link to the open reader works out the page again', async () => {
-  mockDk.initialized = true;
-  open(HAFS_BOOKMARK);
-  await act(async () => {
-    mockDk.rewayah = 'warsh';
-    mockNotify();
-  });
-
-  mockRoute.params = {...HAFS_BOOKMARK};
-  Object.assign(mockParams, mockRoute.params);
-  await act(async () => {
-    renderer?.update(<MushafScreen />);
-  });
-
-  expect(shownPage()).toBe(43);
-});
-
-it('reports the failed view to the restore gate, so the splash can go', async () => {
-  act(() => {
-    mockPreload.state = 'failed';
-  });
-  open(HAFS_BOOKMARK);
-  expect(noteReaderPageDrawn).toHaveBeenCalledTimes(1);
-});
-
-it('reports nothing to the restore gate while the data loads', async () => {
-  open(HAFS_BOOKMARK);
-  expect(noteReaderPageDrawn).not.toHaveBeenCalled();
 });
 
 it('a page param still wins', async () => {
@@ -364,3 +328,83 @@ describe('the player options', () => {
     expect(optionsShown()).toEqual([]);
   });
 });
+
+describe('the opened page after mount', () => {
+  it('a rewayah switch in the reader keeps the selection and the page', async () => {
+    open({surah: '2', ayah: '255'});
+    await dataReady();
+    expect(shownPage()).toBe(42);
+    expect(selectedKeys()).toEqual(['2:255']);
+    act(() => {
+      jest.advanceTimersByTime(3100); // the 3 s flash ends
+    });
+    expect(selectedKeys()).toEqual([]);
+    // The reader picks another verse, then switches rewayah in the reader.
+    act(() => {
+      useMushafVerseSelectionStore.getState().selectVerse('2:260', 43);
+    });
+    await act(async () => {
+      mockDk.rewayah = 'warsh';
+      mockNotify();
+    });
+    // The flash does not run again: the reader's selection stays.
+    expect(selectedKeys()).toEqual(['2:260']);
+    // The page was worked out once and kept: it does not follow the verse to
+    // its page in the new rewayah (43).
+    expect(shownPage()).toBe(42);
+  });
+});
+
+const initialSurahId = () =>
+  (mockViewer.props as {initialSurahId?: number} | null)?.initialSurahId;
+
+// What /quran/{surah}?ayah=N sends: no page, and no wait of its own. The
+// reader resolves the page.
+describe('/quran link handed straight to the reader', () => {
+  it('cold start: the ayah page once the data is ready', async () => {
+    open({surah: '2', ayah: '255'});
+    expect(shownPage()).toBeNull(); // loading view
+    await dataReady();
+    expect(shownPage()).toBe(42);
+    expect(initialSurahId()).toBe(2);
+  });
+  it('an ayah with no page falls back to the surah start', async () => {
+    open({surah: '2', ayah: '999'});
+    await dataReady();
+    expect(shownPage()).toBe(2);
+  });
+  it('a surah-only link opens the surah start', async () => {
+    open({surah: '2'});
+    await dataReady();
+    expect(shownPage()).toBe(2);
+  });
+});
+
+// @ai-start Qariah (#281): a link to the open reader gives its route new
+// params with no remount (hooks/useReaderLinkPage.ts). The reader keeps its
+// own open target, and the link turns it to the link's page.
+it('a new link to the open reader turns it to the page of the link', async () => {
+  mockDk.initialized = true;
+  open(HAFS_BOOKMARK);
+  await act(async () => undefined);
+  expect(shownPage()).toBe(42);
+  const before = useMushafNavigationStore.getState().requestId;
+
+  await act(async () => {
+    mockDk.rewayah = 'warsh';
+    mockNotify();
+  });
+  // A rewayah switch is no link: the reader is not sent anywhere.
+  expect(useMushafNavigationStore.getState().requestId).toBe(before);
+
+  mockRoute.params = {...HAFS_BOOKMARK};
+  await act(async () => {
+    renderer?.update(<MushafScreen />);
+  });
+
+  const nav = useMushafNavigationStore.getState();
+  expect(nav.requestId).toBe(before + 1);
+  expect(nav.targetPage).toBe(43); // the verse's page in the shown rewayah
+  expect(shownPage()).toBe(42); // the viewer itself does not remount
+});
+// @ai-end

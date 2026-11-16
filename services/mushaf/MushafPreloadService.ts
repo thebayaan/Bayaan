@@ -6,6 +6,7 @@ import {
 import {Image} from 'react-native';
 import * as Sentry from '@sentry/react-native'; // @ai
 import {digitalKhattDataService} from './DigitalKhattDataService';
+import {openLineFitCache} from './lineFitCache'; // @ai
 import {quranTextService} from './QuranTextService';
 import {rewayahDiffService} from './RewayahDiffService';
 import {
@@ -15,7 +16,7 @@ import {
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 
 // @ai-start
-const FONT_ASSETS: Record<string, number> = {
+const FONT_ASSETS = {
   DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
   DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
   DigitalKhattIndoPak: require('@/data/mushaf/indopak/DigitalKhattIndoPak.otf'),
@@ -25,32 +26,18 @@ const FONT_ASSETS: Record<string, number> = {
   ManropeSemiBold: require('@/assets/fonts/Manrope-SemiBold.ttf'),
   ManropeRegular: require('@/assets/fonts/Manrope-Regular.ttf'),
   PlexSansArabicSemiBold: require('@/assets/fonts/IBMPlexSansArabic-SemiBold.ttf'),
-};
-// Mushaf-critical families: at least one DK variant + QuranCommon must
-// register or the Mushaf renders blank. Every other family is optional: the
-// surah names are ornamental (surah header glyphs), and the others are UI text
-// on share cards. Their absence is cosmetic, not catastrophic.
-const CRITICAL_FAMILIES = new Set([
+} satisfies Record<string, number>;
+
+type FontFamily = keyof typeof FONT_ASSETS;
+
+// The Mushaf draws nothing without these. A surah name or UI font that fails
+// is skipped: its absence is cosmetic.
+const REQUIRED_FAMILIES: readonly FontFamily[] = [
   'DigitalKhattV1',
   'DigitalKhattV2',
   'DigitalKhattIndoPak',
   'QuranCommon',
-]);
-
-// After a failed load the service tries again by itself, not at each mount: a
-// reader can wait with nothing that would mount again, and in a lasting failure
-// each page turn would read the font files again.
-export const FONT_RETRY_MS = 3000;
-export const FONT_MAX_RETRIES = 3;
-
-/** One complete load: published together, or not at all. */
-interface LoadedFonts {
-  fontMgr: SkTypefaceFontProvider;
-  quranCommonTypeface: SkTypeface | null;
-  surahNameTypeface: SkTypeface | null;
-  /** False when an optional family failed. */
-  complete: boolean;
-}
+];
 // @ai-end
 
 function assetUri(asset: number): string {
@@ -61,10 +48,25 @@ function assetUri(asset: number): string {
   return source.uri;
 }
 
+// @ai-start
+async function readTypeface(family: FontFamily): Promise<SkTypeface | null> {
+  try {
+    const data = await Skia.Data.fromURI(assetUri(FONT_ASSETS[family]));
+    const typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
+    if (typeface) return typeface;
+    console.warn(`[MushafPreload] Failed to create typeface for ${family}`);
+  } catch (error) {
+    console.warn(`[MushafPreload] Failed to read the font ${family}:`, error);
+  }
+  return null;
+}
+// @ai-end
+
 /**
- * Preloads everything the Mushaf screen needs at app startup (AppInitializer
- * priority 5). By the time the user navigates to the Mushaf tab, fonts and
- * DK data are available synchronously; no loading spinners.
+ * Loads everything the Mushaf screen needs. The root layout starts it after
+ * the splash hides (startIfIdle); a screen that needs it sooner starts it
+ * itself (useMushafData), and so does BackgroundRoot, which has no splash.
+ * Until it is ready, the reader shows its loading view.
  *
  * - DigitalKhatt SQLite data (word + layout databases)
  * - Skia TypefaceFontProvider with DK + ornamental fonts (for SkiaPage rendering)
@@ -85,10 +87,6 @@ class MushafPreloadService {
   // Registered once (a retried init must not stack listeners).
   private _rewayahSubscription: (() => void) | null = null;
   private _diffRewayah: RewayahId | null = null;
-  // @ai-start
-  private _fontRetries = 0;
-  private _fontRetryTimer: ReturnType<typeof setTimeout> | null = null;
-  // @ai-end
   // `useSyncExternalStore` subscribers so mushaf components can read
   // fontMgr synchronously without needing a useFonts fallback that races
   // at first-mount.
@@ -111,16 +109,17 @@ class MushafPreloadService {
     return this._state === 'ready' || this._state === 'failed';
   }
 
-  /**
-   * `true` if any step of `_doInit` rejected or the fonts did not load. A
-   * font retry clears it when the data loaded.
-   */
-  get loadError(): boolean {
-    return this._state === 'failed';
-  }
-
   get state(): MushafPreloadState {
     return this._state;
+  }
+
+  /**
+   * Starts the load if nothing started it yet. The boot starts it after the
+   * splash hides; a screen that needs it sooner starts it itself. A failed
+   * load waits for an explicit retry.
+   */
+  startIfIdle(): void {
+    if (this._state === 'idle') this.initialize().catch(() => undefined);
   }
 
   get fontMgr(): SkTypefaceFontProvider | null {
@@ -140,14 +139,12 @@ class MushafPreloadService {
     // Allow a retry after a prior failure (Osman review LOW): the previous
     // implementation cached the rejected promise forever, so a later call
     // got the same rejection with no way to recover.
-    // @ai Fonts publish only as a complete set, so a provider from the failed
-    // run is good: readers keep drawing with it, and this run does not load it.
+    // @ai A retry keeps fonts that loaded, so the pages stay drawn while it
+    // runs. `loadSkiaFonts` sets the provider and its typefaces together, so
+    // no part of a failed load is left to clear.
     if (this._state === 'failed') {
       this._initPromise = null;
       this._state = 'idle';
-      this._fontRetries = 0;
-      if (this._fontRetryTimer) clearTimeout(this._fontRetryTimer);
-      this._fontRetryTimer = null;
     }
     if (this._initPromise) return this._initPromise;
 
@@ -158,7 +155,13 @@ class MushafPreloadService {
 
   private async _doInit(): Promise<void> {
     let failed = false;
-    let fonts: Promise<LoadedFonts | null> | null = null; // @ai
+    // @ai-start
+    // The fonts need no Mushaf data, so they load while the data loads, and a
+    // failed data step still loads them for the readers that draw without it.
+    // A retry keeps fonts that loaded. `loadSkiaFonts` swallows its own errors
+    // and leaves `_fontMgr` null on failure.
+    const fonts = this._fontMgr ? undefined : this.loadSkiaFonts();
+    // @ai-end
     try {
       // Wait for Zustand persist hydration so DK service reads the user's
       // saved rewayah rather than the default (otherwise a reloaded app with
@@ -193,16 +196,17 @@ class MushafPreloadService {
         );
       }
 
-      // @ai-start
-      // Qariah (Lite mode plan, step 3): the fonts need no DK data, so they
-      // load while the data loads (loadSkiaFonts handles its own errors).
-      if (!this._fontMgr) fonts = this.loadSkiaFonts();
-      // @ai-end
       // DK data must be ready first; page lines are needed for layout computation
       await digitalKhattDataService.initialize();
 
       // Hafs (the service's starting rewayah) commits without a change event.
       this._loadDiffsFor(digitalKhattDataService.rewayah);
+
+      // @ai-start
+      // The line fits of the last launch. Opened here, before the reader can
+      // show a page, so the first page's render does not open or clear it.
+      openLineFitCache();
+      // @ai-end
     } catch (error) {
       // Any pre-font init step rejected (hydration, DK init, diff load). The
       // outer init must NOT swallow the rejection silently — surface it as
@@ -210,18 +214,18 @@ class MushafPreloadService {
       failed = true;
       console.warn('[MushafPreload] Initialization failed:', error);
     }
-    // @ai-start
-    // This run's fonts publish before its final state, also after a failure:
-    // a late font load cannot overwrite the provider of a retry. It never
-    // rejects, so a mid-pipeline rejection cannot leave `_state` at 'loading'.
-    if (fonts) this.publishFonts(await fonts);
-    if (!this._fontMgr) failed = true;
-    // @ai-end
-    // Always transition to a terminal state and always notify.
-    this._state = failed ? 'failed' : 'ready';
-    this._notify();
-    console.log(`[MushafPreload] Initialization ${this._state}`);
-    if (!this._fontMgr) this.scheduleFontRetry(); // @ai
+    try {
+      // @ai The run ends after its fonts: a font load that outlived a failed
+      // run would race the font load of its retry.
+      await fonts;
+    } finally {
+      // Always transition to a terminal state and always notify. Without the
+      // `finally` block a mid-pipeline rejection would leave `_state` at
+      // 'loading' forever and never wake subscribed components.
+      this._state = failed || !this._fontMgr ? 'failed' : 'ready'; // @ai
+      this._notify();
+      console.log(`[MushafPreload] Initialization ${this._state}`);
+    }
   }
 
   private _loadDiffsFor(rewayah: RewayahId): void {
@@ -231,84 +235,34 @@ class MushafPreloadService {
   }
 
   // @ai-start
-  private publishFonts(fonts: LoadedFonts | null): void {
-    if (!fonts) return;
-    this._fontMgr = fonts.fontMgr;
-    this._quranCommonTypeface = fonts.quranCommonTypeface;
-    this._surahNameTypeface = fonts.surahNameTypeface;
-  }
-
-  /** A pass with a failed font runs once more, at once. Never rejects. */
-  private async loadSkiaFonts(): Promise<LoadedFonts | null> {
-    const first = await this.readFonts();
-    if (first?.complete) return first;
-    console.warn(
-      '[MushafPreload] Partial typeface failure on primary load; retrying',
-    );
-    return (await this.readFonts()) ?? first;
-  }
-
-  /**
-   * One load of every font, one file at a time: "Couldn't create typeface for
-   * SurahNameV4" came from parallel registration. Null when a critical family
-   * failed: a zero-typeface provider is a non-null empty object that would pass
-   * `_doInit`'s null-guard, and every Mushaf surface would render blank with no
-   * recovery. Never rejects.
-   */
-  private async readFonts(): Promise<LoadedFonts | null> {
+  // The one font loader, for the first load and for a retry. It reads one
+  // font at a time. A font that fails is read once more, then skipped. The
+  // provider is published only when every required family registered, and
+  // its typefaces with it, so a reader never sees a part of a load.
+  private async loadSkiaFonts(): Promise<void> {
     try {
       const fontMgr = Skia.TypefaceFontProvider.Make();
-      let quranCommonTypeface: SkTypeface | null = null;
-      let surahNameTypeface: SkTypeface | null = null;
-      let complete = true;
-      let criticalFailed = false;
-      for (const [family, asset] of Object.entries(FONT_ASSETS)) {
-        try {
-          const uri = assetUri(asset);
-          const data = await Skia.Data.fromURI(uri);
-          const typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
-          if (!typeface) throw new Error('no typeface');
-          if (family === 'QuranCommon') quranCommonTypeface = typeface;
-          if (family === 'SurahNameV4') surahNameTypeface = typeface;
-          fontMgr.registerFont(typeface, family);
-        } catch (error) {
-          console.warn(`[MushafPreload] Failed to load ${family}:`, error);
-          complete = false;
-          if (CRITICAL_FAMILIES.has(family)) criticalFailed = true;
-        }
+      const loaded = new Map<FontFamily, SkTypeface>();
+      for (const family of Object.keys(FONT_ASSETS) as FontFamily[]) {
+        const typeface =
+          (await readTypeface(family)) ?? (await readTypeface(family));
+        if (!typeface) continue;
+        fontMgr.registerFont(typeface, family);
+        loaded.set(family, typeface);
       }
-      if (criticalFailed) return null;
-      return {fontMgr, quranCommonTypeface, surahNameTypeface, complete};
+      const missing = REQUIRED_FAMILIES.filter(family => !loaded.has(family));
+      if (missing.length > 0) {
+        console.warn(
+          `[MushafPreload] Required fonts did not load: ${missing.join(', ')}`,
+        );
+        return;
+      }
+      this._quranCommonTypeface = loaded.get('QuranCommon') ?? null;
+      this._surahNameTypeface = loaded.get('SurahNameV4') ?? null;
+      this._fontMgr = fontMgr;
     } catch (error) {
       console.warn('[MushafPreload] Failed to load Skia fonts:', error);
-      return null;
     }
-  }
-
-  private scheduleFontRetry(): void {
-    if (this._fontRetryTimer || this._fontRetries >= FONT_MAX_RETRIES) return;
-    this._fontRetries += 1;
-    this._fontRetryTimer = setTimeout(() => {
-      this._fontRetryTimer = null;
-      this.retryFonts();
-    }, FONT_RETRY_MS);
-  }
-
-  // A later try for the fonts alone. It publishes here, so every reader of the
-  // service gets it (SkiaPage's typeface, QCF, the share cards), not only the
-  // callers of useMushafFontMgr.
-  private async retryFonts(): Promise<void> {
-    if (this._state !== 'failed' || this._fontMgr) return;
-    const fonts = await this.readFonts();
-    // A retry of the whole load started meanwhile: its run publishes.
-    if (this._state !== 'failed') return;
-    if (!fonts) {
-      this.scheduleFontRetry();
-      return;
-    }
-    this.publishFonts(fonts);
-    if (digitalKhattDataService.initialized) this._state = 'ready';
-    this._notify();
   }
   // @ai-end
 }

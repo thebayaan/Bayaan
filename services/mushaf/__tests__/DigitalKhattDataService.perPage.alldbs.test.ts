@@ -1,4 +1,4 @@
-// @ai Qariah (Lite mode plan, step 3) — the words are read on demand.
+// @ai RFC-023 step 2: the words on demand.
 /**
  * LOCAL-ONLY (skipped unless BAYAAN_OVERLAY_DB_DIR is set; needs Node >= 22.13
  * for node:sqlite):
@@ -6,8 +6,8 @@
  *   BAYAAN_OVERLAY_DB_DIR=bundled npx jest DigitalKhattDataService.perPage.alldbs --watchAll=false
  *
  * The real DigitalKhattDataService loads each of the 8 bundled words DBs as a
- * WordStore: a verse index at load, the words in chunks when a getter needs
- * them. Every getter must give exactly what the old full build gave: all
+ * WordStore: the generated verse index at load, the words in chunks when a
+ * getter needs them. Every getter must give exactly what the old full build gave: all
  * 83,668 words read in one statement, grouped by verse, the surah start
  * pages from the first word of each ayah line, and the page of every verse
  * from its words. The reference below is that old build, run here directly
@@ -29,25 +29,23 @@ jest.mock('expo-file-system/legacy', () => ({
 
 import {
   DigitalKhattDataService,
-  digitalKhattDataService,
-  WORD_CHUNK_QUERY,
   type DKLine,
   type DKWordInfo,
 } from '../DigitalKhattDataService';
-import {mushafVerseMapService} from '../MushafVerseMapService';
 import {
   bundledDkFile,
   hasNodeSqlite,
   type BundledDkSqliteFake,
 } from '../__fixtures__/bundledDkSqlite';
 import {joinSlotTexts, layoutLineSlots, visibleWords} from '../lineWordSpans';
+import {WORD_CHUNK_QUERY} from '../wordStore';
 import {
   useMushafSettingsStore,
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 
 interface SqliteDb {
-  prepare(sql: string): {all(): Record<string, unknown>[]};
+  prepare(sql: string): {all(...params: unknown[]): Record<string, unknown>[]};
   close(): void;
 }
 
@@ -63,13 +61,17 @@ const REWAYAT: [RewayahId, string][] = [
   ['al-susi', 'dk_words_soosi'],
 ];
 
-function readAll(base: string, sql: string): Record<string, unknown>[] {
+function readAll(
+  base: string,
+  sql: string,
+  params: unknown[] = [],
+): Record<string, unknown>[] {
   const {DatabaseSync} = require('node:sqlite') as {
     DatabaseSync: new (file: string, options?: object) => SqliteDb;
   };
   const db = new DatabaseSync(bundledDkFile(base), {readOnly: true});
   try {
-    return db.prepare(sql).all();
+    return db.prepare(sql).all(...params);
   } finally {
     db.close();
   }
@@ -186,42 +188,20 @@ run('the words read on demand (local only)', () => {
   });
 
   // A chunk read must seek, not scan the table: words.id is the INTEGER
-  // PRIMARY KEY of every words DB (a page turn can need a chunk).
+  // PRIMARY KEY of every words DB (a page turn can need a chunk). The plan of
+  // the query the app runs also has a temp B-tree, for the ORDER BY of its
+  // group_concat.
   it.each(REWAYAT)('%s: a chunk read seeks by id', (_rewayah, base) => {
-    const query = WORD_CHUNK_QUERY.replace('?', '1').replace('?', '2048');
-    const plan = readAll(base, `EXPLAIN QUERY PLAN ${query}`).map(row =>
-      String(row.detail),
-    );
-    // The ORDER BY inside group_concat adds a temp B-tree row.
+    const plan = readAll(
+      base,
+      `EXPLAIN QUERY PLAN ${WORD_CHUNK_QUERY}`,
+      [1, 2048],
+    ).map(row => String(row.detail));
     expect(plan).toContainEqual(
-      expect.stringMatching(/^SEARCH .*USING INTEGER PRIMARY KEY/),
+      expect.stringContaining('SEARCH words USING INTEGER PRIMARY KEY'),
     );
-    expect(plan.filter(detail => detail.startsWith('SCAN'))).toEqual([]);
+    expect(plan).not.toContainEqual(expect.stringContaining('SCAN'));
   });
-
-  // The continuous views take the page of a verse from the data service, which
-  // reads no word. Their old map came from the verse segments of the 604 pages.
-  it.each(REWAYAT)(
-    '%s: the page of a verse is the first page of its segments',
-    async rewayah => {
-      useMushafSettingsStore.setState({rewayah});
-      await digitalKhattDataService.initialize();
-      await digitalKhattDataService.switchRewayah(rewayah);
-      const pageOfVerse = new Map<string, number>();
-      for (let page = 1; page <= 604; page++) {
-        for (const key of mushafVerseMapService.getOrderedVerseKeysForPage(
-          page,
-        )) {
-          if (!pageOfVerse.has(key)) pageOfVerse.set(key, page);
-        }
-      }
-      expect(pageOfVerse.size).toBe(6236);
-      for (const [key, page] of pageOfVerse) {
-        expect(digitalKhattDataService.getPageForVerse(key)).toBe(page);
-      }
-    },
-    120_000,
-  );
 
   it.each(REWAYAT)(
     '%s: every getter gives what the old full build gave',
@@ -232,8 +212,15 @@ run('the words read on demand (local only)', () => {
       const readsBefore = fake().reads.filter(b => b === base).length;
       await dk.initialize();
       expect(dk.rewayah).toBe(rewayah);
-      // One asynchronous read of the words DB at load: the verse index.
-      expect(fake().reads.filter(b => b === base).length - readsBefore).toBe(1);
+      // No asynchronous read of the words DB at load: the verse index is
+      // generated, and the integrity counts need no rows.
+      expect(fake().reads.filter(b => b === base).length - readsBefore).toBe(0);
+      // The continuous views look a verse's page up here: it reads no word.
+      const chunkReads = fake().chunkReads.length;
+      for (const [verseKey, page] of ref.verseToPage) {
+        expect(dk.getPageForVerse(verseKey)).toBe(page);
+      }
+      expect(fake().chunkReads.length).toBe(chunkReads);
 
       for (const [id, text] of ref.texts) {
         expect(dk.getWordText(id)).toBe(text);
@@ -245,9 +232,6 @@ run('the words read on demand (local only)', () => {
         expect(dk.getVerseWords(verseKey)).toEqual(visibleWords(slots));
         expect(dk.getVerseText(verseKey)).toBe(
           joinSlotTexts(visibleWords(slots)),
-        );
-        expect(dk.getPageForVerse(verseKey)).toBe(
-          ref.verseToPage.get(verseKey),
         );
       }
       expect(dk.getVerseWords('115:1')).toEqual([]);
@@ -262,6 +246,24 @@ run('the words read on demand (local only)', () => {
       }
     },
     120_000,
+  );
+
+  // The verse-units build reads through this sweep, outside the chunk cache.
+  it.each(REWAYAT)(
+    '%s: the sweep gives every row of the table',
+    async (rewayah, base) => {
+      useMushafSettingsStore.setState({rewayah});
+      const dk = new DigitalKhattDataService();
+      await dk.initialize();
+      const slots = Array.from(dk.readWordSlots(rewayah)!, slot => ({...slot}));
+      expect(slots).toEqual(
+        readAll(
+          base,
+          'SELECT id, surah, ayah, word, text FROM words ORDER BY id',
+        ),
+      );
+      await dk.resetDatabases();
+    },
   );
 
   it('reads a side rewayah on demand, next to the main one', async () => {

@@ -240,6 +240,17 @@ module.exports = {
       'expo-status-bar',
       'expo-web-browser',
       [
+        'react-native-audio-api',
+        {
+          iosBackgroundMode: false,
+          androidForegroundService: false,
+          // RECORD_AUDIO comes back with recitation on Android, after a device
+          // pass (services/recitation/recitationAvailability.ts).
+          androidPermissions: [],
+          disableFFmpeg: true,
+        },
+      ],
+      [
         'expo-splash-screen',
         {
           image: branding.assets.splash.image,

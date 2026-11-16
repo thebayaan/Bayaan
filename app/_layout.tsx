@@ -4,7 +4,13 @@ import {uiFontFiles} from '@/i18n/fonts';
 import {bootstrapDirection} from '@/i18n/language';
 import {appDirection, appLayoutDirection, isRTL} from '@/utils/rtl';
 // @ai-end
-import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
+import React, {
+  useEffect,
+  useState,
+  useRef,
+  useMemo,
+  useReducer, // @ai
+} from 'react';
 import {Stack, useRouter} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
@@ -18,13 +24,10 @@ import AppErrorScreen from '@/components/AppErrorScreen';
 import {ROOT_COLORS} from '@/constants/rootColors';
 // @ai-end
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {
-  AppState,
-  Platform,
-  Appearance,
-  type AppStateStatus,
-} from 'react-native';
+import {AppState, Platform, Appearance} from 'react-native';
 import {runAfterInteractions} from '@/utils/afterInteractions';
+// @ai Qariah (ANR WS-C): the hide also removes the Android boot overlay (utils/bootSplash.ts).
+import {hideAsync as hideSplash} from '@/utils/bootSplash';
 import {useTheme} from '@/hooks/useTheme';
 // @ai-start
 import {LocaleDirContext, ThemeProvider} from 'expo-router/react-navigation';
@@ -63,22 +66,28 @@ import {useUploadsStore} from '@/store/uploadsStore';
 import {SheetManager} from 'react-native-actions-sheet';
 import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
+// @ai-start
+import {
+  HomeHeldContext,
+  PHASE_TIMERS,
+  ReaderRestoreContext,
+  holdsHome,
+  holdsSplash,
+  readerRestoreReducer,
+  type ReaderRestorePhase,
+} from '@/hooks/readerRestoreState';
+// @ai-end
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 // Qariah: the Qariah-only imports sit in this one block (TECH_DEBT #243).
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
-import {appLifecycleListener} from '@/services/analytics/qariahEventGates';
 import {createQariahPostHogClient} from '@/services/analytics/qariahPostHogClient';
 import {
   qariahSentryOptions,
   initQariahSentryScope,
 } from '@/services/diagnostics/qariahSentryOptions';
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
-import {
-  endReaderRestore,
-  whenReaderPageDrawn,
-} from '@/services/mushaf/readerRestoreGate'; // @ai
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
 import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
@@ -88,6 +97,7 @@ import {UserStateProvider} from '@/services/userState';
 import {isOnboarded} from '@/services/onboarding/onboardingState';
 import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {ConfirmationDialogHost} from '@/components/native/ConfirmationDialogHost'; // @ai
+import {readVersionInfo} from '@/utils/appVersion'; // @ai
 
 // Configure Reanimated logger
 configureReanimatedLogger({
@@ -123,18 +133,7 @@ void SystemUI.setBackgroundColorAsync(
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 
-// Narrows the `any`-typed expoConfig.extra.version without an `as` cast.
-function isVersionInfo(
-  value: unknown,
-): value is {semanticVersion: string; buildNumber: string | number} {
-  if (value == null || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.semanticVersion === 'string' &&
-    (typeof v.buildNumber === 'string' || typeof v.buildNumber === 'number')
-  );
-}
-
+// @ai Qariah (TECH_DEBT #287): the headless Android Auto root may have started Sentry first.
 if (analyticsEnabled && !Sentry.getClient()) {
   // Explicit release + dist tagging. Android events were landing with no
   // release (`release: None`), so crashes/ANRs couldn't be tied to a build.
@@ -143,8 +142,7 @@ if (analyticsEnabled && !Sentry.getClient()) {
   // platforms, unlike Sentry's native auto-detection. `undefined` is a safe
   // no-op (Sentry falls back to auto-detect), so a missing manifest can't
   // regress the current behavior.
-  const rawVersion: unknown = Constants.expoConfig?.extra?.version;
-  const versionInfo = isVersionInfo(rawVersion) ? rawVersion : undefined;
+  const versionInfo = readVersionInfo(); // @ai
   const appId =
     Constants.expoConfig?.ios?.bundleIdentifier ??
     Constants.expoConfig?.android?.package;
@@ -183,19 +181,15 @@ function AnalyticsConnector(): null {
   useEffect(() => {
     if (posthog) {
       analyticsService.setPostHogInstance(posthog);
-      analyticsService.trackAppOpened();
+      analyticsService.trackAppOpenedOnMount(); // @ai
     }
   }, [posthog]);
 
   // Track app foreground/background transitions
   useEffect(() => {
-    // @ai Qariah (TECH_DEBT #391): `inactive` (Control Center, the notification list) is not a background.
-    const handleAppStateChange: (nextState: AppStateStatus) => void =
-      appLifecycleListener(AppState.currentState);
-    const subscription = AppState.addEventListener(
-      'change',
-      handleAppStateChange,
-    );
+    const subscription = AppState.addEventListener('change', state =>
+      analyticsService.handleAppStateChange(state),
+    ); // @ai
     return () => subscription.remove();
   }, []);
 
@@ -210,7 +204,27 @@ function RootLayout() {
   useEffect(bootstrapDirection, []);
   const [appIsReady, setAppIsReady] = useState(false);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
-  const [mushafRestoreHandled, setMushafRestoreHandled] = useState(false);
+  // @ai-start
+  // The restore of this launch (hooks/readerRestoreState.ts). It
+  // reads the reader's flag once, before any route mounts: the reader writes
+  // it. Each phase has at most one timer.
+  const [restorePhase, dispatchRestore] = useReducer(
+    readerRestoreReducer,
+    null,
+    (): ReaderRestorePhase =>
+      mushafSessionStore.getLastScreenWasMushaf() ? 'pushing' : 'none',
+  );
+  useEffect(() => {
+    const timer = PHASE_TIMERS[restorePhase];
+    if (!timer) return;
+    const id = setTimeout(() => dispatchRestore(timer.event), timer.ms);
+    return () => clearTimeout(id);
+  }, [restorePhase]);
+  // @ai-end
+  // @ai Qariah: 'unknown' until the onboarding flag is read; 'redirected' after the onboarding redirect.
+  const [onboarding, setOnboarding] = useState<
+    'unknown' | 'done' | 'redirected'
+  >('unknown');
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
@@ -281,43 +295,6 @@ function RootLayout() {
   // runs runAfterInteractions at once). hooks/useTajweedOnDemand.ts loads it
   // after the splash when the reader has tajweed on.
 
-  // Qariah: splash TTI watchdog + the #53 force-reveal (useSplashRevealWatchdog).
-  const {forceReveal, recordSplashHidden} = useSplashRevealWatchdog({
-    appIsReady,
-    fontsLoaded,
-    isPlayerReady,
-    mushafRestoreHandled,
-    hasShareIntent,
-  });
-
-  const onLayoutRootView = useCallback(async () => {
-    try {
-      if (
-        (appIsReady &&
-          fontsLoaded &&
-          isPlayerReady &&
-          !hasShareIntent &&
-          mushafRestoreHandled) ||
-        forceReveal
-      ) {
-        bootMark('layout-root-ready'); // @ai Qariah (Lite step 1c): lab mark.
-        await SplashScreen.hideAsync();
-        // @ai REPORT-ONLY — splash actually hidden; record TTI success (§3).
-        recordSplashHidden();
-      }
-    } catch (e) {
-      if (__DEV__) console.warn('Error hiding splash screen:', e);
-    }
-  }, [
-    appIsReady,
-    fontsLoaded,
-    isPlayerReady,
-    hasShareIntent,
-    mushafRestoreHandled,
-    forceReveal,
-    recordSplashHidden,
-  ]);
-
   // Initialize app with expo-audio
   useEffect(() => {
     if (initializationRef.current) {
@@ -330,20 +307,14 @@ function RootLayout() {
         // @ai Qariah (singlePassReveal; every phone since 2026-10-29, see
         // planning/lite-mode-design.md section 11): read the onboarding flag
         // during the boot, so the first render of the tree can already hide
-        // the splash when there is nothing to restore. The restore effect
-        // below then sets the same value and does not render again. A launch
-        // whose last screen was the reader keeps the old path: the splash
-        // waits until the reader is pushed. The restore effect takes the same
-        // read, so its push does not wait for storage after the first render.
+        // the splash. The onboarding effect below takes the same read.
         const onboardedRead = isOnboarded();
         onboardedReadRef.current = onboardedRead;
         await bootApp();
-        const revealOnFirstRender =
-          !mushafSessionStore.getLastScreenWasMushaf() &&
-          (await onboardedRead) === true;
+        const onboardedAtBoot = (await onboardedRead) === true; // @ai Qariah
 
         // Mark app as ready
-        if (revealOnFirstRender) setMushafRestoreHandled(true);
+        if (onboardedAtBoot) setOnboarding('done'); // @ai Qariah
         setIsPlayerReady(true);
         setAppIsReady(true);
         initializationRef.current = true;
@@ -409,7 +380,7 @@ function RootLayout() {
         const files = shareIntent.files;
         if (!files || files.length === 0) {
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           return;
         }
 
@@ -417,7 +388,7 @@ function RootLayout() {
 
         if (audioFiles.length === 0) {
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           return;
         }
 
@@ -430,7 +401,7 @@ function RootLayout() {
             file.fileName || i18n.t('app.sharedAudio'),
           );
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           showToast(i18n.t('app.fileImported'));
           SheetManager.show('organize-recitation', {
             payload: {recitation},
@@ -442,14 +413,14 @@ function RootLayout() {
           }));
           await importFiles(mapped);
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           showToast(i18n.t('app.filesImported', {count: audioFiles.length}));
           router.push('/collection/uploads');
         }
       } catch (error) {
         console.error('[ShareIntent] Import failed:', error);
         resetShareIntent();
-        await SplashScreen.hideAsync();
+        await hideSplash();
       }
     };
 
@@ -462,107 +433,108 @@ function RootLayout() {
     resetShareIntent,
   ]);
 
-  // Restore mushaf screen if it was open when the app was killed.
-  // Qariah: the first-launch onboarding redirect wins over the restore.
+  // @ai-start Qariah: the first-launch onboarding redirect wins over the
+  // restore (DIVERGENCE_LEDGER: AuthProvider injection + onboarding redirect).
+  // The splash waits until the onboarding screen has mounted.
   useEffect(() => {
-    if (!appIsReady || !isPlayerReady) return;
-    // @ai Qariah: a share launch never pushes the reader; Listen renders.
-    if (hasShareIntent) {
-      endReaderRestore();
-      return;
-    }
-
+    if (!appIsReady || !isPlayerReady || hasShareIntent) return;
+    if (onboarding !== 'unknown') return;
     let cancelled = false;
-    // Qariah (#53/#71): the flag gates the splash; the deadline flips it if a step below stalls.
-    const gateDeadline = setTimeout(() => {
-      if (!cancelled) setMushafRestoreHandled(true);
-    }, 4000);
-    // @ai Qariah: Listen waits only for a reader that this effect pushes
-    // (services/mushaf/readerRestoreGate.ts); every other path ends the wait.
     (async () => {
-      // @ai-start
       // Only the first run reuses the boot's read. The effect runs again when
       // a share intent ends, and the user can have finished onboarding by then.
       const bootRead = onboardedReadRef.current;
       onboardedReadRef.current = null;
       const onboarded = await (bootRead ?? isOnboarded());
-      // @ai-end
       if (cancelled) return;
-      if (!onboarded) {
-        endReaderRestore(); // @ai
-        router.replace('/onboarding');
-        runAfterInteractions(() => {
-          if (!cancelled) setMushafRestoreHandled(true);
-        });
+      if (onboarded) {
+        setOnboarding('done');
         return;
       }
-
-      // #105: skip the restore after a cold-start deep link (an OAuth or share launch still restores).
-      const hasColdStartDeepLink = await whenColdStartDeepLinkKnown();
-      if (cancelled) return;
-
-      const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
-      const lastReadPage = mushafSessionStore.getLastReadPage();
-
-      if (lastScreenWasMushaf && !hasColdStartDeepLink) {
-        router.push({
-          pathname: '/mushaf',
-          // restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.
-          params: lastReadPage
-            ? {page: String(lastReadPage), restored: '1'}
-            : {restored: '1'},
-        });
-        // @ai-start
-        // Qariah: the splash stays until the reader has drawn its first page
-        // (services/mushaf/readerRestoreGate.ts), so the reader appears with
-        // its text, and the root re-render and the splash fade do not
-        // compete with the page. gateDeadline above still reveals a reader
-        // that never draws.
-        // The hide runs here, at the draw: the root re-render below waits
-        // behind the next pages' paragraph builds (1-2 s on a Samsung A10s).
-        whenReaderPageDrawn().then(() => {
-          if (cancelled) return;
-          SplashScreen.hideAsync().catch(() => undefined);
-          setMushafRestoreHandled(true);
-        });
-        // @ai-end
-      } else {
-        endReaderRestore(); // @ai
-        setMushafRestoreHandled(true);
-      }
+      dispatchRestore('linkOpened'); // no reader over the onboarding
+      router.replace('/onboarding');
+      runAfterInteractions(() => {
+        if (!cancelled) setOnboarding('redirected');
+      });
     })();
-
     return () => {
       cancelled = true;
-      clearTimeout(gateDeadline);
     };
-  }, [appIsReady, isPlayerReady, hasShareIntent]);
+  }, [appIsReady, isPlayerReady, hasShareIntent, onboarding, router]);
+  // @ai-end
 
-  // Hide splash once mushaf restore (if any) has settled.
-  // onLayout only fires once, so this effect covers the case where
-  // mushafRestoreHandled flips after the initial layout.
+  // Restore mushaf screen if it was open when the app was killed.
+  // MMKV reads are synchronous — no hydration wait needed.
   useEffect(() => {
-    if (
-      (appIsReady &&
-        fontsLoaded &&
-        isPlayerReady &&
-        !hasShareIntent &&
-        mushafRestoreHandled) ||
-      forceReveal
-    ) {
-      SplashScreen.hideAsync().catch(() => {});
-      // @ai REPORT-ONLY — splash hidden via the late-settle path; recordSplashHidden() counts once (§3).
-      recordSplashHidden();
-    }
-  }, [
+    if (!appIsReady || !isPlayerReady || hasShareIntent) return;
+    if (restorePhase !== 'pushing') return; // @ai
+    if (onboarding !== 'done') return; // @ai Qariah: the onboarding wins
+
+    let cancelled = false;
+    // A launch from a deep link (widget tap, notification) already routed
+    // to its target; pushing the mushaf on top would hide it.
+    // @ai Qariah (#105): whenColdStartDeepLinkKnown() is true only for a
+    // navigational link, so an OAuth or share redirect still restores.
+    whenColdStartDeepLinkKnown().then(hasColdStartDeepLink => {
+      if (cancelled) return;
+      // @ai-start
+      if (hasColdStartDeepLink) {
+        dispatchRestore('linkOpened');
+        return;
+      }
+      // @ai-end
+      const lastReadPage = mushafSessionStore.getLastReadPage();
+      router.push({
+        pathname: '/mushaf',
+        // @ai Qariah: restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.
+        params: lastReadPage
+          ? {page: String(lastReadPage), restored: '1'}
+          : {restored: '1'},
+      });
+      dispatchRestore('pushed'); // @ai
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [appIsReady, isPlayerReady, hasShareIntent, restorePhase, onboarding]);
+
+  // @ai-start
+  // Qariah: the onboarding check and the restore have settled (read by the
+  // splash watchdog, and by a cold-start notification tap).
+  const mushafRestoreHandled =
+    onboarding !== 'unknown' && !holdsSplash(restorePhase);
+  // Qariah: splash TTI watchdog + the #53 force-reveal (useSplashRevealWatchdog).
+  const {forceReveal, recordSplashHidden} = useSplashRevealWatchdog({
     appIsReady,
     fontsLoaded,
     isPlayerReady,
-    hasShareIntent,
     mushafRestoreHandled,
-    forceReveal,
-    recordSplashHidden,
-  ]);
+    hasShareIntent,
+  });
+  // @ai-end
+
+  // @ai-start
+  // The one hide of the splash: the boot, the fonts and a share have ended,
+  // and the restore lets it go (at the reader's first content or at the
+  // deadline). The report comes from a layout effect, so React runs this
+  // render and this effect in the same task as the commit of the content.
+  const splashCanHide =
+    (appIsReady &&
+      fontsLoaded &&
+      isPlayerReady &&
+      !hasShareIntent &&
+      onboarding !== 'unknown' && // @ai Qariah
+      !holdsSplash(restorePhase)) ||
+    forceReveal; // @ai Qariah (#53)
+  const recordSplashHiddenRef = useRef(recordSplashHidden); // @ai Qariah
+  recordSplashHiddenRef.current = recordSplashHidden; // @ai Qariah
+  useEffect(() => {
+    if (!splashCanHide) return;
+    hideSplash()
+      .then(() => recordSplashHiddenRef.current()) // @ai Qariah: REPORT-ONLY TTI (§3)
+      .catch(() => undefined);
+  }, [splashCanHide]);
+  // @ai-end
 
   // Qariah: a cold-start notification tap waits for the restore.
   useEffect(() => {
@@ -570,12 +542,12 @@ function RootLayout() {
   }, [mushafRestoreHandled]);
 
   if (fontError) {
-    SplashScreen.hideAsync();
+    hideSplash();
     return <AppErrorScreen message={i18n.t('app.fontError')} />; // @ai
   }
 
   if (setupError) {
-    SplashScreen.hideAsync();
+    hideSplash();
     // @ai-start
     return (
       <AppErrorScreen
@@ -616,87 +588,101 @@ function RootLayout() {
                     // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
                     overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
                     onTouchStart={recordTouch} // @ai
-                    onLayout={onLayoutRootView}>
+                  >
                     {/* Keep UserStateProvider inside GestureHandlerRootView: V1RestoreModal uses gorhom. */}
                     <UserStateProvider>
                       <NetworkStatusMonitor />
                       <ConfirmationDialogHost /* @ai: iPad confirmations */ />
                       <SheetProvider>
-                        {/* @ai TECH_DEBT #260: the Stack, hidden from Android screen readers while the full player is open */}
-                        <PlayerModalStack
-                          screenOptions={{
-                            headerShown: false,
-                            contentStyle: {
-                              direction: appDirection,
-                              paddingTop: 0,
-                              backgroundColor: theme.colors.background,
-                            },
-                            animation: 'fade',
-                          }}>
-                          <Stack.Screen
-                            name="(tabs)"
-                            options={{headerShown: false}}
-                          />
-                          <Stack.Screen
-                            name="adhkar-playing"
-                            options={{headerShown: false, animation: 'none'}}
-                          />
-                          <Stack.Screen
-                            name="mushaf"
-                            options={{
-                              headerShown: USE_GLASS,
-                              headerTransparent: true,
-                              headerStyle: {backgroundColor: 'transparent'},
-                              headerShadowVisible: false,
-                              headerTitle: '',
-                              headerTitleAlign: 'center',
-                              headerBackButtonDisplayMode: 'minimal',
-                              animation: isRTL
-                                ? 'slide_from_left'
-                                : 'slide_from_right',
-                              fullScreenGestureEnabled: false,
-                            }}
-                          />
-                          {/* @ai-start */}
-                          <Stack.Screen
-                            name="translations"
-                            options={
-                              isTablet
-                                ? {
-                                    // iPad: a centered card over the reader
-                                    // (TabletDialog), not a full page.
-                                    presentation: 'transparentModal',
-                                    animation: 'fade',
-                                    headerShown: false,
-                                    contentStyle: {
-                                      direction: appDirection,
-                                      backgroundColor: 'transparent',
-                                    },
-                                  }
-                                : {
-                                    title: i18n.t('home:translations.title'),
-                                    headerShown: true,
-                                    headerTintColor: theme.colors.text,
-                                    ...(USE_GLASS
-                                      ? {
-                                          headerTransparent: true,
-                                          headerStyle: {
-                                            backgroundColor: 'transparent',
-                                          },
-                                        }
-                                      : {
-                                          headerStyle: {
-                                            backgroundColor:
-                                              theme.colors.background,
-                                          },
-                                        }),
-                                    headerShadowVisible: false,
-                                    headerBackButtonDisplayMode: 'minimal',
-                                  }
-                            }
-                          />
-                          {/* @ai-end */}
-                        </PlayerModalStack>
+                        {/* @ai-start */}
+                        <ReaderRestoreContext.Provider value={dispatchRestore}>
+                          <HomeHeldContext.Provider
+                            value={holdsHome(restorePhase)}>
+                            {/* @ai-end */}
+                            {/* @ai TECH_DEBT #260: the Stack, hidden from Android screen readers while the full player is open */}
+                            <PlayerModalStack
+                              screenOptions={{
+                                headerShown: false,
+                                contentStyle: {
+                                  direction: appDirection,
+                                  paddingTop: 0,
+                                  backgroundColor: theme.colors.background,
+                                },
+                                animation: 'fade',
+                              }}>
+                              <Stack.Screen
+                                name="(tabs)"
+                                options={{headerShown: false}}
+                              />
+                              <Stack.Screen
+                                name="adhkar-playing"
+                                options={{
+                                  headerShown: false,
+                                  animation: 'none',
+                                }}
+                              />
+                              <Stack.Screen
+                                name="mushaf"
+                                options={{
+                                  headerShown: USE_GLASS,
+                                  headerTransparent: true,
+                                  headerStyle: {backgroundColor: 'transparent'},
+                                  headerShadowVisible: false,
+                                  headerTitle: '',
+                                  headerTitleAlign: 'center',
+                                  headerBackButtonDisplayMode: 'minimal',
+                                  animation: isRTL
+                                    ? 'slide_from_left'
+                                    : 'slide_from_right',
+                                  fullScreenGestureEnabled: false,
+                                }}
+                              />
+                              {/* @ai-start */}
+                              <Stack.Screen
+                                name="translations"
+                                options={
+                                  isTablet
+                                    ? {
+                                        // iPad: a centered card over the reader
+                                        // (TabletDialog), not a full page.
+                                        presentation: 'transparentModal',
+                                        animation: 'fade',
+                                        headerShown: false,
+                                        contentStyle: {
+                                          direction: appDirection,
+                                          backgroundColor: 'transparent',
+                                        },
+                                      }
+                                    : {
+                                        title: i18n.t(
+                                          'home:translations.title',
+                                        ),
+                                        headerShown: true,
+                                        headerTintColor: theme.colors.text,
+                                        ...(USE_GLASS
+                                          ? {
+                                              headerTransparent: true,
+                                              headerStyle: {
+                                                backgroundColor: 'transparent',
+                                              },
+                                            }
+                                          : {
+                                              headerStyle: {
+                                                backgroundColor:
+                                                  theme.colors.background,
+                                              },
+                                            }),
+                                        headerShadowVisible: false,
+                                        headerBackButtonDisplayMode: 'minimal',
+                                      }
+                                }
+                              />
+                              {/* @ai-end */}
+                            </PlayerModalStack>
+                            {/* @ai-start */}
+                          </HomeHeldContext.Provider>
+                        </ReaderRestoreContext.Provider>
+                        {/* @ai-end */}
                         <PlayerHost />
                         {keyCommandsSupported() && <AppKeyCommands />}
                         <WhatsNewModal ref={whatsNewModalRef} />
