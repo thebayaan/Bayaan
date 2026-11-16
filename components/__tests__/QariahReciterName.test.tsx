@@ -230,4 +230,11 @@ describe('BrowseReciterCard (option B caption)', () => {
     expect(measure(r)).toHaveLength(0);
     expect(visibleCaption(r)).toBe('Hafs');
   });
+
+  it('keeps "Follow along" in the label of a linked card', () => {
+    const r = render(card(reciter('Zaynab Talha'), {showFollowAlong: true}));
+    expect(linkButton(r).props.accessibilityLabel).toBe(
+      'Zaynab Talha, Hafs, collection:followAlongBadge',
+    );
+  });
 });

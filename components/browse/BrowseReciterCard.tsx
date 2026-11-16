@@ -234,10 +234,13 @@ const BrowseReciterCard = React.memo(
       const fits = e.nativeEvent.lines.length === 1;
       setFittingCaption(fits ? eraCaption : null);
     };
-    // The linked card is one button: the full name, the caption, the tag.
+    // The linked card is one button: the full name, the caption and each
+    // badge it shows. A screen reader and Voice Control still read
+    // "Follow along", as they did from the badge text before.
     const linkA11yLabel = [
       displayName,
       caption,
+      ...(showFollowAlong ? [t('collection:followAlongBadge')] : []),
       ...(memorize ? [t('qariah:a11y.memorize')] : []),
     ].join(', ');
 
