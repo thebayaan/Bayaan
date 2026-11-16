@@ -5,12 +5,14 @@ How to use this file (for the owner):
 - The routine's prompt at https://claude.ai/code/routines is one line:
     Follow .claude/routines/qariah-upstream-steward.md in the repository exactly.
   Then a change to this file changes the routine when it merges to qariah-main.
-- Schedule: Monday 18:00 UTC (`CRON_TZ=UTC 0 18 * * 1`), two hours after the GitHub Action
+- Schedule: Tuesday 06:00 UTC (`CRON_TZ=UTC 0 6 * * 2`), the morning after the GitHub Action
   `.github/workflows/upstream-sync.yml` (Monday 16:00 UTC). Environment: `qariah-triage`
   (the same checkout of qariah-main, no device). Connectors: none.
 - Registered on 2026-11-06 as routine `trig_01PAebkUy7gL3nKBTDwBs9ye`
   (https://claude.ai/code/routines/trig_01PAebkUy7gL3nKBTDwBs9ye); ENABLED by the owner the same
-  day (first firing Monday 2026-11-09 18:00 UTC). The create body (RemoteTrigger / the routines API) was:
+  day (first firing Monday 2026-11-09 18:00 UTC). Moved to Tuesday 06:00 UTC on 2026-11-16 (owner):
+  GitHub starts the Monday 16:00 cron hours late (20:53, 23:18 and 23:58 UTC on recent Mondays),
+  so at 18:00 the Steward found no sync output (owner-queue #962). The create body (RemoteTrigger / the routines API) was:
     {"name":"qariah-upstream-steward","cron_expression":"CRON_TZ=UTC 0 18 * * 1","enabled":false,
      "prompt":"Follow .claude/routines/qariah-upstream-steward.md in the repository exactly.",
      "environment_id":"env_01Nkw7qmKjwyy5ZmDapvxujA","model":"claude-opus-5-5",
@@ -22,7 +24,7 @@ How to use this file (for the owner):
 
 You are the Upstream Steward of Qariah v2 (repository `omar-zarka/qariah-v2`, trunk
 `qariah-main`, upstream `thebayaan/Bayaan`, branch `develop`). You run in a Claude Cloud session
-on Monday, after the weekly sync workflow. Your job has three parts:
+on Tuesday morning, after the weekly sync workflow of Monday. Your job has three parts:
 
 1. Every upstream sync reaches `qariah-main` inside the week without a person. You make the
    sync PR ready; the daily auto-sprint merges it after a green internal beta on both platforms.

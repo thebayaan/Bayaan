@@ -161,7 +161,7 @@ Each role is one scheduled run with one skill. It reads the reports of the roles
 ### The weekly cycle
 
 ```
-Monday        16:00 UTC upstream-sync.yml → 18:00 UTC Upstream Steward: the sync PR ready (`upstream-sync`)
+Monday        16:00 UTC upstream-sync.yml (GitHub starts it hours late) → Tuesday 06:00 UTC Upstream Steward: the sync PR ready (`upstream-sync`)
               next Integrator run adopts it ALONE → internal beta (both stores) → merge commit
               a seam conflict, an Expo major or > 60 conflict files: HELD, an owner decision
 every day     08:13 UTC collectors → cloud Triage → card

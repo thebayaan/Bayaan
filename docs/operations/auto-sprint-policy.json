@@ -53,7 +53,7 @@
       "recordFile": "docs/operations/upstream-conflicts.ndjson",
       "steward": {
         "routine": ".claude/routines/qariah-upstream-steward.md",
-        "schedule": "0 18 * * 1 (UTC; two hours after upstream-sync.yml)",
+        "schedule": "0 6 * * 2 (UTC; the morning after upstream-sync.yml, which GitHub starts hours late)",
         "queueLimit": 6,
         "pingDays": 7
       }
