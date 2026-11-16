@@ -54,7 +54,8 @@
     "reciterProfile": {
       "lovedOnly": "Loved only",
       "gridView": "Grid view"
-    }
+    },
+    "memorize": "Memorize with me: a qariah to learn from"
   },
   "listenTop": {
     "eyebrow": "START LISTENING",
@@ -799,6 +800,9 @@
         "6": "Fixed various TypeScript type issues"
       }
     }
+  },
+  "badges": {
+    "memorize": "Memorize with me"
   },
   "countries": {
     "DZ": "Algeria",

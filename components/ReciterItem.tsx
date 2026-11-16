@@ -11,6 +11,8 @@ import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName} from '@/i18n/format';
+import {MemorizeWithMeBadge} from '@/components/badges/MemorizeWithMeBadge';
+import {isMemorizeWithMe} from '@/data/qariahReciterCollections';
 // @ai-end
 
 interface ReciterItemProps {
@@ -75,6 +77,8 @@ export const ReciterItem: React.FC<ReciterItemProps> = React.memo(
                   : getDisplayLabelFromName(item.rewayat[0]?.name))}
             </Text>
             {showFollowAlong && <FollowAlongBadge />}
+            {/* Qariah (#531): the chip for a reciter with the tag. */}
+            {isMemorizeWithMe(item) && <MemorizeWithMeBadge />}
           </View>
         </View>
         {!onOptionsPress && isSelected && (

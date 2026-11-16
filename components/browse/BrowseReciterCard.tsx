@@ -16,6 +16,8 @@ import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName} from '@/i18n/format';
 import type {ReciterProfilePathname} from '@/hooks/useTabReciterPath'; // @ai
 import {PlayIcon} from '@/components/Icons';
+import {MemorizeWithMeBadge} from '@/components/badges/MemorizeWithMeBadge';
+import {isMemorizeWithMe} from '@/data/qariahReciterCollections';
 // @ai-end
 
 interface BrowseReciterCardProps {
@@ -44,6 +46,12 @@ interface BrowseReciterCardProps {
   tabletText?: boolean;
   /** Round play badge on the art, for cards whose tap plays. */
   showPlayBadge?: boolean;
+  /**
+   * Qariah (#531): for a tagged reciter, put the labelled badges on their own
+   * line under the caption (the Browse grid). Without it, a tagged reciter's
+   * badges are the small icon-only chips on the caption line (a Listen row).
+   */
+  badgeLine?: boolean;
   // @ai-end
 }
 
@@ -125,6 +133,12 @@ function createStyles(theme: Theme, width: number, height: number) {
       fontSize: 12,
       lineHeight: 16,
     },
+    badgeLine: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: moderateScale(4),
+      marginTop: moderateScale(3),
+    },
     playBadge: {
       position: 'absolute',
       bottom: 8,
@@ -155,8 +169,9 @@ const BrowseReciterCard = React.memo(
     profilePathname = '/(tabs)/(a.home)/reciter/[id]', // @ai
     tabletText = false,
     showPlayBadge = false,
+    badgeLine = false,
   }: BrowseReciterCardProps) => {
-    const {t} = useTranslation('home');
+    const {t} = useTranslation(['home', 'qariah']);
     const glassColorScheme = useGlassColorScheme();
     const styles = useMemo(
       () => createStyles(theme, width, height),
@@ -167,6 +182,14 @@ const BrowseReciterCard = React.memo(
       const names = new Set(reciter.rewayat.map(r => r.name));
       return Array.from(names);
     }, [reciter.rewayat]);
+
+    // Qariah (#531): an untagged reciter renders exactly as before.
+    const memorize = isMemorizeWithMe(reciter);
+    const tagsOnOwnLine = memorize && badgeLine && !tabletText;
+    const smallBadges = memorize && !tagsOnOwnLine;
+    const a11yLabel = memorize
+      ? `${getReciterDisplayName(reciter)}, ${t('qariah:a11y.memorize')}`
+      : getReciterDisplayName(reciter);
 
     const content = (
       <>
@@ -201,8 +224,17 @@ const BrowseReciterCard = React.memo(
                   })
                 : getDisplayLabelFromName(reciter.rewayat[0]?.name)}
             </Text>
-            {showFollowAlong && <FollowAlongBadge />}
+            {showFollowAlong && !tagsOnOwnLine && (
+              <FollowAlongBadge size={smallBadges ? 'small' : 'default'} />
+            )}
+            {smallBadges && <MemorizeWithMeBadge size="small" />}
           </View>
+          {tagsOnOwnLine && (
+            <View style={styles.badgeLine}>
+              {showFollowAlong && <FollowAlongBadge />}
+              <MemorizeWithMeBadge />
+            </View>
+          )}
         </View>
       </>
     );
@@ -218,7 +250,7 @@ const BrowseReciterCard = React.memo(
           onPress={onPress}
           onLongPress={onLongPress}
           accessibilityRole="button"
-          accessibilityLabel={getReciterDisplayName(reciter)}
+          accessibilityLabel={a11yLabel}
           style={({pressed}) =>
             USE_GLASS
               ? undefined
@@ -280,6 +312,7 @@ const BrowseReciterCard = React.memo(
     prevProps.profilePathname === nextProps.profilePathname &&
     prevProps.tabletText === nextProps.tabletText &&
     prevProps.showPlayBadge === nextProps.showPlayBadge &&
+    prevProps.badgeLine === nextProps.badgeLine &&
     prevProps.onLongPress === nextProps.onLongPress,
 );
 // @ai-end
