@@ -90,6 +90,7 @@ import {
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 // @ai-start
 import {pagerDirectionProps} from './pagerDirection'; // @ai Qariah (TECH_DEBT #315)
+import {sideInsetsFor, screenTreeIsRTL} from './readerSideInsets'; // @ai Qariah (TECH_DEBT #386)
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
@@ -481,6 +482,10 @@ const DKSpreadView: React.FC<{
         contentContainerStyle={{
           height: metrics.screenHeight,
           paddingLeft: metrics.pageOffsetX,
+          // @ai TECH_DEBT #386: `pageOffsetX` is a physical left inset, and
+          // the page draws in physical coordinates; in an RTL pager the
+          // padding went to the right (the page under the navigation bar).
+          direction: 'ltr',
         }}
         showsVerticalScrollIndicator={false}
         // @ai — the rotation stage maps the page text from where it shows.
@@ -785,6 +790,10 @@ export default function MushafViewer({
   useEffect(() => {
     setContainerSize(null);
   }, [windowWidth, windowHeight]);
+
+  // @ai TECH_DEBT #386: the header and the bottom bar take the physical side
+  // insets on their own side in the Arabic UI.
+  const chromeSides = sideInsetsFor(insets, screenTreeIsRTL());
 
   // @ai-start Qariah (TECH_DEBT #382, issue #901)
   // The phone header is taller than the 60 the layout assumed (73 on the
@@ -1693,8 +1702,12 @@ export default function MushafViewer({
                 overlayAnimatedStyle,
                 {
                   paddingTop: insets.top + moderateScale(8),
-                  paddingLeft: Math.max(insets.left, moderateScale(12)),
-                  paddingRight: Math.max(insets.right, moderateScale(12)),
+                  // @ai-start TECH_DEBT #386: the physical insets on their
+                  // own side in the Arabic UI (readerSideInsets.ts).
+                  direction: screenTreeIsRTL() ? 'rtl' : 'ltr',
+                  paddingLeft: Math.max(chromeSides.left, moderateScale(12)),
+                  paddingRight: Math.max(chromeSides.right, moderateScale(12)),
+                  // @ai-end
                   backgroundColor: theme.colors.background,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: theme.colors.border,
@@ -1816,8 +1829,11 @@ export default function MushafViewer({
                 overlayAnimatedStyle,
                 {
                   paddingBottom: insets.bottom + 8,
-                  paddingLeft: insets.left,
-                  paddingRight: insets.right,
+                  // @ai-start TECH_DEBT #386 (readerSideInsets.ts)
+                  direction: screenTreeIsRTL() ? 'rtl' : 'ltr',
+                  paddingLeft: chromeSides.left,
+                  paddingRight: chromeSides.right,
+                  // @ai-end
                   backgroundColor: theme.colors.background,
                   borderTopWidth: StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.border,

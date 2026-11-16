@@ -2432,3 +2432,13 @@ An upstream PR needs the owner's OK.
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `components/mushaf/constants.ts` (`@ai`: `READER_HEADER_FALLBACK_HEIGHT`, `readerHeaderBodyHeight()`, the phone-landscape `paddingTop`), `components/mushaf/main.tsx` (`@ai`: the header `onLayout`, `headerHeight` in phone landscape), `components/mushaf/__tests__/mushafLayout.test.ts` (`@ai`: the non-glass `paddingTop` is 112), `components/mushaf/__tests__/getMushafLayout.landscape.test.ts` (NEW) | Phone landscape `paddingTop` is `header + insetTop + PAGE_LABEL_BAND` (was `max(header + insetTop + 12, insetTop + PAGE_LABEL_BAND)`). In phone landscape the reader passes the measured non-glass header height less the top inset (at least 60); portrait and tablets keep 60. | TECH_DEBT #382: on the Pixel 3 the labels were at y 66–83 dp, behind the header (to 97 dp). | ✅ Yes — a generic bug fix; Bayaan has the same code | Local-only | auto-sprint 2026-11-16 |
+
+## Arabic landscape: the reader's side insets on their own side (2026-11-16, issue #902)
+
+The #377 side insets are Qariah's (upstream does not inset the phone-landscape page on Android), so this fixes a
+Qariah divergence. `upstream-first-refactor-check`: not a multi-tenant config; the physical-inset swap in an RTL tree is
+generic, so the helper is an upstream candidate together with #377. An upstream PR needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/readerSideInsets.ts` (NEW, Qariah), `components/mushaf/main.tsx` (`@ai`: `direction: 'ltr'` on the phone-landscape page `ScrollView` content; `chromeSides` and `direction` on the non-glass header and bottom bar), `components/mushaf/skia/ContinuousMushafView.tsx` (`@ai`: `direction: 'ltr'` on the page view), `components/mushaf/reading/ReadingPageView.tsx` (`@ai`: `cutoutStyle`), `components/mushaf/reading/ContinuousListView.tsx` (`@ai`: phone side insets as FlashList margins, rows narrowed by them), `components/mushaf/__tests__/readerRtlInsets.test.tsx` (NEW) | React Native reads `left` style keys as the start side in an RTL tree (`swapLeftAndRightInRTL(true)`). Views that draw in physical coordinates lay out LTR; views that keep RTL order swap the physical insets for the style keys. | TECH_DEBT #386: Pixel 3, Arabic, landscape: each mode drew under the side navigation bar with a blank strip on the other side. | ⚠️ Partial — the helper is generic; the phone-landscape insets are Qariah's (#377) | Local-only | auto-sprint 2026-11-16 |

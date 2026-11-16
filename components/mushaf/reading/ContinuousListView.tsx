@@ -40,6 +40,7 @@ import BasmalaHeader from '@/components/player/v2/PlayerContent/QuranView/Basmal
 import {getTranslationName} from '@/utils/translationLookup';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {readingListSidePadding} from '../readerListKey'; // @ai Sprint 52 Task 8
+import {screenTreeIsRTL, sideInsetsFor} from '../readerSideInsets'; // @ai Qariah (TECH_DEBT #386)
 import {listStartIndex} from './listStartIndex'; // @ai TECH_DEBT #411
 // @ai-start
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
@@ -368,7 +369,20 @@ const ContinuousListView = forwardRef<
     const {width: windowWidth} = useWindowDimensions();
     const sidePadding =
       width === undefined ? moderateScale(8) : readingListSidePadding(width); // @ai — the list key's column too
-    const contentWidth = (width ?? windowWidth) - sidePadding * 2;
+    // @ai-start TECH_DEBT #386: on a phone the list keeps out of the side
+    // navigation bar and the cutouts, as the other three modes do (#377).
+    // A tablet passes its measured pane in `width` and keeps its column.
+    const sideInsets =
+      width === undefined
+        ? {left: insets.left, right: insets.right}
+        : {left: 0, right: 0};
+    const sideInsetStyle = sideInsetsFor(sideInsets, screenTreeIsRTL());
+    const contentWidth =
+      (width ?? windowWidth) -
+      sidePadding * 2 -
+      sideInsets.left -
+      sideInsets.right;
+    // @ai-end
 
     // Load annotations for visible surahs
     const loadAnnotationsForSurah = useVerseAnnotationsStore(
@@ -582,6 +596,13 @@ const ContinuousListView = forwardRef<
     return (
       <FlashList
         ref={flashListRef}
+        // @ai TECH_DEBT #386: the side insets as margins, on their own side
+        // in the Arabic UI (readerSideInsets.ts).
+        style={{
+          direction: screenTreeIsRTL() ? 'rtl' : 'ltr',
+          marginLeft: sideInsetStyle.left,
+          marginRight: sideInsetStyle.right,
+        }}
         data={unitList ? unitList.items : items} // @ai
         renderItem={renderItem}
         extraData={`${(unitList ? bandKeys : playbackVerseKeys).join(',')}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}`} // @ai

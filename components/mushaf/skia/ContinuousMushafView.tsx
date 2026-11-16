@@ -594,6 +594,9 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
           width: screenWidth,
           height: canvasHeight,
           overflow: 'visible', // @ai
+          // @ai TECH_DEBT #386: `canvasMarginX` counts from the physical left
+          // (also for the taps); in RTL the margin went to the right.
+          direction: 'ltr',
         }}>
         <Canvas
           style={{

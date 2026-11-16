@@ -58,6 +58,7 @@ import {playbackBandUnitKeys} from '../skia/verseHighlightLayers';
 import {usePlaybackBand} from '../skia/playbackBand';
 import {readingPageUnitItems, themeHafsKeyOfRow} from './mushafVerseUnitRows';
 import {VerseUnitsPending} from './VerseUnitsPending';
+import {pagerTreeIsRTL, sideInsetsFor} from '../readerSideInsets'; // @ai Qariah (TECH_DEBT #386)
 
 const NO_KEYS: readonly string[] = Object.freeze([]);
 // @ai-end
@@ -250,6 +251,12 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
       : 0;
   const safeWidth = pageWidth - cutoutLeft - cutoutRight;
   // @ai-end
+  // @ai TECH_DEBT #386: the page lays out in the pager's direction (verse rows
+  // keep RTL order), so the physical cutouts go to the style keys swapped in RTL.
+  const cutoutStyle = sideInsetsFor(
+    {left: cutoutLeft, right: cutoutRight},
+    pagerTreeIsRTL(),
+  );
 
   // Content area horizontal padding for the ScrollView
   const bookContentPadding = moderateScale(12);
@@ -507,14 +514,14 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
                   }
                 : isRightPage
                   ? {
-                      left: cutoutLeft,
-                      right: EDGE_HORIZONTAL_INSET + cutoutRight,
+                      left: cutoutStyle.left, // @ai #386
+                      right: EDGE_HORIZONTAL_INSET + cutoutStyle.right, // @ai #386
                       borderTopRightRadius: EDGE_BORDER_RADIUS,
                       borderBottomRightRadius: EDGE_BORDER_RADIUS,
                     }
                   : {
-                      left: EDGE_HORIZONTAL_INSET + cutoutLeft,
-                      right: cutoutRight,
+                      left: EDGE_HORIZONTAL_INSET + cutoutStyle.left, // @ai #386
+                      right: cutoutStyle.right, // @ai #386
                       borderTopLeftRadius: EDGE_BORDER_RADIUS,
                       borderBottomLeftRadius: EDGE_BORDER_RADIUS,
                     },
@@ -537,7 +544,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             pointerEvents="none"
             style={[
               StyleSheet.absoluteFill,
-              {left: cutoutLeft, right: cutoutRight},
+              {left: cutoutStyle.left, right: cutoutStyle.right}, // @ai #386
             ]}>
             <PageEdgeDecoration
               isRightPage={isRightPage}
@@ -557,8 +564,8 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             // @ai TECH_DEBT #265 — keep the text out of the landscape cutouts.
             ...(cutoutLeft || cutoutRight
               ? {
-                  paddingLeft: contentHorizontalPadding + cutoutLeft,
-                  paddingRight: contentHorizontalPadding + cutoutRight,
+                  paddingLeft: contentHorizontalPadding + cutoutStyle.left, // @ai #386
+                  paddingRight: contentHorizontalPadding + cutoutStyle.right, // @ai #386
                 }
               : {paddingHorizontal: contentHorizontalPadding}),
           }}
