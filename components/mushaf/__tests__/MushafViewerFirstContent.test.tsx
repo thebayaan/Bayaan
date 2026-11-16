@@ -115,6 +115,13 @@ jest.mock('../constants', () => ({
   }),
 }));
 
+// main.tsx's word tracking and ayah panel pull native audio and toasts.
+jest.mock('expo-audio', () => ({createAudioPlayer: jest.fn()}));
+jest.mock('burnt', () => ({toast: jest.fn(), alert: jest.fn()}));
+jest.mock('../ayah-panel/AyahPanelHost', () => ({AyahPanelHost: () => null}));
+jest.mock('@/hooks/useMushafWordTracking', () => ({
+  useMushafWordTracking: () => undefined,
+}));
 jest.mock('expo-keep-awake', () => ({useKeepAwake: () => undefined}));
 jest.mock('react-native-reanimated', () => {
   const {View: AnimatedView} = jest.requireActual('react-native');

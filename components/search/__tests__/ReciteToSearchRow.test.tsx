@@ -22,6 +22,7 @@ jest.mock('react-native-actions-sheet', () => ({
 }));
 
 import {ReciteToSearchRow} from '../ReciteToSearchRow';
+import branding from '@/config/branding';
 
 describe('ReciteToSearchRow', () => {
   beforeEach(() => {
@@ -48,7 +49,7 @@ describe('ReciteToSearchRow', () => {
       .map(n => n.props.children);
     expect(shown).toEqual([
       'Recite to search',
-      'Recite a few words and Bayaan finds the ayah.',
+      `Recite a few words and ${branding.appName} finds the ayah.`,
     ]);
     act(() => {
       r.root.find(n => n.props.accessibilityRole === 'button').props.onPress();

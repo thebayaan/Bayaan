@@ -213,6 +213,7 @@ describe('end', () => {
       surah_id: 2,
       reciter_id: 'reciter-1',
       reciter_name: 'Reciter One',
+      rewayah_id: 'hafs', // @ai Qariah (#296)
       duration_ms: 99_000,
       listened_ms: 99_000,
       completion_pct: 100,

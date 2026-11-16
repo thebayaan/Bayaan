@@ -13,6 +13,10 @@ jest.mock('react-native-mmkv', () => ({
   }),
 }));
 jest.mock('expo-crypto', () => ({randomUUID: () => 'test-device-id'}));
+// @ai Qariah: AnalyticsService drops dev and simulator events
+// (DROP_NON_PROD_INGESTION = __DEV__ || !Device.isDevice); act as a device.
+jest.mock('expo-device', () => ({isDevice: true}));
+Object.assign(global, {__DEV__: false});
 jest.mock('../LocalAggregationStore', () => ({
   localAggregationStore: {getToday: () => '2026-11-15'},
 }));

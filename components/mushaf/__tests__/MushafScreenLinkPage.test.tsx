@@ -13,6 +13,22 @@ import TestRenderer from 'react-test-renderer';
 
 const mockRoute: {params: Record<string, string>} = {params: {}};
 
+// Recitation follow-along pulls in native audio and ONNX modules.
+jest.mock('@/services/recitation/RecitationTrackingService', () => ({
+  stopRecitationTracking: jest.fn(),
+}));
+jest.mock('@/components/mushaf/RecitationMicButton', () => ({
+  RecitationMicButton: () => null,
+  useRecitationFollowAlong: jest.fn(),
+  useRecitationStatusText: () => null,
+  useRecitationMic: () => ({
+    enabled: false,
+    status: 'off',
+    progress: 0,
+    busy: false,
+    toggle: jest.fn(),
+  }),
+}));
 jest.mock('expo-router', () => ({
   Stack: {Toolbar: () => null},
   useLocalSearchParams: () => mockRoute.params,
@@ -45,14 +61,17 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     switchRewayah: jest.fn(() => Promise.resolve()),
     subscribeCacheChanges: () => () => undefined,
     getCacheVersion: () => 0,
+    getRewayahLoadState: () => 'ready',
   },
 }));
 
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
   mushafPreloadService: {
     state: 'ready',
+    initialized: true,
     subscribe: () => () => undefined,
     initialize: () => Promise.resolve(),
+    startIfIdle: jest.fn(),
   },
 }));
 

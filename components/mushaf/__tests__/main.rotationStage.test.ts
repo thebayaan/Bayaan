@@ -14,7 +14,8 @@ import {join} from 'path';
 const SOURCE = readFileSync(join(__dirname, '..', 'main.tsx'), 'utf8');
 
 function element(tag: string): string {
-  const start = SOURCE.indexOf(`<${tag}`);
+  // `<Tag` then whitespace: not `useMemo<QCFPageFrame>` (Pass E).
+  const start = SOURCE.search(new RegExp(`<${tag}\\s`));
   expect(start).toBeGreaterThan(-1);
   const end = SOURCE.indexOf('/>', start);
   expect(end).toBeGreaterThan(start);

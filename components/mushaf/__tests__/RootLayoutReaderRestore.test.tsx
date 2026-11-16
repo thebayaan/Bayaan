@@ -201,6 +201,7 @@ jest.mock('expo-constants', () => ({
 jest.mock('@sentry/react-native', () => ({
   init: () => undefined,
   wrap: (component: unknown) => component,
+  getClient: () => undefined, // @ai Qariah (TECH_DEBT #287)
 }));
 jest.mock('@/hooks/usePhoneOrientation', () => ({
   usePhoneOrientation: () => undefined,
@@ -208,6 +209,66 @@ jest.mock('@/hooks/usePhoneOrientation', () => ({
 jest.mock('@/components/native/ConfirmationDialogHost', () => ({
   ConfirmationDialogHost: () => null,
 }));
+
+// @ai-start Qariah: the Qariah pieces of the root (Sentry options, PostHog
+// client, the boot splash seam, onboarding, auth, user state, the player
+// modal stack, the splash watchdog). Onboarding is done, so the restore runs.
+jest.mock('@/services/diagnostics/qariahSentryOptions', () => ({
+  qariahSentryOptions: () => ({}),
+  initQariahSentryScope: () => undefined,
+}));
+jest.mock('@/services/analytics/qariahPostHogClient', () => ({
+  createQariahPostHogClient: () => null,
+}));
+jest.mock('@/services/analytics/AuthTelemetry', () => ({
+  AuthTelemetry: () => null,
+}));
+jest.mock('@/components/QariahRootEffects', () => ({
+  QariahRootEffects: mockChildren,
+}));
+jest.mock('@/services/auth', () => ({AuthProvider: mockChildren}));
+jest.mock('@/services/userState', () => ({UserStateProvider: mockChildren}));
+jest.mock('@/services/onboarding/onboardingState', () => ({
+  isOnboarded: () => Promise.resolve(true),
+}));
+jest.mock('@/services/diagnostics/bootMarks', () => ({
+  bootMark: () => undefined,
+}));
+jest.mock('@/modules/qariah-boot-splash', () => ({
+  dismissBootOverlay: () => undefined,
+}));
+jest.mock('@/services/mushafRestoreSignal', () => ({
+  markMushafRestoreHandled: () => undefined,
+}));
+jest.mock('@/hooks/useSplashRevealWatchdog', () => ({
+  useSplashRevealWatchdog: () => ({
+    forceReveal: false,
+    recordSplashHidden: () => undefined,
+  }),
+}));
+jest.mock('@/utils/appVersion', () => ({readVersionInfo: () => null}));
+jest.mock('@/components/AppErrorScreen', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+jest.mock('@/utils/afterInteractions', () => ({
+  runAfterInteractions: (task: () => void) => task(),
+}));
+// Qariah's #105 check: true for a navigational link (here: any initial URL).
+jest.mock('@/services/diagnostics/deepLinkColdStartReplay', () => ({
+  whenColdStartDeepLinkKnown: () =>
+    require('react-native')
+      .Linking.getInitialURL()
+      .then(
+        (url: string | null) => url != null,
+        () => false,
+      ),
+}));
+// TECH_DEBT #260: the Stack sits in PlayerModalStack.
+jest.mock('@/components/player/v2/PlayerModalStack', () => ({
+  PlayerModalStack: (props: object) => require('expo-router').Stack(props),
+}));
+// @ai-end
 
 import RootLayout from '@/app/_layout';
 import {
@@ -319,7 +380,7 @@ describe('a launch that restores the reader', () => {
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/mushaf',
-      params: {page: '42'},
+      params: {page: '42', restored: '1'}, // @ai Qariah: the watchdog tag
     });
     expect(mockRoutes.homeHeld).toBe(true);
   });
@@ -329,7 +390,7 @@ describe('a launch that restores the reader', () => {
     await launch();
     expect(mockRouter.push).toHaveBeenCalledWith({
       pathname: '/mushaf',
-      params: undefined,
+      params: {restored: '1'}, // @ai Qariah: the watchdog tag
     });
   });
 

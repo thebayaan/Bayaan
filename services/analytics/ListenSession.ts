@@ -139,6 +139,7 @@ export class ListenSession {
       this.nextIsAutoplay = at.autoplayNext;
       this.events.completed({
         ...this.trackProps(track),
+        rewayah_id: track.rewayahId, // @ai Qariah: playback_completed carries the rewayah (#296)
         duration_ms: at.durationMs,
         listened_ms: this.listenedMs,
         completion_pct:

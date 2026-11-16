@@ -1,67 +1,16 @@
 // @ai Qariah (TECH_DEBT #391) — send each analytics signal once.
 //
-// Upstream sends five side effects as if they were user actions: the end of a
-// track as `playback_paused` (and the next start as `playback_resumed`), an
-// automatic advance as `playback_skipped`, an iOS `inactive` flicker (Control
-// Center, the notification list, the app switcher) as `app_backgrounded` +
-// `app_opened`, a page that the Mushaf session already opened as a new
-// `mushaf_page_opened`, and each step of a run of seeks as a `playback_seeked`.
-// They made the pause, resume and skip counts wrong, and they cost about
-// 258,000 PostHog events in 28 days (planning/posthog-event-cut-proposal.md).
+// Upstream's ListenSession (services/analytics/ListenSession.ts) now owns the
+// pause, resume, completion and skip rules and the `background`-only app
+// lifecycle that this file once held. Two Qariah rules remain: a run of seeks
+// is one `playback_seeked`, and a page that the Mushaf session already opened
+// is not a new `mushaf_page_opened` (planning/posthog-event-cut-proposal.md).
 //
-// The rules live here, in a Qariah-only file. The upstream files call them
-// from small `@ai` hooks: services/audio/ExpoAudioProvider.tsx,
-// services/player/store/playerStore.ts, app/_layout.tsx and
-// components/mushaf/main.tsx.
+// The upstream files call them from small `@ai` hooks:
+// services/player/store/playerStore.ts and components/mushaf/main.tsx.
 
-import type {AppStateStatus} from 'react-native';
 import {analyticsService} from './AnalyticsService';
 import type {PlaybackSeekedProps} from './events';
-
-// --- Pause at the end of a track (proposal line 2) ---
-
-/** A pause this close to the end of the track is the track end (seconds). */
-export const TRACK_END_WINDOW_S = 2;
-
-/**
- * True when a pause that expo-audio reports is the end of the track, not the
- * user. iOS reports `playing: false` at the end once from the periodic time
- * observer (with `didJustFinish: false`) and again with `didJustFinish: true`.
- */
-export function isTrackEndPause(status: {
-  didJustFinish?: boolean;
-  currentTime: number;
-  duration: number;
-}): boolean {
-  if (status.didJustFinish) return true;
-  return (
-    status.duration > 0 &&
-    status.duration - status.currentTime < TRACK_END_WINDOW_S
-  );
-}
-
-// --- Automatic advance (proposal line 4) ---
-
-let autoplayTrackId: string | null = null;
-
-/**
- * `skipToNext()` records the track that an automatic advance loads, so the
- * next `playback_started` says `source: 'autoplay'`. A skip by the user passes
- * null, which clears the mark.
- */
-export function markAutoplayStart(trackId: string | null | undefined): void {
-  autoplayTrackId = trackId ?? null;
-}
-
-/**
- * True when `trackId` is the track that the last automatic advance loaded.
- * The first `playback_started` after the mark consumes it, for any track.
- */
-export function takeAutoplayStart(trackId: string): boolean {
-  const auto = autoplayTrackId !== null && autoplayTrackId === trackId;
-  autoplayTrackId = null;
-  return auto;
-}
 
 // --- One seek for a run of seeks (proposal line 9) ---
 
@@ -101,32 +50,6 @@ export function noteSeek(trackId: string, props: PlaybackSeekedProps): void {
     pendingSeek = {trackId, props: {...props}, timer: null};
   }
   pendingSeek.timer = setTimeout(flushPendingSeek, SEEK_RUN_MS);
-}
-
-// --- Background and foreground (proposal line 5) ---
-
-/**
- * The AppState listener of `app_backgrounded` and `app_opened`. Only
- * `background` is a background: `inactive` is Control Center, the
- * notification list or the app switcher, and the app stays on screen. An
- * `app_opened` comes only after a real background. The mount sends the
- * first `app_opened` (AnalyticsConnector), so a launch that starts in the
- * background counts as backgrounded.
- */
-export function appLifecycleListener(
-  initialState: AppStateStatus | string | null | undefined,
-): (nextState: AppStateStatus) => void {
-  let backgrounded = initialState === 'background';
-  return nextState => {
-    if (nextState === 'background') {
-      if (backgrounded) return;
-      backgrounded = true;
-      analyticsService.trackAppBackgrounded();
-    } else if (nextState === 'active' && backgrounded) {
-      backgrounded = false;
-      analyticsService.trackAppOpened();
-    }
-  };
 }
 
 // --- Mushaf pages (proposal line 6) ---

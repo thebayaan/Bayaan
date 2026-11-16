@@ -56,6 +56,9 @@ jest.mock('@/services/audio/ExpoAudioService', () => ({
     getDuration: jest.fn(() => mockStatus.duration),
     getIsLoaded: jest.fn(() => true),
     getIsPlaying: jest.fn(() => mockStatus.playing),
+    // @ai Qariah (PR #425): the play() wait asks whether the source is loaded.
+    holdsSource: jest.fn(() => true),
+    runningLoad: jest.fn(() => null),
   },
 }));
 jest.mock('@/services/audio/LockScreenService', () => ({
@@ -106,13 +109,22 @@ jest.mock('@/store/mushafPlayerStore', () => ({
 const mockStorage = new Map<string, string>();
 jest.mock('react-native-mmkv', () => ({
   createMMKV: () => ({
-    getString: (key: string) => mockStorage.get(key),
+    // @ai Qariah: Qariah's i18n reads the language at import, before mockStorage exists.
+    getString: (key: string) => mockStorage?.get(key),
     set: (key: string, value: string) => mockStorage.set(key, value),
     delete: (key: string) => mockStorage.delete(key),
     getAllKeys: () => Array.from(mockStorage.keys()),
   }),
 }));
 jest.mock('expo-crypto', () => ({randomUUID: () => 'test-device-id'}));
+// @ai Qariah: AnalyticsService drops dev and simulator events
+// (DROP_NON_PROD_INGESTION = __DEV__ || !Device.isDevice); act as a device.
+// The imports below are hoisted above plain statements, so __DEV__ is set
+// where AnalyticsService first loads expo-device.
+jest.mock('expo-device', () => {
+  Object.assign(global, {__DEV__: false});
+  return {isDevice: true};
+});
 const mockAddListeningTime = jest.fn();
 jest.mock('@/services/analytics/LocalAggregationStore', () => ({
   localAggregationStore: {

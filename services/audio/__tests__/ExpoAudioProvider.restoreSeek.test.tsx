@@ -79,7 +79,16 @@ jest.mock('../AudioCoordinator', () => ({
 }));
 jest.mock('../MushafAudioService', () => ({mushafAudioService: {}}));
 jest.mock('@/services/analytics/AnalyticsService', () => ({
-  analyticsService: {},
+  analyticsService: {
+    listenSession: {
+      end: jest.fn(),
+      start: jest.fn(),
+      playingChanged: jest.fn(),
+      isOpen: false,
+    },
+    updatePlaybackProgress: jest.fn(),
+    setTrackDuration: jest.fn(),
+  },
 }));
 jest.mock('@/services/player/store/playerStore', () => {
   const state = {

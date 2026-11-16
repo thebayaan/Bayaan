@@ -1,15 +1,14 @@
 // @ai
-// DO NOT DROP — guards the TECH_DEBT #391 hooks in four upstream files.
+// DO NOT DROP — guards the TECH_DEBT #391 hooks in two upstream files.
 //
 // The rules live in services/analytics/qariahEventGates.ts; the upstream files
 // call them from small `@ai` hooks. A wholesale upstream take of one of these
 // files is the known way to lose such lines (see ReciterProfile.tsx). The
-// behavior tests are qariahEventGates.test.ts,
-// ExpoAudioProvider.pauseResume.test.tsx and
-// playerStore.analyticsGates.test.ts. The Mushaf reader and the root layout
-// cost more mocking to mount than the assertion is worth, so this test reads
-// their source (as main.rotationStage.test.ts does). When upstream takes a
-// fix, retire the hook and this check together.
+// behavior test is qariahEventGates.test.ts. The Mushaf reader costs more
+// mocking to mount than the assertion is worth, so this test reads the source
+// (as main.rotationStage.test.ts does). The pause, resume, skip, autoplay and
+// background rules moved to upstream's ListenSession (2026-11-16 sync); their
+// hooks and checks retired with it.
 import {readFileSync} from 'fs';
 import {join} from 'path';
 
@@ -36,37 +35,8 @@ describe('TECH_DEBT #391 hooks', () => {
     expect(src.match(/trackMushafPageOpened\(/g)).toHaveLength(1);
   });
 
-  it('app/_layout.tsx counts only a real background', () => {
-    const src = read('app/_layout.tsx');
-    expect(src).toContain('appLifecycleListener(AppState.currentState)');
-    expect(src).not.toMatch(/nextState === 'inactive'/);
-    expect(src.match(/trackAppBackgrounded\(/g)).toBeNull();
-  });
-
-  it('services/audio/ExpoAudioProvider.tsx gates the pause, the resume and the autoplay source', () => {
-    const src = read('services/audio/ExpoAudioProvider.tsx');
-    expect(src).toContain('realPauseRef.current = !isTrackEndPause(status);');
-    expect(
-      after(src, 'if (realPauseRef.current) {\n            realPauseRef', 200),
-    ).toContain('trackPlaybackResumed(');
-    expect(
-      after(src, 'realPauseRef.current = !isTrackEndPause(status);', 200),
-    ).toContain('trackPlaybackPaused(');
-    expect(src).toContain(
-      "source: takeAutoplayStart(currentTrack.id) ? 'autoplay' : 'queue'",
-    );
-    expect(src.match(/await skipToNext\(\{auto: true\}\)/g)).toHaveLength(2);
-    expect(src).not.toMatch(/await skipToNext\(\);/);
-  });
-
-  it('services/player/store/playerStore.ts gates the skip and merges the seeks', () => {
+  it('services/player/store/playerStore.ts merges the seeks', () => {
     const src = read('services/player/store/playerStore.ts');
-    expect(src).toContain(
-      'if (!auto && currentTrack?.surahId && !currentTrack.isUserUpload)',
-    );
-    expect(src).toContain(
-      'markAutoplayStart(auto ? tracks[nextIndex]?.id : null);',
-    );
     expect(src).toContain('noteSeek(currentTrack.id, {');
     expect(src).not.toContain('analyticsService.trackPlaybackSeeked(');
   });

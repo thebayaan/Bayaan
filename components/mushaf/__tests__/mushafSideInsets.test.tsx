@@ -59,6 +59,11 @@ jest.mock('@/hooks/useTheme', () => ({
 
 // Modules that load native code or fonts when they are imported.
 jest.mock('expo-audio', () => ({}));
+jest.mock('burnt', () => ({toast: jest.fn(), alert: jest.fn()}));
+jest.mock('../ayah-panel/AyahPanelHost', () => ({AyahPanelHost: () => null}));
+jest.mock('@/hooks/useMushafWordTracking', () => ({
+  useMushafWordTracking: () => undefined,
+}));
 jest.mock('@shopify/react-native-skia', () => ({Skia: {}}));
 jest.mock('../skia/SkiaPage', () => () => null);
 jest.mock('../skia/ContinuousMushafView', () => () => null);

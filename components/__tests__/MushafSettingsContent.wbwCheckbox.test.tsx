@@ -5,6 +5,15 @@
 import React from 'react';
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+// The recitation settings row pulls in the ONNX model chain (upstream recitation).
+jest.mock('@/services/recitation/RecitationTrackingService', () => ({
+  recitationModelOnPhone: jest.fn(() => Promise.resolve(false)),
+  removeRecitationModel: jest.fn(() => Promise.resolve()),
+  stopRecitationTracking: jest.fn(),
+}));
+jest.mock('@/services/recitation/RecitationLogDatabase', () => ({
+  recitationLogDatabase: {},
+}));
 jest.mock('@/hooks/useTheme', () => {
   // Every theme color is the same; the test reads only accessibility props.
   const colors = new Proxy({}, {get: () => '#222222'});

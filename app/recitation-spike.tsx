@@ -34,6 +34,7 @@ import {
   type CancelMayCancel,
 } from '@/services/recitation/secondLook/config';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 
 // Phase 0 spike for offline recitation tracking (Tilawa). Hidden screen,
 // reachable from the dev menu or bayaan://recitation-spike. Not user-facing.
@@ -69,6 +70,7 @@ function rms(pcm: Float32Array): number {
 export default function RecitationSpikeRoute(): React.JSX.Element {
   // Development only; release builds land on the home screen.
   if (!__DEV__) return <Redirect href="/" />;
+  if (!RECITATION_AVAILABLE) return <Redirect href="/" />; // @ai Qariah: no mic usage string in Qariah builds (#291)
   return <RecitationSpikeScreen />;
 }
 
