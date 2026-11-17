@@ -40,6 +40,16 @@
       "removeReciterFromFavorites": "إزالة القارئة من المفضلة",
       "shareRecitation": "استمع إلى {{reciter}} تتلو سورة {{surah}} على تطبيق {{appName}}",
       "shareReciter": "استمع إلى {{reciter}} على تطبيق {{appName}}"
+    },
+    "practice": {
+      "verdict": {
+        "nothing": "لم يسمع تطبيق قارئة الآية."
+      }
+    },
+    "whichAyah": {
+      "errors": {
+        "permission": "اسمح لتطبيق قارئة باستخدام الميكروفون من الإعدادات."
+      }
     }
   },
   "common": {
@@ -86,7 +96,8 @@
       "reciterCount_other": "{{count}} قارئة"
     },
     "search": {
-      "placeholder": "ابحث عن سورة أو قارئة"
+      "placeholder": "ابحث عن سورة أو قارئة",
+      "reciteToSearchHint": "اتلُ بضع كلمات ويجد تطبيق قارئة الآية."
     },
     "browseAllHero": {
       "titles": {
@@ -133,6 +144,9 @@
       "timestampsUnavailable": "توقيت الآيات غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.",
       "verseTimingUnavailable": "التشغيل آيةً بآية غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.",
       "rangeUnplayable": "لا توجد آيات قابلة للتشغيل في هذا النطاق لهذه القارئة. جرّب قارئة أخرى أو نطاقًا آخر."
+    },
+    "recitation": {
+      "micPermission": "اسمح لتطبيق قارئة باستخدام الميكروفون من الإعدادات لتتمكن من التلاوة."
     },
     "mushaf": {
       "shareMessage": "اطّلع على الصفحة {{page}} من القرآن الكريم على تطبيق {{appName}}"
