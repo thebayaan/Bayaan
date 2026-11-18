@@ -27,10 +27,13 @@
 //   node scripts/triage-digest.mjs --json        # also print the machine partition
 //
 // Env:  GH_REPO (default omar-zarka/qariah-v2), GH_TOKEN (for gh in CI),
-//       DIGEST_WEBHOOK_URL (optional — POST {text,headline,url} on a real run).
+//       DIGEST_WEBHOOK_URL (optional — POST {text,headline,url} on a real run),
+//       DIGEST_NOT_READ (optional — one line for each source that a collector could
+//       not read today, for example an App Store Connect outage; the digest shows
+//       each line at the top, so a skipped source is visible but not a failure).
 
 import {readFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {dirname, join} from 'node:path';
 import {
   GH_REPO,
@@ -59,7 +62,11 @@ const args = {
   json: process.argv.includes('--json'),
   help: process.argv.includes('--help') || process.argv.includes('-h'),
 };
-if (args.help) {
+// True when node runs this file; false when a test imports it.
+const IS_MAIN = Boolean(
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href,
+);
+if (IS_MAIN && args.help) {
   console.log('Usage: node scripts/triage-digest.mjs [--dry-run] [--json]');
   process.exit(0);
 }
@@ -180,11 +187,20 @@ function skipLine(it) {
   return `- #${it.number}${sev} — ${it.title} · _${why}_`;
 }
 
-function renderBody(
+/** The lines of DIGEST_NOT_READ: one source that was not read today on each line. */
+export function notReadLines(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+}
+
+export function renderBody(
   buckets,
   loopQueue,
   {memberCounts, waitingCounts},
   generatedAt,
+  notRead = [],
 ) {
   const n = k => buckets[k].length;
   // Open WORK excludes the issues whose fix is already built: nobody can act on
@@ -212,6 +228,10 @@ function renderBody(
   );
   L.push('');
   L.push(`_Generated ${generatedAt}_`);
+  for (const line of notRead) {
+    L.push('');
+    L.push(`> ⚠️ **Not read today:** ${line}`);
+  }
 
   // 🐛 What needs fixing — the loop's de-duped queue, front and centre.
   L.push('');
@@ -361,7 +381,8 @@ async function main() {
   const generatedAt =
     new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
 
-  const body = renderBody(buckets, loopQueue, counts, generatedAt);
+  const notRead = notReadLines(process.env.DIGEST_NOT_READ);
+  const body = renderBody(buckets, loopQueue, counts, generatedAt, notRead);
   const num = upsertDigestIssue(body, args.dryRun);
   const issueUrl = num
     ? `https://github.com/${GH_REPO}/issues/${num}`
@@ -372,7 +393,8 @@ async function main() {
     `${buckets['feature-request'].length} feature req · ${buckets['native-crash'].length} native crash · ` +
     `${buckets.investigation.length} investigate · ${buckets.review.length} reviews · ` +
     `${buckets['release-health'].length} release-health · ${buckets['awaiting-merge'].length} awaiting-merge · ` +
-    `${waiting.size} waiting for a release`;
+    `${waiting.size} waiting for a release` +
+    (notRead.length ? ` · ${notRead.length} source(s) not read today` : '');
   logHuman(headline);
   logHuman(`DIGEST: ${issueUrl}`);
 
@@ -409,7 +431,9 @@ async function main() {
   }
 }
 
-main().catch(e => {
-  console.error(`✖ ${e.message}`);
-  process.exit(1);
-});
+if (IS_MAIN) {
+  main().catch(e => {
+    console.error(`✖ ${e.message}`);
+    process.exit(1);
+  });
+}
