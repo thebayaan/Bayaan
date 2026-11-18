@@ -101,7 +101,7 @@ Use `--verdict=NOT-READY` when any gate failed. The script refuses a READY with 
 node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply-kind=promotion --build=<build> --due=<date +2 days> --body-file=<the report>
 ```
 
-The Steward escalates it (an assignment and one email at 9am PT). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked.
+The Steward escalates it at 9am PT (an assignment and a phone push; an email only when the push is not delivered). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked.
 
 ## 5. Teardown
 

@@ -11,7 +11,7 @@
 // one GitHub issue with the label `owner-queue`. The Steward (a cloud routine,
 // .claude/routines/qariah-steward.md) reads the open queue every 4 hours and
 // answers it, fixes it, hands it to the Fixer, or escalates it to the owner.
-// The owner gets a push only for a decision of his.
+// The owner gets a push only for a decision of his (scripts/owner-push.mjs).
 //
 // One issue = one item. Its body carries:
 //   <!-- owner-queue:<key> -->     the dedup marker (one open issue for each key)
@@ -220,7 +220,7 @@ export function renderBody({
   if (blocks) L.push(`- blocks: ${blocks}`);
   L.push('', String(body).trim(), '', '## Reply', '', String(reply).trim(), '');
   L.push(
-    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 4 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends one email._',
+    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 4 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends a phone push (an email when the push is not delivered)._',
   );
   return L.join('\n');
 }
