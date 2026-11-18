@@ -14,7 +14,7 @@
 # 40 GB at the start: the auto-sprint held before iOS on 11-10, 11-11 and 11-14 with
 # 21 GB free (issue #944). `build-ios` purges the same way as `build`.
 #
-# For `build`: when free space is below the floor, it first removes the trees of held or
+# For `build` and `build-ios`: when free space is below the floor, it first removes the trees of held or
 # dead runs that hold nothing to lose (scripts/prune-held-trees.mjs: an earlier day's
 # `qariah-v2-auto-<date>`, a leftover `qariah-v2-audit-<sha>`; pushed, only version-file
 # changes, no process inside). A held sprint kept its 17 GB tree, so each later run failed
