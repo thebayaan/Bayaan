@@ -412,6 +412,35 @@ test('collect: a manual run that passed after a failed scheduled run clears it',
   assert.equal(stage(older, 'collect').verdict, 'LATE');
 });
 
+test('collect: a run that passed with a "not read" warning stays OK, and the note shows it', () => {
+  // 2026-11-18: an App Store Connect 500 is a warning in a green run, not a failure.
+  const warned = goodWorkflows();
+  warned['diagnostics-watch.yml'][0].warnings = [
+    'App Store reviews were not read on 2026-11-10: ASC 500 on /v1/apps/1/customerReviews after 4 tries (an Apple outage; the next run tries again). Last error: x',
+  ];
+  const st = computeStatus(sources({workflows: warned}));
+  assert.equal(stage(st, 'collect').verdict, 'OK');
+  assert.ok(
+    stage(st, 'collect').details.some(d =>
+      /^Diagnostics Watch .* passed, but: App Store reviews were not read on 2026-11-10: ASC 500/.test(
+        d,
+      ),
+    ),
+    JSON.stringify(stage(st, 'collect').details),
+  );
+  const flow = Object.fromEntries(st.flow.map(x => [x.key, x]));
+  assert.match(
+    flow.collect.why,
+    /passed, but: App Store reviews were not read/,
+  );
+  // With no warning, no such note.
+  const plain = computeStatus(sources());
+  assert.equal(
+    stage(plain, 'collect').details.some(d => /passed, but/.test(d)),
+    false,
+  );
+});
+
 test('collect: two failed snapshots are STUCK; no run for 30 hours is LATE', () => {
   const two = goodWorkflows();
   two['signals-snapshot.yml'] = [

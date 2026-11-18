@@ -20,9 +20,20 @@
 //
 // Flags: --dry-run, --max=15 (cap per run), --help
 // Env:   ASC_APP_ID (default 1594917787 = com.qariah.app, the released app)
+//
+// An Apple outage is not our failure (2026-11-18). Apple answered HTTP 500 on
+// customerReviews on 11-13, 11-14 and 11-17, and each time the Diagnostics Watch
+// run went red, so the pipeline stage Collect read LATE. Now an HTTP 5xx or a
+// network error gets three more tries, after 5 s, 15 s and 45 s. When the last try
+// fails too, the script prints a `::warning::` with the status and the path, writes
+// `not_read=<reason>` to $GITHUB_OUTPUT (the digest step shows it as "not read
+// today") and a line to $GITHUB_STEP_SUMMARY, and exits 0. A 4xx (auth, permission,
+// a bad path) is our fault: it still exits 1.
 
+import {writeFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {APP_STORE_ID} from './lib/app-ids.mjs';
-import {ascJwt, ascGet} from './lib/asc-client.mjs';
+import {ascJwt, ascGetRetry, isAscOutage} from './lib/asc-client.mjs';
 import {
   existingMarkers,
   fileIssues,
@@ -36,12 +47,16 @@ import {
   GH_REPO,
 } from './lib/triage-common.mjs';
 
+// True when node runs this file; false when a test imports it.
+const IS_MAIN = Boolean(
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href,
+);
 const args = parseArgs(process.argv);
 // One-shot maintenance flag (not part of the normal collector run): close the
 // known v1-phantom issues with a v1-attribution comment. Phase-5 cleanup runs
 // this; the daily workflow never does.
 const CLOSE_V1_PHANTOMS = process.argv.includes('--close-v1-phantoms');
-if (args.help) {
+if (IS_MAIN && args.help) {
   console.log(
     [
       'Usage: node scripts/appstore-reviews-triage.mjs [--dry-run] [--max=15]',
@@ -236,12 +251,13 @@ async function main() {
   const jwt = ascJwt();
 
   // Most-recent reviews (one page of 100 is ample for a twice-daily cadence).
-  const resp = await ascGet(
-    `/v1/apps/${APP_ID}/customerReviews?limit=100&sort=-createdDate` +
-      `&fields[customerReviews]=rating,title,body,reviewerNickname,createdDate,territory`,
-    jwt,
-  );
-  const reviews = resp.data || [];
+  const got = await fetchReviews({jwt, appId: APP_ID, log: console.log});
+  if (got.notRead) {
+    reportNotRead(got.notRead);
+    emitOutput({filed: 0, fresh: 0, deferred: 0, dryRun: args.dryRun});
+    return;
+  }
+  const reviews = got.reviews;
   console.log(`  fetched: ${reviews.length} recent review(s)`);
 
   // Lane is active (v2 is public). Still skip any review created before the
@@ -320,7 +336,82 @@ async function main() {
   emitOutput({filed, fresh, deferred, dryRun: args.dryRun});
 }
 
-main().catch(e => {
-  console.error(`✖ ${e.message}`);
-  process.exit(1);
-});
+/** The customerReviews path of one app: the newest 100 reviews. */
+export function reviewsPath(appId) {
+  return (
+    `/v1/apps/${appId}/customerReviews?limit=100&sort=-createdDate` +
+    `&fields[customerReviews]=rating,title,body,reviewerNickname,createdDate,territory`
+  );
+}
+
+/**
+ * Read the newest reviews, with the retries of ascGetRetry.
+ * → {reviews} on success, or {notRead: {status, path, message, tries}} when Apple
+ * still has an outage (5xx or no answer) after the last try. A 4xx throws.
+ */
+export async function fetchReviews({
+  jwt,
+  appId,
+  fetchImpl,
+  sleep,
+  delaysMs,
+  log,
+}) {
+  try {
+    const resp = await ascGetRetry(reviewsPath(appId), jwt, {
+      fetchImpl,
+      sleep,
+      delaysMs,
+      log,
+    });
+    return {reviews: resp.data || []};
+  } catch (e) {
+    if (!isAscOutage(e)) throw e;
+    return {
+      notRead: {
+        status: e.status ? String(e.status) : 'network error',
+        path: e.path || reviewsPath(appId).split('?')[0],
+        message: e.message,
+        tries: e.tries || 1,
+      },
+    };
+  }
+}
+
+/** The one-line reason that the digest shows. No newline: it goes into $GITHUB_OUTPUT. */
+export function notReadReason(n, date = new Date().toISOString().slice(0, 10)) {
+  return `App Store reviews were not read on ${date}: ASC ${n.status} on ${n.path} after ${n.tries} tries (an Apple outage; the next run tries again)`.replace(
+    /[\r\n]+/g,
+    ' ',
+  );
+}
+
+/**
+ * Report an outage without a failure: a `::warning::` line, `not_read=<reason>` in
+ * $GITHUB_OUTPUT and a line in $GITHUB_STEP_SUMMARY. Returns the reason.
+ */
+export function reportNotRead(
+  n,
+  {
+    env = process.env,
+    write = (f, t) => writeFileSync(f, t, {flag: 'a'}),
+    out = console.log,
+    date,
+  } = {},
+) {
+  const reason = notReadReason(n, date);
+  out(
+    `::warning title=App Store reviews not read::${reason}. Last error: ${n.message}`,
+  );
+  if (env.GITHUB_OUTPUT) write(env.GITHUB_OUTPUT, `not_read=${reason}\n`);
+  if (env.GITHUB_STEP_SUMMARY)
+    write(env.GITHUB_STEP_SUMMARY, `- ⚠️ ${reason}\n`);
+  return reason;
+}
+
+if (IS_MAIN) {
+  main().catch(e => {
+    console.error(`✖ ${e.message}`);
+    process.exit(1);
+  });
+}

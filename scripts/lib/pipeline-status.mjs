@@ -375,6 +375,12 @@ export function computeStatus(s) {
           )}`,
         );
       }
+      // A run that passed with a "not read" warning (an outage on the other side,
+      // for example App Store Connect HTTP 500) stays OK, but the note shows it.
+      if (ok(r0) && r0.warnings?.length)
+        notes.push(
+          `${name} ${short(r0.created_at)} passed, but: ${r0.warnings.join('; ')}`,
+        );
       if (!manual && !ok(r0) && r1 && !ok(r1)) worse('STUCK');
       else if (!manual && !ok(r0)) worse('LATE');
       const hours = Math.floor((now - Date.parse(r0.created_at)) / HOUR);
@@ -1143,6 +1149,10 @@ function buildFlow(c) {
           r.conclusion !== 'success' &&
           now - Date.parse(r.created_at) < 7 * DAY,
       );
+      if (runs[0]?.conclusion === 'success' && runs[0].warnings?.length)
+        notes.push(
+          `${name} ${short(runs[0].created_at)} passed, but: ${runs[0].warnings.join('; ')}.`,
+        );
       if (fails.length && runs[0]?.conclusion === 'success')
         notes.push(
           `${name} failed ${
@@ -1188,7 +1198,7 @@ function buildFlow(c) {
         st.verdict === 'OK'
           ? 'Nothing. Both workflows run once a day on their own.'
           : 'Open the newest failed run, and fix its cause. The next scheduled run that passes clears this.',
-      rule: 'LATE when the newest scheduled run failed or is older than 30 hours. STUCK when the last two failed.',
+      rule: 'LATE when the newest scheduled run failed or is older than 30 hours. STUCK when the last two failed. A run that passed with a "not read" warning (an outage on the other side, for example an App Store Connect 5xx) is OK, and the note names the source.',
     });
   }
 

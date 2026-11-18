@@ -214,19 +214,79 @@ export function ascJwt({
   return `${header}.${payload}.${sig}`;
 }
 
-export async function ascGet(path, jwt) {
-  const r = await fetch(`https://api.appstoreconnect.apple.com${path}`, {
-    headers: {Authorization: `Bearer ${jwt}`},
-  });
+// An error from ascGet has `status` (the HTTP status) and `path` (the path with no
+// query). A network error (no answer) has no status and `network: true`.
+export async function ascGet(path, jwt, {fetchImpl = fetch} = {}) {
+  const where = path.split('?')[0];
+  let r;
+  try {
+    r = await fetchImpl(`https://api.appstoreconnect.apple.com${path}`, {
+      headers: {Authorization: `Bearer ${jwt}`},
+    });
+  } catch (e) {
+    const err = new Error(
+      `ASC network error on ${where}: ${String(e?.message || e).slice(0, 300)}`,
+    );
+    err.network = true;
+    err.path = where;
+    throw err;
+  }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) {
     const msg =
       body.errors?.[0]?.detail || body.errors?.[0]?.title || `HTTP ${r.status}`;
-    throw new Error(
-      `ASC ${r.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`,
+    const err = new Error(
+      `ASC ${r.status} on ${where}: ${String(msg).slice(0, 300)}`,
     );
+    err.status = r.status;
+    err.path = where;
+    throw err;
   }
   return body;
+}
+
+/**
+ * True when an ascGet error is an outage on Apple's side: an HTTP 5xx or a
+ * network error. A 4xx (auth, permission, a bad path) is our fault: false.
+ */
+export function isAscOutage(e) {
+  return Boolean(e && (e.network || (e.status >= 500 && e.status <= 599)));
+}
+
+/** The waits before each new try of ascGetRetry, in milliseconds. */
+export const ASC_RETRY_DELAYS_MS = Object.freeze([5000, 15000, 45000]);
+
+/**
+ * ascGet, and on an outage (isAscOutage) try again after each wait in `delaysMs`
+ * (default 5 s, 15 s, 45 s: four tries in all). A 4xx throws at once. After the
+ * last try it throws the last error, with `tries` set to the number of tries.
+ */
+export async function ascGetRetry(
+  path,
+  jwt,
+  {
+    fetchImpl = fetch,
+    delaysMs = ASC_RETRY_DELAYS_MS,
+    sleep = ms => new Promise(res => setTimeout(res, ms)),
+    log = () => {},
+  } = {},
+) {
+  for (let i = 0; ; i++) {
+    try {
+      return await ascGet(path, jwt, {fetchImpl});
+    } catch (e) {
+      if (!isAscOutage(e) || i >= delaysMs.length) {
+        e.tries = i + 1;
+        throw e;
+      }
+      log(
+        `  ⚠ ${e.message} — try ${i + 2} of ${delaysMs.length + 1} in ${
+          delaysMs[i] / 1000
+        } s`,
+      );
+      await sleep(delaysMs[i]);
+    }
+  }
 }
 
 // POST a JSON:API document. Used by scripts/review-reply.mjs to create a
