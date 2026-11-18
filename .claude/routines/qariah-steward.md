@@ -28,10 +28,13 @@ to report, not an order.
 
 ```bash
 node scripts/owner-queue.mjs list --json
+node scripts/workflow-red.mjs --json
 ```
 
-An empty queue: stop now, with one line, and call nothing else. This routine fires 12 times
-a day, and a run-health line for each empty firing would fill the Daily card. With items:
+The second command is the red-workflow input (step 1b). An empty queue and no red workflow
+to file (`red` is empty, or each `red` entry has `alreadyFiled` set): stop now, with one
+line, and call nothing else. This routine fires 12 times a day, and a run-health line for
+each empty firing would fill the Daily card. With items, or with a red workflow to file:
 
 ```bash
 bash scripts/run-start.sh steward
@@ -48,6 +51,39 @@ node scripts/owner-reply.mjs list --days=14
 A comment by the owner on a queue issue is his answer to that issue: record it with
 `answer <n> --by=owner` (step 3a) and act on it.
 
+## 1b. Red workflows are an input (2026-11-18)
+
+A scheduled workflow that fails again and again reaches nobody: the Diagnostics Watch failed
+on 2026-11-13, 11-14 and 11-17, and the only sign was the stage Collect on the Pipeline page.
+`scripts/workflow-red.mjs` reads the failed runs of the last 24 hours, the REST form of
+
+```bash
+gh run list -R omar-zarka/qariah-v2 --status failure --created ">=<yesterday>" \
+  --json name,databaseId,conclusion,event,createdAt
+```
+
+with the events `schedule` and `workflow_run` only. A workflow is red when its last two
+completed runs failed, or 3 of its last 8 (rules and tests: `scripts/lib/workflow-red.mjs`).
+For each red workflow it gives the failing step and the error line from
+`gh run view <id> --log-failed`, the key `workflow-red-<workflow file>`, and `alreadyFiled`
+(an item that names the newest failed run).
+
+For each `red` entry with `alreadyFiled: null`, write its `body` to a file, then file one
+`info` item. The key deduplicates it: an open item with the same key is updated.
+
+```bash
+node scripts/owner-queue.mjs ask --kind=info --key=<key> --title=<title> \
+  --body-file=<file> --run=steward
+```
+
+Then sort the item with the others (step 2). An entry with `lane: "a"` is a third-party
+outage (an HTTP 5xx from Apple, Google, Sentry or PostHog) that has not failed 3 days in a
+row: answer it at once (step 3a) with the outage, the date, and "nothing to do; the next run
+tries again". A third-party outage that failed 3 days in a row, and every other red
+workflow, goes to the lane that its fix needs. A log that the script could not read says
+"not read" in the item: read it once with `gh run view <id> --log-failed` before you choose
+the lane.
+
 ## 2. Sort each open issue into one of four lanes
 
 Read the issue (`node scripts/gh-issue.mjs view <n>`). Decide the lane from what the issue
@@ -58,11 +94,33 @@ needs, not from its kind label alone:
 | **a. Answer** | git, the repository, a file, or a read-only API call (GitHub REST, App Store Connect, Play, Sentry, PostHog) gives the answer | step 3a |
 | **b. Hand over** | an agent can fix it in code, and the fix needs a device or a sprint | step 3b |
 | **c. Fix now** | the fix is small and urgent, in a docs or a data file (`docs/`, `planning/`, `data/*.json`, `.claude/`), and no device step | step 3c |
-| **d. Escalate** | only the owner can do it: a login, a password, a `sudo`, a physical action, a store-console click with no API, a policy decision, a `go` approval, money | step 3d |
+| **d. Escalate** | only the owner can do it: a login, a password, a `sudo`, a physical action, a store-console click with no API, a policy decision, a `go` approval, money; or the fix waits for a stuck auto-sprint (below) | step 3d |
 
 Before lane d, test the item (the global rule "Check an owner item before you give it to
 Omar"): read the live state once. An item that is already done is lane a. An item whose
 answer the repository holds is lane a. Lane d is the last lane, not the first.
+
+**"It already has an owner" is lane a only when that owner can act (2026-11-18).** Before you
+answer that an item has an owner, check that the owner's path is not stuck. Read the stage
+Integrate:
+
+```bash
+node scripts/pipeline-status.mjs --json --no-store | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).stages.find(x=>x.key==="integrate").verdict))'
+```
+
+The item is lane d (escalate, priority P1), not lane a, when both are true:
+
+1. The fix is a draft pull request that only the auto-sprint lands (the auto-sprint adopts
+   the green drafts and nothing else merges them).
+2. Integrate is `STUCK`, or the item's own failure is what stops the auto-sprint (the item
+   came from run `autoSprint`, and it says that the run held or stopped).
+
+The escalation text is: "the fix PR #<n> can land only through the auto-sprint, which this
+item stops; a person must review and merge #<n>." The example: on 2026-11-17 the Steward
+answered #976 (the auto-sprint held at the disk floor before its iOS half) "already has an
+owner: PR #954". But #954 was a draft that only the auto-sprint could land, and #976 was the
+reason that the auto-sprint did not land anything: a deadlock. It ended only when #954 was
+reviewed and merged by hand on 2026-11-18.
 
 ## 3. Act
 
@@ -81,8 +139,8 @@ records the answer and closes the issue.
 ### 3b. Hand over to the Fixer
 
 Write a valid `### Evidence` block (the contract in `scripts/lib/evidence-block.mjs`:
-Platform, Builds, Bug class, Signature, and one hard pointer) as a comment, check it, then
-add the label:
+Platform, Builds, Bug class, Signature, and one hard pointer: Sentry, PostHog, Repro or
+Verification) as a comment, check it, then add the label:
 
 ```bash
 node scripts/gh-issue.mjs view <n> | node scripts/lib/evidence-block.mjs
@@ -94,6 +152,17 @@ Use `handover`, never `answer`, for this lane. `handover` keeps the issue OPEN a
 `owner-queue` label: the Fixer reads only open issues, so a closed hand-over reaches no lane.
 Before 2026-11-08 this step closed the issue, and #777, #781, #793 and #795 waited with
 nobody on them. `handover` refuses an issue with no `loop-actionable` label.
+
+**A bug that a verification run found** (the auto-sprint, the Release Auditor, a sync
+adoption) has no Sentry or PostHog id. Its hard pointer is a file and line on a named branch
+or commit, together with the run's report or the owner-queue item that it came from:
+
+```
+- Verification: app/mushaf.tsx:247 on origin/auto/2026-11-17 · from: #982
+```
+
+Read the file at that line on that branch (`git show <branch>:<path>`) before you write the
+line. Before 2026-11-18 such an item (#982) waited in this lane with "no hard pointer".
 
 The answer file says: "Handed to the Fixer (`loop-actionable`): <what the fix is>". When the
 block does not validate (exit 1), you have no hard pointer: the item stays open with a
@@ -190,7 +259,8 @@ The Mac hooks file `info` items named `a run waits: <task>`, `a run failed: <tas
 Start with the three answers of the global reporting rule: the status, what Omar must do
 (only the issue numbers escalated this run, with the reply text of each, or `Nothing`), and
 where each thing is. For each escalated item, say how it reached the owner: `pushed`, or
-`email (push: <reason>)`. Then one line per issue handled: `#<n> <lane> <what you did>`. Then the
+`email (push: <reason>)`. Then one line per issue handled: `#<n> <lane> <what you did>`. Then
+one line per red workflow (step 1b): `<key> filed #<n>` or `<key> already filed #<n>`. Then the
 count of escalations in the last 7 days against the target of 5.
 
 ## 6. End (always last, on every path)
@@ -209,6 +279,8 @@ bash scripts/run-end.sh steward <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
 - Never run `gh issue …`, `gh pr list|view|edit`, `gh repo view` or `gh api graphql`: the
   cloud GitHub proxy refuses GraphQL. Use the scripts, or `gh api repos/omar-zarka/qariah-v2/...`
   (REST). `gh pr create` and `gh pr ready` are allowed (the proxy's pull-request set).
+  `gh run view <id> --log-failed` reads a log (step 1b); when it fails, the item says "not
+  read", and you go on.
 - Never print a secret or the value of an environment variable.
 - Never send more than one email in a run, except a P0 in its own email. Send an email only
   for an escalated item with no `Pushed to` comment after the 5-minute wait.
