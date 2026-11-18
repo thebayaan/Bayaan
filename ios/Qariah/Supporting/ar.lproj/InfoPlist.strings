@@ -1,1 +1,2 @@
 CFBundleDisplayName = "قارئة";
+NSMicrophoneUsageDescription = "لا يستخدم تطبيق قارئة الميكروفون.";

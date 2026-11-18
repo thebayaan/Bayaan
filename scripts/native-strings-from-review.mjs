@@ -308,6 +308,9 @@ const ROWS = {
     },
   ],
   46: [{catalog: ['Listen']}],
+  // #981: the iOS microphone purpose string (react-native-audio-api links
+  // the record APIs; Qariah does not record).
+  47: [{ios: ['NSMicrophoneUsageDescription']}],
 };
 
 const CSV_PLACEHOLDER = /{(\w+)}/g;

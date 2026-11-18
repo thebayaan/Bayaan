@@ -83,11 +83,15 @@ module.exports = {
         UIRequiresFullScreen: false,
         ITSAppUsesNonExemptEncryption: false,
         NSCameraUsageDescription: 'This app does not use the camera.',
+        // @ai Qariah (#981): react-native-audio-api references the iOS record APIs, so the binary needs this
+        // purpose string (ITMS-90683). Qariah is playback-only (#291): the text says that the app does not record.
+        // The Arabic comes from the review pack (native-strings.csv row 47, i18n/native/ar.json).
+        NSMicrophoneUsageDescription: `${branding.appName} does not use the microphone.`,
         // Qariah: keep both lists as they are; expo-background-task and withIosRemoveBackgroundFetch edit them.
         BGTaskSchedulerPermittedIdentifiers: [`${branding.bundleId.ios}.audio`],
         UIBackgroundModes: ['audio', 'remote-notification'],
         // Qariah: no CFBundleURLTypes (Expo builds it from `scheme`; a second copy breaks expo-share-intent's
-        // plugin check) and no NSMicrophoneUsageDescription (playback-only).
+        // plugin check).
         NSPrivacyPolicyURL: PRIVACY_POLICY_URL,
         UISupportedInterfaceOrientations: [
           'UIInterfaceOrientationPortrait',
@@ -223,12 +227,12 @@ module.exports = {
         },
       ],
       '@bacons/apple-targets',
-      // Qariah is playback-only. Without these two options, prebuild adds the microphone permissions back (#291).
+      // Qariah is playback-only (#291). recordAudioAndroid: false leaves out RECORD_AUDIO. With no
+      // microphonePermission option, prebuild keeps the Qariah purpose string in infoPlist above (#981).
       [
         'expo-audio',
         {
           enableBackgroundPlayback: true,
-          microphonePermission: false,
           recordAudioAndroid: false,
         },
       ],
