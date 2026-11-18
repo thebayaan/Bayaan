@@ -33,6 +33,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
     trackPlaybackSkipped: jest.fn(),
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    listenSession: {end: jest.fn(), start: jest.fn()},
   },
 }));
 jest.mock('@/services/diagnostics/diagnostics', () => ({

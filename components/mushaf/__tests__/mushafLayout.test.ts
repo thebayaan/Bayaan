@@ -1,31 +1,23 @@
-// @ai
-// Unit tests for the phone-landscape display-cutout fix (#349).
+// @ai-generated
+// getMushafLayout and calculateLineYPositions in phone landscape and on iPad:
+// the iOS cutout, pages 1-2, and the page-label gutters.
 //
-// On a notched / Dynamic Island iPhone held in landscape the sensor housing
-// becomes a *side* edge. `getMushafLayout`'s phone-landscape branch drew the
-// page edge-to-edge (`pageWidth = width`), so the outermost glyphs of each line
-// were physically covered by the housing. The fix insets the page by the
-// left/right safe area while leaving `screenWidth` at the full window width so
-// the horizontal pager keeps snapping.
-//
-// Two facts drive every number below, and both are easy to get wrong:
-//
-//   1. UIKit reports landscape horizontal insets SYMMETRICALLY (59/59 on a
-//      Dynamic Island phone, 44/44 on a notch phone) whichever side the housing
-//      is physically on, so that content does not shift when the device is
-//      flipped 180°. `react-native-safe-area-context` passes them through
-//      verbatim. There is no iOS configuration that reports `59/0`, so the
-//      symmetric cases below are the real ones and the asymmetric case is
-//      generality only.
-//   2. The insets are honoured on BOTH platforms (TECH_DEBT #377). Android
-//      carries the side NAVIGATION BAR (and a cutout) through the same fields,
-//      because the reader draws edge to edge, and the bar hides the text under
-//      it. That is the `android` block.
+// UIKit reports landscape horizontal insets on both sides (59/59 on a
+// Dynamic Island phone, 44/44 on a notch phone). main.tsx passes the side
+// insets as `sideInsets` on both platforms; on Android they carry the
+// display cutout and the navigation bar.
 
-import {Platform} from 'react-native';
-import {getMushafLayout, getPageLabelOffsets} from '../constants';
+import {
+  calculateLineYPositions,
+  getMushafLayout,
+  getPageLabelOffsets,
+  minLabelGutter,
+  PAGE_NUMBER_LABEL_OFFSET,
+  singlePageLayout,
+  SURAH_JUZ_LABEL_OFFSET,
+} from '../constants';
 
-// iPhone 15 Pro, landscape — the device in the #349 report.
+// iPhone 15 Pro, landscape.
 const W = 852;
 const H = 393;
 const ISLAND = 59; // Dynamic Island, reported on BOTH sides in landscape.
@@ -35,8 +27,7 @@ const NOTCH_W = 896;
 const NOTCH_H = 414;
 const NOTCH = 44;
 
-// Android 3-button navigation bar in landscape, reported through the very same
-// `insets.left` / `insets.right` fields.
+// Android 3-button navigation bar in landscape, in the same inset fields.
 const NAV_BAR = 48;
 
 const baseOpts = {
@@ -54,9 +45,18 @@ const insets = (left: number, right: number) => ({
   right,
 });
 
-describe('getMushafLayout — phone landscape display cutout (#349)', () => {
+// What main.tsx passes: the side insets, also as `sideInsets`.
+const ios = (left: number, right: number) => ({
+  insets: insets(left, right),
+  sideInsets: {left, right},
+});
+const noSideInsets = (left: number, right: number) => ({
+  insets: insets(left, right),
+});
+
+describe('getMushafLayout — phone landscape display cutout', () => {
   it('insets the page by the Dynamic Island on both sides (iPhone 15 Pro)', () => {
-    const m = getMushafLayout({...baseOpts, insets: insets(ISLAND, ISLAND)});
+    const m = getMushafLayout({...baseOpts, ...ios(ISLAND, ISLAND)});
 
     // The pager item must stay one full window wide or `getItemLayout` in
     // main.tsx stops snapping.
@@ -75,7 +75,7 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
       ...baseOpts,
       width: NOTCH_W,
       height: NOTCH_H,
-      insets: insets(NOTCH, NOTCH),
+      ...ios(NOTCH, NOTCH),
     });
 
     expect(m.screenWidth).toBe(NOTCH_W);
@@ -84,7 +84,7 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
     expect(m.contentWidth).toBe(800);
   });
 
-  it('keeps the whole page box inside both safe edges (the actual #349 property)', () => {
+  it('keeps the whole page box inside both safe edges', () => {
     for (const [w, l, r] of [
       [W, ISLAND, ISLAND],
       [NOTCH_W, NOTCH, NOTCH],
@@ -93,7 +93,7 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
       const m = getMushafLayout({
         ...baseOpts,
         width: w,
-        insets: insets(l, r),
+        ...ios(l, r),
       });
 
       // Nothing is drawn left of the left inset...
@@ -104,25 +104,22 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
   });
 
   it('is equivalent to centring whenever the insets are symmetric', () => {
-    // Which is to say: on every real iOS device. The per-side math is kept for
-    // generality, but it must not drift away from this equivalence.
     for (const [w, i] of [
       [W, ISLAND],
       [NOTCH_W, NOTCH],
     ]) {
-      const m = getMushafLayout({...baseOpts, width: w, insets: insets(i, i)});
+      const m = getMushafLayout({...baseOpts, width: w, ...ios(i, i)});
       expect(m.pageOffsetX).toBe((m.screenWidth - m.pageWidth) / 2);
     }
   });
 
   it('documents the real font cost on an iPhone 15 Pro', () => {
     // `fontSizeEst = contentWidth * 0.053` drives baseLineHeight and hence the
-    // rendered glyph size, so every point of inset is font size. This is the
-    // number the owner is deciding on.
+    // rendered glyph size, so every point of inset is font size.
     const before = getMushafLayout({...baseOpts, insets: insets(0, 0)});
     const after = getMushafLayout({
       ...baseOpts,
-      insets: insets(ISLAND, ISLAND),
+      ...ios(ISLAND, ISLAND),
     });
 
     expect(before.contentWidth).toBe(844);
@@ -136,12 +133,9 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
     expect(lossPct).toBeCloseTo(14.0, 1);
   });
 
-  it('handles a one-sided inset correctly (generality — NOT observed on iOS)', () => {
-    // No iOS device reports this shape; UIKit always mirrors the housing. Kept
-    // so the per-side math stays honest, and so the ~7% figure in the ledger is
-    // reproducible as the hypothetical it is.
+  it('handles a one-sided inset (not observed on iOS)', () => {
     const before = getMushafLayout({...baseOpts, insets: insets(0, 0)});
-    const m = getMushafLayout({...baseOpts, insets: insets(ISLAND, 0)});
+    const m = getMushafLayout({...baseOpts, ...ios(ISLAND, 0)});
 
     expect(m.pageOffsetX).toBe(ISLAND);
     expect(m.pageWidth).toBe(W - ISLAND); // 793
@@ -153,101 +147,34 @@ describe('getMushafLayout — phone landscape display cutout (#349)', () => {
   });
 });
 
-// @ai-start TECH_DEBT #377
-describe('getMushafLayout — Android side navigation bar (#377)', () => {
-  const original = Platform.OS;
-  afterEach(() => {
-    Platform.OS = original;
-  });
-
-  // Pixel 3 in landscape: a 2160 x 1080 px screen at 2.75 px/dp. The 2-button
-  // or 3-button navigation bar is 132 px (48 dp) on the side. The bar is
-  // translucent and the reader draws edge to edge, so the bar hid the first
-  // word of a line (Mushaf + Horizontal) and the verse menu and the juz label
-  // (List + Horizontal).
-  const PIXEL3_W = 2160 / 2.75;
-  const PIXEL3_H = 1080 / 2.75;
-  const pixel3 = {...baseOpts, width: PIXEL3_W, height: PIXEL3_H};
-  const STATUS = 24;
-
-  it('keeps the page clear of a navigation bar on the right (rotation 90)', () => {
-    Platform.OS = 'android';
-    const m = getMushafLayout({...pixel3, insets: insets(0, NAV_BAR)});
-
-    // The pager item stays one full window wide, so paging does not change.
-    expect(m.screenWidth).toBe(PIXEL3_W);
-    expect(m.pageOffsetX).toBe(0);
-    expect(m.pageOffsetX + m.pageWidth).toBe(PIXEL3_W - NAV_BAR);
-    expect(m.scrollContainerHeight).toBe(PIXEL3_H);
-  });
-
-  it('keeps the page clear of a navigation bar on the left (rotation 270)', () => {
-    Platform.OS = 'android';
-    const left = getMushafLayout({...pixel3, insets: insets(NAV_BAR, 0)});
-    const right = getMushafLayout({...pixel3, insets: insets(0, NAV_BAR)});
-
-    expect(left.pageOffsetX).toBe(NAV_BAR);
-    expect(left.pageOffsetX + left.pageWidth).toBe(PIXEL3_W);
-    // The same reading width in both directions.
-    expect(left.pageWidth).toBe(right.pageWidth);
-    expect(left.contentWidth).toBe(right.contentWidth);
-  });
-
-  it('documents the font cost of the navigation bar on a Pixel 3', () => {
-    Platform.OS = 'android';
-    const before = getMushafLayout({...pixel3, insets: insets(0, 0)});
-    const after = getMushafLayout({...pixel3, insets: insets(0, NAV_BAR)});
-
-    expect(after.contentWidth).toBeCloseTo(before.contentWidth - NAV_BAR, 6);
-    // The glyphs follow contentWidth: about 6% smaller, and every word shows.
-    const lossPct = (1 - after.contentWidth / before.contentWidth) * 100;
-    expect(lossPct).toBeCloseTo(6.2, 1);
-  });
-
-  it('does not move the page on gesture navigation (no side inset)', () => {
-    Platform.OS = 'android';
-    // Gesture navigation keeps its handle at the bottom in landscape.
-    const m = getMushafLayout({
-      ...pixel3,
-      insets: {top: STATUS, bottom: 16, left: 0, right: 0},
+describe('getMushafLayout — only sideInsets move the page', () => {
+  it('never reads insets.left / insets.right', () => {
+    // main.tsx decides which insets the page keeps clear of.
+    const withNavBar = getMushafLayout({
+      ...baseOpts,
+      ...noSideInsets(NAV_BAR, 0),
     });
-    expect(m.pageOffsetX).toBe(0);
-    expect(m.pageWidth).toBe(PIXEL3_W);
+    const withNothing = getMushafLayout({...baseOpts, insets: insets(0, 0)});
+
+    expect(withNavBar).toEqual(withNothing);
+    expect(withNavBar.pageWidth).toBe(W);
+    expect(withNavBar.pageOffsetX).toBe(0);
   });
 
-  it('gives the same metrics on Android and iOS for the same insets', () => {
-    Platform.OS = 'android';
-    const android = getMushafLayout({...baseOpts, insets: insets(0, NAV_BAR)});
-    Platform.OS = 'ios';
-    const ios = getMushafLayout({...baseOpts, insets: insets(0, NAV_BAR)});
-    expect(android).toEqual(ios);
-  });
-
-  it('leaves Android portrait unchanged', () => {
-    Platform.OS = 'android';
-    const portrait = {...pixel3, width: PIXEL3_H, height: PIXEL3_W};
-    const withSide = getMushafLayout({
-      ...portrait,
-      insets: {top: STATUS, bottom: NAV_BAR, left: NAV_BAR, right: NAV_BAR},
-    });
-    const without = getMushafLayout({
-      ...portrait,
-      insets: {top: STATUS, bottom: NAV_BAR, left: 0, right: 0},
-    });
-    expect(withSide).toEqual(without);
-    expect(withSide.pageOffsetX).toBe(0);
-    expect(withSide.pageWidth).toBe(PIXEL3_H);
+  it('applies the side insets it is given', () => {
+    const m = getMushafLayout({...baseOpts, ...ios(NAV_BAR, NAV_BAR)});
+    expect(m.pageOffsetX).toBe(NAV_BAR);
+    expect(m.pageWidth).toBe(W - NAV_BAR * 2);
   });
 });
-// @ai-end
 
 describe('getMushafLayout — no movement where there is no cutout', () => {
   it('phone landscape is unchanged (pre-fix behaviour)', () => {
     const m = getMushafLayout({...baseOpts, insets: insets(0, 0)});
 
-    // Values below are the pre-fix behaviour, derived by hand from the
-    // original formula: pageWidth = width, contentWidth = width - 2*padding,
-    // fontSizeEst = contentWidth * 0.053, baseLineHeight = fontSizeEst * 2.1.
+    // The formula before this change: pageWidth = width,
+    // contentWidth = width - 2 * padding, baseLineHeight = contentWidth *
+    // 0.053 * 2.1.
     expect(m.screenWidth).toBe(852);
     expect(m.pageWidth).toBe(852);
     expect(m.pageOffsetX).toBe(0);
@@ -270,9 +197,9 @@ describe('getMushafLayout — no movement where there is no cutout', () => {
   it('phone portrait ignores horizontal insets entirely', () => {
     const portrait = {...baseOpts, width: H, height: W};
 
-    expect(
-      getMushafLayout({...portrait, insets: insets(ISLAND, ISLAND)}),
-    ).toEqual(getMushafLayout({...portrait, insets: insets(0, 0)}));
+    expect(getMushafLayout({...portrait, ...ios(ISLAND, ISLAND)})).toEqual(
+      getMushafLayout({...portrait, insets: insets(0, 0)}),
+    );
   });
 
   it('both iPad branches ignore horizontal insets entirely', () => {
@@ -286,33 +213,160 @@ describe('getMushafLayout — no movement where there is no cutout', () => {
     const tabletPortrait = {...tabletLandscape, width: 1024, height: 1366};
 
     for (const opts of [tabletLandscape, tabletPortrait]) {
-      expect(
-        getMushafLayout({...opts, insets: insets(ISLAND, ISLAND)}),
-      ).toEqual(getMushafLayout({...opts, insets: insets(0, 0)}));
+      expect(getMushafLayout({...opts, ...ios(ISLAND, ISLAND)})).toEqual(
+        getMushafLayout({...opts, insets: insets(0, 0)}),
+      );
     }
   });
 });
 
-// ---------------------------------------------------------------------------
-// #475 — page labels clipped by the screen edge
-// ---------------------------------------------------------------------------
-//
-// `getPageLabelOffsets` places the surah / juz labels at
-// `paddingTop - SURAH_JUZ_LABEL_OFFSET` and the page number either at
-// `paddingBottom - PAGE_NUMBER_LABEL_OFFSET` (fullscreen) or centred in the
-// bottom gutter (book layout, the DEFAULT `pageLayout`). Both are measured
-// inward from the page edge, so a gutter shallower than the offset yields a
-// NEGATIVE position and the screen edge cuts the label in half.
-//
-// The gutters that feed them are derived from `headerHeight` / `toolbarHeight`,
-// and `main.tsx` passes 0 for BOTH on iOS 26+ because the glass chrome lives
-// outside the page. On the iPhone16,1 in the #475 report that left a 29pt
-// bottom gutter and the page number landed at `29 - 35 = -6`; an iOS 26 iPad
-// reaches `32 - 35 = -3` the same way. `PAGE_LABEL_BAND` is the floor that
-// stops both.
-describe('getPageLabelOffsets — labels stay on the page (#475)', () => {
-  // `main.tsx` passes 0 for both heights when `USE_GLASS` is true (iOS 26+),
-  // and 60 otherwise. Those are the only two regimes that exist.
+// The layout decides two things that the renderers and DKPageView read:
+// whether pages 1-2 are centred, and whether the book edge is drawn on both
+// sides.
+describe('getMushafLayout — the layout decisions', () => {
+  const phonePortrait = {...baseOpts, width: H, height: W};
+  const tabletLandscape = {
+    width: 1366,
+    height: 1024,
+    isTablet: true,
+    headerHeight: 0,
+    toolbarHeight: 0,
+    insets: insets(0, 0),
+  };
+  const tabletPortrait = {...tabletLandscape, width: 1024, height: 1366};
+  // A narrow Split View pane: the page is not capped, so it fills the item.
+  const tabletPane = {...tabletLandscape, width: 507, height: 1366};
+
+  it('phone portrait: pages 1-2 centred, one-sided book edge', () => {
+    const m = getMushafLayout({...phonePortrait, insets: insets(0, 0)});
+    expect(m.centerShortPages).toBe(true);
+    expect(m.symmetricEdges).toBe(false);
+  });
+
+  it('phone landscape: pages 1-2 at the top, one-sided book edge', () => {
+    for (const chrome of [0, 60]) {
+      for (const side of [0, NOTCH, ISLAND]) {
+        const m = getMushafLayout({
+          ...baseOpts,
+          headerHeight: chrome,
+          toolbarHeight: chrome,
+          ...ios(side, side),
+        });
+        expect(m.centerShortPages).toBe(false);
+        // The cutout makes the page narrower than the item, and the page
+        // still keeps the book-edge look.
+        expect(m.symmetricEdges).toBe(false);
+      }
+    }
+  });
+
+  it('iPad portrait: pages 1-2 centred, book edge on both sides', () => {
+    const m = getMushafLayout(tabletPortrait);
+    expect(m.pageWidth).toBeLessThan(m.screenWidth);
+    expect(m.centerShortPages).toBe(true);
+    expect(m.symmetricEdges).toBe(true);
+  });
+
+  it('iPad Split View pane: the page fills the item, one-sided edge', () => {
+    const m = getMushafLayout(tabletPane);
+    expect(m.pageWidth).toBe(m.screenWidth);
+    expect(m.centerShortPages).toBe(true);
+    expect(m.symmetricEdges).toBe(false);
+  });
+
+  it('iPad landscape: a spread keeps the one-sided edge on each page', () => {
+    const m = getMushafLayout(tabletLandscape);
+    expect(m.facingPages).toBe(true);
+    expect(m.centerShortPages).toBe(true);
+    expect(m.symmetricEdges).toBe(false);
+
+    // One page of the spread, centred in the item (the vertical reader).
+    const single = singlePageLayout(m);
+    expect(single.centerShortPages).toBe(true);
+    expect(single.symmetricEdges).toBe(true);
+  });
+
+  it('outside phone landscape, symmetricEdges is the rule develop used', () => {
+    // develop: !facingPages && pageWidth < screenWidth.
+    for (const opts of [
+      {...phonePortrait, insets: insets(0, 0)},
+      tabletPortrait,
+      tabletPane,
+      tabletLandscape,
+    ]) {
+      for (const m of [
+        getMushafLayout(opts),
+        singlePageLayout(getMushafLayout(opts)),
+      ]) {
+        expect(m.symmetricEdges).toBe(
+          !m.facingPages && m.pageWidth < m.screenWidth,
+        );
+      }
+    }
+  });
+});
+
+// Pages 1-2 centre their short block inside contentHeight. In phone landscape
+// the page is much taller than its ScrollView, so the block starts below the
+// fold. centerShortPages: false starts it at the top.
+describe('calculateLineYPositions — pages 1-2 in a short scroll viewport', () => {
+  // A short block of 8 lines, the size of the pages 1-2 blocks.
+  const lines = Array.from({length: 8}, () => ({line_type: 'ayah'}));
+  const m = getMushafLayout({...baseOpts, insets: insets(0, 0)});
+
+  it('the centred block leaves no full line visible at offset 0 (the defect)', () => {
+    // Both chrome regimes main.tsx uses: 0 (iOS 26 glass) and 60.
+    for (const chrome of [0, 60]) {
+      const mm = getMushafLayout({
+        ...baseOpts,
+        headerHeight: chrome,
+        toolbarHeight: chrome,
+        insets: insets(0, 0),
+      });
+      const ys = calculateLineYPositions(
+        lines,
+        1,
+        mm.contentHeight,
+        mm.baseLineHeight,
+      );
+      // The first line does not fit in the viewport before a scroll.
+      expect(mm.scrollContainerHeight).toBe(H);
+      expect(mm.paddingTop + ys[0] + mm.baseLineHeight).toBeGreaterThan(H);
+    }
+  });
+
+  it('starts at the top with the phone-landscape layout decision', () => {
+    expect(m.centerShortPages).toBe(false);
+    for (const page of [1, 2]) {
+      const ys = calculateLineYPositions(
+        lines,
+        page,
+        m.contentHeight,
+        m.baseLineHeight,
+        m.centerShortPages,
+      );
+      expect(ys[0]).toBe(0);
+      expect(ys[1]).toBeCloseTo(m.baseLineHeight);
+    }
+  });
+
+  it('keeps the centering by default, and never affects pages 3-604', () => {
+    const centred = calculateLineYPositions(lines, 1, 1000, 50);
+    expect(centred[0]).toBe((1000 - 8 * 50) / 2);
+
+    expect(calculateLineYPositions(lines, 3, 1000, 50, true)).toEqual(
+      calculateLineYPositions(lines, 3, 1000, 50, false),
+    );
+  });
+});
+
+// The labels sit at paddingTop - 30 and paddingBottom - 35 (or centred in the
+// bottom gutter in book layout). On iOS 26+ main.tsx passes 0 for the header
+// and toolbar heights (glass chrome), so a shallow gutter put the page number
+// at a negative offset: 29 - 35 = -6 on an iPhone 15 in landscape, 32 - 35 =
+// -3 on an iPad.
+describe('getPageLabelOffsets — labels stay on the page', () => {
+  // main.tsx passes 0 for both heights with glass chrome, and 60 otherwise.
   const CHROME = [0, 60];
   // Plausible vertical safe-area shapes: none, a home indicator, a rotated
   // notch, and an iPad's small inset.
@@ -331,6 +385,7 @@ describe('getPageLabelOffsets — labels stay on the page (#475)', () => {
             headerHeight: chrome,
             toolbarHeight: chrome,
             insets: {top, bottom, left: ISLAND, right: ISLAND},
+            sideInsets: {left: ISLAND, right: ISLAND},
           });
         }
       }
@@ -366,18 +421,88 @@ describe('getPageLabelOffsets — labels stay on the page (#475)', () => {
     for (const opts of shapes(1024, 1366, true)) expectOnPage(opts);
   });
 
-  it('leaves the non-glass gutters untouched — they already clear the band', () => {
+  it('tablet: floors only the clipped bottom gutter, never the top', () => {
+    // The pre-fix tablet arithmetic, verbatim from develop.
+    const developTop = (chrome: number, top: number) =>
+      chrome + Math.max(top, 8) + 28;
+    const developBottom = (chrome: number, bottom: number) =>
+      chrome + Math.max(bottom, 8) + 24;
+
+    for (const [width, height] of [
+      [1366, 1024],
+      [1024, 1366],
+    ]) {
+      for (const opts of shapes(width, height, true)) {
+        const m = getMushafLayout(opts);
+        const chrome = opts.headerHeight;
+        const {top, bottom} = opts.insets;
+
+        // The top gutter is byte-identical to develop on every iPad.
+        expect(m.paddingTop).toBe(developTop(chrome, top));
+
+        const before = developBottom(chrome, bottom);
+        if (before >= minLabelGutter()) {
+          // Face ID iPads and every non-glass iPad: unchanged.
+          expect(m.paddingBottom).toBe(before);
+        } else {
+          // Only a glass iPad with a small bottom inset moves, to the floor.
+          expect(chrome).toBe(0);
+          expect(m.paddingBottom).toBe(minLabelGutter());
+        }
+      }
+    }
+  });
+
+  it('one rule for both floors: minLabelGutter of the band to keep clear', () => {
+    // An offset reaches the outer edge of its label, and the 12pt label line
+    // (about 16pt) grows back toward the text. So a gutter as deep as the
+    // offset keeps the label on the page, and the line needs no room.
+    expect(SURAH_JUZ_LABEL_OFFSET).toBeGreaterThan(16);
+    expect(PAGE_NUMBER_LABEL_OFFSET).toBeGreaterThan(16);
+    expect(minLabelGutter()).toBe(PAGE_NUMBER_LABEL_OFFSET + 8); // 43
+    expect(minLabelGutter(21)).toBe(21 + 43);
+
+    // Phone landscape keeps both labels 8pt or more clear of the safe area.
+    for (const opts of shapes(W, H, false)) {
+      const m = getMushafLayout(opts);
+      const {labelTop, pageNumberBottom} = getPageLabelOffsets(m, {
+        isBookLayout: false,
+        insetTop: opts.insets.top,
+      });
+      expect(m.paddingTop).toBeGreaterThanOrEqual(
+        minLabelGutter(opts.insets.top),
+      );
+      expect(m.paddingBottom).toBeGreaterThanOrEqual(
+        minLabelGutter(opts.insets.bottom),
+      );
+      expect(labelTop).toBeGreaterThanOrEqual(opts.insets.top + 8);
+      expect(pageNumberBottom).toBeGreaterThanOrEqual(opts.insets.bottom + 8);
+    }
+
+    // An iPad keeps the page number on the page, 8pt or more from its edge.
+    for (const opts of shapes(1024, 1366, true)) {
+      const m = getMushafLayout(opts);
+      expect(m.paddingBottom).toBeGreaterThanOrEqual(minLabelGutter());
+      const {pageNumberBottom} = getPageLabelOffsets(m, {
+        isBookLayout: false,
+        insetTop: opts.insets.top,
+      });
+      expect(pageNumberBottom).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('leaves the non-glass gutters untouched — they already clear the floor', () => {
     const nonGlass = {
       width: W,
       height: H,
       isTablet: false,
       headerHeight: 60,
       toolbarHeight: 60,
-      insets: insets(ISLAND, ISLAND),
+      ...ios(ISLAND, ISLAND),
     };
     const m = getMushafLayout(nonGlass);
 
-    // 60 + 0 + 12 and 60 + 21 + 8 — the pre-#475 arithmetic verbatim.
+    // 60 + 0 + 12 and 60 + 21 + 8 — the pre-fix arithmetic verbatim.
     expect(m.paddingTop).toBe(72);
     expect(m.paddingBottom).toBe(89);
   });
@@ -389,7 +514,7 @@ describe('getPageLabelOffsets — labels stay on the page (#475)', () => {
       isTablet: false,
       headerHeight: 0,
       toolbarHeight: 0,
-      insets: insets(ISLAND, ISLAND),
+      ...ios(ISLAND, ISLAND),
     };
     const nonGlass = {...glass, headerHeight: 60, toolbarHeight: 60};
     const m = getMushafLayout(glass);

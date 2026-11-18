@@ -1,6 +1,7 @@
 {
   "ios": {
-    "CFBundleDisplayName": "قارئة"
+    "CFBundleDisplayName": "قارئة",
+    "NSMicrophoneUsageDescription": "لا يستخدم تطبيق قارئة الميكروفون."
   },
   "android": {
     "app_name": "قارئة"

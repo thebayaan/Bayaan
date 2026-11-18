@@ -103,6 +103,9 @@ PASS_B_ALLOWED=(
   '^\./utils/__tests__/(reviewUtils|audioFileUrl)\.test\.ts:'
   # The mock of the BayaanKeyboard native module in a Qariah sidebar test.
   '^\./components/tablet/__tests__/tabletSidebarLogo\.test\.tsx:[0-9]+:[[:space:]]*BayaanKeyboard: \{$'
+  # Upstream's recitation suite (upstream 473a41cf0): a test name, not UI text.
+  # Kept byte-identical to upstream.
+  "^\\./services/recitation/__tests__/sessionRunner\\.test\\.ts:[0-9]+:.*it\\(\"pauses Bayaan's own audio"
   # The pattern of the test that fails when a UI string names the upstream app.
   '^\./i18n/__tests__/qariahNoUpstreamAppName\.test\.ts:[0-9]+:.*/\\bBayaan\\b/'
 )

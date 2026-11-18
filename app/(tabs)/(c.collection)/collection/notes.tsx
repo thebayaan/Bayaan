@@ -36,8 +36,7 @@ import {
   CollectionOptionsMenu,
   type CollectionOptionsPayload,
 } from '@/components/sheets/options/collectionOptions';
-// Qariah (RFC-023 step 1): open at once, as Bookmarks does; the reader finds the page.
-import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams';
+import {savedVerseRouteParams} from '@/services/verse-annotations/unitAnnotations'; // @ai
 import {useLibraryListBottomPadding} from '@/hooks/useBottomInset'; // @ai
 // @ai-end
 import {useQariahNotesView} from '@/components/notes/useQariahNotesView';
@@ -62,6 +61,7 @@ const NotesScreen = () => {
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
+  const openingRef = useRef(false); // @ai
 
   useCollectionNativeHeader({
     title: notesView.title,
@@ -92,6 +92,7 @@ const NotesScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
+      openingRef.current = false; // @ai: ignores taps after one opened the reader
       loadNotes();
       return backfillOnFocus(loadNotes); // Qariah: Reflections backfill
     }, [loadNotes, backfillOnFocus]),
@@ -131,19 +132,14 @@ const NotesScreen = () => {
   }, []);
 
   // @ai-start
-  const openingRef = useRef(false);
   const handleOpenVerse = useCallback(
-    async (note: VerseNote) => {
+    (note: VerseNote) => {
       if (openingRef.current) return;
       openingRef.current = true;
-      try {
-        router.push({
-          pathname: '/mushaf',
-          params: savedVerseOpenParams(note),
-        });
-      } finally {
-        openingRef.current = false;
-      }
+      router.push({
+        pathname: '/mushaf',
+        params: savedVerseRouteParams(note),
+      });
     },
     [router],
   );

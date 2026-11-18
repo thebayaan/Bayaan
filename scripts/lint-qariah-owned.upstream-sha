@@ -12,4 +12,4 @@
 # The command writes `git merge-base HEAD upstream/develop` below. Keep the
 # comment lines. The first line that is not a comment is the SHA, in full
 # (40 characters).
-64f675a5d1c203198f87db04b624873750a973ee
+473a41cf04bb6ab4bc9b39fa69caaf053948d61c

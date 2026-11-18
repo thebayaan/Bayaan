@@ -1,6 +1,6 @@
 // @ai-generated
 /**
- * Issue #876: the verse actions sheet configures no LayoutAnimation when it
+ * The verse actions sheet configures no LayoutAnimation when it
  * closes.
  *
  * react-native-actions-sheet calls the sheet's `onClose` in the same task
@@ -36,6 +36,7 @@ jest.mock('../verse-actions/TafseerContent', () => ({
 }));
 jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
+jest.mock('../verse-actions/IrabContent', () => ({IrabContent: () => null}));
 jest.mock('../verse-actions/CommunityReflectionsContent', () => ({
   CommunityReflectionsContent: () => null,
 }));
@@ -238,7 +239,7 @@ afterEach(() => {
   configureNext.mockRestore();
 });
 
-it('configures no LayoutAnimation when the sheet closes (#876)', async () => {
+it('configures no LayoutAnimation when the sheet closes', async () => {
   await openSheet();
   useVerseSelectionStore.getState().selectVerse('2:5', 2, 5);
   closeSheet();

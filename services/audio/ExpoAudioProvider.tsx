@@ -26,10 +26,6 @@ import {lockScreenService} from './LockScreenService';
 import {ambientAudioService} from './AmbientAudioService';
 import {audioCoordinator} from './AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
-import {
-  isTrackEndPause,
-  takeAutoplayStart,
-} from '@/services/analytics/qariahEventGates'; // @ai Qariah (TECH_DEBT #391)
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {isRestoreSeekPending} from '@/services/player/utils/restoreSession'; // @ai
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
@@ -117,13 +113,8 @@ export function ExpoAudioProvider({
   });
   const isHandlingTrackEnd = useRef(false);
   const wasPlaying = useRef(false);
-
-  // Analytics refs
-  const playbackStartTimeRef = useRef(0);
-  const accumulatedListenMsRef = useRef(0);
+  const wasBuffering = useRef(false); // @ai
   const lastTrackIdRef = useRef<string | null>(null);
-  const hasFiredStartedRef = useRef(false);
-  const realPauseRef = useRef(false); // @ai Qariah (TECH_DEBT #391): a pause that sent playback_paused
 
   // Get store actions
   const updatePlaybackState = usePlayerStore(
@@ -248,14 +239,12 @@ export function ExpoAudioProvider({
 
   // Merged progress + playback state effect (throttled)
   useEffect(() => {
-    if (!status.isLoaded) return;
-
     const now = Date.now();
     const shouldUpdateProgress =
       now - lastProgressUpdate.current >= PROGRESS_UPDATE_INTERVAL;
 
     // Throttled position/duration update
-    if (shouldUpdateProgress) {
+    if (status.isLoaded && shouldUpdateProgress) {
       lastProgressUpdate.current = now;
       updatePlaybackState({
         // @ai Qariah (TECH_DEBT #285): keep the restored position while the restore's seek runs.
@@ -279,28 +268,51 @@ export function ExpoAudioProvider({
     const currentTrack =
       trackStore.queue.tracks[trackStore.queue.currentIndex] ?? null;
     const currentTrackId = currentTrack?.id ?? null;
+    const {listenSession} = analyticsService; // @ai
 
     if (currentTrackId !== lastTrackIdRef.current) {
-      // Track changed — reset accumulated listen time
-      accumulatedListenMsRef.current = 0;
-      playbackStartTimeRef.current = 0;
-      hasFiredStartedRef.current = false;
-      realPauseRef.current = false; // @ai Qariah (TECH_DEBT #391)
+      // A new queue took over, unless a skip or a completion ended it. @ai
+      listenSession.end('replaced'); // @ai
       lastTrackIdRef.current = currentTrackId;
     }
 
-    // Fire playback_started and set track duration when a new track starts playing
+    // @ai-start
+    // The native playing and buffering edges, so a button press and an
+    // outside pause take one path. ListenSession reads a stall from
+    // isBuffering: iOS reports playing false in a stall, Android true. On
+    // Android isLoaded is also false in a stall, so the check for it comes
+    // after this.
+    if (
+      (status.isLoaded || status.isBuffering) &&
+      (status.playing !== wasPlaying.current ||
+        status.isBuffering !== wasBuffering.current)
+    ) {
+      const stopped = wasPlaying.current && !status.playing;
+      wasPlaying.current = status.playing;
+      wasBuffering.current = status.isBuffering;
+      listenSession.playingChanged(status.playing, {
+        positionMs: Math.round(status.currentTime * 1000),
+        durationMs: Math.round(status.duration * 1000),
+        didJustFinish: status.didJustFinish,
+        isBuffering: status.isBuffering,
+      });
+      // Save the final position when playback stops.
+      if (stopped && status.isLoaded && status.duration > 0) {
+        persistCurrentProgress(status.currentTime, status.duration, true);
+      }
+    }
+    if (!status.isLoaded) return;
+    // @ai-end
+
+    // Start a listening session when a track starts playing
     if (
       currentTrack &&
       !currentTrack.isUserUpload &&
       currentTrack.surahId &&
       status.playing &&
       status.duration > 0 &&
-      !hasFiredStartedRef.current
+      !listenSession.isOpen // @ai
     ) {
-      hasFiredStartedRef.current = true;
-      playbackStartTimeRef.current = Date.now();
-
       analyticsService.setTrackDuration(
         Math.round(status.duration * 1000),
         parseInt(currentTrack.surahId, 10),
@@ -309,15 +321,17 @@ export function ExpoAudioProvider({
         currentTrack.rewayatId ?? '',
       );
 
-      analyticsService.trackPlaybackStarted({
-        surah_id: parseInt(currentTrack.surahId, 10),
-        reciter_id: currentTrack.reciterId,
-        reciter_name: currentTrack.reciterName,
-        rewayah_id: currentTrack.rewayatId ?? '',
-        // @ai Qariah (TECH_DEBT #391): an automatic advance is 'autoplay', not a skip.
-        source: takeAutoplayStart(currentTrack.id) ? 'autoplay' : 'queue',
-        position_ms: Math.round(status.currentTime * 1000),
-      });
+      // @ai-start
+      listenSession.start(
+        {
+          surahId: parseInt(currentTrack.surahId, 10),
+          reciterId: currentTrack.reciterId,
+          reciterName: currentTrack.reciterName,
+          rewayahId: currentTrack.rewayatId ?? '',
+        },
+        Math.round(status.currentTime * 1000),
+      );
+      // @ai-end
     }
 
     // Playback state mapping (always check, not throttled)
@@ -346,66 +360,11 @@ export function ExpoAudioProvider({
       }
 
       updatePlaybackState({state});
-
-      // Analytics: track play/pause transitions for non-user-upload tracks
-      const analyticsTrack =
-        trackStore.queue.tracks[trackStore.queue.currentIndex];
-      if (
-        analyticsTrack &&
-        !analyticsTrack.isUserUpload &&
-        analyticsTrack.surahId
-      ) {
-        const surahId = parseInt(analyticsTrack.surahId, 10);
-
-        if (state === 'playing' && currentState === 'paused') {
-          // Resumed from pause
-          playbackStartTimeRef.current = Date.now();
-          // @ai-start Qariah (TECH_DEBT #391): only after a real pause, not at a track start.
-          if (realPauseRef.current) {
-            realPauseRef.current = false;
-            analyticsService.trackPlaybackResumed({
-              surah_id: surahId,
-              reciter_id: analyticsTrack.reciterId,
-              reciter_name: analyticsTrack.reciterName,
-              position_ms: Math.round(status.currentTime * 1000),
-            });
-          }
-          // @ai-end
-        } else if (
-          state === 'paused' &&
-          wasPlaying.current &&
-          playbackStartTimeRef.current > 0
-        ) {
-          // Paused from playing — calculate listened time
-          const sessionMs = Date.now() - playbackStartTimeRef.current;
-          accumulatedListenMsRef.current += sessionMs;
-          // @ai-start Qariah (TECH_DEBT #391): the end of a track is not a pause;
-          // playback_completed sends its listened time.
-          realPauseRef.current = !isTrackEndPause(status);
-          if (realPauseRef.current) {
-            analyticsService.trackPlaybackPaused({
-              surah_id: surahId,
-              reciter_id: analyticsTrack.reciterId,
-              reciter_name: analyticsTrack.reciterName,
-              position_ms: Math.round(status.currentTime * 1000),
-              listened_ms: sessionMs,
-            });
-          }
-          // @ai-end
-          playbackStartTimeRef.current = 0;
-        }
-      }
-
-      // Save progress when pausing (to capture final position)
-      if (state === 'paused' && wasPlaying.current && status.duration > 0) {
-        persistCurrentProgress(status.currentTime, status.duration, true);
-      }
     }
-
-    wasPlaying.current = status.playing;
   }, [
     status.currentTime,
     status.duration,
+    status.didJustFinish, // @ai
     status.isLoaded,
     status.isBuffering,
     status.playing,
@@ -449,38 +408,25 @@ export function ExpoAudioProvider({
       const store = usePlayerStore.getState();
       const {repeatMode} = store.settings;
       const {currentIndex, tracks} = store.queue;
+      // @ai-start
+      const hasNext =
+        currentIndex < tracks.length - 1 || repeatMode === 'queue';
 
-      // Analytics: track completion
-      const completedTrack = tracks[currentIndex];
-      if (
-        completedTrack &&
-        !completedTrack.isUserUpload &&
-        completedTrack.surahId
-      ) {
-        const sessionMs =
-          playbackStartTimeRef.current > 0
-            ? Date.now() - playbackStartTimeRef.current
-            : 0;
-        const totalListened = accumulatedListenMsRef.current + sessionMs;
-        const durationMs = Math.round(latestStatusRef.current.duration * 1000);
+      // @ai Qariah (#557): the queue ended; queue the next surah by the same reciter.
+      const queuedNextSurah =
+        repeatMode !== 'track' &&
+        !hasNext &&
+        branding.continueToNextSurah === true &&
+        (await queueNextSurah());
+      const completedTrack = tracks[currentIndex]; // @ai Qariah (S48.6)
 
-        analyticsService.trackPlaybackCompleted({
-          surah_id: parseInt(completedTrack.surahId, 10),
-          reciter_id: completedTrack.reciterId,
-          reciter_name: completedTrack.reciterName,
-          // @ai Qariah (TECH_DEBT #296): the same value as `playback_started` sends.
-          rewayah_id: completedTrack.rewayatId ?? '',
-          duration_ms: durationMs,
-          listened_ms: totalListened,
-          completion_pct:
-            durationMs > 0
-              ? Math.round((totalListened / durationMs) * 100)
-              : 100,
-        });
-
-        // Reset listen tracking refs
-        playbackStartTimeRef.current = 0;
-        accumulatedListenMsRef.current = 0;
+      // The session ends here, once, so the skipToNext() below sends no skip.
+      analyticsService.listenSession.end('completed', {
+        durationMs: Math.round(latestStatusRef.current.duration * 1000),
+        autoplayNext: repeatMode === 'track' || hasNext || queuedNextSurah, // @ai Qariah (#557)
+      });
+      // @ai-end
+      if (completedTrack?.surahId && !completedTrack.isUserUpload) {
         notePlaybackCompleted(); // @ai Qariah (S48.6): the notification card
       }
 
@@ -490,14 +436,14 @@ export function ExpoAudioProvider({
           console.log('[ExpoAudioProvider] Repeat mode: track - restarting');
         await expoAudioService.seekTo(0);
         await expoAudioService.play();
-      } else if (currentIndex < tracks.length - 1 || repeatMode === 'queue') {
-        // Auto-advance to next track
+      } else if (hasNext) {
+        // Auto-advance to next track // @ai
         if (__DEV__)
           console.log('[ExpoAudioProvider] Auto-advancing to next track');
-        await skipToNext({auto: true}); // @ai Qariah (TECH_DEBT #391): not a user skip
-      } else if (branding.continueToNextSurah && (await queueNextSurah())) {
-        // @ai Qariah (#557): the queue ended; the next surah by the same reciter is now queued.
-        await skipToNext({auto: true}); // @ai Qariah (TECH_DEBT #391)
+        await skipToNext();
+      } else if (queuedNextSurah) {
+        // @ai Qariah (#557): the next surah by the same reciter is now queued.
+        await skipToNext();
       } else {
         // End of queue, no repeat
         if (__DEV__) console.log('[ExpoAudioProvider] End of queue reached');

@@ -48,18 +48,10 @@ export function qariahSkippedServices(): string[] {
     skipped.push('Adhkar Service', 'Adhkar Store Data');
   }
 
-  // Mushaf Preload (Priority 5) — Sprint 30 (B1), gated on
-  // `!isQariahFeatureEnabled('deferMushafPreload')`. When the defer flag is on
-  // (Qariah default), the service is SKIPPED so the ~2s preload no longer
-  // blocks the splash; instead `qariahAfterAudioReady()` (services/qariahBoot.ts,
-  // called by `bootApp()` in services/appBoot.ts) fires
-  // `mushafPreloadService.initialize()` non-awaited. The landing Listen tab
-  // never touches the Mushaf font stack, so this is off its critical path.
-  // Flip the flag off to restore the legacy splash-blocking behavior.
-  // (Cold-start: planning/perf-audit-2026-06-04.md; advances TECH_DEBT #110.)
-  if (isQariahFeatureEnabled('deferMushafPreload')) {
-    skipped.push('Mushaf Preload');
-  }
+  // Mushaf Preload: upstream no longer registers it (2026-11-16 sync); the
+  // load starts after the splash. `qariahAfterAudioReady()`
+  // (services/qariahBoot.ts) starts it, with the Lite delay when
+  // `deferMushafPreload` is on.
 
   // Uploads Service (Priority 6) and Verse Annotations (Priority 7) — Sprint 38
   // (S38.2), gated on `!isQariahFeatureEnabled('deferNonCriticalBootServices')`.

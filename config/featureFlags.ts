@@ -21,6 +21,7 @@ export const featureFlags = {
   multiTranslation: true,
   tafsir: true,
   sleepTimer: true,
+  recitation: false, // Qariah: playback-only; no microphone permission (#291)
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

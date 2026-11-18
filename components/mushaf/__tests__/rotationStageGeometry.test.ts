@@ -32,6 +32,7 @@ const LANDSCAPE = getMushafLayout({
   width: 874,
   height: 402,
   insets: {top: 0, bottom: 21, left: 62, right: 62},
+  sideInsets: {left: 62, right: 62}, // main.tsx passes them (Pass D)
   toolbarHeight: 60,
   headerHeight: 60,
   isTablet: false,
