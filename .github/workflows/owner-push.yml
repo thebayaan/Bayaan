@@ -1,0 +1,118 @@
+# Owner push: a phone notification for an escalated owner-queue item.
+#
+# Owner decision 2026-11-17: "push, email backup". The Steward
+# (.claude/routines/qariah-steward.md, step 3d) escalates an item with
+# `node scripts/owner-queue.mjs escalate <n>`: it assigns the owner and adds the
+# label `escalated`. That label starts this job. scripts/owner-push.mjs sends one
+# Web Push to each device that turned notifications on in the ops console
+# (Pipeline page → "Turn on notifications"), and comments on the issue:
+#   Pushed to <n> device(s) <ISO time>        the Steward sends no email
+#   Push not delivered: <reason> <ISO time>   the Steward sends the email
+# The job passes in both cases; the comment is the result.
+#
+# When it runs:
+#   - an issue with the label `owner-queue` gets the label `escalated`;
+#   - by hand: Actions → Owner push → Run workflow, with `issue` (push that
+#     item again) or `test` (a test notification to every device; it comments
+#     on no issue):
+#       gh workflow run owner-push.yml -R omar-zarka/qariah-v2 -f test=true
+#       gh workflow run owner-push.yml -R omar-zarka/qariah-v2 -f issue=<n>
+#     `dry_run` prints the payload and the device count and sends nothing.
+# The filter is the job-level `if`: another label starts no job.
+#
+# web-push@3.6.7 is installed in a folder of its own (OWNER_PUSH_MODULES), not
+# in the repository: an `npm i` at the root would install every dependency of
+# the app (about 3 minutes). It is not in package.json.
+#
+# SECRETS (repository): SIGNALS_R2_ACCOUNT_ID, SIGNALS_R2_ACCESS_KEY_ID,
+# SIGNALS_R2_SECRET_ACCESS_KEY, SIGNALS_R2_BUCKET (the same keys as the signals
+# snapshot: the devices are under push/subscriptions/ in that bucket);
+# VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (the key pair that signs
+# each push; the public key is also in the ops console, src/lib/push.ts; the
+# subject is `mailto:` the owner). A lost private key means a new pair, and
+# each device turns notifications on again.
+
+name: Owner push
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'The owner-queue issue to push again (a number)'
+        required: false
+        default: ''
+      test:
+        description: 'Send a test notification to every device (no issue comment)'
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: 'Print the payload and the device count; send nothing'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number || inputs.issue || 'test' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  push:
+    name: Push to the owner's devices
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+        github.event.label.name == 'escalated' &&
+        contains(github.event.issue.labels.*.name, 'owner-queue'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install web-push (outside the repository)
+        run: npm i --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/owner-push" web-push@3.6.7
+
+      - name: Send
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_PUSH_MODULES: ${{ runner.temp }}/owner-push/node_modules
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          EVENT_ISSUE: ${{ github.event.issue.number }}
+          INPUT_ISSUE: ${{ inputs.issue }}
+          INPUT_TEST: ${{ inputs.test }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ "$INPUT_TEST" = "true" ]; then
+            args+=(--test)
+          elif [ -n "$EVENT_ISSUE" ]; then
+            args+=("--issue=$EVENT_ISSUE")
+          elif [[ "$INPUT_ISSUE" =~ ^[0-9]+$ ]]; then
+            args+=("--issue=$INPUT_ISSUE")
+          else
+            echo "owner-push: give the input issue (a number) or test=true"
+            exit 1
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          node --dns-result-order=ipv4first scripts/owner-push.mjs "${args[@]}"

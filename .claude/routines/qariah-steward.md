@@ -5,7 +5,7 @@ How to use this file (for the owner):
 - The routine's prompt at https://claude.ai/code/routines is one line:
     Follow .claude/routines/qariah-steward.md in the repository exactly.
   Then a change to this file changes the routine when it merges to qariah-main.
-- Schedule: every 4 hours, at 01, 05, 09, 13, 17 and 21 UTC (`0 1-23/4 * * *`). Connectors: Gmail (the escalation email). Environment: qariah-triage.
+- Schedule: every 4 hours, at 01, 05, 09, 13, 17 and 21 UTC (`0 1-23/4 * * *`). Connectors: Gmail (the backup email, when the phone push is not delivered). Environment: qariah-triage.
 - Setup, the create body and the rollback: docs/operations/cloud-triage.md, section 7.
 -->
 
@@ -115,21 +115,41 @@ node scripts/owner-queue.mjs escalate <n>
 ```
 
 It assigns the owner's GitHub login (`gh api repos/omar-zarka/qariah-v2` → `owner.login`)
-and adds the label `escalated`. GitHub pushes an assignment to his phone. Then one email
-through the Gmail connector, to the owner's address (the `owner.email` of
+and adds the label `escalated`. GitHub pushes an assignment to his phone.
+
+**The phone push (owner decision 2026-11-17: "push, email backup").** The label `escalated`
+starts the workflow `.github/workflows/owner-push.yml`. It sends a notification to each
+device that turned notifications on in the ops console (Pipeline page), and comments on the
+issue: `Pushed to <n> device(s) <ISO time>`, or `Push not delivered: <reason> <ISO time>`.
+After you label the items of this run, wait for that comment, up to 5 minutes for all of
+them together. Read the comments every 30 seconds:
+
+```bash
+gh api 'repos/omar-zarka/qariah-v2/issues/<n>/comments?per_page=100' \
+  --jq '[.[] | select(.body | startswith("Pushed to ") or startswith("Push not delivered: ")) | .body] | last'
+```
+
+**The backup email.** Send it only for the items of this run with no `Pushed to` comment
+after the wait: the push failed (`Push not delivered: …`) or did not run (no comment). One
+email through the Gmail connector, to the owner's address (the `owner.email` of
 `gh api user`, or the address in the latest commit on `qariah-main` by the owner), subject
 `Qariah owner queue: <n> item(s)`, body from the pattern in `scripts/lib/owner-queue.mjs`
 `escalationEmail`: for each item its number, priority, title, the exact reply text, and the
-issue link. Then comment on each issue: `Escalated: assigned, email sent <ISO time>`.
+issue link. Then comment on each issue: `Escalated: assigned, pushed` for an item with a
+`Pushed to` comment, or `Escalated: assigned, email sent <ISO time> (push: <reason or no
+comment>)` for an item in the email. In the report, name each item that went by email and
+why (the `Push not delivered` reason, or "no push comment in 5 minutes").
 
 **When to send.** `escalationPlan` in `scripts/lib/owner-queue.mjs` is the rule:
 
 - A **P0** (a production stop, an anomaly confirmed on the build in the ramp, a publish
-  that died half way) goes at once, in its own email.
+  that died half way) goes at once: the label (and so the push) now, and its own backup
+  email when the push is not delivered.
 - A **P1** waits for the 9am PT run (the first run at or after 9am PT: the run whose start
-  hour in `America/Los_Angeles` is 9 or 10; the routine fires at 01, 05, 09, 13, 17 and 21 UTC): one
-  email with every P1 of lane d. In every other run, a P1 of lane d only gets the
-  label `priority:P1` and the assignment; the 9am run sends the batch.
+  hour in `America/Los_Angeles` is 9 or 10; the routine fires at 01, 05, 09, 13, 17 and 21 UTC):
+  that run escalates every P1 of lane d (one push for each item) and sends one backup email
+  for the P1s with no `Pushed to` comment. In every other run, a P1 of lane d only gets the
+  label `priority:P1` and the assignment; the 9am run escalates the batch.
 - A **P2** of lane d becomes P1 (`node scripts/gh-issue.mjs label <n> priority:P1`) and
   waits for the batch.
 - An issue that already has the label `escalated` is never sent again. The owner's reply
@@ -169,7 +189,8 @@ The Mac hooks file `info` items named `a run waits: <task>`, `a run failed: <tas
 
 Start with the three answers of the global reporting rule: the status, what Omar must do
 (only the issue numbers escalated this run, with the reply text of each, or `Nothing`), and
-where each thing is. Then one line per issue handled: `#<n> <lane> <what you did>`. Then the
+where each thing is. For each escalated item, say how it reached the owner: `pushed`, or
+`email (push: <reason>)`. Then one line per issue handled: `#<n> <lane> <what you did>`. Then the
 count of escalations in the last 7 days against the target of 5.
 
 ## 6. End (always last, on every path)
@@ -189,7 +210,8 @@ bash scripts/run-end.sh steward <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
   cloud GitHub proxy refuses GraphQL. Use the scripts, or `gh api repos/omar-zarka/qariah-v2/...`
   (REST). `gh pr create` and `gh pr ready` are allowed (the proxy's pull-request set).
 - Never print a secret or the value of an environment variable.
-- Never send more than one email in a run, except a P0 in its own email.
+- Never send more than one email in a run, except a P0 in its own email. Send an email only
+  for an escalated item with no `Pushed to` comment after the 5-minute wait.
 - A call denied with `RUN LIMIT`: go to step 6 with `STOPPED-LIMIT`.
 - If a script this file names is missing or fails, say so at the top of the report. Never
   fall back to a hand-written result.

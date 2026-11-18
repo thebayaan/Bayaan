@@ -138,7 +138,7 @@ All reads work and no write reaches GitHub. The PR that added this file shows th
 
 The Steward works the owner queue (`docs/operations/feedback-graph.md` → "Owner queue and the
 Steward"). Same repository and environment as the triage routine (`qariah-triage`, read-only
-keys), every 4 hours, with the Gmail connector attached (the escalation email). The prompt is
+keys), every 4 hours, with the Gmail connector attached (the backup email: the Steward sends it only when the phone push of `.github/workflows/owner-push.yml` is not delivered). The prompt is
 one line:
 
 ```text
