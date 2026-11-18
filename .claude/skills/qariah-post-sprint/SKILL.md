@@ -15,7 +15,7 @@ description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe
 > - Run one native build at a time: one Gradle build or one xcodebuild, never two.
 > - Run `./gradlew --stop` in `android/` after each Gradle build, when no other Gradle build runs (`pgrep -f GradleWrapperMain` finds none). `--stop` stops each daemon of that Gradle version, and the build of another session with it.
 > - Shut down each emulator and simulator that no step uses. Do not shut down a device that the owner started.
-> - Run `bash scripts/disk-floor.sh build` before each native build. Below the build floor it deletes the regenerable output of idle trees (`scripts/disk-purge.mjs`). If it exits 1, stop the build. Step 16b gives the clean-up at close.
+> - Run `bash scripts/disk-floor.sh build` before the first native build, and `bash scripts/disk-floor.sh build-ios` before the iOS build that follows the Android build (issue #944). Below the build floor it deletes the regenerable output of idle trees (`scripts/disk-purge.mjs`). If it exits 1, stop the build. Step 16b gives the clean-up at close.
 
 Run these steps **in order** to close out a sprint cleanly before the next kickoff. This skill is **cold-start safe**: invoking `/qariah-post-sprint` in a fresh session is sufficient — Step 0 bootstraps context.
 
