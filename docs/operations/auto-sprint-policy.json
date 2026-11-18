@@ -15,7 +15,7 @@
     "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
     "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
     "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
-    "diskFloorGB": { "build": 28, "other": 5 },
+    "diskFloorGB": { "build": 28, "buildIos": 15, "other": 5 },
     "staleMarkerHours": 9
   },
   "_triageRunsInCloud": "The cutover switch of the cloud triage routine (planning/claude-cloud-migration-plan.md §12 Phase 1, docs/operations/cloud-triage.md). false (before the cutover, and during the shadow week 2026-09-28 to 2026-10-02): the local 1pm task qariah-daily-triage-fix-loop runs every step, and the cloud routine runs in shadow mode and posts to the issue 'Daily card (shadow)'. true (now, since the cutover on 2026-10-03, PR #526): the local task drops Part A and Steps 1.5, 2.5 and 4 and keeps Steps 3 and 3.5 only; the routine posts the card to 'Daily card'. To roll back, set it to false and pause the routine (docs/operations/cloud-triage.md §3). scripts/run-health.mjs reads it to know where the triage lines are.",

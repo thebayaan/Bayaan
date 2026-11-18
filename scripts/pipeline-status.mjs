@@ -125,6 +125,34 @@ function ghRaw(path) {
   return gh(['-H', 'Accept: application/vnd.github.raw+json', path]);
 }
 
+/**
+ * The "not read" warnings of one workflow run: the warning annotations of its jobs
+ * whose title says "not read". An error gives [] (the status must still come out).
+ */
+function notReadWarnings(repo, runId) {
+  try {
+    const jobs = ghList(
+      `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`,
+      'jobs',
+    );
+    const out = [];
+    for (const j of jobs) {
+      for (const a of ghList(
+        `repos/${repo}/check-runs/${j.id}/annotations?per_page=100`,
+      ))
+        if (a.annotation_level === 'warning' && /not read/i.test(a.title || ''))
+          out.push(
+            String(a.message || a.title)
+              .split('\n')[0]
+              .slice(0, 300),
+          );
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /** Read the inputs from GitHub. */
 export function readSources(repo, now) {
   const trunk = gh([`repos/${repo}`, '--jq', '.default_branch']).trim();
@@ -160,7 +188,7 @@ export function readSources(repo, now) {
     gh([
       `repos/${repo}/actions/workflows/${query}`,
       '--jq',
-      '.workflow_runs[] | {status, conclusion, created_at, html_url} | tojson',
+      '.workflow_runs[] | {id, status, conclusion, created_at, html_url} | tojson',
     ])
       .split('\n')
       .filter(Boolean)
@@ -170,6 +198,12 @@ export function readSources(repo, now) {
     workflowsManual[wf] = runsOf(
       `${wf}/runs?event=workflow_dispatch&status=success&per_page=1`,
     );
+    // A source that a collector could not read (an outage on the other side) is a
+    // warning in a run that passed (2026-11-18, the App Store Connect 500s). Read
+    // the "not read" warnings of the newest scheduled run, so Collect shows them.
+    const r0 = workflows[wf].find(r => r.status === 'completed');
+    if (r0?.conclusion === 'success')
+      r0.warnings = notReadWarnings(repo, r0.id);
   }
   // Keep only the fields that the rules read: a saved fixture stays small.
   const slimIssue = i => ({

@@ -33,7 +33,9 @@
 #                  Gated on the repo variable V2_APPSTORE_LAUNCH_DATE (v2 went
 #                  public on the App Store 2026-08-11); reviews older than that are
 #                  the v1 Flutter build and are skipped. Unset the variable and the
-#                  lane early-returns without an API call.
+#                  lane early-returns without an API call. An Apple 5xx or no answer
+#                  gets three more tries (5 s, 15 s, 45 s); then the step warns, sets
+#                  the output not_read (the digest shows it) and passes. A 4xx fails.
 #   6. testflight-feedback — scripts/testflight-feedback-triage.mjs: TestFlight
 #                  tester feedback, keyword-categorized (audio/download/loading/
 #                  content/ux-regression) + near-dup-collapsed across testers.
@@ -209,6 +211,10 @@ jobs:
             --max=15 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
+      # An Apple outage (HTTP 5xx or no answer, after three more tries at 5 s, 15 s
+      # and 45 s) is a warning, not a failure: the step exits 0 and sets the output
+      # not_read, which the digest shows. A 4xx (auth, permission) still fails it.
+      # Apple answered 500 on 11-13, 11-14 and 11-17, and each run went red.
       - name: App Store reviews → issues
         id: appstore-reviews
         continue-on-error: true
@@ -319,6 +325,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST_WEBHOOK_URL: ${{ secrets.DIGEST_WEBHOOK_URL }}
+          # One line for each source that a collector could not read today (an
+          # outage on the other side). The digest shows each line at the top.
+          DIGEST_NOT_READ: ${{ steps.appstore-reviews.outputs.not_read }}
         run: |
           node scripts/triage-digest.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
