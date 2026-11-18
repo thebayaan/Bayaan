@@ -97,13 +97,15 @@ export default function MushafScreen() {
 
   // @ai-start
   // Qariah (#281): a link to this open reader turns it to the link's page and
-  // surah (the reader's own target is worked out once).
+  // surah (the reader's own target is worked out once). Its verse flashes
+  // (#982).
   const linkTarget =
     open.state === 'ready' ? resolveLinkTarget(params) : undefined;
-  useReaderLinkPage(
+  const link = useReaderLinkPage(
     linkTarget?.page ?? 1,
     open.state === 'ready',
     linkTarget?.surahId,
+    linkTarget,
   );
   // Qariah (PR #203): REPORT-ONLY content-stall watchdog on the loading view.
   useContentReadyWatchdog({
@@ -142,6 +144,7 @@ export default function MushafScreen() {
       <>
         <MushafReader
           target={open.target}
+          flashTarget={link ?? undefined} // @ai Qariah (#982)
           playerOptions={params.playerOptions === '1'}
           covered={open.data !== 'ready'}
           onFirstContent={onFirstContent}
@@ -216,14 +219,22 @@ function MushafLoadFailed({retry}: {retry: () => void}) {
 
 // @ai-start
 // The reader at its open target. The target is fixed, so each effect here runs
-// once: the player options open once, and the verse flashes once.
+// once: the player options open once, and the verse flashes once. A link to
+// the open reader gives a new `flashTarget`, and its verse flashes too.
 function MushafReader({
   target,
+  flashTarget = target,
   playerOptions,
   covered,
   onFirstContent,
 }: {
   target: MushafOpenTarget;
+  /**
+   * The verse to flash: the open target, or the verse of a later link to the
+   * open reader (a new object for each link, so a second link to the same
+   * verse flashes it again).
+   */
+  flashTarget?: Pick<MushafOpenTarget, 'page' | 'verseKey' | 'anchor'>;
   /** The player's Repeat opened the reader: show the player options. */
   playerOptions: boolean;
   /**
@@ -235,7 +246,7 @@ function MushafReader({
   onFirstContent: () => void;
 }) {
   const {theme} = useTheme();
-  const {page, anchor, verseKey} = target;
+  const {page} = target;
 
   // The options of the player's Repeat need the page (VerseActionsSheet).
   useEffect(() => {
@@ -246,6 +257,8 @@ function MushafReader({
 
   // Set verse highlight on mount, auto-clear after 3s, clear on unmount
   useEffect(() => {
+    // @ai The open target's verse, or the verse of a later link.
+    const {page: flashPage, anchor, verseKey} = flashTarget;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flash = () => {
@@ -254,9 +267,13 @@ function MushafReader({
       if (!unitSelection && !verseKey) return;
       const selection = useMushafVerseSelectionStore.getState();
       if (unitSelection) {
-        selection.selectUnits(unitSelection.rewayah, unitSelection.units, page);
+        selection.selectUnits(
+          unitSelection.rewayah,
+          unitSelection.units,
+          flashPage, // @ai
+        );
       } else if (verseKey) {
-        selection.selectVerse(verseKey, page);
+        selection.selectVerse(verseKey, flashPage); // @ai
       }
       timer = setTimeout(() => {
         useMushafVerseSelectionStore.getState().clearSelection();
@@ -283,7 +300,7 @@ function MushafReader({
       if (timer !== null) clearTimeout(timer);
       useMushafVerseSelectionStore.getState().clearSelection();
     };
-  }, [anchor, verseKey, page]);
+  }, [flashTarget]); // @ai
 
   return (
     <View
@@ -294,7 +311,7 @@ function MushafReader({
       <MushafViewer
         pageNumber={page}
         initialSurahId={target.surahId}
-        initialVerseKey={verseKey}
+        initialVerseKey={target.verseKey} // @ai
         onFirstContent={onFirstContent}
       />
     </View>
@@ -311,20 +328,18 @@ function MushafReader({
  * Qariah (#281): the page and surah of a link to the open reader, worked out
  * as useMushafOpenTarget works out the open target.
  */
-function resolveLinkTarget(params: MushafScreenParams): {
-  page: number;
-  surahId?: number;
-} {
-  const {surah, page, ayah} = params;
+function resolveLinkTarget(params: MushafScreenParams): MushafOpenTarget {
+  const {surah, page, ayah, anchor} = params;
+  const verseKey = surah && ayah ? `${surah}:${ayah}` : undefined;
   const p = page ? parseInt(page, 10) : NaN;
-  if (p >= 1 && p <= 604) return {page: p};
+  if (p >= 1 && p <= 604) return {page: p, verseKey, anchor};
   const dk = digitalKhattDataService;
   const s = surah ? parseInt(surah, 10) : NaN;
   const surahStart = dk.getSurahStartPages()[s];
   const surahId = !page && surahStart ? s : undefined;
   const versePage =
     surah && ayah ? dk.getPageForVerse(`${s}:${parseInt(ayah, 10)}`) : 0;
-  return {page: versePage || surahStart || 1, surahId};
+  return {page: versePage || surahStart || 1, surahId, verseKey, anchor};
 }
 
 const surahNameOf = (surah: number): string =>

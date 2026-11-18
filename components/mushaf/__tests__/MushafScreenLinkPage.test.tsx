@@ -6,6 +6,8 @@
  * then asks the open viewer to turn (mushafNavigationStore.requestId rises).
  * A surah-only link (qariah://quran/86) also names its surah, so the header
  * shows At-Tariq on page 591, where At-Tariq and Al-A'la start.
+ * A link that names a verse also selects and flashes it (#982), as the
+ * first open does.
  * Lives outside app/ because every file there is bundled as a route.
  */
 import React, {act} from 'react';
@@ -98,17 +100,20 @@ jest.mock('@/services/timestamps/TimestampFetchService', () => ({
   timestampFetchService: {hasSurah: () => true, hasSource: () => true},
 }));
 
+// A stored anchor names a unit of the shown rewayah (#982 anchor case).
+const mockSelectionForAnchor = jest.fn((_anchor: string): unknown => null);
 jest.mock('@/services/mushaf/MushafVerseMapService', () => ({
   mushafVerseMapService: {
     getOrderedVerseKeysForPage: () => [],
     isShownVerseUnitsPending: () => false,
   },
-  selectionForAnchor: () => null,
+  selectionForAnchor: (anchor: string) => mockSelectionForAnchor(anchor),
   whenShownVerseUnitsResolved: () => Promise.resolve(),
 }));
 
 import MushafScreen from '@/app/mushaf';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
+import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -127,7 +132,19 @@ function route(params: Record<string, string>): void {
 
 const request = () => useMushafNavigationStore.getState();
 
+/** Each selection the screen makes ("verse@page"); a clear adds nothing. */
+let flashes: string[] = [];
+let unsubscribe: () => void = () => undefined;
+const selected = () => useMushafVerseSelectionStore.getState().selectedVerseKey;
+
 beforeEach(() => {
+  flashes = [];
+  mockSelectionForAnchor.mockImplementation(() => null);
+  useMushafVerseSelectionStore.getState().clearSelection();
+  unsubscribe = useMushafVerseSelectionStore.subscribe(s => {
+    if (s.selectedVerseKey)
+      flashes.push(`${s.selectedVerseKey}@${s.selectedPageNumber}`);
+  });
   jest.useFakeTimers();
   useMushafNavigationStore.setState({
     targetPage: null,
@@ -140,6 +157,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unsubscribe();
   act(() => renderer?.unmount());
   renderer = null;
   errorSpy.mockRestore();
@@ -184,5 +202,56 @@ it('an ayah link (with its page) asks for the page and no surah', () => {
     requestId: 1,
     targetPage: 591,
     targetSurahId: null,
+  });
+});
+
+describe('a link that names a verse (#982)', () => {
+  it('the first open flashes its verse once', () => {
+    route({surah: '2', ayah: '255', page: '42'});
+    // A render with the same route params is not a link.
+    act(() => renderer?.update(<MushafScreen />));
+    expect(flashes).toEqual(['2:255@42']);
+    act(() => jest.advanceTimersByTime(3000));
+    expect(selected()).toBeNull();
+  });
+
+  it('a link with a new verse to the open reader selects and flashes it', () => {
+    route({surah: '2', ayah: '255', page: '42'});
+    route({surah: '3', ayah: '7', page: '50'});
+    expect(request()).toMatchObject({requestId: 1, targetPage: 50});
+    // One flash for the open, one for the link: no double flash.
+    expect(flashes).toEqual(['2:255@42', '3:7@50']);
+    expect(selected()).toBe('3:7');
+    act(() => jest.advanceTimersByTime(3000));
+    expect(selected()).toBeNull();
+  });
+
+  it('the flash of the first open ends when a link comes', () => {
+    route({surah: '2', ayah: '255', page: '42'});
+    act(() => jest.advanceTimersByTime(1000));
+    route({page: '100'});
+    // A page link names no verse: nothing new flashes, and the old one goes.
+    expect(flashes).toEqual(['2:255@42']);
+    expect(selected()).toBeNull();
+  });
+
+  it('a second link to the same verse flashes it again', () => {
+    route({page: '50'});
+    route({surah: '3', ayah: '7', page: '50'});
+    act(() => jest.advanceTimersByTime(3000));
+    route({surah: '3', ayah: '7', page: '50'});
+    expect(flashes).toEqual(['3:7@50', '3:7@50']);
+    expect(selected()).toBe('3:7');
+  });
+
+  it('a link with a stored anchor selects the unit that it names', () => {
+    const unit = {key: '3:7', anchor: '3:7', hafsKeys: ['3:7']};
+    mockSelectionForAnchor.mockImplementation(anchor =>
+      anchor === '3:7' ? {rewayah: 'hafs', units: [unit]} : null,
+    );
+    route({page: '50'});
+    route({surah: '3', ayah: '7', page: '50', anchor: '3:7'});
+    expect(mockSelectionForAnchor).toHaveBeenCalledWith('3:7');
+    expect(flashes).toEqual(['3:7@50']);
   });
 });
