@@ -96,6 +96,54 @@ describe('evidence-block.validate', () => {
     assert.equal(r.ok, true);
     assert.equal(extractBlock(text).includes('Pixel 3'), true);
   });
+  // 2026-11-18: a bug that a verification run found (the auto-sprint, the
+  // Release Auditor, a sync adoption) points at a file and line on a named
+  // branch or commit, and at the run's report or the owner-queue item (#982).
+  const verification = v => `### Evidence
+- Platform: both
+- Builds: 4657
+- Bug class: A
+- Signature: mushaf-link-flash
+- Verification: ${v}`;
+  it('accepts a verification pointer: file:line on a branch, from an owner-queue item', () => {
+    const r = validate(
+      verification(
+        'app/mushaf.tsx:247 on origin/auto/2026-11-17 · from: #982 (auto-sprint 2026-11-17 review)',
+      ),
+    );
+    assert.equal(r.ok, true, JSON.stringify(r.missing));
+    assert.deepEqual(r.pointers, ['verification']);
+  });
+  it('accepts a verification pointer on a commit, from a run report file', () => {
+    for (const v of [
+      '`store/mushafNavigationStore.ts:28` on commit 145464adc · from: planning/auto-sprints/2026-11-17-plan.md',
+      'app/mushaf.tsx:100 on chore/upstream-sync-2026-11-16-473a41cf0 · from: `planning/auto-sprints/2026-11-17-plan.md`',
+      'scripts/disk-floor.sh:72 on qariah-main · from: #976',
+    ])
+      assert.equal(validate(verification(v)).ok, true, v);
+  });
+  it('rejects a verification pointer with no line, no branch or commit, or no source', () => {
+    for (const v of [
+      'app/mushaf.tsx on origin/auto/2026-11-17 · from: #982', // no line
+      'app/mushaf.tsx:247 · from: #982', // no branch or commit
+      'app/mushaf.tsx:247 on build 4657 · from: #982', // a build is not a ref
+      'app/mushaf.tsx:247 on origin/auto/2026-11-17', // no source
+      'the auto-sprint review found it in the reader · from: #982', // prose
+      'none',
+    ]) {
+      const r = validate(verification(v));
+      assert.equal(r.ok, false, v);
+      assert.ok(r.missing.some(m => m.startsWith('at least one hard pointer')), v);
+    }
+  });
+  it('a verification pointer does not replace the required fields', () => {
+    const r = validate(`### Evidence
+- Verification: app/mushaf.tsx:247 on origin/auto/2026-11-17 · from: #982`);
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.pointers, ['verification']);
+    assert.ok(r.missing.some(m => m.startsWith('platform')));
+    assert.ok(r.missing.some(m => m.startsWith('signature')));
+  });
   it('renderSkeleton round-trips through parseFields', () => {
     const sk = renderSkeleton({
       platform: 'android',
@@ -105,6 +153,7 @@ describe('evidence-block.validate', () => {
       sentry: 'QARIAHV2-C (2 events / 1 users)',
     });
     assert.equal(validate(sk).ok, true);
+    assert.match(sk, /^- Verification: <fill>$/m);
   });
 });
 

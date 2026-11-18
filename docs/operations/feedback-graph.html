@@ -248,7 +248,7 @@ stateDiagram-v2
       <table>
         <tr><th>Edge</th><th>Payload</th></tr>
         <tr><td>L2 → L3</td><td>issue in <code>feedback</code> or <code>investigation</code>, its <code>incident:&lt;key&gt;</code>, ledger status, attribution verdict</td></tr>
-        <tr><td>L3 → L4</td><td><code>loop-actionable</code> + a valid <code>### Evidence</code> block: platform, build range, bug class A/B, <code>--signature</code>, one hard pointer (Sentry shortId + count · PostHog distinct_id + sequence · device repro)</td></tr>
+        <tr><td>L3 → L4</td><td><code>loop-actionable</code> + a valid <code>### Evidence</code> block: platform, build range, bug class A/B, <code>--signature</code>, one hard pointer (Sentry shortId + count · PostHog distinct_id + sequence · device repro · verification: file:line on a branch or commit + the run report or the queue item)</td></tr>
         <tr><td>L4 → L5</td><td>draft PR with <code>Refs #n</code>, root cause, gate table, device checklist; checks green; mergeable</td></tr>
         <tr><td>L5 → L6</td><td>sprint branch SHA, Tier-2 PASS on both platforms, review verdicts, the issue numbers the branch fixes</td></tr>
         <tr><td>L6 → L7</td><td>build number, <code>fixed-in</code> labels, <code>buildsToWatch</code>, <code>build/auto-sprint-last.json</code></td></tr>

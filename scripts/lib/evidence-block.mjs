@@ -20,13 +20,24 @@
 //   - Sentry: QARIAHV2-C (8 events / 4 users, releases 3.2.0+1713..3.2.1+1718)
 //   - PostHog: distinct_id 1b2c… — playback_started → playback_killed_in_background (2026-09-01T19:02Z)
 //   - Repro: Pixel 3 · build 1717 · steps: … · observed: … · expected: … · artifact: planning/boot-gate-evidence/…
+//   - Verification: app/mushaf.tsx:247 on origin/auto/2026-11-17 · from: #982
 //
 // Required: Platform, Builds, Bug class, Signature, and AT LEAST ONE hard
 // pointer — Sentry (a shortId with an events/users count), PostHog (a
-// distinct_id plus a fault-event sequence), or Repro (device, build, steps,
-// observed, expected). Prose alone never validates: "the app crashes sometimes"
-// has no pointer, so #234-style how-tos and #110/#115-style content judgments
-// fail here by construction.
+// distinct_id plus a fault-event sequence), Repro (device, build, steps,
+// observed, expected), or Verification (below). Prose alone never validates:
+// "the app crashes sometimes" has no pointer, so #234-style how-tos and
+// #110/#115-style content judgments fail here by construction.
+//
+// Verification (2026-11-18): a bug that a verification run found (the
+// auto-sprint, the Release Auditor, a sync adoption) has no Sentry or PostHog
+// id, and often no device repro: a code review found it. Its pointer is a
+// file and line on a named branch or commit, and the run's report or the
+// owner-queue item that it came from:
+//   <path>:<line> on <branch or commit> · from: <#issue | report file>
+// The branch or commit comes after "on" (`origin/auto/2026-11-17`,
+// `chore/upstream-sync-…`, a 7- to 40-character sha). Before this, such an
+// item (#982) waited in the Steward's lane b with "no hard pointer".
 //
 // CLI (used by qariah-triage-remediate Step 2 and by the investigate step):
 //   node scripts/lib/evidence-block.mjs --file=body.md    # or --file body.md
@@ -74,7 +85,7 @@ export const HEADING_RE = /^#{2,4}\s*evidence\s*$/im;
 export const MARKER_RE = /<!--\s*evidence:v1\s*-->/i;
 
 export const REQUIRED_FIELDS = ['platform', 'builds', 'bug class', 'signature'];
-export const POINTER_FIELDS = ['sentry', 'posthog', 'repro'];
+export const POINTER_FIELDS = ['sentry', 'posthog', 'repro', 'verification'];
 
 const SENTRY_SHORT_RE = /\b[A-Z][A-Z0-9]+-[A-Z0-9]{1,4}\b/;
 const COUNT_RE = /\d+\s*(events?|users?|sessions?)/i;
@@ -82,6 +93,12 @@ const UUID_RE =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const BUILD_RE = /\b\d{3,5}\b/;
 const REPRO_PARTS = ['steps', 'observed', 'expected'];
+// Verification: `<path>.<ext>:<line>`, `on <branch|sha>`, `from: <#n|report file>`.
+const FILE_LINE_RE = /(?:^|[\s`(])[\w.@-]+(?:\/[\w.@-]+)*\.[A-Za-z0-9]{1,6}:\d+\b/;
+const ON_REF_RE =
+  /\bon\s+(?:branch\s+|commit\s+)?`?(?:[0-9a-f]{7,40}\b|[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+|qariah-main\b)/;
+const FROM_RE =
+  /\bfrom:\s*`?(?:#\d+\b|[\w.@-]+(?:\/[\w.@-]+)*\.(?:md|ndjson|json|txt|log)\b)/i;
 
 /**
  * Extract the LAST evidence block in `text` (a later comment supersedes an
@@ -127,6 +144,8 @@ function pointerOk(kind, value) {
     const low = v.toLowerCase();
     return BUILD_RE.test(v) && REPRO_PARTS.every(p => low.includes(`${p}:`));
   }
+  if (kind === 'verification')
+    return FILE_LINE_RE.test(v) && ON_REF_RE.test(v) && FROM_RE.test(v);
   return false;
 }
 
@@ -164,7 +183,7 @@ export function validate(text) {
   const pointers = POINTER_FIELDS.filter(k => pointerOk(k, fields[k]));
   if (!pointers.length)
     missing.push(
-      'at least one hard pointer (sentry shortId+count | posthog distinct_id+sequence | repro device+build+steps+observed+expected)',
+      'at least one hard pointer (sentry shortId+count | posthog distinct_id+sequence | repro device+build+steps+observed+expected | verification file:line on <branch|commit> + from: <#issue|report>)',
     );
 
   return {ok: missing.length === 0, missing, pointers, fields, block};
@@ -182,6 +201,7 @@ export function renderSkeleton(fields = {}) {
     `- Sentry: ${f('sentry')}`,
     `- PostHog: ${f('posthog')}`,
     `- Repro: ${f('repro')}`,
+    `- Verification: ${f('verification')}`,
   ].join('\n');
 }
 
