@@ -17,6 +17,7 @@
 import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 import {
+  ownerFromRemote,
   queueItem,
   renderTable,
   roundUpText,
@@ -35,10 +36,7 @@ function parseArgs(argv) {
   return o;
 }
 
-function api(path) {
-  const out = execFileSync('gh', ['api', '--paginate', path], {
-    encoding: 'utf8',
-  });
+function joinPages(out) {
   // --paginate concatenates arrays; join them.
   return JSON.parse(
     '[' +
@@ -50,9 +48,53 @@ function api(path) {
   );
 }
 
+// A cloud session's `gh` token can be scoped to this repository only, and
+// then GitHub answers 403 for thebayaan/Bayaan. The repository is public, so
+// read it without a token: one page of 100 items, inside the limit of 60
+// unauthenticated requests an hour.
+function publicApi(path) {
+  const url = `https://api.github.com/${path}`;
+  const out = execFileSync(
+    'curl',
+    ['-fsSL', '-H', 'Accept: application/vnd.github+json', url],
+    {encoding: 'utf8'},
+  );
+  return JSON.parse(out);
+}
+
+let tokenRefused = false;
+function api(path) {
+  if (!tokenRefused) {
+    try {
+      return joinPages(
+        execFileSync('gh', ['api', '--paginate', path], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        }),
+      );
+    } catch (e) {
+      const why = `${e.stderr || ''} ${e.message || ''}`;
+      if (!/\b(401|403|404)\b|not accessible|Bad credentials/i.test(why)) {
+        throw e;
+      }
+      tokenRefused = true;
+      console.error(
+        'upstream-queue: the gh token cannot read the upstream repository; reading it without a token',
+      );
+    }
+  }
+  return publicApi(path);
+}
+
 function readQueue(o) {
   const me =
     o.author ||
+    process.env.UPSTREAM_AUTHOR ||
+    ownerFromRemote(
+      execFileSync('git', ['remote', 'get-url', 'origin'], {
+        encoding: 'utf8',
+      }),
+    ) ||
     execFileSync('gh', ['api', 'user', '--jq', '.login'], {
       encoding: 'utf8',
     }).trim();

@@ -9,6 +9,7 @@ import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PING_DAYS,
+  ownerFromRemote,
   QUEUE_LIMIT,
   queueItem,
   renderTable,
@@ -183,5 +184,32 @@ describe('roundUpText', () => {
     );
     assert.ok(!text.includes('#481'), 'a 4-day wait is under the threshold');
     assert.equal(PING_DAYS, 7);
+  });
+});
+
+describe('ownerFromRemote', () => {
+  it('reads the owner from SSH, HTTPS and proxy URLs', () => {
+    assert.equal(
+      ownerFromRemote('git@github.com:omar-zarka/qariah-v2.git'),
+      'omar-zarka',
+    );
+    assert.equal(
+      ownerFromRemote('https://github.com/omar-zarka/qariah-v2.git\n'),
+      'omar-zarka',
+    );
+    assert.equal(
+      ownerFromRemote('https://github.com/omar-zarka/qariah-v2'),
+      'omar-zarka',
+    );
+    assert.equal(
+      ownerFromRemote(
+        'http://local_proxy@127.0.0.1:12345/git/omar-zarka/qariah-v2',
+      ),
+      'omar-zarka',
+    );
+  });
+  it('returns an empty string when there is no owner', () => {
+    assert.equal(ownerFromRemote(''), '');
+    assert.equal(ownerFromRemote(undefined), '');
   });
 });

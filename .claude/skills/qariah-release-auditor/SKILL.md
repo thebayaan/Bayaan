@@ -81,7 +81,7 @@ A candidate with no UX task passes the gate with `no UX task in this build`.
 
 The script chooses what you check, so that you do not choose only what looks good. It reads `~/qariah-releases/evidence/*/results.ndjson` since the last public beta.
 
-1. `node scripts/release-audit.mjs sample --kind=artifacts --n=5`. Open each one. It must show what its case claims, on the build it names. `NO ARTIFACT` is a FAIL of that claim.
+1. `node scripts/release-audit.mjs sample --kind=artifacts --n=5`. Open each one. It must show what its case claims, on the build it names. `NO ARTIFACT` is a FAIL of that claim. An Android claim also prints an `install:` line from `android-<device>-install.txt` (#832). `DIFFERS from the claim build` is a FAIL of that claim. `install: MISSING` is a FAIL for a run that started after #832 merged; for an older run, name it in the report.
 2. `node scripts/release-audit.mjs sample --kind=cases --n=5`. Run those five agent cases again on the candidate. A rerun that fails is a FAIL. Do not change a device setting in this audit (catalog rule R8): when a sampled case needs that, or needs an account that does not exist yet, take the next case and name the skipped one in the report.
 3. With `no claims to sample`, write that in the report: the gate passes with nothing to check.
 
@@ -95,13 +95,13 @@ node scripts/release-audit.mjs post --verdict=READY --action=public-beta --build
 
 Use `--verdict=NOT-READY` when any gate failed. The script refuses a READY with no `### What to Test` section, with a table row that says FAIL or NOT RUN, for a commit that is not on `qariah-main`, for a build that is not above the newest build on App Store Connect, and for a closed train. A refusal means NOT READY: post that.
 
-**Tell Omar through the queue.** A READY is his decision: file it, with the exact reply text, due in 2 days:
+**Tell Omar through the queue.** A READY is his decision: file it, with the exact reply text, due in 2 days. Use `--reply-kind=promotion --build=<build>`. The script writes the reply text from `approvalReply` in `scripts/lib/promotion-approval.mjs`, the source that the Promoter reads. Do not put the reply text in `--reply`: the publish guard denies a command that holds the text of a release approval (#835).
 
 ```bash
-node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply="owner-reply: go public-beta <build>" --due=<date +2 days> --body-file=<the report>
+node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=auditor --key=ready-<build> --title="Publish public beta <build>?" --reply-kind=promotion --build=<build> --due=<date +2 days> --body-file=<the report>
 ```
 
-The Steward escalates it (an assignment and one email at 9am PT). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked.
+The Steward escalates it at 9am PT (an assignment and a phone push; an email only when the push is not delivered). A comment from his own login sends him no GitHub notice, so also load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is READY. Reply on the Daily card to publish`. Send nothing for a NOT READY: its findings are in the queue, and the `RELEASE` section and the run-health line have the verdict. Do not use AskUserQuestion. Put the question in the owner queue (`owner-queue.mjs ask`) and end the run. An unattended run has nobody to answer it: a run that waits for an answer is skipped the next day and nobody is told. The queue is how the owner gets asked.
 
 ## 5. Teardown
 

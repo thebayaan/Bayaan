@@ -1,0 +1,97 @@
+name: Qariah checks
+
+# Qariah's own blocking CI steps (TECH_DEBT #359, issue #906). They ran inside
+# the upstream files lint.yml and test.yml until 2026-11-15, so each upstream
+# sync had to carry about 40 lines of Qariah steps in those two files. The
+# triggers, the draft rule and the concurrency are the same as in lint.yml and
+# test.yml. main-check.yml calls this workflow on the qariah-main head.
+on:
+  workflow_call:
+  push:
+    branches: ['release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qariah:
+    # A draft pull request runs nothing: it reports this job as skipped. The job
+    # runs when the PR is ready, and on each later push (owner, 2026-11-01).
+    if: github.event.pull_request.draft != true
+    # One job, not one for each step: GitHub bills each job as at least one minute.
+    name: Qariah checks (duplicate keys, Qariah-owned ESLint, branding, script tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Blocking: tsc does not check JS files for duplicate keys. ESLint skips dot-folders: hence `.claude/hooks`.
+      - name: Duplicate object keys (JS)
+        if: success() || failure()
+        run: >-
+          npx eslint --no-eslintrc --no-inline-config
+          --no-error-on-unmatched-pattern
+          --env es2024,node,browser
+          --parser-options 'ecmaVersion:latest'
+          --parser-options 'sourceType:module'
+          --rule 'no-dupe-keys: error'
+          --ext .js,.cjs,.mjs
+          --ignore-pattern 'node_modules/'
+          --ignore-pattern 'ios/'
+          --ignore-pattern 'android/'
+          --ignore-pattern '.claude/worktrees/'
+          . .claude/hooks
+
+      # Blocking (TECH_DEBT #236): ESLint on the files absent from the upstream tree at the pinned SHA
+      # (scripts/lint-qariah-owned.upstream-sha; each absorption PR updates it). A failed fetch fails the step.
+      - name: Fetch the upstream file names
+        if: success() || failure()
+        run: |
+          PIN="$(node scripts/lint-qariah-owned.mjs --print-pin)"
+          git remote add upstream https://github.com/thebayaan/Bayaan.git
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 --filter=blob:none upstream "$PIN" && exit 0
+            echo "Fetch attempt $attempt failed." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: ESLint (Qariah-owned files)
+        if: success() || failure()
+        run: node scripts/lint-qariah-owned.mjs
+
+      # Hard rule #4.
+      - name: Branding (no hardcoded Bayaan brand strings)
+        if: success() || failure()
+        run: bash scripts/check-branding.sh
+
+      # Jest does not collect the node:test *.test.mjs files (TECH_DEBT #175).
+      - name: Script tests (node --test)
+        if: success() || failure()
+        run: npm run test:scripts

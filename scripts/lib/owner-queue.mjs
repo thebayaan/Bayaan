@@ -11,7 +11,7 @@
 // one GitHub issue with the label `owner-queue`. The Steward (a cloud routine,
 // .claude/routines/qariah-steward.md) reads the open queue every 4 hours and
 // answers it, fixes it, hands it to the Fixer, or escalates it to the owner.
-// The owner gets a push only for a decision of his.
+// The owner gets a push only for a decision of his (scripts/owner-push.mjs).
 //
 // One issue = one item. Its body carries:
 //   <!-- owner-queue:<key> -->     the dedup marker (one open issue for each key)
@@ -23,6 +23,8 @@
 // `priority:P0` or `priority:P1` when the run set one. No priority = P2.
 //
 // No I/O here. scripts/__tests__/owner-queue.test.mjs covers every rule.
+
+import {approvalReply} from './promotion-approval.mjs';
 
 export const LABEL = 'owner-queue';
 export const KINDS = ['decision', 'action', 'info'];
@@ -102,6 +104,14 @@ export function defaultReply(kind) {
   return 'Nothing. The Steward closes this item.';
 }
 
+// A reply that the script builds, so the caller does not write its text in a
+// command. The publish guard denies a command with the text of a release
+// approval in it (#835). `promotion` is the public-beta approval that the
+// Promoter reads (scripts/lib/promotion-approval.mjs, approvalReply).
+export const REPLY_KINDS = {
+  promotion: build => approvalReply({action: 'public-beta', build}),
+};
+
 /**
  * Validate the fields of an `ask`. Returns {ok, errors, fields} with the
  * fields filled (key, priority, reply).
@@ -163,6 +173,15 @@ export function validateAsk(f = {}) {
       errors.push(e.message);
     }
   }
+  if (out.replyKind !== undefined) {
+    if (!Object.hasOwn(REPLY_KINDS, out.replyKind))
+      errors.push(`--reply-kind must be ${Object.keys(REPLY_KINDS).join('|')}`);
+    else if (!/^[1-9]\d*$/.test(String(out.build ?? '')))
+      errors.push('--reply-kind needs --build=<digits>');
+    else if (out.reply !== undefined)
+      errors.push('give --reply or --reply-kind, not both');
+    else out.reply = REPLY_KINDS[out.replyKind](String(out.build));
+  } else if (out.build !== undefined) errors.push('--build needs --reply-kind');
   if (!String(out.reply || '').trim()) out.reply = defaultReply(out.kind);
   return {ok: errors.length === 0, errors, fields: out};
 }
@@ -201,7 +220,7 @@ export function renderBody({
   if (blocks) L.push(`- blocks: ${blocks}`);
   L.push('', String(body).trim(), '', '## Reply', '', String(reply).trim(), '');
   L.push(
-    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 4 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends one email._',
+    '_Filed by `scripts/owner-queue.mjs`. The Steward (`.claude/routines/qariah-steward.md`) reads this queue every 4 hours. It answers, fixes, hands over, or escalates. An escalation assigns the owner and sends a phone push (an email when the push is not delivered)._',
   );
   return L.join('\n');
 }

@@ -69,7 +69,7 @@ Then split:
 
 ### Step 0.6b — Adopt the weekly upstream-sync PR (owner decision 2026-11-04)
 
-The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud routine, Monday 18:00 UTC) makes the weekly sync PR ready: label `upstream-sync`, branch `chore/upstream-sync-<date>-<sha>`, a body with every conflict file and its resolution, the static gates green (`docs/operations/auto-sprint-policy.json` → `adopt.upstreamSync`). **An absorption merges only after a green verification beta on both platforms** — this step is that beta. Adopt it like a loop draft, with three differences:
+The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud routine, Tuesday 06:00 UTC) makes the weekly sync PR ready: label `upstream-sync`, branch `chore/upstream-sync-<date>-<sha>`, a body with every conflict file and its resolution, the static gates green (`docs/operations/auto-sprint-policy.json` → `adopt.upstreamSync`). **An absorption merges only after a green verification beta on both platforms** — this step is that beta. Adopt it like a loop draft, with three differences:
 
 1. **Alone.** A run that adopts a sync PR adopts no loop draft and picks up no issue (`adopt.upstreamSync.adoptAlone`). A red gate then names the absorption, not a mix. The loop drafts wait one day.
 2. **Never when `needs-decision`.** A held sync (a conflict in a Qariah seam file — auth, user-state, branding, flags, catalog —, an Expo major change, or more than `maxConflictFiles` conflict files) waits for the owner: the Steward filed the owner-queue item or the card line. Skip it and say so.
@@ -102,7 +102,7 @@ These nine steps are the spine of every close-out, defined in full here (no exte
    - **Stage 2, when a risk trigger fires:** read the fired triggers in the plan's Test cases section. Check them again against the diff (`docs/operations/verification-tiers.md` → "When to run the full regression (Stage 2)"). Interactive sprint: run the `agent` cases, and the agent part of the `both` cases, of each area that a fired trigger adds. Start with the regression suite (`maestro test --include-tags=regression .maestro/`, both platforms; add `--exclude-tags=ios-only` on Android and `--exclude-tags=android-only` on iOS), then run the cases with no flow by their steps. **Policy mode runs this too** (`verify.stage2`), on the Pixel 3, the Galaxy A10s and the test iPhone. When the run cannot finish these cases inside its limits, write the rest as `NOT RUN — run limit`; the PR is held (Step 16). BrowserStack is out (owner, 2026-11-01).
 
    Write each result (id, platform, PASS, FAIL, `KNOWN` or `NOT RUN — <reason>`) into the retro (Step 7).
-   **Policy mode: keep the evidence for the Release Auditor.** Append one JSON line for each result to `~/qariah-releases/evidence/auto-<date>/results.ndjson`: `{case, device, build, result, artifact}`. `artifact` is the path of a screenshot or a log in that directory. The Auditor samples these at random, and a PASS with no artifact is a failed claim.
+   **Policy mode: keep the evidence for the Release Auditor.** Append one JSON line for each result to `~/qariah-releases/evidence/auto-<date>/results.ndjson`: `{case, device, build, result, artifact}`. `artifact` is the path of a screenshot or a log in that directory. The Auditor samples these at random, and a PASS with no artifact is a failed claim. On each Android device, after you install the APK and before the flows run, record the installed build: `bash scripts/android-evidence-install.sh --serial=<serial> --device=<pixel3|a10s> --dir=<evidence dir>`. It writes `android-<device>-install.txt` (the `dumpsys package com.qariah.app` versionCode and versionName). Name the artifacts of that device `android-<device>-…`. Without the install file, a stale install can look like a PASS (#832). A non-zero exit means that the app is not installed: stop the device step.
    - A known flow fault (#219, #259; catalog rule R6) is `KNOWN`, not a FAIL. Then run the case by its steps, and record that result.
    - An agent P0 FAIL is a stop condition, like `Overall: FAIL`.
    - An agent P0 case whose device is absent (for example the Pixel 3 for PERF-01) is `NOT RUN — no device`. Name it in GATE 2. In policy mode, it also holds the PR (Step 16).
@@ -311,6 +311,7 @@ Pre-checks (apply to both beta and prod runs, both platforms):
 - `scripts/verify-version-sync.js` is clean (both scripts run `--fix` themselves; verify the working tree afterward).
 - **versionCode / build-number monotonicity.** TestFlight rejects an iOS build whose build number ≤ a prior upload for the same marketing version; Play rejects an Android AAB whose `versionCode` ≤ any prior upload. Both derive from `git rev-list --count HEAD`. After a squash-merge the count can drop — bump the marketing version (iOS) or confirm the Play versionCode is still above the last Play upload before uploading.
 - `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — Sprint 13 retro).
+- **A sprint that changes row config, layout, labels or section visibility installs the release build and compares a screenshot of each changed screen with the pre-sprint screenshot of that screen** (TECH_DEBT #92).
 - ~10 GB free disk for the iOS archive + IPA + symbols.
 - `.env.local` exists with the credentials the chosen variant needs: `EXPO_PUBLIC_QF_*` for beta, `QF_PROD_CLIENT_ID` + `QF_PROD_SECRET` for prod (both scripts hard-fail on prod runs without them); `QARIAH_UPLOAD_STORE_PASSWORD` / `_KEY_PASSWORD` for Android signing.
 - `ios/ExportOptions.plist` (prod) or `ios/ExportOptions.beta.plist` (beta) exists at repo root.
@@ -328,6 +329,27 @@ cd ~/claude/qariah-v2
 ```
 
 `ios-archive.sh` prints the resolved variant + bundle id + branch + reason, then prompts for confirmation before uploading. **Do NOT run broad `pkill -f 'expo'` patterns while the iOS upload is in flight** (CLAUDE.md hard-rule #12 — `altool` is a child of the expo process tree on some configurations and broad kills can silently abort the upload mid-`UPLOAD_COMPLETE`-wait).
+
+**The archive-commit check (after both uploads, before the merge).** A commit after the archive can change the app, and then the beta does not contain the sprint PR (TECH_DEBT #92: the Sprint 26 build was 9 minutes older than its close-out commit). Run this from the sprint checkout, after both uploads and before Step 16:
+
+```bash
+HEAD_SHA="$(git rev-parse HEAD)"
+MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+last_row() { tail -n 1 "$1" 2>/dev/null | node -e 'try { const r = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(r.sha, r.build || r.versionCode) } catch { console.log("none none") }'; }
+for ROW in "$MAIN/build/testflight-uploads.ndjson" "$(git rev-parse --show-toplevel)/build/last-play-upload.ndjson"; do
+  read -r SHA BUILD <<<"$(last_row "$ROW")"
+  if [ "$SHA" = "$HEAD_SHA" ]; then echo "OK      build $BUILD is HEAD ($ROW)"
+  elif ! git cat-file -e "$SHA^{commit}" 2>/dev/null; then echo "REBUILD build $BUILD: '$SHA' is not a commit ($ROW)"
+  elif git diff --name-only "$SHA" HEAD | grep -Ev '^(planning|docs)/|\.md$'; then echo "REBUILD build $BUILD: the files above changed after $SHA ($ROW)"
+  else echo "OK      build $BUILD: only planning/, docs/ and *.md changed after $SHA ($ROW)"
+  fi
+done
+```
+
+- `ios-archive.sh` writes its row in the `build/` directory of the main checkout. `android-upload-play.sh` writes its row in the `build/` directory of the checkout that ran it. The two paths above follow that.
+- Each row must be the row of this run. Compare `BUILD` with the build number and the versionCode that you recorded for Step 13. Another run on the Mac can add a later row.
+- `OK` on both lines: go on to Step 14b.
+- A `REBUILD` line: archive and upload again on that platform from HEAD, then run the check again. When `git diff --name-only <sha> HEAD` names a file outside `planning/`, `docs/` and `*.md`, the build does not contain HEAD. A missing or unreadable row also gives `REBUILD`.
 
 After publishing, record in Step 13's handoff (per platform):
 - Build number / versionCode (`git rev-list --count HEAD` at archive time)

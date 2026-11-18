@@ -60,7 +60,7 @@ export const DEFINITIONS = {
   peopleWindows:
     'distinct installs on every v2 build in d7 and d30 (as liveBuilds); total = iOS + Android, the platform of an install = iOS when any of its events says iOS or iPadOS; installed = those of them with Application Installed or Application Updated in the window (not store downloads)',
   journeyWindows:
-    'installs on every v2 build that reached each step in d7 and d30 (the union of the step events, scripts/lib/journey-steps.mjs): Opened = cold_start_began; Past loading = splash_hidden or screen_content_rendered; Logged in = sign_in_succeeded, or onboarding_completed with signed_in = true (a floor); Started = playback_started or mushaf_page_opened; Really used = meaningful_listen, mushaf_page_read or playback_completed',
+    'installs on every v2 build that reached each step in d7 and d30 (the union of the step events, scripts/lib/journey-steps.mjs): Opened = cold_start_began; Past loading = splash_hidden or screen_content_rendered; Logged in = sign_in_succeeded, or any event with signed_in = true (a floor on builds before PR #576); Started = playback_started or mushaf_page_opened; Really used = meaningful_listen, mushaf_page_read or playback_completed',
   active:
     'distinct installs with any event, all versions, lab excluded, events received by header.measuredAt, in the trailing 24 hours (dau), 7 days (wau) and 30 days (mau) that end at header.measuredAt (Today), 1 day before (Yesterday) and 2 days before (Day before)',
   usage:
