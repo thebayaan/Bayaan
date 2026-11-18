@@ -33,7 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
+- **auto/2026-11-18** — Status: **Active** · Branch: `auto/2026-11-18` · Worktree: `~/claude/qariah-v2-auto-2026-11-18` · Kickoff: 2026-11-18 (daily auto-sprint, policy mode; adopts the upstream-sync PR #972 alone; supersedes the held PR #983) · External-state claims: TestFlight internal beta, Play internal track · Plan: `planning/auto-sprints/2026-11-18-plan.md`
 
 ---
 
