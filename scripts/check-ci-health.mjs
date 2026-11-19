@@ -221,9 +221,7 @@ function classify(wf, runs, {staleDays}) {
         status: 'cron-stalled',
         advisory,
         latest: summarize(newest),
-        note: `no scheduled run in ${age.toFixed(
-          1,
-        )}d (cadence grace ${threshold.toFixed(1)}d) — cron may have stopped`,
+        note: `no scheduled run in ${age.toFixed(1)}d (cadence grace ${threshold.toFixed(1)}d) — cron may have stopped`,
       };
     }
   }
@@ -552,12 +550,12 @@ function main() {
     alerts.length === 0 && unchecked.length > 0
       ? `🩺 CI health: NOT CHECKED — ${unchecked.length} workflow(s) could not be read · ${s.ok} ok`
       : alerts.length === 0
-      ? `🩺 CI health: healthy — ${s.ok} ok` +
-        (s.advisoryFailing
-          ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
-          : '') +
-        (s.idle ? ` · ${s.idle} idle` : '')
-      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
+        ? `🩺 CI health: healthy — ${s.ok} ok` +
+          (s.advisoryFailing
+            ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
+            : '') +
+          (s.idle ? ` · ${s.idle} idle` : '')
+        : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
   console.log(headline);
 
   for (const a of alerts) {
@@ -574,9 +572,7 @@ function main() {
   const otherDisabled = disabled.filter(d => !ALL_GATES.has(d.name));
   if (otherDisabled.length) {
     console.log(
-      `  ⏸️  disabled (not a gate): ${otherDisabled
-        .map(d => d.name)
-        .join(', ')}`,
+      `  ⏸️  disabled (not a gate): ${otherDisabled.map(d => d.name).join(', ')}`,
     );
   }
 }
