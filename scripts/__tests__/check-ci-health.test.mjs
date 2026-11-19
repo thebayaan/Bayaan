@@ -9,10 +9,15 @@
 
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
+import {chmodSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {
   LINE_PREFIXES,
   classifyGate,
+  ghJson,
   lineBranchesFromRefs,
+  resetGhBudget,
 } from '../check-ci-health.mjs';
 
 const refs = names => names.map(n => ({ref: `refs/heads/${n}`}));
@@ -144,5 +149,48 @@ describe('classifyGate', () => {
   it('required gate: not checked when the branch list cannot be read', () => {
     const r = classifyGate(wf, iso(1), null, prGate(reader({})));
     assert.equal(r.status, 'unchecked');
+  });
+});
+
+// Issue #989: one `gh api` call that never returned stopped the whole script.
+describe('ghJson time limit', () => {
+  const stub = body => {
+    const file = join(mkdtempSync(join(tmpdir(), 'ci-health-gh-')), 'gh');
+    writeFileSync(file, `#!/bin/sh\n${body}\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+
+  it('returns the JSON of a call that answers', () => {
+    resetGhBudget();
+    assert.deepEqual(ghJson('repos/x/y', {bin: stub(`echo '{"a":1}'`)}), {
+      a: 1,
+    });
+  });
+
+  it('throws ETIMEDOUT when the call does not return, and does not wait for it', () => {
+    resetGhBudget();
+    const t0 = Date.now();
+    assert.throws(
+      () => ghJson('repos/x/y', {bin: stub('exec sleep 30'), timeoutMs: 300}),
+      /ETIMEDOUT after 300 ms/,
+    );
+    assert.ok(Date.now() - t0 < 5000);
+  });
+
+  it('starts no call after the budget of all calls is used', () => {
+    resetGhBudget();
+    const slow = stub('exec sleep 30');
+    assert.throws(
+      () => ghJson('repos/x/y', {bin: slow, timeoutMs: 5000, budgetMs: 200}),
+      /ETIMEDOUT after 200 ms/,
+    );
+    const t0 = Date.now();
+    assert.throws(
+      () => ghJson('repos/x/z', {bin: slow, budgetMs: 200}),
+      /budget is used/,
+    );
+    assert.ok(Date.now() - t0 < 500);
+    resetGhBudget();
   });
 });

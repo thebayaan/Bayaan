@@ -113,16 +113,63 @@ function parseArgs(argv) {
   return args;
 }
 
-function ghJson(path) {
-  const out = execFileSync(
-    'gh',
-    ['api', path, '-H', 'Accept: application/vnd.github+json'],
-    {
-      encoding: 'utf8',
-      maxBuffer: 20 * 1024 * 1024,
-    },
-  );
+// One `gh api` call that never returns must not stop the script (issue #989:
+// a call on the Mac printed nothing for 7 minutes). Each call has a time
+// limit, and all calls share one budget, so the script always prints.
+// The budget stays under the 120 s default limit of an agent's shell call.
+const positive = (v, d) => (Number(v) > 0 ? Number(v) : d);
+const GH_CALL_TIMEOUT_MS = positive(
+  process.env.CI_HEALTH_GH_TIMEOUT_MS,
+  30_000,
+);
+const GH_TOTAL_BUDGET_MS = positive(process.env.CI_HEALTH_GH_BUDGET_MS, 90_000);
+let ghDeadline = 0;
+
+/**
+ * Read one GitHub REST path with `gh api`. Throws when the call fails, when it
+ * runs longer than `timeoutMs`, or when the budget of all calls is used. A
+ * caller reports a throw as "not checked", never as "ok".
+ */
+export function ghJson(
+  path,
+  {
+    bin = process.env.CI_HEALTH_GH_BIN || 'gh',
+    timeoutMs = GH_CALL_TIMEOUT_MS,
+    budgetMs = GH_TOTAL_BUDGET_MS,
+  } = {},
+) {
+  const now = Date.now();
+  if (!ghDeadline) ghDeadline = now + budgetMs;
+  const left = ghDeadline - now;
+  if (left <= 0) {
+    throw new Error(`gh api not started: the ${budgetMs} ms budget is used`);
+  }
+  const limit = Math.min(timeoutMs, left);
+  let out;
+  try {
+    out = execFileSync(
+      bin,
+      ['api', path, '-H', 'Accept: application/vnd.github+json'],
+      {
+        encoding: 'utf8',
+        maxBuffer: 20 * 1024 * 1024,
+        timeout: limit,
+        killSignal: 'SIGKILL',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+  } catch (e) {
+    if (e && e.code === 'ETIMEDOUT') {
+      throw new Error(`gh api ETIMEDOUT after ${limit} ms: ${path}`);
+    }
+    throw e;
+  }
   return JSON.parse(out);
+}
+
+/** For a test: start the budget of all calls again. */
+export function resetGhBudget() {
+  ghDeadline = 0;
 }
 
 function daysAgo(iso) {
@@ -174,7 +221,9 @@ function classify(wf, runs, {staleDays}) {
         status: 'cron-stalled',
         advisory,
         latest: summarize(newest),
-        note: `no scheduled run in ${age.toFixed(1)}d (cadence grace ${threshold.toFixed(1)}d) — cron may have stopped`,
+        note: `no scheduled run in ${age.toFixed(
+          1,
+        )}d (cadence grace ${threshold.toFixed(1)}d) — cron may have stopped`,
       };
     }
   }
@@ -436,14 +485,21 @@ function main() {
       });
       continue;
     }
-    let runs = [];
+    let runs;
     try {
       runs =
         ghJson(
           `repos/${REPO}/actions/workflows/${wf.id}/runs?per_page=${args.runsPerWorkflow}`,
         ).workflow_runs || [];
-    } catch {
-      /* leave runs empty → no-signal */
+    } catch (e) {
+      // A failed or timed-out read is "not checked", never "no runs yet".
+      results.push({
+        name: wf.name,
+        state: wf.state,
+        ...notChecked(String(e.message || e).split('\n')[0]),
+        advisory: ADVISORY.has(wf.name),
+      });
+      continue;
     }
     results.push({name: wf.name, state: wf.state, ...classify(wf, runs, args)});
   }
@@ -494,14 +550,14 @@ function main() {
   const s = partition.summary;
   const headline =
     alerts.length === 0 && unchecked.length > 0
-      ? `🩺 CI health: NOT CHECKED — ${unchecked.length} required gate(s) could not be read · ${s.ok} ok`
+      ? `🩺 CI health: NOT CHECKED — ${unchecked.length} workflow(s) could not be read · ${s.ok} ok`
       : alerts.length === 0
-        ? `🩺 CI health: healthy — ${s.ok} ok` +
-          (s.advisoryFailing
-            ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
-            : '') +
-          (s.idle ? ` · ${s.idle} idle` : '')
-        : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
+      ? `🩺 CI health: healthy — ${s.ok} ok` +
+        (s.advisoryFailing
+          ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
+          : '') +
+        (s.idle ? ` · ${s.idle} idle` : '')
+      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
   console.log(headline);
 
   for (const a of alerts) {
@@ -518,7 +574,9 @@ function main() {
   const otherDisabled = disabled.filter(d => !ALL_GATES.has(d.name));
   if (otherDisabled.length) {
     console.log(
-      `  ⏸️  disabled (not a gate): ${otherDisabled.map(d => d.name).join(', ')}`,
+      `  ⏸️  disabled (not a gate): ${otherDisabled
+        .map(d => d.name)
+        .join(', ')}`,
     );
   }
 }
