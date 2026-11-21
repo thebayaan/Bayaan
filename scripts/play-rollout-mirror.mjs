@@ -30,6 +30,9 @@
 // In calendar mode the script reads no App Store Connect data. Day d from day1
 // (day1 = day 1, the UTC date on which Play showed the release PUBLISHED) sets
 // the rung of day d; the script holds while the release is not PUBLISHED.
+// Leave day1 null: the first `mirror --apply` run that sees PUBLISHED records
+// that date in $QARIAH_ANDROID_RAMP_DIR/day1.json, and later runs use it. A
+// day1 in the block wins over the record.
 //
 // Exit codes: 0 = OK (a change, or nothing to change); 1 = an error;
 // 2 = a usage or input error; 3 = nothing more to do (the Android release is
@@ -49,7 +52,9 @@
 
 import {Buffer} from 'node:buffer';
 import {createSign} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
+import {dirname, join} from 'node:path';
 import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './lib/app-ids.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 import {releaseStates} from './lib/play-release-state.mjs';
@@ -60,6 +65,7 @@ import {
   lifecycleOf,
   pct,
   planAndroid,
+  resolveDay1,
   promoteTrack,
   supersededBy,
   trackForPlan,
@@ -90,6 +96,28 @@ for (const a of rest) {
 if (!['status', 'mirror', 'promote', 'halt'].includes(cmd))
   usage(`unknown command ${cmd ?? ''}`);
 const apply = opts.apply === true;
+
+// The day1 record of calendar mode. The same folder as the local runner
+// (scripts/play-rollout-mirror-local.sh): QARIAH_ANDROID_RAMP_DIR, or
+// ~/claude/.scratch/android-ramp. One date for each version code.
+const DAY1_FILE = join(
+  process.env.QARIAH_ANDROID_RAMP_DIR ||
+    join(homedir(), 'claude', '.scratch', 'android-ramp'),
+  'day1.json',
+);
+function readDay1() {
+  try {
+    return JSON.parse(readFileSync(DAY1_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+function writeDay1(versionCode, date) {
+  mkdirSync(dirname(DAY1_FILE), {recursive: true});
+  const all = readDay1();
+  all[String(versionCode)] = date;
+  writeFileSync(DAY1_FILE, `${JSON.stringify(all, null, 2)}\n`);
+}
 
 let cfg;
 try {
@@ -327,9 +355,24 @@ try {
       releaseStates(await p.releases('production')),
       versionCode,
     );
-    target = calendarTarget({day1: cfg.day1, today: utcDate(), lifecycle});
+    // day1 needs no hand edit: the first run that sees PUBLISHED records the
+    // date in DAY1_FILE (on this Mac), and later runs read it back.
+    const recorded = readDay1()[String(versionCode)] ?? null;
+    const d = resolveDay1({
+      configured: cfg.day1,
+      recorded,
+      lifecycle,
+      today: utcDate(),
+    });
+    if (d.record && apply && cmd === 'mirror') {
+      writeDay1(versionCode, d.day1);
+      console.log(`recorded day1=${d.day1} for vc ${versionCode} in ${DAY1_FILE}`);
+    } else if (d.record) {
+      console.log(`dry run: day1=${d.day1} is not recorded (add --apply)`);
+    }
+    target = calendarTarget({day1: d.day1, today: utcDate(), lifecycle});
     console.log(
-      `calendar: day1=${cfg.day1 ?? '—'}, today=${utcDate()}, lifecycle=${lifecycle ?? '—'}; ${target.reason}`,
+      `calendar: day1=${d.day1 ?? '—'}${cfg.day1 ? '' : d.day1 ? ' (recorded)' : ''}, today=${utcDate()}, lifecycle=${lifecycle ?? '—'}; ${target.reason}`,
     );
   }
   plan = planAndroid(target, rel);
