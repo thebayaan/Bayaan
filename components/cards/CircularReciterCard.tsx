@@ -17,6 +17,7 @@ import {Link} from 'expo-router';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 // @ai-start
 import {useTranslation} from 'react-i18next';
+import {QariahReciterName} from '@/components/QariahReciterName';
 // @ai-end
 
 interface CircularReciterCardProps {
@@ -162,9 +163,8 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
         </Text>
       ) : (
         <>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
+          {/* Qariah (#920): an Arabic honorific stays whole. */}
+          <QariahReciterName name={name} style={styles.name} />
           {showFollowAlong ? (
             <View style={styles.subtitleRow}>
               <FollowAlongBadge />

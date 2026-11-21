@@ -23,6 +23,8 @@ export interface Reciter {
   bio_ar?: string | null;
   /** Translation tag (for example "English"). */
   translation?: string | null;
+  /** Qariah (#531): catalog tags, for example `memorize-with-me`. A missing field means no tag. */
+  tags?: string[] | null; // @ai
 }
 
 export interface Rewayat {

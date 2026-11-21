@@ -42,6 +42,7 @@ export type HomeRowId =
   | 'paradise'
   | 'newly-added-recitations'
   | 'follow-along-recitations' // #847: recitations with follow-along
+  | 'memorize-with-me' // #531: qariahs with the catalog tag `memorize-with-me`
   | 'full-recording';
 
 /** Per-row toggle for the Listen-tab home rows. */

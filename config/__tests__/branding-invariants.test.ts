@@ -45,6 +45,15 @@ describe('branding invariants (config/branding.js)', () => {
     ]);
   });
 
+  it('homeRowConfig shows "Memorize with me" right after "Newly Added Recitations" (#531 option B, owner 2026-11-06)', () => {
+    const visible = branding.homeRowConfig
+      .filter((row: {enabled: boolean}) => row.enabled)
+      .map((row: {id: string}) => row.id);
+    const at = visible.indexOf('newly-added-recitations');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(visible[at + 1]).toBe('memorize-with-me');
+  });
+
   it('the upstream "Follow Along" row of qariahs stays off (#847: Qariah lists recitations)', () => {
     const upstream = branding.homeRowConfig.find(
       (row: {id: string}) => row.id === 'follow-along',
@@ -83,6 +92,7 @@ describe('branding invariants (config/branding.js)', () => {
     const union = match?.[1] ?? '';
     expect(union).toContain("| 'newly-added-recitations'");
     expect(union).toContain("| 'follow-along-recitations'");
+    expect(union).toContain("| 'memorize-with-me'");
   });
 
   it('the "Share as Image" file carries the Qariah name (GitHub #731: the iOS share sheet showed "bayaan-share" as its title)', () => {
