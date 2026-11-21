@@ -74,11 +74,15 @@ The Upstream Steward (`.claude/routines/qariah-upstream-steward.md`, a cloud rou
 1. **Alone.** A run that adopts a sync PR adopts no loop draft and picks up no issue (`adopt.upstreamSync.adoptAlone`). A red gate then names the absorption, not a mix. The loop drafts wait one day.
 2. **Never when `needs-decision`.** A held sync (a conflict in a Qariah seam file — auth, user-state, branding, flags, catalog —, an Expo major change, or more than `maxConflictFiles` conflict files) waits for the owner: the Steward filed the owner-queue item or the card line. Skip it and say so.
 3. **A merge commit, never a squash** (`merge.method`): a squash severs the `upstream/develop` merge base and drops the build number. Step 16 already merges with `--merge`; this line is here so that nobody "fixes" it for a sync PR.
+4. **Never when an open sprint PR already carries it** (2026-11-21, #1016). When the head commit of the sync PR is already in an open `auto/*` sprint PR (`git merge-base --is-ancestor <sync head> origin/<auto branch>`), the sync is riding that sprint PR, which waits for the owner (for example a P0 case with no device). Do not adopt it again: treat it as not adoptable, and go on with the loop drafts and the next scoped bundle as if no sync PR were open. Say so in the report (`sync #<n> rides #<sprint PR>, held`). Why: from 2026-11-17 to 2026-11-20 each run adopted #972 alone, held on ROT-04 in the same way, and shipped nothing else (#983, #990, #1016).
 
 ```bash
 gh pr list -R omar-zarka/qariah-v2 --state open --label upstream-sync \
   --json number,title,headRefName,labels,isDraft,mergeable -q '.[] | select(.isDraft|not) | select((.labels|map(.name)|index("needs-decision"))|not)'
 node scripts/local-pr-checks.mjs --pr=<n>
+# rule 4: is the sync head already in an open auto/* sprint PR?
+gh api 'repos/omar-zarka/qariah-v2/pulls?state=open&per_page=100' --jq '.[] | select(.head.ref|startswith("auto/")) | .head.ref' |
+  while read b; do git fetch -q origin "$b" && git merge-base --is-ancestor <sync head sha> "origin/$b" && echo "rides $b"; done
 ```
 
 Merge its branch into the sprint branch (`git merge --no-ff origin/chore/upstream-sync-<date>-<sha>`). It then rides Tier 1, `/code-review` (**ultra** for an absorption: Step 2), the Tier-2 release boot gate on both platforms, the agent cases of the mapped areas, and the internal beta. After the merge, run `node scripts/generate-version.js` and check the marketing version (an upstream tag can lower it), and grep for duplicate keys in the config object literals (a duplicate `homeRowConfig` key shipped a broken Listen tab once). The Release Auditor's "App commits since" table then shows the absorption. Record the adoption in the plan and the retro (`adopted upstream-sync <date> via #<n>`), and close the sync PR with a comment that names the sprint PR.
