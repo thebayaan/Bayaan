@@ -29,6 +29,8 @@
 // that the daily card and the engagement report use. The Sentry `device` tag
 // carries the same strings as PostHog's `$device_name` ("Pixel 3",
 // "OnePlus8Pro"); QARIAHV2-3S showed exactly those two values on 2026-10-20.
+// Since #854 the list also names the Galaxy A10s ("SM-A107F"). A warning-level
+// issue whose events are all from that model is skipped, also for a real owner.
 //
 // UNKNOWN IS NOT LAB. An empty tag, a missing tag, a failed fetch, or events
 // that the tag values do not account for (Sentry returns only the top 10 values,

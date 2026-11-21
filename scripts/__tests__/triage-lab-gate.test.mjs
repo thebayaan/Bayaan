@@ -58,6 +58,9 @@ describe('labOnly', () => {
     assert.equal(labOnly([tag('Pixel 8', 5)]), false);
     assert.equal(labOnly([tag('OnePlus8Pro', 5)]), true);
     assert.equal(labOnly([tag('OnePlus 8', 5)]), false);
+    // The Galaxy A10s test phone (#854).
+    assert.equal(labOnly([tag('SM-A107F', 5)]), true);
+    assert.equal(labOnly([tag('SM-A107M', 5)]), false);
   });
 
   it('matches the emulator and simulator patterns, whatever the case', () => {

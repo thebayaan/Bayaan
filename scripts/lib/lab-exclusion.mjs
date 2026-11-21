@@ -19,7 +19,8 @@
  *
  * TWO CLASSES, AND MISSING EITHER ONE INVENTS FAILURES
  * ----------------------------------------------------
- *   1. PHYSICAL test hardware — the boot-gate Pixel 3 and OnePlus 8 Pro. The
+ *   1. PHYSICAL test hardware — the boot-gate Pixel 3, the OnePlus 8 Pro and
+ *      the Galaxy A10s (`LAB_EXACT`). The
  *      clean uninstall/reinstall each run mints a fresh person_id every cycle,
  *      so one machine becomes many "users".
  *   2. EMULATORS AND SIMULATORS — sdk_gphone* / Simulator iOS. Dev and CI
@@ -51,8 +52,15 @@
  * only want people.
  */
 
-/** Exact `$device_name` values that are always our hardware. */
-export const LAB_EXACT = ['Pixel 3', 'OnePlus8Pro'];
+/**
+ * Exact `$device_name` values that are always our hardware.
+ *
+ * `SM-A107F` is the Galaxy A10s test phone (GitHub #854). The Release Auditor
+ * runs the store candidate on it, and a store candidate keeps its telemetry, so
+ * `android-archive.sh --lab` cannot hide those runs. On 2026-11-11 it was 8 of
+ * the 49 openers of 3.2.5. A real A10s owner is dropped too (TECH_DEBT #222).
+ */
+export const LAB_EXACT = ['Pixel 3', 'OnePlus8Pro', 'SM-A107F'];
 
 /** ILIKE patterns for emulators and simulators (dev + CI machines). */
 export const LAB_PATTERNS = ['%sdk_gphone%', '%simulator%', '%emulator%'];
