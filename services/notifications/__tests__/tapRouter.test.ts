@@ -248,6 +248,18 @@ describe('openNotificationTap', () => {
     });
   });
 
+  it('the update notice: Listen, then the store update (Sprint 55)', async () => {
+    const openStoreUpdate = jest.fn(async () => undefined);
+    const d = deps({openStoreUpdate});
+    await expect(
+      openNotificationTap(tapFor('whats_new', {kind: 'app_update'}), d),
+    ).resolves.toBe('store');
+    expect(d.router.navigate).toHaveBeenCalledWith(LISTEN_ROUTE);
+    expect(openStoreUpdate).toHaveBeenCalledTimes(1);
+    expect(d.closePlayer).toHaveBeenCalled();
+    expect(d.waitForSession).not.toHaveBeenCalled();
+  });
+
   it('Al-Kahf: pushes Browse by Surah 18', async () => {
     const d = deps();
     await expect(
