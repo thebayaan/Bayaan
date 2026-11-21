@@ -1,0 +1,38 @@
+<!doctype html>
+<!--
+  #847 — option A: an icon mark after the surah name; the Listen row lists qariahs (the upstream row).
+  Plan (frontend-design, constrained by docs/design/design-rules.md): the tokens of section 2 by name, light
+  and dark, no new hue; the badge is the existing FollowAlongBadge (section 4, P4: text 6 % ground,
+  textSecondary ink), small variant (18 pt circle, icon only). Type: Manrope (IBM Plex Sans Arabic in the
+  Arabic cell) at the sizes of SurahItem.tsx (13 / 11 / 9) and the surah glyphs in the app's SurahNames
+  font. Layout: the reciter profile as shipped, scrolled to the surah list (StickyHeader, RewayatTabBar, the
+  sort row); only the mark is new. Lite mode on the A10s (P7): no shadow. Motion: none.
+  Cells: ?theme=light|dark&w=a10s|iphone[&dir=rtl][&screen=listen]
+-->
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>847 A</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Scheherazade+New:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="base.css">
+</head>
+<body>
+<main id="screen" class="screen"></main>
+<script src="screens.js"></script>
+<script>renderMock({"mark":"icon","row":"qariahs","main":"profile"});</script>
+<!-- notes
+mark: FollowAlongBadge size="small" (18 pt circle, locate-outline 10) after the surah name, where the heart of a loved surah sits; a surah with no timings has no mark
+new strings: none ("Follow Along" is collection:followAlongBadge, ar "المتابعة مع التلاوة")
+accessibility: the surah row stays one accessibility element; its label gains "Follow Along" as one more part, joined with surahItem.a11ySeparator (an existing string); the badge itself is hidden from the screen reader; no container change, so no new accessible={false}
+icon-only buttons on the profile: More options (the row ••• zone, surahItem.moreOptions) has its label. Unlabelled as shipped, not part of this change: Back, Share and Search on Android (NavigationButtons/index.tsx), Share and Search on iOS (ReciterProfile.tsx), and the loved-only heart and the grid toggle on both. The mock gives them the labels a follow-up would add: common:actions.back, share, search (existing) and two new strings for that follow-up, not for this change: "Show loved surahs only" and "Grid view" (the Arabic in the mock is a draft; the real line comes from the review pack)
+proposed follow-up (a TECH_DEBT row): label those five controls; the touch sizes of the sort row (about 30 pt) and the ••• zone stay as shipped
+Listen row: the upstream "Follow Along" row (RecitersView.tsx, Section variant default = BrowseReciterCard 120 x 140 with the rewayah and the FollowAlongBadge), turned on through the seam (config/branding.js homeRowConfig, {id: 'follow-along', enabled: true}, moved after continue-listening); it lists the qariahs that have follow-along in any surah, shuffled per session; it hides while the list is empty
+when the row appears: the seam turns it on in the first build after operations publishes follow-along for 3 or more qariahs (today only Zaynab Talha has it, so the row stays off)
+coverage in the mock: Wardatun Nisa' Hasan's 8 full surahs have follow-along and her 7 range files do not (the range files are a later step, owner 2026-11-11); Zaynab Talha has all 114, so her list shows the mark on every row
+long name: Anwar Mansour رحمها الله (~2010s) (33 characters; Arabic 62) on the second card and in the mini player: the longest name that can have follow-along at launch (Hafs, full surahs 1 and 50); the 40-character names in the catalog have range files only, so they cannot be on this row yet
+as shipped, not part of this change: the card's rewayah caption "Hafs" is 9 pt textSecondary at 50 % (BrowseReciterCard.tsx, reciterInfo), about 2.96:1 on the card (C1); the row shows the card unchanged
+motion: none
+-->
+</body>
+</html>

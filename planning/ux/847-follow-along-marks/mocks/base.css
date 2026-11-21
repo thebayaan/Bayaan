@@ -1,0 +1,178 @@
+/* Tokens from docs/design/design-rules.md, section 2 (styles/colorSchemes.ts) and P4 (a chip or badge is
+   text at 6 %; a card is text at 4 % with a 6 % border). Sizes in CSS px = the n of moderateScale(n), in pt.
+   Surah glyphs: the app's own font (assets/fonts/surah_names.ttf, utils/surahGlyphMap.ts). */
+@font-face {
+  font-family: 'SurahNames';
+  src: url('../../../../assets/fonts/surah_names.ttf');
+}
+:root {
+  --bg: #f4f3ec;
+  --bg2: #edebe3;
+  --text: #06151c;
+  --text2: #052c39;
+  --card: #dcdeda;
+  --chip-bg: rgba(6, 21, 28, 0.06);
+  --card-bg: rgba(6, 21, 28, 0.04);
+  --card-border: rgba(6, 21, 28, 0.06);
+  --sort-on: rgba(6, 21, 28, 0.08);
+  --place-bg: rgba(220, 222, 218, 0.8);
+  --place-border: rgba(164, 164, 164, 0.1);
+  --bar-track: rgba(6, 21, 28, 0.1);
+  --text-70: rgba(6, 21, 28, 0.7);
+  --text-50: rgba(6, 21, 28, 0.5);
+  --text2-50: rgba(5, 44, 57, 0.5);
+  --text2-60: rgba(5, 44, 57, 0.6);
+  --rew-sub: rgba(5, 44, 57, 0.45);
+  --font-ui: 'Manrope', sans-serif;
+}
+html[data-theme='dark'] {
+  --bg: #050b10;
+  --bg2: #06151c;
+  --text: #ffffff;
+  --text2: #b0b0b0;
+  --card: #050b10;
+  --chip-bg: rgba(255, 255, 255, 0.06);
+  --card-bg: rgba(255, 255, 255, 0.04);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --sort-on: rgba(255, 255, 255, 0.08);
+  --place-bg: rgba(5, 11, 16, 0.8);
+  --place-border: rgba(51, 47, 56, 0.1);
+  --bar-track: rgba(255, 255, 255, 0.1);
+  --text-70: rgba(255, 255, 255, 0.7);
+  --text-50: rgba(255, 255, 255, 0.5);
+  --text2-50: rgba(176, 176, 176, 0.5);
+  --text2-60: rgba(176, 176, 176, 0.6);
+  --rew-sub: rgba(176, 176, 176, 0.45);
+}
+html[lang='ar'] {
+  --font-ui: 'IBM Plex Sans Arabic', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+html { width: var(--vw); height: var(--vh); overflow: hidden; }
+body {
+  width: var(--vw);
+  height: var(--vh);
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: default; }
+.screen { position: absolute; inset: 0; overflow: hidden; }
+.status { position: absolute; left: 0; right: 0; top: 0; height: var(--status-h); background: var(--bg); z-index: 3; }
+.scroll { position: absolute; left: 0; right: 0; }
+img.ph { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- profile (ReciterProfile.tsx, scrolled: StickyHeader + RewayatTabBar + controls row) ---------- */
+.sticky { position: absolute; left: 0; right: 0; top: var(--status-h); z-index: 2; background: var(--bg); }
+.sh { height: 56px; display: flex; align-items: center; padding: 0 6px; gap: 4px; }
+.sh .ttl { flex: 1; min-width: 0; text-align: center; font-size: 18px; line-height: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh .ib { width: 44px; height: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; }
+.sh .pair { display: flex; gap: 8px; }
+html[data-w='iphone'] .sh .ib.glass, html[data-w='iphone'] .sh .pair { background: var(--chip-bg); border-radius: 22px; }
+html[data-w='iphone'] .sh .pair { gap: 0; }
+.sh svg { width: 24px; height: 24px; }
+html[data-w='iphone'] .sh svg { width: 20px; height: 20px; }
+.tabs-rew { display: flex; padding: 0 16px; }
+.tabs-rew .t { padding: 10px 12px 12px; font-size: 13px; line-height: 18px; font-weight: 700; position: relative; }
+.tabs-rew .t::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 1px; background: var(--text); }
+.controls { height: 40px; margin: 0 16px 2px; display: flex; align-items: center; justify-content: space-between; }
+.sorts { display: flex; align-items: center; }
+.sorts .o { padding: 6px 6px 6px 10px; border-radius: 16px; margin-inline-end: 8px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text2); }
+html[dir='rtl'] .sorts .o { padding: 6px 10px 6px 6px; }
+.sorts .o.on { background: var(--sort-on); color: var(--text); }
+.rctl { display: flex; align-items: center; gap: 10px; }
+.rctl .heart { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--text2); }
+.rctl .heart svg { width: 22px; height: 22px; }
+.rctl .grid { width: 28px; height: 32px; display: flex; align-items: center; justify-content: center; }
+.rctl .grid svg { width: 16px; height: 16px; }
+/* the surah list (SurahList/index.tsx, SurahItem.tsx) */
+.juz { padding: 14px 16px 6px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--text2); }
+html[lang='ar'] .juz { letter-spacing: 0; }
+.srow { display: flex; align-items: stretch; }
+.splay { flex: 1; min-width: 0; display: flex; align-items: center; padding: 8px 0; padding-inline-start: 12px; }
+.sglyph { width: 60px; height: 45px; flex: 0 0 60px; margin-inline-end: 4px; display: flex; align-items: center; justify-content: center; font-family: 'SurahNames'; font-size: 20px; line-height: 45px; color: var(--text); }
+.sinfo { display: block; flex: 1; min-width: 0; margin-inline-start: 4px; }
+.sname { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 700; }
+.ssec { font-size: 11px; line-height: 15px; font-weight: 500; color: var(--text2); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.schips { display: flex; align-items: center; gap: 6px; }
+.place { display: inline-flex; align-items: center; gap: 3px; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--place-border); background: var(--place-bg); font-size: 9px; line-height: 13px; font-weight: 500; color: var(--text2); }
+.place svg { width: 13px; height: 13px; }
+.sopt { width: 70px; flex: 0 0 70px; display: flex; align-items: center; justify-content: center; padding-inline-end: 12px; }
+html[data-w='a10s'] .sopt { width: 70px; }
+.sopt svg { width: 18px; height: 18px; }
+/* FollowAlongBadge (components/badges/FollowAlongBadge.tsx): default = icon 9 + label 8 Medium, radius 6,
+   padding 6 x 2; small = 18 circle, icon 10. Both: text 6 % ground, textSecondary ink. */
+.fab { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; background: var(--chip-bg); color: var(--text2); font-size: 8px; line-height: 12px; font-weight: 500; white-space: nowrap; flex: 0 0 auto; }
+.fab svg { width: 9px; height: 9px; }
+.fab.small { width: 18px; height: 18px; padding: 0; border-radius: 9px; justify-content: center; }
+.fab.small svg { width: 10px; height: 10px; }
+
+/* ---------- Listen (RecitersView.tsx) ---------- */
+.sec { margin-bottom: 24px; }
+.sec-h { display: flex; justify-content: space-between; align-items: center; padding: 0 16px; margin-bottom: 16px; font-size: 18px; line-height: 24px; font-weight: 600; }
+.sec-h .clear { font-size: 13px; font-weight: 500; color: var(--text2); }
+.cards { display: flex; gap: 8px; padding: 0 16px; overflow: hidden; align-items: flex-start; }
+.card { flex: 0 0 120px; width: 120px; border-radius: 14px; overflow: hidden; border: 1px solid var(--card-border); background: var(--card-bg); display: flex; flex-direction: column; }
+.card .img { flex: 1; overflow: hidden; background: var(--chip-bg); }
+/* BrowseReciterCard (default row variant): 120 x 140 */
+.card.qariah { height: 140px; }
+.card.qariah .meta { padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.card .nm { font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: -0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[lang='ar'] .card .nm { letter-spacing: 0; }
+.card.qariah .sub2 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.card.qariah .rw { font-size: 9px; line-height: 12px; color: var(--text2-50); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+html[dir='rtl'] .card.qariah .sub2 { flex-wrap: wrap; }
+/* RecitationCard: 120 x 164, a fixed 56 caption */
+.card.rec { height: 164px; }
+.card.rec .meta { height: 56px; padding: 6px 8px; display: flex; flex-direction: column; gap: 1px; }
+.card.rec .nm { line-height: 15px; }
+.card.rec .qn { font-size: 9.5px; line-height: 13px; font-weight: 500; color: var(--text-70); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.rec .rg { font-size: 9px; line-height: 12px; color: var(--text2-60); }
+/* RecentReciterCard (the bottom of it, cut by the scroll) */
+.card.recent { padding: 6px; gap: 4px; }
+.card.recent .rimg { height: 108px; border-radius: 8px; overflow: hidden; background: var(--chip-bg); }
+.card.recent .rn { font-size: 11.5px; line-height: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.recent .box { border-radius: 8px; background: var(--chip-bg); padding: 5px 6px; display: flex; flex-direction: column; gap: 4px; }
+.card.recent .box .s { font-size: 9.5px; line-height: 12px; color: var(--text-70); }
+.card.recent .box .p { display: flex; align-items: center; gap: 4px; }
+.card.recent .box .p svg { width: 12px; height: 12px; }
+.card.recent .box .tr { flex: 1; height: 4px; border-radius: 2px; background: var(--bar-track); position: relative; overflow: hidden; }
+.card.recent .box .tr i { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--text); border-radius: 2px; }
+.card.recent .box .d { font-size: 7.5px; line-height: 10px; color: var(--text-50); }
+/* RewayatCard (flat ground: the palette tint is not part of this change) */
+.card.rew { flex-basis: 130px; width: 130px; height: 110px; background: var(--chip-bg); border-color: var(--card-border); padding: 10px 12px; }
+.card.rew .tl { font-size: 9px; line-height: 12px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--rew-sub); }
+html[lang='ar'] .card.rew .tl { letter-spacing: 0; }
+.card.rew .ag { font-family: 'Scheherazade New', serif; font-size: 24px; line-height: 34px; text-align: center; }
+
+/* ---------- bottom chrome ---------- */
+.mini { position: absolute; z-index: 4; display: flex; align-items: center; gap: 12px; border: 1px solid var(--card-border); background: var(--bg2); }
+html[data-w='a10s'] .mini { left: 10px; right: 10px; top: 607px; height: 50px; border-radius: 25px; padding: 0 4px 0 7px; }
+html[data-w='iphone'] .mini { left: 16px; right: 16px; top: 723px; height: 46px; border-radius: 23px; padding: 0 4px 0 5px; }
+.mini .art { width: 36px; height: 36px; border-radius: 8px; overflow: hidden; flex: 0 0 36px; }
+.mini .tx { flex: 1; min-width: 0; }
+.mini .tx b { display: block; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .tx span { display: block; font-size: 12px; line-height: 16px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .pl { width: 44px; height: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; }
+.mini .pl svg { width: 26px; height: 26px; }
+.tabbar { position: absolute; z-index: 4; display: flex; align-items: center; }
+html[data-w='a10s'] .tabbar { left: 10px; right: 10px; top: 662px; height: 55px; border-radius: 28px; border: 1px solid var(--card-border); background: var(--bg2); justify-content: space-around; padding: 0 4px; }
+html[data-w='iphone'] .tabbar { left: 16px; right: 16px; top: 777px; height: 49px; gap: 8px; }
+.tabbar .tabs { display: flex; flex: 1; justify-content: space-around; align-items: center; }
+html[data-w='iphone'] .tabbar .tabs { height: 49px; border-radius: 25px; border: 1px solid var(--card-border); background: var(--bg2); }
+.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; min-height: 44px; font-size: 10px; line-height: 12px; font-weight: 500; color: var(--text); opacity: 0.5; white-space: nowrap; }
+.tab.on { opacity: 1; }
+.tab svg { width: 22px; height: 22px; }
+.tabbar .srch { width: 49px; height: 49px; flex: 0 0 49px; border-radius: 25px; border: 1px solid var(--card-border); background: var(--bg2); display: flex; align-items: center; justify-content: center; }
+.tabbar .srch svg { width: 22px; height: 22px; }
+.sysbar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; z-index: 3; }
+.home { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; justify-content: center; z-index: 5; }
+.home i { width: 134px; height: 5px; border-radius: 3px; background: var(--text); opacity: 0.9; }
