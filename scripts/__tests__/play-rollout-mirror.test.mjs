@@ -19,6 +19,7 @@ import {
   lifecycleOf,
   planAndroid,
   promoteTrack,
+  resolveDay1,
   supersededBy,
   trackForPlan,
   utcDate,
@@ -460,5 +461,39 @@ describe('calendar mode (an Android release with no iOS release)', () => {
 
   it('takes the date in UTC', () => {
     assert.equal(utcDate(new Date('2026-11-21T23:30:00-08:00')), '2026-11-22');
+  });
+});
+
+describe('resolveDay1 (day1 with no hand edit)', () => {
+  const today = '2026-11-23';
+  it('uses the configured date first', () => {
+    assert.deepEqual(
+      resolveDay1({configured: '2026-11-22', recorded: '2026-11-21', lifecycle: 'PUBLISHED', today}),
+      {day1: '2026-11-22', record: false},
+    );
+  });
+  it('uses the date that an earlier run recorded', () => {
+    assert.deepEqual(
+      resolveDay1({configured: null, recorded: '2026-11-22', lifecycle: 'PUBLISHED', today}),
+      {day1: '2026-11-22', record: false},
+    );
+  });
+  it('records today on the first run that sees PUBLISHED', () => {
+    assert.deepEqual(
+      resolveDay1({configured: null, recorded: null, lifecycle: 'PUBLISHED', today}),
+      {day1: today, record: true},
+    );
+  });
+  it('records nothing while the release is in review or not published', () => {
+    for (const lifecycle of ['IN_REVIEW', 'APPROVED_NOT_PUBLISHED', null]) {
+      assert.deepEqual(
+        resolveDay1({configured: null, recorded: null, lifecycle, today}),
+        {day1: null, record: false},
+      );
+    }
+  });
+  it('gives day 1 (1%) on the day it records', () => {
+    const {day1} = resolveDay1({configured: null, recorded: null, lifecycle: 'PUBLISHED', today});
+    assert.equal(calendarTarget({day1, today, lifecycle: 'PUBLISHED'}).fraction, 0.01);
   });
 });

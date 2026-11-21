@@ -210,6 +210,20 @@ export function calendarTarget({day1, today, lifecycle}) {
   };
 }
 
+// The day1 date that calendar mode uses (owner, 2026-11-21: nobody must type
+// day1 by hand). `configured` is androidMirror.day1 from
+// active-rollout.json; `recorded` is the date that an earlier run on this Mac
+// wrote when it first saw the release PUBLISHED (the ramp folder, day1.json).
+// A configured date wins. With none, the first run that sees PUBLISHED records
+// today. Returns {day1, record}: record = true tells the caller to write day1
+// (only with --apply).
+export function resolveDay1({configured, recorded, lifecycle, today}) {
+  if (configured) return {day1: configured, record: false};
+  if (recorded) return {day1: recorded, record: false};
+  if (lifecycle === 'PUBLISHED') return {day1: today, record: true};
+  return {day1: null, record: false};
+}
+
 // The lifecycle state of `versionCode` in the rows of releaseStates()
 // (scripts/lib/play-release-state.mjs), or null.
 export function lifecycleOf(rows, versionCode) {
