@@ -368,7 +368,9 @@
       "ipadTitle": "Qariah on iPad",
       "ipadBody": "A layout made for the larger screen: your Collection in a sidebar, Settings in two columns and the player in two panes. Read Tafsir, Reflections and your notes beside the Mushaf page.",
       "fixesTitle": "Fixes on iPhone",
-      "fixesBody": "This update fixes a freeze when a recitation starts, and a crash in the Quran reader."
+      "fixesBody": "This update fixes a freeze when a recitation starts, and a crash in the Quran reader.",
+      "androidTitle": "Faster and steadier on Android",
+      "androidBody": "The start screen no longer waits for the Mushaf data, and the app no longer freezes when you return to it after a long listen. On a phone with less than 3 GB of memory, Lite mode keeps the screens fast."
     }
   },
   "counts": {

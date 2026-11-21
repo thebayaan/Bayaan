@@ -40,6 +40,7 @@ const SET_3_2_3 = [
   'qariah-3-3-recitations',
 ];
 const FEEDBACK = 'qariah-release-feedback';
+const ANDROID_3_2_5 = ['qariah-3-2-5-android'];
 const ALL_IDS = [...SET_3_2_5, ...SET_3_2_3, FEEDBACK];
 
 /** The text keys of each release, in the `qariah` namespace. */
@@ -272,5 +273,60 @@ describe('the Qariah release pages', () => {
     } finally {
       await i18n.changeLanguage('en');
     }
+  });
+
+  describe('on Android (the platform filter, owner 2026-11-21)', () => {
+    const android = (version: string) =>
+      ids(getQariahReleasePages(version, 'android'));
+
+    it('show the Android page in place of the iPad and iPhone pages', () => {
+      expect(android('3.2.5')).toEqual([
+        ...ANDROID_3_2_5,
+        ...SET_3_2_3,
+        FEEDBACK,
+      ]);
+      for (const id of SET_3_2_5) expect(android('3.2.5')).not.toContain(id);
+    });
+
+    it('keep the iOS list unchanged, with no Android page', () => {
+      expect(ids(getQariahReleasePages('3.2.5', 'ios'))).toEqual(ALL_IDS);
+    });
+
+    it('show the Android page and the feedback page after 3.2.3 → 3.2.5', () => {
+      const pages = getQariahReleasePages('3.2.5', 'android');
+      expect(ids(filterPagesByVersion(pages, '3.2.3'))).toEqual([
+        ...ANDROID_3_2_5,
+        FEEDBACK,
+      ]);
+    });
+
+    it('give the Android page the 3.2.5 version and an Ionicons icon', () => {
+      const [page] = getQariahReleasePages('3.2.5', 'android');
+      expect(page).toMatchObject({
+        id: 'qariah-3-2-5-android',
+        minVersion: '3.2.5',
+        updateOnly: true,
+        title: en.onboarding.release_3_2_5.androidTitle,
+      });
+      expect(page.icon in ioniconsGlyphs).toBe(true);
+      expect(`${page.title} ${page.description}`).not.toMatch(/notification/i);
+    });
+
+    it('name Lite mode with the label of the Settings row', () => {
+      expect(en.onboarding.release_3_2_5.androidBody).toContain(
+        en.lite.settingsTitle,
+      );
+      expect(ar.onboarding.release_3_2_5.androidBody).toContain(
+        ar.lite.settingsTitle,
+      );
+    });
+
+    it('show every page on a platform that no list names', () => {
+      // The feedback page and the 3.2.3 set have no list.
+      expect(ids(getQariahReleasePages('3.2.4', 'android'))).toEqual([
+        ...SET_3_2_3,
+        FEEDBACK,
+      ]);
+    });
   });
 });
