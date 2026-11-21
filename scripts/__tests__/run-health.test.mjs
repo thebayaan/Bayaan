@@ -225,3 +225,53 @@ describe('evaluateRunHealth — first days', () => {
     );
   });
 });
+
+// @ai-start
+describe('evaluateRunHealth — the Release Auditor (W47 retro)', () => {
+  const WALL_A = {...WALL, auditor: 480};
+  // The 9:30pm PT run of 2026-09-27 ends by 05:30 PT + 30 min slack on 09-28,
+  // so at 23:30 UTC on 09-28 the newest due date is 2026-09-27.
+  const ok = [
+    card('2026-09-28'),
+    line('triage', '2026-09-28'),
+    line('drafts', '2026-09-28'),
+    line('autoSprint', '2026-09-27', 'DONE', '2026-09-28T04:00:00Z'),
+  ];
+  it('its due date is the day before', () => {
+    assert.equal(dueDate('auditor', NOW, 480), '2026-09-27');
+  });
+  it('a missing auditor line is a fault', () => {
+    const r = evaluateRunHealth({
+      now: NOW,
+      maxWallMinutes: WALL_A,
+      mainComments: ok,
+      shadowComments: null,
+      triageRunsInCloud: true,
+    });
+    assert.deepEqual(bad(r), ['auditor:2026-09-27']);
+  });
+  it('a SKIPPED auditor line is good', () => {
+    const r = evaluateRunHealth({
+      now: NOW,
+      maxWallMinutes: WALL_A,
+      mainComments: [
+        ...ok,
+        line('auditor', '2026-09-27', 'SKIPPED', '2026-09-28T05:40:00Z'),
+      ],
+      shadowComments: null,
+      triageRunsInCloud: true,
+    });
+    assert.deepEqual(bad(r), []);
+  });
+  it('no auditor limit given: the auditor is not checked', () => {
+    const r = evaluateRunHealth({
+      now: NOW,
+      maxWallMinutes: WALL,
+      mainComments: ok,
+      shadowComments: null,
+      triageRunsInCloud: true,
+    });
+    assert.ok(!r.checks.some(c => c.task === 'auditor'));
+  });
+});
+// @ai-end
