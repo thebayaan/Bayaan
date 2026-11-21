@@ -2499,7 +2499,11 @@ An upstream PR needs the owner's OK.
 
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
-| `components/mushaf/constants.ts` (`@ai`: `READER_HEADER_FALLBACK_HEIGHT`, `readerHeaderBodyHeight()`, the phone-landscape `paddingTop`), `components/mushaf/main.tsx` (`@ai`: the header `onLayout`, `headerHeight` in phone landscape), `components/mushaf/__tests__/mushafLayout.test.ts` (`@ai`: the non-glass `paddingTop` is 112), `components/mushaf/__tests__/getMushafLayout.landscape.test.ts` (NEW) | Phone landscape `paddingTop` is `header + insetTop + PAGE_LABEL_BAND` (was `max(header + insetTop + 12, insetTop + PAGE_LABEL_BAND)`). In phone landscape the reader passes the measured non-glass header height less the top inset (at least 60); portrait and tablets keep 60. | TECH_DEBT #382: on the Pixel 3 the labels were at y 66–83 dp, behind the header (to 97 dp). | ✅ Yes — a generic bug fix; Bayaan has the same code | Local-only | auto-sprint 2026-11-16 |
+| `components/mushaf/constants.ts` (`@ai`: `READER_HEADER_FALLBACK_HEIGHT`, `readerHeaderBodyHeight()`, the phone-landscape `paddingTop`), `components/mushaf/main.tsx` (`@ai`: the header `onLayout`, `headerHeight` in phone landscape), `components/mushaf/__tests__/mushafLayout.test.ts` (`@ai`: the non-glass `paddingTop` is 103; it was 112 before the 2026-11-21 merge, see below), `components/mushaf/__tests__/getMushafLayout.landscape.test.ts` (NEW) | Phone landscape `paddingTop` is `header + insetTop + PAGE_LABEL_BAND` (was `max(header + insetTop + 12, insetTop + PAGE_LABEL_BAND)`). In phone landscape the reader passes the measured non-glass header height less the top inset (at least 60); portrait and tablets keep 60. | TECH_DEBT #382: on the Pixel 3 the labels were at y 66–83 dp, behind the header (to 97 dp). | ✅ Yes — a generic bug fix; Bayaan has the same code | Local-only | auto-sprint 2026-11-16 |
+
+**2026-11-21 merge (auto-sprint 2026-11-21).** The trunk replaced `PAGE_LABEL_BAND` with `minLabelGutter(edge)` (upstream sync PR #990,
+and the #497 revert `882cb932b`). The phone-landscape top gutter is now `minLabelGutter(headerH + insetTop)`: the header is the
+band that the labels keep clear of. Glass chrome passes `headerHeight: 0`, so its gutter stays `minLabelGutter(insetTop)`, as on the trunk.
 
 ## Arabic landscape: the reader's side insets on their own side (2026-11-16, issue #902)
 
@@ -2510,3 +2514,16 @@ generic, so the helper is an upstream candidate together with #377. An upstream 
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `components/mushaf/readerSideInsets.ts` (NEW, Qariah), `components/mushaf/main.tsx` (`@ai`: `direction: 'ltr'` on the phone-landscape page `ScrollView` content; `chromeSides` and `direction` on the non-glass header and bottom bar), `components/mushaf/skia/ContinuousMushafView.tsx` (`@ai`: `direction: 'ltr'` on the page view), `components/mushaf/reading/ReadingPageView.tsx` (`@ai`: `cutoutStyle`), `components/mushaf/reading/ContinuousListView.tsx` (`@ai`: phone side insets as FlashList margins, rows narrowed by them), `components/mushaf/__tests__/readerRtlInsets.test.tsx` (NEW) | React Native reads `left` style keys as the start side in an RTL tree (`swapLeftAndRightInRTL(true)`). Views that draw in physical coordinates lay out LTR; views that keep RTL order swap the physical insets for the style keys. | TECH_DEBT #386: Pixel 3, Arabic, landscape: each mode drew under the side navigation bar with a blank strip on the other side. | ⚠️ Partial — the helper is generic; the phone-landscape insets are Qariah's (#377) | Local-only | auto-sprint 2026-11-16 |
+
+## The iOS full player: a swipe down on the ayah list closes it (2026-11-21, issue #897)
+
+Owner reply `go` on #942 (2026-11-17). `config/branding.js` no longer sets RFC-014 `playerMushafScrollBehavior: 'native'`
+(the S26.RFC14 row above). The upstream default `'gorhom'` applies, so `QuranView` passes the player surface's
+`renderScrollComponent` (`SurfaceScrollable`, Pass D), and a downward drag at offset 0 closes the player, as upstream
+designs it. The old reason (the gorhom sheet wrapper dropped the RFC-013 partial-ayah anchor on iOS Release) named a
+wrapper that Pass D removed. This removes a divergence; it adds none.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/branding.js` (Qariah) | `playerMushafScrollBehavior` removed: upstream's default applies. `config/branding.d.ts` is unchanged (the type is upstream's) | TECH_DEBT #383: 0 of 6 swipes closed the iOS player | ✅ Upstream behavior | Resolved (device check of the swipe and of a partial recitation on the test iPhone: not run in this sprint step) | Auto-sprint 2026-11-21 |
+| `config/__tests__/branding-invariants.test.ts` | Two tests: the scroll behavior resolves to `'gorhom'`; `initialPlayerVerseKey` still gives a partial recitation its first ayah | #897 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-21 |
