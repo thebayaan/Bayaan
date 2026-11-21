@@ -14,11 +14,7 @@
 // in `.env.local` sets the recommended build of both platforms, so a device
 // shows the card with no write to live R2. A release build ignores it.
 import branding from '@/config/branding';
-import {
-  parseBuildNumber,
-  type UpdateManifest,
-  type UpdateSource,
-} from './appUpdateCheck';
+import type {UpdateInfo, UpdateSource} from '@/services/updateCheck';
 import {createJsonUpdateSource} from './jsonUpdateSource';
 
 export const APP_UPDATE_FILE = 'app-update.json';
@@ -39,10 +35,10 @@ export function appUpdateUrl(
 export function devOverrideManifest(
   isDev: boolean,
   value: string | undefined,
-): UpdateManifest | null {
-  if (!isDev) return null;
-  const recommended = parseBuildNumber(value);
-  if (recommended === null) return null;
+): UpdateInfo | null {
+  if (!isDev || !value || !/^\d+$/.test(value.trim())) return null;
+  const recommended = Number(value.trim());
+  if (!Number.isSafeInteger(recommended) || recommended <= 0) return null;
   return {ios: {recommended}, android: {recommended}};
 }
 

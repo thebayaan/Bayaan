@@ -208,15 +208,17 @@ export interface OpenTapDeps {
   closeSheets: () => Promise<void>;
   /**
    * Opens the store update (Sprint 55: the `app_update` notice). Default:
-   * `openStoreUpdate()` of `services/appUpdate/`, required on first use.
+   * `openStoreForUpdate()` of `services/updateCheck.ts` (RFC-025; on Android
+   * the Play in-app update sheet through `branding.openUpdate`), required on
+   * first use.
    */
   openStoreUpdate?: () => Promise<unknown>;
 }
 
 function defaultOpenStoreUpdate(): Promise<unknown> {
-  const {openStoreUpdate} =
-    require('@/services/appUpdate/openStoreUpdate') as typeof import('@/services/appUpdate/openStoreUpdate');
-  return openStoreUpdate();
+  const {openStoreForUpdate} =
+    require('@/services/updateCheck') as typeof import('@/services/updateCheck');
+  return openStoreForUpdate();
 }
 
 export type OpenTapResult = TapAction['kind'] | 'no_navigator' | 'failed';

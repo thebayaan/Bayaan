@@ -250,7 +250,7 @@ Object.defineProperty(branding, 'settingsOverlayComponent', {
  * sage on the dark theme. A getter, because the app.config.js Node eval cannot `require()` a PNG.
  */
 /**
- * The update check (`services/appUpdate/`): `app-update.json` beside `catalog-version.json` on R2,
+ * RFC-025, the update check (`services/updateCheck.ts`): `app-update.json` beside `catalog-version.json` on R2,
  * which the release flow writes when a production rollout reaches 100% (`scripts/set-recommended-build.mjs`).
  * A getter for the same reason as listenTabTopComponent.
  */
@@ -261,6 +261,16 @@ Object.defineProperty(branding, 'updateSource', {
   get() {
     return require('../services/appUpdate/qariahUpdateSource')
       .qariahUpdateSource;
+  },
+});
+
+/** RFC-025: the Play in-app update sheet for the card's "Update" button. A getter for the same reason. */
+Object.defineProperty(branding, 'openUpdate', {
+  // Not enumerable: a spread or Object.keys() of branding must not run the require().
+  enumerable: false,
+  configurable: true,
+  get() {
+    return require('../services/appUpdate/qariahOpenUpdate').qariahOpenUpdate;
   },
 });
 

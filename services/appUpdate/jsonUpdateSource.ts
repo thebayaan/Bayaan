@@ -1,5 +1,5 @@
 // @ai-generated
-// An `UpdateSource` that reads the `update` field of a small JSON document:
+// Qariah (Sprint 55): an `UpdateSource` (RFC-025) that reads the `update` field of a small JSON document:
 //
 //   {"update": {"ios": {"recommended": 3774}, "android": {"recommended": 4924}}}
 //
@@ -11,11 +11,7 @@
 //
 // One small GET, no cache. No URL, no `update` field, or any failure: `null`
 // (no update).
-import {
-  parseUpdateManifest,
-  type UpdateManifest,
-  type UpdateSource,
-} from './appUpdateCheck';
+import type {UpdateInfo, UpdateSource} from '@/services/updateCheck';
 
 export const UPDATE_SOURCE_TIMEOUT_MS = 5_000;
 
@@ -29,7 +25,7 @@ export interface JsonUpdateSourceOptions {
 export function createJsonUpdateSource(
   options: JsonUpdateSourceOptions,
 ): UpdateSource {
-  return async (): Promise<UpdateManifest | null> => {
+  return async (): Promise<UpdateInfo | null> => {
     const url = typeof options.url === 'function' ? options.url() : options.url;
     if (!url) return null;
     const controller = new AbortController();
@@ -44,7 +40,11 @@ export function createJsonUpdateSource(
       });
       if (!res.ok) return null;
       const body = (await res.json()) as {update?: unknown} | null;
-      return parseUpdateManifest(body?.update);
+      const update = body?.update;
+      // `checkForUpdate` (services/updateCheck.ts) checks each value.
+      return update && typeof update === 'object' && !Array.isArray(update)
+        ? (update as UpdateInfo)
+        : null;
     } catch {
       return null;
     } finally {

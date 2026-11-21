@@ -7,15 +7,13 @@ import {
   appUpdateNoticeCandidate,
   backgroundAppUpdateCandidate,
   readNotifiedBuild,
+  recommendedBuildOf,
   recordPostedAppUpdate,
 } from '../appUpdateNotice';
 import {resolveTapAction} from '../tapRouter';
 import type {KeyValueStorage} from '../types';
 
-jest.mock('@/services/appUpdate/runningBuild', () => ({
-  currentPlatform: () => 'android',
-  getRunningBuild: () => 3763,
-}));
+jest.mock('expo-application', () => ({nativeBuildVersion: '3763'}));
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
@@ -108,11 +106,25 @@ describe('recordPostedAppUpdate', () => {
   });
 });
 
+describe('recommendedBuildOf', () => {
+  it('reads a positive integer of the platform only', () => {
+    expect(recommendedBuildOf({android: {recommended: 4924}}, 'android')).toBe(
+      4924,
+    );
+    expect(
+      recommendedBuildOf({android: {recommended: 4924}}, 'ios'),
+    ).toBeNull();
+    expect(recommendedBuildOf({ios: {recommended: '3774'}}, 'ios')).toBeNull();
+    expect(recommendedBuildOf(null, 'ios')).toBeNull();
+  });
+});
+
 describe('backgroundAppUpdateCandidate', () => {
   it('asks the source and compares with the running build', async () => {
     const candidate = await backgroundAppUpdateCandidate({
       source: async () => ({android: {recommended: 4924}}),
       storage: memoryStorage(),
+      platform: 'android',
     });
     expect(candidate?.dedupeKey).toBe('app_update:4924');
   });
@@ -122,12 +134,23 @@ describe('backgroundAppUpdateCandidate', () => {
       await backgroundAppUpdateCandidate({
         source: async () => ({android: {recommended: 3763}}),
         storage: memoryStorage(),
+        platform: 'android',
       }),
     ).toBeNull();
     expect(
       await backgroundAppUpdateCandidate({
         source: undefined,
         storage: memoryStorage(),
+        platform: 'android',
+      }),
+    ).toBeNull();
+    expect(
+      await backgroundAppUpdateCandidate({
+        source: async () => {
+          throw new Error('offline');
+        },
+        storage: memoryStorage(),
+        platform: 'android',
       }),
     ).toBeNull();
   });

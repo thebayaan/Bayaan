@@ -21,7 +21,7 @@
 // `expo-notifications` are required on first use.
 import * as TaskManager from 'expo-task-manager';
 import branding from '@/config/branding';
-import type {UpdateSource} from '@/services/appUpdate/appUpdateCheck';
+import type {UpdateSource} from '@/services/updateCheck';
 import type * as ExpoBackgroundTask from 'expo-background-task';
 import {RECITERS, type Reciter} from '@/data/reciterData';
 import {

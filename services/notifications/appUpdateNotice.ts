@@ -13,10 +13,7 @@
 // MMKV (`qariah-notifications`) key `app_update_notified_build`: the last
 // recommended build that got a notice. It is written only after the notice
 // posted, so a run that did not post tries again later.
-import type {
-  AppUpdateResult,
-  UpdateSource,
-} from '@/services/appUpdate/appUpdateCheck';
+import type {UpdateSource} from '@/services/updateCheck';
 import {notificationsStorage} from './catalogDiff';
 import type {KeyValueStorage, NotificationCandidate} from './types';
 
@@ -56,7 +53,7 @@ export function appUpdateCandidate(recommended: number): NotificationCandidate {
  * one) already posted.
  */
 export function appUpdateNoticeCandidate(
-  result: Pick<AppUpdateResult, 'updateAvailable' | 'recommended'>,
+  result: {updateAvailable: boolean; recommended: number | null},
   storage: KeyValueStorage = notificationsStorage,
 ): NotificationCandidate | null {
   if (!result.updateAvailable || result.recommended === null) return null;
@@ -85,26 +82,53 @@ export function recordPostedAppUpdate(
   }
 }
 
+/** The recommended build of one platform in a source value, or `null`. */
+export function recommendedBuildOf(
+  info: unknown,
+  platform: 'ios' | 'android',
+): number | null {
+  if (!info || typeof info !== 'object') return null;
+  const entry = (info as Record<string, unknown>)[platform];
+  if (!entry || typeof entry !== 'object') return null;
+  const value = (entry as Record<string, unknown>).recommended;
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : null;
+}
+
 /**
- * The candidate of the background run. Never throws: any failure gives
- * `null`, and the catalog check runs as before.
+ * The candidate of the background run. It reads the source once, and lets
+ * `checkForUpdate` (RFC-025, `services/updateCheck.ts`) decide with the same
+ * rules as the card. Never throws: any failure gives `null`, and the catalog
+ * check runs as before.
  */
 export async function backgroundAppUpdateCandidate(deps: {
   source: UpdateSource | undefined;
   storage?: KeyValueStorage;
+  platform?: 'ios' | 'android';
 }): Promise<NotificationCandidate | null> {
   if (!deps.source) return null;
   try {
-    const {checkAppUpdate} =
-      require('@/services/appUpdate/appUpdateCheck') as typeof import('@/services/appUpdate/appUpdateCheck');
-    const {getRunningBuild, currentPlatform} =
-      require('@/services/appUpdate/runningBuild') as typeof import('@/services/appUpdate/runningBuild');
-    const platform = currentPlatform();
-    const result = await checkAppUpdate(deps.source, {
+    const {checkForUpdate} =
+      require('@/services/updateCheck') as typeof import('@/services/updateCheck');
+    const platform =
+      deps.platform ??
+      ((require('react-native') as typeof import('react-native')).Platform
+        .OS === 'ios'
+        ? 'ios'
+        : 'android');
+    const info = await deps.source();
+    const result = await checkForUpdate({
+      source: async () => info,
       platform,
-      currentBuild: getRunningBuild(platform),
     });
-    return appUpdateNoticeCandidate(result, deps.storage);
+    return appUpdateNoticeCandidate(
+      {
+        updateAvailable: result.updateAvailable,
+        recommended: recommendedBuildOf(info, platform),
+      },
+      deps.storage,
+    );
   } catch {
     return null;
   }

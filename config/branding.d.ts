@@ -5,8 +5,8 @@ import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
 import type {CommunityReflectionsProvider} from '@/types/CommunityReflection';
 import type {AyahTimestamp} from '@/types/timestamps';
+import type {UpdateSource} from '@/services/updateCheck';
 import type {SettingsSection} from '@/components/settings/settingsItems';
-import type {UpdateSource} from '@/services/appUpdate/appUpdateCheck';
 
 /** Catalog source config for the active branding. */
 export interface BrandingCatalogConfig {
@@ -398,6 +398,26 @@ export interface Branding {
    */
   githubUrl?: string;
   /**
+   * RFC-025 — optional source for the "update available" card on the Listen
+   * tab. It resolves the newest build number that the tenant recommends for
+   * each platform (`{ios?: {recommended}, android?: {recommended}}`). When it
+   * is higher than the installed build, the card shows, with a link to the
+   * store page (`appStoreId` on iOS, `bundleId.android` on Android).
+   *
+   * Field absent → no check, no request, no card. Bayaan ships this unset.
+   * A rejected or slow source (over 3 s) counts as "no update".
+   *
+   * See docs/rfcs/025-update-available-check.md.
+   */
+  updateSource?: UpdateSource;
+  /**
+   * RFC-025 — optional handler for the card's "Update" button, for a tenant
+   * that starts the update itself (for example the Play in-app update
+   * sheet). Resolve true when it handled the update. False, a rejection, or
+   * an absent field opens the store page instead. Bayaan ships this unset.
+   */
+  openUpdate?: () => Promise<boolean>;
+  /**
    * A fork's own Settings pages: the route name in `app/(tabs)/(d.settings)/`
    * of each page, by the item `type` of the row that opens it. They join
    * `SETTINGS_ROUTE_NAMES`, and the Settings stack declares a screen for
@@ -423,18 +443,6 @@ export interface Branding {
    * A fork sets it with a getter that `require()`s the component on access.
    */
   settingsOverlayComponent?: ComponentType;
-  /**
-   * The "update available" check (`services/appUpdate/`): a function that
-   * returns the recommended build number of each platform. When it is newer
-   * than the running build, Listen shows a card that opens the store (and on
-   * Android, Google Play's in-app update sheet); a person can close it for 7
-   * days. There is no blocking mode.
-   *
-   * Field absent → no update check. A fork sets it with a getter that
-   * `require()`s the source on access (`createJsonUpdateSource` reads the
-   * `update` field of a small JSON file that the fork publishes).
-   */
-  updateSource?: UpdateSource;
   // @ai-end
 }
 
