@@ -1,3 +1,4 @@
+/* eslint-env browser */
 // Shared by A.html and B.html: builds one cell from the URL query.
 // ?theme=light|dark &w=a10s|iphone &dir=rtl &screen=notification
 (function () {
