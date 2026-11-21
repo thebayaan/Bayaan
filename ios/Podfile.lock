@@ -168,6 +168,8 @@ PODS:
     - ExpoModulesCore
   - ExpoImage (58.0.18):
     - ExpoModulesCore
+  - ExpoInAppUpdates (0.13.0):
+    - ExpoModulesCore
   - ExpoKeepAwake (58.0.3):
     - ExpoModulesCore
   - ExpoLinearGradient (58.0.3):
@@ -2851,6 +2853,7 @@ DEPENDENCIES:
   - ExpoGlassEffect (from `../node_modules/expo-glass-effect/ios`)
   - ExpoHaptics (from `../node_modules/expo-haptics/ios`)
   - ExpoImage (from `../node_modules/expo-image/ios/ExpoImage.podspec`)
+  - ExpoInAppUpdates (from `../node_modules/expo-in-app-updates/ios`)
   - ExpoKeepAwake (from `../node_modules/expo-keep-awake/ios`)
   - ExpoLinearGradient (from `../node_modules/expo-linear-gradient/ios`)
   - ExpoLinking (from `../node_modules/expo-linking/ios`)
@@ -3058,6 +3061,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-haptics/ios"
   ExpoImage:
     :podspec: "../node_modules/expo-image/ios/ExpoImage.podspec"
+  ExpoInAppUpdates:
+    :path: "../node_modules/expo-in-app-updates/ios"
   ExpoKeepAwake:
     :path: "../node_modules/expo-keep-awake/ios"
   ExpoLinearGradient:
@@ -3363,6 +3368,7 @@ SPEC CHECKSUMS:
   ExpoGlassEffect: 7c0e3917cb58499620eeaa779c17610c3860614a
   ExpoHaptics: 3c465172181250c604b7ebf6d5dc56811e71f7ad
   ExpoImage: 35fa1bbd7785dd56c27dd09512b77edd52714137
+  ExpoInAppUpdates: 61d1553b98a1cb931e3ab4e20af611216ca4117c
   ExpoKeepAwake: 4b1d72985be0a6762469631fb767160859ce4284
   ExpoLinearGradient: 9d0a153281647f7f023c68f77f90494b93ef1db9
   ExpoLinking: 912a936d8ca84c3dd30e0e279953bc5963bb870e
