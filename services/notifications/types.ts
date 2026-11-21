@@ -75,6 +75,8 @@ export type TimingKey = string;
  * - `followAlong.title`: no params (the title of the single notice and of
  *   the summary).
  * - `followAlong.body`: `{{reciterName}}`, `{{surahName}}`.
+ * - `appUpdate.title`, `appUpdate.body`: no params (Sprint 55, the update
+ *   notice; the body names the app with `{{appName}}`).
  * - `followAlongSummary.body`: `{{count}}`, `{{reciterName}}`,
  *   `{{surahName}}` (the surah that the notice opens: a favorite reciter
  *   first).
@@ -104,6 +106,8 @@ export const NOTIFICATION_TEXT_KEYS = [
   'qariah:notifications.followAlong.title',
   'qariah:notifications.followAlong.body',
   'qariah:notifications.followAlongSummary.body',
+  'qariah:notifications.appUpdate.title',
+  'qariah:notifications.appUpdate.body',
 ] as const;
 
 export type NotificationTextKey = (typeof NOTIFICATION_TEXT_KEYS)[number];
@@ -140,7 +144,12 @@ export type NotificationTarget =
   /** Restore the last listening session. */
   | {kind: 'continue_listening'}
   /** The Listen tab (the summaries and `whats_new`). */
-  | {kind: 'listen'};
+  | {kind: 'listen'}
+  /**
+   * The store update (Sprint 55, a `whats_new` notice): the Listen tab, then
+   * the store page (Android: Google Play's in-app update sheet).
+   */
+  | {kind: 'app_update'};
 
 export interface NotificationCandidate {
   type: NotificationType;

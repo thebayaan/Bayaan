@@ -202,7 +202,20 @@ done when its fix is in production, not in a beta):
 ~/.claude/bin/qariah-run node scripts/prod-close.mjs --from-rollout             # then do it
 ```
 
-It closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` line) is ≤
+In the same pass, tell the app that the new build is out (Sprint 55, owner decision 1A). The
+app shows its "update available" card and posts one notice when its build is lower than the
+`recommended` number in `catalog/app-update.json` on R2. Set it only at 100%, from the
+`productionBuilds` of the rollout file (a number only goes up). It writes live R2, so hard
+rule 14 applies: `--write` refuses unless HEAD is `origin/qariah-main`; read
+`planning/ACTIVE_SPRINTS.md` for another external-state claim first. Mac only: the cloud has
+no R2 key.
+
+```bash
+~/.claude/bin/qariah-run node scripts/set-recommended-build.mjs --from-rollout           # dry run: read it
+~/.claude/bin/qariah-run node scripts/set-recommended-build.mjs --from-rollout --write   # then do it
+```
+
+`prod-close.mjs` closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` line) is ≤
 the production build, comments the build/version/date, and resolves the matching Sentry
 issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
 fixed in a newer beta stay open and are listed as waiting.

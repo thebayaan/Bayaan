@@ -1,0 +1,131 @@
+<title>Update Card Mocks</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap">
+<style>
+/* Layout: one phone-width reading column; the decision first, then one band per option with its cells in a sideways strip. */
+:root{
+  --bg:#f4f3ec; --surface:#ffffff; --fg:#06151c; --muted:#4b5a60; --line:#dcded8;
+  --accent:#2f5059; --accent-soft:#e2ebe8; --note:#f6ecd8; --note-fg:#7a4f08;
+  --display:"Manrope",system-ui,sans-serif; --body:"Manrope",system-ui,sans-serif; --ar:"IBM Plex Sans Arabic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#050b10; --surface:#0d1a20; --fg:#eef2f2; --muted:#a3b0b4; --line:#22323a;
+  --accent:#a4bba9; --accent-soft:#16282c; --note:#2c2312; --note-fg:#f0c27a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#050b10; --surface:#0d1a20; --fg:#eef2f2; --muted:#a3b0b4; --line:#22323a;
+  --accent:#a4bba9; --accent-soft:#16282c; --note:#2c2312; --note-fg:#f0c27a; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body)}
+.wrap{max-width:760px;margin:0 auto;padding-block:24px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+h1{font-size:1.6rem;line-height:1.2}
+h2{font-size:1.15rem}
+h3{font-size:.95rem}
+p{margin:0}
+.eyebrow{font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sub{color:var(--muted)}
+section{display:flex;flex-direction:column;gap:12px;min-width:0}
+.decide{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.opt{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:baseline}
+.code{font-weight:700;background:var(--accent-soft);color:var(--accent);padding:1px 9px;border-radius:6px}
+.reply{font-family:ui-monospace,Menlo,monospace;font-size:.95rem;background:var(--accent-soft);color:var(--accent);padding:10px 12px;border-radius:8px;user-select:all;overflow-x:auto}
+.strip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+figure{margin:0;flex:0 0 auto;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px}
+figure img{display:block;border-radius:12px;border:1px solid var(--line);height:auto}
+figcaption{font-size:.78rem;color:var(--muted)}
+.crit{font-size:.88rem;color:var(--muted)}
+.note{background:var(--note);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.note b{color:var(--note-fg)}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+td[lang="ar"]{font-family:var(--ar);direction:rtl}
+code{font-size:.85em}
+ul{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:4px}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Sprint 55 · update card · nothing committed in the app yet</p>
+    <h1>Pick the update card for Listen</h1>
+    <p class="sub" style="margin-top:8px">The card shows at the top of Listen only when a newer build is out on 100% of the store. "Update" opens the store; on Android it opens Google Play's own update sheet. Close hides it for a week (decision 2N: nothing blocks the app).</p>
+  </header>
+
+  <section class="decide" aria-labelledby="d">
+    <h2 id="d">Your decision</h2>
+    <p>How big is the card?</p>
+    <div class="opt"><span class="code">A</span><p><b>A card.</b> A title, one line of text, and a filled "Update" button at the trailing edge.</p></div>
+    <div class="opt"><span class="code">B</span><p><b>A one-line banner.</b> The title and an outlined "Update" chip in one 52 pt row.</p></div>
+    <p>Reply with the letter, and any change:</p>
+    <p class="reply">ux sprint-55: A</p>
+    <p class="sub">or, for example, <code>ux sprint-55: B, say "New version" in place of "Update available"</code></p>
+  </section>
+
+  <section aria-labelledby="a">
+    <h2 id="a">A · a card with a button</h2>
+    <div class="strip">
+      <figure><img src="mocks/A-light-a10s.png" width="360" height="760" alt="Option A, light, Galaxy A10s width"><figcaption>Light · A10s</figcaption></figure>
+      <figure><img src="mocks/A-light-iphone.png" width="393" height="852" alt="Option A, light, iPhone width"><figcaption>Light · iPhone</figcaption></figure>
+      <figure><img src="mocks/A-dark-a10s.png" width="360" height="760" alt="Option A, dark, Galaxy A10s width"><figcaption>Dark · A10s</figcaption></figure>
+      <figure><img src="mocks/A-dark-iphone.png" width="393" height="852" alt="Option A, dark, iPhone width"><figcaption>Dark · iPhone</figcaption></figure>
+      <figure><img src="mocks/A-rtl-a10s.png" width="360" height="760" alt="Option A, Arabic, Galaxy A10s width"><figcaption>Arabic · A10s</figcaption></figure>
+    </div>
+    <p class="crit">Critic: the button label size, the button's edge, and two touch-area gaps. All fixed: the button is now 14 pt Medium at the trailing edge, with 8 pt between its touch area and the close button.</p>
+  </section>
+
+  <section aria-labelledby="b">
+    <h2 id="b">B · a one-line banner</h2>
+    <div class="strip">
+      <figure><img src="mocks/B-light-a10s.png" width="360" height="760" alt="Option B, light, Galaxy A10s width"><figcaption>Light · A10s</figcaption></figure>
+      <figure><img src="mocks/B-light-iphone.png" width="393" height="852" alt="Option B, light, iPhone width"><figcaption>Light · iPhone</figcaption></figure>
+      <figure><img src="mocks/B-dark-a10s.png" width="360" height="760" alt="Option B, dark, Galaxy A10s width"><figcaption>Dark · A10s</figcaption></figure>
+      <figure><img src="mocks/B-dark-iphone.png" width="393" height="852" alt="Option B, dark, iPhone width"><figcaption>Dark · iPhone</figcaption></figure>
+      <figure><img src="mocks/B-rtl-a10s.png" width="360" height="760" alt="Option B, Arabic, Galaxy A10s width"><figcaption>Arabic · A10s</figcaption></figure>
+    </div>
+    <p class="crit">Critic: the title weight, the chip label size, and the chip's touch area. All fixed: the title is Bold, the chip label 14 pt Medium, and the chip gets 8 pt hitSlop.</p>
+  </section>
+
+  <section aria-labelledby="n">
+    <h2 id="n">The notification (the same for A and B)</h2>
+    <div class="strip">
+      <figure><img src="mocks/notification-en.png" width="360" height="320" alt="The update notification in English"><figcaption>English</figcaption></figure>
+      <figure><img src="mocks/notification-ar.png" width="360" height="320" alt="The update notification in Arabic"><figcaption>Arabic</figcaption></figure>
+    </div>
+    <ul>
+      <li>It posts once for each new recommended build, from the background task that posts "Newly added".</li>
+      <li>It uses the "New features" switch in Settings › Notifications, so there is no new switch. The holdout, the permission and the one-a-day limit apply.</li>
+      <li>A tap opens Listen, then the store page.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="s">
+    <h2 id="s">New text</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Where</th><th>English</th><th>Arabic (not reviewed)</th></tr></thead>
+      <tbody>
+        <tr><td>Card title</td><td>Update available</td><td lang="ar">تحديث متاح</td></tr>
+        <tr><td>Card text (A)</td><td>A new version of Qariah is ready.</td><td lang="ar">إصدار جديد من تطبيق قارئة جاهز.</td></tr>
+        <tr><td>Button</td><td>Update</td><td lang="ar">تحديث</td></tr>
+        <tr><td>Button, screen reader</td><td>Update Qariah in the store</td><td lang="ar">تحديث تطبيق قارئة من المتجر</td></tr>
+        <tr><td>Close, screen reader</td><td>Hide for a week</td><td lang="ar">إخفاء لمدة أسبوع</td></tr>
+        <tr><td>Notification</td><td>Update available · A new version of Qariah is ready. Tap to update.</td><td lang="ar">تحديث متاح · إصدار جديد من تطبيق قارئة جاهز. اضغط للتحديث.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sub">The Arabic is in the review pack (ui-strings.csv rows 632–638), built from words a reviewer already approved.</p>
+  </section>
+
+  <section class="note" aria-labelledby="f">
+    <h3 id="f"><b>One change from the proposal</b></h3>
+    <p>The newest build goes in a small file of its own, <code>app-update.json</code>, beside <code>catalog-version.json</code>. A field inside <code>catalog-version.json</code> would disappear: the ops console and the two catalog scripts write that file again from scratch on every catalog upload. Decision 1A is the same: we set the number, only at 100%.</p>
+  </section>
+
+  <section aria-labelledby="h">
+    <h2 id="h">For the code</h2>
+    <ul>
+      <li>The card container is not one accessibility element (it holds two controls), so VoiceOver and TalkBack reach the button and the close.</li>
+      <li>The card collapses with a short animation when closed; nothing moves when it appears.</li>
+      <li>Galaxy A10s cells are in Lite mode: no gradient, no shadow.</li>
+    </ul>
+  </section>
+</div>

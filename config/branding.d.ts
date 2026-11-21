@@ -6,6 +6,7 @@ import type {TafsirProvider} from '@/types/TafsirProvider';
 import type {CommunityReflectionsProvider} from '@/types/CommunityReflection';
 import type {AyahTimestamp} from '@/types/timestamps';
 import type {SettingsSection} from '@/components/settings/settingsItems';
+import type {UpdateSource} from '@/services/appUpdate/appUpdateCheck';
 
 /** Catalog source config for the active branding. */
 export interface BrandingCatalogConfig {
@@ -422,6 +423,18 @@ export interface Branding {
    * A fork sets it with a getter that `require()`s the component on access.
    */
   settingsOverlayComponent?: ComponentType;
+  /**
+   * The "update available" check (`services/appUpdate/`): a function that
+   * returns the recommended build number of each platform. When it is newer
+   * than the running build, Listen shows a card that opens the store (and on
+   * Android, Google Play's in-app update sheet); a person can close it for 7
+   * days. There is no blocking mode.
+   *
+   * Field absent → no update check. A fork sets it with a getter that
+   * `require()`s the source on access (`createJsonUpdateSource` reads the
+   * `update` field of a small JSON file that the fork publishes).
+   */
+  updateSource?: UpdateSource;
   // @ai-end
 }
 

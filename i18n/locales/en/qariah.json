@@ -310,6 +310,10 @@
     "followAlongSummary": {
       "body_one": "{{count}} surah now has follow-along, including {{reciterName}} · {{surahName}}.",
       "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
+    },
+    "appUpdate": {
+      "title": "Update available",
+      "body": "A new version of {{appName}} is ready. Tap to update."
     }
   },
   "storage": {
@@ -801,6 +805,13 @@
         "6": "Fixed various TypeScript type issues"
       }
     }
+  },
+  "appUpdate": {
+    "title": "Update available",
+    "body": "A new version of {{appName}} is ready.",
+    "action": "Update",
+    "actionA11y": "Update {{appName}} in the store",
+    "dismissA11y": "Hide for a week"
   },
   "countries": {
     "DZ": "Algeria",

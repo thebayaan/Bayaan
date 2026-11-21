@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Option A: a card above Browse by. Color: background, text, textSecondary; the card is text at 4 % with a 1 px border at 6 % (P4, the Settings card). Type: Manrope Bold 14 title, Regular 12 body (T1-T3); IBM Plex Sans Arabic in RTL. Layout: a card (radius 14), one filled primary button (P3, C1), a 44 pt close button (A5). Motion: none in the mock; on close the card collapses with LayoutAnimation (M3). -->
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Update card A</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="base.css"></head>
+<body><script>window.OPTION = 'A';</script><script src="screens.js"></script>
+<!-- notes
+New strings (qariah namespace): appUpdate.title, appUpdate.body, appUpdate.action, appUpdate.actionA11y, appUpdate.dismissA11y, notifications.text.appUpdate.title, notifications.text.appUpdate.body (rows 632-638 of planning/pass-c/arabic-review/ui-strings.csv).
+Touch targets: the Update control is 36 pt (A) or 32 pt (B) tall with hitSlop 8 top and bottom (44 pt or more, rule A5); the close button is 44 x 44.
+Icon-only labels: the close button = appUpdate.dismissA11y ("Hide for a week").
+accessible={false}: the card container (it holds two controls).
+Motion: the card collapses with LayoutAnimation when closed; no motion on show.
+-->
+</body></html>

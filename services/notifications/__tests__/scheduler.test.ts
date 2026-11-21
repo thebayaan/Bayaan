@@ -1,6 +1,7 @@
 // @ai-generated
 // Qariah (Sprint 48, S48.6): the candidates, the daily pick and the held-back
 // keys of the notification engine.
+import {appUpdateCandidate} from '../appUpdateNotice';
 import type {Reciter, Rewayat, SurahMetadata} from '@/data/reciterData';
 import {whatsNewCandidate} from '../announcement';
 import {recitationKeysOf, timingKeysOf} from '../catalogDiff';
@@ -896,6 +897,8 @@ describe('the text keys', () => {
         reciters: [timed],
         favoriteReciterIds: [],
       }),
+      // Sprint 55: the update notice (appUpdateNotice.ts).
+      appUpdateCandidate(4924),
     ];
     const used = new Set(
       candidates.flatMap(c => [textKey(c.title), textKey(c.body)]),

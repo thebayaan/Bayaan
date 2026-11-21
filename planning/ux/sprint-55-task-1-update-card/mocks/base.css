@@ -1,0 +1,320 @@
+/* Shared by A.html and B.html. Tokens: docs/design/design-rules.md section 2. */
+:root {
+  --background: #f4f3ec;
+  --text: #06151c;
+  --textSecondary: #052c39;
+  --tile: #ffffff;
+  --browse: #e6f1ec;
+  --chip: rgba(6, 21, 28, 0.06);
+  --card: rgba(6, 21, 28, 0.04);
+  --cardBorder: rgba(6, 21, 28, 0.06);
+  --img: #cfd3cd;
+  --tabbar: rgba(220, 222, 218, 0.96);
+  --muted: rgba(6, 21, 28, 0.5);
+}
+html[data-theme='dark'] {
+  --background: #050b10;
+  --text: #ffffff;
+  --textSecondary: #b0b0b0;
+  --tile: #242326;
+  --browse: #0b1c20;
+  --chip: rgba(255, 255, 255, 0.06);
+  --card: rgba(255, 255, 255, 0.04);
+  --cardBorder: rgba(255, 255, 255, 0.06);
+  --img: #1c2a30;
+  --tabbar: rgba(28, 26, 30, 0.96);
+  --muted: rgba(255, 255, 255, 0.5);
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--text);
+  font-family: 'Manrope', sans-serif;
+}
+html[lang='ar'] body {
+  font-family: 'IBM Plex Sans Arabic', sans-serif;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+.status {
+  height: var(--statusH);
+}
+.pad {
+  padding: 0 16px;
+}
+/* The update card (option A) */
+.upd {
+  margin: 4px 16px 12px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--cardBorder);
+  padding: 12px 4px 14px 14px;
+  display: grid;
+  grid-template-columns: 36px 1fr 44px;
+  column-gap: 12px;
+  align-items: start;
+}
+body[dir='rtl'] .upd {
+  padding: 12px 14px 14px 4px;
+}
+.upd .ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--chip);
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+  color: var(--textSecondary);
+}
+.upd h2 {
+  margin: 2px 0 2px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 700;
+}
+.upd p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--textSecondary);
+}
+.x {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-top: -6px;
+  color: var(--textSecondary);
+}
+.primary {
+  grid-column: 2 / 4;
+  justify-self: end;
+  margin-top: 14px;
+  margin-inline-end: 10px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--background);
+  font-weight: 500;
+  font-size: 14px;
+}
+/* The update banner (option B) */
+.ban {
+  margin: 4px 16px 12px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--cardBorder);
+  display: flex;
+  align-items: center;
+  padding-inline-start: 14px;
+  gap: 10px;
+}
+.ban .ic {
+  color: var(--textSecondary);
+  display: grid;
+  place-items: center;
+}
+.ban .t {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chipbtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 1px solid var(--cardBorder);
+  box-shadow: inset 0 0 0 1px var(--chip);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ban .x {
+  margin-top: 0;
+}
+/* Browse by card (Lite mode: flat tint, no shadow) */
+.browse {
+  margin: 0 16px;
+  border-radius: 20px;
+  background: var(--browse);
+  padding: 18px 14px 14px;
+}
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  font-weight: 600;
+  color: var(--textSecondary);
+  padding: 0 4px;
+}
+body[dir='rtl'] .eyebrow {
+  letter-spacing: 0;
+}
+.browse h1 {
+  margin: 6px 4px 14px;
+  font-size: 24px;
+  font-weight: 700;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.tile {
+  height: 84px;
+  border-radius: 16px;
+  background: var(--tile);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sec {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 22px 16px 10px;
+}
+.sec h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.sec span {
+  color: var(--muted);
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  padding: 0 16px;
+}
+.cl {
+  flex: 0 0 116px;
+  border-radius: 12px;
+  background: var(--card);
+  padding: 6px;
+}
+.cl .img {
+  height: 100px;
+  border-radius: 10px;
+  background: var(--img);
+}
+.cl b {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin: 6px 2px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cl i {
+  display: block;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--textSecondary);
+  background: var(--chip);
+  border-radius: 8px;
+  padding: 4px 6px;
+}
+.tabs {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: var(--tabBottom);
+  height: 55px;
+  border-radius: 28px;
+  background: var(--tabbar);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  font-size: 10px;
+  color: var(--muted);
+}
+.tabs .on {
+  color: var(--text);
+  font-weight: 600;
+}
+.ios .tabs {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  height: 83px;
+  padding-bottom: 34px;
+}
+.home {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  width: 134px;
+  height: 5px;
+  margin-left: -67px;
+  border-radius: 3px;
+  background: var(--text);
+}
+/* The notification cell */
+.shade {
+  height: 100%;
+  background: linear-gradient(#2a3a40, #12191d);
+  padding: 80px 12px 0;
+}
+.notif {
+  background: rgba(244, 243, 236, 0.94);
+  color: #06151c;
+  border-radius: 20px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.notif .app {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #a4bba9;
+  grid-row: 1 / 3;
+}
+.notif .h {
+  font-size: 11px;
+  color: #52606a;
+}
+.notif .ti {
+  font-weight: 700;
+  grid-column: 2;
+}
+.notif .bo {
+  grid-column: 2;
+  line-height: 18px;
+}
+.cap {
+  color: #dfe6e8;
+  font-size: 12px;
+  margin: 14px 4px;
+  line-height: 18px;
+}

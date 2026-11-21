@@ -33,6 +33,15 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
+### Sprint 55 — Update prompt: "update available" card, store link, one notification
+- **Status:** Active (kickoff 2026-11-21, a side session of the owner's "Qv2 Auto Graph" session; owner decisions "1a 2n 3y 4y" on the proposal artifact RKy2BY7LiADedLHwK5gkBf).
+- **Branch:** `sprint-55-qariah-update-card` · **Worktree:** `~/claude/qariah-v2/.claude/worktrees/update-prompt-e0e606`.
+- **Stories:** the generic update check (`services/appUpdate/`, the same shape as the parallel upstream PR); the Listen card (mock `planning/ux/sprint-55-task-1-update-card/`, the owner approves it before the UI code); the Android flexible in-app update (`expo-in-app-updates`); one local notification per recommended build (`services/notifications/`); the dry-run writer of `update.<platform>.recommended` in `catalog-version.json`.
+- **File footprint:** `services/appUpdate/`, `services/notifications/`, `components/appUpdate/`, `components/RecitersView.tsx` (one line), `config/branding.{js,d.ts}`, `package.json` + `package-lock.json` (one dependency), `i18n/locales/{en,ar}/qariah.json`, `planning/pass-c/arabic-review/ui-strings.csv`, `scripts/` (the writer), `DIVERGENCE_LEDGER.md`.
+- **External-state-write claims:** none in this sprint. The writer is dry-run only; the first live write of `catalog-version.json` comes at the next production 100% (hard rule 14 applies then). Upstream: the parallel session `update-check-upstream` owns the Bayaan RFC and PR.
+- **Reserved counters:** TECH_DEBT none (taken from the marker only if needed); DATA_VERSION none.
+- **TestFlight beta:** n/a (no upload in this sprint).
+
 
 ---
 
