@@ -1,32 +1,41 @@
 {
   "_comment": "Declares an IN-FLIGHT staged rollout for the daily triage loop's rollout watch (qariah-triage-loop Step 0.6). When `active` is false \u2014 or this file is absent \u2014 the loop skips the whole rollout section. Delete/flip it the moment the rollout reaches 100% and settles, or the loop will keep reporting on a finished release. Mirrors the docs/operations/triage-state.md pattern: hand-maintained, read by automation.",
-  "active": false,
-  "completedAt": "2026-11-16",
-  "completedNote": "Read 2026-11-17T01:05Z by the Steward (#974): iOS 3.2.4 (3774, hotfix/3.2.3-ios-hang, commit 14851787a) READY_FOR_SALE, phased release COMPLETE (100%); Android vc3763 (commit cfaa0c8e) production status=completed, lifecycle PUBLISHED, live. Production now: iOS 3.2.4 (3774), Android 3.2.3 (vc3763). iOS-only fixes in 3774 (the #779 expo-audio patch) are not ancestors of `sha` (cfaa0c8e): check those by hand in prod-close.",
-  "productionBuilds": {"ios": {"version": "3.2.4", "build": 3774, "commit": "14851787a"}, "android": {"version": "3.2.3", "versionCode": 3763, "commit": "cfaa0c8e"}},
-  "androidMirror": {
-    "_comment": "Read by scripts/play-rollout-mirror.mjs (owner, 2026-11-01: the 7-day ramp on iOS, mirrored on Android). The Android production release of androidVersionCode follows the iOS phased release of iosVersion: day d of iOS sets Android to the same rung (1, 2, 5, 10, 20, 50, 100%), only up. iOS PAUSED, not started, or any other state holds Android. A halted Android release is never changed. A launch agent on the Mac runs `mirror --apply` every 6 hours (scripts/play-rollout-mirror-local.sh), because the cloud's Play key is view-only. enabled: false stops the mirror for good (the agent removes itself).",
-    "enabled": true,
-    "iosVersion": "3.2.3",
-    "androidVersionCode": 3763
+  "active": true,
+  "activeNote": "Set true on 2026-11-21 for the Android 3.2.5 (vc4924) staged rollout. iOS is NOT in this rollout: iOS production stays 3.2.4 (3774). Set it false, and set completedAt, when Android vc4924 reaches 100% and Play completes it. Then run prod-close.mjs --from-rollout with --dry-run first.",
+  "productionBuilds": {
+    "ios": {
+      "version": "3.2.4",
+      "build": 3774,
+      "commit": "14851787a"
+    },
+    "android": {
+      "version": "3.2.3",
+      "versionCode": 3763,
+      "commit": "cfaa0c8e",
+      "note": "Still serves the other 99% until vc4924 completes. At completion, production Android is 3.2.5 (4924, commit 442bcbc05)."
+    }
   },
-  "release": "3.2.3",
-  "build": 3763,
-  "sentryRelease": "com.qariah.app@3.2.3+3763",
+  "androidMirror": {
+    "_comment": "Read by scripts/play-rollout-mirror.mjs. Calendar mode (owner, 2026-11-21, 'Android ship'): an Android release with no iOS release beside it. Day d after `day1` sets the rung 1, 2, 5, 10, 20, 50, 100%, only up; a halted release is never changed; the script holds while the release is not PUBLISHED, and while `day1` is null. Set `day1` to the UTC date on which Play shows vc4924 PUBLISHED (node scripts/play-track.mjs production, the lifecycle line). The launch agent runs `mirror --apply` every 6 hours (scripts/play-rollout-mirror-local.sh) on origin/qariah-main, so this block takes effect when it merges.",
+    "enabled": true,
+    "schedule": "calendar",
+    "day1": null,
+    "androidVersionCode": 4924
+  },
+  "release": "3.2.5",
+  "build": 4924,
+  "sentryRelease": "com.qariah.app@3.2.5+4924",
   "sentryReleaseIos": "com.qariah.app@3.2.3+3772",
-  "buildNote": "BOTH-PLATFORM STAGED ROLLOUT OF 3.2.3, STARTED 2026-11-01 (owner, in chat: \"publish to all users. Use the 7 day ramp for iOS. Mirror it in Android\"). The first production release from qariah-main. Android: Play production vc3763 (the public-beta AAB, commit cfaa0c8e) status=inProgress userFraction=0.01, with vc2027 (3.2.1) status=completed serving the other 99%; Play edit 06248358679598113796, committed 2026-11-01T13:13Z without changesNotSentForReview (so Play sent it for review itself); Play serves it only after Google approves it. iOS: App Store 3.2.3 (3772, commit 7bec559c; public beta 3763 took the build number on the shared app record com.qariah.app), phased release (7 days: 1, 2, 5, 10, 20, 50, 100%), releaseType AFTER_APPROVAL; day 1 starts when Apple approves. The Android fraction follows the iOS rung (androidMirror; a Mac launch agent runs scripts/play-rollout-mirror.mjs every 6 hours).",
-  "startedAt": "2026-11-01",
-  "buildVerifiedAt": "2026-11-01",
-  "buildVerified": "Android vc3763: smoke 4/4 on the Pixel 3 and the update pages after a real update (2026-10-30, the public beta). iOS 3772: smoke 4/4 on the test iPhone (2026-11-01, Release, telemetry off); the production IPA checked: 3.2.3 (3772), name Qariah, URL schemes qariah and exp+qariah only, widget fonts present, telemetry on.",
+  "buildNote": "ANDROID-ONLY STAGED ROLLOUT OF 3.2.5 (vc4924), STARTED 2026-11-21 (owner, in chat, 2026-11-21 ~08:40Z: \"Android ship\"; earlier ask ~01:45Z: standard 7-day ramp). Play production vc4924 status=inProgress userFraction=0.01, with vc3763 (3.2.3) status=completed serving the other 99%. Uploaded to the internal track, then put on production with `play-rollout-mirror.mjs promote --from=internal --fraction=0.01` and the approved en-US notes (Play edit 12413120806705794274, committed 2026-11-21 at about 13:25Z). Read back: lifecycle IN_REVIEW (Google review), so Play does not serve it yet. The AAB: ~/qariah-releases/qariah-3.2.5-4924-442bcbc05.aab. Reason: vc3763 has none of the ANR fixes on qariah-main (PR #867 and later); Play ANR rate 1.48% against the 0.47% limit.",
+  "startedAt": "2026-11-21",
   "branch": "qariah-main",
-  "plan": "Release 3.2.3: PR #711 (cfaa0c8e, tag v3.2.3), the mirror tooling PR #715 (7bec559c). Handoff: planning/handoffs/handoff-sprint-51.md (\"Production 3.2.3\").",
-  "why": "3.2.3 brings the qariah-main line to production on both stores: the Arabic UI, the Home Screen widgets, Newly Added recitations, complete recitations first, the next surah by the same Qariah, share links, the iPad fixes, and the release notes after a patch update (TECH_DEBT #390).",
-  "sha": "cfaa0c8e",
-  "shaNote": "The Android build commit. iOS 3772 is built from 7bec559c, a descendant that adds only the rollout-mirror tooling and planning docs. prod-close.mjs checks that a fixed-in build's commit is an ancestor of `sha`, so the older of the two commits is the safe one.",
+  "why": "vc3763 (3.2.3) has none of the ANR fixes on qariah-main. 3.2.5 brings the faster start, the fix for the freeze on return after a long listen, Lite mode on low-memory phones, the shortcut from the icon, and fixes in the Mushaf reader, the player and the widgets.",
+  "sha": "442bcbc05",
+  "shaNote": "The Android build commit (origin/qariah-main). prod-close.mjs checks that a fixed-in build's commit is an ancestor of this sha. iOS production stays 3.2.4 (3774, commit 14851787a, a hotfix line): iOS-only fixes are checked by hand.",
   "platforms": {
     "android": {
       "track": "production",
-      "mechanism": "userFraction \u2014 HOLDS at whatever fraction is set; since 2026-11-01 scripts/play-rollout-mirror.mjs raises it to the iOS rung (androidMirror), only up",
+      "mechanism": "userFraction, set by scripts/play-rollout-mirror.mjs in calendar mode (androidMirror.day1), only up",
       "ladder": [
         0.01,
         0.02,
@@ -36,24 +45,132 @@
         0.5,
         1
       ],
-      "current": {"versionCode": 3763, "status": "completed", "userFraction": 1, "since": "2026-11-08T02:20Z", "publishedByPlay": "2026-11-12 (owner, Play Console \"Publish changes\"). From the Play approval until that day the release was APPROVED_NOT_PUBLISHED and Play served vc2027 to every production user: the track edit said completed, the release was not live. Read the release state with GET androidpublisher/v3/applications/com.qariah.app/tracks/production/releases (releaseLifecycleState), not with the track edit. First organic cold start on 3763: 2026-11-12T06:42Z (PostHog). planning/android-anr-floor-rca-2026-11-11.md, section 2.", "howItCompleted": "NOT an owner decision. The release of iOS 3.2.4 ended the PAUSED 3.2.3 phased release (day 6), Apple then reported COMPLETE, and the mirror committed edit 04590499171695122395: vc3763 from 50% to completed. Play cannot halt a completed release. The mirror now holds when a newer iOS version is live (supersededBy, scripts/lib/play-rollout-mirror.mjs).", "before": {"userFraction": 0.5, "since": "2026-11-07T02:20Z (held there while iOS 3772 was PAUSED)"}, "history2026_11_01": {"userFraction": 0.01, "since": "2026-11-01"},"inReview": "Play review, from 2026-11-01T13:13Z; Play serves vc3763 only after Google approves it", "alsoOnTrack": "vc2027 status=completed serves the other 99%", "readBack": "scripts/play-rollout-mirror.mjs promote --apply read-back in a new edit, 2026-11-01: vc 3763 status=inProgress rollout=1%"}
+      "current": {
+        "versionCode": 4924,
+        "status": "inProgress",
+        "userFraction": 0.01,
+        "since": "2026-11-21T13:25Z",
+        "inReview": "Google review (lifecycle IN_REVIEW at the 2026-11-21 read back); Play serves vc4924 only after Google approves it, and if Managed publishing is on, after the owner presses Publish changes",
+        "alsoOnTrack": "vc3763 status=completed serves the other 99%",
+        "readBack": "play-track.mjs production, 2026-11-21: vc4924 inProgress 0.01 IN_REVIEW; vc3763 completed PUBLISHED"
+      }
     },
     "ios": {
-      "inThisRollout": "YES. App Store 3.2.3 (3772) with the phased release; it replaces 3.2.1 (1718), COMPLETE since 2026-09-04. The owner asked for the full 7-day ramp (2026-11-01). The iOS rung also sets the Android fraction (androidMirror).",
-      "current": {"version": "3.2.3", "build": 3772, "appStoreVersionId": "1268aff4-fdcf-407d-8faf-7f1093c375d2", "state": "WAITING_FOR_REVIEW", "phasedRelease": "created with the version, INACTIVE until approval (asc-phased-release.mjs status --require: exit 0)", "submittedForReview": "2026-11-01T13:18Z, review submission e59bb7f2-2bfc-4247-b237-ecc1f76bfb76", "uploadDeliveryUuid": "c30aac56-09b6-4295-84a7-847b9b011c63", "whatsNew": "the approved store text (sign-off page https://claude.ai/artifact/QAM8CXYCFBwaTiTBgYF6V1)"},
-      "hotfix": {"version": "3.2.4", "build": 3774, "line": "hotfix/3.2.3-ios-hang, cut from 7bec559c (the commit of iOS 3.2.3 (3772)) + the #779 patch only (expo-audio currentDate hang, #763). Build commit 14851787a, tags 3.2.4 and v3.2.4-ios-hotfix. Never merges into qariah-main (the fix is there as 4af96db94).", "owner": "Omar, 2026-11-07: \"Since we're just pulling in an upstream patch let's go with the hot fix\"", "appStoreVersionId": "b63d6eb3-384c-4600-bab4-f3a397201bbb", "state": "READY_FOR_SALE (Apple approved it; read 2026-11-08 ~03:00Z). Phased release ACTIVE, day 1 (~1%), advancing one rung per day. Its release ended the 3.2.3 (3772) phased release.", "phasedRelease": "ACTIVE from approval (asc-phased-release.mjs status: day 1 on 2026-11-08)", "releaseType": "AFTER_APPROVAL", "uploadDeliveryUuid": "a46ef37c-a83c-49c0-b46c-c9b045d22eb9", "whatsNew": "Fixes a freeze on iPhone when a recitation starts.", "build3775": "NOT SHIPPED. 3.2.4 (3775) = f3eedb525 on hotfix/3.2.3-ios-hang (14851787a + the #798 Skia patch, #777). All gates passed (local CI 7/7; test iPhone smoke 4/4 + QP-05..QP-08 + the #777 tap probe; Pixel 3 smoke 4/4 + play-pause; IPA checks). The upload failed: App Review had approved 3774, so altool 90186 'The train version 3.2.4 is closed for new build submissions'. IPA ~/qariah-releases/qariah-3.2.4-3775-f3eedb525.ipa. To ship it, the line needs a new App Store version (3.2.5) and a new archive: an owner decision.", "gates": "local CI 7/7; test iPhone smoke 4/4 + QP-05..QP-08 (Release, telemetry off); Pixel 3 smoke 4/4 + play-pause + release smoke (telemetry-off APK of the branch); IPA: com.qariah.app, 3.2.4 (3774), URL schemes qariah + exp+qariah only, ITSAppUsesNonExemptEncryption false, fix symbol in the dSYM", "warning": "While 3.2.4 is the newest App Store version, asc-phased-release.mjs (status/pause/resume) acts on 3.2.4, not on 3.2.3 (3772). The Android mirror reads androidMirror.iosVersion (3.2.3); before the supersededBy fix, the 3.2.4 release made it complete Android (see android.current.howItCompleted).", "nextQariahMainVersion": "3.2.5: App Store 3.2.4 belongs to this hotfix. The tag v3.2.4 (b00020fb) stays; the next qariah-main release needs v3.2.5.", "atRelease": "scripts/publish-to-public.sh --branch=hotfix/3.2.3-ios-hang --ref=14851787a"},
-      "mechanism": "Apple phased release \u2014 ADVANCES ONE RUNG PER DAY BY ITSELF; the ladder is fixed and not configurable",
-      "ladder": [
-        1,
-        2,
-        5,
-        10,
-        20,
-        50,
-        100
-      ],
-      "releaseType": "AFTER_APPROVAL (owner changed it from MANUAL on 2026-08-04). Approval AUTO-RELEASES and starts the phased ladder with no human action \u2014 so day 1 begins whenever Apple approves, possibly overnight. Nobody presses a button. Day 5 (20%) therefore lands ~5 days after approval, NOT 5 days after any owner action. The loop must track the actual phase from the API, never from an assumed start date."
+      "inThisRollout": "NO. iOS production stays 3.2.4 (3774), phased release COMPLETE."
     }
+  },
+  "previousRollout_3_2_3": {
+    "active": false,
+    "completedAt": "2026-11-16",
+    "completedNote": "Read 2026-11-17T01:05Z by the Steward (#974): iOS 3.2.4 (3774, hotfix/3.2.3-ios-hang, commit 14851787a) READY_FOR_SALE, phased release COMPLETE (100%); Android vc3763 (commit cfaa0c8e) production status=completed, lifecycle PUBLISHED, live. Production now: iOS 3.2.4 (3774), Android 3.2.3 (vc3763). iOS-only fixes in 3774 (the #779 expo-audio patch) are not ancestors of `sha` (cfaa0c8e): check those by hand in prod-close.",
+    "productionBuilds": {
+      "ios": {
+        "version": "3.2.4",
+        "build": 3774,
+        "commit": "14851787a"
+      },
+      "android": {
+        "version": "3.2.3",
+        "versionCode": 3763,
+        "commit": "cfaa0c8e"
+      }
+    },
+    "androidMirror": {
+      "_comment": "Read by scripts/play-rollout-mirror.mjs (owner, 2026-11-01: the 7-day ramp on iOS, mirrored on Android). The Android production release of androidVersionCode follows the iOS phased release of iosVersion: day d of iOS sets Android to the same rung (1, 2, 5, 10, 20, 50, 100%), only up. iOS PAUSED, not started, or any other state holds Android. A halted Android release is never changed. A launch agent on the Mac runs `mirror --apply` every 6 hours (scripts/play-rollout-mirror-local.sh), because the cloud's Play key is view-only. enabled: false stops the mirror for good (the agent removes itself).",
+      "enabled": true,
+      "iosVersion": "3.2.3",
+      "androidVersionCode": 3763
+    },
+    "release": "3.2.3",
+    "build": 3763,
+    "sentryRelease": "com.qariah.app@3.2.3+3763",
+    "sentryReleaseIos": "com.qariah.app@3.2.3+3772",
+    "buildNote": "BOTH-PLATFORM STAGED ROLLOUT OF 3.2.3, STARTED 2026-11-01 (owner, in chat: \"publish to all users. Use the 7 day ramp for iOS. Mirror it in Android\"). The first production release from qariah-main. Android: Play production vc3763 (the public-beta AAB, commit cfaa0c8e) status=inProgress userFraction=0.01, with vc2027 (3.2.1) status=completed serving the other 99%; Play edit 06248358679598113796, committed 2026-11-01T13:13Z without changesNotSentForReview (so Play sent it for review itself); Play serves it only after Google approves it. iOS: App Store 3.2.3 (3772, commit 7bec559c; public beta 3763 took the build number on the shared app record com.qariah.app), phased release (7 days: 1, 2, 5, 10, 20, 50, 100%), releaseType AFTER_APPROVAL; day 1 starts when Apple approves. The Android fraction follows the iOS rung (androidMirror; a Mac launch agent runs scripts/play-rollout-mirror.mjs every 6 hours).",
+    "startedAt": "2026-11-01",
+    "buildVerifiedAt": "2026-11-01",
+    "buildVerified": "Android vc3763: smoke 4/4 on the Pixel 3 and the update pages after a real update (2026-10-30, the public beta). iOS 3772: smoke 4/4 on the test iPhone (2026-11-01, Release, telemetry off); the production IPA checked: 3.2.3 (3772), name Qariah, URL schemes qariah and exp+qariah only, widget fonts present, telemetry on.",
+    "branch": "qariah-main",
+    "plan": "Release 3.2.3: PR #711 (cfaa0c8e, tag v3.2.3), the mirror tooling PR #715 (7bec559c). Handoff: planning/handoffs/handoff-sprint-51.md (\"Production 3.2.3\").",
+    "why": "3.2.3 brings the qariah-main line to production on both stores: the Arabic UI, the Home Screen widgets, Newly Added recitations, complete recitations first, the next surah by the same Qariah, share links, the iPad fixes, and the release notes after a patch update (TECH_DEBT #390).",
+    "sha": "cfaa0c8e",
+    "shaNote": "The Android build commit. iOS 3772 is built from 7bec559c, a descendant that adds only the rollout-mirror tooling and planning docs. prod-close.mjs checks that a fixed-in build's commit is an ancestor of `sha`, so the older of the two commits is the safe one.",
+    "platforms": {
+      "android": {
+        "track": "production",
+        "mechanism": "userFraction \u2014 HOLDS at whatever fraction is set; since 2026-11-01 scripts/play-rollout-mirror.mjs raises it to the iOS rung (androidMirror), only up",
+        "ladder": [
+          0.01,
+          0.02,
+          0.05,
+          0.1,
+          0.2,
+          0.5,
+          1
+        ],
+        "current": {
+          "versionCode": 3763,
+          "status": "completed",
+          "userFraction": 1,
+          "since": "2026-11-08T02:20Z",
+          "publishedByPlay": "2026-11-12 (owner, Play Console \"Publish changes\"). From the Play approval until that day the release was APPROVED_NOT_PUBLISHED and Play served vc2027 to every production user: the track edit said completed, the release was not live. Read the release state with GET androidpublisher/v3/applications/com.qariah.app/tracks/production/releases (releaseLifecycleState), not with the track edit. First organic cold start on 3763: 2026-11-12T06:42Z (PostHog). planning/android-anr-floor-rca-2026-11-11.md, section 2.",
+          "howItCompleted": "NOT an owner decision. The release of iOS 3.2.4 ended the PAUSED 3.2.3 phased release (day 6), Apple then reported COMPLETE, and the mirror committed edit 04590499171695122395: vc3763 from 50% to completed. Play cannot halt a completed release. The mirror now holds when a newer iOS version is live (supersededBy, scripts/lib/play-rollout-mirror.mjs).",
+          "before": {
+            "userFraction": 0.5,
+            "since": "2026-11-07T02:20Z (held there while iOS 3772 was PAUSED)"
+          },
+          "history2026_11_01": {
+            "userFraction": 0.01,
+            "since": "2026-11-01"
+          },
+          "inReview": "Play review, from 2026-11-01T13:13Z; Play serves vc3763 only after Google approves it",
+          "alsoOnTrack": "vc2027 status=completed serves the other 99%",
+          "readBack": "scripts/play-rollout-mirror.mjs promote --apply read-back in a new edit, 2026-11-01: vc 3763 status=inProgress rollout=1%"
+        }
+      },
+      "ios": {
+        "inThisRollout": "YES. App Store 3.2.3 (3772) with the phased release; it replaces 3.2.1 (1718), COMPLETE since 2026-09-04. The owner asked for the full 7-day ramp (2026-11-01). The iOS rung also sets the Android fraction (androidMirror).",
+        "current": {
+          "version": "3.2.3",
+          "build": 3772,
+          "appStoreVersionId": "1268aff4-fdcf-407d-8faf-7f1093c375d2",
+          "state": "WAITING_FOR_REVIEW",
+          "phasedRelease": "created with the version, INACTIVE until approval (asc-phased-release.mjs status --require: exit 0)",
+          "submittedForReview": "2026-11-01T13:18Z, review submission e59bb7f2-2bfc-4247-b237-ecc1f76bfb76",
+          "uploadDeliveryUuid": "c30aac56-09b6-4295-84a7-847b9b011c63",
+          "whatsNew": "the approved store text (sign-off page https://claude.ai/artifact/QAM8CXYCFBwaTiTBgYF6V1)"
+        },
+        "hotfix": {
+          "version": "3.2.4",
+          "build": 3774,
+          "line": "hotfix/3.2.3-ios-hang, cut from 7bec559c (the commit of iOS 3.2.3 (3772)) + the #779 patch only (expo-audio currentDate hang, #763). Build commit 14851787a, tags 3.2.4 and v3.2.4-ios-hotfix. Never merges into qariah-main (the fix is there as 4af96db94).",
+          "owner": "Omar, 2026-11-07: \"Since we're just pulling in an upstream patch let's go with the hot fix\"",
+          "appStoreVersionId": "b63d6eb3-384c-4600-bab4-f3a397201bbb",
+          "state": "READY_FOR_SALE (Apple approved it; read 2026-11-08 ~03:00Z). Phased release ACTIVE, day 1 (~1%), advancing one rung per day. Its release ended the 3.2.3 (3772) phased release.",
+          "phasedRelease": "ACTIVE from approval (asc-phased-release.mjs status: day 1 on 2026-11-08)",
+          "releaseType": "AFTER_APPROVAL",
+          "uploadDeliveryUuid": "a46ef37c-a83c-49c0-b46c-c9b045d22eb9",
+          "whatsNew": "Fixes a freeze on iPhone when a recitation starts.",
+          "build3775": "NOT SHIPPED. 3.2.4 (3775) = f3eedb525 on hotfix/3.2.3-ios-hang (14851787a + the #798 Skia patch, #777). All gates passed (local CI 7/7; test iPhone smoke 4/4 + QP-05..QP-08 + the #777 tap probe; Pixel 3 smoke 4/4 + play-pause; IPA checks). The upload failed: App Review had approved 3774, so altool 90186 'The train version 3.2.4 is closed for new build submissions'. IPA ~/qariah-releases/qariah-3.2.4-3775-f3eedb525.ipa. To ship it, the line needs a new App Store version (3.2.5) and a new archive: an owner decision.",
+          "gates": "local CI 7/7; test iPhone smoke 4/4 + QP-05..QP-08 (Release, telemetry off); Pixel 3 smoke 4/4 + play-pause + release smoke (telemetry-off APK of the branch); IPA: com.qariah.app, 3.2.4 (3774), URL schemes qariah + exp+qariah only, ITSAppUsesNonExemptEncryption false, fix symbol in the dSYM",
+          "warning": "While 3.2.4 is the newest App Store version, asc-phased-release.mjs (status/pause/resume) acts on 3.2.4, not on 3.2.3 (3772). The Android mirror reads androidMirror.iosVersion (3.2.3); before the supersededBy fix, the 3.2.4 release made it complete Android (see android.current.howItCompleted).",
+          "nextQariahMainVersion": "3.2.5: App Store 3.2.4 belongs to this hotfix. The tag v3.2.4 (b00020fb) stays; the next qariah-main release needs v3.2.5.",
+          "atRelease": "scripts/publish-to-public.sh --branch=hotfix/3.2.3-ios-hang --ref=14851787a"
+        },
+        "mechanism": "Apple phased release \u2014 ADVANCES ONE RUNG PER DAY BY ITSELF; the ladder is fixed and not configurable",
+        "ladder": [
+          1,
+          2,
+          5,
+          10,
+          20,
+          50,
+          100
+        ],
+        "releaseType": "AFTER_APPROVAL (owner changed it from MANUAL on 2026-08-04). Approval AUTO-RELEASES and starts the phased ladder with no human action \u2014 so day 1 begins whenever Apple approves, possibly overnight. Nobody presses a button. Day 5 (20%) therefore lands ~5 days after approval, NOT 5 days after any owner action. The loop must track the actual phase from the API, never from an assumed start date."
+      }
+    },
+    "activeNote": "Set true on 2026-11-01 for the 3.2.3 staged rollout on both stores. Set it false, and set completedAt, when both platforms reach 100% (iOS phased release COMPLETE, Android vc3763 completed).",
+    "_comment": "The both-platform 3.2.3 rollout record (Android vc3763, iOS 3772, then the iOS hotfix 3.2.4 3774). Moved here on 2026-11-21 when Android 3.2.5 (vc4924) started. Android vc3763 stays the completed release on Play production until vc4924 completes."
   },
   "pauseGate": {
     "status": "NONE FOR THE 2026-11-01 ROLLOUT OF 3.2.3. The owner asked for the full 7-day ramp, so no percentage gate holds it. The loop has NO pause authority: it reports, and the owner pauses. A pause on iOS (howToPause) also holds Android, because the mirror holds while iOS is PAUSED. To stop Android at once, halt the release in the Play Console; the mirror never changes a halted release. Previous text: NONE FOR THE 2026-09-28 ANDROID ROLLOUT (vc2027).",
