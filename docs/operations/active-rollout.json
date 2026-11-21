@@ -1,6 +1,9 @@
 {
   "_comment": "Declares an IN-FLIGHT staged rollout for the daily triage loop's rollout watch (qariah-triage-loop Step 0.6). When `active` is false \u2014 or this file is absent \u2014 the loop skips the whole rollout section. Delete/flip it the moment the rollout reaches 100% and settles, or the loop will keep reporting on a finished release. Mirrors the docs/operations/triage-state.md pattern: hand-maintained, read by automation.",
-  "active": true,
+  "active": false,
+  "completedAt": "2026-11-16",
+  "completedNote": "Read 2026-11-17T01:05Z by the Steward (#974): iOS 3.2.4 (3774, hotfix/3.2.3-ios-hang, commit 14851787a) READY_FOR_SALE, phased release COMPLETE (100%); Android vc3763 (commit cfaa0c8e) production status=completed, lifecycle PUBLISHED, live. Production now: iOS 3.2.4 (3774), Android 3.2.3 (vc3763). iOS-only fixes in 3774 (the #779 expo-audio patch) are not ancestors of `sha` (cfaa0c8e): check those by hand in prod-close.",
+  "productionBuilds": {"ios": {"version": "3.2.4", "build": 3774, "commit": "14851787a"}, "android": {"version": "3.2.3", "versionCode": 3763, "commit": "cfaa0c8e"}},
   "androidMirror": {
     "_comment": "Read by scripts/play-rollout-mirror.mjs (owner, 2026-11-01: the 7-day ramp on iOS, mirrored on Android). The Android production release of androidVersionCode follows the iOS phased release of iosVersion: day d of iOS sets Android to the same rung (1, 2, 5, 10, 20, 50, 100%), only up. iOS PAUSED, not started, or any other state holds Android. A halted Android release is never changed. A launch agent on the Mac runs `mirror --apply` every 6 hours (scripts/play-rollout-mirror-local.sh), because the cloud's Play key is view-only. enabled: false stops the mirror for good (the agent removes itself).",
     "enabled": true,
