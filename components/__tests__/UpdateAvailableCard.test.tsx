@@ -2,7 +2,6 @@
 // RFC-025 — the card shows only when the source reports a newer build; the
 // Update button opens the store, and the close hides the card for 7 days.
 import React from 'react';
-import {Text} from 'react-native';
 import TestRenderer, {act, ReactTestRenderer} from 'react-test-renderer';
 
 const mockCheckForUpdate = jest.fn();
@@ -109,7 +108,7 @@ describe('UpdateAvailableCard', () => {
     const card = byTestId(renderer, 'update-available-card')[0];
     expect(card.props.accessible).toBe(false);
     const texts = renderer.root
-      .findAllByType(Text)
+      .findAll(node => typeof node.props.children === 'string')
       .map(node => node.props.children);
     expect(texts).toEqual(
       expect.arrayContaining([
