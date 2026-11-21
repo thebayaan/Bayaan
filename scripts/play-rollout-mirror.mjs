@@ -24,6 +24,12 @@
 //
 // The input is the `androidMirror` block of docs/operations/active-rollout.json:
 //   {"enabled": true, "iosVersion": "3.2.3", "androidVersionCode": 3763}
+// or, for an Android release with no iOS release beside it (calendar mode):
+//   {"enabled": true, "schedule": "calendar", "day1": "2026-11-22",
+//    "androidVersionCode": 4920}
+// In calendar mode the script reads no App Store Connect data. Day d from day1
+// (day1 = day 1, the UTC date on which Play showed the release PUBLISHED) sets
+// the rung of day d; the script holds while the release is not PUBLISHED.
 //
 // Exit codes: 0 = OK (a change, or nothing to change); 1 = an error;
 // 2 = a usage or input error; 3 = nothing more to do (the Android release is
@@ -35,7 +41,8 @@
 //   - Stop Android at once: `halt --apply` here, or halt the release in the
 //     Play Console. The mirror never changes a halted release.
 //
-// Env (from .env.local): APP_STORE_CONNECT_API_KEY_ID, _ISSUER_ID and
+// Env (from .env.local): APP_STORE_CONNECT_API_KEY_ID, _ISSUER_ID (not in
+// calendar mode) and
 // ~/.appstoreconnect/private_keys/AuthKey_<KID>.p8; a Play key with the
 // "Release manager" role (scripts/lib/google-play-auth.mjs finds it). The
 // cloud's Play key is view-only by design, so `mirror --apply` runs on the Mac.
@@ -45,14 +52,18 @@ import {createSign} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './lib/app-ids.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
+import {releaseStates} from './lib/play-release-state.mjs';
 import {
+  calendarTarget,
   findRelease,
   iosTarget,
+  lifecycleOf,
   pct,
   planAndroid,
   promoteTrack,
   supersededBy,
   trackForPlan,
+  utcDate,
 } from './lib/play-rollout-mirror.mjs';
 
 const ROLLOUT_FILE = new URL(
@@ -173,6 +184,8 @@ async function play() {
   return {
     track: name => call('GET', `edits/${edit.id}/tracks/${name}`),
     put: (name, body) => call('PUT', `edits/${edit.id}/tracks/${name}`, body),
+    // The review state of each release (no edit: what Google Play serves).
+    releases: name => call('GET', `tracks/${name}/releases`),
     // A plain commit: Play sends a new production release for review by itself,
     // and a fraction change needs no review. If Play asks for
     // changesNotSentForReview, the change would wait for a person, so stop.
@@ -287,17 +300,38 @@ if (cfg.enabled === false) {
   process.exit(3);
 }
 
-const ios = await readIos(cfg.iosVersion);
-const target = iosTarget(ios.phased, {supersededBy: ios.supersededBy});
-console.log(
-  `iOS  ${cfg.iosVersion}: ${ios.version ? `state=${ios.version.appStoreState ?? ios.version.appVersionState}` : 'no such version'}; ${target.reason}`,
-);
+const calendar = cfg.schedule === 'calendar';
+if (cfg.schedule != null && !calendar)
+  usage(
+    `androidMirror.schedule "${cfg.schedule}" is unknown (use "calendar", or leave it out to follow iOS)`,
+  );
+
+let target = null;
+if (!calendar) {
+  const ios = await readIos(cfg.iosVersion);
+  target = iosTarget(ios.phased, {supersededBy: ios.supersededBy});
+  console.log(
+    `iOS  ${cfg.iosVersion}: ${ios.version ? `state=${ios.version.appStoreState ?? ios.version.appVersionState}` : 'no such version'}; ${target.reason}`,
+  );
+}
 
 const p = await play();
 let plan;
 try {
   const track = await p.track('production');
   const rel = findRelease(track, versionCode);
+  if (calendar) {
+    // What Play serves, not what the edit asked for: the calendar starts only
+    // when the release is PUBLISHED (scripts/lib/play-release-state.mjs).
+    const lifecycle = lifecycleOf(
+      releaseStates(await p.releases('production')),
+      versionCode,
+    );
+    target = calendarTarget({day1: cfg.day1, today: utcDate(), lifecycle});
+    console.log(
+      `calendar: day1=${cfg.day1 ?? '—'}, today=${utcDate()}, lifecycle=${lifecycle ?? '—'}; ${target.reason}`,
+    );
+  }
   plan = planAndroid(target, rel);
   console.log(`Play production: ${describe(rel)}`);
   console.log(

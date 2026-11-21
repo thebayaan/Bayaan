@@ -12,13 +12,18 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calendarDay,
+  calendarTarget,
   findRelease,
   iosTarget,
+  lifecycleOf,
   planAndroid,
   promoteTrack,
   supersededBy,
   trackForPlan,
+  utcDate,
 } from '../lib/play-rollout-mirror.mjs';
+import {releaseStates} from '../lib/play-release-state.mjs';
 
 describe('supersededBy', () => {
   const v = (versionString, appStoreState, appVersionState) => ({
@@ -327,5 +332,133 @@ describe('trackForPlan halt (the rollback path)', () => {
       releases: [{versionCodes: ['3763'], status: 'halted'}],
     };
     assert.throws(() => trackForPlan(halted, 3763, {action: 'halt'}), /halted/);
+  });
+});
+
+describe('calendar mode (an Android release with no iOS release)', () => {
+  const at = (today, lifecycle = 'PUBLISHED', day1 = '2026-11-22') =>
+    calendarTarget({day1, today, lifecycle});
+
+  it('counts day1 as day 1, across a month end', () => {
+    assert.equal(calendarDay('2026-11-22', '2026-11-22'), 1);
+    assert.equal(calendarDay('2026-11-22', '2026-11-23'), 2);
+    assert.equal(calendarDay('2026-11-28', '2026-12-01'), 4);
+    assert.equal(calendarDay('2026-11-22', '2026-11-21'), 0);
+  });
+
+  it('refuses a date that is not a real YYYY-MM-DD date', () => {
+    assert.equal(calendarDay('2026-02-30', '2026-03-01'), null);
+    assert.equal(calendarDay('22/11/2026', '2026-11-22'), null);
+    assert.equal(calendarDay('2026-11-22', undefined), null);
+  });
+
+  it('gives the rung of each day: 1, 2, 5, 10, 20, 50, 100%', () => {
+    const days = [22, 23, 24, 25, 26, 27, 28].map(d => `2026-11-${d}`);
+    assert.deepEqual(
+      days.map(d => at(d).fraction),
+      [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1],
+    );
+    assert.equal(at('2026-11-27').complete, false);
+    assert.equal(at('2026-11-28').complete, true);
+  });
+
+  it('stays at 100% after day 7', () => {
+    const t = at('2026-12-15');
+    assert.equal(t.fraction, 1);
+    assert.equal(t.complete, true);
+  });
+
+  it('holds while the release is not PUBLISHED', () => {
+    for (const state of [
+      'IN_REVIEW',
+      'APPROVED_NOT_PUBLISHED',
+      'NOT_APPROVED',
+      'DRAFT',
+      null,
+    ]) {
+      const t = at('2026-11-25', state);
+      assert.equal(t.fraction, null, String(state));
+      assert.match(t.reason, /not PUBLISHED/);
+    }
+  });
+
+  it('holds before day1 and with no day1 or a bad day1', () => {
+    assert.equal(at('2026-11-21').fraction, null);
+    assert.match(at('2026-11-21').reason, /before day1/);
+    assert.equal(at('2026-11-25', 'PUBLISHED', null).fraction, null);
+    assert.equal(at('2026-11-25', 'PUBLISHED', '2026-13-01').fraction, null);
+  });
+
+  it('only raises: a later day never lowers a fraction set by hand', () => {
+    const rel = {
+      versionCodes: ['4920'],
+      status: 'inProgress',
+      userFraction: 0.2,
+    };
+    const plan = planAndroid(at('2026-11-23'), rel); // day 2 = 2%
+    assert.equal(plan.action, 'none');
+    assert.equal(plan.fraction, 0.2);
+  });
+
+  it('raises a staged release to the rung of the day', () => {
+    const rel = {
+      versionCodes: ['4920'],
+      status: 'inProgress',
+      userFraction: 0.01,
+    };
+    const plan = planAndroid(at('2026-11-24'), rel); // day 3 = 5%
+    assert.equal(plan.action, 'set');
+    assert.equal(plan.fraction, 0.05);
+  });
+
+  it('completes the release on day 7', () => {
+    const rel = {
+      versionCodes: ['4920'],
+      status: 'inProgress',
+      userFraction: 0.5,
+    };
+    assert.equal(planAndroid(at('2026-11-28'), rel).action, 'complete');
+  });
+
+  it('never changes a halted release', () => {
+    const rel = {versionCodes: ['4920'], status: 'halted', userFraction: 0.05};
+    const plan = planAndroid(at('2026-11-28'), rel);
+    assert.equal(plan.action, 'none');
+    assert.match(plan.reason, /halted/);
+  });
+
+  it('holds a staged release that Play has not published', () => {
+    const rel = {
+      versionCodes: ['4920'],
+      status: 'inProgress',
+      userFraction: 0.01,
+    };
+    const plan = planAndroid(at('2026-11-26', 'APPROVED_NOT_PUBLISHED'), rel);
+    assert.equal(plan.action, 'none');
+    assert.match(plan.reason, /^hold: /);
+  });
+
+  it('reads the lifecycle of the version code from the releases endpoint', () => {
+    const rows = releaseStates({
+      releases: [
+        {
+          releaseName: '4920',
+          releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_IN_REVIEW',
+          activeArtifacts: [{versionCode: 4920}],
+        },
+        {
+          releaseName: '3763',
+          releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_PUBLISHED',
+          activeArtifacts: [{versionCode: 3763}],
+        },
+      ],
+    });
+    assert.equal(lifecycleOf(rows, 4920), 'IN_REVIEW');
+    assert.equal(lifecycleOf(rows, '3763'), 'PUBLISHED');
+    assert.equal(lifecycleOf(rows, 9999), null);
+  });
+
+  it('takes the date in UTC', () => {
+    assert.equal(utcDate(new Date('2026-11-21T23:30:00-08:00')), '2026-11-22');
   });
 });

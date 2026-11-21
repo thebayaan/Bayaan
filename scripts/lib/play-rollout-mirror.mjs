@@ -22,6 +22,10 @@
 // older version never reached 100%. On 2026-11-08 at 02:20Z the release of the
 // iOS hotfix 3.2.4 turned the PAUSED 3.2.3 (day 6) into COMPLETE, and the mirror
 // moved Android vc3763 from 50% to completed (100%) with no owner decision.
+//
+// A release with no iOS release beside it uses the calendar mode instead
+// (calendarTarget() below): the same ladder, counted in days from the date on
+// which Play published the release.
 
 // Apple's fixed ladder, by day index (the same table as asc-phased-release.mjs).
 export const LADDER = [1, 2, 5, 10, 20, 50, 100];
@@ -126,6 +130,92 @@ export function iosTarget(phased, opts = {}) {
     complete: false,
     reason: `iOS state ${st} is unknown here`,
   };
+}
+
+// The calendar mode (owner, 2026-11-21: an Android production release with no
+// iOS release beside it). `androidMirror` has "schedule": "calendar" and
+// "day1": "<YYYY-MM-DD>", the UTC date on which Play showed the release
+// PUBLISHED. Day d after day1 (day1 is day 1) takes the rung of day d of the
+// same ladder: 1, 2, 5, 10, 20, 50, 100%. The mirror holds while the release
+// is not PUBLISHED (in review, or approved and not published), and before
+// day1. planAndroid() keeps the other rules: only up, and never a halted,
+// draft or completed release.
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// Milliseconds of the UTC midnight of a YYYY-MM-DD date, or null.
+function utcDay(date) {
+  const m = DATE_RE.exec(String(date ?? ''));
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // Date.UTC rolls 2026-02-30 over to March: refuse a date that is not real.
+  return new Date(ms).toISOString().slice(0, 10) === m[0] ? ms : null;
+}
+
+// The YYYY-MM-DD date of `now` in UTC.
+export function utcDate(now = new Date()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+// The day number of `today` in a ramp that starts on `day1` (day1 is 1), or
+// null when a date is not a real YYYY-MM-DD date.
+export function calendarDay(day1, today) {
+  const a = utcDay(day1);
+  const b = utcDay(today);
+  if (a == null || b == null) return null;
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+// The Android target in calendar mode. Same shape as iosTarget():
+// {fraction, complete, reason}; fraction null = hold.
+// `lifecycle` is the release state from play-release-state.mjs (PUBLISHED,
+// IN_REVIEW, APPROVED_NOT_PUBLISHED, ...), or null when Play lists no state.
+export function calendarTarget({day1, today, lifecycle}) {
+  if (lifecycle !== 'PUBLISHED') {
+    return {
+      fraction: null,
+      complete: false,
+      reason: `release is ${
+        lifecycle ?? 'not listed'
+      }, not PUBLISHED: the calendar waits`,
+    };
+  }
+  if (!day1) {
+    return {
+      fraction: null,
+      complete: false,
+      reason: 'androidMirror has no day1 date',
+    };
+  }
+  const day = calendarDay(day1, today);
+  if (day == null) {
+    return {
+      fraction: null,
+      complete: false,
+      reason: `day1 "${day1}" or today "${today}" is not a YYYY-MM-DD date`,
+    };
+  }
+  if (day < 1) {
+    return {
+      fraction: null,
+      complete: false,
+      reason: `today (${today}) is before day1 (${day1})`,
+    };
+  }
+  const rung = LADDER[Math.min(day, LADDER.length) - 1];
+  return {
+    fraction: rung / 100,
+    complete: rung === 100,
+    reason: `calendar day ${day} from ${day1} (${rung}%)`,
+  };
+}
+
+// The lifecycle state of `versionCode` in the rows of releaseStates()
+// (scripts/lib/play-release-state.mjs), or null.
+export function lifecycleOf(rows, versionCode) {
+  const vc = String(versionCode);
+  const row = (rows ?? []).find(r => (r.versionCodes ?? []).includes(vc));
+  return row ? row.state : null;
 }
 
 // The release of `versionCode` on a track, or null.
