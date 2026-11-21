@@ -26,8 +26,8 @@ retro (`planning/retro-sprint-<N>.md`) covers the app.
 
 - Never write, edit or commit app code (`app/`, `components/`, `services/`, `modules/`,
   `config/`, `data/`, `assets/`). The three allowed kinds of change are below (step 5).
-- Your only GitHub writes are the draft pull request (step 5) and
-  `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
+- Your only GitHub writes are the draft pull request (step 5), its one owner-queue item
+  (step 5c) and `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
   card: only the owner turns a task on again.
 - Never merge. Never run `gh pr ready`. Never edit `docs/operations/active-rollout.json`,
   `docs/operations/auto-sprint-policy.json` (except a `runLimits` number with evidence) or a
@@ -267,6 +267,21 @@ card (the task's next runs stop at `run-start.sh` and post SKIPPED), and it file
 owner-queue item (P1) with the cause, the fix and the way to turn the task on. When a change
 in your pull request fixes the cause, name the PR in `--fix`. Name each turned-off task in
 the report.
+
+## 5c. Put the pull request in the owner queue
+
+A retro PR with no owner-queue item gets no escalation: PR #929 (week 2026-W46) stayed an
+open draft for 7 days, and none of its three changes landed. So after step 5, file one
+item for the PR (the key keeps one item for each week):
+
+```bash
+node scripts/owner-queue.mjs ask --kind=action --priority=P2 --run=retro \
+  --key="retro-pr-$(printf %s "$WEEK" | tr A-Z a-z)" --title="Review and merge the pipeline retro PR #<n> (week $WEEK)" \
+  --body-file="$HOME/pr-body.md" --do="Review PR #<n>, mark it ready, merge it" \
+  --reply="merged #<n>"
+```
+
+When last week's retro PR is still open, write its number in the body of this item too.
 
 ## 6. End (always last, on every path)
 
