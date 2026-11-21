@@ -9,7 +9,8 @@
 // scheduled run left its output (the rules are in scripts/lib/run-health.mjs):
 //   - the triage card by 22:00 UTC;
 //   - a `run-health` line with status DONE or SKIPPED for task=triage,
-//     task=drafts (the local 1pm loop) and task=autoSprint (the local 3pm run).
+//     task=drafts (the local 1pm loop), task=autoSprint (the local 3pm run)
+//     and task=auditor (the local 9:30pm Release Auditor).
 // If one is missing or bad, it opens ONE issue labelled `run-health`, assigned
 // to the owner, or adds a comment to the one that is already open. It reports
 // each fault once (a marker in the comment).
@@ -82,6 +83,7 @@ function main() {
     triage: rl.triage?.maxWallMinutes ?? 90,
     drafts: rl.drafts?.maxWallMinutes ?? 180,
     autoSprint: rl.autoSprint?.maxWallMinutes ?? 360,
+    auditor: rl.auditor?.maxWallMinutes ?? 480,
   };
   const since = `${addDays(ownerDate(NOW), -3)}T00:00:00Z`;
   const daily = cardComments(DAILY_CARD_TITLE, since);

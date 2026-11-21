@@ -13,6 +13,7 @@
 //     (scripts/daily-card.mjs --post-issue), by 22:00 UTC on date D;
 //   - one line `run-health task=<t> date=<D> status=<s> ...` for each run
 //     (scripts/run-end.sh). DONE and SKIPPED are good. Anything else is not.
+//     A task is checked only when the caller gives its maxWallMinutes.
 //
 // Dates are the owner's calendar date (America/Los_Angeles), the same date that
 // run-end.sh and the card marker write.
@@ -31,6 +32,7 @@ export const SCHEDULE = {
   triage: '13:07', // cloud routine qariah-daily-triage
   drafts: '13:00', // local task qariah-daily-triage-fix-loop
   autoSprint: '15:00', // local task qariah-daily-auto-sprint
+  auditor: '21:30', // local task qariah-release-auditor (W47 retro: no alert for 11-14, 11-19)
 };
 export const END_SLACK_MINUTES = 30;
 
@@ -115,7 +117,8 @@ export function dueDate(task, now, maxWallMinutes) {
  *
  * @param {object} o
  * @param {number} o.now ms
- * @param {{triage:number, drafts:number, autoSprint:number}} o.maxWallMinutes
+ * @param {{triage:number, drafts:number, autoSprint:number, auditor?:number}} o.maxWallMinutes
+ *   a task with no number here is not checked
  * @param {?{body:string, createdAt:string}[]} o.mainComments comments on
  *   "Daily card", or null when that issue does not exist
  * @param {?{body:string, createdAt:string}[]} o.shadowComments comments on
@@ -203,7 +206,8 @@ export function evaluateRunHealth({
   }
 
   // 2. One run-health line for each run.
-  for (const task of ['triage', 'drafts', 'autoSprint']) {
+  for (const task of Object.keys(SCHEDULE)) {
+    if (!Number.isFinite(maxWallMinutes[task])) continue;
     const isTriage = task === 'triage';
     const started = isTriage ? triageStarted : mainComments !== null;
     const where = isTriage ? triageWhere : mainWhere;
