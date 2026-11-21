@@ -6,6 +6,9 @@
 //
 // A CASE-ID (for example QP-04) maps to the flows in its "Maestro" column in
 // docs/operations/regression-test-plan.md. A directory runs each `.yaml` in it, in name order.
+// A directory or a case id skips a flow with the tag `android-only`, as
+// `maestro test --exclude-tags=android-only` does on iOS (.maestro/README.md). A flow file
+// that you name runs, whatever its tags.
 // It writes one folder of evidence for each flow, `summary.json`, and exits 1 when a flow fails.
 
 import {
@@ -22,7 +25,7 @@ import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {Wda} from './lib/wda.mjs';
 import {resolveUdid, installApp, installedApp} from './lib/device.mjs';
-import {runFlowFile} from './lib/flow-runner.mjs';
+import {runFlowFile, parseFlow} from './lib/flow-runner.mjs';
 import {CASES} from './cases.mjs';
 import {lastApp} from './cli.mjs';
 import {IOS_BUNDLE_ID} from '../lib/app-ids.mjs';
@@ -55,19 +58,36 @@ export function flowsForCase(caseId, catalogText) {
   return flows.map(f => join(ROOT, '.maestro/flows', f));
 }
 
+/** True when the flow config has the tag `android-only`. */
+export function isAndroidOnly(flowText) {
+  const tags = parseFlow(flowText).config?.tags;
+  return Array.isArray(tags) && tags.includes('android-only');
+}
+
+/** The flows that can run on the iPhone; it logs each flow that it skips. */
+export function iosFlows(files, read = f => readFileSync(f, 'utf8')) {
+  return files.filter(f => {
+    if (!isAndroidOnly(read(f))) return true;
+    console.log(`skip ${basename(f)}: tag android-only`);
+    return false;
+  });
+}
+
 function expand(target) {
   // A case with a device script (scripts/iphone/cases.mjs) runs that script; any other case
   // runs the flows of its "Maestro" column.
   if (CASES[target]) return [`case:${target}`];
   if (/^[A-Z]{2,5}-\d{2}$/.test(target))
-    return flowsForCase(target, readFileSync(CATALOG, 'utf8'));
+    return iosFlows(flowsForCase(target, readFileSync(CATALOG, 'utf8')));
   const p = resolve(target);
   if (!existsSync(p)) throw new Error(`no such flow or case: ${target}`);
   if (statSync(p).isDirectory()) {
-    return readdirSync(p)
-      .filter(f => f.endsWith('.yaml'))
-      .sort()
-      .map(f => join(p, f));
+    return iosFlows(
+      readdirSync(p)
+        .filter(f => f.endsWith('.yaml'))
+        .sort()
+        .map(f => join(p, f)),
+    );
   }
   return [p];
 }
@@ -150,6 +170,9 @@ async function main() {
 
   // No de-duplication: a repeated id runs again (an agent repeats a flaky case on purpose).
   const flows = targets.flatMap(expand);
+  // All targets android-only: say so, do not report 0/0 as a pass.
+  if (flows.length === 0)
+    throw new Error('no flow to run on iOS (each one is android-only)');
   const wda = new Wda({udid});
   await wda.waitReady(30000);
   const results = [];

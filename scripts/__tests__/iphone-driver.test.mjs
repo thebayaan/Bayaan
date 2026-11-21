@@ -12,7 +12,10 @@ import {
   fullMatch,
 } from '../iphone/lib/hierarchy.mjs';
 import {parseFlow, commandOf} from '../iphone/lib/flow-runner.mjs';
-import {flowsForCase} from '../iphone/run.mjs';
+import {flowsForCase, isAndroidOnly, iosFlows} from '../iphone/run.mjs';
+import {readFileSync, readdirSync} from 'node:fs';
+import {join, dirname, basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 const rect = (x, y, width, height) => ({x, y, width, height});
 
@@ -323,4 +326,42 @@ test('tap: a regular expression, an index or a second key needs the tree', async
   assert.equal(Wda.fastId({id: 'reciter-.*'}), null);
   assert.equal(Wda.fastId({id: 'a', text: 'b'}), null);
   assert.equal(Wda.fastId('Play'), null);
+});
+
+// #1007: a directory run on the iPhone skips a flow with the tag `android-only`.
+const FLOWS = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../.maestro/flows/regression',
+);
+
+test('isAndroidOnly reads the tags of the flow config', () => {
+  const read = f => readFileSync(join(FLOWS, f), 'utf8');
+  assert.equal(isAndroidOnly(read('settings/lite-mode.yaml')), true);
+  assert.equal(isAndroidOnly(read('player/clear-cache-stops.yaml')), true);
+  assert.equal(isAndroidOnly(read('listen/newly-added.yaml')), false);
+  assert.equal(isAndroidOnly('appId: a\n---\n- launchApp\n'), false);
+  assert.equal(
+    isAndroidOnly('appId: a\ntags:\n  - ios-only\n---\n- launchApp\n'),
+    false,
+  );
+});
+
+test('iosFlows drops the android-only flows and keeps the order', () => {
+  const dir = join(FLOWS, 'player');
+  const all = readdirSync(dir)
+    .filter(f => f.endsWith('.yaml'))
+    .sort()
+    .map(f => join(dir, f));
+  const kept = iosFlows(all).map(f => basename(f));
+  assert.ok(!kept.includes('clear-cache-stops.yaml'));
+  assert.ok(!kept.includes('clear-cache-replay.yaml'));
+  assert.equal(kept.length, all.length - 2);
+  assert.deepEqual(kept, [...kept].sort());
+});
+
+test('the LST-06 range pattern matches the track line without case (#1007)', () => {
+  // The matcher is not the cause of the LST-06 iOS failure: the pattern matches the text.
+  assert.ok(
+    fullMatch('.* • ayahs 1–141').test('Hafs • Murattal • Ayahs 1–141'),
+  );
 });
