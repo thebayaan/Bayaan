@@ -310,6 +310,10 @@
     "followAlongSummary": {
       "body_one": "{{count}} surah now has follow-along, including {{reciterName}} · {{surahName}}.",
       "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
+    },
+    "appUpdate": {
+      "title": "Update available",
+      "body": "A new version of {{appName}} is ready. Tap to update."
     }
   },
   "storage": {

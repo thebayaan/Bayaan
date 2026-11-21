@@ -20,6 +20,8 @@
 // The task body (`catalogTask.ts`), `expo-background-task` and
 // `expo-notifications` are required on first use.
 import * as TaskManager from 'expo-task-manager';
+import branding from '@/config/branding';
+import type {UpdateSource} from '@/services/updateCheck';
 import type * as ExpoBackgroundTask from 'expo-background-task';
 import {RECITERS, type Reciter} from '@/data/reciterData';
 import {
@@ -92,16 +94,33 @@ function announcementStoreModule(): typeof import('./announcementStore') {
   return require('./announcementStore') as typeof import('./announcementStore');
 }
 
+function appUpdateNoticeModule(): typeof import('./appUpdateNotice') {
+  return require('./appUpdateNotice') as typeof import('./appUpdateNotice');
+}
+
+/** `branding.updateSource` (a getter that requires the source on access). Never throws. */
+function brandingUpdateSource(): UpdateSource | undefined {
+  try {
+    return branding.updateSource;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The background run (S48.6 and S48.8): the `whats_new` notice of this
  * build's announcement goes to the check as one more candidate (only when
  * its switch is on, so a user who turned it off does not download the
  * catalog on each run for nothing); when the check posts it, the id is
  * recorded, so it posts once. The foreground check never gets it: a user who
- * opens the app sees the update pages. Never throws.
+ * opens the app sees the update pages. Sprint 55: the "Update available"
+ * notice (`appUpdateNotice.ts`) rides the same way, once for each
+ * recommended build. Never throws.
  */
 async function runBackgroundCheck(): Promise<void> {
   let announcement: NotificationCandidate | null = null;
+  // Sprint 55: the "Update available" notice, under the same toggle.
+  let appUpdate: NotificationCandidate | null = null;
   try {
     const {getHydratedNotificationPrefs} =
       require('./prefsStore') as typeof import('./prefsStore');
@@ -109,28 +128,43 @@ async function runBackgroundCheck(): Promise<void> {
     if (prefs?.whats_new === true) {
       announcement =
         await announcementStoreModule().backgroundAnnouncementCandidate();
+      appUpdate = await appUpdateNoticeModule().backgroundAppUpdateCandidate({
+        source: brandingUpdateSource(),
+      });
     }
   } catch (error) {
     devWarn('the announcement candidate failed', error);
   }
+  const extra = [announcement, appUpdate].filter(
+    (c): c is NotificationCandidate => c !== null,
+  );
   const result = await runCatalogTask(
     'background',
     undefined,
-    announcement ? [announcement] : undefined,
+    extra.length > 0 ? extra : undefined,
   );
-  if (!announcement) return;
-  try {
-    const recorded = announcementStoreModule().recordPostedAnnouncement(
-      announcement,
-      result?.check?.posted,
-    );
-    if (__DEV__ && recorded) {
-      console.log(
-        `[notifications] announcement posted: ${announcement.dedupeKey}`,
+  const posted = result?.check?.posted;
+  if (announcement) {
+    try {
+      const recorded = announcementStoreModule().recordPostedAnnouncement(
+        announcement,
+        posted,
       );
+      if (__DEV__ && recorded) {
+        console.log(
+          `[notifications] announcement posted: ${announcement.dedupeKey}`,
+        );
+      }
+    } catch (error) {
+      devWarn('the announcement record failed', error);
     }
-  } catch (error) {
-    devWarn('the announcement record failed', error);
+  }
+  if (appUpdate) {
+    try {
+      appUpdateNoticeModule().recordPostedAppUpdate(appUpdate, posted);
+    } catch (error) {
+      devWarn('the update notice record failed', error);
+    }
   }
 }
 

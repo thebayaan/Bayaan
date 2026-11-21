@@ -89,6 +89,7 @@ function isTarget(value: unknown): value is NotificationTarget {
       return typeof target.surah === 'number';
     case 'continue_listening':
     case 'listen':
+    case 'app_update':
       return true;
     default:
       return false;
@@ -124,7 +125,8 @@ export type TapAction =
   | {kind: 'profile'; reciterId: string; rewayahId: string | null}
   | {kind: 'browse_surah'; surah: number}
   | {kind: 'resume'}
-  | {kind: 'listen'};
+  | {kind: 'listen'}
+  | {kind: 'store'};
 
 /** What a target does, with the catalog of now (see the file header). */
 export function resolveTapAction(
@@ -156,6 +158,8 @@ export function resolveTapAction(
       return {kind: 'resume'};
     case 'listen':
       return {kind: 'listen'};
+    case 'app_update':
+      return {kind: 'store'};
   }
 }
 
@@ -202,6 +206,19 @@ export interface OpenTapDeps {
    * (TECH_DEBT #261). Never rejects.
    */
   closeSheets: () => Promise<void>;
+  /**
+   * Opens the store update (Sprint 55: the `app_update` notice). Default:
+   * `openStoreForUpdate()` of `services/updateCheck.ts` (RFC-025; on Android
+   * the Play in-app update sheet through `branding.openUpdate`), required on
+   * first use.
+   */
+  openStoreUpdate?: () => Promise<unknown>;
+}
+
+function defaultOpenStoreUpdate(): Promise<unknown> {
+  const {openStoreForUpdate} =
+    require('@/services/updateCheck') as typeof import('@/services/updateCheck');
+  return openStoreForUpdate();
 }
 
 export type OpenTapResult = TapAction['kind'] | 'no_navigator' | 'failed';
@@ -264,6 +281,11 @@ export async function openNotificationTap(
         break;
       case 'listen':
         deps.router.navigate(LISTEN_ROUTE);
+        break;
+      case 'store':
+        // Listen first, so the person comes back to the update card.
+        deps.router.navigate(LISTEN_ROUTE);
+        await (deps.openStoreUpdate ?? defaultOpenStoreUpdate)();
         break;
     }
     return action.kind;

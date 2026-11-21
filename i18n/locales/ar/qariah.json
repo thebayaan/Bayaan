@@ -390,6 +390,10 @@
       "body_few": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
       "body_many": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
       "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
+    },
+    "appUpdate": {
+      "title": "تحديث متاح",
+      "body": "إصدار جديد من تطبيق {{appName}} جاهز. اضغط للتحديث."
     }
   },
   "storage": {

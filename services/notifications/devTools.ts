@@ -208,6 +208,22 @@ const tools = {
     useNotificationPrefsStore.getState().setLastNotifiedDay(null);
     return true;
   },
+  /** Removes the record of the update notice (Sprint 55), so a background run can post it again. */
+  forgetAppUpdateNotice: () => {
+    notificationsStorage.remove('app_update_notified_build');
+    useNotificationPrefsStore.getState().setLastNotifiedDay(null);
+    return true;
+  },
+  /**
+   * Runs the registered background task now (`expo-background-task`'s test
+   * trigger), so a device check sees the background run: the catalog check,
+   * the `whats_new` announcement and the update notice (Sprint 55).
+   */
+  runBackgroundTask: async () => {
+    const {triggerTaskWorkerForTestingAsync} =
+      require('expo-background-task') as typeof import('expo-background-task');
+    return triggerTaskWorkerForTestingAsync();
+  },
   /** Posts a notice of a scheduled type NOW, with its real content and data (a tap test). */
   post: async (type: 'kahf_friday' | 'continue_listening' | 'whats_new') => {
     const {createExpoNotifier} =

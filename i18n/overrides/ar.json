@@ -119,6 +119,13 @@
     "reciterBrowse": {
       "title": "تصفّح القارئات",
       "noneFound": "لم يتم العثور على قارئات"
+    },
+    "updateCard": {
+      "title": "تحديث متاح",
+      "body": "إصدار جديد من تطبيق {{appName}} جاهز.",
+      "update": "تحديث",
+      "updateA11y": "تحديث تطبيق {{appName}} من المتجر",
+      "dismiss": "إخفاء لمدة أسبوع"
     }
   },
   "player": {
