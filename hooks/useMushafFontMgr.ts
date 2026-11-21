@@ -1,29 +1,18 @@
-// Single source of truth for the Mushaf font manager in render code.
+// @ai-start
+// The Mushaf font manager for render code.
 //
-// Before: each Skia-rendering component called `useFonts(...)` with the
-// surah-name TTFs as a "fallback" alongside reading the preloaded
-// `mushafPreloadService.fontMgr`. The useFonts call ran on every mount
-// even when the preload service was already initialized, and at first-
-// render many <SurahDivider> instances would mount simultaneously and
-// contend for typeface creation — surfacing as "Couldn't create typeface
-// for SurahNameV4" exceptions captured by Sentry.
+// MushafPreloadService loads the fonts and owns the retry after a failure, so
+// this hook loads nothing. It returns the service's provider, and it renders
+// its caller again when the service notifies. The value is null until the
+// fonts load. During a retry of the preload it stays the provider that loaded.
 //
-// This hook is the real fix. It reads `mushafPreloadService.fontMgr`
-// synchronously and subscribes, so callers re-render when the service
-// publishes a provider.
-//
-// @ai
-// The hook loads no fonts. `useFonts` cannot do this: Rules of Hooks make it
-// run on every mount, and each run reads the font files again and disposes
-// nothing. SkiaPage mounts once per page, so those discarded copies (8.8 MB
-// per mount) were the main memory growth of the reader. A failed load recovers
-// in the service, so the readers that use the service directly recover too.
+// Callers used to call `useFonts`, which runs on every mount (Rules of Hooks)
+// and reads the font files again. SkiaPage mounts once for each page.
 
 import {useSyncExternalStore} from 'react';
 import type {SkTypefaceFontProvider} from '@shopify/react-native-skia';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 
-// @ai-start
 function subscribe(listener: () => void): () => void {
   return mushafPreloadService.subscribe(listener);
 }
@@ -32,9 +21,8 @@ function getFontMgr(): SkTypefaceFontProvider | null {
   return mushafPreloadService.fontMgr;
 }
 
-// Single subscription per hook instance (Osman review MEDIUM): the snapshot
-// is the provider, so a notification that does not change it does not
-// re-render the caller.
+// The snapshot is the provider, so a notification that does not change it
+// does not render the caller again.
 export function useMushafFontMgr(): SkTypefaceFontProvider | null {
   return useSyncExternalStore(subscribe, getFontMgr, getFontMgr);
 }

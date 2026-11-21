@@ -14,6 +14,11 @@
 //     attributes (android:label, android:description ...);
 //   - .xcstrings: the localized values (the keys are source text);
 //   - .strings: the values.
+// It also reads the app's own iOS project (ios/, outside Pods and build):
+// the .plist text, so an Info.plist purpose string that an upstream sync
+// brings in (NSMicrophoneUsageDescription, #981), and the .strings values
+// (ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings, which Expo writes
+// with bare keys).
 // "Bayaan" inside a longer identifier (BayaanCar, bayaan_widget_now_label) is
 // not a hit. Test files are not scanned (they do not ship).
 //
@@ -37,6 +42,9 @@ const BRAND_WORD = /(^|[^A-Za-z0-9_.])Bayaan(?![A-Za-z0-9_])/;
 
 /** Native trees to scan. */
 const NATIVE_ROOTS = ['modules', 'targets'];
+/** The app's iOS project: Info.plist files and their localized strings (#981). */
+const IOS_APP_ROOT = 'ios';
+const IOS_APP_EXTENSIONS = ['.plist', '.strings'];
 const NATIVE_EXTENSIONS = [
   '.swift',
   '.kt',
@@ -325,7 +333,7 @@ function androidAppStrings(root, qualifier) {
 function main() {
   const root = repoRoot();
   const files = [];
-  for (const dir of [...NATIVE_ROOTS, 'services', 'plugins'])
+  for (const dir of [...NATIVE_ROOTS, IOS_APP_ROOT, 'services', 'plugins'])
     walk(root, dir, files);
 
   const findings = [];
@@ -337,8 +345,9 @@ function main() {
     if (TEST_PATH.test(file)) continue;
     const ext = extension(file);
     const isNative =
-      NATIVE_ROOTS.some(r => file.startsWith(`${r}/`)) &&
-      NATIVE_EXTENSIONS.includes(ext);
+      (NATIVE_ROOTS.some(r => file.startsWith(`${r}/`)) &&
+        NATIVE_EXTENSIONS.includes(ext)) ||
+      (file.startsWith(`${IOS_APP_ROOT}/`) && IOS_APP_EXTENSIONS.includes(ext));
     const isJs =
       JS_EXTENSIONS.includes(ext) && JS_PATHS.some(p => p.test(file));
     if (!isNative && !isJs) continue;
@@ -436,11 +445,13 @@ function main() {
     }
 
     if (ext === '.strings') {
+      // A key is quoted, or bare as Expo writes InfoPlist.strings.
       for (const m of src.matchAll(
-        /^\s*"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"\s*;/gm,
+        /^\s*(?:"((?:[^"\\]|\\.)*)"|([A-Za-z_][\w.-]*))\s*=\s*"((?:[^"\\]|\\.)*)"\s*;/gm,
       )) {
-        if (BRAND_WORD.test(m[2]))
-          report(file, lineAt(src, m.index), m[2], `value of "${m[1]}"`);
+        const key = m[1] ?? m[2];
+        if (BRAND_WORD.test(m[3]))
+          report(file, lineAt(src, m.index), m[3], `value of "${key}"`);
       }
     }
   }

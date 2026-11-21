@@ -34,14 +34,33 @@ export const PAGE_PADDING_HORIZONTAL = IS_COMPACT_DEVICE ? 4 : 8;
 export const PAGE_PADDING_TOP = IS_COMPACT_DEVICE ? 95 : 130;
 export const PAGE_PADDING_BOTTOM = IS_COMPACT_DEVICE ? 70 : 100;
 
-/** Gutter room for the page labels: 35 (the larger offset) + ~15 (a 12pt line) + 2. Less clips them. */
-export const PAGE_LABEL_BAND = 52;
-
-/** Label offsets INWARD from the page edge, shared with main.tsx and the #475 test. */
+// @ai-start
+/**
+ * Where the per-page labels sit. The surah / juz labels sit
+ * `SURAH_JUZ_LABEL_OFFSET` above the top of the text, and the fullscreen page
+ * number `PAGE_NUMBER_LABEL_OFFSET` below its bottom. Each offset reaches the
+ * outer edge of the label, and the label line grows back toward the text. A
+ * gutter smaller than the offset puts the label off the page.
+ */
 export const SURAH_JUZ_LABEL_OFFSET = 30;
 export const PAGE_NUMBER_LABEL_OFFSET = 35;
 
-/** Where the per-page labels sit, INWARD from the page edge. Book layout (the default) differs. */
+/** Space between a label and the band at the page edge it keeps clear of. */
+const PAGE_LABEL_MARGIN = 8;
+
+/**
+ * The smallest gutter that keeps both labels clear of a band `edge` deep at
+ * the page edge: the band, the larger label offset and an 8pt margin. The
+ * label line needs no room of its own (see the offsets above).
+ */
+export function minLabelGutter(edge = 0): number {
+  return edge + PAGE_NUMBER_LABEL_OFFSET + PAGE_LABEL_MARGIN;
+}
+
+/**
+ * Label positions, measured inward from the page edge. The book-layout page
+ * number centres itself in the gutter below the card.
+ */
 export function getPageLabelOffsets(
   metrics: Pick<MushafLayoutMetrics, 'paddingTop' | 'paddingBottom'>,
   opts: {isBookLayout: boolean; insetTop: number},
@@ -49,11 +68,11 @@ export function getPageLabelOffsets(
   return {
     labelTop: metrics.paddingTop - SURAH_JUZ_LABEL_OFFSET,
     pageNumberBottom: opts.isBookLayout
-      ? // Centre the number in the gutter below the card.
-        opts.insetTop + (metrics.paddingBottom - opts.insetTop) / 2 - 8
+      ? opts.insetTop + (metrics.paddingBottom - opts.insetTop) / 2 - 8
       : metrics.paddingBottom - PAGE_NUMBER_LABEL_OFFSET,
   };
 }
+// @ai-end
 
 // Book page-edge decoration constants
 export const PAGE_EDGE_OUTER_MARGIN = 14;
@@ -130,6 +149,21 @@ export interface MushafLayoutMetrics {
    * Only used for phone landscape mode.
    */
   scrollContainerHeight?: number;
+  // @ai-start
+  /**
+   * Whether pages 1-2 centre their short block in `contentHeight` (see
+   * `calculateLineYPositions`). False in phone landscape, where the page
+   * scrolls and a centred block would start below the fold.
+   */
+  centerShortPages: boolean;
+  /**
+   * Whether the book-edge decoration is drawn on both sides of the page, with
+   * four rounded corners: one page narrower than the item, with no facing
+   * page (iPad portrait, and one page of an iPad spread). False for spreads,
+   * full-width pages and phone landscape, which keep the one-sided edge.
+   */
+  symmetricEdges: boolean;
+  // @ai-end
 }
 
 export interface MushafLayoutOpts {
@@ -145,7 +179,16 @@ export interface MushafLayoutOpts {
    */
   containerWidth?: number;
   containerHeight?: number;
+  /** Safe-area insets. Only `top` and `bottom` are read. */ // @ai
   insets?: EdgeInsets | null;
+  // @ai-start
+  /**
+   * The left and right insets the page keeps clear of. Only phone landscape
+   * reads them. The caller decides which insets count: main.tsx passes the
+   * safe-area side insets (the cutout, and the Android navigation bar).
+   */
+  sideInsets?: {left: number; right: number};
+  // @ai-end
   /** Height of the custom bottom player/toolbar, if any (phone only). */
   toolbarHeight?: number;
   /** Height of the native stack header, if one is shown (phone only). */
@@ -213,9 +256,10 @@ export function getMushafLayout(
   const height = opts.containerHeight ?? opts.height ?? _liveHeight;
   const insetTop = opts.insets?.top ?? 0;
   const insetBottom = opts.insets?.bottom ?? 0;
-  // Horizontal insets: the iOS sensor housing (#349); on edge-to-edge Android the side navigation bar and the cutout, which hide text too (TECH_DEBT #377).
-  const insetLeft = opts.insets?.left ?? 0; // @ai
-  const insetRight = opts.insets?.right ?? 0; // @ai
+  // @ai-start
+  const insetLeft = opts.sideInsets?.left ?? 0;
+  const insetRight = opts.sideInsets?.right ?? 0;
+  // @ai-end
   const headerHeight = opts.headerHeight ?? 0;
   const toolbarHeight = opts.toolbarHeight ?? 0;
   const isTablet = opts.isTablet ?? getIsTablet();
@@ -232,15 +276,16 @@ export function getMushafLayout(
   // iPad the stack chrome lives *outside* the container; callers should
   // pass `headerHeight=0, toolbarHeight=0` and measure the true container
   // height via `onLayout`.
-  // Floor on PAGE_LABEL_BAND: iOS 26+ passes zero chrome heights and the page number clips (#475).
-  // On iPad the floor costs a ~3-5% smaller font, because the page does not scroll.
-  const tabletPaddingTop = Math.max(
-    headerHeight + Math.max(insetTop, 8) + 28,
-    insetTop + PAGE_LABEL_BAND,
-  );
+  const tabletPaddingTop = headerHeight + Math.max(insetTop, 8) + 28;
+  // @ai With glass chrome (headerHeight = toolbarHeight = 0) an iPad with no
+  // home indicator got a 32pt bottom gutter, and the fullscreen page number
+  // sat at 32 - 35 = -3. Floor only that gutter; every other iPad already
+  // clears the floor, and the top label never goes negative. The floor keeps
+  // the label on the page only: an iPad gutter takes its height from the
+  // text, so it does not grow to clear the home indicator as well.
   const tabletPaddingBottom = Math.max(
     toolbarHeight + Math.max(insetBottom, 8) + 24,
-    insetBottom + PAGE_LABEL_BAND,
+    minLabelGutter(),
   );
 
   const paddingTop = isTablet ? tabletPaddingTop : basePaddingTop;
@@ -274,39 +319,50 @@ export function getMushafLayout(
         paddingTop,
         paddingBottom,
         facingPages: false,
+        centerShortPages: true, // @ai
+        symmetricEdges: false, // @ai
       };
     }
 
     // Phone landscape: "zoomed in" layout, inset by the cutout safe area.
     //
-    // The page fills the width between the cutout insets. Because the
-    // font size scales with contentWidth, the text is noticeably larger than
-    // in portrait. The page content is taller than the physical screen, so a
-    // ScrollView wraps it — the user scrolls vertically through the page and
-    // swipes horizontally to change pages.
-    // Both readers place the page from `pageOffsetX` (the left inset).
-    // `screenWidth` stays the FULL window width, or horizontal paging stops snapping.
+    // The page fills the width between the left and right cutout insets.
+    // Because the font size scales with contentWidth, the text is noticeably
+    // larger than in portrait. The page content is taller than the physical
+    // screen, so a ScrollView wraps it — the user scrolls vertically through
+    // the page and swipes horizontally to change pages.
+    //
+    // @ai pageOffsetX carries the left inset, and both readers place the page
+    // from it. screenWidth stays the full window width: the pager item must
+    // stay one window wide to snap (getItemLayout in main.tsx).
     //
     // fontSize ≈ contentWidth × 0.053 (from SkiaPage: FONTSIZE/PAGE_WIDTH × 0.9)
     // We maintain the portrait baseLineHeight/fontSize ratio of ~2.1 so
     // harakat never overlap the line below.
     const headerH = opts.headerHeight ?? 60;
     const toolbarH = opts.toolbarHeight ?? 60;
-    // Floor on PAGE_LABEL_BAND, or the labels clip under the iOS 26+ glass chrome (#475). Free: the page scrolls.
+    // @ai-start
+    // Keep the labels clear of the safe area, or they land at a negative
+    // offset: with glass chrome (0 heights) an iPhone 15 had a 29pt bottom
+    // gutter and the page number at -6. The page scrolls and the glyphs
+    // follow contentWidth, so a deeper gutter costs no text size.
     const landscapePaddingTop = Math.max(
       headerH + insetTop + 12,
-      insetTop + PAGE_LABEL_BAND,
+      minLabelGutter(insetTop),
     );
     const landscapePaddingBottom = Math.max(
       toolbarH + insetBottom + 8,
-      insetBottom + PAGE_LABEL_BAND,
+      minLabelGutter(insetBottom),
     );
+    // @ai-end
 
+    // @ai-start
     const landscapePageWidth = Math.max(width - insetLeft - insetRight, 1);
     const landscapeContentWidth = Math.max(
       landscapePageWidth - basePaddingHorizontal * 2,
       1,
     );
+    // @ai-end
     const fontSizeEst = landscapeContentWidth * 0.053;
     const landscapeBaseLineHeight = fontSizeEst * 2.1;
     const landscapeContentHeight = landscapeBaseLineHeight * LINES_PER_PAGE;
@@ -316,8 +372,8 @@ export function getMushafLayout(
     return {
       screenWidth: width,
       screenHeight: landscapeScreenHeight,
-      pageWidth: landscapePageWidth,
-      pageOffsetX: insetLeft,
+      pageWidth: landscapePageWidth, // @ai
+      pageOffsetX: insetLeft, // @ai
       facingGap: 0,
       contentWidth: landscapeContentWidth,
       contentHeight: landscapeContentHeight,
@@ -327,6 +383,8 @@ export function getMushafLayout(
       paddingBottom: landscapePaddingBottom,
       facingPages: false,
       scrollContainerHeight: height,
+      centerShortPages: false, // @ai
+      symmetricEdges: false, // @ai
     };
   }
 
@@ -363,6 +421,8 @@ export function getMushafLayout(
       paddingTop,
       paddingBottom,
       facingPages: false,
+      centerShortPages: true,
+      symmetricEdges: pageWidth < width,
     };
   }
   // @ai-end
@@ -396,6 +456,8 @@ export function getMushafLayout(
       paddingTop,
       paddingBottom,
       facingPages: true,
+      centerShortPages: true, // @ai
+      symmetricEdges: false, // @ai
     };
   }
 
@@ -418,6 +480,8 @@ export function getMushafLayout(
     paddingTop,
     paddingBottom,
     facingPages: false,
+    centerShortPages: true, // @ai
+    symmetricEdges: pageWidth < width, // @ai
   };
 }
 
@@ -438,6 +502,7 @@ export function singlePageLayout(
     pageOffsetX: Math.max((metrics.screenWidth - metrics.pageWidth) / 2, 0),
     facingGap: 0,
     facingPages: false,
+    symmetricEdges: metrics.pageWidth < metrics.screenWidth, // @ai
   };
 }
 
@@ -491,6 +556,8 @@ export function useMushafLayout(
       opts.insets?.bottom,
       opts.insets?.left,
       opts.insets?.right,
+      opts.sideInsets?.left, // @ai
+      opts.sideInsets?.right, // @ai
       opts.toolbarHeight,
       opts.headerHeight,
       opts.isTablet,
@@ -653,7 +720,10 @@ export function getHizbForPage(page: number): number {
  * (phone-portrait snapshot). iPad / rotation-aware callers should pass the
  * values returned by `useMushafLayout()` instead.
  *
- * Pass `centerShortPages: false` in a shorter scroll viewport, or pages 1-2 render below the fold (#358).
+ * @ai Pass `metrics.centerShortPages` from `getMushafLayout`. It is false
+ * where the page scrolls inside a shorter viewport (phone landscape): the
+ * centred block would start below the fold there, and the page would look
+ * blank.
  */
 // @ai-start
 /**
@@ -675,7 +745,7 @@ export function calculateLineYPositions(
   pageNumber: number,
   contentHeight: number = CONTENT_HEIGHT,
   baseLineHeight: number = BASE_LINE_HEIGHT,
-  centerShortPages = true,
+  centerShortPages = true, // @ai
 ): number[] {
   if ((pageNumber === 1 || pageNumber === 2) && centerShortPages) {
     const totalHeight = lines.length * baseLineHeight;

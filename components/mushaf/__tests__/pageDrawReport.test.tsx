@@ -11,7 +11,7 @@
 //     Canvas read no store, context or other external value;
 //   - the wiring: both renderers report at their top level.
 import React, {useState} from 'react';
-import {readFileSync} from 'fs';
+import {existsSync, readFileSync} from 'fs';
 import {join} from 'path';
 import {Text} from 'react-native';
 import {act, render} from '@testing-library/react-native';
@@ -268,7 +268,11 @@ function canvasChildren(rendererFile: string): string[] {
       continue;
     }
     const base = join(join(rendererFile, '..'), from);
-    files.push(`${base}.tsx`);
+    // A local module can be .tsx or .ts (skia/verseHighlightLayers is .ts
+    // since upstream 473a41cf0).
+    files.push(
+      existsSync(join(MUSHAF, `${base}.tsx`)) ? `${base}.tsx` : `${base}.ts`,
+    );
   }
   return files;
 }

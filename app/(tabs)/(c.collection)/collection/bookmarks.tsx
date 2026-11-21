@@ -34,7 +34,10 @@ import {getSurahDisplayName} from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
 // @ai-start
 import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
-import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
+import {
+  savedVerseRouteParams,
+  savedVerseSubtitle,
+} from '@/services/verse-annotations/unitAnnotations';
 import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
 import {
   CollectionOptionsMenu,
@@ -45,7 +48,6 @@ import {
   trackVerseBookmarkToggled,
   versesOfSaved,
 } from '@/services/analytics/verseAnnotationEvents'; // @ai TECH_DEBT #297
-import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams'; // @ai Qariah
 // @ai-end
 
 interface BookmarkData {
@@ -101,7 +103,7 @@ const BookmarksScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
-      openingRef.current = false; // @ai
+      openingRef.current = false; // @ai: ignores taps after one opened the reader
       loadBookmarks();
     }, [loadBookmarks]),
   );
@@ -118,16 +120,9 @@ const BookmarksScreen = () => {
     (bookmark: VerseBookmark) => {
       if (openingRef.current) return;
       openingRef.current = true;
-      // Qariah (RFC-023 step 1): open the reader at once, with the verse and
-      // the rewayah it was saved in but no page. The reader restores that
-      // rewayah and opens the page of the verse when the Mushaf data is
-      // ready (app/mushaf.tsx). A page lookup here needs that data, which
-      // loads after the splash (in Lite mode, on demand): without it the
-      // reader opened at page 1, and a wait for it held the tap for seconds
-      // on a low-end phone.
       router.push({
         pathname: '/mushaf',
-        params: savedVerseOpenParams(bookmark),
+        params: savedVerseRouteParams(bookmark),
       });
     },
     [router],

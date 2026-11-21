@@ -143,7 +143,7 @@ PODS:
     - ExpoModulesCore
   - ExpoAudio (58.0.10):
     - ExpoModulesCore
-  - ExpoBackgroundTask (58.0.12):
+  - ExpoBackgroundTask (58.0.13):
     - ExpoModulesCore
     - ExpoTaskManager
   - ExpoBlur (58.0.5):
@@ -243,7 +243,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - ExpoSecureStore (58.0.2):
+  - ExpoSecureStore (58.0.3):
     - ExpoModulesCore
   - ExpoShareIntentModule (9.0.0):
     - ExpoModulesCore
@@ -261,7 +261,7 @@ PODS:
     - ExpoModulesCore
   - ExpoSystemUI (58.0.7):
     - ExpoModulesCore
-  - ExpoTaskManager (58.0.13):
+  - ExpoTaskManager (58.0.14):
     - ExpoModulesCore
     - UMAppLoader
   - ExpoUI (58.0.25):
@@ -348,6 +348,31 @@ PODS:
     - RCTTypeSafety
     - React-bridging
     - React-callinvoker
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
+  - onnxruntime-c (1.24.3)
+  - onnxruntime-react-native (1.24.3):
+    - hermes-engine
+    - onnxruntime-c (= 1.24.3)
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
     - React-Core
     - React-Core-prebuilt
     - React-cxxstableapi
@@ -2290,6 +2315,130 @@ PODS:
     - React-utils (= 0.88.1)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.88.1)
+  - RNAudioAPI (0.13.6):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNAudioAPI/audioapi (= 0.13.6)
+    - RNWorklets
+    - Yoga
+  - RNAudioAPI/audioapi (0.13.6):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNAudioAPI/audioapi/audioapi_dsp (= 0.13.6)
+    - RNAudioAPI/audioapi/ios (= 0.13.6)
+    - RNAudioAPI/audioapi/miniaudio_impl (= 0.13.6)
+    - RNWorklets
+    - Yoga
+  - RNAudioAPI/audioapi/audioapi_dsp (0.13.6):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNWorklets
+    - Yoga
+  - RNAudioAPI/audioapi/ios (0.13.6):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNWorklets
+    - Yoga
+  - RNAudioAPI/audioapi/miniaudio_impl (0.13.6):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNWorklets
+    - Yoga
   - RNCAsyncStorage (2.2.0):
     - hermes-engine
     - RCTRequired
@@ -2737,6 +2886,7 @@ DEPENDENCIES:
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
   - NitroModules (from `../node_modules/react-native-nitro-modules`)
+  - onnxruntime-react-native (from `../node_modules/onnxruntime-react-native`)
   - QariahAppGroup (from `../modules/qariah-app-group/ios`)
   - QariahMemory (from `../modules/qariah-memory/ios`)
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
@@ -2823,6 +2973,7 @@ DEPENDENCIES:
   - ReactCodegen (from `build/generated/ios/ReactCodegen`)
   - ReactCommon/turbomodule/core (from `../node_modules/react-native/ReactCommon`)
   - ReactNativeDependencies (from `../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec`)
+  - RNAudioAPI (from `../node_modules/react-native-audio-api`)
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - "RNCMaskedView (from `../node_modules/@react-native-masked-view/masked-view`)"
   - RNDeviceInfo (from `../node_modules/react-native-device-info`)
@@ -2841,6 +2992,7 @@ DEPENDENCIES:
 SPEC REPOS:
   trunk:
     - MMKVCore
+    - onnxruntime-c
     - ReachabilitySwift
     - SPAlert
     - SPIndicator
@@ -2977,6 +3129,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-mmkv"
   NitroModules:
     :path: "../node_modules/react-native-nitro-modules"
+  onnxruntime-react-native:
+    :path: "../node_modules/onnxruntime-react-native"
   QariahAppGroup:
     :path: "../modules/qariah-app-group/ios"
   QariahMemory:
@@ -3147,6 +3301,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon"
   ReactNativeDependencies:
     :podspec: "../node_modules/react-native/third-party-podspecs/ReactNativeDependencies.podspec"
+  RNAudioAPI:
+    :path: "../node_modules/react-native-audio-api"
   RNCAsyncStorage:
     :path: "../node_modules/@react-native-async-storage/async-storage"
   RNCMaskedView:
@@ -3195,7 +3351,7 @@ SPEC CHECKSUMS:
   ExpoApplication: 0f358e306bea681cbf806219f1753d05c3702a5e
   ExpoAsset: 970c2e55f7d7143d13a95f1c76b55bae8ffee3c2
   ExpoAudio: 78f8f07804599cfe0af50be29db953b201a3e085
-  ExpoBackgroundTask: 50559ea5a908cd6842965842f63cea2ff1fbb696
+  ExpoBackgroundTask: df120defbdb144032a28bc6b39001ea7b807f383
   ExpoBlur: dc2f8e35994f2165969c32e03bab3a91953d92d7
   ExpoClipboard: 35faf2e57bfaecdc9afeebb7b469d0e0823d1eb2
   ExpoCrypto: dd0e81ff807e99c47b764bd4557010fda316cfce
@@ -3212,14 +3368,14 @@ SPEC CHECKSUMS:
   ExpoLinking: 912a936d8ca84c3dd30e0e279953bc5963bb870e
   ExpoLocalization: 25bee9b142408614524db891335bceea271a9418
   ExpoLogBox: e09b1da900cec7d5b5cac5336bcf432a5bdfe020
-  ExpoModulesCore: 963f051b29af06d6a7b8f2ef007386422920dac1
+  ExpoModulesCore: a5f2b11074564f6a98fb3b3bd115ec2101a43f57
   ExpoModulesJSI: 738b08f40f9e03617948013e013ca0c31885259e
   ExpoModulesWorklets: e270b121a92b600fc417933dd37b4e568df4534f
   ExpoModulesWorkletsAdapter: 1b23381216ea395da94fd50446e1d882c217c522
   ExpoNotifications: 4447620120c99c2ab65042f905988132aacfda5c
   ExpoRouter: 7a6d4b8e5a997e43620c37da3dd9671265aa4a50
   ExpoScreenOrientation: 2653b789cf1a175ae69e8703d1121ad0ac25e95f
-  ExpoSecureStore: fe38b7c23d08d3fc293b7301f4068c35ba26a9ae
+  ExpoSecureStore: c4863083d099780f6dbd4888bd3a578b05054fc1
   ExpoShareIntentModule: e6306e25e75baddcfa84afb254fb1306895e42eb
   ExpoSharing: dff243a6d3a3090a422641681756f141c96b6d53
   ExpoSplashScreen: 84de81ff9db34b109934a7b0eb6f7dd36f6b6cd7
@@ -3228,7 +3384,7 @@ SPEC CHECKSUMS:
   ExpoStoreReview: c2804c3fb3251df3d49256d32f037855afa5bb4d
   ExpoSymbols: 460147375f934214b5cdeaf412e6c15fa4ff9ea3
   ExpoSystemUI: e6dd3e396d64cbeeffb7a702ba9fce1d4eb763ea
-  ExpoTaskManager: 0270f77dd91853c3ebd234c73eece673f9583d39
+  ExpoTaskManager: 866772da78186c06e61b46a25c42d4f847c23e04
   ExpoUI: 9f24bf6a25911075e76b59454d47fe872ec35e9c
   ExpoWebBrowser: 0e67e2ac4c0b75f3f54902ce33cf4ec450901ddb
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
@@ -3243,6 +3399,8 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: c1b930cce2770988cba50a7debc522f0fe11de18
   NitroModules: 57c6bdff1e712bc8bab07077f25c27c3e3e7fe04
+  onnxruntime-c: 4a1a1a81da2087869dc9b6357f182952db2df29c
+  onnxruntime-react-native: f3b0f049db656d631a9b14cfe78a9622fd6ba9f4
   QariahAppGroup: 149c118ed4b6e9c054678a82dbdb4c97ad07b1cb
   QariahMemory: bc8a3333ae6a0e895efc49e6f55fc7fd6fa71507
   RCT-Folly: d173e541eeb78cad5c81011c1bbf62d5b86b9778
@@ -3329,6 +3487,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 944c3b82977d2940d595087c48c280764515950a
   ReactCommon: b815fa26d04751d8b1a076de6888634fb34fb44e
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
+  RNAudioAPI: 86821a6924cf1f9a4e416c5b95a9f8741e551b8d
   RNCAsyncStorage: e269cf1a1431667a73c7dab09dfaea020380a749
   RNCMaskedView: 09491c3529b32ef5c150a8b2623491394b96a232
   RNDeviceInfo: 8b6fa8379062949dd79a009cf3d6b02a9c03ca59
@@ -3346,6 +3505,6 @@ SPEC CHECKSUMS:
   UMAppLoader: 09fa0bc72c8c7aecac38f2d721fa73b230b8b101
   Yoga: 58b502c52b14ad3c4468805d461fc37d275c2a42
 
-PODFILE CHECKSUM: 0a2ef0927f6143aca0f02c0e22d3c3b4edebb817
+PODFILE CHECKSUM: 435a77ae88970f8552d2d3f914f041b45ba05824
 
 COCOAPODS: 1.16.2

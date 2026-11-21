@@ -1,15 +1,11 @@
 /**
- * @ai Qariah (TECH_DEBT #391, lines 4 and 9 of
+ * @ai Qariah (TECH_DEBT #391, line 9 of
  * planning/posthog-event-cut-proposal.md).
  *
- * Line 4: upstream sent `playback_skipped` for every automatic advance at a
- * track end (42 k of 47 k skips in October). `skipToNext({auto: true})` sends
- * no skip; it marks the next track, so its `playback_started` says
- * `source: 'autoplay'`. A skip by the user is unchanged.
- *
- * Line 9: a run of seeks (a slider drag, taps on ±15 s) sent one
- * `playback_seeked` for each step. The store now sends one event for the run,
- * with the first `from_ms` and the last `to_ms`.
+ * A run of seeks (a slider drag, taps on ±15 s) sent one `playback_seeked`
+ * for each step. The store now sends one event for the run, with the first
+ * `from_ms` and the last `to_ms`. (Line 4, the skip at an automatic advance,
+ * moved to upstream's ListenSession in the 2026-11-16 sync.)
  */
 
 jest.mock('@/services/audio/ExpoAudioService', () => ({
@@ -39,6 +35,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
     trackPlaybackSkipped: jest.fn(),
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    listenSession: {end: jest.fn(), start: jest.fn()},
   },
 }));
 
@@ -55,12 +52,10 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {
   flushPendingSeek,
   SEEK_RUN_MS,
-  takeAutoplayStart,
 } from '@/services/analytics/qariahEventGates';
 import type {Track} from '@/types/audio';
 
 const analytics = analyticsService as unknown as {
-  trackPlaybackSkipped: jest.Mock;
   trackPlaybackSeeked: jest.Mock;
 };
 
@@ -86,61 +81,7 @@ async function startQueue(): Promise<void> {
   await flush();
   usePlayerStore.getState().updatePlaybackState({state: 'playing'});
   jest.clearAllMocks();
-  takeAutoplayStart(''); // clear any mark from an earlier test
 }
-
-describe('playback_skipped: only a skip by the user (TECH_DEBT #391 line 4)', () => {
-  beforeEach(() => {
-    usePlayerStore.getState().reset();
-  });
-
-  it('a skip by the user sends playback_skipped and marks no autoplay start', async () => {
-    await startQueue();
-
-    await usePlayerStore.getState().skipToNext();
-
-    expect(analytics.trackPlaybackSkipped).toHaveBeenCalledTimes(1);
-    expect(analytics.trackPlaybackSkipped).toHaveBeenCalledWith(
-      expect.objectContaining({surah_id: 1, direction: 'next'}),
-    );
-    expect(usePlayerStore.getState().queue.currentIndex).toBe(1);
-    expect(takeAutoplayStart('r:2')).toBe(false);
-  });
-
-  it('an automatic advance sends no playback_skipped and marks the next track as autoplay', async () => {
-    await startQueue();
-
-    await usePlayerStore.getState().skipToNext({auto: true});
-
-    expect(analytics.trackPlaybackSkipped).not.toHaveBeenCalled();
-    expect(usePlayerStore.getState().queue.currentIndex).toBe(1);
-    expect(takeAutoplayStart('r:2')).toBe(true);
-    // The first playback_started consumes the mark.
-    expect(takeAutoplayStart('r:2')).toBe(false);
-  });
-
-  it('a skip by the user after an automatic advance clears the mark', async () => {
-    await startQueue();
-    usePlayerStore.getState().setRepeatMode('queue');
-
-    await usePlayerStore.getState().skipToNext({auto: true});
-    await usePlayerStore.getState().skipToNext();
-
-    expect(analytics.trackPlaybackSkipped).toHaveBeenCalledTimes(1);
-    expect(takeAutoplayStart('r:1')).toBe(false);
-  });
-
-  it('a press event as the argument is a skip by the user', async () => {
-    await startQueue();
-
-    // An onPress handler passes its event object.
-    await (
-      usePlayerStore.getState().skipToNext as (e: unknown) => Promise<void>
-    )({nativeEvent: {}});
-
-    expect(analytics.trackPlaybackSkipped).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe('playback_seeked: one event for a run of seeks (TECH_DEBT #391 line 9)', () => {
   beforeEach(async () => {

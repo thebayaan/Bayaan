@@ -137,7 +137,19 @@ describe('the wiring in the upstream files (DO NOT DROP)', () => {
     expect(main).toMatch(/landscapeWindow: panelDocked/);
   });
 
-  // The long-presses are behaviour tests: QCFPage.ayahPanel.test.tsx (QCF),
-  // VerseItem.ayahPanel.test.tsx (the list view), and
-  // verseUnitDragSelect.ayahPanel.test.tsx (the Skia unit drag-select).
+  // The long-presses are behaviour tests: VerseItem.ayahPanel.test.tsx (the
+  // list view) and verseUnitDragSelect.test.tsx (the unit drag-select). Since
+  // upstream 473a41cf0 QCFPage (Mushaf 1440) long-presses through the same
+  // drag-select as SkiaPage, so that test covers both renderers.
+  it('both page renderers long-press through the drag-select that moves the panel', () => {
+    for (const renderer of [
+      'components/mushaf/qcf/QCFPage.tsx',
+      'components/mushaf/skia/SkiaPage.tsx',
+    ]) {
+      expect(read(renderer)).toMatch(/useVerseUnitDragSelect\(/);
+    }
+    expect(read('components/mushaf/skia/verseUnitDragSelect.ts')).toMatch(
+      /showVerseActions\(payload\)/,
+    );
+  });
 });

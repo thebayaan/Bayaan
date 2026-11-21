@@ -33,7 +33,6 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
 
 ---
 
@@ -84,6 +83,7 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+- **auto/2026-11-18** — Status: **Closing 2026-11-19 — internal beta 3.2.5 (4910): TestFlight delivery `d3a9077e-1dc7-4c29-9a2f-dfaa5aa1ca41`, Play internal 4910** · Branch: `auto/2026-11-18` · PR [#990](https://github.com/omar-zarka/qariah-v2/pull/990) · adopts the upstream-sync PR #972 alone; the run of 2026-11-19 resumed the kept tree (the run of 2026-11-18 stopped in the iPhone gate) · Plan: `planning/auto-sprints/2026-11-18-plan.md`
 - **Daily auto-sprint 2026-11-09** — adopted #827, #828 (refs #822, #823) · Status: **Closed 2026-11-09** — PR [#829](https://github.com/omar-zarka/qariah-v2/pull/829); Play internal 3.2.5 (4483); TestFlight internal 3.2.5 (4483). Plan: `planning/auto-sprints/2026-11-09-plan.md`.
 - **Divergence audit 2026-10-24 and its follow-ups** (not a sprint; worktree `uxd-agent-f33741`) · Status: **Closed 2026-11-08** — Bayaan PRs #390–#392, #380, #483–#486, #496, #498–#500 merged (#497 open); Qariah PRs #685–#688, #692, #789, #812 merged, and #699 (SEM-S3, for a test on the next build). No build. External writes: the Bayaan PRs and comments, a deleted Play listing edit (the commit failed, 403), owner-queue #814 and #815, the site PR Qariah/qariah-landingpage#10. Retro `planning/divergence-audit-2026-10-24/retro.md`; handoff `planning/handoffs/handoff-divergence-audit-2026-10.md`.
 - **Sprint 52** — Qariah on iPad (Pass D absorption of upstream `64f675a5d`, Expo SDK 58; the Qariah iPad screens; the ayah side panel) · Status: **Closed 2026-11-08 — PR [#800](https://github.com/omar-zarka/qariah-v2/pull/800) MERGED 2026-11-08 (merge commit `890b5e89f`)** · Branch `sprint-52-qariah-ipad` · Tier 1 and Tier 2 PASS on both platforms; UPG-01/02 PASS · Internal betas from `qariah-main` `971c500d1` (tag `v3.2.5`, owner decision 2026-11-08): TestFlight `com.qariah.app.beta` 3.2.5 (4406), Delivery UUID `10b49b0a-48cd-4e10-834d-c7e1c4f8475b`; Play internal vc4406, Edit `08385802587398120297` · TECH_DEBT #402–#411 · Retro `planning/retro-sprint-52.md`, handoff `planning/handoffs/handoff-sprint-52.md`

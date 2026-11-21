@@ -260,7 +260,6 @@ describe('Qariah startup sequence (every lever off)', () => {
       {name: 'Playlists Data', priority: 3, critical: false},
       {name: 'Store Hydration', priority: 3, critical: false},
       {name: 'Adhkar Service', priority: 4, critical: false},
-      {name: 'Mushaf Preload', priority: 5, critical: false},
       {name: 'Adhkar Store Data', priority: 6, critical: false},
       {name: 'Uploads Service', priority: 6, critical: false},
       {name: 'Verse Annotations', priority: 7, critical: false},

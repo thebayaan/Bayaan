@@ -52,7 +52,8 @@
       "title": "Browse Qariahs"
     },
     "search": {
-      "placeholder": "Search surahs or qariahs"
+      "placeholder": "Search surahs or qariahs",
+      "reciteToSearchHint": "Recite a few words and Qariah finds the ayah."
     }
   },
   "settings": {
@@ -162,6 +163,9 @@
     "playerBar": {
       "changeReciter": "Change qariah",
       "changeReciterButton": "Change Qariah"
+    },
+    "recitation": {
+      "micPermission": "Allow microphone access for Qariah in Settings to recite."
     }
   },
   "sheets": {
@@ -195,6 +199,18 @@
       "random": "Random Qariah",
       "title": "Select Qariah",
       "useDefault": "Use Default Qariah"
+    },
+    "whichAyah": {
+      "errors": {
+        "permission": "Allow microphone access for Qariah in Settings."
+      },
+      "listeningHint": "Recite, or hold your phone near the qariah.",
+      "notFoundHint": "Try closer to the qariah, with less noise around."
+    },
+    "practice": {
+      "verdict": {
+        "nothing": "Qariah didn't hear the ayah."
+      }
     }
   }
 }

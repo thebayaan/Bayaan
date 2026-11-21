@@ -59,4 +59,16 @@ export const mushafSessionStore = {
 
   /** Returns up to MAX_RECENT recent pages, most-recent first. */
   getRecentPages: (): RecentPage[] => readRecent(),
+  // @ai-start
+  // The Continue Reading line the widgets last showed for a page. A snapshot
+  // taken before the Mushaf data loads reads it back.
+  getLastOpeningText: (page: number): string =>
+    mmkv.getNumber('lastOpeningPage') === page
+      ? (mmkv.getString('lastOpeningText') ?? '')
+      : '',
+  setLastOpeningText: (page: number, text: string): void => {
+    mmkv.set('lastOpeningPage', page);
+    mmkv.set('lastOpeningText', text);
+  },
+  // @ai-end
 };

@@ -199,7 +199,13 @@ const LITE_MUSHAF_LOAD_DELAY_MS = 3000;
 
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
-    if (!isQariahFeatureEnabled('deferMushafPreload')) return;
+    if (!isQariahFeatureEnabled('deferMushafPreload')) {
+      // The flag off is upstream's start: after the splash hides (upstream's
+      // after-splash effect in app/_layout.tsx, which Qariah's layout leaves
+      // out because this hook starts the load).
+      void whenSplashHidden().then(() => mushafPreloadService.startIfIdle());
+      return;
+    }
     // @ai-start
     // Every phone loads the Mushaf data after the splash (since 2026-10-29 the
     // load reads only a verse index: planning/lite-mode-design.md, sections

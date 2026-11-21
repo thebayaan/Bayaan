@@ -89,6 +89,7 @@ import {TranslationContent} from './verse-actions/TranslationContent';
 import {TafseerContent} from './verse-actions/TafseerContent';
 import {ThemeContent} from './verse-actions/ThemeContent';
 import {WBWContent} from './verse-actions/WBWContent';
+import {IrabContent} from './verse-actions/IrabContent';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
@@ -113,6 +114,7 @@ type ActiveScreen =
   | 'tafseer'
   | 'theme'
   | 'wbw'
+  | 'irab'
   | 'community-reflections'
   | null;
 
@@ -127,6 +129,7 @@ const SCREEN_TITLE_KEYS = {
   tafseer: 'verseActions.tafseer',
   theme: 'verseActions.theme',
   wbw: 'verseActions.wordByWord',
+  irab: 'verseActions.irab',
   'community-reflections': 'verseActions.communityReflections',
 } as const;
 // @ai-end
@@ -481,6 +484,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('wbw');
   }, []);
 
+  const handleIrab = useCallback(() => {
+    setActiveScreen('irab');
+  }, []);
+
   // RFC-018 — open the community-reflections popup. Only reachable when a
   // fork wires branding.communityReflectionsProvider (the row is gated).
   const handleCommunityReflections = useCallback(() => {
@@ -711,10 +718,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     if (ready.units) mushafStore.setPendingStart(ready.units[0]);
 
     // @ai-start
-    // RFC-023 step 1: the player can show this sheet before the Mushaf data
-    // loads, and a page lookup here then gave an old page or page 1. Open the
-    // reader at once with the verse and no page. The reader opens the page of
-    // the verse and shows the options when the data is ready (app/mushaf.tsx).
+    // The player can show this sheet before the Mushaf data loads, and a page
+    // lookup here then gave an old page or page 1. Open the reader at once with
+    // the verse and no page. The reader opens the page of the verse and shows
+    // the options when the data is ready (app/mushaf.tsx).
     router.push({
       pathname: '/mushaf',
       params: {
@@ -737,15 +744,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, [activeScreen]);
 
   const handleOnClose = useCallback(() => {
-    // @ai-start
-    // No LayoutAnimation on close (#876). The library calls onClose in the
+    // @ai No LayoutAnimation on close. The sheet library calls onClose in the
     // task that unmounts the sheet's React Native Modal, so an animation
-    // configured here also covers that unmount. On iOS, when "Play from
-    // Here" started playback at the same time, the animation lost the
-    // removal of the Modal host: UIKit kept the Modal's empty full-screen
-    // view on top, and the Mushaf ignored every touch until a restart.
+    // configured here also covers that unmount. On iOS (React Native 0.88.1),
+    // when "Play from Here" started playback at the same time, the animation
+    // lost the removal of the Modal host: UIKit kept the Modal's empty
+    // full-screen view on top, and the Mushaf ignored every touch until a
+    // restart. Screen changes inside the open sheet still animate.
     setActiveScreenRaw(null);
-    // @ai-end
     useVerseSelectionStore.getState().clearSelection();
     useMushafVerseSelectionStore.getState().clearSelection();
   }, []);
@@ -766,6 +772,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     activeScreen === 'tafseer' ||
     activeScreen === 'theme' ||
     activeScreen === 'wbw' ||
+    activeScreen === 'irab' ||
     activeScreen === 'community-reflections';
 
   return (
@@ -884,6 +891,15 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       onBack={handleBack}
                     />
                   )}
+                {activeScreen === 'irab' && (
+                  <IrabContent
+                    surahNumber={surahNumber}
+                    ayahNumber={ayahNumber}
+                    rewayah={resolvedRewayah}
+                    unitStart={unitStart}
+                    onBack={handleBack}
+                  />
+                )}
                 {activeScreen === 'community-reflections' && readySelection && (
                   // Reflections are per Hafs verse: the one holding the
                   // verse's first word; the badge is the verse's own label.
@@ -1141,6 +1157,27 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Pressable>
                 </>
               ) : null}
+              {!isRange ? (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    accessibilityRole="button" // @ai
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleIrab}>
+                    <MaterialCommunityIcons
+                      name="file-tree-outline"
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                    <Text style={styles.optionText}>
+                      {t('verseActions.irab')}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : null}
               {/* RFC-018 — Community Reflections row. Gated on a fork wiring
                   branding.communityReflectionsProvider (so Bayaan never shows
                   it) and single-ayah selection. Same predicate as the inline
@@ -1295,7 +1332,7 @@ const createStyles = (theme: Theme) =>
     verseRef: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
     },
     card: {

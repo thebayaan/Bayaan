@@ -185,9 +185,17 @@ jest.mock('@/services/uploads/UploadsService', () => ({
 jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
   verseAnnotationService: {initialize: mockAsync('annotations.initialize')},
 }));
-jest.mock('@/services/mushaf/MushafPreloadService', () => ({
-  mushafPreloadService: {initialize: mockAsync('mushafPreload.initialize')},
-}));
+jest.mock('@/services/mushaf/MushafPreloadService', () => {
+  const initialize = mockAsync('mushafPreload.initialize');
+  return {
+    mushafPreloadService: {
+      initialize,
+      startIfIdle: () => {
+        void initialize();
+      },
+    },
+  };
+});
 jest.mock('@/utils/bootSplash', () => ({
   whenSplashHidden: () => mockSplash.hidden,
 }));
@@ -599,11 +607,18 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     },
   );
 
-  it('runs the Mushaf preload inside AppInitializer when deferMushafPreload is off', async () => {
+  // Upstream (2026-11-16 sync) moved the Mushaf preload out of AppInitializer
+  // to a start after the splash hides; the flag off is upstream's behavior.
+  it('starts the Mushaf preload after the splash hides when deferMushafPreload is off', async () => {
     mockFlagOverrides.deferMushafPreload = false;
     await freshBoot()();
-    const preload = mockCalls.indexOf('mushafPreload.initialize');
-    expect(preload).toBeGreaterThan(mockCalls.indexOf('database.initialize'));
+    await settle();
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
+    mockSplash.hide();
+    await settle();
+    expect(mockCalls.filter(c => c === 'mushafPreload.initialize')).toEqual([
+      'mushafPreload.initialize',
+    ]);
     expect(mockFontKeys).toEqual([
       [...UPSTREAM_FONTS, 'DigitalKhattV1', 'DigitalKhattV2'],
     ]);
