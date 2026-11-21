@@ -41,8 +41,11 @@
 // - The feedback page: `qariah:onboarding.release_3_3.feedback*` (rows 375–376).
 // The icons are Ionicons names, as on the other pages; no new image asset.
 //
-// The page model has no platform filter, so the iPad page shows on iPhone and
-// Android too.
+// A page can name the platforms that show it (`platforms`; no list = every
+// platform). The 3.2.5 set has two iOS pages (iPad, iPhone fixes) and one
+// Android page (the start-up and freeze fixes, Lite mode): an Android user who
+// updates sees only the Android page (owner, 2026-11-21: "Android B").
+// - 3.2.5 Android: `qariah:onboarding.release_3_2_5.android*` (rows 630–631).
 //
 // Content rules: each page names only what its release gives to users. No
 // page names a feature that `config/featureFlags.ts` hides. No page names the
@@ -50,14 +53,20 @@
 // known when the pages are built, the holdout arm must not hear of the
 // feature (the experiment measures it), and the notifications introduce
 // themselves (the iOS permission card, Settings → Notifications).
+import {Platform} from 'react-native';
 import * as semver from 'semver';
 import i18n from '@/i18n';
 import {getCurrentVersion} from '@/utils/versionUtils';
 import type {OnboardingPage} from './onboardingPages';
 
+/** A platform that can show an update page. */
+export type ReleasePagePlatform = 'ios' | 'android';
+
 /** One update page, before the gate adds its version. */
 interface ReleasePageSpec {
   id: string;
+  /** The platforms that show the page. No list: every platform. */
+  platforms?: readonly ReleasePagePlatform[];
   icon: string;
   gradientColors: [string, string];
   /**
@@ -83,6 +92,7 @@ export const QARIAH_RELEASE_SETS: readonly QariahReleaseSet[] = [
     pages: [
       {
         id: 'qariah-3-2-5-ipad',
+        platforms: ['ios'],
         icon: 'tablet-portrait-outline',
         gradientColors: ['#6366F1', '#4338CA'],
         title: () => i18n.t('qariah:onboarding.release_3_2_5.ipadTitle'),
@@ -90,10 +100,20 @@ export const QARIAH_RELEASE_SETS: readonly QariahReleaseSet[] = [
       },
       {
         id: 'qariah-3-2-5-fixes',
+        platforms: ['ios'],
         icon: 'checkmark-circle-outline',
         gradientColors: ['#14B8A6', '#0F766E'],
         title: () => i18n.t('qariah:onboarding.release_3_2_5.fixesTitle'),
         description: () => i18n.t('qariah:onboarding.release_3_2_5.fixesBody'),
+      },
+      {
+        id: 'qariah-3-2-5-android',
+        platforms: ['android'],
+        icon: 'speedometer-outline',
+        gradientColors: ['#22C55E', '#15803D'],
+        title: () => i18n.t('qariah:onboarding.release_3_2_5.androidTitle'),
+        description: () =>
+          i18n.t('qariah:onboarding.release_3_2_5.androidBody'),
       },
     ],
   },
@@ -164,21 +184,34 @@ function toPage(spec: ReleasePageSpec, minVersion: string): OnboardingPage {
   };
 }
 
+function showsOn(spec: ReleasePageSpec, platform: string): boolean {
+  return (
+    spec.platforms === undefined ||
+    (spec.platforms as readonly string[]).includes(platform)
+  );
+}
+
 /**
  * The update pages of every release that the running app has, newest set
  * first, then the feedback page. No page when the running app is older than
- * every release set.
+ * every release set. A page with a `platforms` list shows only there.
  *
  * @param currentVersion The version of the running app (default: the Expo
  *   config version).
+ * @param platform The platform of the running app (default: `Platform.OS`).
  */
 export function getQariahReleasePages(
   currentVersion: string = getCurrentVersion(),
+  platform: string = Platform.OS,
 ): OnboardingPage[] {
   const sets = getQariahReleaseSets(currentVersion);
   if (sets.length === 0) return [];
   return [
-    ...sets.flatMap(set => set.pages.map(spec => toPage(spec, set.version))),
+    ...sets.flatMap(set =>
+      set.pages
+        .filter(spec => showsOn(spec, platform))
+        .map(spec => toPage(spec, set.version)),
+    ),
     toPage(FEEDBACK_PAGE, sets[0].version),
   ];
 }
