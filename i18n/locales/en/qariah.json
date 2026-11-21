@@ -806,13 +806,6 @@
       }
     }
   },
-  "appUpdate": {
-    "title": "Update available",
-    "body": "A new version of {{appName}} is ready.",
-    "action": "Update",
-    "actionA11y": "Update {{appName}} in the store",
-    "dismissA11y": "Hide for a week"
-  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",
