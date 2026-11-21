@@ -413,10 +413,11 @@ export interface Branding {
   /**
    * RFC-025 — optional handler for the card's "Update" button, for a tenant
    * that starts the update itself (for example the Play in-app update
-   * sheet). Resolve true when it handled the update. False, a rejection, or
-   * an absent field opens the store page instead. Bayaan ships this unset.
+   * sheet). It gets the store link of this platform. Resolve true when it
+   * handled the update. False, a rejection, or an absent field opens the
+   * store link instead. Bayaan ships this unset.
    */
-  openUpdate?: () => Promise<boolean>;
+  openUpdate?: (storeUrl: string) => Promise<boolean>;
   /**
    * A fork's own Settings pages: the route name in `app/(tabs)/(d.settings)/`
    * of each page, by the item `type` of the row that opens it. They join

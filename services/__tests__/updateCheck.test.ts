@@ -219,8 +219,26 @@ describe('openStoreForUpdate', () => {
     const openUpdate = jest.fn(() => Promise.resolve(true));
     mutableBranding.openUpdate = openUpdate;
     await openStoreForUpdate('android');
-    expect(openUpdate).toHaveBeenCalledTimes(1);
+    expect(openUpdate).toHaveBeenCalledWith(
+      'market://details?id=com.example.app',
+    );
     expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('does not call branding.openUpdate without a store link', async () => {
+    delete mutableBranding.appStoreId;
+    const openUpdate = jest.fn(() => Promise.resolve(true));
+    mutableBranding.openUpdate = openUpdate;
+    await openStoreForUpdate('ios');
+    expect(openUpdate).not.toHaveBeenCalled();
+  });
+
+  it('ignores a required field in the source', async () => {
+    await expect(
+      checkForUpdate({
+        source: source({ios: {recommended: 100, required: 200}}),
+      }),
+    ).resolves.toMatchObject({updateAvailable: false});
   });
 
   it.each([

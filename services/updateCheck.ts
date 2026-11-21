@@ -176,24 +176,25 @@ export async function checkForUpdate(
 }
 
 /**
- * Starts the update. A tenant's `branding.openUpdate` runs first (for
- * example the Play in-app update sheet); when it is absent, resolves false,
- * or fails, this opens the store page of this app, and then the web page of
- * the store when the store app does not open the deep link.
+ * Starts the update. A tenant's `branding.openUpdate` runs first, with the
+ * store link (for example to start the Play in-app update sheet). When it is
+ * absent, resolves false, or fails, this opens the store page of this app,
+ * and then the web page of the store when the store app does not open the
+ * deep link. With no store link (iOS without `appStoreId`), nothing runs.
  */
 export async function openStoreForUpdate(
   platform: StorePlatform | null = currentPlatform(),
 ): Promise<void> {
   if (!platform) return;
+  const storeUrl = getStoreUrl(platform);
+  if (!storeUrl) return;
   if (branding.openUpdate) {
     try {
-      if (await branding.openUpdate()) return;
+      if (await branding.openUpdate(storeUrl)) return;
     } catch {
       // Fall through to the store link.
     }
   }
-  const storeUrl = getStoreUrl(platform);
-  if (!storeUrl) return;
   try {
     await Linking.openURL(storeUrl);
   } catch {
