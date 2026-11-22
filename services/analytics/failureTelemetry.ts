@@ -17,6 +17,9 @@
 //
 // VOLUME: each event has a per-process cap. A queue of failing tracks or a
 // failing "download all" stops at the cap instead of flooding the project.
+// play_requested and playback_failed carry `play_seq`, a per-process count of
+// play requests that continues past the cap, so the failure rate per play is
+// correct in a long session too.
 
 import {analyticsService} from './AnalyticsService';
 import type {AudioSourceKind, PlaybackFailedProps} from './events';
@@ -24,7 +27,7 @@ import {useNetworkStore} from '@/store/networkStore';
 
 /** Per-process caps. */
 export const FAILURE_TELEMETRY_CAPS = {
-  playRequested: 40,
+  playRequested: 500,
   playbackFailed: 20,
   downloadFailed: 20,
   downloadStalled: 5,
@@ -37,6 +40,15 @@ export const DOWNLOAD_STALL_MS = 30000;
 /** The HEAD probe gives up after this long. */
 export const PROBE_TIMEOUT_MS = 4000;
 
+/**
+ * The failure stages that can have an HTTP cause, so only these send the HEAD
+ * probe. no_player, late_error, load_threw and play_threw do not use the cap.
+ */
+const PROBE_STAGES: ReadonlySet<PlaybackFailedProps['stage']> = new Set([
+  'load_error',
+  'load_timeout',
+]);
+
 const MAX_ERROR_TEXT = 200;
 
 type CapKey = keyof typeof FAILURE_TELEMETRY_CAPS;
@@ -47,6 +59,9 @@ const spent: Record<CapKey, number> = {
   downloadStalled: 0,
   probe: 0,
 };
+
+/** The play requests in this process, also the ones past the cap. */
+let playSeq = 0;
 
 function spend(key: CapKey): boolean {
   if (spent[key] >= FAILURE_TELEMETRY_CAPS[key]) return false;
@@ -176,7 +191,8 @@ export function errorParts(error: unknown): {
 /**
  * One HEAD request to a stream URL that failed, to learn the HTTP status that
  * the player does not report (expo-audio gives only an error text). At most
- * FAILURE_TELEMETRY_CAPS.probe per process; never for a local file.
+ * FAILURE_TELEMETRY_CAPS.probe per process; never for a local file; only for
+ * a stage in PROBE_STAGES (the caller checks it).
  */
 async function probe(
   url: string,
@@ -210,7 +226,9 @@ export function reportPlayRequested(
   heldSource: boolean,
 ): void {
   try {
-    if (!url || !spend('playRequested')) return;
+    if (!url) return;
+    playSeq += 1;
+    if (!spend('playRequested')) return;
     const track = trackFor(url);
     analyticsService.trackPlayRequested({
       reciter_id: track.reciterId,
@@ -221,6 +239,7 @@ export function reportPlayRequested(
       url_host: urlHost(url),
       held_source: heldSource,
       network_online: networkOnline(),
+      play_seq: playSeq,
     });
   } catch {
     // never throw from telemetry
@@ -236,9 +255,9 @@ export interface PlaybackFailureReport {
 }
 
 /**
- * A load failed or timed out. A stream failure first sends one HEAD probe to
- * learn the HTTP status, so the event goes out after the probe (at most
- * PROBE_TIMEOUT_MS later). The returned promise never rejects.
+ * A load failed or timed out. A stream load_error or load_timeout first sends
+ * one HEAD probe to learn the HTTP status, so the event goes out after the
+ * probe (at most PROBE_TIMEOUT_MS later). The returned promise never rejects.
  */
 export async function reportPlaybackFailure(
   report: PlaybackFailureReport,
@@ -249,7 +268,10 @@ export async function reportPlaybackFailure(
     const track = trackFor(url);
     const online = networkOnline();
     const parts = errorParts(error);
-    const probed = await probe(url);
+    const seq = playSeq;
+    const probed = PROBE_STAGES.has(stage)
+      ? await probe(url)
+      : {status: null, cfMitigated: null};
     analyticsService.trackPlaybackFailed({
       reciter_id: track.reciterId,
       rewayah_id: track.rewayahId,
@@ -266,6 +288,7 @@ export async function reportPlaybackFailure(
       elapsed_ms: Math.max(0, Math.round(elapsedMs)),
       network_online: online,
       is_user_upload: track.isUserUpload,
+      play_seq: seq,
     });
   } catch {
     // never throw from telemetry
@@ -342,5 +365,6 @@ export function __resetFailureTelemetryForTests(): void {
   (Object.keys(spent) as CapKey[]).forEach(key => {
     spent[key] = 0;
   });
+  playSeq = 0;
   trackLookup = null;
 }

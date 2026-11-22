@@ -103,6 +103,31 @@ describe('playerStore failure telemetry', () => {
     );
   });
 
+  it('play() of a source the player does not hold sends held_source false, once', async () => {
+    await usePlayerStore
+      .getState()
+      .updateQueue([makeTrack('a'), makeTrack('b', '2')], 0);
+    await flush();
+    (reportPlayRequested as jest.Mock).mockClear();
+    (expoAudioService.loadTrack as jest.Mock).mockClear();
+    const holds = expoAudioService.holdsSource as jest.Mock;
+    holds.mockReturnValue(false);
+    try {
+      await usePlayerStore.getState().play();
+      await flush();
+    } finally {
+      holds.mockReturnValue(true);
+    }
+    expect(reportPlayRequested).toHaveBeenCalledTimes(1);
+    expect(reportPlayRequested).toHaveBeenCalledWith(
+      'https://cdn.example.com/a.mp3',
+      'play',
+      false,
+    );
+    // The load that play() does first plays nothing by itself: no second event.
+    expect(expoAudioService.loadTrack).toHaveBeenCalled();
+  });
+
   it('a load that plays at once sends play_requested with load_and_play', async () => {
     await usePlayerStore
       .getState()

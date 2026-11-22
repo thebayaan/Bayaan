@@ -160,10 +160,10 @@ interface AnalyticsService {
 | `meaningful_listen` | Crosses 30s or 10% threshold | `surah_id`, `reciter_id`, `rewayah_id` |
 | `rate_changed` | Playback speed changed | `old_rate`, `new_rate` |
 | `queue_modified` | Track added/removed/reordered | `action` (add/remove/reorder), `surah_id`, `queue_length` |
-| `play_requested` | The play action, or a track load that plays when ready | `reciter_id`, `rewayah_id`, `surah_id`, `trigger` (play/load_and_play), `source` (stream/local_file), `url_host`, `held_source`, `network_online` |
-| `playback_failed` | A load fails, times out (5 s; the play goes on), errors after a timeout, or `play()` throws | `reciter_id`, `rewayah_id`, `surah_id`, `stage` (no_player/load_error/load_timeout/late_error/load_threw/play_threw), `source`, `url_host`, `error_message`, `error_code`, `error_domain`, `http_status`, `probe_status`, `probe_cf_mitigated`, `elapsed_ms`, `network_online`, `is_user_upload` |
+| `play_requested` | The play action, or a track load that plays when ready | `reciter_id`, `rewayah_id`, `surah_id`, `trigger` (play/load_and_play), `source` (stream/local_file), `url_host`, `held_source`, `network_online`, `play_seq` |
+| `playback_failed` | A load fails, times out (5 s; the play goes on), errors after a timeout, or `play()` throws | `reciter_id`, `rewayah_id`, `surah_id`, `stage` (no_player/load_error/load_timeout/late_error/load_threw/play_threw), `source`, `url_host`, `error_message`, `error_code`, `error_domain`, `http_status`, `probe_status`, `probe_cf_mitigated`, `elapsed_ms`, `network_online`, `is_user_upload`, `play_seq` |
 
-The failure events (`services/analytics/failureTelemetry.ts`) send the host of a URL only, never the URL, and cut every URL in an error text to its host. Each has a per-process cap. A failed stream sends one HEAD request to the same URL (at most three per process) for `probe_status`, because the player reports only an error text.
+The failure events (`services/analytics/failureTelemetry.ts`) send the host of a URL only, never the URL, and cut every URL in an error text to its host. Each has a per-process cap (`play_requested`: 500). `play_seq` is a per-process count of play requests that continues past the cap; on `playback_failed` it is the count at the failure, so the failure rate per play is correct in a long session. A stream `load_error` or `load_timeout` sends one HEAD request to the same URL (at most three per process) for `probe_status`, because the player reports only an error text. The other stages have no HTTP cause and send no probe.
 
 #### Mushaf Reading Events
 

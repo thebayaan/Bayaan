@@ -145,6 +145,7 @@ describe('play_requested', () => {
       url_host: 'audio.cdn.example.com',
       held_source: false,
       network_online: false,
+      play_seq: 1,
     });
     noSecretIn(props);
   });
@@ -156,6 +157,24 @@ describe('play_requested', () => {
       reportPlayRequested(LOCAL, 'load_and_play', false);
     }
     expect(mockAnalytics.trackPlayRequested).toHaveBeenCalledTimes(
+      FAILURE_TELEMETRY_CAPS.playRequested,
+    );
+  });
+
+  it('the cap is 500, and play_seq counts each request with a URL past the cap', () => {
+    expect(FAILURE_TELEMETRY_CAPS.playRequested).toBe(500);
+    reportPlayRequested(STREAM, 'play', true);
+    reportPlayRequested(null, 'play', false);
+    reportPlayRequested(STREAM, 'load_and_play', false);
+    expect(
+      mockAnalytics.trackPlayRequested.mock.calls.map(c => c[0].play_seq),
+    ).toEqual([1, 2]);
+    for (let i = 0; i < FAILURE_TELEMETRY_CAPS.playRequested + 10; i++) {
+      reportPlayRequested(LOCAL, 'load_and_play', false);
+    }
+    const calls = mockAnalytics.trackPlayRequested.mock.calls;
+    expect(calls).toHaveLength(FAILURE_TELEMETRY_CAPS.playRequested);
+    expect(calls[calls.length - 1][0].play_seq).toBe(
       FAILURE_TELEMETRY_CAPS.playRequested,
     );
   });
@@ -195,6 +214,82 @@ describe('playback_failed', () => {
       network_online: true,
     });
     noSecretIn(props);
+  });
+
+  it('playback_failed carries the play_seq of the process, also past the cap', async () => {
+    await reportPlaybackFailure({
+      url: LOCAL,
+      stage: 'load_error',
+      error: null,
+      elapsedMs: 1,
+    });
+    expect(mockAnalytics.trackPlaybackFailed.mock.calls[0][0].play_seq).toBe(0);
+    const plays = FAILURE_TELEMETRY_CAPS.playRequested + 7;
+    for (let i = 0; i < plays; i++) {
+      reportPlayRequested(LOCAL, 'play', true);
+    }
+    await reportPlaybackFailure({
+      url: LOCAL,
+      stage: 'load_error',
+      error: null,
+      elapsedMs: 1,
+    });
+    expect(mockAnalytics.trackPlaybackFailed.mock.calls[1][0].play_seq).toBe(
+      plays,
+    );
+  });
+
+  it.each(['no_player', 'late_error', 'load_threw', 'play_threw'] as const)(
+    'a stream %s failure sends no probe',
+    async stage => {
+      const fetchMock = mockFetchStatus(403);
+      await reportPlaybackFailure({
+        url: STREAM,
+        stage,
+        error: 'Source error',
+        elapsedMs: 10,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(sent(mockAnalytics.trackPlaybackFailed)).toMatchObject({
+        stage,
+        source: 'stream',
+        probe_status: null,
+        probe_cf_mitigated: null,
+      });
+    },
+  );
+
+  it('a failure with no HTTP cause does not spend the probe cap', async () => {
+    const fetchMock = mockFetchStatus(503);
+    for (const stage of ['no_player', 'play_threw', 'late_error'] as const) {
+      for (let i = 0; i < FAILURE_TELEMETRY_CAPS.probe; i++) {
+        await reportPlaybackFailure({
+          url: STREAM,
+          stage,
+          error: null,
+          elapsedMs: 1,
+        });
+      }
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    for (const stage of ['load_error', 'load_timeout'] as const) {
+      await reportPlaybackFailure({
+        url: STREAM,
+        stage,
+        error: null,
+        elapsedMs: 1,
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = mockAnalytics.trackPlaybackFailed.mock.calls;
+    expect(calls[calls.length - 2][0]).toMatchObject({
+      stage: 'load_error',
+      probe_status: 503,
+    });
+    expect(calls[calls.length - 1][0]).toMatchObject({
+      stage: 'load_timeout',
+      probe_status: 503,
+    });
   });
 
   it('a local file failure sends no probe', async () => {

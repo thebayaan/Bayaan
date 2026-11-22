@@ -256,6 +256,8 @@ export interface PlayRequestedProps extends FailureTrackProps {
   /** The player already held this source, so no load was necessary. */
   held_source: boolean;
   network_online: boolean;
+  /** This request's number in the process (1, 2, ...); it continues past the event cap. */
+  play_seq: number;
 }
 
 export interface PlaybackFailedProps extends FailureTrackProps {
@@ -280,7 +282,7 @@ export interface PlaybackFailedProps extends FailureTrackProps {
   error_domain: string | null;
   /** An HTTP status found in the error text; null when the text has none. */
   http_status: number | null;
-  /** The status of one HEAD request to the same URL after the failure; null when not sent. */
+  /** The status of one HEAD request (load_error and load_timeout only) to the same URL; null when not sent. */
   probe_status: number | null;
   /** The probe response's `cf-mitigated` header (for example 'challenge'). */
   probe_cf_mitigated: string | null;
@@ -288,6 +290,8 @@ export interface PlaybackFailedProps extends FailureTrackProps {
   elapsed_ms: number;
   network_online: boolean;
   is_user_upload: boolean;
+  /** The play requests in the process at the failure (0 when none); failures / last play_seq = the rate. */
+  play_seq: number;
 }
 
 export interface DownloadFailedProps {
