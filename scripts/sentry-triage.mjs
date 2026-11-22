@@ -39,6 +39,8 @@
 //   --max=10              max issues to file in one run (rest are reported, not dropped silently)
 //   --include-warnings    also consider level=warning (default: error+fatal only)
 //   --emit-candidates=F   also write the triaged candidate set to file F (JSON)
+//   --max-comments=15     max still-firing comments in one run
+//   --no-still-firing     skip the still-firing pass
 //   --help
 //
 // SIGNAL-LEVEL COLLAPSE (the 2026-06-14 expert review's #9 + #1-SRE). Sentry
@@ -73,16 +75,24 @@
 // the OOM memory state aren't buried.
 
 import crypto from 'node:crypto';
-import {writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {createSentryClient, sentryConfig} from './lib/sentry-client.mjs';
 import {
+  commentOnIssue,
   createIssue,
   ensureLabels,
+  getIssue,
   listLaneIssues,
   markersIn,
 } from './lib/triage-common.mjs';
 import {applyLabGate, isLabGated} from './lib/triage-lab-gate.mjs';
 import {classifySentryLineage} from './lib/app-lineage.mjs';
+import {
+  currentReleases,
+  firingOnCurrent,
+  signalToken as tokenOf,
+  stillFiringMarker,
+} from './lib/sentry-signal.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -123,6 +133,9 @@ if (WINDOW !== WINDOW_RAW) {
   );
 }
 const MAX = parseInt(opt('max', '10'), 10);
+// Still-firing comments: at most this many in one run.
+const MAX_COMMENTS = parseInt(opt('max-comments', '15'), 10);
+const NO_STILL_FIRING = flag('no-still-firing');
 const INCLUDE_WARNINGS = flag('include-warnings');
 const EMIT = opt('emit-candidates', '');
 
@@ -150,8 +163,19 @@ const LEVELS = INCLUDE_WARNINGS
 //   background audio : playback-killed-in-background, playback-stopped-in-background
 //   navigation       : deeplink-dropped
 //   diagnostics      : diagnostic-js-stall (JS-thread freeze, diagnostic builds only)
-const MESSAGE_ALLOWLIST =
-  /reciter-profile-surahs-stalled|splash-hide-timeout|boot-not-completed|slow-cold-start|app-init-service-timeout|playback-(killed|stopped)-in-background|deeplink-dropped|diagnostic-js-stall/i;
+//   added 2026-11-22 (LOW_SIGNALS, filed at severity low — the app sends them
+//   on purpose, and before this date the bot dropped them all):
+//                      main-thread-stall, playback-no-audio, persist-write-failed,
+//                      persist-read-failed, screen-content-stalled,
+//                      mushaf-settings-hydration-timeout, memory-pressure
+const LOW_SIGNALS =
+  /main-thread-stall|playback-no-audio|persist-write-failed|persist-read-failed|screen-content-stalled|mushaf-settings-hydration-timeout|memory-pressure/i;
+const MESSAGE_ALLOWLIST = new RegExp(
+  'reciter-profile-surahs-stalled|splash-hide-timeout|boot-not-completed|slow-cold-start|' +
+    'app-init-service-timeout|playback-(killed|stopped)-in-background|deeplink-dropped|' +
+    `diagnostic-js-stall|${LOW_SIGNALS.source}`,
+  'i',
+);
 
 // Substrings that mark an issue as known noise (best-effort sync, dev-only,
 // synthetic). Matched case-insensitively against title + culprit + value +
@@ -325,10 +349,17 @@ async function fetchTag(issueId, key) {
   const k = `${issueId}:${key}`;
   if (!tagCache.has(k)) {
     const t = await sentry(
-      `/organizations/${ORG}/issues/${issueId}/tags/${encodeURIComponent(key)}/?statsPeriod=${WINDOW}`,
+      `/organizations/${ORG}/issues/${issueId}/tags/${encodeURIComponent(
+        key,
+      )}/?statsPeriod=${WINDOW}`,
     );
     tagCache.set(k, {
-      values: (t.topValues || []).map(v => ({value: v.value, count: v.count})),
+      values: (t.topValues || []).map(v => ({
+        value: v.value,
+        count: v.count,
+        firstSeen: v.firstSeen,
+        lastSeen: v.lastSeen,
+      })),
       total: t.totalValues,
     });
   }
@@ -363,9 +394,13 @@ function classify(i, tags, collapsedUsers) {
   // single-user fatal on new hardware is still a fatal. A high-reach fatal goes
   // critical via the reach rule above.
   if (i.level === 'fatal' && sev !== 'critical') sev = 'high';
+  // A LOW_SIGNALS warning is a soft signal: file it, but at severity low. The
+  // issue body still shows its user reach.
+  if (i.level !== 'fatal' && LOW_SIGNALS.test(h)) sev = 'low';
   // Platform from device.family / os tags.
-  const platTags =
-    `${tags['device.family'] || ''} ${tags['os'] || ''}`.toLowerCase();
+  const platTags = `${tags['device.family'] || ''} ${
+    tags['os'] || ''
+  }`.toLowerCase();
   const platforms = [];
   if (/ios|iphone|ipad/.test(platTags)) platforms.push('ios');
   if (/android|pixel|sm-|redmi|moto|samsung/.test(platTags))
@@ -425,12 +460,18 @@ function fmtIssueBody(i, tags, triage, group, lab) {
 ${collapsedBlock}
 ## Sentry: [${i.shortId}](${permalink})
 
-**${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}**
+**${i.metadata?.type ? i.metadata.type + ': ' : ''}${
+    i.metadata?.value || i.title
+  }**
 
 | | |
 |---|---|
 | **Level** | \`${i.level}\` |
-| **Events / Users (this issue)** | ${i.count} / ${i.userCount} |${members.length > 1 ? `\n| **Events / Users (signal)** | ${group.count} / ${group.users} |` : ''}
+| **Events / Users (this issue)** | ${i.count} / ${i.userCount} |${
+    members.length > 1
+      ? `\n| **Events / Users (signal)** | ${group.count} / ${group.users} |`
+      : ''
+  }
 | **First seen** | ${i.firstSeen} |
 | **Last seen** | ${i.lastSeen} |
 | **Culprit** | \`${i.culprit || '—'}\` |
@@ -439,7 +480,11 @@ ${collapsedBlock}
 - **Environment:** ${topTagLine(tags, 'environment')}
 - **Release:** ${topTagLine(tags, 'release')}
 - **OS:** ${topTagLine(tags, 'os')}
-- **Device:** ${topTagLine(tags, 'device')}${lab ? `\n- **Lab devices:** ${lab.lab} of ${lab.total} events come from our own test devices (the user count above includes them)` : ''}
+- **Device:** ${topTagLine(tags, 'device')}${
+    lab
+      ? `\n- **Lab devices:** ${lab.lab} of ${lab.total} events come from our own test devices (the user count above includes them)`
+      : ''
+  }
 ${initTags ? `\n### Init / memory context (app probe)\n${initTags}\n` : ''}
 ### Triage
 - **Category:** ${triage.category}
@@ -476,22 +521,19 @@ const SIGNAL_TOKENS = [
   'playback-stopped-in-background',
   'deeplink-dropped',
   'diagnostic-js-stall',
+  'main-thread-stall',
+  'playback-no-audio',
+  'persist-write-failed',
+  'persist-read-failed',
+  'screen-content-stalled',
+  'mushaf-settings-hydration-timeout',
+  'memory-pressure',
 ];
+// Crash families fold on type + normalized message head + culprit
+// (scripts/lib/sentry-signal.mjs). Until 2026-11-22 they folded on the type
+// alone, and one filed `Error` issue hid every later JS error.
 function signalToken(i) {
-  const h = haystack(i);
-  for (const t of SIGNAL_TOKENS) if (h.includes(t)) return t;
-  // Crash families: collapse by the exception type if present, else a
-  // normalized message head (strip addresses/numbers so split shortIds for the
-  // same crash share a token).
-  if (i.metadata?.type) return `type:${i.metadata.type}`;
-  const head = `${i.metadata?.value || i.title || ''}`
-    .replace(/0x[0-9a-f]+/gi, '0x_')
-    .replace(/\b\d{4,}\b/g, '_')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase()
-    .slice(0, 80);
-  return `msg:${head}`;
+  return tokenOf(i, SIGNAL_TOKENS, haystack(i));
 }
 // Stable signature hash (second dedup marker) — survives a Sentry re-split that
 // assigns a new shortId to the same logical signal.
@@ -575,9 +617,172 @@ async function main() {
   // A filed issue's signature covers any not-yet-seen shortId of the same signal.
   for (const sig of alreadyFiledSigs) alreadyFiledTokens.add(sig);
 
-  const freshUnchecked = filtered.filter(
-    i => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
-  );
+  // Which filed GitHub issue owns each shortId and each signature. An open
+  // issue wins over a closed one, then the newest.
+  const owner = new Map(); // key (shortId or sig) → issue
+  const sigRe = new RegExp(`${SIG_PREFIX}([0-9a-f]+)`, 'g');
+  const better = (a, b) =>
+    !a ||
+    (b.state === 'open' && a.state !== 'open') ||
+    (b.state === a.state && b.number > a.number);
+  for (const e of existing) {
+    const blob = `${e.title}\n${e.body || ''}`;
+    const keys = new Set(blob.match(/QARIAHV2-[A-Z0-9]+/g) || []);
+    for (const m of blob.matchAll(sigRe)) keys.add(`sig:${m[1]}`);
+    for (const k of keys) if (better(owner.get(k), e)) owner.set(k, e);
+  }
+  const ownerOf = i =>
+    owner.get(i.shortId) || owner.get(`sig:${signature(i)}`) || null;
+
+  // 3-pre. CURRENT BUILDS — the production builds (docs/operations/
+  //        active-rollout.json) and every release that Sentry first saw in the
+  //        last 14 days (the betas). Used by the still-firing pass below.
+  let current = new Set();
+  try {
+    const releases = await sentry(
+      `/projects/${ORG}/${PROJECT}/releases/?per_page=100`,
+    );
+    let productionBuilds = [];
+    try {
+      const r = JSON.parse(
+        readFileSync(
+          new URL('../docs/operations/active-rollout.json', import.meta.url),
+          'utf8',
+        ),
+      );
+      productionBuilds = [
+        r.productionBuilds?.ios?.build,
+        r.productionBuilds?.android?.versionCode,
+      ];
+    } catch {
+      console.warn('  ⚠ active-rollout.json unreadable — betas only');
+    }
+    current = currentReleases({releases, productionBuilds});
+  } catch (e) {
+    console.warn(
+      `  ⚠ release list failed — still-firing pass off: ${e.message}`,
+    );
+  }
+  const firingCache = new Map();
+  async function firing(i) {
+    if (!current.size) return {count: 0, releases: [], newest: null};
+    if (!firingCache.has(i.id)) {
+      let r = {count: 0, releases: [], newest: null};
+      try {
+        r = firingOnCurrent((await fetchTag(i.id, 'release')).values, current);
+      } catch {
+        /* unknown → treated as not firing */
+      }
+      firingCache.set(i.id, r);
+    }
+    return firingCache.get(i.id);
+  }
+
+  // A group folds into a filed issue when it has the same shortId (any issue
+  // state — triage-lifecycle.mjs reopens on recurrence), or the same signature
+  // and the owner issue is OPEN. A signature match on a CLOSED issue folds
+  // only when the group is quiet on the current builds: a new group of a
+  // closed signal that fires on a build users run now is filed again.
+  //
+  // BACKLOG GATE. A group that Sentry first saw more than BACKLOG_DAYS ago and
+  // that no issue names is old: the type-only fold of before 2026-11-22 hid it.
+  // It is filed only when it fires on the current builds, so the fix does not
+  // file a backlog of quiet, old-build groups at once.
+  const BACKLOG_DAYS = 14;
+  const backlogSince = Date.now() - BACKLOG_DAYS * 864e5;
+  let backlogQuiet = 0;
+  const freshUnchecked = [];
+  const refile = new Set(); // shortIds of a closed signal that fire again
+  for (const i of filtered) {
+    if (alreadyFiled.has(i.shortId)) continue;
+    if (!alreadyFiledSigs.has(signature(i))) {
+      const old = (Date.parse(i.firstSeen) || 0) < backlogSince;
+      if (old && current.size && !(await firing(i)).count) {
+        backlogQuiet++;
+        continue;
+      }
+      freshUnchecked.push(i);
+      continue;
+    }
+    const o = owner.get(`sig:${signature(i)}`);
+    if (o && o.state !== 'open' && (await firing(i)).count > 0) {
+      console.log(
+        `  · ${i.shortId} matches closed #${o.number} but fires on current builds — filing again`,
+      );
+      freshUnchecked.push(i);
+      refile.add(i.shortId);
+    }
+  }
+
+  if (backlogQuiet)
+    console.log(
+      `  · ${backlogQuiet} old unfiled group(s) quiet on current builds — not filed`,
+    );
+
+  // 3-still. STILL FIRING — a filed group with events on the current builds
+  //          gets one comment on its OPEN owner issue for each newest current
+  //          release. Before 2026-11-22 a filed signal was never looked at
+  //          again, so the June issues looked handled while 3774 sent events.
+  let comments = 0;
+  if (!NO_STILL_FIRING && current.size) {
+    const byOwner = new Map(); // issue number → {issue, groups:[{i, f}]}
+    for (const i of filtered) {
+      if (!alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)))
+        continue;
+      const o = ownerOf(i);
+      if (!o || o.state !== 'open') continue;
+      const f = await firing(i);
+      if (!f.count) continue;
+      const g = byOwner.get(o.number) || {issue: o, groups: []};
+      g.groups.push({i, f});
+      byOwner.set(o.number, g);
+    }
+    console.log(
+      `  still firing on current builds: ${byOwner.size} open filed issue(s)`,
+    );
+    for (const {issue: o, groups: gs} of byOwner.values()) {
+      if (comments >= MAX_COMMENTS) {
+        console.log(`  ⚠ --max-comments=${MAX_COMMENTS} reached`);
+        break;
+      }
+      const markers = gs.map(({i, f}) =>
+        stillFiringMarker(i.shortId, f.newest),
+      );
+      let seen = '';
+      try {
+        seen = DRY_RUN
+          ? ''
+          : getIssue(o.number, {comments: true})
+              .comments.map(c => c.body)
+              .join('\n');
+      } catch {
+        continue; // unknown history → no comment, rather than a duplicate
+      }
+      if (markers.every(m => seen.includes(m))) continue;
+      const rows = gs
+        .map(
+          ({i, f}) =>
+            `| [${i.shortId}](${i.permalink}) | ${f.count} | ${f.releases
+              .map(r => r.replace(/^.*@/, ''))
+              .join(', ')} |`,
+        )
+        .join('\n');
+      const body =
+        `**Still firing on current builds.** Sentry sends events for this signal from builds that users run now ` +
+        `(production, or a release first seen in the last 14 days).\n\n` +
+        `| Sentry group | Events on current builds | Builds |\n|---|---:|---|\n${rows}\n\n` +
+        `If a fix is claimed for one of these builds, the fix did not hold. ` +
+        `Posted by \`scripts/sentry-triage.mjs\` (still-firing pass), once for each newest build.\n\n` +
+        markers.map(m => `<!-- ${m} -->`).join('\n');
+      if (DRY_RUN) {
+        console.log(`  WOULD comment #${o.number}: ${markers.join(', ')}`);
+      } else {
+        commentOnIssue(o.number, body);
+        console.log(`  💬 still-firing comment on #${o.number}`);
+      }
+      comments++;
+    }
+  }
   // 3a. LAB GATE — a purpose-built MESSAGE signal whose events all come from our
   //     own test devices is not a user problem (GitHub #646). Crashes pass
   //     through unchanged. Runs before the collapse and the --max cap, so a
@@ -613,8 +818,12 @@ async function main() {
     }
   }
   // Drop any group whose signature is already filed (a re-split of a known signal).
+  // A group in `refile` stays: its signature is filed, but on a closed issue,
+  // and it fires on the current builds.
   const groups = [...byToken.values()].filter(
-    g => !alreadyFiledSigs.has(signature(g.rep)),
+    g =>
+      !alreadyFiledSigs.has(signature(g.rep)) ||
+      g.members.some(m => refile.has(m.shortId)),
   );
   const collapsedCount = freshRaw.length - groups.length;
   if (collapsedCount > 0)
@@ -743,11 +952,12 @@ async function main() {
       // deep link) get a `user-impacting` label so they're filterable apart from crashes.
       ...(MESSAGE_ALLOWLIST.test(haystack(i)) ? ['user-impacting'] : []),
     ];
-    const titleText =
-      `${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}`
-        .replace(/\s+/g, ' ') // GitHub titles can't contain newlines
-        .trim()
-        .slice(0, 140);
+    const titleText = `${i.metadata?.type ? i.metadata.type + ': ' : ''}${
+      i.metadata?.value || i.title
+    }`
+      .replace(/\s+/g, ' ') // GitHub titles can't contain newlines
+      .trim()
+      .slice(0, 140);
     const title = `[Sentry ${i.shortId}] ${titleText}`;
     const body = fmtIssueBody(i, tags, triage, group, lab);
 
@@ -774,15 +984,20 @@ async function main() {
   // 7. Summary + CI output.
   console.log(
     `\n▶ done — scanned ${issues.length}, ${groups.length} new signal(s), ` +
-      `${DRY_RUN ? 'would file' : 'filed'} ${filed}${overflow > 0 ? ` (+${overflow} deferred)` : ''}, ` +
-      `v1 skipped ${v1Skipped}.`,
+      `${DRY_RUN ? 'would file' : 'filed'} ${filed}${
+        overflow > 0 ? ` (+${overflow} deferred)` : ''
+      }, ` +
+      `v1 skipped ${v1Skipped}, still-firing comments ${comments}.`,
   );
   if (process.env.GITHUB_OUTPUT) {
     writeFileSync(
       process.env.GITHUB_OUTPUT,
       // In --dry-run nothing was actually filed, so report 0 (keeps the
       // optional claude-enrich job from triggering on a side-effect-free run).
-      `filed=${DRY_RUN ? 0 : filed}\nnew=${groups.length}\ndeferred=${overflow}\n`,
+      `filed=${DRY_RUN ? 0 : filed}\nnew=${
+        groups.length
+      }\ndeferred=${overflow}\n` +
+        `still_firing_comments=${DRY_RUN ? 0 : comments}\n`,
       {flag: 'a'},
     );
   }
