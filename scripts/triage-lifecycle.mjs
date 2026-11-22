@@ -58,6 +58,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {behindFlagsOf} from './lib/fixed-in.mjs';
+import {shouldReopenNotPlanned} from './lib/sentry-signal.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 import {GH_REPO, gh, loadIssueCorpus} from './lib/incident-knowledge.mjs';
 
@@ -164,7 +165,11 @@ export async function sentryIndex() {
           .then(t => t.slice(0, 200))
           .catch(() => '');
         console.warn(
-          `  ⚠ Sentry issue list failed: HTTP ${res.status} (query=${q}). Recency for this slice is missing.${detail ? ` ${detail}` : ''}`,
+          `  ⚠ Sentry issue list failed: HTTP ${
+            res.status
+          } (query=${q}). Recency for this slice is missing.${
+            detail ? ` ${detail}` : ''
+          }`,
         );
         complete = false;
         continue;
@@ -255,7 +260,9 @@ export async function playIndex() {
           .then(t => t.slice(0, 200))
           .catch(() => '');
         console.warn(
-          `  ⚠ Play error-issue search failed: HTTP ${res.status}. Recency for Play is missing.${detail ? ` ${detail}` : ''}`,
+          `  ⚠ Play error-issue search failed: HTTP ${
+            res.status
+          }. Recency for Play is missing.${detail ? ` ${detail}` : ''}`,
         );
         return (_playIndex = {idx, complete: false});
       }
@@ -390,6 +397,34 @@ export function parseVersionCodeFromRelease(value) {
 // `fixed-in` marker — a handful of calls per run, not a fan-out over the
 // whole Sentry index.
 const _sentryReleaseCache = new Map();
+const _sentryReleaseValuesCache = new Map();
+
+// Every release tag value ({value, firstSeen, lastSeen, count}) of one Sentry
+// issue. Best-effort: [] on any failure (then a NOT_PLANNED issue stays closed).
+export async function sentryReleaseValues(sentryIssueId) {
+  if (!sentryIssueId) return [];
+  if (_sentryReleaseValuesCache.has(sentryIssueId))
+    return _sentryReleaseValuesCache.get(sentryIssueId);
+  const TOKEN = process.env.SENTRY_READ_TOKEN;
+  const ORG = process.env.SENTRY_ORG || 'qariah';
+  const HOST = (
+    process.env.SENTRY_REGION_HOST || 'https://de.sentry.io'
+  ).replace(/\/$/, '');
+  let values = [];
+  if (TOKEN) {
+    try {
+      const res = await fetch(
+        `${HOST}/api/0/organizations/${ORG}/issues/${sentryIssueId}/tags/release/values/?per_page=100`,
+        {headers: {Authorization: `Bearer ${TOKEN}`}},
+      );
+      if (res.ok) values = await res.json();
+    } catch {
+      /* best-effort */
+    }
+  }
+  _sentryReleaseValuesCache.set(sentryIssueId, values);
+  return values;
+}
 export async function sentryReleaseVersionCode(sentryIssueId) {
   if (!sentryIssueId) return null;
   if (_sentryReleaseCache.has(sentryIssueId))
@@ -468,6 +503,18 @@ export function shouldReopen({
   return {reopen: true, reason: 'recurred'};
 }
 
+// The five newest builds of a release list, as "3.2.5+4419, 3.2.4+3774, …".
+const newestFive = releases =>
+  [...releases]
+    .sort(
+      (a, b) =>
+        (parseVersionCodeFromRelease(b) || 0) -
+        (parseVersionCodeFromRelease(a) || 0),
+    )
+    .slice(0, 5)
+    .map(r => r.replace(/^.*@/, ''))
+    .join(', ');
+
 const fmtDate = ms =>
   ms ? new Date(ms).toISOString().slice(0, 10) : 'unknown';
 
@@ -535,8 +582,9 @@ function loadTriageState() {
 
 async function main() {
   console.log(
-    `▶ triage-lifecycle  repo=${GH_REPO} passes=[${PASSES.length ? PASSES.join(',') : 'all'}] ` +
-      `quiet-days=${QUIET_DAYS}${DRY_RUN ? '  (DRY RUN)' : ''}`,
+    `▶ triage-lifecycle  repo=${GH_REPO} passes=[${
+      PASSES.length ? PASSES.join(',') : 'all'
+    }] ` + `quiet-days=${QUIET_DAYS}${DRY_RUN ? '  (DRY RUN)' : ''}`,
   );
 
   const open = loadIssueCorpus({state: 'open', limit: LIMIT}).filter(
@@ -599,7 +647,11 @@ async function main() {
       const reason =
         `Auto-closing: the source signal (\`${issue.marker.source}:${issue.marker.id}\`) has been ` +
         `**${since}** (no events in the last ${QUIET_DAYS} days` +
-        `${rec && rec.status && rec.status !== 'unresolved' ? `, and is \`${rec.status}\` at source` : ''}). ` +
+        `${
+          rec && rec.status && rec.status !== 'unresolved'
+            ? `, and is \`${rec.status}\` at source`
+            : ''
+        }). ` +
         `Closed by \`scripts/triage-lifecycle.mjs\` (resolve-on-quiet). **This will reopen automatically ` +
         `if the same signature recurs on a newer build** (reopen-on-recurrence pass).`;
       console.log(
@@ -629,7 +681,9 @@ async function main() {
       const flags = behindFlagsOf(issue.labels);
       if (flags.length) {
         console.log(
-          `   ⏸ #${issue.number} fixed-in:${fixVc} behind flag ${flags.join(', ')} — prod-close.mjs decides`,
+          `   ⏸ #${issue.number} fixed-in:${fixVc} behind flag ${flags.join(
+            ', ',
+          )} — prod-close.mjs decides`,
         );
         continue;
       }
@@ -656,7 +710,9 @@ async function main() {
       }
       if (!close) {
         console.log(
-          `   · #${issue.number} fixed-in:${fixVc} but still active (${fmtDate(rec.lastSeenMs)}, vc${rec.newestVersionCode || '?'}) — keeping open`,
+          `   · #${issue.number} fixed-in:${fixVc} but still active (${fmtDate(
+            rec.lastSeenMs,
+          )}, vc${rec.newestVersionCode || '?'}) — keeping open`,
         );
         continue;
       }
@@ -664,7 +720,9 @@ async function main() {
         `Auto-closing: marked \`fixed-in:${fixVc}\` and the source signal is ${why}. ` +
         `Closed by \`scripts/triage-lifecycle.mjs\` (close-on-fix). Reopens automatically if it recurs on a build >= ${fixVc}.`;
       console.log(
-        `   ${DRY_RUN ? 'WOULD close' : 'close'} #${issue.number} — fixed-in:${fixVc}, ${why}`,
+        `   ${DRY_RUN ? 'WOULD close' : 'close'} #${
+          issue.number
+        } — fixed-in:${fixVc}, ${why}`,
       );
       ghClose(issue.number, reason);
       closes++;
@@ -680,7 +738,7 @@ async function main() {
   // -----------------------------------------------------------------------
   if (RUN('reopen-on-recurrence')) {
     console.log(
-      `\n  [reopen-on-recurrence] (issue closed as COMPLETED whose signature recurs after closedAt on a newer build)`,
+      `\n  [reopen-on-recurrence] (closed as COMPLETED, or NOT_PLANNED with a newer build, whose signature recurs after closedAt)`,
     );
     for (const issue of closed) {
       if (reopens >= MAX_REOPEN) break;
@@ -691,12 +749,50 @@ async function main() {
       // monitoring-only OOM) — its signature recurring is a re-file situation
       // the dedup/correlation handles, not a reopen. Reopening a not-planned
       // issue would fight the human decision + duplicate any re-file.
-      if (String(issue.stateReason || '').toUpperCase() !== 'COMPLETED')
+      //
+      // 2026-11-22: NOT_PLANNED reopens too, but only when a build that first
+      // sent the signal AFTER the close sends it (shouldReopenNotPlanned). The
+      // builds that existed at the close keep the owner's decision. Before
+      // this, #263 (diagnostic-js-stall, closed NOT_PLANNED in July) stayed
+      // closed while 3763 and 3774 sent ~300 events in 14 days: the dedup
+      // counts closed issues, so no re-file ever came. DUPLICATE stays closed
+      // (its canonical issue gets the still-firing comment).
+      const stateReason = String(issue.stateReason || '').toUpperCase();
+      if (stateReason !== 'COMPLETED' && stateReason !== 'NOT_PLANNED')
         continue;
       const closedAtMs = Date.parse(issue.closedAt) || 0;
       if (!closedAtMs) continue;
       const rec = await recencyFor(issue.marker);
       if (!rec || !rec.lastSeenMs) continue;
+      if (stateReason === 'NOT_PLANNED') {
+        if (issue.marker.source !== 'sentry') continue;
+        const np = shouldReopenNotPlanned({
+          closedAtMs,
+          lastSeenMs: rec.lastSeenMs,
+          tagValues: await sentryReleaseValues(rec.id),
+        });
+        if (!np.reopen) continue;
+        const reason =
+          `Reopening: this was closed as not planned on ${fmtDate(
+            closedAtMs,
+          )}, but builds that did not exist then ` +
+          `send the same signal (\`${issue.marker.source}:${
+            issue.marker.id
+          }\`): ${newestFive(np.releases)}` +
+          `${
+            np.releases.length > 5 ? ` and ${np.releases.length - 5} more` : ''
+          }. Last seen ${fmtDate(rec.lastSeenMs)}. ` +
+          `Reopened by \`scripts/triage-lifecycle.mjs\` (reopen-on-recurrence). ` +
+          `To keep it closed, add it to "Do not reopen" in docs/operations/triage-state.md.`;
+        console.log(
+          `   ${DRY_RUN ? 'WOULD reopen' : 'reopen'} #${
+            issue.number
+          } (not planned) — new builds ${newestFive(np.releases)}`,
+        );
+        ghReopen(issue.number, reason);
+        reopens++;
+        continue;
+      }
 
       // Recurred = the source's lastSeen is AFTER this issue was closed (with
       // a small grace so a same-day close+lingering-event doesn't thrash).
@@ -726,7 +822,9 @@ async function main() {
       if (!decision.reopen) {
         if (decision.reason === 'stale-build') {
           console.log(
-            `   · #${issue.number} recurred ${fmtDate(rec.lastSeenMs)} but on versionCode ${recurrenceVc}` +
+            `   · #${issue.number} recurred ${fmtDate(
+              rec.lastSeenMs,
+            )} but on versionCode ${recurrenceVc}` +
               ` — still older than fixed-in:${fixVc}; a pre-fix straggler, keeping closed`,
           );
         }
@@ -735,12 +833,22 @@ async function main() {
 
       const displayVc = recurrenceVc || rec.newestVersionCode || null;
       const reason =
-        `Reopening: this was closed ${fmtDate(closedAtMs)}, but the same signature ` +
-        `(\`${issue.marker.source}:${issue.marker.id}\`) **recurred — last seen ${fmtDate(rec.lastSeenMs)}` +
-        `${displayVc ? ` on versionCode ${displayVc}` : ''}**, after the close. ` +
+        `Reopening: this was closed ${fmtDate(
+          closedAtMs,
+        )}, but the same signature ` +
+        `(\`${issue.marker.source}:${
+          issue.marker.id
+        }\`) **recurred — last seen ${fmtDate(rec.lastSeenMs)}` +
+        `${
+          displayVc ? ` on versionCode ${displayVc}` : ''
+        }**, after the close. ` +
         `Reopened by \`scripts/triage-lifecycle.mjs\` (reopen-on-recurrence) — the fix did not hold (or it is a new instance of the same root cause).`;
       console.log(
-        `   ${DRY_RUN ? 'WOULD reopen' : 'reopen'} #${issue.number} — recurred ${fmtDate(rec.lastSeenMs)} > closed ${fmtDate(closedAtMs)}`,
+        `   ${DRY_RUN ? 'WOULD reopen' : 'reopen'} #${
+          issue.number
+        } — recurred ${fmtDate(rec.lastSeenMs)} > closed ${fmtDate(
+          closedAtMs,
+        )}`,
       );
       ghReopen(issue.number, reason);
       reopens++;
@@ -748,7 +856,9 @@ async function main() {
   }
 
   console.log(
-    `\n▶ done — ${DRY_RUN ? 'would close' : 'closed'} ${closes}, ${DRY_RUN ? 'would reopen' : 'reopened'} ${reopens}.`,
+    `\n▶ done — ${DRY_RUN ? 'would close' : 'closed'} ${closes}, ${
+      DRY_RUN ? 'would reopen' : 'reopened'
+    } ${reopens}.`,
   );
   if (process.env.GITHUB_OUTPUT) {
     writeFileSync(
