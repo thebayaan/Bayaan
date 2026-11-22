@@ -37,7 +37,7 @@ const mockAnalytics = analyticsService as unknown as Record<
 >;
 
 const STREAM =
-  'https://new.qariah-storage.xyz/reciters/r/hafs/001.mp3?token=SECRET123';
+  'https://audio.cdn.example.com/reciters/r/hafs/001.mp3?token=SECRET123';
 const LOCAL = 'file:///var/mobile/Containers/Data/Documents/001_r.mp3';
 
 const realFetch = global.fetch;
@@ -75,7 +75,7 @@ function noSecretIn(value: unknown): void {
 
 describe('helpers', () => {
   it('urlHost keeps only the host', () => {
-    expect(urlHost(STREAM)).toBe('new.qariah-storage.xyz');
+    expect(urlHost(STREAM)).toBe('audio.cdn.example.com');
     expect(urlHost('https://user:pw@Example.COM:8443/a?b=c')).toBe(
       'example.com',
     );
@@ -94,7 +94,7 @@ describe('helpers', () => {
     const text = scrubErrorText(
       `The operation failed for ${STREAM} (saved to ${LOCAL}) at /private/var/x/y.mp3`,
     );
-    expect(text).toContain('https://new.qariah-storage.xyz');
+    expect(text).toContain('https://audio.cdn.example.com');
     expect(text).toContain('file://001_r.mp3');
     expect(text).toContain('y.mp3');
     noSecretIn(text);
@@ -142,7 +142,7 @@ describe('play_requested', () => {
       surah_id: 2,
       trigger: 'play',
       source: 'stream',
-      url_host: 'new.qariah-storage.xyz',
+      url_host: 'audio.cdn.example.com',
       held_source: false,
       network_online: false,
     });
@@ -186,7 +186,7 @@ describe('playback_failed', () => {
     expect(props).toMatchObject({
       stage: 'load_error',
       source: 'stream',
-      url_host: 'new.qariah-storage.xyz',
+      url_host: 'audio.cdn.example.com',
       error_message: 'The operation could not be completed',
       http_status: null,
       probe_status: 403,
@@ -266,7 +266,7 @@ describe('download_failed and download_stalled', () => {
       rewayah_id: null,
       surah_id: 18,
       stage: 'http_status',
-      url_host: 'new.qariah-storage.xyz',
+      url_host: 'audio.cdn.example.com',
       http_status: 403,
       bytes_received: 512,
       bytes_expected: null,
@@ -306,7 +306,7 @@ describe('download_failed and download_stalled', () => {
       FAILURE_TELEMETRY_CAPS.downloadStalled,
     );
     expect(mockAnalytics.trackDownloadStalled.mock.calls[0][0]).toMatchObject({
-      url_host: 'new.qariah-storage.xyz',
+      url_host: 'audio.cdn.example.com',
       waited_ms: 30000,
     });
   });

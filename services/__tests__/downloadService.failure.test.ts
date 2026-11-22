@@ -33,7 +33,7 @@ jest.mock('expo-file-system/legacy', () => ({
 }));
 jest.mock('@/services/dataService', () => ({
   fetchAudioUrl: jest.fn(
-    async () => 'https://new.qariah-storage.xyz/r/hafs/018.mp3?sig=SECRET',
+    async () => 'https://audio.cdn.example.com/r/hafs/018.mp3?sig=SECRET',
   ),
 }));
 jest.mock('@/services/analytics/failureTelemetry', () => ({
@@ -80,7 +80,7 @@ describe('downloadSurah failures', () => {
         stage: 'http_status',
         httpStatus: 403,
         bytesReceived: 512,
-        url: 'https://new.qariah-storage.xyz/r/hafs/018.mp3?sig=SECRET',
+        url: 'https://audio.cdn.example.com/r/hafs/018.mp3?sig=SECRET',
       }),
     );
   });
