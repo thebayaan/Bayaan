@@ -124,7 +124,7 @@ describe('downloadSurah', () => {
       `${SERVER}/002-1-16.mp3`,
       'file:///docs/002_r-1_rw-1.mp3',
       {},
-      undefined,
+      expect.any(Function), // @ai the download always reports its bytes (failureTelemetry)
     );
     expect(result.filePath).toBe('002_r-1_rw-1.mp3');
   });
@@ -135,7 +135,7 @@ describe('downloadSurah', () => {
       `${SERVER}/018.mp3`,
       'file:///docs/018_r-1_rw-1.mp3',
       {},
-      undefined,
+      expect.any(Function), // @ai the download always reports its bytes (failureTelemetry)
     );
     expect(result.filePath).toBe('018_r-1_rw-1.mp3');
   });

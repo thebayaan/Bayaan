@@ -23,6 +23,10 @@ import {
   RewayahChangedProps,
   DownloadStartedProps,
   DownloadCompletedProps,
+  PlayRequestedProps, // @ai
+  PlaybackFailedProps, // @ai
+  DownloadFailedProps, // @ai
+  DownloadStalledProps, // @ai
   AmbientToggledProps,
   FavoriteToggledProps,
   PlaylistModifiedProps,
@@ -349,6 +353,24 @@ class AnalyticsServiceImpl {
   trackDownloadCompleted(props: DownloadCompletedProps): void {
     this.capture(ANALYTICS_EVENTS.DOWNLOAD_COMPLETED, {...props});
   }
+
+  // @ai-start Why a play or a download did not work (failureTelemetry.ts calls these).
+  trackPlayRequested(props: PlayRequestedProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAY_REQUESTED, {...props});
+  }
+
+  trackPlaybackFailed(props: PlaybackFailedProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_FAILED, {...props});
+  }
+
+  trackDownloadFailed(props: DownloadFailedProps): void {
+    this.capture(ANALYTICS_EVENTS.DOWNLOAD_FAILED, {...props});
+  }
+
+  trackDownloadStalled(props: DownloadStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.DOWNLOAD_STALLED, {...props});
+  }
+  // @ai-end
 
   trackAmbientToggled(props: AmbientToggledProps): void {
     this.capture(ANALYTICS_EVENTS.AMBIENT_TOGGLED, {...props});
