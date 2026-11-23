@@ -8,6 +8,13 @@ import React from 'react';
 import {Switch} from 'react-native';
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+// Jest renders for iOS, where the sheet's switches are NativeSwitch (a
+// SwiftUI toggle, #1058). Render the React Native fallback of NativeSwitch, so
+// these tests read and drive the switch through its props.
+jest.mock('@/components/native/NativeSwitch', () =>
+  jest.requireActual('@/components/native/NativeSwitch.tsx'),
+);
+
 // The recitation settings row pulls in the ONNX model chain (upstream recitation).
 jest.mock('@/services/recitation/RecitationTrackingService', () => ({
   recitationModelOnPhone: jest.fn(() => Promise.resolve(false)),

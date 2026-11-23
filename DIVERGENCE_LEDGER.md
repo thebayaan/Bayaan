@@ -2452,3 +2452,16 @@ Owner decisions "1a 2n 3y 4y" (2026-11-21). The generic check is category 1 (mul
 | `services/appUpdate/{qariahUpdateSource,jsonUpdateSource,qariahOpenUpdate}.ts` (NEW) + `config/branding.js` (`updateSource` and `openUpdate` getters) | Qariah's source and the Play flexible in-app update (`expo-in-app-updates` 0.13.0, Qariah only; RFC-025 ships the store link only). The source: `app-update.json` beside `catalog-version.json` on R2 (a URL derived from `catalogVersionEndpoint`); a dev-only test override `EXPO_PUBLIC_APP_UPDATE_TEST_BUILD` | A field inside `catalog-version.json` would disappear: the ops console, `catalog-r2-mutate.mjs` and `upload-catalog.mjs` write that file again from scratch on each catalog change | ❌ No — Qariah's storage | Local-only | 55 |
 | `scripts/set-recommended-build.mjs` (NEW) + `.claude/skills/qariah-triage-loop/SKILL.md` (Step 1.5) | Writes `catalog/app-update.json` from the `productionBuilds` of `docs/operations/active-rollout.json`, only up, dry run by default, hard rule 14 on `--write` | The number must be set only at 100%, so the app never asks a person to update to a build that the store does not give them yet | ❌ No — Qariah's release flow | Local-only. First live write at the next production 100% | 55 |
 | `services/notifications/appUpdateNotice.ts` (NEW), `services/notifications/{backgroundTask,tapRouter,types}.ts` | One `whats_new` notice for each recommended build (the "New features" switch), target `{kind: 'app_update'}`: Listen, then the store | Owner decision 3Y. Bayaan has no notification engine | ❌ No — Qariah's notification engine | Local-only | 55 |
+
+## The Arabic-only switch is a native toggle on iOS (2026-11-23, issue #1058)
+
+React Native's iOS `Switch` (`RCTSwitchComponentView.mm`, RN 0.86.3 to 0.88.1) has no null check of `_eventEmitter`
+in `onChange:`. UIKit can send a switch change after a drag, from a block that runs after the CoreAnimation commit.
+When the sheet unmounted the switch first, the app crashed (Sentry QARIAHV2-8T, 3.2.4 (3774), EXC_BAD_ACCESS at
+0x30). A patch of the `.mm` file has no effect: the Podfile uses the prebuilt React-Core. The null check is a
+react-native upstream fix.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/native/types.ts` (`accessibilityHint?`), `components/native/NativeSwitch.ios.tsx` (the `accessibilityHint` modifier), `components/native/NativeSwitch.tsx` (passes `accessibilityHint`), all `@ai` | An optional VoiceOver hint on Bayaan's `NativeSwitch`; the Android switch ignores it | The Arabic-only switch keeps its page-view hint (#680) on iOS | ✅ Yes — additive, generic | Upstream candidate | Triage loop 2026-11-23 |
+| `components/mushaf/ArabicOnlySwitch.tsx` (Qariah), `components/mushaf/__tests__/ArabicOnlySwitch.ios.test.tsx` (NEW), `components/__tests__/MushafSettingsContent.arabicOnly.test.tsx` (mocks `NativeSwitch` to its fallback) | On iOS the switch is `NativeSwitch` (SwiftUI), like the other switches of the sheet; Android keeps the React Native `Switch` | Issue #1058: the last React Native `Switch` in Mushaf Settings on iOS | ❌ No (Qariah file) | Local-only | Triage loop 2026-11-23 |
