@@ -104,6 +104,7 @@ jest.mock('@/utils/reviewUtils', () => ({
 }));
 
 import branding from '@/config/branding';
+import * as Sentry from '@sentry/react-native';
 import {isNotificationsHoldout} from '@/services/notifications/holdout';
 import {
   SETTINGS_ROUTE_NAMES,
@@ -277,6 +278,14 @@ describe('openSettingsItem routes each Qariah row', () => {
       ),
     );
     expect(navigate).not.toHaveBeenCalled();
+    // A handled warning in its own Sentry issue, not QARIAHV2-1Y.
+    expect(Sentry.captureException).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        level: 'warning',
+        fingerprint: ['external-link-open-failed'],
+      }),
+    );
   });
 
   it('Sign out opens the sign-out sheet', async () => {
