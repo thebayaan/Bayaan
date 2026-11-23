@@ -96,6 +96,7 @@ jest.mock('@/hooks/useBottomInset', () => ({useBottomInset: () => 0}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 24, bottom: 20, left: 0, right: 0}),
 }));
+jest.mock('@sentry/react-native', () => ({captureException: jest.fn()}));
 jest.mock('@/utils/reviewUtils', () => ({
   canOpenAppStoreForReview: () => true,
   markAsRated: jest.fn(),
@@ -250,6 +251,31 @@ describe('openSettingsItem routes each Qariah row', () => {
       new RegExp(`^mailto:${branding.supportEmail}\\?subject=`),
     );
     expect(openURL).not.toHaveBeenCalledWith(branding.supportUrl);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  // #1077 (Sentry QARIAHV2-1Y): on iOS `Linking.openURL` can reject for a
+  // plain https link. The row must catch it and tell the user.
+  it.each([
+    ['github', () => branding.githubUrl],
+    ['terms', () => branding.termsUrl],
+    ['privacy', () => branding.privacyUrl],
+  ])('%s catches a failed open and shows an alert', async (type, url) => {
+    const openURL = jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValue(new Error(`Unable to open URL: ${url()}`));
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    const navigate = jest.fn();
+    await expect(openSettingsItem(type, navigate)).resolves.toBeUndefined();
+    expect(openURL).toHaveBeenCalledWith(url());
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(
+        i18n.t('qariah:links.openFailedTitle'),
+        expect.any(String),
+      ),
+    );
     expect(navigate).not.toHaveBeenCalled();
   });
 
