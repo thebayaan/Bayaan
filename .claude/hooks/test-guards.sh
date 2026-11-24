@@ -130,6 +130,10 @@ mkdir -p "$AT/node_modules/x" && : >"$AT/node_modules/x/android-archive.sh" && :
 expect deny "auditor: an android-archive.sh in a subdirectory" "$GUARD" s0 Bash "cd $AT && bash node_modules/x/android-archive.sh --lab --prod" "" "AUTONOMOUS"
 expect deny "auditor: cd into a subdirectory, then its android-archive.sh" "$GUARD" s0 Bash "cd $AT/node_modules/x && bash android-archive.sh --lab --prod" "" "AUTONOMOUS"
 expect deny "auditor: a script word with no / (bash searches PATH)" "$GUARD" s0 Bash "cd $AT && bash android-archive.sh --lab --prod" "" "AUTONOMOUS"
+# A symlink plus `..`: realpath() reaches the audit tree, the logical cd reaches the main checkout.
+ln -s "$AT/node_modules" "$P/lnk"
+expect deny "auditor: cd through a symlink then .. (realpath and cd differ)" "$GUARD" s0 Bash "cd $P/lnk/.. && $lab --prod" "" "AUTONOMOUS"
+rm -f "$P/lnk"
 expect deny "auditor: cd scripts, then a bare script name" "$GUARD" s0 Bash "cd $AT/scripts && android-archive.sh --lab --prod" "" "AUTONOMOUS"
 expect deny "auditor: cd scripts, then ./android-archive.sh" "$GUARD" s0 Bash "cd $AT/scripts && bash ./android-archive.sh --lab" "" "PRODUCTION"
 expect deny "auditor: a bounded.sh in a subdirectory" "$GUARD" s0 Bash "cd $AT && bash node_modules/x/bounded.sh 45 -- bash scripts/android-archive.sh --lab" "" "same directory"

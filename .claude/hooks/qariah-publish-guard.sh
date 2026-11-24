@@ -295,6 +295,10 @@ if len(parts) == 2:
         raise SystemExit(0)
     if len(d) != 1:
         raise SystemExit(0)
+    # A `..` after a symlink: realpath() resolves the link first, but `cd` applies `..` to the
+    # logical path, so the two name different trees (#1066 review). Refuse any `..` segment.
+    if '..' in os.path.expanduser(d[0]).split('/'):
+        raise SystemExit(0)
     tree = os.path.join(base, os.path.expanduser(d[0]))
 if not os.path.isdir(tree):
     raise SystemExit(0)
