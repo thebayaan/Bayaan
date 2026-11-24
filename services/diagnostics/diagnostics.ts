@@ -568,6 +568,26 @@ export function enableDiagnostics(rawConfig?: unknown): void {
       // measures from now, not across the OS-suspended background window.
       lastTick = Date.now();
     }
+    // @ai TECH_DEBT #247: stop the native watchdog thread in the background,
+    // and start it again on resume. In the background (audio playback) it woke
+    // 3,600 times an hour, and the stall listener drops every background event
+    // anyway. Only after startMainThreadWatchdog() ran: the cohort gate and the
+    // kill switch decide that once. The foreground gate in the listener stays.
+    if (watchdogStarted) {
+      if (state === 'background') {
+        setMainThreadWatchdogEnabled(
+          false,
+          MAIN_THREAD_PING_MS,
+          MAIN_THREAD_STALL_MS,
+        );
+      } else if (state === 'active') {
+        setMainThreadWatchdogEnabled(
+          true,
+          MAIN_THREAD_PING_MS,
+          MAIN_THREAD_STALL_MS,
+        );
+      }
+    }
     if (state === 'background' || state === 'inactive') {
       // Disqualify the in-progress heartbeat interval — JS timers are about to
       // be suspended; whatever gap the next tick sees is suspension, not a stall.
