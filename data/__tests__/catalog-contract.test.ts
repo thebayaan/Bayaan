@@ -320,4 +320,22 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  // #531: `tags` is optional. A reciter with no field has no tag (the live
+  // catalog has none yet). When the field is present, it is an array of
+  // non-empty strings with no duplicates (`memorize-with-me` shows the chip).
+  it('tags, when present, is an array of unique non-empty strings (#531)', () => {
+    const offenders: string[] = [];
+    for (const r of catalog) {
+      if (r.tags === undefined || r.tags === null) continue;
+      if (
+        !Array.isArray(r.tags) ||
+        r.tags.some((tag: unknown) => typeof tag !== 'string' || !tag.trim()) ||
+        new Set(r.tags).size !== r.tags.length
+      ) {
+        offenders.push(`${r.slug}: ${JSON.stringify(r.tags)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });

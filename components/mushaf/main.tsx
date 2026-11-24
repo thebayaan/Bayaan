@@ -45,6 +45,8 @@ import {
   getJuzForPage,
   getPageEdgeLayout,
   getPageLabelOffsets, // @ai
+  READER_HEADER_FALLBACK_HEIGHT, // @ai #382
+  readerHeaderBodyHeight, // @ai #382
   singlePageLayout, // @ai
   useMushafLayout,
   type MushafLayoutMetrics,
@@ -91,6 +93,7 @@ import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 // @ai-start
 import {pagerDirectionProps} from './pagerDirection'; // @ai Qariah (TECH_DEBT #315)
 import {useFirstContent} from '@/hooks/useFirstContent';
+import {sideInsetsFor, screenTreeIsRTL} from './readerSideInsets'; // @ai Qariah (TECH_DEBT #386)
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
@@ -533,6 +536,10 @@ const DKSpreadView: React.FC<{
         contentContainerStyle={{
           height: metrics.screenHeight,
           paddingLeft: metrics.pageOffsetX, // @ai
+          // @ai TECH_DEBT #386: `pageOffsetX` is a physical left inset, and
+          // the page draws in physical coordinates; in an RTL pager the
+          // padding went to the right (the page under the navigation bar).
+          direction: 'ltr',
         }}
         showsVerticalScrollIndicator={false}
         // @ai — the rotation stage maps the page text from where it shows.
@@ -844,6 +851,26 @@ export default function MushafViewer({
     setContainerSize(null);
   }, [windowWidth, windowHeight]);
 
+  // @ai TECH_DEBT #386: the header and the bottom bar take the physical side
+  // insets on their own side in the Arabic UI.
+  const chromeSides = sideInsetsFor(insets, screenTreeIsRTL());
+
+  // @ai-start Qariah (TECH_DEBT #382, issue #901)
+  // The phone header is taller than the 60 the layout assumed (73 on the
+  // Pixel 3), so phone landscape measures it: its labels go below it. The
+  // inset of the render that laid the header out is the one to subtract.
+  const insetTopRef = useRef(insets.top);
+  insetTopRef.current = insets.top;
+  const [headerBodyHeight, setHeaderBodyHeight] = useState<number | null>(null);
+  const onHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    const body = readerHeaderBodyHeight(
+      e.nativeEvent.layout.height,
+      insetTopRef.current,
+    );
+    setHeaderBodyHeight(prev => (prev === body ? prev : body));
+  }, []);
+  // @ai-end
+
   // Live mushaf layout metrics — tracks rotation / iPad / safe area.
   // On non-glass devices the `MushafPlayerBar` renders as a fixed-height
   // absolute bar; account for it so the page never sits underneath.
@@ -862,7 +889,15 @@ export default function MushafViewer({
     sideInsets: {left: insets.left, right: insets.right},
     // @ai-end
     toolbarHeight: USE_GLASS ? 0 : 60,
-    headerHeight: USE_GLASS ? 0 : 60,
+    // @ai-start #382: phone landscape uses the measured header (measured
+    // already in portrait, so a turn changes the metrics once). Portrait and
+    // tablets keep 60, so their metrics do not change when it is measured.
+    headerHeight: USE_GLASS
+      ? 0
+      : !isTablet && windowWidth > windowHeight
+        ? (headerBodyHeight ?? READER_HEADER_FALLBACK_HEIGHT)
+        : READER_HEADER_FALLBACK_HEIGHT,
+    // @ai-end
     // @ai — beside the ayah panel the pane is narrower than the window, also
     // before onLayout measures it.
     containerWidth: isTablet
@@ -1749,13 +1784,18 @@ export default function MushafViewer({
                 overlayAnimatedStyle,
                 {
                   paddingTop: insets.top + moderateScale(8),
-                  paddingLeft: Math.max(insets.left, moderateScale(12)),
-                  paddingRight: Math.max(insets.right, moderateScale(12)),
+                  // @ai-start TECH_DEBT #386: the physical insets on their
+                  // own side in the Arabic UI (readerSideInsets.ts).
+                  direction: screenTreeIsRTL() ? 'rtl' : 'ltr',
+                  paddingLeft: Math.max(chromeSides.left, moderateScale(12)),
+                  paddingRight: Math.max(chromeSides.right, moderateScale(12)),
+                  // @ai-end
                   backgroundColor: theme.colors.background,
                   borderBottomWidth: StyleSheet.hairlineWidth,
                   borderBottomColor: theme.colors.border,
                 },
               ]}
+              onLayout={onHeaderLayout} // @ai #382
               pointerEvents={isImmersive ? 'none' : 'auto'}>
               <View style={styles.headerRow}>
                 {/* Left: back button */}
@@ -1871,8 +1911,11 @@ export default function MushafViewer({
                 overlayAnimatedStyle,
                 {
                   paddingBottom: insets.bottom + 8,
-                  paddingLeft: insets.left,
-                  paddingRight: insets.right,
+                  // @ai-start TECH_DEBT #386 (readerSideInsets.ts)
+                  direction: screenTreeIsRTL() ? 'rtl' : 'ltr',
+                  paddingLeft: chromeSides.left,
+                  paddingRight: chromeSides.right,
+                  // @ai-end
                   backgroundColor: theme.colors.background,
                   borderTopWidth: StyleSheet.hairlineWidth,
                   borderTopColor: theme.colors.border,

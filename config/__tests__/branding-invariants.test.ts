@@ -8,6 +8,12 @@
  */
 const branding: any = require('../branding.js');
 
+// @ai — #897: a partial recitation that starts at 2:255 (the catalog is mocked).
+jest.mock('../../utils/surahMetadata', () => ({
+  getSurahMetadataSync: (_reciter: string, _rewayat: string, surah: number) =>
+    surah === 2 ? {is_full: false, range: {from: 255, to: 257}} : undefined,
+}));
+
 describe('branding invariants (config/branding.js)', () => {
   it('app identity is the Qariah brand, not the inherited upstream name', () => {
     expect(branding.appName).toBe('Qariah');
@@ -43,6 +49,15 @@ describe('branding invariants (config/branding.js)', () => {
       'follow-along-recitations',
       'newly-added-recitations',
     ]);
+  });
+
+  it('homeRowConfig shows "Memorize with me" right after "Newly Added Recitations" (#531 option B, owner 2026-11-06)', () => {
+    const visible = branding.homeRowConfig
+      .filter((row: {enabled: boolean}) => row.enabled)
+      .map((row: {id: string}) => row.id);
+    const at = visible.indexOf('newly-added-recitations');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(visible[at + 1]).toBe('memorize-with-me');
   });
 
   it('the upstream "Follow Along" row of qariahs stays off (#847: Qariah lists recitations)', () => {
@@ -83,10 +98,28 @@ describe('branding invariants (config/branding.js)', () => {
     const union = match?.[1] ?? '';
     expect(union).toContain("| 'newly-added-recitations'");
     expect(union).toContain("| 'follow-along-recitations'");
+    expect(union).toContain("| 'memorize-with-me'");
   });
 
   it('the "Share as Image" file carries the Qariah name (GitHub #731: the iOS share sheet showed "bayaan-share" as its title)', () => {
     expect(branding.shareImageFileName).toBe('qariah-share.png');
     expect(branding.shareImageFileName).not.toMatch(/bayaan/i);
   });
+
+  // @ai-start #897 (TECH_DEBT #383, owner "go" on #942): Qariah set 'native',
+  // so the iOS ayah list never got the player surface's scroll component and
+  // a swipe down at offset 0 did not close the full player (0 of 6).
+  it("the player ayah list uses upstream's scroll behavior, so a swipe down closes the iOS full player (#897)", () => {
+    // QuranView reads `branding.playerMushafScrollBehavior ?? 'gorhom'`.
+    expect(branding.playerMushafScrollBehavior ?? 'gorhom').toBe('gorhom');
+  });
+
+  it('a partial recitation still opens the player ayah list at its first ayah (#897, RFC-013)', () => {
+    const track = {surahId: '2', reciterId: 'r1', rewayatId: 'w1'};
+    expect(branding.initialPlayerVerseKey(track)).toBe('2:255');
+    expect(branding.initialPlayerVerseKey({...track, surahId: '3'})).toBe(
+      undefined,
+    );
+  });
+  // @ai-end
 });

@@ -502,8 +502,11 @@ describe('getPageLabelOffsets — labels stay on the page', () => {
     };
     const m = getMushafLayout(nonGlass);
 
-    // 60 + 0 + 12 and 60 + 21 + 8 — the pre-fix arithmetic verbatim.
-    expect(m.paddingTop).toBe(72);
+    // @ai-start Qariah (TECH_DEBT #382): the top gutter holds the labels
+    // below the header: minLabelGutter(60 + 0); it was 60 + 0 + 12.
+    expect(m.paddingTop).toBe(103);
+    // @ai-end
+    // 60 + 21 + 8 — the pre-fix arithmetic verbatim.
     expect(m.paddingBottom).toBe(89);
   });
 

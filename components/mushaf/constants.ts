@@ -74,6 +74,28 @@ export function getPageLabelOffsets(
 }
 // @ai-end
 
+// @ai-start Qariah (TECH_DEBT #382, issue #901)
+/** The header height that the reader assumed before it measured its header. */
+export const READER_HEADER_FALLBACK_HEIGHT = 60;
+
+/**
+ * The height of the non-glass reader header below the status bar, from its
+ * measured height (the header pads its top by the top inset). The Pixel 3
+ * header is 73: the old constant 60 put the landscape labels behind it.
+ * Never less than the old constant, so a short measure cannot raise the page.
+ */
+export function readerHeaderBodyHeight(
+  measuredHeight: number | null | undefined,
+  insetTop: number,
+): number {
+  if (!measuredHeight) return READER_HEADER_FALLBACK_HEIGHT;
+  return Math.max(
+    Math.ceil(measuredHeight - insetTop),
+    READER_HEADER_FALLBACK_HEIGHT,
+  );
+}
+// @ai-end
+
 // Book page-edge decoration constants
 export const PAGE_EDGE_OUTER_MARGIN = 14;
 export const PAGE_EDGE_INNER_MARGIN = 2;
@@ -346,10 +368,11 @@ export function getMushafLayout(
     // offset: with glass chrome (0 heights) an iPhone 15 had a 29pt bottom
     // gutter and the page number at -6. The page scrolls and the glyphs
     // follow contentWidth, so a deeper gutter costs no text size.
-    const landscapePaddingTop = Math.max(
-      headerH + insetTop + 12,
-      minLabelGutter(insetTop),
-    );
+    // Qariah (TECH_DEBT #382, issue #901): the label band goes BELOW the
+    // non-glass header. A gutter of `header + insetTop + 12` put the surah and
+    // Juz labels behind it (Pixel 3: labels at y 66-83, header to 97). Glass
+    // chrome passes `headerHeight: 0`, so its floor stays minLabelGutter(insetTop).
+    const landscapePaddingTop = minLabelGutter(headerH + insetTop);
     const landscapePaddingBottom = Math.max(
       toolbarH + insetBottom + 8,
       minLabelGutter(insetBottom),

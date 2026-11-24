@@ -54,7 +54,8 @@
     "reciterProfile": {
       "lovedOnly": "المحبّبة فقط",
       "gridView": "Grid view"
-    }
+    },
+    "memorize": "احفظ معي: قارئة للتعلّم منها"
   },
   "listenTop": {
     "eyebrow": "ابدأ الاستماع",
@@ -913,6 +914,12 @@
         "6": "إصلاح مشكلات متنوعة في أنواع TypeScript"
       }
     }
+  },
+  "badges": {
+    "memorize": "احفظ معي"
+  },
+  "reciterCard": {
+    "rewayahWithEra": "{{rewayah}} · {{era}}"
   },
   "countries": {
     "DZ": "الجزائر",

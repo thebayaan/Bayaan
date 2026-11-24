@@ -2453,3 +2453,90 @@ Owner decisions "1a 2n 3y 4y" (2026-11-21). The generic check is category 1 (mul
 | `services/appUpdate/{qariahUpdateSource,jsonUpdateSource,qariahOpenUpdate}.ts` (NEW) + `config/branding.js` (`updateSource` and `openUpdate` getters) | Qariah's source and the Play flexible in-app update (`expo-in-app-updates` 0.13.0, Qariah only; RFC-025 ships the store link only). The source: `app-update.json` beside `catalog-version.json` on R2 (a URL derived from `catalogVersionEndpoint`); a dev-only test override `EXPO_PUBLIC_APP_UPDATE_TEST_BUILD` | A field inside `catalog-version.json` would disappear: the ops console, `catalog-r2-mutate.mjs` and `upload-catalog.mjs` write that file again from scratch on each catalog change | ❌ No — Qariah's storage | Local-only | 55 |
 | `scripts/set-recommended-build.mjs` (NEW) + `.claude/skills/qariah-triage-loop/SKILL.md` (Step 1.5) | Writes `catalog/app-update.json` from the `productionBuilds` of `docs/operations/active-rollout.json`, only up, dry run by default, hard rule 14 on `--write` | The number must be set only at 100%, so the app never asks a person to update to a build that the store does not give them yet | ❌ No — Qariah's release flow | Local-only. First live write at the next production 100% | 55 |
 | `services/notifications/appUpdateNotice.ts` (NEW), `services/notifications/{backgroundTask,tapRouter,types}.ts` | One `whats_new` notice for each recommended build (the "New features" switch), target `{kind: 'app_update'}`: Listen, then the store | Owner decision 3Y. Bayaan has no notification engine | ❌ No — Qariah's notification engine | Local-only | 55 |
+
+## "Memorize with me": the chip and the Listen row (2026-11-16, issue #531, #903)
+
+Owner decision B (2026-11-06; mocks `planning/ux/531-memorize-with-me/`, icon A "Recite aloud"). A reciter whose
+catalog entry has the tag `memorize-with-me` gets a chip beside "Follow Along" on each card and list row, and the
+Listen tab gets one row, "Memorize with me", after "Newly Added Recitations". The live catalog has no tags yet (the tags
+and the ops-console field are an owner sprint), so no screen changes with the shipped catalog. New strings
+`qariah:badges.memorize` (the chip and the row title) and `qariah:a11y.memorize` (the screen-reader text), from the
+review pack rows 639 and 640. `upstream-first-refactor-check`: the optional `tags` catalog field is category 1 (a
+generic catalog field that Bayaan could read; ✅ upstream candidate, not posted); the chip, the row and the tag name are
+category 2 (Qariah product; ❌), so their logic lives in Qariah files and the upstream files get the smallest seam.
+Not done: `qariah:a11y.reciterCard` of the mock notes (one label template for every card); the cards keep their labels.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `data/reciterData.ts` (upstream; Qariah fields already diverge) | Optional `Reciter.tags?: string[] \| null` (`@ai`). A missing field means no tag | #531: the catalog marks a qariah as "Memorize with me" | ✅ Yes — a generic tag list on a catalog entry. Upstream candidate, not posted | Local-only | Auto-sprint 2026-11-16 |
+| `data/qariahReciterCollections.ts` (Qariah) | `MEMORIZE_WITH_ME_TAG`, `hasReciterTag`, `isMemorizeWithMe`, `getMemorizeWithMeReciters` (`@ai`). A malformed `tags` field is no tag | The tag rule in one place | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/badges/MemorizeWithMeBadge.tsx` (NEW, Qariah) | The chip: `default` (icon 9 + label 8) and `small` (18 pt, icon only, with the a11y label), the shapes of upstream's `FollowAlongBadge`; the icon is a Feather-style SVG | The approved mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseReciterCard.tsx` (upstream, `@ai`) | For a tagged reciter only: on a Listen row both chips go small on the caption line; with the new prop `badgeLine` (the Browse grid, not on iPad) the labelled chips go on their own line under the caption. The choice card label adds the a11y text. An untagged reciter renders as before | The mock cells B-light-a10s.png and B-light-a10s-grid.png | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseGrid.tsx` (upstream) | Passes `badgeLine` (one line, `// @ai`) | The grid cell of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/ReciterItem.tsx` (upstream, `@ai`) | The labelled chip after `FollowAlongBadge` for a tagged reciter | The list cell of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | Two imports, one `useRecitersVersion` + `getMemorizeWithMeReciters` memo (seed + 15), one `rowNodes` entry `'memorize-with-me'` (variant `featured`, null while no qariah has the tag), one filter line so that a hidden row takes no Lite first-screen slot | The row of the mock | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `config/branding.d.ts`, `config/branding.js` | New fork-only `HomeRowId` `'memorize-with-me'`, on, right after `'newly-added-recitations'` | The mock places the row there | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `components/__tests__/MemorizeWithMe.test.tsx` (NEW), `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts` | A test catalog that tags 2 reciters: the row has 2 cards and the chips show; the shipped catalog selects none; `tags`, when present, is an array of unique non-empty strings; the row order | Acceptance of #903 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+
+## The Arabic honorific stays whole on a one-line card name (2026-11-16, TECH_DEBT #402, #920)
+
+Owner decision B (2026-11-14; mock `planning/ux/920-honorific-name/decision.md`). A card that cut "Anwar Mansour رحمها
+الله (~2010s)" on one line showed a part of the honorific in the wrong order. Now the name and the honorific are two
+texts in one row: the name cuts with "…", the honorific does not shrink (IBM Plex Sans Arabic SemiBold at the name size,
+`letterSpacing: 0`). The era note leaves the name line; the Listen-row card shows it in the caption ("Hafs · ~2010s")
+only when the whole caption fits and no badge shares the line. A name with no honorific renders as one Text, as before.
+New string `qariah:reciterCard.rewayahWithEra` (review pack row 641). `upstream-first-refactor-check`: the split helper
+and the name component are category 1 candidates (a generic name rule; Bayaan may have names with an honorific too, not
+checked; ✅ upstream candidate, not posted); the era caption is category 2 (❌, Qariah catalog names), so the logic lives
+in Qariah files and each upstream card swaps one `Text` for the component.
+
+Cards that call `getReciterDisplayName` and were checked: changed — `BrowseReciterCard`, `RecentReciterCard`,
+`ContinueListeningHero`, `RecitationCard`, `CircularReciterCard`, `TrackCard`, `ReciterDownloadsStackCard`; not changed
+(the name wraps, or the text is not a one-line qariah name) — `ReciterItem`, `TrackItem`, `CollectionView`,
+`ReciterDownloadsListItem`, `ListenTabTopGrid`, `RandomRecitationHero`, `TabletSearchResults`, the reciter profile
+header and hero, the player and queue views, and the sheets.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `utils/qariahNameParts.ts`, `components/QariahReciterName.tsx` (NEW, Qariah) + `utils/__tests__/qariahNameParts.test.ts`, `components/__tests__/QariahReciterName.test.tsx` | `splitQariahName` (name, honorific, era note; the honorific pattern is written as escapes) and the one-line name row. The row takes the layout keys of the text style (width, margins, `textAlign: 'center'`) | TECH_DEBT #402 | ✅ Yes — a generic name rule. Upstream candidate, not posted | Local-only | Auto-sprint 2026-11-16 |
+| `components/browse/BrowseReciterCard.tsx` (upstream, `@ai`) | The name line is `QariahReciterName`; the caption adds the era note when an invisible copy measures one line (`onTextLayout`); the linked `Pressable` gets `accessibilityRole="button"` and `accessibilityLabel` = the full name, the caption and the tag | Option B | ❌ No (the era caption) | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecentReciterCard.tsx`, `components/cards/CircularReciterCard.tsx`, `components/cards/TrackCard.tsx`, `components/cards/ReciterDownloadsStackCard.tsx`, `components/hero/ContinueListeningHero.tsx` (upstream, `@ai`) | One `Text` becomes `QariahReciterName` (in `RecentReciterCard` the row is one accessibility element with the full name) | TECH_DEBT #402 | ✅ With the helper row above | Local-only | Auto-sprint 2026-11-16 |
+| `components/cards/RecitationCard.tsx` (Qariah) | The same swap | TECH_DEBT #402 | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+| `i18n/fonts.ts` (Qariah) | Registers `IBMPlexSansArabic-SemiBold` under its own name in both UI languages (one more font file in the splash-time font load) | Design rule T4: the honorific draws in Plex Sans Arabic in English too | ❌ No | Local-only | Auto-sprint 2026-11-16 |
+## Phone landscape: the surah and Juz labels go below the reader header (2026-11-16, issue #901)
+
+Upstream (`upstream/develop`) has the same landscape formula (`headerH + insetTop + 12`) and the same assumed header
+height (60), so Bayaan probably has the same defect (not checked on a Bayaan build). `upstream-first-refactor-check`:
+not a multi-tenant config and not a Qariah-only feature; it is a generic bug fix, so it is an upstream PR candidate.
+An upstream PR needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/constants.ts` (`@ai`: `READER_HEADER_FALLBACK_HEIGHT`, `readerHeaderBodyHeight()`, the phone-landscape `paddingTop`), `components/mushaf/main.tsx` (`@ai`: the header `onLayout`, `headerHeight` in phone landscape), `components/mushaf/__tests__/mushafLayout.test.ts` (`@ai`: the non-glass `paddingTop` is 103; it was 112 before the 2026-11-21 merge, see below), `components/mushaf/__tests__/getMushafLayout.landscape.test.ts` (NEW) | Phone landscape `paddingTop` is `minLabelGutter(header + insetTop)` since the 2026-11-21 merge (on 2026-11-16: `header + insetTop + PAGE_LABEL_BAND`) (was `max(header + insetTop + 12, insetTop + PAGE_LABEL_BAND)`). In phone landscape the reader passes the measured non-glass header height less the top inset (at least 60); portrait and tablets keep 60. | TECH_DEBT #382: on the Pixel 3 the labels were at y 66–83 dp, behind the header (to 97 dp). | ✅ Yes — a generic bug fix; Bayaan has the same code | Local-only | auto-sprint 2026-11-16 |
+
+**2026-11-21 merge (auto-sprint 2026-11-21).** The trunk replaced `PAGE_LABEL_BAND` with `minLabelGutter(edge)` (upstream sync PR #990,
+and the #497 revert `882cb932b`). The phone-landscape top gutter is now `minLabelGutter(headerH + insetTop)`: the header is the
+band that the labels keep clear of. Glass chrome passes `headerHeight: 0`, so its gutter stays `minLabelGutter(insetTop)`, as on the trunk.
+
+## Arabic landscape: the reader's side insets on their own side (2026-11-16, issue #902)
+
+The #377 side insets are Qariah's (upstream does not inset the phone-landscape page on Android), so this fixes a
+Qariah divergence. `upstream-first-refactor-check`: not a multi-tenant config; the physical-inset swap in an RTL tree is
+generic, so the helper is an upstream candidate together with #377. An upstream PR needs the owner's OK.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/readerSideInsets.ts` (NEW, Qariah), `components/mushaf/main.tsx` (`@ai`: `direction: 'ltr'` on the phone-landscape page `ScrollView` content; `chromeSides` and `direction` on the non-glass header and bottom bar), `components/mushaf/skia/ContinuousMushafView.tsx` (`@ai`: `direction: 'ltr'` on the page view), `components/mushaf/reading/ReadingPageView.tsx` (`@ai`: `cutoutStyle`), `components/mushaf/reading/ContinuousListView.tsx` (`@ai`: phone side insets as FlashList margins, rows narrowed by them), `components/mushaf/__tests__/readerRtlInsets.test.tsx` (NEW) | React Native reads `left` style keys as the start side in an RTL tree (`swapLeftAndRightInRTL(true)`). Views that draw in physical coordinates lay out LTR; views that keep RTL order swap the physical insets for the style keys. | TECH_DEBT #386: Pixel 3, Arabic, landscape: each mode drew under the side navigation bar with a blank strip on the other side. | ⚠️ Partial — the helper is generic; the phone-landscape insets are Qariah's (#377) | Local-only | auto-sprint 2026-11-16 |
+
+## The iOS full player: a swipe down on the ayah list closes it (2026-11-21, issue #897)
+
+Owner reply `go` on #942 (2026-11-17). `config/branding.js` no longer sets RFC-014 `playerMushafScrollBehavior: 'native'`
+(the S26.RFC14 row above). The upstream default `'gorhom'` applies, so `QuranView` passes the player surface's
+`renderScrollComponent` (`SurfaceScrollable`, Pass D), and a downward drag at offset 0 closes the player, as upstream
+designs it. The old reason (the gorhom sheet wrapper dropped the RFC-013 partial-ayah anchor on iOS Release) named a
+wrapper that Pass D removed. This removes a divergence; it adds none.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/branding.js` (Qariah) | `playerMushafScrollBehavior` removed: upstream's default applies. `config/branding.d.ts` is unchanged (the type is upstream's) | TECH_DEBT #383: 0 of 6 swipes closed the iOS player | ✅ Upstream behavior | Resolved (device check of the swipe and of a partial recitation on the test iPhone: not run in this sprint step) | Auto-sprint 2026-11-21 |
+| `config/__tests__/branding-invariants.test.ts` | Two tests: the scroll behavior resolves to `'gorhom'`; `initialPlayerVerseKey` still gives a partial recitation its first ayah | #897 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-21 |

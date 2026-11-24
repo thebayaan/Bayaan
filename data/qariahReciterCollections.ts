@@ -198,3 +198,33 @@ export function getFullRecordingReciters(count?: number): Reciter[] {
   );
   return count ? reciters.slice(0, count) : reciters;
 }
+
+// @ai-start
+// Qariah (#531, option B): the "Memorize with me" tag. The ops console writes
+// it to `Reciter.tags`. The live catalog has no tags yet, so the chip and the
+// Listen row show nothing until a reciter has the tag.
+export const MEMORIZE_WITH_ME_TAG = 'memorize-with-me';
+
+/** True when the catalog entry of `reciter` lists `tag`. A missing or malformed `tags` field is no tag. */
+export function hasReciterTag(
+  reciter: Pick<Reciter, 'tags'> | null | undefined,
+  tag: string,
+): boolean {
+  const tags = reciter?.tags;
+  return Array.isArray(tags) && tags.includes(tag);
+}
+
+/** True when `reciter` has the `memorize-with-me` tag. */
+export function isMemorizeWithMe(
+  reciter: Pick<Reciter, 'tags'> | null | undefined,
+): boolean {
+  return hasReciterTag(reciter, MEMORIZE_WITH_ME_TAG);
+}
+
+/** The reciters with the `memorize-with-me` tag, in catalog order. Empty for a catalog with no tags. */
+export function getMemorizeWithMeReciters(
+  reciters: Reciter[] = RECITERS,
+): Reciter[] {
+  return reciters.filter(isMemorizeWithMe);
+}
+// @ai-end

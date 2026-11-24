@@ -13,6 +13,7 @@ import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {ReciterImage} from '@/components/ReciterImage';
+import {QariahReciterName} from '@/components/QariahReciterName';
 import {SURAHS} from '@/data/surahData';
 import type {NewlyAddedRecitation} from '@/data/qariahReciterCollections';
 import {formatAyahRange} from '@/utils/surahMetadata';
@@ -167,9 +168,8 @@ function RecitationCardView<T extends RecitationCardItem>({
         <Text style={styles.surahName} numberOfLines={1}>
           {surahName}
         </Text>
-        <Text style={styles.reciterName} numberOfLines={1}>
-          {reciterName}
-        </Text>
+        {/* #920: an Arabic honorific stays whole. */}
+        <QariahReciterName name={reciterName} style={styles.reciterName} />
         {rangeText ? (
           <Text style={styles.rangeText} numberOfLines={1}>
             {rangeText}
