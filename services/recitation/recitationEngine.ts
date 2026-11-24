@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
-import {InferenceSession, Tensor} from 'onnxruntime-react-native';
+import type {Tensor} from 'onnxruntime-react-native';
 import {
   costTable,
   createZipformerSession,
@@ -121,8 +121,17 @@ const COMMIT_DWELL = followerConstants.engine.commitDwell;
 // Upper bound on flags deferred after one chunk or around one stop().
 const MAX_DRAIN = 64;
 
+type Ort = typeof import('onnxruntime-react-native');
+
+// @ai Here rather than at the top: importing it needs the native module, and
+// this file loads with the Mushaf screen through RecitationTrackingService.
+// A build without the native module (Qariah) then opens Mushaf.
+function ort(): Ort {
+  return require('onnxruntime-react-native') as Ort;
+}
+
 function isOrtTensor(value: unknown): value is Tensor {
-  return value instanceof Tensor;
+  return value instanceof ort().Tensor;
 }
 
 function toTensorLike(tensor: Tensor): TensorLike {
@@ -139,6 +148,7 @@ function toTensorLike(tensor: Tensor): TensorLike {
 
 function toOrtTensor(value: TensorLike): Tensor {
   const {data, dims} = value;
+  const {Tensor} = ort();
   if (data instanceof Float32Array) return new Tensor('float32', data, dims);
   if (data instanceof BigInt64Array) return new Tensor('int64', data, dims);
   return new Tensor('int32', data, dims);
@@ -177,7 +187,7 @@ export async function createRecitationEngine(
     lastError: null,
   };
   const loadStart = performance.now();
-  const ortSession = await InferenceSession.create(
+  const ortSession = await ort().InferenceSession.create(
     stripFileScheme(assets.modelPath),
   );
 
@@ -221,7 +231,7 @@ export async function createRecitationEngine(
 
   const session = await createZipformerSession({
     session: timedSession,
-    Tensor,
+    Tensor: ort().Tensor,
     corpus: async () =>
       JSON.parse(await FileSystem.readAsStringAsync(assets.corpusPath)),
     onEvent: onSessionEvent,
@@ -285,7 +295,9 @@ export async function createRecitationEngine(
   ): AddedBefore | null {
     const gap = v.gap;
     if (!gap) return null;
-    const seenKey = `${v.wordIndex}:${gap.from}:${gap.to}:${atThreeDecimals(gap.fitL)}:${atThreeDecimals(gap.fitR)}`;
+    const seenKey = `${v.wordIndex}:${gap.from}:${gap.to}:${atThreeDecimals(
+      gap.fitL,
+    )}:${atThreeDecimals(gap.fitR)}`;
     let passes = gapsSeen.get(seenKey);
     if (passes === undefined) {
       if (!locking && !vocab) return null;
