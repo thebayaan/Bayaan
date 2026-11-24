@@ -158,6 +158,31 @@ interface DownloadStoreState {
   removeFromPlaylist: (playlistId: string, trackId: string) => void;
 }
 
+// @ai-start
+/**
+ * Splits a download id, "reciterId-surahId" or "reciterId-surahId-rewayatId",
+ * into its parts. A reciter id and a rewayah id can contain "-" (a UUID), so
+ * the surah is the first part after the reciter that is a number of 1 to 3
+ * digits: a UUID block has 4 or more characters. Null when there is no surah.
+ */
+export function parseDownloadId(
+  id: string,
+): {reciterId: string; surahId: number; rewayatId: string} | null {
+  const parts = id.split('-');
+  for (let i = 1; i < parts.length; i++) {
+    if (!/^\d{1,3}$/.test(parts[i])) continue;
+    const surahId = parseInt(parts[i], 10);
+    if (surahId < 1 || surahId > 114) continue;
+    return {
+      reciterId: parts.slice(0, i).join('-'),
+      surahId,
+      rewayatId: parts.slice(i + 1).join('-'),
+    };
+  }
+  return null;
+}
+// @ai-end
+
 // Add this after your interface (around line 39)
 const STORAGE_KEY = 'downloads-store';
 
@@ -401,11 +426,13 @@ export const useDownloadStore = create<DownloadStoreState>()(
       // Status management
       setDownloading: (id: string) => {
         // id format: "reciterId-surahId" or "reciterId-surahId-rewayatId"
-        const parts = id.split('-');
-        if (parts.length >= 2) {
+        // @ai The ids contain "-" (UUIDs): parseDownloadId, not split('-')[0..1].
+        const parsed = parseDownloadId(id);
+        if (parsed) {
           analyticsService.trackDownloadStarted({
-            surah_id: parseInt(parts[1], 10),
-            reciter_id: parts[0],
+            surah_id: parsed.surahId,
+            reciter_id: parsed.reciterId,
+            ...(parsed.rewayatId ? {rewayah_id: parsed.rewayatId} : {}),
           });
         }
 

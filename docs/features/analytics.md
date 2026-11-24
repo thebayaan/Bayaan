@@ -160,6 +160,10 @@ interface AnalyticsService {
 | `meaningful_listen` | Crosses 30s or 10% threshold | `surah_id`, `reciter_id`, `rewayah_id` |
 | `rate_changed` | Playback speed changed | `old_rate`, `new_rate` |
 | `queue_modified` | Track added/removed/reordered | `action` (add/remove/reorder), `surah_id`, `queue_length` |
+| `play_requested` | The play action, or a track load that plays when ready | `reciter_id`, `rewayah_id`, `surah_id`, `trigger` (play/load_and_play), `source` (stream/local_file), `url_host`, `held_source`, `network_online`, `play_seq` |
+| `playback_failed` | A load fails, times out (5 s; the play goes on), errors after a timeout, or `play()` throws | `reciter_id`, `rewayah_id`, `surah_id`, `stage` (no_player/load_error/load_timeout/late_error/load_threw/play_threw), `source`, `url_host`, `error_message`, `error_code`, `error_domain`, `http_status`, `probe_status`, `probe_cf_mitigated`, `elapsed_ms`, `network_online`, `is_user_upload`, `play_seq` |
+
+The failure events (`services/analytics/failureTelemetry.ts`) send the host of a URL only, never the URL, and cut every URL in an error text to its host. Each has a per-process cap (`play_requested`: 500). `play_seq` is a per-process count of play requests that continues past the cap; on `playback_failed` it is the count at the failure, so the failure rate per play is correct in a long session. A stream `load_error` or `load_timeout` sends one HEAD request to the same URL (at most three per process) for `probe_status`, because the player reports only an error text. The other stages have no HTTP cause and send no probe.
 
 #### Mushaf Reading Events
 
@@ -183,8 +187,10 @@ interface AnalyticsService {
 |-------|---------|----------------|
 | `reciter_selected` | Reciter chosen | `reciter_id`, `reciter_name` |
 | `rewayah_changed` | Rewayah switched | `rewayah_id`, `rewayah_name` |
-| `download_started` | Download begins | `surah_id`, `reciter_id` |
+| `download_started` | Download begins | `surah_id`, `reciter_id` (the whole id; a UUID id was cut at its first `-` before 2026-11-22), `rewayah_id` (when the download has one) |
 | `download_completed` | Download finishes | `surah_id`, `reciter_id`, `file_size_bytes` |
+| `download_failed` | A download ends in an error | `reciter_id`, `rewayah_id`, `surah_id`, `stage` (url_lookup/transfer/http_status), `url_host`, `http_status`, `error_message`, `error_code`, `bytes_received`, `bytes_expected`, `elapsed_ms`, `network_online` |
+| `download_stalled` | No byte 30 s after the download started (it keeps running) | `reciter_id`, `rewayah_id`, `surah_id`, `url_host`, `waited_ms`, `network_online` |
 | `ambient_toggled` | Ambient on/off | `sound_type`, `enabled` |
 | `favorite_toggled` | Love/unlove | `surah_id`, `reciter_id`, `action` (add/remove) |
 | `playlist_modified` | Playlist created/edited | `action` (create/add_track/remove_track), `track_count` |

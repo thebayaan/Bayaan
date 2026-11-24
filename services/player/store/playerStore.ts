@@ -14,6 +14,13 @@ import {
 import {createDefaultUnifiedPlayerState} from './validation';
 import {diagBreadcrumb} from '@/services/diagnostics/diagnostics';
 import {notePlaybackAutoPlayLoad} from '@/services/diagnostics/playbackHealth';
+// @ai Report-only: why a play did not work.
+import {
+  reportPlaybackFailure,
+  reportPlayRequested,
+  setFailureTrackLookup,
+  type FailureTrackInfo,
+} from '@/services/analytics/failureTelemetry';
 import {computeQueueRemoval} from './queueRemoval'; // @ai
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
@@ -135,6 +142,8 @@ async function pauseForEmptyQueue(): Promise<number> {
  */
 export type TrackUrlResolver = (track: Track) => string | null;
 let trackUrlResolver: TrackUrlResolver | null = null;
+// @ai Report-only: the track of the newest load, so a failure report can name it.
+let lastLoadedTrack: Track | null = null;
 
 export function setTrackUrlResolver(resolver: TrackUrlResolver | null): void {
   trackUrlResolver = resolver;
@@ -217,6 +226,8 @@ async function loadTrackAtIndex(
     });
 
   if (autoPlay) notePlaybackAutoPlayLoad(track.url); // @ai playback-health
+  lastLoadedTrack = track; // @ai failure report
+  if (autoPlay) reportPlayRequested(track.url, 'load_and_play', false); // @ai
   await expoAudioService.loadTrack(track.url);
   if (opId !== playOpId) {
     // cleanup() or a newer load landed while we awaited the network — do NOT
@@ -298,6 +309,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
         // first, else play() shows Pause with no audio. Never reload a held source (TECH_DEBT #207).
         const {queue} = get();
         const shown = queue.tracks[queue.currentIndex];
+        // @ai Report-only: the play intent, before any load or wait.
+        reportPlayRequested(
+          shown?.url,
+          'play',
+          !!shown?.url && expoAudioService.holdsSource(shown.url),
+        );
         if (shown?.url && !expoAudioService.holdsSource(shown.url)) {
           // A 'loading' state that is gone after the wait means a pause: no play.
           const settleNoPlay = () =>
@@ -1141,6 +1158,28 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
 // Export singleton instance for use in service worker
 export const playerStore = usePlayerStore;
+
+// @ai-start Report-only: name the track of a failed load, and send the failure.
+function failureTrackInfo(track: Track): FailureTrackInfo {
+  const surah = track.surahId ? parseInt(track.surahId, 10) : NaN;
+  return {
+    reciterId: track.reciterId || null,
+    rewayahId: track.rewayatId || null,
+    surahId: Number.isFinite(surah) ? surah : null,
+    isUserUpload: !!track.isUserUpload,
+  };
+}
+
+setFailureTrackLookup(url => {
+  if (lastLoadedTrack?.url === url) return failureTrackInfo(lastLoadedTrack);
+  const found = usePlayerStore.getState().queue.tracks.find(t => t.url === url);
+  return found ? failureTrackInfo(found) : null;
+});
+
+expoAudioService.setLoadFailureListener?.(failure => {
+  reportPlaybackFailure(failure).catch(() => undefined);
+});
+// @ai-end
 
 // @ai A late load error: show Play again so the next Play reloads (TECH_DEBT #271); no reload here (#207).
 expoAudioService.setSourceLostHandler?.(url => {

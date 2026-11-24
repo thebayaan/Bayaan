@@ -1,6 +1,12 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import {fetchAudioUrl} from './dataService';
 import {DownloadedSurah} from './player/store/downloadStore';
+// @ai Report-only: why a download did not work.
+import {
+  DOWNLOAD_STALL_MS,
+  reportDownloadFailed,
+  reportDownloadStalled,
+} from './analytics/failureTelemetry';
 
 interface DownloadResult {
   filePath: string; // This is now a RELATIVE path (just the filename)
@@ -64,9 +70,21 @@ export async function downloadSurah(
   const sanitizedReciterId = reciterId.replace(/[^a-zA-Z0-9_-]/g, '');
   const sanitizedRewayatId = rewayatId?.replace(/[^a-zA-Z0-9_-]/g, '');
 
+  // @ai-start Report-only: what the failure report needs.
+  const startedAt = Date.now();
+  let stage: 'url_lookup' | 'transfer' | 'http_status' = 'url_lookup';
+  let reportUrl: string | null = null;
+  let httpStatus: number | null = null;
+  let bytesReceived = 0;
+  let bytesExpected: number | null = null;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  // @ai-end
+
   try {
     // Get the remote URL using the data service
     const remoteUrl = await fetchAudioUrl(surahId, reciterId, rewayatId);
+    reportUrl = remoteUrl; // @ai
+    stage = 'transfer'; // @ai
 
     // Generate safe file name
     const padded = surahId.toString().padStart(3, '0');
@@ -93,21 +111,50 @@ export async function downloadSurah(
       remoteUrl,
       localPath,
       {},
-      onProgress
-        ? downloadProgress => {
-            const progress =
-              downloadProgress.totalBytesWritten /
-              downloadProgress.totalBytesExpectedToWrite;
-            onProgress(progress);
-          }
-        : undefined,
+      // @ai Always listen: the failure report needs the bytes received.
+      downloadProgress => {
+        bytesReceived = downloadProgress.totalBytesWritten;
+        if (downloadProgress.totalBytesExpectedToWrite > 0)
+          bytesExpected = downloadProgress.totalBytesExpectedToWrite;
+        if (!onProgress) return;
+        const progress =
+          downloadProgress.totalBytesWritten /
+          downloadProgress.totalBytesExpectedToWrite;
+        onProgress(progress);
+      },
     );
+
+    // @ai-start Report-only: a download with no byte after DOWNLOAD_STALL_MS. It keeps running.
+    stallTimer = setTimeout(() => {
+      stallTimer = null;
+      if (bytesReceived > 0) return;
+      reportDownloadStalled({
+        reciterId,
+        rewayahId: rewayatId,
+        surahId,
+        url: remoteUrl,
+        waitedMs: Date.now() - startedAt,
+      });
+    }, DOWNLOAD_STALL_MS);
+    // @ai-end
 
     const result = await downloadResumable.downloadAsync();
 
     if (!result) {
       throw new Error('Download failed: no result returned');
     }
+
+    // @ai-start downloadAsync() does not reject on an HTTP error: it saves the error body as the
+    // .mp3. Delete that body and fail, so the surah is not marked downloaded and the status is sent.
+    if (result.status < 200 || result.status >= 300) {
+      stage = 'http_status';
+      httpStatus = result.status;
+      await FileSystem.deleteAsync(localPath, {idempotent: true}).catch(
+        () => undefined,
+      );
+      throw new Error(`Download failed: HTTP ${result.status}`);
+    }
+    // @ai-end
 
     const fileSize = result.headers['Content-Length']
       ? parseInt(result.headers['Content-Length'], 10)
@@ -123,9 +170,24 @@ export async function downloadSurah(
     };
   } catch (error) {
     console.error('Download failed:', error);
+    // @ai Report-only.
+    reportDownloadFailed({
+      reciterId,
+      rewayahId: rewayatId,
+      surahId,
+      stage,
+      url: reportUrl,
+      httpStatus,
+      error,
+      bytesReceived,
+      bytesExpected,
+      elapsedMs: Date.now() - startedAt,
+    });
     const errorMessage =
       error instanceof Error ? error.message : 'Unknown error occurred';
     throw new Error(`Failed to download Surah ${surahId}: ${errorMessage}`);
+  } finally {
+    if (stallTimer) clearTimeout(stallTimer); // @ai
   }
 }
 
