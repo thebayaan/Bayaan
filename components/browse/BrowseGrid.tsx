@@ -168,6 +168,7 @@ const BrowseGrid = React.memo(
               profilePathname={profilePathname} // @ai
               tabletText={isTabletLayout} // @ai
               showPlayBadge={isTabletLayout && !linkToProfile} // @ai
+              badgeLine // @ai Qariah (#531): the tag badges on their own line
             />
           ))}
           {/* Add empty placeholders for the last row if needed */}

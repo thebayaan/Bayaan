@@ -8,6 +8,7 @@ import {Reciter} from '@/data/reciterData';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName} from '@/i18n/format';
+import {QariahReciterName} from '@/components/QariahReciterName';
 // @ai-end
 import Animated, {
   useSharedValue,
@@ -123,9 +124,11 @@ export const ReciterDownloadsStackCard: React.FC<
           style={styles.reciterImage}
         />
       </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {getReciterDisplayName(reciter)}
-      </Text>
+      {/* Qariah (#920): an Arabic honorific stays whole. */}
+      <QariahReciterName
+        name={getReciterDisplayName(reciter)}
+        style={styles.name}
+      />
       <Text style={styles.subtitle} numberOfLines={1}>
         {t('cards.downloadedCount', {count: downloadCount})}
       </Text>

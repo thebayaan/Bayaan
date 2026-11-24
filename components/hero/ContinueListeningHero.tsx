@@ -17,6 +17,7 @@ import {resumeRecent} from '@/services/player/utils/resumeRecent';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {Theme} from '@/utils/themeUtils';
+import {QariahReciterName} from '@/components/QariahReciterName'; // @ai Qariah (#920)
 import {
   getTextColors,
   renderFullWidthBackground,
@@ -143,11 +144,12 @@ export function ContinueListeningHero({style}: ContinueListeningHeroProps) {
               style={[styles.surah, {color: textColors.subtitleColor}]}>
               {surahName}
             </Text>
-            <Text
-              numberOfLines={1}
-              style={[styles.reciter, {color: textColors.labelColor}]}>
-              {reciterName}
-            </Text>
+            {/* @ai-start Qariah (#920): an Arabic honorific stays whole. */}
+            <QariahReciterName
+              name={reciterName}
+              style={[styles.reciter, {color: textColors.labelColor}]}
+            />
+            {/* @ai-end */}
           </View>
           <View style={styles.playButton}>
             {isPlaying ? (

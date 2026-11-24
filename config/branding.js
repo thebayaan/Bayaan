@@ -107,6 +107,7 @@ const branding = {
     {id: 'continue-listening', enabled: true}, // resume row — auto-hides until the first recitation plays
     {id: 'follow-along-recitations', enabled: true}, // #847: title "Follow Along"; recitations with follow-along; hidden until 3 qariahs have it
     {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added Recitations"; auto-hide while no recitation has an `added_at`
+    {id: 'memorize-with-me', enabled: true}, // #531: title "Memorize with me"; qariahs with the catalog tag `memorize-with-me`; hidden while none has it
     {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran"
@@ -142,11 +143,10 @@ const branding = {
     return getBundledSurahList(rewayatId);
   },
 
-  /**
-   * RFC-014: 'native' skips the gorhom scroll wrapper. On iOS Release that wrapper drops the
-   * partial-ayah anchor scroll (initialPlayerVerseKey) while the sheet animates.
-   */
-  playerMushafScrollBehavior: 'native',
+  // RFC-014 `playerMushafScrollBehavior` is not set: the upstream default ('gorhom') applies, so
+  // the ayah list gets the player surface's scroll component and a swipe down at offset 0 closes
+  // the iOS full player (#897, TECH_DEBT #383; owner "go" on #942, 2026-11-17). The old 'native'
+  // value worked around the gorhom sheet wrapper, which Pass D removed.
 
   /**
    * RFC-013: anchor the player ayah list at a partial recitation's first ayah (`"surah:ayah"`).

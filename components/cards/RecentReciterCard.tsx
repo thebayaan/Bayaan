@@ -24,6 +24,7 @@ import {createStyles} from '@/components/cards/recentCardStyles';
 // @ai-start
 import {forceLTR} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
+import {QariahReciterName} from '@/components/QariahReciterName';
 // @ai-start
 import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
 import {
@@ -346,10 +347,12 @@ export const RecentReciterCard = ({
         )}
       </View>
 
-      {/* Reciter name */}
-      <Text style={styles.reciterName} numberOfLines={1}>
-        {reciterName}
-      </Text>
+      {/* Reciter name. Qariah (#920): an Arabic honorific stays whole. */}
+      <QariahReciterName
+        name={reciterName}
+        style={styles.reciterName}
+        ownElement
+      />
 
       {/* Bottom zone: Playback controls — resumes audio */}
       <Pressable

@@ -28,6 +28,9 @@ jest.mock('@/components/badges/FollowAlongBadge', () => ({
   FollowAlongBadge: () => null,
 }));
 jest.mock('@/components/Icons', () => ({PlayIcon: () => null})); // @ai
+jest.mock('@/components/badges/MemorizeWithMeBadge', () => ({
+  MemorizeWithMeBadge: () => null,
+})); // @ai Qariah (#531): its own test is components/__tests__/MemorizeWithMe.test.tsx
 
 const theme = {
   colors: {text: '#111111', textSecondary: '#666666'},

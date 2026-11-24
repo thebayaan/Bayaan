@@ -41,6 +41,8 @@ import {
   getParadiseReciters,
   getFullRecordingReciters,
 } from '@/data/qariahReciterCollections';
+import {getMemorizeWithMeReciters} from '@/data/qariahReciterCollections'; // @ai Qariah (#531)
+import {useRecitersVersion} from '@/hooks/useRecitersVersion'; // @ai Qariah (#531)
 import {useTimestampStore} from '@/store/timestampStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
@@ -691,6 +693,15 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   // @ai Qariah (#847): recitations with follow-along, once 3 qariahs have it.
   const followAlongRecitations = useFollowAlongRecitations(sessionSeed + 14);
 
+  // @ai Qariah (#531): the qariahs with the catalog tag `memorize-with-me`.
+  // `RECITERS` is refilled in place, so the row reads the refill signal.
+  const recitersVersion = useRecitersVersion();
+  const memorizeWithMeReciters = useMemo(
+    () => seededShuffle(getMemorizeWithMeReciters(), sessionSeed + 15),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recitersVersion is the refill signal of RECITERS, which getMemorizeWithMeReciters reads
+    [sessionSeed, recitersVersion],
+  );
+
   // Qariah reciter collections. A curated row hides while its list is empty.
   const honoredReciters = useMemo(
     () => seededShuffle(getHonoredReciters(), sessionSeed + 10),
@@ -1012,6 +1023,19 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       <NewlyAddedRecitationsRow cardWidth={shelf?.cardWidth} />
     ),
 
+    // @ai Qariah (#531): hidden while no qariah has the tag.
+    'memorize-with-me':
+      memorizeWithMeReciters.length > 0 ? (
+        <Section
+          title={t('qariah:badges.memorize')}
+          data={memorizeWithMeReciters}
+          variant="featured"
+          onReciterPress={onReciterPress}
+          shelf={shelf}
+          theme={theme}
+        />
+      ) : null,
+
     'full-recording':
       fullRecordingReciters.length > 0 ? (
         <Section
@@ -1059,6 +1083,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           row =>
             row.id !== 'follow-along-recitations' ||
             followAlongRecitations.length > 0,
+        )
+        // @ai Qariah (#531): a hidden Memorize with me row takes no Lite slot.
+        .filter(
+          row =>
+            row.id !== 'memorize-with-me' || memorizeWithMeReciters.length > 0,
         )
         // @ai Qariah (Lite option firstScreen): the first screen first.
         .slice(0, liteFirstScreenOnly ? LITE_FIRST_SCREEN_ROWS : undefined)
