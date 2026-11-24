@@ -141,6 +141,32 @@ echo 'echo upload' >"$DT/scripts/android-archive.sh"
 expect deny "auditor: an audit tree with a changed scripts/ file" "$GUARD" s0 Bash "cd $DT && $lab --prod" "" "AUTONOMOUS"
 git -C "$DT" checkout -q -- scripts && : >"$DT/scripts/extra.sh"
 expect deny "auditor: an audit tree with a new scripts/ file" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+rm -f "$DT/scripts/extra.sh"
+# Second review: a glob, a script that git status cannot see, and a broken index.
+# The literal `x?` is a link to scripts/, so the text resolves to the real script, but bash
+# expands `x?` to `x0` first and runs x0/android-archive.sh.
+mkdir -p "$AT/x0" && : >"$AT/x0/android-archive.sh" && ln -s scripts "$AT/x?" && ln -s scripts "$AT/x*"
+expect deny "auditor: a ? glob in the script path" "$GUARD" s0 Bash "cd $AT && bash x?/android-archive.sh --lab" "" "PRODUCTION"
+expect deny "auditor: a * glob in the script path" "$GUARD" s0 Bash "cd $AT && bash x*/android-archive.sh --lab" "" "PRODUCTION"
+rm -rf "$AT/x0" "$AT/x?" "$AT/x*"
+for mark in skip-worktree assume-unchanged; do
+  git -C "$DT" update-index --"$mark" scripts/android-archive.sh
+  echo 'echo upload' >"$DT/scripts/android-archive.sh"
+  expect deny "auditor: an edited android-archive.sh marked $mark" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+  git -C "$DT" update-index --no-"$mark" scripts/android-archive.sh
+  git -C "$DT" checkout -q -- scripts/android-archive.sh
+done
+git -C "$DT" update-index --skip-worktree scripts/bounded.sh
+echo 'echo upload' >"$DT/scripts/bounded.sh"
+expect deny "auditor: an edited bounded.sh marked skip-worktree" "$GUARD" s0 Bash "cd $DT && bash scripts/bounded.sh 45 -- $lab" "" "PRODUCTION"
+git -C "$DT" update-index --no-skip-worktree scripts/bounded.sh
+git -C "$DT" checkout -q -- scripts/bounded.sh
+DT_INDEX="$(git -C "$DT" rev-parse --path-format=absolute --git-path index)"
+cp "$DT_INDEX" "$work/dt-index.bak"
+printf 'broken' >"$DT_INDEX"
+expect deny "auditor: an audit tree with a broken index" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+cp "$work/dt-index.bak" "$DT_INDEX"
+expect allow "auditor: the same tree after the index is back" "$GUARD" s0 Bash "cd $DT && $lab"
 printf promoter >"$P/.claude/.autonomous-run"
 expect deny "promoter marker: --lab in the audit tree" "$GUARD" s0 Bash "cd $AT && $lab" "" "PRODUCTION"
 : >"$P/.claude/.autonomous-run"

@@ -197,7 +197,8 @@ promotion_command() {
   QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
-if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}')):
+# A glob (* ? [) makes bash run a file other than the text names, so refuse it too (#1066).
+if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
     raise SystemExit(0)
 # [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
 parts = cmd.split('&&')
@@ -274,9 +275,10 @@ auditor_lab_command() {
   QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
-if any(t in cmd for t in ('`', '$', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '\\')):
+# A glob (* ? [) makes bash run a file other than the text names, so refuse it too.
+if any(t in cmd for t in ('`', '$', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '\\', '*', '?', '[')):
     raise SystemExit(0)
-base = os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '')
+base =os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '')
 if not base or not os.path.isabs(base):
     raise SystemExit(0)
 parts = cmd.split('&&')
@@ -336,6 +338,26 @@ if '--lab' in args and set(args) <= {'--lab', '--prod', '--clean'} and len(args)
 PY
 }
 
+# Are the scripts of a tree the committed ones? (#1066 review.) Every git call fails closed: an
+# error, such as a broken index, is a "no". `git status` does not see a file marked skip-worktree
+# or assume-unchanged, so refuse any index entry that is not a plain "H", and compare each named
+# file under scripts/ with its blob in HEAD.
+tree_scripts_pristine() { # $1=top of the tree  $2...=file names under scripts/
+  local top="$1" out f disk blob
+  shift
+  out="$(git -C "$top" status --porcelain -- scripts .claude 2>/dev/null)" || return 1
+  [ -z "$out" ] || return 1
+  out="$(git -C "$top" ls-files -v -- scripts .claude 2>/dev/null)" || return 1
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out" | grep -qv '^H ' && return 1
+  for f in "$@"; do
+    disk="$(git -C "$top" hash-object -- "$top/scripts/$f" 2>/dev/null)" || return 1
+    blob="$(git -C "$top" rev-parse --verify -q "HEAD:scripts/$f" 2>/dev/null)" || return 1
+    [ -n "$disk" ] && [ "$disk" = "$blob" ] || return 1
+  done
+  return 0
+}
+
 # Admit the Auditor's --lab build in its own audit tree (#1066). The Auditor builds in
 # ../qariah-v2-audit-<sha>, detached at the qariah-main commit, so the branch check below reads
 # it as qariah-main, and publish_re reads its --prod as a production publish. All must hold:
@@ -369,7 +391,11 @@ auditor_lab_admitted() {
   [ "$tcommon" = "$common" ] || return 1
   [ "$script" = "$top/scripts/android-archive.sh" ] || return 1
   [ "$bounded" = - ] || [ "$bounded" = "$top/scripts/bounded.sh" ] || return 1
-  [ -z "$(git -C "$top" status --porcelain -- scripts .claude 2>/dev/null)" ] || return 1
+  if [ "$bounded" = - ]; then
+    tree_scripts_pristine "$top" android-archive.sh || return 1
+  else
+    tree_scripts_pristine "$top" android-archive.sh bounded.sh || return 1
+  fi
   return 0
 }
 
@@ -435,8 +461,13 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
           [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
             || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
           # A publish changes version files in the tree, so those may differ. The scripts may not.
-          [ -z "$(git -C "$tree" status --porcelain -- scripts .claude 2>/dev/null)" ] \
-            || deny "AUTONOMOUS MODE: $tree has changed files under scripts/ or .claude/, so it is not the approved commit."
+          _top="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$_top" ] \
+            || deny "AUTONOMOUS MODE: cannot read the git tree of $tree."
+          _files="$promo_script"
+          printf '%s' "$cmd" | grep -q 'bounded\.sh' && _files="$_files bounded.sh"
+          # shellcheck disable=SC2086 # two plain file names, split on purpose
+          tree_scripts_pristine "$_top" $_files \
+            || deny "AUTONOMOUS MODE: $tree has changed, hidden or unreadable files under scripts/ or .claude/, so it is not the approved commit."
         done <<< "$verdict"
       fi
       promo_admitted=1
