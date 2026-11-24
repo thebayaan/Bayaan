@@ -92,8 +92,12 @@ export function installLine(slug, text, build) {
   const name = installFileName(slug);
   if (text == null)
     return `  install: MISSING ${name}. The build on the device is not recorded, so this claim does not prove the build.`;
-  const code = (text.match(/versionCode=(\d+)/) || [])[1];
-  const ver = (text.match(/versionName=(\S+)/) || [])[1];
+  // An upgrade record has a `before:` block (the old build) and an `after:`
+  // block (the claim build). Read the `after:` block when it exists (#1067).
+  const after = text.match(/^after:\s*$/m);
+  const body = after ? text.slice(after.index) : text;
+  const code = (body.match(/versionCode=(\d+)/) || [])[1];
+  const ver = (body.match(/versionName=(\S+)/) || [])[1];
   if (!code) return `  install: ${name} has no versionCode. Open it.`;
   const same =
     build == null || build === '?'

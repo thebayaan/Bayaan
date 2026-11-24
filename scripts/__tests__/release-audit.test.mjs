@@ -179,6 +179,37 @@ test('an Android artifact claim prints its install file, or MISSING', () => {
   ]);
 });
 
+test('an upgrade install file gives the after block, a plain file is unchanged (#1067)', () => {
+  const lines = [
+    JSON.stringify({
+      case: 'UPG-01',
+      device: 'Galaxy A10s',
+      build: 4920,
+      result: 'PASS',
+      artifact: '/e/android-prod-4920/android-a10s-upgrade.log',
+    }),
+  ];
+  let text =
+    'device R9AR20A7FPJ (a10s) 2026-11-21T02:14:55Z\nbefore:\n    versionCode=4910 minSdk=24 targetSdk=36\n    versionName=3.2.4\n    lastUpdateTime=2026-11-18 15:47:22\napk sha256 abc\nPerforming Streamed Install\nSuccess\nafter:\n    versionCode=4920 minSdk=24 targetSdk=36\n    versionName=3.2.5\n    lastUpdateTime=2026-11-20 18:15:23\n';
+  const readInstall = () => text;
+  assert.match(
+    claimsFrom(lines, 'artifacts', {readInstall})[0],
+    /install: android-a10s-install\.txt versionCode=4920 versionName=3\.2\.5 \(equals the claim build\)$/,
+  );
+  // An after block with an old build still differs.
+  text = text.replace('versionCode=4920', 'versionCode=4915');
+  assert.match(
+    claimsFrom(lines, 'artifacts', {readInstall})[0],
+    /versionCode=4915 .*DIFFERS from the claim build 4920/,
+  );
+  // A plain file with no after block reads the first versionCode, as before.
+  text = '    versionCode=4920 minSdk=24\n    versionName=3.2.5\n';
+  assert.match(
+    claimsFrom(lines, 'artifacts', {readInstall})[0],
+    /versionCode=4920 versionName=3\.2\.5 \(equals the claim build\)$/,
+  );
+});
+
 test('the Android slug comes from the artifact, else the device name', () => {
   assert.equal(androidSlug({artifact: 'x/android-a10s-logcat.txt'}), 'a10s');
   assert.equal(androidSlug({device: 'Galaxy A10s', artifact: 'x.png'}), 'a10s');
