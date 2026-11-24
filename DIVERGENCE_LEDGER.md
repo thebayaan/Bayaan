@@ -2541,3 +2541,16 @@ wrapper that Pass D removed. This removes a divergence; it adds none.
 |---|---|---|---|---|---|
 | `config/branding.js` (Qariah) | `playerMushafScrollBehavior` removed: upstream's default applies. `config/branding.d.ts` is unchanged (the type is upstream's) | TECH_DEBT #383: 0 of 6 swipes closed the iOS player | ✅ Upstream behavior | Resolved (device check of the swipe and of a partial recitation on the test iPhone: not run in this sprint step) | Auto-sprint 2026-11-21 |
 | `config/__tests__/branding-invariants.test.ts` | Two tests: the scroll behavior resolves to `'gorhom'`; `initialPlayerVerseKey` still gives a partial recitation its first ayah | #897 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-21 |
+
+## The Arabic-only switch is a native toggle on iOS (2026-11-23, issue #1058)
+
+React Native's iOS `Switch` (`RCTSwitchComponentView.mm`, RN 0.86.3 to 0.88.1) has no null check of `_eventEmitter`
+in `onChange:`. UIKit can send a switch change after a drag, from a block that runs after the CoreAnimation commit.
+When the sheet unmounted the switch first, the app crashed (Sentry QARIAHV2-8T, 3.2.4 (3774), EXC_BAD_ACCESS at
+0x30). A patch of the `.mm` file has no effect: the Podfile uses the prebuilt React-Core. The null check is a
+react-native upstream fix.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/native/types.ts` (`accessibilityHint?`), `components/native/NativeSwitch.ios.tsx` (the `accessibilityHint` modifier), `components/native/NativeSwitch.tsx` (passes `accessibilityHint`), all `@ai` | An optional VoiceOver hint on Bayaan's `NativeSwitch`; the Android switch ignores it | The Arabic-only switch keeps its page-view hint (#680) on iOS | ✅ Yes — additive, generic | Upstream candidate | Triage loop 2026-11-23 |
+| `components/mushaf/ArabicOnlySwitch.tsx` (Qariah), `components/mushaf/__tests__/ArabicOnlySwitch.ios.test.tsx` (NEW), `components/__tests__/MushafSettingsContent.arabicOnly.test.tsx` (mocks `NativeSwitch` to its fallback) | On iOS the switch is `NativeSwitch` (SwiftUI), like the other switches of the sheet; Android keeps the React Native `Switch` | Issue #1058: the last React Native `Switch` in Mushaf Settings on iOS | ❌ No (Qariah file) | Local-only | Triage loop 2026-11-23 |

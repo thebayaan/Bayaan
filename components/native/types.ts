@@ -6,6 +6,11 @@ export interface NativeSwitchProps {
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
   accessibilityLabel?: string;
+  /**
+   * Read after the label by VoiceOver. Honored on iOS and in the web and test
+   * fallback; the Android switch ignores it.
+   */
+  accessibilityHint?: string;
   /** Applied to the host view; the switch keeps its native size inside it. */
   style?: StyleProp<ViewStyle>;
   testID?: string;
