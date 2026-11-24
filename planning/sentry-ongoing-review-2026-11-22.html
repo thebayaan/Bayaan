@@ -1,0 +1,137 @@
+<title>Sentry Ongoing Issues Review</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column, a triage table, then gaps and the decision card. */
+:root{
+  --bg:#f7f8fa; --surface:#ffffff; --fg:#1b1f27; --muted:#5b6474; --line:#dde1e8;
+  --accent:#3a4fb8; --crit:#b3261e; --warn:#9a6200; --ok:#1d7a46;
+  --crit-bg:#fbe9e7; --warn-bg:#fdf3df; --ok-bg:#e5f4ec; --chip:#eef0f6;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12151b; --surface:#1a1e26; --fg:#e6e8ee; --muted:#9aa3b5; --line:#2c323e;
+  --accent:#8b9cf0; --crit:#f2867c; --warn:#e8b45a; --ok:#6fcf97;
+  --crit-bg:#3a1e1c; --warn-bg:#352a14; --ok-bg:#173024; --chip:#252a35; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151b; --surface:#1a1e26; --fg:#e6e8ee; --muted:#9aa3b5; --line:#2c323e;
+  --accent:#8b9cf0; --crit:#f2867c; --warn:#e8b45a; --ok:#6fcf97;
+  --crit-bg:#3a1e1c; --warn-bg:#352a14; --ok-bg:#173024; --chip:#252a35; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.55}
+.wrap{max-width:860px;margin:0 auto;padding-block:28px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:28px}
+h1{font-size:1.6rem;margin:0;text-wrap:balance}
+h2{font-size:1.15rem;margin:0 0 10px;text-wrap:balance}
+p{margin:0 0 10px;max-width:68ch}
+.meta{color:var(--muted);font-size:.85rem}
+.lede{font-size:1.05rem}
+code,.mono{font-family:var(--mono);font-size:.86em}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:.88rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.n{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:.75rem;font-weight:600;white-space:nowrap}
+.p-crit{background:var(--crit-bg);color:var(--crit)}
+.p-warn{background:var(--warn-bg);color:var(--warn)}
+.p-ok{background:var(--ok-bg);color:var(--ok)}
+.p-mute{background:var(--chip);color:var(--muted)}
+ol.gaps{margin:0;padding-left:1.3rem;display:flex;flex-direction:column;gap:14px}
+ol.gaps li p{margin:4px 0 0}
+.impact{font-weight:600}
+.opts{display:grid;gap:12px}
+.opt{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--surface)}
+.opt.rec{border-color:var(--accent)}
+.opt h3{margin:0 0 6px;font-size:1rem}
+.reply{font-family:var(--mono);background:var(--chip);padding:2px 8px;border-radius:4px}
+ul{margin:6px 0 0;padding-left:1.2rem}
+li{margin-bottom:4px}
+a{color:var(--accent)}
+</style>
+
+<div class="wrap">
+<header>
+<h1>Sentry ongoing issues review</h1>
+<p class="meta">2026-11-22 · Source: Sentry weekly report 2026-11-14 to 2026-11-21 (tech@qariah.org), the Sentry API (production, 14 days), and the GitHub issues of <span class="mono">omar-zarka/qariah-v2</span>. Nothing changed. This page asks for one decision.</p>
+</header>
+
+<section class="panel">
+<h2>Answer</h2>
+<p class="lede">Yes, your feeling is correct. The weekly report shows 22 "Ongoing" issues and 2.7k errors. Sentry has <b>0 resolved issues, all time</b>. The pipeline files a GitHub issue once, then never looks at that Sentry issue again.</p>
+<ul>
+<li>Of the 40 issues with events in the last 14 days, 21 have no GitHub issue.</li>
+<li>Most of the others link to an issue from June to September that is still open, or closed as "not planned".</li>
+<li>Four signals fire on the <b>current production builds</b> (iOS 3774, Android 3763) and on the newest beta, with no open issue that says so.</li>
+</ul>
+</section>
+
+<section>
+<h2>The issues, by events in 14 days</h2>
+<div class="tbl"><table>
+<thead><tr><th>Sentry</th><th>Signal</th><th class="n">Events 14d</th><th>Builds that send it</th><th>GitHub</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td class="mono">QARIAHV2-20</td><td>AsyncStorage write fails, disk full (iOS)</td><td class="n">2,217</td><td>3.2.1 (1718), 3.2.0 only. None on 3772 or 3774.</td><td>#329 open, fixed-in:1901</td><td><span class="pill p-ok">Fixed, old builds</span></td></tr>
+<tr><td class="mono">QARIAHV2-6Q</td><td>playback-killed-in-background</td><td class="n">529</td><td>3774, 3763, 3772, 3.2.5 (4419, 4920)</td><td>None. Folded into #185 (June)</td><td><span class="pill p-crit">Live on current builds</span></td></tr>
+<tr><td class="mono">QARIAHV2-1N</td><td>playback-stopped-in-background</td><td class="n">295</td><td>1718, 1717, 2027, 3763, 3774</td><td>#237 open since June, severity low</td><td><span class="pill p-crit">Live on current builds</span></td></tr>
+<tr><td class="mono">QARIAHV2-1T</td><td>diagnostic-js-stall</td><td class="n">294</td><td>1717, 2027, 1718, 3763, 3774</td><td>#263 closed "not planned" July</td><td><span class="pill p-crit">Live, issue closed</span></td></tr>
+<tr><td class="mono">QARIAHV2-7R</td><td>splash-hide-timeout (new group 11-08)</td><td class="n">270</td><td>3763, 3774, 3772. None on 3.2.5.</td><td>None. Folded into #71 (fixed-in:3942)</td><td><span class="pill p-warn">Likely fixed in 3.2.5</span></td></tr>
+<tr><td class="mono">QARIAHV2-X, -S</td><td>playback-killed, splash-hide-timeout (old groups)</td><td class="n">504</td><td>1718, 1717, 2027</td><td>#185, #71 open</td><td><span class="pill p-ok">Old builds</span></td></tr>
+<tr><td class="mono">QARIAHV2-1C</td><td>main-thread-stall (Android)</td><td class="n">238</td><td>1717, 2027</td><td>None. Not on the allow-list.</td><td><span class="pill p-warn">Never filed</span></td></tr>
+<tr><td class="mono">QARIAHV2-7K</td><td>boot-not-completed (mostly iOS)</td><td class="n">91</td><td>3774, 3772, 3763, 4419</td><td>None. Folded into #122 (Android, June)</td><td><span class="pill p-crit">Live on current builds</span></td></tr>
+<tr><td class="mono">QARIAHV2-7G</td><td>slow-cold-start</td><td class="n">79</td><td>3763, 3774, 3772</td><td>None. Folded into #167</td><td><span class="pill p-warn">Folded</span></td></tr>
+<tr><td class="mono">QARIAHV2-1S, -6V, -86</td><td>QF feed 503, no DNS, offline</td><td class="n">77</td><td>All</td><td>None. Bot ignores them.</td><td><span class="pill p-mute">Noise</span></td></tr>
+<tr><td class="mono">QARIAHV2-3F, -7J, -88, -1A, -8B, -89, -17</td><td>no-audio, persist write/read failed, screen stalled, Mushaf settings timeout, memory pressure</td><td class="n">130</td><td>Mixed</td><td>Only -17 (#407). Not on the allow-list.</td><td><span class="pill p-warn">Never filed</span></td></tr>
+<tr><td class="mono">QARIAHV2-1Z</td><td>WatchdogTermination (iOS, fatal)</td><td class="n">17</td><td>Mixed</td><td>#301 open, "investigate" since August</td><td><span class="pill p-warn">Stale</span></td></tr>
+</tbody></table></div>
+<p class="meta" style="margin-top:8px">The release counts in Sentry's tag view are all-time counts. The "Events 14d" column sums the 14-day stats. The fixed-in build numbers come from different release lines, so a lower number does not prove the fix is absent. I did not check the line of each build.</p>
+</section>
+
+<section class="panel">
+<h2>1. Why the pipeline does not catch them</h2>
+<ol class="gaps">
+<li><span class="impact">Nothing resolves an issue in Sentry, so a fixed issue stays "Ongoing" forever and Sentry cannot report a regression.</span>
+<p><code>scripts/prod-close.mjs</code> resolves the Sentry issue only when <code>SENTRY_WRITE_TOKEN</code> is set. GitHub Actions has only <code>SENTRY_READ_TOKEN</code>. The cloud routine: not checked. Also, prod-close runs only when a production rollout reaches 100%. The 3.2.3 rollout has been "active" since 2026-11-01.</p></li>
+<li><span class="impact">The bot files new issues only. It never updates an issue that it filed before.</span>
+<p><code>scripts/sentry-triage.mjs</code> dedups against GitHub issues in every state (open and closed), and by a signal signature. When a new build makes a new Sentry group for the same signal (6Q, 7R, 7K, 7G), the bot folds it into the June issue with no comment. The June issue then looks handled while the signal fires on the current build.</p></li>
+<li><span class="impact">An issue closed as "not planned" or as a duplicate never reopens.</span>
+<p><code>scripts/triage-lifecycle.mjs</code> reopens only an issue closed as COMPLETED. #263 (diagnostic-js-stall) closed as "not planned" in July. The signal still sends about 300 events in 14 days.</p></li>
+<li><span class="impact">The app sends eight warning signals on purpose that the bot drops.</span>
+<p>The bot files a warning only when it matches <code>MESSAGE_ALLOWLIST</code>. These are not on it: main-thread-stall, playback-no-audio, persist-write-failed, persist-read-failed, screen-content-stalled, mushaf-settings-hydration-timeout, memory-pressure.</p></li>
+<li><span class="impact">Known noise is ignored by the bot but not in Sentry, so it fills the weekly report.</span>
+<p>The QF feed 503 (TigerGraph, a Quran Foundation outage) and the offline and DNS errors are in <code>IGNORE_PATTERNS</code>. In Sentry they stay unresolved and rank in the top five.</p></li>
+</ol>
+</section>
+
+<section>
+<h2>2. What to do</h2>
+<div class="opts">
+<div class="opt rec">
+<h3>A. Close the loop and work the live signals (recommended)</h3>
+<ul>
+<li><b>Sentry hygiene, once:</b> resolve in Sentry each issue whose fix is in a shipped build, as "resolved in next release", so Sentry flags it if it comes back. Start with QARIAHV2-20, -X, -S, -1C. Archive the noise (-1S, -6V, -86) in Sentry. I have a local write token, so I can do this.</li>
+<li><b>Keep it closed:</b> add <code>SENTRY_WRITE_TOKEN</code> as a GitHub secret and to the cloud routine, so prod-close resolves in Sentry. That needs you to approve the secret; I can add it with <code>gh secret set</code>.</li>
+<li><b>Add a "still firing" pass</b> to the triage bot: when a filed signal has events on the current production or beta build, comment the build counts on its issue, and reopen it when it is closed, in any close state.</li>
+<li><b>Add the seven warning signals</b> to the allow-list at severity low, so each one gets one issue.</li>
+<li><b>Open work for the live signals:</b> 6Q and 1N (background audio, current builds), 7K (iOS boot-not-completed), 1T (JS stall). These go to the sprint backlog, not to a fix today.</li>
+</ul>
+<p style="margin-top:8px">One draft PR for the code, plus the one-time Sentry clean-up.</p>
+</div>
+<div class="opt">
+<h3>B. Sentry hygiene only</h3>
+<p>Do the one-time resolve and archive in Sentry. Change no code. The weekly report becomes accurate for a few weeks, then the same drift starts again.</p>
+</div>
+<div class="opt">
+<h3>C. Code only</h3>
+<p>Do the pipeline changes in A, with no one-time clean-up. The old issues stay "Ongoing" until each fix reaches 100% production.</p>
+</div>
+</div>
+</section>
+
+<section class="panel">
+<h2>Your decision</h2>
+<p>Reply <span class="reply">Sentry A</span>, <span class="reply">Sentry B</span> or <span class="reply">Sentry C</span>. Add <span class="reply">secret yes</span> if I may add <code>SENTRY_WRITE_TOKEN</code> to GitHub.</p>
+<p class="meta">Not checked: whether the cloud routine has a Sentry write token, and the release line of each fixed-in build.</p>
+</section>
+</div>
