@@ -15,6 +15,9 @@ interface Props {
   message: string;
   /** Leave it out when a retry cannot help: the screen then shows no button. */
   onRetry?: () => void;
+  // @ai Qariah (TECH_DEBT #405): a short Sentry event reference under the
+  // message, so a tester can quote the exact event. Absent: no line.
+  reference?: string;
 }
 
 /**
@@ -36,7 +39,7 @@ export function safeText(read: () => string, fallback: string): string {
  * The colors and the status bar follow the system scheme, and the top padding
  * keeps the text clear of the status bar.
  */
-export default function AppErrorScreen({message, onRetry}: Props) {
+export default function AppErrorScreen({message, onRetry, reference}: Props) {
   const isDark = Appearance.getColorScheme() === 'dark';
   const colors = isDark ? ROOT_COLORS.dark : ROOT_COLORS.light;
   const retryLabel = safeText(
@@ -52,7 +55,23 @@ export default function AppErrorScreen({message, onRetry}: Props) {
       <Text style={[styles.title, {color: colors.text}]}>
         {safeText(() => i18n.t('common:status.error'), 'Something went wrong')}
       </Text>
-      <Text style={[styles.body, {color: colors.secondary}]}>{message}</Text>
+      <Text
+        style={[
+          styles.body,
+          reference ? styles.bodyAboveReference : null, // @ai
+          {color: colors.secondary},
+        ]}>
+        {message}
+      </Text>
+      {/* @ai Qariah (TECH_DEBT #405): the Sentry reference line. */}
+      {reference ? (
+        <Text
+          selectable
+          style={[styles.reference, {color: colors.secondary}]}
+          testID="app-error-screen-reference">
+          {reference}
+        </Text>
+      ) : null}
       {onRetry ? (
         <Pressable
           onPress={onRetry}
@@ -86,6 +105,17 @@ const styles = StyleSheet.create({
   body: {
     fontSize: 15,
     lineHeight: 22,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  // @ai Qariah (TECH_DEBT #405)
+  bodyAboveReference: {
+    marginBottom: 8,
+  },
+  // @ai Qariah (TECH_DEBT #405)
+  reference: {
+    fontSize: 12,
+    lineHeight: 16,
     textAlign: 'center',
     marginBottom: 24,
   },

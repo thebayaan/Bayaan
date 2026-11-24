@@ -2555,3 +2555,14 @@ react-native upstream fix.
 |---|---|---|---|---|---|
 | `components/native/types.ts` (`accessibilityHint?`), `components/native/NativeSwitch.ios.tsx` (the `accessibilityHint` modifier), `components/native/NativeSwitch.tsx` (passes `accessibilityHint`), all `@ai` | An optional VoiceOver hint on Bayaan's `NativeSwitch`; the Android switch ignores it | The Arabic-only switch keeps its page-view hint (#680) on iOS | ✅ Yes — additive, generic | Upstream candidate | Triage loop 2026-11-23 |
 | `components/mushaf/ArabicOnlySwitch.tsx` (Qariah), `components/mushaf/__tests__/ArabicOnlySwitch.ios.test.tsx` (NEW), `components/__tests__/MushafSettingsContent.arabicOnly.test.tsx` (mocks `NativeSwitch` to its fallback) | On iOS the switch is `NativeSwitch` (SwiftUI), like the other switches of the sheet; Android keeps the React Native `Switch` | Issue #1058: the last React Native `Switch` in Mushaf Settings on iOS | ❌ No (Qariah file) | Local-only | Triage loop 2026-11-23 |
+
+## The error screen shows the Sentry reference again (2026-11-24, TECH_DEBT #405, issue #909)
+
+Pass D took upstream's `components/ErrorBoundary.tsx`. Its screen had no Sentry event reference, so a tester could
+name a crash only by time and build. Qariah's old screen (#455) showed "Reference <8 hex>". A branding seam brings
+the line back. With the seam absent or false, the screen is upstream's.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/ErrorBoundary.tsx` (`referenceLine`, `reference` on both screens), `components/AppErrorScreen.tsx` (optional `reference` prop: a small selectable line under the message), `config/branding.{js,d.ts}` `errorScreenShowsReference`, all `@ai` | The fallback reads `eventId` from `Sentry.ErrorBoundary` and passes `qariah:errorBoundary.reference` with the first 8 characters. Qariah: `true` | TECH_DEBT #405: a tester quotes the exact Sentry event | ✅ Yes — a branding seam, default off; the label needs an upstream i18n key | Upstream candidate | Auto-sprint 2026-11-24 |
+| `components/__tests__/ErrorBoundary.reference.test.tsx` (NEW) | The line in English and in Arabic, selectable, and no line when the seam is off | #909 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-24 |
