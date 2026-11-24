@@ -368,31 +368,6 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - onnxruntime-c (1.24.3)
-  - onnxruntime-react-native (1.24.3):
-    - hermes-engine
-    - onnxruntime-c (= 1.24.3)
-    - RCTRequired
-    - RCTTypeSafety
-    - React-bridging
-    - React-Core
-    - React-Core-prebuilt
-    - React-cxxstableapi
-    - React-debug
-    - React-Fabric
-    - React-featureflags
-    - React-graphics
-    - React-ImageManager
-    - React-jsi
-    - React-NativeModulesApple
-    - React-RCTFabric
-    - React-renderercss
-    - React-rendererdebug
-    - React-utils
-    - ReactCodegen
-    - ReactCommon/turbomodule/core
-    - ReactNativeDependencies
-    - Yoga
   - QariahAppGroup (1.0.0):
     - ExpoModulesCore
   - QariahMemory (1.0.0):
@@ -2889,7 +2864,6 @@ DEPENDENCIES:
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
   - NitroModules (from `../node_modules/react-native-nitro-modules`)
-  - onnxruntime-react-native (from `../node_modules/onnxruntime-react-native`)
   - QariahAppGroup (from `../modules/qariah-app-group/ios`)
   - QariahMemory (from `../modules/qariah-memory/ios`)
   - RCT-Folly (from `build/rndeps-facades/RCT-Folly`)
@@ -2995,7 +2969,6 @@ DEPENDENCIES:
 SPEC REPOS:
   trunk:
     - MMKVCore
-    - onnxruntime-c
     - ReachabilitySwift
     - SPAlert
     - SPIndicator
@@ -3134,8 +3107,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-mmkv"
   NitroModules:
     :path: "../node_modules/react-native-nitro-modules"
-  onnxruntime-react-native:
-    :path: "../node_modules/onnxruntime-react-native"
   QariahAppGroup:
     :path: "../modules/qariah-app-group/ios"
   QariahMemory:
@@ -3405,8 +3376,6 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: c1b930cce2770988cba50a7debc522f0fe11de18
   NitroModules: 57c6bdff1e712bc8bab07077f25c27c3e3e7fe04
-  onnxruntime-c: 4a1a1a81da2087869dc9b6357f182952db2df29c
-  onnxruntime-react-native: f3b0f049db656d631a9b14cfe78a9622fd6ba9f4
   QariahAppGroup: 149c118ed4b6e9c054678a82dbdb4c97ad07b1cb
   QariahMemory: bc8a3333ae6a0e895efc49e6f55fc7fd6fa71507
   RCT-Folly: d173e541eeb78cad5c81011c1bbf62d5b86b9778
