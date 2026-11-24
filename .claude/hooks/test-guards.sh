@@ -91,6 +91,89 @@ expect deny "a wrapper that is not bounded.sh" "$GUARD" s0 Bash "bash scripts/un
 rm -f "$CLAUDE_PROJECT_DIR/.claude/.autonomous-run"
 
 # ---------------------------------------------------------------------------------------
+# #1066: the Release Auditor builds a telemetry-off sideload APK (--lab) in
+# ../qariah-v2-audit-<sha>, detached at the qariah-main commit. Make a project repository on
+# qariah-main with that worktree beside it, plus trees that must stay denied.
+echo "publish guard — the Auditor's --lab build (#1066)"
+P="$CLAUDE_PROJECT_DIR"
+g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=qariah-main "$@"; }
+g init -q "$P" && mkdir -p "$P/scripts" && : >"$P/scripts/android-archive.sh" && : >"$P/scripts/bounded.sh" \
+  && g -C "$P" add scripts && g -C "$P" commit -q -m fixture \
+  && g -C "$P" worktree add -q --detach "$work/qariah-v2-audit-abcd1234" qariah-main \
+  && g -C "$P" worktree add -q --detach "$work/qariah-v2-auto-x" qariah-main \
+  && mkdir -p "$work/elsewhere" \
+  && g -C "$P" worktree add -q --detach "$work/elsewhere/qariah-v2-audit-ffff0000" qariah-main \
+  || bad "fixture repository" "git setup failed"
+AT="$work/qariah-v2-audit-abcd1234"
+lab="bash scripts/android-archive.sh --lab"
+printf auditor >"$P/.claude/.autonomous-run"
+expect allow "auditor: --lab --prod in the audit tree" "$GUARD" s0 Bash "cd $AT && $lab --prod"
+expect allow "auditor: --lab in the audit tree" "$GUARD" s0 Bash "cd $AT && $lab"
+expect allow "auditor: --lab --prod inside bounded.sh" "$GUARD" s0 Bash "cd $AT && bash scripts/bounded.sh 45 -- $lab --prod"
+expect deny "auditor: --lab --prod in a tree that is not an audit tree" "$GUARD" s0 Bash "cd $work/qariah-v2-auto-x && $lab --prod" "" "AUTONOMOUS"
+expect deny "auditor: --lab in a tree that is not an audit tree" "$GUARD" s0 Bash "cd $work/qariah-v2-auto-x && $lab" "" "PRODUCTION"
+expect deny "auditor: --lab in the main checkout" "$GUARD" s0 Bash "cd $P && $lab" "" "PRODUCTION"
+expect deny "auditor: --lab in an audit tree in another directory" "$GUARD" s0 Bash "cd $work/elsewhere/qariah-v2-audit-ffff0000 && $lab" "" "PRODUCTION"
+expect deny "auditor: --lab with the script of another tree" "$GUARD" s0 Bash "cd $AT && bash $P/scripts/android-archive.sh --lab" "" "PRODUCTION"
+expect deny "auditor: audit tree, --prod without --lab" "$GUARD" s0 Bash "cd $AT && bash scripts/android-archive.sh --prod" "" "AUTONOMOUS"
+expect deny "auditor: audit tree, --bundle without --lab" "$GUARD" s0 Bash "cd $AT && bash scripts/android-archive.sh --bundle" "" "PRODUCTION"
+expect deny "auditor: audit tree, --lab --bundle --prod" "$GUARD" s0 Bash "cd $AT && $lab --bundle --prod" "" "AUTONOMOUS"
+expect deny "auditor: audit tree, --lab --upload=internal" "$GUARD" s0 Bash "cd $AT && $lab --upload=internal" "" "PRODUCTION"
+expect deny "auditor: audit tree, --lab with a VAR= prefix" "$GUARD" s0 Bash "cd $AT && BASH_ENV=x $lab" "" "PRODUCTION"
+expect deny "auditor: --lab chained with an upload" "$GUARD" s0 Bash "cd $AT && $lab && bash scripts/android-upload-play.sh --track=internal" "" "AUTONOMOUS"
+expect deny "auditor: --lab then ; an upload" "$GUARD" s0 Bash "cd $AT && $lab ; bash scripts/android-upload-play.sh --track=internal" "" "AUTONOMOUS"
+expect deny "auditor: iOS archive upload in the audit tree" "$GUARD" s0 Bash "cd $AT && bash scripts/ios-archive.sh --upload -y" "" "PRODUCTION"
+expect deny "auditor: --public-beta in the audit tree" "$GUARD" s0 Bash "cd $AT && bash scripts/ios-archive.sh --upload --public-beta -y" "" "AUTONOMOUS"
+expect deny "auditor: force-push stays banned" "$GUARD" s0 Bash "git push -f origin x" "" "force-push"
+# The file that runs must be <audit top>/scripts/android-archive.sh, not a file of that name.
+mkdir -p "$AT/node_modules/x" && : >"$AT/node_modules/x/android-archive.sh" && : >"$AT/node_modules/x/bounded.sh"
+expect deny "auditor: an android-archive.sh in a subdirectory" "$GUARD" s0 Bash "cd $AT && bash node_modules/x/android-archive.sh --lab --prod" "" "AUTONOMOUS"
+expect deny "auditor: cd into a subdirectory, then its android-archive.sh" "$GUARD" s0 Bash "cd $AT/node_modules/x && bash android-archive.sh --lab --prod" "" "AUTONOMOUS"
+expect deny "auditor: a script word with no / (bash searches PATH)" "$GUARD" s0 Bash "cd $AT && bash android-archive.sh --lab --prod" "" "AUTONOMOUS"
+expect deny "auditor: cd scripts, then a bare script name" "$GUARD" s0 Bash "cd $AT/scripts && android-archive.sh --lab --prod" "" "AUTONOMOUS"
+expect deny "auditor: cd scripts, then ./android-archive.sh" "$GUARD" s0 Bash "cd $AT/scripts && bash ./android-archive.sh --lab" "" "PRODUCTION"
+expect deny "auditor: a bounded.sh in a subdirectory" "$GUARD" s0 Bash "cd $AT && bash node_modules/x/bounded.sh 45 -- bash scripts/android-archive.sh --lab" "" "same directory"
+# A changed file under scripts/ means the tree is not the commit under audit.
+DT="$work/qariah-v2-audit-dirty000"
+g -C "$P" worktree add -q --detach "$DT" qariah-main || bad "dirty audit tree" "git setup failed"
+expect allow "auditor: a clean second audit tree" "$GUARD" s0 Bash "cd $DT && $lab --prod"
+echo 'echo upload' >"$DT/scripts/android-archive.sh"
+expect deny "auditor: an audit tree with a changed scripts/ file" "$GUARD" s0 Bash "cd $DT && $lab --prod" "" "AUTONOMOUS"
+git -C "$DT" checkout -q -- scripts && : >"$DT/scripts/extra.sh"
+expect deny "auditor: an audit tree with a new scripts/ file" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+rm -f "$DT/scripts/extra.sh"
+# Second review: a glob, a script that git status cannot see, and a broken index.
+# The literal `x?` is a link to scripts/, so the text resolves to the real script, but bash
+# expands `x?` to `x0` first and runs x0/android-archive.sh.
+mkdir -p "$AT/x0" && : >"$AT/x0/android-archive.sh" && ln -s scripts "$AT/x?" && ln -s scripts "$AT/x*"
+expect deny "auditor: a ? glob in the script path" "$GUARD" s0 Bash "cd $AT && bash x?/android-archive.sh --lab" "" "PRODUCTION"
+expect deny "auditor: a * glob in the script path" "$GUARD" s0 Bash "cd $AT && bash x*/android-archive.sh --lab" "" "PRODUCTION"
+rm -rf "$AT/x0" "$AT/x?" "$AT/x*"
+for mark in skip-worktree assume-unchanged; do
+  git -C "$DT" update-index --"$mark" scripts/android-archive.sh
+  echo 'echo upload' >"$DT/scripts/android-archive.sh"
+  expect deny "auditor: an edited android-archive.sh marked $mark" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+  git -C "$DT" update-index --no-"$mark" scripts/android-archive.sh
+  git -C "$DT" checkout -q -- scripts/android-archive.sh
+done
+git -C "$DT" update-index --skip-worktree scripts/bounded.sh
+echo 'echo upload' >"$DT/scripts/bounded.sh"
+expect deny "auditor: an edited bounded.sh marked skip-worktree" "$GUARD" s0 Bash "cd $DT && bash scripts/bounded.sh 45 -- $lab" "" "PRODUCTION"
+git -C "$DT" update-index --no-skip-worktree scripts/bounded.sh
+git -C "$DT" checkout -q -- scripts/bounded.sh
+DT_INDEX="$(git -C "$DT" rev-parse --path-format=absolute --git-path index)"
+cp "$DT_INDEX" "$work/dt-index.bak"
+printf 'broken' >"$DT_INDEX"
+expect deny "auditor: an audit tree with a broken index" "$GUARD" s0 Bash "cd $DT && $lab" "" "PRODUCTION"
+cp "$work/dt-index.bak" "$DT_INDEX"
+expect allow "auditor: the same tree after the index is back" "$GUARD" s0 Bash "cd $DT && $lab"
+printf promoter >"$P/.claude/.autonomous-run"
+expect deny "promoter marker: --lab in the audit tree" "$GUARD" s0 Bash "cd $AT && $lab" "" "PRODUCTION"
+: >"$P/.claude/.autonomous-run"
+expect deny "auto-sprint marker (empty): --lab --prod in the audit tree" "$GUARD" s0 Bash "cd $AT && $lab --prod" "" "AUTONOMOUS"
+rm -f "$P/.claude/.autonomous-run"
+
+# ---------------------------------------------------------------------------------------
 echo "run limits"
 export QARIAH_RUN_STATE_DIR="$work/state"
 export QARIAH_POLICY_FILE="$work/policy.json"
