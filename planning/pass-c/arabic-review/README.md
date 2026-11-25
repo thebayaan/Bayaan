@@ -1,7 +1,16 @@
 # Qariah Arabic review pack (owner item O8), 2026-10-18
 
 This folder holds a draft Arabic translation of the Qariah text that upstream Bayaan does not translate.
-A native speaker must review it before the Pass C Arabic beta. Claude drafted it; nobody has reviewed it yet.
+Claude drafted it. No native speaker reviewed it, and no review is due before a release (owner decision of 2026-11-25, below).
+
+## Owner decision (2026-11-25): release without a native review
+
+The owner wrote: "Lets just release it. we can take feedback from the field." A native-speaker review is no longer a gate for a beta or a production release with the Arabic UI (TECH_DEBT #308, archived).
+
+- Feedback from users replaces the review. Write each correction in `Reviewer: correction` of the source sheet (the row that the pack names). Then run the generators, as the last item of the Sprint 51 section says.
+- The columns `Reviewer: approved? (Y/N)` and `Reviewer: correction` stay. A correction from the field goes there.
+- The text that has no Arabic yet (rows 374, 624–629 and 631, and two upstream masculine strings) is TECH_DEBT #427. An agent drafts that Arabic in the sheet; no review is due.
+- On 2026-11-25 the app files, the bundled catalog and the live R2 catalog matched the sheets (each generator `--check` passed).
 
 ## Sprint 51 pack (TECH_DEBT #308, GitHub #535), 2026-10-25
 
