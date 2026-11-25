@@ -19,7 +19,7 @@
     "_comment": "Read by scripts/play-rollout-mirror.mjs. Calendar mode (owner, 2026-11-21, 'Android ship'): an Android release with no iOS release beside it. Day d after `day1` sets the rung 1, 2, 5, 10, 20, 50, 100%, only up; a halted release is never changed; the script holds while the release is not PUBLISHED, and while `day1` is null. Set `day1` to the UTC date on which Play shows vc4924 PUBLISHED (node scripts/play-track.mjs production, the lifecycle line). The launch agent runs `mirror --apply` every 6 hours (scripts/play-rollout-mirror-local.sh) on origin/qariah-main, so this block takes effect when it merges.",
     "enabled": true,
     "schedule": "calendar",
-    "day1": null,
+    "day1": "2026-11-25",
     "androidVersionCode": 4924
   },
   "release": "3.2.5",
@@ -50,9 +50,9 @@
         "status": "inProgress",
         "userFraction": 0.01,
         "since": "2026-11-21T13:25Z",
-        "inReview": "Google review (lifecycle IN_REVIEW at the 2026-11-21 read back); Play serves vc4924 only after Google approves it, and if Managed publishing is on, after the owner presses Publish changes",
+        "inReview": "none: Google approved vc4924; lifecycle PUBLISHED at the 2026-11-25 read back (IN_REVIEW on 2026-11-24, #1096). day1 = 2026-11-25 (owner, #1146)",
         "alsoOnTrack": "vc3763 status=completed serves the other 99%",
-        "readBack": "play-track.mjs production, 2026-11-21: vc4924 inProgress 0.01 IN_REVIEW; vc3763 completed PUBLISHED"
+        "readBack": "play-track.mjs production, 2026-11-25: vc4924 inProgress 0.01 PUBLISHED live; vc3763 completed PUBLISHED"
       }
     },
     "ios": {
