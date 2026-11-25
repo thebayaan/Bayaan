@@ -134,6 +134,13 @@ const branding = {
   timestampCdnBase: process.env.EXPO_PUBLIC_TIMESTAMP_CDN_BASE || undefined,
 
   /**
+   * RFC-021: the surah artwork tiles of CarPlay, Android Auto and the widgets (`{n}.png`,
+   * `{n}-light.png`). Qariah's own copy (scripts/mirror-surah-artwork.mjs; Osman's OK,
+   * 2026-11-21), so a Qariah device does not call Bayaan's CDN (TECH_DEBT #286).
+   */
+  surahArtworkCdnBase: 'https://new.qariah-storage.xyz/assets/car/surah/',
+
+  /**
    * RFC-019: the bundled Zaynab Talha timings (`assets/data/timings/`). The lazy `require` keeps
    * the app.config.js Node eval from loading the TS timings registry (plain Node cannot require `.ts`).
    */

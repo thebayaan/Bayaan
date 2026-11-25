@@ -19,6 +19,17 @@ describe('branding invariants (config/branding.js)', () => {
     expect(branding.appName).toBe('Qariah');
   });
 
+  it('the car and widget surah artwork loads from Qariah storage, not from the upstream CDN (TECH_DEBT #286)', () => {
+    // @ai
+    const {normalizeSurahArtworkBase} = require('../../utils/surahArtworkBase');
+    expect(branding.surahArtworkCdnBase).toMatch(
+      /^https:\/\/[^/]*qariah[^/]*\//,
+    );
+    expect(normalizeSurahArtworkBase(branding.surahArtworkCdnBase)).toBe(
+      branding.surahArtworkCdnBase,
+    );
+  });
+
   it("App Store id is Qariah's own listing, not the inherited upstream one (S32: 'Write a Review' had deep-linked to the wrong listing)", () => {
     expect(branding.appStoreId).toBe('1594917787');
   });
