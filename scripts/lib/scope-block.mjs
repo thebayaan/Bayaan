@@ -11,9 +11,9 @@
 // The bug lane has its own contract (`scripts/lib/evidence-block.mjs`: a crash signature
 // and a Sentry, PostHog or repro pointer). Scoped work has no crash, so it has this one
 // instead. An issue with the label `scoped` and a valid block is in the taxonomy bucket
-// `scoped` (scripts/lib/triage-taxonomy.mjs), and the auto-sprint picks up one bundle of
-// them a run (the issues of one `bundle:<type>` label, at most `scopedPickup.max`;
-// docs/operations/auto-sprint-policy.json).
+// `scoped` (scripts/lib/triage-taxonomy.mjs), and the auto-sprint picks up every eligible
+// bundle of them a run (bundle by bundle, a bundle = the issues of one `bundle:<type>` label;
+// `scopedPickup` in docs/operations/auto-sprint-policy.json, owner 2026-11-24).
 //
 // Shape (Markdown bullets, case-insensitive keys, one per line):
 //
