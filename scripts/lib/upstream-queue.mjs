@@ -3,12 +3,14 @@
 // scripts/lib/upstream-queue.mjs — the queue of Qariah's open PRs on thebayaan/Bayaan.
 // ---------------------------------------------------------------------------
 // Pure functions for scripts/upstream-queue.mjs. The rule (docs/operations/standing-rules/fork-upstream.md,
-// "Fork discipline & upstream PRs"): keep the open queue at about 6 or fewer; group
-// the maintainer pings into ONE round-up comment on the most contextual PR;
-// ping again only after 7 days or more. The Steward refuses to propose a new
-// post over the limit, and drafts (never posts) the round-up text.
+// "Fork discipline & upstream PRs"): the open queue has no limit (owner,
+// 2026-11-24: "lets not have a limit on upstream patches"); group the
+// maintainer pings into ONE round-up comment on the most contextual PR; ping
+// again only after 7 days or more. The Steward drafts (never posts) the
+// round-up text. `--limit=<n>` still sets a limit for one run.
 
-export const QUEUE_LIMIT = 6;
+/** No limit (null). A number sets one. */
+export const QUEUE_LIMIT = null;
 export const PING_DAYS = 7;
 
 const DAY = 86400000;
@@ -51,7 +53,7 @@ export function queueItem(pr, activity = {}, ctx) {
 /**
  * The queue summary.
  * @param {Array} items  queueItem() rows
- * @param {{limit?:number, pingDays?:number}} o
+ * @param {{limit?:number|null, pingDays?:number}} o
  */
 export function summarize(items, o = {}) {
   const limit = o.limit ?? QUEUE_LIMIT;
@@ -64,8 +66,8 @@ export function summarize(items, o = {}) {
   return {
     open: sorted.length,
     limit,
-    overLimit: sorted.length > limit,
-    canPropose: sorted.length <= limit,
+    overLimit: limit != null && sorted.length > limit,
+    canPropose: limit == null || sorted.length <= limit,
     onMaintainer: onMaintainer.length,
     onUs: sorted.length - onMaintainer.length,
     oldestIdleDays: oldestIdle,
@@ -77,7 +79,7 @@ export function summarize(items, o = {}) {
 /** The table for a report or a card. */
 export function renderTable(summary) {
   const lines = [
-    `Open Qariah PRs on thebayaan/Bayaan: ${summary.open} (limit ${summary.limit}${summary.overLimit ? ', OVER' : ''}); ${summary.onMaintainer} wait on the maintainer, ${summary.onUs} on us; the oldest wait is ${summary.oldestIdleDays} days.`,
+    `Open Qariah PRs on thebayaan/Bayaan: ${summary.open} (${summary.limit == null ? 'no limit' : `limit ${summary.limit}`}${summary.overLimit ? ', OVER' : ''}); ${summary.onMaintainer} wait on the maintainer, ${summary.onUs} on us; the oldest wait is ${summary.oldestIdleDays} days.`,
     '',
     '| PR | Title | Age (d) | Idle (d) | Last by | Waits on |',
     '|---|---|---|---|---|---|',

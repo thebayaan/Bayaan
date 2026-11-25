@@ -207,7 +207,7 @@ describe('buildRecord and holdReasons', () => {
     assert.equal(rec.mode, 'dry-run');
     assert.equal(rec.issue, 739);
   });
-  it('holds on an Expo major change, a seam file, and too many files', () => {
+  it('holds on an Expo major change, a seam file, and too many files when a limit is set', () => {
     const rec = buildRecord(
       {...meta, expoMajor: {ours: 57, theirs: 58}},
       facts,
@@ -217,10 +217,13 @@ describe('buildRecord and holdReasons', () => {
     assert.match(rec.held[0], /Expo major 57 → 58/);
     const seam = holdReasons({conflicts: [{file: 'services/auth/x.ts'}]}, SYNC);
     assert.match(seam[0], /seam file conflict: services\/auth\/x.ts/);
-    const many = holdReasons(
-      {conflicts: Array.from({length: 61}, (_, i) => ({file: `f${i}.ts`}))},
-      SYNC,
-    );
+    const sixtyOne = {
+      conflicts: Array.from({length: 61}, (_, i) => ({file: `f${i}.ts`})),
+    };
+    // No conflict-count limit since 2026-11-24 (maxConflictFiles: null).
+    assert.equal(SYNC.maxConflictFiles, null);
+    assert.deepEqual(holdReasons(sixtyOne, SYNC), []);
+    const many = holdReasons(sixtyOne, {...SYNC, maxConflictFiles: 60});
     assert.match(many[0], /61 conflict files is more than the limit of 60/);
   });
   it('keeps a resolution given by the Steward over the plan', () => {
