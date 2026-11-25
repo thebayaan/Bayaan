@@ -112,7 +112,9 @@ jest.mock('@sentry/react-native', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  lostToWriteErrorTotal,
   mergeV1IntoLocalStores,
+  PERSIST_CONFIRM_TIMEOUT_MS,
   V1_FAVORITE_SURAHS_KEY,
   V1_RESTORE_FLAG_KEY,
   type RestoreMergeResult,
@@ -164,7 +166,12 @@ function candidateTotalOf(state: QariahUserStateV1): number {
 }
 
 function recitersLedger(r: RestoreMergeResult): number {
-  return r.recitersAdded + r.recitersSkippedNoSlug + r.recitersAlreadyPresent;
+  return (
+    r.recitersAdded +
+    r.recitersSkippedNoSlug +
+    r.recitersAlreadyPresent +
+    r.recitersLostToWriteError
+  );
 }
 
 function recitationsLedger(r: RestoreMergeResult): number {
@@ -174,7 +181,8 @@ function recitationsLedger(r: RestoreMergeResult): number {
     r.recitationsSkippedNoSurah +
     r.recitationsSkippedNoReciter +
     r.recitationsSkippedNoRewayat +
-    r.recitationsAlreadyPresent
+    r.recitationsAlreadyPresent +
+    r.recitationsLostToWriteError
   );
 }
 
@@ -263,6 +271,10 @@ describe('mergeV1IntoLocalStores — the merge ledger', () => {
       recitationsSkippedNoSlug: 1,
       surahsAdded: 1,
       surahsAlreadyPresent: 1,
+      // #216 — healthy writes: nothing is lost.
+      recitersLostToWriteError: 0,
+      recitationsLostToWriteError: 0,
+      surahsLostToWriteError: 0,
     });
 
     // Per-class reconciliation — this is the invariant, not the numbers above.
@@ -523,5 +535,121 @@ describe('mergeV1IntoLocalStores — a failed sidecar write', () => {
       recitersAdded: 1,
     });
     expect(await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY)).toBe('1');
+  });
+});
+
+// TECH_DEBT #216 — the reciter and recitation merges are an in-memory `set()`,
+// and zustand writes the store to disk with `void setItem()`. On a full device
+// (QARIAHV2-20) that write fails after the `set()` succeeded. The merge used
+// to count the rows anyway, so the user saw "Favorites restored" and PostHog
+// recorded `reciters_added` / `recitations_added` for rows gone at the next
+// launch. The merge now waits for a write confirmation from each store.
+describe('mergeV1IntoLocalStores — a failed store write', () => {
+  const RECITERS_KEY = useFavoriteRecitersStore.persist.getOptions().name!;
+  const LOVED_KEY = useLovedStore.persist.getOptions().name!;
+
+  /** Make AsyncStorage.setItem behave as `impl` for one key only. */
+  function overrideSetItem(target: string, impl: () => Promise<void>): void {
+    const mock = AsyncStorage.setItem as unknown as jest.Mock;
+    const original = mock.getMockImplementation();
+    mock.mockImplementation((key: string, ...rest: unknown[]) => {
+      if (key === target) return impl();
+      return original?.(key, ...rest);
+    });
+    storageRestores.push(() => {
+      if (original) mock.mockImplementation(original);
+    });
+  }
+
+  function failStoreWrite(target: string, message: string): void {
+    overrideSetItem(target, () => Promise.reject(new Error(message)));
+  }
+
+  it('does not count reciters the store write never saved', async () => {
+    failStoreWrite(RECITERS_KEY, 'SQLITE_FULL');
+
+    const state = stateWith({
+      reciters: [
+        reciterRow('alpha-reciter', 'Alpha Reciter'),
+        reciterRow(null, 'Beta Reciter'),
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    expect(result.recitersAdded).toBe(0);
+    expect(result.recitersLostToWriteError).toBe(2);
+    expect(recitersLedger(result)).toBe(candidateTotalOf(state));
+    expect(lostToWriteErrorTotal(result)).toBe(2);
+    // The in-session state is still correct; only the disk copy is missing.
+    expect(
+      useFavoriteRecitersStore.getState().isFavoriteReciter(ALPHA.id),
+    ).toBe(true);
+  });
+
+  it('does not count recitations the store write never saved', async () => {
+    failStoreWrite(LOVED_KEY, 'NSCocoaErrorDomain 640');
+
+    const state = stateWith({
+      reciters: [reciterRow('alpha-reciter', 'Alpha Reciter')],
+      recitations: [
+        recitationRow('alpha-reciter', 'Alpha Reciter', 1),
+        recitationRow('alpha-reciter', 'Alpha Reciter', 2),
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    // The reciter store write was healthy, so that class still counts.
+    expect(result.recitersAdded).toBe(1);
+    expect(result.recitersLostToWriteError).toBe(0);
+    expect(result.recitationsAdded).toBe(0);
+    expect(result.recitationsLostToWriteError).toBe(2);
+    expect(recitationsLedger(result)).toBe(state.favorites.recitations.length);
+  });
+
+  it('reports a zero restore when every class lost its write', async () => {
+    failStoreWrite(RECITERS_KEY, 'SQLITE_FULL');
+    failStoreWrite(LOVED_KEY, 'SQLITE_FULL');
+    failSidecar('setItem', 'SQLITE_FULL');
+
+    const state = stateWith({
+      reciters: [reciterRow('alpha-reciter', 'Alpha Reciter')],
+      recitations: [recitationRow('alpha-reciter', 'Alpha Reciter', 2)],
+      surahs: [{surahNumber: 18, addedAt: AT}],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    const restored =
+      result.recitersAdded + result.recitationsAdded + result.surahsAdded;
+    // The modal shows "Favorites restored" only when restored > 0.
+    expect(restored).toBe(0);
+    expect(lostToWriteErrorTotal(result)).toBe(3);
+    expect(
+      recitersLedger(result) + recitationsLedger(result) + surahsLedger(result),
+    ).toBe(candidateTotalOf(state));
+    // The restore still finishes and sets the done flag.
+    expect(await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY)).toBe('1');
+  });
+
+  it('counts a write that does not settle in time as lost', async () => {
+    jest.useFakeTimers();
+    try {
+      overrideSetItem(RECITERS_KEY, () => new Promise<void>(() => undefined));
+
+      const state = stateWith({
+        reciters: [reciterRow('alpha-reciter', 'Alpha Reciter')],
+      });
+
+      const pending = mergeV1IntoLocalStores(state);
+      await jest.advanceTimersByTimeAsync(PERSIST_CONFIRM_TIMEOUT_MS);
+      const result = await pending;
+
+      expect(result.recitersAdded).toBe(0);
+      expect(result.recitersLostToWriteError).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

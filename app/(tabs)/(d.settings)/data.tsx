@@ -38,7 +38,10 @@ import {
   commitImport,
   type ImportCandidate,
 } from '@/services/userState/exportImport';
-import {isV1RestoreDone} from '@/services/userState/v1Restore';
+import {
+  isV1RestoreDone,
+  lostToWriteErrorTotal,
+} from '@/services/userState/v1Restore';
 import {ImportConfirmModal} from '@/components/auth/ImportConfirmModal';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import * as Sentry from '@sentry/react-native';
@@ -131,12 +134,16 @@ export default function YourDataScreen() {
     try {
       const r = await commitImport(importCandidate.state);
       const total = r.recitersAdded + r.recitationsAdded + r.surahsAdded;
-      if (total === 0 && r.surahsLostToWriteError > 0) {
+      const lostTotal = lostToWriteErrorTotal(r); // @ai TECH_DEBT #216
+      if (total === 0 && lostTotal > 0) {
         // #394 — the surah write failed, so "Nothing new to add" would be a
         // false explanation. This screen is where the restore flow sends
         // people to retry, so it must not report the failure as a no-op.
+        // TECH_DEBT #216 — the reciter and recitation writes count too. // @ai
         showToast(
-          t('qariah:data.surahFavoritesNotSaved'),
+          lostTotal === r.surahsLostToWriteError
+            ? t('qariah:data.surahFavoritesNotSaved')
+            : t('qariah:data.importFailed'),
           t('qariah:data.outOfStorageRetry'),
           'error',
         );

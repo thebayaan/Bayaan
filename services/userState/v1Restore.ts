@@ -46,6 +46,53 @@ import {enqueueFavoritesSync} from './syncBus';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {RECITERS, type Reciter, type Rewayat} from '@/data/reciterData';
+// @ai-start
+import {
+  persistWriteMark,
+  persistWriteSince,
+  type PersistWriteOutcome,
+} from '@/services/storage/hydrationGuardedStorage';
+
+/**
+ * TECH_DEBT #216 — the longest time the merge waits for a store write to
+ * reach disk. A healthy write takes milliseconds. The limit stops a write
+ * that never settles from holding the restore modal on "Restoring…". A write
+ * that is not confirmed in this time counts as lost.
+ */
+export const PERSIST_CONFIRM_TIMEOUT_MS = 10_000;
+
+/** A persisted zustand store: the part of its `persist` API this file uses. */
+interface PersistedStore {
+  persist: {getOptions: () => {name?: string}};
+}
+
+/**
+ * Start a write confirmation for a persisted store. Call it BEFORE the
+ * `set()` calls. The returned function waits for the last write after the
+ * mark and resolves `true` only when that write reached disk.
+ *
+ * No write after the mark resolves `false`: the caller changed the store, so
+ * a missing write means the change did not go through the guarded storage.
+ */
+function beginWriteConfirmation(store: PersistedStore): () => Promise<boolean> {
+  const name = store.persist.getOptions().name;
+  if (!name) return () => Promise.resolve(false);
+  const mark = persistWriteMark(name);
+  return async () => {
+    const outcome = persistWriteSince(name, mark);
+    if (!outcome) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<PersistWriteOutcome | 'timeout'>(resolve => {
+      timer = setTimeout(() => resolve('timeout'), PERSIST_CONFIRM_TIMEOUT_MS);
+    });
+    try {
+      return (await Promise.race([outcome, timeout])) === 'written';
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+}
+// @ai-end
 
 // @ai-start
 /**
@@ -379,13 +426,37 @@ export interface RestoreMergeResult {
    * failed WRITE loses only the additions — the already-present rows came FROM
    * disk and are still there.
    *
-   * The reciter and recitation classes are NOT covered. They count after a
-   * synchronous in-memory store update, and their disk write goes through
-   * zustand's fire-and-forget `setItem`. On a full device that write can still
-   * fail after this function returns; the out-of-storage notice (#398) fires,
-   * but these counts do not drop. TECH_DEBT #216.
+   * The reciter and recitation classes have their own fields below
+   * (TECH_DEBT #216).
    */
   surahsLostToWriteError: number;
+  /**
+   * TECH_DEBT #216 — reciter favorites that the store write did not save.
+   *
+   * The reciter merge is an in-memory `set()`. zustand then writes the store
+   * to disk with `void setItem()`, and on a full device (QARIAHV2-20) that
+   * write fails. The merge now waits for a write confirmation from the
+   * guarded storage. `recitersAdded` counts the additions only when the write
+   * reached disk; otherwise the additions land here:
+   *
+   *     recitersAdded + recitersSkippedNoSlug + recitersAlreadyPresent
+   *       + recitersLostToWriteError === candidate reciters
+   *
+   * The in-session state still holds the additions, but the next launch
+   * reads the disk, so the user does not keep them.
+   */
+  recitersLostToWriteError: number;
+  /** TECH_DEBT #216 — the same as `recitersLostToWriteError`, for `lovedStore`. */
+  recitationsLostToWriteError: number;
+}
+
+/** The sum of the three `*LostToWriteError` fields. // @ai */
+export function lostToWriteErrorTotal(result: RestoreMergeResult): number {
+  return (
+    result.recitersLostToWriteError +
+    result.recitationsLostToWriteError +
+    result.surahsLostToWriteError
+  );
 }
 
 export async function mergeV1IntoLocalStores(
@@ -404,6 +475,8 @@ export async function mergeV1IntoLocalStores(
     recitationsAlreadyPresent: 0,
     surahsAlreadyPresent: 0,
     surahsLostToWriteError: 0,
+    recitersLostToWriteError: 0,
+    recitationsLostToWriteError: 0,
   };
 
   // 1. Reciter favorites — look up v2 Reciter by slug, then add via the
@@ -431,10 +504,15 @@ export async function mergeV1IntoLocalStores(
     queuedReciterIds.add(reciter.id);
     recitersToAdd.push(reciter);
   }
-  result.recitersAdded = addFavoriteRecitersBatch(recitersToAdd);
+  // #216 — provisional until the store write is confirmed (see below).
+  const confirmReciters = beginWriteConfirmation(useFavoriteRecitersStore);
+  const pendingRecitersAdded = addFavoriteRecitersBatch(recitersToAdd);
 
   // 2. Recitation favorites — map (slug, surahNumber, rewayah-name) into lovedStore.
   const loved = useLovedStore.getState();
+  // #216 — the same provisional count as the reciters above.
+  const confirmRecitations = beginWriteConfirmation(useLovedStore);
+  let pendingRecitationsAdded = 0;
   for (const rec of state.favorites.recitations) {
     if (rec.surahNumber === null) {
       // Sprint 13 — was incorrectly bucketed under recitationsSkippedNoSlug
@@ -464,8 +542,20 @@ export async function mergeV1IntoLocalStores(
       continue;
     }
     loved.toggleLoved(reciter.id, surahId, rewayat.id);
-    result.recitationsAdded++;
+    pendingRecitationsAdded++;
   }
+
+  // #216 — the counts are true only when the store write reached disk. Each
+  // write is a whole-store snapshot, so the last write after the mark carries
+  // every addition. Wait for both stores together.
+  const [recitersSaved, recitationsSaved] = await Promise.all([
+    pendingRecitersAdded > 0 ? confirmReciters() : Promise.resolve(true),
+    pendingRecitationsAdded > 0 ? confirmRecitations() : Promise.resolve(true),
+  ]);
+  if (recitersSaved) result.recitersAdded = pendingRecitersAdded;
+  else result.recitersLostToWriteError = pendingRecitersAdded;
+  if (recitationsSaved) result.recitationsAdded = pendingRecitationsAdded;
+  else result.recitationsLostToWriteError = pendingRecitationsAdded;
 
   // 3. Plain surah favorites — no v2 UI; persist them to a sidecar AsyncStorage
   // key so future UI work can surface them without re-running the migration.

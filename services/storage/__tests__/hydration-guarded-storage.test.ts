@@ -24,6 +24,8 @@
 import {
   createHydrationGuardedStateStorage,
   mergeDeferredWrite,
+  persistWriteMark,
+  persistWriteSince,
 } from '../hydrationGuardedStorage';
 
 // The Sentry SDK registers a module-level setInterval at import time, which
@@ -344,5 +346,119 @@ describe('mergeDeferredWrite', () => {
 
   it('replays verbatim when storage holds nothing', () => {
     expect(mergeDeferredWrite(blob({a: 1}), null)).toBe(blob({a: 1}));
+  });
+});
+
+// TECH_DEBT #216 — a caller (the v1 restore) waits for a write confirmation
+// before it counts what it saved. zustand calls `setItem` inside `set()`, so
+// the record must exist as soon as `setItem` is CALLED, not when it settles.
+describe('write confirmation (persistWriteMark / persistWriteSince)', () => {
+  const readError = new Error('NSCocoaErrorDomain Code=257');
+
+  it('has no write after a mark until setItem is called', async () => {
+    const gate = gatedStorage(blob({favourites: []}));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+    gate.resolveRead();
+    await read;
+
+    const mark = persistWriteMark(KEY);
+    expect(persistWriteSince(KEY, mark)).toBeNull();
+
+    // Not awaited: the record must exist synchronously.
+    void storage.setItem(KEY, blob({favourites: ['alpha']}));
+    const outcome = persistWriteSince(KEY, mark);
+    expect(outcome).not.toBeNull();
+    await expect(outcome).resolves.toBe('written');
+  });
+
+  it('resolves failed when the base storage rejects the write', async () => {
+    const gate = gatedStorage(blob({favourites: []}));
+    gate.base.setItem.mockRejectedValueOnce(new Error('SQLITE_FULL'));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+    gate.resolveRead();
+    await read;
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: ['alpha']}));
+
+    await expect(persistWriteSince(KEY, mark)).resolves.toBe('failed');
+  });
+
+  it('reports the LAST write after the mark', async () => {
+    const gate = gatedStorage(blob({favourites: []}));
+    gate.base.setItem.mockRejectedValueOnce(new Error('SQLITE_FULL'));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+    gate.resolveRead();
+    await read;
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: ['alpha']})); // fails
+    await storage.setItem(KEY, blob({favourites: ['alpha', 'beta']})); // lands
+
+    await expect(persistWriteSince(KEY, mark)).resolves.toBe('written');
+  });
+
+  it('resolves refused when the hydrating read failed', async () => {
+    const gate = gatedStorage(blob({favourites: ['alpha']}));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+    gate.failRead(readError);
+    await expect(read).rejects.toBe(readError);
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: ['gamma']}));
+
+    await expect(persistWriteSince(KEY, mark)).resolves.toBe('refused');
+  });
+
+  it('settles a deferred write with the outcome of its replay', async () => {
+    const gate = gatedStorage(blob({favourites: ['alpha']}));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: [], lastPlayed: 'surah-2'}));
+    const outcome = persistWriteSince(KEY, mark);
+    expect(outcome).not.toBeNull();
+
+    gate.resolveRead();
+    await read;
+
+    await expect(outcome).resolves.toBe('written');
+  });
+
+  it('settles a deferred write as refused when the replay is dropped', async () => {
+    // The deferred write adds no key storage lacks, so the guard drops it and
+    // stored keys win: the change did not reach disk.
+    const gate = gatedStorage(blob({favourites: ['alpha']}));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: ['alpha', 'beta']}));
+    const outcome = persistWriteSince(KEY, mark);
+
+    gate.resolveRead();
+    await read;
+
+    await expect(outcome).resolves.toBe('refused');
+  });
+
+  it('settles a deferred write as refused when the read fails', async () => {
+    const gate = gatedStorage(blob({favourites: ['alpha']}));
+    const storage = createHydrationGuardedStateStorage(KEY, gate.base);
+    const read = storage.getItem(KEY);
+
+    const mark = persistWriteMark(KEY);
+    await storage.setItem(KEY, blob({favourites: [], extra: 'x'}));
+    const outcome = persistWriteSince(KEY, mark);
+
+    gate.failRead(readError);
+    await expect(read).rejects.toBe(readError);
+
+    await expect(outcome).resolves.toBe('refused');
   });
 });

@@ -34,6 +34,7 @@ import BottomSheetModal from '@/components/auth/QariahBottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
 import {
+  lostToWriteErrorTotal,
   mergeV1IntoLocalStores,
   skipV1Restore,
   type RestoreCandidate,
@@ -187,6 +188,8 @@ export function V1RestoreModal({
         recitations_already_present: result.recitationsAlreadyPresent,
         surahs_already_present: result.surahsAlreadyPresent,
         surahs_lost_to_write_error: result.surahsLostToWriteError,
+        reciters_lost_to_write_error: result.recitersLostToWriteError, // @ai #216
+        recitations_lost_to_write_error: result.recitationsLostToWriteError, // @ai #216
       });
 
       // See `shouldReportZeroMerge` above for why this fires and when it
@@ -215,6 +218,8 @@ export function V1RestoreModal({
         restored_total: restored,
         surahs_added: result.surahsAdded,
         surahs_lost_to_write_error: result.surahsLostToWriteError,
+        reciters_lost_to_write_error: result.recitersLostToWriteError, // @ai #216
+        recitations_lost_to_write_error: result.recitationsLostToWriteError, // @ai #216
       };
       if (shouldReportZeroMerge(candidateTotal, restored, alreadyPresent)) {
         Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
@@ -227,8 +232,10 @@ export function V1RestoreModal({
       // #394 — reported independently of the zero-merge arm, and on the same
       // counters, because a storage failure can eat the surah rows while the
       // other two classes merge fine. That outcome carries `restored > 0`,
-      // which every zero-merge condition excludes.
-      if (shouldReportWriteLoss(result.surahsLostToWriteError)) {
+      // which every zero-merge condition excludes. TECH_DEBT #216 adds the
+      // reciter and recitation store writes to the same total. // @ai
+      const lostTotal = lostToWriteErrorTotal(result);
+      if (shouldReportWriteLoss(lostTotal)) {
         Sentry.captureMessage(WRITE_LOSS_MESSAGE, {
           level: 'error',
           tags: {scope: 'v1-restore-write-loss'},
@@ -254,13 +261,18 @@ export function V1RestoreModal({
           formatCommaList(parts),
           'done',
         );
-      } else if (result.surahsLostToWriteError > 0) {
+      } else if (lostTotal > 0) {
         // #394 — nothing landed BECAUSE the device could not store it. The
         // "nothing matched" copy below would be a false explanation here, and
         // it is the one the user can act on: this failure is retryable once
-        // there is room.
+        // there is room. TECH_DEBT #216: when the reciter or recitation write
+        // failed too, the surah-only title is wrong, so use the general one.
+        // @ai
+        const onlySurahsLost = lostTotal === result.surahsLostToWriteError;
         showToast(
-          t('qariah:data.surahFavoritesNotSaved'),
+          onlySurahsLost
+            ? t('qariah:data.surahFavoritesNotSaved')
+            : t('qariah:v1.restoreFailed'),
           t('qariah:v1.outOfStorage'),
           'error',
         );

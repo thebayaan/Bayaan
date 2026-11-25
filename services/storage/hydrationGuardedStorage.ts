@@ -218,6 +218,64 @@ export function mergeDeferredWrite(
 }
 
 /**
+ * WRITE CONFIRMATION (TECH_DEBT #216)
+ * -----------------------------------
+ * zustand calls `setItem` as `void setItem()`, so a caller that changes a
+ * store cannot know whether the change reached disk. Most callers do not need
+ * to know. The v1 restore does: it tells the user "Favorites restored" and
+ * reports counts to PostHog, and on a full device (QARIAHV2-20) the write
+ * fails after the in-memory `set()` succeeded.
+ *
+ * Each write through this adapter records its outcome under its storage key:
+ *
+ *   - `written` — the base storage resolved the write.
+ *   - `failed`  — the base storage rejected the write (#398 handles the notice).
+ *   - `refused` — the guard did not write: the hydrating read failed, or a
+ *                 deferred write was dropped and not replayed.
+ *
+ * zustand calls the adapter synchronously inside `set()`, so the outcome of a
+ * write is registered before `set()` returns. A caller takes a mark with
+ * `persistWriteMark(key)` before its `set()` calls, and then awaits
+ * `persistWriteSince(key, mark)`. Each write is a whole-store snapshot, so the
+ * LAST write after the mark tells whether the final state reached disk.
+ */
+export type PersistWriteOutcome = 'written' | 'failed' | 'refused';
+
+interface PersistWriteRecord {
+  seq: number;
+  outcome: Promise<PersistWriteOutcome>;
+}
+
+const lastPersistWrites = new Map<string, PersistWriteRecord>();
+let persistWriteSeq = 0;
+
+function recordPersistWrite(
+  name: string,
+  outcome: Promise<PersistWriteOutcome>,
+): void {
+  persistWriteSeq += 1;
+  lastPersistWrites.set(name, {seq: persistWriteSeq, outcome});
+}
+
+/** A mark for `persistWriteSince`: the sequence number of the last write. */
+export function persistWriteMark(name: string): number {
+  return lastPersistWrites.get(name)?.seq ?? 0;
+}
+
+/**
+ * The outcome of the last write to `name` after `mark`, or `null` when no
+ * write to `name` happened after the mark.
+ */
+export function persistWriteSince(
+  name: string,
+  mark: number,
+): Promise<PersistWriteOutcome> | null {
+  const record = lastPersistWrites.get(name);
+  if (!record || record.seq <= mark) return null;
+  return record.outcome;
+}
+
+/**
  * Wraps a raw string storage so a write is deferred while the hydrating read is
  * in flight, and refused once that read has failed.
  *
@@ -240,11 +298,27 @@ export function createHydrationGuardedStateStorage(
   let reportedWriteFailure = false;
   let suppressedWrites = 0;
   let deferredWrites = 0;
+  // TECH_DEBT #216 — the callers that wait on a deferred write. The held write
+  // settles them all, because the last held snapshot subsumes the earlier ones.
+  let deferredWaiters: Array<(outcome: PersistWriteOutcome) => void> = [];
 
-  /** The real write, plus the #398 failure handling. Never rejects. */
-  const writeThrough = async (name: string, value: string): Promise<void> => {
+  const settleDeferredWaiters = (outcome: PersistWriteOutcome): void => {
+    const waiters = deferredWaiters;
+    deferredWaiters = [];
+    for (const resolve of waiters) resolve(outcome);
+  };
+
+  /**
+   * The real write, plus the #398 failure handling. Never rejects. It resolves
+   * with the outcome, so a caller can wait for a write confirmation (#216).
+   */
+  const writeThrough = async (
+    name: string,
+    value: string,
+  ): Promise<PersistWriteOutcome> => {
     try {
       await base.setItem(name, value);
+      return 'written';
     } catch (error) {
       // zustand calls setItem as `void setItem()`, so a rejection here is an
       // UNHANDLED rejection today. Catching converts it into a signal and
@@ -268,6 +342,7 @@ export function createHydrationGuardedStateStorage(
           fingerprint: ['persist-write-failed'],
         });
       }
+      return 'failed';
     }
   };
 
@@ -284,9 +359,13 @@ export function createHydrationGuardedStateStorage(
     if (!pending) return;
 
     const replayValue = mergeDeferredWrite(pending.value, storedValue);
-    if (replayValue === null) return;
+    if (replayValue === null) {
+      // The held write is dropped, so its change did not reach disk.
+      settleDeferredWaiters('refused');
+      return;
+    }
     // `writeThrough` handles its own failures and never rejects.
-    writeThrough(pending.name, replayValue);
+    writeThrough(pending.name, replayValue).then(settleDeferredWaiters);
   };
 
   return {
@@ -303,6 +382,7 @@ export function createHydrationGuardedStateStorage(
         // Never replay after a failed read: the held snapshot is the store's
         // DEFAULTS, and writing it is exactly the #329 loss.
         deferredWrite = undefined;
+        settleDeferredWaiters('refused');
         if (!reportedReadFailure) {
           reportedReadFailure = true;
           Sentry.captureMessage('persist-read-failed', {
@@ -329,6 +409,12 @@ export function createHydrationGuardedStateStorage(
         // and this fires on every boot for two stores (GitHub #457).
         deferredWrite = {name, value};
         deferredWrites += 1;
+        recordPersistWrite(
+          name,
+          new Promise<PersistWriteOutcome>(resolve => {
+            deferredWaiters.push(resolve);
+          }),
+        );
         if (!reportedDeferral) {
           reportedDeferral = true;
           Sentry.addBreadcrumb({
@@ -348,6 +434,7 @@ export function createHydrationGuardedStateStorage(
 
       if (readState === 'failed') {
         suppressedWrites += 1;
+        recordPersistWrite(name, Promise.resolve('refused'));
         if (!reportedSuppression) {
           reportedSuppression = true;
           Sentry.addBreadcrumb({
@@ -373,7 +460,11 @@ export function createHydrationGuardedStateStorage(
         return;
       }
 
-      await writeThrough(name, value);
+      // Record the outcome BEFORE the await: zustand calls this inside `set()`,
+      // so the record exists when `set()` returns (#216).
+      const outcome = writeThrough(name, value);
+      recordPersistWrite(name, outcome);
+      await outcome;
     },
 
     // Not guarded: removeItem only runs from an explicit `persist.clearStorage()`
@@ -381,6 +472,7 @@ export function createHydrationGuardedStateStorage(
     // deferred write, so a clear cannot be undone by a replay landing after it.
     removeItem: (name: string) => {
       deferredWrite = undefined;
+      settleDeferredWaiters('refused');
       return base.removeItem(name);
     },
   };

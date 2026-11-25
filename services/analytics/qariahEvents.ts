@@ -382,8 +382,8 @@ export interface V1RestoreMergedProps {
    *  added nor skipped, so before #388 they were invisible here — which made a
    *  benign re-run (restored 0, every skip 0) unreadable in the funnel and
    *  indistinguishable from a real merge failure. `added + skipped +
-   *  already_present + surahs_lost_to_write_error` reconciles to
-   *  `candidate_total`.
+   *  already_present + the three *_lost_to_write_error` reconciles to
+   *  `candidate_total` (the reciter and recitation terms since TECH_DEBT #216).
    *
    *  The last term used to be the honest exception: the plain-surah branch
    *  writes through a single try/catch, so an AsyncStorage failure aborted the
@@ -399,6 +399,12 @@ export interface V1RestoreMergedProps {
    *  before #394 they were counted as added, which put the loss behind
    *  `restored_total > 0` where the zero-merge alarm could never see it. */
   surahs_lost_to_write_error: number;
+  /** TECH_DEBT #216 — reciter and recitation favorites that the store write
+   *  did not save (a full device, QARIAHV2-20). `reciters_added` and
+   *  `recitations_added` exclude them: they count only the additions that a
+   *  confirmed write saved. // @ai */
+  reciters_lost_to_write_error: number;
+  recitations_lost_to_write_error: number;
 }
 
 /** The user declined the restore (Skip, backdrop dismiss, or the zero-item
