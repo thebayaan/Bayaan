@@ -139,7 +139,8 @@ const branding = {
    * 2026-11-21), so a Qariah device does not call Bayaan's CDN (TECH_DEBT #286). The host
    * comes from .env.local, as the timestamp base does. Unset falls back to the upstream CDN.
    */
-  surahArtworkCdnBase: process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE || undefined,
+  surahArtworkCdnBase:
+    process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE || undefined,
 
   /**
    * RFC-019: the bundled Zaynab Talha timings (`assets/data/timings/`). The lazy `require` keeps

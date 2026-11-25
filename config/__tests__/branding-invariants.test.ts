@@ -22,7 +22,8 @@ describe('branding invariants (config/branding.js)', () => {
   it('the car and widget surah artwork base comes from EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE (TECH_DEBT #286)', () => {
     // @ai-start
     const before = process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE;
-    process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE = 'https://cdn.example.com/s/';
+    process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE =
+      'https://cdn.example.com/s/';
     try {
       jest.isolateModules(() => {
         expect(require('../branding.js').surahArtworkCdnBase).toBe(
@@ -30,7 +31,8 @@ describe('branding invariants (config/branding.js)', () => {
         );
       });
     } finally {
-      if (before === undefined) delete process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE;
+      if (before === undefined)
+        delete process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE;
       else process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE = before;
     }
     const example = require('fs').readFileSync(
