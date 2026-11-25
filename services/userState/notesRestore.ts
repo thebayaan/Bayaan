@@ -39,9 +39,9 @@ export const NOTES_RESTORED_AT_KEY = NOTES_RESTORED_AT_BASE_KEY;
 // @ai-end
 
 export type NotesRestoreResult =
-  // @ai `incomplete`: QF had more notes than the listing read. The restore
-  // merged what it read and did not set the done flag, so it runs again.
-  | {kind: 'restored'; count: number; incomplete?: true}
+  // @ai TECH_DEBT #255: the restore reads one page of QF notes (at most
+  // `NOTES_PAGE_LIMIT`) and then sets the done flag, also when QF has more.
+  | {kind: 'restored'; count: number}
   | {kind: 'already-done'; count: number | null}
   | {kind: 'no-auth'}
   | {kind: 'empty'}
@@ -210,11 +210,11 @@ export async function restoreQfNotesOnce(): Promise<NotesRestoreResult> {
     if (done) return {kind: 'already-done', count: done.count} as const;
 
     try {
-      // @ai A truncated listing must not set the done flag (it would never
-      // run again). It still merges what it read; the qf_note_id dedupe
-      // makes the next run safe.
-      const {notes: list, complete} = await qfNotes.listAllNotes();
-      if (list.length === 0 && complete) {
+      // @ai TECH_DEBT #255 — owner decision 2026-11-25: restore at most one
+      // page of notes. The flag is set after that page, so the restore does
+      // not list again at each launch when QF has more notes.
+      const {notes: list} = await qfNotes.listNotesPage();
+      if (list.length === 0) {
         await writeFlag(flagKey, 0);
         return {kind: 'empty'} as const;
       }
@@ -232,11 +232,6 @@ export async function restoreQfNotesOnce(): Promise<NotesRestoreResult> {
         }
       }
 
-      // @ai-start
-      if (!complete) {
-        return {kind: 'restored', count: inserted, incomplete: true} as const;
-      }
-      // @ai-end
       await writeFlag(flagKey, inserted);
       return {kind: 'restored', count: inserted} as const;
     } catch (err) {

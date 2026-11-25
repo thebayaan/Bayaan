@@ -1,12 +1,12 @@
 // @ai
-// TECH_DEBT #244 (Stage-2 review) — `listNotes()` follows the QF cursor.
+// TECH_DEBT #255 — `listNotes()` reads ONE page of QF notes.
 //
-// `GET /auth/v1/notes` is cursor-paginated. One call read only the first
-// page, so the notes restore lost every note after it. The request params are
-// `limit` + `cursor`, as QF's own client types them
-// (quran.com-frontend-next `GetAllNotesQueryParams`) and as the QF "Get all
-// notes" page documents them. The general `first` / `after` params are for
-// other endpoints. The SDK is a mock; no test calls QF.
+// `GET /auth/v1/notes` is cursor-paginated (`limit` + `cursor`, as QF's own
+// client types them in quran.com-frontend-next `GetAllNotesQueryParams`). The
+// cursor loop was never proven against the live API, and a truncated listing
+// made the restore list again at each launch. Owner decision 2026-11-25: show
+// 50 notes or fewer. So the listing sends one request with `{limit: 50}` and
+// never a cursor. The SDK is a mock; no test calls QF.
 
 const mockList = jest.fn();
 
@@ -20,11 +20,19 @@ jest.mock('@/services/auth/qfOAuth', () => ({
 
 jest.mock('@sentry/react-native', () => ({captureMessage: jest.fn()}));
 
-import {listAllNotes, listNotes} from '../notes';
+import {NOTES_PAGE_LIMIT, listNotes, listNotesPage} from '../notes';
 
-function page(ids: string[], endCursor: string | null, hasNextPage: boolean) {
+function ids(n: number, prefix = 'n'): string[] {
+  return Array.from({length: n}, (_, i) => `${prefix}${i + 1}`);
+}
+
+function page(
+  noteIds: string[],
+  endCursor: string | null,
+  hasNextPage: boolean,
+) {
   return {
-    data: ids.map(id => ({id, body: id, ranges: ['1:1-1:1']})),
+    data: noteIds.map(id => ({id, body: id, ranges: ['1:1-1:1']})),
     pagination: {endCursor, hasNextPage},
   };
 }
@@ -33,37 +41,28 @@ beforeEach(() => {
   mockList.mockReset();
 });
 
-describe('listNotes — cursor pagination', () => {
-  it('sends limit, then limit + cursor, while hasNextPage is true', async () => {
-    mockList
-      .mockResolvedValueOnce(page(['n1', 'n2'], 'c1', true))
-      .mockResolvedValueOnce(page(['n3', 'n4'], 'c2', true))
-      .mockResolvedValueOnce(page(['n5'], null, false));
+describe('listNotes — one page', () => {
+  it('uses a page size of 50, the largest value QF documents', () => {
+    expect(NOTES_PAGE_LIMIT).toBe(50);
+  });
+
+  it('sends one request with limit only, and no cursor', async () => {
+    mockList.mockResolvedValue(page(['n1', 'n2'], 'c1', true));
 
     const notes = await listNotes();
 
-    expect(notes.map(n => n.id)).toEqual(['n1', 'n2', 'n3', 'n4', 'n5']);
-    expect(mockList.mock.calls.map(c => c[0])).toEqual([
-      {limit: 50},
-      {limit: 50, cursor: 'c1'},
-      {limit: 50, cursor: 'c2'},
-    ]);
+    expect(notes.map(n => n.id)).toEqual(['n1', 'n2']);
+    expect(mockList).toHaveBeenCalledTimes(1);
+    expect(mockList.mock.calls[0][0]).toEqual({limit: 50});
   });
 
-  it('sends no first or after param', async () => {
-    mockList
-      .mockResolvedValueOnce(page(['n1'], 'c1', true))
-      .mockResolvedValueOnce(page(['n2'], null, false));
+  it('does not follow the cursor when QF says more pages exist', async () => {
+    mockList.mockResolvedValue(page(ids(50), 'c1', true));
 
-    await listNotes();
+    const notes = await listNotes();
 
-    for (const [query] of mockList.mock.calls) {
-      expect(query).not.toHaveProperty('first');
-      expect(query).not.toHaveProperty('after');
-      expect(
-        Object.keys(query).every(k => k === 'limit' || k === 'cursor'),
-      ).toBe(true);
-    }
+    expect(notes).toHaveLength(50);
+    expect(mockList).toHaveBeenCalledTimes(1);
   });
 
   it('reads one page when the response has no pagination', async () => {
@@ -75,91 +74,57 @@ describe('listNotes — cursor pagination', () => {
     expect(mockList).toHaveBeenCalledTimes(1);
   });
 
-  it('stops when a page adds no new note (a cursor that does not move)', async () => {
-    mockList
-      .mockResolvedValueOnce(page(['n1'], 'c1', true))
-      .mockResolvedValue(page(['n1'], 'c2', true));
+  it('keeps the limit when a response holds more than 50 notes', async () => {
+    mockList.mockResolvedValue(page(ids(60), null, false));
 
-    const notes = await listNotes();
+    const listing = await listNotesPage();
 
-    expect(notes.map(n => n.id)).toEqual(['n1']);
-    expect(mockList).toHaveBeenCalledTimes(2);
-  });
-
-  it('stops at the page cap (100 pages x 50 = 5000 notes)', async () => {
-    let n = 0;
-    mockList.mockImplementation(async () => {
-      n += 1;
-      return page([`n${n}`], `c${n}`, true);
-    });
-
-    const notes = await listNotes();
-
-    expect(mockList).toHaveBeenCalledTimes(100);
-    expect(notes).toHaveLength(100);
+    expect(listing.notes).toHaveLength(50);
+    expect(listing.notes[49].id).toBe('n50');
+    expect(listing.hasMore).toBe(true);
   });
 });
 
-// @ai The restore sets its done flag after a listing. A listing that stopped
-// while QF still said "more pages" must say so, or the rest is lost for good.
-describe('listAllNotes — completeness', () => {
+describe('listNotesPage — hasMore', () => {
   // A fresh module per test, so its once-per-process Sentry latch is unset.
   function fresh(): {
-    listAll: typeof listAllNotes;
+    listPage: typeof listNotesPage;
     captureMessage: jest.Mock;
   } {
     jest.resetModules();
     return {
-      listAll: require('../notes').listAllNotes,
+      listPage: require('../notes').listNotesPage,
       captureMessage: require('@sentry/react-native').captureMessage,
     };
   }
 
-  it('is complete when the last page has no next page', async () => {
-    const {listAll, captureMessage} = fresh();
-    mockList
-      .mockResolvedValueOnce(page(['n1'], 'c1', true))
-      .mockResolvedValueOnce(page(['n2'], null, false));
+  it('is false when the page has no next page, and reports nothing', async () => {
+    const {listPage, captureMessage} = fresh();
+    mockList.mockResolvedValue(page(['n1', 'n2'], null, false));
 
-    const listing = await listAll();
+    const listing = await listPage();
 
-    expect(listing.complete).toBe(true);
+    expect(listing.hasMore).toBe(false);
     expect(listing.notes.map(n => n.id)).toEqual(['n1', 'n2']);
     expect(captureMessage).not.toHaveBeenCalled();
   });
 
-  it('is incomplete when hasNextPage is true and no cursor comes', async () => {
-    const {listAll, captureMessage} = fresh();
-    mockList.mockResolvedValueOnce(page(['n1'], null, true));
+  it('is true when QF says more pages exist, and reports to Sentry once', async () => {
+    const {listPage, captureMessage} = fresh();
+    mockList.mockResolvedValue(page(ids(50), 'c1', true));
 
-    const listing = await listAll();
+    const first = await listPage();
+    const second = await listPage();
 
-    expect(listing).toEqual({
-      notes: [expect.objectContaining({id: 'n1'})],
-      complete: false,
-    });
+    expect(first.hasMore).toBe(true);
+    expect(second.hasMore).toBe(true);
+    expect(captureMessage).toHaveBeenCalledTimes(1);
     expect(captureMessage).toHaveBeenCalledWith(
-      'qf-notes-list-truncated',
+      'qf-notes-list-more-than-one-page',
       expect.objectContaining({
-        fingerprint: ['qf-notes-list-truncated'],
+        level: 'info',
+        fingerprint: ['qf-notes-list-more-than-one-page'],
       }),
     );
-  });
-
-  it('is incomplete at the page cap, and reports to Sentry once', async () => {
-    const {listAll, captureMessage} = fresh();
-    let n = 0;
-    mockList.mockImplementation(async () => {
-      n += 1;
-      return page([`n${n}`], `c${n}`, true);
-    });
-
-    const first = await listAll();
-    n = 1000;
-    const second = await listAll();
-
-    expect(first.complete).toBe(false);
-    expect(second.complete).toBe(false);
-    expect(captureMessage).toHaveBeenCalledTimes(1);
   });
 });

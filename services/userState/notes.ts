@@ -57,7 +57,8 @@ export interface QfNote {
 interface QfNotesListResponse {
   notes?: QfNote[];
   data?: QfNote[];
-  /** Cursor pagination. The SDK camelizes the response keys. // @ai */
+  /** Cursor pagination. The SDK camelizes the response keys. The app reads
+   *  only `hasNextPage` (TECH_DEBT #255). // @ai */
   pagination?: {endCursor?: string | null; hasNextPage?: boolean};
 }
 
@@ -106,19 +107,15 @@ export function verseKeysToRange(verseKeys: string[]): string {
 
 // @ai-start
 /**
- * Notes per page (the `limit` query param). The QF "Get all notes" page
+ * Notes per request (the `limit` query param). The QF "Get all notes" page
  * documents `limit` from 1 to 50 (default 20).
+ *
+ * TECH_DEBT #255 — owner decision 2026-11-25: show 50 notes or fewer. The
+ * restore reads ONE page and does not follow the cursor. 50 is the largest
+ * documented value, so one request gets the most notes, and it is the value
+ * the app already sent, so the request to QF does not change.
  */
-const NOTES_PAGE_LIMIT = 50;
-/** Page cap: 100 pages x 50 = 5000 notes. It stops a loop on a bad cursor. */
-const NOTES_MAX_PAGES = 100;
-
-function readNextCursor(res: unknown): string | null {
-  if (!res || typeof res !== 'object') return null;
-  const p = (res as QfNotesListResponse).pagination;
-  if (!p?.hasNextPage) return null;
-  return typeof p.endCursor === 'string' && p.endCursor ? p.endCursor : null;
-}
+export const NOTES_PAGE_LIMIT = 50;
 
 /** True when the page says that QF has more notes after it. */
 function hasMorePages(res: unknown): boolean {
@@ -127,92 +124,59 @@ function hasMorePages(res: unknown): boolean {
 }
 
 /**
- * The notes that one listing read. `complete` is false when QF said that more
- * pages exist and the loop stopped anyway (no cursor, a cursor that does not
- * move, or the page cap). A caller must not record such a listing as done.
+ * The notes that one request read. `hasMore` is true when QF said that more
+ * notes exist after this page. The app does not read them (TECH_DEBT #255).
  */
 export interface QfNotesListing {
   notes: QfNote[];
-  complete: boolean;
+  hasMore: boolean;
 }
 
-let reportedTruncation = false;
+let reportedMoreNotes = false;
 
-function reportTruncation(reason: string, pages: number, notes: number): void {
-  if (__DEV__) {
-    console.warn(`[notes] listing stopped early (${reason}) after ${notes}`);
-  }
-  if (reportedTruncation) return;
-  reportedTruncation = true;
-  Sentry.captureMessage('qf-notes-list-truncated', {
-    level: 'warning',
-    tags: {scope: 'notes-restore', reason},
-    extra: {pages, notes},
-    fingerprint: ['qf-notes-list-truncated'],
+/**
+ * One Sentry event for each process when an account has more notes than one
+ * page. It tells us how many users the 50-note limit affects.
+ */
+function reportMoreNotes(notes: number): void {
+  if (reportedMoreNotes) return;
+  reportedMoreNotes = true;
+  Sentry.captureMessage('qf-notes-list-more-than-one-page', {
+    level: 'info',
+    tags: {scope: 'notes-restore'},
+    extra: {notes, limit: NOTES_PAGE_LIMIT},
+    fingerprint: ['qf-notes-list-more-than-one-page'],
   });
 }
 
 /**
- * All the user's QF notes.
+ * The user's QF notes: the first page only, at most `NOTES_PAGE_LIMIT`.
  *
- * TECH_DEBT #244 (Stage-2 review): `GET /auth/v1/notes` is cursor-paginated.
- * The response carries `pagination.hasNextPage` / `endCursor`. The request
- * params are `limit` and `cursor`:
- *   - QF's own client, quran.com-frontend-next,
- *     `src/utils/auth/types/Note/GetAllNotesQueryParams.ts`, types them as
- *     `{cursor?, limit?, sortBy?, withAttachedEntities?}` for `GET notes`.
- *   - The QF "Get all notes" page documents `limit` (1 to 50, default 20),
- *     `cursor` and `sortBy`.
- * The general `first` / `after` / `before` / `last` pagination section of the
- * QF docs applies to other endpoints (for example bookmark collections), not
- * to this one.
- *
- * Before this change one call read only the first page, so the notes
- * restore lost the rest. Now the function sends `{limit}`, then
- * `{limit, cursor: endCursor}` while `hasNextPage` is true. It stops at the
- * page cap, at an empty page, or when a page adds no new note (a cursor that
- * does not move).
+ * `GET /auth/v1/notes` is cursor-paginated (`limit` + `cursor`, as QF's own
+ * client types them in quran.com-frontend-next `GetAllNotesQueryParams`).
+ * TECH_DEBT #255: the cursor loop was never proven against the live API, and
+ * a truncated listing made the restore list again at each launch. The owner
+ * chose a limit instead (2026-11-25), so this function sends one request with
+ * `{limit}` and no cursor.
  */
 export async function listNotes(): Promise<QfNote[]> {
-  return (await listAllNotes()).notes;
+  return (await listNotesPage()).notes;
 }
 
 /**
- * `listNotes()` plus a completeness signal (see `QfNotesListing`). The notes
- * restore uses it, so a truncated listing does not set the done flag.
+ * `listNotes()` plus `hasMore` (see `QfNotesListing`). The notes restore uses
+ * it. It sends exactly one request.
  */
-export async function listAllNotes(): Promise<QfNotesListing> {
-  const out: QfNote[] = [];
-  const seen = new Set<string>();
-  let cursor: string | null = null;
-  for (let page = 0; page < NOTES_MAX_PAGES; page++) {
-    const query: {limit: number; cursor?: string} = cursor
-      ? {limit: NOTES_PAGE_LIMIT, cursor}
-      : {limit: NOTES_PAGE_LIMIT};
-    const res = await withQfCall('/notes', async () =>
-      getQfSdk().auth.v1.notes.list(query),
-    );
-    let added = 0;
-    for (const note of unwrapList(res)) {
-      if (seen.has(note.id)) continue;
-      seen.add(note.id);
-      out.push(note);
-      added += 1;
-    }
-    const next = readNextCursor(res);
-    if (!next || added === 0 || next === cursor) {
-      if (hasMorePages(res)) {
-        const reason = !next ? 'no-cursor' : 'stuck-cursor';
-        reportTruncation(reason, page + 1, out.length);
-        return {notes: out, complete: false};
-      }
-      return {notes: out, complete: true};
-    }
-    cursor = next;
-  }
-  // The page cap: the last page still said that more pages exist.
-  reportTruncation('page-cap', NOTES_MAX_PAGES, out.length);
-  return {notes: out, complete: false};
+export async function listNotesPage(): Promise<QfNotesListing> {
+  const res = await withQfCall('/notes', async () =>
+    getQfSdk().auth.v1.notes.list({limit: NOTES_PAGE_LIMIT}),
+  );
+  const all = unwrapList(res);
+  // QF documents 50 as the maximum. Keep the limit if a response is longer.
+  const notes = all.slice(0, NOTES_PAGE_LIMIT);
+  const hasMore = hasMorePages(res) || all.length > notes.length;
+  if (hasMore) reportMoreNotes(notes.length);
+  return {notes, hasMore};
 }
 // @ai-end
 

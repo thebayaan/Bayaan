@@ -14,12 +14,12 @@ jest.mock('../accountCleanup', () => ({
 }));
 
 const mockListNotes = jest.fn();
-let mockListComplete = true;
+let mockListHasMore = false;
 
 jest.mock('../notes', () => ({
-  listAllNotes: async () => ({
+  listNotesPage: async () => ({
     notes: await mockListNotes(),
-    complete: mockListComplete,
+    hasMore: mockListHasMore,
   }),
 }));
 
@@ -57,7 +57,7 @@ async function asAccount(hash: string): Promise<void> {
 beforeEach(async () => {
   jest.clearAllMocks();
   mockNextId = 0;
-  mockListComplete = true;
+  mockListHasMore = false;
   await AsyncStorage.clear();
   mockListNotes.mockResolvedValue([
     {id: 'qf-1', body: 'one', ranges: ['2:255-2:255']},
@@ -112,33 +112,34 @@ describe('M4 — per-account notes-restore flag', () => {
   });
 });
 
-// @ai A listing that QF says is incomplete (hasNextPage with no cursor, or
-// the page cap) must not set the done flag, or the rest is never restored.
-describe('a truncated QF notes listing', () => {
-  it('merges what it read and leaves the flag unset', async () => {
+// @ai TECH_DEBT #255 — owner decision 2026-11-25: the restore reads one page
+// (at most 50 notes) and sets the done flag after it, also when QF has more.
+// Before, a truncated listing left the flag unset and listed again at each
+// launch.
+describe('a QF notes listing with more than one page', () => {
+  it('merges the first page and sets the flag, so it does not list again', async () => {
     await asAccount('hash-a');
-    mockListComplete = false;
+    mockListHasMore = true;
 
     const result = await restoreQfNotesOnce();
 
-    expect(result).toEqual({kind: 'restored', count: 2, incomplete: true});
-    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).toBeNull();
-
-    // The next run lists again (and the dedupe skips the merged notes).
-    mockListComplete = true;
-    await restoreQfNotesOnce();
-    expect(mockListNotes).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({kind: 'restored', count: 2});
     expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).not.toBeNull();
+
+    // The next launch does not list again.
+    const again = await restoreQfNotesOnce();
+    expect(again).toMatchObject({kind: 'already-done', count: 2});
+    expect(mockListNotes).toHaveBeenCalledTimes(1);
   });
 
-  it('does not record an empty truncated listing as empty', async () => {
+  it('records an empty first page as empty', async () => {
     await asAccount('hash-a');
-    mockListComplete = false;
+    mockListHasMore = true;
     mockListNotes.mockResolvedValue([]);
 
     const result = await restoreQfNotesOnce();
 
-    expect(result).toEqual({kind: 'restored', count: 0, incomplete: true});
-    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).toBeNull();
+    expect(result).toEqual({kind: 'empty'});
+    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).not.toBeNull();
   });
 });
