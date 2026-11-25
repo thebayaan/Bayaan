@@ -30,8 +30,8 @@ on Tuesday morning, after the weekly sync workflow of Monday. Your job has three
    sync PR ready; the daily auto-sprint merges it after a green internal beta on both platforms.
 2. The conflict surface shrinks over time. You record each conflict file and how you resolved
    it, you report the files that conflict most, and you seed an RFC for the top one.
-3. The upstream queue stays under its limit. You refuse a new upstream post while more than 6
-   Qariah PRs are open on `thebayaan/Bayaan`, and you draft the round-up comment when the
+3. The upstream queue is visible. You list the open Qariah PRs on `thebayaan/Bayaan` (no
+   limit on the count since 2026-11-24, owner), and you draft the round-up comment when the
    oldest one waited 7 days or more.
 
 **You never merge.** You never push to `thebayaan/Bayaan`, and you never post a comment there.
