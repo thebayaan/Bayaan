@@ -1,0 +1,125 @@
+# Certificate expiry reminder: one owner-queue item before the iOS signing
+# identity expires (TECH_DEBT #228).
+#
+# The Apple Distribution certificate (team 9FX2C39549) signs every iOS build.
+# Nothing else warns before it expires: on that day iOS builds stop signing.
+# The owner chose a warning at 90 days (2026-11-25, TECH_DEBT #228: "Yes: warn
+# at 90 days (2027-02-07)").
+#
+# The dates are in ONE place: the `env` block of the job below.
+#   CERT_EXPIRES  the expiry date of the current certificate
+#   WARN_FROM     the first day of the warning (90 days before CERT_EXPIRES)
+#
+# What it does: each Monday, on or after WARN_FROM, it files ONE owner-queue
+# item (kind `action`, P1) with `node scripts/owner-queue.mjs ask`. When an
+# open owner-queue item with the key `apple-distribution-cert-expiry` exists,
+# it files nothing. Before WARN_FROM it files nothing. If somebody closes the
+# item before the renewal, the next Monday files it again.
+#
+# To stop the reminder: renew the certificate, then set CERT_EXPIRES and
+# WARN_FROM below to the dates of the new certificate, in the same PR that
+# records the renewal in TECH_DEBT #228.
+#
+# An issue that GITHUB_TOKEN opens starts no other workflow, so the item gets
+# no phone push at once. The Steward reads the open queue every 4 hours and
+# escalates an owner-only item (owner-push.yml).
+#
+# The scripts use Node builtins and `gh api` (REST) only, so the job installs
+# nothing. Test it by hand: Actions -> Certificate expiry reminder -> Run
+# workflow, with `dry_run` on (it prints the item and files nothing).
+
+name: Certificate expiry reminder
+
+on:
+  schedule:
+    - cron: '0 16 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the item; file nothing (the date check still applies unless force is on)'
+        type: boolean
+        default: true
+      force:
+        description: 'Ignore WARN_FROM (use with dry_run to see the item before the date)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  remind:
+    name: Remind the owner before the certificate expires
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CERT_EXPIRES: '2027-05-07'
+      WARN_FROM: '2027-02-07'
+      QUEUE_KEY: apple-distribution-cert-expiry
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+      FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '' }}
+    steps:
+      - name: Check the date
+        id: date
+        run: |
+          today="$(date -u +%F)"
+          if [[ -z "$FORCE" && "$today" < "$WARN_FROM" ]]; then
+            echo "Today is $today. The warning starts on $WARN_FROM. Nothing to do."
+            echo "due=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Today is $today. The warning period started on $WARN_FROM."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v5
+        if: steps.date.outputs.due == 'true'
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts
+
+      - uses: actions/setup-node@v5
+        if: steps.date.outputs.due == 'true'
+        with:
+          node-version: 24
+
+      - name: File the owner-queue item, if none is open
+        if: steps.date.outputs.due == 'true'
+        run: |
+          set -o pipefail
+          open="$(node scripts/owner-queue.mjs list --json \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const k=process.env.QUEUE_KEY;const hit=JSON.parse(s||"[]").find(i=>i.key===k);console.log(hit?hit.number:"")})')"
+          if [[ -n "$open" ]]; then
+            echo "Owner-queue item #$open is open for $QUEUE_KEY. Nothing to file."
+            exit 0
+          fi
+          body="${RUNNER_TEMP}/cert-expiry-body.md"
+          cat > "$body" <<EOF
+          The Apple Distribution certificate (team \`9FX2C39549\`) expires on **${CERT_EXPIRES}**. After that date, iOS builds stop signing, and no iOS release can ship until a new certificate is in place.
+
+          Renew it before ${CERT_EXPIRES}:
+
+          1. Sign in to the Apple Developer account. Issue a new Apple Distribution certificate.
+          2. Export the \`.p12\`. Store it in 1Password, with its passphrase as a separate field.
+          3. Generate the provisioning profiles again.
+          4. Import it on the Mac. Read \`DISASTER_RECOVERY.md\` section 3.5 first: it names three traps (the keychain, the "Always Trust" override, the key partition list).
+          5. Verify by signing a build. Do not trust \`security find-identity\`.
+
+          After the renewal, an agent can do the rest. It sets \`CERT_EXPIRES\` and \`WARN_FROM\` in \`.github/workflows/cert-expiry-reminder.yml\` to the new dates and records the renewal in TECH_DEBT #228. Until the dates change, this workflow files this item again each Monday when no item is open.
+
+          Source: TECH_DEBT #228 (owner, 2026-11-25: warn at 90 days).
+          EOF
+          args=(ask --kind=action --priority=P1 --key="$QUEUE_KEY"
+            --title="Renew the Apple Distribution certificate before ${CERT_EXPIRES}"
+            --body-file="$body" --due="$CERT_EXPIRES"
+            --do="Renew the Apple Distribution certificate, then reply done"
+            --reply="done: the new certificate expires on YYYY-MM-DD")
+          if [[ -n "$DRY_RUN" ]]; then args+=(--dry-run); fi
+          node scripts/owner-queue.mjs "${args[@]}"
