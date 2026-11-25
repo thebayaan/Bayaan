@@ -36,29 +36,23 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 
 - `qariah-main` — primary working branch. Tracks `origin/qariah-main`. Periodically merges `upstream/develop`.
 - `release/{version}` and `hotfix/{version}-{topic}` — cut when a release must ship off a base that is NOT current `qariah-main`.
-  **Since 2026-11-01, 3.2.3 from `qariah-main` rolls out on both stores** (iOS 3772 from `7bec559c`, Android vc3763
-  from `cfaa0c8e`; the 7-day ramp, `docs/operations/active-rollout.json`). Until it reaches 100%, the two lines below
-  still serve most users. At 100%, production is `qariah-main`, and the two lines retire.
-  **Two production lines are live (2026-10-13), one for each store:**
-  - **`release/3.2.0-pre-sdk56`** — **iOS** production: 3.2.1 (1718), phased release COMPLETE (100%)
-    since 2026-09-04. Built from `beb35bb3`, which is on this branch. The branch HEAD also carries the
-    beta 1767 work that came after it.
-  - **`hotfix/3.2.0-anr-splash`** — **Android** production: 3.2.1 (vc2027, commit `b5b032f9`), Play
-    production COMPLETE at 100% since 2026-10-19 (owner, PR #641; 20% from 2026-09-28, 40% from 2026-10-11, 80% by PR #598).
-    Cut from `beb35bb3`, not from
-    the release branch HEAD. `VERSION_CODE_OFFSET` is 734 on this branch and 359 on `qariah-main`; never
-    carry 734 to `qariah-main`. The hotfix plan is on this branch only: `planning/anr-hotfix-v2-plan.md`.
+  **Since 2026-11-24, production on both stores comes from `qariah-main` or from one short hotfix line** (TECH_DEBT #233).
+  Read `docs/operations/active-rollout.json` for the live builds before you reason about production:
+  - **Android** production: 3.2.3 (vc3763, `cfaa0c8e`, on `qariah-main`), 100%. 3.2.5 (vc4924, `442bcbc05`, on
+    `qariah-main`) ramps from 2026-11-21.
+  - **iOS** production: 3.2.4 (3774, `14851787a`), phased release COMPLETE. It comes from **`hotfix/3.2.3-ios-hang`**:
+    three commits on `7bec559c` (3.2.3 from `qariah-main`) that are not on `qariah-main`. Retire this branch when an
+    iOS build from `qariah-main` reaches 100%.
+  - **Retired:** `release/3.2.0-pre-sdk56` (iOS 3.2.1 (1718), tag `v3.2.1` = `beb35bb3`) and `hotfix/3.2.0-anr-splash`
+    (Android 3.2.1 (vc2027), tag `v3.2.1-android-2027` = `b5b032f9`). No production build comes from them, and the
+    2026-11-24 audit found no fix that `qariah-main` still owes (each one is on main, or the owner dropped it on
+    2026-09-13, TECH_DEBT #207). The branch delete waits for the owner's yes. Until then, do not build from them, and
+    never carry their `VERSION_CODE_OFFSET` 734 to `qariah-main` (359). Their plans stay on the branches and in the tags:
+    `git show v3.2.1:planning/release-3.2.0-pre-sdk56-plan.md`.
 
-  Both lines sit on Expo `^55.0.4` while `qariah-main` is on `^56.0.5` (SDK 56 landed via #257 *after*
-  the release base was frozen), so **the shipping tree is not `qariah-main`** — reconcile against the
-  line that ships to that store before you reason about, or write to, anything in production. Rollout
-  state: `docs/operations/active-rollout.json` (on `qariah-main`); the release plan lives **on the
-  release branch only** —
-  `git show origin/release/3.2.0-pre-sdk56:planning/release-3.2.0-pre-sdk56-plan.md`. Tooling is split
-  the same way, so check which branch a script is on before invoking it: anything the daily loop calls
-  must live on `qariah-main` (that split is what caused the iOS 20% hold to be missed). The
-  forward-port check `bash scripts/forward-port-debt.sh` (hard-rule #16) scans every
-  `release/*` and `hotfix/*` branch on `origin`.
+  Tooling that the daily loop calls must live on `qariah-main` (a script that lived only on a release branch is what
+  caused the iOS 20% hold to be missed). The forward-port check `bash scripts/forward-port-debt.sh` (hard-rule #16)
+  scans every `release/*` and `hotfix/*` branch on `origin`.
 - `chore/upstream-sync-{date}` — created weekly by the `.github/workflows/upstream-sync.yml` cron; reviewed manually before merging.
 - `qariah/{feature}` — feature branches off `qariah-main`. PR'd into `qariah-main`.
 
