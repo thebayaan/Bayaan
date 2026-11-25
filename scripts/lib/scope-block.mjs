@@ -39,6 +39,7 @@
 //   node scripts/lib/scope-block.mjs --file=body.md
 //   → prints JSON {ok, missing, errors, fields}; exit 0 when ok, 1 when not, 2 on an empty read.
 import {readFileSync} from 'node:fs';
+import {readStdin} from './evidence-block.mjs';
 import {pathToFileURL} from 'node:url';
 
 export const REQUIRED = [
@@ -146,7 +147,7 @@ function main() {
       if (!path) throw new Error('--file needs a path');
       text = readFileSync(path, 'utf8');
     } else if (!process.stdin.isTTY) {
-      text = readFileSync(0, 'utf8');
+      text = readStdin(); // not readFileSync(0): EAGAIN on a slow pipe
     }
   } catch (e) {
     console.log(JSON.stringify({ok: false, error: String(e.message)}));

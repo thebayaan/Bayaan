@@ -59,7 +59,8 @@ import {Buffer} from 'node:buffer';
 // Read all of stdin. `readFileSync(0)` throws EAGAIN when stdin is a pipe whose
 // writer is still slow (a network call such as `node scripts/gh-issue.mjs view`).
 // This waits 50 ms and tries again until the writer closes the pipe.
-function readStdin() {
+// scripts/lib/scope-block.mjs uses it too.
+export function readStdin() {
   const chunks = [];
   const buf = Buffer.alloc(65536);
   const nap = new Int32Array(new SharedArrayBuffer(4));
