@@ -120,14 +120,25 @@ describe('summarize and renderTable', () => {
       [317, 363, 493],
     );
   });
-  it('refuses over the limit', () => {
-    const many = Array.from({length: 7}, (_, i) =>
+  it('has no limit by default', () => {
+    const many = Array.from({length: 40}, (_, i) =>
       queueItem(pr(i + 1, '2026-11-01T00:00:00Z'), {}, ctx),
     );
     const s = summarize(many);
+    assert.equal(QUEUE_LIMIT, null);
+    assert.equal(s.limit, null);
+    assert.equal(s.overLimit, false);
+    assert.equal(s.canPropose, true);
+  });
+  it('refuses over a limit that a run sets', () => {
+    const many = Array.from({length: 7}, (_, i) =>
+      queueItem(pr(i + 1, '2026-11-01T00:00:00Z'), {}, ctx),
+    );
+    const s = summarize(many, {limit: 6});
     assert.equal(s.overLimit, true);
     assert.equal(s.canPropose, false);
-    assert.equal(summarize(many.slice(0, 6)).canPropose, true);
+    assert.equal(summarize(many.slice(0, 6), {limit: 6}).canPropose, true);
+    assert.match(renderTable(s), /\(limit 6, OVER\)/);
   });
   it('no round-up when every wait is short', () => {
     const s = summarize([queueItem(pr(1, '2026-11-04T00:00:00Z'), {}, ctx)]);
@@ -136,7 +147,7 @@ describe('summarize and renderTable', () => {
   });
   it('renders the table', () => {
     const md = renderTable(summarize(items));
-    assert.match(md, /^Open Qariah PRs on thebayaan\/Bayaan: 3 \(limit 6\)/);
+    assert.match(md, /^Open Qariah PRs on thebayaan\/Bayaan: 3 \(no limit\)/);
     assert.match(
       md,
       /\| \[#317\]\(https:\/\/github.com\/thebayaan\/Bayaan\/pull\/317\) \| PR 317 \| 106 \| 106 \| — \| maintainer \(no review yet\) \|/,

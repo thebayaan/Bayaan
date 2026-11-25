@@ -1,0 +1,74 @@
+name: Upstream queue snapshot
+
+# Writes the open Qariah PRs on thebayaan/Bayaan (with their comments and
+# reviews) to the branch `data/upstream-queue` of this repository, once a day.
+# Why (#1104): the cloud session of the Upstream Steward cannot read
+# thebayaan/Bayaan (its token is scoped to this repository, and the public API
+# answers 403 there). An Action can read the public repository. When the live
+# read fails, `scripts/upstream-queue.mjs` reads this snapshot.
+#
+# The branch holds one file, `upstream-queue.json`. A run adds a commit only
+# when the queue changes, or when the last snapshot is 48 h old or more.
+# It never force-pushes (hard rule #6).
+
+on:
+  schedule:
+    - cron: '30 5 * * *' # daily 05:30 UTC, before the Upstream Steward (Tuesday 06:00 UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-queue-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      UPSTREAM_AUTHOR: ${{ github.repository_owner }}
+      BRANCH: data/upstream-queue
+    steps:
+      - name: Checkout qariah-main
+        uses: actions/checkout@v4
+        with:
+          ref: qariah-main
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Read the upstream queue
+        run: node scripts/upstream-queue.mjs snapshot --out="$RUNNER_TEMP/upstream-queue.json"
+
+      - name: Commit the snapshot to the data branch
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          DIR="$RUNNER_TEMP/data"
+          NEW="$RUNNER_TEMP/upstream-queue.json"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git fetch --depth=1 origin "$BRANCH"
+            git worktree add -B "$BRANCH" "$DIR" FETCH_HEAD
+            OLD="$DIR/upstream-queue.json"
+            if [ -f "$OLD" ] &&
+               [ "$(jq -S 'del(.fetchedAt)' "$OLD")" = "$(jq -S 'del(.fetchedAt)' "$NEW")" ]; then
+              AGE_H=$(( ( $(date +%s) - $(date -d "$(jq -r .fetchedAt "$OLD")" +%s) ) / 3600 ))
+              if [ "$AGE_H" -lt 48 ]; then
+                echo "No change in the queue, and the snapshot is ${AGE_H} h old: no commit."
+                exit 0
+              fi
+            fi
+          else
+            git worktree add --detach "$DIR"
+            git -C "$DIR" checkout -q --orphan "$BRANCH"
+            git -C "$DIR" rm -rfq .
+          fi
+          cp "$NEW" "$DIR/upstream-queue.json"
+          git -C "$DIR" add upstream-queue.json
+          git -C "$DIR" commit -qm "data(upstream-queue): snapshot $(jq -r .fetchedAt "$NEW")"
+          git -C "$DIR" push origin "$BRANCH"

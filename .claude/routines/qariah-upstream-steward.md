@@ -66,9 +66,11 @@ node scripts/upstream-queue.mjs check
 node scripts/upstream-queue.mjs round-up --out=build/upstream-round-up.md
 ```
 
-Put the table in your report. `check` exit 1 means the queue is over its limit: you propose no
-new upstream post this run (the seam report of step 5 still runs; a seed is a fork draft, not a
-post). When `round-up` writes a file, put its text in your report under "Round-up draft (not
+Put the table in your report. The queue has no limit (owner, 2026-11-24), so `check` exits 0;
+it exits 1 only when a run passes `--limit=<n>`. When the live read of `thebayaan/Bayaan` fails
+(the cloud token gets 403, #1104), the script reads the daily snapshot on the branch
+`data/upstream-queue` (`.github/workflows/upstream-queue-snapshot.yml`) and says so on stderr.
+Put that line in your report; a line with `STALE` is a finding (file it with `owner-queue.mjs`). When `round-up` writes a file, put its text in your report under "Round-up draft (not
 posted)". When `scripts/owner-queue.mjs` exists, also file it:
 `node scripts/owner-queue.mjs ask --kind=info --title="Upstream round-up draft" --body-file=build/upstream-round-up.md --run=upstreamSteward`.
 You never post the round-up yourself.
@@ -105,8 +107,9 @@ node scripts/upstream-seam.mjs record --issue=<n> --mode=dry-run --plan > build/
 
 Read the last line of `build/upstream-plan.md`.
 
-**`HELD: ...`** (a seam file conflicts, the Expo major changes, or more than
-`adopt.upstreamSync.maxConflictFiles` files conflict): do not resolve. Run
+**`HELD: ...`** (a seam file conflicts, or the Expo major changes; the conflict count holds a
+sync only when `adopt.upstreamSync.maxConflictFiles` is a number, and it is `null` since
+2026-11-24): do not resolve. Run
 `node scripts/upstream-seam.mjs record --issue=<n> --mode=dry-run --write` (the record of the
 dry run), then `git merge --abort`. Open a docs-only PR with the record line, on a branch
 `qariah/fix-upstream-sync-record-$DATE` off `origin/qariah-main`, title
@@ -176,7 +179,7 @@ node scripts/upstream-seam.mjs propose
 Post the report as a comment on the sync PR (`gh pr comment <n> --body-file build/upstream-seam-report.md`).
 `propose` writes `planning/rfc-seeds/<date>-<slug>.md`: a fork draft in the RFC template shape.
 Commit it on the sync branch (or on the record PR when the sync is HELD). It is never posted:
-a person turns it into an RFC with the `qariah-rfc-author` skill, and only under the queue limit.
+a person turns it into an RFC with the `qariah-rfc-author` skill.
 
 ### 5b. Rows that wait for an absorption (every run with a sync, since 2026-11-13)
 
