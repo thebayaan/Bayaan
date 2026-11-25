@@ -63,7 +63,7 @@ these once the signal is quiet on builds ≥ that versionCode (and reopens on a 
 - #730 — fixed-in:3813 — Copy and Share as Text give plain translation text, no footnote HTML (PR #737, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
 - #731 — fixed-in:3813 — the Share as Image file is qariah-share.png (PR #738, auto-sprint 2026-11-03); internal beta 3.2.3 (3813). Close at production.
 - #532 — fixed-in:3718 — a surah's reciter list shows complete recitations first (Sprint 51, PR #700); internal beta 3.2.2 (3718). Close at production via prod-close.mjs.
-- #535 — fixed-in:3718 — the English UI says "Qariah(s)" (Sprint 51); the Arabic word waits for the reviewer (TECH_DEBT #308). Close at production.
+- #535 — fixed-in:3718 — the English UI says "Qariah(s)" (Sprint 51); the Arabic keeps the feminine words of glossary rows 1 and 2 (no native review, owner 2026-11-25; TECH_DEBT #308 archived). Close at production.
 - #555 — fixed-in:3718 — a curated-playlist surah opens its reciter list (Sprint 51). Close at production.
 - #557 — fixed-in:3718 — a one-reciter run of surahs continues with the next surah by the same reciter; playlists stop (Sprint 51). Close at production.
 - #680 — fixed-in:3718 — "Arabic text only" is the first control of Mushaf Settings (Sprint 51). Close at production.
