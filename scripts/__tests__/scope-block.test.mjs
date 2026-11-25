@@ -89,6 +89,18 @@ test('the CLI exits 0, 1 and 2', () => {
   assert.equal(run('').status, 2);
 });
 
+test('the CLI reads a slow pipe (EAGAIN on a non-blocking stdin)', () => {
+  // `gh issue view <n> --json body -q .body | node scope-block.mjs` gave
+  // EAGAIN with readFileSync(0) (2026-11-24). The writer here waits first.
+  const writer = `setTimeout(() => process.stdout.write(${JSON.stringify(GOOD)}), 300)`;
+  const r = spawnSync(
+    '/bin/sh',
+    ['-c', '"$0" -e "$1" | "$0" "$2"', process.execPath, writer, CLI],
+    {encoding: 'utf8'},
+  );
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 test('the taxonomy puts a `scoped` issue in its own bucket, after a decision label', () => {
   assert.ok(BUCKETS.scoped);
   assert.equal(BUCKETS.scoped.loopEligible, false);
