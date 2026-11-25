@@ -10,6 +10,7 @@ export function NativeSwitch({
   onValueChange,
   disabled,
   accessibilityLabel,
+  accessibilityHint,
   style,
   testID,
 }: NativeSwitchProps) {
@@ -20,6 +21,7 @@ export function NativeSwitch({
       onValueChange={onValueChange}
       disabled={disabled}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       trackColor={{false: native.trackOff, true: native.trackOn}}
       thumbColor="#FFFFFF"
       ios_backgroundColor={native.trackOff}

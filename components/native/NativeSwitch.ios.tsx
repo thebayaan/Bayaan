@@ -2,6 +2,7 @@
 import React from 'react';
 import {Host, Toggle} from '@expo/ui/swift-ui';
 import {
+  accessibilityHint as a11yHint,
   accessibilityLabel as a11yLabel,
   disabled as disabledModifier,
   labelsHidden,
@@ -16,6 +17,7 @@ export function NativeSwitch({
   onValueChange,
   disabled,
   accessibilityLabel,
+  accessibilityHint,
   style,
   testID,
 }: NativeSwitchProps) {
@@ -23,6 +25,7 @@ export function NativeSwitch({
   const modifiers = [labelsHidden(), tint(native.trackOn)];
   if (disabled) modifiers.push(disabledModifier(true));
   if (accessibilityLabel) modifiers.push(a11yLabel(accessibilityLabel));
+  if (accessibilityHint) modifiers.push(a11yHint(accessibilityHint));
   return (
     <Host
       matchContents

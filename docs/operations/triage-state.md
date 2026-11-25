@@ -44,6 +44,12 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #1058 — fixed-in:5004 — the iOS Arabic-only switch uses the native toggle (PR #1092); internal beta 3.2.5 (5004) (PR #1114)
+- #1066 — fixed-in:5004 — the publish guard admits the Auditor --lab build in its audit tree, and refuses a `..` cd target (PR #1113); internal beta 3.2.5 (5004) (PR #1114)
+- #1067 — fixed-in:5004 — release-audit reads the after block of an upgrade install file (PR #1111); internal beta 3.2.5 (5004) (PR #1114)
+- #1077 — fixed-in:5004 — a failed Settings link open on iOS is caught (PR #1091); internal beta 3.2.5 (5004) (PR #1114)
+- #908 — fixed-in:5004 — Sentry car-root parity test; the Android ANR watchdog stops in the background; internal beta 3.2.5 (5004) (PR #1114)
+- #909 — fixed-in:5004 — the error screen shows the Sentry reference id; internal beta 3.2.5 (5004) (PR #1114)
 - #832 — fixed-in:4642 — each Android evidence directory records the installed build (PR #839); internal beta 3.2.5 (4642) (PR #959)
 - #835 — fixed-in:4642 — the owner queue builds the promotion reply itself (PR #840); internal beta 3.2.5 (4642) (PR #959)
 - #895 — fixed-in:4642 — a WDA tap by accessibility id makes no full tree read (PR #943); internal beta 3.2.5 (4642) (PR #959)

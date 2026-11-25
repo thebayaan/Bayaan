@@ -12,8 +12,16 @@
 // view always shows the Arabic text only, so there the switch is on and
 // disabled, and a line under it says why; "View Type" below it changes the
 // view.
+//
+// iOS (#1058): use NativeSwitch (a SwiftUI toggle), like the other switches
+// of the sheet. React Native's iOS Switch (RCTSwitchComponentView, RN 0.86 to
+// 0.88) sends a UISwitch change that UIKit defers after a drag without a null
+// check of its event emitter. When the sheet unmounts the switch first, the
+// app crashes (EXC_BAD_ACCESS at 0x30 in EventEmitter::dispatchEvent).
+// Android keeps the React Native switch, which has no such crash.
 import React from 'react';
 import {
+  Platform,
   Switch,
   Text,
   View,
@@ -23,6 +31,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {useTranslation} from 'react-i18next';
+import {NativeSwitch} from '@/components/native/NativeSwitch';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useArabicOnlyStore, type ReadingAids} from '@/store/arabicOnlyStore';
 
@@ -111,18 +120,30 @@ export const ArabicOnlySwitch: React.FC<ArabicOnlySwitchProps> = ({
     <View style={styles.card}>
       <View style={styles.optionRow}>
         <Text style={styles.optionLabel}>{label}</Text>
-        <Switch
-          accessibilityLabel={label}
-          accessibilityHint={pageView ? pageViewHelp : undefined}
-          testID="mushaf-arabic-only-switch"
-          trackColor={trackColor}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={trackColor.false}
-          value={value}
-          disabled={pageView}
-          onValueChange={setArabicOnly}
-          style={styles.switchStyle}
-        />
+        {Platform.OS === 'ios' ? (
+          <NativeSwitch
+            accessibilityLabel={label}
+            accessibilityHint={pageView ? pageViewHelp : undefined}
+            testID="mushaf-arabic-only-switch"
+            value={value}
+            disabled={pageView}
+            onValueChange={setArabicOnly}
+            style={styles.switchStyle}
+          />
+        ) : (
+          <Switch
+            accessibilityLabel={label}
+            accessibilityHint={pageView ? pageViewHelp : undefined}
+            testID="mushaf-arabic-only-switch"
+            trackColor={trackColor}
+            thumbColor="#FFFFFF"
+            ios_backgroundColor={trackColor.false}
+            value={value}
+            disabled={pageView}
+            onValueChange={setArabicOnly}
+            style={styles.switchStyle}
+          />
+        )}
       </View>
       {pageView && (
         <Text

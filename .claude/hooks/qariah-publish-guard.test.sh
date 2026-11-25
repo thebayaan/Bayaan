@@ -246,12 +246,14 @@ check "a command with the bare approval text is DENIED" 2 \
 # The fixture's script prints what a passing `promotion verify` prints, for the commit of
 # the promote tree. A real run reads GitHub (scripts/__tests__/promotion-approval.test.mjs).
 PROMO="$FIX/promote"
+# bounded.sh is committed, as in the real repository: the guard compares each script that
+# runs with its blob in HEAD (#1066 review).
+: >"$MAIN/scripts/bounded.sh"
+git -C "$MAIN" add scripts/bounded.sh
+git -C "$MAIN" commit -qm bounded
 git -C "$MAIN" worktree add -q --detach "$PROMO" qariah-main
 APPR_SHA="$(git -C "$PROMO" rev-parse HEAD)"
 git -C "$MAIN" config core.excludesFile /dev/null
-printf 'scripts/bounded.sh\n' >>"$MAIN/.git/info/exclude"
-: >"$PROMO/scripts/bounded.sh"
-: >"$MAIN/scripts/bounded.sh"
 write_verify() { # $1=exit code  $2=stdout
   cat >"$MAIN/scripts/owner-reply.mjs" <<NODE
 console.log('$2'); process.exit($1);
@@ -276,6 +278,34 @@ check "approved: another variable before the publish is DENIED" 2 \
 check "approved: a tree with a changed script is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 rm -f "$PROMO/scripts/changed-by-hand.sh"
+# #1066 review: a script that git status cannot see, a glob, and a broken index.
+for mark in skip-worktree assume-unchanged; do
+  git -C "$PROMO" update-index --"$mark" scripts/ios-archive.sh
+  echo 'echo prod' >"$PROMO/scripts/ios-archive.sh"
+  check "approved: an edited script marked $mark is DENIED" 2 \
+    "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+  git -C "$PROMO" update-index --no-"$mark" scripts/ios-archive.sh
+  git -C "$PROMO" checkout -q -- scripts/ios-archive.sh
+done
+git -C "$PROMO" update-index --skip-worktree scripts/bounded.sh
+echo 'echo prod' >"$PROMO/scripts/bounded.sh"
+check "approved: an edited bounded.sh marked skip-worktree is DENIED" 2 \
+  "cd $PROMO && bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+git -C "$PROMO" update-index --no-skip-worktree scripts/bounded.sh
+git -C "$PROMO" checkout -q -- scripts/bounded.sh
+# The literal `x?` is a link to scripts/, but bash expands `x?` to `x0` first.
+mkdir -p "$PROMO/x0" && : >"$PROMO/x0/ios-archive.sh" && ln -s scripts "$PROMO/x?"
+check "approved: a glob in the script path is DENIED" 2 \
+  "cd $PROMO && bash x?/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+rm -rf "$PROMO/x0" "$PROMO/x?"
+PROMO_INDEX="$(git -C "$PROMO" rev-parse --path-format=absolute --git-path index)"
+cp "$PROMO_INDEX" "$FIX/promo-index.bak"
+printf 'broken' >"$PROMO_INDEX"
+check "approved: a tree with a broken index is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+cp "$FIX/promo-index.bak" "$PROMO_INDEX"
+check "approved: the same tree after the index is back is ALLOWED" 0 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 : >"$MAIN/scripts/testflight-public-beta.mjs"
 mkdir -p "$FIX/evil"; : >"$FIX/evil/testflight-public-beta.mjs"
 check "approved: the TestFlight group step for the build is ALLOWED" 0 \

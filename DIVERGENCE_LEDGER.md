@@ -743,6 +743,7 @@ Standing rules added (carried into Sprint 12+) — see retro for details:
 | `app/(tabs)/(d.settings)/about.tsx` | Rewrote Alhamdulillah/Our Mission/Our Commitment in Qariah's voice; removed Personalization, Word-by-Word Follow Along, Learning Tools (features Qariah doesn't ship). | Inherited copy + features list misrepresented Qariah. | ❌ No — Qariah-specific marketing content. | Local-only | 32 |
 | `data/changelog.json` (v3.1.3 entry) | Removed the "Adhkar (Hisnul Muslim)" highlight + adhkar/dhikr mentions. | Qariah ships `adhkar:false`; What's New advertised an absent feature. | ❌ No — Qariah content (adhkar disabled). | Local-only | 32 |
 | `app/(tabs)/(d.settings)/index.tsx` — mailto robustness | Help & Support / Feature Requests now `Linking.openURL('mailto:…')` directly + Alert fallback (was `canOpenURL`-gated → fell back to `supportUrl` = qariah.org marketing homepage = dead link). | `canOpenURL('mailto:')` returns false on iOS without the scheme whitelisted → users hit a dead page. | ✅ Yes — generic fix; Bayaan has the same pattern (goodwill PR = TECH_DEBT #135). | **Moved 2026-10-24 (divergence batch C3, SHT-S6):** `utils/openSupportEmail.ts`. The upstream file calls `openSupportEmail('support')` and `openSupportEmail('featureRequest')` | 32 |
+| `components/settings/qariahSettingsSections.ts` — Terms, Privacy and GitHub link rows (#1077) | `branding.openSettingsItem` opens the `terms`, `privacy` and `github` rows with `openExternalUrl` (catches the `Linking.openURL` rejection, reports a handled Sentry warning, shows the `qariah:links.openFailed*` alert). No upstream file changes. | Upstream `openSettingsItem` calls a bare `await Linking.openURL(...)`; on iOS a failed open was an unhandled error (Sentry QARIAHV2-1Y, `Unable to open URL: https://github.com/Qariah`) and the user saw nothing. | ✅ Yes — generic fix; Bayaan's `components/settings/settingsItems.ts` has the same bare call (not posted). | Qariah-only file, through the existing Sprint 52 seam | triage 2026-11-23 |
 | `app/(tabs)/(d.settings)/index.tsx` — Privacy section | New "PRIVACY → Share anonymous usage data" toggle wired to the consent store + `analyticsService.applyConsent`. | No in-app analytics opt-out existed. | ✅ Yes — **upstreamed** (Bayaan [#304](https://github.com/thebayaan/Bayaan/pull/304)). | Divergence collapses on #304 merge (TECH_DEBT #134) | 32 |
 | `utils/reviewUtils.ts` | `APP_STORE_ID` reads `branding.appStoreId` instead of the hardcoded Bayaan id. | See `appStoreId` row. | ⚠️ Partial (with #138). | Local-only | 32 |
 | `components/MushafSettingsContent.tsx` | "Learn more about QuranReflect" link under the Community Reflections toggle → quranreflect.com. | Toggle named QuranReflect with no way to learn more. | ⚠️ Partial — the seam is upstream since thebayaan/Bayaan#306 (audit 2026-10-02); the QuranReflect link text stays Qariah-only. | Local-only | 32 |
@@ -2541,3 +2542,27 @@ wrapper that Pass D removed. This removes a divergence; it adds none.
 |---|---|---|---|---|---|
 | `config/branding.js` (Qariah) | `playerMushafScrollBehavior` removed: upstream's default applies. `config/branding.d.ts` is unchanged (the type is upstream's) | TECH_DEBT #383: 0 of 6 swipes closed the iOS player | ✅ Upstream behavior | Resolved (device check of the swipe and of a partial recitation on the test iPhone: not run in this sprint step) | Auto-sprint 2026-11-21 |
 | `config/__tests__/branding-invariants.test.ts` | Two tests: the scroll behavior resolves to `'gorhom'`; `initialPlayerVerseKey` still gives a partial recitation its first ayah | #897 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-21 |
+
+## The Arabic-only switch is a native toggle on iOS (2026-11-23, issue #1058)
+
+React Native's iOS `Switch` (`RCTSwitchComponentView.mm`, RN 0.86.3 to 0.88.1) has no null check of `_eventEmitter`
+in `onChange:`. UIKit can send a switch change after a drag, from a block that runs after the CoreAnimation commit.
+When the sheet unmounted the switch first, the app crashed (Sentry QARIAHV2-8T, 3.2.4 (3774), EXC_BAD_ACCESS at
+0x30). A patch of the `.mm` file has no effect: the Podfile uses the prebuilt React-Core. The null check is a
+react-native upstream fix.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/native/types.ts` (`accessibilityHint?`), `components/native/NativeSwitch.ios.tsx` (the `accessibilityHint` modifier), `components/native/NativeSwitch.tsx` (passes `accessibilityHint`), all `@ai` | An optional VoiceOver hint on Bayaan's `NativeSwitch`; the Android switch ignores it | The Arabic-only switch keeps its page-view hint (#680) on iOS | ✅ Yes — additive, generic | Upstream candidate | Triage loop 2026-11-23 |
+| `components/mushaf/ArabicOnlySwitch.tsx` (Qariah), `components/mushaf/__tests__/ArabicOnlySwitch.ios.test.tsx` (NEW), `components/__tests__/MushafSettingsContent.arabicOnly.test.tsx` (mocks `NativeSwitch` to its fallback) | On iOS the switch is `NativeSwitch` (SwiftUI), like the other switches of the sheet; Android keeps the React Native `Switch` | Issue #1058: the last React Native `Switch` in Mushaf Settings on iOS | ❌ No (Qariah file) | Local-only | Triage loop 2026-11-23 |
+
+## The error screen shows the Sentry reference again (2026-11-24, TECH_DEBT #405, issue #909)
+
+Pass D took upstream's `components/ErrorBoundary.tsx`. Its screen had no Sentry event reference, so a tester could
+name a crash only by time and build. Qariah's old screen (#455) showed "Reference <8 hex>". A branding seam brings
+the line back. With the seam absent or false, the screen is upstream's.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/ErrorBoundary.tsx` (`referenceLine`, `reference` on both screens), `components/AppErrorScreen.tsx` (optional `reference` prop: a small selectable line under the message), `config/branding.{js,d.ts}` `errorScreenShowsReference`, all `@ai` | The fallback reads `eventId` from `Sentry.ErrorBoundary` and passes `qariah:errorBoundary.reference` with the first 8 characters. Qariah: `true` | TECH_DEBT #405: a tester quotes the exact Sentry event | ✅ Yes — a branding seam, default off; the label needs an upstream i18n key | Upstream candidate | Auto-sprint 2026-11-24 |
+| `components/__tests__/ErrorBoundary.reference.test.tsx` (NEW) | The line in English and in Arabic, selectable, and no line when the seam is off | #909 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-24 |

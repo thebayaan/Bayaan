@@ -30,6 +30,10 @@ export function openExternalUrl(
       tags: {scope: 'external-link'},
       extra: {url},
       level: 'warning',
+      // #1077: a handled failure gets its own Sentry issue. With the default
+      // grouping it joined QARIAHV2-1Y (the unhandled error), and the triage
+      // read that issue as still open after the fix shipped.
+      fingerprint: ['external-link-open-failed'],
     });
     Alert.alert(
       i18n.t('qariah:links.openFailedTitle'),

@@ -197,7 +197,8 @@ promotion_command() {
   QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
-if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}')):
+# A glob (* ? [) makes bash run a file other than the text names, so refuse it too (#1066).
+if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
     raise SystemExit(0)
 # [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
 parts = cmd.split('&&')
@@ -263,6 +264,145 @@ verified_promotion() {
   perl -e 'alarm shift; exec @ARGV' 45 node "$proj/scripts/owner-reply.mjs" promotion verify 2>/dev/null
 }
 
+# Is this command the Release Auditor's telemetry-off sideload build? (#1066.) The command must
+# be exactly: [cd <dir> &&] [bash <dir>/bounded.sh <m> --] [bash] <dir>/android-archive.sh with
+# --lab and at most --prod and --clean. android-archive.sh refuses --lab together with --bundle or
+# --upload, so this shape builds an APK and uploads nothing. No VAR= prefix, no other command, no
+# substitution: every other shape gets the normal checks. Prints
+# "OK|<tree>|<script>|<bounded.sh or ->", each a real path, for auditor_lab_admitted to judge.
+# A script word without a `/` is refused: bash then searches PATH, so the file is unknown.
+auditor_lab_command() {
+  QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
+import os, re, shlex
+cmd = os.environ.get('QP_CMD', '').strip()
+# A glob (* ? [) makes bash run a file other than the text names, so refuse it too.
+if any(t in cmd for t in ('`', '$', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '\\', '*', '?', '[')):
+    raise SystemExit(0)
+base =os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '')
+if not base or not os.path.isabs(base):
+    raise SystemExit(0)
+parts = cmd.split('&&')
+if len(parts) > 2:
+    raise SystemExit(0)
+tree = base
+if len(parts) == 2:
+    m = re.match(r'^\s*cd\s+(\S+)\s*$', parts[0])
+    if not m:
+        raise SystemExit(0)
+    try:
+        d = shlex.split(m.group(1))
+    except ValueError:
+        raise SystemExit(0)
+    if len(d) != 1:
+        raise SystemExit(0)
+    # A `..` after a symlink: realpath() resolves the link first, but `cd` applies `..` to the
+    # logical path, so the two name different trees (#1066 review). Refuse any `..` segment.
+    if '..' in os.path.expanduser(d[0]).split('/'):
+        raise SystemExit(0)
+    tree = os.path.join(base, os.path.expanduser(d[0]))
+if not os.path.isdir(tree):
+    raise SystemExit(0)
+tree = os.path.realpath(tree)
+inv = parts[-1].strip()
+if '&' in inv:
+    raise SystemExit(0)
+try:
+    toks = shlex.split(inv)
+except ValueError:
+    raise SystemExit(0)
+
+
+def real(tok):
+    # The file that runs, from the text: a word with no `/` is a PATH search, so refuse it.
+    if '/' not in tok:
+        raise SystemExit(0)
+    path = os.path.realpath(os.path.join(tree, os.path.expanduser(tok)))
+    if not os.path.isfile(path):
+        raise SystemExit(0)
+    return path
+
+
+shells = ('bash', 'sh', 'zsh')
+bounded = '-'
+if len(toks) >= 2 and toks[0] in shells and os.path.basename(toks[1]) == 'bounded.sh':
+    toks = toks[1:]
+if toks and os.path.basename(toks[0]) == 'bounded.sh':
+    if len(toks) < 3 or not toks[1].isdigit() or toks[2] != '--':
+        raise SystemExit(0)
+    bounded = real(toks[0])
+    toks = toks[3:]
+if toks and toks[0] in shells:
+    toks = toks[1:]
+if not toks or os.path.basename(toks[0]) != 'android-archive.sh':
+    raise SystemExit(0)
+script = real(toks[0])
+args = toks[1:]
+if '--lab' in args and set(args) <= {'--lab', '--prod', '--clean'} and len(args) == len(set(args)):
+    print('OK|%s|%s|%s' % (tree, script, bounded))
+PY
+}
+
+# Are the scripts of a tree the committed ones? (#1066 review.) Every git call fails closed: an
+# error, such as a broken index, is a "no". `git status` does not see a file marked skip-worktree
+# or assume-unchanged, so refuse any index entry that is not a plain "H", and compare each named
+# file under scripts/ with its blob in HEAD.
+tree_scripts_pristine() { # $1=top of the tree  $2...=file names under scripts/
+  local top="$1" out f disk blob
+  shift
+  out="$(git -C "$top" status --porcelain -- scripts .claude 2>/dev/null)" || return 1
+  [ -z "$out" ] || return 1
+  out="$(git -C "$top" ls-files -v -- scripts .claude 2>/dev/null)" || return 1
+  [ -n "$out" ] || return 1
+  printf '%s\n' "$out" | grep -qv '^H ' && return 1
+  for f in "$@"; do
+    disk="$(git -C "$top" hash-object -- "$top/scripts/$f" 2>/dev/null)" || return 1
+    blob="$(git -C "$top" rev-parse --verify -q "HEAD:scripts/$f" 2>/dev/null)" || return 1
+    [ -n "$disk" ] && [ "$disk" = "$blob" ] || return 1
+  done
+  return 0
+}
+
+# Admit the Auditor's --lab build in its own audit tree (#1066). The Auditor builds in
+# ../qariah-v2-audit-<sha>, detached at the qariah-main commit, so the branch check below reads
+# it as qariah-main, and publish_re reads its --prod as a production publish. All must hold:
+#   - the marker holds "auditor" (the Auditor writes it with `printf auditor`);
+#   - the command is the --lab shape of auditor_lab_command, and resolve_build_tree reads it;
+#   - the command runs in the TOP of a worktree named qariah-v2-audit-*, in the directory that
+#     holds the project, and a worktree of this same repository;
+#   - the script is <top>/scripts/android-archive.sh, and bounded.sh (if any) is
+#     <top>/scripts/bounded.sh: not a file of the same name in a subdirectory or on PATH;
+#   - the tree has no changed file under scripts/ or .claude/, as on the promotion path.
+auditor_lab_admitted() {
+  local proj="${CLAUDE_PROJECT_DIR:-}"
+  [ -n "$proj" ] && [ -f "$proj/.claude/.autonomous-run" ] || return 1
+  [ "$(tr -d '[:space:]' < "$proj/.claude/.autonomous-run")" = auditor ] || return 1
+  local parsed _ok tree script bounded verdict parent common top tcommon
+  parsed="$(auditor_lab_command "$cmd" "$hook_cwd")"
+  case "$parsed" in OK\|*) ;; *) return 1 ;; esac
+  IFS='|' read -r _ok tree script bounded <<< "$parsed"
+  verdict="$(resolve_build_tree "$cmd" "$hook_cwd")"
+  case "$verdict" in DENY\|*|'') return 1 ;; esac
+  parent="$(cd "$proj/.." 2>/dev/null && pwd -P)" || return 1
+  common="$(git -C "$proj" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  common="$(cd "$common" 2>/dev/null && pwd -P)" || return 1
+  top="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  top="$(cd "$top" 2>/dev/null && pwd -P)" || return 1
+  [ "$tree" = "$top" ] || return 1
+  case "$(basename "$top")" in qariah-v2-audit-?*) ;; *) return 1 ;; esac
+  [ "$(dirname "$top")" = "$parent" ] || return 1
+  tcommon="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || return 1
+  tcommon="$(cd "$tcommon" 2>/dev/null && pwd -P)" || return 1
+  [ "$tcommon" = "$common" ] || return 1
+  [ "$script" = "$top/scripts/android-archive.sh" ] || return 1
+  [ "$bounded" = - ] || [ "$bounded" = "$top/scripts/bounded.sh" ] || return 1
+  if [ "$bounded" = - ]; then
+    tree_scripts_pristine "$top" android-archive.sh || return 1
+  else
+    tree_scripts_pristine "$top" android-archive.sh bounded.sh || return 1
+  fi
+  return 0
+}
+
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
 
 # 1) Always-banned, every mode.
@@ -325,14 +465,22 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
           [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
             || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
           # A publish changes version files in the tree, so those may differ. The scripts may not.
-          [ -z "$(git -C "$tree" status --porcelain -- scripts .claude 2>/dev/null)" ] \
-            || deny "AUTONOMOUS MODE: $tree has changed files under scripts/ or .claude/, so it is not the approved commit."
+          _top="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$_top" ] \
+            || deny "AUTONOMOUS MODE: cannot read the git tree of $tree."
+          _files="$promo_script"
+          printf '%s' "$cmd" | grep -q 'bounded\.sh' && _files="$_files bounded.sh"
+          # shellcheck disable=SC2086 # two plain file names, split on purpose
+          tree_scripts_pristine "$_top" $_files \
+            || deny "AUTONOMOUS MODE: $tree has changed, hidden or unreadable files under scripts/ or .claude/, so it is not the approved commit."
         done <<< "$verdict"
       fi
       promo_admitted=1
     fi
   fi
   [ "$promo_admitted" = 1 ] && exit 0
+
+  # The Auditor's telemetry-off sideload APK in its audit tree uploads nothing (#1066).
+  auditor_lab_admitted && exit 0
 
   printf '%s' "$cmd_flat" | grep -Eq -- "$publish_re" \
     && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal ONLY. The wrapper stops at the final gate for you to promote wider."

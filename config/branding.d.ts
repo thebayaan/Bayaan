@@ -532,6 +532,13 @@ export interface QariahBranding extends Branding {
   whatsNewOnPatchUpdate?: boolean;
 
   /**
+   * TECH_DEBT #405: the error screen (`components/ErrorBoundary.tsx`) shows "Reference <first 8
+   * characters of the Sentry event id>" under the message, so a tester can quote the exact event.
+   * Absent or false: no line (upstream's screen). Upstream candidate (a `Branding` field, default off).
+   */
+  errorScreenShowsReference?: boolean;
+
+  /**
    * GitHub #731: the file name of the "Share as Image" PNG that `components/share/captureShareCard.ts`
    * writes to the cache directory. The iOS share sheet shows the name as its title, so it must carry
    * the brand of the app. Upstream candidate (a `Branding` field, default `bayaan-share.png`).

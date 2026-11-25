@@ -42,6 +42,7 @@ Every active sprint declares the following at kickoff:
 - **Reserved counters:** TECH_DEBT none (taken from the marker only if needed); DATA_VERSION none.
 - **TestFlight beta:** n/a (no upload in this sprint).
 
+- **auto/2026-11-24** — Status: **Closing 2026-11-24 — internal beta 3.2.5 (5004): TestFlight delivery `0ffa3124-9b8b-4567-8981-995276fe3c53`, Play internal 5004** · Branch: `auto/2026-11-24` · Worktree: `~/claude/qariah-v2-auto-2026-11-24` · PR [#1114](https://github.com/omar-zarka/qariah-v2/pull/1114) · Adopted #1113 #1111 #1102 #1092 #1091; scoped bundle `metrics` (#908, #909) · External-state writes: TestFlight `com.qariah.app.beta` and Play internal only.
 - **auto/2026-11-21** — Status: **Active 2026-11-21** · Branch: `auto/2026-11-21` · Worktree: `~/claude/qariah-v2-auto-2026-11-21` · Kickoff: 2026-11-21 (daily auto-sprint, policy mode; base `origin/qariah-main` `105cb1e10`; carries the held PR #975 of `auto/2026-11-16` forward, bundle `ui-a11y-build`) · Stories: #897 (new); #901 #902 #903 #920 (from PR #975) · Footprint: `components/mushaf/*`, `components/browse/*`, `components/cards/*`, `components/RecitersView.tsx`, `config/branding.*`, `i18n/locales/*/qariah.json`, `planning/pass-c/arabic-review/ui-strings.csv`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md` · External-state claims: TestFlight internal beta, Play internal track (after the device gates) · Plan: `planning/auto-sprints/2026-11-21-plan.md`
 
 

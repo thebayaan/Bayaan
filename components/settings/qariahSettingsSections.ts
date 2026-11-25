@@ -11,7 +11,9 @@
 // The rows: the Account section (above Appearance), Background playback
 // (Android, after "Choose reciter"), Notifications (not in the holdout) and
 // Lite mode (Android), after Language. Support and Feature request open a
-// mail (`openSupportEmail`) instead of the support page.
+// mail (`openSupportEmail`) instead of the support page. Terms, Privacy and
+// Contribute on GitHub open through `openExternalUrl`, which catches the
+// rejection of `Linking.openURL` (#1077, Sentry QARIAHV2-1Y).
 import {useMemo} from 'react';
 import {useSegments} from 'expo-router';
 import {useTranslation} from 'react-i18next';
@@ -40,6 +42,8 @@ import {
   getNotificationsSettingsItems,
   useNotificationsHoldout,
 } from '@/components/settings/notificationsSettingsItem';
+import branding from '@/config/branding';
+import {openExternalUrl} from '@/utils/openExternalUrl';
 import {openSupportEmail} from '@/utils/openSupportEmail';
 
 /** The upstream rows that the Qariah rows follow. */
@@ -136,6 +140,21 @@ export async function openQariahSettingsItem(type: string): Promise<boolean> {
       return true;
     case ACCOUNT_SETTINGS_TYPES.signedIn:
       return true; // A row that only shows the account.
+    // #1077: upstream opens these with a bare `await Linking.openURL`. On iOS
+    // the open can fail, and the rejection was an unhandled error with no
+    // message for the user. `openExternalUrl` catches it and shows an alert.
+    case 'terms':
+      openExternalUrl(branding.termsUrl);
+      return true;
+    case 'privacy':
+      openExternalUrl(branding.privacyUrl);
+      return true;
+    case 'github':
+      if (!branding.githubUrl) {
+        return false; // No row and no link (upstream's rule).
+      }
+      openExternalUrl(branding.githubUrl);
+      return true;
     case BACKGROUND_PLAYBACK_SETTINGS_TYPE: // S33
     case LITE_MODE_SETTINGS_TYPE:
       handleQariahSettingPress(type);

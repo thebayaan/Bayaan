@@ -21,11 +21,24 @@ function flushReport() {
   Sentry.flush().catch(() => undefined);
 }
 
+// @ai Qariah (TECH_DEBT #405): "Reference <first 8 characters of the Sentry
+// event id>", when the branding seam `errorScreenShowsReference` is on.
+// Undefined (no line, upstream's screen) when the seam is off or Sentry gave
+// no event id.
+function referenceLine(eventId: string | undefined): string | undefined {
+  if (branding.errorScreenShowsReference !== true || !eventId) return undefined;
+  const id = eventId.slice(0, 8);
+  return safeText(
+    () => i18n.t('qariah:errorBoundary.reference', {id}),
+    `Reference ${id}`,
+  );
+}
+
 function ErrorBoundary({children}: Props) {
   const [retries, setRetries] = useState(0);
 
   const renderFallback = useCallback(
-    (fallback: {resetError: () => void}) =>
+    (fallback: {resetError: () => void; eventId?: string}) =>
       retries < MAX_RETRIES ? (
         <AppErrorScreen
           message={safeText(
@@ -35,6 +48,7 @@ function ErrorBoundary({children}: Props) {
               }),
             'The app hit an unexpected error on this screen.',
           )}
+          reference={referenceLine(fallback.eventId)} // @ai
           onRetry={() => {
             setRetries(count => count + 1);
             fallback.resetError();
@@ -49,6 +63,7 @@ function ErrorBoundary({children}: Props) {
               }),
             'The app keeps hitting errors. Close it fully and open it again.',
           )}
+          reference={referenceLine(fallback.eventId)} // @ai
         />
       ),
     [retries],

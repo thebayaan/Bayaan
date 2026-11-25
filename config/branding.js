@@ -98,6 +98,9 @@ const branding = {
   /** TECH_DEBT #390: show the update pages after a patch update too (utils/versionUtils.ts `hasVersionChanged`). */
   whatsNewOnPatchUpdate: true,
 
+  /** TECH_DEBT #405: the error screen shows "Reference <8 characters of the Sentry event id>" (components/ErrorBoundary.tsx). */
+  errorScreenShowsReference: true,
+
   /** GitHub #731: the file name of the "Share as Image" PNG (components/share/captureShareCard.ts). The share sheet shows it as the title. */
   shareImageFileName: 'qariah-share.png',
 
