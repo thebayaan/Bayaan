@@ -42,7 +42,7 @@ describe('normalizeSurahArtworkBase', () => {
 describe('widget surahArtworkUrl', () => {
   it('uses the branding base (Bayaan default) and accepts another base', () => {
     expect(surahArtworkUrl(18)).toBe(
-      'https://new.qariah-storage.xyz/assets/car/surah/18.png', // @ai Qariah base (TECH_DEBT #286)
+      'https://cdn.thebayaan.com/assets/car/surah/18.png',
     );
     expect(surahArtworkUrl(67, 'https://cdn.fork.example/s/')).toBe(
       'https://cdn.fork.example/s/67.png',

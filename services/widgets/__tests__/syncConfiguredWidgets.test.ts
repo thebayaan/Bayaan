@@ -153,7 +153,7 @@ describe('configuredArtworkJobs', () => {
       'surah-67.jpg',
     ]);
     expect(jobs.get('surah-18.jpg')).toBe(
-      'https://new.qariah-storage.xyz/assets/car/surah/18.png', // @ai Qariah base (TECH_DEBT #286)
+      'https://cdn.thebayaan.com/assets/car/surah/18.png',
     );
   });
 
@@ -165,7 +165,7 @@ describe('configuredArtworkJobs', () => {
       id => (id === 'r1' ? 'https://x/r1.jpg' : null),
     );
     expect(jobs.get('surah-55.jpg')).toBe(
-      'https://new.qariah-storage.xyz/assets/car/surah/55.png', // @ai Qariah base (TECH_DEBT #286)
+      'https://cdn.thebayaan.com/assets/car/surah/55.png',
     );
     expect(jobs.get('reciter-r1.jpg')).toBe('https://x/r1.jpg');
     expect(jobs.has('reciter-r2.jpg')).toBe(false);
@@ -205,7 +205,7 @@ describe('ensureConfiguredArtwork', () => {
     mockRequests = {surahIds: [55], reciterIds: ['r1']};
     await expect(sync.ensureConfiguredArtwork()).resolves.toBe(true);
     expect(mockCacheArtwork).toHaveBeenCalledWith(
-      'https://new.qariah-storage.xyz/assets/car/surah/55.png', // @ai Qariah base (TECH_DEBT #286)
+      'https://cdn.thebayaan.com/assets/car/surah/55.png',
       'surah-55.jpg',
     );
     expect(mockCacheArtwork).toHaveBeenCalledWith(

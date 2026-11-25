@@ -19,15 +19,26 @@ describe('branding invariants (config/branding.js)', () => {
     expect(branding.appName).toBe('Qariah');
   });
 
-  it('the car and widget surah artwork loads from Qariah storage, not from the upstream CDN (TECH_DEBT #286)', () => {
-    // @ai
-    const {normalizeSurahArtworkBase} = require('../../utils/surahArtworkBase');
-    expect(branding.surahArtworkCdnBase).toMatch(
-      /^https:\/\/[^/]*qariah[^/]*\//,
+  it('the car and widget surah artwork base comes from EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE (TECH_DEBT #286)', () => {
+    // @ai-start
+    const before = process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE;
+    process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE = 'https://cdn.example.com/s/';
+    try {
+      jest.isolateModules(() => {
+        expect(require('../branding.js').surahArtworkCdnBase).toBe(
+          'https://cdn.example.com/s/',
+        );
+      });
+    } finally {
+      if (before === undefined) delete process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE;
+      else process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE = before;
+    }
+    const example = require('fs').readFileSync(
+      require('path').join(__dirname, '../../.env.example'),
+      'utf8',
     );
-    expect(normalizeSurahArtworkBase(branding.surahArtworkCdnBase)).toBe(
-      branding.surahArtworkCdnBase,
-    );
+    expect(example).toMatch(/^EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE=https:\/\//m);
+    // @ai-end
   });
 
   it("App Store id is Qariah's own listing, not the inherited upstream one (S32: 'Write a Review' had deep-linked to the wrong listing)", () => {

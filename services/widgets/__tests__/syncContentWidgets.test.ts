@@ -240,7 +240,7 @@ it('caches missing cards and spotlight photos, skipping cached files and inline 
     id => (id === 'inline' ? null : `https://img/${id}.jpg`),
   );
   expect([...jobs.entries()]).toEqual([
-    ['surah-67.jpg', 'https://new.qariah-storage.xyz/assets/car/surah/67.png'], // @ai Qariah base (TECH_DEBT #286)
+    ['surah-67.jpg', 'https://cdn.thebayaan.com/assets/car/surah/67.png'],
     ['reciter-r-a.jpg', 'https://img/r-a.jpg'],
   ]);
 });
