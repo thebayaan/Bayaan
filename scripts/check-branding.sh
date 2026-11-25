@@ -163,6 +163,38 @@ else
   echo "✓ No user-visible file name carries the upstream brand."
 fi
 
+# TECH_DEBT #286: the car and widget code is allowlisted above for the word
+# "Bayaan", so a new `thebayaan` URL in it (a request to Bayaan's servers from
+# a Qariah device) passed CI. This check reads every file type in those trees
+# (JS/TS, Kotlin, Swift, XML, plist, JSON) and fails each `thebayaan` URL
+# except the lines below. Tests and comment lines are exempt.
+#   - the surah artwork default of the three upstream files. Qariah overrides
+#     it with branding.surahArtworkCdnBase, which the JS snapshot sends to the
+#     native code (utils/surahArtworkBase.ts, CarArtworkKeys.kt,
+#     CarArtworkCache.swift).
+#   - the `s.homepage` metadata line of an upstream podspec (no request).
+URL_PATHS=(./modules ./targets ./services/car ./services/widgets ./services/keyboard ./plugins ./utils/surahArtworkBase.ts)
+URL_ALLOWED=(
+  "^\./utils/surahArtworkBase\.ts:[0-9]+:[[:space:]]*'https://cdn\.thebayaan\.com/assets/car/surah/';$"
+  '^\./modules/bayaan-car/android/src/main/java/expo/modules/bayaancar/CarArtworkKeys\.kt:[0-9]+:[[:space:]]*const val DEFAULT_SURAH_BASE = "https://cdn\.thebayaan\.com/assets/car/surah/"$'
+  '^\./modules/bayaan-car/ios/CarArtworkCache\.swift:[0-9]+:[[:space:]]*private static let defaultSurahBase = "https://cdn\.thebayaan\.com/assets/car/surah/"$'
+  "^\./modules/[a-z-]+/ios/[A-Za-z]+\.podspec:[0-9]+:[[:space:]]*s\.homepage[[:space:]]*= 'https://thebayaan\.com'$"
+)
+URL_ALLOW="$(IFS='|'; echo "${URL_ALLOWED[*]}")"
+URL_MATCHES=$(grep -rEn 'thebayaan\.(com|org|app)' \
+  --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=build \
+  --exclude-dir=.gradle --exclude-dir=__tests__ \
+  "${URL_PATHS[@]}" 2>/dev/null | grep -vE "$URL_ALLOW" | grep -vE "$COMMENT_LINE" || true)
+if [ -n "$URL_MATCHES" ]; then
+  echo "::error::A thebayaan URL in the car or widget code (TECH_DEBT #286)."
+  echo "Read the URL from config/branding.js, or add the exact line to URL_ALLOWED in scripts/check-branding.sh."
+  echo ""
+  echo "$URL_MATCHES"
+  STATUS=1
+else
+  echo "✓ No new thebayaan URL in the car and widget code."
+fi
+
 if ! node scripts/check-native-branding.mjs "$ROOT"; then
   echo "::error::User-visible Bayaan text in native or module code (scripts/check-native-branding.mjs)."
   STATUS=1

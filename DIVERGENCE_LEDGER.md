@@ -2566,3 +2566,14 @@ the line back. With the seam absent or false, the screen is upstream's.
 |---|---|---|---|---|---|
 | `components/ErrorBoundary.tsx` (`referenceLine`, `reference` on both screens), `components/AppErrorScreen.tsx` (optional `reference` prop: a small selectable line under the message), `config/branding.{js,d.ts}` `errorScreenShowsReference`, all `@ai` | The fallback reads `eventId` from `Sentry.ErrorBoundary` and passes `qariah:errorBoundary.reference` with the first 8 characters. Qariah: `true` | TECH_DEBT #405: a tester quotes the exact Sentry event | ✅ Yes — a branding seam, default off; the label needs an upstream i18n key | Upstream candidate | Auto-sprint 2026-11-24 |
 | `components/__tests__/ErrorBoundary.reference.test.tsx` (NEW) | The line in English and in Arabic, selectable, and no line when the seam is off | #909 acceptance | ❌ No | Local-only | Auto-sprint 2026-11-24 |
+
+## The car and widget surah artwork comes from Qariah storage (2026-11-24, TECH_DEBT #286)
+
+Osman gave his OK to the copy on 2026-11-21 (owner-queue #922). `scripts/mirror-surah-artwork.mjs` copied the 228 tiles (`{n}.png` and `{n}-light.png`, n = 1 to 114) from `cdn.thebayaan.com/assets/car/surah/` to R2 `qariah-audio` `assets/car/surah/` on 2026-11-24 (228 of 228 SHA-256 match on the public URLs). The media proxy serves the prefix after Sprint 54 step B2 only with qariah-media-proxy PR #3.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/branding.js` `surahArtworkCdnBase`, `.env.example` | `process.env.EXPO_PUBLIC_SURAH_ARTWORK_CDN_BASE \|\| undefined`, as `timestampCdnBase` does (the URL-leak guard keeps storage hosts out of source). `.env.local` holds `https://new.qariah-storage.xyz/assets/car/surah/`. Before: unset, so the upstream default (`cdn.thebayaan.com`) sent each Qariah user's IP address and surah numbers to Bayaan's CDN. A build without the variable falls back to that default | RFC-021 seam value | ❌ No (seam value) | Local-only | 2026-11-24 |
+| `scripts/check-branding.sh` (Qariah file) | A third check fails each `thebayaan` URL in `modules/`, `targets/`, `services/car/`, `services/widgets/`, `services/keyboard/`, `plugins/` and `utils/surahArtworkBase.ts`, except the three upstream default lines and the podspec `s.homepage` lines | The word check allowlists these trees, so a new Bayaan URL there passed CI | ❌ No | Local-only | 2026-11-24 |
+
+Still on the upstream default: the native fallback in `CarArtworkKeys.kt` (`DEFAULT_SURAH_BASE`) and `CarArtworkCache.swift` (`defaultSurahBase`). The native code uses it only when a snapshot has no base, and the Qariah JS snapshot always sends one (`services/car/CarSnapshotService.ts`, `services/widgets/surahArtwork.ts`). Editing those upstream lines breaks the RFC-021 rule (override through a seam, not an edit of upstream native code).
