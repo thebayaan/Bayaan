@@ -58,25 +58,50 @@ function currentAids(): ReadingAids {
 }
 
 /**
+ * Run `write` when the saved set has hydrated: now, or when the read comes
+ * back (TECH_DEBT #373). A save made before the read would be lost: the
+ * stored `savedAids` wins zustand's merge, and the #457 replay adds no key.
+ * A read that fails never calls `write`; that read runs before the first
+ * unlock, when nobody can tap the switch.
+ */
+function whenSavedAidsHydrated(write: () => void): void {
+  const {persist} = useArabicOnlyStore;
+  if (persist.hasHydrated()) {
+    write();
+    return;
+  }
+  const stop = persist.onFinishHydration(() => {
+    stop();
+    write();
+  });
+}
+
+/**
  * On: save the aids that show now, then hide them all. Off: give back the
  * saved aids. When nothing is saved (or the saved set shows no aid), show the
  * translation, so that "off" always shows a reading aid.
  */
 export function setArabicOnly(on: boolean): void {
-  const saved = useArabicOnlyStore.getState();
   if (on) {
     const aids = currentAids();
-    // Already Arabic only: keep the set that is saved from before.
-    if (!showsArabicOnly(aids)) saved.setSavedAids(aids);
     useMushafSettingsStore.setState(NO_AIDS);
+    // Already Arabic only: keep the set that is saved from before.
+    if (!showsArabicOnly(aids)) {
+      whenSavedAidsHydrated(() =>
+        useArabicOnlyStore.getState().setSavedAids(aids),
+      );
+    }
     return;
   }
-  const restore =
-    saved.savedAids && !showsArabicOnly(saved.savedAids)
-      ? saved.savedAids
-      : FALLBACK_AIDS;
-  useMushafSettingsStore.setState(restore);
-  saved.setSavedAids(null);
+  whenSavedAidsHydrated(() => {
+    const saved = useArabicOnlyStore.getState();
+    const restore =
+      saved.savedAids && !showsArabicOnly(saved.savedAids)
+        ? saved.savedAids
+        : FALLBACK_AIDS;
+    useMushafSettingsStore.setState(restore);
+    saved.setSavedAids(null);
+  });
 }
 
 /** The styles of the sheet (MushafSettingsContent), so the card matches. */

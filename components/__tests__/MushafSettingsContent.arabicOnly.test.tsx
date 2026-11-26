@@ -237,3 +237,101 @@ it('counts word by word and transliteration as reading aids', () => {
   expect(showsArabicOnly({...none, showTransliteration: true})).toBe(false);
   expect(showsArabicOnly({...none, showWBW: true})).toBe(false);
 });
+
+// TECH_DEBT #373 (issue #910): the switch can change before the saved set
+// hydrates. The stored blob holds `savedAids: null`, so zustand's merge keeps
+// the stored null over a save made before the read came back, and the replay
+// of #457 adds no key. The switch must wait for the hydration.
+describe('before the saved set hydrates (TECH_DEBT #373)', () => {
+  const {guardedJSONStorage} = jest.requireActual(
+    '@/services/storage/hydrationGuardedStorage',
+  ) as typeof import('@/services/storage/hydrationGuardedStorage');
+
+  /** A storage whose read resolves only when the test calls `finish()`. */
+  function slowStorage(stored: string | null) {
+    let finish: () => void = () => undefined;
+    const disk = new Map<string, string>();
+    const base = {
+      getItem: (name: string) =>
+        new Promise<string | null>(resolve => {
+          finish = () => resolve(disk.get(name) ?? stored);
+        }),
+      setItem: async (name: string, value: string) => {
+        disk.set(name, value);
+      },
+      removeItem: async (name: string) => {
+        disk.delete(name);
+      },
+    };
+    return {base, finish: () => finish(), disk};
+  }
+
+  const STORED_NULL = JSON.stringify({state: {savedAids: null}, version: 1});
+
+  async function startSlowHydration(stored: string | null) {
+    const slow = slowStorage(stored);
+    useArabicOnlyStore.persist.setOptions({
+      storage: guardedJSONStorage('qariah-arabic-only-store', slow.base),
+    });
+    const done = useArabicOnlyStore.persist.rehydrate();
+    expect(useArabicOnlyStore.persist.hasHydrated()).toBe(false);
+    return {
+      ...slow,
+      finish: async () => {
+        slow.finish();
+        await done;
+      },
+    };
+  }
+
+  it('gives back the transliteration when the switch turns on before the hydration', async () => {
+    useMushafSettingsStore.setState({showTransliteration: true});
+    const slow = await startSlowHydration(STORED_NULL);
+
+    setArabicOnly(true);
+    expect(showsArabicOnly(aids())).toBe(true);
+    await slow.finish();
+    setArabicOnly(false);
+
+    expect(aids()).toEqual({
+      showTranslation: true,
+      showTransliteration: true,
+      showWBW: false,
+    });
+  });
+
+  it('gives back the saved set when the switch turns off before the hydration', async () => {
+    // The user turned the switch on in an earlier session.
+    useMushafSettingsStore.setState({showTranslation: false});
+    const saved = {
+      showTranslation: true,
+      showTransliteration: true,
+      showWBW: false,
+    };
+    const slow = await startSlowHydration(
+      JSON.stringify({state: {savedAids: saved}, version: 1}),
+    );
+
+    setArabicOnly(false);
+    await slow.finish();
+
+    expect(aids()).toEqual(saved);
+    expect(useArabicOnlyStore.getState().savedAids).toBeNull();
+  });
+
+  it('keeps the aids after two fast taps off', async () => {
+    useMushafSettingsStore.setState({showTransliteration: true});
+    const slow = await startSlowHydration(STORED_NULL);
+    setArabicOnly(true);
+    await slow.finish();
+
+    setArabicOnly(false);
+    setArabicOnly(false);
+
+    expect(aids()).toEqual({
+      showTranslation: true,
+      showTransliteration: true,
+      showWBW: false,
+    });
+  });
+});
