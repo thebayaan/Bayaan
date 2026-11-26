@@ -13,6 +13,7 @@ import {persist} from 'zustand/middleware';
 import {persistStorage} from '@/utils/storage';
 import {
   initForegroundRehydration,
+  mergeEdit, // @ai Qariah (TECH_DEBT #192)
   rehydrateUnhydratedStores,
   teardownForegroundRehydration,
   type PersistedStore,
@@ -143,6 +144,193 @@ describe('initForegroundRehydration', () => {
     });
   });
 });
+
+// @ai-start Qariah (TECH_DEBT #192, issue #911): a recovery keeps the edits
+// that the user made while the store was read-only.
+describe('a recovered store keeps the edits made while read-only', () => {
+  type Prefs = {count: number; name: string; theme: string};
+  const saved = {
+    state: {count: 1, name: 'saved', theme: 'dark'},
+    version: 0,
+  };
+
+  async function failedStore(key: string) {
+    await AsyncStorage.setItem(key, JSON.stringify(saved));
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest
+      .mocked(AsyncStorage.getItem)
+      .mockRejectedValueOnce(new Error('NSCocoaErrorDomain Code=257'));
+    const store = create<Prefs>()(
+      persist(() => ({count: 0, name: 'default', theme: 'light'}), {
+        name: key,
+        storage: persistStorage(),
+      }),
+    );
+    // The app starts the retry at boot, while the first read is in flight.
+    const listener = captureAppStateListener();
+    initForegroundRehydration([store]);
+    await settle();
+    expect(store.persist.hasHydrated()).toBe(false);
+    return {store, ...listener};
+  }
+
+  function writesOf(key: string): unknown[] {
+    return jest
+      .mocked(AsyncStorage.setItem)
+      .mock.calls.filter(([name]) => name === key)
+      .map(([, value]) => JSON.parse(value as string));
+  }
+
+  it('keeps the edited key, takes the saved values of the others, and saves both in one write', async () => {
+    const key = 'retry-keeps-edits';
+    const {store, emit} = await failedStore(key);
+
+    store.setState({count: 5});
+    await settle();
+    jest.mocked(AsyncStorage.setItem).mockClear();
+
+    emit('active');
+    await settle();
+
+    expect(store.persist.hasHydrated()).toBe(true);
+    expect(store.getState()).toEqual({count: 5, name: 'saved', theme: 'dark'});
+    expect(writesOf(key)).toEqual([
+      {state: {count: 5, name: 'saved', theme: 'dark'}, version: 0},
+    ]);
+  });
+
+  it('keeps the edits across a second failed read', async () => {
+    const key = 'retry-keeps-edits-twice';
+    const {store, emit} = await failedStore(key);
+
+    store.setState({name: 'edited'});
+    jest
+      .mocked(AsyncStorage.getItem)
+      .mockRejectedValueOnce(new Error('NSCocoaErrorDomain Code=257'));
+    emit('active');
+    await settle();
+    expect(store.persist.hasHydrated()).toBe(false);
+
+    store.setState({theme: 'sepia'});
+    emit('active');
+    await settle();
+
+    expect(store.getState()).toEqual({
+      count: 1,
+      name: 'edited',
+      theme: 'sepia',
+    });
+    expect(JSON.parse((await AsyncStorage.getItem(key)) as string)).toEqual({
+      state: {count: 1, name: 'edited', theme: 'sepia'},
+      version: 0,
+    });
+  });
+
+  it('writes nothing more when the user made no edit', async () => {
+    const key = 'retry-no-edits';
+    const {store, emit} = await failedStore(key);
+    jest.mocked(AsyncStorage.setItem).mockClear();
+
+    emit('active');
+    await settle();
+
+    expect(store.getState()).toEqual(saved.state);
+    expect(writesOf(key)).toEqual([]);
+  });
+
+  it('adds a new favorite to the saved ones, and does not replace them', async () => {
+    const key = 'retry-keeps-favorites';
+    type Favs = {ids: string[]; byId: Record<string, {at: number}>};
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({
+        state: {ids: ['a', 'b'], byId: {a: {at: 1}, b: {at: 2}}},
+        version: 0,
+      }),
+    );
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest
+      .mocked(AsyncStorage.getItem)
+      .mockRejectedValueOnce(new Error('NSCocoaErrorDomain Code=257'));
+    const store = create<Favs>()(
+      persist((): Favs => ({ids: [], byId: {}}), {
+        name: key,
+        storage: persistStorage(),
+      }),
+    );
+    const {emit} = captureAppStateListener();
+    initForegroundRehydration([store]);
+    await settle();
+
+    store.setState(s => ({
+      ids: [...s.ids, 'c'],
+      byId: {...s.byId, c: {at: 3}},
+    }));
+    emit('active');
+    await settle();
+
+    const want = {
+      ids: ['a', 'b', 'c'],
+      byId: {a: {at: 1}, b: {at: 2}, c: {at: 3}},
+    };
+    expect(store.getState()).toEqual(want);
+    expect(JSON.parse((await AsyncStorage.getItem(key)) as string)).toEqual({
+      state: want,
+      version: 0,
+    });
+  });
+
+  it('records nothing for a store whose first read resolves', async () => {
+    const key = 'first-read-ok';
+    await AsyncStorage.setItem(key, JSON.stringify(saved));
+    const store = create<Prefs>()(
+      persist(() => ({count: 0, name: 'default', theme: 'light'}), {
+        name: key,
+        storage: persistStorage(),
+      }),
+    );
+    const unsubscribe = jest.fn();
+    const realSubscribe = store.subscribe;
+    jest.spyOn(store, 'subscribe').mockImplementation(listener => {
+      const stop = realSubscribe(listener);
+      return () => {
+        unsubscribe();
+        stop();
+      };
+    });
+    captureAppStateListener();
+    initForegroundRehydration([store]);
+    expect(store.subscribe).toHaveBeenCalledTimes(1);
+    await settle();
+
+    expect(store.persist.hasHydrated()).toBe(true);
+    // The tracker stopped when the read resolved.
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(store.getState()).toEqual(saved.state);
+  });
+});
+describe('mergeEdit', () => {
+  it('takes the saved value of a key that the user did not change', () => {
+    expect(mergeEdit(0, 0, 7)).toBe(7);
+  });
+  it('takes the user value of a changed scalar', () => {
+    expect(mergeEdit('light', 'sepia', 'dark')).toBe('sepia');
+  });
+  it('applies the added and removed items of a list to the saved list', () => {
+    expect(mergeEdit(['x'], ['y'], ['a', 'x', 'b'])).toEqual(['a', 'b', 'y']);
+  });
+  it('does not add an item twice', () => {
+    expect(mergeEdit([], ['a'], ['a', 'b'])).toEqual(['a', 'b']);
+  });
+  it('applies the added, changed and removed entries of a map', () => {
+    expect(mergeEdit({x: 1, y: 1}, {y: 2, z: 3}, {a: 0, x: 1, y: 1})).toEqual({
+      a: 0,
+      y: 2,
+      z: 3,
+    });
+  });
+});
+// @ai-end
 
 describe('PERSISTED_STORES', () => {
   const root = path.resolve(__dirname, '../..');
