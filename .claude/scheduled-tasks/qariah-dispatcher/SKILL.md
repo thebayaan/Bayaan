@@ -33,7 +33,7 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    `node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs owner-address --print`:
 
    ```text
-   search_gmail_messages  query: from:<owner address> subject:"Qariah owner queue" newer_than:7d -in:sent   include_headers: true
+   search_gmail_messages  query: subject:"Qariah owner queue" newer_than:7d   include_headers: true
    ```
 
    A reply to handle is a message of that search whose thread id is in `threads.digests` and
@@ -90,24 +90,32 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    ```
 
    Then find its Gmail message id and thread id (the send result, or
-   `search_gmail_messages` with `in:sent subject:"<render.subject>" newer_than:1d`), and record it
-   on the Daily card, so the day gets one digest:
+   `search_gmail_messages` with `in:sent subject:"<render.subject>" newer_than:1d`), read its
+   `Message-ID` header (`get_gmail_message_content` with `format: metadata`), and record it on
+   the Daily card, so the day gets one digest and no digest is ever read as a reply:
 
    ```bash
-   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs record --thread=<thread id> --message=<message id> --items=<render.items, comma-separated>
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs record --thread=<thread id> --message=<message id> --rfc-id="<Message-ID>" --items=<render.items, comma-separated>
    ```
 
    A send that fails gets no record: the next firing tries again. Send at most one digest in a
    run. Never put the owner address in a file, a commit, a comment or the report.
 
-5. **The digest replies.** For each reply to handle (step 1): read it with `get_gmail_message_content` (`body_format: text`), write the body to a
-   file in `${TMPDIR:-/tmp}`, and apply it:
+5. **The digest replies.** The digest and the owner's answer from Claude Duet both come from
+   tech@qariah.org, so the sender proves nothing. For each reply to handle (step 1): read its
+   headers (`get_gmail_message_content`, `format: metadata`: Subject, From, Message-ID,
+   In-Reply-To, References when present) and its body (`body_format: text`). Write the body to
+   a file in `${TMPDIR:-/tmp}`, and apply it with every header exactly as read:
 
    ```bash
-   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs apply --message=<message id> --from="<the From header>" --text-file=<file>
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs apply --message=<message id> \
+     --message-id="<Message-ID>" --in-reply-to="<In-Reply-To>" [--references="<References>"] \
+     --subject="<Subject>" --from="<From>" --text-file=<file>
    ```
 
-   It refuses a reply that is not from the owner address. Each line `#<n> <text>` becomes the
+   It applies only a message that replies to a recorded digest (In-Reply-To or References names
+   the digest's Message-ID). It skips a digest of ours and a forward, and reads only the text
+   above the quoted part. It refuses a message that is not from the owner address. Each line `#<n> <text>` becomes the
    comment `owner-reply: <text>` on issue n, once. A release approval is refused: the owner
    types it on GitHub. The Steward then acts on each reply as on any owner reply, and a reply
    on a `from:session` item goes to its session at the next firing (step 2). Do not answer the

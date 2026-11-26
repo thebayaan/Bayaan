@@ -64,13 +64,16 @@ the owner's login, so an agent marks its own comments on a `from:session` item
   items=… -->` comment on the Daily card.
 - The digest lists the open `decision` and `action` items, the escalated items, and the
   `upstream-review-<n>` items of the Steward (maintainer comments with a proposed answer).
-- A reply is read from the digest threads of the last 7 days. Only a message from the owner
-  address counts. Each line `#<n> <text>` becomes `owner-reply: <text>` on issue n, with a
+- A reply is read from the digest threads of the last 7 days. Claude Duet reads tech@qariah.org
+  (owner, 2026-11-26), so the digest goes from tech@qariah.org to tech@qariah.org, and the
+  owner's answer from Duet also comes from tech@qariah.org. The sender proves nothing. A message
+  counts only when its In-Reply-To or References names the Message-ID of a recorded digest, it
+  is not a digest of ours (Gmail id and Message-ID recorded on the Daily card), and it is not a
+  forward (`replyRefusal`). Each line `#<n> <text>` becomes `owner-reply: <text>` on issue n, with a
   `<!-- duet-reply message=… line=… -->` marker, once. The text after "On … wrote:", a `>`
   line or `--` is the quote, and is not read. A release approval (`go public-beta|prod`) is
   refused. A reply with no line gets a `duet-reply-seen` marker on the Daily card.
-- The owner address is `QARIAH_OWNER_EMAIL` in `<main checkout>/.env.local` (git-ignored).
-  It was set to the owner's Gmail address on 2026-11-26. Not checked: that Duet reads that
-  mailbox.
+- The owner address is `QARIAH_OWNER_EMAIL` in `<main checkout>/.env.local` (git-ignored):
+  tech@qariah.org, the mailbox that Duet reads (owner, 2026-11-26).
 - The trial numbers (for W5): the time from a `duet-digest` marker to each `duet-reply`
   comment, and the items that are in two digests with no reply.

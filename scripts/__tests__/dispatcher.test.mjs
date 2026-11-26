@@ -12,6 +12,8 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  replyRefusal,
+  rfcIds,
   DIGEST_RE,
   DUET_REPLY_RE,
   SESSION_LABEL,
@@ -323,15 +325,24 @@ describe('the Duet digest', () => {
       date: '2026-11-26',
       thread: 't1',
       message: 'm1',
+      rfc: '<CAD1@mail.gmail.com>',
       items: [2, 4],
     });
     const r = t.match(DIGEST_RE);
     assert.deepEqual(
-      [r[1], r[2], r[3], r[4]],
-      ['2026-11-26', 't1', 'm1', '2,4'],
+      [r[1], r[2], r[3], r[4], r[5]],
+      ['2026-11-26', 't1', 'm1', 'CAD1@mail.gmail.com', '2,4'],
     );
     assert.throws(() =>
-      digestMarker({date: '2026-11-26', thread: 'a b', message: 'm'}),
+      digestMarker({
+        date: '2026-11-26',
+        thread: 'a b',
+        message: 'm',
+        rfc: '<a@b.c>',
+      }),
+    );
+    assert.throws(() =>
+      digestMarker({date: '2026-11-26', thread: 't', message: 'm', rfc: 'x'}),
     );
   });
   it('parses reply lines, stops at the quote, refuses a release approval', () => {
@@ -406,5 +417,114 @@ describe('the start caps', () => {
     const {dispatched} = pendingAnswers(rows, {owner});
     assert.equal(dispatched[0].at, '2026-11-26T17:45:00Z');
     assert.match(startRefusal(dispatched, [], now), /second start/);
+  });
+});
+
+describe('the self-loop: digest and reply both come from tech@qariah.org', () => {
+  const digest = {
+    message: 'g-digest',
+    rfc: 'CADIGEST1@mail.gmail.com',
+    items: [1158, 2],
+  };
+  const sent = [digest];
+  const known = [1158, 2];
+  const digestText = renderDigest(
+    [
+      {
+        number: 1158,
+        title: 'Disk deletes',
+        kind: 'decision',
+        priority: 'P1',
+        reply: 'Reply `disk-janitor: no` here.',
+        key: 'a',
+      },
+      {
+        number: 2,
+        title: 'x',
+        kind: 'info',
+        priority: 'P2',
+        reply: 'owner-reply: post it',
+        key: 'upstream-review-550',
+      },
+    ],
+    {
+      nowMs: Date.parse('2026-11-27T17:30:00Z'),
+      repo: 'x/y',
+      digestId: '2026-11-27',
+    },
+  ).text;
+  // What apply does: the header check, then the parser.
+  const applyLines = (m, text) =>
+    replyRefusal(m, sent) ? [] : parseDigestReply(text, {known}).lines;
+
+  it('the digest itself gives no reply', () => {
+    const m = {
+      gmailId: 'g-digest',
+      messageId: '<CADIGEST1@mail.gmail.com>',
+      subject: 'Qariah owner queue · 2 items',
+    };
+    assert.match(replyRefusal(m, sent), /digest that the Dispatcher sent/);
+    assert.deepEqual(applyLines(m, digestText), []);
+    // Even with no header check, the parser reads no line of the digest text.
+    assert.deepEqual(parseDigestReply(digestText, {known}).lines, []);
+  });
+  it('a forwarded copy of the digest gives no reply', () => {
+    const fwd = {
+      gmailId: 'g-fwd',
+      messageId: '<CAFWD@mail.gmail.com>',
+      references: '<CADIGEST1@mail.gmail.com>',
+      subject: 'Fwd: Qariah owner queue · 2 items',
+    };
+    assert.match(replyRefusal(fwd, sent), /forward/);
+    const body = `---------- Forwarded message ---------\nFrom: tech@qariah.org\n\n${digestText}`;
+    assert.deepEqual(applyLines(fwd, body), []);
+    assert.deepEqual(parseDigestReply(body, {known}).lines, []);
+  });
+  it('a message that names no digest gives no reply', () => {
+    const m = {
+      gmailId: 'g-x',
+      messageId: '<a@b.c>',
+      inReplyTo: '<other@b.c>',
+      subject: 'Re: Qariah owner queue',
+    };
+    assert.match(replyRefusal(m, sent), /does not reply to a digest/);
+  });
+  it('a real reply with #<n> <text> gives exactly one owner-reply', () => {
+    const m = {
+      gmailId: 'g-reply',
+      messageId: '<CAREPLY@mail.gmail.com>',
+      inReplyTo: '<CADIGEST1@mail.gmail.com>',
+      subject: 'Re: Qariah owner queue · 2 items',
+    };
+    assert.equal(replyRefusal(m, sent), '');
+    const body = `#1158 disk-janitor: no\n\nOn Fri, Nov 27, 2026 at 9:31 AM Qariah Steward <tech@qariah.org> wrote:\n> ${digestText.split('\n').join('\n> ')}`;
+    const lines = applyLines(m, body);
+    assert.deepEqual(
+      lines.map(l => [l.n, l.text]),
+      [[1158, 'disk-janitor: no']],
+    );
+    assert.equal(
+      duetReplyComment({
+        text: lines[0].text,
+        message: m.gmailId,
+        line: lines[0].line,
+      }).split('\n')[0],
+      'owner-reply: disk-janitor: no',
+    );
+  });
+  it('a release approval in a real reply is refused', () => {
+    const m = {
+      gmailId: 'g-r2',
+      messageId: '<CAR2@x.y>',
+      references: '<z@x.y> <CADIGEST1@mail.gmail.com>',
+      subject: 'Re: q',
+    };
+    assert.equal(replyRefusal(m, sent), '');
+    const p = parseDigestReply('#2 go prod 5020', {known});
+    assert.equal(p.lines.length, 0);
+    assert.equal(p.refused.length, 1);
+  });
+  it('rfcIds reads every id of a header', () => {
+    assert.deepEqual(rfcIds('<a@b.c> <d@e.f>'), ['a@b.c', 'd@e.f']);
   });
 });

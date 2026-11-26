@@ -666,7 +666,7 @@ export const DIGEST_HOUR_PT = 9;
 export const DIGEST_START = '2026-11-27';
 /** The Daily-card marker of one sent digest. */
 export const DIGEST_RE =
-  /<!--\s*duet-digest\s+date=(\d{4}-\d{2}-\d{2})\s+thread=(\S+)\s+message=(\S+)\s+items=([0-9,]*)\s*-->/;
+  /<!--\s*duet-digest\s+date=(\d{4}-\d{2}-\d{2})\s+thread=(\S+)\s+message=(\S+)\s+rfc=(\S+)\s+items=([0-9,]*)\s*-->/;
 /** The marker of one applied reply line, at the end of the owner-reply comment. */
 export const DUET_REPLY_RE =
   /<!--\s*duet-reply\s+message=(\S+)\s+line=(\d+)\s*-->/;
@@ -801,11 +801,13 @@ export function renderDigest(items, {nowMs, repo, digestId}) {
 }
 
 /** The Daily-card marker of a sent digest. */
-export function digestMarker({date, thread, message, items}) {
+export function digestMarker({date, thread, message, rfc, items}) {
+  const id = rfcId(rfc);
   for (const [k, v] of Object.entries({date, thread, message}))
     if (!/^[A-Za-z0-9._-]+$/.test(String(v || '')))
       throw new Error(`digest: bad ${k}`);
-  return `<!-- duet-digest date=${date} thread=${thread} message=${message} items=${(
+  if (!id) throw new Error('digest: bad rfc (the Message-ID header)');
+  return `<!-- duet-digest date=${date} thread=${thread} message=${message} rfc=${id} items=${(
     items || []
   ).join(',')} -->\nduet-digest: sent ${date} (${
     (items || []).length
@@ -817,6 +819,45 @@ export function digestMarker({date, thread, message, items}) {
  * It reads only the new text: it stops at the quoted digest ("On … wrote:",
  * a `>` line, or the "--" signature line). A release approval is refused.
  */
+/** A Message-ID header without the angle brackets, or '' when it is not one. */
+export function rfcId(v) {
+  const t = String(v || '')
+    .trim()
+    .replace(/^<|>$/g, '');
+  return /^[A-Za-z0-9._%+=$#!&*~-]+@[A-Za-z0-9.-]+$/.test(t) ? t : '';
+}
+
+/** Every Message-ID in a header (In-Reply-To or References). */
+export function rfcIds(header) {
+  return (String(header || '').match(/<[^<>\s]+>/g) || [])
+    .map(rfcId)
+    .filter(Boolean);
+}
+
+/**
+ * Why a mailbox message is not a reply to a digest, or ''. The digest and the
+ * owner's answer (from Claude Duet) both come from tech@qariah.org (owner,
+ * 2026-11-26), so the sender says nothing. A reply must:
+ * - name a digest that the Dispatcher sent, in In-Reply-To or References;
+ * - not be a digest itself (its Gmail id and its Message-ID are recorded);
+ * - not be a forward.
+ * @param {{gmailId:string, messageId:string, inReplyTo?:string, references?:string, subject?:string}} m
+ * @param {{message:string, rfc:string}[]} digests  the recorded digests
+ */
+export function replyRefusal(m, digests) {
+  const sentRfc = new Set((digests || []).map(d => d.rfc));
+  const sentGmail = new Set((digests || []).map(d => d.message));
+  const own = rfcId(m.messageId);
+  if (sentGmail.has(m.gmailId) || (own && sentRfc.has(own)))
+    return 'it is a digest that the Dispatcher sent';
+  if (/^\s*(fwd?|fw)\s*:/i.test(String(m.subject || '')))
+    return 'it is a forward';
+  const parents = [...rfcIds(m.inReplyTo), ...rfcIds(m.references)];
+  if (!parents.some(p => sentRfc.has(p)))
+    return 'it does not reply to a digest (In-Reply-To and References name none)';
+  return '';
+}
+
 export function parseDigestReply(text, {known} = {}) {
   const lines = [];
   const ignored = [];
@@ -826,7 +867,16 @@ export function parseDigestReply(text, {known} = {}) {
     .split('\n');
   for (let k = 0; k < rows.length; k++) {
     const row = rows[k].trim();
-    if (/^>/.test(row) || /^On .+wrote:$/.test(row) || row === '--') break;
+    // The quote, a forward, or the digest's own text: the reply ends here.
+    if (
+      /^>/.test(row) ||
+      /^On .+wrote:$/.test(row) ||
+      row === '--' ||
+      /^-{2,}\s*Forwarded message/i.test(row) ||
+      /need(s)? you\. Reply to this email/.test(row) ||
+      /^Digest id:/.test(row)
+    )
+      break;
     if (!row) continue;
     const m = row.match(/^#(\d+)[\s:.,-]+(.+)$/);
     if (!m) {

@@ -10,9 +10,10 @@
 // in Duet, and the answer comes back as a reply in the digest thread.
 //
 //   node scripts/dispatcher-digest.mjs render [--json] [--force]
-//   node scripts/dispatcher-digest.mjs record --thread=<id> --message=<id> --items=<n,n> [--dry-run]
+//   node scripts/dispatcher-digest.mjs record --thread=<id> --message=<id> --rfc-id=<Message-ID> --items=<n,n> [--dry-run]
 //   node scripts/dispatcher-digest.mjs threads [--days=7] [--json]
-//   node scripts/dispatcher-digest.mjs apply --message=<id> --from=<address> --text-file=<path> [--dry-run]
+//   node scripts/dispatcher-digest.mjs apply --message=<id> --message-id=<Message-ID> --in-reply-to=<header> \
+//        [--references=<header>] --subject=<text> --from=<address> --text-file=<path> [--dry-run]
 //   node scripts/dispatcher-digest.mjs owner-address --print
 //
 // `render` says whether a digest is due (the first firing at or after 9:00 PT,
@@ -22,7 +23,10 @@
 // digest threads of the last days, where the replies are. `apply` posts each
 // reply line `#<n> <text>` as `owner-reply: <text>` on issue n, once (a
 // `<!-- duet-reply message=… line=… -->` marker), after it checks that the
-// reply is from the owner address. A release approval is refused.
+// reply is from the owner address, that it replies to a recorded digest (its
+// In-Reply-To or References names the digest's Message-ID), and that it is
+// not a digest or a forward: the digest and the answer from Claude Duet both
+// come from tech@qariah.org (replyRefusal). A release approval is refused.
 //
 // The owner address is a secret: QARIAH_OWNER_EMAIL in the environment, else
 // in <main checkout>/.env.local (not committed). It is printed only with
@@ -53,6 +57,7 @@ import {
   parseDigestReply,
   parseQueueIssue,
   renderDigest,
+  replyRefusal,
 } from './lib/owner-queue.mjs';
 
 const argv = process.argv.slice(2);
@@ -75,9 +80,9 @@ function usage(msg) {
     [
       'usage:',
       '  dispatcher-digest.mjs render [--json] [--force]',
-      '  dispatcher-digest.mjs record --thread=<id> --message=<id> --items=<n,n> [--dry-run]',
+      '  dispatcher-digest.mjs record --thread=<id> --message=<id> --rfc-id=<Message-ID> --items=<n,n> [--dry-run]',
       '  dispatcher-digest.mjs threads [--days=7] [--json]',
-      '  dispatcher-digest.mjs apply --message=<id> --from=<address> --text-file=<path> [--dry-run]',
+      '  dispatcher-digest.mjs apply --message=<id> --message-id=<id> --in-reply-to=<h> [--references=<h>] --subject=<s> --from=<address> --text-file=<path> [--dry-run]',
       '  dispatcher-digest.mjs owner-address --print',
     ].join('\n'),
   );
@@ -133,7 +138,8 @@ function digests(days) {
         date: m[1],
         thread: m[2],
         message: m[3],
-        items: m[4].split(',').filter(Boolean).map(Number),
+        rfc: m[4],
+        items: m[5].split(',').filter(Boolean).map(Number),
         at: c.created_at,
       });
   }
@@ -173,14 +179,16 @@ function render() {
 function record() {
   const thread = str('thread');
   const message = str('message');
+  const rfc = str('rfc-id');
   const items = String(str('items') || '')
     .split(',')
     .filter(Boolean)
     .map(Number);
-  if (!thread || !message) usage('record needs --thread and --message');
+  if (!thread || !message || !rfc)
+    usage('record needs --thread, --message and --rfc-id');
   let body;
   try {
-    body = digestMarker({date: dayIn(Date.now()), thread, message, items});
+    body = digestMarker({date: dayIn(Date.now()), thread, message, rfc, items});
   } catch (e) {
     usage(e.message);
   }
@@ -214,7 +222,10 @@ function handledMessages(days) {
 function threads() {
   const days = Number(str('days') || 7);
   const {digests: d} = digests(days);
-  const handled = d.length ? handledMessages(days) : [];
+  // The digests themselves are handled: they are never a reply.
+  const handled = d.length
+    ? [...new Set([...handledMessages(days), ...d.map(x => x.message)])]
+    : [];
   if (flags.json) {
     console.log(JSON.stringify({digests: d, handled}, null, 2));
     return;
@@ -240,9 +251,33 @@ function apply() {
     );
     process.exit(1);
   }
+  const sent = digests(7).digests;
+  const why = replyRefusal(
+    {
+      gmailId: message,
+      messageId: str('message-id'),
+      inReplyTo: str('in-reply-to'),
+      references: str('references'),
+      subject: str('subject'),
+    },
+    sent,
+  );
+  if (why) {
+    // A digest of ours is in `threads.handled` already; mark any other refused message as seen.
+    if (!sent.some(d => d.message === message)) {
+      const card = dailyCardIssue();
+      if (card && !DRY && !isShadowRun())
+        commentOnIssue(
+          card.number,
+          `<!-- duet-reply-seen message=${message} -->\nduet-digest: a message in a digest thread was not applied: ${why}.`,
+        );
+    }
+    console.log(JSON.stringify({applied: [], refusedMessage: why}, null, 2));
+    return;
+  }
   const text = readFileSync(file, 'utf8');
   const known = queue().map(i => i.number);
-  for (const d of digests(7).digests) known.push(...d.items);
+  for (const d of sent) known.push(...d.items);
   const parsed = parseDigestReply(text, {known});
   const result = {applied: [], skipped: [], ...parsed};
   for (const l of parsed.lines) {
