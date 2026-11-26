@@ -19,24 +19,24 @@ Before doing anything else, read these in full:
 
 1. `~/claude/qariah-v2/CLAUDE.md` — operational doc, hard rules, latest sprint summary.
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the most recent per-sprint handoff (under `planning/handoffs/handoff-sprint-{N}.md`). Follow the pointer and read that handoff too — its "Deferred to Sprint N+1" section is the primary input to scope.
-3. **`~/claude/qariah-v2/planning/ACTIVE_SPRINTS.md`** — live manifest of in-flight sprints. The collision-detection step (Step 0.5 below) reads from here.
+3. **The open work orders** — `node scripts/work-start.mjs --list`. Since 2026-11-26 (Graph v2 Gate 1, `docs/operations/graph-v2.md`) the open `work-order` issues are the live registry of the work in flight: sprints, sessions, workers and scheduled runs. Each one names its branch, worktree, files and external state. The collision-detection step (Step 0.5 below) reads from here. `planning/ACTIVE_SPRINTS.md` is history: do not edit it by hand.
 
 Also surface from memory: `~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
 
-Run `git worktree list` to corroborate what the manifest says — if a worktree appears on disk but isn't in the manifest (or vice versa), surface the drift to the user before proceeding.
+Run `git worktree list` to corroborate what the registry says — if a worktree appears on disk but no open work order names it (or vice versa), surface the drift to the user before proceeding.
 
-After this step, state in one sentence: which sprint just closed, what the headline carryover items are, what sprint number is being kicked off, and which other sprints (if any) are currently `Active` or `Closing`.
+After this step, state in one sentence: which sprint just closed, what the headline carryover items are, what sprint number is being kicked off, and which other work orders (if any) are open.
 
 ## Step 0.5 — Parallel-sprint collision detection
 
-If `ACTIVE_SPRINTS.md` shows zero `Active` or `Closing` sprints: skip this step; branch off `qariah-main` as normal in Step 5.
+If `node scripts/work-start.mjs --list` shows no open work order: skip this step; branch off `qariah-main` as normal in Step 5.
 
-If there are active/closing sprints, **before scoping**, draft the new sprint's expected:
+If there are open work orders, **before scoping**, draft the new sprint's expected:
 - **File footprint** — list of paths the sprint is likely to heavily touch, inferred from the carryover handoff + TECH_DEBT picks. Best-effort.
 - **External-state-write claims** — any R2 catalog mutations, ops-console operations, upstream PR targets, TestFlight bundle uploads the sprint will perform.
 - **Reserved counter ranges** — next DIVERGENCE_LEDGER row #s, next TECH_DEBT row #s (read the **`Next TECH_DEBT id`** marker at the top of `TECH_DEBT.md` — ids are permanent across `TECH_DEBT.md` + `TECH_DEBT_ARCHIVE.md`, so the marker is authoritative and you never scan the archive), next `DATA_VERSION` bump.
 
-Then auto-detect overlap with each active sprint's claims in the manifest:
+Then auto-detect overlap with the `files:` line and the `### External state` section of each open work order:
 
 | Overlap type | What it means | Action |
 |---|---|---|
@@ -214,7 +214,7 @@ Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + se
 
 **Verify scope back to the user** (skip in policy mode — the policy file is the approval; log the scope into the plan file instead). Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **the loop-drafted PRs to adopt (with #refs)**, and the fired risk triggers (from the Test cases section). **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
 
-## Step 5 — Set up the sprint worktree + register in manifest
+## Step 5 — Set up the sprint worktree + open the work order
 
 Branch off the base chosen in Step 0.5 (default `qariah-main`; the overlapping sprint's HEAD if file-footprint overlap was detected):
 
@@ -231,14 +231,21 @@ The worktree pattern keeps sprint work isolated from the main `qariah-v2` checko
 
 If sprint-plan.md wasn't yet written in step 4, write it now under the new worktree's `planning/`.
 
-**Register the new sprint in `planning/ACTIVE_SPRINTS.md`** under the `Active` section. Required fields (per the schema at the top of that file):
-- Sprint #, branch, worktree path, kickoff date, story IDs
-- File footprint (from Step 0.5)
-- External-state-write claims (from Step 0.5)
-- Reserved counter ranges (from Step 0.5)
-- TestFlight beta: `pending` (post-sprint fills in)
+**Open the sprint's work order (Gate 1)** in the new worktree, before the first edit. Do not edit `planning/ACTIVE_SPRINTS.md`: the open `work-order` issues replace it.
 
-Commit this entry on the new sprint branch as the first commit, so subsequent kickoffs see it immediately on the next `git fetch`.
+1. File one sprint issue with a `### Scope` block (`scripts/lib/scope-block.mjs`): `Kind: bundle`, the stories in `Change`, the file footprint from Step 0.5 in `Files`, `Size: M`. Check it: `gh issue view <n> --json body -q .body | node scripts/lib/scope-block.mjs`.
+2. Adopt it as the work order, with the external-state claims from Step 0.5:
+
+```bash
+node scripts/work-start.mjs --adopt=<n> --size=M \
+  --upstream="<upstream-first | qariah-only | not-applicable> — <ledger row, RFC, or none>" \
+  --devices=pixel3,a10s,iphone \
+  --external="<R2 prefix, ops-console catalog, TestFlight bundle, upstream PR target, or none>"
+```
+
+3. A sprint that the Scope block refuses (risk high, or bigger than half a day for each story) is size L. Use `--size=L --proposal=<artifact URL>`. The owner's scope approval is the comment `go` on the issue; until then `work-start` exits 3 and the sprint waits. In policy mode, the policy file is the approval: an auto-sprint is size M and never L.
+
+The work order holds the reserved counter ranges too: write them in the issue body under `### Reserved` (DIVERGENCE_LEDGER rows, TECH_DEBT ids, `DATA_VERSION`). Push the kickoff commit at once (`process-agents.md`), so the next kickoff sees the branch.
 
 ## Step 6 — Verify the worktree builds
 

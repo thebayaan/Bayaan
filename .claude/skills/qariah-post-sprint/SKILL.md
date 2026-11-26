@@ -23,6 +23,17 @@ The nine core steps (Steps 1–9) are defined **in full below** — a base post-
 
 ---
 
+> **Train mode (Graph v2, since 2026-11-26).** The daily auto-sprint is now the release
+> train (`qariah-sprint-run` → "Train mode"). Where this skill says **policy mode**, read
+> **train mode**: the plan file is `planning/trains/<date>.md`, the branch is `train/<date>`,
+> the tree is `../qariah-v2-train-<date>`, Step 0.6 adopts the change sets of
+> `node scripts/train-plan.mjs` one at a time (a red change set is undone, and the train goes
+> on), and Step 16 merges the train PR only when the train adopted a change set. A green
+> train tags the commit it built `train-green/<date>`. A red train bisects and reverts
+> (`qariah-sprint-run`, Train mode, step 7). The train writes no stories: the stories of the
+> `scoped` and `actionable` buckets go to the scoped workers (Worker mode), which never run
+> Steps 14 to 16.
+
 ## Step 0 — Cold-start context load
 
 Before doing anything else, read these in full:

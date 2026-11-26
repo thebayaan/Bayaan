@@ -78,14 +78,19 @@ Lane: session | train
 ```
 
 - `scripts/pr-contract.mjs` computes the required device cases from the changed paths (the
-  area map of `verify.cases`). A PR cannot list fewer cases than the script computes.
+  area map of `verify.cases`: the table "Choose the cases for a change" of
+  `docs/operations/regression-test-plan.md`, which the script parses). It requires each agent
+  Stage 2 case of the mapped areas. A PR cannot list fewer cases than the script computes.
 - `Lane: train` is required when the PR changes a train path: `ios/`, `android/`,
   `package.json` dependencies, `Podfile.lock`, the seam paths of
   `adopt.upstreamSync.seamPaths`, or an upstream sync.
 - D2 A: with a green contract and `Lane: session`, the session merges the PR itself, with a
   merge commit, after every check on the head commit passes. A `Lane: train` PR waits for the
   train, which adopts it.
-- The check is advisory for three days after it merges, then required.
+- The check is advisory for three days after it merges, then required: from 2026-11-29
+  (`REQUIRED_FROM` in `.github/workflows/pr-contract.yml`) a failed contract is a red check.
+  The repository has no branch protection (a private repository on a user plan), so the D2 A
+  merge rule and `adopt.requiredWorkflows` (`scripts/local-pr-checks.mjs`) hold the merge.
 
 ### Gate 3 — the release train
 
@@ -231,7 +236,7 @@ The retro, the digest and the dream pass must survive a lost run:
 |---|---|---|
 | W1 Disk | the Disk Janitor, the worktree reaper, the low-water trigger, the disk audit | `scripts/disk-*.{mjs,sh}`, `scripts/disk-janitor.mjs`, `runLimits.diskFloorGB` and `janitor` in the policy file |
 | W2 Inbox | session questions and push, the Dispatcher, upstream comments as input, the Duet digest | `scripts/owner-queue.mjs`, `scripts/lib/owner-queue.mjs`, `scripts/notify-owner-queue.sh`, `scripts/dispatcher*`, `scripts/upstream-queue.mjs`, sections 1, 1b, 3 and 5 of `.claude/routines/qariah-steward.md` |
-| W3 Gates | `work-start`, `work-close`, the edit hook, `pr-contract`, the PR template | `scripts/work-*.mjs`, `scripts/pr-contract.mjs`, `.github/workflows/pr-contract.yml`, `.github/pull_request_template.md`, `.claude/settings.json` (the new hook only), the merge-policy lines of `CLAUDE.md` |
+| W3 Gates | `work-start`, `work-close`, the edit hook, `pr-contract`, the PR template | `scripts/work-*.mjs` (with `scripts/work-lib.mjs`), `scripts/pr-contract.mjs`, `.github/workflows/pr-contract.yml`, `.github/PULL_REQUEST_TEMPLATE.md` (the upstream file; `pull_request_template.md` is the same path on macOS), `.claude/hooks/qariah-work-order.*`, `.claude/settings.json` (the new hook only), the merge-policy lines of `CLAUDE.md` |
 | W4 Train | the train split, scoped workers, the red-train revert, the Device Broker, D5 weekly production, the Usage Budget | `.claude/skills/qariah-sprint-run/`, `qariah-post-sprint/`, `qariah-promoter/`, `scripts/device-lease.mjs`, `scripts/run-start.sh` (budget gate), the rest of the policy file |
 | W5 Retro | the digest, the weekly numbers, the dream pass, the lessons ledger, the Steward freshness check | `.claude/routines/qariah-weekly-retro.md`, `.claude/routines/qariah-daily-digest.md`, `docs/operations/lessons.ndjson`, `scripts/digest*.mjs`, `scripts/lessons*.mjs`, a new section 1c of the Steward routine, the dream task on the Mac |
 
