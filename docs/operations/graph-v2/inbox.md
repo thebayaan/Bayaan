@@ -7,7 +7,7 @@ Status: in progress (2026-11-26). Contract: `docs/operations/graph-v2.md`, "Owne
 | Part | Where | State |
 |---|---|---|
 | A session asks through the queue | `owner-queue.mjs ask --session=<local_…>`; label `from:session`; a P0 or P1 escalates at once, so `owner-push.yml` pushes it | built |
-| The Dispatcher | `scripts/dispatcher.mjs` (reads, marker) and the Mac task `qariah-dispatcher` (delivery) | built; end-to-end test waits for one "Run now" |
+| The Dispatcher | `scripts/dispatcher.mjs` (reads, marker) and the Mac task `qariah-dispatcher` (delivery) | built; end-to-end test 2026-11-26: `delivered` PASS (#1159), `owner-item` PASS (#1167 → #1180), `resumed` not run |
 | Maintainer comments | `upstream-queue.mjs inbox` (PR #1157) and the Steward step 1b | built |
 | The Duet digest | `scripts/dispatcher-digest.mjs` and steps 4–5 of the Dispatcher task; the mock: https://claude.ai/artifact/BCVPdQMKJiWzADEpyKCV1E | built; owner choice "Duet digest: A" (2026-11-26) |
 
@@ -77,3 +77,19 @@ the owner's login, so an agent marks its own comments on a `from:session` item
   tech@qariah.org, the mailbox that Duet reads (owner, 2026-11-26).
 - The trial numbers (for W5): the time from a `duet-digest` marker to each `duet-reply`
   comment, and the items that are in two digests with no reply.
+
+## The end-to-end test (2026-11-26)
+
+- The owner started the test task `qariah-dispatcher-test` (run `local_65300ab1-…`, 20:32Z).
+  It read `pending`, found #1159 and #1167, and delivered #1159 to the W2 session with
+  `send_message` (`delivery: delivered`). The W2 session got the message; the marker
+  `mode=delivered` is on #1159. **PASS.**
+- #1167 (a session id that does not exist): `get_session` said "not found", as it should. Then
+  `ToolSearch` found no `start_session`: **a scheduled run has no `start_session` tool.** The run
+  did not mark the item, as the task says. So the mode `owner-item` exists now: the brief goes
+  to the owner as one P1 `action` item, and the marker stops a repeat. The W2 session ran that
+  path on #1167 by hand: item #1180, marker `mode=owner-item to=#1180`. **PASS.**
+- Not run: `resumed` (an archived session). The tool `unarchive_session` is in the same server
+  as `send_message`; the unit tests cover the marker and the target.
+- The caps (coordinator, 2026-11-26): never a second start or owner item for one answer, and at
+  most one start in each firing. A GitHub error stops the run with one line.
