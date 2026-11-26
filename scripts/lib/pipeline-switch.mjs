@@ -22,6 +22,7 @@ export const TASKS = [
   'triage',
   'drafts',
   'autoSprint',
+  'worker',
   'auditor',
   'promoter',
   'steward',
