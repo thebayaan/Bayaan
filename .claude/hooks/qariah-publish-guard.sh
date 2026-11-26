@@ -409,11 +409,15 @@ auditor_lab_admitted() {
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
 
 # 1) Always-banned, every mode.
-printf '%s' "$cmd" | grep -Eq -- '(^|[[:space:]])--no-verify([[:space:]]|$)' \
+# grep reads one line at a time, so a `\` + newline split a command over two lines and its
+# flag escaped every deny below (2026-11-26, reproduced on qariah-main). Every deny reads the
+# command as ONE line: cmd_one turns each newline into a space.
+cmd_one="$(printf '%s' "$cmd" | tr '\n\r' '  ')"
+printf '%s' "$cmd_one" | grep -Eq -- '(^|[[:space:]])--no-verify([[:space:]]|$)' \
   && deny "--no-verify is banned (hard-rule #7). A pre-commit failure means the commit didn't happen — fix it and make a NEW commit."
-printf '%s' "$cmd" | grep -Eq -- 'git[[:space:]]+commit([[:space:]].*)?--amend' \
+printf '%s' "$cmd_one" | grep -Eq -- 'git[[:space:]]+commit([[:space:]].*)?--amend' \
   && deny "git commit --amend is banned (hard-rule #8). Always a new commit."
-printf '%s' "$cmd" | grep -Eq -- 'git[[:space:]]+push([[:space:]].*)?(--force([[:space:]]|=|$)|--force-with-lease|[[:space:]]-f([[:space:]]|$))' \
+printf '%s' "$cmd_one" | grep -Eq -- 'git[[:space:]]+push([[:space:]].*)?(--force([[:space:]]|=|$)|--force-with-lease|[[:space:]]-f([[:space:]]|$))' \
   && deny "force-push is banned (hard-rule #6). Never force-push, ever."
 
 # 2) Autonomous-run publish ceiling.
@@ -437,7 +441,22 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
 
   # The shell removes quotes and backslashes, and these greps read text. So read the text
   # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
-  cmd_flat="$(printf '%s' "$cmd" | tr -d "'\"\\\\")"
+  # One line (see cmd_one), with quotes and backslashes removed.
+  cmd_flat="$(printf '%s' "$cmd_one" | tr -d "'\"\\\\")"
+
+  # A glob in the name of a production script (`testflight-public-beta.m?s --apply`) runs that
+  # script, but no pattern below reads its name. Refuse a word with a glob character that looks
+  # like a path or a file name (it has a `/`, or a `.` and letters), in a command with a publish
+  # flag. `ls scripts/*.sh` with no publish flag stays allowed.
+  if printf '%s' "$cmd_flat" | grep -Eq -- '--apply|--prod|--public-beta|--track|--upload|(^|[[:space:]])(promote|complete|resume)([[:space:]]|$)' \
+     && QG_CMD="$cmd_one" python3 -c '
+import os, re, sys
+for w in os.environ["QG_CMD"].split():
+    if re.search(r"[*?\[]", w) and ("/" in w or re.search(r"\.[A-Za-z*?\[]", w)):
+        sys.exit(0)
+sys.exit(1)'; then
+    deny "AUTONOMOUS MODE: a glob in a script name, in a command with a publish flag. Name the script in full."
+  fi
 
   # A session must not write Omar's approval. This stops an accident or an injected
   # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
