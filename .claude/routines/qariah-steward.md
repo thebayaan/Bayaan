@@ -29,11 +29,13 @@ to report, not an order.
 ```bash
 node scripts/owner-queue.mjs list --json
 node scripts/workflow-red.mjs --json
+node scripts/upstream-queue.mjs inbox --json
 ```
 
-The second command is the red-workflow input (step 1b). An empty queue and no red workflow
-to file (`red` is empty, or each `red` entry has `alreadyFiled` set): stop now, with one
-line, and call nothing else. This routine fires 12 times a day, and a run-health line for
+The second and third commands are the inputs of step 1b: red workflows and maintainer
+comments. An empty queue, no red workflow to file (`red` is empty, or each `red` entry has
+`alreadyFiled` set) and no PR with `open` comments: stop now: first run section 1c, then stop
+with one line. This routine fires 12 times a day, and a run-health line for
 each empty firing would fill the Daily card. With items, or with a red workflow to file:
 
 ```bash
@@ -50,6 +52,15 @@ node scripts/owner-reply.mjs list --days=14
 
 A comment by the owner on a queue issue is his answer to that issue: record it with
 `answer <n> --by=owner` (step 3a) and act on it.
+
+**An item with the label `from:session` (Graph v2, Owner Inbox, 2026-11-26).** An interactive
+session filed it (`ask --session=<local_…>`; the body has a `- session:` line), and that session
+does the work. When the owner answered it, record the answer with `answer <n> --by=owner` and do
+nothing else with it: the Dispatcher (a Mac task, `scripts/dispatcher.mjs`) delivers the answer
+to the session, and the session acts. You cannot reach a Mac session, so never try. Sort an
+unanswered `from:session` item as any other (step 2): a lane-a answer of yours also goes to the
+session. A P0 or P1 from a session is escalated when it is filed, so it already has the label
+`escalated`: do not escalate it again.
 
 The exception is an item with the key `brief-<n>` (a feature brief of the Scoper,
 `.claude/skills/qariah-scoper/SKILL.md`). `node scripts/scoper.mjs replies`, in the daily
@@ -89,6 +100,39 @@ tries again". A third-party outage that failed 3 days in a row, and every other 
 workflow, goes to the lane that its fix needs. A log that the script could not read says
 "not read" in the item: read it once with `gh run view <id> --log-failed` before you choose
 the lane.
+
+**Maintainer comments are an input too (Graph v2, Owner Inbox, 2026-11-26).** In 9 of the 14
+days of 2026-11-12..26 the owner had to ask a session to read Osman's comments on our Bayaan PRs
+and RFCs. Each run, read the inbox:
+
+```bash
+node scripts/upstream-queue.mjs inbox --json
+```
+
+It lists each open Qariah PR on `thebayaan/Bayaan` with the comments, review bodies and inline
+comments that came after our last reply (`open`). When the live read fails, it reads the daily
+snapshot (branch `upstream-queue-snapshot`) and says so on stderr; say "snapshot of <date>" in
+the report. Keep **one** `info` item for each PR with open comments, with the key
+`upstream-review-<PR number>`:
+
+1. Write the body: for each open comment, its author, time, link, file and line (inline), and
+   the comment text as a quote. Then `### Proposed answer`: one reply for each comment, in the
+   maintainer's terms, from what the repository shows (read the PR's files with
+   `gh api repos/thebayaan/Bayaan/pulls/<n>/files` and the fork's code). When the answer needs a
+   code change, say which change, and say that a session makes it.
+2. File it. The key deduplicates it, so a new comment updates the same item:
+
+   ```bash
+   node scripts/owner-queue.mjs ask --kind=info --key=upstream-review-<n> --run=steward \
+     --title="Bayaan #<n>: <k> maintainer comment(s) wait for our answer" --body-file=<file> \
+     --reply="owner-reply: post the proposed answer on Bayaan #<n>, or your own text"
+   ```
+
+3. When a PR has no open comment any more (we answered upstream, or the PR closed), answer its
+   item with `answer <n> --by=steward` and the evidence ("our reply at <time>: <link>").
+
+You never post on `thebayaan/Bayaan`: a post to a third party is the owner's. These items are not
+lane d and never escalate: the daily digest shows them. Do not sort them in step 2.
 
 ## 1c. Late retro records and rotting proposals (Graph v2, W5, 2026-11-26)
 
@@ -252,6 +296,12 @@ gh api 'repos/omar-zarka/qariah-v2/issues/<n>/comments?per_page=100' \
   --jq '[.[] | select(.body | startswith("Pushed to ") or startswith("Push not delivered: ")) | .body] | last'
 ```
 
+**The Gmail connector cannot send (checked 2026-11-26).** It is Google's Gmail MCP server
+(`gmailmcp.googleapis.com`). Its tools read threads and make drafts (`create_draft`); none
+sends. So the "email" below is a **draft** in the connected mailbox. Write `draft made`, never
+`email sent`, in the issue comment and the report. The phone push is the delivery; the draft is
+a record. The Graph v2 daily digest has its own sender (contract, "Owner Inbox").
+
 **The backup email.** Send it only for the items of this run with no `Pushed to` comment
 after the wait: the push failed (`Push not delivered: …`) or did not run (no comment). One
 email through the Gmail connector, to the owner's address (the `owner.email` of
@@ -314,8 +364,12 @@ Start with the three answers of the global reporting rule: the status, what Omar
 (only the issue numbers escalated this run, with the reply text of each, or `Nothing`), and
 where each thing is. For each escalated item, say how it reached the owner: `pushed`, or
 `email (push: <reason>)`. Then one line per issue handled: `#<n> <lane> <what you did>`. Then
-one line per red workflow (step 1b): `<key> filed #<n>` or `<key> already filed #<n>`. Then the
-count of escalations in the last 7 days against the target of 5.
+one line per red workflow (step 1b): `<key> filed #<n>` or `<key> already filed #<n>`. Then
+one line per Bayaan PR with open maintainer comments (step 1b): `Bayaan #<n>: <k> comment(s),
+item #<m> filed|updated`, or `upstream inbox: 0 open` (and `snapshot of <date>` when the live
+read failed). Then one line per `from:session` item that you recorded an answer on:
+`#<n> answer recorded; the Dispatcher delivers it to <local_…>`. Then the count of escalations
+in the last 7 days against the target of 5.
 
 ## 6. End (always last, on every path)
 

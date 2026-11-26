@@ -20,6 +20,12 @@
 #     `dry_run` prints the payload and the device count and sends nothing.
 # The filter is the job-level `if`: another label starts no job.
 #
+# An item from an interactive session (Graph v2, Owner Inbox; label `from:session`):
+# `owner-queue.mjs ask --session=<local_…> --priority=P0|P1` escalates it when it is
+# filed, so this same job pushes it at once, with no wait for the Steward. The token of
+# that `ask` is the owner's (a Mac session), so its `labeled` event starts this workflow;
+# a label that GITHUB_TOKEN adds starts no workflow.
+#
 # web-push@3.6.7 is installed in a folder of its own (OWNER_PUSH_MODULES), not
 # in the repository: an `npm i` at the root would install every dependency of
 # the app (about 3 minutes). It is not in package.json.

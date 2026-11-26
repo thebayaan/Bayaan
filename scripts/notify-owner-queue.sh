@@ -23,6 +23,12 @@
 # Test overrides (the hook's own environment only):
 #   QARIAH_RUN_STATE_DIR          the state directory (as the run-limits hook)
 #   QARIAH_OWNER_QUEUE_EXTRA_ARGS extra arguments for owner-queue.mjs ask (the tests pass --dry-run)
+#   QARIAH_RUN_END_CMD            the run-end command for a rate-limit stop (the tests pass a stub)
+#
+# A StopFailure whose error is a rate limit also ends the run's limits and posts its run-health
+# line with `stop=rate_limit` (Graph v2, D6 A: every rate-limit stop is counted), through
+# `bash scripts/run-end.sh --session=<id> FAILED --stop=rate_limit` (W4). It runs only when the
+# run has a state file, and only when run-end.sh knows `--session=`.
 set -uo pipefail
 
 raw="$(cat 2>/dev/null || true)"
@@ -89,5 +95,21 @@ printf '%s\n\n- event: %s\n- session: %s\n- at: %s\n' "$what" "$event" "$sid" "$
 out="$(cd "$tree" && node scripts/owner-queue.mjs ask --kind=info --title="$title" --key="$key" --run=hook --body-file="$body" ${QARIAH_OWNER_QUEUE_EXTRA_ARGS:-} 2>&1)"
 rc=$?
 rm -f "$body"
-printf '%s %s %s task=%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$event" "$sid" "$task" "$rc" "$(printf '%s' "$out" | head -1)" >>"$log" 2>/dev/null
+
+# A rate-limit stop: end the limits and count it (D6 A).
+endnote=""
+if [ "$event" = "StopFailure" ] && printf '%s' "$message" | grep -qiE 'rate[ _-]?limit' &&
+  [ -f "$state_dir/$sid.json" ]; then
+  if [ -n "${QARIAH_RUN_END_CMD:-}" ]; then
+    # shellcheck disable=SC2086 # a test stub command line
+    (cd "$tree" && $QARIAH_RUN_END_CMD --session="$sid" FAILED --stop=rate_limit) >/dev/null 2>&1
+    endnote=" run-end=rc$?"
+  elif grep -q -- '--session=' "$tree/scripts/run-end.sh" 2>/dev/null; then
+    (cd "$tree" && bash scripts/run-end.sh --session="$sid" FAILED --stop=rate_limit) >/dev/null 2>&1
+    endnote=" run-end=rc$?"
+  else
+    endnote=" run-end=unsupported"
+  fi
+fi
+printf '%s %s %s task=%s rc=%s%s %s\n' "$(date -u +%FT%TZ)" "$event" "$sid" "$task" "$rc" "$endnote" "$(printf '%s' "$out" | head -1)" >>"$log" 2>/dev/null
 exit 0

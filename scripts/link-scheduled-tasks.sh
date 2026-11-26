@@ -163,7 +163,7 @@ prune_backups() {
 # are not this repo's business and are deliberately left alone.
 # claude-dream-pass (Graph v2, W5, 2026-11-26) reads the memory of ~/claude too, but its
 # lessons ledger and its record live in this repo, so its file is tracked here.
-TASKS=(qariah-daily-triage-fix-loop qariah-daily-auto-sprint qariah-scoped-worker qariah-biweekly-hygiene-sweep qariah-release-auditor qariah-promoter claude-dream-pass)
+TASKS=(qariah-daily-triage-fix-loop qariah-daily-auto-sprint qariah-scoped-worker qariah-biweekly-hygiene-sweep qariah-release-auditor qariah-promoter claude-dream-pass qariah-dispatcher)
 
 # The scheduled task that starts each run-start.sh task on the Mac.
 own_task_of() {
