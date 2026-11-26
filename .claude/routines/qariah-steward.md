@@ -90,6 +90,54 @@ workflow, goes to the lane that its fix needs. A log that the script could not r
 "not read" in the item: read it once with `gh run view <id> --log-failed` before you choose
 the lane.
 
+## 1c. Late retro records and rotting proposals (Graph v2, W5, 2026-11-26)
+
+Run this section on every firing, also when step 1 stops on an empty queue. It is cheap:
+one `git fetch`, three REST reads, no model work. Why: the Mac task
+`bi-weekly-claude-self-improvement` lost its runs of 11-12 and 11-19 to the usage limit, the
+scheduler did not retry them, and nobody was told for 14 days. The retro PR #929 waited six
+days as a draft (contract `docs/operations/graph-v2.md`, "Robustness" 2 and 3).
+
+```bash
+node scripts/digest-freshness.mjs --json
+```
+
+It checks the newest record of each run on `qariah-main` (the rules and their tests:
+`scripts/lib/digest-freshness.mjs`):
+
+| Record | File | Late when |
+|---|---|---|
+| digest | `planning/digests/<date>.md` | the next page is 4 h past its time (07:00 PT the day after) |
+| retro | `planning/retro-week-<week>.md` | the next page is 6 h past Friday 17:00 PT |
+| dream | `planning/dreams/<date>.md` | the next record is 24 h past Sunday 09:00 PT |
+
+Each verdict has one `action`:
+
+- `none`: do nothing.
+- `fire` (a late cloud routine): fire it again with the tool `RemoteTrigger`, action `run`,
+  with the verdict's `trigger`. Then record the fire, so the next Steward run does not fire it
+  a second time:
+  ```bash
+  node scripts/digest-freshness.mjs --fired=<name>
+  ```
+  When this session has no `RemoteTrigger` tool, or the call is refused, do not record a fire:
+  add `--no-fire` to the `--apply` command below (it files the P1 item of `escalate` instead),
+  and say so in the report.
+- `escalate` (fired in the last 24 h, still late) and `owner-item` (a late Mac task: the cloud
+  cannot fire it): file the owner-queue item. The key keeps one item for each missed record.
+
+Then the proposals. An owner-queue item that waits 48 hours or more with no escalation, and
+that the retro, the digest or the dream pass filed, or that names a PR, is escalated (step 3d
+rules: the label, the push). An open `retro/`, `digest/` or `dream/` PR older than 48 hours
+that no item names gets one `action` item. One command does both, and the late-record items:
+
+```bash
+node scripts/digest-freshness.mjs --apply
+```
+
+Name each `fire`, each filed item and each escalation in the report (step 5), with the issue
+number. A failed command here never stops the run: write `1c: not run (<why>)` in the report.
+
 ## 2. Sort each open issue into one of four lanes
 
 Read the issue (`node scripts/gh-issue.mjs view <n>`). Decide the lane from what the issue
