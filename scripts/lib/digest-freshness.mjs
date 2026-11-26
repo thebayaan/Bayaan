@@ -31,7 +31,7 @@ export const RECORDS = [
     name: 'digest',
     host: 'cloud',
     routine: 'qariah-daily-digest',
-    trigger: 'trig_DIGEST_PENDING',
+    trigger: 'trig_01EFYdAp97PXSuS29H5uYxZy',
     dir: 'planning/digests/',
     re: /^(\d{4}-\d{2}-\d{2})\.md$/,
     // The page of day D is written at D+1 07:00 PT. The next page (D+1) is due at D+2 07:00 PT.

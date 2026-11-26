@@ -12,6 +12,8 @@
     "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
     "retro": { "maxToolCalls": 120, "maxWallMinutes": 60 },
     "steward": { "maxToolCalls": 120, "maxWallMinutes": 60 },
+    "digest": { "maxToolCalls": 80, "maxWallMinutes": 45 },
+    "dream": { "maxToolCalls": 300, "maxWallMinutes": 150 },
     "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
     "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
     "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
