@@ -342,6 +342,8 @@ check "approved: a pipe is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y | tee x" "$MAIN" 1
 check "approved: a tree at another commit is DENIED" 2 \
   "cd $WT && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+check "approved public beta: \$IFS in the What to Test path is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply --whats-new-file=/x\$IFS--build=3791" "$MAIN" 1
 # --- 2026-11-26 (Graph v2, D5 A): the weekly production path -------------------------
 # A production approval (an owner `go prod` reply, or the weekly rule) admits only the two
 # store writes that start the ramp from the binary already in the stores.
@@ -443,6 +445,10 @@ check "prod approval: a ~ path is DENIED" 2 \
   "$ASC --build=3791 --whats-new-file=~/notes.txt --apply" "$MAIN" 1
 check "prod approval: a backslash in the notes path is DENIED" 2 \
   "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=/x\\ y --apply" "$MAIN" 1
+check "a hand-written NOT READY line is DENIED" 2 \
+  "gh issue comment 510 --body 'release-audit: NOT READY public-beta 3790'" "$MAIN" 1
+check "the Play promote dry run is ALLOWED" 0 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790" "$MAIN" 1
 check "a hand-written PLANNED line is DENIED" 2 \
   "gh issue comment 510 --body 'promotion: PLANNED prod 3790 commit=abc'" "$MAIN" 1
 check "a hand-written DONE line is DENIED" 2 \
