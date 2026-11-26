@@ -27,6 +27,9 @@
 //      change" of docs/operations/regression-test-plan.md. This script parses that table
 //      and the catalog, so the map has one source. A listed agent P0 case with FAIL fails
 //      the check (verify.cases.blockOn). NOT RUN — <reason> counts as listed.
+//      Under Lane: session, each listed agent P0 case must PASS on each platform of rule 7
+//      (Android and iOS). NOT RUN on a platform passes only under Lane: train, because the
+//      train runs the case before the internal beta (verify.cases.notRun; PR #1177).
 //   5. Lane: train when the PR changes a train path: ios/, android/, a Podfile.lock, the
 //      dependencies of package.json, a seam path (adopt.upstreamSync.seamPaths), or it is
 //      an upstream sync (adopt.upstreamSync.branchPattern or label).
@@ -450,6 +453,40 @@ export function evaluate(pr) {
       );
   }
 
+  // A P0 case must PASS on each platform that rule 7 gives it (both, for a P0) before a
+  // session merges the PR. NOT RUN on a platform (an absent device) is allowed only under
+  // Lane: train: the train runs the case before the internal beta. The old auto-sprint
+  // rule held a PR for "an agent P0 case whose device is absent" (verify.cases.notRun);
+  // PR #1177 merged under Lane: session with every iPhone P0 case NOT RUN.
+  if ((v.lane || '').trim() !== 'train') {
+    const byId = new Map();
+    for (const x of good) {
+      if (!byId.has(x.id)) byId.set(x.id, []);
+      byId.get(x.id).push(x);
+    }
+    for (const [id, rows] of byId) {
+      const c = pr.plan.cases[id];
+      if (!c || !/P0/.test(c.pri) || !isAgentCase(c)) continue;
+      const passed = new Set(
+        rows
+          .filter(r => r.status === 'PASS')
+          .map(r => devicePlatform(r.device)),
+      );
+      const missing = casePlatforms(c).filter(p => !passed.has(p));
+      if (!missing.length) continue;
+      const notRun = rows
+        .filter(r => r.status !== 'PASS')
+        .map(r => `${r.status} on ${r.device}`);
+      errors.push(
+        `Device cases: ${id} is a P0 case with no PASS on ${missing.join(
+          ' and ',
+        )}` +
+          (notRun.length ? ` (${notRun.join(', ')})` : ' (not listed there)') +
+          '. Set `Lane: train`, so that the train runs it before the internal beta, or run it on that platform.',
+      );
+    }
+  }
+
   // Owner cases.
   const owner = (v['owner cases'] || '').trim();
   if (required.owner.length && /^none\b/i.test(owner))
@@ -521,6 +558,14 @@ export function report(r, {advisory = false} = {}) {
 
 // ---------------------------------------------------------------------------
 // CLI.
+
+/** The platform of a device name in the `Device cases:` line, or null. */
+export function devicePlatform(device) {
+  const d = String(device || '').toLowerCase();
+  if (/iphone|ipad|ios/.test(d)) return 'ios';
+  if (/pixel|a10s|galaxy|android|emulator/.test(d)) return 'android';
+  return null;
+}
 
 /** Rule 7: the platforms of one agent case. */
 export function casePlatforms(c) {

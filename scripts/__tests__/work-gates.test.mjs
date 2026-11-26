@@ -27,6 +27,7 @@ import {checkSizeRules, hasOwnerGo} from '../work-start.mjs';
 import {
   casesForRange,
   casePlatforms,
+  devicePlatform,
   evaluate,
   parsePlan,
   pathTokens,
@@ -453,7 +454,8 @@ test('device cases: fewer than the map computes fails; NOT RUN with a reason cou
   const none = run({files});
   assert.ok(none.errors.some(e => /does not list/.test(e)));
   const all = need.map(id => `${id} pixel3 NOT RUN — no device`).join('; ');
-  assert.deepEqual(run({files, cases: all}).errors, []);
+  // Under Lane: train, NOT RUN with a reason passes: the train runs the cases.
+  assert.deepEqual(run({files, cases: all, lane: 'train'}).errors, []);
   const noReason = need.map(id => `${id} pixel3 NOT RUN`).join('; ');
   assert.ok(
     run({files, cases: noReason}).errors.some(e => /no reason/.test(e)),
@@ -526,4 +528,66 @@ test('the cases command for the train: areas, cases and platforms of a range', (
     casesForRange(['ios/Podfile.lock'], plan, policy).train.length,
     1,
   );
+});
+
+test('a P0 case NOT RUN on a platform fails Lane: session, and passes Lane: train (#1177)', () => {
+  const files = ['components/player/Foo.tsx'];
+  const need = requiredCases(files, plan).agent;
+  const p0 = need.filter(id => /P0/.test(plan.cases[id].pri));
+  assert.ok(p0.length > 0, 'the player area has a P0 agent case');
+  // Each P0 case PASS on Android, NOT RUN on the iPhone; the other cases PASS on Android.
+  const line = need
+    .flatMap(id =>
+      /P0/.test(plan.cases[id].pri)
+        ? [
+            `${id} pixel3 PASS`,
+            `${id} iphone NOT RUN — the test iPhone was offline`,
+          ]
+        : [`${id} pixel3 PASS`],
+    )
+    .join('; ');
+  const session = run({files, cases: line});
+  for (const id of p0)
+    assert.ok(
+      session.errors.some(
+        e =>
+          e.includes(id) &&
+          /no PASS on ios/.test(e) &&
+          /Set `Lane: train`/.test(e),
+      ),
+      `${id}: ${session.errors.join('\n')}`,
+    );
+  assert.deepEqual(run({files, cases: line, lane: 'train'}).errors, []);
+  // A P0 case that is listed on one platform only is missing on the other.
+  const oneSide = need.map(id => `${id} pixel3 PASS`).join('; ');
+  assert.ok(
+    run({files, cases: oneSide}).errors.some(e => /not listed there/.test(e)),
+  );
+  // PASS on both platforms (the simulator counts as iOS) is green under Lane: session.
+  const both = need
+    .flatMap(id =>
+      /P0/.test(plan.cases[id].pri)
+        ? [`${id} a10s PASS`, `${id} ios-sim PASS`]
+        : [`${id} pixel3 PASS`],
+    )
+    .join('; ');
+  assert.deepEqual(run({files, cases: both}).errors, []);
+  // A P1 case NOT RUN with a reason still passes under Lane: session.
+  const p1 = need.find(id => !/P0/.test(plan.cases[id].pri));
+  if (p1) {
+    const withP1 = both.replace(
+      `${p1} pixel3 PASS`,
+      `${p1} pixel3 NOT RUN — no device`,
+    );
+    assert.deepEqual(run({files, cases: withP1}).errors, []);
+  }
+});
+
+test('device names map to platforms', () => {
+  assert.equal(devicePlatform('pixel3'), 'android');
+  assert.equal(devicePlatform('a10s'), 'android');
+  assert.equal(devicePlatform('android-emulator'), 'android');
+  assert.equal(devicePlatform('iphone'), 'ios');
+  assert.equal(devicePlatform('ios-sim'), 'ios');
+  assert.equal(devicePlatform('laptop'), null);
 });

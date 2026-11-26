@@ -90,6 +90,9 @@ Lane: session | train
   area map of `verify.cases`: the table "Choose the cases for a change" of
   `docs/operations/regression-test-plan.md`, which the script parses). It requires each agent
   Stage 2 case of the mapped areas. A PR cannot list fewer cases than the script computes.
+- Under `Lane: session`, each P0 case must PASS on Android and on iOS (rule 7 of the plan). A P0
+  case that is NOT RUN on a platform passes only under `Lane: train`: the train runs it before
+  the internal beta (the old `verify.cases.notRun` hold; PR #1177).
 - `Lane: train` is required when the PR changes a train path: `ios/`, `android/`,
   `package.json` dependencies, `Podfile.lock`, the seam paths of
   `adopt.upstreamSync.seamPaths`, or an upstream sync.
