@@ -28,6 +28,8 @@ export const TASKS = [
   'steward',
   'upstreamSteward',
   'retro',
+  'digest',
+  'dream',
 ];
 
 export function offLabel(task) {

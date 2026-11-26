@@ -85,6 +85,8 @@ export const TASK_NAMES = {
   steward: 'Steward',
   upstreamSteward: 'Upstream Steward',
   retro: 'Weekly retro',
+  digest: 'Daily digest',
+  dream: 'Dream pass',
   scoper: 'Scoper',
 };
 const taskName = t => TASK_NAMES[t] || t;

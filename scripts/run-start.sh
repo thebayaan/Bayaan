@@ -2,7 +2,7 @@
 # run-start.sh — the FIRST action of every scheduled run.
 #
 # Usage:
-#   bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> [--shadow]
+#   bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]
 #
 #   --shadow (triage only): the shadow week of the cloud routine. Writes the marker
 #   <root>/.claude/.shadow-run. While it exists, the REST write helpers in
@@ -41,9 +41,9 @@ set -uo pipefail
 task="${1:-}"
 shadow="${2:-}"
 case "$task" in
-  triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro) ;;
+  triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro | digest | dream) ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -56,7 +56,7 @@ case "$shadow" in
     }
     ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]" >&2
     exit 2
     ;;
 esac

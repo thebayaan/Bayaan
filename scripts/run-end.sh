@@ -3,7 +3,7 @@
 # a skip, a finished run, a hard stop, a limit, a failure.
 #
 # Usage:
-#   bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
+#   bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
 #
 # What it does:
 #   1. Reads the final counts of this run. The run-limits hook saw THIS command before it
@@ -43,7 +43,7 @@
 # Exit 0 = posted. Exit 1 = the line did not post (the script prints it; put it in the report).
 set -uo pipefail
 
-USAGE="usage: bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build] [--stop=<reason>]
+USAGE="usage: bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build] [--stop=<reason>]
        bash scripts/run-end.sh --session=<session_id> <FAILED|STOPPED-LIMIT> [--stop=<reason>]"
 
 # --stop=<reason> puts `stop=<reason>` in the run-health line (Graph v2, Usage Budget):
@@ -106,7 +106,7 @@ else
   status="${pos[1]:-}"
   build="${pos[2]:-none}"
 fi
-case "$task" in triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro) ;; *) task="" ;; esac
+case "$task" in triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro | digest | dream) ;; *) task="" ;; esac
 case "$status" in DONE | SKIPPED | STOPPED-LIMIT | FAILED) ;; *) status="" ;; esac
 if [ -z "$task" ] || [ -z "$status" ]; then
   echo "$USAGE" >&2

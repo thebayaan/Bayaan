@@ -8,7 +8,7 @@
 //
 // THE HANDSHAKE (one state file for each session, so the 1pm loop and the 3pm sprint can
 // overlap in the same project directory)
-//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | worker | worker | auditor | promoter | steward | upstreamSteward | retro).
+//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro | digest | dream).
 //      This hook sees that Bash call BEFORE it runs. It reads runLimits.<task> and writes
 //      <root>/.claude/.run-state/<session_id>.json = {task, startedAt, calls, limits, ...}.
 //      If it cannot read the limits, it denies run-start.sh (fail closed), so the run stops.
@@ -51,7 +51,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {execFileSync} = require('child_process');
 
-const TASKS = ['triage', 'drafts', 'autoSprint', 'worker', 'auditor', 'promoter', 'steward', 'upstreamSteward', 'retro'];
+const TASKS = ['triage', 'drafts', 'autoSprint', 'worker', 'auditor', 'promoter', 'steward', 'upstreamSteward', 'retro', 'digest', 'dream'];
 const POLICY_REL = 'docs/operations/auto-sprint-policy.json';
 const ARCHIVE_SCRIPTS =
   /^(ios-archive\.sh|android-archive\.sh|android-upload-play\.sh)$/;
