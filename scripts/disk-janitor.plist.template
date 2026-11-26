@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The LaunchAgent of the Disk Janitor (docs/operations/graph-v2/disk.md).
+  scripts/install-disk-janitor.sh fills each field (a name between two at signs) and
+  writes the result to $HOME/Library/LaunchAgents/org.qariah.disk-janitor.plist.
+  Do not edit the installed copy: run the install script again.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@LABEL@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@LAUNCHER@</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@PATH@</string>
+    <key>QARIAH_TASKS_TREE</key>
+    <string>@TASKS_TREE@</string>
+    <key>QARIAH_JANITOR_LOG</key>
+    <string>@LOG@</string>
+    <key>QARIAH_JANITOR_STATE_DIR</key>
+    <string>@STATE_DIR@</string>
+    <key>QARIAH_JANITOR_NODE</key>
+    <string>@NODE@</string>
+  </dict>
+  <key>StartInterval</key>
+  <integer>@INTERVAL_SECONDS@</integer>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>@LOG@</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG@</string>
+</dict>
+</plist>
