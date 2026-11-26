@@ -6,6 +6,7 @@
 # Hooks under test:
 #   .claude/hooks/qariah-publish-guard.sh  (hard rules #6/#7/#8 + the autonomous publish ceiling)
 #   .claude/hooks/qariah-run-limits.sh     (limits for scheduled runs)
+#   .claude/hooks/qariah-work-order.sh     (Graph v2 Gate 1: an edit needs a work order)
 #
 # Nothing here touches the real run state or the real marker: the run-limits cases use a
 # temporary state directory and a temporary policy (QARIAH_RUN_STATE_DIR,
@@ -269,6 +270,74 @@ expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh pro
 
 S=test-sched-5
 QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"
+
+# ---------------------------------------------------------------------------------------
+# Graph v2 Gate 1: in an interactive session, an edit in a Qariah worktree needs
+# .claude/.work-order. Records paths, ignored paths and scheduled runs are allowed.
+echo "work-order hook (Graph v2 Gate 1)"
+WO="$here/qariah-work-order.sh"
+unset QARIAH_RUN_STATE_DIR QARIAH_POLICY_FILE
+W="$work/wo-tree"
+g init -q "$W" && g -C "$W" remote add origin https://example.invalid/omar-zarka/qariah-v2.git \
+  && printf '.claude/*\nbuild/\n' >"$W/.gitignore" && g -C "$W" add .gitignore && g -C "$W" commit -q -m fixture \
+  || bad "work-order fixture" "git setup failed"
+O="$work/other-repo"
+g init -q "$O" && g -C "$O" remote add origin https://example.invalid/someone/else.git || bad "other fixture" "git setup failed"
+mkdir -p "$work/no-git"
+export CLAUDE_PROJECT_DIR="$W"
+export CLAUDE_CODE_SESSION_ATTENDED=1
+export QARIAH_WORK_ORDER_WARN_DIR="$work/wo-warn"
+# The deny cases run in deny mode (the mode of the later PR). The warn mode is checked below.
+export QARIAH_WORK_ORDER_MODE=deny
+ed() { printf '{"file_path":"%s","old_string":"a","new_string":"b"}' "$1"; }
+wr() { printf '{"file_path":"%s","content":"x"}' "$1"; }
+expect deny "no order: Edit a component" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")" "" "WORK ORDER"
+expect deny "no order: the reason names work-start" "$WO" wo1 Write "$(wr "$W/scripts/new.mjs")" "" "work-start.mjs"
+expect deny "no order: MultiEdit" "$WO" wo1 MultiEdit "$(ed "$W/app/a.tsx")" "" "WORK ORDER"
+expect deny "no order: NotebookEdit" "$WO" wo1 NotebookEdit "{\"notebook_path\":\"$W/lab/n.ipynb\",\"new_source\":\"x\"}" "" "WORK ORDER"
+expect deny "no order: CLAUDE.md is not a records path" "$WO" wo1 Edit "$(ed "$W/CLAUDE.md")" "" "WORK ORDER"
+expect deny "no order: the policy JSON in docs/ is not a records path" "$WO" wo1 Edit "$(ed "$W/docs/operations/auto-sprint-policy.json")" "" "WORK ORDER"
+expect deny "no order: docs/../scripts is not a records path" "$WO" wo1 Write "$(wr "$W/docs/../scripts/x.mjs")" "" "WORK ORDER"
+expect allow "records: a docs page" "$WO" wo1 Write "$(wr "$W/docs/operations/x.md")"
+expect allow "records: a planning file" "$WO" wo1 Write "$(wr "$W/planning/digests/2026-11-26.md")"
+expect allow "records: TECH_DEBT.md" "$WO" wo1 Edit "$(ed "$W/TECH_DEBT.md")"
+expect allow "records: an ndjson ledger" "$WO" wo1 Edit "$(ed "$W/docs/operations/lessons.ndjson")"
+expect allow "ignored: build output" "$WO" wo1 Write "$(wr "$W/build/out.txt")"
+expect allow "ignored: .claude state" "$WO" wo1 Write "$(wr "$W/.claude/.work-order")"
+expect allow "another repository" "$WO" wo1 Edit "$(ed "$O/src/a.ts")"
+expect allow "a path outside git" "$WO" wo1 Write "$(wr "$work/no-git/x.md")"
+expect allow "a Read is not matched" "$WO" wo1 Read "{\"file_path\":\"$W/components/x.tsx\"}"
+out="$(printf 'not json' | bash "$WO" 2>&1)" && ok "input that does not parse: allow" || bad "input that does not parse: allow" "$out"
+mkdir -p "$W/.claude/.run-state" && echo '{}' >"$W/.claude/.run-state/wo-sched.json"
+expect allow "scheduled: a run-state file for the session" "$WO" wo-sched Edit "$(ed "$W/components/x.tsx")"
+expect deny "scheduled: another session's run-state does not count" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")" "" "WORK ORDER"
+echo '{}' >"$W/.claude/.run-state/wo-ended.last.json"
+expect allow "scheduled: a run that ended (.last.json)" "$WO" wo-ended Edit "$(ed "$W/components/x.tsx")"
+touch "$W/.claude/.autonomous-run"
+expect allow "scheduled: the autonomous marker" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")"
+rm -f "$W/.claude/.autonomous-run"
+CLAUDE_CODE_SESSION_ATTENDED=0 expect allow "scheduled: an unattended session" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")"
+echo 'garbage' >"$W/.claude/.work-order"
+expect deny "a .work-order that holds no number" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")" "" "WORK ORDER"
+echo '1234' >"$W/.claude/.work-order"
+expect allow "with a work order: Edit a component" "$WO" wo1 Edit "$(ed "$W/components/x.tsx")"
+expect allow "with a work order: Write a script" "$WO" wo1 Write "$(wr "$W/scripts/new.mjs")"
+WT="$work/wo-second"
+g -C "$W" worktree add -q -b second "$WT" >/dev/null 2>&1 || bad "second worktree" "git setup failed"
+expect deny "a second worktree needs its own work order" "$WO" wo1 Edit "$(ed "$WT/components/x.tsx")" "" "WORK ORDER"
+# Warn mode (MODE='warn' in the hook today): allow, and tell the session once.
+rm -f "$W/.claude/.work-order"
+export QARIAH_WORK_ORDER_MODE=warn
+wo_out() { json wo-warn Edit "$(ed "$1")" | bash "$WO" 2>/dev/null; }
+o1="$(wo_out "$W/components/x.tsx")"; rc=$?
+[ "$rc" -eq 0 ] && printf '%s' "$o1" | grep -q '"additionalContext"' && printf '%s' "$o1" | grep -q 'work-start' \
+  && ok "warn mode: the first edit goes through with the message" || bad "warn mode: the first edit" "rc=$rc out=$o1"
+o2="$(wo_out "$W/components/y.tsx")"; rc=$?
+[ "$rc" -eq 0 ] && [ -z "$o2" ] && ok "warn mode: the second edit is silent" || bad "warn mode: the second edit is silent" "rc=$rc out=$o2"
+o3="$(wo_out "$W/docs/a.md")"
+[ -z "$o3" ] && ok "warn mode: a records path has no message" || bad "warn mode: records" "$o3"
+grep -q "^export const MODE = 'warn';" "$here/qariah-work-order.mjs" && ok "the hook ships in warn mode" || bad "the hook ships in warn mode" "MODE is not 'warn'"
+unset CLAUDE_CODE_SESSION_ATTENDED QARIAH_WORK_ORDER_MODE QARIAH_WORK_ORDER_WARN_DIR
 
 # ---------------------------------------------------------------------------------------
 echo "publish guard — the full build-tree suite (qariah-publish-guard.test.sh)"
