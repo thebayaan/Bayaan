@@ -58,8 +58,8 @@ session filed it (`ask --session=<local_…>`; the body has a `- session:` line)
 does the work. When the owner answered it, record the answer with `answer <n> --by=owner` and do
 nothing else with it: the Dispatcher (a Mac task, `scripts/dispatcher.mjs`) delivers the answer
 to the session, and the session acts. You cannot reach a Mac session, so never try. Sort an
-unanswered `from:session` item as any other (step 2): a lane-a answer of yours also goes to the
-session. A P0 or P1 from a session is escalated when it is filed, so it already has the label
+unanswered `from:session` item as any other (step 2). Your own answer (`--by=steward`) does not
+go to the session: only the owner's answer does. A P0 or P1 from a session is escalated when it is filed, so it already has the label
 `escalated`: do not escalate it again.
 
 The exception is an item with the key `brief-<n>` (a feature brief of the Scoper,

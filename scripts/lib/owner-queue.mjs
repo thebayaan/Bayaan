@@ -488,8 +488,9 @@ const atOf = c => c.created_at || c.createdAt || '';
 
 /**
  * Classify one issue comment for the Dispatcher → {by, text} or null.
- * - `<!-- owner-queue-answer by=owner|steward … -->` (owner-queue.mjs answer):
- *   the recorded answer; the text is the comment without the marker lines.
+ * - `<!-- owner-queue-answer by=owner … -->` (owner-queue.mjs answer): the
+ *   recorded answer; the text is the comment without the marker lines. A
+ *   `by=steward` answer is never delivered.
  * - a comment by the owner that starts `owner-reply:` (the Duet digest and
  *   scripts/owner-reply.mjs write this form): the text after the prefix.
  * - a digest reply (`owner-reply: …` with a `<!-- duet-reply … -->` marker).
@@ -504,6 +505,10 @@ export function classifyAnswer(c, {owner}) {
   const m = raw.match(
     /<!--\s*owner-queue-answer\s+by=(owner|steward)\b[^>]*-->/,
   );
+  // Only the owner's answers go to a session. A Steward answer is not his:
+  // it is also how a test item or a finished item is closed, so delivering it
+  // made a closed item pending again (found 2026-11-26 on #1159, #1167, #1169).
+  if (m && m[1] === 'steward') return null;
   if (m) {
     const text = raw
       .replace(m[0], '')
