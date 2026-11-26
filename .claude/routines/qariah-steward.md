@@ -51,6 +51,12 @@ node scripts/owner-reply.mjs list --days=14
 A comment by the owner on a queue issue is his answer to that issue: record it with
 `answer <n> --by=owner` (step 3a) and act on it.
 
+The exception is an item with the key `brief-<n>` (a feature brief of the Scoper,
+`.claude/skills/qariah-scoper/SKILL.md`). `node scripts/scoper.mjs replies`, in the daily
+triage run, applies the owner's `go|later|drop feature <n>` reply (on the item or on the
+Daily card) to the brief and closes the item. Never answer or close a `brief-<n>` item
+yourself. In step 2 it is lane d (a `go` approval) until that script closes it.
+
 ## 1b. Red workflows are an input (2026-11-18)
 
 A scheduled workflow that fails again and again reaches nobody: the Diagnostics Watch failed
