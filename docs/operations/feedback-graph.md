@@ -15,7 +15,7 @@ The node-and-edge contract for how a piece of feedback becomes a shipped, verifi
 **Owner decisions added 2026-11-01** (the target, §[Target 2026-11-01]):
 
 - Cadence: an internal beta every day, a public beta every two days, production every week.
-- The owner confirms two things only: a public-beta release and a production release, each by an `owner-reply:` comment that names the build. Everything else runs unattended, the rollout ramp included.
+- The owner confirms one thing: a public-beta release, by an `owner-reply:` comment that names the build. Production is weekly with no reply (Graph v2, D5 A, owner 2026-11-26): the last public beta with a READY audit and seven clean days starts the ramp, unless the owner replied `hold prod` (`docs/operations/standing-rules/versioning-publishing.md`). An owner `go prod <build>` reply still works. Everything else runs unattended, the rollout ramp included.
 - The ramp for a weekly release is three days (1 %, 2 %, 5 %, then 100 %), not Apple's seven. A health gate holds it.
 - The device matrix is the Pixel 3, the test iPhone and the Samsung Galaxy A10s. BrowserStack is out.
 - Every role verifies its own work on devices. An adversarial Release Auditor stands between the internal beta and every promotion.
