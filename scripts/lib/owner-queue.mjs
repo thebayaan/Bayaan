@@ -662,6 +662,8 @@ export function dispatchMessage({item, answers, mode, closeNote, repo}) {
 /** The subject starts with this, so the reply search finds the thread. */
 export const DIGEST_SUBJECT = 'Qariah owner queue';
 export const DIGEST_HOUR_PT = 9;
+/** The first PT day of the digest (the one-week trial starts the day after the build). */
+export const DIGEST_START = '2026-11-27';
 /** The Daily-card marker of one sent digest. */
 export const DIGEST_RE =
   /<!--\s*duet-digest\s+date=(\d{4}-\d{2}-\d{2})\s+thread=(\S+)\s+message=(\S+)\s+items=([0-9,]*)\s*-->/;
@@ -699,6 +701,8 @@ export function dayIn(ms, tz = 'America/Los_Angeles') {
  */
 export function digestDue({nowMs, sentDates, count}) {
   const today = dayIn(nowMs);
+  if (today < DIGEST_START)
+    return {due: false, today, why: `the digest starts on ${DIGEST_START}`};
   if (hourIn(nowMs) < DIGEST_HOUR_PT)
     return {due: false, today, why: 'before 9:00 PT'};
   if ((sentDates || []).includes(today))

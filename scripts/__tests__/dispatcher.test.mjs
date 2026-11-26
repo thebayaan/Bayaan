@@ -251,9 +251,9 @@ describe('the Duet digest', () => {
     createdAt: `2026-11-2${number % 10}T00:00:00Z`,
     ...extra,
   });
-  // 2026-11-26 17:30Z = 09:30 PST; 16:30Z = 08:30 PST.
-  const at930 = Date.parse('2026-11-26T17:30:00Z');
-  const at830 = Date.parse('2026-11-26T16:30:00Z');
+  // 2026-11-27 17:30Z = 09:30 PST; 16:30Z = 08:30 PST.
+  const at930 = Date.parse('2026-11-27T17:30:00Z');
+  const at830 = Date.parse('2026-11-27T16:30:00Z');
 
   it('lists decision, action and escalated items, then the maintainer comments', () => {
     const {own, upstream} = digestItems([
@@ -273,11 +273,19 @@ describe('the Duet digest', () => {
     assert.equal(digestDue({nowMs: at830, sentDates: [], count: 2}).due, false);
     assert.equal(digestDue({nowMs: at930, sentDates: [], count: 2}).due, true);
     assert.equal(
-      digestDue({nowMs: at930, sentDates: ['2026-11-26'], count: 2}).due,
+      digestDue({nowMs: at930, sentDates: ['2026-11-27'], count: 2}).due,
       false,
     );
     assert.equal(digestDue({nowMs: at930, sentDates: [], count: 0}).due, false);
     assert.equal(dayIn(Date.parse('2026-11-27T06:00:00Z')), '2026-11-26');
+    assert.match(
+      digestDue({
+        nowMs: Date.parse('2026-11-26T17:30:00Z'),
+        sentDates: [],
+        count: 2,
+      }).why,
+      /starts on 2026-11-27/,
+    );
   });
   it('renders the reply line from the item reply text', () => {
     assert.equal(digestReplyLine(item(9, 'action')), '#9 done');
