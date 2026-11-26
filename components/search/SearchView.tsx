@@ -259,6 +259,14 @@ export function SearchView({
     performSearch();
   }, [performSearch]);
 
+  // @ai-start
+  // Qariah: the results are for an older query while the debounce runs (or
+  // before the index loads). "No results" then would be false: on Android a
+  // reader saw it after "Ma", although "Ma" matches five surahs.
+  const resultsPending =
+    !catalogSearch || query.trim() !== debouncedQuery.trim();
+  // @ai-end
+
   // Fire search_performed once on the final settled query, when the live results match it.
   useEffect(() => {
     const finalQuery = query.trim();
@@ -621,7 +629,7 @@ export function SearchView({
                 <View style={styles.loadingContainer}>
                   <LoadingIndicator size={24} />
                 </View>
-              ) : searchResults.length === 0 ? (
+              ) : searchResults.length === 0 && !resultsPending ? ( // @ai
                 <View style={styles.emptyState}>
                   <Feather
                     name="search"

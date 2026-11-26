@@ -41,6 +41,7 @@ import {
   localizeDigits,
 } from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
+import {timestampFetchService} from '@/services/timestamps/TimestampFetchService'; // @ai
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import {
@@ -138,6 +139,7 @@ export const MushafPlayerOptionsSheet = (
   const {theme} = useTheme();
   const styles = createStyles(theme);
   const {t} = useTranslation('sheets');
+  const {t: tReader} = useTranslation('reader'); // @ai
   const insets = useSafeAreaInsets();
 
   const currentPage = props.payload?.currentPage ?? 1;
@@ -153,10 +155,16 @@ export const MushafPlayerOptionsSheet = (
   // Compute defaults for this page, falling back to store range if available
   const storeRangeStart = useMushafPlayerStore(s => s.rangeStart);
   const storeRangeEnd = useMushafPlayerStore(s => s.rangeEnd);
-  const pageVerseKeys = useMemo(
-    () => mushafVerseMapService.getOrderedVerseKeysForPage(currentPage),
-    [currentPage],
-  );
+  // @ai-start
+  // Qariah: a surah asked for mid-page (Al-Masad on page 603) starts the
+  // pickers at its first verse, not at the first verse of the page.
+  const askedStartKey = props.payload?.startVerseKey;
+  const pageVerseKeys = useMemo(() => {
+    const keys = mushafVerseMapService.getOrderedVerseKeysForPage(currentPage);
+    const from = askedStartKey ? keys.indexOf(askedStartKey) : -1;
+    return from > 0 ? keys.slice(from) : keys;
+  }, [currentPage, askedStartKey]);
+  // @ai-end
   // @ai-start
   // The pickers offer the verses of the mushaf on screen, in its own
   // numbering once its verse units are ready (Hafs verses before that,
@@ -319,16 +327,19 @@ export const MushafPlayerOptionsSheet = (
 
   // Reciter selection
   // @ai-start
+  // @ai Qariah: the surah that Play starts in.
+  const startSurah = Number(startVerseKey.split(':')[0]);
   const handleOpenReciterPicker = useCallback(async () => {
     setExpandedSection(null);
     const reciter: AvailableReciter | undefined = await SheetManager.show(
       'mushaf-reciter-picker',
-      {payload: {selectedRewayatId}},
+      // @ai Qariah: only the reciters timed for the surah that Play starts in.
+      {payload: {selectedRewayatId, surah: startSurah}},
     );
     if (!reciter) return;
     setSelectedRewayatId(reciter.rewayatId);
     setSelectedReciterName(reciter.reciterName);
-  }, [selectedRewayatId]);
+  }, [selectedRewayatId, startSurah]); // @ai
 
   const selectedReciter = availableReciters.find(
     r => r.rewayatId === selectedRewayatId,
@@ -341,8 +352,16 @@ export const MushafPlayerOptionsSheet = (
     : selectedReciterName;
   // @ai-end
 
+  // @ai-start
+  // Qariah: a rewayah timed for some surahs only cannot play the others
+  // ("Timestamps unavailable" on Play). Say so here and keep Play off.
+  const reciterCoversStart =
+    !selectedRewayatId ||
+    timestampFetchService.hasSurah(selectedRewayatId, startSurah);
+  // @ai-end
+
   // Play Audio
-  const canPlay = !!selectedRewayatId;
+  const canPlay = !!selectedRewayatId && reciterCoversStart; // @ai
 
   const handlePlayAudio = useCallback(() => {
     if (!selectedRewayatId || !selectedReciterName) return;
@@ -584,6 +603,13 @@ export const MushafPlayerOptionsSheet = (
             />
             {/* @ai-end */}
           </Pressable>
+          {/* @ai Qariah: the chosen reciter has no timings for this surah. */}
+          {!reciterCoversStart && (
+            <Text
+              style={[styles.reciterHint, {color: theme.colors.textSecondary}]}>
+              {tReader('playback.timestampsUnavailable')}
+            </Text>
+          )}
         </View>
 
         {/* ============================================================== */}
@@ -762,6 +788,12 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
       marginRight: ms(8),
+    },
+    // @ai Qariah: the note under the reciter row.
+    reciterHint: {
+      fontSize: ms(12),
+      fontFamily: 'Manrope-Medium',
+      marginTop: ms(6),
     },
     dropdownValue: {
       flex: 1,

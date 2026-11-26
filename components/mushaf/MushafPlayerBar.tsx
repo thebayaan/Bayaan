@@ -51,6 +51,9 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 // Qariah (UX critique 2026-11-11): 44 pt hit areas, with no visible change.
 // mushafHitSlop.ts says how each one grows and why no two overlap.
 import {playerBarHitSlops} from './mushafHitSlop';
+import {askedSurahStartFor} from '@/utils/mushafSurahStart'; // @ai
+import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService'; // @ai
+import {timestampFetchService} from '@/services/timestamps/TimestampFetchService'; // @ai
 const HIT_SLOP = playerBarHitSlops(moderateScale);
 // @ai-end
 
@@ -113,16 +116,35 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
 
   const handlePlayPress = useCallback(() => {
     const store = useMushafPlayerStore.getState();
-    if (store.rewayatId) {
+    // @ai-start
+    // Qariah: a surah asked for mid-page starts at its first verse. A reciter
+    // with no timings for the surah that Play starts in cannot play it, so
+    // the options open instead (they say why) of a "Timestamps unavailable"
+    // error after the press.
+    const askedStart = askedSurahStartFor(currentPage);
+    const startKey =
+      askedStart ??
+      mushafVerseMapService.getOrderedVerseKeysForPage(currentPage)[0];
+    const startSurah = startKey ? Number(startKey.split(':')[0]) : 0;
+    const chosenRange =
+      store.rangeStart || store.rangeUnits || store.pendingStartVerseKey;
+    const covered =
+      !store.rewayatId ||
+      !startSurah ||
+      chosenRange ||
+      timestampFetchService.hasSurah(store.rewayatId, startSurah);
+    // @ai-end
+    if (store.rewayatId && covered) {
       // Reset repeat settings so previous loop mode doesn't carry over
       store.setVerseRepeatCount(1);
       store.setRangeRepeatCount(1);
       useMushafPlayerStore.setState({currentPage});
-      store.startPlayback(currentPage);
+      // A range or a pending start the reader chose still wins. @ai
+      store.startPlayback(currentPage, chosenRange ? undefined : askedStart);
     } else {
       useMushafPlayerStore.setState({currentPage});
       SheetManager.show('mushaf-player-options', {
-        payload: {currentPage},
+        payload: {currentPage, startVerseKey: askedStart}, // @ai
       });
     }
   }, [currentPage]);
@@ -152,14 +174,16 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
   const handleOptions = useCallback(() => {
     useMushafPlayerStore.setState({currentPage});
     SheetManager.show('mushaf-player-options', {
-      payload: {currentPage},
+      // @ai Qariah: a surah asked for mid-page starts at its first verse.
+      payload: {currentPage, startVerseKey: askedSurahStartFor(currentPage)},
     });
   }, [currentPage]);
 
   const handleChangeReciter = useCallback(() => {
     useMushafPlayerStore.setState({timestampError: null, currentPage});
     SheetManager.show('mushaf-player-options', {
-      payload: {currentPage},
+      // @ai Qariah: a surah asked for mid-page starts at its first verse.
+      payload: {currentPage, startVerseKey: askedSurahStartFor(currentPage)},
     });
   }, [currentPage]);
 

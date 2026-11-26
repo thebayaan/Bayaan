@@ -68,6 +68,10 @@ import {
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
+import {
+  midPageSurahStartKey,
+  setAskedSurahStart,
+} from '@/utils/mushafSurahStart'; // @ai
 import {evenHitSlop, headerIconSize} from './mushafHitSlop'; // @ai Qariah
 import {useRecitationFollowAlong} from './RecitationMicButton';
 import SkiaPage from './skia/SkiaPage';
@@ -719,6 +723,17 @@ export default function MushafViewer({
   useEffect(() => {
     setAskedSurah(prev => (prev && prev.page !== currentPage ? null : prev));
   }, [currentPage]);
+  // Play starts at the asked surah while its page shows, when the surah
+  // starts mid-page (utils/mushafSurahStart.ts).
+  useEffect(() => {
+    const verseKey = askedSurah
+      ? midPageSurahStartKey(askedSurah.surahId, digitalKhattDataService)
+      : undefined;
+    setAskedSurahStart(
+      askedSurah && verseKey ? {page: askedSurah.page, verseKey} : null,
+    );
+    return () => setAskedSurahStart(null);
+  }, [askedSurah]);
   // @ai-end
   const [isImmersive, setIsImmersive] = useState(false);
   const [isSearchMode, setIsSearchModeRaw] = useState(false);

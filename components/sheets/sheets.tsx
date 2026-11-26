@@ -238,12 +238,16 @@ declare module 'react-native-actions-sheet' {
     'mushaf-player-options': SheetDefinition<{
       payload: {
         currentPage: number;
+        /** @ai Qariah: the Hafs verse the start picker opens at, on the page. */
+        startVerseKey?: string;
       };
     }>;
     // @ai-start
     'mushaf-reciter-picker': SheetDefinition<{
       payload: {
         selectedRewayatId: string | null;
+        /** List only the rewayat whose timings cover this surah. */
+        surah?: number;
       };
       returnValue: AvailableReciter | undefined;
     }>;
