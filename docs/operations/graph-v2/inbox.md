@@ -35,7 +35,8 @@ so a second firing never sends the same answer, and a later answer on the same i
 new round.
 
 What counts as an answer (`classifyAnswer` in `scripts/lib/owner-queue.mjs`): a recorded answer
-(`owner-queue.mjs answer`, by the owner or the Steward), an `owner-reply:` comment, or a comment
+of the owner (`owner-queue.mjs answer --by=owner`; a `--by=steward` answer is never delivered,
+because it also closes a test or a finished item), an `owner-reply:` comment, or a comment
 by the owner's login with no HTML marker and no machine prefix. Every agent on the Mac posts as
 the owner's login, so an agent marks its own comments on a `from:session` item
 (`<!-- agent -->`); `process-agents.md` says so.

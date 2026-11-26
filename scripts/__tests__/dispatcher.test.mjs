@@ -87,7 +87,7 @@ describe('ask --session', () => {
 });
 
 describe('classifyAnswer', () => {
-  it('reads a recorded answer of the owner or the Steward', () => {
+  it('reads a recorded answer of the owner; a Steward answer is not delivered', () => {
     const a = classifyAnswer(
       c(
         1,
@@ -104,8 +104,8 @@ describe('classifyAnswer', () => {
           'github-actions[bot]',
         ),
         {owner},
-      ).by,
-      'steward',
+      ),
+      null,
     );
   });
   it('reads a plain owner comment and an owner-reply line', () => {
@@ -553,5 +553,19 @@ describe('owner-item: a gone session when this run cannot start one', () => {
     assert.throws(() =>
       dispatchMarker({ids: [1], session: S, mode: 'delivered', to: '#5'}),
     );
+  });
+});
+
+describe('a Steward answer that closes an item is not pending', () => {
+  it('closing a delivered item with answer --by=steward adds no pending answer', () => {
+    const rows = [
+      c(10, 'owner-reply: Use A.'),
+      c(11, dispatchMarker({ids: [10], session: S, mode: 'delivered', to: S})),
+      c(
+        12,
+        '<!-- owner-queue-answer by=steward at=x -->\n**Answered by the steward.**\n\nTest done.',
+      ),
+    ];
+    assert.deepEqual(pendingAnswers(rows, {owner}).pending, []);
   });
 });
