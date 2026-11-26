@@ -35,4 +35,5 @@
   <string name="bayaan_widget_text_page_label_juz">صفحة · الجزء %1$d</string>
   <string name="bayaan_widget_text_with_reciter">بصوت %1$s</string>
   <string name="bayaan_widget_text_ayah_reference">آية اليوم · %1$s</string>
+  <string name="bayaan_widget_text_listen">استمع</string>
 </resources>

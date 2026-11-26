@@ -9,7 +9,10 @@ The owner wrote: "Lets just release it. we can take feedback from the field." A 
 
 - Feedback from users replaces the review. Write each correction in `Reviewer: correction` of the source sheet (the row that the pack names). Then run the generators, as the last item of the Sprint 51 section says.
 - The columns `Reviewer: approved? (Y/N)` and `Reviewer: correction` stay. A correction from the field goes there.
-- The text that has no Arabic yet (rows 374, 624–629 and 631, and two upstream masculine strings) is TECH_DEBT #427. An agent drafts that Arabic in the sheet; no review is due.
+- On 2026-11-25 an agent drafted the Arabic of the text that had none (TECH_DEBT #427, archived). Owner: "An agent drafts it in the review sheet and ships it (no review)."
+  - Rows 374, 624–629 and 631 of `ui-strings.csv` have the Arabic in `Reviewer: correction`. `Suggested Arabic` still holds the English fallback.
+  - Section U rows 642 and 643 give the feminine Arabic of the two upstream masculine strings (`content:onboarding.highlighting.description`, `content:onboarding.carplay.description`).
+  - Each of these rows has the `Confidence` value `agent-draft 2026-11-25`. Search for that value to find the agent drafts.
 - On 2026-11-25 the app files, the bundled catalog and the live R2 catalog matched the sheets (each generator `--check` passed).
 
 ## Sprint 51 pack (TECH_DEBT #308, GitHub #535), 2026-10-25
@@ -26,7 +29,7 @@ The owner wrote: "Lets just release it. we can take feedback from the field." A 
 
 - The pack has one more column than the other sheets: `Reviewer: word for "Qariah(s)"`.
 - In section E, `Suggested Arabic` is the Arabic that the app shows today, and `Confidence` says where it comes from (`reviewed`, `not reviewed`, `upstream`).
-- Two upstream strings in section E still use the masculine words قرّاء and قرّائك, because Qariah has no override for them: `content:onboarding.highlighting.description` (an onboarding page that Qariah shows) and `content:onboarding.carplay.description`.
+- Two upstream strings in section E still use the masculine words قرّاء and قرّائك, because Qariah has no override for them: `content:onboarding.highlighting.description` (an onboarding page that Qariah shows) and `content:onboarding.carplay.description`. Since 2026-11-25, `ui-strings.csv` rows 642 and 643 override them with the feminine words (TECH_DEBT #427).
 - An agent built the pack with a script that copies each cell from the file that the row names. Nobody typed the Arabic.
 - After the review, an agent copies each correction into its source sheet (the row names it), then runs the generators (`scripts/i18n-qariah-from-review.mjs` and `--section=U`, `scripts/native-strings-from-review.mjs`, `scripts/catalog-arabic-names.mjs`). For a name or a bio, it also writes the live catalog with `scripts/catalog-r2-mutate.mjs` (hard-rule #14).
 
@@ -92,7 +95,7 @@ Where the catalog sheets go (Sprint 47 Task 8):
 `ui-strings.csv` rows 630 and 631 (section P, after row 372) are the screen-reader labels of the two toggles in the sort row of a reciter profile. The UX critique of 2026-11-11 found that they had no label.
 
 - Row 630, "Loved only": the Arabic joins two upstream strings, as row 373 does. Nobody reviewed it.
-- Row 631, "Grid view": **no Arabic yet.** No upstream or Qariah string has the word "grid", so the Arabic cell holds the English, as row 374 does. Write the Arabic in `Reviewer: correction`, then run `node scripts/i18n-qariah-from-review.mjs`.
+- Row 631, "Grid view": no upstream or Qariah string has the word "grid", so the Arabic cell holds the English, as row 374 does. On 2026-11-25 an agent wrote the Arabic in `Reviewer: correction` (`agent-draft 2026-11-25`, TECH_DEBT #427).
 
 ## The changelog, section Q (2026-11-08)
 
@@ -108,7 +111,7 @@ Owner request (2026-11-08): Settings › What's New shows the changelog in Arabi
 
 `ui-strings.csv` rows 624–629 (section P, after row 623) hold the text of the new notice "a surah gets follow-along": the switch and its description in Settings › Notifications, the notice title, the text for one surah, the summary for 2 or more surahs (plural), and the Android channel name.
 
-- **No Arabic yet.** Each Arabic cell holds the English as a fallback, as row 374 does, so the Arabic UI shows this English. The generator does not take an empty cell: a value with a placeholder must keep the placeholder. Write the Arabic in `Reviewer: correction`, then run `node scripts/i18n-qariah-from-review.mjs`.
+- Each `Suggested Arabic` cell holds the English as a fallback, as row 374 does. The generator does not take an empty cell: a value with a placeholder must keep the placeholder. On 2026-11-25 an agent wrote the Arabic in `Reviewer: correction` (`agent-draft 2026-11-25`, TECH_DEBT #427). The Arabic uses upstream's term for follow along, "المتابعة مع التلاوة" (`common:keyboard.followAlong`).
 - Row 628 is plural. Give all six forms (zero to other); the summary shows for 2 or more surahs, so zero and one never show.
 
 ## The ten decisions to confirm first

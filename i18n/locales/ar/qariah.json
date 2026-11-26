@@ -31,8 +31,8 @@
       "permissionOff": "الإشعارات معطّلة لتطبيق {{appName}} في إعدادات هاتفك.",
       "allow": "السماح بالإشعارات",
       "readFailed": "تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا.",
-      "followAlong": "New follow-along",
-      "followAlongDesc": "When a surah of a qariah gets follow-along"
+      "followAlong": "الجديد في المتابعة مع التلاوة",
+      "followAlongDesc": "عند إتاحة المتابعة مع التلاوة لسورة بصوت إحدى القارئات"
     }
   },
   "a11y": {
@@ -53,7 +53,7 @@
     },
     "reciterProfile": {
       "lovedOnly": "المحبّبة فقط",
-      "gridView": "Grid view"
+      "gridView": "عرض شبكي"
     },
     "memorize": "احفظ معي: قارئة للتعلّم منها"
   },
@@ -372,7 +372,7 @@
       "kahfFriday": "تذكير سورة الكهف يوم الجمعة",
       "continueListening": "متابعة الاستماع",
       "whatsNew": "الميزات الجديدة",
-      "followAlong": "New follow-along"
+      "followAlong": "الجديد في المتابعة مع التلاوة"
     },
     "softPrompt": {
       "allow": "السماح",
@@ -381,16 +381,16 @@
       "choose": "اختيار الإشعارات"
     },
     "followAlong": {
-      "title": "New follow-along",
-      "body": "{{reciterName}} · {{surahName}} now has follow-along."
+      "title": "الجديد في المتابعة مع التلاوة",
+      "body": "{{reciterName}} · {{surahName}}: المتابعة مع التلاوة متاحة الآن."
     },
     "followAlongSummary": {
-      "body_zero": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
-      "body_one": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
-      "body_two": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
-      "body_few": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
-      "body_many": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}.",
-      "body_other": "{{count}} surahs now have follow-along, including {{reciterName}} · {{surahName}}."
+      "body_zero": "المتابعة مع التلاوة متاحة الآن في {{count}} سورة، منها {{reciterName}} · {{surahName}}.",
+      "body_one": "المتابعة مع التلاوة متاحة الآن في {{count}} سورة، منها {{reciterName}} · {{surahName}}.",
+      "body_two": "المتابعة مع التلاوة متاحة الآن في سورتين، منهما {{reciterName}} · {{surahName}}.",
+      "body_few": "المتابعة مع التلاوة متاحة الآن في {{count}} سور، منها {{reciterName}} · {{surahName}}.",
+      "body_many": "المتابعة مع التلاوة متاحة الآن في {{count}} سورة، منها {{reciterName}} · {{surahName}}.",
+      "body_other": "المتابعة مع التلاوة متاحة الآن في {{count}} سورة، منها {{reciterName}} · {{surahName}}."
     },
     "appUpdate": {
       "title": "تحديث متاح",
@@ -538,7 +538,7 @@
   },
   "mushafSettings": {
     "arabicOnly": "النص العربي فقط",
-    "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
+    "arabicOnlyPageView": "يعرض خيار «المصحف» النص العربي فقط. اختر «قائمة» لعرض الترجمة."
   },
   "deepLink": {
     "recitationUnavailableTitle": "التلاوة غير متاحة",
