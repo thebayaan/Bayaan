@@ -1,6 +1,6 @@
 ---
 name: qariah-dispatcher
-description: Qariah v2 Dispatcher — every 30 minutes, delivers each owner answer on a from:session owner-queue item to the session that asked (or to a new session when it is gone); does nothing otherwise
+description: Qariah v2 Dispatcher — every 30 minutes, delivers each owner answer on a from:session owner-queue item to the session that asked (or to a new session when it is gone), sends the daily Duet digest at 9:00 PT, and applies the owner's digest replies; does nothing otherwise
 ---
 
 Run the Qariah v2 **Dispatcher** (Graph v2, Owner Inbox: `docs/operations/graph-v2.md`).
@@ -20,7 +20,25 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    node ~/claude/.qariah-tasks/scripts/dispatcher.mjs pending --json
    ```
 
-   An empty list `[]` is the normal result: write one line, then archive this session. Load
+   Also read the digest state:
+
+   ```bash
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs render --json
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs threads --json
+   ```
+
+   Then search for replies to the digest threads (load the tools in one call:
+   `select:mcp__google-qariah__search_gmail_messages,mcp__google-qariah__get_gmail_message_content,mcp__google-qariah__send_gmail_message`).
+   Run this only when `threads` is not empty. The owner address comes from
+   `node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs owner-address --print`:
+
+   ```text
+   search_gmail_messages  query: from:<owner address> subject:"Qariah owner queue" newer_than:7d -in:sent   include_headers: true
+   ```
+
+   A reply to handle is a message of that search whose thread id is in `threads.digests` and
+   whose message id is not in `threads.handled`. Nothing to do is: `pending` is `[]`, `render`
+   has `due: false`, and no reply to handle. Then write one line, and archive this session. Load
    the tool with `ToolSearch` (`select:mcp__ccd_session_mgmt__archive_session`) and call it
    with `session_id: "self"` and the reason `dispatcher: nothing to deliver`. The call ends the
    session. Exit 1 means GitHub did not answer: stop with one line, and the next firing tries
@@ -60,5 +78,38 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    The marker names the answer comments, so the next firing does not send them again. A
    delivery that failed gets no marker: the next firing tries again.
 
-4. Report in three lines: what you delivered (`#<n> → <session> <mode>`), what failed and why,
-   and `Nothing` for the owner unless an `info` item was filed (its number). Then end.
+4. **The daily Duet digest** (Graph v2, D4 A; owner choice "Duet digest: A", 2026-11-26).
+   When `render` says `due: true`, send it from tech@qariah.org:
+
+   ```text
+   send_gmail_message  to: <owner address>  subject: <render.subject>  body: <render.text>  body_format: plain  include_signature: false
+   ```
+
+   Then find its Gmail message id and thread id (the send result, or
+   `search_gmail_messages` with `in:sent subject:"<render.subject>" newer_than:1d`), and record it
+   on the Daily card, so the day gets one digest:
+
+   ```bash
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs record --thread=<thread id> --message=<message id> --items=<render.items, comma-separated>
+   ```
+
+   A send that fails gets no record: the next firing tries again. Send at most one digest in a
+   run. Never put the owner address in a file, a commit, a comment or the report.
+
+5. **The digest replies.** For each reply to handle (step 1): read it with `get_gmail_message_content` (`body_format: text`), write the body to a
+   file in `${TMPDIR:-/tmp}`, and apply it:
+
+   ```bash
+   node ~/claude/.qariah-tasks/scripts/dispatcher-digest.mjs apply --message=<message id> --from="<the From header>" --text-file=<file>
+   ```
+
+   It refuses a reply that is not from the owner address. Each line `#<n> <text>` becomes the
+   comment `owner-reply: <text>` on issue n, once. A release approval is refused: the owner
+   types it on GitHub. The Steward then acts on each reply as on any owner reply, and a reply
+   on a `from:session` item goes to its session at the next firing (step 2). Do not answer the
+   email.
+
+6. Report in three lines: what you delivered (`#<n> → <session> <mode>`), the digest (`sent
+   <n> item(s)`, or why not) and the replies (`#<n> applied` for each line, and the lines it
+   ignored or refused), what failed and why, and `Nothing` for the owner unless an `info` item
+   was filed (its number). Then end.

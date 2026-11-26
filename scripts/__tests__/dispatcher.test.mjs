@@ -12,7 +12,17 @@
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DIGEST_RE,
+  DUET_REPLY_RE,
   SESSION_LABEL,
+  dayIn,
+  digestDue,
+  digestItems,
+  digestMarker,
+  digestReplyLine,
+  duetReplyComment,
+  parseDigestReply,
+  renderDigest,
   classifyAnswer,
   closeNoteOf,
   dispatchMarker,
@@ -226,5 +236,123 @@ describe('dispatchMessage', () => {
     const q = questionOf(body);
     assert.match(q, /^Which sender, A or B\?/);
     assert.doesNotMatch(q, /_Filed by|- kind:/);
+  });
+});
+
+describe('the Duet digest', () => {
+  const item = (number, kind, extra = {}) => ({
+    number,
+    title: `item ${number}`,
+    kind,
+    priority: 'P1',
+    reply: 'Reply `done` on this issue when it is done.',
+    key: `k-${number}`,
+    escalated: false,
+    createdAt: `2026-11-2${number % 10}T00:00:00Z`,
+    ...extra,
+  });
+  // 2026-11-26 17:30Z = 09:30 PST; 16:30Z = 08:30 PST.
+  const at930 = Date.parse('2026-11-26T17:30:00Z');
+  const at830 = Date.parse('2026-11-26T16:30:00Z');
+
+  it('lists decision, action and escalated items, then the maintainer comments', () => {
+    const {own, upstream} = digestItems([
+      item(1, 'info'),
+      item(2, 'decision'),
+      item(3, 'info', {escalated: true}),
+      item(4, 'info', {key: 'upstream-review-550'}),
+      item(5, 'action'),
+    ]);
+    assert.deepEqual(own.map(i => i.number).sort(), [2, 3, 5]);
+    assert.deepEqual(
+      upstream.map(i => i.number),
+      [4],
+    );
+  });
+  it('is due once a PT day, at or after 9:00 PT, with an item', () => {
+    assert.equal(digestDue({nowMs: at830, sentDates: [], count: 2}).due, false);
+    assert.equal(digestDue({nowMs: at930, sentDates: [], count: 2}).due, true);
+    assert.equal(
+      digestDue({nowMs: at930, sentDates: ['2026-11-26'], count: 2}).due,
+      false,
+    );
+    assert.equal(digestDue({nowMs: at930, sentDates: [], count: 0}).due, false);
+    assert.equal(dayIn(Date.parse('2026-11-27T06:00:00Z')), '2026-11-26');
+  });
+  it('renders the reply line from the item reply text', () => {
+    assert.equal(digestReplyLine(item(9, 'action')), '#9 done');
+    assert.equal(
+      digestReplyLine(item(8, 'decision', {reply: 'owner-reply: keep 5020'})),
+      '#8 keep 5020',
+    );
+    assert.match(
+      digestReplyLine(
+        item(7, 'info', {reply: 'Nothing. The Steward closes this item.'}),
+      ),
+      /no reply needed/,
+    );
+  });
+  it('renders the subject, each item and the rules', () => {
+    const m = renderDigest(
+      [
+        item(2, 'decision', {do: 'Pick one'}),
+        item(4, 'info', {key: 'upstream-review-550'}),
+      ],
+      {nowMs: at930, repo: 'x/y', digestId: '2026-11-26'},
+    );
+    assert.match(m.subject, /^Qariah owner queue · 2 items · /);
+    assert.match(m.text, /1\. #2 \[P1\] decision item 2/);
+    assert.match(m.text, /\n {3}Do: Pick one/);
+    assert.match(m.text, /Reply: #2 done/);
+    assert.match(m.text, /#4 item 4/);
+    assert.match(m.text, /NOT accepted by email/);
+    assert.deepEqual(m.items, [2, 4]);
+  });
+  it('the marker records the date, the thread and the items', () => {
+    const t = digestMarker({
+      date: '2026-11-26',
+      thread: 't1',
+      message: 'm1',
+      items: [2, 4],
+    });
+    const r = t.match(DIGEST_RE);
+    assert.deepEqual(
+      [r[1], r[2], r[3], r[4]],
+      ['2026-11-26', 't1', 'm1', '2,4'],
+    );
+    assert.throws(() =>
+      digestMarker({date: '2026-11-26', thread: 'a b', message: 'm'}),
+    );
+  });
+  it('parses reply lines, stops at the quote, refuses a release approval', () => {
+    const p = parseDigestReply(
+      [
+        '#1158 disk-janitor: yes 1,2',
+        '#1166: done',
+        'thanks!',
+        '#999 not in the digest',
+        '#2 go public-beta 5020',
+        '',
+        'On Thu, Nov 26, 2026 at 9:31 AM Qariah Steward <tech@qariah.org> wrote:',
+        '> #1135 disk freed',
+      ].join('\n'),
+      {known: [1158, 1166, 2, 1135]},
+    );
+    assert.deepEqual(
+      p.lines.map(l => [l.n, l.text]),
+      [
+        [1158, 'disk-janitor: yes 1,2'],
+        [1166, 'done'],
+      ],
+    );
+    assert.deepEqual(p.ignored, ['thanks!', '#999 not in the digest']);
+    assert.equal(p.refused[0].n, 2);
+  });
+  it("an applied reply is the owner's answer to the Dispatcher, once", () => {
+    const body = duetReplyComment({text: 'done', message: 'm1', line: 2});
+    assert.match(body, /^owner-reply: done\n/);
+    assert.match(body, DUET_REPLY_RE);
+    const a = classifyAnswer({id: 1, user: {login: owner}, body}, {owner});
+    assert.deepEqual(a, {by: 'owner', text: 'done', recorded: false});
   });
 });

@@ -9,7 +9,7 @@ Status: in progress (2026-11-26). Contract: `docs/operations/graph-v2.md`, "Owne
 | A session asks through the queue | `owner-queue.mjs ask --session=<local_…>`; label `from:session`; a P0 or P1 escalates at once, so `owner-push.yml` pushes it | built |
 | The Dispatcher | `scripts/dispatcher.mjs` (reads, marker) and the Mac task `qariah-dispatcher` (delivery) | built; end-to-end test waits for one "Run now" |
 | Maintainer comments | `upstream-queue.mjs inbox` (PR #1157) and the Steward step 1b | built |
-| The Duet digest | a mock for the owner: https://claude.ai/artifact/BCVPdQMKJiWzADEpyKCV1E | waits for the owner's choice of sender |
+| The Duet digest | `scripts/dispatcher-digest.mjs` and steps 4–5 of the Dispatcher task; the mock: https://claude.ai/artifact/BCVPdQMKJiWzADEpyKCV1E | built; owner choice "Duet digest: A" (2026-11-26) |
 
 ## How the Dispatcher delivers (the mechanism, 2026-11-26)
 
@@ -55,3 +55,22 @@ the owner's login, so an agent marks its own comments on a `from:session` item
 - The app refused `run_scheduled_task` from an interactive session in auto mode (the
   classifier). A scheduled run, not a session, does the deliveries, so this does not touch the
   design; it only means that a test run needs the owner's "Run now".
+
+## The Duet digest (owner choice A)
+
+- The sender is the Mac: the Dispatcher task sends it from tech@qariah.org through the
+  google-qariah connector, at its first firing at or after 9:00 PT, once a PT day, and only
+  when an owner item is open. The record is a `<!-- duet-digest date=… thread=… message=…
+  items=… -->` comment on the Daily card.
+- The digest lists the open `decision` and `action` items, the escalated items, and the
+  `upstream-review-<n>` items of the Steward (maintainer comments with a proposed answer).
+- A reply is read from the digest threads of the last 7 days. Only a message from the owner
+  address counts. Each line `#<n> <text>` becomes `owner-reply: <text>` on issue n, with a
+  `<!-- duet-reply message=… line=… -->` marker, once. The text after "On … wrote:", a `>`
+  line or `--` is the quote, and is not read. A release approval (`go public-beta|prod`) is
+  refused. A reply with no line gets a `duet-reply-seen` marker on the Daily card.
+- The owner address is `QARIAH_OWNER_EMAIL` in `<main checkout>/.env.local` (git-ignored).
+  It was set to the owner's Gmail address on 2026-11-26. Not checked: that Duet reads that
+  mailbox.
+- The trial numbers (for W5): the time from a `duet-digest` marker to each `duet-reply`
+  comment, and the items that are in two digests with no reply.

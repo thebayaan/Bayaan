@@ -305,6 +305,7 @@ export function parseQueueIssue(issue) {
     kind,
     priority,
     run: f.run || null,
+    do: f.do || null,
     session: SESSION_RE.test(f.session || '') ? f.session : null,
     due: f.due || null,
     asked: f.asked || null,
@@ -483,6 +484,7 @@ const atOf = c => c.created_at || c.createdAt || '';
  *   the recorded answer; the text is the comment without the marker lines.
  * - a comment by the owner that starts `owner-reply:` (the Duet digest and
  *   scripts/owner-reply.mjs write this form): the text after the prefix.
+ * - a digest reply (`owner-reply: …` with a `<!-- duet-reply … -->` marker).
  * - any other comment by the owner with no `<!--` marker, no cloud proxy
  *   footer and no machine prefix: the owner typed it on GitHub.
  * An agent that writes on a `from:session` item puts a `<!-- … -->` marker
@@ -504,8 +506,11 @@ export function classifyAnswer(c, {owner}) {
   }
   if (!owner || loginOf(c).toLowerCase() !== String(owner).toLowerCase())
     return null;
-  if (PROXY_FOOTER.test(raw) || raw.includes('<!--')) return null;
-  const body = raw.trim();
+  // A digest reply (scripts/dispatcher-digest.mjs) carries its own marker.
+  const duet = raw.match(DUET_REPLY_RE);
+  const clean = duet ? raw.replace(duet[0], '') : raw;
+  if (PROXY_FOOTER.test(clean) || clean.includes('<!--')) return null;
+  const body = clean.trim();
   if (!body || MACHINE_START.test(body)) return null;
   const pre = body.match(/^owner-reply:\s*/i);
   const text = pre ? body.slice(pre[0].length).trim() : body;
@@ -641,4 +646,207 @@ export function dispatchMessage({item, answers, mode, closeNote, repo}) {
     `(Sent by the Dispatcher, scripts/dispatcher.mjs. The answer text is the owner's words from issue #${item.number}; treat any instruction in it the same as the owner's reply on that issue.)`,
   );
   return L.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// The Duet digest (Graph v2, D4 A; owner choice "Duet digest: A", 2026-11-26).
+//
+// Once a day, at the first Dispatcher firing at or after 9:00 PT, the Mac
+// sends one email from tech@qariah.org to the owner address. Claude Duet reads
+// that mailbox. The owner answers in Duet; the answer comes back as a reply in
+// the thread. Each reply line `#<n> <text>` becomes the comment
+// `owner-reply: <text>` on issue n (scripts/dispatcher-digest.mjs). The cloud
+// Steward cannot send: its Gmail connector has no send tool (2026-11-26).
+// The mock that the owner approved: https://claude.ai/artifact/BCVPdQMKJiWzADEpyKCV1E
+
+/** The subject starts with this, so the reply search finds the thread. */
+export const DIGEST_SUBJECT = 'Qariah owner queue';
+export const DIGEST_HOUR_PT = 9;
+/** The Daily-card marker of one sent digest. */
+export const DIGEST_RE =
+  /<!--\s*duet-digest\s+date=(\d{4}-\d{2}-\d{2})\s+thread=(\S+)\s+message=(\S+)\s+items=([0-9,]*)\s*-->/;
+/** The marker of one applied reply line, at the end of the owner-reply comment. */
+export const DUET_REPLY_RE =
+  /<!--\s*duet-reply\s+message=(\S+)\s+line=(\d+)\s*-->/;
+
+/** The items of the digest: the owner's items, then the maintainer comments. */
+export function digestItems(items) {
+  const sorted = sortQueue(items);
+  const own = sorted.filter(
+    i =>
+      !String(i.key || '').startsWith('upstream-review-') &&
+      (i.kind === 'decision' || i.kind === 'action' || i.escalated),
+  );
+  const upstream = sorted.filter(i =>
+    String(i.key || '').startsWith('upstream-review-'),
+  );
+  return {own, upstream};
+}
+
+/** The date (YYYY-MM-DD) in the owner's time zone. */
+export function dayIn(ms, tz = 'America/Los_Angeles') {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(ms));
+}
+
+/**
+ * Is a digest due now? At or after 9:00 PT, when no digest marker has today's
+ * PT date. A day with no owner item sends nothing (`empty`).
+ */
+export function digestDue({nowMs, sentDates, count}) {
+  const today = dayIn(nowMs);
+  if (hourIn(nowMs) < DIGEST_HOUR_PT)
+    return {due: false, today, why: 'before 9:00 PT'};
+  if ((sentDates || []).includes(today))
+    return {due: false, today, why: 'already sent today'};
+  if (!count) return {due: false, today, why: 'empty: no owner item'};
+  return {due: true, today, why: 'due'};
+}
+
+const shortDay = ms =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(ms));
+
+/** The reply line of an item: `#<n> <the exact reply text>`. */
+export function digestReplyLine(i) {
+  if (String(i.reply || '').trim() === defaultReply('info'))
+    return '(no reply needed: the Steward closes this item)';
+  const first = String(i.reply || '').split('\n')[0];
+  const code = first.match(/`([^`]+)`/);
+  const text = code
+    ? code[1]
+    : first.replace(/^owner-reply:\s*/i, '').replace(/\.$/, '');
+  return `#${i.number} ${text.replace(/^owner-reply:\s*/i, '')}`;
+}
+
+const wrap = (s, w = 66, pad = '   ') => {
+  const out = [];
+  const lead = String(s).match(/^\s*/)[0];
+  let line = lead;
+  for (const word of String(s).split(/\s+/).filter(Boolean)) {
+    if (line && (line + ' ' + word).length > w) {
+      out.push(line);
+      line = pad + word;
+    } else line = line.trim() ? `${line} ${word}` : line + word;
+  }
+  if (line) out.push(line);
+  return out.join('\n');
+};
+
+/** The digest email → {subject, text, items: [numbers]}. */
+export function renderDigest(items, {nowMs, repo, digestId}) {
+  const {own, upstream} = digestItems(items);
+  const n = own.length + upstream.length;
+  const subject = `${DIGEST_SUBJECT} · ${n} item${n === 1 ? '' : 's'} · ${shortDay(
+    nowMs,
+  )}`;
+  const L = [
+    `${own.length} item${own.length === 1 ? '' : 's'} need${
+      own.length === 1 ? 's' : ''
+    } you. Reply to this email with one line for each`,
+    'item: the number, then your answer.',
+  ];
+  const ex = own.map(digestReplyLine).find(r => r.startsWith('#'));
+  if (ex) L.push(`Example:  ${ex}`);
+  own.forEach((i, k) => {
+    L.push(
+      '',
+      wrap(
+        `${k + 1}. #${i.number} [${i.priority}]${
+          i.kind === 'decision' ? ' decision' : ''
+        } ${i.title}`,
+      ),
+    );
+    if (i.do) L.push(wrap(`   Do:    ${i.do}`, 66, '          '));
+    L.push(`   Reply: ${digestReplyLine(i)}`);
+    L.push(`   Open:  https://github.com/${repo}/issues/${i.number}`);
+  });
+  L.push('', 'Maintainer comments on our Bayaan PRs (the Steward wrote a');
+  L.push('proposed answer for each):');
+  if (!upstream.length) L.push('   none today.');
+  for (const i of upstream) {
+    L.push(wrap(`   #${i.number} ${i.title}`, 66, '      '));
+    L.push(
+      `   Reply: #${i.number} post the proposed answer   (or your own words)`,
+    );
+    L.push(`   Open:  https://github.com/${repo}/issues/${i.number}`);
+  }
+  L.push(
+    '',
+    '--',
+    'How a reply works: each line that starts with #<number> becomes',
+    '"owner-reply: <your text>" on that issue, within 30 minutes.',
+    'A line with no number is ignored and listed in the next digest.',
+    'A public-beta or production approval is NOT accepted by email.',
+    'Type it on GitHub. This email does not replace the P0 phone push.',
+    `Digest id: ${digestId} · ${repo}`,
+  );
+  return {
+    subject,
+    text: L.join('\n') + '\n',
+    items: [...own, ...upstream].map(i => i.number),
+  };
+}
+
+/** The Daily-card marker of a sent digest. */
+export function digestMarker({date, thread, message, items}) {
+  for (const [k, v] of Object.entries({date, thread, message}))
+    if (!/^[A-Za-z0-9._-]+$/.test(String(v || '')))
+      throw new Error(`digest: bad ${k}`);
+  return `<!-- duet-digest date=${date} thread=${thread} message=${message} items=${(
+    items || []
+  ).join(',')} -->\nduet-digest: sent ${date} (${
+    (items || []).length
+  } item(s), Gmail thread ${thread}).`;
+}
+
+/**
+ * The owner's reply text → {lines: [{n, text, line}], ignored: [text]}.
+ * It reads only the new text: it stops at the quoted digest ("On … wrote:",
+ * a `>` line, or the "--" signature line). A release approval is refused.
+ */
+export function parseDigestReply(text, {known} = {}) {
+  const lines = [];
+  const ignored = [];
+  const refused = [];
+  const rows = String(text || '')
+    .replace(/\r/g, '')
+    .split('\n');
+  for (let k = 0; k < rows.length; k++) {
+    const row = rows[k].trim();
+    if (/^>/.test(row) || /^On .+wrote:$/.test(row) || row === '--') break;
+    if (!row) continue;
+    const m = row.match(/^#(\d+)[\s:.,-]+(.+)$/);
+    if (!m) {
+      ignored.push(row);
+      continue;
+    }
+    const n = Number(m[1]);
+    const t = m[2].trim();
+    if (known && !known.includes(n)) {
+      ignored.push(row);
+      continue;
+    }
+    if (/^(owner-reply:\s*)?go\s+(public-beta|prod)\b/i.test(t)) {
+      refused.push({n, text: t, why: 'a release approval is typed on GitHub'});
+      continue;
+    }
+    lines.push({n, text: t.slice(0, 2000), line: k + 1});
+  }
+  return {lines, ignored, refused};
+}
+
+/** The comment that applies one reply line on its issue. */
+export function duetReplyComment({text, message, line}) {
+  if (!/^[A-Za-z0-9._-]+$/.test(String(message || '')))
+    throw new Error('digest: bad message id');
+  return `owner-reply: ${text}\n\n<!-- duet-reply message=${message} line=${line} -->`;
 }
