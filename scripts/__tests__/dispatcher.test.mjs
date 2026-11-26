@@ -528,3 +528,30 @@ describe('the self-loop: digest and reply both come from tech@qariah.org', () =>
     assert.deepEqual(rfcIds('<a@b.c> <d@e.f>'), ['a@b.c', 'd@e.f']);
   });
 });
+
+describe('owner-item: a gone session when this run cannot start one', () => {
+  it('marks the answer as handed to the owner item #<n>', () => {
+    const m = dispatchMarker({
+      ids: [10],
+      session: S,
+      mode: 'owner-item',
+      to: '#1180',
+    });
+    assert.match(m, /mode=owner-item to=#1180/);
+    assert.match(m, /cannot start a session/);
+    const {pending, dispatched} = pendingAnswers([c(10, 'Use A.'), c(11, m)], {
+      owner,
+    });
+    assert.equal(pending.length, 0);
+    assert.equal(dispatched[0].to, '#1180');
+    assert.match(startRefusal(dispatched, [], Date.now()), /went to the owner/);
+  });
+  it('needs an issue for owner-item, and a session for the other modes', () => {
+    assert.throws(() =>
+      dispatchMarker({ids: [1], session: S, mode: 'owner-item', to: S}),
+    );
+    assert.throws(() =>
+      dispatchMarker({ids: [1], session: S, mode: 'delivered', to: '#5'}),
+    );
+  });
+});

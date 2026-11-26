@@ -17,8 +17,8 @@
 // this script does the reads and the marker:
 //
 //   node scripts/dispatcher.mjs pending [--json] [--days=14]
-//   node scripts/dispatcher.mjs message <n> --mode=delivered|resumed|new-session
-//   node scripts/dispatcher.mjs mark <n> --mode=delivered|resumed|new-session --to=<local_…> [--dry-run]
+//   node scripts/dispatcher.mjs message <n> --mode=delivered|resumed|new-session|owner-item
+//   node scripts/dispatcher.mjs mark <n> --mode=delivered|resumed|new-session|owner-item --to=<local_… | #issue> [--dry-run]
 //
 // `pending` lists each `from:session` item (open, or closed in the last
 // --days) with an answer that no `<!-- dispatched … -->` marker names. `message`
@@ -189,8 +189,12 @@ function message() {
     console.error(`dispatcher: #${r.item.number} has no answer to deliver`);
     process.exit(1);
   }
-  if (mode === 'new-session') {
-    const why = startRefusal(r.dispatched, recentStarts(), Date.now());
+  if (mode === 'new-session' || mode === 'owner-item') {
+    const why = startRefusal(
+      r.dispatched,
+      mode === 'new-session' ? recentStarts() : [],
+      Date.now(),
+    );
     if (why) {
       console.error(
         `dispatcher: REFUSED new-session for #${r.item.number}: ${why}`,
@@ -199,7 +203,9 @@ function message() {
     }
   }
   const closeNote =
-    mode === 'new-session' ? closeNoteFor(r.item.session) : null;
+    mode === 'new-session' || mode === 'owner-item'
+      ? closeNoteFor(r.item.session)
+      : null;
   console.log(
     dispatchMessage({
       item: r.item,

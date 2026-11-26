@@ -467,8 +467,16 @@ export function escalationEmail(items, {repo}) {
 
 /** The marker comment of one delivery. */
 export const DISPATCH_RE =
-  /<!--\s*dispatched\s+answers=([0-9,]+)\s+session=(local_[0-9a-f-]+)\s+mode=(delivered|resumed|new-session)\s+to=(local_[0-9a-f-]+)(?:\s+at=(\S+))?\s*-->/;
-export const DISPATCH_MODES = ['delivered', 'resumed', 'new-session'];
+  /<!--\s*dispatched\s+answers=([0-9,]+)\s+session=(local_[0-9a-f-]+)\s+mode=(delivered|resumed|new-session|owner-item)\s+to=(local_[0-9a-f-]+|#\d+)(?:\s+at=(\S+))?\s*-->/;
+// `owner-item`: the session is gone and this run cannot start one (a
+// scheduled run has no start_session tool, checked 2026-11-26), so the brief
+// went to the owner as one owner-queue item; `to` is that item (#<n>).
+export const DISPATCH_MODES = [
+  'delivered',
+  'resumed',
+  'new-session',
+  'owner-item',
+];
 
 /** The lines that a script or a hook writes; never an owner answer. */
 const MACHINE_START =
@@ -565,15 +573,24 @@ export function dispatchMarker({ids, session, mode, to, at}) {
     throw new Error('dispatch: the answer comment ids are required');
   if (!SESSION_RE.test(session || ''))
     throw new Error('dispatch: bad --session');
-  if (!SESSION_RE.test(to || '')) throw new Error('dispatch: bad --to');
+  if (
+    mode === 'owner-item'
+      ? !/^#[1-9]\d*$/.test(to || '')
+      : !SESSION_RE.test(to || '')
+  )
+    throw new Error(
+      `dispatch: bad --to (${mode === 'owner-item' ? '#<issue>' : 'local_<uuid>'})`,
+    );
   if (!DISPATCH_MODES.includes(mode))
     throw new Error(`dispatch: --mode must be ${DISPATCH_MODES.join('|')}`);
   const how =
     mode === 'delivered'
-      ? `to the session that asked, ${session}`
+      ? `to the session ${to}`
       : mode === 'resumed'
-        ? `to the session that asked, ${session}, after an unarchive`
-        : `to a new session, ${to}, because ${session} is gone`;
+        ? `to the session ${to}, after an unarchive`
+        : mode === 'owner-item'
+          ? `to the owner as ${to}, because ${session} is gone and this run cannot start a session`
+          : `to a new session, ${to}, because ${session} is gone`;
   return [
     `<!-- dispatched answers=${ids.join(
       ',',
@@ -622,7 +639,7 @@ export function dispatchMessage({item, answers, mode, closeNote, repo}) {
   const L = [`Owner-queue answer for #${item.number}: ${item.title}`, url, ''];
   for (const a of answers)
     L.push(`Answer by the ${a.by} at ${a.at}:`, '', a.text, '');
-  if (mode === 'new-session') {
+  if (mode === 'new-session' || mode === 'owner-item') {
     L.push(
       `The session that asked (${item.session}) is gone, so this new session takes the work.`,
       '',
@@ -929,6 +946,8 @@ export const START_WINDOW_MS = 30 * 60 * 1000;
 export function startRefusal(itemDispatched, recentStarts, nowMs) {
   if ((itemDispatched || []).some(d => d.mode === 'new-session'))
     return 'this item already had a new session; a second start is refused';
+  if ((itemDispatched || []).some(d => d.mode === 'owner-item'))
+    return 'this item already went to the owner as an item; no start';
   const recent = (recentStarts || []).find(
     at => nowMs - Date.parse(at) < START_WINDOW_MS,
   );

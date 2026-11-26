@@ -53,27 +53,36 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    |---|---|---|
    | found, `isArchived: false` | `delivered` | `send_message` to that session |
    | found, `isArchived: true` | `resumed` | `unarchive_session`, then `send_message` |
-   | not found (an error) | `new-session` | `start_session` (below) |
+   | not found (an error) | `new-session` | `start_session` (below); with no such tool, `owner-item` |
 
    Get the text with
    `node ~/claude/.qariah-tasks/scripts/dispatcher.mjs message <number> --mode=<mode>` and send
    it exactly as printed.
 
-   For `new-session`: `start_session` with `initiation: "user_asked"`, `context: "fresh"`,
-   `cwd: "~/claude/qariah-v2"`, `title: "Owner answer #<number>"`, `prompt:` the printed text,
-   and `background:` "The Dispatcher starts this session because the session that asked
-   owner-queue item #<number> is gone. The owner answered the item on GitHub; act on that answer."
-   `message --mode=new-session` exits 3 when the caps refuse a start: never a second start for
-   the same item, and at most one start in each firing. Then do not start a session, and do
-   not mark the item: file the `info` item below with the refusal line, and go on.
-   If the app refuses the start, do not mark the item: file one `info` item
-   (`node ~/claude/.qariah-tasks/scripts/owner-queue.mjs ask --kind=info --run=steward
-   --key=dispatch-<number> --title="Dispatcher: no session for the answer on #<number>"
-   --body-file=<file>`) with the refusal text, and go to the next entry.
+   For `new-session`: a scheduled run has no `start_session` tool (checked 2026-11-26:
+   `ToolSearch` finds none). Load it with `ToolSearch`; when it is there, `start_session` with
+   `initiation: "user_asked"`, `context: "fresh"`, `cwd: "~/claude/qariah-v2"`,
+   `title: "Owner answer #<number>"`, `prompt:` the printed text, and `background:` "The
+   Dispatcher starts this session because the session that asked owner-queue item #<number> is
+   gone. The owner answered the item on GitHub; act on that answer." `message --mode=new-session`
+   exits 3 when the caps refuse a start (a second start for the item, or a second start in this
+   firing): then do not start, and use `owner-item`.
 
-3. Only after `send_message` says `delivered` or `queued`, or `start_session` returns a session
-   id, write the marker. `--to` is the session that got the message (the new id for
-   `new-session`):
+   For `owner-item` (no `start_session` tool, the app refused the start, or exit 3): get the
+   text with `message <number> --mode=owner-item`, write it to a file, and file it for the owner:
+
+   ```bash
+   node ~/claude/.qariah-tasks/scripts/owner-queue.mjs ask --kind=action --priority=P1 --run=steward \
+     --key=dispatch-<number> --title="Start a session for the owner answer on #<number>" \
+     --body-file=<file> --reply="Reply \`done\` when a session has the answer."
+   ```
+
+   The digest lists it the next morning. Exit 3 from `message --mode=owner-item` means the item
+   went to the owner before: do nothing more for it.
+
+3. Only after `send_message` says `delivered` or `queued`, `start_session` returns a session
+   id, or `ask` prints the item number, write the marker. `--to` is the session that got the
+   message (the new id for `new-session`), or `#<item>` for `owner-item`:
 
    ```bash
    node ~/claude/.qariah-tasks/scripts/dispatcher.mjs mark <number> --mode=<mode> --to=<local_…>
