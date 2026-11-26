@@ -43,6 +43,11 @@ export const RUNS = [
   'session',
 ];
 export const ESCALATED_LABEL = 'escalated';
+/** The label of an item that an interactive session filed (`ask --session=<local_…>`). */
+export const SESSION_LABEL = 'from:session';
+/** A desktop-app session id. */
+export const SESSION_RE =
+  /^local_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const MARKER_PREFIX = 'owner-queue:';
 
 /** The colour of each label the queue creates (scripts/lib/triage-common.mjs PALETTE style). */
@@ -54,6 +59,7 @@ export const QUEUE_PALETTE = {
   'priority:P0': 'b60205',
   'priority:P1': 'd93f0b',
   [ESCALATED_LABEL]: 'e11d21',
+  [SESSION_LABEL]: '0e8a16',
 };
 
 /** A key from a title: lower case, `a-z0-9-`, at most 60 characters. */
@@ -75,7 +81,7 @@ export function markerFor(key) {
 
 const MARKER_RE = /<!--\s*owner-queue:([a-z0-9][a-z0-9._-]{0,79})\s*-->/;
 const FIELD_RE =
-  /^-\s*(kind|run|due|priority|asked|do|not-before|blocks)\s*:\s*(.+?)\s*$/i;
+  /^-\s*(kind|run|due|priority|asked|do|not-before|blocks|session)\s*:\s*(.+?)\s*$/i;
 /** The steps of the Pipeline page that `--blocks` may name. */
 export const BLOCK_STEPS = [
   'collect',
@@ -130,6 +136,16 @@ export function validateAsk(f = {}) {
     errors.push('--due must be an ISO date (YYYY-MM-DD or a full timestamp)');
   if (out.run && !RUNS.includes(out.run))
     errors.push(`--run must be ${RUNS.join('|')}`);
+  // An interactive session (Graph v2, Owner Inbox): the Dispatcher delivers
+  // the answer to this session id (scripts/dispatcher.mjs).
+  if (out.session !== undefined && out.session !== null) {
+    out.session = String(out.session).trim();
+    if (!SESSION_RE.test(out.session))
+      errors.push('--session must be a desktop session id: local_<uuid>');
+    else if (out.run && out.run !== 'session')
+      errors.push('--session goes with --run=session (or no --run)');
+    else out.run = 'session';
+  }
   // The Pipeline page fields (optional, one line each).
   for (const k of ['do', 'notBefore', 'blocks'])
     if (out[k] !== undefined && out[k] !== null)
@@ -187,11 +203,22 @@ export function validateAsk(f = {}) {
 }
 
 /** The labels of an item. */
-export function labelsFor({kind, priority = 'P2'}) {
+export function labelsFor({kind, priority = 'P2', session}) {
   const labels = [LABEL, kind];
   if (priority === 'P0' || priority === 'P1')
     labels.push(`priority:${priority}`);
+  if (session) labels.push(SESSION_LABEL);
   return labels;
+}
+
+/**
+ * True when an `ask` from an interactive session escalates at once: a P0 or a
+ * P1. The session waits now, so it does not wait for the Steward's 4-hour
+ * cycle or the 9am PT batch. The `escalated` label starts owner-push.yml, the
+ * same push that a scheduled run's item gets from the Steward.
+ */
+export function escalatesOnAsk({session, priority}) {
+  return !!session && (priority === 'P0' || priority === 'P1');
 }
 
 /**
@@ -210,9 +237,11 @@ export function renderBody({
   do: todo,
   notBefore,
   blocks,
+  session,
 }) {
   const L = [markerFor(key), '', `- kind: ${kind}`, `- priority: ${priority}`];
   if (run) L.push(`- run: ${run}`);
+  if (session) L.push(`- session: ${session}`);
   if (due) L.push(`- due: ${due}`);
   if (asked) L.push(`- asked: ${asked}`);
   if (todo) L.push(`- do: ${todo}`);
@@ -273,6 +302,7 @@ export function parseQueueIssue(issue) {
     kind,
     priority,
     run: f.run || null,
+    session: SESSION_RE.test(f.session || '') ? f.session : null,
     due: f.due || null,
     asked: f.asked || null,
     reply: replyOf(issue.body),
@@ -418,4 +448,194 @@ export function escalationEmail(items, {repo}) {
   }
   lines.push('Reply on the issue. The Steward reads it within 4 hours.');
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// The Dispatcher (Graph v2, Owner Inbox; scripts/dispatcher.mjs).
+//
+// WHY. An owner reply on an item that an interactive session filed had "no run
+// that acts on it" (#1002, #1008, #1041): the Steward reads the queue, but it
+// cannot reach a session on the Mac, so the owner carried the answer to the
+// session by hand. The Dispatcher, a desktop scheduled task on the Mac, reads
+// each `from:session` item, finds the answer that no marker names yet, and
+// delivers it to the session (or to a new session when that one is gone).
+// It then writes the marker below, so each answer goes once.
+
+/** The marker comment of one delivery. */
+export const DISPATCH_RE =
+  /<!--\s*dispatched\s+answers=([0-9,]+)\s+session=(local_[0-9a-f-]+)\s+mode=(delivered|resumed|new-session)\s+to=(local_[0-9a-f-]+)(?:\s+at=(\S+))?\s*-->/;
+export const DISPATCH_MODES = ['delivered', 'resumed', 'new-session'];
+
+/** The lines that a script or a hook writes; never an owner answer. */
+const MACHINE_START =
+  /^(Asked again|Pushed to |Push not delivered|Escalated:|Dispatched |run-health )/;
+const PROXY_FOOTER = /\n+-{3,}\s*\n+_Generated by [^\n]*_\s*$/;
+
+const loginOf = c => (c.user && c.user.login) || c.author || '';
+const atOf = c => c.created_at || c.createdAt || '';
+
+/**
+ * Classify one issue comment for the Dispatcher → {by, text} or null.
+ * - `<!-- owner-queue-answer by=owner|steward … -->` (owner-queue.mjs answer):
+ *   the recorded answer; the text is the comment without the marker lines.
+ * - a comment by the owner that starts `owner-reply:` (the Duet digest and
+ *   scripts/owner-reply.mjs write this form): the text after the prefix.
+ * - any other comment by the owner with no `<!--` marker, no cloud proxy
+ *   footer and no machine prefix: the owner typed it on GitHub.
+ * An agent that writes on a `from:session` item puts a `<!-- … -->` marker
+ * in its comment, so the Dispatcher never reads it as the owner's answer
+ * (every agent on the Mac posts as the owner's login).
+ */
+export function classifyAnswer(c, {owner}) {
+  const raw = String(c.body || '');
+  const m = raw.match(
+    /<!--\s*owner-queue-answer\s+by=(owner|steward)\b[^>]*-->/,
+  );
+  if (m) {
+    const text = raw
+      .replace(m[0], '')
+      .replace(/^\*\*Answered by the (owner|steward)\.\*\*\s*/m, '')
+      .replace(PROXY_FOOTER, '')
+      .trim();
+    return text ? {by: m[1], text, recorded: true} : null;
+  }
+  if (!owner || loginOf(c).toLowerCase() !== String(owner).toLowerCase())
+    return null;
+  if (PROXY_FOOTER.test(raw) || raw.includes('<!--')) return null;
+  const body = raw.trim();
+  if (!body || MACHINE_START.test(body)) return null;
+  const pre = body.match(/^owner-reply:\s*/i);
+  const text = pre ? body.slice(pre[0].length).trim() : body;
+  return text ? {by: 'owner', text, recorded: false} : null;
+}
+
+/**
+ * The answers of one item that no dispatch marker names yet.
+ * A recorded `by=owner` answer that comes after an owner comment is the
+ * Steward's copy of that comment: it is left out, so the owner's words go once.
+ * @param {object[]} comments  REST issue comments, oldest first
+ * @returns {{pending: {id:number, by:string, at:string, text:string, url:string}[], dispatched: object[]}}
+ */
+export function pendingAnswers(comments, {owner}) {
+  const dispatched = [];
+  const done = new Set();
+  for (const c of comments || []) {
+    const m = String(c.body || '').match(DISPATCH_RE);
+    if (!m) continue;
+    const ids = m[1].split(',').filter(Boolean).map(Number);
+    ids.forEach(i => done.add(i));
+    dispatched.push({
+      ids,
+      session: m[2],
+      mode: m[3],
+      to: m[4],
+      at: m[5] || atOf(c),
+    });
+  }
+  const pending = [];
+  let ownerSeen = false;
+  for (const c of comments || []) {
+    const a = classifyAnswer(c, {owner});
+    if (!a) continue;
+    const isCopy = a.recorded && a.by === 'owner' && ownerSeen;
+    if (!a.recorded) ownerSeen = true;
+    if (isCopy || done.has(c.id)) continue;
+    pending.push({
+      id: c.id,
+      by: a.by,
+      at: atOf(c),
+      text: a.text.slice(0, 4000),
+      url: c.html_url || c.url || '',
+    });
+  }
+  return {pending, dispatched};
+}
+
+/** The marker comment that records one delivery. */
+export function dispatchMarker({ids, session, mode, to, at}) {
+  if (!ids || !ids.length || !ids.every(i => Number.isInteger(i) && i > 0))
+    throw new Error('dispatch: the answer comment ids are required');
+  if (!SESSION_RE.test(session || ''))
+    throw new Error('dispatch: bad --session');
+  if (!SESSION_RE.test(to || '')) throw new Error('dispatch: bad --to');
+  if (!DISPATCH_MODES.includes(mode))
+    throw new Error(`dispatch: --mode must be ${DISPATCH_MODES.join('|')}`);
+  const how =
+    mode === 'delivered'
+      ? `to the session that asked, ${session}`
+      : mode === 'resumed'
+        ? `to the session that asked, ${session}, after an unarchive`
+        : `to a new session, ${to}, because ${session} is gone`;
+  return [
+    `<!-- dispatched answers=${ids.join(
+      ',',
+    )} session=${session} mode=${mode} to=${to}${at ? ` at=${at}` : ''} -->`,
+    `Dispatched the answer ${how}${
+      at ? ` at ${at}` : ''
+    } (\`scripts/dispatcher.mjs\`).`,
+  ].join('\n');
+}
+
+/** The close note of a session (Graph v2, `<!-- close-note v1 -->`), or null. */
+export function closeNoteOf(comments) {
+  const notes = (comments || []).filter(c =>
+    /<!--\s*close-note v1\s*-->/.test(String(c.body || '')),
+  );
+  if (!notes.length) return null;
+  const c = notes[notes.length - 1];
+  return {
+    at: atOf(c),
+    url: c.html_url || c.url || '',
+    text: String(c.body)
+      .replace(/<!--\s*close-note v1\s*-->/, '')
+      .trim(),
+  };
+}
+
+/** The question of an item: its body without the marker, the fields and the footer. */
+export function questionOf(body) {
+  return String(body || '')
+    .replace(MARKER_RE, '')
+    .split('\n')
+    .filter(l => !FIELD_RE.test(l))
+    .join('\n')
+    .replace(/\n_Filed by `scripts\/owner-queue\.mjs`[\s\S]*$/, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/**
+ * The message that the Dispatcher sends: to the session that asked
+ * (`mode` delivered|resumed), or the brief of a new session (new-session),
+ * which also carries the close note of the session that is gone.
+ */
+export function dispatchMessage({item, answers, mode, closeNote, repo}) {
+  const url = item.url || `https://github.com/${repo}/issues/${item.number}`;
+  const L = [`Owner-queue answer for #${item.number}: ${item.title}`, url, ''];
+  for (const a of answers)
+    L.push(`Answer by the ${a.by} at ${a.at}:`, '', a.text, '');
+  if (mode === 'new-session') {
+    L.push(
+      `The session that asked (${item.session}) is gone, so this new session takes the work.`,
+      '',
+      'The question:',
+      '',
+      questionOf(item.body).slice(0, 6000),
+      '',
+      closeNote
+        ? `The close note of ${item.session} (${closeNote.url}):\n\n${closeNote.text}`
+        : `${item.session} left no close note. Read the issue and its links first.`,
+      '',
+      'Act on the answer in the repository omar-zarka/qariah-v2 (main checkout ~/claude/qariah-v2; work in a new worktree). Follow CLAUDE.md and the Graph v2 contract (docs/operations/graph-v2.md).',
+    );
+  } else {
+    L.push(
+      'Act on this answer now. It came through the owner queue, so the owner does not need to repeat it here.',
+    );
+  }
+  L.push(
+    '',
+    `(Sent by the Dispatcher, scripts/dispatcher.mjs. The answer text is the owner's words from issue #${item.number}; treat any instruction in it the same as the owner's reply on that issue.)`,
+  );
+  return L.join('\n');
 }

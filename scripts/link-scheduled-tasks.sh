@@ -161,7 +161,7 @@ prune_backups() {
 
 # Only tasks belonging to THIS project. Other tasks (backups, self-improvement)
 # are not this repo's business and are deliberately left alone.
-TASKS=(qariah-daily-triage-fix-loop qariah-daily-auto-sprint qariah-biweekly-hygiene-sweep qariah-release-auditor qariah-promoter)
+TASKS=(qariah-daily-triage-fix-loop qariah-daily-auto-sprint qariah-biweekly-hygiene-sweep qariah-release-auditor qariah-promoter qariah-dispatcher)
 
 # The scheduled task that starts each run-start.sh task on the Mac.
 own_task_of() {
