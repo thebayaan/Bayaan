@@ -13,7 +13,7 @@ Status: **live since 2026-11-26.** Every part has merged:
 | Stream | PRs | Notes |
 |---|---|---|
 | W1 Disk | #1156 | `docs/operations/graph-v2/disk.md` |
-| W2 Inbox | #1168, #1183 | `docs/operations/graph-v2/inbox.md` |
+| W2 Inbox | #1157, #1168, #1183 | `docs/operations/graph-v2/inbox.md` |
 | W3 Gates | #1165 | the edit hook starts in warn mode; a later PR makes it deny |
 | W4 Train | #1172, #1161, #1163, #1160, #1171, #1181 | the guard fix #1172 closed a live bypass |
 | W5 Retro | #1170 | `docs/operations/graph-v2/retro.md` |
