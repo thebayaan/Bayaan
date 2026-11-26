@@ -171,11 +171,11 @@
     "devices": { "pixel3": "8BNX1CU9Z", "galaxyA10s": "R9AR20A7FPJ", "testIphone": "00008130-001675D43E98001C" }
   },
   "usageBudget": {
-    "_comment": "Graph v2 D6 A (owner, 2026-11-26): the train and the Auditor have the Claude usage limit first in their windows. A gated task (a scoped worker; the low-priority retro runs digest, retro and dream, contract Robustness 5) that starts in a window that is not its own waits: run-start.sh exits 5, and the run ends SKIPPED with --stop=budget_window; the next firing tries again. With inWindow \"cheaper\" it runs instead, with every step on cheaperModel (the qariah-runner agent). Workers use the cheaper model for builds, uploads, device runs and read-backs at all times; design and review stay on the default model. Times are UTC: the train fires at 23:10 (15:10 PT), the Auditor at 05:33 (21:33 PT). Every rate_limit stop is a run-health line with stop=rate_limit (run-end.sh --stop=rate_limit). measure.reviewOn: the weekly retro counts the stop=rate_limit and stop=budget_window lines of the week, and D6 is decided again with those numbers. Reader: scripts/usage-budget.mjs (rules: scripts/lib/usage-budget.mjs), called by scripts/run-start.sh; it reads this block from origin/qariah-main.",
-    "timezone": "UTC",
+    "_comment": "Graph v2 D6 A (owner, 2026-11-26): the train and the Auditor have the Claude usage limit first in their windows. A gated task (a scoped worker; the low-priority retro runs digest, retro and dream, contract Robustness 5) that starts in a window that is not its own waits: run-start.sh exits 5, and the run ends SKIPPED with --stop=budget_window; the next firing tries again. With inWindow \"cheaper\" it runs instead, with every step on cheaperModel (the qariah-runner agent). Workers use the cheaper model for builds, uploads, device runs and read-backs at all times; design and review stay on the default model. Times are in America/Los_Angeles, the zone in which the scheduled tasks fire, so the windows follow PST and PDT (they were UTC until 2026-11-26; a UTC window drifts one hour at each change): the train fires at 15:10, the Auditor at 21:33. Every rate_limit stop is a run-health line with stop=rate_limit (run-end.sh --stop=rate_limit). measure.reviewOn: the weekly retro counts the stop=rate_limit and stop=budget_window lines of the week, and D6 is decided again with those numbers. Reader: scripts/usage-budget.mjs (rules: scripts/lib/usage-budget.mjs), called by scripts/run-start.sh; it reads this block from origin/qariah-main.",
+    "timezone": "America/Los_Angeles",
     "windows": [
-      { "name": "train", "for": ["autoSprint"], "start": "23:00", "end": "03:30" },
-      { "name": "auditor", "for": ["auditor"], "start": "05:30", "end": "11:30" }
+      { "name": "train", "for": ["autoSprint"], "start": "15:00", "end": "19:30" },
+      { "name": "auditor", "for": ["auditor"], "start": "21:30", "end": "03:30" }
     ],
     "gated": ["worker", "digest", "retro", "dream"],
     "inWindow": "wait",

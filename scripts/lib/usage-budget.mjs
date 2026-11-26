@@ -9,11 +9,44 @@
 // that is not its own waits (the run ends SKIPPED, and the next firing tries again),
 // or, with `inWindow: "cheaper"`, runs with every step on the cheaper model.
 //
-// A window is `start`..`end` in `timezone` (only "UTC" is supported). A window whose
-// end is before its start runs over midnight. `days` is optional: a list of week days
-// (0 = Sunday); without it, the window is every day.
+// A window is `start`..`end` in `timezone`, an IANA zone such as "America/Los_Angeles" (the
+// scheduled tasks fire in Pacific time, so the windows follow PST and PDT with them; a UTC
+// window drifts one hour at each change, review 2026-11-26). A window whose end is before
+// its start runs over midnight. `days` is optional: a list of local week days (0 = Sunday);
+// without it, the window is every day. The minutes to the next window count local clock
+// minutes, so they are one hour wrong across a change of PST and PDT.
 
 const MIN_PER_DAY = 24 * 60;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** True when `tz` is a time zone that Intl knows. */
+export function validZone(tz) {
+  try {
+    new Intl.DateTimeFormat('en-US', {timeZone: tz}).format(new Date(0));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The local clock of `now` in `tz` → {t: minutes after local midnight, day: 0 = Sunday}. */
+export function localClock(now, tz = 'UTC') {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hourCycle: 'h23',
+      hour: '2-digit',
+      minute: '2-digit',
+      weekday: 'short',
+    })
+      .formatToParts(now)
+      .map(p => [p.type, p.value]),
+  );
+  return {
+    t: (Number(parts.hour) % 24) * 60 + Number(parts.minute),
+    day: WEEKDAYS.indexOf(parts.weekday),
+  };
+}
 
 /** "HH:MM" → minutes after midnight, or null. */
 export function parseClock(text) {
@@ -29,8 +62,8 @@ export function parseClock(text) {
 export function validate(budget) {
   const out = [];
   if (!budget || typeof budget !== 'object') return ['usageBudget is missing'];
-  if ((budget.timezone || 'UTC') !== 'UTC')
-    out.push('usageBudget.timezone must be "UTC"');
+  if (!validZone(budget.timezone || 'UTC'))
+    out.push('usageBudget.timezone must be an IANA time zone, such as "America/Los_Angeles"');
   if (!Array.isArray(budget.windows) || budget.windows.length === 0)
     out.push('usageBudget.windows must be a non-empty list');
   for (const [i, w] of (budget.windows || []).entries()) {
@@ -48,12 +81,11 @@ export function validate(budget) {
   return out;
 }
 
-/** True when the UTC time `now` is inside window `w`. */
-export function inWindow(w, now) {
+/** True when the time `now` is inside window `w`, read in time zone `tz`. */
+export function inWindow(w, now, tz = 'UTC') {
   const start = parseClock(w.start);
   const end = parseClock(w.end);
-  const t = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const day = now.getUTCDay();
+  const {t, day} = localClock(now, tz);
   const prevDay = (day + 6) % 7;
   const dayOk = d => !Array.isArray(w.days) || w.days.includes(d);
   if (start === end) return false;
@@ -67,13 +99,13 @@ export function inWindow(w, now) {
 
 /** Minutes from `now` to the next start of any window that is not for `task`. */
 export function minutesToNextForeignWindow(budget, task, now) {
-  const t = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const {t, day: today} = localClock(now, budget.timezone || 'UTC');
   let best = null;
   for (const w of budget.windows || []) {
     if ((w.for || []).includes(task)) continue;
     const start = parseClock(w.start);
     for (let d = 0; d < 8; d++) {
-      const day = (now.getUTCDay() + d) % 7;
+      const day = (today + d) % 7;
       if (Array.isArray(w.days) && !w.days.includes(day)) continue;
       const delta = d * MIN_PER_DAY + start - t;
       if (delta <= 0) continue;
@@ -95,13 +127,14 @@ export function minutesToNextForeignWindow(budget, task, now) {
  */
 export function decide(budget, task, now) {
   const minutesToNextWindow = minutesToNextForeignWindow(budget, task, now);
-  const open = (budget.windows || []).filter(w => inWindow(w, now));
+  const tz = budget.timezone || 'UTC';
+  const open = (budget.windows || []).filter(w => inWindow(w, now, tz));
   const own = open.find(w => (w.for || []).includes(task));
   if (own)
     return {
       verdict: 'priority',
       window: own.name,
-      reason: `${task} owns the open window "${own.name}" (${own.start}-${own.end} UTC)`,
+      reason: `${task} owns the open window "${own.name}" (${own.start}-${own.end} ${tz})`,
       minutesToNextWindow,
     };
   const foreign = open[0];
@@ -118,7 +151,7 @@ export function decide(budget, task, now) {
   return {
     verdict,
     window: foreign.name,
-    reason: `the window "${foreign.name}" (${foreign.start}-${foreign.end} UTC) belongs to ${foreign.for.join(', ')}`,
+    reason: `the window "${foreign.name}" (${foreign.start}-${foreign.end} ${tz}) belongs to ${foreign.for.join(', ')}`,
     minutesToNextWindow,
   };
 }
