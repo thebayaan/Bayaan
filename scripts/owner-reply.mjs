@@ -52,6 +52,7 @@ import {PREFIX, ownerOf, replyLine} from './lib/owner-replies.mjs';
 import {
   ACTIONS,
   candidates,
+  evaluateWeekly,
   isApprovalText,
   nextApproved,
   parseEvents,
@@ -60,6 +61,7 @@ import {
   weeklyCandidate,
   weeklyRule,
 } from './lib/promotion-approval.mjs';
+import {POLICY_REL, cleanChecks, cleanFailure, readMain} from './lib/weekly-clean.mjs';
 import {
   DAILY_CARD_TITLE,
   GH_REPO,
@@ -126,15 +128,36 @@ function readEvents() {
 
 // Weekly production (Graph v2, D5 A): the `weeklyProduction` block of the policy, raised to
 // the floors of the rule (WEEKLY_FLOOR). A missing or unreadable block = no weekly path.
-function readWeekly() {
+// The block comes from origin/qariah-main, never from the working tree: an edit of the file
+// in a checkout must not turn the standing approval on (review of D5, 2026-11-26).
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TREE = join(HERE, '..');
+function readWeeklyBlock() {
   try {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const p = JSON.parse(
-      readFileSync(join(here, '..', 'docs/operations/auto-sprint-policy.json'), 'utf8'),
-    );
-    return weeklyRule(p.weeklyProduction);
+    return JSON.parse(readMain(TREE, POLICY_REL)).weeklyProduction || null;
   } catch {
     return null;
+  }
+}
+function readWeekly() {
+  return weeklyRule(readWeeklyBlock());
+}
+
+// The clean checks of a weekly approval (scripts/lib/weekly-clean.mjs). They run at next,
+// start and verify, so the publish guard runs them on each production command. → '' = clean.
+function weeklyDirty(next) {
+  try {
+    const checks = cleanChecks({
+      build: next.build,
+      betaAt: next.beta.at,
+      block: readWeeklyBlock(),
+      readFile: rel => readMain(TREE, rel),
+      openIssuesSince: since =>
+        ghApi(`repos/${GH_REPO}/issues`, {query: {state: 'open', since}, paginate: true}),
+    });
+    return cleanFailure(checks);
+  } catch (e) {
+    return `the clean checks did not run: ${e.message}`;
   }
 }
 
@@ -179,6 +202,13 @@ function promotion() {
       else console.log(`no approved ${flags.action} build`);
       process.exit(3);
     }
+    if (next.mode === 'weekly') {
+      const dirty = weeklyDirty(next);
+      if (dirty) {
+        console.error(`weekly ${next.build} is not clean: ${dirty}`);
+        process.exit(3);
+      }
+    }
     const file = {
       ...(next.mode === 'weekly' ? {mode: 'weekly'} : {}),
       action: next.action,
@@ -209,6 +239,10 @@ function promotion() {
       next.approval.id !== file.approvalId
     )
       throw new Error(`${file.action} ${file.build} is no longer approved`);
+    if (next.mode === 'weekly') {
+      const dirty = weeklyDirty(next);
+      if (dirty) throw new Error(`weekly ${file.build} is not clean: ${dirty}`);
+    }
     const posted = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
       method: 'POST',
       body: {
@@ -234,10 +268,19 @@ function promotion() {
     console.log(`✓ ${url}`);
   } else if (sub === 'verify') {
     const {events} = readEvents();
-    const r = verifyFile(readApproval(), events, {weekly});
+    const file = readApproval();
+    const r = verifyFile(file, events, {weekly});
     if (!r.ok) {
       console.error(r.reason);
       process.exit(1);
+    }
+    if (file.mode === 'weekly') {
+      const w = evaluateWeekly(events, {build: file.build, rule: weekly});
+      const dirty = weeklyDirty(w);
+      if (dirty) {
+        console.error(`weekly ${file.build} is not clean: ${dirty}`);
+        process.exit(1);
+      }
     }
     console.log(`${r.action} ${r.build} ${r.sha}`);
   } else {

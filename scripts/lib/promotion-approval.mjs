@@ -65,13 +65,14 @@ const NEAR_APPROVE = /^owner-reply:[ \t]*go\b(?![ \t]+feature\b)/i;
 const CANCEL = /^owner-reply:[ \t]*(?:cancel|stop|hold)\b(.*)$/i;
 // The action that a cancel names, when it names one: `hold prod` holds production only, and
 // `cancel public-beta 3790` cancels the public beta only. No action word = every action.
-const PROD_WORD = /(^|[^a-z-])(prod|production)([^a-z-]|$)/i;
-const BETA_WORD = /public-beta/i;
+// Only the word right after the verb scopes it (`hold prod`, `cancel public-beta 3790`). A
+// cancel with the word later in its text (`stop: production build 3790 has a bad icon`)
+// stops every action, as before: a missed cancel is the worse fault.
 function cancelActions(rest) {
-  const prod = PROD_WORD.test(rest);
-  const beta = BETA_WORD.test(rest);
-  if (prod && !beta) return ['prod'];
-  if (beta && !prod) return ['public-beta'];
+  const m = /^[ \t]+([a-z-]+)/i.exec(rest);
+  const w = m ? m[1].toLowerCase() : '';
+  if (w === 'prod' || w === 'production') return ['prod'];
+  if (w === 'public-beta') return ['public-beta'];
   return null;
 }
 const READY = new RegExp(
@@ -425,7 +426,7 @@ export function evaluateWeekly(events, {build, rule, now = Date.now()}) {
       e.kind === 'cancel' &&
       e.builds.includes(b) &&
       (!e.actions || e.actions.includes('prod')) &&
-      after(e, beta.at),
+      after(e, ready.at),
   );
   if (cancel) return out('cancelled', `an owner reply stops ${b} (${cancel.url})`, {ready, beta});
   const hold = prodHold(events);

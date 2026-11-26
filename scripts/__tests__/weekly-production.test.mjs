@@ -158,3 +158,51 @@ test('verifyFile admits a weekly file only for an in-progress weekly start of th
     'a hold during the publish stops the next command',
   );
 });
+
+// Review of D5 (2026-11-26).
+test('a numbered cancel between READY and the public-beta DONE line still stops the weekly start', () => {
+  const early = c('2026-11-01T05:00:00Z', 'owner-reply: hold prod 4644');
+  assert.equal(st([READY, GO_PB, early, DONE_PB, PLANNED], '2026-11-10T00:00:00Z'), 'cancelled');
+});
+
+test('only the word right after the verb scopes a cancel', () => {
+  const r1 = c('2026-11-09T01:00:00Z', `release-audit: READY public-beta 4700 commit=${SHA}`);
+  const go = c('2026-11-09T02:00:00Z', 'owner-reply: go public-beta 4700');
+  const vague = c('2026-11-09T03:00:00Z', 'owner-reply: stop: production build 4700 has a bad icon');
+  assert.equal(
+    evaluate(ev([r1, go, vague]), {action: 'public-beta', build: 4700, now: at('2026-11-09T04:00:00Z')}).state,
+    'cancelled',
+    'a cancel with the action word later in the text stops every action',
+  );
+  const scoped = c('2026-11-09T03:00:00Z', 'owner-reply: hold production 4700');
+  assert.equal(
+    evaluate(ev([r1, go, scoped]), {action: 'public-beta', build: 4700, now: at('2026-11-09T04:00:00Z')}).state,
+    'approved',
+  );
+});
+
+test('cleanChecks: a ramp in flight, a low build, an incident that names the build, a failed read', async () => {
+  const {cleanChecks, cleanFailure} = await import('../lib/weekly-clean.mjs');
+  const block = {cleanIssueLabels: ['anomaly'], cleanIssueLabelPrefixes: ['incident:']};
+  const rollout = o => JSON.stringify({active: false, build: 4924, productionBuilds: {ios: {build: 3774}, android: {versionCode: 4924}}, ...o});
+  const issue = (n, labels, title, created = '2026-11-20T00:00:00Z') => ({number: n, labels: labels.map(name => ({name})), title, body: '', created_at: created});
+  const run = (o = {}) =>
+    cleanChecks({
+      build: o.build || 5000,
+      betaAt: '2026-11-18T00:00:00Z',
+      block,
+      readFile: () => o.rollout || rollout(),
+      openIssuesSince: () => {
+        if (o.throws) throw new Error('offline');
+        return o.issues || [];
+      },
+    });
+  assert.equal(cleanFailure(run()), '');
+  assert.match(cleanFailure(run({rollout: rollout({active: true})})), /no ramp in flight/);
+  assert.match(cleanFailure(run({build: 4900})), /above production/);
+  assert.match(cleanFailure(run({issues: [issue(9, ['incident:x'], 'ANR on 5000')]})), /names 5000/);
+  assert.equal(cleanFailure(run({issues: [issue(9, ['incident:x'], 'ANR on 3763')]})), '', 'an old build incident does not count');
+  assert.equal(cleanFailure(run({issues: [issue(9, ['bug'], 'crash on 5000')]})), '', 'no clean label, no block');
+  assert.match(cleanFailure(run({issues: [issue(9, ['anomaly', 'build:5000'], 'x')]})), /names 5000/);
+  assert.match(cleanFailure(run({throws: true})), /cannot read the open issues/);
+});

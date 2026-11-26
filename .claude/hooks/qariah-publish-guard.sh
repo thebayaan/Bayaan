@@ -198,7 +198,10 @@ promotion_command() {
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
 # A glob (* ? [) makes bash run a file other than the text names, so refuse it too (#1066).
-if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
+# 2026-11-26 (review of D5): a bare `$` too. `--notes-file=/x$IFS--fraction=1` is one token to
+# shlex, and two words to bash, so it smuggled a second flag past the shape check. Also `\`, `~`
+# and `!` (history and home expansion), as auditor_lab_command refuses them.
+if any(t in cmd for t in ('`', '$', '\\', '~', '!', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
     raise SystemExit(0)
 # [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
 parts = cmd.split('&&')
@@ -266,7 +269,7 @@ elif script == 'asc-submit-release.mjs':
     # App Store version with a phased release. Exactly --build, --whats-new-file (an absolute
     # path) and --apply.
     m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
-    wn = [a for a in args if re.fullmatch(r'--whats-new-file=/[^\s]+', a)]
+    wn = [a for a in args if re.fullmatch(r'--whats-new-file=/[A-Za-z0-9._/-]+', a)]
     ok = sorted(args) == sorted(m + wn + ['--apply']) and len(m) == 1 and len(wn) == 1 and project_script()
     if ok:
         build, shape = m[0].split('=')[1], 'prod-asc'
@@ -274,7 +277,7 @@ elif script == 'play-rollout-mirror.mjs':
     # Weekly production, Android: put the approved public-beta version code from the beta
     # track on production at 1 %. Exactly these words; the mirror then follows the iOS rung.
     m = [a for a in args if re.fullmatch(r'--version-code=\d+', a)]
-    nf = [a for a in args if re.fullmatch(r'--notes-file=/[^\s]+', a)]
+    nf = [a for a in args if re.fullmatch(r'--notes-file=/[A-Za-z0-9._/-]+', a)]
     want = ['promote', '--from=beta', '--fraction=0.01', '--apply']
     ok = len(args) == 6 and args[:1] == ['promote'] and len(m) == 1 and len(nf) == 1 and \
         sorted(args) == sorted(want + m + nf) and project_script()
@@ -473,6 +476,11 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
   printf '%s' "$cmd_flat" | grep -Eqi -- 'owner-reply:[[:space:]]*go[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
     && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
+  # 2026-11-26 (D5 A): the weekly path reads the Auditor's and the Promoter's record lines as
+  # its approval, so a command must not write one by hand either. The scripts build these
+  # lines in code (release-audit.mjs post, owner-reply.mjs promotion, weekly-prod.mjs plan).
+  printf '%s' "$cmd_flat" | grep -Eqi -- 'promotion:[[:space:]]*(PLANNED|STARTED|DONE|FAILED)[[:space:]]|release-audit:[[:space:]]*(NOT[[:space:]]+)?READY[[:space:]]' \
+    && deny "AUTONOMOUS MODE: only the scripts write a release record line (READY, PLANNED, STARTED, DONE). Do not put the text of one in a command."
 
   # The one way through: the exact publish commands, with a started publish that GitHub
   # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta: the
@@ -518,10 +526,15 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
             [ "$(git -C "$tree" rev-parse HEAD^ 2>/dev/null)" = "$appr_sha" ] \
               && ! git -C "$tree" rev-parse -q --verify HEAD^2 >/dev/null 2>&1 \
               || deny "AUTONOMOUS MODE: an iOS production archive needs a tree that is one records commit on the approved commit $appr_sha."
-            _changed="$(git -C "$tree" diff --name-only HEAD^ HEAD 2>/dev/null)" \
+            _changed="$(git -C "$tree" diff --name-only --no-renames HEAD^ HEAD 2>/dev/null)" \
               || deny "AUTONOMOUS MODE: cannot read the records commit of $tree."
             [ -n "$_changed" ] && ! printf '%s\n' "$_changed" | grep -qv '^planning/' \
               || deny "AUTONOMOUS MODE: the commit on top of $appr_sha in $tree must change files under planning/ only."
+            # No tracked file may differ from HEAD anywhere in the tree: the archive must build
+            # the committed code, which is the audited code.
+            [ -z "$(git -C "$tree" status --porcelain --untracked-files=no 2>/dev/null)" ] \
+              && git -C "$tree" status --porcelain >/dev/null 2>&1 \
+              || deny "AUTONOMOUS MODE: $tree has changed tracked files, so its code is not the approved commit."
           else
             [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
               || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."

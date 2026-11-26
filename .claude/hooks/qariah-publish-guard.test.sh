@@ -393,6 +393,20 @@ echo x >"$PRODT/planning/prod-3790.md"; git -C "$PRODT" add -A && git -C "$PRODT
 check "prod approval: a tree two commits on the approved commit is DENIED" 2 \
   "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
 git -C "$PRODT" checkout -q --detach "$APPR_SHA"
+git -C "$PRODT" mv scripts/bounded.sh planning/bounded-moved.sh 2>/dev/null || { mkdir -p "$PRODT/planning"; git -C "$PRODT" mv scripts/bounded.sh planning/bounded-moved.sh; }
+git -C "$PRODT" commit -qm "a rename into planning/"
+check "prod approval: a rename out of the code into planning/ is DENIED" 2 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+git -C "$PRODT" checkout -q --detach "$APPR_SHA"
+mkdir -p "$PRODT/planning"; echo z >"$PRODT/planning/prod-3790.md"
+git -C "$PRODT" add planning/prod-3790.md && git -C "$PRODT" commit -qm "records: prod 3790"
+echo "changed after the commit" >>"$PRODT/planning/prod-3790.md"
+check "prod approval: an uncommitted change to a tracked file is DENIED" 2 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+git -C "$PRODT" checkout -q -- planning/prod-3790.md
+check "prod approval: the same tree after the change is undone is ALLOWED" 0 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+git -C "$PRODT" checkout -q --detach "$APPR_SHA"
 mkdir -p "$PRODT/docs"; echo y >"$PRODT/docs/x.md"
 git -C "$PRODT" add docs/x.md && git -C "$PRODT" commit -qm "a docs change"
 check "prod approval: a commit outside planning/ on the approved commit is DENIED" 2 \
@@ -420,6 +434,23 @@ check "prod approval: a Play promote script from another directory is DENIED" 2 
   "node $FIX/evil/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
 check "prod approval: a second command behind the Play promote is DENIED" 2 \
   "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply ; $PRM halt --apply" "$MAIN" 1
+# Review of D5 (2026-11-26): $IFS and other expansions smuggle a second flag past shlex.
+check "prod approval: \$IFS in the notes path is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=/x\$IFS--fraction=1 --apply" "$MAIN" 1
+check "prod approval: \$IFS in the What's New path is DENIED" 2 \
+  "$ASC --build=3791 --whats-new-file=/x\$IFS--build=4000 --apply" "$MAIN" 1
+check "prod approval: a ~ path is DENIED" 2 \
+  "$ASC --build=3791 --whats-new-file=~/notes.txt --apply" "$MAIN" 1
+check "prod approval: a backslash in the notes path is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=/x\\ y --apply" "$MAIN" 1
+check "a hand-written PLANNED line is DENIED" 2 \
+  "gh issue comment 510 --body 'promotion: PLANNED prod 3790 commit=abc'" "$MAIN" 1
+check "a hand-written DONE line is DENIED" 2 \
+  "gh api repos/x/y/issues/510/comments -f body='promotion: DONE public-beta 3790'" "$MAIN" 1
+check "a hand-written READY line is DENIED" 2 \
+  "gh issue comment 510 --body 'release-audit: READY public-beta 3790 commit=abc'" "$MAIN" 1
+check "the Promoter end command is ALLOWED" 0 \
+  "node scripts/owner-reply.mjs promotion end --state=DONE --note=ok" "$MAIN" 1
 check "prod approval: a phased-release complete is still DENIED" 2 \
   "node scripts/asc-phased-release.mjs complete" "$MAIN" 1
 check "prod approval: Play production upload is still DENIED" 2 \

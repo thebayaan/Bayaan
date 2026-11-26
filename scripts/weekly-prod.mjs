@@ -39,6 +39,7 @@ import {dailyCardIssue} from './lib/owner-actions-facts.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
 import {parseEvents, weeklyCandidate, weeklyRule} from './lib/promotion-approval.mjs';
 import {GH_REPO, commentOnIssue, ghApi} from './lib/triage-common.mjs';
+import {cleanChecks} from './lib/weekly-clean.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tree = join(here, '..');
@@ -88,56 +89,14 @@ function readEvents() {
   return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
 }
 
-const labelNames = i => (i.labels || []).map(l => (typeof l === 'string' ? l : l.name));
-
-/** The clean checks that need more than the Daily card. → [{check, ok, detail}] */
-function cleanChecks(build, betaAt, block) {
-  const out = [];
-  let rollout = null;
-  try {
-    rollout = JSON.parse(fromMain('docs/operations/active-rollout.json'));
-  } catch (e) {
-    out.push({check: 'rollout', ok: false, detail: `cannot read active-rollout.json: ${e.message}`});
-  }
-  if (rollout) {
-    out.push({
-      check: 'no ramp in flight',
-      ok: rollout.active === false,
-      detail: rollout.active === false ? 'active-rollout.json active: false' : `active-rollout.json active: ${rollout.active} (${rollout.release || '?'} ${rollout.build || ''})`,
-    });
-    const pb = rollout.productionBuilds || {};
-    const ios = Number(pb.ios && pb.ios.build);
-    const android = Number(pb.android && pb.android.versionCode);
-    const top = Math.max(Number.isFinite(ios) ? ios : 0, Number.isFinite(android) ? android : 0,
-      Number(rollout.build) || 0);
-    out.push({
-      check: 'above production',
-      ok: Number(build) > top,
-      detail: `build ${build}; production iOS ${ios || '?'}, Android ${android || '?'}, rollout build ${rollout.build || '?'}`,
-    });
-  }
-  const labels = new Set(block.cleanIssueLabels || []);
-  const prefixes = block.cleanIssueLabelPrefixes || [];
-  const issues = ghApi(`repos/${GH_REPO}/issues`, {
-    query: {state: 'open', since: betaAt},
-    paginate: true,
-  }).filter(i => !i.pull_request && i.created_at >= betaAt);
-  // An incident umbrella of an older build (the vc3763 ANRs, for example) is not a fault of
-  // this build. An issue counts when it has a clean label AND names this build: the number as
-  // a word in its title or body, or a label `build:<n>`.
-  const names = new RegExp(`(^|[^0-9])${build}([^0-9]|$)`);
-  const bad = issues.filter(i => {
-    const ls = labelNames(i);
-    if (!ls.some(n => labels.has(n) || prefixes.some(p => n.startsWith(p)))) return false;
-    return ls.includes(`build:${build}`) || names.test(`${i.title || ''}\n${i.body || ''}`);
+function cleanFor(build, betaAt, block) {
+  return cleanChecks({
+    build,
+    betaAt,
+    block,
+    readFile: rel => fromMain(rel),
+    openIssuesSince: since => ghApi(`repos/${GH_REPO}/issues`, {query: {state: 'open', since}, paginate: true}),
   });
-  const show = bad.slice(0, 5).map(i => `#${i.number}`).join(', ') + (bad.length > 5 ? ` and ${bad.length - 5} more` : '');
-  out.push({
-    check: `no anomaly or incident that names ${build} since the public beta`,
-    ok: bad.length === 0,
-    detail: bad.length ? show : `none of ${issues.length} open issues since ${betaAt.slice(0, 10)}`,
-  });
-  return out;
 }
 
 function verdict() {
@@ -149,7 +108,7 @@ function verdict() {
   if (!w) return {state: 'none', reason: 'no public beta has a DONE line', exit: 3, issue};
   const base = {issue, rule, build: w.build, state: w.state, reason: w.reason, sha: w.ready && w.ready.sha, betaAt: w.beta && w.beta.at};
   if (['notice-due', 'notice', 'approved'].includes(w.state)) {
-    const checks = cleanChecks(w.build, w.beta.at, block);
+    const checks = cleanFor(w.build, w.beta.at, block);
     const failed = checks.filter(c => !c.ok);
     if (failed.length)
       return {...base, checks, clean: false, exit: 4, reason: `not clean: ${failed.map(c => `${c.check} (${c.detail})`).join('; ')}`};
