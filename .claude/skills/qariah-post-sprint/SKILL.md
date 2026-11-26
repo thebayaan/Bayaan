@@ -463,7 +463,7 @@ Do not delete a tree or a folder of another session by hand. `scripts/disk-floor
 
 ## After GATE 2 — a public-beta or production release (owner-triggered, never in a sprint run)
 
-**A public beta on the autonomous path needs no session.** The Release Auditor posts READY, Omar replies on the Daily card, and the Promoter does steps 1 to 5 (`qariah-release-auditor`, `qariah-promoter`). The steps below stay the procedure for a release that a person runs, and for production until Phase 2.
+**A public beta on the autonomous path needs no session.** The Release Auditor posts READY, Omar replies on the Daily card, and the Promoter does steps 1 to 5 (`qariah-release-auditor`, `qariah-promoter`). **Production is weekly with no session (Graph v2, D5 A, 2026-11-26):** the Promoter starts the ramp of the last public beta with a READY audit and seven clean days, unless Omar replied `hold prod` (`qariah-promoter`, "Weekly production"). The steps below stay the procedure for a release that a person runs.
 
 A sprint ends at the internal betas. When the owner promotes a build to the public beta (`scripts/ios-archive.sh --upload --public-beta`, the TestFlight group "Public Beta") or to production, do these steps for that release. The `qariah-publish-guard` hook blocks `--public-beta` and `--prod` in an autonomous run.
 

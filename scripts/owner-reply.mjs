@@ -22,7 +22,7 @@
 // The public-beta and production approval (scripts/lib/promotion-approval.mjs):
 //
 //   node scripts/owner-reply.mjs promotion list [--json]
-//   node scripts/owner-reply.mjs promotion next --action=public-beta [--write] [--json]
+//   node scripts/owner-reply.mjs promotion next --action=public-beta|prod [--write] [--json]
 //   node scripts/owner-reply.mjs promotion start
 //   node scripts/owner-reply.mjs promotion end --state=DONE|FAILED [--note=<text>]
 //   node scripts/owner-reply.mjs promotion verify
@@ -33,6 +33,11 @@
 // line, which uses up the reply. `verify` is the publish guard's check: it reads
 // the file, reads GitHub again, and prints `<action> <build> <sha>`. `post`
 // refuses the approval text: Omar writes that comment himself.
+//
+// `next --action=prod` takes an owner `go prod` reply first. With none, it takes the weekly
+// production candidate (Graph v2, D5 A; `weeklyProduction` in the policy) when it is
+// approved, and the file then says `mode: weekly`. scripts/weekly-prod.mjs posts the PLANNED
+// notice that this path needs.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -52,6 +57,8 @@ import {
   parseEvents,
   promotionLine,
   verifyFile,
+  weeklyCandidate,
+  weeklyRule,
 } from './lib/promotion-approval.mjs';
 import {
   DAILY_CARD_TITLE,
@@ -117,10 +124,27 @@ function readEvents() {
   return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
 }
 
+// Weekly production (Graph v2, D5 A): the `weeklyProduction` block of the policy, raised to
+// the floors of the rule (WEEKLY_FLOOR). A missing or unreadable block = no weekly path.
+function readWeekly() {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const p = JSON.parse(
+      readFileSync(join(here, '..', 'docs/operations/auto-sprint-policy.json'), 'utf8'),
+    );
+    return weeklyRule(p.weeklyProduction);
+  } catch {
+    return null;
+  }
+}
+
 function promotion() {
+  const weekly = readWeekly();
   if (sub === 'list') {
     const {events} = readEvents();
     const list = candidates(events);
+    const w = weeklyCandidate(events, {rule: weekly});
+    if (w) list.push(w);
     const ignored = events.filter(e => e.kind === 'ignored');
     if (flags.json) {
       console.log(JSON.stringify({candidates: list, ignored}));
@@ -149,13 +173,14 @@ function promotion() {
       );
       process.exit(4);
     }
-    const next = nextApproved(events, {action: flags.action});
+    const next = nextApproved(events, {action: flags.action, weekly});
     if (!next) {
       if (flags.json) console.log('null');
       else console.log(`no approved ${flags.action} build`);
       process.exit(3);
     }
     const file = {
+      ...(next.mode === 'weekly' ? {mode: 'weekly'} : {}),
       action: next.action,
       build: next.build,
       sha: next.ready.sha,
@@ -176,9 +201,10 @@ function promotion() {
     if (!file)
       throw new Error('no approval file: run `promotion next --write`');
     const {issue, events} = readEvents();
-    const next = nextApproved(events, {action: file.action});
+    const next = nextApproved(events, {action: file.action, weekly});
     if (
       !next ||
+      (next.mode === 'weekly') !== (file.mode === 'weekly') ||
       next.build !== String(file.build) ||
       next.approval.id !== file.approvalId
     )
@@ -208,7 +234,7 @@ function promotion() {
     console.log(`✓ ${url}`);
   } else if (sub === 'verify') {
     const {events} = readEvents();
-    const r = verifyFile(readApproval(), events);
+    const r = verifyFile(readApproval(), events, {weekly});
     if (!r.ok) {
       console.error(r.reason);
       process.exit(1);

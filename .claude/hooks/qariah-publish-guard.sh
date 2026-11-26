@@ -231,26 +231,59 @@ if not toks:
     raise SystemExit(0)
 script, args = os.path.basename(toks[0]), toks[1:]
 ok = False
+build = None
+shape = None
 if script == 'ios-archive.sh':
-    ok = sorted(args) == sorted(['--upload', '--public-beta', '-y'])
+    if sorted(args) == sorted(['--upload', '--public-beta', '-y']):
+        ok, shape = True, 'pb-ios'
+    elif sorted(args) == sorted(['--upload', '--prod', '-y']):
+        # Production on iOS (D5 A): a clean-icon "Qariah" archive. The public-beta binary
+        # carries the PB icon and "Qariah PB", so it cannot go to the App Store.
+        ok, shape = True, 'prod-ios'
 elif script == 'android-archive.sh':
     ok = sorted(args) == sorted(['--bundle', '--prod'])
+    shape = 'pb-aab' if ok else None
 elif script == 'android-upload-play.sh':
     # No path: the script then takes the AAB of its own tree, the one that was just built.
     ok = args == ['--track=beta']
-elif script == 'testflight-public-beta.mjs':
-    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
-    rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
-    ok = '--apply' in args and len(m) == 1 and not rest
-    # It must be the committed script of the project, not a file of the same name.
+    shape = 'pb-play' if ok else None
+def project_script():
+    # It must be the committed script of the project, not a file of the same name, and the
+    # command must be one part (no cd in front).
     proj = os.environ.get('QP_PROJ', '')
     cwd = os.environ.get('QP_CWD', '') or proj
     real = os.path.realpath(os.path.join(cwd, toks[0]))
-    ok = ok and len(parts) == 1 and bool(proj) and \
+    return len(parts) == 1 and bool(proj) and \
         real == os.path.realpath(os.path.join(proj, 'scripts', script))
+if script == 'testflight-public-beta.mjs':
+    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
+    rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
+    ok = '--apply' in args and len(m) == 1 and not rest and project_script()
     if ok:
-        print('BUILD|' + m[0].split('=')[1])
-if ok:
+        build, shape = m[0].split('=')[1], 'pb-tf'
+elif script == 'asc-submit-release.mjs':
+    # Weekly production, iOS (Graph v2, D5 A): submit the approved TestFlight build as a new
+    # App Store version with a phased release. Exactly --build, --whats-new-file (an absolute
+    # path) and --apply.
+    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
+    wn = [a for a in args if re.fullmatch(r'--whats-new-file=/[^\s]+', a)]
+    ok = sorted(args) == sorted(m + wn + ['--apply']) and len(m) == 1 and len(wn) == 1 and project_script()
+    if ok:
+        build, shape = m[0].split('=')[1], 'prod-asc'
+elif script == 'play-rollout-mirror.mjs':
+    # Weekly production, Android: put the approved public-beta version code from the beta
+    # track on production at 1 %. Exactly these words; the mirror then follows the iOS rung.
+    m = [a for a in args if re.fullmatch(r'--version-code=\d+', a)]
+    nf = [a for a in args if re.fullmatch(r'--notes-file=/[^\s]+', a)]
+    want = ['promote', '--from=beta', '--fraction=0.01', '--apply']
+    ok = len(args) == 6 and args[:1] == ['promote'] and len(m) == 1 and len(nf) == 1 and \
+        sorted(args) == sorted(want + m + nf) and project_script()
+    if ok:
+        build, shape = m[0].split('=')[1], 'prod-play'
+if build:
+    print('BUILD|' + build)
+if ok and shape:
+    print('SHAPE|' + shape)
     print('CMD|' + script)
 PY
 }
@@ -427,7 +460,10 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # Added 2026-11-01: --track=beta and --upload=beta. The Play beta track IS the public beta
   # on Android, so the old ceiling let an autonomous run publish it with no approval.
   # Also the TestFlight step that puts a build in front of the external group.
-  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply'
+  # Added 2026-11-26 (Graph v2, D5 A): the two production writes of the weekly path, an App
+  # Store version submit and a Play promote with --apply. Before this, an autonomous run could
+  # run `play-rollout-mirror.mjs promote --apply` with no approval.
+  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply|asc-submit-release\.mjs[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*promote[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*--apply[^;&|]*promote'
 
   # The shell removes quotes and backslashes, and these greps read text. So read the text
   # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
@@ -439,21 +475,34 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
     && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
 
   # The one way through: the exact publish commands, with a started publish that GitHub
-  # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta only:
-  # the production path is Phase 2.
+  # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta: the
+  # four shapes of promotion_command. Production (D5 A, 2026-11-26): the two store writes of
+  # the weekly path, for the approved build, in the main checkout.
   promo_admitted=0
   if printf '%s' "$cmd_flat" | grep -Eq -- "$publish_re"; then
     promo="$(promotion_command "$cmd" "$hook_cwd")"
     if [ -n "$promo" ]; then
       approved="$(verified_promotion)" \
-        || deny "AUTONOMOUS MODE: no started public-beta publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta --write', then 'promotion start'. Only Omar's reply makes one."
+        || deny "AUTONOMOUS MODE: no started publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta|prod --write', then 'promotion start'. Only Omar's reply, or for production the weekly rule (D5 A), makes one."
       read -r appr_action appr_build appr_sha <<<"$approved"
-      [ "$appr_action" = public-beta ] \
-        || deny "AUTONOMOUS MODE: the approval is for $appr_action. Only public beta has a publish path today."
       promo_script="$(printf '%s\n' "$promo" | sed -n 's/^CMD|//p')"
-      if [ "$promo_script" = testflight-public-beta.mjs ]; then
-        [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$appr_build" ] \
-          || deny "AUTONOMOUS MODE: the command names another build than the approved build $appr_build."
+      promo_shape="$(printf '%s\n' "$promo" | sed -n 's/^SHAPE|//p')"
+      # Each approval admits only its own shapes (2026-11-26, D5 A). A public-beta approval
+      # admits the four public-beta shapes. A production approval (an owner `go prod` reply or
+      # the weekly path) admits three: the iOS --prod archive in a tree that is ONE records
+      # commit on the approved commit (so its build is the approved build + 1), the App Store
+      # submit of that build, and the Play promote of the approved version code from the beta
+      # track at 1 %. No phased-release change, no Play production upload.
+      case "$appr_action:$promo_shape" in
+        public-beta:pb-ios | public-beta:pb-aab | public-beta:pb-play | public-beta:pb-tf) ;;
+        prod:prod-ios | prod:prod-asc | prod:prod-play) ;;
+        *) deny "AUTONOMOUS MODE: the started publish is $appr_action $appr_build; it does not admit this $promo_script command." ;;
+      esac
+      want_build="$appr_build"
+      [ "$promo_shape" = prod-asc ] && want_build=$((appr_build + 1))
+      if [ "$promo_shape" = pb-tf ] || [ "$promo_shape" = prod-asc ] || [ "$promo_shape" = prod-play ]; then
+        [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$want_build" ] \
+          || deny "AUTONOMOUS MODE: the command names another build than the approved build $want_build."
       else
         verdict="$(resolve_build_tree "$cmd" "$hook_cwd")"
         case "$verdict" in
@@ -462,8 +511,21 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
         while IFS= read -r _line; do
           [ -z "$_line" ] && continue
           tree="${_line#TREE|}"
-          [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
-            || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+          if [ "$promo_shape" = prod-ios ]; then
+            # One records commit on the approved commit: HEAD's only parent is the approved
+            # commit, and HEAD changes files under planning/ only. The code is the code that
+            # the Auditor marked READY; only the build number moves (+1).
+            [ "$(git -C "$tree" rev-parse HEAD^ 2>/dev/null)" = "$appr_sha" ] \
+              && ! git -C "$tree" rev-parse -q --verify HEAD^2 >/dev/null 2>&1 \
+              || deny "AUTONOMOUS MODE: an iOS production archive needs a tree that is one records commit on the approved commit $appr_sha."
+            _changed="$(git -C "$tree" diff --name-only HEAD^ HEAD 2>/dev/null)" \
+              || deny "AUTONOMOUS MODE: cannot read the records commit of $tree."
+            [ -n "$_changed" ] && ! printf '%s\n' "$_changed" | grep -qv '^planning/' \
+              || deny "AUTONOMOUS MODE: the commit on top of $appr_sha in $tree must change files under planning/ only."
+          else
+            [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
+              || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+          fi
           # A publish changes version files in the tree, so those may differ. The scripts may not.
           _top="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$_top" ] \
             || deny "AUTONOMOUS MODE: cannot read the git tree of $tree."

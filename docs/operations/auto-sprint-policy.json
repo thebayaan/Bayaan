@@ -166,6 +166,17 @@
     "publicBetaEveryDays": 2,
     "devices": { "pixel3": "8BNX1CU9Z", "galaxyA10s": "R9AR20A7FPJ", "testIphone": "00008130-001675D43E98001C" }
   },
+  "weeklyProduction": {
+    "_comment": "Graph v2 D5 A (owner, 2026-11-26): each week the last public beta with a READY audit and seven clean days starts the 7-day production ramp, unless the owner replied `hold prod`. The rule is in scripts/lib/promotion-approval.mjs (evaluateWeekly, WEEKLY_FLOOR: cleanDays 7, noticeHours 12, minDaysBetweenStarts 7 are floors; a value below a floor counts as the floor). The Promoter (qariah-promoter, section 'Weekly production') runs scripts/weekly-prod.mjs: it posts `promotion: PLANNED prod <build>` and files an owner-queue info item at least noticeHours before the start, then submits the public-beta binary as is: iOS through scripts/asc-submit-release.mjs (a new App Store version with Apple's phased release), Android through scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 (then the mirror follows the iOS rung). The ramp percentages and the anomaly stop do not change (docs/operations/feedback-graph.md, the ramp and the stop). Clean = no NOT READY line, no owner cancel, no open `anomaly` or `incident:*` issue opened since the public beta, no production ramp in flight (docs/operations/active-rollout.json active false), and a build above both production builds. `hold prod` (no number) holds every weekly start until an owner `go prod <build>` comes after it; `hold prod <build>` stops that build. An owner `go prod <build>` works as before. enabled false turns the weekly path off.",
+    "enabled": true,
+    "cleanDays": 7,
+    "noticeHours": 12,
+    "minDaysBetweenStarts": 7,
+    "cleanIssueLabels": ["anomaly"],
+    "cleanIssueLabelPrefixes": ["incident:"],
+    "android": { "fromTrack": "beta", "fraction": 0.01 },
+    "ios": { "releaseType": "AFTER_APPROVAL", "phased": true }
+  },
   "publish": {
     "ios": "scripts/ios-archive.sh --upload  (sprint branch → com.qariah.app.beta, TestFlight internal)",
     "android": "scripts/android-archive.sh --upload=internal  (Play internal track)",

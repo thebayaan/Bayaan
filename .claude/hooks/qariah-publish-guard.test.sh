@@ -342,10 +342,95 @@ check "approved: a pipe is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y | tee x" "$MAIN" 1
 check "approved: a tree at another commit is DENIED" 2 \
   "cd $WT && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+# --- 2026-11-26 (Graph v2, D5 A): the weekly production path -------------------------
+# A production approval (an owner `go prod` reply, or the weekly rule) admits only the two
+# store writes that start the ramp from the binary already in the stores.
+: >"$MAIN/scripts/asc-submit-release.mjs"
+: >"$MAIN/scripts/play-rollout-mirror.mjs"
+mkdir -p "$FIX/evil"; : >"$FIX/evil/asc-submit-release.mjs"; : >"$FIX/evil/play-rollout-mirror.mjs"
+ASC="node scripts/asc-submit-release.mjs"
+PRM="node scripts/play-rollout-mirror.mjs"
+NOTES="$FIX/notes.txt"
+check "public-beta approval: the App Store submit with --apply is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "public-beta approval: the Play promote with --apply is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "public-beta approval: --apply before promote is DENIED too" 2 \
+  "$PRM --apply promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES" "$MAIN" 1
+check "the App Store submit dry run is ALLOWED" 0 \
+  "$ASC --build=3790 --json" "$MAIN" 1
+check "the Play mirror (not a promote) is ALLOWED" 0 \
+  "$PRM mirror --apply" "$MAIN" 1
+check "public-beta approval: the App Store submit for the approved build is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
 write_verify 0 "prod 3790 $APPR_SHA"
-check "an approval for prod does not admit a publish yet" 2 \
+check "prod approval: a public-beta archive is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+check "prod approval: a --prod archive is DENIED" 2 \
+  "cd $PROMO && bash scripts/android-archive.sh --bundle --prod" "$MAIN" 1
+check "prod approval: the TestFlight group step is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+# The iOS production build is one records commit on the approved commit: build + 1.
+check "prod approval: the App Store submit of the build + 1 is ALLOWED" 0 \
+  "$ASC --build=3791 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the App Store submit of the public-beta build itself is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the App Store submit of another build is DENIED" 2 \
+  "$ASC --build=3792 --whats-new-file=$NOTES --apply" "$MAIN" 1
+PRODT="$FIX/prod-tree"
+git -C "$MAIN" worktree add -q --detach "$PRODT" "$APPR_SHA"
+mkdir -p "$PRODT/planning"; echo "prod 3790" >"$PRODT/planning/prod-3790.md"
+git -C "$PRODT" add planning/prod-3790.md && git -C "$PRODT" commit -qm "records: prod 3790"
+check "prod approval: the iOS --prod archive in a one-records-commit tree is ALLOWED" 0 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+check "prod approval: the same inside bounded.sh is ALLOWED" 0 \
+  "cd $PRODT && bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+check "prod approval: the iOS --prod archive at the approved commit itself is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+check "prod approval: an iOS --public-beta archive in the prod tree is DENIED" 2 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+echo x >"$PRODT/planning/prod-3790.md"; git -C "$PRODT" add -A && git -C "$PRODT" commit -qm "records: two"
+check "prod approval: a tree two commits on the approved commit is DENIED" 2 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+git -C "$PRODT" checkout -q --detach "$APPR_SHA"
+mkdir -p "$PRODT/docs"; echo y >"$PRODT/docs/x.md"
+git -C "$PRODT" add docs/x.md && git -C "$PRODT" commit -qm "a docs change"
+check "prod approval: a commit outside planning/ on the approved commit is DENIED" 2 \
+  "cd $PRODT && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+git -C "$MAIN" worktree remove --force "$PRODT"
+check "prod approval: the App Store submit with no notes file is DENIED" 2 \
+  "$ASC --build=3790 --apply" "$MAIN" 1
+check "prod approval: a relative notes path is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=notes.txt --apply" "$MAIN" 1
+check "prod approval: an extra flag on the App Store submit is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=$NOTES --apply --version=9.9.9" "$MAIN" 1
+check "prod approval: a cd before the App Store submit is DENIED" 2 \
+  "cd $MAIN && $ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: an App Store submit script from another directory is DENIED" 2 \
+  "node $FIX/evil/asc-submit-release.mjs --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the Play promote of the build at 1% is ALLOWED" 0 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the Play promote at 50% is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.5 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the Play promote from internal is DENIED" 2 \
+  "$PRM promote --from=internal --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: the Play promote of another version code is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3791 --notes-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: a Play promote script from another directory is DENIED" 2 \
+  "node $FIX/evil/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "prod approval: a second command behind the Play promote is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply ; $PRM halt --apply" "$MAIN" 1
+check "prod approval: a phased-release complete is still DENIED" 2 \
+  "node scripts/asc-phased-release.mjs complete" "$MAIN" 1
+check "prod approval: Play production upload is still DENIED" 2 \
+  "cd $PROMO && bash scripts/android-upload-play.sh --track=production x.aab" "$MAIN" 1
+check "prod approval: the approval text in a command is still DENIED" 2 \
+  "node scripts/owner-reply.mjs post --text='go prod 3790'" "$MAIN" 1
 write_verify 1 "no"
+check "no approval: the App Store submit with --apply is DENIED" 2 \
+  "$ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "no approval: the Play promote with --apply is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
 check "a failed verify is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 rm -f "$MAIN/scripts/owner-reply.mjs"
