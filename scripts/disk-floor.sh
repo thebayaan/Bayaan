@@ -61,6 +61,12 @@ if [ -z "$floor_gb" ]; then
   exit 1
 fi
 
+# THE FREE-SPACE NUMBER (2026-11-26): the Available column of `df -k "$HOME"`, in GiB,
+# rounded down. $HOME is on the data volume; on APFS this is the free space of the
+# container (diskutil "Container Free Space"). It does not count purgeable space, so
+# Finder shows more. scripts/run-start.sh, scripts/run-end.sh and freeSpace() in
+# scripts/disk-janitor.mjs use the same command; scripts/__tests__/disk-janitor.test.mjs
+# fails when one of them changes it. Change all four together.
 free_gb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print int($4 / 1024 / 1024)}'; }
 free_kb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print $4}'; }
 gb="$(free_gb)"
