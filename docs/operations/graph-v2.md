@@ -153,11 +153,16 @@ Lane: session | train
 - The Dispatcher delivers the owner's answer to the session that asked. When that session is
   gone, it starts a new session with the item, the answer and the session's close note.
 - Maintainer comments on Bayaan PRs and RFCs are a Steward input, as red workflows are.
-- D4 A: once a day the Steward sends one digest email that Claude Duet reads. The owner
-  answers in Duet; the reply comes back as an email reply, and the Steward applies it as an
-  `owner-reply`. The P0 phone push does not change. The owner address is a secret, never a
-  committed value. The trial lasts one week; it measures the time to an answer and the items
-  that the owner did not see.
+- D4 A: once a day, at the first Dispatcher firing at or after 9:00 PT, the Mac sends one
+  digest email from tech@qariah.org that Claude Duet reads (`scripts/dispatcher-digest.mjs`;
+  owner choice "Duet digest: A", 2026-11-26). The cloud Steward cannot send: its Gmail
+  connector has no send tool. The owner answers in Duet; the reply comes back as an email
+  reply in the thread, and the Dispatcher posts each line `#<n> <text>` as `owner-reply: <text>`
+  on issue n. The Steward then applies it as any owner reply. A release approval is not
+  accepted by email. The P0 phone push does not change. The owner address is
+  `QARIAH_OWNER_EMAIL` in `.env.local`, never a committed value. The trial lasts one week; it
+  measures the time to an answer (the digest marker on the Daily card to the `duet-reply`
+  comment) and the items that the owner did not see (in two digests with no reply).
 
 ## The retro loop and the dream pass
 

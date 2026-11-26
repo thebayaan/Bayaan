@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import {
   decide,
   inWindow,
+  localClock,
   minutesToNextForeignWindow,
   parseClock,
   validate,
@@ -93,4 +94,38 @@ test('the next foreign window skips the task own window', () => {
   // foreign window is the auditor window at 05:30.
   assert.equal(minutesToNextForeignWindow(budget, 'worker', at('2026-11-26T22:00:00Z')), 60);
   assert.equal(minutesToNextForeignWindow(budget, 'autoSprint', at('2026-11-26T22:00:00Z')), 7 * 60 + 30);
+});
+
+// The windows in Pacific time (review 2026-11-26): the tasks fire in Pacific time, so a UTC
+// window protects nothing after the change to PDT. One date in PST, one in PDT.
+test('the repository windows follow the tasks through PST and PDT', () => {
+  const p = JSON.parse(
+    readFileSync(new URL('../../docs/operations/auto-sprint-policy.json', import.meta.url), 'utf8'),
+  );
+  const b = p.usageBudget;
+  assert.equal(b.timezone, 'America/Los_Angeles');
+  const cases = [
+    // [UTC time, task, verdict, the local time it stands for]
+    ['2026-11-26T23:10:00Z', 'autoSprint', 'priority', 'PST Thu 15:10, the train fires'],
+    ['2027-03-15T22:10:00Z', 'autoSprint', 'priority', 'PDT Mon 15:10, the train fires'],
+    ['2026-11-27T05:33:00Z', 'auditor', 'priority', 'PST Thu 21:33, the Auditor fires'],
+    ['2027-03-16T04:33:00Z', 'auditor', 'priority', 'PDT Mon 21:33, the Auditor fires'],
+    ['2026-11-27T00:00:00Z', 'worker', 'wait', 'PST Thu 16:00, in the train window'],
+    ['2027-03-15T23:00:00Z', 'worker', 'wait', 'PDT Mon 16:00, in the train window'],
+    ['2026-11-29T12:00:00Z', 'worker', 'run', 'PST Sun 04:00, after the Auditor window'],
+    ['2027-03-14T11:00:00Z', 'worker', 'run', 'PDT Sun 04:00, after the Auditor window'],
+    ['2026-11-27T19:30:00Z', 'worker', 'run', 'PST Fri 11:30, a worker firing'],
+    ['2027-03-15T18:30:00Z', 'worker', 'run', 'PDT Mon 11:30, a worker firing'],
+  ];
+  for (const [iso, task, verdict, what] of cases)
+    assert.equal(decide(b, task, at(iso)).verdict, verdict, `${what} (${iso})`);
+  assert.equal(decide(b, 'worker', at('2026-11-27T19:30:00Z')).minutesToNextWindow, 210);
+  assert.equal(decide(b, 'worker', at('2027-03-15T18:30:00Z')).minutesToNextWindow, 210);
+});
+
+test('localClock reads the local hour and week day; validate refuses an unknown zone', () => {
+  assert.deepEqual(localClock(at('2026-11-27T07:59:00Z'), 'America/Los_Angeles'), {t: 23 * 60 + 59, day: 4});
+  assert.deepEqual(localClock(at('2027-03-15T07:59:00Z'), 'America/Los_Angeles'), {t: 0 * 60 + 59, day: 1});
+  assert.ok(validate({...budget, timezone: 'Mars/Olympus'}).some(x => x.includes('timezone')));
+  assert.deepEqual(validate({...budget, timezone: 'America/Los_Angeles'}), []);
 });

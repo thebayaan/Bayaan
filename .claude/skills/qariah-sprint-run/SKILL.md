@@ -139,7 +139,20 @@ The rules of the old policy mode for scope still apply (a valid `### Scope` or
 `### Evidence` block, "Start after PR #N merges", `needs-decision` for a product question,
 `hold.buckets` and `hold.labels`).
 
-1. `bash scripts/run-start.sh worker`. Exit 5 = the Usage Budget gives this window to the
+0. **Finish first (2026-11-26).** Before a new bundle, list the open worker PRs:
+   `gh pr list -R omar-zarka/qariah-v2 --state open --search "head:worker/" --json number,headRefName,body`.
+   For each PR whose `### Verification` block says `Device cases: PENDING`, or has a case
+   `NOT RUN` that a device now present can run: take the cases from
+   `node scripts/pr-contract.mjs cases --base=origin/qariah-main --head=origin/<its branch> --json`
+   (plus Stage 1), run them on leased devices (`--role=worker`), write each result into the
+   block, merge `qariah-main` into the branch, run `node scripts/ci-local.mjs --pr`, run
+   `gh pr ready`, and merge it as in step 5. A P0 case whose device is absent stays
+   `NOT RUN — no device`; the PR waits, and `device-lease.mjs presence --file-owner-queue`
+   has filed the device. The worker owns its PRs to the merge: the train never takes a
+   `Lane: session` PR. Take a new bundle only when no worker PR can move, and the next
+   priority window is more than `workers.stopNewStoryBeforeWindowMinutes` away.
+1. `bash scripts/run-start.sh worker` (after a `git pull --ff-only` of the checkout, so that
+   the scripts are the trunk's). Exit 5 = the Usage Budget gives this window to the
    train or the Auditor: `bash scripts/run-end.sh worker SKIPPED --stop=budget_window`, and
    end. The line `BUDGET cheaper` = dispatch every step to the `qariah-runner` agent. Use the
    `nextWindowMin` of the `usage-budget:` line: start no new story when the next window
@@ -160,7 +173,8 @@ The rules of the old policy mode for scope still apply (a valid `### Scope` or
 6. A worker never uploads a build, never arms `.claude/.autonomous-run`, and never merges a
    `Lane: train` PR. Close with `node scripts/work-close.mjs --order=<n>`, then
    `bash scripts/run-end.sh worker <status>` (`--stop=rate_limit` when the usage limit
-   stopped the work).
+   stopped the work). Run it on every path, also when a PR waits for its device cases: the
+   `run-health` line is how the retro, the digest and the failure budget see a worker.
 
 ## Teardown (train mode and worker mode)
 

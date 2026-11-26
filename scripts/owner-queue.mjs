@@ -14,7 +14,7 @@
 //        [--due=<ISO>] \
 //        [--run=<task>] [--issue=<n>] [--key=<a-z0-9->] [--priority=P0|P1|P2] [--dry-run] \
 //        [--do=<one line: what the owner does>] [--not-before=build>N|<ISO date>] \
-//        [--blocks=<steps, for example audit,promote>]
+//        [--blocks=<steps, for example audit,promote>] [--session=<local_…>]
 //   node scripts/owner-queue.mjs list [--json] [--kind=<k>]
 //   node scripts/owner-queue.mjs answer <n> --by=steward|owner --text-file=<path> [--dry-run]
 //   node scripts/owner-queue.mjs handover <n> --text-file=<path> [--dry-run]
@@ -38,6 +38,12 @@
 // console's Pipeline page (scripts/lib/pipeline-flow.mjs): the one-line task,
 // the condition before which the item waits under "Later", and the steps that
 // it blocks (collect, triage, steward, fix, integrate, audit, go, promote, ramp, close).
+// `--session=<local_…>` (Graph v2, Owner Inbox) is the id of the interactive
+// session that asks (mcp__ccd_session_mgmt__get_session "self"). The body gets
+// a `- session:` line and the issue the label `from:session`. A P0 or P1 from a
+// session is escalated at once (the assignment and the label `escalated`, so
+// owner-push.yml pushes it), because the session waits now. The Dispatcher
+// (scripts/dispatcher.mjs, on the Mac) delivers the answer to that session.
 //
 // REST only (scripts/lib/triage-common.mjs), so it works on the Mac and in a
 // cloud session. Shadow mode refuses every write. Exit 0 = done, 1 = GitHub
@@ -62,6 +68,7 @@ import {
   LABEL,
   ESCALATED_LABEL,
   FIXER_LABEL,
+  escalatesOnAsk,
   QUEUE_PALETTE,
   answerBody,
   handoverRefusal,
@@ -94,7 +101,7 @@ function usage(msg) {
       'usage:',
       '  owner-queue.mjs ask --kind=decision|action|info --title=<text> --body-file=<path>',
       '        [--reply=<text> | --reply-kind=promotion --build=<n>] [--due=<ISO>] [--run=<task>] [--issue=<n>] [--key=<k>] [--priority=P0|P1|P2] [--dry-run]',
-      '        [--do=<text>] [--not-before=build>N|<ISO>] [--blocks=<step,step>]',
+      '        [--do=<text>] [--not-before=build>N|<ISO>] [--blocks=<step,step>] [--session=<local_…>]',
       '  owner-queue.mjs list [--json] [--kind=<k>]',
       '  owner-queue.mjs answer <n> --by=steward|owner --text-file=<path> [--dry-run]',
       '  owner-queue.mjs handover <n> --text-file=<path> [--dry-run]',
@@ -148,6 +155,7 @@ function ask() {
     do: str('do'),
     notBefore: str('not-before'),
     blocks: str('blocks'),
+    session: str('session'),
   });
   if (!v.ok) usage(v.errors.join('; '));
   const f = v.fields;
@@ -163,6 +171,10 @@ function ask() {
       }) [${labels.join(', ')}] "${f.title}"`,
     );
     console.log(text);
+    if (escalatesOnAsk(f))
+      console.log(
+        `· DRY RUN — would escalate it at once (a ${f.priority} from ${f.session})`,
+      );
     return;
   }
   // The issue to update: --issue, else the open issue with this key.
@@ -188,12 +200,18 @@ function ask() {
       } on ${asked}. The body is updated.`,
     );
     console.log(`✓ updated #${target.number} ${target.url}`);
-    console.log(`#${target.number}`);
   } else {
-    const made = createIssue({title: f.title, body: text, labels});
-    console.log(`✓ filed #${made.number} ${made.url}`);
-    console.log(`#${made.number}`);
+    target = createIssue({title: f.title, body: text, labels});
+    console.log(`✓ filed #${target.number} ${target.url}`);
   }
+  if (escalatesOnAsk(f)) {
+    const already = (target.labels || []).some(
+      l => (typeof l === 'string' ? l : l.name) === ESCALATED_LABEL,
+    );
+    if (already) console.log(`· #${target.number} is already escalated`);
+    else escalateIssue(target.number);
+  }
+  console.log(`#${target.number}`);
 }
 
 function list() {
@@ -299,13 +317,20 @@ function escalate() {
   const issue = getIssue(n);
   if (!(issue.labels || []).some(l => l.name === LABEL))
     usage(`#${n} is not an owner-queue issue`);
-  const owner = ownerOf(GH_REPO);
   if (DRY) {
     console.log(
-      `· DRY RUN — would assign @${owner} and label ${ESCALATED_LABEL} on #${n}`,
+      `· DRY RUN — would assign @${ownerOf(
+        GH_REPO,
+      )} and label ${ESCALATED_LABEL} on #${n}`,
     );
     return;
   }
+  escalateIssue(n);
+}
+
+// The assignment, then the label `escalated` (it starts owner-push.yml).
+function escalateIssue(n) {
+  const owner = ownerOf(GH_REPO);
   ensureQueueLabels([ESCALATED_LABEL]);
   if (isShadowRun()) throw new Error(`SHADOW: refused to escalate #${n}`);
   ghApi(`repos/${GH_REPO}/issues/${n}/assignees`, {
