@@ -80,7 +80,8 @@
     "requiredWorkflows": [
       "Lint & Typecheck",
       "Test",
-      "Qariah checks"
+      "Qariah checks",
+      "PR contract"
     ],
     "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list. Since 2026-11-15 the branding check, the duplicate-key check, the Qariah-owned ESLint and the script tests are steps of Qariah checks (.github/workflows/qariah-checks.yml, TECH_DEBT #359; from 2026-10-25 they were steps of Lint & Typecheck and Test), and a merge to qariah-main does not run these gates again: trunkWorkflow (main-check.yml) runs them on the qariah-main head three times a day, and check-ci-health.mjs reads its newest run as the state of qariah-main.",
     "trunkWorkflow": "Main check",
@@ -238,5 +239,24 @@
   "worktree": "../qariah-v2-auto-{YYYY-MM-DD}",
   "planFile": "planning/auto-sprints/{YYYY-MM-DD}-plan.md",
   "auditFile": "build/auto-sprint-last.json",
-  "schedule": "0 15 * * *  (3pm PT — two hours after the 1pm daily fix loop)"
+  "schedule": "0 15 * * *  (3pm PT — two hours after the 1pm daily fix loop)",
+  "deviceBroker": {
+    "_comment": "Graph v2 stream W4: the Device Broker (scripts/device-lease.mjs, docs/operations/graph-v2/W4-device-broker.md). It reads its devices from this block; no script holds a serial. A lease has a holder, a device, a role, a pid and a time limit. Priority: train > auditor > worker; no role takes a live lease, and a new lower request is refused while a higher one waits. scripts/with-device-lock.sh stays the low-level lock for one Android device. The serials of promotion.devices name the same physical devices.",
+    "devices": {
+      "pixel3": {"label": "Pixel 3", "kind": "android", "serial": "8BNX1CU9Z", "physical": true},
+      "a10s": {"label": "Galaxy A10s", "kind": "android", "serial": "R9AR20A7FPJ", "physical": true},
+      "iphone": {"label": "test iPhone", "kind": "ios", "serial": "00008130-001675D43E98001C", "physical": true},
+      "android-emulator": {"label": "Android emulator", "kind": "android-emulator", "avd": "qariah_pixel_7", "serial": "emulator-5554", "physical": false},
+      "ios-sim": {"label": "iOS simulator", "kind": "ios-sim", "match": "iPhone", "physical": false}
+    },
+    "priority": ["train", "auditor", "worker"],
+    "defaultMinutes": 60,
+    "maxMinutes": 240,
+    "waitPollSeconds": 5,
+    "presence": {
+      "schedule": "each morning, and before each train run (not scheduled yet)",
+      "devices": ["pixel3", "a10s", "iphone", "android-emulator", "ios-sim"],
+      "ownerQueueFor": "physical devices only"
+    }
+  }
 }
