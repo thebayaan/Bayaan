@@ -1110,7 +1110,9 @@ test('install-disk-janitor.sh: a valid plist from the task tree, idempotent, --u
       assert.equal(r.status, 0, r.stdout + r.stderr);
     }
     const plist = join(base, 'agents', 'org.qariah.disk-janitor.plist');
-    assert.equal(spawnSync('plutil', ['-lint', plist]).status, 0);
+    // plutil exists only on macOS; the Linux CI runner checks the text below only.
+    if (process.platform === 'darwin')
+      assert.equal(spawnSync('plutil', ['-lint', plist]).status, 0);
     const text = readFileSync(plist, 'utf8');
     assert.match(text, /<key>StartInterval<\/key>\s*<integer>1800<\/integer>/);
     assert.match(

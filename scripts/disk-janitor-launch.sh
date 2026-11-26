@@ -22,7 +22,8 @@ set -uo pipefail
 tasks="${QARIAH_TASKS_TREE:-$HOME/claude/.qariah-tasks}"
 log="${QARIAH_JANITOR_LOG:-$HOME/Library/Logs/qariah-disk-janitor.log}"
 mkdir -p "$(dirname "$log")" 2>/dev/null
-size="$(stat -f %z "$log" 2>/dev/null || echo 0)"
+size="$(wc -c <"$log" 2>/dev/null | tr -d ' ' || true)"
+size="${size:-0}"
 if [ "$size" -gt 5242880 ]; then mv -f "$log" "$log.1"; fi
 exec >>"$log" 2>&1
 

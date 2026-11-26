@@ -120,11 +120,17 @@ LABEL="$label" LAUNCHER="$launcher" AGENT_PATH="$agent_path" TASKS_TREE="$tasks"
   rm -f "$tmp_plist"
   exit 1
 }
-if ! plutil -lint "$tmp_plist" >/dev/null; then
-  echo "install-disk-janitor: FAIL the plist is not valid:" >&2
-  plutil -lint "$tmp_plist" >&2
-  rm -f "$tmp_plist"
-  exit 1
+# plutil exists only on macOS. The LaunchAgent runs only on macOS, so another system
+# (the Linux CI runner) skips the lint and says so.
+if command -v plutil >/dev/null 2>&1; then
+  if ! plutil -lint "$tmp_plist" >/dev/null; then
+    echo "install-disk-janitor: FAIL the plist is not valid:" >&2
+    plutil -lint "$tmp_plist" >&2
+    rm -f "$tmp_plist"
+    exit 1
+  fi
+else
+  echo "install-disk-janitor: NOTE plutil is not on this system, so the plist is not linted"
 fi
 mv -f "$tmp_plist" "$plist"
 echo "install-disk-janitor: wrote $plist (every ${interval_min} min; the task tree $tasks)"
