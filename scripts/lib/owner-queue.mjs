@@ -39,6 +39,9 @@ export const RUNS = [
   'steward',
   'upstreamSteward',
   'retro',
+  'digest',
+  'dream',
+  'worker',
   'hook',
   'session',
 ];

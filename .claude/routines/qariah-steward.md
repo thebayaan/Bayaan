@@ -34,8 +34,8 @@ node scripts/upstream-queue.mjs inbox --json
 
 The second and third commands are the inputs of step 1b: red workflows and maintainer
 comments. An empty queue, no red workflow to file (`red` is empty, or each `red` entry has
-`alreadyFiled` set) and no PR with `open` comments: stop now, with one line, and call nothing
-else. This routine fires 12 times a day, and a run-health line for
+`alreadyFiled` set) and no PR with `open` comments: stop now: first run section 1c, then stop
+with one line. This routine fires 12 times a day, and a run-health line for
 each empty firing would fill the Daily card. With items, or with a red workflow to file:
 
 ```bash
