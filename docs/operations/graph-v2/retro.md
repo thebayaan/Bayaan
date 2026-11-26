@@ -56,7 +56,17 @@ words "make sure the retro & dreaming are robust".
   `node scripts/digest-freshness.mjs --now=2026-12-02T18:00:00Z --simulate-missing=digest`
   printed `✗ digest newest=2026-11-29 → fire: the routine qariah-daily-digest is 27 h late`.
 - Digest on real data: `node scripts/digest.mjs --date=2026-11-25` (2 findings: autoSprint FAILED
-  at 14 GB under the 15 GB floor → L-002; 0 of 7 merged PRs with a Verification block → L-001).
+  at 14 GB under the 15 GB floor → L-002; 0 of 7 merged PRs with a Verification block → L-001), and
+  today, `--date=2026-11-26` (1 finding so far: 3 of 6 merged PRs had no Verification block → L-001).
+
+## The page format (owner, 2026-11-26)
+
+The owner read the first mock and wrote "this seems complex. can we simplify?". So the digest is an
+agent record, not an owner report: the date and at most three findings, one line each (what
+happened, the lesson id, what the run did), or `No finding.`. No table: the numbers go to the
+weekly retro (`scripts/digest-week.mjs`). Defaults with no owner choice: findings only, 07:00 PT
+for the day before, one size-S guard work order a day. The mock that shows the decided page:
+https://claude.ai/artifact/E6xfXSjX6QbRQ1HDe6QVdD.
 
 ## The W47 gaps (checked 2026-11-26)
 
