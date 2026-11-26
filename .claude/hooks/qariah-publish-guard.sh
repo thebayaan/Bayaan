@@ -198,7 +198,10 @@ promotion_command() {
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
 # A glob (* ? [) makes bash run a file other than the text names, so refuse it too (#1066).
-if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
+# 2026-11-26 (review of Graph v2 D5): a bare `$` too. `--whats-new-file=/x$IFS--build=1` is one
+# token to shlex and two words to bash, so it smuggled a second flag past the shape check. Also
+# `\`, `~` and `!` (history and home expansion), as auditor_lab_command refuses them.
+if any(t in cmd for t in ('`', '$', '\\', '~', '!', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
     raise SystemExit(0)
 # [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
 parts = cmd.split('&&')
@@ -427,7 +430,10 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # Added 2026-11-01: --track=beta and --upload=beta. The Play beta track IS the public beta
   # on Android, so the old ceiling let an autonomous run publish it with no approval.
   # Also the TestFlight step that puts a build in front of the external group.
-  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply'
+  # Added 2026-11-26 (Graph v2): two production writes that an autonomous run could make with no
+  # approval: an App Store version submit (scripts/asc-submit-release.mjs, PR #1160) and a Play
+  # promote to production (scripts/play-rollout-mirror.mjs promote). Deny only: no path admits them.
+  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply|asc-submit-release\.mjs[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*promote[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*--apply[^;&|]*promote'
 
   # The shell removes quotes and backslashes, and these greps read text. So read the text
   # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
@@ -437,6 +443,11 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
   printf '%s' "$cmd_flat" | grep -Eqi -- 'owner-reply:[[:space:]]*go[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
     && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
+  # 2026-11-26 (Graph v2): the approval rule reads the Auditor's and the Promoter's record lines,
+  # so a command must not write one by hand either. The scripts build these lines in code
+  # (release-audit.mjs post, owner-reply.mjs promotion).
+  printf '%s' "$cmd_flat" | grep -Eqi -- 'promotion:[[:space:]]*(PLANNED|STARTED|DONE|FAILED)[[:space:]]|release-audit:[[:space:]]*(NOT[[:space:]]+)?READY[[:space:]]' \
+    && deny "AUTONOMOUS MODE: only the scripts write a release record line (READY, PLANNED, STARTED, DONE). Do not put the text of one in a command."
 
   # The one way through: the exact publish commands, with a started publish that GitHub
   # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta only:
