@@ -47,7 +47,9 @@ const APPROVE = new RegExp(
   `^owner-reply:[ \\t]*go[ \\t]+(${ACT})[ \\t]+(\\d+)$`,
   'i',
 );
-const NEAR_APPROVE = /^owner-reply:[ \t]*go\b/i;
+// `go feature <n>` is the Scoper's reply on a feature brief (scripts/lib/scoper.mjs),
+// not a near miss of a promotion approval.
+const NEAR_APPROVE = /^owner-reply:[ \t]*go\b(?![ \t]+feature\b)/i;
 const CANCEL = /^owner-reply:[ \t]*(?:cancel|stop|hold)\b(.*)$/i;
 const READY = new RegExp(
   `^release-audit: READY (${ACT}) (\\d+) commit=(${SHA})(?:\\s|$)`,

@@ -43,7 +43,7 @@ concurrency:
 
 permissions:
   contents: read
-  issues: write # the anomaly step files and comments on `anomaly` issues
+  issues: write # the anomaly step files and comments on `anomaly` issues; the brief step comments on and labels `brief` issues
 
 jobs:
   snapshot:
@@ -129,6 +129,23 @@ jobs:
           YESTERDAY=$(TZ=America/Los_Angeles date -d 'yesterday' +%F)
           node --dns-result-order=ipv4first scripts/signals/check.mjs --date="$YESTERDAY" --upload --allow-missing
           node --dns-result-order=ipv4first scripts/signals/check.mjs --streak --days=14
+
+      # The Scoper (docs/operations/feedback-graph.md, "The Scoper"): for each
+      # feature brief whose build reached production, the success metric at 7
+      # and 28 days, from the file this run wrote. Neither the Mac nor the cloud
+      # holds the bucket key, so the reading runs here.
+      - name: Read the feature briefs at 7 and 28 days
+        if: ${{ !cancelled() && env.HAS_POSTHOG == 'true' }}
+        env:
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_DATE: ${{ inputs.date }}
+        run: |
+          node --dns-result-order=ipv4first scripts/scoper.mjs read ${RUN_DATE:+--date=$RUN_DATE}
 
       - name: Keep the file as an artifact
         if: ${{ !cancelled() }}

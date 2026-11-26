@@ -120,6 +120,12 @@ const DONE = {state: 'done', lines: []};
  *   decide(item, f, ctx) → {state, lines}
  */
 export const CHECKS = {
+  // An item whose replies another script applies: the feature replies (go,
+  // later, drop feature <n>) go through scripts/scoper.mjs replies, and the
+  // Daily card's BRIEFS section shows each brief's state. Nothing to read, so
+  // this check prints nothing.
+  'applied-elsewhere': {facts: [], decide: () => DONE},
+
   // The newest cloud card that has a Play line decides.
   'cloud-card-play-error': {
     facts: ['cardComments'],
