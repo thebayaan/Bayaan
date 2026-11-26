@@ -342,10 +342,74 @@ check "approved: a pipe is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y | tee x" "$MAIN" 1
 check "approved: a tree at another commit is DENIED" 2 \
   "cd $WT && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+# --- 2026-11-26 (Graph v2): deny-only additions ---------------------------------------
+NOTES="$FIX/notes.txt"
+check "approved public beta: \$IFS in the What to Test path is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply --whats-new-file=/x\$IFS--build=3791" "$MAIN" 1
+check "approved public beta: a ~ path is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply --whats-new-file=~/x.txt" "$MAIN" 1
+check "approved public beta: the App Store submit with --apply is DENIED" 2 \
+  "node scripts/asc-submit-release.mjs --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "approved public beta: the Play promote with --apply is DENIED" 2 \
+  "node scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+check "--apply before promote is DENIED too" 2 \
+  "node scripts/play-rollout-mirror.mjs --apply promote --from=beta --fraction=0.01 --version-code=3790" "$MAIN" 1
+check "the App Store submit dry run is ALLOWED" 0 \
+  "node scripts/asc-submit-release.mjs --build=3790 --json" "$MAIN" 1
+check "the Play promote dry run is ALLOWED" 0 \
+  "node scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790" "$MAIN" 1
+check "the Play mirror (not a promote) is ALLOWED" 0 \
+  "node scripts/play-rollout-mirror.mjs mirror --apply" "$MAIN" 1
+# A `\` + newline split a command over two lines, and grep reads one line at a time: each
+# production script got through with its publish flag on the second line (2026-11-26,
+# reproduced on qariah-main). The deny side now reads one line.
+NL=$'\n'
+check "continuation: TestFlight --apply on the next line is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=5049 \\${NL}--apply" "$MAIN" 1
+check "continuation: the approved TestFlight build with --apply on the next line is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 \\${NL}--apply" "$MAIN" 1
+check "continuation: the Play promote at 50% on the next line is DENIED" 2 \
+  "node scripts/play-rollout-mirror.mjs promote --from=beta --version-code=5049 \\${NL}--fraction=0.5 --apply" "$MAIN" 1
+check "continuation: the App Store submit --apply on the next line is DENIED" 2 \
+  "node scripts/asc-submit-release.mjs --build=5049 --whats-new-file=/x \\${NL}--apply" "$MAIN" 1
+check "continuation: an iOS --prod archive on the next line is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --upload \\${NL}--prod -y" "$MAIN" 1
+check "continuation: an Android archive with --upload=beta on the next line is DENIED" 2 \
+  "cd $WT && bash scripts/android-archive.sh --bundle \\${NL}--upload=beta" "$MAIN" 1
+check "continuation: a force-push on the next line is DENIED" 2 \
+  "git push origin x \\${NL}--force" "$MAIN" 0
+check "continuation: --no-verify on the next line is DENIED" 2 \
+  "git commit -m x \\${NL}--no-verify" "$MAIN" 0
+check "continuation: --amend on the next line is DENIED" 2 \
+  "git commit \\${NL}--amend -m x" "$MAIN" 0
+check "glob: a TestFlight script name with ? and --apply is DENIED" 2 \
+  "node scripts/testflight-public-beta.m?s --build=3790 --apply" "$MAIN" 1
+check "glob: a Play script name with * and promote --apply is DENIED" 2 \
+  "node scripts/play-rollout-mir*.mjs promote --from=beta --fraction=0.01 --version-code=3790 --apply" "$MAIN" 1
+check "glob: ls of scripts with no publish flag is ALLOWED" 0 \
+  "ls scripts/*.mjs" "$MAIN" 1
+check "a hand-written PLANNED line is DENIED" 2 \
+  "gh issue comment 510 --body 'promotion: PLANNED prod 3790 commit=abc'" "$MAIN" 1
+check "a hand-written DONE line is DENIED" 2 \
+  "gh api repos/x/y/issues/510/comments -f body='promotion: DONE public-beta 3790'" "$MAIN" 1
+check "a hand-written READY line is DENIED" 2 \
+  "gh issue comment 510 --body 'release-audit: READY public-beta 3790 commit=abc'" "$MAIN" 1
+check "a hand-written NOT READY line is DENIED" 2 \
+  "gh issue comment 510 --body 'release-audit: NOT READY public-beta 3790'" "$MAIN" 1
+check "the Promoter end command is ALLOWED" 0 \
+  "node scripts/owner-reply.mjs promotion end --state=DONE --note=ok" "$MAIN" 1
 write_verify 0 "prod 3790 $APPR_SHA"
+check "a prod approval does not admit the App Store submit" 2 \
+  "node scripts/asc-submit-release.mjs --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "a prod approval does not admit the Play promote" 2 \
+  "node scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
 check "an approval for prod does not admit a publish yet" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 write_verify 1 "no"
+check "no approval: the App Store submit with --apply is DENIED" 2 \
+  "node scripts/asc-submit-release.mjs --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1
+check "no approval: the Play promote with --apply is DENIED" 2 \
+  "node scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
 check "a failed verify is DENIED" 2 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 rm -f "$MAIN/scripts/owner-reply.mjs"
