@@ -280,6 +280,37 @@ describe('a recovered store keeps the edits made while read-only', () => {
     });
   });
 
+  it('does not put back a key that the store does not save', async () => {
+    const key = 'retry-skips-live-state';
+    type Live = {count: number; downloading: string[]};
+    await AsyncStorage.setItem(
+      key,
+      JSON.stringify({state: {count: 1}, version: 0}),
+    );
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest
+      .mocked(AsyncStorage.getItem)
+      .mockRejectedValueOnce(new Error('NSCocoaErrorDomain Code=257'));
+    const store = create<Live>()(
+      persist((): Live => ({count: 0, downloading: []}), {
+        name: key,
+        storage: persistStorage(),
+        partialize: state => ({count: state.count}),
+      }),
+    );
+    const {emit} = captureAppStateListener();
+    initForegroundRehydration([store]);
+    await settle();
+
+    store.setState({count: 5, downloading: ['x']});
+    // The download ends after the retry starts its read.
+    emit('active');
+    store.setState({downloading: []});
+    await settle();
+
+    expect(store.getState()).toEqual({count: 5, downloading: []});
+  });
+
   it('records nothing for a store whose first read resolves', async () => {
     const key = 'first-read-ok';
     await AsyncStorage.setItem(key, JSON.stringify(saved));
@@ -318,6 +349,13 @@ describe('mergeEdit', () => {
   });
   it('applies the added and removed items of a list to the saved list', () => {
     expect(mergeEdit(['x'], ['y'], ['a', 'x', 'b'])).toEqual(['a', 'b', 'y']);
+  });
+  it('keeps the saved list of objects, so that no item is saved twice', () => {
+    const saved = [{surahId: 2, count: 50}];
+    expect(mergeEdit([], [{surahId: 2, count: 1}], saved)).toBe(saved);
+  });
+  it('keeps a saved map entry over one that grew from the defaults', () => {
+    expect(mergeEdit({}, {s2: 1, s3: 1}, {s2: 50})).toEqual({s2: 50, s3: 1});
   });
   it('does not add an item twice', () => {
     expect(mergeEdit([], ['a'], ['a', 'b'])).toEqual(['a', 'b']);

@@ -319,6 +319,40 @@ describe('before the saved set hydrates (TECH_DEBT #373)', () => {
     expect(useArabicOnlyStore.getState().savedAids).toBeNull();
   });
 
+  it('keeps the last choice after on, off, on before the hydration', async () => {
+    useMushafSettingsStore.setState({showTransliteration: true});
+    const slow = await startSlowHydration(STORED_NULL);
+
+    setArabicOnly(true);
+    setArabicOnly(false);
+    expect(aids().showTransliteration).toBe(true);
+    setArabicOnly(true);
+    await slow.finish();
+
+    expect(showsArabicOnly(aids())).toBe(true);
+    setArabicOnly(false);
+    expect(aids()).toEqual({
+      showTranslation: true,
+      showTransliteration: true,
+      showWBW: false,
+    });
+  });
+
+  it('shows the aids at once when the switch turns off before the read', async () => {
+    useMushafSettingsStore.setState({showTransliteration: true});
+    await startSlowHydration(STORED_NULL);
+
+    setArabicOnly(true);
+    setArabicOnly(false);
+
+    // The read has not come back (it can fail); the aids show already.
+    expect(aids()).toEqual({
+      showTranslation: true,
+      showTransliteration: true,
+      showWBW: false,
+    });
+  });
+
   it('keeps the aids after two fast taps off', async () => {
     useMushafSettingsStore.setState({showTransliteration: true});
     const slow = await startSlowHydration(STORED_NULL);

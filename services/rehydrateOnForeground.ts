@@ -19,6 +19,7 @@ export interface PersistedStore {
     rehydrate: () => Promise<void> | void;
     // @ai-start Qariah (TECH_DEBT #192): keep the edits made while read-only.
     onFinishHydration?(listener: (state: unknown) => void): () => void;
+    getOptions?(): {partialize?: (state: never) => unknown};
     // @ai-end
   };
   // @ai-start Qariah (TECH_DEBT #192): the zustand store API that the edit
@@ -71,9 +72,16 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 /**
  * The value of one key after a recovery: the user's change (from `base` to
- * `mine`) applied to the saved value (`saved`). A scalar takes the user's
- * value. A map takes the user's added, changed and removed entries; a list
- * takes the user's added and removed items. Exported for test.
+ * `mine`) applied to the saved value (`saved`). Exported for test.
+ *
+ * - A scalar takes the user's value.
+ * - A list of strings or numbers (ids) takes the user's added and removed
+ *   items. A list of objects keeps the saved value: with no identity for an
+ *   item, a merge can save a duplicate (two play counts for one surah).
+ * - A map takes the user's removed entries, the entries that the saved map
+ *   does not have, and the changes to entries that existed before. An entry
+ *   that the user added and the saved map also has keeps the saved value: the
+ *   in-session value grew from the defaults (one play, not fifty).
  */
 export function mergeEdit(
   base: unknown,
@@ -82,21 +90,22 @@ export function mergeEdit(
 ): unknown {
   if (sameValue(mine, base)) return saved;
   if (Array.isArray(base) && Array.isArray(mine) && Array.isArray(saved)) {
-    const has = (list: unknown[], item: unknown) =>
-      list.some(other => sameValue(other, item));
-    const removed = base.filter(item => !has(mine, item));
-    const added = mine.filter(item => !has(base, item));
+    const isId = (item: unknown) =>
+      typeof item === 'string' || typeof item === 'number';
+    if (![...base, ...mine, ...saved].every(isId)) return saved;
+    const removed = base.filter(item => !mine.includes(item));
+    const added = mine.filter(item => !base.includes(item));
     return [
-      ...saved.filter(item => !has(removed, item)),
-      ...added.filter(item => !has(saved, item)),
+      ...saved.filter(item => !removed.includes(item)),
+      ...added.filter(item => !saved.includes(item)),
     ];
   }
   if (isRecord(base) && isRecord(mine) && isRecord(saved)) {
     const out: StateRecord = {...saved};
     for (const key of new Set([...Object.keys(base), ...Object.keys(mine)])) {
       if (sameValue(mine[key], base[key])) continue;
-      if (key in mine) out[key] = mine[key];
-      else delete out[key];
+      if (!(key in mine)) delete out[key];
+      else if (key in base || !(key in saved)) out[key] = mine[key];
     }
     return out;
   }
@@ -151,7 +160,16 @@ function takeEdits(store: PersistedStore): (() => StateRecord) | null {
   const {getState} = store;
   if (!tracker || !getState || tracker.keys.size === 0) return null;
   const before = getState.call(store) as StateRecord;
-  const keys = [...tracker.keys];
+  // Only the keys that the store saves: a key that `partialize` leaves out
+  // (a download in flight, a sync status) is live state, not an edit.
+  const partialize = store.persist.getOptions?.().partialize;
+  const savedShape = partialize
+    ? (partialize.call(null, before as never) as StateRecord)
+    : before;
+  const keys = [...tracker.keys].filter(
+    key => isRecord(savedShape) && key in savedShape,
+  );
+  if (keys.length === 0) return null;
   const {base} = tracker;
   return () => {
     const saved = getState.call(store) as StateRecord;
