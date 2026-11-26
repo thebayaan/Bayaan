@@ -43,12 +43,14 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
   - **iOS** production: 3.2.4 (3774, `14851787a`), phased release COMPLETE. It comes from **`hotfix/3.2.3-ios-hang`**:
     three commits on `7bec559c` (3.2.3 from `qariah-main`) that are not on `qariah-main`. Retire this branch when an
     iOS build from `qariah-main` reaches 100%.
-  - **Retired:** `release/3.2.0-pre-sdk56` (iOS 3.2.1 (1718), tag `v3.2.1` = `beb35bb3`) and `hotfix/3.2.0-anr-splash`
-    (Android 3.2.1 (vc2027), tag `v3.2.1-android-2027` = `b5b032f9`). No production build comes from them, and the
-    2026-11-24 audit found no fix that `qariah-main` still owes (each one is on main, or the owner dropped it on
-    2026-09-13, TECH_DEBT #207). The branch delete waits for the owner's yes. Until then, do not build from them, and
-    never carry their `VERSION_CODE_OFFSET` 734 to `qariah-main` (359). Their plans stay on the branches and in the tags:
-    `git show v3.2.1:planning/release-3.2.0-pre-sdk56-plan.md`.
+  - **Deleted on 2026-11-26 (owner yes):** `release/3.2.0-pre-sdk56` (iOS 3.2.1 (1718), tag `v3.2.1` = `beb35bb3`)
+    and `hotfix/3.2.0-anr-splash` (Android 3.2.1 (vc2027), tag `v3.2.1-android-2027` = `b5b032f9`). No production
+    build came from them, and the 2026-11-24 audit found no fix that `qariah-main` still owes (each one is on main, or
+    the owner dropped it on 2026-09-13, TECH_DEBT #207). The tags `archive/release-3.2.0-pre-sdk56` and
+    `archive/hotfix-3.2.0-anr-splash` keep the last heads. Never carry their `VERSION_CODE_OFFSET` 734 to
+    `qariah-main` (359). Their plans are in the tags:
+    `git show archive/release-3.2.0-pre-sdk56:planning/release-3.2.0-pre-sdk56-plan.md`,
+    `git show archive/hotfix-3.2.0-anr-splash:planning/anr-hotfix-v2-plan.md`.
 
   Tooling that the daily loop calls must live on `qariah-main` (a script that lived only on a release branch is what
   caused the iOS 20% hold to be missed). The forward-port check `bash scripts/forward-port-debt.sh` (hard-rule #16)
