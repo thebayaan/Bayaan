@@ -1,0 +1,90 @@
+# Graph v2, Gate 2 — the PR contract (docs/operations/graph-v2.md).
+#
+# The job `pr-contract` reads the `### Verification` block of the PR body and checks it
+# with scripts/pr-contract.mjs: the work order, the size, the upstream verdict, Tier 0/1,
+# the device cases that the changed paths map to, and the lane (train paths).
+#
+# ADVISORY, THEN REQUIRED. The check is advisory for three days after it merges: before
+# REQUIRED_FROM it reports a failure in the job summary and passes. From REQUIRED_FROM it
+# fails. The workflow merged on 2026-11-26.
+#
+# It runs on drafts too: it installs nothing and reads the PR through the API, so it costs
+# about 15 seconds. It reruns when the body is edited, so a fixed block turns it green.
+#
+# TRUST. It runs the scripts/pr-contract.mjs of the BASE commit, with the area map and the
+# policy of the base. A PR cannot weaken the check that judges it. Only when the base has no
+# script yet (the PR that adds it) does it run the PR's copy.
+name: PR contract
+
+on:
+  pull_request:
+    types:
+      [
+        opened,
+        edited,
+        synchronize,
+        reopened,
+        ready_for_review,
+        labeled,
+        unlabeled,
+      ]
+    branches: [qariah-main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: pr-contract-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  REQUIRED_FROM: '2026-11-29'
+
+jobs:
+  pr-contract:
+    name: pr-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the base
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/operations
+      - name: Check out the PR
+        uses: actions/checkout@v5
+        with:
+          path: head
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            docs/operations
+      - name: Check the PR contract
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          dir=base
+          [ -f base/scripts/pr-contract.mjs ] || dir=head
+          flag=""
+          if [[ "$(date -u +%F)" < "$REQUIRED_FROM" ]]; then
+            flag=--advisory
+            echo "::notice::pr-contract is advisory until $REQUIRED_FROM"
+          fi
+          set +e
+          node "$dir/scripts/pr-contract.mjs" --pr="$PR" --root="$dir" $flag >report.md
+          rc=$?
+          set -e
+          cat report.md
+          cat report.md >>"$GITHUB_STEP_SUMMARY"
+          if [ -n "$flag" ] && grep -q '^## pr-contract: FAIL' report.md; then
+            echo "::warning::pr-contract FAILS (advisory until $REQUIRED_FROM). See the job summary."
+          fi
+          exit $rc
