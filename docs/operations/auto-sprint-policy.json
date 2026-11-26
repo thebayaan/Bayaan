@@ -19,6 +19,17 @@
     "diskFloorGB": { "build": 28, "buildIos": 15, "other": 5 },
     "staleMarkerHours": 9
   },
+  "janitor": {
+    "_comment": "The Disk Janitor of Graph v2 (scripts/disk-janitor.mjs, docs/operations/graph-v2/disk.md). The LaunchAgent org.qariah.disk-janitor runs it every intervalMinutes (scripts/install-disk-janitor.sh reads the value at install time), and the janitor acts only when free space is below lowWaterGB. It measures free space the same way as scripts/disk-floor.sh: the Available column of `df -k \"$HOME\"` in GiB, rounded down. quietMinutes: a build-output folder with a change in the last quietMinutes stays. reapQuietHours: the reaper keeps a worktree with a changed file, a commit or a desktop-app session in the last reapQuietHours (a session can work in a tree with its process in another folder). askEveryDays: it files at most one owner-queue decision item in this time, and only when free space is still below lowWaterGB after its own deletes and the candidates hold at least askMinGB. reportMinGB: a report candidate under this size is left out. runtimeIdleDays: a simulator runtime with no device and no use in this time is a candidate. lowWaterGB stays above runLimits.diskFloorGB.build, so the janitor acts before a build stops at the floor.",
+    "lowWaterGB": 40,
+    "intervalMinutes": 30,
+    "quietMinutes": 60,
+    "reapQuietHours": 24,
+    "askEveryDays": 7,
+    "askMinGB": 1,
+    "reportMinGB": 0.5,
+    "runtimeIdleDays": 30
+  },
   "_triageRunsInCloud": "The cutover switch of the cloud triage routine (planning/claude-cloud-migration-plan.md §12 Phase 1, docs/operations/cloud-triage.md). false (before the cutover, and during the shadow week 2026-09-28 to 2026-10-02): the local 1pm task qariah-daily-triage-fix-loop runs every step, and the cloud routine runs in shadow mode and posts to the issue 'Daily card (shadow)'. true (now, since the cutover on 2026-10-03, PR #526): the local task drops Part A and Steps 1.5, 2.5 and 4 and keeps Steps 3 and 3.5 only; the routine posts the card to 'Daily card'. To roll back, set it to false and pause the routine (docs/operations/cloud-triage.md §3). scripts/run-health.mjs reads it to know where the triage lines are.",
   "triageRunsInCloud": true,
   "adopt": {

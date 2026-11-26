@@ -7,10 +7,15 @@
 //   node scripts/upstream-queue.mjs check            exit 0 (no limit), or 1 over a --limit=<n>
 //   node scripts/upstream-queue.mjs round-up --out=<file>   writes the draft comment; never posts
 //   node scripts/upstream-queue.mjs snapshot --out=<file>   writes the raw queue (the GitHub Action)
+//   node scripts/upstream-queue.mjs inbox [--json] [--out=<file>] [--bots]   the comments we have not answered
 //
 // Reads GitHub REST through `gh api` (read-only). `list` prints the table (or
 // JSON) with the age and the last activity of each PR, and who it waits on.
 // `check` is the guard the Steward runs before it proposes a new upstream post.
+// `inbox` prints, for each open PR, every conversation comment, review body
+// and inline comment that came after our last word (rules: inboxItem() in the
+// lib). A review round starts from it. A snapshot from before 2026-11-26 has
+// no inline comments; then `inbox` says so.
 // `round-up` writes the text when the oldest PR that waits on the maintainer
 // has waited `--ping-days` or more (default 7); it writes nothing otherwise.
 // Rules: scripts/lib/upstream-queue.mjs. Exit 2 = usage or a GitHub error.
@@ -24,8 +29,10 @@
 import {execFileSync} from 'node:child_process';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {
+  inboxItem,
   ownerFromRemote,
   queueItem,
+  renderInbox,
   renderTable,
   roundUpText,
   summarize,
@@ -128,6 +135,10 @@ function readLive(o) {
         `repos/${UPSTREAM}/issues/${pr.number}/comments?per_page=100`,
       ),
       reviews: api(`repos/${UPSTREAM}/pulls/${pr.number}/reviews?per_page=100`),
+      // @ai: the inline review comments, for `inbox`.
+      reviewComments: api(
+        `repos/${UPSTREAM}/pulls/${pr.number}/comments?per_page=100`,
+      ),
     })),
   };
 }
@@ -156,7 +167,17 @@ function readRaw(o) {
     }
     const age = (Date.now() - Date.parse(snap.fetchedAt)) / 86400000;
     console.error(
-      `upstream-queue: the live read failed (${String(live.message).split('\n')[0]}); read the snapshot of ${snap.fetchedAt} from the branch ${SNAPSHOT_BRANCH}${age > SNAPSHOT_STALE_DAYS ? ` — STALE: ${Math.floor(age)} days old, check the upstream-queue-snapshot workflow` : ''}`,
+      `upstream-queue: the live read failed (${
+        String(live.message).split('\n')[0]
+      }); read the snapshot of ${
+        snap.fetchedAt
+      } from the branch ${SNAPSHOT_BRANCH}${
+        age > SNAPSHOT_STALE_DAYS
+          ? ` — STALE: ${Math.floor(
+              age,
+            )} days old, check the upstream-queue-snapshot workflow`
+          : ''
+      }`,
     );
     return snap;
   }
@@ -196,11 +217,39 @@ try {
     if (!o.out) throw new Error('snapshot needs --out=<file>');
     const raw = readLive(o);
     writeFileSync(o.out, JSON.stringify(raw, null, 2) + '\n');
-    console.log(`${raw.prs.length} open PRs of ${raw.author} written to ${o.out}`);
+    console.log(
+      `${raw.prs.length} open PRs of ${raw.author} written to ${o.out}`,
+    );
+  } else if (cmd === 'inbox') {
+    // @ai-start
+    const raw = readRaw(o);
+    const items = raw.prs.map(p =>
+      inboxItem(p.pr, p, {us: raw.author, bots: !!o.bots}),
+    );
+    if (raw.prs.some(p => !p.reviewComments)) {
+      console.error(
+        'upstream-queue: the snapshot has no inline review comments; run the inbox on a Mac with gh, or after the next snapshot',
+      );
+    }
+    const text = o.json
+      ? JSON.stringify(items, null, 2) + '\n'
+      : renderInbox(items, {fetchedAt: raw.fetchedAt});
+    if (o.out) {
+      writeFileSync(o.out, text);
+      const n = items.reduce((k, i) => k + i.open.length, 0);
+      console.log(`${n} open item(s) written to ${o.out}`);
+    } else {
+      process.stdout.write(text);
+    }
+    // @ai-end
   } else if (cmd === 'check') {
     const s = readQueue(o);
     console.log(
-      `${s.open} open${s.limit == null ? ' (no limit)' : ` of ${s.limit}`}: ${s.canPropose ? 'a new upstream post is allowed' : 'REFUSED — the queue is over its limit; no new upstream post'}`,
+      `${s.open} open${s.limit == null ? ' (no limit)' : ` of ${s.limit}`}: ${
+        s.canPropose
+          ? 'a new upstream post is allowed'
+          : 'REFUSED — the queue is over its limit; no new upstream post'
+      }`,
     );
     process.exit(s.canPropose ? 0 : 1);
   } else if (cmd === 'round-up') {
@@ -220,7 +269,7 @@ try {
     }
   } else {
     console.error(
-      'usage: node scripts/upstream-queue.mjs <list|check|round-up|snapshot> [--json] [--out=<file>] [--from=<file>] [--limit=<n>] [--ping-days=7]',
+      'usage: node scripts/upstream-queue.mjs <list|check|round-up|snapshot|inbox> [--json] [--out=<file>] [--from=<file>] [--limit=<n>] [--ping-days=7] [--bots]',
     );
     process.exit(2);
   }
