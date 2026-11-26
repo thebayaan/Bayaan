@@ -33,6 +33,7 @@
     "bayaan_widget_text_page_label": "صفحة",
     "bayaan_widget_text_page_label_juz": "صفحة · الجزء %1$d",
     "bayaan_widget_text_with_reciter": "بصوت %1$s",
-    "bayaan_widget_text_ayah_reference": "آية اليوم · %1$s"
+    "bayaan_widget_text_ayah_reference": "آية اليوم · %1$s",
+    "bayaan_widget_text_listen": "استمع"
   }
 }

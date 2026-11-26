@@ -10,11 +10,15 @@ import {
   type ReciterPickerItem,
 } from '@/components/reciter-picker/ReciterPickerSheet';
 import {getStyleLabel} from './sheetLabels';
+import {timestampFetchService} from '@/services/timestamps/TimestampFetchService';
 
 /**
  * Single-select reciter picker for Mushaf playback. Lists only rewayat that
  * have verse timestamps, one row per rewayah, and resolves the chosen
- * AvailableReciter through SheetManager.show's return value.
+ * AvailableReciter through SheetManager.show's return value. With a `surah`,
+ * it lists only the rewayat whose timings cover that surah: a rewayah timed
+ * for some surahs only (A'tii Qah Suhaimi has no Al-Kahf timings) would
+ * otherwise fail with "Timestamps unavailable" when Play is pressed.
  */
 export const MushafReciterPickerSheet = (
   props: SheetProps<'mushaf-reciter-picker'>,
@@ -22,6 +26,7 @@ export const MushafReciterPickerSheet = (
   const {t} = useTranslation('sheets');
   const availableReciters = useMushafPlayerStore(s => s.availableReciters);
   const selectedRewayatId = props.payload?.selectedRewayatId ?? null;
+  const surah = props.payload?.surah;
 
   useEffect(() => {
     if (availableReciters.length === 0) {
@@ -31,29 +36,34 @@ export const MushafReciterPickerSheet = (
 
   const items = useMemo<ReciterPickerItem[]>(
     () =>
-      availableReciters.map(reciter => ({
-        id: reciter.rewayatId,
-        name: getReciterDisplayName({
-          id: reciter.reciterId,
-          name: reciter.reciterName,
-        }),
-        imageUrl: reciter.imageUrl,
-        subtitle: [
-          getDisplayLabelFromName(reciter.rewayahName),
-          getStyleLabel(reciter.style),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        searchTerms: [
-          reciter.reciterName,
-          getReciterDisplayName(
-            {id: reciter.reciterId, name: reciter.reciterName},
-            'ar',
-          ),
-          reciter.rewayahName,
-        ],
-      })),
-    [availableReciters],
+      availableReciters
+        .filter(
+          reciter =>
+            !surah || timestampFetchService.hasSurah(reciter.rewayatId, surah),
+        )
+        .map(reciter => ({
+          id: reciter.rewayatId,
+          name: getReciterDisplayName({
+            id: reciter.reciterId,
+            name: reciter.reciterName,
+          }),
+          imageUrl: reciter.imageUrl,
+          subtitle: [
+            getDisplayLabelFromName(reciter.rewayahName),
+            getStyleLabel(reciter.style),
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          searchTerms: [
+            reciter.reciterName,
+            getReciterDisplayName(
+              {id: reciter.reciterId, name: reciter.reciterName},
+              'ar',
+            ),
+            reciter.rewayahName,
+          ],
+        })),
+    [availableReciters, surah],
   );
 
   const selectedIds = useMemo(

@@ -23,6 +23,17 @@ The nine core steps (Steps 1–9) are defined **in full below** — a base post-
 
 ---
 
+> **Train mode (Graph v2, since 2026-11-26).** The daily auto-sprint is now the release
+> train (`qariah-sprint-run` → "Train mode"). Where this skill says **policy mode**, read
+> **train mode**: the plan file is `planning/trains/<date>.md`, the branch is `train/<date>`,
+> the tree is `../qariah-v2-train-<date>`, Step 0.6 adopts the change sets of
+> `node scripts/train-plan.mjs` one at a time (a red change set is undone, and the train goes
+> on), and Step 16 merges the train PR only when the train adopted a change set. A green
+> train tags the commit it built `train-green/<date>`. A red train bisects and reverts
+> (`qariah-sprint-run`, Train mode, step 7). The train writes no stories: the stories of the
+> `scoped` and `actionable` buckets go to the scoped workers (Worker mode), which never run
+> Steps 14 to 16.
+
 ## Step 0 — Cold-start context load
 
 Before doing anything else, read these in full:
@@ -463,7 +474,7 @@ Do not delete a tree or a folder of another session by hand. `scripts/disk-floor
 
 ## After GATE 2 — a public-beta or production release (owner-triggered, never in a sprint run)
 
-**A public beta on the autonomous path needs no session.** The Release Auditor posts READY, Omar replies on the Daily card, and the Promoter does steps 1 to 5 (`qariah-release-auditor`, `qariah-promoter`). The steps below stay the procedure for a release that a person runs, and for production until Phase 2.
+**A public beta on the autonomous path needs no session.** The Release Auditor posts READY, Omar replies on the Daily card, and the Promoter does steps 1 to 5 (`qariah-release-auditor`, `qariah-promoter`). **Production is weekly with no session (Graph v2, D5 A, 2026-11-26):** the Promoter starts the ramp of the last public beta with a READY audit and seven clean days, unless Omar replied `hold prod` (`qariah-promoter`, "Weekly production"). The steps below stay the procedure for a release that a person runs.
 
 A sprint ends at the internal betas. When the owner promotes a build to the public beta (`scripts/ios-archive.sh --upload --public-beta`, the TestFlight group "Public Beta") or to production, do these steps for that release. The `qariah-publish-guard` hook blocks `--public-beta` and `--prod` in an autonomous run.
 

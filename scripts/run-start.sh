@@ -2,7 +2,7 @@
 # run-start.sh — the FIRST action of every scheduled run.
 #
 # Usage:
-#   bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]
+#   bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]
 #
 #   --shadow (triage only): the shadow week of the cloud routine. Writes the marker
 #   <root>/.claude/.shadow-run. While it exists, the REST write helpers in
@@ -28,7 +28,9 @@
 #
 # Exit 0 = start the run. Exit 1 = do not start; write the report, and run
 # `bash scripts/run-end.sh <task> FAILED` first. Exit 3 = the pause switch (step 1b)
-# stops the run; run `bash scripts/run-end.sh <task> SKIPPED`, then end.
+# stops the run; run `bash scripts/run-end.sh <task> SKIPPED`, then end. Exit 5 = the
+# Usage Budget (step 1c) gives this window to another run; run
+# `bash scripts/run-end.sh <task> SKIPPED --stop=budget_window`, then end.
 #
 # The PreToolUse hook .claude/hooks/qariah-run-limits.sh sees THIS command before it
 # runs and starts the limits for the session (see the handshake in qariah-run-limits.cjs).
@@ -39,9 +41,9 @@ set -uo pipefail
 task="${1:-}"
 shadow="${2:-}"
 case "$task" in
-  triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward | retro) ;;
+  triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro | digest | dream) ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -54,7 +56,7 @@ case "$shadow" in
     }
     ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro|digest|dream> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -100,6 +102,25 @@ if [ -f "$tree/scripts/pipeline-switch.mjs" ]; then
   fi
 fi
 
+# --- 1c. the Usage Budget (Graph v2, D6 A) -------------------------------------------
+# usageBudget in the policy names the priority windows (the train, the Auditor). A gated
+# task (a scoped worker) that starts in another task's window waits: exit 5, and the run
+# ends SKIPPED with --stop=budget_window. With inWindow "cheaper" it goes on, and every
+# step goes to the qariah-runner agent. A missing or broken block never stops a run.
+# QARIAH_BUDGET_NOW=<ISO> sets the clock (tests and dry runs).
+if [ -f "$tree/scripts/usage-budget.mjs" ]; then
+  ub_out="$(cd "$tree" && node scripts/usage-budget.mjs "$task" ${QARIAH_BUDGET_NOW:+--now="$QARIAH_BUDGET_NOW"} 2>&1)"
+  ub=$?
+  printf '%s\n' "$ub_out" | sed 's/^/run-start: /'
+  if [ "$ub" -eq 5 ]; then
+    echo "run-start: STOP. The Usage Budget gives this window to another run. Run: bash scripts/run-end.sh $task SKIPPED --stop=budget_window, then end the run. The next firing tries again." >&2
+    exit 5
+  fi
+  if [ "$ub" -eq 6 ]; then
+    echo "run-start: BUDGET cheaper: dispatch every step of this run to the qariah-runner agent (Sonnet). The main thread only routes and reports."
+  fi
+fi
+
 # --- 2. stale markers ----------------------------------------------------------------
 stale_min=$(( ${stale_h:-8} * 60 ))
 if [ -d "$state_dir" ]; then
@@ -125,6 +146,13 @@ if [ -n "$(find "$state_dir" -maxdepth 1 -name '*.json' ! -name '*.last.json' -m
   echo "run-start: limits ACTIVE (the run-limits hook started them for this session)"
 else
   echo "run-start: WARN limits NOT ACTIVE — the run-limits hook did not start them. Check .claude/settings.json. The run continues."
+  # The usual cause (the first scoped-worker run, 2026-11-26): the session runs in a folder
+  # outside this repository, so the repository hooks (.claude/settings.json) never load, and
+  # neither the run limits nor the publish guard protect it.
+  pwd_common="$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [ "$pwd_common" != "$common" ]; then
+    echo "run-start: WARN the session runs in $PWD, which is not this repository. The repository hooks (run limits, publish guard) do not load there. Set the task's folder to $root in the desktop app, and say so at the top of the report."
+  fi
 fi
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then

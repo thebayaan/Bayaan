@@ -73,6 +73,34 @@ session, so this list is the only way an answer reaches you. Use it:
 
 If the command fails, say so at the top of the report and continue.
 
+Then apply the feature replies to the briefs (the Scoper, `.claude/skills/qariah-scoper/SKILL.md`
+step 1): `go feature <n>`, `later feature <n>` and `drop feature <n>` each change the labels of
+the brief `<n>`, once. The script reads them on the Daily card and on the owner-queue item
+`brief-<n>`, and closes that item when the brief is decided.
+
+```bash
+node scripts/scoper.mjs replies <DRY>
+```
+
+Put its lines in the report under `BRIEF REPLIES` when it applied, refused or closed one; leave
+the heading out when it prints only `no feature replies`.
+
+## 2c. Monday: the Scoper (feature briefs)
+
+On a Monday (the date in Los Angeles), read `.claude/skills/qariah-scoper/SKILL.md` and do its
+steps 0, 3 and 4: read `docs/product/direction.md`, run `node scripts/scoper.mjs candidates`,
+write at most two briefs in the brief form, and file each one with
+`node scripts/scoper.mjs file --body-file=<file> <DRY>`. The script refuses a third brief in
+seven days and an incomplete brief; do not work around it. For each brief it also files one
+owner-queue `decision` item (key `brief-<n>`, P1): that item is the question to the owner, so
+file no other item and ask nothing in the report. Put the candidate list and the dry-run output
+(or the issue URLs) in the report under `BRIEFS FILED`. On another day, skip this step and write
+nothing for it.
+
+Every day, also print what the metric readings would do: `node scripts/scoper.mjs read --dry-run`
+under `BRIEF READINGS`. The real reading runs in `.github/workflows/signals-snapshot.yml`,
+which has the snapshot file; this session has no signals bucket key.
+
 ## 3. Triage — the `qariah-triage-loop` skill in Cloud mode
 
 Read `.claude/skills/qariah-triage-loop/SKILL.md`, section **Cloud mode**, and do the steps it
@@ -173,7 +201,13 @@ checked here. The card names them on one `Mac only, not checked:` line. Copy tha
 `OWNER-OWED`: no Mac task runs since the 2026-10-03 account move, so nothing else checks them.
 
 Then `OPEN REQUESTS` (step 2b): one line for each reply that still waits for a change, with
-its date, or `OPEN REQUESTS · none`.
+its date, or `OPEN REQUESTS · none`. A feature reply (`go|later|drop feature <n>`) is not an open
+request: step 2b applied it, or `BRIEF REPLIES` says why not.
+
+The card's `BRIEFS` section lists each feature brief and its state, and each brief that waits
+also has a `brief-<n>` line under `NEEDS YOU` (its owner-queue item). The owner answers on the
+card with `owner-reply: go feature <n>`, `later feature <n>` or `drop feature <n>`, or on the
+item. Copy nothing from it by hand.
 
 Then the card, then the clinical block from the skill's Step 4 (every section, `none` or `0`
 when empty, a denominator with every percentage). Then one line: the mode (`SHADOW=1` or

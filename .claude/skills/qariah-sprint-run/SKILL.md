@@ -41,74 +41,154 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, **loop-drafted PR adoptions (the daily fix-loop's draft PRs — `#ref`s + PR links — to land at close)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
 2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Also report the fired risk triggers, the agent case results, and **the owner case lists from `qariah-post-sprint` Step 6.6** (case ids, the time estimate, and the "Run on the RC" list). Never list the whole catalog. Give the link of the tester-guide Artifact, with the release-notes screenshots for sign-off (`qariah-post-sprint` Step 6.7), and say whether users will see the notes by themselves after the update. Report the privacy-impact result (`qariah-post-sprint` Step 12c) and the open site PR, if any. Do **not** promote to public-beta or prod — that's the user's separate decision. When the user promotes a build, run `qariah-post-sprint` → "After GATE 2 — a public-beta or production release" (publish the source mirror, check the privacy policy).
 
-## Policy mode — the DAILY AUTO-SPRINT (no GATE 1 prompt)
+## Train mode — the DAILY RELEASE TRAIN (Gate 3, Graph v2)
 
-**Owner decision 2026-09-07:** bug fixes ship to internal beta every day without a scope
-prompt. The scheduled task `qariah-daily-auto-sprint` (3pm PT) invokes this skill in
-**policy mode**. Policy mode changes exactly three things; everything else above applies
-unchanged, including the marker, the publish ceiling, and every hard-stop.
+**Owner decision 2026-11-26** (`Graph v2 decisions: D1 A … D7 A`; contract
+`docs/operations/graph-v2.md`, "Gate 3 — the release train"). The daily auto-sprint is split
+in two. The **train** (this section) builds and ships what is on `qariah-main`. **Scoped
+workers** ("Worker mode", below) write the code, one bundle a run, through Gates 1 and 2.
+Why: from 2026-11-12 to 2026-11-26 the auto-sprint built on 4 of 14 days. One session of up
+to 8 hours wrote the stories, built, tested and uploaded, so a failed build also stopped the
+code from landing (PR #975 waited five days).
 
-1. **GATE 1 is satisfied by `docs/operations/auto-sprint-policy.json`, not by a prompt.**
-   Kickoff Step 3.5 computes the scope from `node scripts/triage-digest.mjs --json --dry-run`
-   + the policy file: **adopt** every `remediation-drafted` draft PR whose checks are green
-   (decide "green" with `node scripts/local-pr-checks.mjs --pr=<n>` — exit 0 = green; a failed
-   check of a workflow in `adopt.advisoryWorkflows` does not block)
-   and that merges cleanly against `qariah-main` (max `adopt.max`); **adopt the weekly upstream-sync PR** (label `upstream-sync`, branch
-   `chore/upstream-sync-*`, `adopt.upstreamSync`) when it is green and not `needs-decision` — ALONE: a
-   run that adopts a sync PR adopts no loop draft and picks up no issue, so a red gate names the
-   absorption; the Upstream Steward (`.claude/routines/qariah-upstream-steward.md`) made it ready; **pick up** at most
-   `pickup.max` loop-actionable issues that carry a valid `### Evidence` block
-   (`node scripts/lib/evidence-block.mjs`) and are not pinned; **pick up** at most
-   `scopedPickup.max` issues of the `scoped` bucket (TECH_DEBT rows and feature asks, label
-   `scoped`) whose `### Scope` block passes `node scripts/lib/scope-block.mjs`: **every
-   eligible bundle a run** (owner, 2026-11-24; one bundle a run before) — bundle by bundle,
-   the bundle of the lowest `order:<n>` label first (else the oldest), each bundle (every
-   eligible issue with its `bundle:<type>` label) in `order:<n>` order (an issue with no
-   `bundle:` label is a bundle of one). Write down the run's start time, and start no new
-   scoped story when the run is `scopedPickup.stopNewStoriesAfterMinutes` old, so that the
-   close-out fits inside `runLimits.autoSprint.maxWallMinutes`. An issue whose
-   block says "Start after PR #N merges" while #N is open is not eligible; it stays for a
-   later run. Build each issue as a story with its Scope block as the task spec (its Files,
-   its Acceptance, its Test). An item that the run does not start or finish stays open, and
-   the next run takes it first; a block that fails, or a story that turns
-   out to need a product decision, gets `needs-decision` and leaves this run; **hold** everything in
-   `hold.buckets` / `hold.labels`. Log the computed scope into the plan file
-   (`planning/auto-sprints/<date>-plan.md`); do not ask. **If the scope is empty, stop
-   here with "nothing to ship" — no branch, no build, no beta** (`skipWhenEmpty`).
-2. **A `BLOCKED` product / design / UX decision does not stop the run.** Label the issue
-   `needs-decision`, drop that task, continue with the rest. The daily card lists it under
-   `HELD` with a one-line question for the owner. Every other hard-stop in the list above
-   still stops the run before publish and merge.
-3. **GATE 2 is the daily card, and the sprint PR merges itself when every gate is green.**
-   `qariah-post-sprint` Step 16 (policy mode only) runs `gh pr merge --merge` once Tier 1,
-   `/code-review` (no High), the Tier-2 release boot-gate on BOTH platforms, and both
-   internal uploads have succeeded. Never squash (the build number is the commit count).
-   If any condition fails, the PR stays open and the card says why. The run ends by
-   printing the card's `SHIPPED` / `HELD` / `REPLY DRAFTS` / `CI FOLLOW-UP` sections.
-   **The run executes agent cases only** (`verify.cases` in the policy file): Stage 1 and the
-   agent cases of the mapped areas. Owner cases never block the internal beta. The run does
-   not convert owner cases to flows (post-sprint Step 6.5 is for interactive sprints only).
-   **When a Stage 2 risk trigger fires, the run executes the agent cases of the areas that the
-   trigger adds, on the attached devices** (`verify.stage2`). BrowserStack is out (owner,
-   2026-11-01). The run holds the PR for the owner only when it cannot finish those cases
-   inside its limits. An agent P0 case whose device is absent is `NOT RUN — no device`, and it
-   also holds the PR. Post-sprint Step 16 sets `mergeBlockedBy`, so the card's `SHIPPED` line
-   names the reason.
-   Print the Step 6.6 lists under the card: `OWNER CASES <build>: <ids> — about <N> min ·
-   RUN ON THE RC: <ids>`. (`scripts/daily-card.mjs` does
-   not print `ownerCases` yet.) A production promotion still needs these cases.
+The scheduled task `qariah-daily-auto-sprint` (task name `autoSprint`, 15:10 PT = 23:10 UTC)
+is the train. The policy block is `train` in `docs/operations/auto-sprint-policy.json`.
+**The train writes no feature code.** It has no GATE 1 prompt and no AskUserQuestion. The
+marker, the publish ceiling and every hard stop of this skill apply unchanged.
 
-4. **Teardown (policy mode only).** After the card, shut down every device the run
-   started: `adb -s <serial> emu kill` for an emulator it booted, `xcrun simctl shutdown
-   <udid>` for a simulator it booted. Record which ones it booted at step 3 of the task so
-   it never shuts down a device the owner had running. Then remove the sprint worktree.
+1. **Plan.** In the main checkout on `qariah-main`: `node scripts/train-plan.mjs --out=<scratch>/train-plan.json`.
+   It finds the last green train (the tag `train-green/<date>`, else the newest internal
+   upload), lists the first-parent merges since then, the changed paths (`native: true` =
+   both builds), the device cases (from `scripts/pr-contract.mjs cases` when Gate 2 has it,
+   else Stage 1 and the areas that you map from the changed paths into the plan file), and
+   the change sets to adopt: an upstream-sync PR (alone), the green `Lane: train` PRs, the
+   green loop drafts, in that order, at most `train.changeSetsPerRun`. **Exit 3 = nothing
+   new: stop with `nothing to ship`** (no tree, no build). Copy the plan into
+   `planning/trains/<date>.md` (`train.planFile`).
+2. **Devices.** `node scripts/device-lease.mjs presence --file-owner-queue` (it files one
+   owner-queue `action` item at once for a missing device). Take each device with
+   `device-lease.mjs acquire --role=train --holder=train-<date>`, or wrap the device command
+   in `device-lease.mjs run --role=train …`. The train outranks the Auditor and the workers;
+   it waits for a live lease, it never takes one. While `scripts/device-lease.mjs` is not on
+   `qariah-main`, use `scripts/with-device-lock.sh --serial=<serial>` as before.
+3. **Tree.** `bash scripts/disk-floor.sh build`, then the worktree `train.worktree` on the
+   branch `train.branch` (`train/<date>`) from `origin/qariah-main`, then
+   `scripts/bootstrap-worktree.sh --ios`, `npm ci`, and the bounded `pod install`.
+4. **The head first.** Build the head of `qariah-main` (the tree before any adoption) on
+   BOTH platforms as release builds, and run Stage 1 (the smoke suite, QP-05 on both
+   platforms, QP-08 on Android) and the agent cases of the plan on the attached devices
+   (`qariah-post-sprint` Steps 5 and 6.6 hold the procedure; owner cases never block).
+   A red head is a **red train**: go to step 7.
+5. **Adopt, one change set at a time.** For each change set of the plan, in order:
+   `git merge --no-ff origin/<its head branch>` into the train branch (union-merge the
+   additive ledgers as in `qariah-post-sprint` Step 0.6), Tier 1
+   (`node scripts/ci-local.mjs`), then the build of each platform its paths touch (both when
+   `native`) and Stage 1 plus the cases of its areas. Green: it stays, and the next change set
+   goes on top. Red: undo only that merge in the local train branch (it is not pushed yet:
+   `git reset --hard <the sha before the merge>`), comment the failed step and its evidence on
+   the PR, and file one owner-queue `info` item (`--key=train-held-<pr>`) for the Steward. A
+   red change set never stops the train: the head and the green change sets still ship.
+6. **Ship.** From the train tree (never `qariah-main`): `qariah-post-sprint` Step 14 (the
+   version reconciliation, then the internal TestFlight and the Play internal uploads) and
+   Step 14b. Then:
+   - With no adopted change set, the train branch is the head of `qariah-main`: open no PR.
+   - With adopted change sets: open the train PR (`train/<date>` → `qariah-main`, a draft,
+     `### Verification` with `Lane: train`), run `node scripts/ci-local.mjs --pr`, run
+     `gh pr ready`, and merge it with `gh pr merge --merge` (Step 16) only when every check
+     on the head commit passes and every gate of `merge.requiresAll` is true.
+   - Tag the commit that you built: `git tag train-green/<date> <sha>` and
+     `git push origin train-green/<date>`. Only a green train makes a tag: the tag is the
+     `--good` end of the next red train's bisect.
+7. **A red train.** It finds the merge that broke it, opens a revert PR, and files ONE
+   owner-queue item (`train.red`):
+   - Name the failed step and its test command: Tier 1 → `node scripts/ci-local.mjs`;
+     Android build → `bash scripts/android-archive.sh --lab` in the bisect tree is not
+     admitted, so use `bash -c 'cd android && ./gradlew assembleRelease'`; iOS build → the
+     bounded `xcodebuild -configuration Release -sdk iphonesimulator`; a device case → the
+     build, then the case through `scripts/device-lease.mjs run --role=train`.
+   - With one merge since the last green train, that merge is the culprit. With more, make a
+     bisect worktree `../qariah-v2-bisect-<date>` (detached at the last green train, then
+     `scripts/bootstrap-worktree.sh`), and run, with `run_in_background`:
+     `bash scripts/bounded.sh 240 -- node scripts/train-bisect.mjs --good=<plan.since> --bad=<plan.head> --tree=<bisect tree> --verify-good --json -- <test command>`.
+     Verdict `culprit`: the merge and its PR. Verdict `environment` (exit 4: the last green
+     train fails too): the cause is not a merge; revert nothing, file one owner-queue
+     `action` item with the evidence, and stop. Verdict `inconclusive` (exit 5): revert
+     nothing; file one `decision` item.
+   - The revert: a branch `train/revert-<pr>-<date>` from `origin/qariah-main`,
+     `git revert -m 1 <merge sha>` (a NEW commit; never a force-push, never a revert of a
+     `train-revert` PR), push, open a DRAFT PR with the label `train-revert`, `Lane: train`
+     and `Refs #<pr>`, run `node scripts/ci-local.mjs --pr`, then `gh pr ready`. When the
+     time limit allows, adopt it at once as a change set (step 5): a green revert ships in
+     this train. Else the next train adopts it first.
+   - The one owner-queue item:
+     `node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=autoSprint --key=red-train-<date> --title="Red train <date>: #<pr> broke <step>; revert #<revert>" --reply="revert <pr>" --body-file=<evidence>`.
+     Comment the same evidence on the culprit PR and reopen its work-order issue.
+   - The head stays red, so nothing uploads, and no tag is made. Remove the bisect tree.
+8. **Teardown and report** as in "Teardown" below; release each device lease. The card's
+   `SHIPPED` line names the build, the adopted change sets, and the held ones.
 
-Sprint identity in policy mode: branch `auto/<YYYY-MM-DD>`, worktree
-`../qariah-v2-auto-<YYYY-MM-DD>`, one `ACTIVE_SPRINTS.md` row (one line; pruned at 30 days
-like any other), plan at `planning/auto-sprints/<date>-plan.md`. Remove the worktree after the
-merge. The ceiling is unchanged: internal TestFlight + Play internal only. A public beta goes through
-the Release Auditor and the Promoter, on Omar's reply (`qariah-release-auditor`,
-`qariah-promoter`). Production and rollout percentages stay owner actions.
+**What the train does not do:** pick up issues, write stories, or run `qariah-sprint-execute`.
+The `pickup` and `scopedPickup` blocks of the policy belong to the workers.
+
+## Worker mode — one scoped bundle (Gates 1 and 2)
+
+The scheduled task `qariah-scoped-worker` (task name `worker`; limits `runLimits.worker`)
+takes ONE bundle a run (`workers.bundlesPerRun`): the eligible bundle of the `scoped` bucket
+with the lowest `order:<n>` label (`scopedPickup`), else one evidence pickup (`pickup`).
+The rules of the old policy mode for scope still apply (a valid `### Scope` or
+`### Evidence` block, "Start after PR #N merges", `needs-decision` for a product question,
+`hold.buckets` and `hold.labels`).
+
+0. **Finish first (2026-11-26).** Before a new bundle, list the open worker PRs:
+   `gh pr list -R omar-zarka/qariah-v2 --state open --search "head:worker/" --json number,headRefName,body`.
+   For each PR whose `### Verification` block says `Device cases: PENDING`, or has a case
+   `NOT RUN` that a device now present can run: take the cases from
+   `node scripts/pr-contract.mjs cases --base=origin/qariah-main --head=origin/<its branch> --json`
+   (plus Stage 1), run them on leased devices (`--role=worker`), write each result into the
+   block, merge `qariah-main` into the branch, run `node scripts/ci-local.mjs --pr`, run
+   `gh pr ready`, and merge it as in step 5. A P0 case whose device is absent stays
+   `NOT RUN — no device`; the PR waits, and `device-lease.mjs presence --file-owner-queue`
+   has filed the device. The worker owns its PRs to the merge: the train never takes a
+   `Lane: session` PR. Take a new bundle only when no worker PR can move, and the next
+   priority window is more than `workers.stopNewStoryBeforeWindowMinutes` away.
+1. `bash scripts/run-start.sh worker` (after a `git pull --ff-only` of the checkout, so that
+   the scripts are the trunk's). Exit 5 = the Usage Budget gives this window to the
+   train or the Auditor: `bash scripts/run-end.sh worker SKIPPED --stop=budget_window`, and
+   end. The line `BUDGET cheaper` = dispatch every step to the `qariah-runner` agent. Use the
+   `nextWindowMin` of the `usage-budget:` line: start no new story when the next window
+   opens in less than `workers.stopNewStoryBeforeWindowMinutes`.
+2. **Gate 1.** `node scripts/work-start.mjs` for the bundle (it adopts the scoped issue as
+   the work order). Work in the worktree `workers.worktree` on the branch `workers.branch`.
+3. **Build the bundle** with `qariah-sprint-execute`: each issue is a story, its Scope block
+   is the task spec. Design, code and review on the default model; builds, device runs, CI
+   watches and read-backs on the `qariah-runner` agent.
+4. **Gate 2.** One PR for the bundle, a draft, with the `### Verification` block. Run the
+   device cases that `scripts/pr-contract.mjs` computes, on devices from
+   `device-lease.mjs --role=worker` (a worker waits; it never takes a device from the train
+   or the Auditor). Run `node scripts/ci-local.mjs --pr`, merge `qariah-main` into the
+   branch, then `gh pr ready`.
+5. **Merge (D2 A).** `Lane: session`: merge with `gh pr merge --merge` when the contract
+   check is green and every check on the head commit passes. `Lane: train` (it changes a
+   train path): leave it ready and green; the train adopts it.
+6. A worker never uploads a build, never arms `.claude/.autonomous-run`, and never merges a
+   `Lane: train` PR. Close with `node scripts/work-close.mjs --order=<n>`, then
+   `bash scripts/run-end.sh worker <status>` (`--stop=rate_limit` when the usage limit
+   stopped the work). Run it on every path, also when a PR waits for its device cases: the
+   `run-health` line is how the retro, the digest and the failure budget see a worker.
+
+## Teardown (train mode and worker mode)
+
+After the card, shut down every device the run started: `adb -s <serial> emu kill` for an
+emulator it booted, `xcrun simctl shutdown <udid>` for a simulator it booted. Record which
+ones it booted at the device step, so that it never shuts down a device the owner had
+running. Release each device lease. Then remove the run's worktree.
+
+Run identity: the train uses branch `train/<YYYY-MM-DD>`, worktree
+`../qariah-v2-train-<YYYY-MM-DD>` and the plan `planning/trains/<date>.md`; a worker uses
+`workers.branch` and `workers.worktree`. The work-order issues are the live registry
+(Gate 1); `planning/ACTIVE_SPRINTS.md` stays as history. The ceiling is unchanged: internal
+TestFlight + Play internal only. A public beta goes through the Release Auditor and the
+Promoter, on Omar's reply (`qariah-release-auditor`, `qariah-promoter`).
 
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)
 
@@ -151,7 +231,7 @@ For a hands-off overnight run, the user can approve scope now and have the auton
 ## When to use this skill
 
 - The user wants a full sprint run with minimal intervention: "run sprint N", "autonomous sprint", "/qariah-sprint-run".
-- The `qariah-daily-auto-sprint` scheduled task fires (policy mode — see above).
+- The `qariah-daily-auto-sprint` scheduled task fires (train mode — see above), or the `qariah-scoped-worker` task fires (worker mode).
 - They've accepted that internal/beta publishing happens without them, and they'll review the outcome + decide on wider promotion.
 
 ## When NOT to use this skill

@@ -57,6 +57,10 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {useResponsive} from '@/hooks/useResponsive';
 import {AYAH_PANEL_WIDTH} from '@/components/mushaf/ayah-panel/ayahPanelStore';
 import {useAyahPanelPresentation} from '@/components/mushaf/ayah-panel/useAyahPanelPresentation';
+import {
+  askedSurahStartFor,
+  midPageSurahStartKey,
+} from '@/utils/mushafSurahStart';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -339,7 +343,14 @@ function resolveLinkTarget(params: MushafScreenParams): MushafOpenTarget {
   const surahId = !page && surahStart ? s : undefined;
   const versePage =
     surah && ayah ? dk.getPageForVerse(`${s}:${parseInt(ayah, 10)}`) : 0;
-  return {page: versePage || surahStart || 1, surahId, verseKey, anchor};
+  return {
+    page: versePage || surahStart || 1,
+    surahId,
+    // Qariah: a surah that starts mid-page flashes its first verse.
+    verseKey:
+      verseKey ?? (surahId ? midPageSurahStartKey(surahId, dk) : undefined),
+    anchor,
+  };
 }
 
 const surahNameOf = (surah: number): string =>
@@ -417,7 +428,8 @@ export function MushafToolbar() {
     const page = useMushafPlayerStore.getState().currentPage || 1;
     useMushafPlayerStore.setState({currentPage: page});
     SheetManager.show('mushaf-player-options', {
-      payload: {currentPage: page},
+      // @ai Qariah: a surah asked for mid-page starts at its first verse.
+      payload: {currentPage: page, startVerseKey: askedSurahStartFor(page)},
     });
   }, []);
 
@@ -446,7 +458,8 @@ export function MushafToolbar() {
   const handleOptions = useCallback(() => {
     const page = useMushafPlayerStore.getState().currentPage || 1;
     SheetManager.show('mushaf-player-options', {
-      payload: {currentPage: page},
+      // @ai Qariah: a surah asked for mid-page starts at its first verse.
+      payload: {currentPage: page, startVerseKey: askedSurahStartFor(page)},
     });
   }, []);
 

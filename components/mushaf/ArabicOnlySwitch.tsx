@@ -57,12 +57,58 @@ function currentAids(): ReadingAids {
   return {showTranslation, showTransliteration, showWBW};
 }
 
+function restoreAids(saved: ReadingAids | null): void {
+  useMushafSettingsStore.setState(
+    saved && !showsArabicOnly(saved) ? saved : FALLBACK_AIDS,
+  );
+}
+
+// TECH_DEBT #373: a tap before the saved set hydrates. A save made then is
+// lost: the stored `savedAids` wins zustand's merge, and the #457 replay adds
+// no key. So until the read comes back, the switch changes the aids at once
+// and keeps the user's last choice here; the hydration then applies it once.
+let pendingOn: boolean | null = null;
+let pendingAids: ReadingAids | null = null;
+let stopWaiting: (() => void) | null = null;
+
+function applyPending(): void {
+  stopWaiting?.();
+  stopWaiting = null;
+  const on = pendingOn;
+  const aids = pendingAids;
+  pendingOn = null;
+  pendingAids = null;
+  const store = useArabicOnlyStore.getState();
+  if (on === true) {
+    if (aids) store.setSavedAids(aids);
+  } else if (on === false) {
+    // The aids from before this session's first tap, else the saved set.
+    restoreAids(aids ?? store.savedAids);
+    store.setSavedAids(null);
+  }
+}
+
 /**
  * On: save the aids that show now, then hide them all. Off: give back the
  * saved aids. When nothing is saved (or the saved set shows no aid), show the
  * translation, so that "off" always shows a reading aid.
  */
 export function setArabicOnly(on: boolean): void {
+  const {persist} = useArabicOnlyStore;
+  if (!persist.hasHydrated()) {
+    if (on) {
+      const aids = currentAids();
+      // Keep the first set that shows an aid: a second tap finds none.
+      if (!pendingAids && !showsArabicOnly(aids)) pendingAids = aids;
+      useMushafSettingsStore.setState(NO_AIDS);
+    } else {
+      // Show the aids now, also when the read never comes back.
+      restoreAids(pendingAids ?? useArabicOnlyStore.getState().savedAids);
+    }
+    pendingOn = on;
+    stopWaiting ??= persist.onFinishHydration(applyPending);
+    return;
+  }
   const saved = useArabicOnlyStore.getState();
   if (on) {
     const aids = currentAids();
@@ -71,11 +117,7 @@ export function setArabicOnly(on: boolean): void {
     useMushafSettingsStore.setState(NO_AIDS);
     return;
   }
-  const restore =
-    saved.savedAids && !showsArabicOnly(saved.savedAids)
-      ? saved.savedAids
-      : FALLBACK_AIDS;
-  useMushafSettingsStore.setState(restore);
+  restoreAids(saved.savedAids);
   saved.setSavedAids(null);
 }
 

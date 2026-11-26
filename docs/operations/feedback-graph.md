@@ -15,7 +15,7 @@ The node-and-edge contract for how a piece of feedback becomes a shipped, verifi
 **Owner decisions added 2026-11-01** (the target, §[Target 2026-11-01]):
 
 - Cadence: an internal beta every day, a public beta every two days, production every week.
-- The owner confirms two things only: a public-beta release and a production release, each by an `owner-reply:` comment that names the build. Everything else runs unattended, the rollout ramp included.
+- The owner confirms one thing: a public-beta release, by an `owner-reply:` comment that names the build. Production is weekly with no reply (Graph v2, D5 A, owner 2026-11-26): the last public beta with a READY audit and seven clean days starts the ramp, unless the owner replied `hold prod` (`docs/operations/standing-rules/versioning-publishing.md`). An owner `go prod <build>` reply still works. Everything else runs unattended, the rollout ramp included.
 - The ramp for a weekly release is three days (1 %, 2 %, 5 %, then 100 %), not Apple's seven. A health gate holds it.
 - The device matrix is the Pixel 3, the test iPhone and the Samsung Galaxy A10s. BrowserStack is out.
 - Every role verifies its own work on devices. An adversarial Release Auditor stands between the internal beta and every promotion.
@@ -156,6 +156,7 @@ Each role is one scheduled run with one skill. It reads the reports of the roles
 | **Retro** | cloud routine `qariah-weekly-retro`, Friday 17:00 PT | the week's `run-health` lines, the audit verdicts, `escaped-defects.mjs`, the owner queue, the auto-sprint plans | `planning/retro-week-<YYYY>-W<WW>.md`; ONE draft PR with at most three changes, each with an evidence line | every number has a source line; a change with no evidence line does not go in; it reads the previous week's proposals and reports which merged | new (2026-11-06, registered disabled) |
 | **Upstream Steward** | cloud routine, Monday 18:00 UTC (after `upstream-sync.yml`) | the sync PR or the conflict issue, `DIVERGENCE_LEDGER.md`, the open Qariah PRs on `thebayaan/Bayaan` | the sync PR ready with `upstream-sync` and every conflict file's resolution; `docs/operations/upstream-conflicts.ndjson`; the seam report on the PR; an RFC seed in `planning/rfc-seeds/`; a held sync as an owner decision | tsc, the full Jest suite, the duplicate-key, branding and URL-leak checks on the merged tree; the Integrator's beta on both platforms is the merge gate (`adopt.upstreamSync`) | new (2026-11-06), enabled |
 | **Rollout Watcher** | the mirror launch agent every 6 hours, plus triage Step 1.5 | `active-rollout.json`, Sentry release health, Play vitals | the Android fraction; a pause; the ramp completion; `prod-close.mjs` | the store read-back after every write | exists; pause and complete are new authority |
+| **Scoper** | cloud routine, Monday (step 2c); the replies every day (step 2b); the metric readings in `signals-snapshot.yml` | the open `feature-request`, `enhancement` and `needs-decision` issues, the feedback themes of the week, `TECH_DEBT.md`, the open upstream RFCs, the Daily card numbers, `docs/product/direction.md`, the owner's `go|later|drop feature <n>` replies (on the card or on the `brief-<n>` queue item) | at most two `brief` issues a week; one owner-queue `decision` item `brief-<n>` (P1) for each, closed when the reply is applied; the labels `brief:approved`, `brief:later`, `brief:met`, `brief:not-met`; the `BRIEFS` section of the card; the 7-day and 28-day readings on a shipped brief | `scripts/scoper.mjs file` refuses an incomplete brief or a third one; a reply applies once (a marker comment); the reading names the snapshot file | new (2026-11-05) |
 | **Steward** | cloud routine every 4 hours (`qariah-steward`, Gmail connector for the backup email) | the open `owner-queue` issues, the owner's replies, the failed scheduled workflow runs of the last 24 h (`scripts/workflow-red.mjs`, since 2026-11-18), the Integrate verdict of `pipeline-status.mjs` before a "has an owner" answer, git, the repository, the read-only APIs | an answer and a close; `loop-actionable` with an Evidence block; a small docs PR; an assignment, a phone push (`owner-push.yml`) and, only when the push is not delivered, one email for an owner-only item | it re-reads the live state before an escalation; it validates the Evidence block with `evidence-block.mjs`; its run-health line | new (2026-11-04) |
 
 ### The weekly cycle
@@ -171,13 +172,18 @@ every day     08:13 UTC collectors → cloud Triage → card
 every 2 days  Auditor: READY public beta <build> on the card
               owner reply  `go public-beta <build>`
               Promoter: --public-beta on both stores · mirror · privacy check · stamp
-Monday        Auditor: production gate on the public beta that soaked ≥ 2 days
+Monday        Scoper (cloud Triage, step 2c): candidates → ≤ 2 brief issues → BRIEFS on the card,
+              one owner-queue item each (NEEDS YOU, the Steward's 9am batch)
+              owner reply  `go feature <n>` | `later feature <n>` | `drop feature <n>` (once a week)
+              Auditor: production gate on the public beta that soaked ≥ 2 days
               READY production <build> on the card (with the owner residual cases)
               owner reply  `go prod <build>`
               Promoter: --prod archive · asc-phased-release.mjs status --require · submit · Play 1%
 Tue–Thu       Rollout Watcher: Apple days 1–3 (1 %, 2 %, 5 %); Android mirrors the rung
 Friday        Rollout Watcher: health gate green → `asc-phased-release.mjs complete` and Android 100%
-              → prod-close.mjs closes the fixed issues, resolves Sentry
+              → prod-close.mjs closes the fixed issues, resolves Sentry (a brief too: "shipped")
++7, +28 days  Scoper (signals-snapshot.yml): the brief's metric from the snapshot → a reading comment;
+              at 28 days brief:met or brief:not-met
 ```
 
 ### The ramp (replaces the 7-day ramp for a weekly release)
@@ -239,13 +245,25 @@ A store cannot take a build back from a phone. A rollback is a **stop** plus a *
 
 **Resume.** `resume <build>` (an owner reply) resumes a paused iOS phased release when the cause was not the build (an ingestion gap, a holiday). Android has no resume: a halted release stays halted, and the next version code starts at 1 %.
 
+### The Scoper (feature direction stays human)
+
+**Why.** New features started only at a sprint kickoff that the owner ran by hand; the auto-sprint held every `feature-request` and `needs-decision` item (since 2026-11-11 it takes feature work only as `scoped` issues); there was no direction document; #531 waited three weeks for a decision. The owner decided (2026-11-04): feature briefs get one weekly owner reply, and direction stays human.
+
+**What it is.** A weekly step (`.claude/skills/qariah-scoper/SKILL.md`, `scripts/scoper.mjs`, rules in `scripts/lib/scoper.mjs`). Every Monday the cloud triage routine (step 2c) runs `scoper.mjs candidates`: the open `feature-request`, `enhancement` and `needs-decision` issues, the feedback themes of the week (user-voice issues by theme label; the machine lanes are out), the `TECH_DEBT.md` rows whose text names a user-facing thing, the open upstream RFCs by the owner, and the JOURNEY, ACTIVE and USE numbers of the newest Daily card (the snapshot's `card` section; the cloud has no bucket key). The score is a rule: the source weight (feature request 3, decision 2, enhancement 2, theme 2, debt 1, RFC 1), plus 1 at 14 days and 1 at 28 days of age, plus 1 for a theme of the week. The session reads `docs/product/direction.md` first, then writes at most two briefs in the fixed form (Problem with issue numbers and counts; Users; Success metric as a dotted path in the snapshot with a baseline and a target; Smallest scope; Non-goals; Flag plan; Upstream check, RFC or seam; Risk; Cost in sprint days). `scoper.mjs file` refuses a brief that misses a part, a third brief in seven days, and a second brief for one source; it files the issue with the label `brief`, comments on each source issue, and files one owner-queue `decision` item (key `brief-<n>`, P1, run `triage`), because the owner queue is how an unattended run asks the owner (2026-11-04). The item shows under NEEDS YOU on the card, in the daily note and on the Pipeline page, and the Steward escalates it in the 9am PT batch (the label `escalated` sends the phone push of `owner-push.yml`); it never answers or closes it.
+
+**The reply.** The Daily card lists the briefs under `BRIEFS`. The owner answers each one once, on the card or on its `brief-<n>` queue item: `owner-reply: go feature <n>` (label `brief:approved`: sprint scope for the next kickoff Step 3.5; the auto-sprint takes feature work only as `scoped` issues with a `### Scope` block, `scopedPickup` since 2026-11-11, and every eligible scoped bundle in one run since 2026-11-24, #1125), `later feature <n>` (label `brief:later`, held), `drop feature <n>` (closed, not planned). `scoper.mjs replies` applies each reply once (a marker comment) in step 2b every day, and closes the queue item of each decided brief. The phrases are in `owner-actions.json` → `replies` with no effect of their own; `promotion-approval.mjs` does not count `go feature` as a near miss of `go public-beta`.
+
+**The reading.** The fix PR carries `Refs #<brief>`, so `stamp-fixed-in.mjs` stamps the build and `prod-close.mjs` closes the brief at production with the date. From that date, `scoper.mjs read` (a step of `signals-snapshot.yml`, which has the snapshot file and the bucket key) comments the metric at 7 days and at 28 days, and at 28 days labels the brief `brief:met` or `brief:not-met`. A cell that cannot be read (`"<5"`, a missing section) is not met. The baseline is the brief's number, or the value in the snapshot of the production date.
+
+**Where it runs, and why.** The candidates, the briefs and the replies run in the cloud routine: it runs every day, reads the replies already, writes only issues and the card, and needs no device and no Mac. The readings run in the snapshot workflow, because neither the Mac nor the cloud holds the signals bucket key; the workflow already has `issues: write` (the anomaly step).
+
 ### Decisions (2026-11-04)
 
 Owner replies in chat, 2026-11-04, on the review of the nine practices (adversarial review, simplify reviews, upstream, test generation, retros, user feedback, scoping, UX, anomalies):
 
 - **Store replies stay with the owner.** Agents draft; the owner names the numbers; no auto-post.
 - **Upstream:** an agent may merge an upstream sync into `qariah-main` after a green verification beta on both platforms. Upstream posts to `thebayaan/Bayaan` have no queue limit since 2026-11-24 (owner; it was about 6 open, the S29 rule). The mechanism is the Upstream Steward (item 3 of the plan; built 2026-11-06: `.claude/routines/qariah-upstream-steward.md`, `adopt.upstreamSync` in the policy, `scripts/upstream-seam.mjs`, `scripts/upstream-queue.mjs`; the routine is enabled since 2026-11-06). A sync that conflicts in a Qariah seam file (auth, user-state, branding, flags, catalog), or changes the Expo major is HELD for the owner (the limit of 60 conflict files ended 2026-11-24).
-- **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; not built yet).
+- **Feature direction:** feature briefs get one weekly owner reply; direction stays human. The mechanism is the Scoper (item 7 of the plan; built 2026-11-05, "The Scoper" above; `docs/product/direction.md`, signed off by the owner's delegate on 2026-11-14, PR #758; closed 2026-11-21 and opened again from `qariah-main` on 2026-11-25, owner).
 - **UX (item 8):** a screen change gets 2 or 3 mocks before its code, critiqued by a fresh agent, and the owner picks one with one reply from his phone. The mechanism is the UX Designer (`.claude/skills/qariah-uxd/SKILL.md`, with `docs/design/design-rules.md` and `docs/design/ux-critique-checklist.md`; built 2026-11-06, first run on #531).
 - **Build order:** anomaly detection and the rollback path (done above), then scoping (7), then the UX agent (8), then test generation and retros (4, 5), then upstream (3), then adversarial review, simplify reviews and feedback (1, 2, 6).
 - **Test generation (item 4, built 2026-11-06):** every fix PR carries a test (Jest, a script test, a Maestro flow or a catalog case) or one line `No test: <why>`; `scripts/check-fix-has-test.mjs` applies the rule to a PR, and `scripts/ci-local.mjs --pr` prints it as an advisory line first (a blocking step after a week with no false FAIL). A feature task gets its test plan from a fresh subagent that reads the brief and the design before the code (`planning/test-plans/<task>.md`, the Signals method; `qariah-sprint-execute` Step 3 item 0). Every escaped defect becomes a test or a check (`qariah-post-sprint` Step 6.5).
@@ -334,7 +352,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Rule order (first match wins):** 1 incident umbrella · **1a `fixed-in:<build>` label or ledger row → awaiting-release (2026-09-27)** · 2 `remediation-drafted` → awaiting-merge · 3 wontfix/invalid/duplicate · 4 release-health · **4a `needs-decision` → decision (new)** · **4b `loop-actionable` → actionable, loopEligible unless pinned or fixed-in (new)** · 5 review · 6 feature-request · 7 native-crash · 8 investigation · 9 `testflight`/`app-store`/`email`/`feedback` → feedback · 10 `sentry`/`bug`/`crash` → actionable · 11 other.
 - **State stores:** `docs/operations/triage-state.md` (Pinned open / Fixed in build / Do not reopen; hand-edited, machine-parsed) · `docs/operations/active-rollout.json` (rollout watch, `buildsToWatch`) · the pinned digest issue.
 - **Attribution checklist before any escalation:** v1 vs v2 by frame content, `environment`, `device.simulator`, virtualized model ids (`iPhone99,7`, `VPHONE300AP`), the error code and platform (QARIAHV2-20 lesson).
-- **Exits that are not fixes:** feature-request → sprint scoping (kickoff GATE 1 for human sprints; HELD for the auto-sprint) · support/how-to → reply · distribution (Play enrollment) → owner Play Console · content judgment → owner (`needs-decision`).
+- **Exits that are not fixes:** feature-request → **the Scoper** (Monday: at most two `brief` issues a week from the open `feature-request`, `enhancement` and `needs-decision` issues, the feedback themes, the TECH_DEBT rows with product impact and the open upstream RFCs; the owner replies `go`, `later` or `drop feature <n>` on the Daily card or on the brief's owner-queue item; an approved brief is sprint scope for kickoff Step 3.5; the auto-sprint takes feature work only as `scoped` issues (`scopedPickup`); §[Target 2026-11-01] "The Scoper") · support/how-to → reply · distribution (Play enrollment) → owner Play Console · content judgment → owner (`needs-decision`).
 - **Gaps:** `user-feedback` label is orphaned (map to `feedback`). Stage-2 device breadth is the three local devices (BrowserStack is out, 2026-11-01).
 
 ### L3 — Root cause (the promotion edge)
@@ -441,6 +459,7 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | ~~11~~ | ~~Anomaly detection: `scripts/signals/anomaly.mjs`, the `anomaly` issues, Step 2.5 first~~ | done 2026-11-04 |
 | 12 | The rest of the plan of 2026-11-04 (see "Decisions"): the Scoper (7), the UX agent (8), test generation and retros (4, 5), the Upstream Steward (3), the adversarial diff review in the Auditor (1), the simplify reviews (2), `needs-info` expiry and feedback themes (6) | each is a PR of its own |
 | ~~13~~ | ~~The owner queue and the Steward: `scripts/owner-queue.mjs`, the routine `qariah-steward`, the run hooks, `RUN OVER`~~ | done 2026-11-05 (see "Owner queue and the Steward") |
+| 14 | The Scoper: the first Monday run; a path from `brief:approved` to `scoped` issues for the auto-sprint (`scopedPickup`, 2026-11-11). `docs/product/direction.md` was signed off on 2026-11-14 (PR #758) | feature direction stays human, one reply a week |
 
 ### Negative constraints
 

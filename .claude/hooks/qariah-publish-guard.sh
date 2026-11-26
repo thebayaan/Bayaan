@@ -198,7 +198,10 @@ promotion_command() {
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
 # A glob (* ? [) makes bash run a file other than the text names, so refuse it too (#1066).
-if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
+# 2026-11-26 (review of D5): a bare `$` too. `--notes-file=/x$IFS--fraction=1` is one token to
+# shlex, and two words to bash, so it smuggled a second flag past the shape check. Also `\`, `~`
+# and `!` (history and home expansion), as auditor_lab_command refuses them.
+if any(t in cmd for t in ('`', '$', '\\', '~', '!', '<', '>', '|', ';', '\n', '(', ')', '{', '}', '*', '?', '[')):
     raise SystemExit(0)
 # [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
 parts = cmd.split('&&')
@@ -231,28 +234,75 @@ if not toks:
     raise SystemExit(0)
 script, args = os.path.basename(toks[0]), toks[1:]
 ok = False
+build = None
+shape = None
 if script == 'ios-archive.sh':
-    ok = sorted(args) == sorted(['--upload', '--public-beta', '-y'])
+    if sorted(args) == sorted(['--upload', '--public-beta', '-y']):
+        ok, shape = True, 'pb-ios'
+    elif sorted(args) == sorted(['--upload', '--prod', '-y']):
+        # Production on iOS (D5 A): a clean-icon "Qariah" archive. The public-beta binary
+        # carries the PB icon and "Qariah PB", so it cannot go to the App Store.
+        ok, shape = True, 'prod-ios'
 elif script == 'android-archive.sh':
     ok = sorted(args) == sorted(['--bundle', '--prod'])
+    shape = 'pb-aab' if ok else None
 elif script == 'android-upload-play.sh':
     # No path: the script then takes the AAB of its own tree, the one that was just built.
     ok = args == ['--track=beta']
-elif script == 'testflight-public-beta.mjs':
-    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
-    rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
-    ok = '--apply' in args and len(m) == 1 and not rest
-    # It must be the committed script of the project, not a file of the same name.
+    shape = 'pb-play' if ok else None
+def project_script():
+    # It must be the committed script of the project, not a file of the same name, and the
+    # command must be one part (no cd in front).
     proj = os.environ.get('QP_PROJ', '')
     cwd = os.environ.get('QP_CWD', '') or proj
     real = os.path.realpath(os.path.join(cwd, toks[0]))
-    ok = ok and len(parts) == 1 and bool(proj) and \
+    return len(parts) == 1 and bool(proj) and \
         real == os.path.realpath(os.path.join(proj, 'scripts', script))
+if script == 'testflight-public-beta.mjs':
+    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
+    rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
+    ok = '--apply' in args and len(m) == 1 and not rest and project_script()
     if ok:
-        print('BUILD|' + m[0].split('=')[1])
-if ok:
+        build, shape = m[0].split('=')[1], 'pb-tf'
+elif script == 'asc-submit-release.mjs':
+    # Weekly production, iOS (Graph v2, D5 A): submit the approved TestFlight build as a new
+    # App Store version with a phased release. Exactly --build, --whats-new-file (an absolute
+    # path) and --apply.
+    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
+    wn = [a for a in args if re.fullmatch(r'--whats-new-file=/[A-Za-z0-9._/-]+', a)]
+    ok = sorted(args) == sorted(m + wn + ['--apply']) and len(m) == 1 and len(wn) == 1 and project_script()
+    if ok:
+        build, shape = m[0].split('=')[1], 'prod-asc'
+elif script == 'play-rollout-mirror.mjs':
+    # Weekly production, Android: put the approved public-beta version code from the beta
+    # track on production at 1 %. Exactly these words; the mirror then follows the iOS rung.
+    m = [a for a in args if re.fullmatch(r'--version-code=\d+', a)]
+    nf = [a for a in args if re.fullmatch(r'--notes-file=/[A-Za-z0-9._/-]+', a)]
+    want = ['promote', '--from=beta', '--fraction=0.01', '--apply']
+    ok = len(args) == 6 and args[:1] == ['promote'] and len(m) == 1 and len(nf) == 1 and \
+        sorted(args) == sorted(want + m + nf) and project_script()
+    if ok:
+        build, shape = m[0].split('=')[1], 'prod-play'
+if build:
+    print('BUILD|' + build)
+if ok and shape:
+    print('SHAPE|' + shape)
     print('CMD|' + script)
 PY
+}
+
+# The scripts that a publish in the project (main) checkout runs must be the trunk's: the named
+# script, owner-reply.mjs (the guard's own verify) and scripts/lib/, each equal to
+# origin/qariah-main in the working tree, and no untracked file under scripts/ (review of D5,
+# 2026-11-26). Fails closed when origin/qariah-main is not there.
+proj_scripts_on_trunk() { # $@ = paths under scripts/
+  local proj="${CLAUDE_PROJECT_DIR:-}" p
+  [ -n "$proj" ] || return 1
+  git -C "$proj" rev-parse -q --verify refs/remotes/origin/qariah-main >/dev/null 2>&1 || return 1
+  for p in "$@"; do
+    git -C "$proj" diff --quiet origin/qariah-main -- "scripts/$p" 2>/dev/null || return 1
+  done
+  [ -z "$(git -C "$proj" ls-files --others --exclude-standard -- scripts 2>/dev/null)" ] || return 1
 }
 
 # Ask GitHub, through the committed script, for the started publish. Prints
@@ -406,11 +456,15 @@ auditor_lab_admitted() {
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
 
 # 1) Always-banned, every mode.
-printf '%s' "$cmd" | grep -Eq -- '(^|[[:space:]])--no-verify([[:space:]]|$)' \
+# grep reads one line at a time, so a `\` + newline split a command over two lines and its
+# flag escaped every deny below (2026-11-26, reproduced on qariah-main). Every deny reads the
+# command as ONE line: cmd_one turns each newline into a space.
+cmd_one="$(printf '%s' "$cmd" | tr '\n\r' '  ')"
+printf '%s' "$cmd_one" | grep -Eq -- '(^|[[:space:]])--no-verify([[:space:]]|$)' \
   && deny "--no-verify is banned (hard-rule #7). A pre-commit failure means the commit didn't happen — fix it and make a NEW commit."
-printf '%s' "$cmd" | grep -Eq -- 'git[[:space:]]+commit([[:space:]].*)?--amend' \
+printf '%s' "$cmd_one" | grep -Eq -- 'git[[:space:]]+commit([[:space:]].*)?--amend' \
   && deny "git commit --amend is banned (hard-rule #8). Always a new commit."
-printf '%s' "$cmd" | grep -Eq -- 'git[[:space:]]+push([[:space:]].*)?(--force([[:space:]]|=|$)|--force-with-lease|[[:space:]]-f([[:space:]]|$))' \
+printf '%s' "$cmd_one" | grep -Eq -- 'git[[:space:]]+push([[:space:]].*)?(--force([[:space:]]|=|$)|--force-with-lease|[[:space:]]-f([[:space:]]|$))' \
   && deny "force-push is banned (hard-rule #6). Never force-push, ever."
 
 # 2) Autonomous-run publish ceiling.
@@ -427,33 +481,74 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # Added 2026-11-01: --track=beta and --upload=beta. The Play beta track IS the public beta
   # on Android, so the old ceiling let an autonomous run publish it with no approval.
   # Also the TestFlight step that puts a build in front of the external group.
-  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply'
+  # `play-rollout-mirror.mjs mirror --apply` too (review of D5): it raises the Android production
+  # fraction to the iOS rung, also after a `hold prod`. The launch agent runs it outside any
+  # Claude session, so the hook never sees that run. `halt --apply` (a stop) stays allowed.
+  # Added 2026-11-26 (Graph v2, D5 A): the two production writes of the weekly path, an App
+  # Store version submit and a Play promote with --apply. Before this, an autonomous run could
+  # run `play-rollout-mirror.mjs promote --apply` with no approval.
+  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply|asc-submit-release\.mjs[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*(promote|mirror)[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*--apply[^;&|]*(promote|mirror)'
 
   # The shell removes quotes and backslashes, and these greps read text. So read the text
   # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
-  cmd_flat="$(printf '%s' "$cmd" | tr -d "'\"\\\\")"
+  # One line (see cmd_one), with quotes and backslashes removed.
+  cmd_flat="$(printf '%s' "$cmd_one" | tr -d "'\"\\\\")"
+
+  # A glob in the name of a production script (`testflight-public-beta.m?s --apply`) runs that
+  # script, but no pattern below reads its name. Refuse a word with a glob character that looks
+  # like a path or a file name (it has a `/`, or a `.` and letters), in a command with a publish
+  # flag. `ls scripts/*.sh` with no publish flag stays allowed.
+  if printf '%s' "$cmd_flat" | grep -Eq -- '--apply|--prod|--public-beta|--track|--upload|(^|[[:space:]])(promote|complete|resume)([[:space:]]|$)' \
+     && QG_CMD="$cmd_one" python3 -c '
+import os, re, sys
+for w in os.environ["QG_CMD"].split():
+    if re.search(r"[*?\[]", w) and ("/" in w or re.search(r"\.[A-Za-z*?\[]", w)):
+        sys.exit(0)
+sys.exit(1)'; then
+    deny "AUTONOMOUS MODE: a glob in a script name, in a command with a publish flag. Name the script in full."
+  fi
 
   # A session must not write Omar's approval. This stops an accident or an injected
   # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
   printf '%s' "$cmd_flat" | grep -Eqi -- 'owner-reply:[[:space:]]*go[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
     && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
+  # 2026-11-26 (D5 A): the weekly path reads the Auditor's and the Promoter's record lines as
+  # its approval, so a command must not write one by hand either. The scripts build these
+  # lines in code (release-audit.mjs post, owner-reply.mjs promotion, weekly-prod.mjs plan).
+  printf '%s' "$cmd_flat" | grep -Eqi -- 'promotion:[[:space:]]*(PLANNED|STARTED|DONE|FAILED)[[:space:]]|release-audit:[[:space:]]*(NOT[[:space:]]+)?READY[[:space:]]' \
+    && deny "AUTONOMOUS MODE: only the scripts write a release record line (READY, PLANNED, STARTED, DONE). Do not put the text of one in a command."
 
   # The one way through: the exact publish commands, with a started publish that GitHub
-  # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta only:
-  # the production path is Phase 2.
+  # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta: the
+  # four shapes of promotion_command. Production (D5 A, 2026-11-26): the two store writes of
+  # the weekly path, for the approved build, in the main checkout.
   promo_admitted=0
   if printf '%s' "$cmd_flat" | grep -Eq -- "$publish_re"; then
     promo="$(promotion_command "$cmd" "$hook_cwd")"
     if [ -n "$promo" ]; then
       approved="$(verified_promotion)" \
-        || deny "AUTONOMOUS MODE: no started public-beta publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta --write', then 'promotion start'. Only Omar's reply makes one."
+        || deny "AUTONOMOUS MODE: no started publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta|prod --write', then 'promotion start'. Only Omar's reply, or for production the weekly rule (D5 A), makes one."
       read -r appr_action appr_build appr_sha <<<"$approved"
-      [ "$appr_action" = public-beta ] \
-        || deny "AUTONOMOUS MODE: the approval is for $appr_action. Only public beta has a publish path today."
       promo_script="$(printf '%s\n' "$promo" | sed -n 's/^CMD|//p')"
-      if [ "$promo_script" = testflight-public-beta.mjs ]; then
-        [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$appr_build" ] \
-          || deny "AUTONOMOUS MODE: the command names another build than the approved build $appr_build."
+      promo_shape="$(printf '%s\n' "$promo" | sed -n 's/^SHAPE|//p')"
+      # Each approval admits only its own shapes (2026-11-26, D5 A). A public-beta approval
+      # admits the four public-beta shapes. A production approval (an owner `go prod` reply or
+      # the weekly path) admits three: the iOS --prod archive in a tree that is ONE records
+      # commit on the approved commit (so its build is the approved build + 1), the App Store
+      # submit of that build, and the Play promote of the approved version code from the beta
+      # track at 1 %. No phased-release change, no Play production upload.
+      case "$appr_action:$promo_shape" in
+        public-beta:pb-ios | public-beta:pb-aab | public-beta:pb-play | public-beta:pb-tf) ;;
+        prod:prod-ios | prod:prod-asc | prod:prod-play) ;;
+        *) deny "AUTONOMOUS MODE: the started publish is $appr_action $appr_build; it does not admit this $promo_script command." ;;
+      esac
+      want_build="$appr_build"
+      [ "$promo_shape" = prod-asc ] && want_build=$((appr_build + 1))
+      if [ "$promo_shape" = pb-tf ] || [ "$promo_shape" = prod-asc ] || [ "$promo_shape" = prod-play ]; then
+        proj_scripts_on_trunk "$promo_script" owner-reply.mjs lib \
+          || deny "AUTONOMOUS MODE: scripts/$promo_script, scripts/owner-reply.mjs or scripts/lib/ in the project checkout differ from origin/qariah-main, so they are not the approved scripts."
+        [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$want_build" ] \
+          || deny "AUTONOMOUS MODE: the command names another build than the approved build $want_build."
       else
         verdict="$(resolve_build_tree "$cmd" "$hook_cwd")"
         case "$verdict" in
@@ -462,8 +557,26 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
         while IFS= read -r _line; do
           [ -z "$_line" ] && continue
           tree="${_line#TREE|}"
-          [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
-            || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+          if [ "$promo_shape" = prod-ios ]; then
+            # One records commit on the approved commit: HEAD's only parent is the approved
+            # commit, and HEAD changes files under planning/ only. The code is the code that
+            # the Auditor marked READY; only the build number moves (+1).
+            [ "$(git -C "$tree" rev-parse HEAD^ 2>/dev/null)" = "$appr_sha" ] \
+              && ! git -C "$tree" rev-parse -q --verify HEAD^2 >/dev/null 2>&1 \
+              || deny "AUTONOMOUS MODE: an iOS production archive needs a tree that is one records commit on the approved commit $appr_sha."
+            _changed="$(git -C "$tree" diff --name-only --no-renames HEAD^ HEAD 2>/dev/null)" \
+              || deny "AUTONOMOUS MODE: cannot read the records commit of $tree."
+            [ -n "$_changed" ] && ! printf '%s\n' "$_changed" | grep -qv '^planning/' \
+              || deny "AUTONOMOUS MODE: the commit on top of $appr_sha in $tree must change files under planning/ only."
+            # No tracked file may differ from HEAD anywhere in the tree: the archive must build
+            # the committed code, which is the audited code.
+            [ -z "$(git -C "$tree" status --porcelain --untracked-files=no 2>/dev/null)" ] \
+              && git -C "$tree" status --porcelain >/dev/null 2>&1 \
+              || deny "AUTONOMOUS MODE: $tree has changed tracked files, so its code is not the approved commit."
+          else
+            [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
+              || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+          fi
           # A publish changes version files in the tree, so those may differ. The scripts may not.
           _top="$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$_top" ] \
             || deny "AUTONOMOUS MODE: cannot read the git tree of $tree."

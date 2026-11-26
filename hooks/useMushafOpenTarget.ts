@@ -8,6 +8,7 @@ import {useMushafData, type MushafDataState} from '@/hooks/useMushafData';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {isRewayahId} from '@/services/rewayah/RewayahIdentity';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
+import {midPageSurahStartKey} from '@/utils/mushafSurahStart';
 
 /** The /mushaf params that say where it opens (see MushafScreenParams). */
 export type MushafOpenParams = {
@@ -59,7 +60,14 @@ function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
   // A verse with no page: the page of the verse, in the restored rewayah.
   const versePage =
     surah && ayah ? dk.getPageForVerse(`${s}:${parseInt(ayah, 10)}`) : 0;
-  return {page: versePage || surahStart || 1, surahId, verseKey, anchor};
+  return {
+    page: versePage || surahStart || 1,
+    surahId,
+    // Qariah: a surah that starts mid-page opens at its first verse.
+    verseKey:
+      verseKey ?? (surahId ? midPageSurahStartKey(surahId, dk) : undefined),
+    anchor,
+  };
 }
 
 export function useMushafOpenTarget(params: MushafOpenParams): MushafOpenState {

@@ -60,6 +60,8 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     initialized: true,
     rewayah: 'hafs',
     getSurahStartPages: () => ({1: 1, 86: 591, 87: 591}),
+    // At-Tariq (86, 17 verses) ends on 591, where Al-A'la (87) starts.
+    getPageForVerse: (key: string) => (key === '86:17' ? 591 : undefined),
     switchRewayah: jest.fn(() => Promise.resolve()),
     subscribeCacheChanges: () => () => undefined,
     getCacheVersion: () => 0,
@@ -193,6 +195,20 @@ it('a surah link asks for its first page and names the surah', () => {
     targetPage: 591,
     targetSurahId: 86,
   });
+});
+
+// @ai Qariah: a surah below another on its page (Al-Masad on 603, 2026-11-24).
+it('a link to a surah that starts mid-page flashes its first verse', () => {
+  route({page: '50'});
+  route({surah: '87'});
+  expect(request()).toMatchObject({targetPage: 591, targetSurahId: 87});
+  expect(flashes).toEqual(['87:1@591']);
+});
+
+it('a link to a surah that opens its page flashes nothing', () => {
+  route({page: '50'});
+  route({surah: '86'});
+  expect(flashes).toEqual([]);
 });
 
 it('an ayah link (with its page) asks for the page and no surah', () => {

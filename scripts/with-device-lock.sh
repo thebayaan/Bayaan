@@ -30,6 +30,7 @@
 #     Maestro does NOT read ANDROID_SERIAL: pass `maestro --device "$ANDROID_SERIAL"`.
 #   * Exit code is the wrapped command's exit code (or 1 on lock timeout / usage error).
 
+# The Device Broker (scripts/device-lease.mjs run) wraps this lock; new callers use the broker.
 set -u
 
 SERIAL=""

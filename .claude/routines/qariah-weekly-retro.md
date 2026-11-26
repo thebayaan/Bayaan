@@ -5,8 +5,11 @@ How to use this file (for the owner):
 - The routine's prompt at https://claude.ai/code/routines is one line:
     Follow .claude/routines/qariah-weekly-retro.md in the repository exactly.
   A change to this file changes the routine when it merges to qariah-main.
-- Schedule: Friday 17:00 PT (CRON_TZ=America/Los_Angeles 0 17 * * 5), after the Friday
+- Schedule: Saturday 08:00 PT (CRON_TZ=America/Los_Angeles 0 8 * * 6), after the Friday
   ramp completion of the weekly cycle (docs/operations/feedback-graph.md "The weekly cycle").
+  It was Friday 17:00 PT until 2026-11-26. That is Saturday 01:00Z, inside the train window of the
+  Usage Budget (23:00-03:30Z, W4 #1163), so a gated retro would skip each week. 16:00Z is outside the
+  train and the Auditor windows, and it is still the same ISO week.
 - Environment: `qariah-triage` (read-only store keys; the GitHub token can push a branch
   and open a pull request, as the daily triage routine's step 7 does).
 - The routine is `trig_01GLfaFsK9BBsTiAzNGvtP1s`. Enabled on 2026-11-07 (owner plan of 2026-11-06: "Do it all").
@@ -22,12 +25,24 @@ The retro is about the pipeline (the Triage, the Fixer, the Integrator, the Rele
 Auditor, the Promoter, the Rollout Watcher, the Steward), not about the app. A sprint
 retro (`planning/retro-sprint-<N>.md`) covers the app.
 
+Since Graph v2 (`docs/operations/graph-v2.md`, decision D7 A, 2026-11-26) the retro reads every
+lane, not only the scheduled runs: the daily digests carry the close notes of the interactive
+sessions (input 10), and the weekly numbers of the contract are one script (input 11). The
+lessons ledger `docs/operations/lessons.ndjson` is the memory of the retro (input 12).
+
+**This run survives a lost run** (contract, "Robustness"). It writes its skeleton page and
+pushes it before the long reads (step 2b), and it pushes again after each step that took long.
+A run that dies leaves a partial page on its branch; the next run, or the catch-up fire of the
+Steward (section 1c), resumes it. The retro is low priority in the Usage Budget: it waits for the
+train and the Auditor.
+
 ## 0. Hard rules (read first)
 
 - Never write, edit or commit app code (`app/`, `components/`, `services/`, `modules/`,
   `config/`, `data/`, `assets/`). The three allowed kinds of change are below (step 5).
-- Your only GitHub writes are the draft pull request (step 5), its one owner-queue item
-  (step 5c) and `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
+- Your only GitHub writes are the pushes of the branch `retro/week-<week>` (steps 2b and 5),
+  the draft pull request (steps 2b and 5), its one owner-queue item (step 5c), the lessons
+  ledger in that PR (step 4) and `node scripts/failure-budget.mjs --apply` (step 5b). Never remove a label from the Daily
   card: only the owner turns a task on again.
 - Never merge. Never run `gh pr ready`. Never edit `docs/operations/active-rollout.json`,
   `docs/operations/auto-sprint-policy.json` (except a `runLimits` number with evidence) or a
@@ -62,6 +77,40 @@ echo "$SINCE .. $UNTIL  week $WEEK"
 The retro covers the comments and the runs from `$SINCE` 00:00 UTC to now. The page is
 `planning/retro-week-$WEEK.md`. If that file already exists on `qariah-main`, this week
 was done: go to step 6 with `SKIPPED`.
+
+## 2b. The skeleton first (resume a lost run)
+
+```bash
+git fetch -q origin "retro/week-$WEEK" 2>/dev/null && echo RESUME || echo NEW
+```
+
+- `RESUME`: an earlier run of this week died, or the Steward fired this run again. Check out
+  the branch (`git checkout -b "retro/week-$WEEK" "origin/retro/week-$WEEK"`), read the page,
+  and do only the inputs and the sections that it marks `_not written yet_`. Never open a second
+  PR: when one is open for the branch, push to it.
+- `NEW`: create the branch, write the skeleton, and push it now:
+
+```bash
+git checkout -b "retro/week-$WEEK"
+mkdir -p planning
+printf '%s\n' "<!-- retro v1 week=$WEEK status=in-progress -->" \
+  "# Pipeline retro — week $WEEK ($SINCE to $UNTIL)" "" \
+  "Status: **in progress**. A page that stays in progress is a run that died; the next run resumes it." "" \
+  "## The numbers" "" "_not written yet_" "" "## The three worst things" "" "_not written yet_" "" \
+  "## Proposed changes" "" "_not written yet_" > "planning/retro-week-$WEEK.md"
+git add "planning/retro-week-$WEEK.md"
+git commit -m "docs(retro): skeleton of the pipeline retro of week $WEEK" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
+git push -u origin "retro/week-$WEEK"
+printf '%s\n' "Status: PARTIAL. The retro of week $WEEK is in progress (the skeleton). This body changes when the page is done." > "$HOME/pr-body.md"
+gh api repos/omar-zarka/qariah-v2/pulls -f title="docs(retro): the pipeline retro of week $WEEK" -f head="retro/week-$WEEK" -f base=qariah-main -F draft=true -f body="$(cat "$HOME/pr-body.md")" --jq .number
+```
+
+The draft PR exists from the first minute, so a run that dies leaves a visible partial record:
+the Steward (section 1c) files an owner-queue item for a `retro/` PR that waits 48 hours.
+
+After each long input below (1, 3, 8, 9, 11), write what you have into the page and push it
+(`git commit` + `git push`, a new commit each time; never amend). In step 4 the final page
+replaces the skeleton, and its first line becomes `<!-- retro v1 week=$WEEK status=done -->`.
 
 ## 3. Read the week (read-only)
 
@@ -153,12 +202,37 @@ From that file, take these inputs. Each one is a line or a number in the page.
    (<why>)`. Judge each finding with Step 3 of `.claude/skills/qariah-hygiene-sweep/SKILL.md`.
    The memory check of that skill is not yours: the Mac task `bi-weekly-claude-self-improvement`
    does it. In an odd week, write `hygiene: next week`.
+10. **The daily digests (every lane).** Read each `planning/digests/<date>.md` on `qariah-main`
+    for the dates of the window. Each page names at most three findings and the lesson of each,
+    from the close notes of the sessions (`<!-- close-note v1 -->` on the work orders), the
+    run-health lines, the owner queue and the merged PRs. Count the days with a page; a day with
+    none is a missed digest (the Steward fires it again, section 1c). List each finding that
+    names a lesson in the "Lessons" section of the page.
+11. **The weekly numbers of Graph v2.**
+    ```bash
+    node scripts/digest-week.mjs --since="$SINCE" --until="$UNTIL"
+    ```
+    It prints one table: PRs by lane and by gate, owner messages per day (from the newest dream
+    record, `planning/dreams/`), owner-queue items and time to answer, disk low-water events,
+    device-presence misses, `rate_limit` stops and the state of the lessons. Copy its rows into
+    "The numbers". A row that says `not read` stays `not read`.
+12. **The lessons.**
+    ```bash
+    node scripts/lessons.mjs list
+    node scripts/lessons.mjs summary
+    ```
+    A lesson with `NEEDS-GUARD` has two occurrences and no guard: the rule of the ledger is that
+    the second occurrence becomes a guard (a hook, a CI check or a script with a test), so a
+    guard is the first kind of change to propose (step 5). An `ESCALATED` lesson recurred after
+    its guard merged: it is a worst thing of the week. Do not run `lessons.mjs check` here: the
+    dream pass on the Mac runs the metrics (some read the session logs).
 
 ## 4. Write the page
 
 Write `planning/retro-week-$WEEK.md`, one page, in this exact shape:
 
 ```markdown
+<!-- retro v1 week=<YYYY>-W<WW> status=done -->
 # Pipeline retro — week <YYYY>-W<WW> (<SINCE> to <UNTIL>)
 
 Written by the routine `qariah-weekly-retro` on <date> from the Daily card (#<card>), the
@@ -175,6 +249,15 @@ run-health alerts, `scripts/escaped-defects.mjs` and `planning/auto-sprints/`.
 | Owner-queue items sent / acted / open | … | … |
 | Hotfix: stop → `go prod` → DONE | … h / … h, or none | … |
 | Auto-sprint plans / builds | … | … |
+| PRs by lane: session / train / records | … | … |
+| PRs by gate: with a Verification block / without | … | … |
+| Owner messages per day (the dream record) | … | … |
+| Owner queue: items asked / median hours to answer | … | … |
+| Disk low-water events (a run under its disk floor) | … | … |
+| Device-presence misses | … | … |
+| `rate_limit` stops | … | … |
+| Daily digests written / days | n / 7 | … |
+| Lessons: sentence / guarded / proven / retired | … | … |
 
 (`Last week` comes from the previous retro page. Write `—` when there is none.)
 
@@ -202,6 +285,11 @@ run-health alerts, `scripts/escaped-defects.mjs` and `planning/auto-sprints/`.
 
 - PR #<n> (<what>): merged | open | closed.
 
+## Lessons
+
+- L-<nnn> <title>: <status>, <n> occurrences (+<k> this week, from <digest dates or evidence>).
+  NEEDS-GUARD / ESCALATED when `lessons.mjs list` says so.
+
 ## The three worst things
 
 1. <one sentence, with the line that proves it>
@@ -225,7 +313,12 @@ Rules for the page:
 
 - Every number has a source line above it. No estimate.
 - A "worst thing" is a fact of the pipeline (a run that died, a gate that let a defect
-  through, a proposal that nobody merged, an escalation with no answer), never a person.
+  through, a proposal that nobody merged, an escalation with no answer, a lesson that recurred
+  after its guard merged), never a person.
+- A worst thing that matches a lesson names it (`L-<nnn>`). One that matches none is a new
+  lesson: add it with `node scripts/lessons.mjs add --title=... --evidence=... --metric=...
+  --match=...` (the metric is one call of `scripts/lessons-metric.mjs` that counts it), and put
+  `docs/operations/lessons.ndjson` in the PR.
 - A "best thing" is a fact too (a gate that caught a defect before READY, a run that
   finished inside its limits every day).
 - When there is nothing to propose, the table says `none`: an empty change is not a change.
@@ -237,6 +330,9 @@ One pull request, with the page and at most three changes. Each change is one of
 - **A standing rule**, in the theme file that it belongs to in `docs/operations/standing-rules/`
   (the index is in "Standing rules" of `CLAUDE.md`; a rule that every session needs goes in "Always-on rules")
   (one bullet, with the date and the evidence line in it).
+- **A guard for a lesson that needs one** (input 12): a hook, a CI check or a script, with its
+  test, and `node scripts/lessons.mjs guard <id> --guard="<path and its test>"` in the same
+  commit. Prefer this kind: a sentence does not stop the next agent.
 - **A test or a check**: a script test in `scripts/__tests__/`, a case in
   `docs/operations/regression-test-plan.md`, a line in `scripts/ci-local.mjs`, or an
   Auditor gate in `.claude/skills/qariah-release-auditor/SKILL.md`.
@@ -250,18 +346,21 @@ Each change names its evidence line in the commit message. A change with no evid
 does not go in. Then:
 
 ```bash
-git checkout -b "retro/week-$WEEK"
 git add planning/retro-week-$WEEK.md <the changed files>
 git commit -m "docs(retro): the pipeline retro of week $WEEK" -m "<the evidence lines>" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
 npm run test:scripts        # only when a script or a script test changed
-git push -u origin "retro/week-$WEEK"
+git push origin "retro/week-$WEEK"
 ```
 
-Open the pull request as a DRAFT with REST (never `gh pr create`):
+The branch and the draft PR exist since step 2b. Write the final body to `$HOME/pr-body.md` and
+put it on the PR with REST (never `gh pr edit`):
 
 ```bash
-gh api repos/omar-zarka/qariah-v2/pulls -f title="docs(retro): the pipeline retro of week $WEEK" -f head="retro/week-$WEEK" -f base=qariah-main -F draft=true -f body="$(cat "$HOME/pr-body.md")"
+gh api -X PATCH repos/omar-zarka/qariah-v2/pulls/<n> -f body="$(cat "$HOME/pr-body.md")"
 ```
+
+When step 2b found no PR for the branch (a resumed run whose first run died before it), open it
+now as a DRAFT: `gh api repos/omar-zarka/qariah-v2/pulls -f title=... -f head="retro/week-$WEEK" -f base=qariah-main -F draft=true -f body=...`.
 
 The body starts with the three answers (Status, What Omar must do, Where each thing is),
 then the page's "The numbers" table and the "Proposed changes" table. The owner marks the
