@@ -307,7 +307,9 @@ const ROWS = {
       placeholders: {ref: '%1$s'},
     },
   ],
-  46: [{catalog: ['Listen']}],
+  // TECH_DEBT #368 (2026-11-25): the Android Ayah of the Day button
+  // (AyahOfTheDayWidget.kt, TalkBack) takes the same Arabic as iOS.
+  46: [{catalog: ['Listen'], widget: ['bayaan_widget_text_listen']}],
   // #981: the iOS microphone purpose string (react-native-audio-api links
   // the record APIs; Qariah does not record).
   47: [{ios: ['NSMicrophoneUsageDescription']}],
