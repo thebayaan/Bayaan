@@ -79,7 +79,8 @@
     "requiredWorkflows": [
       "Lint & Typecheck",
       "Test",
-      "Qariah checks"
+      "Qariah checks",
+      "PR contract"
     ],
     "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list. Since 2026-11-15 the branding check, the duplicate-key check, the Qariah-owned ESLint and the script tests are steps of Qariah checks (.github/workflows/qariah-checks.yml, TECH_DEBT #359; from 2026-10-25 they were steps of Lint & Typecheck and Test), and a merge to qariah-main does not run these gates again: trunkWorkflow (main-check.yml) runs them on the qariah-main head three times a day, and check-ci-health.mjs reads its newest run as the state of qariah-main.",
     "trunkWorkflow": "Main check",
