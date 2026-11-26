@@ -10,7 +10,7 @@ words "make sure the retro & dreaming are robust".
 | The lessons ledger | `docs/operations/lessons.ndjson`, `scripts/lessons.mjs`, `scripts/lib/lessons.mjs` | read by every part |
 | The lesson metrics | `scripts/lessons-metric.mjs`, `scripts/lib/lessons-metric.mjs` | the dream pass (`lessons.mjs check`) |
 | The daily digest | `.claude/routines/qariah-daily-digest.md`, `scripts/digest.mjs`, `scripts/lib/digest.mjs`, `scripts/lib/digest-io.mjs` | cloud routine `trig_01EFYdAp97PXSuS29H5uYxZy`, daily 07:00 PT |
-| The weekly numbers | `scripts/digest-week.mjs` (`weekNumbers` in `scripts/lib/digest.mjs`), inputs 10–12 of `.claude/routines/qariah-weekly-retro.md` | the weekly retro, Friday 17:00 PT |
+| The weekly numbers | `scripts/digest-week.mjs` (`weekNumbers` in `scripts/lib/digest.mjs`), inputs 10–12 of `.claude/routines/qariah-weekly-retro.md` | the weekly retro, Saturday 08:00 PT (moved from Friday 17:00 PT: that is inside the train window) |
 | The dream pass | `.claude/scheduled-tasks/claude-dream-pass/SKILL.md` (synced by `scripts/link-scheduled-tasks.sh`) | Mac task `claude-dream-pass`, Sunday 09:00 PT |
 | The freshness check | Steward section 1c, `scripts/digest-freshness.mjs`, `scripts/lib/digest-freshness.mjs` | the Steward, every 4 hours |
 

@@ -45,10 +45,11 @@ export const RECORDS = [
     trigger: 'trig_01GLfaFsK9BBsTiAzNGvtP1s',
     dir: 'planning/',
     re: /^retro-week-(\d{4}-W\d{2})\.md$/,
-    // The page of week W is written on its Friday 17:00 PT. The next is due on the Friday after.
+    // The page of week W is written on its Saturday 08:00 PT (outside the train and Auditor
+    // windows of the Usage Budget). The next is due on the Saturday after.
     due: k => {
       const [y, w] = k.split('-W').map(Number);
-      return zonedToUtc(addDays(isoWeekMonday(y, w), 11), '17:00');
+      return zonedToUtc(addDays(isoWeekMonday(y, w), 12), '08:00');
     },
     graceHours: 6,
   },

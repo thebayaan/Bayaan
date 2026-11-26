@@ -20,8 +20,8 @@ describe('the dates', () => {
     assert.equal(newestKey(RECORDS[1], paths), '2026-W48');
     assert.equal(newestKey(RECORDS[2], paths), '2026-11-29');
   });
-  it('the retro of W48 makes the next one due on Friday 2026-12-04 17:00 PST', () => {
-    assert.equal(new Date(RECORDS[1].due('2026-W48')).toISOString(), '2026-12-05T01:00:00.000Z');
+  it('the retro of W48 makes the next one due on Saturday 2026-12-05 08:00 PST', () => {
+    assert.equal(new Date(RECORDS[1].due('2026-W48')).toISOString(), '2026-12-05T16:00:00.000Z');
   });
 });
 

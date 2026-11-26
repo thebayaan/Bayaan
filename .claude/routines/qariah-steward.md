@@ -108,7 +108,7 @@ It checks the newest record of each run on `qariah-main` (the rules and their te
 | Record | File | Late when |
 |---|---|---|
 | digest | `planning/digests/<date>.md` | the next page is 4 h past its time (07:00 PT the day after) |
-| retro | `planning/retro-week-<week>.md` | the next page is 6 h past Friday 17:00 PT |
+| retro | `planning/retro-week-<week>.md` | the next page is 6 h past Saturday 08:00 PT |
 | dream | `planning/dreams/<date>.md` | the next record is 24 h past Sunday 09:00 PT |
 
 Each verdict has one `action`:
