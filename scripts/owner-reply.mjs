@@ -22,7 +22,7 @@
 // The public-beta and production approval (scripts/lib/promotion-approval.mjs):
 //
 //   node scripts/owner-reply.mjs promotion list [--json]
-//   node scripts/owner-reply.mjs promotion next --action=public-beta [--write] [--json]
+//   node scripts/owner-reply.mjs promotion next --action=public-beta|prod [--write] [--json]
 //   node scripts/owner-reply.mjs promotion start
 //   node scripts/owner-reply.mjs promotion end --state=DONE|FAILED [--note=<text>]
 //   node scripts/owner-reply.mjs promotion verify
@@ -33,6 +33,11 @@
 // line, which uses up the reply. `verify` is the publish guard's check: it reads
 // the file, reads GitHub again, and prints `<action> <build> <sha>`. `post`
 // refuses the approval text: Omar writes that comment himself.
+//
+// `next --action=prod` takes an owner `go prod` reply first. With none, it takes the weekly
+// production candidate (Graph v2, D5 A; `weeklyProduction` in the policy) when it is
+// approved, and the file then says `mode: weekly`. scripts/weekly-prod.mjs posts the PLANNED
+// notice that this path needs.
 
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -43,16 +48,18 @@ import {
   loadOwnerActions,
   readOwnerReplies,
 } from './lib/owner-actions-facts.mjs';
-import {PREFIX, ownerOf, replyLine} from './lib/owner-replies.mjs';
+import {PREFIX, replyLine} from './lib/owner-replies.mjs';
 import {
   ACTIONS,
   candidates,
+  evaluateWeekly,
   isApprovalText,
   nextApproved,
-  parseEvents,
   promotionLine,
   verifyFile,
+  weeklyCandidate,
 } from './lib/promotion-approval.mjs';
+import {readCardEvents, readWeeklyRule, weeklyClean} from './lib/weekly-io.mjs';
 import {
   DAILY_CARD_TITLE,
   GH_REPO,
@@ -107,20 +114,37 @@ function readApproval() {
 }
 
 function readEvents() {
-  const issue = cardIssueOrExit(dailyCardIssue());
-  // The approval is valid for 7 days, so 60 days of comments hold every event that counts.
-  const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
-    query: {per_page: 100, since},
-    paginate: true,
-  });
-  return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
+  const r = readCardEvents();
+  return r;
+}
+
+// Weekly production (Graph v2, D5 A): the `weeklyProduction` block of the policy, raised to
+// the floors of the rule (WEEKLY_FLOOR). A missing or unreadable block = no weekly path.
+// The weekly rule comes from origin/qariah-main after a fetch, never from the working tree: an
+// edit of the file in a checkout must not turn the standing approval on (review of D5).
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TREE = join(HERE, '..');
+const readWeekly = () => readWeeklyRule(TREE);
+
+// The clean checks of a weekly approval (scripts/lib/weekly-clean.mjs). They run at next,
+// start and verify, so the publish guard runs them on each production command. → '' = clean.
+function weeklyDirty(w, ctx) {
+  return weeklyClean({
+    tree: TREE,
+    w,
+    comments: ctx.comments,
+    owner: ctx.owner,
+    events: ctx.events,
+  }).failure;
 }
 
 function promotion() {
+  const weekly = readWeekly();
   if (sub === 'list') {
     const {events} = readEvents();
     const list = candidates(events);
+    const w = weeklyCandidate(events, {rule: weekly});
+    if (w) list.push(w);
     const ignored = events.filter(e => e.kind === 'ignored');
     if (flags.json) {
       console.log(JSON.stringify({candidates: list, ignored}));
@@ -134,14 +158,21 @@ function promotion() {
   } else if (sub === 'next') {
     if (!ACTIONS.includes(flags.action))
       usage(`--action must be one of ${ACTIONS.join(', ')}`);
-    const {issue, events} = readEvents();
+    const ctx = readEvents();
+    const {issue, events} = ctx;
     const stale = candidates(events).find(
       c => c.action === flags.action && c.state === 'stale',
     );
     if (stale) {
       const url = commentOnIssue(
         issue.number,
-        `${promotionLine({state: 'FAILED', action: stale.action, build: stale.build})} the run stopped with no end line (${stale.reason}). Check which store has the build.`,
+        `${promotionLine({
+          state: 'FAILED',
+          action: stale.action,
+          build: stale.build,
+        })} the run stopped with no end line (${
+          stale.reason
+        }). Check which store has the build.`,
       );
       rmSync(approvalPath(), {force: true});
       console.log(
@@ -149,13 +180,21 @@ function promotion() {
       );
       process.exit(4);
     }
-    const next = nextApproved(events, {action: flags.action});
+    const next = nextApproved(events, {action: flags.action, weekly});
     if (!next) {
       if (flags.json) console.log('null');
       else console.log(`no approved ${flags.action} build`);
       process.exit(3);
     }
+    if (next.mode === 'weekly') {
+      const dirty = weeklyDirty(next, ctx);
+      if (dirty) {
+        console.error(`weekly ${next.build} is not clean: ${dirty}`);
+        process.exit(3);
+      }
+    }
     const file = {
+      ...(next.mode === 'weekly' ? {mode: 'weekly'} : {}),
       action: next.action,
       build: next.build,
       sha: next.ready.sha,
@@ -175,18 +214,28 @@ function promotion() {
     const file = readApproval();
     if (!file)
       throw new Error('no approval file: run `promotion next --write`');
-    const {issue, events} = readEvents();
-    const next = nextApproved(events, {action: file.action});
+    const ctx = readEvents();
+    const {issue, events} = ctx;
+    const next = nextApproved(events, {action: file.action, weekly});
     if (
       !next ||
+      (next.mode === 'weekly') !== (file.mode === 'weekly') ||
       next.build !== String(file.build) ||
       next.approval.id !== file.approvalId
     )
       throw new Error(`${file.action} ${file.build} is no longer approved`);
+    if (next.mode === 'weekly') {
+      const dirty = weeklyDirty(next, ctx);
+      if (dirty) throw new Error(`weekly ${file.build} is not clean: ${dirty}`);
+    }
     const posted = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
       method: 'POST',
       body: {
-        body: `${promotionLine({state: 'STARTED', action: file.action, build: file.build})} commit=${file.sha}`,
+        body: `${promotionLine({
+          state: 'STARTED',
+          action: file.action,
+          build: file.build,
+        })} commit=${file.sha}`,
       },
     });
     file.startedId = posted.id;
@@ -202,16 +251,30 @@ function promotion() {
     const note = typeof flags.note === 'string' ? ` ${flags.note}` : '';
     const url = commentOnIssue(
       issue.number,
-      `${promotionLine({state: flags.state, action: file.action, build: file.build})}${note}`,
+      `${promotionLine({
+        state: flags.state,
+        action: file.action,
+        build: file.build,
+      })}${note}`,
     );
     rmSync(approvalPath(), {force: true});
     console.log(`✓ ${url}`);
   } else if (sub === 'verify') {
-    const {events} = readEvents();
-    const r = verifyFile(readApproval(), events);
+    const ctx = readEvents();
+    const {events} = ctx;
+    const file = readApproval();
+    const r = verifyFile(file, events, {weekly});
     if (!r.ok) {
       console.error(r.reason);
       process.exit(1);
+    }
+    if (file.mode === 'weekly') {
+      const w = evaluateWeekly(events, {build: file.build, rule: weekly});
+      const dirty = weeklyDirty(w, ctx);
+      if (dirty) {
+        console.error(`weekly ${file.build} is not clean: ${dirty}`);
+        process.exit(1);
+      }
     }
     console.log(`${r.action} ${r.build} ${r.sha}`);
   } else {
@@ -234,7 +297,9 @@ try {
     } else {
       const phrases = (loadOwnerActions() || {}).replies || [];
       console.log(
-        `OWNER REPLIES · ${DAILY_CARD_TITLE} #${issue.number} · since ${from}: ${recent.length || 'none'}`,
+        `OWNER REPLIES · ${DAILY_CARD_TITLE} #${
+          issue.number
+        } · since ${from}: ${recent.length || 'none'}`,
       );
       for (const r of recent) console.log(`  ${replyLine(r, phrases)}`);
     }

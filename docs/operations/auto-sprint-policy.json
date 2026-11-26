@@ -8,10 +8,13 @@
     "upstreamSteward": { "maxToolCalls": 500, "maxWallMinutes": 300 },
     "drafts": { "maxToolCalls": 200, "maxWallMinutes": 180 },
     "autoSprint": { "maxToolCalls": 500, "maxWallMinutes": 480 },
+    "worker": { "maxToolCalls": 300, "maxWallMinutes": 240 },
     "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
     "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
     "retro": { "maxToolCalls": 120, "maxWallMinutes": 60 },
     "steward": { "maxToolCalls": 120, "maxWallMinutes": 60 },
+    "digest": { "maxToolCalls": 80, "maxWallMinutes": 45 },
+    "dream": { "maxToolCalls": 300, "maxWallMinutes": 150 },
     "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
     "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
     "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
@@ -89,7 +92,7 @@
     "max": 8
   },
   "pickup": {
-    "_comment": "Loop-actionable issues the loop did not get to (cap overflow, or promoted after the loop ran). The sprint implements these as stories through qariah-sprint-execute. A pickup MUST carry a valid ### Evidence block (scripts/lib/evidence-block.mjs) or it is not a pickup.",
+    "_comment": "Graph v2 (2026-11-26): a scoped worker (workers, qariah-scoped-worker) takes these, one a run, when no scoped bundle is eligible; the train takes none. Loop-actionable issues the loop did not get to (cap overflow, or promoted after the loop ran). The sprint implements these as stories through qariah-sprint-execute. A pickup MUST carry a valid ### Evidence block (scripts/lib/evidence-block.mjs) or it is not a pickup.",
     "bucket": "actionable",
     "requireEvidenceBlock": true,
     "excludePinned": true,
@@ -97,7 +100,7 @@
     "max": 3
   },
   "scopedPickup": {
-    "_comment": "Scoped TECH_DEBT and feature work (owner, 2026-11-11: 'scope the entire feature and tech debt backlog so it gets picked up by the auto sprints automatically ... a sprint a day'). Issues with the label `scoped` and a valid ### Scope block (scripts/lib/scope-block.mjs; size S or M, risk low or medium, no protected area). Every eligible bundle a run (owner, 2026-11-24: 'have Autosprint pick up the 20 scoped issues ... just go for it instead of doing them in batches'; it was one bundle a run since 2026-11-12): the run takes the eligible issues bundle by bundle, the bundle of the lowest `order:<n>` label first (else the oldest), each bundle in `order:<n>` order, with no count limit (max null; a number sets a limit again). An issue with no bundle label is a bundle of one. An issue whose block waits for an open PR is not eligible. The run starts no new story when it is stopNewStoriesAfterMinutes old, so that the close-out (Tier 2 on both platforms, the uploads) fits inside runLimits.autoSprint.maxWallMinutes; the stories it did not start stay open for the next run. The sprint re-validates each block, then implements each item as a story through qariah-sprint-execute. An unfinished item stays open, and the next run takes its bundle first. A failed block, or a story that needs a product decision, gets `needs-decision` and is dropped from the run, as onBlockedProductDecision says. A run that adopts an upstream-sync PR takes none. When the item ships, post-sprint Step 14b stamps fixed-in:<build> on the issue, and the TECH_DEBT row moves to the archive at production (prod-close).",
+    "_comment": "Graph v2 (2026-11-26): the scoped workers take these, ONE bundle a run (workers.bundlesPerRun); the train writes no feature code. Scoped TECH_DEBT and feature work (owner, 2026-11-11: 'scope the entire feature and tech debt backlog so it gets picked up by the auto sprints automatically ... a sprint a day'). Issues with the label `scoped` and a valid ### Scope block (scripts/lib/scope-block.mjs; size S or M, risk low or medium, no protected area). Every eligible bundle a run (owner, 2026-11-24: 'have Autosprint pick up the 20 scoped issues ... just go for it instead of doing them in batches'; it was one bundle a run since 2026-11-12): the run takes the eligible issues bundle by bundle, the bundle of the lowest `order:<n>` label first (else the oldest), each bundle in `order:<n>` order, with no count limit (max null; a number sets a limit again). An issue with no bundle label is a bundle of one. An issue whose block waits for an open PR is not eligible. The run starts no new story when it is stopNewStoriesAfterMinutes old, so that the close-out (Tier 2 on both platforms, the uploads) fits inside runLimits.autoSprint.maxWallMinutes; the stories it did not start stay open for the next run. The sprint re-validates each block, then implements each item as a story through qariah-sprint-execute. An unfinished item stays open, and the next run takes its bundle first. A failed block, or a story that needs a product decision, gets `needs-decision` and is dropped from the run, as onBlockedProductDecision says. A run that adopts an upstream-sync PR takes none. When the item ships, post-sprint Step 14b stamps fixed-in:<build> on the issue, and the TECH_DEBT row moves to the archive at production (prod-close).",
     "bucket": "scoped",
     "label": "scoped",
     "requireScopeBlock": true,
@@ -167,6 +170,57 @@
     "publicBetaEveryDays": 2,
     "devices": { "pixel3": "8BNX1CU9Z", "galaxyA10s": "R9AR20A7FPJ", "testIphone": "00008130-001675D43E98001C" }
   },
+  "usageBudget": {
+    "_comment": "Graph v2 D6 A (owner, 2026-11-26): the train and the Auditor have the Claude usage limit first in their windows. A gated task (a scoped worker; the low-priority retro runs digest, retro and dream, contract Robustness 5) that starts in a window that is not its own waits: run-start.sh exits 5, and the run ends SKIPPED with --stop=budget_window; the next firing tries again. With inWindow \"cheaper\" it runs instead, with every step on cheaperModel (the qariah-runner agent). Workers use the cheaper model for builds, uploads, device runs and read-backs at all times; design and review stay on the default model. Times are UTC: the train fires at 23:10 (15:10 PT), the Auditor at 05:33 (21:33 PT). Every rate_limit stop is a run-health line with stop=rate_limit (run-end.sh --stop=rate_limit). measure.reviewOn: the weekly retro counts the stop=rate_limit and stop=budget_window lines of the week, and D6 is decided again with those numbers. Reader: scripts/usage-budget.mjs (rules: scripts/lib/usage-budget.mjs), called by scripts/run-start.sh; it reads this block from origin/qariah-main.",
+    "timezone": "UTC",
+    "windows": [
+      { "name": "train", "for": ["autoSprint"], "start": "23:00", "end": "03:30" },
+      { "name": "auditor", "for": ["auditor"], "start": "05:30", "end": "11:30" }
+    ],
+    "gated": ["worker", "digest", "retro", "dream"],
+    "inWindow": "wait",
+    "cheaperModel": "sonnet",
+    "measure": { "since": "2026-11-27", "reviewOn": "2026-12-04", "lines": ["stop=rate_limit", "stop=budget_window"] }
+  },
+  "train": {
+    "_comment": "Gate 3, the release train (docs/operations/graph-v2.md, owner D1-D7 A, 2026-11-26). The scheduled task qariah-daily-auto-sprint (task autoSprint, 15:10 PT) is the train. It writes no feature code: it adopts the green Lane: train PRs and the loop drafts one change set at a time (scripts/train-plan.mjs), builds the head of qariah-main on both platforms, runs Stage 1 and the agent cases of the areas that changed since the last train, and uploads the internal beta. A red train bisects the day's merges (scripts/train-bisect.mjs), opens one revert PR, and files one owner-queue item. The procedure is qariah-sprint-run, \"Train mode\".",
+    "branch": "train/{YYYY-MM-DD}",
+    "worktree": "../qariah-v2-train-{YYYY-MM-DD}",
+    "planFile": "planning/trains/{YYYY-MM-DD}.md",
+    "laneLabel": "lane:train",
+    "lanePattern": "^Lane:\\s*train\\s*$",
+    "changeSetsPerRun": 3,
+    "adoptOrder": ["upstream-sync", "lane-train", "loop-draft"],
+    "lastTrainTagPrefix": "train-green/",
+    "sinceRef": "the newest tag train-green/<date> on origin (a green train pushes it on the commit it built), else the build commit of the newest internal upload (build/testflight-uploads.ndjson)",
+    "red": {
+      "bisectScript": "node scripts/train-bisect.mjs --good=<last green train ref> --bad=<head> --test=<the failed step>",
+      "revert": "one revert PR of the first bad merge commit (git revert -m 1), Lane: train, label train-revert; never a force-push, never a revert of a train-revert",
+      "ownerQueue": "node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=autoSprint --key=red-train-<date> --title=\"Red train <date>: revert #<pr>?\" --reply=\"revert <pr>\"",
+      "maxBisectSteps": 6
+    }
+  },
+  "workers": {
+    "_comment": "Scoped workers (Gate 3, the last bullet). One worker run takes ONE bundle of the scoped backlog (scopedPickup: the bundle of the lowest order:<n> label first), through Gate 1 (work-start.mjs, a work order) and Gate 2 (the PR contract). It merges its Lane: session PR itself with a merge commit when every check on the head commit passes (D2 A). A Lane: train PR waits for the train. It never uploads a build and never arms .claude/.autonomous-run. Task name worker; limits runLimits.worker; it is gated by usageBudget; devices only through scripts/device-lease.mjs --role=worker. The scheduled task is qariah-scoped-worker.",
+    "task": "worker",
+    "bundlesPerRun": 1,
+    "branch": "worker/{bundle}-{YYYY-MM-DD}",
+    "worktree": "../qariah-v2-worker-{bundle}",
+    "stopNewStoryBeforeWindowMinutes": 60,
+    "mergeLaneSession": true,
+    "model": "default for design, code and review; the qariah-runner agent (sonnet) for builds, device runs, CI watches and read-backs"
+  },
+  "weeklyProduction": {
+    "_comment": "Graph v2 D5 A (owner, 2026-11-26): each week the last public beta with a READY audit and seven clean days starts the 7-day production ramp, unless the owner replied `hold prod`. The rule is in scripts/lib/promotion-approval.mjs (evaluateWeekly, WEEKLY_FLOOR: cleanDays 7, noticeHours 12, minDaysBetweenStarts 7 are floors; a value below a floor counts as the floor). The Promoter (qariah-promoter, section 'Weekly production') runs scripts/weekly-prod.mjs: it posts `promotion: PLANNED prod <build>` and files an owner-queue info item at least noticeHours before the start, then submits the public-beta binary as is: iOS through scripts/asc-submit-release.mjs (a new App Store version with Apple's phased release), Android through scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01 (then the mirror follows the iOS rung). The ramp percentages and the anomaly stop do not change (docs/operations/feedback-graph.md, the ramp and the stop). Clean = no NOT READY line, no owner cancel, no open `anomaly` or `incident:*` issue opened since the public beta, no production ramp in flight (docs/operations/active-rollout.json active false), and a build above both production builds. `hold prod` (no number) holds every weekly start until an owner `go prod <build>` comes after it; `hold prod <build>` stops that build. An owner `go prod <build>` works as before. enabled false turns the weekly path off.",
+    "enabled": true,
+    "cleanDays": 7,
+    "noticeHours": 12,
+    "minDaysBetweenStarts": 7,
+    "cleanIssueLabels": ["anomaly"],
+    "cleanIssueLabelPrefixes": ["incident:"],
+    "android": { "fromTrack": "beta", "fraction": 0.01 },
+    "ios": { "releaseType": "AFTER_APPROVAL", "phased": true }
+  },
   "publish": {
     "ios": "scripts/ios-archive.sh --upload  (sprint branch → com.qariah.app.beta, TestFlight internal)",
     "android": "scripts/android-archive.sh --upload=internal  (Play internal track)",
@@ -198,5 +252,24 @@
   "worktree": "../qariah-v2-auto-{YYYY-MM-DD}",
   "planFile": "planning/auto-sprints/{YYYY-MM-DD}-plan.md",
   "auditFile": "build/auto-sprint-last.json",
-  "schedule": "0 15 * * *  (3pm PT — two hours after the 1pm daily fix loop)"
+  "schedule": "0 15 * * *  (3pm PT — two hours after the 1pm daily fix loop)",
+  "deviceBroker": {
+    "_comment": "Graph v2 stream W4: the Device Broker (scripts/device-lease.mjs, docs/operations/graph-v2/W4-device-broker.md). It reads its devices from this block; no script holds a serial. A lease has a holder, a device, a role, a pid and a time limit. Priority: train > auditor > worker; no role takes a live lease, and a new lower request is refused while a higher one waits. scripts/with-device-lock.sh stays the low-level lock for one Android device. The serials of promotion.devices name the same physical devices.",
+    "devices": {
+      "pixel3": {"label": "Pixel 3", "kind": "android", "serial": "8BNX1CU9Z", "physical": true},
+      "a10s": {"label": "Galaxy A10s", "kind": "android", "serial": "R9AR20A7FPJ", "physical": true},
+      "iphone": {"label": "test iPhone", "kind": "ios", "serial": "00008130-001675D43E98001C", "physical": true},
+      "android-emulator": {"label": "Android emulator", "kind": "android-emulator", "avd": "qariah_pixel_7", "serial": "emulator-5554", "physical": false},
+      "ios-sim": {"label": "iOS simulator", "kind": "ios-sim", "match": "iPhone", "physical": false}
+    },
+    "priority": ["train", "auditor", "worker"],
+    "defaultMinutes": 60,
+    "maxMinutes": 240,
+    "waitPollSeconds": 5,
+    "presence": {
+      "schedule": "each morning, and before each train run (not scheduled yet)",
+      "devices": ["pixel3", "a10s", "iphone", "android-emulator", "ios-sim"],
+      "ownerQueueFor": "physical devices only"
+    }
+  }
 }

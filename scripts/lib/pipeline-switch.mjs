@@ -22,11 +22,14 @@ export const TASKS = [
   'triage',
   'drafts',
   'autoSprint',
+  'worker',
   'auditor',
   'promoter',
   'steward',
   'upstreamSteward',
   'retro',
+  'digest',
+  'dream',
 ];
 
 export function offLabel(task) {

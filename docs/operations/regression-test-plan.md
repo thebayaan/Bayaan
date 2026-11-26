@@ -14,7 +14,7 @@ The **device + feature-coverage** companion to [`verification-tiers.md`](./verif
                                 + RC build      candidate (local first, BrowserStack for breadth)
    ▼ STAGE 3 — INTERNAL BETA    every publish   real humans on real OEM devices + diagnostics telemetry
        Qariah Beta (TestFlight) + Play Internal   (freeze / leak / stall) + soak; its exit criteria gate production
-   ▼ promote → public beta / prod                 owner decision — see "Production promotion gate"
+   ▼ promote → public beta (owner reply) / prod (weekly, D5 A: 7 clean days, unless `hold prod`) — see "Production promotion gate"
 ```
 
 **Design principle:** BrowserStack does **breadth** (does it work across the OEM/OS fleet you can't own — the Samsung One UI / Xiaomi MIUI bug class). Internal beta does **depth** (audio, background survival, perf, the things a cloud session structurally can't do) **+ observability** (we *instrument* for perf/freeze/leaks rather than gate on a brittle reproduction). This matches how Qariah has *always* found real bugs: testers + Sentry/PostHog/Play-vitals.
@@ -37,7 +37,7 @@ The **device + feature-coverage** companion to [`verification-tiers.md`](./verif
 
 This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device the build does not advance — same stop-condition the boot-gate skill always had.
 
-The agent cases gate the beta upload. The owner cases do not block the beta, because the owner runs them on the beta. They gate a production promotion.
+The agent cases gate the beta upload. The owner cases do not block the beta, because the owner runs them on the beta. Since Graph v2 D5 A (2026-11-26) they do not block the weekly production start either: the owner runs them on the public beta in its seven clean days, and a P0 owner-case FAIL is a reason to reply `hold prod`. An owner-run production promotion (`go prod <build>`) still follows the gate below.
 
 ---
 
