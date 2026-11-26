@@ -8,8 +8,17 @@ This file is the contract between the parts of Graph v2. Five work streams build
 in parallel. Each stream owns the files that this file gives it. A stream that must change
 a contract in this file changes it in its own pull request, and says so in the PR body.
 
-Status: **in progress**. Until a part merges, the rules of `docs/operations/feedback-graph.md`
-and of the skills stay in force for that part.
+Status: **live since 2026-11-26.** Every part has merged:
+
+| Stream | PRs | Notes |
+|---|---|---|
+| W1 Disk | #1156 | `docs/operations/graph-v2/disk.md` |
+| W2 Inbox | #1168, #1183 | `docs/operations/graph-v2/inbox.md` |
+| W3 Gates | #1165 | the edit hook starts in warn mode; a later PR makes it deny |
+| W4 Train | #1172, #1161, #1163, #1160, #1171, #1181 | the guard fix #1172 closed a live bypass |
+| W5 Retro | #1170 | `docs/operations/graph-v2/retro.md` |
+
+Where this file and `docs/operations/feedback-graph.md` disagree, this file wins.
 
 ## Why
 
