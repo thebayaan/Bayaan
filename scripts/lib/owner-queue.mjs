@@ -854,3 +854,35 @@ export function duetReplyComment({text, message, line}) {
     throw new Error('digest: bad message id');
   return `owner-reply: ${text}\n\n<!-- duet-reply message=${message} line=${line} -->`;
 }
+
+/**
+ * The session that gets the next answer of an item: the `to` of its newest
+ * dispatch marker (a session that the Dispatcher started), else the session
+ * that asked.
+ */
+export function dispatchTarget(session, dispatched) {
+  const last = (dispatched || [])[dispatched.length - 1];
+  return last ? last.to : session;
+}
+
+/** The time window in which one firing may start one new session. */
+export const START_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * Why a `new-session` start is refused, or ''. The caps (coordinator,
+ * 2026-11-26): never a second start for the same item, and at most one start
+ * for each firing (no start in the last 30 minutes on any item). A bug in the
+ * marker step then starts one session, not one at each firing.
+ * @param {object[]} itemDispatched  the dispatch markers of this item
+ * @param {string[]} recentStarts    ISO times of the new-session markers of all items
+ */
+export function startRefusal(itemDispatched, recentStarts, nowMs) {
+  if ((itemDispatched || []).some(d => d.mode === 'new-session'))
+    return 'this item already had a new session; a second start is refused';
+  const recent = (recentStarts || []).find(
+    at => nowMs - Date.parse(at) < START_WINDOW_MS,
+  );
+  if (recent)
+    return `a new session started at ${recent}; one start for each firing`;
+  return '';
+}

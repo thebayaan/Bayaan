@@ -44,9 +44,10 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    session. Exit 1 means GitHub did not answer: stop with one line, and the next firing tries
    again.
 
-2. For each entry (`number`, `session`), load the session tools in one call:
+2. For each entry (`number`, `target`), load the session tools in one call:
    `select:mcp__ccd_session_mgmt__get_session,mcp__ccd_session_mgmt__unarchive_session,mcp__ccd_session_mgmt__send_message,mcp__ccd_session__start_session`.
-   Call `get_session` with the entry's `session`. Then choose the mode:
+   Call `get_session` with the entry's `target` (the session that asked, or the session that
+   the Dispatcher started for this item before). Then choose the mode:
 
    | `get_session` result | mode | what you do |
    |---|---|---|
@@ -62,6 +63,9 @@ Do not use AskUserQuestion. This run has nobody to answer it.
    `cwd: "~/claude/qariah-v2"`, `title: "Owner answer #<number>"`, `prompt:` the printed text,
    and `background:` "The Dispatcher starts this session because the session that asked
    owner-queue item #<number> is gone. The owner answered the item on GitHub; act on that answer."
+   `message --mode=new-session` exits 3 when the caps refuse a start: never a second start for
+   the same item, and at most one start in each firing. Then do not start a session, and do
+   not mark the item: file the `info` item below with the refusal line, and go on.
    If the app refuses the start, do not mark the item: file one `info` item
    (`node ~/claude/.qariah-tasks/scripts/owner-queue.mjs ask --kind=info --run=steward
    --key=dispatch-<number> --title="Dispatcher: no session for the answer on #<number>"

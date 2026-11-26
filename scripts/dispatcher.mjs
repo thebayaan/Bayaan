@@ -23,7 +23,10 @@
 // `pending` lists each `from:session` item (open, or closed in the last
 // --days) with an answer that no `<!-- dispatched … -->` marker names. `message`
 // prints the text to send (for new-session: the brief, with the close note).
-// `mark` writes the marker comment, after the delivery, so a second firing
+// `pending` gives each item's `target`: the session that asked, or the session
+// that the Dispatcher started for it before. `message --mode=new-session`
+// refuses (exit 3) a second start for an item, and a second start in one
+// firing (any start in the last 30 minutes). `mark` writes the marker comment, after the delivery, so a second firing
 // does not deliver the same answer again (idempotent). The rules and the tests:
 // scripts/lib/owner-queue.mjs and scripts/__tests__/dispatcher.test.mjs.
 //
@@ -44,8 +47,10 @@ import {
   closeNoteOf,
   dispatchMarker,
   dispatchMessage,
+  dispatchTarget,
   parseQueueIssue,
   pendingAnswers,
+  startRefusal,
 } from './lib/owner-queue.mjs';
 import {ownerOf} from './lib/owner-replies.mjs';
 
@@ -132,6 +137,16 @@ function closeNoteFor(session) {
   return best;
 }
 
+/** The times of the new-session markers on every `from:session` item of the last hour. */
+function recentStarts() {
+  const since = new Date(Date.now() - 3600000).toISOString();
+  const out = [];
+  for (const issue of listIssues({state: 'all', labels: SESSION_LABEL, since}))
+    for (const d of readItem(issue).dispatched)
+      if (d.mode === 'new-session') out.push(d.at);
+  return out;
+}
+
 function listPending() {
   const days = Number(str('days') || 14);
   const since = new Date(Date.now() - days * 86400000).toISOString();
@@ -146,6 +161,7 @@ function listPending() {
       title: r.item.title,
       url: r.item.url,
       session: r.item.session,
+      target: dispatchTarget(r.item.session, r.dispatched),
       answers: r.pending,
       ids: r.pending.map(a => a.id).join(','),
     });
@@ -172,6 +188,15 @@ function message() {
   if (!r.pending.length) {
     console.error(`dispatcher: #${r.item.number} has no answer to deliver`);
     process.exit(1);
+  }
+  if (mode === 'new-session') {
+    const why = startRefusal(r.dispatched, recentStarts(), Date.now());
+    if (why) {
+      console.error(
+        `dispatcher: REFUSED new-session for #${r.item.number}: ${why}`,
+      );
+      process.exit(3);
+    }
   }
   const closeNote =
     mode === 'new-session' ? closeNoteFor(r.item.session) : null;
@@ -224,6 +249,10 @@ try {
   else if (cmd === 'mark') mark();
   else usage();
 } catch (e) {
-  console.error(`❌ ${e.message}`);
+  console.error(
+    `dispatcher: GitHub did not answer (${
+      String(e.message).split('\n')[0]
+    }); stop, the next firing tries again`,
+  );
   process.exit(1);
 }

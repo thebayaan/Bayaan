@@ -27,12 +27,14 @@ import {
   closeNoteOf,
   dispatchMarker,
   dispatchMessage,
+  dispatchTarget,
   escalatesOnAsk,
   labelsFor,
   parseQueueIssue,
   pendingAnswers,
   questionOf,
   renderBody,
+  startRefusal,
   validateAsk,
 } from '../lib/owner-queue.mjs';
 
@@ -362,5 +364,47 @@ describe('the Duet digest', () => {
     assert.match(body, DUET_REPLY_RE);
     const a = classifyAnswer({id: 1, user: {login: owner}, body}, {owner});
     assert.deepEqual(a, {by: 'owner', text: 'done', recorded: false});
+  });
+});
+
+describe('the start caps', () => {
+  const now = Date.parse('2026-11-26T18:00:00Z');
+  it('the target is the session that asked, then the last started session', () => {
+    assert.equal(dispatchTarget(S, []), S);
+    assert.equal(
+      dispatchTarget(S, [
+        {mode: 'new-session', to: T, at: '2026-11-26T17:00:00Z'},
+      ]),
+      T,
+    );
+  });
+  it('refuses a second start for the same item', () => {
+    assert.match(
+      startRefusal([{mode: 'new-session', to: T}], [], now),
+      /second start/,
+    );
+    assert.equal(startRefusal([{mode: 'delivered', to: S}], [], now), '');
+  });
+  it('allows one start for each firing (30 minutes)', () => {
+    assert.match(startRefusal([], ['2026-11-26T17:45:00Z'], now), /one start/);
+    assert.equal(startRefusal([], ['2026-11-26T17:20:00Z'], now), '');
+  });
+  it('a marker of a new session names the time, so the cap can read it', () => {
+    const rows = [
+      c(10, 'Use A.'),
+      c(
+        11,
+        dispatchMarker({
+          ids: [10],
+          session: S,
+          mode: 'new-session',
+          to: T,
+          at: '2026-11-26T17:45:00Z',
+        }),
+      ),
+    ];
+    const {dispatched} = pendingAnswers(rows, {owner});
+    assert.equal(dispatched[0].at, '2026-11-26T17:45:00Z');
+    assert.match(startRefusal(dispatched, [], now), /second start/);
   });
 });
