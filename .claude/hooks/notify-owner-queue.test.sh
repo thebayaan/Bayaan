@@ -88,6 +88,20 @@ expect_quiet "SessionEnd with only a marker is quiet (run-end removes it)" s-m S
 rm -f "$proj/.claude/.autonomous-run"
 expect_quiet "marker gone → quiet" s-m Notification
 
+echo "notify-owner-queue — a rate-limit stop ends the run (D6 A)"
+stub="$work/run-end-stub.sh"
+printf '#!/usr/bin/env bash\necho "$*" >"%s/run-end.args"\n' "$work" >"$stub"
+chmod +x "$stub"
+printf '{"task":"auditor"}' >"$QARIAH_RUN_STATE_DIR/s-rl.json"
+export QARIAH_RUN_END_CMD="$stub"
+expect_file "rate limit → run-end called" s-rl StopFailure "rate_limit" 'run-end=rc0'
+if grep -q -- '--session=s-rl FAILED --stop=rate_limit' "$work/run-end.args" 2>/dev/null; then ok "run-end gets --session, FAILED and --stop=rate_limit"
+else bad "run-end gets --session, FAILED and --stop=rate_limit" "$(cat "$work/run-end.args" 2>/dev/null)"; fi
+rm -f "$work/run-end.args"
+expect_file "another error → no run-end" s-rl StopFailure "server_error" 'rc=0 "a run failed\|rc=0 ·'
+if [ -f "$work/run-end.args" ]; then bad "another error calls no run-end" "it was called"; else ok "another error calls no run-end"; fi
+unset QARIAH_RUN_END_CMD
+
 echo
 echo "notify-owner-queue: $pass passed, $failn failed"
 [ "$failn" -eq 0 ]
