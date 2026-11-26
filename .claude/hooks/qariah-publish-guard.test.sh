@@ -254,10 +254,18 @@ git -C "$MAIN" commit -qm bounded
 git -C "$MAIN" worktree add -q --detach "$PROMO" qariah-main
 APPR_SHA="$(git -C "$PROMO" rev-parse HEAD)"
 git -C "$MAIN" config core.excludesFile /dev/null
+# The guard compares the project's scripts with origin/qariah-main (proj_scripts_on_trunk), so
+# the fixture commits each stub and moves its origin/qariah-main to that commit.
+trunk_sync() {
+  git -C "$MAIN" add -A scripts >/dev/null 2>&1
+  git -C "$MAIN" commit -qm "fixture: stubs" >/dev/null 2>&1 || true
+  git -C "$MAIN" update-ref refs/remotes/origin/qariah-main HEAD
+}
 write_verify() { # $1=exit code  $2=stdout
   cat >"$MAIN/scripts/owner-reply.mjs" <<NODE
 console.log('$2'); process.exit($1);
 NODE
+  trunk_sync
 }
 write_verify 0 "public-beta 3790 $APPR_SHA"
 check "approved: iOS public beta in the approved tree is ALLOWED" 0 \
@@ -307,6 +315,7 @@ cp "$FIX/promo-index.bak" "$PROMO_INDEX"
 check "approved: the same tree after the index is back is ALLOWED" 0 \
   "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
 : >"$MAIN/scripts/testflight-public-beta.mjs"
+trunk_sync
 mkdir -p "$FIX/evil"; : >"$FIX/evil/testflight-public-beta.mjs"
 check "approved: the TestFlight group step for the build is ALLOWED" 0 \
   "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
@@ -349,6 +358,7 @@ check "approved public beta: \$IFS in the What to Test path is DENIED" 2 \
 # store writes that start the ramp from the binary already in the stores.
 : >"$MAIN/scripts/asc-submit-release.mjs"
 : >"$MAIN/scripts/play-rollout-mirror.mjs"
+trunk_sync
 mkdir -p "$FIX/evil"; : >"$FIX/evil/asc-submit-release.mjs"; : >"$FIX/evil/play-rollout-mirror.mjs"
 ASC="node scripts/asc-submit-release.mjs"
 PRM="node scripts/play-rollout-mirror.mjs"
@@ -361,8 +371,12 @@ check "public-beta approval: --apply before promote is DENIED too" 2 \
   "$PRM --apply promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES" "$MAIN" 1
 check "the App Store submit dry run is ALLOWED" 0 \
   "$ASC --build=3790 --json" "$MAIN" 1
-check "the Play mirror (not a promote) is ALLOWED" 0 \
+check "the Play mirror --apply is DENIED in an autonomous run" 2 \
   "$PRM mirror --apply" "$MAIN" 1
+check "the Play halt --apply (a stop) is ALLOWED" 0 \
+  "$PRM halt --apply" "$MAIN" 1
+check "the Play mirror dry run is ALLOWED" 0 \
+  "$PRM mirror" "$MAIN" 1
   "node scripts/play-rollout-mirror.mjs mirror --apply" "$MAIN" 1
 # A `\` + newline split a command over two lines, and grep reads one line at a time: each
 # production script got through with its publish flag on the second line (2026-11-26,
@@ -403,6 +417,20 @@ check "prod approval: the TestFlight group step is DENIED" 2 \
   "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
 # The iOS production build is one records commit on the approved commit: build + 1.
 check "prod approval: the App Store submit of the build + 1 is ALLOWED" 0 \
+  "$ASC --build=3791 --whats-new-file=$NOTES --apply" "$MAIN" 1
+echo "// changed" >>"$MAIN/scripts/asc-submit-release.mjs"
+check "prod approval: an App Store submit script that differs from trunk is DENIED" 2 \
+  "$ASC --build=3791 --whats-new-file=$NOTES --apply" "$MAIN" 1
+git -C "$MAIN" checkout -q -- scripts/asc-submit-release.mjs
+mkdir -p "$MAIN/scripts/lib"; echo "x" >"$MAIN/scripts/lib/evil.mjs"
+check "prod approval: an untracked file under scripts/ is DENIED" 2 \
+  "$PRM promote --from=beta --fraction=0.01 --version-code=3790 --notes-file=$NOTES --apply" "$MAIN" 1
+rm -f "$MAIN/scripts/lib/evil.mjs"
+git -C "$MAIN" update-ref refs/remotes/origin/qariah-main HEAD~1
+check "prod approval: a project checkout ahead of origin/qariah-main is DENIED" 2 \
+  "$ASC --build=3791 --whats-new-file=$NOTES --apply" "$MAIN" 1
+git -C "$MAIN" update-ref refs/remotes/origin/qariah-main HEAD
+check "prod approval: the App Store submit is ALLOWED again" 0 \
   "$ASC --build=3791 --whats-new-file=$NOTES --apply" "$MAIN" 1
 check "prod approval: the App Store submit of the public-beta build itself is DENIED" 2 \
   "$ASC --build=3790 --whats-new-file=$NOTES --apply" "$MAIN" 1

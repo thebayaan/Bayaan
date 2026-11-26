@@ -291,6 +291,20 @@ if ok and shape:
 PY
 }
 
+# The scripts that a publish in the project (main) checkout runs must be the trunk's: the named
+# script, owner-reply.mjs (the guard's own verify) and scripts/lib/, each equal to
+# origin/qariah-main in the working tree, and no untracked file under scripts/ (review of D5,
+# 2026-11-26). Fails closed when origin/qariah-main is not there.
+proj_scripts_on_trunk() { # $@ = paths under scripts/
+  local proj="${CLAUDE_PROJECT_DIR:-}" p
+  [ -n "$proj" ] || return 1
+  git -C "$proj" rev-parse -q --verify refs/remotes/origin/qariah-main >/dev/null 2>&1 || return 1
+  for p in "$@"; do
+    git -C "$proj" diff --quiet origin/qariah-main -- "scripts/$p" 2>/dev/null || return 1
+  done
+  [ -z "$(git -C "$proj" ls-files --others --exclude-standard -- scripts 2>/dev/null)" ] || return 1
+}
+
 # Ask GitHub, through the committed script, for the started publish. Prints
 # "<action> <build> <sha>" on success. Fails closed: no script, no network, no approval.
 verified_promotion() {
@@ -467,10 +481,13 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # Added 2026-11-01: --track=beta and --upload=beta. The Play beta track IS the public beta
   # on Android, so the old ceiling let an autonomous run publish it with no approval.
   # Also the TestFlight step that puts a build in front of the external group.
+  # `play-rollout-mirror.mjs mirror --apply` too (review of D5): it raises the Android production
+  # fraction to the iOS rung, also after a `hold prod`. The launch agent runs it outside any
+  # Claude session, so the hook never sees that run. `halt --apply` (a stop) stays allowed.
   # Added 2026-11-26 (Graph v2, D5 A): the two production writes of the weekly path, an App
   # Store version submit and a Play promote with --apply. Before this, an autonomous run could
   # run `play-rollout-mirror.mjs promote --apply` with no approval.
-  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply|asc-submit-release\.mjs[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*promote[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*--apply[^;&|]*promote'
+  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply|asc-submit-release\.mjs[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*(promote|mirror)[^;&|]*--apply|play-rollout-mirror\.mjs[^;&|]*--apply[^;&|]*(promote|mirror)'
 
   # The shell removes quotes and backslashes, and these greps read text. So read the text
   # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
@@ -528,6 +545,8 @@ sys.exit(1)'; then
       want_build="$appr_build"
       [ "$promo_shape" = prod-asc ] && want_build=$((appr_build + 1))
       if [ "$promo_shape" = pb-tf ] || [ "$promo_shape" = prod-asc ] || [ "$promo_shape" = prod-play ]; then
+        proj_scripts_on_trunk "$promo_script" owner-reply.mjs lib \
+          || deny "AUTONOMOUS MODE: scripts/$promo_script, scripts/owner-reply.mjs or scripts/lib/ in the project checkout differ from origin/qariah-main, so they are not the approved scripts."
         [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$want_build" ] \
           || deny "AUTONOMOUS MODE: the command names another build than the approved build $want_build."
       else

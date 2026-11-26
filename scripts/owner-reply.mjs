@@ -48,20 +48,18 @@ import {
   loadOwnerActions,
   readOwnerReplies,
 } from './lib/owner-actions-facts.mjs';
-import {PREFIX, ownerOf, replyLine} from './lib/owner-replies.mjs';
+import {PREFIX, replyLine} from './lib/owner-replies.mjs';
 import {
   ACTIONS,
   candidates,
   evaluateWeekly,
   isApprovalText,
   nextApproved,
-  parseEvents,
   promotionLine,
   verifyFile,
   weeklyCandidate,
-  weeklyRule,
 } from './lib/promotion-approval.mjs';
-import {POLICY_REL, cleanChecks, cleanFailure, readMain} from './lib/weekly-clean.mjs';
+import {readCardEvents, readWeeklyRule, weeklyClean} from './lib/weekly-io.mjs';
 import {
   DAILY_CARD_TITLE,
   GH_REPO,
@@ -116,49 +114,28 @@ function readApproval() {
 }
 
 function readEvents() {
-  const issue = cardIssueOrExit(dailyCardIssue());
-  // The approval is valid for 7 days, so 60 days of comments hold every event that counts.
-  const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
-    query: {per_page: 100, since},
-    paginate: true,
-  });
-  return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
+  const r = readCardEvents();
+  return r;
 }
 
 // Weekly production (Graph v2, D5 A): the `weeklyProduction` block of the policy, raised to
 // the floors of the rule (WEEKLY_FLOOR). A missing or unreadable block = no weekly path.
-// The block comes from origin/qariah-main, never from the working tree: an edit of the file
-// in a checkout must not turn the standing approval on (review of D5, 2026-11-26).
+// The weekly rule comes from origin/qariah-main after a fetch, never from the working tree: an
+// edit of the file in a checkout must not turn the standing approval on (review of D5).
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TREE = join(HERE, '..');
-function readWeeklyBlock() {
-  try {
-    return JSON.parse(readMain(TREE, POLICY_REL)).weeklyProduction || null;
-  } catch {
-    return null;
-  }
-}
-function readWeekly() {
-  return weeklyRule(readWeeklyBlock());
-}
+const readWeekly = () => readWeeklyRule(TREE);
 
 // The clean checks of a weekly approval (scripts/lib/weekly-clean.mjs). They run at next,
 // start and verify, so the publish guard runs them on each production command. → '' = clean.
-function weeklyDirty(next) {
-  try {
-    const checks = cleanChecks({
-      build: next.build,
-      betaAt: next.beta.at,
-      block: readWeeklyBlock(),
-      readFile: rel => readMain(TREE, rel),
-      openIssuesSince: since =>
-        ghApi(`repos/${GH_REPO}/issues`, {query: {state: 'open', since}, paginate: true}),
-    });
-    return cleanFailure(checks);
-  } catch (e) {
-    return `the clean checks did not run: ${e.message}`;
-  }
+function weeklyDirty(w, ctx) {
+  return weeklyClean({
+    tree: TREE,
+    w,
+    comments: ctx.comments,
+    owner: ctx.owner,
+    events: ctx.events,
+  }).failure;
 }
 
 function promotion() {
@@ -181,14 +158,21 @@ function promotion() {
   } else if (sub === 'next') {
     if (!ACTIONS.includes(flags.action))
       usage(`--action must be one of ${ACTIONS.join(', ')}`);
-    const {issue, events} = readEvents();
+    const ctx = readEvents();
+    const {issue, events} = ctx;
     const stale = candidates(events).find(
       c => c.action === flags.action && c.state === 'stale',
     );
     if (stale) {
       const url = commentOnIssue(
         issue.number,
-        `${promotionLine({state: 'FAILED', action: stale.action, build: stale.build})} the run stopped with no end line (${stale.reason}). Check which store has the build.`,
+        `${promotionLine({
+          state: 'FAILED',
+          action: stale.action,
+          build: stale.build,
+        })} the run stopped with no end line (${
+          stale.reason
+        }). Check which store has the build.`,
       );
       rmSync(approvalPath(), {force: true});
       console.log(
@@ -203,7 +187,7 @@ function promotion() {
       process.exit(3);
     }
     if (next.mode === 'weekly') {
-      const dirty = weeklyDirty(next);
+      const dirty = weeklyDirty(next, ctx);
       if (dirty) {
         console.error(`weekly ${next.build} is not clean: ${dirty}`);
         process.exit(3);
@@ -230,7 +214,8 @@ function promotion() {
     const file = readApproval();
     if (!file)
       throw new Error('no approval file: run `promotion next --write`');
-    const {issue, events} = readEvents();
+    const ctx = readEvents();
+    const {issue, events} = ctx;
     const next = nextApproved(events, {action: file.action, weekly});
     if (
       !next ||
@@ -240,13 +225,17 @@ function promotion() {
     )
       throw new Error(`${file.action} ${file.build} is no longer approved`);
     if (next.mode === 'weekly') {
-      const dirty = weeklyDirty(next);
+      const dirty = weeklyDirty(next, ctx);
       if (dirty) throw new Error(`weekly ${file.build} is not clean: ${dirty}`);
     }
     const posted = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
       method: 'POST',
       body: {
-        body: `${promotionLine({state: 'STARTED', action: file.action, build: file.build})} commit=${file.sha}`,
+        body: `${promotionLine({
+          state: 'STARTED',
+          action: file.action,
+          build: file.build,
+        })} commit=${file.sha}`,
       },
     });
     file.startedId = posted.id;
@@ -262,12 +251,17 @@ function promotion() {
     const note = typeof flags.note === 'string' ? ` ${flags.note}` : '';
     const url = commentOnIssue(
       issue.number,
-      `${promotionLine({state: flags.state, action: file.action, build: file.build})}${note}`,
+      `${promotionLine({
+        state: flags.state,
+        action: file.action,
+        build: file.build,
+      })}${note}`,
     );
     rmSync(approvalPath(), {force: true});
     console.log(`✓ ${url}`);
   } else if (sub === 'verify') {
-    const {events} = readEvents();
+    const ctx = readEvents();
+    const {events} = ctx;
     const file = readApproval();
     const r = verifyFile(file, events, {weekly});
     if (!r.ok) {
@@ -276,7 +270,7 @@ function promotion() {
     }
     if (file.mode === 'weekly') {
       const w = evaluateWeekly(events, {build: file.build, rule: weekly});
-      const dirty = weeklyDirty(w);
+      const dirty = weeklyDirty(w, ctx);
       if (dirty) {
         console.error(`weekly ${file.build} is not clean: ${dirty}`);
         process.exit(1);
@@ -303,7 +297,9 @@ try {
     } else {
       const phrases = (loadOwnerActions() || {}).replies || [];
       console.log(
-        `OWNER REPLIES · ${DAILY_CARD_TITLE} #${issue.number} · since ${from}: ${recent.length || 'none'}`,
+        `OWNER REPLIES · ${DAILY_CARD_TITLE} #${
+          issue.number
+        } · since ${from}: ${recent.length || 'none'}`,
       );
       for (const r of recent) console.log(`  ${replyLine(r, phrases)}`);
     }
