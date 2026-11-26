@@ -71,6 +71,8 @@ scripts/with-device-lock.sh --label="what-this-is" -- <adb|maestro command>
 
 `scripts/with-device-lock.sh` is a dependency-free cross-process mutex (atomic `mkdir` — macOS has no `flock`): exactly one holder at a time, auto-released on exit, a dead holder is reclaimed, and a blocked caller prints who holds it. It takes `--serial`, else an exported `ANDROID_SERIAL`, else the single attached device, and exports `ANDROID_SERIAL`; with several devices and no serial it stops and lists them. It's **re-entrant** (`QARIAH_DEVICE_LOCK_HELD`), so you can hold it for a whole session and still call scripts that self-lock — `scripts/android-device-smoke.sh` self-locks, so the triage loop is already covered. For a multi-command session, hold it once: `scripts/with-device-lock.sh --label="boot-gate" -- bash` then work in that subshell.
 
+**The Device Broker sits above this lock (Graph v2, W4).** A skill or an agent asks the broker for a device: `node scripts/device-lease.mjs run --holder="work order #n" --device=pixel3 --minutes=30 --role=worker -- <command>`. The broker gives the device to one holder at a time, in the order train > auditor > worker, and it wraps an Android command in this lock. `node scripts/device-lease.mjs presence` checks that each device is attached. Details: `docs/operations/graph-v2/W4-device-broker.md`.
+
 ## Run on BrowserStack (Stage 1/2 — matrix)
 
 ```bash
