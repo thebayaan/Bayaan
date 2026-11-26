@@ -146,6 +146,13 @@ if [ -n "$(find "$state_dir" -maxdepth 1 -name '*.json' ! -name '*.last.json' -m
   echo "run-start: limits ACTIVE (the run-limits hook started them for this session)"
 else
   echo "run-start: WARN limits NOT ACTIVE — the run-limits hook did not start them. Check .claude/settings.json. The run continues."
+  # The usual cause (the first scoped-worker run, 2026-11-26): the session runs in a folder
+  # outside this repository, so the repository hooks (.claude/settings.json) never load, and
+  # neither the run limits nor the publish guard protect it.
+  pwd_common="$(git -C "$PWD" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [ "$pwd_common" != "$common" ]; then
+    echo "run-start: WARN the session runs in $PWD, which is not this repository. The repository hooks (run limits, publish guard) do not load there. Set the task's folder to $root in the desktop app, and say so at the top of the report."
+  fi
 fi
 
 if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
