@@ -3,7 +3,7 @@
 # a skip, a finished run, a hard stop, a limit, a failure.
 #
 # Usage:
-#   bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
+#   bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]
 #
 # What it does:
 #   1. Reads the final counts of this run. The run-limits hook saw THIS command before it
@@ -22,7 +22,7 @@
 #      ~/qariah-releases/saved-builds/ first.
 #   3. Posts one line as a comment on the pinned GitHub issue "Daily card" (label `ops`),
 #      and creates and pins that issue if it is missing:
-#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n> tasks=<state>
+#        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n> freeGB=<n> purgedGB=<n> tasks=<state> [stop=<reason>]
 #      date is the date in the owner's time zone (QARIAH_TZ, default America/Los_Angeles)
 #      when the run started. On the Mac that is the local date; a cloud VM runs on UTC.
 #      freeGB is the free disk on $HOME now. purgedGB is the GB that this run's purges
@@ -43,23 +43,78 @@
 # Exit 0 = posted. Exit 1 = the line did not post (the script prints it; put it in the report).
 set -uo pipefail
 
-task="${1:-}"
-status="${2:-}"
-build="${3:-none}"
-case "$task" in triage | drafts | autoSprint | auditor | promoter | steward | upstreamSteward | retro) ;; *) task="" ;; esac
-case "$status" in DONE | SKIPPED | STOPPED-LIMIT | FAILED) ;; *) status="" ;; esac
-if [ -z "$task" ] || [ -z "$status" ]; then
-  echo "usage: bash scripts/run-end.sh <triage|drafts|autoSprint|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build]" >&2
+USAGE="usage: bash scripts/run-end.sh <triage|drafts|autoSprint|worker|auditor|promoter|steward|upstreamSteward|retro> <DONE|SKIPPED|STOPPED-LIMIT|FAILED> [build] [--stop=<reason>]
+       bash scripts/run-end.sh --session=<session_id> <FAILED|STOPPED-LIMIT> [--stop=<reason>]"
+
+# --stop=<reason> puts `stop=<reason>` in the run-health line (Graph v2, Usage Budget):
+#   rate_limit    the Claude usage limit stopped the run (D6: one week of these decides D6 again)
+#   budget_window run-start.sh exit 5: the Usage Budget gave the window to another run
+#   limit         a RUN LIMIT denial (the tool-call cap or the wall clock)
+#   crash         the session died (an API error, a crash)
+# --session=<id> is for a hook (StopFailure) that has a session id and no task: it takes
+# the task from <state dir>/<id>.json, ends the limits of that session as the run-limits
+# hook does (it writes <id>.last.json and removes <id>.json), and posts the line.
+stop=""
+session=""
+pos=()
+for a in "$@"; do
+  case "$a" in
+    --stop=*) stop="${a#--stop=}" ;;
+    --session=*) session="${a#--session=}" ;;
+    *) pos+=("$a") ;;
+  esac
+done
+case "$stop" in '' | rate_limit | budget_window | limit | crash) ;; *)
+  echo "run-end: unknown --stop reason '$stop' (rate_limit | budget_window | limit | crash)" >&2
+  echo "$USAGE" >&2
   exit 2
-fi
-case "$build" in
-  '' | *[!0-9]*) [ "$build" = none ] || build=none ;;
+  ;;
 esac
+session="$(printf '%s' "$session" | tr -cd 'A-Za-z0-9._-' | cut -c1-128)"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 common="$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
 root="$(dirname "${common:-$here/../.git}")"
 state_dir="${QARIAH_RUN_STATE_DIR:-$root/.claude/.run-state}"
+
+if [ -n "$session" ]; then
+  status="${pos[0]:-}"
+  build=none
+  case "$status" in FAILED | STOPPED-LIMIT) ;; *) status="" ;; esac
+  [ -n "$status" ] || { echo "$USAGE" >&2; exit 2; }
+  task="$(
+    STATE_DIR="$state_dir" SID="$session" node -e '
+      const fs = require("fs"), path = require("path");
+      const dir = process.env.STATE_DIR, sid = process.env.SID;
+      const file = path.join(dir, sid + ".json");
+      let st;
+      try { st = JSON.parse(fs.readFileSync(file, "utf8")); } catch { process.exit(3); }
+      fs.writeFileSync(path.join(dir, sid + ".last.json"), JSON.stringify({
+        task: st.task, sessionId: sid, startedAt: st.startedAt, endedAt: Date.now(),
+        toolCalls: st.calls, subagentCalls: st.subCalls,
+        minutes: Math.floor((Date.now() - st.startedAt) / 60000), endedBy: "run-end --session",
+      }, null, 2));
+      fs.unlinkSync(file);
+      console.log(st.task || "");
+    ' 2>/dev/null
+  )" || {
+    echo "run-end: no live run state for session $session (not a scheduled run, or run-end already ran). Nothing to post."
+    exit 0
+  }
+else
+  task="${pos[0]:-}"
+  status="${pos[1]:-}"
+  build="${pos[2]:-none}"
+fi
+case "$task" in triage | drafts | autoSprint | worker | auditor | promoter | steward | upstreamSteward | retro) ;; *) task="" ;; esac
+case "$status" in DONE | SKIPPED | STOPPED-LIMIT | FAILED) ;; *) status="" ;; esac
+if [ -z "$task" ] || [ -z "$status" ]; then
+  echo "$USAGE" >&2
+  exit 2
+fi
+case "$build" in
+  '' | *[!0-9]*) [ "$build" = none ] || build=none ;;
+esac
 
 # --- 1. counts -----------------------------------------------------------------------
 read -r tool_calls minutes run_date started_ms < <(
@@ -88,7 +143,10 @@ read -r tool_calls minutes run_date started_ms < <(
 free_kb() { df -k "$HOME" 2>/dev/null | awk 'NR==2 {print $4}'; }
 own_freed_kb=0
 if [ "$task" = autoSprint ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
-  own_tree="$(dirname "$root")/qariah-v2-auto-$run_date"
+  # The train (Graph v2, since 2026-11-26) builds in ../qariah-v2-train-<date>; the old
+  # auto-sprint built in ../qariah-v2-auto-<date>.
+  own_tree="$(dirname "$root")/qariah-v2-train-$run_date"
+  [ -d "$own_tree" ] || own_tree="$(dirname "$root")/qariah-v2-auto-$run_date"
   if [ -d "$own_tree" ]; then
     kb0="$(free_kb)"
     if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
@@ -140,7 +198,7 @@ elif [ -f "$state_dir/task-sync.$task.txt" ]; then
   )"
 fi
 
-line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes freeGB=${free_gb:-unknown} purgedGB=${purged_gb:-unknown} tasks=${tasks_state:-unknown}"
+line="run-health task=$task date=$run_date status=$status build=$build toolCalls=$tool_calls minutes=$minutes freeGB=${free_gb:-unknown} purgedGB=${purged_gb:-unknown} tasks=${tasks_state:-unknown}${stop:+ stop=$stop}"
 echo "$line"
 
 # --- 2. marker -----------------------------------------------------------------------
