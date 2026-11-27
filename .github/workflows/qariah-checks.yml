@@ -99,6 +99,13 @@ jobs:
       # Blocking (work order #1226): the committed hooks (publish guard, run limits, work order)
       # are the only stop on a force-push, a prod publish or a scheduled-run delete. Before this
       # step, test-guards.sh ran only by hand, so a PR that broke a hook merged with green checks.
+      # actions/checkout leaves a detached HEAD, and test-guards.sh skips its three archive-allow
+      # cases on a detached HEAD. So on the runner only, put the checkout on a local branch first.
+      # ci-local.mjs runs this text too: off GitHub Actions the branch line does nothing.
       - name: Guard hook tests
         if: success() || failure()
-        run: bash .claude/hooks/test-guards.sh
+        run: |
+          if [ -n "${GITHUB_ACTIONS:-}" ] && [ "$(git rev-parse --abbrev-ref HEAD)" = HEAD ]; then
+            git switch -q -c ci/guard-tests
+          fi
+          bash .claude/hooks/test-guards.sh
