@@ -29,6 +29,16 @@ export function parseMergeLog(text) {
     .reverse();
 }
 
+/**
+ * The folder name of a train tree (`qariah-v2-train-<date>`, a later train of the day
+ * `qariah-v2-train-<date>-2`) or of a bisect tree (`qariah-v2-bisect-<date>[-n]`). Each is a
+ * sibling of the main checkout. Group 1 = train|bisect, group 2 = the date. The run-limits
+ * hook (.claude/hooks/qariah-run-limits.cjs, TRAIN_TREE) holds the same pattern, and
+ * .claude/hooks/test-guards.sh checks that the two agree.
+ */
+export const TRAIN_TREE_NAME =
+  /^qariah-v2-(train|bisect)-(\d{4}-\d{2}-\d{2})(?:-\d+)?$/;
+
 /** True when a PR body declares `Lane: train` (the Gate 2 Verification block). */
 export function isLaneTrain(body, pattern = '^Lane:\\s*train\\s*$') {
   const re = new RegExp(pattern, 'im');

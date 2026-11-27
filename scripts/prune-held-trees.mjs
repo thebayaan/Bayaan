@@ -9,6 +9,11 @@
 // every run after it: no internal beta between 11-09 and 11-11. The work of a held sprint
 // is on its pushed branch and its PR; the tree itself is build output.
 //
+// A train or bisect tree of an earlier day (`qariah-v2-train-<date>[-n]`,
+// `qariah-v2-bisect-<date>[-n]`, TRAIN_TREE_NAME in scripts/lib/train.mjs) goes to
+// `scripts/train-tree.mjs end`: that script owns the rules of those trees (a sibling of
+// the main checkout, the version stamps, and the store builds saved first). (#1211)
+//
 // It removes a sibling tree of the main checkout when ALL of these hold:
 //   - its name is `qariah-v2-auto-<YYYY-MM-DD>` with a date before today in Los Angeles,
 //     or `qariah-v2-audit-<sha>` made more than AUDIT_MIN_AGE_HOURS ago (an audit removes
@@ -25,10 +30,15 @@
 //
 // scripts/disk-floor.sh build runs it before it purges the build caches. Exit 0 always
 // (a tree it cannot judge is kept); exit 2 on a usage error.
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, statSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {TRAIN_TREE_NAME} from './lib/train.mjs';
+
+const TRAIN_TREE_SCRIPT = fileURLToPath(
+  new URL('./train-tree.mjs', import.meta.url),
+);
 
 /** The files that the version sync and the build scripts patch, and restore afterwards. */
 export const VERSION_FILES = [
@@ -52,9 +62,15 @@ export function laDate(ms = Date.now()) {
 
 /**
  * Is a tree, by its name and age, one that a held or dead run left?
- * → {kind: 'auto'|'audit', reason} or null.
+ * → {kind: 'auto'|'audit'|'train', reason} or null.
  */
 export function heldTreeKind(name, {today, ageHours}) {
+  const train = TRAIN_TREE_NAME.exec(name);
+  if (train) {
+    return train[2] < today
+      ? {kind: 'train', reason: `a ${train[1]} tree from ${train[2]}`}
+      : null;
+  }
   const auto = /^qariah-v2-auto-(\d{4}-\d{2}-\d{2})$/.exec(name);
   if (auto) {
     return auto[1] < today
@@ -134,6 +150,12 @@ export function judgeTree(path, {today, now = Date.now(), deps = {}}) {
     });
   const kind = heldTreeKind(name, {today, ageHours: age(path)});
   if (!kind) return null;
+  if (kind.kind === 'train')
+    return {
+      remove: true,
+      via: 'train-tree',
+      reason: `${kind.reason}; scripts/train-tree.mjs end decides`,
+    };
   const busy = deps.processInside ?? processInside;
   if (busy(path))
     return {remove: false, reason: `${kind.reason}; a process runs in it`};
@@ -199,6 +221,24 @@ function main() {
     if (!verdict) continue;
     if (!verdict.remove) {
       console.log(`prune-held-trees: kept ${path}: ${verdict.reason}`);
+      continue;
+    }
+    if (verdict.via === 'train-tree') {
+      const r = spawnSync(
+        process.execPath,
+        [
+          TRAIN_TREE_SCRIPT,
+          'end',
+          `--tree=${path}`,
+          `--repo=${main}`,
+          ...(dry ? ['--dry-run'] : []),
+        ],
+        {encoding: 'utf8'},
+      );
+      process.stdout.write(
+        `${r.stdout || ''}${r.stderr || ''}`.replace(/^(?=.)/gm, 'prune-held-trees: '),
+      );
+      if (r.status === 0 && !dry) removed++;
       continue;
     }
     if (dry) {

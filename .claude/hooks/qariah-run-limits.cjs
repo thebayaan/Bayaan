@@ -47,6 +47,7 @@
 /* global Atomics, SharedArrayBuffer */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const {execFileSync} = require('child_process');
@@ -215,27 +216,111 @@ function scriptCall(cmd, name) {
 const OWN_TREE =
   /(?:^|\/)(?:qariah-v2-(?:audit|auto|promote)-[\w.-]+|\.claude\/worktrees\/(?:agent-[\w.-]+|hygiene-audit))(?:\/|$)/;
 
-function isOwnTree(token) {
+// The release train (Graph v2, Gate 3) builds in ../qariah-v2-train-<date>, a second train of
+// the day in ../qariah-v2-train-<date>-2, and a red train bisects in ../qariah-v2-bisect-<date>.
+// The name is the same as TRAIN_TREE_NAME in scripts/lib/train.mjs (the `stale` step of
+// scripts/train-tree.mjs and scripts/prune-held-trees.mjs); test-guards.sh compares the two.
+// A tree of this name is the run's own tree only when it is a direct child of the parent
+// folder of the main checkout (#1211: the hook blocked the teardown of the train of
+// 2026-11-27, and the tree kept about 3 GB). The same name under .claude/worktrees/, under
+// qariah-wt/ or in any other folder is not the train's tree.
+const TRAIN_TREE = /^qariah-v2-(?:train|bisect)-\d{4}-\d{2}-\d{2}(?:-\d+)?$/;
+
+// The real path of `p`: the real path of the deepest folder that exists, then the rest.
+function realish(p) {
+  const rest = [];
+  let cur = p;
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(cur), ...rest);
+    } catch {
+      const up = path.dirname(cur);
+      if (up === cur) return p;
+      rest.unshift(path.basename(cur));
+      cur = up;
+    }
+  }
+}
+
+// `~` and `~/x` → the home folder. A `~user` form is not read (null).
+function expandHome(t) {
+  if (t === '~') return os.homedir();
+  if (t.startsWith('~/')) return path.join(os.homedir(), t.slice(2));
+  return t.startsWith('~') ? null : t;
+}
+
+// Is `token` a train or bisect tree beside the main checkout, or a path in one?
+// ctx.base = the folder that a relative path starts from (null: not known); ctx.root = the
+// main checkout. A variable, a glob, `~user`, or a `..` after a folder name is refused.
+function isTrainTree(token, ctx) {
+  if (!ctx || !ctx.root) return false;
+  const raw = token.replace(/^['"]|['"]$/g, '');
+  if (/[$*?`\\[\]{}()]/.test(raw)) return false;
+  const t = expandHome(raw);
+  if (t === null) return false;
+  if (/(?:^|\/)\.\.(?:\/|$)/.test(t.replace(/^(?:\.\.\/)+/, ''))) return false;
+  if (!path.isAbsolute(t) && !ctx.base) return false;
+  const abs = realish(path.resolve(ctx.base || '/', t));
+  const parent = realish(path.dirname(ctx.root));
+  const rel = path.relative(parent, abs);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return TRAIN_TREE.test(rel.split(path.sep)[0]);
+}
+
+function isOwnTree(token, ctx) {
   const t = token.replace(/^['"]|['"]$/g, '').replace(/^(?:\.\.\/)+/, '');
-  return !/\$|\*|(?:^|\/)\.\.(?:\/|$)/.test(t) && OWN_TREE.test(t);
+  if (!/\$|\*|(?:^|\/)\.\.(?:\/|$)/.test(t) && OWN_TREE.test(t)) return true;
+  return isTrainTree(token, ctx);
+}
+
+// The folder that a relative path of the segment `toks` starts from: `dir`, then each
+// `git -C <dir>` of the segment. null when a `-C` value cannot be read.
+function gitBase(toks, dir) {
+  let base = dir;
+  const g = toks.indexOf('git');
+  const end = toks.indexOf('worktree');
+  for (let i = g + 1; g >= 0 && i < end && base; i++) {
+    if (toks[i] !== '-C') continue;
+    const v = expandHome(toks[i + 1] || '');
+    base = v && !/[$*?`\\[\]{}()]/.test(v) ? path.resolve(base, v) : null;
+    i++;
+  }
+  return base;
 }
 
 // Returns the part of the command that removes another tree, or null.
-function removesAnotherTree(cmd) {
+// ctx = {cwd, root}: the session's folder and the main checkout. Each plain `cd <dir>`
+// segment moves the folder that a relative path starts from. A `cd` that this check cannot
+// follow (`cd -`, a variable, pushd or popd, a subshell or a group) makes it unknown, and
+// a relative train path is then refused.
+function removesAnotherTree(cmd, ctx = {}) {
   const namesWorktrees = /worktrees/.test(cmd);
+  const plain = stripData(cmd);
+  let dir =
+    /\b(?:pushd|popd)\b/.test(plain) || (/[({]/.test(plain) && /(?:^|[\s;&|({])cd(?:\s|$)/.test(plain))
+      ? null
+      : ctx.cwd || null;
   for (const seg of segments(cmd)) {
     const toks = seg.split(/\s+/).filter(Boolean);
+    if (toks[0] === 'cd') {
+      const v = toks.length === 1 ? '~' : toks.length === 2 ? toks[1] : null;
+      const d = v && v !== '-' && !/[$*?`\\[\]{}()]/.test(v) ? expandHome(v) : null;
+      dir = d && dir ? path.resolve(dir, d) : d && path.isAbsolute(d) ? d : null;
+      continue;
+    }
     const remove = toks.indexOf('remove');
     if (remove > 0 && toks[remove - 1] === 'worktree' && toks.includes('git')) {
+      const own = {root: ctx.root, base: gitBase(toks, dir)};
       const targets = toks.slice(remove + 1).filter(t => !t.startsWith('-'));
-      if (!targets.length || !targets.every(isOwnTree)) return seg.trim();
+      if (!targets.length || !targets.every(t => isOwnTree(t, own))) return seg.trim();
     }
     const rm = toks.indexOf('rm');
     if (rm >= 0 && namesWorktrees) {
       const args = toks.slice(rm + 1);
       const recursive = args.some(t => /^-[a-zA-Z]*[rR]/.test(t) || t === '--recursive');
       const targets = args.filter(t => !t.startsWith('-'));
-      if (recursive && !targets.every(isOwnTree)) return seg.trim();
+      const own = {root: ctx.root, base: dir};
+      if (recursive && !targets.every(t => isOwnTree(t, own))) return seg.trim();
     }
   }
   return null;
@@ -417,13 +502,13 @@ function hookMain(raw) {
   }
 
   const d = withLock(file, () =>
-    decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd),
+    decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd, {cwd, root}),
   );
   if (d.deny) deny(d.deny);
   allow();
 }
 
-function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
+function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd, where) {
   let st;
   try {
     st = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -488,10 +573,10 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
   }
 
   if (cmd) {
-    const other = removesAnotherTree(cmd);
+    const other = removesAnotherTree(cmd, where);
     if (other) {
       return {
-        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*), named in full. Refused: "${other.slice(0, 120)}". If the disk is the problem, end the run and report it.`,
+        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*; qariah-v2-train-<date>[-n] and qariah-v2-bisect-<date>[-n] only beside the main checkout), named in full. Refused: "${other.slice(0, 120)}". If the disk is the problem, end the run and report it.`,
       };
     }
   }

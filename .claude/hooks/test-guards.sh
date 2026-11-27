@@ -26,8 +26,9 @@ ok() { pass=$((pass + 1)); printf '  ok    %s\n' "$1"; }
 bad() { failn=$((failn + 1)); printf '  FAIL  %s\n        %s\n' "$1" "$2"; }
 
 # json <session> <tool> <command-or-json-input> [agent_id]
+# JSON_CWD=<dir> sets the cwd of the hook input (default: the top of this checkout).
 json() {
-  S="$1" T="$2" C="$3" A="${4:-}" CWD="$top" node -e '
+  S="$1" T="$2" C="$3" A="${4:-}" CWD="${JSON_CWD:-$top}" node -e '
     const e = process.env;
     const ti = e.T === "Bash" ? {command: e.C} : JSON.parse(e.C);
     const o = {session_id: e.S, cwd: e.CWD, hook_event_name: "PreToolUse", tool_name: e.T, tool_input: ti};
@@ -267,6 +268,51 @@ expect allow "rm -rf with no worktree in the command" "$LIMITS" "$S" Bash "rm -r
 expect allow "run-end auditor" "$LIMITS" "$S" Bash "bash scripts/run-end.sh auditor SKIPPED"
 expect allow "run-start promoter" "$LIMITS" "$S" Bash "bash scripts/run-start.sh promoter"
 expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh promoter DONE 3790"
+
+# #1211: the train removes its own tree ../qariah-v2-train-<date> (and -2, and the bisect
+# tree), only beside the main checkout. The main checkout of this fixture is $P, so the
+# parent folder is $work. JSON_CWD sets the session's folder of the hook input.
+S=test-sched-7
+expect allow "run-start autoSprint (the train)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh autoSprint"
+for t in qariah-v2-train-2026-11-27 qariah-v2-train-2026-11-27-2 qariah-v2-bisect-2026-11-27 qariah-v2-bisect-2026-11-27-3; do
+  JSON_CWD="$P" expect allow "train: git worktree remove ../$t" "$LIMITS" "$S" Bash "git worktree remove --force ../$t"
+done
+JSON_CWD="$P" expect allow "train: the absolute path" "$LIMITS" "$S" Bash "git worktree remove --force $work/qariah-v2-train-2026-11-26"
+expect allow "train: git -C <main checkout> with a relative path" "$LIMITS" "$S" Bash "git -C $P worktree remove --force ../qariah-v2-train-2026-11-25"
+expect allow "train: cd <main checkout> && git worktree remove" "$LIMITS" "$S" Bash "cd $P && git worktree remove --force ../qariah-v2-train-2026-11-24"
+JSON_CWD="$work/qariah-v2-audit-abcd1234" expect allow "train: from a sibling tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-23"
+JSON_CWD="$P" expect allow "train: train-tree.mjs end" "$LIMITS" "$S" Bash "node scripts/train-tree.mjs end --tree=../qariah-v2-train-2026-11-27"
+trainwt="$(node -e 'process.stdout.write(require(process.argv[1]).train.worktree.replace("{YYYY-MM-DD}","2026-11-28"))' "$top/docs/operations/auto-sprint-policy.json")"
+JSON_CWD="$P" expect allow "train: the tree name of the policy ($trainwt)" "$LIMITS" "$S" Bash "git worktree remove --force $trainwt"
+mkdir -p "$work/qariah-wt/live" "$P/.claude/worktrees/agent-x"
+ln -s "$work/qariah-wt/live" "$work/qariah-v2-train-2026-11-20"
+JSON_CWD="$P" expect deny "train name: a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force .claude/worktrees/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: an absolute path under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force $P/.claude/worktrees/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P/.claude/worktrees/agent-x" expect deny "train name: ../ from a session tree lands in .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force .claude/worktrees/live-session" "" "WORKTREE"
+JSON_CWD="$P" expect deny "a qariah-wt tree" "$LIMITS" "$S" Bash "git worktree remove --force ~/claude/qariah-wt/train-teardown-digest-merge" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: a tree in qariah-wt/" "$LIMITS" "$S" Bash "git worktree remove --force $work/qariah-wt/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: ../qariah-wt/ beside the main checkout" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-wt/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: a link to a session tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-20" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: ../../qariah-v2-train-<date>" "$LIMITS" "$S" Bash "git worktree remove --force ../../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: the train tree, then .. to the main checkout" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27/../proj" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: the train tree, then ../../x" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27/../../x" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a glob" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-*" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a variable" "$LIMITS" "$S" Bash 'git worktree remove --force ../qariah-v2-train-$d' "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a name with no date" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-latest" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: cd - hides the folder" "$LIMITS" "$S" Bash "cd - && git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a subshell cd hides the folder" "$LIMITS" "$S" Bash "(cd $P/.claude/worktrees/agent-x && git worktree remove --force ../qariah-v2-train-2026-11-27 )" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: cd into a session tree, then ../" "$LIMITS" "$S" Bash "cd $P/.claude/worktrees/agent-x && git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: git -C <a session tree> with ../" "$LIMITS" "$S" Bash "git -C $P/.claude/worktrees/agent-x worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train tree and a session tree in one remove" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27 .claude/worktrees/live-session" "" "WORKTREE"
+# The hook and TRAIN_TREE_NAME of scripts/lib/train.mjs (train-tree.mjs, prune-held-trees.mjs)
+# must agree on each name.
+for n in qariah-v2-train-2026-11-27 qariah-v2-train-2026-11-27-12 qariah-v2-bisect-2026-11-27 \
+  qariah-v2-train-latest qariah-v2-train-2026-11-27-x qariah-v2-trains-2026-11-27 qariah-v2-bisect-2026-11 qariah-v2-worker-ui; do
+  lib="$(node --input-type=module -e "import {TRAIN_TREE_NAME} from '$top/scripts/lib/train.mjs'; process.stdout.write(TRAIN_TREE_NAME.test(process.argv[1]) ? 'allow' : 'deny')" "$n")"
+  JSON_CWD="$P" expect "$lib" "names agree with lib/train.mjs: $n ($lib)" "$LIMITS" "$S" Bash "git worktree remove --force ../$n"
+done
+expect allow "run-end autoSprint" "$LIMITS" "$S" Bash "bash scripts/run-end.sh autoSprint DONE"
 
 S=test-sched-5
 QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"
