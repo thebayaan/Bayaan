@@ -1,7 +1,13 @@
 // @ai
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {execFileSync, spawn, spawnSync} from 'node:child_process';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
@@ -20,7 +26,10 @@ import {
 } from '../lib/train.mjs';
 
 const policy = JSON.parse(
-  readFileSync(new URL('../../docs/operations/auto-sprint-policy.json', import.meta.url), 'utf8'),
+  readFileSync(
+    new URL('../../docs/operations/auto-sprint-policy.json', import.meta.url),
+    'utf8',
+  ),
 );
 const ctx = {adopt: policy.adopt, train: policy.train};
 
@@ -32,10 +41,17 @@ test('the policy has the train and workers blocks', () => {
 });
 
 test('prFromSubject and parseMergeLog read GitHub merge subjects, oldest first', () => {
-  assert.equal(prFromSubject('Merge pull request #1155 from omar-zarka/x'), 1155);
+  assert.equal(
+    prFromSubject('Merge pull request #1155 from omar-zarka/x'),
+    1155,
+  );
   assert.equal(prFromSubject('Merge branch qariah-main into x'), null);
-  const log = 'bbb\t2026-11-26T10:00:00Z\tMerge pull request #2 from a/b\naaa\t2026-11-26T09:00:00Z\tMerge pull request #1 from a/c';
-  assert.deepEqual(parseMergeLog(log).map(m => m.pr), [1, 2]);
+  const log =
+    'bbb\t2026-11-26T10:00:00Z\tMerge pull request #2 from a/b\naaa\t2026-11-26T09:00:00Z\tMerge pull request #1 from a/c';
+  assert.deepEqual(
+    parseMergeLog(log).map(m => m.pr),
+    [1, 2],
+  );
 });
 
 test('isLaneTrain reads the Lane line of the Verification block', () => {
@@ -52,15 +68,56 @@ test('touchesNative flags the train paths', () => {
 });
 
 test('classifyPr: sync, lane train, loop draft, held and other', () => {
-  const pr = o => ({number: 1, isDraft: true, headRefName: 'x', body: '', labels: [], ...o});
-  assert.equal(classifyPr(pr({headRefName: 'chore/upstream-sync-2026-11-24'}), ctx), 'upstream-sync');
-  assert.equal(classifyPr(pr({headRefName: 'chore/upstream-sync-1', labels: [{name: 'needs-decision'}]}), ctx), null);
-  assert.equal(classifyPr(pr({isDraft: false, body: 'Lane: train'}), ctx), 'lane-train');
-  assert.equal(classifyPr(pr({isDraft: true, body: 'Lane: train'}), ctx), null, 'a draft Lane: train PR is not ready');
-  assert.equal(classifyPr(pr({headRefName: 'qariah/fix-12-x'}), ctx), 'loop-draft');
+  const pr = o => ({
+    number: 1,
+    isDraft: true,
+    headRefName: 'x',
+    body: '',
+    labels: [],
+    ...o,
+  });
+  assert.equal(
+    classifyPr(pr({headRefName: 'chore/upstream-sync-2026-11-24'}), ctx),
+    'upstream-sync',
+  );
+  assert.equal(
+    classifyPr(
+      pr({
+        headRefName: 'chore/upstream-sync-1',
+        labels: [{name: 'needs-decision'}],
+      }),
+      ctx,
+    ),
+    null,
+  );
+  assert.equal(
+    classifyPr(pr({isDraft: false, body: 'Lane: train'}), ctx),
+    'lane-train',
+  );
+  assert.equal(
+    classifyPr(pr({isDraft: true, body: 'Lane: train'}), ctx),
+    null,
+    'a draft Lane: train PR is not ready',
+  );
+  assert.equal(
+    classifyPr(pr({headRefName: 'qariah/fix-12-x'}), ctx),
+    'loop-draft',
+  );
   assert.equal(classifyPr(pr({headRefName: 'qariah/repro-12'}), ctx), null);
-  assert.equal(classifyPr(pr({headRefName: 'ops/other', labels: [{name: 'remediation-drafted'}]}), ctx), null);
-  assert.equal(classifyPr(pr({headRefName: 'qariah/fix-1', labels: [{name: 'blocked'}]}), ctx), null);
+  assert.equal(
+    classifyPr(
+      pr({headRefName: 'ops/other', labels: [{name: 'remediation-drafted'}]}),
+      ctx,
+    ),
+    null,
+  );
+  assert.equal(
+    classifyPr(
+      pr({headRefName: 'qariah/fix-1', labels: [{name: 'blocked'}]}),
+      ctx,
+    ),
+    null,
+  );
   assert.equal(classifyPr(pr({headRefName: 'feat/x'}), ctx), null);
 });
 
@@ -73,11 +130,24 @@ test('pickChangeSets: policy order, a cap, red and conflicting PRs wait', () => 
     {number: 32, kind: 'loop-draft', green: null, mergeable: null},
     {number: 33, kind: 'loop-draft', green: true, mergeable: true},
   ];
-  const {take, wait} = pickChangeSets(c, {train: {...ctx.train, changeSetsPerRun: 3}, adopt: ctx.adopt});
-  assert.deepEqual(take.map(x => x.number), [20, 30, 33]);
+  const {take, wait} = pickChangeSets(c, {
+    train: {...ctx.train, changeSetsPerRun: 3},
+    adopt: ctx.adopt,
+  });
+  assert.deepEqual(
+    take.map(x => x.number),
+    [20, 30, 33],
+  );
   assert.deepEqual(wait.map(x => x.number).sort(), [21, 31, 32]);
-  const loose = pickChangeSets(c, {train: {...ctx.train, changeSetsPerRun: 3}, adopt: ctx.adopt, unchecked: true});
-  assert.deepEqual(loose.take.map(x => x.number), [20, 30, 32]);
+  const loose = pickChangeSets(c, {
+    train: {...ctx.train, changeSetsPerRun: 3},
+    adopt: ctx.adopt,
+    unchecked: true,
+  });
+  assert.deepEqual(
+    loose.take.map(x => x.number),
+    [20, 30, 32],
+  );
 });
 
 test('pickChangeSets: an upstream sync rides alone', () => {
@@ -86,7 +156,10 @@ test('pickChangeSets: an upstream sync rides alone', () => {
     {number: 9, kind: 'upstream-sync', green: true, mergeable: true},
   ];
   const {take, wait} = pickChangeSets(c, ctx);
-  assert.deepEqual(take.map(x => x.number), [9]);
+  assert.deepEqual(
+    take.map(x => x.number),
+    [9],
+  );
   assert.equal(wait[0].why, 'an upstream sync rides alone');
 });
 
@@ -110,7 +183,10 @@ test('the bisect finds each culprit in at most ceil(log2 n) tests', () => {
         tests++;
         state = bisectNext(state, s.test, s.test < culprit);
       }
-      assert.ok(tests <= bisectSteps(n), `n=${n} culprit=${culprit} tests=${tests}`);
+      assert.ok(
+        tests <= bisectSteps(n),
+        `n=${n} culprit=${culprit} tests=${tests}`,
+      );
     }
   }
 });
@@ -119,7 +195,8 @@ test('the bisect finds each culprit in at most ceil(log2 n) tests', () => {
 test('train-bisect.mjs names the merge that broke the test', () => {
   const dir = mkdtempSync(join(tmpdir(), 'train-bisect-'));
   try {
-    const g = (...a) => execFileSync('git', ['-C', dir, ...a], {encoding: 'utf8'}).trim();
+    const g = (...a) =>
+      execFileSync('git', ['-C', dir, ...a], {encoding: 'utf8'}).trim();
     g('init', '-q', '-b', 'main');
     g('config', 'user.email', 't@example.invalid');
     g('config', 'user.name', 'T');
@@ -134,15 +211,37 @@ test('train-bisect.mjs names the merge that broke the test', () => {
       g('add', '.');
       g('commit', '-q', '-m', `f${i}`);
       g('checkout', '-q', 'main');
-      g('merge', '-q', '--no-ff', '-m', `Merge pull request #${100 + i} from x/f${i}`, `f${i}`);
+      g(
+        'merge',
+        '-q',
+        '--no-ff',
+        '-m',
+        `Merge pull request #${100 + i} from x/f${i}`,
+        `f${i}`,
+      );
     }
     const bad = g('rev-parse', 'HEAD');
     const wt = join(dir, '..', `${dir.split('/').pop()}-wt`);
     g('worktree', 'add', '-q', '--detach', wt, good);
-    const script = fileURLToPath(new URL('../train-bisect.mjs', import.meta.url));
+    const script = fileURLToPath(
+      new URL('../train-bisect.mjs', import.meta.url),
+    );
     const r = spawnSync(
       'node',
-      [script, `--repo=${dir}`, `--good=${good}`, `--bad=${bad}`, `--tree=${wt}`, '--verify-good', '--json', '--', 'grep', '-q', '^ok$', 'ok.txt'],
+      [
+        script,
+        `--repo=${dir}`,
+        `--good=${good}`,
+        `--bad=${bad}`,
+        `--tree=${wt}`,
+        '--verify-good',
+        '--json',
+        '--',
+        'grep',
+        '-q',
+        '^ok$',
+        'ok.txt',
+      ],
       {encoding: 'utf8'},
     );
     assert.equal(r.status, 0, r.stderr);
@@ -153,5 +252,104 @@ test('train-bisect.mjs names the merge that broke the test', () => {
     rmSync(wt, {recursive: true, force: true});
   } finally {
     rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+// A second train on one day (2026-11-27: a test train in the morning, the evening train).
+test('runNames: the first train of a day, then -2, -3; newestGreenTag reads the suffix', async () => {
+  const {runNames, newestGreenTag, trainNameOrder} =
+    await import('../lib/train.mjs');
+  const pol = {
+    branch: 'train/{YYYY-MM-DD}',
+    worktree: '../qariah-v2-train-{YYYY-MM-DD}',
+    lastTrainTagPrefix: 'train-green/',
+  };
+  assert.deepEqual(runNames('2026-11-27', ['train/2026-11-26'], pol), {
+    suffix: '',
+    branch: 'train/2026-11-27',
+    worktree: '../qariah-v2-train-2026-11-27',
+    tag: 'train-green/2026-11-27',
+  });
+  const second = runNames('2026-11-27', ['train/2026-11-27'], pol);
+  assert.equal(second.branch, 'train/2026-11-27-2');
+  assert.equal(second.worktree, '../qariah-v2-train-2026-11-27-2');
+  assert.equal(second.tag, 'train-green/2026-11-27-2');
+  assert.equal(
+    runNames('2026-11-27', ['train/2026-11-27', 'train/2026-11-27-2'], pol)
+      .branch,
+    'train/2026-11-27-3',
+  );
+  const rows = [
+    {tag: 'train-green/2026-11-27', sha: 'a'},
+    {tag: 'train-green/2026-11-27-10', sha: 'c'},
+    {tag: 'train-green/2026-11-27-2', sha: 'b'},
+    {tag: 'train-green/2026-11-26', sha: 'z'},
+  ];
+  assert.equal(
+    newestGreenTag(rows).sha,
+    'c',
+    'the second train of the day plans from the newest green tag',
+  );
+  assert.equal(newestGreenTag(rows.slice(0, 1).concat(rows[3])).sha, 'a');
+  assert.equal(newestGreenTag([]), null);
+  assert.ok(trainNameOrder('2026-11-27-2', '2026-11-28') < 0);
+});
+
+// An existing tree of the train's own date: it goes when the earlier run ended and nothing
+// waits in it; a process in it, or a commit missing from origin, keeps it.
+test('train-tree.mjs stale: a tree of today goes when its run ended; a process or a local commit keeps it', () => {
+  const base = mkdtempSync(join(tmpdir(), 'train-tree-'));
+  const g = (cwd, ...a) =>
+    execFileSync('git', ['-C', cwd, ...a], {encoding: 'utf8'}).trim();
+  const script = fileURLToPath(new URL('../train-tree.mjs', import.meta.url));
+  const run = (...a) => spawnSync('node', [script, ...a], {encoding: 'utf8'});
+  try {
+    const origin = join(base, 'origin.git');
+    const main = join(base, 'qariah-v2');
+    execFileSync('git', ['init', '--bare', '-q', origin]);
+    execFileSync('git', ['clone', '-q', origin, main]);
+    g(main, 'config', 'user.email', 't@example.invalid');
+    g(main, 'config', 'user.name', 'T');
+    writeFileSync(join(main, 'a.txt'), 'a\n');
+    g(main, 'add', '.');
+    g(main, 'commit', '-q', '-m', 'init');
+    g(main, 'push', '-q', 'origin', 'HEAD:qariah-main');
+    const today = join(base, 'qariah-v2-train-2026-11-27');
+    g(main, 'worktree', 'add', '-q', '-b', 'train/2026-11-27', today);
+    g(today, 'push', '-q', 'origin', 'train/2026-11-27');
+    // A process in the tree keeps it (the earlier run still runs).
+    // The script must read the test repository, never the real one: check with a dry run.
+    const probe = run('stale', `--repo=${main}`, '--dry-run');
+    assert.ok(!/claude\/qariah-v2-train/.test(probe.stdout), probe.stdout);
+    const sleeper = spawn('sleep', ['30'], {cwd: today, stdio: 'ignore'});
+    try {
+      const r = run('stale', `--repo=${main}`, '--dry-run');
+      assert.equal(r.status, 3, r.stdout + r.stderr);
+      assert.match(
+        r.stdout,
+        /KEEP .*qariah-v2-train-2026-11-27: a process is in it/,
+      );
+    } finally {
+      sleeper.kill();
+    }
+    // A local commit that origin lacks keeps it.
+    writeFileSync(join(today, 'b.txt'), 'b\n');
+    g(today, 'add', '.');
+    g(today, 'commit', '-q', '-m', 'local');
+    let r = run('stale', `--repo=${main}`, '--dry-run');
+    assert.equal(r.status, 3);
+    assert.match(r.stdout, /1 commit\(s\) are not on origin/);
+    // Pushed, ended: it goes; the branch stays on origin.
+    g(today, 'push', '-q', 'origin', 'train/2026-11-27');
+    r = run('stale', `--repo=${main}`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /removed .*qariah-v2-train-2026-11-27/);
+    assert.ok(!existsSync(today));
+    assert.match(
+      g(main, 'ls-remote', '--heads', 'origin', 'train/2026-11-27'),
+      /refs\/heads\/train\/2026-11-27/,
+    );
+  } finally {
+    rmSync(base, {recursive: true, force: true});
   }
 });

@@ -105,12 +105,37 @@ export const JANITOR_DEFAULTS = Object.freeze({
   intervalMinutes: 30,
   quietMinutes: 60,
   reapQuietHours: 24,
+  trainReapHours: 20,
   askEveryDays: 7,
   askMinGB: 1,
   reportMinGB: 0.5,
   runtimeIdleDays: 30,
 });
 export const FREE_COMMAND = 'df -k "$HOME"';
+
+// A release-train tree (Graph v2, Gate 3): the branch train/<YYYY-MM-DD>, with no pull request
+// when the train adopted no change set. The reaper takes it when its HEAD has landed (it is
+// on origin/qariah-main, or a tag train-green/* points at it), no commit is missing from
+// origin, and nothing changed in it for janitor.trainReapHours (20 h: the next train starts
+// about 24 h after the last one). The version stamps that an archive writes are its only
+// allowed tracked changes (2026-11-27: the first train left a 12 GB tree, and the next train
+// failed the build-ios floor, #1197).
+export const TRAIN_BRANCH = /^train\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
+export const TRAIN_STAMP_FILES = [
+  'android/app/build.gradle',
+  'ios/Qariah.xcodeproj/project.pbxproj',
+  'ios/Qariah/Info.plist',
+];
+const STAMP_LINE =
+  /^[-+]\s*(versionCode\s+\d+|versionName\s+"[^"]*"|CURRENT_PROJECT_VERSION\s*=\s*[\d.]+;|MARKETING_VERSION\s*=\s*[\d.]+;|<string>[\d.]+<\/string>)\s*$/;
+
+/** True when a `git diff -U0` text changes only version-stamp lines. */
+export function onlyVersionStamps(diff) {
+  const lines = String(diff || '')
+    .split('\n')
+    .filter(l => /^[-+]/.test(l) && !/^(---|\+\+\+) /.test(l));
+  return lines.length > 0 && lines.every(l => STAMP_LINE.test(l));
+}
 export const LOCK_STALE_HOURS = 6;
 export const QUEUE_KEY = 'disk-janitor-owner-deletes';
 const MINUTE = 6e4;
@@ -744,7 +769,10 @@ export function reapVerdict(wt, ctx) {
   // A session can work in a tree while its process has its cwd in another folder (an
   // agent of a session that started in ~/claude). A recent change or a recent desktop-app
   // session keeps the tree.
-  const quietH = ctx.policy.reapQuietHours;
+  const isTrain = TRAIN_BRANCH.test(wt.branch);
+  const quietH = isTrain
+    ? (ctx.policy.trainReapHours ?? JANITOR_DEFAULTS.trainReapHours)
+    : ctx.policy.reapQuietHours;
   const since = ctx.now - quietH * 36e5;
   let ch = recentChange(wt.path, since);
   if (!ch) {
@@ -795,9 +823,21 @@ export function reapVerdict(wt, ctx) {
       `git cannot read the tree (${String(e.message).slice(0, 80)})`,
     );
   }
-  if (status.changed.length)
+  let changed = status.changed;
+  if (isTrain && changed.length) {
+    // The archive's version stamps do not keep a train tree, when they are all it changed.
+    changed = changed.filter(rel => {
+      if (!TRAIN_STAMP_FILES.includes(rel)) return true;
+      try {
+        return !onlyVersionStamps(git(wt.path, ['diff', '-U0', '--', rel]));
+      } catch {
+        return true;
+      }
+    });
+  }
+  if (changed.length)
     return keepIt(
-      `git shows ${status.changed.length} tracked change(s) (${status.changed[0]})`,
+      `git shows ${changed.length} tracked change(s) (${changed[0]})`,
     );
   const kinds = {
     mainHas: rel => existsSync(join(main, rel)),
@@ -811,6 +851,22 @@ export function reapVerdict(wt, ctx) {
           '',
         )}`,
       );
+  }
+
+  if (isTrain) {
+    const landed = trainLanded(wt, git);
+    if (landed.ok)
+      return {
+        action: 'remove',
+        item: removeItem(
+          wt,
+          ctx,
+          status,
+          kinds,
+          `a release-train tree; ${landed.why}; the tree is clean apart from the version stamps; no change for ${quietH} h; no process is in it`,
+        ),
+      };
+    // Not landed: the PR rules below decide (a train PR, or "no pull request" keeps it).
   }
 
   let prs;
@@ -856,6 +912,67 @@ export function reapVerdict(wt, ctx) {
     where = `HEAD is the head of PR #${same.number} (origin keeps refs/pull/${same.number}/head)`;
   }
 
+  return {
+    action: 'remove',
+    item: removeItem(
+      wt,
+      ctx,
+      status,
+      kinds,
+      `PR #${pr.number} is ${pr.state}; the tree is clean; ${where}; no process is in it`,
+    ),
+  };
+}
+
+/** HEAD of a train tree has landed: on origin, and on origin/qariah-main or green-tagged. */
+export function trainLanded(wt, git) {
+  try {
+    const unpushed = Number(
+      git(wt.path, [
+        'rev-list',
+        '--count',
+        'HEAD',
+        '--not',
+        '--remotes=origin',
+      ]).trim(),
+    );
+    if (unpushed !== 0)
+      return {ok: false, why: `${unpushed} commit(s) are not on origin`};
+    const tags = git(wt.path, [
+      'tag',
+      '--points-at',
+      'HEAD',
+      '--list',
+      'train-green/*',
+    ])
+      .split('\n')
+      .filter(Boolean);
+    if (tags.length) return {ok: true, why: `HEAD is tagged ${tags[0]}`};
+    try {
+      git(wt.path, [
+        'merge-base',
+        '--is-ancestor',
+        'HEAD',
+        'origin/qariah-main',
+      ]);
+      return {ok: true, why: 'HEAD is on origin/qariah-main'};
+    } catch {
+      return {
+        ok: false,
+        why: 'HEAD is not on origin/qariah-main and has no train-green tag',
+      };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      why: `git cannot read the commits (${String(e.message).slice(0, 80)})`,
+    };
+  }
+}
+
+/** The remove item of a reaped tree: its build output (saves first) and its symlinks. */
+function removeItem(wt, ctx, status, kinds, reason) {
+  const {deps} = ctx;
   const outputs = [];
   for (const rel of ['android/app/build', 'ios/build']) {
     const p = join(wt.path, rel);
@@ -873,18 +990,15 @@ export function reapVerdict(wt, ctx) {
     safeLstat(p)?.isSymbolicLink(),
   );
   return {
-    action: 'remove',
-    item: {
-      path: wt.path,
-      branch: wt.branch,
-      bytes: deps.du(wt.path),
-      reason: `PR #${pr.number} is ${pr.state}; the tree is clean; ${where}; no process is in it`,
-      outputs,
-      symlinks,
-      untracked: status.untracked.filter(
-        rel => leftoverKind(rel, kinds) === 'regenerable output',
-      ),
-    },
+    path: wt.path,
+    branch: wt.branch,
+    bytes: deps.du(wt.path),
+    reason,
+    outputs,
+    symlinks,
+    untracked: status.untracked.filter(
+      rel => leftoverKind(rel, kinds) === 'regenerable output',
+    ),
   };
 }
 

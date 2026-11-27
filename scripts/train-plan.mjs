@@ -27,8 +27,10 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
   classifyPr,
+  newestGreenTag,
   parseMergeLog,
   pickChangeSets,
+  runNames,
   touchesNative,
   trainAction,
 } from './lib/train.mjs';
@@ -47,7 +49,10 @@ const flag = k => args.includes(`--${k}`);
 const date = opt('date') || new Date().toISOString().slice(0, 10);
 
 const git = (...a) =>
-  execFileSync('git', ['-C', tree, ...a], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']}).trim();
+  execFileSync('git', ['-C', tree, ...a], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
 const tryGit = (...a) => {
   try {
     return git(...a);
@@ -62,7 +67,11 @@ const trainPolicy = policy.train || {};
 const adopt = policy.adopt || {};
 
 function mainCheckout() {
-  const common = tryGit('rev-parse', '--path-format=absolute', '--git-common-dir');
+  const common = tryGit(
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-common-dir',
+  );
   return common ? dirname(common) : tree;
 }
 
@@ -70,17 +79,29 @@ function lastTrain() {
   const since = opt('since');
   if (since) return {ref: git('rev-parse', since), how: `--since=${since}`};
   const prefix = trainPolicy.lastTrainTagPrefix || 'train-green/';
-  const tags = tryGit('ls-remote', '--tags', '--refs', 'origin', `refs/tags/${prefix}*`);
+  const tags = tryGit(
+    'ls-remote',
+    '--tags',
+    '--refs',
+    'origin',
+    `refs/tags/${prefix}*`,
+  );
   if (tags) {
     const rows = tags
       .split('\n')
       .map(l => l.split('\t'))
       .filter(r => r[1])
-      .map(([sha, ref]) => ({sha, tag: ref.replace('refs/tags/', '')}))
-      .sort((a, b) => (a.tag < b.tag ? 1 : -1));
-    if (rows.length) {
-      tryGit('fetch', '-q', 'origin', `refs/tags/${rows[0].tag}:refs/tags/${rows[0].tag}`);
-      return {ref: rows[0].sha, how: `tag ${rows[0].tag}`};
+      .map(([sha, ref]) => ({sha, tag: ref.replace('refs/tags/', '')}));
+    // `<date>-2` is newer than `<date>` (a second train on one day).
+    const top = newestGreenTag(rows);
+    if (top) {
+      tryGit(
+        'fetch',
+        '-q',
+        'origin',
+        `refs/tags/${top.tag}:refs/tags/${top.tag}`,
+      );
+      return {ref: top.sha, how: `tag ${top.tag}`};
     }
   }
   const file = join(mainCheckout(), 'build/testflight-uploads.ndjson');
@@ -98,7 +119,15 @@ function lastTrain() {
       .filter(r => r && r.variant === 'beta' && r.sha);
     const last = rows[rows.length - 1];
     if (last && tryGit('cat-file', '-e', `${last.sha}^{commit}`) !== null) {
-      const onMain = spawnSync('git', ['-C', tree, 'merge-base', '--is-ancestor', last.sha, MAIN]).status === 0;
+      const onMain =
+        spawnSync('git', [
+          '-C',
+          tree,
+          'merge-base',
+          '--is-ancestor',
+          last.sha,
+          MAIN,
+        ]).status === 0;
       const ref = onMain ? last.sha : tryGit('merge-base', last.sha, MAIN);
       if (ref)
         return {
@@ -107,18 +136,33 @@ function lastTrain() {
         };
     }
   }
-  return {ref: git('rev-parse', `${MAIN}~1`), how: 'no train and no upload record: the commit before the head'};
+  return {
+    ref: git('rev-parse', `${MAIN}~1`),
+    how: 'no train and no upload record: the commit before the head',
+  };
 }
 
 function casesFor(base, head) {
   const script = join(tree, 'scripts/pr-contract.mjs');
-  if (!existsSync(script)) return {source: 'fallback', why: 'scripts/pr-contract.mjs is not on this tree yet'};
-  const r = spawnSync('node', [script, 'cases', `--base=${base}`, `--head=${head}`, '--json'], {
-    cwd: tree,
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  if (r.status !== 0) return {source: 'fallback', why: `pr-contract.mjs cases exited ${r.status}`};
+  if (!existsSync(script))
+    return {
+      source: 'fallback',
+      why: 'scripts/pr-contract.mjs is not on this tree yet',
+    };
+  const r = spawnSync(
+    'node',
+    [script, 'cases', `--base=${base}`, `--head=${head}`, '--json'],
+    {
+      cwd: tree,
+      encoding: 'utf8',
+      timeout: 120000,
+    },
+  );
+  if (r.status !== 0)
+    return {
+      source: 'fallback',
+      why: `pr-contract.mjs cases exited ${r.status}`,
+    };
   try {
     return {source: 'pr-contract', ...JSON.parse(r.stdout)};
   } catch {
@@ -129,19 +173,35 @@ function casesFor(base, head) {
 function openPrs() {
   const out = execFileSync(
     'gh',
-    ['pr', 'list', '--repo', REPO, '--base', 'qariah-main', '--state', 'open', '--limit', '100',
-      '--json', 'number,title,isDraft,headRefName,body,labels,mergeable,url'],
+    [
+      'pr',
+      'list',
+      '--repo',
+      REPO,
+      '--base',
+      'qariah-main',
+      '--state',
+      'open',
+      '--limit',
+      '100',
+      '--json',
+      'number,title,isDraft,headRefName,body,labels,mergeable,url',
+    ],
     {encoding: 'utf8'},
   );
   return JSON.parse(out);
 }
 
 function green(n) {
-  const r = spawnSync('node', [join(tree, 'scripts/local-pr-checks.mjs'), `--pr=${n}`], {
-    cwd: tree,
-    encoding: 'utf8',
-    timeout: 120000,
-  });
+  const r = spawnSync(
+    'node',
+    [join(tree, 'scripts/local-pr-checks.mjs'), `--pr=${n}`],
+    {
+      cwd: tree,
+      encoding: 'utf8',
+      timeout: 120000,
+    },
+  );
   return r.status === 0 ? true : r.status === 1 ? false : null;
 }
 
@@ -150,16 +210,29 @@ try {
   const head = git('rev-parse', MAIN);
   const since = lastTrain();
   const merges = parseMergeLog(
-    git('log', '--first-parent', '--merges', '--format=%H%x09%cI%x09%s', `${since.ref}..${head}`),
+    git(
+      'log',
+      '--first-parent',
+      '--merges',
+      '--format=%H%x09%cI%x09%s',
+      `${since.ref}..${head}`,
+    ),
   );
-  const paths = (tryGit('diff', '--name-only', since.ref, head) || '').split('\n').filter(Boolean);
+  const paths = (tryGit('diff', '--name-only', since.ref, head) || '')
+    .split('\n')
+    .filter(Boolean);
   const cases = casesFor(since.ref, head);
 
   const candidates = [];
   for (const pr of openPrs()) {
     const kind = classifyPr(pr, {adopt, train: trainPolicy});
     if (!kind) continue;
-    const mergeable = pr.mergeable === 'MERGEABLE' ? true : pr.mergeable === 'CONFLICTING' ? false : null;
+    const mergeable =
+      pr.mergeable === 'MERGEABLE'
+        ? true
+        : pr.mergeable === 'CONFLICTING'
+          ? false
+          : null;
     candidates.push({
       number: pr.number,
       title: pr.title,
@@ -169,9 +242,28 @@ try {
       green: flag('no-checks') ? null : green(pr.number),
     });
   }
-  const {take, wait} = pickChangeSets(candidates, {train: trainPolicy, adopt, unchecked: flag('no-checks')});
+  const {take, wait} = pickChangeSets(candidates, {
+    train: trainPolicy,
+    adopt,
+    unchecked: flag('no-checks'),
+  });
   const action = trainAction({merges, take});
-  const fill = s => String(s || '').replace('{YYYY-MM-DD}', date);
+  // A second train on one day takes the names `<date>-2` (lib/train.mjs runNames).
+  const taken = [
+    ...(
+      tryGit(
+        'for-each-ref',
+        '--format=%(refname:short)',
+        'refs/heads/train/',
+      ) || ''
+    ).split('\n'),
+    ...(tryGit('ls-remote', '--heads', 'origin', 'refs/heads/train/*') || '')
+      .split('\n')
+      .map(l => (l.split('\t')[1] || '').replace('refs/heads/', '')),
+  ].filter(Boolean);
+  const names = runNames(date, taken, trainPolicy);
+  const fill = s =>
+    String(s || '').replace('{YYYY-MM-DD}', `${date}${names.suffix}`);
   const plan = {
     date,
     head,
@@ -183,8 +275,9 @@ try {
     cases,
     changeSets: take,
     waiting: wait,
-    branch: fill(trainPolicy.branch),
-    worktree: fill(trainPolicy.worktree),
+    branch: names.branch,
+    worktree: names.worktree,
+    greenTag: names.tag,
     planFile: fill(trainPolicy.planFile),
     ...action,
   };
@@ -193,13 +286,26 @@ try {
   if (flag('json')) {
     console.log(text);
   } else {
-    console.log(`train ${date}: ${action.action.toUpperCase()} — ${action.why}`);
-    console.log(`  head ${head.slice(0, 9)}; last train ${since.ref.slice(0, 9)} (${since.how})`);
-    console.log(`  merges: ${merges.map(m => (m.pr ? `#${m.pr}` : m.sha.slice(0, 9))).join(', ') || 'none'}`);
-    console.log(`  changed paths: ${paths.length}${plan.native ? ' (native: both builds)' : ''}`);
-    console.log(`  cases: ${cases.source === 'pr-contract' ? (cases.cases || []).map(c => c.id || c).join(', ') : `Stage 1 + the plan file areas (${cases.why})`}`);
-    console.log(`  change sets: ${take.map(c => `#${c.number} ${c.kind}`).join(', ') || 'none'}`);
-    for (const w of wait) console.log(`  waits: #${w.number} ${w.kind} — ${w.why}`);
+    console.log(
+      `train ${date}: ${action.action.toUpperCase()} — ${action.why}`,
+    );
+    console.log(
+      `  head ${head.slice(0, 9)}; last train ${since.ref.slice(0, 9)} (${since.how})`,
+    );
+    console.log(
+      `  merges: ${merges.map(m => (m.pr ? `#${m.pr}` : m.sha.slice(0, 9))).join(', ') || 'none'}`,
+    );
+    console.log(
+      `  changed paths: ${paths.length}${plan.native ? ' (native: both builds)' : ''}`,
+    );
+    console.log(
+      `  cases: ${cases.source === 'pr-contract' ? (cases.cases || []).map(c => c.id || c).join(', ') : `Stage 1 + the plan file areas (${cases.why})`}`,
+    );
+    console.log(
+      `  change sets: ${take.map(c => `#${c.number} ${c.kind}`).join(', ') || 'none'}`,
+    );
+    for (const w of wait)
+      console.log(`  waits: #${w.number} ${w.kind} — ${w.why}`);
   }
   process.exit(action.action === 'run' ? 0 : 3);
 } catch (e) {
