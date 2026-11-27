@@ -17,7 +17,10 @@
 // It removes a sibling tree of the main checkout when ALL of these hold:
 //   - its name is `qariah-v2-auto-<YYYY-MM-DD>` with a date before today in Los Angeles,
 //     or `qariah-v2-audit-<sha>` made more than AUDIT_MIN_AGE_HOURS ago (an audit removes
-//     its own tree; a leftover one is from a run that died);
+//     its own tree; a leftover one is from a run that died), or `qariah-v2-worker-<bundle>`
+//     (WORKER_TREE_NAME in scripts/lib/train.mjs) made more than WORKER_MIN_AGE_HOURS ago
+//     and beside the main checkout (a scoped worker removes its own tree at its teardown;
+//     a leftover one is from a run that stopped, #1217);
 //   - no process has its working directory in the tree;
 //   - every commit of the tree is on a remote (nothing unpushed);
 //   - `git status` lists only the version files that the build scripts patch (VERSION_FILES)
@@ -31,10 +34,10 @@
 // scripts/disk-floor.sh build runs it before it purges the build caches. Exit 0 always
 // (a tree it cannot judge is kept); exit 2 on a usage error.
 import {execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, statSync} from 'node:fs';
+import {existsSync, realpathSync, statSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {TRAIN_TREE_NAME} from './lib/train.mjs';
+import {TRAIN_TREE_NAME, WORKER_TREE_NAME} from './lib/train.mjs';
 
 const TRAIN_TREE_SCRIPT = fileURLToPath(
   new URL('./train-tree.mjs', import.meta.url),
@@ -49,6 +52,8 @@ export const VERSION_FILES = [
 const IOS_INFO_PLIST = /^ios\/[^/]+\/Info\.plist$/;
 
 export const AUDIT_MIN_AGE_HOURS = 12;
+/** Longer than the wall clock of a worker run (runLimits.worker.maxWallMinutes, 240 min). */
+export const WORKER_MIN_AGE_HOURS = 6;
 
 /** The date in Los Angeles, YYYY-MM-DD. */
 export function laDate(ms = Date.now()) {
@@ -62,7 +67,7 @@ export function laDate(ms = Date.now()) {
 
 /**
  * Is a tree, by its name and age, one that a held or dead run left?
- * → {kind: 'auto'|'audit'|'train', reason} or null.
+ * → {kind: 'auto'|'audit'|'train'|'worker', reason} or null.
  */
 export function heldTreeKind(name, {today, ageHours}) {
   const train = TRAIN_TREE_NAME.exec(name);
@@ -82,8 +87,23 @@ export function heldTreeKind(name, {today, ageHours}) {
       ? {kind: 'audit', reason: `an audit tree ${Math.floor(ageHours)} h old`}
       : null;
   }
+  const worker = WORKER_TREE_NAME.exec(name);
+  if (worker) {
+    const h = Math.floor(ageHours);
+    return ageHours >= WORKER_MIN_AGE_HOURS
+      ? {kind: 'worker', reason: `a worker tree (${worker[1]}) ${h} h old`}
+      : null;
+  }
   return null;
 }
+
+const realOr = p => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
 
 /**
  * The lines of `git status --porcelain` that would be lost: anything but a change to a
@@ -139,8 +159,14 @@ function processInside(path) {
   }
 }
 
-/** The verdict for one tree: {remove: boolean, reason}. */
-export function judgeTree(path, {today, now = Date.now(), deps = {}}) {
+/**
+ * The verdict for one tree: {remove: boolean, reason}. `mainTree` = the main checkout: a worker
+ * tree is the worker's only beside it (the rule of the run-limits hook, #1217).
+ */
+export function judgeTree(
+  path,
+  {today, now = Date.now(), mainTree, deps = {}},
+) {
   const name = basename(path);
   const age =
     deps.ageHours ??
@@ -155,6 +181,13 @@ export function judgeTree(path, {today, now = Date.now(), deps = {}}) {
       remove: true,
       via: 'train-tree',
       reason: `${kind.reason}; scripts/train-tree.mjs end decides`,
+    };
+  const beside =
+    mainTree && dirname(realOr(path)) === dirname(realOr(mainTree));
+  if (kind.kind === 'worker' && !beside)
+    return {
+      remove: false,
+      reason: `${kind.reason}; not beside the main checkout, so not the worker's tree`,
     };
   const busy = deps.processInside ?? processInside;
   if (busy(path))
@@ -217,7 +250,7 @@ function main() {
   let removed = 0;
   for (const path of trees) {
     if (path === main) continue;
-    const verdict = judgeTree(path, {today});
+    const verdict = judgeTree(path, {today, mainTree: main});
     if (!verdict) continue;
     if (!verdict.remove) {
       console.log(`prune-held-trees: kept ${path}: ${verdict.reason}`);
@@ -236,7 +269,10 @@ function main() {
         {encoding: 'utf8'},
       );
       process.stdout.write(
-        `${r.stdout || ''}${r.stderr || ''}`.replace(/^(?=.)/gm, 'prune-held-trees: '),
+        `${r.stdout || ''}${r.stderr || ''}`.replace(
+          /^(?=.)/gm,
+          'prune-held-trees: ',
+        ),
       );
       if (r.status === 0 && !dry) removed++;
       continue;
