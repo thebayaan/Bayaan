@@ -95,3 +95,10 @@ jobs:
       - name: Script tests (node --test)
         if: success() || failure()
         run: npm run test:scripts
+
+      # Blocking (work order #1226): the committed hooks (publish guard, run limits, work order)
+      # are the only stop on a force-push, a prod publish or a scheduled-run delete. Before this
+      # step, test-guards.sh ran only by hand, so a PR that broke a hook merged with green checks.
+      - name: Guard hook tests
+        if: success() || failure()
+        run: bash .claude/hooks/test-guards.sh

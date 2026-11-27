@@ -35,6 +35,7 @@ export const STEPS = [
   ['qariah-checks.yml', 'Branding (no hardcoded Bayaan brand strings)'],
   ['test.yml', 'Jest'],
   ['qariah-checks.yml', 'Script tests (node --test)'],
+  ['qariah-checks.yml', 'Guard hook tests'],
 ];
 
 // Steps that CI needs and a local checkout does not (or does differently).
