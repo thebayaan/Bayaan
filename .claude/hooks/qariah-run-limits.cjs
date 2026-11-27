@@ -16,7 +16,8 @@
 //        - the tool-call cap and the wall clock (deny all but run-end.sh at a cap),
 //        - the repeat stop (the same tool + the same input N times in a row),
 //        - a long command (runLimits.boundedCommands) that scripts/bounded.sh does not wrap.
-//        - a command that removes a worktree this run did not make.
+//        - a command that removes a worktree this run did not make (`git worktree remove`,
+//          and an `rm -r` whose target is a worktree, the main checkout or a path in one).
 //   3. The run calls `bash scripts/run-end.sh <task> <status> [build]`. The hook sees that
 //      call first. It writes the final counts to <session_id>.last.json and deletes
 //      <session_id>.json. run-end.sh cannot know the session_id, so it reads the newest
@@ -167,9 +168,8 @@ function loadLimits(root, task) {
 
 // ---- command text analysis ------------------------------------------------------------
 
-// Remove heredoc bodies and quoted strings, so the text of a commit message or a
-// `cat <<EOF` body cannot look like a command.
-function stripData(cmd) {
+// Remove the heredoc bodies, so the text of a `cat <<EOF` body cannot look like a command.
+function dropHeredocs(cmd) {
   let out = '';
   const lines = cmd.replace(/\\\n/g, ' ').split('\n'); // join `\`-continued lines first
   for (let i = 0; i < lines.length; i++) {
@@ -182,7 +182,13 @@ function stripData(cmd) {
       while (i < lines.length && lines[i].trim() !== end) i++;
     }
   }
-  return out
+  return out;
+}
+
+// Remove heredoc bodies and quoted strings, so the text of a commit message or a
+// `cat <<EOF` body cannot look like a command.
+function stripData(cmd) {
+  return dropHeredocs(cmd)
     .replace(/'[^']*'/g, 'Q')
     .replace(/"(?:\\[\s\S]|[^"\\])*"/g, 'Q')
     .replace(/<<-?\s*Q/g, '<<Q');
@@ -193,6 +199,91 @@ function segments(cmd) {
     .split(/&&|\|\||;|\||\n/)
     .map(s => s.trim())
     .filter(Boolean);
+}
+
+// The words of each segment of a command (split at ; & && || | ( ) ` and a new line), with
+// the quotes read as the shell reads them. The tree rules use it, so that a quoted path is read,
+// not hidden. Each word is {text, expand, glob, globAt, tilde}:
+//   text    the word without its quotes;
+//   expand  the shell can change the word: a $ (a variable, $(...)), a backtick, a brace or a
+//           backslash. The rules do not read such a word;
+//   glob    an unquoted * ? or [ is in the word, the first one at the index globAt of text;
+//   tilde   an unquoted ~ starts the word.
+// The file of a redirection (`> log`, `2>/dev/null`) and a comment are not words. A heredoc
+// body is not a command (dropHeredocs).
+function shellWords(cmd) {
+  const src = dropHeredocs(cmd);
+  const segs = [];
+  let words = [];
+  let w = null;
+  let skip = false; // the next word is the file of a redirection
+  const word = () =>
+    (w = w || {text: '', expand: false, glob: false, globAt: -1, tilde: false});
+  const endWord = () => {
+    if (w && skip) skip = false;
+    else if (w) words.push(w);
+    w = null;
+  };
+  const endSeg = () => {
+    endWord();
+    skip = false;
+    if (words.length) segs.push(words);
+    words = [];
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "'") {
+      const j = src.indexOf("'", i + 1);
+      const end = j < 0 ? src.length : j;
+      word().text += src.slice(i + 1, end);
+      i = end;
+    } else if (c === '"') {
+      word();
+      let j = i + 1;
+      for (; j < src.length && src[j] !== '"'; j++) {
+        if (src[j] === '\\' || src[j] === '$' || src[j] === '`')
+          w.expand = true;
+        if (src[j] === '\\' && j + 1 < src.length) j++;
+        w.text += src[j];
+      }
+      i = j;
+    } else if (c === '\\') {
+      word().expand = true;
+      if (i + 1 < src.length) w.text += src[++i];
+    } else if ('\n;|()`'.includes(c)) {
+      // A subshell, a group and a command substitution start a new command.
+      if (c === '`') word().expand = true;
+      endSeg();
+    } else if (c === '&' && src[i + 1] !== '>') {
+      endSeg();
+      if (src[i + 1] === '&') i++;
+    } else if (c === '<' || c === '>' || c === '&') {
+      // [n]> [n]>> [n]>&m &> < <<< : drop a number before it; the next word is its file,
+      // except after >&m or >&- (a copy of a file descriptor).
+      if (w && /^\d+$/.test(w.text) && !w.expand) w = null;
+      else endWord();
+      while ('<>&|'.includes(src[i + 1] || '.')) i++;
+      if (src[i] === '&' && /[\d-]/.test(src[i + 1] || '')) {
+        while (/[\d-]/.test(src[i + 1] || '')) i++;
+      } else skip = true;
+    } else if (c === ' ' || c === '\t') {
+      endWord();
+    } else if (c === '#' && !w) {
+      while (i + 1 < src.length && src[i + 1] !== '\n') i++;
+    } else {
+      const fresh = !w;
+      word();
+      if ('$`{}'.includes(c)) w.expand = true;
+      if ('*?['.includes(c) && !w.glob) {
+        w.glob = true;
+        w.globAt = w.text.length;
+      }
+      if (c === '~' && fresh) w.tilde = true;
+      w.text += c;
+    }
+  }
+  endSeg();
+  return segs;
 }
 
 // The script that a segment runs, when the segment runs one of ours directly:
@@ -215,6 +306,8 @@ function scriptCall(cmd, name) {
 // A `git worktree remove` target that this check cannot read (a variable, xargs) is denied.
 const OWN_TREE =
   /(?:^|\/)(?:qariah-v2-(?:audit|auto|promote)-[\w.-]+|\.claude\/worktrees\/(?:agent-[\w.-]+|hygiene-audit))(?:\/|$)/;
+// OWN_TREE at the end of a path: the path IS such a tree (not a folder in one).
+const OWN_TREE_AT_END = new RegExp(`(?:${OWN_TREE.source})$`);
 
 // The release train (Graph v2, Gate 3) builds in ../qariah-v2-train-<date>, a second train of
 // the day in ../qariah-v2-train-<date>-2, and a red train bisects in ../qariah-v2-bisect-<date>.
@@ -225,6 +318,27 @@ const OWN_TREE =
 // 2026-11-27, and the tree kept about 3 GB). The same name under .claude/worktrees/, under
 // qariah-wt/ or in any other folder is not the train's tree.
 const TRAIN_TREE = /^qariah-v2-(?:train|bisect)-\d{4}-\d{2}-\d{2}(?:-\d+)?$/;
+
+// A scoped worker (Graph v2, Gate 3) builds one bundle in ../qariah-v2-worker-<bundle>
+// (`workers.worktree` of docs/operations/auto-sprint-policy.json) and removes it at its
+// teardown. The name is the same as WORKER_TREE_NAME in scripts/lib/train.mjs
+// (scripts/prune-held-trees.mjs); test-guards.sh compares the two. The rule of TRAIN_TREE
+// applies: only a direct child of the parent folder of the main checkout. Until 2026-11-27
+// the name was not on this list, so the hook blocked each worker teardown, and each worker
+// run left its tree.
+const WORKER_TREE = /^qariah-v2-worker-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SIBLING_TREES = [TRAIN_TREE, WORKER_TREE];
+
+// The regenerable build output of a worktree: REGENERABLE in scripts/disk-purge.mjs, the
+// folders that disk-purge.mjs deletes in a worktree that is not the main checkout.
+// test-guards.sh checks that the two lists agree.
+const REGENERABLE = [
+  'node_modules',
+  'ios/Pods',
+  'android/app/build',
+  'android/build',
+  'ios/build',
+];
 
 // The real path of `p`: the real path of the deepest folder that exists, then the rest.
 function realish(p) {
@@ -249,10 +363,31 @@ function expandHome(t) {
   return t.startsWith('~') ? null : t;
 }
 
-// Is `token` a train or bisect tree beside the main checkout, or a path in one?
+// The real path of `p` from the folder `base`, one name at a time, as the kernel reads it:
+// a symlink is followed before the `..` after it. (path.resolve drops a link and its `..`
+// as text, so `link/..` would read as the folder of the link, not the parent of its target.)
+function physical(base, p) {
+  let cur = path.isAbsolute(p) ? '/' : realish(base);
+  for (const name of p.split('/')) {
+    if (!name || name === '.') continue;
+    if (name === '..') {
+      cur = path.dirname(cur);
+      continue;
+    }
+    cur = path.join(cur, name);
+    try {
+      cur = fs.realpathSync(cur);
+    } catch {
+      /* not there: no link to follow */
+    }
+  }
+  return cur;
+}
+
+// Is `token` a train, bisect or worker tree beside the main checkout, or a path in one?
 // ctx.base = the folder that a relative path starts from (null: not known); ctx.root = the
 // main checkout. A variable, a glob, `~user`, or a `..` after a folder name is refused.
-function isTrainTree(token, ctx) {
+function isSiblingTree(token, ctx) {
   if (!ctx || !ctx.root) return false;
   const raw = token.replace(/^['"]|['"]$/g, '');
   if (/[$*?`\\[\]{}()]/.test(raw)) return false;
@@ -260,70 +395,294 @@ function isTrainTree(token, ctx) {
   if (t === null) return false;
   if (/(?:^|\/)\.\.(?:\/|$)/.test(t.replace(/^(?:\.\.\/)+/, ''))) return false;
   if (!path.isAbsolute(t) && !ctx.base) return false;
-  const abs = realish(path.resolve(ctx.base || '/', t));
+  const abs = physical(ctx.base || '/', t);
   const parent = realish(path.dirname(ctx.root));
   const rel = path.relative(parent, abs);
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false;
-  return TRAIN_TREE.test(rel.split(path.sep)[0]);
+  const name = rel.split(path.sep)[0];
+  return SIBLING_TREES.some(re => re.test(name));
 }
 
 function isOwnTree(token, ctx) {
   const t = token.replace(/^['"]|['"]$/g, '').replace(/^(?:\.\.\/)+/, '');
   if (!/\$|\*|(?:^|\/)\.\.(?:\/|$)/.test(t) && OWN_TREE.test(t)) return true;
-  return isTrainTree(token, ctx);
+  return isSiblingTree(token, ctx);
 }
 
-// The folder that a relative path of the segment `toks` starts from: `dir`, then each
+// A word that the tree rules can read as a path: no expansion and no glob.
+const readable = w => !w.expand && !w.glob;
+
+// The folder that a relative path of the segment `words` starts from: `dir`, then each
 // `git -C <dir>` of the segment. null when a `-C` value cannot be read.
-function gitBase(toks, dir) {
+function gitBase(words, dir) {
+  const texts = words.map(w => w.text);
   let base = dir;
-  const g = toks.indexOf('git');
-  const end = toks.indexOf('worktree');
+  const g = texts.indexOf('git');
+  const end = texts.indexOf('worktree');
   for (let i = g + 1; g >= 0 && i < end && base; i++) {
-    if (toks[i] !== '-C') continue;
-    const v = expandHome(toks[i + 1] || '');
-    base = v && !/[$*?`\\[\]{}()]/.test(v) ? path.resolve(base, v) : null;
+    if (texts[i] !== '-C') continue;
+    const w = words[i + 1];
+    const v = w && readable(w) ? (w.tilde ? expandHome(w.text) : w.text) : null;
+    base = v ? path.resolve(base, v) : null;
     i++;
   }
   return base;
 }
 
-// Returns the part of the command that removes another tree, or null.
-// ctx = {cwd, root}: the session's folder and the main checkout. Each plain `cd <dir>`
-// segment moves the folder that a relative path starts from. A `cd` that this check cannot
-// follow (`cd -`, a variable, pushd or popd, a subshell or a group) makes it unknown, and
-// a relative train path is then refused.
+// The registered worktrees of the repository (`git worktree list --porcelain` of the main
+// checkout), as real paths, the main checkout first. null when git cannot list them.
+function worktreeList(root) {
+  try {
+    const list = git(root, ['worktree', 'list', '--porcelain'])
+      .split('\n')
+      .filter(l => l.startsWith('worktree '))
+      .map(l => realish(l.slice('worktree '.length)));
+    return [realish(root), ...list.filter(p => p !== realish(root))];
+  } catch {
+    return null;
+  }
+}
+
+const isIn = (p, dir) =>
+  p !== dir && p.startsWith(dir === '/' ? '/' : `${dir}/`);
+
+// Why an `rm -r` of the real path `abs` (or of the folders in `abs` that a glob names) would
+// remove a tree of another session, or null. → {why, tree}: `tree` = the registered worktree
+// that holds `abs` (null: none). These pass: a path in an own tree (OWN_TREE; a train, bisect
+// or worker tree beside the main checkout), and a REGENERABLE folder of a worktree that is
+// not the main checkout (disk-purge.mjs never deletes the output of the main checkout).
+function treeRefusal(abs, ctx) {
+  const held = ctx.trees.find(t => isIn(t, abs));
+  if (held) return {why: `it holds the worktree ${held}`, tree: null};
+  const tree = ctx.trees
+    .filter(t => t === abs || isIn(abs, t))
+    .sort((a, b) => b.length - a.length)[0];
+  if (!tree) return {why: null, tree: null};
+  const own =
+    OWN_TREE_AT_END.test(tree) ||
+    (path.dirname(tree) === ctx.parent &&
+      SIBLING_TREES.some(re => re.test(path.basename(tree))));
+  if (own) return {why: null, tree};
+  const rel = path.relative(tree, abs);
+  if (
+    tree !== ctx.trees[0] &&
+    REGENERABLE.some(r => rel === r || rel.startsWith(`${r}/`))
+  )
+    return {why: null, tree};
+  return {
+    why:
+      tree === ctx.trees[0]
+        ? 'it is the main checkout or a path in it'
+        : `it is the worktree ${tree} or a path in it`,
+    tree,
+  };
+}
+
+// Why the `rm` of the words `args` (the words after `rm`) is refused, or null. Only a
+// recursive rm counts: -r, -R or --recursive, in any flag order (-rf, -fr, -Rf, -r -f).
+// ctx = {root, trees, parent, namesWorktrees, base, fromList}.
+function rmRefusal(args, ctx) {
+  let flags = true;
+  let recursive = false;
+  const targets = [];
+  for (const w of args) {
+    if (flags && w.text === '--') flags = false;
+    else if (flags && /^-./.test(w.text)) {
+      if (
+        /^-[a-zA-Z]*[rR]/.test(w.text) ||
+        w.text === '--recursive' ||
+        w.expand
+      )
+        recursive = true;
+    } else targets.push(w);
+  }
+  if (!recursive) return null;
+  if (!targets.length)
+    return ctx.fromList
+      ? 'xargs or find gives the targets, so this check cannot read them'
+      : null;
+  for (const w of targets) {
+    if (w.expand)
+      return `${w.text}: a variable, a command substitution, a brace or a backslash`;
+    let t = w.text;
+    let at = w.globAt;
+    if (w.tilde) {
+      const e = expandHome(t);
+      if (e === null) return `${w.text}: a ~user path`;
+      if (at >= 0) at += e.length - t.length;
+      t = e;
+    }
+    if (!path.isAbsolute(t) && !ctx.base)
+      return `${w.text}: a relative path after a cd that this check cannot follow`;
+    let abs;
+    if (w.glob) {
+      // The glob names folders in the folder before it. A `..` after it, or a glob on a
+      // dot name (bash 3.2 matches `.*` to `..`), can leave that folder: refused.
+      const cut = t.lastIndexOf('/', at) + 1;
+      const rest = t.slice(cut);
+      if (
+        /(?:^|\/)\.\.(?:\/|$)/.test(rest) ||
+        /(?:^|\/)\.[^/]*[*?[]/.test(rest)
+      )
+        return `${w.text}: a glob that can leave its folder`;
+      abs = physical(ctx.base || '/', t.slice(0, cut) || '.');
+    } else abs = physical(ctx.base || '/', t);
+    if (!ctx.trees) return 'git cannot list the worktrees of the repository';
+    const r = treeRefusal(abs, ctx);
+    if (r.why) return `${w.text}: ${r.why}`;
+    // In no registered tree: the rule of 2026-11-02 stays. When the command names
+    // `worktrees`, each target must be an own tree, named in full.
+    if (
+      !r.tree &&
+      ctx.namesWorktrees &&
+      !(readable(w) && isOwnTree(w.text, ctx))
+    )
+      return `${w.text}: the command names worktrees, and this is not an own tree`;
+  }
+  return null;
+}
+
+// Returns {segment, why} for the part of the command that removes another tree, or null.
+// ctx = {cwd, root}: the session's folder and the main checkout.
+//   - `git worktree remove`: each target must be an own tree (isOwnTree), named in full.
+//   - `rm -r` (-r, -R, --recursive, any flag order): it reads each target as a real path
+//     (a symlink is followed). It refuses a registered worktree of the repository, the main
+//     checkout, a path in one of them, or a folder that holds one (#1217, 2026-11-27: the
+//     rule read only a command that named "worktrees", so `rm -rf ~/claude/qariah-wt/<tree>`
+//     passed). treeRefusal says what passes. A target that it cannot read (a variable, a
+//     command substitution, a brace, a backslash, xargs) is refused; a glob is read as the
+//     folder before it.
+// Each plain `cd <dir>` segment moves the folder that a relative path starts from. A `cd`
+// that this check cannot follow (`cd -`, a variable, pushd or popd, a subshell or a group)
+// makes it unknown, and a relative path is then refused.
 function removesAnotherTree(cmd, ctx = {}) {
   const namesWorktrees = /worktrees/.test(cmd);
   const plain = stripData(cmd);
-  let dir =
-    /\b(?:pushd|popd)\b/.test(plain) || (/[({]/.test(plain) && /(?:^|[\s;&|({])cd(?:\s|$)/.test(plain))
-      ? null
-      : ctx.cwd || null;
-  for (const seg of segments(cmd)) {
-    const toks = seg.split(/\s+/).filter(Boolean);
-    if (toks[0] === 'cd') {
-      const v = toks.length === 1 ? '~' : toks.length === 2 ? toks[1] : null;
-      const d = v && v !== '-' && !/[$*?`\\[\]{}()]/.test(v) ? expandHome(v) : null;
-      dir = d && dir ? path.resolve(dir, d) : d && path.isAbsolute(d) ? d : null;
+  const lost =
+    /\b(?:pushd|popd)\b/.test(plain) ||
+    (/[({]/.test(plain) && /(?:^|[\s;&|({])cd(?:\s|$)/.test(plain));
+  let dir = lost ? null : ctx.cwd || null;
+  let trees; // read once, at the first rm
+  for (const words of shellWords(cmd)) {
+    const texts = words.map(w => w.text);
+    const seg = () => texts.join(' ');
+    if (texts[0] === 'cd') {
+      const w =
+        words.length === 1
+          ? {text: '~', tilde: true}
+          : words.length === 2
+          ? words[1]
+          : null;
+      const d =
+        w && w.text !== '-' && readable(w)
+          ? w.tilde
+            ? expandHome(w.text)
+            : w.text
+          : null;
+      dir = lost
+        ? null
+        : d && dir
+        ? path.resolve(dir, d)
+        : d && path.isAbsolute(d)
+        ? d
+        : null;
       continue;
     }
-    const remove = toks.indexOf('remove');
-    if (remove > 0 && toks[remove - 1] === 'worktree' && toks.includes('git')) {
-      const own = {root: ctx.root, base: gitBase(toks, dir)};
-      const targets = toks.slice(remove + 1).filter(t => !t.startsWith('-'));
-      if (!targets.length || !targets.every(t => isOwnTree(t, own))) return seg.trim();
+    // A command in a string: `bash -c '<command>'`, `sh -lc ...`, `eval ...`.
+    const sh = texts.findIndex(
+      (t, i) =>
+        /^(?:ba|z)?sh$/.test(path.basename(t)) &&
+        /^-[a-z]*c[a-z]*$/.test(texts[i + 1] || ''),
+    );
+    const inner =
+      sh >= 0 && words[sh + 2]
+        ? words[sh + 2].text
+        : texts[0] === 'eval'
+        ? texts.slice(1).join(' ')
+        : null;
+    if (inner) {
+      const r = removesAnotherTree(inner, {...ctx, cwd: dir});
+      if (r) return r;
     }
-    const rm = toks.indexOf('rm');
-    if (rm >= 0 && namesWorktrees) {
-      const args = toks.slice(rm + 1);
-      const recursive = args.some(t => /^-[a-zA-Z]*[rR]/.test(t) || t === '--recursive');
-      const targets = args.filter(t => !t.startsWith('-'));
-      const own = {root: ctx.root, base: dir};
-      if (recursive && !targets.every(t => isOwnTree(t, own))) return seg.trim();
+    const remove = texts.indexOf('remove');
+    if (
+      remove > 0 &&
+      texts[remove - 1] === 'worktree' &&
+      texts.includes('git')
+    ) {
+      const own = {root: ctx.root, base: gitBase(words, dir)};
+      const targets = words
+        .slice(remove + 1)
+        .filter(w => !w.text.startsWith('-'));
+      if (
+        !targets.length ||
+        !targets.every(w => readable(w) && isOwnTree(w.text, own))
+      )
+        return {segment: seg(), why: 'not an own tree, named in full'};
     }
+    const rm = rmIndex(texts);
+    if (rm < 0) continue;
+    if (trees === undefined) trees = ctx.root ? worktreeList(ctx.root) : null;
+    const why = rmRefusal(words.slice(rm + 1), {
+      root: ctx.root,
+      trees,
+      parent: ctx.root ? realish(path.dirname(ctx.root)) : null,
+      namesWorktrees,
+      base: dir,
+      fromList: texts.slice(0, rm).some(t => t === 'xargs' || t === 'find'),
+    });
+    if (why) return {segment: seg(), why};
   }
   return null;
+}
+
+// The words that can stand before a command: `do rm` (a loop), `if rm`, `sudo rm`,
+// `xargs -0 rm`, `find … -exec rm`.
+const RM_BEFORE = new Set([
+  'do',
+  'then',
+  'else',
+  'elif',
+  'if',
+  'while',
+  'until',
+  '!',
+  '{',
+  'sudo',
+  'doas',
+  'command',
+  'builtin',
+  'exec',
+  'env',
+  'nice',
+  'nohup',
+  'time',
+  'caffeinate',
+  'xargs',
+  '-exec',
+  '-execdir',
+  '-ok',
+  '-okdir',
+]);
+
+// The index of the word `rm` (`rm`, `/bin/rm`, `\rm`) where it is the command of the
+// segment, or -1. Before it there can be only VAR=x words, or one of RM_BEFORE with its
+// flags and numbers. So `git rm -r` (git removes only tracked files, and a commit keeps
+// them) and `grep rm -r .` do not count.
+function rmIndex(texts) {
+  for (let i = 0; i < texts.length; i++) {
+    if (path.basename(texts[i]) !== 'rm') continue;
+    let j = i - 1;
+    while (
+      j >= 0 &&
+      ((/^-/.test(texts[j]) && !RM_BEFORE.has(texts[j])) ||
+        /^\d+$/.test(texts[j]) ||
+        /^[A-Za-z_][A-Za-z_0-9]*=/.test(texts[j]))
+    )
+      j--;
+    if (j < 0 || RM_BEFORE.has(path.basename(texts[j]))) return i;
+  }
+  return -1;
 }
 
 // For each segment: find the command word past env assignments and wrapper words.
@@ -576,7 +935,7 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd, where) {
     const other = removesAnotherTree(cmd, where);
     if (other) {
       return {
-        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*; qariah-v2-train-<date>[-n] and qariah-v2-bisect-<date>[-n] only beside the main checkout), named in full. Refused: "${other.slice(0, 120)}". If the disk is the problem, end the run and report it.`,
+        deny: `WORKTREE: a scheduled run removes only its own tree (qariah-v2-audit-*, qariah-v2-auto-*, qariah-v2-promote-*, .claude/worktrees/agent-*; qariah-v2-train-<date>[-n], qariah-v2-bisect-<date>[-n] and qariah-v2-worker-<bundle> only beside the main checkout), named in full: no variable, glob or command substitution. rm -r of another worktree or of the main checkout is refused; the build output (node_modules, ios/Pods, android/app/build, android/build, ios/build) of a worktree that is not the main checkout is allowed. Refused: "${other.segment.slice(0, 120)}" (${other.why.slice(0, 160)}). If the disk is the problem, end the run and report it.`,
       };
     }
   }

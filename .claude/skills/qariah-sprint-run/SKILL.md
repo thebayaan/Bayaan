@@ -197,6 +197,18 @@ commit missing from origin, or a tracked change that is not a version stamp, and
 the next train's `stale` step or the Disk Janitor (`janitor.trainReapHours`, 20 h) takes it
 later. A kept 12 GB tree failed the next train's build-ios floor on 2026-11-27 (#1197).
 
+A worker removes its tree on every path, after `work-close.mjs` and when its branch is
+pushed: `git -C ~/claude/qariah-v2 worktree remove ../qariah-v2-worker-<bundle>`. Do not add
+`--force`: git then keeps a tree with a change or an untracked file, and says so. Name a kept
+tree in the report. `node scripts/prune-held-trees.mjs` (a worker tree more than 6 h old,
+pushed, with only version-file changes) or the Disk Janitor (its PR merged or closed) takes
+it later. `<bundle>` is the name after `bundle:` of the bundle label (`storage`), or
+`issue-<n>` for a bundle of one issue: lower-case letters, digits and single hyphens. The
+run-limits hook allows this name only beside the main checkout (`WORKER_TREE_NAME` in
+`scripts/lib/train.mjs`), and it refuses an `rm -r` of any other worktree or of the main
+checkout (#1217). Until 2026-11-27 the hook refused this teardown, and each worker run left
+its tree.
+
 Run identity: the train uses branch `train/<YYYY-MM-DD>`, worktree
 `../qariah-v2-train-<YYYY-MM-DD>` and the plan `planning/trains/<date>.md`; a worker uses
 `workers.branch` and `workers.worktree`. The work-order issues are the live registry

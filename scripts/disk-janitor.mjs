@@ -121,6 +121,12 @@ export const FREE_COMMAND = 'df -k "$HOME"';
 // allowed tracked changes (2026-11-27: the first train left a 12 GB tree, and the next train
 // failed the build-ios floor, #1197).
 export const TRAIN_BRANCH = /^train\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
+// A scoped worker's tree (Gate 3, `workers.branch` = worker/<bundle>-<YYYY-MM-DD>): the worker
+// removes it at its teardown, and a run that stopped leaves it (#1217). The PR rules below
+// reap it when its PR is merged or closed, as for any tree. A worker can build a release
+// APK for its device cases, so its version stamps do not keep the tree either.
+export const WORKER_BRANCH =
+  /^worker\/[a-z0-9]+(?:-[a-z0-9]+)*-\d{4}-\d{2}-\d{2}$/;
 export const TRAIN_STAMP_FILES = [
   'android/app/build.gradle',
   'ios/Qariah.xcodeproj/project.pbxproj',
@@ -824,8 +830,9 @@ export function reapVerdict(wt, ctx) {
     );
   }
   let changed = status.changed;
-  if (isTrain && changed.length) {
-    // The archive's version stamps do not keep a train tree, when they are all it changed.
+  if ((isTrain || WORKER_BRANCH.test(wt.branch)) && changed.length) {
+    // The archive's version stamps do not keep a train or worker tree, when they are all
+    // it changed.
     changed = changed.filter(rel => {
       if (!TRAIN_STAMP_FILES.includes(rel)) return true;
       try {

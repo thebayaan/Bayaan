@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
   mkdirSync,
 } from 'node:fs';
@@ -25,6 +26,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
+  WORKER_MIN_AGE_HOURS,
   heldTreeKind,
   judgeTree,
   laDate,
@@ -107,6 +109,61 @@ test('heldTreeKind: an earlier day train or bisect tree goes to train-tree.mjs',
   });
   assert.equal(v.remove, true);
   assert.equal(v.via, 'train-tree');
+});
+
+// #1217: a scoped worker removes its tree ../qariah-v2-worker-<bundle> at its teardown. A
+// leftover one (a run that stopped) goes when it is older than a worker run, and only
+// beside the main checkout. The names are WORKER_TREE_NAME of scripts/lib/train.mjs.
+test('heldTreeKind and judgeTree: a worker tree older than a worker run, beside the main checkout', () => {
+  const today = '2026-11-28';
+  const old = WORKER_MIN_AGE_HOURS + 1;
+  for (const name of [
+    'qariah-v2-worker-storage',
+    'qariah-v2-worker-ui-a11y-build',
+    'qariah-v2-worker-issue-612',
+  ]) {
+    assert.equal(
+      heldTreeKind(name, {today, ageHours: old}).kind,
+      'worker',
+      name,
+    );
+    assert.equal(
+      heldTreeKind(name, {today, ageHours: 1}),
+      null,
+      `running: ${name}`,
+    );
+  }
+  for (const name of [
+    'qariah-v2-worker-UI',
+    'qariah-v2-worker-',
+    'qariah-v2-worker-a_b',
+    'qariah-v2-workers-ui',
+  ]) {
+    assert.equal(heldTreeKind(name, {today, ageHours: 99}), null, name);
+  }
+  const deps = {
+    ageHours: () => old,
+    processInside: () => false,
+    git: args => (args[0] === 'rev-list' ? '0\n' : ''),
+  };
+  const mainTree = '/x/qariah-v2';
+  assert.equal(
+    judgeTree('/x/qariah-v2-worker-storage', {today, mainTree, deps}).remove,
+    true,
+  );
+  for (const path of [
+    '/x/qariah-wt/qariah-v2-worker-storage',
+    '/x/qariah-v2/.claude/worktrees/qariah-v2-worker-storage',
+  ]) {
+    const v = judgeTree(path, {today, mainTree, deps});
+    assert.equal(v.remove, false, path);
+    assert.match(v.reason, /not beside the main checkout/, path);
+  }
+  assert.equal(
+    judgeTree('/x/qariah-v2-worker-storage', {today, deps}).remove,
+    false,
+    'no main checkout: keep it',
+  );
 });
 
 test('unsafeStatusLines: only the version files are safe', () => {
@@ -218,6 +275,18 @@ test('end to end: removes the safe held tree, keeps the unsafe ones', () => {
     );
     writeFileSync(join(trainLocal, 'README.md'), 'z\n');
     g(trainLocal, 'commit', '-q', '-am', 'local only');
+    // #1217: a worker tree older than a worker run goes; a worker tree of a running worker
+    // (a new tree) and a worker name in another folder stay.
+    const worker = add('qariah-v2-worker-storage', 'worker/storage-2026-01-05');
+    const workerNew = add('qariah-v2-worker-ui', 'worker/ui-2026-01-05');
+    mkdirSync(join(root, 'qariah-wt'));
+    const workerElsewhere = add(
+      join('qariah-wt', 'qariah-v2-worker-metrics'),
+      'worker/metrics-2026-01-05',
+    );
+    const past = (Date.now() - (WORKER_MIN_AGE_HOURS + 1) * 36e5) / 1000;
+    for (const t of [worker, workerElsewhere])
+      utimesSync(join(t, '.git'), past, past);
 
     const r = spawnSync(process.execPath, [SCRIPT], {
       cwd: main,
@@ -231,6 +300,14 @@ test('end to end: removes the safe held tree, keeps the unsafe ones', () => {
     assert.match(
       r.stdout,
       /KEEP .*qariah-v2-train-2026-01-04-2: 1 commit\(s\) are not on origin/,
+    );
+    assert.equal(existsSync(worker), false, r.stdout);
+    assert.match(r.stdout, /removed .*qariah-v2-worker-storage: a worker tree/);
+    assert.equal(existsSync(workerNew), true, r.stdout);
+    assert.equal(existsSync(workerElsewhere), true, r.stdout);
+    assert.match(
+      r.stdout,
+      /kept .*qariah-wt\/qariah-v2-worker-metrics: .*not beside the main checkout/,
     );
     assert.equal(existsSync(safe), false, r.stdout);
     assert.match(r.stdout, /removed .*qariah-v2-auto-2026-01-01/);
