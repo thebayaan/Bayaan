@@ -89,19 +89,28 @@ export function fileReasons(files, {lessons = false, changedFiles} = {}) {
 
 /**
  * The check rollup of a commit from REST, in the shape of GraphQL `statusCheckRollup`:
- * the newest check run of each workflow job (with its workflow name), then the commit
- * statuses. A check run that did not complete reads PENDING.
+ * for each workflow job, the check run of the newest workflow run (with its workflow name),
+ * then the commit statuses. A check run that did not complete reads PENDING.
  */
 export function rollupFromRest({checkRuns, workflowRuns, statuses}) {
-  const wfOfSuite = new Map(
-    (workflowRuns || []).map(w => [w.check_suite_id, w.name]),
+  const runOfSuite = new Map(
+    (workflowRuns || []).map(w => [w.check_suite_id, w]),
   );
+  // The newest WORKFLOW RUN wins, then the newest check run. The check-run id alone is not
+  // enough: on PR #1215 (2026-11-27) the skipped job of the draft run got a higher id than
+  // the passed job of the run that `gh pr ready` started.
   const newest = new Map();
   for (const c of checkRuns || []) {
-    const wf = wfOfSuite.get(c.check_suite && c.check_suite.id);
-    const key = `${wf || ''}\u0000${c.name}`;
+    const run = runOfSuite.get(c.check_suite && c.check_suite.id) || {};
+    const rank = [Number(run.id) || 0, Number(c.id) || 0];
+    const key = `${run.name || ''}\u0000${c.name}`;
     const had = newest.get(key);
-    if (!had || c.id > had.id) newest.set(key, {...c, wf});
+    if (
+      !had ||
+      rank[0] > had.rank[0] ||
+      (rank[0] === had.rank[0] && rank[1] > had.rank[1])
+    )
+      newest.set(key, {...c, wf: run.name, rank});
   }
   return [
     ...[...newest.values()].map(c => ({

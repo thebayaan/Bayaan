@@ -163,6 +163,40 @@ test('rollupFromRest: the newest run of each job, with its workflow name', () =>
   ]);
 });
 
+test('rollupFromRest: the job of the newest workflow run wins, not the highest check-run id', () => {
+  // PR #1215, 2026-11-27: the draft run (older) got its skipped job AFTER the job of the run
+  // that `gh pr ready` started, so the skipped job has the higher check-run id.
+  const rollup = rollupFromRest({
+    workflowRuns: [
+      {id: 46035785310, check_suite_id: 124543395654, name: 'Qariah checks'},
+      {id: 46035798418, check_suite_id: 124543431605, name: 'Qariah checks'},
+    ],
+    checkRuns: [
+      {
+        id: 140630792331,
+        name: 'Qariah checks (script tests)',
+        status: 'completed',
+        conclusion: 'skipped',
+        check_suite: {id: 124543395654},
+      },
+      {
+        id: 140630758590,
+        name: 'Qariah checks (script tests)',
+        status: 'completed',
+        conclusion: 'success',
+        check_suite: {id: 124543431605},
+      },
+    ],
+  });
+  assert.deepEqual(rollup, [
+    {
+      name: 'Qariah checks (script tests)',
+      workflowName: 'Qariah checks',
+      conclusion: 'SUCCESS',
+    },
+  ]);
+});
+
 test('judgeRecordsPr: green only for a ready digest PR with records files and green checks', () => {
   const ok = judgeRecordsPr(
     {pr: prOf(), files: FILES, rollup: GREEN},
