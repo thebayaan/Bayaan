@@ -5,6 +5,8 @@
 //
 //   node scripts/train-tree.mjs end --tree=<path> [--dry-run]
 //   node scripts/train-tree.mjs stale [--keep=<YYYY-MM-DD>] [--dry-run]
+//   (a tree of today's date is handled as any other: it goes when its run has ended and
+//   nothing waits in it; a process in it keeps it, and the train then stops SKIPPED)
 //
 // `end`: the last step of a train (green or red): remove the train's own tree when nothing
 // waits in it. `stale`: the first step of the next train: for each older tree
@@ -46,8 +48,15 @@ const git = (cwd, ...a) =>
   });
 const say = m => console.log(`train-tree: ${m}`);
 
+// --repo is for the tests: a repository other than the one that holds this script.
+const repoDir = opt('repo') ? resolve(opt('repo')) : here;
 const common = resolve(
-  git(here, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim(),
+  git(
+    repoDir,
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-common-dir',
+  ).trim(),
 );
 const mainCheckout = dirname(common);
 
@@ -143,7 +152,9 @@ try {
     const keep = opt('keep');
     const parent = dirname(realpathSync(mainCheckout));
     const olds = readdirSync(parent)
-      .filter(n => /^qariah-v2-(train|bisect)-\d{4}-\d{2}-\d{2}$/.test(n))
+      .filter(n =>
+        /^qariah-v2-(train|bisect)-\d{4}-\d{2}-\d{2}(-\d+)?$/.test(n),
+      )
       .filter(n => !keep || !n.endsWith(keep))
       .map(n => join(parent, n));
     if (!olds.length) say('no older train tree');

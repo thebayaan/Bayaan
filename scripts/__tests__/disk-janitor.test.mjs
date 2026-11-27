@@ -1216,7 +1216,12 @@ test('the reaper takes a landed train tree after 20 h; every other train tree st
   try {
     const {g, main} = f;
     const tree = (branch, {commit = false, stamp = true} = {}) => {
-      const path = join(f.base, 'home', 'claude', `qariah-v2-${branch.replace('/', '-')}`);
+      const path = join(
+        f.base,
+        'home',
+        'claude',
+        `qariah-v2-${branch.replace('/', '-')}`,
+      );
       g(main, 'worktree', 'add', '-q', '-b', branch, path);
       g(path, 'config', 'user.email', 't@example.com');
       g(path, 'config', 'user.name', 'T');
@@ -1226,7 +1231,8 @@ test('the reaper takes a landed train tree after 20 h; every other train tree st
         g(path, 'commit', '-q', '-m', branch);
       }
       g(path, 'push', '-q', '-u', 'origin', `${branch}:${branch}`);
-      if (stamp) put(join(path, 'android', 'app', 'build.gradle'), 'versionCode 5140\n');
+      if (stamp)
+        put(join(path, 'android', 'app', 'build.gradle'), 'versionCode 5140\n');
       return path;
     };
     // qariah-main on origin = the main checkout's head.
@@ -1239,24 +1245,43 @@ test('the reaper takes a landed train tree after 20 h; every other train tree st
     const dirty = tree('train/2026-11-22');
     put(join(dirty, 'src', 'a.ts'), 'export const changed = 1;\n');
     const moreThanStamp = tree('train/2026-11-21', {stamp: false});
-    put(join(moreThanStamp, 'android', 'app', 'build.gradle'), 'versionCode 5140\napply plugin: "x"\n');
+    put(
+      join(moreThanStamp, 'android', 'app', 'build.gradle'),
+      'versionCode 5140\napply plugin: "x"\n',
+    );
     const recent = tree('train/2026-11-20');
     const age = (p, ms) => {
       ageAll(p, ms);
       ageAll(join(main, '.git', 'worktrees', p.split('/').pop()), ms);
     };
-    for (const p of [onMain, green, notLanded, dirty, moreThanStamp]) age(p, NOW - 21 * 36e5);
+    for (const p of [onMain, green, notLanded, dirty, moreThanStamp])
+      age(p, NOW - 21 * 36e5);
     age(recent, NOW - 10 * 36e5);
     const p = planOf(f);
     const reaped = p.reap.map(r => r.path);
-    assert.ok(reaped.includes(onMain), 'a train tree on origin/qariah-main goes');
+    assert.ok(
+      reaped.includes(onMain),
+      'a train tree on origin/qariah-main goes',
+    );
     assert.ok(reaped.includes(green), 'a train-green tree goes');
-    assert.match(p.reap.find(r => r.path === onMain).reason, /a release-train tree; HEAD is on origin\/qariah-main/);
-    assert.match(p.reap.find(r => r.path === green).reason, /HEAD is tagged train-green\/2026-11-24/);
+    assert.match(
+      p.reap.find(r => r.path === onMain).reason,
+      /a release-train tree; HEAD is on origin\/qariah-main/,
+    );
+    assert.match(
+      p.reap.find(r => r.path === green).reason,
+      /HEAD is tagged train-green\/2026-11-24/,
+    );
     const r = path => keepReason(p, path);
-    assert.match(r(notLanded), /no pull request has the head branch train\/2026-11-23/);
+    assert.match(
+      r(notLanded),
+      /no pull request has the head branch train\/2026-11-23/,
+    );
     assert.match(r(dirty), /tracked change\(s\) \(src\/a\.ts\)/);
-    assert.match(r(moreThanStamp), /tracked change\(s\) \(android\/app\/build\.gradle\)/);
+    assert.match(
+      r(moreThanStamp),
+      /tracked change\(s\) \(android\/app\/build\.gradle\)/,
+    );
     assert.match(r(recent), /the reaper waits 20 h/);
   } finally {
     rmSync(f.base, {recursive: true, force: true});
@@ -1264,9 +1289,22 @@ test('the reaper takes a landed train tree after 20 h; every other train tree st
 });
 
 test('onlyVersionStamps: the archive stamps pass; any other line fails', () => {
-  assert.equal(onlyVersionStamps('--- a/x\n+++ b/x\n-        versionCode 3367\n+        versionCode 5140\n-        versionName "3.2.2"\n+        versionName "3.2.5"\n'), true);
-  assert.equal(onlyVersionStamps('-\t\t\t\tCURRENT_PROJECT_VERSION = 3367;\n+\t\t\t\tCURRENT_PROJECT_VERSION = 5140;\n-\t\t\t\tMARKETING_VERSION = 3.2.2;\n+\t\t\t\tMARKETING_VERSION = 3.2.5;\n'), true);
-  assert.equal(onlyVersionStamps('-\t<string>3367</string>\n+\t<string>5140</string>\n'), true);
+  assert.equal(
+    onlyVersionStamps(
+      '--- a/x\n+++ b/x\n-        versionCode 3367\n+        versionCode 5140\n-        versionName "3.2.2"\n+        versionName "3.2.5"\n',
+    ),
+    true,
+  );
+  assert.equal(
+    onlyVersionStamps(
+      '-\t\t\t\tCURRENT_PROJECT_VERSION = 3367;\n+\t\t\t\tCURRENT_PROJECT_VERSION = 5140;\n-\t\t\t\tMARKETING_VERSION = 3.2.2;\n+\t\t\t\tMARKETING_VERSION = 3.2.5;\n',
+    ),
+    true,
+  );
+  assert.equal(
+    onlyVersionStamps('-\t<string>3367</string>\n+\t<string>5140</string>\n'),
+    true,
+  );
   assert.equal(onlyVersionStamps('+apply plugin: "x"\n'), false);
   assert.equal(onlyVersionStamps(''), false);
 });

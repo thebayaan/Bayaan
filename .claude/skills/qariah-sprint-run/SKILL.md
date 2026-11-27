@@ -57,7 +57,7 @@ is the train. The policy block is `train` in `docs/operations/auto-sprint-policy
 marker, the publish ceiling and every hard stop of this skill apply unchanged.
 
 1. **Plan.** In the main checkout on `qariah-main`: `node scripts/train-plan.mjs --out=<scratch>/train-plan.json`.
-   It finds the last green train (the tag `train-green/<date>`, else the newest internal
+   It finds the last green train (the newest tag `train-green/<date>[-<n>]`, else the newest internal
    upload), lists the first-parent merges since then, the changed paths (`native: true` =
    both builds), the device cases (from `scripts/pr-contract.mjs cases` when Gate 2 has it,
    else Stage 1 and the areas that you map from the changed paths into the plan file), and
@@ -75,9 +75,12 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    one holds and removes it when no commit is missing from origin, its only tracked changes
    are the version stamps, and no process is in it (store builds are saved first). An upload
    that waits in an old tree does not keep it: this train builds and ships again. A tree of
-   today's date that it keeps (a process is in it) means another run holds the train: stop
-   with `SKIPPED` and its line. Then `bash scripts/disk-floor.sh build`, then the worktree
-   `train.worktree` on the branch `train.branch` (`train/<date>`) from `origin/qariah-main`, then
+   today's date with a process in it means another run holds the train: stop with `SKIPPED`
+   and its line. Then `bash scripts/disk-floor.sh build`, then the worktree `plan.worktree` on
+   the branch `plan.branch` from `origin/qariah-main`. The plan names them: the first train of
+   a day is `train/<date>` in `../qariah-v2-train-<date>`; a second train on the same day
+   (2026-11-27: a test train in the morning) is `train/<date>-2` in `../qariah-v2-train-<date>-2`,
+   and it plans only the merges since the first one's green tag. Then
    `scripts/bootstrap-worktree.sh --ios`, `npm ci`, and the bounded `pod install`.
 4. **The head first.** Build the head of `qariah-main` (the tree before any adoption) on
    BOTH platforms as release builds, and run Stage 1 (the smoke suite, QP-05 on both
@@ -101,8 +104,9 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
      `### Verification` with `Lane: train`), run `node scripts/ci-local.mjs --pr`, run
      `gh pr ready`, and merge it with `gh pr merge --merge` (Step 16) only when every check
      on the head commit passes and every gate of `merge.requiresAll` is true.
-   - Tag the commit that you built: `git tag train-green/<date> <sha>` and
-     `git push origin train-green/<date>`. Only a green train makes a tag: the tag is the
+   - Tag the commit that you built with `plan.greenTag` (`train-green/<date>`, or
+     `train-green/<date>-<n>` for a later train of the day): `git tag <plan.greenTag> <sha>` and
+     `git push origin <plan.greenTag>`. Only a green train makes a tag: the tag is the
      `--good` end of the next red train's bisect.
 7. **A red train.** It finds the merge that broke it, opens a revert PR, and files ONE
    owner-queue item (`train.red`):

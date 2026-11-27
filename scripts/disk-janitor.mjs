@@ -120,7 +120,7 @@ export const FREE_COMMAND = 'df -k "$HOME"';
 // about 24 h after the last one). The version stamps that an archive writes are its only
 // allowed tracked changes (2026-11-27: the first train left a 12 GB tree, and the next train
 // failed the build-ios floor, #1197).
-export const TRAIN_BRANCH = /^train\/\d{4}-\d{2}-\d{2}$/;
+export const TRAIN_BRANCH = /^train\/\d{4}-\d{2}-\d{2}(-\d+)?$/;
 export const TRAIN_STAMP_FILES = [
   'android/app/build.gradle',
   'ios/Qariah.xcodeproj/project.pbxproj',
