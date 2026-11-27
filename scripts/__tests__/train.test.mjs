@@ -13,6 +13,7 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {
+  TRAIN_TREE_NAME,
   bisectNext,
   bisectStep,
   bisectSteps,
@@ -349,6 +350,83 @@ test('train-tree.mjs stale: a tree of today goes when its run ended; a process o
       g(main, 'ls-remote', '--heads', 'origin', 'train/2026-11-27'),
       /refs\/heads\/train\/2026-11-27/,
     );
+  } finally {
+    rmSync(base, {recursive: true, force: true});
+  }
+});
+
+// #1211: the run-limits hook lets a scheduled run remove only a train or bisect tree beside
+// the main checkout. train-tree.mjs removes its tree through node, where the hook cannot see
+// it, so `end` applies the same rule: it keeps every other worktree.
+test('TRAIN_TREE_NAME: the train, the later trains of a day and the bisect tree', () => {
+  for (const n of [
+    'qariah-v2-train-2026-11-27',
+    'qariah-v2-train-2026-11-27-2',
+    'qariah-v2-bisect-2026-11-27',
+    'qariah-v2-bisect-2026-11-27-10',
+  ])
+    assert.ok(TRAIN_TREE_NAME.test(n), n);
+  for (const n of [
+    'qariah-v2-train-2026-11-27/',
+    'qariah-v2-train-latest',
+    'qariah-v2-auto-2026-11-27',
+    'x-qariah-v2-train-2026-11-27',
+    'qariah-v2-train-2026-11-27-',
+  ])
+    assert.ok(!TRAIN_TREE_NAME.test(n), n);
+  // The policy names the train tree with the same pattern.
+  const name = policy.train.worktree
+    .replace(/^\.\.\//, '')
+    .replace('{YYYY-MM-DD}', '2026-11-27');
+  assert.ok(TRAIN_TREE_NAME.test(name), name);
+});
+
+test('train-tree.mjs end keeps a tree that is not a train tree beside the main checkout', () => {
+  const base = mkdtempSync(join(tmpdir(), 'train-tree-end-'));
+  const g = (cwd, ...a) =>
+    execFileSync('git', ['-C', cwd, ...a], {encoding: 'utf8'}).trim();
+  const script = fileURLToPath(new URL('../train-tree.mjs', import.meta.url));
+  const run = (...a) =>
+    spawnSync('node', [script, ...a], {
+      encoding: 'utf8',
+      env: {...process.env, QARIAH_RELEASES_DIR: join(base, 'releases')},
+    });
+  try {
+    const origin = join(base, 'origin.git');
+    const main = join(base, 'qariah-v2');
+    execFileSync('git', ['init', '--bare', '-q', origin]);
+    execFileSync('git', ['clone', '-q', origin, main]);
+    g(main, 'config', 'user.email', 't@example.invalid');
+    g(main, 'config', 'user.name', 'T');
+    writeFileSync(join(main, 'a.txt'), 'a\n');
+    g(main, 'add', '.');
+    g(main, 'commit', '-q', '-m', 'init');
+    g(main, 'push', '-q', 'origin', 'HEAD:qariah-main');
+    const trees = {
+      session: join(main, '.claude', 'worktrees', 'live-session'),
+      sessionTrainName: join(main, '.claude', 'worktrees', 'qariah-v2-train-2026-11-27'),
+      qariahWt: join(base, 'qariah-wt', 'qariah-v2-train-2026-11-27'),
+      sibling: join(base, 'qariah-v2-feature-x'),
+    };
+    let i = 0;
+    for (const t of Object.values(trees)) {
+      const b = `t${i++}`;
+      g(main, 'worktree', 'add', '-q', '-b', b, t);
+      g(t, 'push', '-q', 'origin', b);
+    }
+    for (const [what, t] of Object.entries(trees)) {
+      const r = run('end', `--tree=${t}`, `--repo=${main}`);
+      assert.equal(r.status, 3, `${what}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout, /not a train or bisect tree beside the main checkout/, what);
+      assert.ok(existsSync(t), what);
+    }
+    // The train tree beside the main checkout goes.
+    const train = join(base, 'qariah-v2-train-2026-11-27');
+    g(main, 'worktree', 'add', '-q', '-b', 'train/2026-11-27', train);
+    g(train, 'push', '-q', 'origin', 'train/2026-11-27');
+    const r = run('end', `--tree=${train}`, `--repo=${main}`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(!existsSync(train));
   } finally {
     rmSync(base, {recursive: true, force: true});
   }

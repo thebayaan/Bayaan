@@ -198,6 +198,11 @@ lesson: <one line, or none>
   the lessons ledger. It names at most three findings.
 - Each finding either matches a lesson (one more occurrence) or opens a new lesson.
 - It writes `planning/digests/<date>.md` and merges it through Gate 2 (`Work order: records`).
+- It waits for the checks of its records PR inside `runLimits.digest`, and merges the PR with
+  a merge commit at the checked head when every check passed (`scripts/records-pr-merge.mjs`).
+  When its time limit ends first, the Steward merges a green digest PR whose files are all under
+  `planning/digests/`. These steps never merge a PR with a file outside `planning/digests/` and
+  `docs/operations/lessons.ndjson` (2026-11-27: #1206, #1207 and #1209 waited with green checks).
 
 ### The weekly numbers (cloud)
 

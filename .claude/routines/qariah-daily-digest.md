@@ -34,6 +34,7 @@ three findings, one line each (what happened, the lesson id, what the run did), 
 - Never run `gh issue …`, `gh pr view|list|edit`, `gh repo view` or `gh api graphql`: the cloud
   GitHub proxy refuses GraphQL. Use the scripts, or `gh api repos/omar-zarka/qariah-v2/...` (REST).
   `gh pr create`, `gh pr ready` and `gh pr merge` are allowed (the proxy's pull-request set).
+  Merge only through `scripts/records-pr-merge.mjs` (step 6b), never with `gh pr merge` by hand.
 - Never use AskUserQuestion. A question goes to the owner queue (`owner-queue.mjs ask`).
 - Never print a secret or the value of an environment variable.
 - A call denied with `RUN LIMIT`: go to step 7 with `STOPPED-LIMIT`. This run is low priority in
@@ -67,7 +68,8 @@ for i in 3 2 1; do
 done
 ```
 
-For EACH `todo` date `D`, do steps 2a to 6. With no `todo` date, go to step 7 with `SKIPPED`.
+For EACH `todo` date `D`, do steps 2a to 6. Then do step 6b one time for all the dates. With no
+`todo` date, go to step 7 with `SKIPPED`.
 
 ### 2a. The skeleton
 
@@ -150,14 +152,14 @@ node scripts/owner-queue.mjs ask --kind=decision --priority=P1 --run=digest \
 The body names the guard, the date it merged, and the evidence line of the digest. (Until the run
 name `digest` is on `qariah-main`, `owner-queue.mjs` refuses `--run=digest`: use `--run=retro`.)
 
-## 6. The PR: ready, checks, merge
+## 6. The PR: ready
 
-While GitHub Actions is billing-blocked (#1166), the owner's rule of 2026-11-26 ("local CI is ok")
-applies: `node scripts/ci-local.mjs --pr` passing on the head commit stands in for the checks;
-then merge with `gh pr merge "digest/$D" --merge --match-head-commit "$(git rev-parse HEAD)"`, and
-say in the PR body that Actions was billing-blocked and ci-local stood in. When ci-local cannot run
-in this session (for example no `node_modules`), do not merge: leave the PR ready and open, and say
-so in the report.
+Why: on 2026-11-27 this run opened #1206, #1207 and #1209 and ended after about 1 minute,
+before the GitHub checks finished. Nothing merged them, and they waited with green checks.
+The old text of this step held the merge while Actions was billing-blocked (#1166). #1166 closed
+on 2026-11-26: GitHub Actions runs the checks, and ci-local does not stand in for them.
+
+For the date `D`, after its steps 3 to 5:
 
 ```bash
 git fetch -q origin qariah-main && git merge --no-edit origin/qariah-main && git push
@@ -178,20 +180,35 @@ Owner cases: none
 Lane: session
 ```
 
-Wait for the checks of the head commit, and merge only when every check passed (D2 A: a records
-PR with a green contract merges by the session):
+## 6b. Wait for the checks, then merge (D2 A)
+
+Do this one time for all the PRs of this run: their checks run at the same time. Set the
+`timeout` of the Bash tool call to 600000 (10 minutes):
 
 ```bash
-sha="$(git rev-parse HEAD)"
-gh api "repos/omar-zarka/qariah-v2/commits/$sha/check-runs" --jq '[.check_runs[] | {name, status, conclusion}]'
+node scripts/records-pr-merge.mjs --pr=<n> [--pr=<n> ...] --lessons --run=digest --wait-minutes=9
 ```
 
-Read it again every 60 seconds, for up to 20 minutes, until no check is `queued` or
-`in_progress`. Every conclusion `success`, `skipped` or `neutral`: merge with a merge commit,
-`gh pr merge "digest/$D" --merge`. A failed check: do not merge; file one owner-queue `action`
-item (`--key="digest-pr-$D"`, the PR number, the failed check), and leave the PR open. The
-Steward escalates it after 48 hours. Still running after 20 minutes: leave the PR open; the next
-run merges it (step 2a, `RESUME` → `STATE done` → step 6).
+The script reads each PR, its files and the checks of its head commit every 30 seconds (REST
+only). It merges a PR with a merge commit at the head commit that it checked (the same as
+`gh pr merge --merge --match-head-commit <sha>`) only when all of these are true: every check
+on that head passed (each required workflow ran; a skipped check is not a pass), each file of
+the PR is under `planning/digests/` or is `docs/operations/lessons.ndjson`, the body has
+`Work order: records`, and the PR has no label `needs-decision`. The wait ends 5 minutes
+before the wall clock of this run (`runLimits.digest`), so step 7 always has time. Never
+merge a digest PR in another way. Each output line names one PR:
+
+- `MERGED` (exit 0): done.
+- `WAITING` (exit 4): a check still runs. Run the same command one more time. Still
+  `WAITING`: leave the PR open and ready, and say so in the report. The Steward merges a green
+  PR whose files are all under `planning/digests/` (Steward section 1d). A PR that also
+  changes the lessons ledger waits for the next digest run (step 2a, `RESUME` →
+  `STATE done` → steps 6 and 6b).
+- `REFUSED` (exit 3): do not merge it. For a failed check, file one owner-queue `action` item
+  (`--key="digest-pr-$D"`, the PR number, the failed check), and leave the PR open. The
+  Steward escalates it after 48 hours. For another reason (a file outside the records paths,
+  the label `needs-decision`), say the reason in the report.
+- `ERROR` (exit 1): say so in the report. The next run tries again.
 
 ## 7. End (always last, on every path)
 
