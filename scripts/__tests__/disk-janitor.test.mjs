@@ -1359,6 +1359,20 @@ test('onlyVersionStamps: the archive stamps pass; any other line fails', () => {
     onlyVersionStamps('-\t<string>3367</string>\n+\t<string>5140</string>\n'),
     true,
   );
+  // #1230: the checksum line that pod install rewrites in a train tree.
+  assert.equal(
+    onlyVersionStamps(
+      '-  ExpoModulesCore: a5f2b11074564f6a98fb3b3bd115ec2101a43f57\n+  ExpoModulesCore: 8cc4c369db158f9a8ab6a0baee44c74abf084901\n',
+    ),
+    true,
+  );
+  // A real pod change (a version line) still keeps the tree.
+  assert.equal(
+    onlyVersionStamps(
+      '-  - ExpoModulesCore (3.0.1)\n+  - ExpoModulesCore (3.0.2)\n-  ExpoModulesCore: a5f2b11074564f6a98fb3b3bd115ec2101a43f57\n+  ExpoModulesCore: 8cc4c369db158f9a8ab6a0baee44c74abf084901\n',
+    ),
+    false,
+  );
   assert.equal(onlyVersionStamps('+apply plugin: "x"\n'), false);
   assert.equal(onlyVersionStamps(''), false);
 });
