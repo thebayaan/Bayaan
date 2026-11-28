@@ -75,6 +75,13 @@ class ExpoAudioService {
   private loadingDone: Promise<void> | null = null;
   // @ai Players that already had a source; a status for a new player cannot be stale (QP-07).
   private sourcedPlayers = new WeakSet<AudioPlayer>();
+  // @ai TECH_DEBT #347: players that started playback once. A paused player that never played sends
+  // no periodic status, so a status after replace() cannot be a stale one of its earlier source.
+  private playedPlayers = new WeakSet<AudioPlayer>();
+  // @ai A play from the lock screen or a headset skips play(): a status with playing:true marks it too.
+  private watchedPlayers = new WeakSet<AudioPlayer>();
+  // @ai Readiness waits that have not settled. While one runs, its source can still send a status.
+  private pendingWaits = 0;
   // @ai Called when a timed-out load reports an error later. cleanup() keeps it.
   private sourceLostHandler: ((url: string) => void) | null = null;
   // @ai TECH_DEBT #277: told when a load of a URL ends (with or without a source) and on a late error.
@@ -144,10 +151,30 @@ class ExpoAudioService {
    */
   setPlayer(player: AudioPlayer): void {
     this.player = player;
+    this.watchPlayed(player); // @ai TECH_DEBT #347
     const waiters = this.playerWaiters;
     this.playerWaiters = [];
     waiters.forEach(resolve => resolve());
     if (__DEV__) console.log('[ExpoAudioService] Player instance set');
+  }
+
+  /** @ai TECH_DEBT #347: marks the player as played at its first status with playing:true. */
+  private watchPlayed(player: AudioPlayer): void {
+    if (this.watchedPlayers.has(player) || this.playedPlayers.has(player))
+      return;
+    // A test stub can have no listener API: then only play() marks the player.
+    if (typeof player.addListener !== 'function') return;
+    this.watchedPlayers.add(player);
+    let sub: {remove: () => void} | null = null;
+    sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
+      if (!status?.playing) return;
+      this.playedPlayers.add(player);
+      try {
+        sub?.remove();
+      } catch {
+        // listener already gone; ignore
+      }
+    });
   }
 
   /** Resolves once a player is set, or after timeoutMs at the latest. */
@@ -236,7 +263,11 @@ class ExpoAudioService {
 
       // Arm the readiness wait BEFORE replace(). Never poll player.isLoaded: it blocks the JS thread.
       // @ai QP-07: record before replace() whether this is the player's first source.
-      const firstSource = !this.sourcedPlayers.has(this.player);
+      // @ai TECH_DEBT #347: the same rule for a later source of a player that never played.
+      // No earlier wait may still run: its source can still send a status (a fast Next, Next).
+      const firstSource =
+        !this.sourcedPlayers.has(this.player) ||
+        (!this.playedPlayers.has(this.player) && this.pendingWaits === 0);
       this.sourcedPlayers.add(this.player);
       // @ai A late load error forgets the source, so a later play() loads it again (TECH_DEBT #271).
       const ready = this.waitForLoaded(
@@ -329,6 +360,7 @@ class ExpoAudioService {
     const player = this.player;
     if (!player) return Promise.resolve('timeout'); // @ai
 
+    this.pendingWaits += 1; // @ai TECH_DEBT #347
     return new Promise<LoadWaitResult>(resolve => {
       let settled = false;
       // @ai-start QP-07: a first source needs no isLoaded:false first (iOS never sends one after replace()).
@@ -355,6 +387,7 @@ class ExpoAudioService {
       const finish = (result: LoadWaitResult): void => {
         if (settled) return;
         settled = true;
+        this.pendingWaits -= 1; // @ai TECH_DEBT #347
         clearTimeout(timer);
         if (result === 'timeout' && onLateError) watchLate = true;
         else removeListener();
@@ -521,6 +554,7 @@ class ExpoAudioService {
 
     try {
       await this.player.play();
+      this.playedPlayers.add(this.player); // @ai TECH_DEBT #347
       this.playbackState = 'playing';
       this.notifyListeners();
       if (__DEV__) console.log('[ExpoAudioService] Playing');
@@ -782,6 +816,7 @@ class ExpoAudioService {
     this.isInitialized = false;
     // @ai Test isolation only: drop the player and release any waiting load.
     this.player = null;
+    this.pendingWaits = 0; // @ai TECH_DEBT #347
     const waiters = this.playerWaiters;
     this.playerWaiters = [];
     waiters.forEach(release => release());
