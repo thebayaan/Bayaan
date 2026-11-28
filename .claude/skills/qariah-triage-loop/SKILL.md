@@ -516,6 +516,12 @@ Sentry. End with a `### Evidence` comment and an `incident:<key>` label (a real 
 with the build it started on), or a close as `not planned` with the cause in one sentence.
 `docs/operations/feedback-graph.md`, "Anomaly detection".
 
+**One issue for each incident (since 2026-11-28).** When an issue belongs to an incident that
+has a main issue (`[incident] <key>`), post the `### Evidence` comment on the main issue. Then
+post `Folded into #<main>: <one sentence>` on the copy and close the copy as `not planned`.
+Keep a copy open when it has `fixed-in:*`, `remediation-drafted` or an open linked PR. The
+lanes fold new signals into the main issue themselves (`scripts/lib/incident-fold.mjs`).
+
 For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
 
 1. **Pivot on the Debug ID** when the body carries one (`Debug ID: <uuid>` — the app prints

@@ -8,8 +8,17 @@ This file is the contract between the parts of Graph v2. Five work streams build
 in parallel. Each stream owns the files that this file gives it. A stream that must change
 a contract in this file changes it in its own pull request, and says so in the PR body.
 
-Status: **in progress**. Until a part merges, the rules of `docs/operations/feedback-graph.md`
-and of the skills stay in force for that part.
+Status: **live since 2026-11-26.** Every part has merged:
+
+| Stream | PRs | Notes |
+|---|---|---|
+| W1 Disk | #1156 | `docs/operations/graph-v2/disk.md` |
+| W2 Inbox | #1157, #1168, #1183 | `docs/operations/graph-v2/inbox.md` |
+| W3 Gates | #1165 | the edit hook starts in warn mode; a later PR makes it deny |
+| W4 Train | #1172, #1161, #1163, #1160, #1171, #1181 | the guard fix #1172 closed a live bypass |
+| W5 Retro | #1170 | `docs/operations/graph-v2/retro.md` |
+
+Where this file and `docs/operations/feedback-graph.md` disagree, this file wins.
 
 ## Why
 
@@ -81,6 +90,9 @@ Lane: session | train
   area map of `verify.cases`: the table "Choose the cases for a change" of
   `docs/operations/regression-test-plan.md`, which the script parses). It requires each agent
   Stage 2 case of the mapped areas. A PR cannot list fewer cases than the script computes.
+- Under `Lane: session`, each P0 case must PASS on Android and on iOS (rule 7 of the plan). A P0
+  case that is NOT RUN on a platform passes only under `Lane: train`: the train runs it before
+  the internal beta (the old `verify.cases.notRun` hold; PR #1177).
 - `Lane: train` is required when the PR changes a train path: `ios/`, `android/`,
   `package.json` dependencies, `Podfile.lock`, the seam paths of
   `adopt.upstreamSync.seamPaths`, or an upstream sync.
@@ -186,6 +198,11 @@ lesson: <one line, or none>
   the lessons ledger. It names at most three findings.
 - Each finding either matches a lesson (one more occurrence) or opens a new lesson.
 - It writes `planning/digests/<date>.md` and merges it through Gate 2 (`Work order: records`).
+- It waits for the checks of its records PR inside `runLimits.digest`, and merges the PR with
+  a merge commit at the checked head when every check passed (`scripts/records-pr-merge.mjs`).
+  When its time limit ends first, the Steward merges a green digest PR whose files are all under
+  `planning/digests/`. These steps never merge a PR with a file outside `planning/digests/` and
+  `docs/operations/lessons.ndjson` (2026-11-27: #1206, #1207 and #1209 waited with green checks).
 
 ### The weekly numbers (cloud)
 

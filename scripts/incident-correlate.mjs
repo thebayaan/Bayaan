@@ -45,6 +45,7 @@ import {
   gh,
   loadIssueCorpus,
 } from './lib/incident-knowledge.mjs';
+import {extractFoldBlock, parseFoldRows} from './lib/incident-fold.mjs';
 
 const argv = process.argv.slice(2);
 const flag = n => argv.includes(`--${n}`);
@@ -104,7 +105,9 @@ function sourceLabel(src) {
 }
 
 // Build the umbrella body listing every member grouped by source.
-function umbrellaBody(key, members) {
+// `foldBlock` is the "Folded signals" table that the intake keeps in the body
+// (scripts/lib/incident-fold.mjs). A rewrite keeps it.
+export function umbrellaBody(key, members, foldBlock = '') {
   const inc = incidentByKey(key);
   const bySource = {};
   for (const m of members) {
@@ -149,7 +152,7 @@ ${sections}
 - [ ] When fixed, label the driving signal \`fixed-in:<versionCode>\` so the lifecycle pass auto-closes the cluster on quiet
 - [ ] Close this umbrella once all members are quiet/closed
 
-<!-- ${UMBRELLA_MARKER}${key} -->`;
+${foldBlock ? `${foldBlock}\n\n` : ''}<!-- ${UMBRELLA_MARKER}${key} -->`;
 }
 
 async function main() {
@@ -232,14 +235,20 @@ async function main() {
       }
     }
 
-    // Create or update the umbrella.
-    const body = umbrellaBody(inc.key, members);
-    const title = `[incident] ${inc.key} — ${members.length} signals across ${
-      new Set(members.map(m => m.marker?.source)).size
-    } lanes`;
+    // Create or update the umbrella. Keep the intake's folded-signal table.
     const existing = umbrellas.find(u =>
       (u.body || '').includes(`${UMBRELLA_MARKER}${inc.key}`),
     );
+    const foldBlock = extractFoldBlock(existing?.body);
+    const folded = parseFoldRows(foldBlock);
+    const lanes = new Set([
+      ...members.map(m => m.marker?.source),
+      ...folded.map(r => r.lane),
+    ]);
+    const body = umbrellaBody(inc.key, members, foldBlock);
+    const title = `[incident] ${inc.key} — ${
+      members.length + folded.length
+    } signals across ${lanes.size} lanes`;
 
     if (existing) {
       if (DRY_RUN) {
@@ -311,7 +320,9 @@ async function main() {
   }
 }
 
-main().catch(e => {
-  console.error(`❌ ${e.message}`);
-  process.exit(1);
-});
+// Run only as a command, so a test can import umbrellaBody().
+if (import.meta.url === `file://${process.argv[1]}`)
+  main().catch(e => {
+    console.error(`❌ ${e.message}`);
+    process.exit(1);
+  });

@@ -75,11 +75,7 @@
 import {writeFileSync} from 'node:fs';
 import {labExclusionSQL} from './lib/lab-exclusion.mjs';
 import {createPosthogClient, posthogConfig} from './lib/posthog-client.mjs';
-import {
-  createIssue,
-  ensureLabels,
-  existingMarkers,
-} from './lib/triage-common.mjs';
+import {fileSignal, existingMarkers} from './lib/triage-common.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -598,14 +594,10 @@ async function main() {
       filed++;
       continue;
     }
-    ensureLabels(labels, false);
-    const {url} = createIssue({
-      title: s.title.slice(0, 140),
-      body,
-      labels,
-    });
-    console.log(`  ✅ filed ${s.key} → ${url}`);
-    filed++;
+    // A signal of a known incident goes to the incident's main issue.
+    const r = fileSignal({title: s.title.slice(0, 140), body, labels});
+    if (r.url) console.log(`  ✅ filed ${s.key} → ${r.url}`);
+    if (r.action === 'filed' || r.action === 'folded') filed++;
   }
 
   console.log(

@@ -22,11 +22,12 @@
     "staleMarkerHours": 9
   },
   "janitor": {
-    "_comment": "The Disk Janitor of Graph v2 (scripts/disk-janitor.mjs, docs/operations/graph-v2/disk.md). The LaunchAgent org.qariah.disk-janitor runs it every intervalMinutes (scripts/install-disk-janitor.sh reads the value at install time), and the janitor acts only when free space is below lowWaterGB. It measures free space the same way as scripts/disk-floor.sh: the Available column of `df -k \"$HOME\"` in GiB, rounded down. quietMinutes: a build-output folder with a change in the last quietMinutes stays. reapQuietHours: the reaper keeps a worktree with a changed file, a commit or a desktop-app session in the last reapQuietHours (a session can work in a tree with its process in another folder). askEveryDays: it files at most one owner-queue decision item in this time, and only when free space is still below lowWaterGB after its own deletes and the candidates hold at least askMinGB. reportMinGB: a report candidate under this size is left out. runtimeIdleDays: a simulator runtime with no device and no use in this time is a candidate. lowWaterGB stays above runLimits.diskFloorGB.build, so the janitor acts before a build stops at the floor.",
+    "_comment": "The Disk Janitor of Graph v2 (scripts/disk-janitor.mjs, docs/operations/graph-v2/disk.md). The LaunchAgent org.qariah.disk-janitor runs it every intervalMinutes (scripts/install-disk-janitor.sh reads the value at install time), and the janitor acts only when free space is below lowWaterGB. It measures free space the same way as scripts/disk-floor.sh: the Available column of `df -k \"$HOME\"` in GiB, rounded down. quietMinutes: a build-output folder with a change in the last quietMinutes stays. reapQuietHours: the reaper keeps a worktree with a changed file, a commit or a desktop-app session in the last reapQuietHours (a session can work in a tree with its process in another folder). trainReapHours: a release-train tree (branch train/<date>) goes when its HEAD is on origin/qariah-main or tagged train-green/*, no commit is missing from origin, its only tracked changes are the archive's version stamps, no process is in it, and nothing changed in it for trainReapHours (2026-11-27, #1197: a kept 12 GB train tree failed the next train's build-ios floor). askEveryDays: it files at most one owner-queue decision item in this time, and only when free space is still below lowWaterGB after its own deletes and the candidates hold at least askMinGB. reportMinGB: a report candidate under this size is left out. runtimeIdleDays: a simulator runtime with no device and no use in this time is a candidate. lowWaterGB stays above runLimits.diskFloorGB.build, so the janitor acts before a build stops at the floor.",
     "lowWaterGB": 40,
     "intervalMinutes": 30,
     "quietMinutes": 60,
     "reapQuietHours": 24,
+    "trainReapHours": 20,
     "askEveryDays": 7,
     "askMinGB": 1,
     "reportMinGB": 0.5,
@@ -190,6 +191,9 @@
     "laneLabel": "lane:train",
     "lanePattern": "^Lane:\\s*train\\s*$",
     "changeSetsPerRun": 3,
+    "maxChangeSetsPerRun": 6,
+    "stopNewChangeSetsAfterMinutes": 300,
+    "changeSetLimitsNote": "Owner, 2026-11-28 ('go backlog'): take more than 3 when the disk and the time limit allow. The train adopts the changeSetsPerRun planned change sets, then more up to maxChangeSetsPerRun. Before EACH change set (the planned ones too) the run must be younger than stopNewChangeSetsAfterMinutes and `bash scripts/disk-floor.sh build` must pass (scripts/lib/train.mjs mayAdoptNext). Sizing: the trains of 2026-11-27 took 108 and 115 min (run-health, #510) with the head builds, Stage 1 and one change set tried; one change set costs about 30-60 min (Tier 1, one or two release builds at runLimits.commandMinutes.build 45, Stage 1 and its cases). 480 (runLimits.autoSprint.maxWallMinutes) - 300 = 180 min for the last change set (60), the uploads (60) and the train PR, the tag and the teardown (60). 6 = about 110 + 6 x 35 = 320 min: the time rule, not the count, stops most long trains.",
     "adoptOrder": ["upstream-sync", "lane-train", "loop-draft"],
     "lastTrainTagPrefix": "train-green/",
     "sinceRef": "the newest tag train-green/<date> on origin (a green train pushes it on the commit it built), else the build commit of the newest internal upload (build/testflight-uploads.ndjson)",

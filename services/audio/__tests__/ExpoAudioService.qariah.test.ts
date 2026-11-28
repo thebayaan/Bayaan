@@ -114,6 +114,12 @@ class FakeAudioPlayer {
     this.emitStatus(true);
   }
 
+  // TECH_DEBT #347: a play from the lock screen or a headset reaches the native player only.
+  simulateNativePlay() {
+    this.playing = true;
+    this.emitStatus(true);
+  }
+
   // QP-07: the `error` status that expo-audio sends for a failed source.
   simulateErrorStatus() {
     for (const cb of [...this.statusListeners]) {
@@ -483,6 +489,7 @@ describe('ExpoAudioService — Qariah boot order and load readiness', () => {
       const first = service.loadTrack('https://cdn.example.test/a.mp3');
       await jest.advanceTimersByTimeAsync(1);
       await first;
+      await service.play(); // a played player can send a stale status (TECH_DEBT #347)
 
       const url = 'https://cdn.example.test/b.mp3';
       player.replace.mockImplementationOnce(async () => {
@@ -538,6 +545,7 @@ describe('ExpoAudioService — Qariah boot order and load readiness', () => {
       const first = service.loadTrack('https://cdn.example.test/a.mp3');
       await jest.advanceTimersByTimeAsync(1);
       await first;
+      await service.play(); // a played player can send a stale status (TECH_DEBT #347)
 
       const url = 'https://cdn.example.test/b.mp3';
       player.replace.mockImplementationOnce(async () => {
@@ -557,6 +565,146 @@ describe('ExpoAudioService — Qariah boot order and load readiness', () => {
       expect(service.holdsSource(url)).toBe(false);
       expect(service.getPlaybackState()).toBe('error');
       expect(service.getLastError()?.message).toContain(url);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // TECH_DEBT #279: a stale error, then a fast source that sends only isLoaded:true.
+  it('L5: a later load that gets an early error and then isLoaded:true inside the grace window ends as loaded at once', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+      await service.play(); // a played player can send a stale status (TECH_DEBT #347)
+
+      const url = 'file:///downloads/b.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateErrorStatus(), 50);
+        setTimeout(() => player.simulateReadyOnly(90), 100);
+      });
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+
+      // Well inside 1 s of fake time, and inside the 500 ms grace window.
+      await jest.advanceTimersByTimeAsync(150);
+      expect(settled).toHaveBeenCalled();
+      expect(service.holdsSource(url)).toBe(true);
+      expect(service.getPlaybackState()).toBe('ready');
+      expect(service.getLastError()).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // TECH_DEBT #347: a paused player that never played sends no stale status.
+  it('L6: a later load of a player that never played ends at its first isLoaded:true, with no isLoaded:false before it', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+
+      const url = 'https://cdn.example.test/b.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateReadyOnly(90), 50);
+      });
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+
+      await jest.advanceTimersByTimeAsync(60);
+      expect(settled).toHaveBeenCalled();
+      expect(service.holdsSource(url)).toBe(true);
+      expect(service.getPlaybackState()).toBe('ready');
+
+      // After a play, the next later load keeps the stale-status rule (L2).
+      await service.play();
+      const url3 = 'https://cdn.example.test/c.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateReadyOnly(90), 50);
+      });
+      const load3 = service.loadTrack(url3);
+      const settled3 = jest.fn();
+      load3.then(settled3, settled3);
+      await jest.advanceTimersByTimeAsync(60);
+      expect(settled3).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(settled3).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('L7: a play that only the native player saw (lock screen) keeps the stale-status rule for a later load', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+      player.simulateNativePlay();
+
+      const url = 'https://cdn.example.test/b.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateReadyOnly(90), 50);
+      });
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+      await jest.advanceTimersByTimeAsync(60);
+      expect(settled).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(settled).toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('L8: a load that starts while an earlier wait still runs keeps the stale-status rule (Next, Next on a paused player)', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+
+      // B's wait is still open when C starts; B's late status must not end C's wait.
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateReadyOnly(90), 100);
+      });
+      const loadB = service.loadTrack('https://cdn.example.test/b.mp3');
+      loadB.catch(() => undefined);
+      await jest.advanceTimersByTimeAsync(10);
+      const url = 'https://cdn.example.test/c.mp3';
+      player.replace.mockImplementationOnce(async () => undefined);
+      const loadC = service.loadTrack(url);
+      const settled = jest.fn();
+      loadC.then(settled, settled);
+      await jest.advanceTimersByTimeAsync(120);
+      expect(settled).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(settled).toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }

@@ -53,6 +53,18 @@ expect_quiet() {
   else ok "$name"; fi
 }
 
+# The marker lives in the main checkout of CLAUDE_PROJECT_DIR: every case uses a throwaway
+# repo. With the real checkout, a live scheduled run (its marker) fails the interactive
+# cases (2026-11-27: the Auditor marker during a local CI run, work order #1234).
+proj="$work/proj"
+git -C "$work" init -q proj && git -C "$proj" commit -q --allow-empty -m init
+export CLAUDE_PROJECT_DIR="$proj"
+mkdir -p "$proj/.claude" "$proj/scripts"
+cp "$HOOK" "$proj/scripts/notify-owner-queue.sh"
+cp "$top/scripts/owner-queue.mjs" "$proj/scripts/owner-queue.mjs"
+mkdir -p "$proj/scripts/lib" && cp "$top"/scripts/lib/owner-queue.mjs "$top"/scripts/lib/owner-replies.mjs "$top"/scripts/lib/promotion-approval.mjs "$top"/scripts/lib/triage-common.mjs "$top"/scripts/lib/incident-fold.mjs "$top"/scripts/lib/incident-knowledge.mjs "$proj/scripts/lib/"
+HOOK="$proj/scripts/notify-owner-queue.sh"
+
 echo "notify-owner-queue — interactive session (no state, no marker)"
 expect_quiet "Notification does nothing" s-int Notification
 expect_quiet "StopFailure does nothing" s-int StopFailure
@@ -71,15 +83,6 @@ rm -f "$QARIAH_RUN_STATE_DIR/s-run.json" "$QARIAH_RUN_STATE_DIR/s-bad.json"
 expect_quiet "after run-end (state file gone): SessionEnd is quiet" s-run SessionEnd
 
 echo "notify-owner-queue — the autonomous marker"
-# The marker lives in the main checkout of CLAUDE_PROJECT_DIR: use a throwaway repo.
-proj="$work/proj"
-git -C "$work" init -q proj && git -C "$proj" commit -q --allow-empty -m init
-export CLAUDE_PROJECT_DIR="$proj"
-mkdir -p "$proj/.claude" "$proj/scripts"
-cp "$HOOK" "$proj/scripts/notify-owner-queue.sh"
-cp "$top/scripts/owner-queue.mjs" "$proj/scripts/owner-queue.mjs"
-mkdir -p "$proj/scripts/lib" && cp "$top"/scripts/lib/owner-queue.mjs "$top"/scripts/lib/owner-replies.mjs "$top"/scripts/lib/promotion-approval.mjs "$top"/scripts/lib/triage-common.mjs "$proj/scripts/lib/"
-HOOK="$proj/scripts/notify-owner-queue.sh"
 printf promoter >"$proj/.claude/.autonomous-run"
 expect_file "marker names the task" s-m Notification "needs input" '"a run waits: promoter"'
 : >"$proj/.claude/.autonomous-run"

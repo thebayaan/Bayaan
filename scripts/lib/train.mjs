@@ -29,6 +29,27 @@ export function parseMergeLog(text) {
     .reverse();
 }
 
+/**
+ * The folder name of a train tree (`qariah-v2-train-<date>`, a later train of the day
+ * `qariah-v2-train-<date>-2`) or of a bisect tree (`qariah-v2-bisect-<date>[-n]`). Each is a
+ * sibling of the main checkout. Group 1 = train|bisect, group 2 = the date. The run-limits
+ * hook (.claude/hooks/qariah-run-limits.cjs, TRAIN_TREE) holds the same pattern, and
+ * .claude/hooks/test-guards.sh checks that the two agree.
+ */
+export const TRAIN_TREE_NAME =
+  /^qariah-v2-(train|bisect)-(\d{4}-\d{2}-\d{2})(?:-\d+)?$/;
+
+/**
+ * The folder name of the tree of a scoped worker (Gate 3, `workers.worktree` in
+ * docs/operations/auto-sprint-policy.json): `qariah-v2-worker-<bundle>`. `<bundle>` is the
+ * name after `bundle:` of the bundle label (`storage`, `ui-a11y-build`), or `issue-<n>` for
+ * a bundle of one issue: lower-case letters, digits and single hyphens. The tree is a
+ * sibling of the main checkout. Group 1 = the bundle. The run-limits hook
+ * (.claude/hooks/qariah-run-limits.cjs, WORKER_TREE) holds the same pattern, and
+ * .claude/hooks/test-guards.sh checks that the two agree.
+ */
+export const WORKER_TREE_NAME = /^qariah-v2-worker-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
 /** True when a PR body declares `Lane: train` (the Gate 2 Verification block). */
 export function isLaneTrain(body, pattern = '^Lane:\\s*train\\s*$') {
   const re = new RegExp(pattern, 'im');
@@ -66,7 +87,8 @@ export function classifyPr(pr, {adopt = {}, train = {}} = {}) {
     return 'upstream-sync';
   }
   if (labels.has('needs-decision') || labels.has('blocked')) return null;
-  if (!pr.isDraft && isLaneTrain(pr.body, train.lanePattern)) return 'lane-train';
+  if (!pr.isDraft && isLaneTrain(pr.body, train.lanePattern))
+    return 'lane-train';
   const excluded = (adopt.excludeBranchPatterns || []).some(p =>
     new RegExp(p).test(branch),
   );
@@ -78,16 +100,41 @@ export function classifyPr(pr, {adopt = {}, train = {}} = {}) {
 }
 
 /**
- * The change sets of one train, in the policy order, at most `changeSetsPerRun`.
+ * The two counts of change sets: `planned` = train.changeSetsPerRun (the train
+ * adopts these), `max` = train.maxChangeSetsPerRun (the train adopts the ones
+ * after `planned` only while time and disk allow, see mayAdoptNext). A max
+ * below the planned count, or no max, is the planned count.
+ */
+export function changeSetLimits(train = {}) {
+  const planned = Number.isFinite(train.changeSetsPerRun)
+    ? train.changeSetsPerRun
+    : 3;
+  const max = Number.isFinite(train.maxChangeSetsPerRun)
+    ? Math.max(planned, train.maxChangeSetsPerRun)
+    : planned;
+  return {planned, max};
+}
+
+/**
+ * The change sets of one train, in the policy order, at most `maxChangeSetsPerRun`.
+ * Each taken change set gets `tier`: 'planned' for the first `changeSetsPerRun`,
+ * 'if-time' for the rest (the train adopts them only while mayAdoptNext allows).
  * An upstream sync goes ALONE (adopt.upstreamSync.adoptAlone): when the first pick is a
  * sync, nothing else rides; a later sync waits for another train.
  * candidates = [{number, kind, green: true|false|null, mergeable: true|false|null}]
  * unchecked = true lets a PR with green null through (a plan made with --no-checks).
  * → {take: [...], wait: [{number, kind, why}]}
  */
-export function pickChangeSets(candidates, {train = {}, adopt = {}, unchecked = false} = {}) {
-  const order = train.adoptOrder || ['upstream-sync', 'lane-train', 'loop-draft'];
-  const max = Number.isFinite(train.changeSetsPerRun) ? train.changeSetsPerRun : 3;
+export function pickChangeSets(
+  candidates,
+  {train = {}, adopt = {}, unchecked = false} = {},
+) {
+  const order = train.adoptOrder || [
+    'upstream-sync',
+    'lane-train',
+    'loop-draft',
+  ];
+  const {planned, max} = changeSetLimits(train);
   const rank = k => {
     const i = order.indexOf(k);
     return i < 0 ? order.length : i;
@@ -105,29 +152,84 @@ export function pickChangeSets(candidates, {train = {}, adopt = {}, unchecked = 
     // null = the check could not be read. Only a plan that skipped the checks on purpose
     // (--no-checks, a dry run) takes it; a real train never adopts an unread PR.
     if (c.green == null && !unchecked) {
-      wait.push({number: c.number, kind: c.kind, why: 'its checks could not be read'});
+      wait.push({
+        number: c.number,
+        kind: c.kind,
+        why: 'its checks could not be read',
+      });
       continue;
     }
     if (c.mergeable === false) {
-      wait.push({number: c.number, kind: c.kind, why: 'it does not merge cleanly'});
+      wait.push({
+        number: c.number,
+        kind: c.kind,
+        why: 'it does not merge cleanly',
+      });
       continue;
     }
-    const alone = adopt.upstreamSync ? adopt.upstreamSync.adoptAlone !== false : true;
+    const alone = adopt.upstreamSync
+      ? adopt.upstreamSync.adoptAlone !== false
+      : true;
     if (take.length && take[0].kind === 'upstream-sync' && alone) {
-      wait.push({number: c.number, kind: c.kind, why: 'an upstream sync rides alone'});
+      wait.push({
+        number: c.number,
+        kind: c.kind,
+        why: 'an upstream sync rides alone',
+      });
       continue;
     }
     if (c.kind === 'upstream-sync' && take.length && alone) {
-      wait.push({number: c.number, kind: c.kind, why: 'an upstream sync rides alone; another train takes it'});
+      wait.push({
+        number: c.number,
+        kind: c.kind,
+        why: 'an upstream sync rides alone; another train takes it',
+      });
       continue;
     }
     if (take.length >= max) {
-      wait.push({number: c.number, kind: c.kind, why: `the train takes ${max} change sets a run`});
+      wait.push({
+        number: c.number,
+        kind: c.kind,
+        why: `the train takes at most ${max} change sets a run`,
+      });
       continue;
     }
-    take.push(c);
+    take.push({...c, tier: take.length < planned ? 'planned' : 'if-time'});
   }
   return {take, wait};
+}
+
+/**
+ * May the train adopt one more change set now? (Train mode step 5.) It asks
+ * before EACH change set, the planned ones too: the close-out (the uploads,
+ * the train PR, the tag, the teardown) must fit inside
+ * runLimits.autoSprint.maxWallMinutes.
+ *   elapsedMinutes = the age of the run
+ *   diskOk = `bash scripts/disk-floor.sh build` exited 0
+ *   index = the place of the change set in plan.changeSets (0 = the first)
+ * → {adopt: boolean, why}
+ */
+export function mayAdoptNext({elapsedMinutes, diskOk, index, train = {}}) {
+  const {max} = changeSetLimits(train);
+  const stop = Number.isFinite(train.stopNewChangeSetsAfterMinutes)
+    ? train.stopNewChangeSetsAfterMinutes
+    : null;
+  if (index >= max)
+    return {
+      adopt: false,
+      why: `the train takes at most ${max} change sets a run`,
+    };
+  if (stop !== null && !(elapsedMinutes < stop))
+    return {
+      adopt: false,
+      why: `the run is ${elapsedMinutes} min old; no new change set after ${stop} min`,
+    };
+  if (!diskOk)
+    return {
+      adopt: false,
+      why: 'disk-floor.sh build failed: no room for one more build',
+    };
+  return {adopt: true, why: 'time and disk allow'};
 }
 
 /**
@@ -137,10 +239,15 @@ export function pickChangeSets(candidates, {train = {}, adopt = {}, unchecked = 
  */
 export function trainAction({merges, take}) {
   if ((merges || []).length === 0 && (take || []).length === 0)
-    return {action: 'skip', why: 'nothing new: no merge since the last train, and no change set waits'};
+    return {
+      action: 'skip',
+      why: 'nothing new: no merge since the last train, and no change set waits',
+    };
   return {
     action: 'run',
-    why: `${(merges || []).length} merge(s) since the last train, ${(take || []).length} change set(s) to adopt`,
+    why: `${(merges || []).length} merge(s) since the last train, ${
+      (take || []).length
+    } change set(s) to adopt`,
   };
 }
 
@@ -163,4 +270,45 @@ export function bisectNext({lo, hi}, i, good) {
 /** The highest number of test runs that a bisect over `n` merges needs. */
 export function bisectSteps(n) {
   return n <= 1 ? 0 : Math.ceil(Math.log2(n));
+}
+
+/**
+ * The order of two train names of one prefix: `<date>` < `<date>-2` < `<date>-10` < `<next date>`.
+ * → negative when a is older.
+ */
+export function trainNameOrder(a, b) {
+  const key = n => {
+    const m = /(\d{4}-\d{2}-\d{2})(?:-(\d+))?$/.exec(String(n));
+    return m ? [m[1], Number(m[2] || 1)] : ['', 0];
+  };
+  const [da, na] = key(a);
+  const [db, nb] = key(b);
+  return da < db ? -1 : da > db ? 1 : na - nb;
+}
+
+/** The newest green-train tag of `rows` ([{tag, sha}]), or null. */
+export function newestGreenTag(rows) {
+  const sorted = [...(rows || [])].sort((x, y) => trainNameOrder(y.tag, x.tag));
+  return sorted[0] || null;
+}
+
+/**
+ * The names of one train run on `date`: the first run of the day is `<date>`, a later run on
+ * the same day is `<date>-2`, `<date>-3` (2026-11-27: a test train ran on the morning of the
+ * day of the evening train). `taken` = the train branch names that exist (local or origin).
+ * → {suffix, branch, worktree, tag}
+ */
+export function runNames(date, taken, policy = {}) {
+  const used = new Set(taken || []);
+  const branchOf = sfx => `train/${date}${sfx}`;
+  let n = 1;
+  while (used.has(branchOf(n === 1 ? '' : `-${n}`))) n++;
+  const suffix = n === 1 ? '' : `-${n}`;
+  const fill = s => String(s || '').replace('{YYYY-MM-DD}', `${date}${suffix}`);
+  return {
+    suffix,
+    branch: fill(policy.branch || 'train/{YYYY-MM-DD}'),
+    worktree: fill(policy.worktree || '../qariah-v2-train-{YYYY-MM-DD}'),
+    tag: `${policy.lastTrainTagPrefix || 'train-green/'}${date}${suffix}`,
+  };
 }

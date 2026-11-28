@@ -359,6 +359,149 @@ test('iosFlows drops the android-only flows and keeps the order', () => {
   assert.deepEqual(kept, [...kept].sort());
 });
 
+// #1212: QP-05 leaves two pushed screens on the Listen tab: "All Surahs" with the search
+// "Mulk" open (a Close button, no Back button), and "Browse Qariahs - Al-Mulk". QP-08 then
+// looked for a recitation card on a pushed screen and failed. A fake stack of screens: each
+// screen is a list of labels and ids. A tap on the selected tab pops the stack to its root,
+// as on iOS; a tap on Back pops one screen.
+async function fakeStack(screens) {
+  const {popToRoot} = await import('../iphone/cases.mjs');
+  const stack = [...screens];
+  const taps = [];
+  const wda = {
+    async find(selector) {
+      const top = stack[stack.length - 1];
+      const hit =
+        typeof selector === 'string'
+          ? top.find(e => fullMatch(selector).test(e))
+          : top.find(e => e === selector.id);
+      return {node: hit ? {label: hit} : null};
+    },
+    async tapNode(node) {
+      taps.push(node.label);
+      if (node.label === 'Listen') stack.splice(1);
+      else stack.pop();
+    },
+  };
+  return {popToRoot, wda, stack, taps};
+}
+
+const ROOT = ['recitation-card', 'Listen'];
+const ALL_SURAHS_SEARCH = ['All Surahs', 'Close', 'Listen'];
+const BROWSE_AL_MULK = ['BackButton', 'Browse Qariahs - Al-Mulk', 'Listen'];
+
+test('popToRoot taps the selected tab once: it pops to the root (#1212)', async () => {
+  const {popToRoot, wda, stack, taps} = await fakeStack([
+    ROOT,
+    ALL_SURAHS_SEARCH,
+    BROWSE_AL_MULK,
+  ]);
+  const n = await popToRoot(
+    wda,
+    {id: 'recitation-card'},
+    {tab: '.*Listen', settleMs: 0},
+  );
+  assert.equal(n, 1);
+  assert.deepEqual(taps, ['Listen']);
+  assert.deepEqual(stack, [ROOT]);
+});
+
+test('popToRoot without a tab stops on a screen with no Back button', async () => {
+  // The cause of #1212 after the first fix: Back alone cannot leave the search mode.
+  const {popToRoot, wda, stack, taps} = await fakeStack([
+    ROOT,
+    ALL_SURAHS_SEARCH,
+    BROWSE_AL_MULK,
+  ]);
+  assert.equal(await popToRoot(wda, {id: 'recitation-card'}, {settleMs: 0}), 1);
+  assert.deepEqual(taps, ['BackButton']);
+  assert.deepEqual(stack, [ROOT, ALL_SURAHS_SEARCH]);
+});
+
+test('popToRoot taps Back when the tab is not on screen', async () => {
+  const {popToRoot, wda, stack, taps} = await fakeStack([
+    ['recitation-card'],
+    ['Back', 'All Surahs'],
+    ['BackButton', 'Browse Qariahs - Al-Mulk'],
+  ]);
+  assert.equal(
+    await popToRoot(
+      wda,
+      {id: 'recitation-card'},
+      {tab: '.*Listen', settleMs: 0},
+    ),
+    2,
+  );
+  assert.deepEqual(taps, ['BackButton', 'Back']);
+  assert.deepEqual(stack, [['recitation-card']]);
+});
+
+test('popToRoot does nothing on the root, and stops after maxPops', async () => {
+  const root = await fakeStack([ROOT]);
+  assert.equal(
+    await root.popToRoot(
+      root.wda,
+      {id: 'recitation-card'},
+      {tab: '.*Listen', settleMs: 0},
+    ),
+    0,
+  );
+  assert.deepEqual(root.taps, []);
+  const deep = await fakeStack(
+    Array.from({length: 8}, () => ['BackButton', 'Browse']),
+  );
+  assert.equal(
+    await deep.popToRoot(
+      deep.wda,
+      {id: 'recitation-card'},
+      {maxPops: 3, settleMs: 0},
+    ),
+    3,
+  );
+  assert.equal(deep.taps.length, 3);
+});
+
+// #1212: settings/notifications.yaml on the test iPhone. A hidden row gives SKIPPED, not a
+// FAIL. After the force-quit, the flow leaves a Mushaf reader that the app opens again.
+test('notifications.yaml: a hidden row cannot fail it; the relaunch leaves the reader', () => {
+  const ROW = '.*Choose the notifications you get.*';
+  const read = f => parseFlow(readFileSync(join(FLOWS, f), 'utf8')).commands;
+  const commands = read('settings/notifications.yaml');
+  let scrolls = 0;
+  const walk = (list, inRowBranch) => {
+    for (const entry of list) {
+      const [name, args] = commandOf(entry);
+      if (
+        name === 'scrollUntilVisible' &&
+        args.element === ROW &&
+        !inRowBranch
+      ) {
+        scrolls += 1;
+        assert.equal(args.optional, true, 'a scroll before the row check');
+      }
+      if (name === 'runFlow' && args && args.commands)
+        walk(args.commands, inRowBranch || args.when?.visible === ROW);
+    }
+  };
+  walk(commands, false);
+  assert.equal(scrolls, 2);
+
+  const branch = commands
+    .map(commandOf)
+    .find(([n, a]) => n === 'runFlow' && a.when?.visible === ROW)[1]
+    .commands.map(commandOf);
+  const relaunch = branch.findIndex(
+    ([n, a]) => n === 'launchApp' && a.clearState === false,
+  );
+  assert.ok(relaunch > 0);
+  assert.equal(branch[relaunch + 1][0], 'runFlow');
+  assert.match(branch[relaunch + 1][1], /leave-restored-reader\.yaml$/);
+
+  const sub = read('../../subflows/leave-restored-reader.yaml').map(commandOf);
+  assert.equal(sub.length, 1);
+  assert.equal(sub[0][1].when.platform, 'iOS');
+});
+
 test('the LST-06 range pattern matches the track line without case (#1007)', () => {
   // The matcher is not the cause of the LST-06 iOS failure: the pattern matches the text.
   assert.ok(

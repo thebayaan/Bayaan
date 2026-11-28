@@ -57,9 +57,11 @@ import {
   parseStatusZ,
   parseWorktreeEntries,
   plan,
+  onlyVersionStamps,
   processIndex,
   repoSlug,
   takeLock,
+  WORKER_BRANCH,
 } from '../disk-janitor.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1206,4 +1208,171 @@ test('the launcher: one line when the task tree has no janitor; else it runs it 
   } finally {
     rmSync(base, {recursive: true, force: true});
   }
+});
+
+// The release-train trees (2026-11-27, #1197): a train tree has no pull request when the
+// train adopted no change set, and its archive leaves version stamps in it.
+test('the reaper takes a landed train tree after 20 h; every other train tree stays', () => {
+  const f = fixture();
+  try {
+    const {g, main} = f;
+    const tree = (branch, {commit = false, stamp = true} = {}) => {
+      const path = join(
+        f.base,
+        'home',
+        'claude',
+        `qariah-v2-${branch.replace('/', '-')}`,
+      );
+      g(main, 'worktree', 'add', '-q', '-b', branch, path);
+      g(path, 'config', 'user.email', 't@example.com');
+      g(path, 'config', 'user.name', 'T');
+      if (commit) {
+        put(join(path, 'src', `${branch.replace('/', '-')}.ts`), '// c\n');
+        g(path, 'add', '.');
+        g(path, 'commit', '-q', '-m', branch);
+      }
+      g(path, 'push', '-q', '-u', 'origin', `${branch}:${branch}`);
+      if (stamp)
+        put(join(path, 'android', 'app', 'build.gradle'), 'versionCode 5140\n');
+      return path;
+    };
+    // qariah-main on origin = the main checkout's head.
+    g(main, 'push', '-q', 'origin', 'HEAD:qariah-main');
+    g(main, 'fetch', '-q', 'origin');
+    const onMain = tree('train/2026-11-25');
+    const green = tree('train/2026-11-24', {commit: true});
+    g(green, 'tag', 'train-green/2026-11-24');
+    const notLanded = tree('train/2026-11-23', {commit: true});
+    const dirty = tree('train/2026-11-22');
+    put(join(dirty, 'src', 'a.ts'), 'export const changed = 1;\n');
+    const moreThanStamp = tree('train/2026-11-21', {stamp: false});
+    put(
+      join(moreThanStamp, 'android', 'app', 'build.gradle'),
+      'versionCode 5140\napply plugin: "x"\n',
+    );
+    const recent = tree('train/2026-11-20');
+    const age = (p, ms) => {
+      ageAll(p, ms);
+      ageAll(join(main, '.git', 'worktrees', p.split('/').pop()), ms);
+    };
+    for (const p of [onMain, green, notLanded, dirty, moreThanStamp])
+      age(p, NOW - 21 * 36e5);
+    age(recent, NOW - 10 * 36e5);
+    const p = planOf(f);
+    const reaped = p.reap.map(r => r.path);
+    assert.ok(
+      reaped.includes(onMain),
+      'a train tree on origin/qariah-main goes',
+    );
+    assert.ok(reaped.includes(green), 'a train-green tree goes');
+    assert.match(
+      p.reap.find(r => r.path === onMain).reason,
+      /a release-train tree; HEAD is on origin\/qariah-main/,
+    );
+    assert.match(
+      p.reap.find(r => r.path === green).reason,
+      /HEAD is tagged train-green\/2026-11-24/,
+    );
+    const r = path => keepReason(p, path);
+    assert.match(
+      r(notLanded),
+      /no pull request has the head branch train\/2026-11-23/,
+    );
+    assert.match(r(dirty), /tracked change\(s\) \(src\/a\.ts\)/);
+    assert.match(
+      r(moreThanStamp),
+      /tracked change\(s\) \(android\/app\/build\.gradle\)/,
+    );
+    assert.match(r(recent), /the reaper waits 20 h/);
+  } finally {
+    rmSync(f.base, {recursive: true, force: true});
+  }
+});
+
+// The scoped workers' trees (2026-11-27, #1217): ../qariah-v2-worker-<bundle> on the branch
+// worker/<bundle>-<date>. A worker removes its tree at its teardown; the reaper takes the
+// tree of a run that stopped when its PR is merged or closed. A release APK for the device
+// cases leaves version stamps, and they do not keep the tree.
+test('the reaper takes a landed worker tree; an open or changed worker tree stays', () => {
+  const f = fixture();
+  try {
+    const {g, main} = f;
+    const tree = (bundle, {stamp = true} = {}) => {
+      const branch = `worker/${bundle}-2026-11-26`;
+      const path = join(f.base, 'home', 'claude', `qariah-v2-worker-${bundle}`);
+      g(main, 'worktree', 'add', '-q', '-b', branch, path);
+      g(path, 'push', '-q', '-u', 'origin', `${branch}:${branch}`);
+      if (stamp)
+        put(join(path, 'android', 'app', 'build.gradle'), 'versionCode 5140\n');
+      ageAll(path, OLD);
+      ageAll(join(main, '.git', 'worktrees', path.split('/').pop()), OLD);
+      return path;
+    };
+    const merged = tree('storage');
+    const closed = tree('metrics', {stamp: false});
+    const open = tree('playback');
+    const changed = tree('ui-a11y-build');
+    put(join(changed, 'src', 'a.ts'), 'export const changed = 1;\n');
+    ageAll(changed, OLD);
+    const prs = {
+      'worker/storage-2026-11-26': [{number: 1210, state: 'MERGED'}],
+      'worker/metrics-2026-11-26': [{number: 1211, state: 'CLOSED'}],
+      'worker/playback-2026-11-26': [{number: 1212, state: 'OPEN'}],
+      'worker/ui-a11y-build-2026-11-26': [{number: 1213, state: 'MERGED'}],
+    };
+    const prsOf = f.deps.prs;
+    f.deps.prs = b => prs[b] || prsOf(b);
+    const p = planOf(f);
+    const reaped = p.reap.map(r => r.path);
+    assert.ok(reaped.includes(merged), 'a merged worker tree with stamps goes');
+    assert.ok(reaped.includes(closed), 'a closed worker tree goes');
+    assert.match(
+      p.reap.find(r => r.path === merged).reason,
+      /PR #1210 is MERGED; the tree is clean; every commit is on origin/,
+    );
+    const r = path => keepReason(p, path);
+    assert.match(r(open), /PR #1212 is open/);
+    assert.match(r(changed), /tracked change\(s\) \(src\/a\.ts\)/);
+    assert.ok(WORKER_BRANCH.test('worker/storage-2026-11-27'));
+    assert.ok(WORKER_BRANCH.test('worker/ui-a11y-build-2026-11-27'));
+    assert.ok(!WORKER_BRANCH.test('worker/storage'));
+    assert.ok(!WORKER_BRANCH.test('qariah/worker-storage-2026-11-27'));
+  } finally {
+    rmSync(f.base, {recursive: true, force: true});
+  }
+});
+
+test('onlyVersionStamps: the archive stamps pass; any other line fails', () => {
+  assert.equal(
+    onlyVersionStamps(
+      '--- a/x\n+++ b/x\n-        versionCode 3367\n+        versionCode 5140\n-        versionName "3.2.2"\n+        versionName "3.2.5"\n',
+    ),
+    true,
+  );
+  assert.equal(
+    onlyVersionStamps(
+      '-\t\t\t\tCURRENT_PROJECT_VERSION = 3367;\n+\t\t\t\tCURRENT_PROJECT_VERSION = 5140;\n-\t\t\t\tMARKETING_VERSION = 3.2.2;\n+\t\t\t\tMARKETING_VERSION = 3.2.5;\n',
+    ),
+    true,
+  );
+  assert.equal(
+    onlyVersionStamps('-\t<string>3367</string>\n+\t<string>5140</string>\n'),
+    true,
+  );
+  // #1230: the checksum line that pod install rewrites in a train tree.
+  assert.equal(
+    onlyVersionStamps(
+      '-  ExpoModulesCore: a5f2b11074564f6a98fb3b3bd115ec2101a43f57\n+  ExpoModulesCore: 8cc4c369db158f9a8ab6a0baee44c74abf084901\n',
+    ),
+    true,
+  );
+  // A real pod change (a version line) still keeps the tree.
+  assert.equal(
+    onlyVersionStamps(
+      '-  - ExpoModulesCore (3.0.1)\n+  - ExpoModulesCore (3.0.2)\n-  ExpoModulesCore: a5f2b11074564f6a98fb3b3bd115ec2101a43f57\n+  ExpoModulesCore: 8cc4c369db158f9a8ab6a0baee44c74abf084901\n',
+    ),
+    false,
+  );
+  assert.equal(onlyVersionStamps('+apply plugin: "x"\n'), false);
+  assert.equal(onlyVersionStamps(''), false);
 });

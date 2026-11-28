@@ -18,6 +18,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {MAX_BODY, planFold} from './incident-fold.mjs';
 
 export const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
@@ -489,7 +490,73 @@ export function firstWords(s, n = 9) {
     .join(' ');
 }
 
+// The main issues of the incidents (label `incident`, any state), once a run.
+let _umbrellas = null;
+export function incidentUmbrellas() {
+  if (!_umbrellas) _umbrellas = listIssues({state: 'all', labels: 'incident'});
+  return _umbrellas;
+}
+
+/**
+ * File one signal, or fold it into its incident's main issue
+ * (scripts/lib/incident-fold.mjs). Every lane files through this function.
+ * A signal of an incident that has a main issue never gets a new issue.
+ * When the main issues cannot be read, the signal waits for the next run
+ * ('deferred'): it is not filed, so no copy appears.
+ * @returns {{action:'filed'|'folded'|'skipped'|'deferred', url?:string, main?:number}}
+ */
+export function fileSignal(
+  {title, body, labels},
+  {dryRun = false, umbrellas} = {},
+) {
+  let list = umbrellas;
+  if (!list) {
+    try {
+      list = incidentUmbrellas();
+    } catch (e) {
+      console.warn(
+        `  ⚠ could not read the incident main issues, signal deferred: ${e.message}`,
+      );
+      return {action: 'deferred'};
+    }
+  }
+  const plan = planFold({title, body, labels}, list);
+  if (plan.action === 'skip') {
+    console.log(
+      `  · already in #${plan.main.number} (incident:${plan.incident}): ${title}`,
+    );
+    return {action: 'skipped', main: plan.main.number};
+  }
+  if (plan.action === 'fold') {
+    const verb = plan.reopen ? 'reopen + fold into' : 'fold into';
+    const where = `#${plan.main.number} (incident:${plan.incident})`;
+    if (plan.body.length > MAX_BODY) {
+      console.warn(`  ⚠ ${where} body is full, signal deferred: ${title}`);
+      return {action: 'deferred'};
+    }
+    if (dryRun) {
+      console.log(`  WOULD ${verb} ${where}: ${title}`);
+      return {action: 'folded', main: plan.main.number};
+    }
+    updateIssue(plan.main.number, {
+      body: plan.body,
+      ...(plan.reopen ? {state: 'open'} : {}),
+    });
+    if (plan.comment) commentOnIssue(plan.main.number, plan.comment);
+    // Later signals of this run must see the new row.
+    plan.main.body = plan.body;
+    if (plan.reopen) plan.main.state = 'open';
+    console.log(`  ↪ ${verb} ${where}: ${title}`);
+    return {action: 'folded', main: plan.main.number};
+  }
+  if (dryRun) return {action: 'filed'};
+  ensureLabels(labels, false);
+  const {url} = createIssue({title, body, labels});
+  return {action: 'filed', url};
+}
+
 // items: [{ id, title, body, labels: [] }]
+// Returns the number of signals that reached GitHub (filed or folded).
 export function fileIssues(items, {dryRun}) {
   let filed = 0;
   for (const it of items) {
@@ -503,17 +570,10 @@ export function fileIssues(items, {dryRun}) {
           .map(l => '  ' + l)
           .join('\n'),
       );
-      filed++;
-      continue;
     }
-    ensureLabels(it.labels, false);
-    const {url} = createIssue({
-      title: it.title,
-      body: it.body,
-      labels: it.labels,
-    });
-    console.log(`  ✅ filed → ${url}`);
-    filed++;
+    const r = fileSignal(it, {dryRun});
+    if (r.url) console.log(`  ✅ filed → ${r.url}`);
+    if (r.action === 'filed' || r.action === 'folded') filed++;
   }
   return filed;
 }

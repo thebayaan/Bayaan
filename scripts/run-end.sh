@@ -145,8 +145,9 @@ own_freed_kb=0
 if [ "$task" = autoSprint ] && [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   # The train (Graph v2, since 2026-11-26) builds in ../qariah-v2-train-<date>; the old
   # auto-sprint built in ../qariah-v2-auto-<date>.
-  own_tree="$(dirname "$root")/qariah-v2-train-$run_date"
-  [ -d "$own_tree" ] || own_tree="$(dirname "$root")/qariah-v2-auto-$run_date"
+  # The newest train tree of the run date (a second train on one day is <date>-2).
+  own_tree="$(ls -d "$(dirname "$root")"/qariah-v2-train-"$run_date"* 2>/dev/null | sort -V | tail -1)"
+  [ -n "$own_tree" ] && [ -d "$own_tree" ] || own_tree="$(dirname "$root")/qariah-v2-auto-$run_date"
   if [ -d "$own_tree" ]; then
     kb0="$(free_kb)"
     if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then

@@ -18,6 +18,7 @@ import {
   existsSync,
   mkdtempSync,
   rmSync,
+  utimesSync,
   writeFileSync,
   mkdirSync,
 } from 'node:fs';
@@ -25,6 +26,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
+  WORKER_MIN_AGE_HOURS,
   heldTreeKind,
   judgeTree,
   laDate,
@@ -63,6 +65,104 @@ test('heldTreeKind: an earlier day sprint tree and an old audit tree only', () =
     heldTreeKind('angry-sanderson-965b17', {today, ageHours: 99}),
     null,
     'a session tree',
+  );
+});
+
+// #1211: a train or bisect tree of an earlier day goes to scripts/train-tree.mjs end, which
+// owns the rules of those trees. The names are TRAIN_TREE_NAME of scripts/lib/train.mjs.
+test('heldTreeKind: an earlier day train or bisect tree goes to train-tree.mjs', () => {
+  const today = '2026-11-28';
+  for (const name of [
+    'qariah-v2-train-2026-11-27',
+    'qariah-v2-train-2026-11-27-2',
+    'qariah-v2-bisect-2026-11-27',
+    'qariah-v2-bisect-2026-11-27-3',
+  ]) {
+    assert.equal(heldTreeKind(name, {today, ageHours: 0}).kind, 'train', name);
+  }
+  for (const name of [
+    'qariah-v2-train-2026-11-28',
+    'qariah-v2-train-2026-11-28-2',
+    'qariah-v2-bisect-2026-11-28',
+  ]) {
+    assert.equal(
+      heldTreeKind(name, {today, ageHours: 99}),
+      null,
+      `today: ${name}`,
+    );
+  }
+  for (const name of [
+    'qariah-v2-train-latest',
+    'qariah-v2-train-2026-11-27-x',
+    'qariah-v2-trains-2026-11-27',
+  ]) {
+    assert.equal(heldTreeKind(name, {today, ageHours: 99}), null, name);
+  }
+  const v = judgeTree('/x/qariah-v2-train-2026-11-27', {
+    today,
+    deps: {
+      ageHours: () => 30,
+      processInside: () => {
+        throw new Error('train-tree.mjs checks the processes');
+      },
+    },
+  });
+  assert.equal(v.remove, true);
+  assert.equal(v.via, 'train-tree');
+});
+
+// #1217: a scoped worker removes its tree ../qariah-v2-worker-<bundle> at its teardown. A
+// leftover one (a run that stopped) goes when it is older than a worker run, and only
+// beside the main checkout. The names are WORKER_TREE_NAME of scripts/lib/train.mjs.
+test('heldTreeKind and judgeTree: a worker tree older than a worker run, beside the main checkout', () => {
+  const today = '2026-11-28';
+  const old = WORKER_MIN_AGE_HOURS + 1;
+  for (const name of [
+    'qariah-v2-worker-storage',
+    'qariah-v2-worker-ui-a11y-build',
+    'qariah-v2-worker-issue-612',
+  ]) {
+    assert.equal(
+      heldTreeKind(name, {today, ageHours: old}).kind,
+      'worker',
+      name,
+    );
+    assert.equal(
+      heldTreeKind(name, {today, ageHours: 1}),
+      null,
+      `running: ${name}`,
+    );
+  }
+  for (const name of [
+    'qariah-v2-worker-UI',
+    'qariah-v2-worker-',
+    'qariah-v2-worker-a_b',
+    'qariah-v2-workers-ui',
+  ]) {
+    assert.equal(heldTreeKind(name, {today, ageHours: 99}), null, name);
+  }
+  const deps = {
+    ageHours: () => old,
+    processInside: () => false,
+    git: args => (args[0] === 'rev-list' ? '0\n' : ''),
+  };
+  const mainTree = '/x/qariah-v2';
+  assert.equal(
+    judgeTree('/x/qariah-v2-worker-storage', {today, mainTree, deps}).remove,
+    true,
+  );
+  for (const path of [
+    '/x/qariah-wt/qariah-v2-worker-storage',
+    '/x/qariah-v2/.claude/worktrees/qariah-v2-worker-storage',
+  ]) {
+    const v = judgeTree(path, {today, mainTree, deps});
+    assert.equal(v.remove, false, path);
+    assert.match(v.reason, /not beside the main checkout/, path);
+  }
+  assert.equal(
+    judgeTree('/x/qariah-v2-worker-storage', {today, deps}).remove,
+    false,
+    'no main checkout: keep it',
   );
 });
 
@@ -166,12 +266,49 @@ test('end to end: removes the safe held tree, keeps the unsafe ones', () => {
     // Unsafe: an untracked file.
     const untracked = add('qariah-v2-auto-2026-01-03', 'auto/2026-01-03');
     writeFileSync(join(untracked, 'notes.txt'), 'keep me\n');
+    // #1211: a train tree of an earlier day goes through train-tree.mjs end.
+    const train = add('qariah-v2-train-2026-01-04', 'train/2026-01-04');
+    // A train tree with a commit that origin lacks: train-tree.mjs keeps it.
+    const trainLocal = add(
+      'qariah-v2-train-2026-01-04-2',
+      'train/2026-01-04-2',
+    );
+    writeFileSync(join(trainLocal, 'README.md'), 'z\n');
+    g(trainLocal, 'commit', '-q', '-am', 'local only');
+    // #1217: a worker tree older than a worker run goes; a worker tree of a running worker
+    // (a new tree) and a worker name in another folder stay.
+    const worker = add('qariah-v2-worker-storage', 'worker/storage-2026-01-05');
+    const workerNew = add('qariah-v2-worker-ui', 'worker/ui-2026-01-05');
+    mkdirSync(join(root, 'qariah-wt'));
+    const workerElsewhere = add(
+      join('qariah-wt', 'qariah-v2-worker-metrics'),
+      'worker/metrics-2026-01-05',
+    );
+    const past = (Date.now() - (WORKER_MIN_AGE_HOURS + 1) * 36e5) / 1000;
+    for (const t of [worker, workerElsewhere])
+      utimesSync(join(t, '.git'), past, past);
 
     const r = spawnSync(process.execPath, [SCRIPT], {
       cwd: main,
       encoding: 'utf8',
+      env: {...process.env, QARIAH_RELEASES_DIR: join(root, 'releases')},
     });
     assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(train), false, r.stdout);
+    assert.match(r.stdout, /train-tree: removed .*qariah-v2-train-2026-01-04 /);
+    assert.equal(existsSync(trainLocal), true, r.stdout);
+    assert.match(
+      r.stdout,
+      /KEEP .*qariah-v2-train-2026-01-04-2: 1 commit\(s\) are not on origin/,
+    );
+    assert.equal(existsSync(worker), false, r.stdout);
+    assert.match(r.stdout, /removed .*qariah-v2-worker-storage: a worker tree/);
+    assert.equal(existsSync(workerNew), true, r.stdout);
+    assert.equal(existsSync(workerElsewhere), true, r.stdout);
+    assert.match(
+      r.stdout,
+      /kept .*qariah-wt\/qariah-v2-worker-metrics: .*not beside the main checkout/,
+    );
     assert.equal(existsSync(safe), false, r.stdout);
     assert.match(r.stdout, /removed .*qariah-v2-auto-2026-01-01/);
     assert.equal(existsSync(unpushed), true);

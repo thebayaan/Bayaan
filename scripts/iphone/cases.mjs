@@ -124,6 +124,42 @@ async function scrollTo(wda, selector, {maxSwipes = 6} = {}) {
   throw new CaseFail(`not found after scrolling: ${selector}`);
 }
 
+/**
+ * Goes back to the root screen of the selected tab. It returns the number of taps.
+ *
+ * A tab keeps its stack. QP-05 (`play-pause.yaml`) leaves "All Surahs" (with the search
+ * "Mulk" open) and "Browse Qariahs - Al-Mulk" open on Listen, and the tab bar shows on these
+ * pushed screens. So a tap on the Listen tab can show a pushed screen, not the root with the
+ * recitation cards (#1212).
+ *
+ * iOS pops the stack of a tab to its root when the user taps the selected tab again. That
+ * also works on "All Surahs" in search mode, which has no Back button. So the function taps
+ * `tab` once. Then it taps Back until `rootSelector` shows or the screen has no Back button.
+ */
+export async function popToRoot(
+  wda,
+  rootSelector,
+  {tab = null, maxPops = 4, settleMs = 1200} = {},
+) {
+  let reselected = false;
+  for (let taps = 0; taps < maxPops; taps += 1) {
+    if ((await wda.find(rootSelector)).node) return taps;
+    let target = null;
+    if (tab && !reselected) {
+      reselected = true;
+      target = (await wda.find(tab)).node;
+    }
+    target =
+      target ||
+      (await wda.find({id: 'BackButton'})).node ||
+      (await wda.find('Back')).node;
+    if (!target) return taps;
+    await wda.tapNode(target);
+    await sleep(settleMs);
+  }
+  return maxPops;
+}
+
 /** Makes sure that a Qariah track plays and the app shows its mini player. */
 async function ensurePlaying(ctx) {
   const {wda} = ctx;
@@ -158,6 +194,13 @@ async function ensurePlaying(ctx) {
   if (!findOne(nodes, {id: 'mini-player-play-pause'}, screen)) {
     await wda.tap('.*Listen', {timeoutMs: 10000});
     await sleep(1500);
+    // The Listen tab keeps its stack: go back to its root first (#1212).
+    const taps = await popToRoot(
+      wda,
+      {id: 'recitation-card'},
+      {tab: '.*Listen'},
+    );
+    if (taps > 0) ctx.log(`  Listen: ${taps} tap(s) to the root`);
     // The Listen tab keeps its scroll position: go back to its top.
     for (
       let i = 0;

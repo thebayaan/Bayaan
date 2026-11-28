@@ -1370,6 +1370,9 @@ describe('playerStore.play() — a load of the shown track still runs (second re
       await jest.advanceTimersByTimeAsync(10);
       await first;
       expect(expoAudioService.holdsSource(cdnUrl('rw-a', 2))).toBe(true);
+      // @ai TECH_DEBT #347: only a player that played can send an old status.
+      await expoAudioService.play();
+      await expoAudioService.pause();
 
       player.replace.mockImplementationOnce(async (src: {uri: string}) => {
         player.sources.push(src.uri);

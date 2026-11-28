@@ -18,7 +18,9 @@ import {
   buildIndex,
   countAncestors,
   gitBuildLines,
+  issuePlatform,
   lineVerdict,
+  narrowCandidates,
   parseVersionCodeOffset,
   resolveProduction,
 } from '../lib/build-lines.mjs';
@@ -297,5 +299,107 @@ describe('gitBuildLines on a real repository', () => {
     } finally {
       rmSync(shallowDir, {recursive: true, force: true});
     }
+  });
+});
+
+// 2026-11-28: Android production 3763 held 8 issues because each old build
+// number maps to 2 or 3 commits. The issue's evidence must decide, and a fix
+// must still close only when its commit is in production.
+describe('narrowCandidates (an ambiguous build)', () => {
+  const A = 'a'.repeat(40); // on the production line
+  const B = 'b'.repeat(40); // on another line
+  const C = 'c'.repeat(40);
+  const prod = {build: 3763, commit: 'p'.repeat(40)};
+  const isAncestor = c => c === A;
+  const verdict = cands =>
+    lineVerdict({fixBuild: 1930, prod, candidates: cands, isAncestor}).state;
+  const day = 86400000;
+  const label = Date.parse('2026-09-12T19:04:44Z');
+
+  it('is ambiguous before the evidence (the old hold)', () => {
+    assert.equal(verdict([A, B]), 'unknown');
+  });
+  it('drops a candidate committed after the fixed-in label', () => {
+    const times = {[A]: label - day, [B]: label + 40 * day};
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: c => times[c],
+    });
+    assert.deepEqual(n.candidates, [A]);
+    assert.equal(verdict(n.candidates), 'in');
+  });
+  it('keeps a fix on another line out: the narrowed commit must be in production', () => {
+    const times = {[A]: label + day, [B]: label - day};
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: c => times[c],
+    });
+    assert.deepEqual(n.candidates, [B]);
+    assert.equal(verdict(n.candidates), 'out');
+  });
+  it('keeps the candidates in a merged PR that references the issue', () => {
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: () => label - day,
+      inFixPr: c => c === A,
+    });
+    assert.deepEqual(n.candidates, [A]);
+  });
+  it('lets an upload record win', () => {
+    const n = narrowCandidates({
+      candidates: [A, B],
+      uploadSha: B,
+      inFixPr: c => c === A,
+    });
+    assert.deepEqual(n.candidates, [B]);
+    assert.equal(verdict(n.candidates), 'out');
+  });
+  it('uses the merge commits of the PRs that the stamp names', () => {
+    const n = narrowCandidates({candidates: [B, C], fixMerges: [A]});
+    assert.deepEqual(n.candidates, [A]);
+    assert.equal(verdict(n.candidates), 'in');
+  });
+  it('still holds when the evidence decides nothing', () => {
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: () => label - day,
+      inFixPr: () => false,
+    });
+    assert.deepEqual(n.candidates, [A, B]);
+    assert.deepEqual(n.evidence, []);
+    assert.equal(verdict(n.candidates), 'unknown');
+  });
+  it('ignores a rule that would remove every candidate', () => {
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: () => label + day,
+    });
+    assert.deepEqual(n.candidates, [A, B]);
+  });
+  it('does not trust a commit with no known date', () => {
+    const n = narrowCandidates({
+      candidates: [A, B],
+      stampedAt: label,
+      commitTimeOf: c => (c === A ? label - day : null),
+    });
+    assert.deepEqual(n.candidates, [A]);
+  });
+});
+
+describe('issuePlatform (an iOS-only issue does not close on Android)', () => {
+  it('is ios for an issue labelled ios only', () => {
+    assert.equal(issuePlatform(['bug', 'ios', 'fixed-in:1769']), 'ios');
+  });
+  it('is android for an issue labelled android only', () => {
+    assert.equal(issuePlatform(['android']), 'android');
+  });
+  it('is null for both or neither: those close on either platform', () => {
+    assert.equal(issuePlatform(['android', 'ios']), null);
+    assert.equal(issuePlatform(['bug']), null);
   });
 });

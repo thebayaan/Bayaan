@@ -61,6 +61,7 @@ import {behindFlagsOf} from './lib/fixed-in.mjs';
 import {shouldReopenNotPlanned} from './lib/sentry-signal.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 import {GH_REPO, gh, loadIssueCorpus} from './lib/incident-knowledge.mjs';
+import {planRecurrence} from './lib/incident-fold.mjs';
 
 const argv = process.argv.slice(2);
 const flag = n => argv.includes(`--${n}`);
@@ -360,6 +361,84 @@ function ghReopen(num, comment) {
   if (DRY_RUN) return;
   gh(['issue', 'reopen', String(num), '--repo', GH_REPO]);
   gh(['issue', 'comment', String(num), '--repo', GH_REPO, '--body', comment]);
+}
+
+// The main issues of the incidents (label `incident`, any state), once a run.
+let _umbrellas = null;
+function incidentUmbrellas() {
+  if (!_umbrellas)
+    _umbrellas = JSON.parse(
+      gh([
+        'issue',
+        'list',
+        '--repo',
+        GH_REPO,
+        '--label',
+        'incident',
+        '--state',
+        'all',
+        '--limit',
+        '200',
+        '--json',
+        'number,title,body,state,closedAt,labels',
+      ]),
+    ).map(i => ({...i, labels: (i.labels || []).map(l => l.name)}));
+  return _umbrellas;
+}
+
+// A recurrence of a closed copy of an incident goes to the incident's main
+// issue (scripts/lib/incident-fold.mjs planRecurrence). The copy never reopens,
+// so the tracker keeps one issue for each incident. Other issues reopen as
+// before. Returns true when it reopened an issue.
+function reopenOrRoute(issue, reason, lastSeenMs) {
+  let list;
+  try {
+    list = incidentUmbrellas();
+  } catch (e) {
+    console.warn(
+      `   ⚠ #${issue.number}: could not read the incident main issues, no reopen: ${e.message}`,
+    );
+    return false;
+  }
+  const plan = planRecurrence(issue, list, {lastSeenMs, reason});
+  if (plan.action === 'reopen-self') {
+    ghReopen(issue.number, reason);
+    return true;
+  }
+  const n = plan.main.number;
+  if (plan.action === 'none') {
+    console.log(
+      `   · #${issue.number} recurred, main issue #${n} (${plan.reason}): nothing to do`,
+    );
+    return false;
+  }
+  const what =
+    plan.action === 'reopen-main'
+      ? 'reopen main issue'
+      : 'record in main issue';
+  console.log(
+    `   ${DRY_RUN ? 'WOULD ' : ''}${what} #${n} for #${issue.number} (the copy stays closed)`,
+  );
+  if (!DRY_RUN) {
+    gh(['issue', 'edit', String(n), '--repo', GH_REPO, '--body-file', '-'], {
+      input: plan.body,
+    });
+    if (plan.action === 'reopen-main') {
+      gh(['issue', 'reopen', String(n), '--repo', GH_REPO]);
+      gh([
+        'issue',
+        'comment',
+        String(n),
+        '--repo',
+        GH_REPO,
+        '--body',
+        plan.comment,
+      ]);
+    }
+  }
+  plan.main.body = plan.body;
+  if (plan.action === 'reopen-main') plan.main.state = 'OPEN';
+  return plan.action === 'reopen-main';
 }
 
 // Recover a recorded fixed-in versionCode from a `fixed-in:<vc>` label or a
@@ -789,8 +868,7 @@ async function main() {
             issue.number
           } (not planned) — new builds ${newestFive(np.releases)}`,
         );
-        ghReopen(issue.number, reason);
-        reopens++;
+        if (reopenOrRoute(issue, reason, rec.lastSeenMs)) reopens++;
         continue;
       }
 
@@ -850,8 +928,7 @@ async function main() {
           closedAtMs,
         )}`,
       );
-      ghReopen(issue.number, reason);
-      reopens++;
+      if (reopenOrRoute(issue, reason, rec.lastSeenMs)) reopens++;
     }
   }
 

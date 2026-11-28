@@ -1,0 +1,52 @@
+// #914: on the trunk Release build, a cold launch restores surah A (never played), Next loads B,
+// then Play. Measure the time from the Play tap to the audio (player-progress advances).
+import {writeFileSync} from 'node:fs';
+import {Wda} from '/Users/omarzarka/claude/qariah-v2/scripts/iphone/lib/wda.mjs';
+import {resolveUdid} from '/Users/omarzarka/claude/qariah-v2/scripts/iphone/lib/device.mjs';
+import {IOS_BUNDLE_ID} from '/Users/omarzarka/claude/qariah-v2/scripts/lib/app-ids.mjs';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const RUNS = Number(process.argv[2] || 10);
+const GAP = Number(process.argv[3] || 1000); // ms between the Next tap and the Play tap
+const PLAYED = process.argv[4] === 'played'; // control: play A for 3 s before Next
+const wda = new Wda({udid: resolveUdid()});
+await wda.waitReady(30000);
+const attr = async (uuid, name) => {
+  try { return await wda.s('GET', `/element/${uuid}/attribute/${name}`, null, {timeoutMs: 5000}); } catch { return null; }
+};
+const sec = t => { const m = String(t||'').match(/^(\d+):(\d{2})/); return m ? Number(m[1])*60+Number(m[2]) : null; };
+const waitId = async (id, ms = 15000) => { const s = Date.now(); while (Date.now()-s < ms) { const u = await wda.findIdFast(id); if (u) return u; await sleep(100);} return null; };
+const results = [];
+for (let i = 1; i <= RUNS; i++) {
+  await wda.terminate(IOS_BUNDLE_ID); await sleep(1500);
+  await wda.launch(IOS_BUNDLE_ID);
+  const mini = await waitId('mini-player-play-pause');
+  if (!mini) { results.push({run: i, error: 'no restored mini player'}); continue; }
+  await sleep(2500);
+  const miniLabel = await attr(mini, 'label');
+  const ex = await waitId('mini-player-expand', 5000);
+  await wda.clickElement(ex); await sleep(2000);
+  const prog0 = await attr(await waitId('player-progress', 5000), 'value');
+  if (PLAYED) { const p0 = await waitId('player-play-pause', 5000); await wda.clickElement(p0); await sleep(3000); await wda.clickElement(p0); await sleep(1000); }
+  const next = await waitId('player-next', 5000);
+  await wda.clickElement(next);
+  const nextAt = Date.now();
+  await sleep(GAP);
+  const pp = await waitId('player-play-pause', 5000);
+  const labelBefore = await attr(pp, 'label');
+  const t0 = Date.now();
+  if (labelBefore === 'Play') await wda.clickElement(pp);
+  const prog = await waitId('player-progress', 5000);
+  let lo = -Infinity, hi = Infinity; const samples = [];
+  while (Date.now() - t0 < 9000) {
+    const a = Date.now(); const v = await attr(prog, 'value'); const b = Date.now();
+    const e = sec(v); const tm = (a + b) / 2 - t0; samples.push([Math.round(tm), v]);
+    if (e != null && e >= 1 && e < 30) { lo = Math.max(lo, tm - (e+1)*1000); hi = Math.min(hi, tm - e*1000); }
+    if (e != null && e >= 4 && e < 30) break;
+  }
+  const labelAfter = await attr(pp, 'label');
+  const r = {run: i, miniLabel, prog0, labelBefore, labelAfter, onsetMs: [Math.round(Math.max(lo,0)), Math.round(hi)], samples};
+  results.push(r);
+  console.log(JSON.stringify({run: i, miniLabel, prog0, labelBefore, labelAfter, onsetMs: r.onsetMs, changes: samples.filter((s,k)=>k===0||s[1]!==samples[k-1][1]).slice(0,8)}));
+  if (labelAfter === 'Pause') await wda.clickElement(pp);
+}
+writeFileSync(new URL(`./results-gap${GAP}${PLAYED?'-played':''}.json`, import.meta.url), JSON.stringify(results, null, 1));
