@@ -17,7 +17,8 @@
 //        [--wait=<seconds>] -- <cmd> [args...]
 //
 // The devices come from the `deviceBroker` block of docs/operations/auto-sprint-policy.json.
-// `acquire` records the pid of its parent process (the caller's shell), or `--pid`.
+// `acquire` records the pid of its parent process (the caller's shell), or `--pid`. In a
+// Claude Code shell (CLAUDECODE=1) it records no pid by default, as `--pid=none`.
 // `presence --dry-run` prints the owner-queue command for each missing physical device and
 // files nothing; it keeps the body file, so the printed command can run.
 // `--pid=none` makes a lease that only its time limit ends. `run` records its own pid, runs
@@ -285,7 +286,14 @@ async function cmdAcquire() {
   const v = validateRequest(flags, broker);
   if (!v.ok) usage(v.errors.join('; '));
   const dir = stateDir();
-  const pid = parsePid(flags.pid, process.ppid);
+  // In a Claude Code shell (CLAUDECODE=1) each Bash call has its own shell, which dies at
+  // the end of the call: a lease bound to it goes stale at once, and another run can take
+  // the device in the middle of a test (2026-11-27, the Pixel 3 in the AUTH run of #1143).
+  // There the default is "none": the time limit ends the lease, or `release` does.
+  const pid = parsePid(
+    flags.pid,
+    process.env.CLAUDECODE === '1' ? null : process.ppid,
+  );
   const result = await acquireLoop(broker, dir, v.fields, pid);
   return printAcquire(v.fields.device, result);
 }

@@ -67,7 +67,8 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    `planning/trains/<date>.md` (`train.planFile`).
 2. **Devices.** `node scripts/device-lease.mjs presence --file-owner-queue` (it files one
    owner-queue `action` item at once for a missing device). Take each device with
-   `device-lease.mjs acquire --role=train --holder=train-<date>`, or wrap the device command
+   `device-lease.mjs acquire --role=train --holder=train-<date> --pid=none` (and `release` at
+   the end), or wrap the device command
    in `device-lease.mjs run --role=train …`. The train outranks the Auditor and the workers;
    it waits for a live lease, it never takes one. While `scripts/device-lease.mjs` is not on
    `qariah-main`, use `scripts/with-device-lock.sh --serial=<serial>` as before.
@@ -91,7 +92,11 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    `git merge --no-ff origin/<its head branch>` into the train branch (union-merge the
    additive ledgers as in `qariah-post-sprint` Step 0.6), Tier 1
    (`node scripts/ci-local.mjs`), then the build of each platform its paths touch (both when
-   `native`) and Stage 1 plus the cases of its areas. Green: it stays, and the next change set
+   `native`) and Stage 1 plus the cases of the change set itself: `changeSets[i].cases` of the
+   plan (its own paths against its merge base, `scripts/pr-contract.mjs cases`), never only
+   the range cases of step 1. An agent P0 case of the change set that is `NOT RUN` on a
+   platform is not green: treat it as red (2026-11-27: the train 2026-11-27-2 adopted #1143
+   with only Stage 1, and its AUTH P0 cases did not run). Green: it stays, and the next change set
    goes on top. Red: undo only that merge in the local train branch (it is not pushed yet:
    `git reset --hard <the sha before the merge>`), comment the failed step and its evidence on
    the PR, and file one owner-queue `info` item (`--key=train-held-<pr>`) for the Steward. A
