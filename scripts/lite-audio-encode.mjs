@@ -103,7 +103,7 @@ export function keyOfUrl(url) {
  * `reciter` limits the list to one reciter slug.
  */
 export function buildKeyList(catalog, {reciter} = {}) {
-  const reciters = Array.isArray(catalog) ? catalog : catalog?.reciters ?? [];
+  const reciters = Array.isArray(catalog) ? catalog : (catalog?.reciters ?? []);
   const seen = new Set();
   const out = [];
   for (const r of reciters) {
@@ -143,9 +143,19 @@ function envLocalFile() {
   const here = join(repoRoot(), '.env.local');
   if (existsSync(here)) return here;
   try {
-    const common = execFileSync('git', ['-C', repoRoot(), 'rev-parse', '--path-format=absolute', '--git-common-dir'], {encoding: 'utf8'}).trim();
-    const main = join(dirname(common), '.env.local');
-    if (existsSync(main)) return main;
+    const common = execFileSync(
+      'git',
+      [
+        '-C',
+        repoRoot(),
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-common-dir',
+      ],
+      {encoding: 'utf8'},
+    ).trim();
+    const mainFile = join(dirname(common), '.env.local');
+    if (existsSync(mainFile)) return mainFile;
   } catch {
     // Not a git checkout. Use the environment only.
   }
@@ -168,7 +178,8 @@ function r2Env() {
   const get = name => process.env[name] || local[name];
   const need = ['CF_ACCT_ID', 'CF_ACCESS_ID', 'CF_SECRET_KEY', 'CF_BUCKET'];
   const missing = need.filter(n => !get(n));
-  if (missing.length) throw new Error(`missing R2 settings: ${missing.join(', ')}`);
+  if (missing.length)
+    throw new Error(`missing R2 settings: ${missing.join(', ')}`);
   return {
     bucket: get('CF_BUCKET'),
     env: {
@@ -203,18 +214,36 @@ function freeGb(dir) {
 // no Xing header gives a wrong header duration (an estimate from the bit
 // rate), so the script decodes both files when the header durations differ.
 async function decodedMs(file) {
-  const r = await run('ffmpeg', ['-nostdin', '-i', file, '-map', '0:a:0', '-f', 'null', '-']);
+  const r = await run('ffmpeg', [
+    '-nostdin',
+    '-i',
+    file,
+    '-map',
+    '0:a:0',
+    '-f',
+    'null',
+    '-',
+  ]);
   const times = [...r.err.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)];
   const t = times.at(-1);
-  if (r.code !== 0 || !t) throw new Error(`decode failed: ${r.err.slice(-200)}`);
-  return Math.round((Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) * 1000);
+  if (r.code !== 0 || !t)
+    throw new Error(`decode failed: ${r.err.slice(-200)}`);
+  return Math.round(
+    (Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) * 1000,
+  );
 }
 
 async function probe(file) {
   const r = await run('ffprobe', [
-    '-v', 'error', '-select_streams', 'a:0',
-    '-show_entries', 'stream=sample_rate,channels,bit_rate:format=duration',
-    '-of', 'json', file,
+    '-v',
+    'error',
+    '-select_streams',
+    'a:0',
+    '-show_entries',
+    'stream=sample_rate,channels,bit_rate:format=duration',
+    '-of',
+    'json',
+    file,
   ]);
   if (r.code !== 0) throw new Error(`ffprobe failed: ${r.err}`);
   const j = JSON.parse(r.out);
@@ -230,7 +259,12 @@ async function probe(file) {
 // --- Main -------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const a = {dryRun: false, reciter: undefined, workers: MAX_WORKERS, retryFailed: false};
+  const a = {
+    dryRun: false,
+    reciter: undefined,
+    workers: MAX_WORKERS,
+    retryFailed: false,
+  };
   for (const arg of argv) {
     if (arg === '--dry-run') a.dryRun = true;
     else if (arg === '--retry-failed') a.retryFailed = true;
@@ -260,7 +294,9 @@ function readManifest(file) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const dir = process.env.LITE_AUDIO_DIR || join(homedir(), 'claude', '.scratch', 'lite-audio');
+  const dir =
+    process.env.LITE_AUDIO_DIR ||
+    join(homedir(), 'claude', '.scratch', 'lite-audio');
   const workDir = join(dir, 'work');
   const manifestFile = join(dir, 'manifest.ndjson');
   mkdirSync(workDir, {recursive: true});
@@ -268,16 +304,23 @@ async function main() {
   const res = await fetch(`${CATALOG_URL}?t=${Date.now()}`);
   if (!res.ok) throw new Error(`catalog fetch: HTTP ${res.status}`);
   const list = buildKeyList(await res.json(), {reciter: args.reciter});
-  if (args.reciter && list.length === 0) throw new Error(`no files for reciter ${args.reciter}`);
+  if (args.reciter && list.length === 0)
+    throw new Error(`no files for reciter ${args.reciter}`);
 
   const {bucket, env} = r2Env();
   const remote = `LITER2:${bucket}`;
-  const ls = await run('rclone', ['lsjson', '-R', '--files-only', `${remote}/${LITE_PREFIX}`], env);
+  const ls = await run(
+    'rclone',
+    ['lsjson', '-R', '--files-only', `${remote}/${LITE_PREFIX}`],
+    env,
+  );
   if (ls.code !== 0 && !/not found|doesn't exist/i.test(ls.err)) {
     throw new Error(`rclone lsjson lite/: ${ls.err}`);
   }
   const existing = new Set(
-    (ls.code === 0 ? JSON.parse(ls.out || '[]') : []).map(o => LITE_PREFIX + o.Path),
+    (ls.code === 0 ? JSON.parse(ls.out || '[]') : []).map(
+      o => LITE_PREFIX + o.Path,
+    ),
   );
   const manifest = readManifest(manifestFile);
   const todo = list.filter(f => {
@@ -293,7 +336,8 @@ async function main() {
       `${args.workers} workers`,
   );
   if (args.dryRun) {
-    for (const f of todo.slice(0, 5)) console.log(`  ${f.originalKey} -> ${f.liteKey}`);
+    for (const f of todo.slice(0, 5))
+      console.log(`  ${f.originalKey} -> ${f.liteKey}`);
     return;
   }
 
@@ -301,7 +345,10 @@ async function main() {
   let next = 0;
   let stop = '';
   const record = e => {
-    appendFileSync(manifestFile, JSON.stringify({...e, at: new Date().toISOString()}) + '\n');
+    appendFileSync(
+      manifestFile,
+      JSON.stringify({...e, at: new Date().toISOString()}) + '\n',
+    );
     counts[e.status] = (counts[e.status] ?? 0) + 1;
     const n = counts.ok + counts.rejected + counts.failed;
     console.log(
@@ -312,24 +359,57 @@ async function main() {
   };
 
   async function one(f, w) {
-    if (!f.liteKey.startsWith(LITE_PREFIX)) throw new Error(`not a lite key: ${f.liteKey}`);
+    if (!f.liteKey.startsWith(LITE_PREFIX))
+      throw new Error(`not a lite key: ${f.liteKey}`);
     const src = join(workDir, `w${w}-in.mp3`);
     const dst = join(workDir, `w${w}-out.mp3`);
-    const base = {key: f.originalKey, lite_key: f.liteKey, reciter: f.reciter, rewayah: f.rewayah, surah: f.surah};
+    const base = {
+      key: f.originalKey,
+      lite_key: f.liteKey,
+      reciter: f.reciter,
+      rewayah: f.rewayah,
+      surah: f.surah,
+    };
     try {
-      const head = await run('rclone', ['lsjson', '--metadata', `${remote}/${f.originalKey}`], env);
+      const head = await run(
+        'rclone',
+        ['lsjson', '--metadata', `${remote}/${f.originalKey}`],
+        env,
+      );
       const meta = head.code === 0 ? JSON.parse(head.out)[0] : undefined;
       if (!meta) {
         record({...base, status: 'failed', error: 'original not found in R2'});
         return;
       }
-      const dl = await run('rclone', ['copyto', `${remote}/${f.originalKey}`, src], env);
+      const dl = await run(
+        'rclone',
+        ['copyto', `${remote}/${f.originalKey}`, src],
+        env,
+      );
       if (dl.code !== 0) throw new Error(`download: ${dl.err}`);
       const orig = await probe(src);
       const enc = await run('ffmpeg', [
-        '-nostdin', '-v', 'error', '-y', '-i', src,
-        '-map', '0:a:0', '-ac', '1', '-c:a', 'libmp3lame', '-b:a', '64k',
-        '-ar', String(orig.sampleRate), '-map_metadata', '-1', '-write_xing', '1', dst,
+        '-nostdin',
+        '-v',
+        'error',
+        '-y',
+        '-i',
+        src,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '64k',
+        '-ar',
+        String(orig.sampleRate),
+        '-map_metadata',
+        '-1',
+        '-write_xing',
+        '1',
+        dst,
       ]);
       if (enc.code !== 0) throw new Error(`ffmpeg: ${enc.err}`);
       const lite = await probe(dst);
@@ -352,26 +432,52 @@ async function main() {
         entry.check = 'decoded';
       }
       if (!(entry.delta_ms <= MAX_DELTA_MS) || lite.channels !== 1) {
-        record({...entry, status: 'rejected', error: lite.channels !== 1 ? `channels=${lite.channels}` : 'duration'});
+        record({
+          ...entry,
+          status: 'rejected',
+          error: lite.channels !== 1 ? `channels=${lite.channels}` : 'duration',
+        });
         return;
       }
-      const cacheControl = meta.Metadata?.['cache-control'] || 'public, max-age=31536000, immutable';
+      const cacheControl =
+        meta.Metadata?.['cache-control'] ||
+        'public, max-age=31536000, immutable';
       const contentType = meta.Metadata?.['content-type'] || 'audio/mpeg';
-      const up = await run('rclone', [
-        'copyto', dst, `${remote}/${f.liteKey}`,
-        '--header-upload', `Content-Type: ${contentType}`,
-        '--header-upload', `Cache-Control: ${cacheControl}`,
-      ], env);
+      const up = await run(
+        'rclone',
+        [
+          'copyto',
+          dst,
+          `${remote}/${f.liteKey}`,
+          '--header-upload',
+          `Content-Type: ${contentType}`,
+          '--header-upload',
+          `Cache-Control: ${cacheControl}`,
+        ],
+        env,
+      );
       if (up.code !== 0) throw new Error(`upload: ${up.err}`);
-      const check = await run('rclone', ['lsjson', '--metadata', `${remote}/${f.liteKey}`], env);
+      const check = await run(
+        'rclone',
+        ['lsjson', '--metadata', `${remote}/${f.liteKey}`],
+        env,
+      );
       const got = check.code === 0 ? JSON.parse(check.out)[0] : undefined;
-      if (!got || got.Size !== entry.lite_bytes) throw new Error('upload check: size differs');
-      if (got.Metadata?.['cache-control'] !== cacheControl || got.Metadata?.['content-type'] !== contentType) {
+      if (!got || got.Size !== entry.lite_bytes)
+        throw new Error('upload check: size differs');
+      if (
+        got.Metadata?.['cache-control'] !== cacheControl ||
+        got.Metadata?.['content-type'] !== contentType
+      ) {
         throw new Error('upload check: headers differ');
       }
       record({...entry, status: 'ok'});
     } catch (e) {
-      record({...base, status: 'failed', error: String(e.message ?? e).slice(0, 300)});
+      record({
+        ...base,
+        status: 'failed',
+        error: String(e.message ?? e).slice(0, 300),
+      });
     } finally {
       rmSync(src, {force: true});
       rmSync(dst, {force: true});
@@ -388,7 +494,11 @@ async function main() {
       await one(todo[next++], w);
     }
   }
-  await Promise.all(Array.from({length: Math.min(args.workers, todo.length)}, (_, i) => worker(i)));
+  await Promise.all(
+    Array.from({length: Math.min(args.workers, todo.length)}, (_, i) =>
+      worker(i),
+    ),
+  );
   console.log(
     `lite-audio: done. ok=${counts.ok} rejected=${counts.rejected} failed=${counts.failed} ` +
       `not started=${todo.length - next}${stop ? ` STOPPED: ${stop}` : ''}`,
@@ -397,7 +507,10 @@ async function main() {
   if (stop || counts.failed) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch(e => {
     console.error(`lite-audio: ${e.message ?? e}`);
     process.exit(1);

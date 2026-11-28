@@ -16,11 +16,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {
-  buildKeyList,
-  keyOfUrl,
-  liteKeyFor,
-} from '../lite-audio-encode.mjs';
+import {buildKeyList, keyOfUrl, liteKeyFor} from '../lite-audio-encode.mjs';
 
 const HOST = 'https://new.qariah-storage.xyz';
 
@@ -36,18 +32,33 @@ const catalog = [
           // A legacy partial: a range, but no audio_path. Unsuffixed path.
           {surah: 18, is_full: false, range: {from: 1, to: 10}},
           // A suffixed partial.
-          {surah: 2, is_full: false, range: {from: 1, to: 141}, audio_path: 'suffixed'},
+          {
+            surah: 2,
+            is_full: false,
+            range: {from: 1, to: 141},
+            audio_path: 'suffixed',
+          },
         ],
       },
       {
         server: `${HOST}/reciters/reciter-a/warsh`,
         surah_list: [36],
         // A bad range gives the legacy path.
-        surah_metadata: [{surah: 36, is_full: false, range: {from: 9, to: 2}, audio_path: 'suffixed'}],
+        surah_metadata: [
+          {
+            surah: 36,
+            is_full: false,
+            range: {from: 9, to: 2},
+            audio_path: 'suffixed',
+          },
+        ],
       },
     ],
   },
-  {slug: 'reciter-b', rewayat: [{server: `${HOST}/reciters/reciter-b/hafs`, surah_list: [5]}]},
+  {
+    slug: 'reciter-b',
+    rewayat: [{server: `${HOST}/reciters/reciter-b/hafs`, surah_list: [5]}],
+  },
 ];
 
 describe('lite-audio-encode key list', () => {
@@ -82,15 +93,27 @@ describe('lite-audio-encode key list', () => {
   });
 
   it('takes the key from the URL path', () => {
-    assert.equal(keyOfUrl(`${HOST}/reciters/a/hafs/001.mp3`), 'reciters/a/hafs/001.mp3');
+    assert.equal(
+      keyOfUrl(`${HOST}/reciters/a/hafs/001.mp3`),
+      'reciters/a/hafs/001.mp3',
+    );
   });
 
   it('keeps the port the same as utils/recitationAudioUrl.ts', () => {
     const here = fileURLToPath(new URL('.', import.meta.url));
-    const ts = readFileSync(join(here, '..', '..', 'utils', 'recitationAudioUrl.ts'), 'utf8');
+    const ts = readFileSync(
+      join(here, '..', '..', 'utils', 'recitationAudioUrl.ts'),
+      'utf8',
+    );
     // The rule that the port copies. A change here means: change the port too.
-    assert.match(ts, /entry\.audio_path !== 'suffixed' \|\| entry\.is_full !== false/);
-    assert.match(ts, /\$\{rewayat\.server\}\/\$\{padded\}-\$\{range\.from\}-\$\{range\.to\}\.mp3/);
+    assert.match(
+      ts,
+      /entry\.audio_path !== 'suffixed' \|\| entry\.is_full !== false/,
+    );
+    assert.match(
+      ts,
+      /\$\{rewayat\.server\}\/\$\{padded\}-\$\{range\.from\}-\$\{range\.to\}\.mp3/,
+    );
     assert.match(ts, /String\(surahId\)\.padStart\(3, '0'\)/);
   });
 });
