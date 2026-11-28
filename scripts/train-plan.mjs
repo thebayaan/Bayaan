@@ -170,6 +170,19 @@ function casesFor(base, head) {
   }
 }
 
+// The cases of one change set: the paths of the PR against its merge base with the head.
+// The range cases above cover only the merges of qariah-main. On 2026-11-27 the train
+// 2026-11-27-2 adopted #1143 (services/userState) and ran only Stage 1, because its
+// plan mapped no area: the AUTH P0 cases of the PR never ran (work order #1234).
+function changeSetCases(n, head) {
+  const ref = `refs/remotes/origin/train-pr/${n}`;
+  if (tryGit('fetch', '-q', 'origin', `+pull/${n}/head:${ref}`) === null)
+    return {source: 'fallback', why: `cannot fetch pull/${n}/head`};
+  const base = tryGit('merge-base', head, ref);
+  if (!base) return {source: 'fallback', why: `no merge base for #${n}`};
+  return casesFor(base, ref);
+}
+
 function openPrs() {
   const out = execFileSync(
     'gh',
@@ -247,6 +260,7 @@ try {
     adopt,
     unchecked: flag('no-checks'),
   });
+  for (const c of take) c.cases = changeSetCases(c.number, head);
   const action = trainAction({merges, take});
   // A second train on one day takes the names `<date>-2` (lib/train.mjs runNames).
   const taken = [
@@ -304,6 +318,10 @@ try {
     console.log(
       `  change sets: ${take.map(c => `#${c.number} ${c.kind}`).join(', ') || 'none'}`,
     );
+    for (const c of take)
+      console.log(
+        `  #${c.number} cases: ${c.cases.source === 'pr-contract' ? `areas ${(c.cases.areas || []).join(', ') || 'none'}; ${(c.cases.cases || []).map(x => x.id).join(', ') || 'Stage 1 only'}` : `Stage 1 + the plan file areas (${c.cases.why})`}`,
+      );
     for (const w of wait)
       console.log(`  waits: #${w.number} ${w.kind} — ${w.why}`);
   }
