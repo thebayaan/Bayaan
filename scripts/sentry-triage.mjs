@@ -79,7 +79,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {createSentryClient, sentryConfig} from './lib/sentry-client.mjs';
 import {
   commentOnIssue,
-  createIssue,
+  fileSignal,
   ensureLabels,
   getIssue,
   listLaneIssues,
@@ -975,10 +975,10 @@ async function main() {
       continue;
     }
 
-    ensureLabels(labels, false);
-    const {url} = createIssue({title, body, labels});
-    console.log(`  ✅ filed ${i.shortId} → ${url}`);
-    filed++;
+    // A signal of a known incident goes to the incident's main issue.
+    const r = fileSignal({title, body, labels});
+    if (r.url) console.log(`  ✅ filed ${i.shortId} → ${r.url}`);
+    if (r.action === 'filed' || r.action === 'folded') filed++;
   }
 
   // 7. Summary + CI output.
