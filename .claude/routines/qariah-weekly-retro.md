@@ -157,8 +157,12 @@ From that file, take these inputs. Each one is a line or a number in the page.
    Each listed issue was first reported on a build that an audit had marked READY, or on a
    production build. For each one write: the issue, the build, the audit line (or
    `production`), whether a `fixed-in:` label exists, and whether the fix PR carries a test
-   (`node scripts/check-fix-has-test.mjs --pr=<n>` on the PR that the issue's
-   `fixed-in-stamp` comment names; `not checked` when there is none).
+   (on the PR that the issue's `fixed-in-stamp` comment or triage comment names; `not checked`
+   when there is none). In the cloud, do not run `scripts/check-fix-has-test.mjs`: it calls
+   `gh pr view`, and the proxy refuses GraphQL (retro of 2026-W48: `fix-has-test: no PR to
+   check (HTTP 403: GitHub GraphQL is not available ...)` on PR #798). Read the files with REST:
+   `gh api 'repos/omar-zarka/qariah-v2/pulls/<n>/files?per_page=100' --jq '.[].filename'`, and
+   write `test: yes` when a path matches `__tests__/|\.test\.|\.maestro/`, else `test: no`.
    The script cannot tell an app defect from a pipeline defect. An issue about a script, a
    skill or a routine (an audit finding `Audit <build> F<n>: ...`, a `scoped` triage-script
    issue) did not reach a user: list it, mark it `pipeline`, and do not count it in the
