@@ -75,12 +75,7 @@ import {
   MIN_V2_VERSION_CODE_TIEBREAKER,
 } from './lib/app-lineage.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
-import {
-  createIssue,
-  ensureLabels,
-  listLaneIssues,
-  markersIn,
-} from './lib/triage-common.mjs';
+import {fileSignal, listLaneIssues, markersIn} from './lib/triage-common.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -1048,10 +1043,10 @@ async function main() {
       continue;
     }
 
-    ensureLabels(labels, false);
-    const {url} = createIssue({title, body, labels});
-    console.log(`  ✅ filed ${id} → ${url}`);
-    filed++;
+    // A signal of a known incident goes to the incident's main issue.
+    const r = fileSignal({title, body, labels});
+    if (r.url) console.log(`  ✅ filed ${id} → ${r.url}`);
+    if (r.action === 'filed' || r.action === 'folded') filed++;
   }
 
   // 6. Summary + CI output.

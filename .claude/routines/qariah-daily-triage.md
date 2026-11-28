@@ -119,6 +119,18 @@ Evidence` comment and an `incident:<key>` label (a real change, with the build i
 started on), or a close as `not planned` with the cause in one sentence (noise, an
 ingestion gap, a holiday). Never leave it with no comment.
 
+**One issue for each incident (since 2026-11-28).** The lanes do not file a new issue for
+a signal of an incident that has a main issue (`[incident] <key>`). They add a row to the
+"Folded signals" table in the main issue body (`scripts/lib/incident-fold.mjs`). A closed
+main issue reopens when a new signal comes. When Step 2.5 finds that an issue belongs to
+an incident with a main issue, do these steps:
+- Post the `### Evidence` comment on the main issue, not on the copy.
+- Post `Folded into #<main>: <one sentence>` on the copy.
+- Close the copy as `not planned`.
+
+Do not close a copy that has a `fixed-in:*` label, the `remediation-drafted` label or an
+open linked PR. Name it on the card.
+
 Add `<DRY>` to each command that can write:
 - `node scripts/prod-close.mjs --from-rollout <DRY>`
 - `node scripts/review-reply.mjs draft --issue=<n> --text-file=<file> <DRY>`
