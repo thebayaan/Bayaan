@@ -68,7 +68,10 @@ export function countAncestors(commits) {
       const j = index.get(p);
       if (j === undefined || j >= i)
         throw new Error(
-          `parent ${p.slice(0, 8)} of ${c.sha.slice(0, 8)} is not in the history`,
+          `parent ${p.slice(0, 8)} of ${c.sha.slice(
+            0,
+            8,
+          )} is not in the history`,
         );
       const ps = sets[j];
       for (let w = 0; w < words; w++) s[w] |= ps[w];
@@ -150,16 +153,24 @@ export function lineVerdict({
   if (on.length === candidates.length)
     return {
       state: 'in',
-      why: `build ${fixBuild} (${list(candidates)}) is an ancestor of production ${short(prod.commit)}`,
+      why: `build ${fixBuild} (${list(
+        candidates,
+      )}) is an ancestor of production ${short(prod.commit)}`,
     };
   if (!on.length)
     return {
       state: 'out',
-      why: `build ${fixBuild} (${list(candidates)}) is on another line — not in production ${short(prod.commit)}`,
+      why: `build ${fixBuild} (${list(
+        candidates,
+      )}) is on another line — not in production ${short(prod.commit)}`,
     };
   return {
     state: 'unknown',
-    why: `build ${fixBuild} is ambiguous: ${candidates.length} commits derive it and ${on.length} are in production ${short(prod.commit)} (${list(candidates)})`,
+    why: `build ${fixBuild} is ambiguous: ${
+      candidates.length
+    } commits derive it and ${on.length} are in production ${short(
+      prod.commit,
+    )} (${list(candidates)})`,
   };
 }
 
@@ -269,6 +280,15 @@ export function gitBuildLines({
     get indexError() {
       return indexError;
     },
+    /** @param {string} sha @returns {?number} the committer date in ms, null when unknown */
+    commitTime(sha) {
+      try {
+        const t = Number(git(['log', '-1', '--format=%ct', sha]).trim());
+        return Number.isFinite(t) && t > 0 ? t * 1000 : null;
+      } catch {
+        return null;
+      }
+    },
     /** `git merge-base --is-ancestor a b` */
     isAncestor(a, b) {
       try {
@@ -325,6 +345,92 @@ export function resolveProduction(target, lines) {
   return {
     build,
     commit: null,
-    why: `${c.length} commits derive build ${build} (${list(c)}) — record the build commit (rollout \`sha\`, or --sha)`,
+    why: `${c.length} commits derive build ${build} (${list(
+      c,
+    )}) — record the build commit (rollout \`sha\`, or --sha)`,
   };
+}
+
+/**
+ * Narrow the candidates of an ambiguous build with the evidence of ONE issue.
+ * An offset bump makes two commits derive the same build number. The evidence
+ * tells which of them the build came from. The caller then runs lineVerdict on
+ * the narrowed list, so a fix still closes only when the commit it came from
+ * is an ancestor of production.
+ *
+ * The rules, in order. A rule that removes every candidate is ignored.
+ *   1. An upload record (build/testflight-uploads.ndjson,
+ *      build/last-play-upload.ndjson) names the commit of the build. It wins.
+ *   2. The stamp comment of scripts/stamp-fixed-in.mjs names the fix PRs. Their
+ *      merge commits replace the candidates: the question becomes "is the fix
+ *      itself in production?".
+ *   3. The build existed before its `fixed-in:` label. A candidate whose
+ *      committer date is after the label time cannot be the build.
+ *   4. A merged PR that references the issue contains the build commit.
+ *      Candidates in no such PR go.
+ *
+ * @param {{
+ *   candidates: string[],
+ *   uploadSha?: ?string,          full sha from an upload record of this build
+ *   fixMerges?: ?string[],        full merge shas of the PRs that the stamp comment names
+ *   stampedAt?: ?number,          ms: the first time the issue got `fixed-in:<build>`
+ *   commitTimeOf?: (sha:string) => ?number,   ms committer date
+ *   inFixPr?: ?(sha:string) => boolean,       null when no PR evidence was read
+ * }} o
+ * @returns {{candidates:string[], evidence:string[]}}
+ */
+export function narrowCandidates({
+  candidates,
+  uploadSha = null,
+  fixMerges = null,
+  stampedAt = null,
+  commitTimeOf = () => null,
+  inFixPr = null,
+}) {
+  const evidence = [];
+  if (uploadSha) {
+    evidence.push(`upload record names ${short(uploadSha)}`);
+    return {candidates: [uploadSha], evidence};
+  }
+  if (fixMerges && fixMerges.length) {
+    evidence.push(`the stamp names fix PR merge ${list(fixMerges)}`);
+    return {candidates: [...fixMerges], evidence};
+  }
+  let left = [...candidates];
+  if (Number.isFinite(stampedAt) && left.length > 1) {
+    const before = left.filter(c => {
+      const t = commitTimeOf(c);
+      return Number.isFinite(t) && t <= stampedAt;
+    });
+    if (before.length && before.length < left.length) {
+      evidence.push(
+        `${list(
+          left.filter(c => !before.includes(c)),
+        )} committed after the label`,
+      );
+      left = before;
+    }
+  }
+  if (inFixPr && left.length > 1) {
+    const inPr = left.filter(c => inFixPr(c));
+    if (inPr.length && inPr.length < left.length) {
+      evidence.push(`${list(inPr)} in a merged PR that references the issue`);
+      left = inPr;
+    }
+  }
+  return {candidates: left, evidence};
+}
+
+/**
+ * Which platform an issue is about, from its labels. `null` when it names both
+ * or neither: such an issue closes on either platform.
+ * @param {string[]} labels
+ * @returns {'ios'|'android'|null}
+ */
+export function issuePlatform(labels) {
+  const ios = labels.includes('ios');
+  const android = labels.includes('android');
+  if (ios && !android) return 'ios';
+  if (android && !ios) return 'android';
+  return null;
 }

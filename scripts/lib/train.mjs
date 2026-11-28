@@ -100,7 +100,25 @@ export function classifyPr(pr, {adopt = {}, train = {}} = {}) {
 }
 
 /**
- * The change sets of one train, in the policy order, at most `changeSetsPerRun`.
+ * The two counts of change sets: `planned` = train.changeSetsPerRun (the train
+ * adopts these), `max` = train.maxChangeSetsPerRun (the train adopts the ones
+ * after `planned` only while time and disk allow, see mayAdoptNext). A max
+ * below the planned count, or no max, is the planned count.
+ */
+export function changeSetLimits(train = {}) {
+  const planned = Number.isFinite(train.changeSetsPerRun)
+    ? train.changeSetsPerRun
+    : 3;
+  const max = Number.isFinite(train.maxChangeSetsPerRun)
+    ? Math.max(planned, train.maxChangeSetsPerRun)
+    : planned;
+  return {planned, max};
+}
+
+/**
+ * The change sets of one train, in the policy order, at most `maxChangeSetsPerRun`.
+ * Each taken change set gets `tier`: 'planned' for the first `changeSetsPerRun`,
+ * 'if-time' for the rest (the train adopts them only while mayAdoptNext allows).
  * An upstream sync goes ALONE (adopt.upstreamSync.adoptAlone): when the first pick is a
  * sync, nothing else rides; a later sync waits for another train.
  * candidates = [{number, kind, green: true|false|null, mergeable: true|false|null}]
@@ -116,9 +134,7 @@ export function pickChangeSets(
     'lane-train',
     'loop-draft',
   ];
-  const max = Number.isFinite(train.changeSetsPerRun)
-    ? train.changeSetsPerRun
-    : 3;
+  const {planned, max} = changeSetLimits(train);
   const rank = k => {
     const i = order.indexOf(k);
     return i < 0 ? order.length : i;
@@ -174,13 +190,46 @@ export function pickChangeSets(
       wait.push({
         number: c.number,
         kind: c.kind,
-        why: `the train takes ${max} change sets a run`,
+        why: `the train takes at most ${max} change sets a run`,
       });
       continue;
     }
-    take.push(c);
+    take.push({...c, tier: take.length < planned ? 'planned' : 'if-time'});
   }
   return {take, wait};
+}
+
+/**
+ * May the train adopt one more change set now? (Train mode step 5.) It asks
+ * before EACH change set, the planned ones too: the close-out (the uploads,
+ * the train PR, the tag, the teardown) must fit inside
+ * runLimits.autoSprint.maxWallMinutes.
+ *   elapsedMinutes = the age of the run
+ *   diskOk = `bash scripts/disk-floor.sh build` exited 0
+ *   index = the place of the change set in plan.changeSets (0 = the first)
+ * → {adopt: boolean, why}
+ */
+export function mayAdoptNext({elapsedMinutes, diskOk, index, train = {}}) {
+  const {max} = changeSetLimits(train);
+  const stop = Number.isFinite(train.stopNewChangeSetsAfterMinutes)
+    ? train.stopNewChangeSetsAfterMinutes
+    : null;
+  if (index >= max)
+    return {
+      adopt: false,
+      why: `the train takes at most ${max} change sets a run`,
+    };
+  if (stop !== null && !(elapsedMinutes < stop))
+    return {
+      adopt: false,
+      why: `the run is ${elapsedMinutes} min old; no new change set after ${stop} min`,
+    };
+  if (!diskOk)
+    return {
+      adopt: false,
+      why: 'disk-floor.sh build failed: no room for one more build',
+    };
+  return {adopt: true, why: 'time and disk allow'};
 }
 
 /**
@@ -196,7 +245,9 @@ export function trainAction({merges, take}) {
     };
   return {
     action: 'run',
-    why: `${(merges || []).length} merge(s) since the last train, ${(take || []).length} change set(s) to adopt`,
+    why: `${(merges || []).length} merge(s) since the last train, ${
+      (take || []).length
+    } change set(s) to adopt`,
   };
 }
 
