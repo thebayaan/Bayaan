@@ -158,6 +158,32 @@ owner-queue decision (key `v1-restore-retire`), so do not file another. `keep`, 
 `snoozed` (the owner answered in the last 90 days) file nothing. Do not change the app or the
 bucket: the owner decides (TECH_DEBT #137, closed 2026-11-13 with this watch).
 
+### TECH_DEBT scoping (Mondays, since 2026-11-28)
+
+On a Monday (the date in Los Angeles), turn new TECH_DEBT rows into scoped issues, so that the
+scoped worker picks them up (owner, 2026-11-28: a row that waits for a device check goes into
+the daily build for verification; a row with no plan gets a plan). On another day, skip this
+step and write nothing for it.
+
+1. Run `node scripts/td-scope.mjs list`. It prints each open row of `TECH_DEBT.md` that no open
+   `scoped` issue names, with a first-pass class: `1` (nothing waits), `2` (it waits only for a
+   device check or a measurement that an agent can run on the Pixel 3, the Galaxy A10s or the
+   test iPhone), `3` (it waits for upstream, the owner, production, a date or an experiment) or
+   `resolved`. The class is a first pass: read the row before you trust it.
+2. For each row of class 1 or 2 with no `protected:` note, read the row and the code that it
+   names. Skip a row that the code already fixes, a row that needs a product decision, and a
+   row of size L or of high risk. Write the reason for each skip in the report.
+3. For each other row, write an issue body: a `**Why.**` line, then a `### Scope` block in the
+   shape of the open scoped issues (rules: `scripts/lib/scope-block.mjs`). For a class-2 row,
+   the scope is: run the named cases on a release build of the daily train on the named device,
+   record the result in the row, and close the row or fix it. Then run
+   `node scripts/td-scope.mjs file --td=<id> --title='<title>' --bundle=<name> --body-file=<file> <DRY>`.
+   Use an existing `bundle:` label (`device-android` for an Android device check). The script
+   validates the block, refuses a row that already has a scoped issue, adds the next `order:`
+   label, and refuses after 10 issues in 7 days. Do not work around a refusal.
+4. Put the `TD SCOPE:` line, each filed issue (number, row, class) and each skip under
+   `TD SCOPE` in the report. Do not edit `TECH_DEBT.md` here: the worker records the result.
+
 ## 4. Post the card
 
 When `docs/operations/active-rollout.json` has `active: true`, pass the iOS phase and the
