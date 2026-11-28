@@ -62,7 +62,9 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    both builds), the device cases (from `scripts/pr-contract.mjs cases` when Gate 2 has it,
    else Stage 1 and the areas that you map from the changed paths into the plan file), and
    the change sets to adopt: an upstream-sync PR (alone), the green `Lane: train` PRs, the
-   green loop drafts, in that order, at most `train.changeSetsPerRun`. **Exit 3 = nothing
+   green loop drafts, in that order, at most `train.maxChangeSetsPerRun`: the first
+   `train.changeSetsPerRun` have `tier: "planned"`, the rest `tier: "if-time"`. Write down
+   the run's start time. **Exit 3 = nothing
    new: stop with `nothing to ship`** (no tree, no build). Copy the plan into
    `planning/trains/<date>.md` (`train.planFile`).
 2. **Devices.** `node scripts/device-lease.mjs presence --file-owner-queue` (it files one
@@ -88,7 +90,17 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    platforms, QP-08 on Android) and the agent cases of the plan on the attached devices
    (`qariah-post-sprint` Steps 5 and 6.6 hold the procedure; owner cases never block).
    A red head is a **red train**: go to step 7.
-5. **Adopt, one change set at a time.** For each change set of the plan, in order:
+5. **Adopt, one change set at a time.** Owner, 2026-11-28: take more than
+   `train.changeSetsPerRun` when the disk and the time limit allow. Before EACH change set
+   of the plan (the planned ones too), check two things:
+   - The run is younger than `train.stopNewChangeSetsAfterMinutes` (`plan.changeSetLimits`).
+   - `bash scripts/disk-floor.sh build` exits 0.
+
+   When one check fails, adopt no more change sets and go to step 6. The change sets that
+   you did not start wait for the next train: list them on the card as `WAITS (time)` or
+   `WAITS (disk)`. The rule is `mayAdoptNext` in `scripts/lib/train.mjs`. Why: the close-out
+   (the uploads, the train PR, the tag, the teardown) must fit inside
+   `runLimits.autoSprint.maxWallMinutes`. For each change set that you adopt, in order:
    `git merge --no-ff origin/<its head branch>` into the train branch (union-merge the
    additive ledgers as in `qariah-post-sprint` Step 0.6), Tier 1
    (`node scripts/ci-local.mjs`), then the build of each platform its paths touch (both when

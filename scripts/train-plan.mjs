@@ -17,7 +17,9 @@
 //      areas in the plan file" (the fallback);
 //   4. lists the open PRs the train may adopt (an upstream sync, a Lane: train PR, a loop
 //      draft), checks each with scripts/local-pr-checks.mjs (skip with --no-checks), and
-//      picks the change sets in the policy order (scripts/lib/train.mjs);
+//      picks the change sets in the policy order (scripts/lib/train.mjs): up to
+//      train.maxChangeSetsPerRun, the first train.changeSetsPerRun "planned" and the rest
+//      "if time allows" (each change set carries `tier`);
 //   5. prints the action: run, or skip (nothing new).
 // Exit 0 = run, 3 = skip, 1 = an error. --out writes the JSON to a file too.
 
@@ -26,6 +28,7 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
+  changeSetLimits,
   classifyPr,
   newestGreenTag,
   parseMergeLog,
@@ -132,7 +135,9 @@ function lastTrain() {
       if (ref)
         return {
           ref,
-          how: `internal upload ${last.build} (${last.short_sha}${onMain ? '' : ', its merge base with qariah-main'})`,
+          how: `internal upload ${last.build} (${last.short_sha}${
+            onMain ? '' : ', its merge base with qariah-main'
+          })`,
         };
     }
   }
@@ -244,8 +249,8 @@ try {
       pr.mergeable === 'MERGEABLE'
         ? true
         : pr.mergeable === 'CONFLICTING'
-          ? false
-          : null;
+        ? false
+        : null;
     candidates.push({
       number: pr.number,
       title: pr.title,
@@ -288,6 +293,14 @@ try {
     native: touchesNative(paths),
     cases,
     changeSets: take,
+    // Train mode step 5: adopt the `planned` ones, then up to `max`, each only
+    // while the run is younger than `stopNewChangeSetsAfterMinutes` and
+    // `bash scripts/disk-floor.sh build` passes (lib/train.mjs mayAdoptNext).
+    changeSetLimits: {
+      ...changeSetLimits(trainPolicy),
+      stopNewChangeSetsAfterMinutes:
+        trainPolicy.stopNewChangeSetsAfterMinutes ?? null,
+    },
     waiting: wait,
     branch: names.branch,
     worktree: names.worktree,
@@ -304,23 +317,57 @@ try {
       `train ${date}: ${action.action.toUpperCase()} — ${action.why}`,
     );
     console.log(
-      `  head ${head.slice(0, 9)}; last train ${since.ref.slice(0, 9)} (${since.how})`,
+      `  head ${head.slice(0, 9)}; last train ${since.ref.slice(0, 9)} (${
+        since.how
+      })`,
     );
     console.log(
-      `  merges: ${merges.map(m => (m.pr ? `#${m.pr}` : m.sha.slice(0, 9))).join(', ') || 'none'}`,
+      `  merges: ${
+        merges.map(m => (m.pr ? `#${m.pr}` : m.sha.slice(0, 9))).join(', ') ||
+        'none'
+      }`,
     );
     console.log(
-      `  changed paths: ${paths.length}${plan.native ? ' (native: both builds)' : ''}`,
+      `  changed paths: ${paths.length}${
+        plan.native ? ' (native: both builds)' : ''
+      }`,
     );
     console.log(
-      `  cases: ${cases.source === 'pr-contract' ? (cases.cases || []).map(c => c.id || c).join(', ') : `Stage 1 + the plan file areas (${cases.why})`}`,
+      `  cases: ${
+        cases.source === 'pr-contract'
+          ? (cases.cases || []).map(c => c.id || c).join(', ')
+          : `Stage 1 + the plan file areas (${cases.why})`
+      }`,
     );
     console.log(
-      `  change sets: ${take.map(c => `#${c.number} ${c.kind}`).join(', ') || 'none'}`,
+      `  change sets: ${
+        take
+          .map(
+            c =>
+              `#${c.number} ${c.kind} (${
+                c.tier === 'planned' ? 'planned' : 'if time allows'
+              })`,
+          )
+          .join(', ') || 'none'
+      }`,
+    );
+    console.log(
+      `  limits: ${plan.changeSetLimits.planned} planned, at most ${
+        plan.changeSetLimits.max
+      }; each only while the run is younger than ${
+        plan.changeSetLimits.stopNewChangeSetsAfterMinutes ?? '∞'
+      } min and disk-floor.sh build passes`,
     );
     for (const c of take)
       console.log(
-        `  #${c.number} cases: ${c.cases.source === 'pr-contract' ? `areas ${(c.cases.areas || []).join(', ') || 'none'}; ${(c.cases.cases || []).map(x => x.id).join(', ') || 'Stage 1 only'}` : `Stage 1 + the plan file areas (${c.cases.why})`}`,
+        `  #${c.number} cases: ${
+          c.cases.source === 'pr-contract'
+            ? `areas ${(c.cases.areas || []).join(', ') || 'none'}; ${
+                (c.cases.cases || []).map(x => x.id).join(', ') ||
+                'Stage 1 only'
+              }`
+            : `Stage 1 + the plan file areas (${c.cases.why})`
+        }`,
       );
     for (const w of wait)
       console.log(`  waits: #${w.number} ${w.kind} — ${w.why}`);

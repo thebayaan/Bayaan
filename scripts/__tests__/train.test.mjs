@@ -17,8 +17,10 @@ import {
   bisectNext,
   bisectStep,
   bisectSteps,
+  changeSetLimits,
   classifyPr,
   isLaneTrain,
+  mayAdoptNext,
   parseMergeLog,
   pickChangeSets,
   prFromSubject,
@@ -132,7 +134,7 @@ test('pickChangeSets: policy order, a cap, red and conflicting PRs wait', () => 
     {number: 33, kind: 'loop-draft', green: true, mergeable: true},
   ];
   const {take, wait} = pickChangeSets(c, {
-    train: {...ctx.train, changeSetsPerRun: 3},
+    train: {...ctx.train, changeSetsPerRun: 3, maxChangeSetsPerRun: 3},
     adopt: ctx.adopt,
   });
   assert.deepEqual(
@@ -141,7 +143,7 @@ test('pickChangeSets: policy order, a cap, red and conflicting PRs wait', () => 
   );
   assert.deepEqual(wait.map(x => x.number).sort(), [21, 31, 32]);
   const loose = pickChangeSets(c, {
-    train: {...ctx.train, changeSetsPerRun: 3},
+    train: {...ctx.train, changeSetsPerRun: 3, maxChangeSetsPerRun: 3},
     adopt: ctx.adopt,
     unchecked: true,
   });
@@ -162,6 +164,92 @@ test('pickChangeSets: an upstream sync rides alone', () => {
     [9],
   );
   assert.equal(wait[0].why, 'an upstream sync rides alone');
+});
+
+// 2026-11-28: the owner asked the train to take more than 3 change sets when
+// the disk and the time limit allow.
+test('the policy plans 3 change sets, allows 6, and stops new ones at 300 min', () => {
+  assert.deepEqual(changeSetLimits(policy.train), {planned: 3, max: 6});
+  assert.equal(policy.train.stopNewChangeSetsAfterMinutes, 300);
+  // The close-out after the last start must still fit in the wall limit.
+  assert.ok(
+    policy.runLimits.autoSprint.maxWallMinutes -
+      policy.train.stopNewChangeSetsAfterMinutes >=
+      180,
+  );
+});
+
+test('changeSetLimits: no max, or a max below the plan, is the plan', () => {
+  assert.deepEqual(changeSetLimits({changeSetsPerRun: 3}), {
+    planned: 3,
+    max: 3,
+  });
+  assert.deepEqual(
+    changeSetLimits({changeSetsPerRun: 3, maxChangeSetsPerRun: 2}),
+    {planned: 3, max: 3},
+  );
+  assert.deepEqual(changeSetLimits({}), {planned: 3, max: 3});
+});
+
+test('pickChangeSets: takes up to the max, the first ones planned, the rest if time allows', () => {
+  const c = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({
+    number: n,
+    kind: 'lane-train',
+    green: true,
+    mergeable: true,
+  }));
+  const {take, wait} = pickChangeSets(c, {
+    train: {...ctx.train, changeSetsPerRun: 3, maxChangeSetsPerRun: 6},
+    adopt: ctx.adopt,
+  });
+  assert.deepEqual(
+    take.map(x => [x.number, x.tier]),
+    [
+      [1, 'planned'],
+      [2, 'planned'],
+      [3, 'planned'],
+      [4, 'if-time'],
+      [5, 'if-time'],
+      [6, 'if-time'],
+    ],
+  );
+  assert.deepEqual(
+    wait.map(x => x.number),
+    [7, 8],
+  );
+  assert.equal(wait[0].why, 'the train takes at most 6 change sets a run');
+});
+
+test('mayAdoptNext: the next change set only while time and disk allow', () => {
+  const train = {
+    changeSetsPerRun: 3,
+    maxChangeSetsPerRun: 6,
+    stopNewChangeSetsAfterMinutes: 300,
+  };
+  assert.equal(
+    mayAdoptNext({elapsedMinutes: 120, diskOk: true, index: 4, train}).adopt,
+    true,
+  );
+  const late = mayAdoptNext({
+    elapsedMinutes: 300,
+    diskOk: true,
+    index: 1,
+    train,
+  });
+  assert.equal(late.adopt, false);
+  assert.match(late.why, /no new change set after 300 min/);
+  const full = mayAdoptNext({
+    elapsedMinutes: 60,
+    diskOk: false,
+    index: 0,
+    train,
+  });
+  assert.equal(full.adopt, false);
+  assert.match(full.why, /disk-floor/);
+  assert.equal(
+    mayAdoptNext({elapsedMinutes: 10, diskOk: true, index: 6, train}).adopt,
+    false,
+  );
 });
 
 test('trainAction skips only when nothing is new', () => {
@@ -258,8 +346,9 @@ test('train-bisect.mjs names the merge that broke the test', () => {
 
 // A second train on one day (2026-11-27: a test train in the morning, the evening train).
 test('runNames: the first train of a day, then -2, -3; newestGreenTag reads the suffix', async () => {
-  const {runNames, newestGreenTag, trainNameOrder} =
-    await import('../lib/train.mjs');
+  const {runNames, newestGreenTag, trainNameOrder} = await import(
+    '../lib/train.mjs'
+  );
   const pol = {
     branch: 'train/{YYYY-MM-DD}',
     worktree: '../qariah-v2-train-{YYYY-MM-DD}',
@@ -404,7 +493,12 @@ test('train-tree.mjs end keeps a tree that is not a train tree beside the main c
     g(main, 'push', '-q', 'origin', 'HEAD:qariah-main');
     const trees = {
       session: join(main, '.claude', 'worktrees', 'live-session'),
-      sessionTrainName: join(main, '.claude', 'worktrees', 'qariah-v2-train-2026-11-27'),
+      sessionTrainName: join(
+        main,
+        '.claude',
+        'worktrees',
+        'qariah-v2-train-2026-11-27',
+      ),
       qariahWt: join(base, 'qariah-wt', 'qariah-v2-train-2026-11-27'),
       sibling: join(base, 'qariah-v2-feature-x'),
     };
@@ -417,7 +511,11 @@ test('train-tree.mjs end keeps a tree that is not a train tree beside the main c
     for (const [what, t] of Object.entries(trees)) {
       const r = run('end', `--tree=${t}`, `--repo=${main}`);
       assert.equal(r.status, 3, `${what}: ${r.stdout}${r.stderr}`);
-      assert.match(r.stdout, /not a train or bisect tree beside the main checkout/, what);
+      assert.match(
+        r.stdout,
+        /not a train or bisect tree beside the main checkout/,
+        what,
+      );
       assert.ok(existsSync(t), what);
     }
     // The train tree beside the main checkout goes.
