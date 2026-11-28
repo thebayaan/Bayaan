@@ -29,6 +29,27 @@ export function parseMergeLog(text) {
     .reverse();
 }
 
+/**
+ * The folder name of a train tree (`qariah-v2-train-<date>`, a later train of the day
+ * `qariah-v2-train-<date>-2`) or of a bisect tree (`qariah-v2-bisect-<date>[-n]`). Each is a
+ * sibling of the main checkout. Group 1 = train|bisect, group 2 = the date. The run-limits
+ * hook (.claude/hooks/qariah-run-limits.cjs, TRAIN_TREE) holds the same pattern, and
+ * .claude/hooks/test-guards.sh checks that the two agree.
+ */
+export const TRAIN_TREE_NAME =
+  /^qariah-v2-(train|bisect)-(\d{4}-\d{2}-\d{2})(?:-\d+)?$/;
+
+/**
+ * The folder name of the tree of a scoped worker (Gate 3, `workers.worktree` in
+ * docs/operations/auto-sprint-policy.json): `qariah-v2-worker-<bundle>`. `<bundle>` is the
+ * name after `bundle:` of the bundle label (`storage`, `ui-a11y-build`), or `issue-<n>` for
+ * a bundle of one issue: lower-case letters, digits and single hyphens. The tree is a
+ * sibling of the main checkout. Group 1 = the bundle. The run-limits hook
+ * (.claude/hooks/qariah-run-limits.cjs, WORKER_TREE) holds the same pattern, and
+ * .claude/hooks/test-guards.sh checks that the two agree.
+ */
+export const WORKER_TREE_NAME = /^qariah-v2-worker-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
 /** True when a PR body declares `Lane: train` (the Gate 2 Verification block). */
 export function isLaneTrain(body, pattern = '^Lane:\\s*train\\s*$') {
   const re = new RegExp(pattern, 'im');

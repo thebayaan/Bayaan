@@ -61,6 +61,7 @@ import {
   processIndex,
   repoSlug,
   takeLock,
+  WORKER_BRANCH,
 } from '../disk-janitor.mjs';
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1283,6 +1284,59 @@ test('the reaper takes a landed train tree after 20 h; every other train tree st
       /tracked change\(s\) \(android\/app\/build\.gradle\)/,
     );
     assert.match(r(recent), /the reaper waits 20 h/);
+  } finally {
+    rmSync(f.base, {recursive: true, force: true});
+  }
+});
+
+// The scoped workers' trees (2026-11-27, #1217): ../qariah-v2-worker-<bundle> on the branch
+// worker/<bundle>-<date>. A worker removes its tree at its teardown; the reaper takes the
+// tree of a run that stopped when its PR is merged or closed. A release APK for the device
+// cases leaves version stamps, and they do not keep the tree.
+test('the reaper takes a landed worker tree; an open or changed worker tree stays', () => {
+  const f = fixture();
+  try {
+    const {g, main} = f;
+    const tree = (bundle, {stamp = true} = {}) => {
+      const branch = `worker/${bundle}-2026-11-26`;
+      const path = join(f.base, 'home', 'claude', `qariah-v2-worker-${bundle}`);
+      g(main, 'worktree', 'add', '-q', '-b', branch, path);
+      g(path, 'push', '-q', '-u', 'origin', `${branch}:${branch}`);
+      if (stamp)
+        put(join(path, 'android', 'app', 'build.gradle'), 'versionCode 5140\n');
+      ageAll(path, OLD);
+      ageAll(join(main, '.git', 'worktrees', path.split('/').pop()), OLD);
+      return path;
+    };
+    const merged = tree('storage');
+    const closed = tree('metrics', {stamp: false});
+    const open = tree('playback');
+    const changed = tree('ui-a11y-build');
+    put(join(changed, 'src', 'a.ts'), 'export const changed = 1;\n');
+    ageAll(changed, OLD);
+    const prs = {
+      'worker/storage-2026-11-26': [{number: 1210, state: 'MERGED'}],
+      'worker/metrics-2026-11-26': [{number: 1211, state: 'CLOSED'}],
+      'worker/playback-2026-11-26': [{number: 1212, state: 'OPEN'}],
+      'worker/ui-a11y-build-2026-11-26': [{number: 1213, state: 'MERGED'}],
+    };
+    const prsOf = f.deps.prs;
+    f.deps.prs = b => prs[b] || prsOf(b);
+    const p = planOf(f);
+    const reaped = p.reap.map(r => r.path);
+    assert.ok(reaped.includes(merged), 'a merged worker tree with stamps goes');
+    assert.ok(reaped.includes(closed), 'a closed worker tree goes');
+    assert.match(
+      p.reap.find(r => r.path === merged).reason,
+      /PR #1210 is MERGED; the tree is clean; every commit is on origin/,
+    );
+    const r = path => keepReason(p, path);
+    assert.match(r(open), /PR #1212 is open/);
+    assert.match(r(changed), /tracked change\(s\) \(src\/a\.ts\)/);
+    assert.ok(WORKER_BRANCH.test('worker/storage-2026-11-27'));
+    assert.ok(WORKER_BRANCH.test('worker/ui-a11y-build-2026-11-27'));
+    assert.ok(!WORKER_BRANCH.test('worker/storage'));
+    assert.ok(!WORKER_BRANCH.test('qariah/worker-storage-2026-11-27'));
   } finally {
     rmSync(f.base, {recursive: true, force: true});
   }

@@ -55,7 +55,15 @@ scripts/iphone-device-test.sh QP-04 QP-09          # case ids map to their flows
   the runner does not know fails the flow ("unsupported"); it never skips.
 - **clearState** uninstalls and installs the app again (a physical phone has no "clear data"). The
   keychain survives an uninstall on iOS, so a QF sign-in survives too: sign out once on the phone
-  for a true first run.
+  for a true first run. The MMKV stores survive too: they are in the App Group container
+  `group.com.qariah.app`, and Qariah Beta on the phone has the same group (TECH_DEBT #289).
+  So the Mushaf reader that an earlier flow left open comes back at the first relaunch with
+  `clearState: false`. Call `subflows/leave-restored-reader.yaml` right after such a relaunch
+  (#1212: `settings/notifications.yaml` opened "Mushaf Settings" and failed).
+- **A tab keeps its stack.** The tab bar shows on a pushed screen too, so "the Listen tab is
+  visible" does not mean "the Listen root". A tap on the selected tab pops its stack to the
+  root on iOS, also from a screen in search mode that has no Back button. `popToRoot` in
+  `scripts/iphone/cases.mjs` does that, then taps Back if necessary (#1212: QP-08 after QP-05).
 - **By hand** (the peer of `adb shell input`): `scripts/iphone.sh tap "Qariahs"`,
   `tap --id recitation-card --index 0`, `type`, `swipe down`, `tree`, `screenshot <png>`,
   `a11y <png>` (a box on each element that VoiceOver can reach), `alert accept`, `lock`,

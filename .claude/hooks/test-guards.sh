@@ -26,8 +26,9 @@ ok() { pass=$((pass + 1)); printf '  ok    %s\n' "$1"; }
 bad() { failn=$((failn + 1)); printf '  FAIL  %s\n        %s\n' "$1" "$2"; }
 
 # json <session> <tool> <command-or-json-input> [agent_id]
+# JSON_CWD=<dir> sets the cwd of the hook input (default: the top of this checkout).
 json() {
-  S="$1" T="$2" C="$3" A="${4:-}" CWD="$top" node -e '
+  S="$1" T="$2" C="$3" A="${4:-}" CWD="${JSON_CWD:-$top}" node -e '
     const e = process.env;
     const ti = e.T === "Bash" ? {command: e.C} : JSON.parse(e.C);
     const o = {session_id: e.S, cwd: e.CWD, hook_event_name: "PreToolUse", tool_name: e.T, tool_input: ti};
@@ -190,6 +191,7 @@ cat >"$QARIAH_POLICY_FILE" <<'JSON'
   "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
   "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
   "steward": { "maxToolCalls": 120, "maxWallMinutes": 60 },
+  "worker": { "maxToolCalls": 300, "maxWallMinutes": 240 },
   "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
   "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
   "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
@@ -267,6 +269,152 @@ expect allow "rm -rf with no worktree in the command" "$LIMITS" "$S" Bash "rm -r
 expect allow "run-end auditor" "$LIMITS" "$S" Bash "bash scripts/run-end.sh auditor SKIPPED"
 expect allow "run-start promoter" "$LIMITS" "$S" Bash "bash scripts/run-start.sh promoter"
 expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh promoter DONE 3790"
+
+# #1211: the train removes its own tree ../qariah-v2-train-<date> (and -2, and the bisect
+# tree), only beside the main checkout. The main checkout of this fixture is $P, so the
+# parent folder is $work. JSON_CWD sets the session's folder of the hook input.
+S=test-sched-7
+expect allow "run-start autoSprint (the train)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh autoSprint"
+for t in qariah-v2-train-2026-11-27 qariah-v2-train-2026-11-27-2 qariah-v2-bisect-2026-11-27 qariah-v2-bisect-2026-11-27-3; do
+  JSON_CWD="$P" expect allow "train: git worktree remove ../$t" "$LIMITS" "$S" Bash "git worktree remove --force ../$t"
+done
+JSON_CWD="$P" expect allow "train: the absolute path" "$LIMITS" "$S" Bash "git worktree remove --force $work/qariah-v2-train-2026-11-26"
+expect allow "train: git -C <main checkout> with a relative path" "$LIMITS" "$S" Bash "git -C $P worktree remove --force ../qariah-v2-train-2026-11-25"
+expect allow "train: cd <main checkout> && git worktree remove" "$LIMITS" "$S" Bash "cd $P && git worktree remove --force ../qariah-v2-train-2026-11-24"
+JSON_CWD="$work/qariah-v2-audit-abcd1234" expect allow "train: from a sibling tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-23"
+JSON_CWD="$P" expect allow "train: train-tree.mjs end" "$LIMITS" "$S" Bash "node scripts/train-tree.mjs end --tree=../qariah-v2-train-2026-11-27"
+trainwt="$(node -e 'process.stdout.write(require(process.argv[1]).train.worktree.replace("{YYYY-MM-DD}","2026-11-28"))' "$top/docs/operations/auto-sprint-policy.json")"
+JSON_CWD="$P" expect allow "train: the tree name of the policy ($trainwt)" "$LIMITS" "$S" Bash "git worktree remove --force $trainwt"
+mkdir -p "$work/qariah-wt/live" "$P/.claude/worktrees/agent-x"
+ln -s "$work/qariah-wt/live" "$work/qariah-v2-train-2026-11-20"
+JSON_CWD="$P" expect deny "train name: a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force .claude/worktrees/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: an absolute path under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force $P/.claude/worktrees/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P/.claude/worktrees/agent-x" expect deny "train name: ../ from a session tree lands in .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove --force .claude/worktrees/live-session" "" "WORKTREE"
+JSON_CWD="$P" expect deny "a qariah-wt tree" "$LIMITS" "$S" Bash "git worktree remove --force ~/claude/qariah-wt/train-teardown-digest-merge" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: a tree in qariah-wt/" "$LIMITS" "$S" Bash "git worktree remove --force $work/qariah-wt/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: ../qariah-wt/ beside the main checkout" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-wt/qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train name: a link to a session tree" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-20" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: ../../qariah-v2-train-<date>" "$LIMITS" "$S" Bash "git worktree remove --force ../../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: the train tree, then .. to the main checkout" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27/../proj" "" "WORKTREE"
+JSON_CWD="$P" expect deny ".. escapes: the train tree, then ../../x" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27/../../x" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a glob" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-*" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a variable" "$LIMITS" "$S" Bash 'git worktree remove --force ../qariah-v2-train-$d' "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a name with no date" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-latest" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: cd - hides the folder" "$LIMITS" "$S" Bash "cd - && git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: a subshell cd hides the folder" "$LIMITS" "$S" Bash "(cd $P/.claude/worktrees/agent-x && git worktree remove --force ../qariah-v2-train-2026-11-27 )" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: cd into a session tree, then ../" "$LIMITS" "$S" Bash "cd $P/.claude/worktrees/agent-x && git worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train: git -C <a session tree> with ../" "$LIMITS" "$S" Bash "git -C $P/.claude/worktrees/agent-x worktree remove --force ../qariah-v2-train-2026-11-27" "" "WORKTREE"
+JSON_CWD="$P" expect deny "train tree and a session tree in one remove" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-train-2026-11-27 .claude/worktrees/live-session" "" "WORKTREE"
+# The hook and TRAIN_TREE_NAME and WORKER_TREE_NAME of scripts/lib/train.mjs (train-tree.mjs,
+# prune-held-trees.mjs) must agree on each name.
+for n in qariah-v2-train-2026-11-27 qariah-v2-train-2026-11-27-12 qariah-v2-bisect-2026-11-27 \
+  qariah-v2-train-latest qariah-v2-train-2026-11-27-x qariah-v2-trains-2026-11-27 qariah-v2-bisect-2026-11 \
+  qariah-v2-worker-ui qariah-v2-worker-ui-a11y-build qariah-v2-worker-issue-612 qariah-v2-worker-storage \
+  qariah-v2-worker-UI qariah-v2-worker- qariah-v2-worker-ui- qariah-v2-worker-a--b qariah-v2-worker-a_b \
+  qariah-v2-worker-x.y qariah-v2-workers-ui qariah-v2-worker; do
+  lib="$(node --input-type=module -e "import {TRAIN_TREE_NAME, WORKER_TREE_NAME} from '$top/scripts/lib/train.mjs'; const n = process.argv[1]; process.stdout.write(TRAIN_TREE_NAME.test(n) || WORKER_TREE_NAME.test(n) ? 'allow' : 'deny')" "$n")"
+  JSON_CWD="$P" expect "$lib" "names agree with lib/train.mjs: $n ($lib)" "$LIMITS" "$S" Bash "git worktree remove --force ../$n"
+done
+expect allow "run-end autoSprint" "$LIMITS" "$S" Bash "bash scripts/run-end.sh autoSprint DONE"
+
+# #1217, gap 1: the scoped worker removes its own tree ../qariah-v2-worker-<bundle>
+# (workers.worktree), with the rules of the train tree: only beside the main checkout.
+# Gap 2: an rm -r is read by its target paths, not by the word "worktrees". The fixture
+# registers worktrees of $P: two session trees, an own agent tree, a qariah-wt tree, a
+# sibling with another name, a train tree and a worker tree. ~ is $work/home in the cases
+# that set HOME.
+S=test-sched-8
+SES="$P/.claude/worktrees/live"
+QWT="$work/qariah-wt/feature-x"
+for t in "$SES" "$P/.claude/worktrees/live2" "$P/.claude/worktrees/agent-own1" "$QWT" \
+  "$work/qariah-v2-feature-y" "$work/qariah-v2-train-2026-11-29" "$work/qariah-v2-worker-ui" \
+  "$work/home/claude/qariah-wt/feature-z"; do
+  g -C "$P" worktree add -q --detach "$t" qariah-main || bad "worktree fixture $t" "git setup failed"
+done
+mkdir -p "$work/scratch/x" "$work/qariah-v2-train-2026-11-29/android/app/build"
+ln -s "$SES" "$work/qariah-v2-worker-lnk"
+ln -s "$SES" "$work/link-live"
+expect allow "interactive: rm -rf of a session worktree is not policed" "$LIMITS" "$S" Bash "rm -rf $SES"
+expect allow "run-start worker" "$LIMITS" "$S" Bash "bash scripts/run-start.sh worker"
+export JSON_CWD="$P"
+# Gap 1: the worker tree.
+expect allow "worker: git worktree remove ../qariah-v2-worker-ui" "$LIMITS" "$S" Bash "git worktree remove ../qariah-v2-worker-ui"
+expect allow "worker: a bundle name with hyphens, --force" "$LIMITS" "$S" Bash "git worktree remove --force ../qariah-v2-worker-ui-a11y-build"
+expect allow "worker: git -C <main checkout>" "$LIMITS" "$S" Bash "git -C $P worktree remove ../qariah-v2-worker-storage"
+expect allow "worker: the absolute path" "$LIMITS" "$S" Bash "git worktree remove $work/qariah-v2-worker-issue-612"
+workerwt="$(node -e 'process.stdout.write(require(process.argv[1]).workers.worktree.replace("{bundle}","storage"))' "$top/docs/operations/auto-sprint-policy.json")"
+expect allow "worker: the tree name of the policy ($workerwt)" "$LIMITS" "$S" Bash "git worktree remove $workerwt"
+expect allow "worker: rm -rf of its own tree" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-worker-ui"
+expect deny "worker name: a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "git worktree remove .claude/worktrees/qariah-v2-worker-ui" "" "WORKTREE"
+expect deny "worker name: a tree in qariah-wt/" "$LIMITS" "$S" Bash "git worktree remove $work/qariah-wt/qariah-v2-worker-ui" "" "WORKTREE"
+expect deny "worker name: a link to a session tree (git worktree remove)" "$LIMITS" "$S" Bash "git worktree remove ../qariah-v2-worker-lnk" "" "WORKTREE"
+expect deny "worker name: a link to a session tree (rm -rf)" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-worker-lnk" "" "WORKTREE"
+expect deny "worker: a glob" "$LIMITS" "$S" Bash "git worktree remove ../qariah-v2-worker-*" "" "WORKTREE"
+expect deny "worker: a variable" "$LIMITS" "$S" Bash 'git worktree remove ../qariah-v2-worker-$b' "" "WORKTREE"
+expect deny "worker: .. escapes to the main checkout" "$LIMITS" "$S" Bash "git worktree remove ../qariah-v2-worker-ui/../proj" "" "WORKTREE"
+expect deny "worker: cd - hides the folder" "$LIMITS" "$S" Bash "cd - && git worktree remove ../qariah-v2-worker-ui" "" "WORKTREE"
+expect deny "worker: a subshell cd hides the folder" "$LIMITS" "$S" Bash "(cd $SES && git worktree remove ../qariah-v2-worker-ui)" "" "WORKTREE"
+expect deny "worker: a quoted cd into a session tree, then ../" "$LIMITS" "$S" Bash "cd \"$SES\" && git worktree remove ../qariah-v2-worker-ui" "" "WORKTREE"
+expect deny "worker: git -C with a quoted session tree, then ../" "$LIMITS" "$S" Bash "git -C '$SES' worktree remove ../qariah-v2-worker-ui" "" "WORKTREE"
+expect deny "worker: cd through a link, then ../ (the kernel follows the link)" "$LIMITS" "$S" Bash "cd $work/link-live && git worktree remove ../qariah-v2-worker-ui" "" "WORKTREE"
+# Gap 2, allowed: own trees and the build output of a worktree (REGENERABLE of disk-purge.mjs).
+expect allow "rm -rf: a build output in a train tree" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-train-2026-11-29/android/app/build"
+expect allow "rm -rf: ios/Pods in the worker tree" "$LIMITS" "$S" Bash "rm -rf $work/qariah-v2-worker-ui/ios/Pods"
+expect allow "rm -rf: a redirection is not a target" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-worker-ui/node_modules 2>/dev/null"
+expect allow "rm -rf: an own agent tree" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/agent-own1"
+expect allow "rm -rf: build output in an own agent tree" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/agent-own1/android/build"
+expect allow "rm -rf: a folder outside every worktree" "$LIMITS" "$S" Bash "rm -rf $work/scratch/x"
+expect allow "rm -rf: a glob outside every worktree (DerivedData)" "$LIMITS" "$S" Bash "rm -rf ~/Library/Developer/Xcode/DerivedData/Qariah-*"
+expect allow "git rm -r is not rm" "$LIMITS" "$S" Bash "git rm -r -q --cached scripts"
+expect allow "rm -f (not recursive) in the main checkout" "$LIMITS" "$S" Bash "rm -f $P/scripts/x.log"
+regen="$(node --input-type=module -e "import {REGENERABLE} from '$top/scripts/disk-purge.mjs'; process.stdout.write(REGENERABLE.join(' '))")"
+[ -n "$regen" ] || bad "REGENERABLE of disk-purge.mjs" "cannot read it"
+for rel in $regen; do
+  expect allow "build output of a session tree: $rel (disk-purge.mjs)" "$LIMITS" "$S" Bash "rm -rf $SES/$rel"
+  expect allow "build output of a qariah-wt tree: $rel/x (disk-purge.mjs)" "$LIMITS" "$S" Bash "rm -rf $QWT/$rel/x"
+  expect deny "build output of the main checkout: $rel (disk-purge.mjs keeps it)" "$LIMITS" "$S" Bash "rm -rf $P/$rel" "" "WORKTREE"
+done
+for rel in android/app/src ios/Podfile build app/build android ios node_modules-old ios/Pods-x; do
+  expect deny "not build output: $rel in a qariah-wt tree" "$LIMITS" "$S" Bash "rm -rf $QWT/$rel" "" "WORKTREE"
+done
+# Gap 2, denied.
+expect deny "rm -rf: a session worktree under .claude/worktrees/" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/live" "" "WORKTREE"
+expect deny "rm -rf: a path in a session worktree" "$LIMITS" "$S" Bash "rm -rf $P/.claude/worktrees/live2/src" "" "WORKTREE"
+expect deny "rm -rf: a qariah-wt tree" "$LIMITS" "$S" Bash "rm -rf $QWT" "" "WORKTREE"
+HOME="$work/home" expect deny "rm -rf: ~/claude/qariah-wt/<tree>" "$LIMITS" "$S" Bash "rm -rf ~/claude/qariah-wt/feature-z" "" "WORKTREE"
+expect deny "rm -rf: ../qariah-v2-<x> beside the main checkout" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-feature-y" "" "WORKTREE"
+expect deny "rm -rf: the main checkout" "$LIMITS" "$S" Bash "rm -rf $P" "" "WORKTREE"
+expect deny "rm -rf: . in the main checkout" "$LIMITS" "$S" Bash "rm -rf ." "" "WORKTREE"
+expect deny "rm -rf: ../proj, the main checkout" "$LIMITS" "$S" Bash "rm -rf ../proj" "" "WORKTREE"
+expect deny "rm -rf: a path in the main checkout" "$LIMITS" "$S" Bash "rm -rf scripts" "" "WORKTREE"
+expect deny "rm -rf: a folder that holds worktrees" "$LIMITS" "$S" Bash "rm -rf $work/qariah-wt" "" "WORKTREE"
+expect deny "rm -rf: a folder that holds the main checkout" "$LIMITS" "$S" Bash "rm -rf $work" "" "WORKTREE"
+expect deny "rm -rf: a link to a session tree" "$LIMITS" "$S" Bash "rm -rf $work/link-live/" "" "WORKTREE"
+expect deny "rm -rf: link/.. goes to the parent of the target" "$LIMITS" "$S" Bash "rm -rf $work/link-live/../live2" "" "WORKTREE"
+expect deny "rm -rf: a glob of qariah-wt trees" "$LIMITS" "$S" Bash "rm -rf $work/qariah-wt/*" "" "WORKTREE"
+expect deny "rm -rf: a glob beside the main checkout" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-*" "" "WORKTREE"
+expect deny "rm -rf: a glob of session trees" "$LIMITS" "$S" Bash "rm -rf .claude/worktrees/li*" "" "WORKTREE"
+expect deny "rm -rf: a glob with .. after it" "$LIMITS" "$S" Bash "rm -rf $work/scratch/*/../../qariah-wt" "" "WORKTREE"
+expect deny "rm -rf: a variable" "$LIMITS" "$S" Bash 'rm -rf ../qariah-v2-$x' "" "WORKTREE"
+expect deny "rm -rf: a variable in double quotes" "$LIMITS" "$S" Bash 'rm -rf "$HOME/claude/qariah-wt/x"' "" "WORKTREE"
+expect deny "rm -rf: a command substitution" "$LIMITS" "$S" Bash 'rm -rf $(cat trees.txt)' "" "WORKTREE"
+expect deny "rm -rf: a quoted path is read" "$LIMITS" "$S" Bash "rm -rf \"$QWT\"" "" "WORKTREE"
+expect deny "rm --recursive spelled out" "$LIMITS" "$S" Bash "rm --recursive --force $QWT" "" "WORKTREE"
+for f in -fr -Rf -fR "-r -f" "-f -R" -rfv; do
+  expect deny "rm $f: a qariah-wt tree" "$LIMITS" "$S" Bash "rm $f $QWT" "" "WORKTREE"
+done
+expect deny "rm -rf: an allowed target and a session tree in one rm" "$LIMITS" "$S" Bash "rm -rf ../qariah-v2-worker-ui/node_modules .claude/worktrees/live" "" "WORKTREE"
+expect deny "/bin/rm -rf" "$LIMITS" "$S" Bash "/bin/rm -rf $QWT" "" "WORKTREE"
+expect deny '\rm -rf' "$LIMITS" "$S" Bash "\\rm -rf $QWT" "" "WORKTREE"
+expect deny "rm -rf in a loop body" "$LIMITS" "$S" Bash "for t in a b; do rm -rf $QWT; done" "" "WORKTREE"
+expect deny "rm -rf after a cd" "$LIMITS" "$S" Bash "cd $work && rm -rf qariah-wt/feature-x" "" "WORKTREE"
+expect deny "rm -rf: a relative path in a subshell" "$LIMITS" "$S" Bash "(cd $work && rm -rf scratch/x)" "" "WORKTREE"
+expect deny "rm -rf in bash -c" "$LIMITS" "$S" Bash "bash -c 'rm -rf $QWT'" "" "WORKTREE"
+expect deny "xargs rm -rf: the targets cannot be read" "$LIMITS" "$S" Bash "git worktree list --porcelain | xargs rm -rf" "" "WORKTREE"
+expect deny "find -exec rm -rf" "$LIMITS" "$S" Bash "find $work/qariah-wt -maxdepth 1 -exec rm -rf {} +" "" "WORKTREE"
+unset JSON_CWD
+expect allow "run-end worker" "$LIMITS" "$S" Bash "bash scripts/run-end.sh worker DONE"
 
 S=test-sched-5
 QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"

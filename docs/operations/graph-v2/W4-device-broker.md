@@ -74,6 +74,9 @@ dies at the end of the call. Thus:
 - In a skill, use `run`. It holds the lease for the life of the command.
 - If you must use `acquire` across several Bash calls, pass `--pid=none`. The time limit then
   ends the lease. Call `release` when you are done.
+- In a Claude Code shell (`CLAUDECODE=1`), `acquire` records no pid by default, as
+  `--pid=none` (work order #1234). On 2026-11-27 a lease bound to a dead Bash shell went
+  stale during the AUTH run of #1143 on the Pixel 3, so another run could take the phone.
 
 ### `presence`
 

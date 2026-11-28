@@ -16,6 +16,8 @@
 //
 // A tree goes only when all of these hold:
 //   - it is a worktree of this repository, and not the main checkout;
+//   - its name is a train or bisect name (TRAIN_TREE_NAME in scripts/lib/train.mjs), and it
+//     is a sibling of the main checkout (the rule of the run-limits hook, #1211);
 //   - no process has its cwd or an open file in it (lsof);
 //   - no commit of its HEAD is missing from origin (`git rev-list HEAD --not --remotes=origin`);
 //   - its tracked changes are only the version stamps that an archive writes
@@ -29,9 +31,10 @@
 
 import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, readdirSync, realpathSync} from 'node:fs';
-import {dirname, join, resolve} from 'node:path';
+import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {TRAIN_STAMP_FILES, onlyVersionStamps} from './disk-janitor.mjs';
+import {TRAIN_TREE_NAME} from './lib/train.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -65,6 +68,14 @@ export function keepReason(tree) {
   if (!existsSync(tree)) return 'the folder is not there';
   const real = realpathSync(tree);
   if (real === realpathSync(mainCheckout)) return 'it is the main checkout';
+  // The same rule as the run-limits hook (#1211): only a train or bisect tree beside the
+  // main checkout. The hook cannot see the `git worktree remove` of this script, so the
+  // script keeps every other tree itself (a session worktree, a tree in another folder).
+  if (
+    !TRAIN_TREE_NAME.test(basename(real)) ||
+    dirname(real) !== dirname(realpathSync(mainCheckout))
+  )
+    return 'it is not a train or bisect tree beside the main checkout';
   let tcommon;
   try {
     tcommon = resolve(
@@ -152,9 +163,7 @@ try {
     const keep = opt('keep');
     const parent = dirname(realpathSync(mainCheckout));
     const olds = readdirSync(parent)
-      .filter(n =>
-        /^qariah-v2-(train|bisect)-\d{4}-\d{2}-\d{2}(-\d+)?$/.test(n),
-      )
+      .filter(n => TRAIN_TREE_NAME.test(n))
       .filter(n => !keep || !n.endsWith(keep))
       .map(n => join(parent, n));
     if (!olds.length) say('no older train tree');

@@ -487,6 +487,8 @@ function sandbox() {
     base,
     env: {
       ...process.env,
+      // A Claude Code shell sets CLAUDECODE=1, which changes the pid default of acquire.
+      CLAUDECODE: '',
       QARIAH_DEVICE_LEASE_DIR: join(base, 'leases'),
       QARIAH_DEVICE_POLICY: policy,
     },
@@ -535,6 +537,38 @@ test('CLI: acquire, refuse with exit 3, list, release', () => {
 
   assert.equal(cli(box, 'release', `--lease=${id}`).status, 0);
   assert.equal(cli(box, 'release', `--lease=${id}`).status, 1);
+});
+
+test('CLI: in a Claude Code shell, acquire records no pid by default (#1234)', () => {
+  const box = sandbox();
+  box.env.CLAUDECODE = '1';
+  const a = cli(
+    box,
+    'acquire',
+    '--holder=agent',
+    '--device=pixel3',
+    '--minutes=5',
+    '--role=worker',
+  );
+  assert.equal(a.status, 0, a.stderr);
+  const lease = JSON.parse(
+    readFileSync(join(box.base, 'leases', 'pixel3.json'), 'utf8'),
+  ).lease;
+  assert.equal(lease.pid, null, 'the time limit ends the lease');
+  const p = cli(
+    box,
+    'acquire',
+    '--holder=other',
+    '--device=a10s',
+    '--minutes=5',
+    '--role=worker',
+    `--pid=${process.pid}`,
+  );
+  assert.equal(p.status, 0, p.stderr);
+  const l2 = JSON.parse(
+    readFileSync(join(box.base, 'leases', 'a10s.json'), 'utf8'),
+  ).lease;
+  assert.equal(l2.pid, process.pid, 'an explicit --pid still wins');
 });
 
 test('CLI: a stale lease is removed on the next call, and the call says so', () => {

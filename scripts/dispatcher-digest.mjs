@@ -37,6 +37,7 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {
   GH_REPO,
   commentOnIssue,
@@ -89,7 +90,12 @@ function usage(msg) {
   process.exit(2);
 }
 
-/** The owner address: the environment, then <main checkout>/.env.local. */
+/**
+ * The owner address: the environment, then <main checkout>/.env.local.
+ * git runs in the folder of this script, not in the process cwd: the
+ * Dispatcher task ran from ~/claude (no git checkout), so before work order
+ * #1227 this found no address and the digest was never due.
+ */
 function ownerAddress() {
   if (process.env.QARIAH_OWNER_EMAIL)
     return process.env.QARIAH_OWNER_EMAIL.trim();
@@ -98,7 +104,11 @@ function ownerAddress() {
     const common = execFileSync(
       'git',
       ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']},
+      {
+        cwd: dirname(fileURLToPath(import.meta.url)),
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
     ).trim();
     main = dirname(common);
   } catch {
@@ -304,9 +314,7 @@ function apply() {
   // A reply with no line to apply is recorded as seen, so the next firing skips it.
   if (!result.applied.length && !result.skipped.length) {
     const card = dailyCardIssue();
-    const body = `<!-- duet-reply-seen message=${message} -->\nduet-digest: a reply with no line to apply (${
-      parsed.ignored.length
-    } ignored, ${parsed.refused.length} refused).`;
+    const body = `<!-- duet-reply-seen message=${message} -->\nduet-digest: a reply with no line to apply (${parsed.ignored.length} ignored, ${parsed.refused.length} refused).`;
     if (card && !DRY && !isShadowRun()) commentOnIssue(card.number, body);
   }
   console.log(JSON.stringify(result, null, 2));

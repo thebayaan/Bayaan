@@ -22,7 +22,11 @@
 # the tab bar (seen on Android, 2026-10-20).
 #
 # The force-quit is `stopApp`, then `launchApp` without clearState. The app opens on Listen,
-# so the onboarding subflow is a no-op there (it exits on the tab bar).
+# so the onboarding subflow is a no-op there (it exits on the tab bar). On the test iPhone the
+# app can open the Mushaf reader instead: `clearState` there keeps the App Group container,
+# so a reader that an earlier flow left open comes back. The flow leaves it first with
+# subflows/leave-restored-reader.yaml (#1212; the train of 2026-11-27 failed here with
+# "Mushaf Settings" open).
 appId: com.qariah.app
 tags:
   - regression
@@ -100,6 +104,8 @@ tags:
       - stopApp
       - launchApp:
           clearState: false
+      # iOS: the app can open the Mushaf reader that an earlier flow left open (#1212).
+      - runFlow: ../../../subflows/leave-restored-reader.yaml
       - runFlow: ../../../subflows/skip-onboarding.yaml
       - tapOn: '.*Settings'
       - scrollUntilVisible:

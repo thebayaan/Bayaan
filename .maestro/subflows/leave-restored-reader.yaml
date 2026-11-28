@@ -1,0 +1,38 @@
+# Reusable: after a relaunch with `clearState: false`, leave the Mushaf reader when the app
+# opens it again (iOS). Call it right after such a `launchApp`, before skip-onboarding.yaml.
+#
+# Why (#1212): the app opens the reader at a launch when the reader was the last screen (the
+# flag `lastScreenWasMushaf` in the MMKV store `mushaf-session`, hooks/readerRestoreState.ts).
+# On iOS the MMKV stores are in the App Group container `group.com.qariah.app`. The iPhone
+# runner's `clearState` uninstalls and installs the app, and the phone keeps that container:
+# Qariah Beta on the phone has the same group (TECH_DEBT #289). So a reader that an earlier
+# flow left open (for example mushaf/mushaf-open-reader.yaml) comes back at the first
+# launch after the onboarding, which is the relaunch of a flow. The reader has no tab bar,
+# and its settings button matches '.*Settings'. In the train of 2026-11-27,
+# settings/notifications.yaml opened "Mushaf Settings" this way and failed.
+#
+# Android `clearState` removes all app data, so the reader never comes back there. The steps
+# run on iOS only.
+appId: com.qariah.app
+---
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      # The app pushes the reader after its boot. A launch with no reader costs this wait.
+      - extendedWaitUntil:
+          visible:
+            id: 'mushaf-settings-button'
+          timeout: 10000
+          optional: true
+      - runFlow:
+          when:
+            visible:
+              id: 'mushaf-settings-button'
+          commands:
+            - tapOn:
+                id: 'BackButton'
+            - extendedWaitUntil:
+                notVisible:
+                  id: 'mushaf-settings-button'
+                timeout: 10000

@@ -67,7 +67,8 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    `planning/trains/<date>.md` (`train.planFile`).
 2. **Devices.** `node scripts/device-lease.mjs presence --file-owner-queue` (it files one
    owner-queue `action` item at once for a missing device). Take each device with
-   `device-lease.mjs acquire --role=train --holder=train-<date>`, or wrap the device command
+   `device-lease.mjs acquire --role=train --holder=train-<date> --pid=none` (and `release` at
+   the end), or wrap the device command
    in `device-lease.mjs run --role=train …`. The train outranks the Auditor and the workers;
    it waits for a live lease, it never takes one. While `scripts/device-lease.mjs` is not on
    `qariah-main`, use `scripts/with-device-lock.sh --serial=<serial>` as before.
@@ -91,7 +92,11 @@ marker, the publish ceiling and every hard stop of this skill apply unchanged.
    `git merge --no-ff origin/<its head branch>` into the train branch (union-merge the
    additive ledgers as in `qariah-post-sprint` Step 0.6), Tier 1
    (`node scripts/ci-local.mjs`), then the build of each platform its paths touch (both when
-   `native`) and Stage 1 plus the cases of its areas. Green: it stays, and the next change set
+   `native`) and Stage 1 plus the cases of the change set itself: `changeSets[i].cases` of the
+   plan (its own paths against its merge base, `scripts/pr-contract.mjs cases`), never only
+   the range cases of step 1. An agent P0 case of the change set that is `NOT RUN` on a
+   platform is not green: treat it as red (2026-11-27: the train 2026-11-27-2 adopted #1143
+   with only Stage 1, and its AUTH P0 cases did not run). Green: it stays, and the next change set
    goes on top. Red: undo only that merge in the local train branch (it is not pushed yet:
    `git reset --hard <the sha before the merge>`), comment the failed step and its evidence on
    the PR, and file one owner-queue `info` item (`--key=train-held-<pr>`) for the Steward. A
@@ -196,6 +201,18 @@ running. Release each device lease. Then remove the run's worktree: the train ru
 commit missing from origin, or a tracked change that is not a version stamp, and says so;
 the next train's `stale` step or the Disk Janitor (`janitor.trainReapHours`, 20 h) takes it
 later. A kept 12 GB tree failed the next train's build-ios floor on 2026-11-27 (#1197).
+
+A worker removes its tree on every path, after `work-close.mjs` and when its branch is
+pushed: `git -C ~/claude/qariah-v2 worktree remove ../qariah-v2-worker-<bundle>`. Do not add
+`--force`: git then keeps a tree with a change or an untracked file, and says so. Name a kept
+tree in the report. `node scripts/prune-held-trees.mjs` (a worker tree more than 6 h old,
+pushed, with only version-file changes) or the Disk Janitor (its PR merged or closed) takes
+it later. `<bundle>` is the name after `bundle:` of the bundle label (`storage`), or
+`issue-<n>` for a bundle of one issue: lower-case letters, digits and single hyphens. The
+run-limits hook allows this name only beside the main checkout (`WORKER_TREE_NAME` in
+`scripts/lib/train.mjs`), and it refuses an `rm -r` of any other worktree or of the main
+checkout (#1217). Until 2026-11-27 the hook refused this teardown, and each worker run left
+its tree.
 
 Run identity: the train uses branch `train/<YYYY-MM-DD>`, worktree
 `../qariah-v2-train-<YYYY-MM-DD>` and the plan `planning/trains/<date>.md`; a worker uses
