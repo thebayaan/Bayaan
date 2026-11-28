@@ -199,6 +199,17 @@ function freeGb(dir) {
   return (s.bavail * s.bsize) / 1024 ** 3;
 }
 
+// The duration of the decoded audio, in ms (10 ms steps). A VBR original with
+// no Xing header gives a wrong header duration (an estimate from the bit
+// rate), so the script decodes both files when the header durations differ.
+async function decodedMs(file) {
+  const r = await run('ffmpeg', ['-nostdin', '-i', file, '-map', '0:a:0', '-f', 'null', '-']);
+  const times = [...r.err.matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)];
+  const t = times.at(-1);
+  if (r.code !== 0 || !t) throw new Error(`decode failed: ${r.err.slice(-200)}`);
+  return Math.round((Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3])) * 1000);
+}
+
 async function probe(file) {
   const r = await run('ffprobe', [
     '-v', 'error', '-select_streams', 'a:0',
@@ -330,7 +341,16 @@ async function main() {
         lite_ms: lite.ms,
         delta_ms: Math.abs(lite.ms - orig.ms),
         sample_rate: orig.sampleRate,
+        check: 'header',
       };
+      if (entry.delta_ms > MAX_DELTA_MS) {
+        const [o, l] = await Promise.all([decodedMs(src), decodedMs(dst)]);
+        entry.header_delta_ms = entry.delta_ms;
+        entry.original_ms = o;
+        entry.lite_ms = l;
+        entry.delta_ms = Math.abs(l - o);
+        entry.check = 'decoded';
+      }
       if (!(entry.delta_ms <= MAX_DELTA_MS) || lite.channels !== 1) {
         record({...entry, status: 'rejected', error: lite.channels !== 1 ? `channels=${lite.channels}` : 'duration'});
         return;
