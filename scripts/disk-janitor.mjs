@@ -131,7 +131,14 @@ export const TRAIN_STAMP_FILES = [
   'android/app/build.gradle',
   'ios/Qariah.xcodeproj/project.pbxproj',
   'ios/Qariah/Info.plist',
+  // `pod install` in a train tree rewrites the SPEC CHECKSUMS line of a local pod
+  // (ExpoModulesCore, 2026-11-27): the checksum differs in each tree. That line alone
+  // kept two train trees (20.7 GB), and iOS did not ship (#1230, work order #1246).
+  'ios/Podfile.lock',
 ];
+// A SPEC CHECKSUMS line of Podfile.lock: two spaces, the pod name, a 40-hex checksum.
+// A real dependency change also changes a `  - Pod (x.y.z)` line, so it still keeps the tree.
+const POD_CHECKSUM_LINE = /^[-+] {2}[A-Za-z0-9_+.\/-]+: [0-9a-f]{40}$/;
 const STAMP_LINE =
   /^[-+]\s*(versionCode\s+\d+|versionName\s+"[^"]*"|CURRENT_PROJECT_VERSION\s*=\s*[\d.]+;|MARKETING_VERSION\s*=\s*[\d.]+;|<string>[\d.]+<\/string>)\s*$/;
 
@@ -140,7 +147,10 @@ export function onlyVersionStamps(diff) {
   const lines = String(diff || '')
     .split('\n')
     .filter(l => /^[-+]/.test(l) && !/^(---|\+\+\+) /.test(l));
-  return lines.length > 0 && lines.every(l => STAMP_LINE.test(l));
+  return (
+    lines.length > 0 &&
+    lines.every(l => STAMP_LINE.test(l) || POD_CHECKSUM_LINE.test(l))
+  );
 }
 export const LOCK_STALE_HOURS = 6;
 export const QUEUE_KEY = 'disk-janitor-owner-deletes';
@@ -557,10 +567,10 @@ export function plan(ctx) {
     p === main
       ? 'the main checkout: the janitor never changes it'
       : p === tasksTree
-        ? 'the task tree of the scheduled tasks'
-        : p === self
-          ? 'the tree that runs this script'
-          : null;
+      ? 'the task tree of the scheduled tasks'
+      : p === self
+      ? 'the tree that runs this script'
+      : null;
 
   // --- 1a: the worktree reaper (the deepest tree first) ------------------------------
   const removed = new Set();
@@ -777,7 +787,7 @@ export function reapVerdict(wt, ctx) {
   // session keeps the tree.
   const isTrain = TRAIN_BRANCH.test(wt.branch);
   const quietH = isTrain
-    ? (ctx.policy.trainReapHours ?? JANITOR_DEFAULTS.trainReapHours)
+    ? ctx.policy.trainReapHours ?? JANITOR_DEFAULTS.trainReapHours
     : ctx.policy.reapQuietHours;
   const since = ctx.now - quietH * 36e5;
   let ch = recentChange(wt.path, since);
@@ -1956,7 +1966,7 @@ function cli() {
     const result = janitorRun({
       dryRun,
       noAsk,
-      ifBelow: below ? (ifBelowArg ?? janitor.lowWaterGB) : null,
+      ifBelow: below ? ifBelowArg ?? janitor.lowWaterGB : null,
       paths,
       policy: janitor,
       floors,
