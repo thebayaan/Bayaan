@@ -561,6 +561,39 @@ describe('ExpoAudioService — Qariah boot order and load readiness', () => {
       jest.useRealTimers();
     }
   });
+
+  // TECH_DEBT #279: a stale error, then a fast source that sends only isLoaded:true.
+  it('L5: a later load that gets an early error and then isLoaded:true inside the grace window ends as loaded at once', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+
+      const url = 'file:///downloads/b.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateErrorStatus(), 50);
+        setTimeout(() => player.simulateReadyOnly(90), 100);
+      });
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+
+      // Well inside 1 s of fake time, and inside the 500 ms grace window.
+      await jest.advanceTimersByTimeAsync(150);
+      expect(settled).toHaveBeenCalled();
+      expect(service.holdsSource(url)).toBe(true);
+      expect(service.getPlaybackState()).toBe('ready');
+      expect(service.getLastError()).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   // @ai-end
 });
 

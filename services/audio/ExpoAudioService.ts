@@ -400,7 +400,14 @@ class ExpoAudioService {
             earlyError = false; // @ai The new source loads: that error was old.
             return;
           }
-          if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
+          // @ai TECH_DEBT #279: isLoaded:true after an ignored early error means the new source holds
+          // (a failed source reports no isLoaded:true after its error), so drop that error and accept.
+          if (
+            seenUnloaded ||
+            earlyError ||
+            Date.now() - armedAt >= acceptStaleAfterMs
+          ) {
+            earlyError = false; // @ai
             finish('loaded');
           }
         },
