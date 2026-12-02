@@ -51,12 +51,14 @@ Because the answer is only known once fonts have loaded, anything keyed on the l
 
 ## Geometry
 
-`dkPageGeometry(contentWidth, stockLayout, linePitch)` in `services/mushaf/dkPageGeometry.ts` is the one place that turns a content width into the text column and the text size. The paged view (`SkiaPage`), the vertical view (`continuousRenderConstants.ts`) and `MushafPageIcon` all take their numbers from it, so a page is always justified for the size it is drawn at.
+`dkPageGeometry(contentWidth, stockLayout, linePitch)` in `services/mushaf/dkPageGeometry.ts` is the one place that turns a content width into the text column and the text size. The paged view (`SkiaPage`) and the vertical view (`continuousRenderConstants.ts`) take their numbers from it, so a page is always justified for the size it is drawn at. `MushafPageIcon`, which no screen renders, follows it too.
 
 - The column is the same as the older layout's: margins of 400 units on a page of 17,000.
 - The stock layout puts 16,400 units in that column, so `fontSize = lineWidth * FONTSIZE / STOCK_LINE_UNITS`.
 - `linePitch` is the distance from one line to the next. Where it is under `STOCK_MIN_LINE_PITCH` (1.683 em) at that size, the letters are sized down to it, never under the older layout's size, and the column narrows with them. This happens on 375 × 667 pt phones, on an iPad mini in landscape and in an unfolded phone's window.
 - A line always holds `STOCK_LINE_UNITS` whatever the screen, so one justification of a page serves every screen.
+
+The vertical view stacks its pages with no gap, and the marks under a page's last line are drawn into the first line of the page below (`canvasBottomOverflow`). `SkiaSurahHeader` leaves the top 0.08 of a title's line to the line above it when there is one. For a family set the stock way, whose larger letters reach further down, `MushafPageContent` counts the last line of the page above as that line (`hasLineAbove`) for a title that opens any page but page 1. Measured with Madani 1421 in Hafs on a 393 × 852 pt phone, the line above then touches 7 of the 31 titles that open a page after page 1 instead of 28, and on a 375 × 667 pt phone 15 instead of 30. The older layout and Mushaf 1440's own pages keep a page-opening title at the top of its line.
 
 ## The line's text
 

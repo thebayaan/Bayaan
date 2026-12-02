@@ -24,6 +24,7 @@ import {mushafLayoutCacheService} from '@/services/mushaf/MushafLayoutCacheServi
 import {quranTextService} from '@/services/mushaf/QuranTextService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {rewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService'; // @ai
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout'; // @ai
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
 import SkiaLine from './SkiaLine';
 import SkiaSurahHeader from './SkiaSurahHeader';
@@ -399,6 +400,15 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
     // @ai-end
 
     // ── Render ─────────────────────────────────────────────
+    // @ai-start
+    // The view stacks its pages with no gap, and the marks below the last
+    // line of the page above are drawn past that page (canvasBottomOverflow),
+    // into this page's first line. With the larger letters of a family set
+    // the stock way (dkStockLayout.ts) they reach a title there on most
+    // pages, so that title takes the inset of a title below a line of its
+    // own page. Page 1 has no page above.
+    const firstLineHasLineAbove = pageNumber > 1 && usesStockLayout(fontFamily);
+    // @ai-end
     const content = (
       <View
         style={{
@@ -432,6 +442,7 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
                   dividerColor={dividerColor}
                   nameColor={textColor}
                   lineHeight={baseLineHeight}
+                  hasLineAbove={lineIndex > 0 || firstLineHasLineAbove} // @ai
                 />
               );
             }
