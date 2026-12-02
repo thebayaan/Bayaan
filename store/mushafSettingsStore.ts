@@ -72,10 +72,9 @@ export function isRendererCompatibleWithRewayah(
   return rewayah === 'hafs' || renderer !== 'dk_indopak';
 }
 
-export type DkFontFamily =
-  | 'DigitalKhattV1'
-  | 'DigitalKhattV2'
-  | 'DigitalKhattIndoPak';
+/** The faces getDkFontFamily gives. The IndoPak face is not one: only the
+ *  mushaf page draws it, for the IndoPak text (see below). */
+export type DkFontFamily = 'DigitalKhattV1' | 'DigitalKhattV2';
 
 /**
  * Skia font family for drawing `rewayah` text under the user's renderer.

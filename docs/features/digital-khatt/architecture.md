@@ -23,9 +23,9 @@ Core implementation:
 At runtime, the stack is:
 
 1. `MushafViewer` decides between Digital Khatt and Mushaf 1440 (`useDrawsQCF`).
-2. In Uthmani mode, `UthmaniPageView` renders:
-   - `SkiaPage` for ayah + basmallah rows
-   - RN `Text` overlay for surah headers (`surah_name` rows)
+2. For Digital Khatt, the paged view's `DKPageView` renders `SkiaPage`, and the vertical view (`ContinuousMushafView`) renders `MushafPageContent`. Each draws a page in Skia:
+   - ayah and basmallah rows with `SkiaLine`
+   - surah headers (`surah_name` rows) with `SkiaSurahHeader`
 3. `SkiaPage` obtains page lines from `DigitalKhattDataService`.
 4. `SkiaPage` fetches per-line justification from `JustService` cache or computes it.
 5. Each line is drawn by `SkiaLine` as a Skia `Paragraph` with per-char feature overrides.

@@ -1,12 +1,14 @@
 // @ai-generated
 /**
- * The renderers other than dk_indopak serve what they served before the
- * IndoPak text came in (commit 262616e1). On the real DigitalKhattDataService
- * over the bundled DBs (bundledDkSqlite: node:sqlite, Node >= 22.13; skipped
- * without it), for Hafs and Warsh under dk_v1, dk_v2 and qcf_v2: the layout
- * identity key, and every line of the 604 pages and the text of every verse,
- * byte for byte. BASELINE holds what this file found at 262616e1, run there
- * with BASELINE_PRINT=1 (the lines and the verses as SHA-256 of their JSON).
+ * dk_v1, dk_v2 and qcf_v2, the renderers there were besides dk_indopak,
+ * serve what they served before the IndoPak text came in (commit 262616e1).
+ * On the real DigitalKhattDataService over the bundled DBs (bundledDkSqlite:
+ * node:sqlite, Node >= 22.13; skipped without it), for Hafs and Warsh: the
+ * layout identity key, and every line of the 604 pages and the text of every
+ * verse, byte for byte. BASELINE holds what this file found at 262616e1, run
+ * there with BASELINE_PRINT=1 (the lines and the verses as SHA-256 of their
+ * JSON). dk_1441 (Madani 1441) came after, on lines of its own:
+ * DigitalKhattDataService.lineLayout.test.ts covers it.
  */
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
