@@ -1,4 +1,5 @@
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import type {MushafLineLayout} from '@/services/mushaf/mushafLineLayout'; // @ai
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {enhancedVersesBySurah, type EnhancedVerse} from './enhancedVerseData';
 
@@ -20,13 +21,22 @@ const pageItemsCache = new Map<number, ReadingPageItem[]>();
 // cached before that hold the old translation and are dropped. Without this
 // every page already visited kept the previous translation's text.
 let cachedContent: EnhancedVerse[] | undefined;
+// The line layout of the pages they were taken from: the surah headers follow
+// the title lines, which the 1441H print's lines (Madani 1441) put on another
+// page for 18 surahs (mushafLineLayout.ts).
+let cachedLineLayout: MushafLineLayout | undefined;
 // @ai-end
 
 export function getReadingPageItems(pageNumber: number): ReadingPageItem[] {
   // @ai-start
-  if (cachedContent !== enhancedVersesBySurah[1]) {
+  const lineLayout = digitalKhattDataService.servedLineLayout;
+  if (
+    cachedContent !== enhancedVersesBySurah[1] ||
+    cachedLineLayout !== lineLayout
+  ) {
     pageItemsCache.clear();
     cachedContent = enhancedVersesBySurah[1];
+    cachedLineLayout = lineLayout;
   }
   // @ai-end
   const cached = pageItemsCache.get(pageNumber);

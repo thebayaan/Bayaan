@@ -62,6 +62,8 @@ class QuranTextService {
 
   // Line width ratios for special pages (pages with shorter lines)
   private madinaLineWidths = new Map<string, number>();
+  // @ai The same for the 1441H print's lines (initLineWidths).
+  private madinaLineWidths1441 = new Map<string, number>();
 
   public readonly dualJoinLetters = dualJoinLetters;
   public readonly rightNoJoinLetters = rightNoJoinLetters;
@@ -123,6 +125,19 @@ class QuranTextService {
     this.madinaLineWidths.set('604:9', 0.836);
     this.madinaLineWidths.set('604:14', 0.717);
     this.madinaLineWidths.set('604:15', 0.54);
+
+    // @ai-start
+    // The 1441H print's lines (Madani 1441, mushafLineLayout.ts) centre the
+    // same lines. 600:10 begins one word later there: the 1421H line opens
+    // with ۝٩, which the 1441H print sets at the end of 600:9. Its width is
+    // the one its words take set as the 1421H line is set at 84% (the same
+    // spaces and lengthened letters), to a hundredth, as dkStockLayout.ts
+    // derives the stock widths of such lines. 528:9 and 602:11 begin one word
+    // later too, but have no width here: they are drawn at their natural
+    // width on either print's lines (isNaturalWidthLine).
+    this.madinaLineWidths1441 = new Map(this.madinaLineWidths);
+    this.madinaLineWidths1441.set('600:10', 0.77);
+    // @ai-end
   }
 
   /**
@@ -165,9 +180,13 @@ class QuranTextService {
 
     // Line number is 1-indexed in the DB
     // @ai-start
+    // The widths are those of the print whose lines the pages are set on.
+    const lineLayout = digitalKhattDataService.servedLineLayout;
+    const olderWidths =
+      lineLayout === '1441' ? this.madinaLineWidths1441 : this.madinaLineWidths;
     const lineWidthRatio = usesStockLayout(fontFamily)
-      ? stockLineWidthRatio(pageNumber, line.line_number)
-      : this.madinaLineWidths.get(`${pageNumber}:${line.line_number}`) || 1;
+      ? stockLineWidthRatio(pageNumber, line.line_number, lineLayout)
+      : olderWidths.get(`${pageNumber}:${line.line_number}`) || 1;
     // @ai-end
 
     return {

@@ -466,12 +466,15 @@ describe('player text font', () => {
     ['dk_indopak', 'DigitalKhattIndoPak'],
     ['dk_v1', 'DigitalKhattV1'],
     ['dk_v2', 'DigitalKhattV2'],
+    ['dk_1441', 'DigitalKhattV2'],
   ] as const)('Hafs track under %s keeps %s', (renderer_, font) => {
     useMushafSettingsStore.setState({mushafRenderer: renderer_});
     render();
     const row = rows().get('2:1')!;
     expect(row.dkFontFamily).toBe(font);
     expect(row.wbwFontFamily).toBe(font);
+    // @ai — drawn with DigitalKhatt, not as the QPC text (no font manager)
+    expect(row.fontMgr).toBeTruthy();
     expect(mockHeaderFonts[mockHeaderFonts.length - 1]).toBe(font);
   });
 

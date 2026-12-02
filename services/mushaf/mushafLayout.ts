@@ -1,8 +1,10 @@
 // @ai-start
 // RFC-023 step 3: the layout is fixed build-time data, the same for every
-// rewayah (mushafTables.ts). DigitalKhattDataService builds it once, on its
-// first use after the data loads (moved from DigitalKhattDataService).
+// rewayah (mushafTables.ts). DigitalKhattDataService builds it once for each
+// line layout (mushafLineLayout.ts), on its first use after the data loads
+// (moved from DigitalKhattDataService).
 import type {DKLine} from './DigitalKhattDataService';
+import type {MushafLineLayout} from './mushafLineLayout';
 import {loadPageLineRows, loadVerseIndex} from './mushafTables';
 import {basmalaLineSurahs} from './RewayahBasmalaService';
 import {verseIndexOfWord} from './wordStore';
@@ -22,8 +24,13 @@ export interface MushafLayout {
 }
 // @ai-end
 
-export function buildMushafLayout(): MushafLayout {
-  const rows = loadPageLineRows(); // @ai
+// @ai-start
+/** The layout of the pages set on `layout`'s lines (mushafLineLayout.ts). */
+export function buildMushafLayout(
+  layout: MushafLineLayout = '1421',
+): MushafLayout {
+  const rows = loadPageLineRows(layout);
+  // @ai-end
   const index = loadVerseIndex(); // @ai
   const pageLines = new Map<number, DKLine[]>();
   const surahStartPages: Record<number, number> = {};

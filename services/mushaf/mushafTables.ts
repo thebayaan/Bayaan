@@ -4,6 +4,7 @@
 // They load with the Mushaf data (after the splash, RFC-023 step 1), not with
 // the bundle.
 import type {DKLine} from './DigitalKhattDataService';
+import type {MushafLineLayout} from './mushafLineLayout';
 import {
   buildVerseIndex,
   type VerseIndex,
@@ -17,11 +18,23 @@ const UPPER_A = 65; // 'A': an ayah line of 1 word
 const LOWER_A = 97; // 'a': the same, centred
 
 type GeneratedTables = typeof import('./mushafTables.generated');
+// The 1441H print's page lines, in the same code
+// (scripts/rewayah/gen-mushaf-tables-1441.mjs). Loaded only for Madani 1441.
+type GeneratedTables1441 = typeof import('./mushafTables1441.generated');
 
 let verseIndex: VerseIndex | null = null;
 
 function generated(): GeneratedTables {
   return require('./mushafTables.generated') as GeneratedTables;
+}
+
+/** The page line codes of a line layout (mushafLineLayout.ts). */
+function pageLineCodes(layout: MushafLineLayout): readonly string[] {
+  if (layout === '1441') {
+    return (require('./mushafTables1441.generated') as GeneratedTables1441)
+      .PAGE_LINES_1441;
+  }
+  return generated().PAGE_LINES;
 }
 
 /** The verse index, built on first use. All 8 words DBs share it. */
@@ -46,14 +59,14 @@ export function loadVerseIndex(): VerseIndex {
 /**
  * Every page line, by page and line, as the layout database has them. The
  * order gives the rest: the line numbers, the word ids of the ayah lines (one
- * after the other from 1) and the surah of each surah name line.
+ * after the other from 1) and the surah of each surah name line. `layout`:
+ * whose lines (mushafLineLayout.ts); both layouts share the verse index.
  */
-export function loadPageLineRows(): DKLine[] {
-  const {PAGE_LINES} = generated();
+export function loadPageLineRows(layout: MushafLineLayout = '1421'): DKLine[] {
   const rows: DKLine[] = [];
   let lastWord = 0;
   let surah = 0;
-  PAGE_LINES.forEach((codes, pageIndex) => {
+  pageLineCodes(layout).forEach((codes, pageIndex) => {
     for (let i = 0; i < codes.length; i++) {
       const line = {page_number: pageIndex + 1, line_number: i + 1};
       // 0 where a line type has no such value ('' in the layout database).

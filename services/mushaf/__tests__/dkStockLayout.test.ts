@@ -185,6 +185,61 @@ describe('the widths of the centred lines', () => {
     setStockDrawingSupported(false);
     expect(stockLineWidthRatio(600, 10)).toBe(0.71);
   });
+
+  it('are those of the 1421H lines when the caller names them', () => {
+    for (let page = 1; page <= 604; page++) {
+      for (let line = 1; line <= 15; line++) {
+        expect(stockLineWidthRatio(page, line, '1421')).toBe(
+          stockLineWidthRatio(page, line),
+        );
+      }
+    }
+  });
+
+  describe('on the lines of the 1441H print (Madani 1441)', () => {
+    // The three centred lines that begin one word later in the 1441H print:
+    // the 1421H line opens with the end mark of the verse before.
+    const DERIVED: [number, number, number, number][] = [
+      // page, line, 1441H width, 1421H width
+      [528, 9, 0.48, 0.52],
+      [600, 10, 0.64, 0.71],
+      [602, 11, 0.79, 0.86],
+    ];
+
+    it('has a width for the same 30 lines, and for no other', () => {
+      const tabled: string[] = [];
+      for (let page = 1; page <= 604; page++) {
+        for (let line = 1; line <= 15; line++) {
+          if (stockLineWidthRatio(page, line, '1441') !== 1) {
+            tabled.push(`${page}:${line}`);
+          }
+        }
+      }
+      expect(tabled).toEqual(CENTRED_LINES);
+    });
+
+    it('keeps the 1421H width of the 27 lines that hold the same words', () => {
+      const derived = new Set(DERIVED.map(([page, line]) => `${page}:${line}`));
+      const kept = CENTRED_LINES.filter(key => !derived.has(key));
+      expect(kept).toHaveLength(27);
+      for (const key of kept) {
+        const [page, line] = key.split(':').map(Number);
+        expect({key, width: stockLineWidthRatio(page, line, '1441')}).toEqual({
+          key,
+          width: stockLineWidthRatio(page, line),
+        });
+      }
+    });
+
+    it.each(DERIVED)(
+      'narrows page %i line %i to %f, from the 1421H line at %f less its leading verse-end mark',
+      (page, line, width1441, width1421) => {
+        expect(stockLineWidthRatio(page, line, '1441')).toBe(width1441);
+        expect(stockLineWidthRatio(page, line, '1421')).toBe(width1421);
+        expect(stockLineWidthRatio(page, line)).toBe(width1421);
+      },
+    );
+  });
 });
 
 describe('stockLineText', () => {

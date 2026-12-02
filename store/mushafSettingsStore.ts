@@ -37,7 +37,14 @@ export const getDisplayValue = (actualFontSize: number): number => {
   );
 };
 
-export type MushafRenderer = 'dk_v1' | 'dk_v2' | 'dk_indopak' | 'qcf_v2';
+// @ai 'dk_1441' (Madani 1441): the Madani 1421 typeface on the lines of the
+// 1441H print (services/mushaf/mushafLineLayout.ts).
+export type MushafRenderer =
+  | 'dk_v1'
+  | 'dk_v2'
+  | 'dk_1441' // @ai
+  | 'dk_indopak'
+  | 'qcf_v2';
 
 // @ai-start
 // Renderer gating for non-Hafs rewayat.
@@ -91,6 +98,12 @@ export function getDkFontFamily(
 
 const uthmaniFontForRenderer = (renderer: MushafRenderer): 'v1' | 'v2' =>
   renderer === 'dk_v1' ? 'v1' : 'v2';
+
+/** Whether `renderer` draws its pages with a DigitalKhatt font (every font
+ *  but Mushaf 1440, whose Hafs pages are the print's glyphs). */
+export function isDigitalKhattRenderer(renderer: MushafRenderer): boolean {
+  return renderer !== 'qcf_v2';
+}
 // @ai-end
 
 export type MushafPageLayout = 'fullscreen' | 'book';
