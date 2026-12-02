@@ -84,7 +84,9 @@ export function probeTextOf(fontFamily: string): ProbeText {
   return fontFamily === INDOPAK_FAMILY ? INDOPAK_PROBE : MADANI_PROBE;
 }
 
-/** Px per em the line is drawn at here: a phone's text size, about. */
+/** Px per em the line is drawn at here: about a phone's text size in
+ *  landscape, or a tablet's. A phone in portrait draws at about 20 to 25
+ *  (dkPageGeometry). */
 const DRAW_SIZE = 40;
 /** The gap widths checked, in font units: SPACEWIDTH is the font's own
  *  space, whatever its width (stockLine.ts). */

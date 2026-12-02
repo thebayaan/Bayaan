@@ -70,9 +70,12 @@ jest.mock('../DigitalKhattDataService', () => {
       getLayoutIdentityKey: () => state.identity,
       getPageLines: () => Array.from({length: state.lineCount}, () => ({})),
     },
-    getRewayahDataIdentityKey: (rewayah: string) =>
-      state.current.get(rewayah) ?? null,
     // @ai-start
+    // The identity of a rewayah on the 1441H print's lines (Madani 1441) is
+    // filed as `<rewayah>+1441`.
+    getRewayahDataIdentityKey: (rewayah: string, lineLayout = '1421') =>
+      state.current.get(lineLayout === '1441' ? `${rewayah}+1441` : rewayah) ??
+      null,
     getIndoPakTextIdentityKey: () => {
       if (!state.indopak) throw new Error('No Hafs data bundled');
       return state.indopak;
@@ -359,6 +362,58 @@ describe('MushafLayoutCacheService', () => {
     );
     expect(mushafLayoutCacheService.pruneStaleEntries()).toBe(0);
   });
+
+  // @ai-start
+  it('keeps the layouts of both line layouts of a rewayah, Madani 1441 and the rest', () => {
+    store().set('dk_schema_version', 13);
+    const ID_A_1441 = 'warsh@aaaaaaaa.dddddddd';
+    dk().current.set('warsh+1441', ID_A_1441);
+    const keep1421 = `dk:F:${ID_A}:5`;
+    const keep1441 = `dk:F:${ID_A_1441}:5`;
+    store().set(keep1421, serialize(layout()));
+    store().set(keep1441, serialize(layout()));
+    // Older Warsh data on the 1441H lines.
+    store().set('dk:F:warsh@cccccccc.dddddddd:5', 'x');
+    const {mushafLayoutCacheService} = loadModule();
+
+    // Madani 1441: its page is filed under the identity of the 1441H lines.
+    dk().identity = ID_A_1441;
+    expect(mushafLayoutCacheService.getPageLayout(5, 'F')).toHaveLength(3);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', keep1421, keep1441].sort(),
+    );
+    // Back on the 1421H lines, their page is still there.
+    dk().identity = ID_A;
+    expect(mushafLayoutCacheService.getPageLayout(5, 'F')).toHaveLength(3);
+    expect(mushafLayoutCacheService.pruneStaleEntries()).toBe(0);
+  });
+
+  it('keeps the layouts of Hafs on both line layouts and of the IndoPak text', () => {
+    store().set('dk_schema_version', 13);
+    const hafs = 'hafs@aaaaaaaa.bbbbbbbb';
+    const hafs1441 = 'hafs@aaaaaaaa.dddddddd';
+    dk().current.set('hafs', hafs);
+    dk().current.set('hafs+1441', hafs1441);
+    dk().indopak = `${hafs}.indopak-eeeeeeee`;
+    const keep = [
+      `dk:DigitalKhattV2+stock:${hafs}:5`,
+      `dk:DigitalKhattV2+stock:${hafs1441}:5`,
+      `dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`,
+    ];
+    for (const key of keep) store().set(key, serialize(layout()));
+    // The IndoPak text is set on the 1421H lines only: its text on the 1441H
+    // lines is no identity of this build.
+    store().set(
+      `dk:DigitalKhattIndoPak+stock:${hafs1441}.indopak-eeeeeeee:5`,
+      'x',
+    );
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', ...keep].sort(),
+    );
+  });
+  // @ai-end
 
   it('isUsablePageLayout checks structure, finiteness and line count', () => {
     const {isUsablePageLayout} = loadModule();

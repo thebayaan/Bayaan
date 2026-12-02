@@ -31,6 +31,12 @@ interface SkiaSurahHeaderProps {
   lineHeight: number;
   variant?: SurahNameVariant;
   xOffset?: number;
+  // @ai-start
+  /** Whether a line is drawn right above the header, whose marks can reach
+   *  down into it: the header then takes the inset below. When left out, a
+   *  header has such a line unless it is at the top (yPos 0). */
+  hasLineAbove?: boolean;
+  // @ai-end
 }
 
 const SkiaSurahHeader: React.FC<SkiaSurahHeaderProps> = ({
@@ -45,11 +51,13 @@ const SkiaSurahHeader: React.FC<SkiaSurahHeaderProps> = ({
   lineHeight,
   variant = 'withIcon',
   xOffset = 0,
+  hasLineAbove, // @ai
 }) => {
   const divColor = useMemo(() => Skia.Color(dividerColor), [dividerColor]);
 
   // Mid-page headers: shift content down slightly to avoid tashkeel overlap from line above
-  const topInset = yPos < 1 ? 0 : lineHeight * 0.08;
+  // @ai — or headers whose caller says a line is drawn above (hasLineAbove).
+  const topInset = (hasLineAbove ?? yPos >= 1) ? lineHeight * 0.08 : 0; // @ai
   const contentHeight = lineHeight - topInset;
 
   // Measure and position divider frame (centered within lineHeight)

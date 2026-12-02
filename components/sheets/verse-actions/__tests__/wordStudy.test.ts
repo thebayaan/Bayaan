@@ -287,6 +287,8 @@ describe('rnQuranFontFamily', () => {
     expect(rnQuranFontFamily('dk_v1', 'hafs')).toBe('DigitalKhattV1');
     expect(rnQuranFontFamily('dk_v1', 'warsh')).toBe('DigitalKhattV1');
     expect(rnQuranFontFamily('dk_v2', 'hafs')).toBe('DigitalKhattV2');
+    expect(rnQuranFontFamily('dk_1441', 'hafs')).toBe('DigitalKhattV2');
+    expect(rnQuranFontFamily('dk_1441', 'warsh')).toBe('DigitalKhattV2');
     expect(rnQuranFontFamily('dk_indopak', 'hafs')).toBe('DigitalKhattV2');
     expect(rnQuranFontFamily('dk_indopak', 'warsh')).toBe('DigitalKhattV2');
     expect(rnQuranFontFamily('qcf_v2', 'hafs')).toBe('DigitalKhattV2');

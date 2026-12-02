@@ -6,10 +6,14 @@ import {
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 import {
+  MUSHAF_TABLES_1441_SHA256, // @ai
   MUSHAF_TABLES_SHA256,
   REWAYAH_DATA_MANIFEST,
   REWAYAH_DATA_MD5,
 } from './rewayahDataManifest';
+// @ai-start
+import {lineLayoutForRenderer, type MushafLineLayout} from './mushafLineLayout';
+// @ai-end
 import {
   checkWordsTable,
   WordStore,
@@ -316,6 +320,24 @@ function makeDataIdentity(
   if (basmalaVersion) identity.basmalaVersion = basmalaVersion;
   return identity;
 }
+
+/** The sha8 that names the tables of a line layout in a data identity. */
+function layoutTablesSha8(layout: MushafLineLayout): string {
+  const sha256 =
+    layout === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256;
+  return sha256.slice(0, SHA8_LENGTH);
+}
+
+/** `identity` naming the tables of `layout` (itself when it already does). */
+function withLineLayout(
+  identity: DKDataIdentity,
+  layout: MushafLineLayout,
+): DKDataIdentity {
+  const layoutSha8 = layoutTablesSha8(layout);
+  return identity.layoutSha8 === layoutSha8
+    ? identity
+    : {...identity, layoutSha8};
+}
 // @ai-end
 
 function assetSha256(file: DkDbAssetFile): string {
@@ -332,9 +354,12 @@ function assetSha256(file: DkDbAssetFile): string {
 /**
  * Identity of the data a rewayah loads in this build (from the bundled
  * manifest), whether or not it is loaded. Null for rewayat without DK data.
+ * @ai `layout`: the line layout of the pages (mushafLineLayout.ts); the words
+ * are the same on both.
  */
 export function getRewayahDataIdentity(
   rewayah: RewayahId,
+  layout: MushafLineLayout = '1421', // @ai
 ): DKDataIdentity | null {
   const cfg = REWAYAH_DATA[rewayah];
   if (!cfg) return null;
@@ -342,14 +367,20 @@ export function getRewayahDataIdentity(
   return makeDataIdentity(
     rewayah,
     assetSha256(cfg.wordsAssetFile).slice(0, SHA8_LENGTH),
-    MUSHAF_TABLES_SHA256.slice(0, SHA8_LENGTH),
+    layoutTablesSha8(layout),
   );
   // @ai-end
 }
 
-/** dataIdentityKey(getRewayahDataIdentity(rewayah)), or null. */
-export function getRewayahDataIdentityKey(rewayah: RewayahId): string | null {
-  const identity = getRewayahDataIdentity(rewayah);
+/**
+ * dataIdentityKey(getRewayahDataIdentity(rewayah, layout)), or null.
+ * @ai `layout` as in getRewayahDataIdentity.
+ */
+export function getRewayahDataIdentityKey(
+  rewayah: RewayahId,
+  layout: MushafLineLayout = '1421', // @ai
+): string | null {
+  const identity = getRewayahDataIdentity(rewayah, layout); // @ai
   return identity ? dataIdentityKey(identity) : null;
 }
 
@@ -361,11 +392,15 @@ function indopakSha8(): string {
 
 /**
  * Identity key of the page text renderer dk_indopak draws in this build
- * (Hafs with the IndoPak words), whether or not it is loaded: the key the
- * layouts of that text are kept under.
+ * (Hafs with the IndoPak words, on that renderer's line layout: the 1421H
+ * print's), whether or not it is loaded: the key the layouts of that text
+ * are kept under.
  */
 export function getIndoPakTextIdentityKey(): string {
-  const hafs = getRewayahDataIdentity('hafs');
+  const hafs = getRewayahDataIdentity(
+    'hafs',
+    lineLayoutForRenderer('dk_indopak'),
+  );
   if (!hafs) throw new Error('[DigitalKhatt] No Hafs data bundled');
   return dataIdentityKey({...hafs, indopakSha8: indopakSha8()});
 }
@@ -620,6 +655,7 @@ function runInBackground(label: string, task: Promise<unknown>): void {
 
 type RewayahChangeListener = (rewayah: RewayahId) => void;
 type CacheChangeListener = () => void;
+type LineLayoutChangeListener = (layout: MushafLineLayout) => void; // @ai
 
 export class DigitalKhattDataService {
   // Main cache: the active rewayah (what the mushaf renders). Replaced as a
@@ -627,8 +663,15 @@ export class DigitalKhattDataService {
   // @ai: its words are a WordStore, read on demand.
   private words: WordStore | null = null;
   private mainTextFailed = false; // @ai: see announceMainCommit
-  // @ai: the layout is fixed build-time data, built on first use (layout).
-  private layoutMemo: MushafLayout | null = null;
+  // @ai-start
+  // The layout is fixed build-time data, built on first use (layout), once
+  // for each line layout (mushafLineLayout.ts). The pages are set on the line
+  // layout of the font in the settings store: read on first use
+  // (servedLineLayout), then kept in step with the store (setLineLayout).
+  private layouts = new Map<MushafLineLayout, MushafLayout>();
+  private lineLayout: MushafLineLayout | null = null;
+  private lineLayoutListeners: Set<LineLayoutChangeListener> = new Set();
+  // @ai-end
   private currentRewayah: RewayahId = 'hafs';
   private rewayahListeners: Set<RewayahChangeListener> = new Set();
   // Monotonic version for reactive consumers (useRewayahWords via
@@ -691,6 +734,19 @@ export class DigitalKhattDataService {
   private rendererUnsubscribe: (() => void) | null = null;
   // @ai-end
 
+  // @ai-start
+  constructor() {
+    // The pages follow the font (setLineLayout), the persisted one included,
+    // which arrives when the store hydrates. Guarded: a stand-in settings
+    // store (tests) may only offer getState.
+    if (typeof useMushafSettingsStore?.subscribe === 'function') {
+      useMushafSettingsStore.subscribe(state =>
+        this.setLineLayout(lineLayoutForRenderer(state.mushafRenderer)),
+      );
+    }
+  }
+  // @ai-end
+
   get initialized(): boolean {
     return this._initialized;
   }
@@ -744,6 +800,72 @@ export class DigitalKhattDataService {
     this.rewayahListeners.add(listener);
     return () => this.rewayahListeners.delete(listener);
   }
+
+  // @ai-start
+  /**
+   * The line layout the pages are set on (mushafLineLayout.ts): that of the
+   * font in the settings store. Madani 1441 is set on the 1441H print's
+   * lines, every other font on the 1421H print's.
+   */
+  get servedLineLayout(): MushafLineLayout {
+    if (this.lineLayout === null) {
+      this.lineLayout = lineLayoutForRenderer(
+        useMushafSettingsStore.getState().mushafRenderer,
+      );
+    }
+    return this.lineLayout;
+  }
+
+  /**
+   * Fires synchronously when the pages change line layout (the reader picks
+   * Madani 1441 or leaves it), after the cache version is bumped and before
+   * cache subscribers are notified, as onRewayahChange does in a commit.
+   */
+  onLineLayoutChange(listener: LineLayoutChangeListener): () => void {
+    this.lineLayoutListeners.add(listener);
+    return () => this.lineLayoutListeners.delete(listener);
+  }
+
+  /**
+   * Sets the pages on `layout`. A no-op unless it changes what the pages were
+   * set on; then it announces the change as a commit does
+   * (announceMainCommit): the identity names the new tables, the cache
+   * version is bumped, the onLineLayoutChange listeners run (they clear the
+   * line-text and layout caches), and cache subscribers are woken.
+   * The page text is settled in the same update: the onRewayahChange
+   * listeners run too when it changed.
+   */
+  private setLineLayout(layout: MushafLineLayout): void {
+    const previous = this.lineLayout;
+    if (previous === layout) return;
+    this.lineLayout = layout;
+    // Not read yet: nothing was set on the line layout before.
+    if (previous === null) return;
+    if (this.activeIdentity) {
+      this.activeIdentity = withLineLayout(this.activeIdentity, layout);
+    }
+    // The font that changes the lines can end the IndoPak page text too
+    // (IndoPak to Madani 1441). This runs before the renderer follow
+    // (followRenderer, subscribed later), so the text is settled here: no
+    // subscriber sees the IndoPak text on the 1441H lines, which no font
+    // draws. The follow then only closes the IndoPak words. A commit
+    // settles the text itself.
+    const pageTextChanged = !this.committing && this.settlePageText();
+    this.cacheVersion += 1;
+    for (const listener of [...this.lineLayoutListeners]) {
+      try {
+        listener(layout);
+      } catch (error) {
+        console.error(
+          '[DigitalKhattDataService] Line layout listener threw:',
+          error,
+        );
+      }
+    }
+    if (pageTextChanged) this.runRewayahListeners();
+    this.notifyCacheListeners();
+  }
+  // @ai-end
 
   // Bound to the instance so useSyncExternalStore receives a stable reference.
   subscribeCacheChanges = (listener: CacheChangeListener): (() => void) => {
@@ -1156,7 +1278,7 @@ export class DigitalKhattDataService {
       identity: makeDataIdentity(
         target,
         wordsSpec.sha8,
-        MUSHAF_TABLES_SHA256.slice(0, SHA8_LENGTH),
+        layoutTablesSha8(this.servedLineLayout),
       ), // @ai
     };
   }
@@ -1167,7 +1289,8 @@ export class DigitalKhattDataService {
   private swapMain(next: MainSnapshot): void {
     this.words = next.words; // @ai
     this.currentRewayah = next.rewayah;
-    this.activeIdentity = next.identity;
+    // @ai: the pages may have changed line layout while it loaded.
+    this.activeIdentity = withLineLayout(next.identity, this.servedLineLayout);
     this._initialized = true;
     this.loadErrors.delete(next.rewayah);
     // @ai: the outgoing rewayah stays readable (e.g. the player still showing
@@ -1625,6 +1748,22 @@ export class DigitalKhattDataService {
     return true;
   }
 
+  // Announces a change of the page text to the onRewayahChange listeners,
+  // with the rewayah shown, as a commit does (announceMainCommit).
+  private runRewayahListeners(): void {
+    const rewayah = this.currentRewayah;
+    for (const listener of [...this.rewayahListeners]) {
+      try {
+        listener(rewayah);
+      } catch (error) {
+        console.error(
+          '[DigitalKhattDataService] Rewayah listener threw:',
+          error,
+        );
+      }
+    }
+  }
+
   // The renderer setting changed, or the IndoPak words loaded or failed. A
   // change of the page text is announced like a commit, then the IndoPak
   // words load or close as wanted.
@@ -1632,17 +1771,7 @@ export class DigitalKhattDataService {
     if (this.committing) return;
     if (this.settlePageText()) {
       this.cacheVersion += 1;
-      const rewayah = this.currentRewayah;
-      for (const listener of [...this.rewayahListeners]) {
-        try {
-          listener(rewayah);
-        } catch (error) {
-          console.error(
-            '[DigitalKhattDataService] Rewayah listener threw:',
-            error,
-          );
-        }
-      }
+      this.runRewayahListeners();
       this.notifyCacheListeners();
     }
     if (this.wantsIndoPakText()) {
@@ -1760,11 +1889,17 @@ export class DigitalKhattDataService {
   // @ai-end
 
   // @ai-start
-  /** The layout once the data is loaded (mushafLayout.ts), else null. */
+  /** The layout the pages are set on (servedLineLayout, mushafLayout.ts)
+   *  once the data is loaded, else null. */
   private get layout(): MushafLayout | null {
     if (!this._initialized) return null;
-    if (!this.layoutMemo) this.layoutMemo = buildMushafLayout();
-    return this.layoutMemo;
+    const lineLayout = this.servedLineLayout;
+    let layout = this.layouts.get(lineLayout);
+    if (!layout) {
+      layout = buildMushafLayout(lineLayout);
+      this.layouts.set(lineLayout, layout);
+    }
+    return layout;
   }
   // @ai-end
 

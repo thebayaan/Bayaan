@@ -22,6 +22,7 @@
  * This module holds only numbers and text rules: no Skia and no data service,
  * so QuranTextService and JustificationService can both import it.
  */
+import type {MushafLineLayout} from './mushafLineLayout';
 
 /** Font units a full line holds (the reference's text width). */
 export const STOCK_LINE_UNITS = 16400;
@@ -69,10 +70,11 @@ export function stockMinLinePitch(fontFamily: string | undefined): number {
 
 /**
  * The families set the stock way. A family is what a page is drawn in, so
- * this takes in every rewayah of Madani 1421 (no rewayah has a family of its
- * own) and the pages Mushaf 1440 draws in this family: those of a rewayah
- * other than Hafs (getDkFontFamily); and IndoPak, the pages of renderer
- * dk_indopak, set on the same Madani lines.
+ * this takes in every rewayah of Madani 1421 and of Madani 1441 (the same
+ * family on the 1441H print's lines; no rewayah has a family of its own) and
+ * the pages Mushaf 1440 draws in this family: those of a rewayah other than
+ * Hafs (getDkFontFamily); and IndoPak, the pages of renderer dk_indopak, set
+ * on the 1421H print's lines.
  */
 const STOCK_FAMILIES: readonly string[] = ['DigitalKhattV2', INDOPAK_FAMILY];
 
@@ -118,7 +120,7 @@ export function usesStockLayout(fontFamily: string | undefined): boolean {
  * widths gives these. That rendering is of the Hafs text: another rewayah's
  * text on such a line can be a little wider than its width, and is then
  * narrowed like any overfull line. The IndoPak text takes the same widths:
- * it is set on the same lines.
+ * it is set on the same lines, the 1421H print's.
  */
 const STOCK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '1:2': 0.61,
@@ -153,13 +155,40 @@ const STOCK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '604:15': 0.45,
 };
 
-/** A stock line's width as a share of the full line: 1 unless the table
- *  names it. `lineNumber` is the layout's own, 1-indexed. */
+/**
+ * The same widths for the lines of the 1441H print (Madani 1441), which
+ * centres the same 30 lines. 27 hold the same words as in the 1421H layout
+ * and keep their widths. The other three begin one word later: the 1421H
+ * line opens with the end mark of the verse before (۝٦١, ۝٩, ۝٥), which the
+ * 1441H print sets at the end of the line above. No rendering of these lines
+ * in this typeface exists to measure, so their widths are derived: each is
+ * the width of the line's words set with the spaces of the 1421H line at its
+ * width, unnarrowed, to a hundredth; that is the 1421H line less the mark and
+ * the space after it. The print bears them out to within two hundredths: its
+ * own widths of these lines (0.5194, 0.7131 and 0.8494 of a full line of the
+ * page), times 0.924, the middle ratio of a stock width to the print width
+ * over the 14 centred lines after page 2 whose words did not move (the upper
+ * of the two middle values; they run from 0.869 to 0.971), give 0.480, 0.659
+ * and 0.785. With every print width taken to three decimals, as first
+ * reported, these lines are 0.519, 0.713 and 0.849, the ratio is 0.9236, and
+ * they give 0.479, 0.659 and 0.784: only the rounding of the inputs differs.
+ */
+const STOCK_LINE_WIDTHS_1441: Readonly<Record<string, number>> = {
+  ...STOCK_LINE_WIDTHS,
+  '528:9': 0.48,
+  '600:10': 0.64,
+  '602:11': 0.79,
+};
+
+/** A stock line's width as a share of the full line: 1 unless the table of
+ *  its line layout names it. `lineNumber` is the layout's own, 1-indexed. */
 export function stockLineWidthRatio(
   pageNumber: number,
   lineNumber: number,
+  layout: MushafLineLayout = '1421',
 ): number {
-  return STOCK_LINE_WIDTHS[`${pageNumber}:${lineNumber}`] ?? 1;
+  const widths = layout === '1441' ? STOCK_LINE_WIDTHS_1441 : STOCK_LINE_WIDTHS;
+  return widths[`${pageNumber}:${lineNumber}`] ?? 1;
 }
 
 /** A line's text as the stock layout sets it. */

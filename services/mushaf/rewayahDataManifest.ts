@@ -55,3 +55,9 @@ export const REWAYAH_DATA_MD5: Readonly<Record<string, string>> = {
 // tables change.
 export const MUSHAF_TABLES_SHA256 =
   'b332b2c8769d2b5417964021462f7f81f4fdc391b74cace69d7d0909dda8f6ad';
+
+// sha256 of the data of mushafTables1441.generated.ts (the file without
+// its header): the page lines of the 1441H print, which Madani 1441
+// draws. It names that layout in the data identity keys in the same way.
+export const MUSHAF_TABLES_1441_SHA256 =
+  '9774529dde458394463a0358f1d83aed65079f7f951039deeb3f3334cddda203';

@@ -26,6 +26,7 @@ import {usePlayerScrollable} from '@/hooks/usePlayerScrollable';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {
   getDkFontFamily, // @ai
+  isDigitalKhattRenderer, // @ai
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
 import type {
@@ -403,10 +404,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // renders from its DK words DB, also under the Hafs-only QCF renderer,
   // instead of showing Hafs text for a Warsh/Qalun/... recitation.
   const isDK =
-    (mushafRenderer === 'dk_v1' ||
-      mushafRenderer === 'dk_v2' ||
-      mushafRenderer === 'dk_indopak' ||
-      trackRewayah !== 'hafs') &&
+    (isDigitalKhattRenderer(mushafRenderer) || trackRewayah !== 'hafs') && // @ai
     mushafPreloadService.initialized &&
     digitalKhattDataService.initialized;
   // @ai-start

@@ -4,7 +4,7 @@ This document explains where Digital Khatt fits in the app, how it initializes, 
 
 ## Scope
 
-Digital Khatt draws the mushaf page of the Madani 1405, Madani 1421 and IndoPak options (`dk_v1`, `dk_v2`, `dk_indopak`), and Mushaf 1440's pages of a rewayah other than Hafs. IndoPak draws DigitalKhatt's own IndoPak text in its IndoPak face: see the IndoPak section of `stock-layout.md`.
+Digital Khatt draws the mushaf page of the Madani 1405, Madani 1421, Madani 1441 and IndoPak options (`dk_v1`, `dk_v2`, `dk_1441`, `dk_indopak`), and Mushaf 1440's pages of a rewayah other than Hafs. Madani 1441 draws Madani 1421's face on the 1441H print's lines, and IndoPak draws DigitalKhatt's own IndoPak text in its IndoPak face: see the Madani 1441 and IndoPak sections of `stock-layout.md`.
 
 Main entrypoint:
 

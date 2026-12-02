@@ -10,6 +10,9 @@
  *  - every overlay's spans (getLineWordSpans) index that same text;
  *  - the layout identity key and the cache version change with the
  *    renderer, and change back;
+ *  - a switch from IndoPak to Madani 1441 sets the pages on the 1441H
+ *    print's lines and the Uthmani words in one update: no subscriber sees
+ *    the IndoPak text on those lines;
  *  - tajweed paints nothing on it;
  *  - the words DB is what build-indopak-words.mjs builds from the vendored
  *    text.
@@ -89,7 +92,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 }
 
 const setRenderer = (
-  mushafRenderer: 'dk_v1' | 'dk_v2' | 'dk_indopak' | 'qcf_v2',
+  mushafRenderer: 'dk_v1' | 'dk_v2' | 'dk_1441' | 'dk_indopak' | 'qcf_v2',
 ) => useMushafSettingsStore.setState({mushafRenderer});
 
 const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
@@ -253,6 +256,53 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       setRenderer('dk_v2');
       expect(isTajweedEnabled(true, 'hafs')).toBe(true);
       expect(getLineTajweedMap(2, 2, data)?.size).toBeGreaterThan(0);
+    });
+
+    it('sets the 1441H lines and the Uthmani words in one update when IndoPak gives way to Madani 1441, and back', async () => {
+      setRenderer('dk_indopak');
+      await until(() => dk.pageText === 'indopak', 'the IndoPak words');
+      const indopakKey = getIndoPakTextIdentityKey();
+      const madani1421Key = getRewayahDataIdentityKey('hafs', '1421');
+      const madani1441Key = getRewayahDataIdentityKey('hafs', '1441');
+      expect(dk.servedLineLayout).toBe('1421');
+      expect(dk.getLayoutIdentityKey()).toBe(indopakKey);
+      const events: string[] = [];
+      const offs = [
+        dk.onLineLayoutChange(layout => events.push(`lines ${layout}`)),
+        dk.onRewayahChange(rewayah => events.push(`text of ${rewayah}`)),
+        dk.subscribeCacheChanges(() =>
+          events.push(
+            `${dk.pageText} on ${dk.servedLineLayout}: ${dk.getLayoutIdentityKey()}`,
+          ),
+        ),
+      ];
+      try {
+        setRenderer('dk_1441');
+        expect(events).toEqual([
+          'lines 1441',
+          'text of hafs',
+          `uthmani on 1441: ${madani1441Key}`,
+        ]);
+
+        // Back on the 1421H lines, the Uthmani words wait there for the
+        // IndoPak words, which closed.
+        events.length = 0;
+        setRenderer('dk_indopak');
+        expect(events).toEqual([
+          'lines 1421',
+          `uthmani on 1421: ${madani1421Key}`,
+        ]);
+        await until(() => dk.pageText === 'indopak', 'the IndoPak words again');
+        expect(events).toEqual([
+          'lines 1421',
+          `uthmani on 1421: ${madani1421Key}`,
+          'text of hafs',
+          `indopak on 1421: ${indopakKey}`,
+        ]);
+      } finally {
+        for (const off of offs) off();
+        setRenderer('dk_v2');
+      }
     });
 
     it('is the words DB that build-indopak-words.mjs builds from the vendored text', () => {

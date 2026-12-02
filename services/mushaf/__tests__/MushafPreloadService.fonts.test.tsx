@@ -133,6 +133,7 @@ const mockData = {
     mockData.initialized = true;
   },
   onRewayahChange: () => () => undefined,
+  onLineLayoutChange: () => () => undefined,
 };
 
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
