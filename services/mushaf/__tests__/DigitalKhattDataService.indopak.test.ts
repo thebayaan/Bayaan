@@ -10,6 +10,8 @@
  *  - every overlay's spans (getLineWordSpans) index that same text;
  *  - the layout identity key and the cache version change with the
  *    renderer, and change back;
+ *  - until IndoPak's own pages are served, its words are set on the 1421H
+ *    lines, numbered 1-604;
  *  - a switch from IndoPak to Madani 1441 sets the pages on the 1441H
  *    print's lines and the Uthmani words in one update: no subscriber sees
  *    the IndoPak text on those lines;
@@ -193,6 +195,20 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       expect(basmalaLines).toBeGreaterThan(0);
       expect(dk.getLineText(linesOf(1)[1])).toBe(indopakBasmala);
       expect(indopakBasmala).toBe('بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ ۝');
+    });
+
+    it('keeps the 1421H lines, numbered 1-604, before the 610 switch', async () => {
+      setRenderer('dk_indopak');
+      await until(() => dk.pageText === 'indopak', 'the IndoPak words');
+      // IndoPak's own pages are not served yet (INDOPAK_OWN_PAGES): its
+      // words are set on the Madani pages, and named on their lines.
+      expect(dk.servedLineLayout).toBe('1421');
+      expect(dk.servedPageEdition).toBe('madani');
+      expect(dk.getPageCount()).toBe(604);
+      expect(linesOf(605)).toEqual([]);
+      expect(getIndoPakTextIdentityKey()).toBe(
+        'hafs@d6f5ffbd.b332b2c8.indopak-3f7a2170',
+      );
     });
 
     it('serves slot 72:16:1 as the two words the IndoPak text writes there', () => {

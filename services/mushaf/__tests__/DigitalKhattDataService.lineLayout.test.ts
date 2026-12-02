@@ -62,9 +62,14 @@ import {
 } from '../DigitalKhattDataService';
 import {hasNodeSqlite} from '../__fixtures__/bundledDkSqlite';
 import {buildMushafLayout} from '../mushafLayout';
-import type {MushafLineLayout} from '../mushafLineLayout';
+import {
+  EDITION_OF_LAYOUT,
+  PAGE_COUNT,
+  type MushafLineLayout,
+} from '../mushafLineLayout';
 import {
   MUSHAF_TABLES_1441_SHA256,
+  MUSHAF_TABLES_INDOPAK_SHA256,
   MUSHAF_TABLES_SHA256,
 } from '../rewayahDataManifest';
 import {SURAHS} from '@/data/surahData';
@@ -80,6 +85,7 @@ const describeWithSqlite = hasNodeSqlite() ? describe : describe.skip;
 
 const SHA8_1421 = MUSHAF_TABLES_SHA256.slice(0, 8);
 const SHA8_1441 = MUSHAF_TABLES_1441_SHA256.slice(0, 8);
+const SHA8_INDOPAK = MUSHAF_TABLES_INDOPAK_SHA256.slice(0, 8);
 const VERSE_END = '۝';
 
 // The rewayat with bundled text (DigitalKhattDataService.REWAYAH_DATA).
@@ -114,14 +120,21 @@ function lineOf(
   return line;
 }
 
-/** Every page's lines, as the service serves them now. */
+/** Every page's lines, as the service serves them now, and the page after
+ *  the last (none). */
 function servedPages(service: DigitalKhattDataService) {
-  return Array.from({length: 604}, (_, i) => service.getPageLines(i + 1));
+  return Array.from({length: service.getPageCount() + 1}, (_, i) =>
+    service.getPageLines(i + 1),
+  );
 }
 
+/** Every page of a layout's lines, and the page after its last (none). */
 function expectedPages(layout: MushafLineLayout) {
   const pages = buildMushafLayout(layout).pageLines;
-  return Array.from({length: 604}, (_, i) => pages.get(i + 1));
+  return Array.from(
+    {length: PAGE_COUNT[EDITION_OF_LAYOUT[layout]] + 1},
+    (_, i) => pages.get(i + 1) ?? [],
+  );
 }
 
 async function until(condition: () => boolean, what: string): Promise<void> {
@@ -166,6 +179,22 @@ describe('the data identity of a line layout', () => {
       );
     },
   );
+
+  it("Hafs has a third on IndoPak's own lines: the same words, IndoPak's tables", () => {
+    expect(getRewayahDataIdentity('hafs', 'indopak')).toEqual({
+      ...getRewayahDataIdentity('hafs'),
+      layoutSha8: SHA8_INDOPAK,
+    });
+    expect(
+      (['1421', '1441', 'indopak'] as const).map(layout =>
+        getRewayahDataIdentityKey('hafs', layout),
+      ),
+    ).toEqual([
+      'hafs@d6f5ffbd.b332b2c8',
+      'hafs@d6f5ffbd.9774529d',
+      `hafs@d6f5ffbd.${SHA8_INDOPAK}`,
+    ]);
+  });
 
   it('names the two tables apart', () => {
     expect(SHA8_1441).not.toBe(SHA8_1421);

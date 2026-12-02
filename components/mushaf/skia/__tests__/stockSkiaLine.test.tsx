@@ -66,7 +66,11 @@ const mockSkia = {
   /** Px a text stack's shaping takes off a line's width. */
   shapingLoss: 0,
 };
-const mockData = {pages: new Map<number, MockLine[]>()};
+const mockData = {
+  pages: new Map<number, MockLine[]>(),
+  /** The data service's servedLineLayout: unset reads as the 1421H lines. */
+  lineLayout: undefined as MushafLineLayout | undefined,
+};
 
 jest.mock('@shopify/react-native-skia', () => {
   const advanceOf = (block: MockBlock) => {
@@ -220,6 +224,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
         text: line.text,
       })),
     getLineText: (line: {text: string}) => line.text,
+    get servedLineLayout() {
+      return mockData.lineLayout;
+    },
   },
 }));
 
@@ -228,6 +235,7 @@ import {tajweedColors} from '@/constants/tajweedColors';
 import {clearLineFits, openLineFitCache} from '@/services/mushaf/lineFitCache';
 import {RLO, setStockDrawingSupported} from '@/services/mushaf/dkStockLayout';
 import {getArabicTextWeightStrokeWidth} from '@/utils/skiaTextWeight';
+import type {MushafLineLayout} from '@/services/mushaf/mushafLineLayout';
 import type {ParagraphHitInfo} from '../stockLine';
 
 const V1 = 'DigitalKhattV1';
@@ -388,9 +396,11 @@ beforeEach(() => {
   mockSkia.shapingLoss = 0;
 });
 
-// The switch is shared by every test of this file.
+// The switch is shared by every test of this file, and so are the lines the
+// pages are set on.
 afterEach(() => {
   setStockDrawingSupported(false);
+  mockData.lineLayout = undefined;
 });
 
 describe('a line of the stock layout', () => {
@@ -659,6 +669,19 @@ describe('a line of the stock layout', () => {
     for (const block of lastBuilt().blocks) {
       expect(block.style.fontSize).toBe(18);
       expect(block.style.fontFeatures).toEqual([{name: 'basm', value: 1}]);
+    }
+  });
+
+  it("sets a basmala its line layout gives a width of its own as text, at the text's size: page 2's on IndoPak's own lines", () => {
+    // 2:2 is 0.56 of the line there (INDOPAK_LINE_WIDTHS), and is justified
+    // as text on that width: it is drawn as the text it was justified as.
+    mockData.lineLayout = 'indopak';
+    renderLine({pageNumber: 2, lineIndex: 1});
+
+    expect(textOf(lastBuilt())).toEqual([RLO, ...BASMALA]);
+    for (const block of lastBuilt().blocks) {
+      expect(block.style.fontSize).toBe(20);
+      expect(block.style.fontFeatures).toBeUndefined();
     }
   });
 

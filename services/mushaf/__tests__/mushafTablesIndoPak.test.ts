@@ -5,9 +5,11 @@
  * PAGE_LINES_INDOPAK, in the code of mushafTables.generated.ts, and
  * INDOPAK_LINE_WIDTHS against the widths vendored from digitalkhatt.org
  * (scripts/indopak/sources/indopak_15_line_widths.json), both against the
- * source's values, written out below. Only the generator's runs need the
- * layout DB (node:sqlite, Node >= 22.13): its check of the committed module,
- * and the faults it refuses in a copy of its inputs.
+ * source's values, written out below; then decoded as the app decodes them
+ * (loadPageLineRows('indopak'), buildMushafLayout('indopak')). Only the
+ * generator's runs and the check of the DB's centred lines need the layout DB
+ * (node:sqlite, Node >= 22.13): its check of the committed module, and the
+ * faults it refuses in a copy of its inputs.
  */
 import {execFileSync, spawnSync} from 'child_process';
 import {
@@ -22,10 +24,14 @@ import * as os from 'os';
 import * as path from 'path';
 
 import {hasNodeSqlite} from '../__fixtures__/bundledDkSqlite';
+import type {DKLine} from '../DigitalKhattDataService';
+import {buildMushafLayout} from '../mushafLayout';
+import {loadPageLineRows, loadVerseIndex} from '../mushafTables';
 import {
   INDOPAK_LINE_WIDTHS,
   PAGE_LINES_INDOPAK,
 } from '../mushafTablesIndoPak.generated';
+import {verseIndexOfWord} from '../wordStore';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const GENERATOR = 'scripts/rewayah/gen-mushaf-tables-indopak.mjs';
@@ -247,6 +253,194 @@ describe('the widths of their short lines', () => {
         )
         .map(([key]) => key),
     ).toEqual([]);
+  });
+});
+
+// The ayah lines the layout DB centres (is_centered = 1), page by page: 43.
+// The generator keeps 42 of them centred: not 467:2, which has no width.
+const DB_CENTRED_AYAH_LINES = [
+  '1:2',
+  '255:4',
+  '312:4',
+  '331:12',
+  '349:15',
+  '396:8',
+  '417:15',
+  '440:7',
+  '452:11',
+  '467:2',
+  '495:11',
+  '510:15',
+  '523:8',
+  '528:11',
+  '531:7',
+  '548:15',
+  '554:9',
+  '569:10',
+  '573:12',
+  '576:2',
+  '577:15',
+  '580:5',
+  '581:15',
+  '584:2',
+  '590:10',
+  '591:11',
+  '592:8',
+  '594:2',
+  '595:3',
+  '596:4',
+  '596:15',
+  '598:9',
+  '599:15',
+  '602:2',
+  '602:15',
+  '605:10',
+  '606:2',
+  '606:9',
+  '606:15',
+  '609:11',
+  '609:15',
+  '610:5',
+  '610:10',
+];
+
+const rowKey = (row: DKLine) => `${row.page_number}:${row.line_number}`;
+
+function rowsByPage(rows: readonly DKLine[]): Map<number, DKLine[]> {
+  const pages = new Map<number, DKLine[]>();
+  for (const row of rows) {
+    const page = pages.get(row.page_number);
+    if (page) page.push(row);
+    else pages.set(row.page_number, [row]);
+  }
+  return pages;
+}
+
+describe("IndoPak's own pages, as the app decodes them", () => {
+  const rows = loadPageLineRows('indopak');
+  const pages = rowsByPage(rows);
+  const ayahRows = rows.filter(row => row.line_type === 'ayah');
+
+  it('are 610 pages of 9,131 rows, 114 surah names, 8,905 ayah lines and 112 basmalas, their lines numbered from 1', () => {
+    expect([...pages.keys()]).toEqual(
+      Array.from({length: 610}, (_, i) => i + 1),
+    );
+    expect(rows).toHaveLength(9131);
+    const kinds: Record<string, number> = {};
+    for (const row of rows)
+      kinds[row.line_type] = (kinds[row.line_type] ?? 0) + 1;
+    expect(kinds).toEqual({surah_name: 114, ayah: 8905, basmallah: 112});
+    expect([...pages.values()].map(pageRows => pageRows.length)).toEqual([
+      8,
+      8,
+      ...new Array(607).fill(15),
+      10,
+    ]);
+    const misnumbered = [...pages]
+      .filter(([, pageRows]) =>
+        pageRows.some((row, i) => row.line_number !== i + 1),
+      )
+      .map(([page]) => page);
+    expect(misnumbered).toEqual([]);
+  });
+
+  it('give the ayah lines every word id once, in order, from 1 to 83,668', () => {
+    const index = loadVerseIndex();
+    expect(index.last[index.last.length - 1]).toBe(83_668);
+    expect(ayahRows.map(row => row.first_word_id)).toEqual([
+      1,
+      ...ayahRows.slice(0, -1).map(row => row.last_word_id + 1),
+    ]);
+    expect(
+      ayahRows.filter(row => row.last_word_id < row.first_word_id),
+    ).toEqual([]);
+    expect(ayahRows[ayahRows.length - 1].last_word_id).toBe(83_668);
+  });
+
+  it("put no verse on two pages: every verse has a page, and each page's first ayah word is a verse's first word", () => {
+    expect(buildMushafLayout('indopak').verseToPage.size).toBe(6236);
+    const index = loadVerseIndex();
+    const notFirst = [...pages]
+      .filter(([, pageRows]) => {
+        const first = pageRows.find(row => row.line_type === 'ayah');
+        if (!first) return true;
+        const verse = verseIndexOfWord(index, first.first_word_id);
+        return verse < 0 || index.first[verse] !== first.first_word_id;
+      })
+      .map(([page]) => page);
+    expect(notFirst).toEqual([]);
+  });
+
+  it('put 113:1 to 114:6 on page 610, on 10 lines', () => {
+    const page610 = pages.get(610) ?? [];
+    expect(page610).toHaveLength(10);
+    expect(
+      page610
+        .filter(row => row.line_type === 'surah_name')
+        .map(row => row.surah_number),
+    ).toEqual([113, 114]);
+    const onPage610 = [...buildMushafLayout('indopak').verseToPage]
+      .filter(([, page]) => page === 610)
+      .map(([key]) => key);
+    expect(onPage610).toEqual([
+      '113:1',
+      '113:2',
+      '113:3',
+      '113:4',
+      '113:5',
+      '114:1',
+      '114:2',
+      '114:3',
+      '114:4',
+      '114:5',
+      '114:6',
+    ]);
+    const ayah610 = page610.filter(row => row.line_type === 'ayah');
+    expect(ayah610[ayah610.length - 1].last_word_id).toBe(83_668);
+  });
+
+  it("centre 42 ayah rows: the DB's centred lines but 467:2", () => {
+    const centred = ayahRows.filter(row => row.is_centered === 1).map(rowKey);
+    expect(centred).toHaveLength(42);
+    expect(centred).toEqual(
+      DB_CENTRED_AYAH_LINES.filter(key => key !== '467:2'),
+    );
+  });
+
+  (hasNodeSqlite() ? it : it.skip)(
+    'take the centred lines the DB has, written out above',
+    () => {
+      const {DatabaseSync} = require('node:sqlite');
+      const db = new DatabaseSync(path.join(REPO_ROOT, LAYOUT_DB), {
+        readOnly: true,
+      });
+      try {
+        const centred = db
+          .prepare(
+            "SELECT page_number, line_number FROM pages WHERE line_type = 'ayah' AND is_centered = 1 ORDER BY page_number, line_number",
+          )
+          .all() as {page_number: number; line_number: number}[];
+        expect(
+          centred.map(row => `${row.page_number}:${row.line_number}`),
+        ).toEqual(DB_CENTRED_AYAH_LINES);
+      } finally {
+        db.close();
+      }
+    },
+  );
+
+  it('encode back to PAGE_LINES_INDOPAK', () => {
+    const encoded = [...pages.values()].map(pageRows =>
+      pageRows
+        .map(row => {
+          if (row.line_type === 'surah_name') return '#';
+          if (row.line_type === 'basmallah') return '*';
+          const a = row.is_centered === 1 ? 97 : 65;
+          return String.fromCharCode(a + row.last_word_id - row.first_word_id);
+        })
+        .join(''),
+    );
+    expect(encoded).toEqual(PAGE_LINES_INDOPAK);
   });
 });
 

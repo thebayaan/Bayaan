@@ -42,6 +42,7 @@ import type {FixtureDb} from '@/services/mushaf/__fixtures__/rewayahOverlayFixtu
 type MockDKLine = DKLine;
 type MockRewayahId = RewayahId;
 type MockFixtureDb = FixtureDb;
+type MockLineLayout = MushafLineLayout;
 /** The text the fake data service serves the pages (its pageText). */
 const mockPageText = {current: 'uthmani' as 'uthmani' | 'indopak'};
 interface MockStyle {
@@ -180,14 +181,14 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   let version = 0;
   let identity: string | null = null;
   let loaded: MockFixtureDb | null = null;
-  let lineLayout: '1421' | '1441' = '1421';
+  let lineLayout: MockLineLayout = '1421';
   const identityOf = (db: MockFixtureDb) =>
-    `${base.rewayah}@fixture-${db}${lineLayout === '1441' ? '.1441' : ''}`;
+    `${base.rewayah}@fixture-${db}${{'1421': '', '1441': '.1441', indopak: '.indopak'}[lineLayout]}`;
   // The 1441H print's lines of a page: here its first ayah line ends one word
   // later, and the next begins one word later.
   const lines1441 = new Map<number, MockDKLine[]>();
   const linesOf = (page: number): MockDKLine[] => {
-    if (lineLayout === '1421') return base.getPageLines(page);
+    if (lineLayout !== '1441') return base.getPageLines(page);
     const kept = lines1441.get(page);
     if (kept) return kept;
     const lines = base.getPageLines(page).map(line => ({...line}));
@@ -247,7 +248,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
      * line-layout listeners run (MushafPreloadService clears the line-text
      * caches), then cache subscribers wake.
      */
-    setLineLayout(layout: '1421' | '1441') {
+    setLineLayout(layout: MockLineLayout) {
       if (layout === lineLayout) return;
       lineLayout = layout;
       if (loaded) identity = identityOf(loaded);
@@ -480,7 +481,7 @@ import ContinuousMushafView from '../ContinuousMushafView';
 import {getMushafLayout} from '../../constants';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {
-  lineLayoutForRenderer,
+  lineLayoutFor,
   type MushafLineLayout,
 } from '@/services/mushaf/mushafLineLayout';
 import {quranTextService} from '@/services/mushaf/QuranTextService';
@@ -553,7 +554,7 @@ function chooseFont(renderer: MushafRenderer): void {
       mushafRenderer: renderer,
       uthmaniFont: renderer === 'dk_v1' ? 'v1' : 'v2',
     });
-    dk.setLineLayout(lineLayoutForRenderer(renderer));
+    dk.setLineLayout(lineLayoutFor(renderer, dk.rewayah));
   });
 }
 

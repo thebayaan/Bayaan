@@ -8,15 +8,15 @@ Read this before changing `dkStockLayout.ts`, `dkPageGeometry.ts`, `stockLine.ts
 
 ## What differs from the older layout
 
-|                         | Older layout                                              | Stock layout                                                                                                          |
-| ----------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Font units a line holds | 18,000                                                    | 16,400 (`STOCK_LINE_UNITS`), so the letters are about a tenth larger in the same column                               |
-| A line that is short    | spaces barely stretch, letters are lengthened             | a space stretches by up to its own width (twice that beside a verse number), then letters are lengthened              |
-| A line that is long     | drawn at a smaller size (`fontSizeRatio`)                 | keeps its size and is narrowed sideways (`xScale`)                                                                    |
-| How a line is shaped    | word by word, a space widened through its own font size   | the whole line as one right-to-left run, a gap widened through `wordSpacing`                                          |
-| Short centred lines     | `madinaLineWidths` in `QuranTextService`                  | `STOCK_LINE_WIDTHS`, 30 lines (`STOCK_LINE_WIDTHS_1441` on the 1441H print's lines)                                   |
-| Basmala                 | see `rendering-pipeline.md`                               | the font's `basm` form at 0.9 of the text size (`STOCK_BASMALA_SIZE`), in the text's line box, on the text's baseline |
-| Rub' el hizb mark       | joined to the word it opens                               | followed by a space that stretches like the one beside a verse number                                                 |
+|                         | Older layout                                              | Stock layout                                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Font units a line holds | 18,000                                                    | 16,400 (`STOCK_LINE_UNITS`), so the letters are about a tenth larger in the same column                                                                                        |
+| A line that is short    | spaces barely stretch, letters are lengthened             | a space stretches by up to its own width (twice that beside a verse number), then letters are lengthened                                                                       |
+| A line that is long     | drawn at a smaller size (`fontSizeRatio`)                 | keeps its size and is narrowed sideways (`xScale`)                                                                                                                             |
+| How a line is shaped    | word by word, a space widened through its own font size   | the whole line as one right-to-left run, a gap widened through `wordSpacing`                                                                                                   |
+| Short centred lines     | `madinaLineWidths` in `QuranTextService`                  | `STOCK_LINE_WIDTHS`, 30 lines (`STOCK_LINE_WIDTHS_1441` on the 1441H print's lines)                                                                                            |
+| Basmala                 | see `rendering-pipeline.md`                               | the font's `basm` form at 0.9 of the text size (`STOCK_BASMALA_SIZE`), in the text's line box, on the text's baseline; as text on a width of its own (see [Drawing](#drawing)) |
+| Rub' el hizb mark       | joined to the word it opens                               | followed by a space that stretches like the one beside a verse number                                                                                                          |
 
 The font file (`data/mushaf/digitalkhatt/DigitalKhattFont.otf`) is DigitalKhatt's current New Madina build. Every Madani 1421 and Madani 1441 text in the app is drawn with it, not only the mushaf page: React Native text in the `DigitalKhattV2` family, the widgets, the player's verse view, share cards. The file is not behind the switch below: where the start-up check fails, a page keeps the older layout and is still drawn with this file.
 
@@ -86,7 +86,7 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 4. What is left goes to the spaces evenly.
 5. If the line is long, nothing is lengthened and `xScale = desiredWidth / lineWidth` narrows it where it is drawn.
 
-`simpleSpacing` and `ayaSpacing` are in font units. `fontSizeRatio` is always 1. A basmala line and a surah header get a neutral result.
+`simpleSpacing` and `ayaSpacing` are in font units. `fontSizeRatio` is always 1. A surah header gets a neutral result, and so does a basmala line unless its line layout gives it a width of its own: that one is justified as text on its width. Only IndoPak's own lines give one a width, 2:2 (0.56 of the line, `INDOPAK_LINE_WIDTHS`).
 
 `getLineInfo(page, lineIndex, fontFamily)` gives the stock widths of the short centred lines when the family is a stock one, so every caller that justifies or places a line passes the family.
 
@@ -107,15 +107,15 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 - A narrowed line is drawn through `<Group transform={[{translateX: xPos}, {scaleX: xScale}]}>`. Highlight rects are narrowed the same way, and the hit test divides the touch's x by `xScale` and maps the paragraph's index back with `charIndexOf` (`ParagraphHitInfo`).
 - The weight setting strokes the same paragraph. Blocks of one colour share a stroke paint.
 
-A basmala line takes `stockLineSetting(2, fontSize)`: the `basm` feature on the whole line at `STOCK_BASMALA_SIZE` of the text size, with the text's line box, so it stands where a line of text would.
+A basmala line takes `stockLineSetting(2, fontSize, lineWidthRatio)`: the `basm` feature on the whole line at `STOCK_BASMALA_SIZE` of the text size, with the text's line box, so it stands where a line of text would. A basmala its line layout gives a width of its own (2:2 of IndoPak's own lines) is set as text at the text size instead, as it was justified (see [Justification](#justification)).
 
 ## Caches
 
-- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 13, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts. The layouts of the IndoPak text are kept under its own data identity (`getIndoPakTextIdentityKey`), which the prune keeps beside Hafs's two, one for each line layout (see [Caches of the two line layouts](#caches-of-the-two-line-layouts)).
+- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 13, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts. The layouts of the IndoPak text are kept under its own data identity (`getIndoPakTextIdentityKey`), which the prune keeps beside Hafs's three, one for each line layout (see [Caches of the line layouts](#caches-of-the-line-layouts)).
 - `JustService`'s in-memory layouts are kept apart the same way (`getPageLayoutCache`).
 - `lineFitCache`: `LINE_FIT_FORMAT` is 2, because the newer font file draws other widths. The IndoPak text did not change it: a fit is keyed by its text and its family, and the IndoPak face now draws only the IndoPak text.
 - `quranTextService.clearCaches()` clears the stock lines with the rest.
-- Pages on the 1441H print's lines (Madani 1441) are kept apart from those on the 1421H print's, in storage and in memory: see [Caches of the two line layouts](#caches-of-the-two-line-layouts).
+- Pages on the 1441H print's lines (Madani 1441) are kept apart from those on the 1421H print's, in storage and in memory: see [Caches of the line layouts](#caches-of-the-line-layouts).
 
 ## Madani 1441: the 1441H print's lines
 
@@ -131,19 +131,19 @@ What changes on the page:
 ### Where the lines come from
 
 - `scripts/rewayah/gen-mushaf-tables-1441.mjs` writes `services/mushaf/mushafTables1441.generated.ts` (`PAGE_LINES_1441`) from `qcf-pages.json`, in the line code of `mushafTables.generated.ts`, whose verse index it shares. It checks the lines against the 1421H tables (every word once and in order, each page's line count and first and last word, the same 30 centred lines) and records the sha256 of `qcf-pages.json` and of the 1421H tables' data. `gen-manifest.mjs` fails while either changed since, and writes `MUSHAF_TABLES_1441_SHA256`, the sha256 of the module's data. `--check` fails when the module is not what the script would write now (`mushafTables1441.test.ts`).
-- `loadPageLineRows(layout)` and `buildMushafLayout(layout)` take `'1421'`, the default for every caller that names none, or `'1441'`.
-- `lineLayoutForRenderer(renderer)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441` only. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
+- `loadPageLineRows(layout)` and `buildMushafLayout(layout)` take `'1421'`, the default for every caller that names none, `'1441'` or `'indopak'`.
+- `lineLayoutFor(renderer, rewayah)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441`. `'indopak'`, IndoPak's own pages, is for `dk_indopak` with Hafs, and is not served until `INDOPAK_OWN_PAGES` is set. Every other font is `'1421'`. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
 
 ### Switching
 
 `DigitalKhattDataService.servedLineLayout` is the line layout of the font in the settings store: read on first use, then kept in step by a store subscription (`setLineLayout`), so a launch with Madani 1441 saved serves the 1441H lines whether the saved settings arrive before the pages load or after. A change of line layout:
 
-1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256` or `MUSHAF_TABLES_1441_SHA256`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
+1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256`, `MUSHAF_TABLES_1441_SHA256` or `MUSHAF_TABLES_INDOPAK_SHA256`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
 2. bumps the cache version;
 3. runs the `onLineLayoutChange` listeners: `MushafPreloadService` clears the line texts and the in-memory layouts (`quranTextService.clearCaches()`);
 4. wakes the cache subscribers, so a page on screen redraws on the new lines, with layouts keyed by the new identity.
 
-A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives either identity, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
+A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives the identity of any line layout, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
 
 A change between IndoPak and Madani 1441 changes the page text as well. The store subscription that sets the line layout runs before the one that makes the page text follow the renderer, so `setLineLayout` settles the page text too, before step 2, and runs the `onRewayahChange` listeners after step 3 when it changed. From IndoPak to Madani 1441, the cache subscribers are woken once, on the Uthmani words on the 1441H lines: none sees the IndoPak text on those lines, which no font draws. From Madani 1441 to IndoPak, they are woken on the Uthmani words on the 1421H lines, and again once the IndoPak words have loaded (`DigitalKhattDataService.indopak.test.ts`).
 
@@ -175,10 +175,10 @@ The 1441H print sets more words on some lines. On the stock layout, of the 8,820
 
 The 18 pages that take a surah title from the page before are the most condensed: their lines' mean `xScale` goes from 0.95 to 0.90, and 59 of their lines are under 0.85 (7 on the 1421H lines). In the other rewayat 2,632 to 2,991 lines are narrowed, the most again 507:7, by 29% in al-Bazzi and Qunbul. These numbers were measured with this justifier on CanvasKit.
 
-### Caches of the two line layouts
+### Caches of the line layouts
 
-- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of the two line layouts are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of both identities of a rewayah (`MUSHAF_LINE_LAYOUTS`), and for Hafs those of the IndoPak text, on the 1421H lines (`getIndoPakTextIdentityKey`).
-- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines. The partitions of the 1421H lines keep their keys.
+- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of each line layout are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of every identity a rewayah's pages can have (`lineLayoutsOf`: the 1421H and 1441H lines, and for Hafs IndoPak's own), and for Hafs those of the IndoPak text (`getIndoPakTextIdentityKey`).
+- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines and `+indopak` for pages on IndoPak's own. The partitions of the 1421H lines keep their keys.
 - `QuranTextService`'s line texts are kept by page and line index, so they are cleared on every change of line layout (above).
 
 ### Review pages
@@ -203,7 +203,7 @@ Outside the mushaf page (the player, the reading and continuous lists, share car
 
 ### The lines
 
-The text is set on the shared 604-page Madani lines (`digital-khatt-15-lines.db`): its pages, line breaks, juz and hizb are Madani 1421's, the 1421H print's (`lineLayoutForRenderer('dk_indopak')` is `'1421'`), not Madani 1441's. A line holds 16,400 units, and the 30 centred lines take the same `STOCK_LINE_WIDTHS`. Its letters are sized for 1.8 em between lines rather than 1.683 (`INDOPAK_MIN_LINE_PITCH`, see [Geometry](#geometry)), because its marks reach further below a line: of the 82 surah headers with a line above them on their page, the marks under that line reached the header's frame at 1.683 em at 58 on a 375 × 667 pt phone (the Madani 1421 text: 38), at 36 on a 360 × 740 pt phone and at 28 in the vertical view of a 393 × 852 pt phone; at 1.8 em, at 35, 4 and 4. A page is justified for 16,400 units a line whatever the size its letters are drawn at, so this leaves the stored layouts valid (no `SCHEMA_VERSION` bump). The font's own space is 200 units, twice the Madani font's. A stored spacing is `SPACEWIDTH` plus what a gap takes over the font's own space, so `stockLine.ts` draws it right for either font, and the older layout widens an IndoPak space through `fontSpaceWidth` (`justifiedSpace.ts`).
+The text is set on the shared 604-page Madani lines (`digital-khatt-15-lines.db`): its pages, line breaks, juz and hizb are Madani 1421's, the 1421H print's (`lineLayoutFor('dk_indopak', 'hafs')` is `'1421'` until IndoPak's own pages are served), not Madani 1441's. A line holds 16,400 units, and the 30 centred lines take the same `STOCK_LINE_WIDTHS`. Its letters are sized for 1.8 em between lines rather than 1.683 (`INDOPAK_MIN_LINE_PITCH`, see [Geometry](#geometry)), because its marks reach further below a line: of the 82 surah headers with a line above them on their page, the marks under that line reached the header's frame at 1.683 em at 58 on a 375 × 667 pt phone (the Madani 1421 text: 38), at 36 on a 360 × 740 pt phone and at 28 in the vertical view of a 393 × 852 pt phone; at 1.8 em, at 35, 4 and 4. A page is justified for 16,400 units a line whatever the size its letters are drawn at, so this leaves the stored layouts valid (no `SCHEMA_VERSION` bump). The font's own space is 200 units, twice the Madani font's. A stored spacing is `SPACEWIDTH` plus what a gap takes over the font's own space, so `stockLine.ts` draws it right for either font, and the older layout widens an IndoPak space through `fontSpaceWidth` (`justifiedSpace.ts`).
 
 ### The rules
 
@@ -235,3 +235,4 @@ Nothing here stands in its way: the words DB keeps the Hafs slots, and the rules
 5. Check Madani 1405 too. Nothing here should change a pixel of it.
 6. A change to Madani 1441 alone (its lines, `STOCK_LINE_WIDTHS_1441`, `madinaLineWidths1441`) must leave every other font as it was: the 1421H lines, their identity (`MUSHAF_TABLES_SHA256`) and their widths. `mushafTables1441.test.ts`, `DigitalKhattDataService.lineLayout.test.ts`, `dkStockLayout.test.ts` and `QuranTextService.lineWidths.test.ts` pin both line layouts; `pageTextIdentity.test.tsx`, `mushaf1440Rewayat.test.ts` and `readingViews.lineLayout.test.tsx` switch between them, and `DigitalKhattDataService.indopak.test.ts` from IndoPak to Madani 1441 and back.
 7. After a change to the IndoPak rules, run `scripts/indopak/compare-justifier.mjs` (see [IndoPak](#indopak)), and look at IndoPak pages 1, 2, 3, 50, 566 and 604.
+8. A page count written as a number (604, 610 or their neighbours) fails `pageBounds.scan.test.ts` unless that test lists its file with the reason: take the count from `PAGE_COUNT` or `getPageCount()`.

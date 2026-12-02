@@ -18,9 +18,10 @@
  */
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
-import {lineLayoutForRenderer} from '../mushafLineLayout';
+import {lineLayoutFor} from '../mushafLineLayout';
 import {
   MUSHAF_TABLES_1441_SHA256,
+  MUSHAF_TABLES_INDOPAK_SHA256,
   MUSHAF_TABLES_SHA256,
 } from '../rewayahDataManifest';
 
@@ -414,9 +415,10 @@ describe('choosing a font (selectMushafRenderer)', () => {
 //  I3 tryGetVerseText(vk, r) is null or r's own text, never another's;
 //  I4 once everything settles, store and service agree and nothing loads;
 //  I5 the layout identity names the served rewayah;
-//  I6 and the tables of the lines the font in the store is set on (Madani
-//     1441 is set on the 1441H print's lines, every other font on the 1421H
-//     print's).
+//  I6 and the tables of the lines the font in the store is set on with the
+//     served rewayah (lineLayoutFor: Madani 1441 is set on the 1441H print's
+//     lines, every other font on the 1421H print's until IndoPak's own pages
+//     are served).
 describe.each([
   ['with Mushaf 1440', ['dk_v1', 'dk_v2', 'qcf_v2']],
   ['with IndoPak', ['dk_v1', 'dk_v2', 'dk_indopak']],
@@ -464,12 +466,14 @@ describe.each([
       if (key && !key.startsWith(`${served}@`)) {
         violations.add(`I5 ${where}: ${key} while serving ${served}`);
       }
-      const lines = lineLayoutForRenderer(settings.mushafRenderer);
-      const tables = (
-        lines === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256
-      ).slice(0, 8);
+      const lines = lineLayoutFor(settings.mushafRenderer, service.rewayah);
+      const tables = {
+        '1421': MUSHAF_TABLES_SHA256,
+        '1441': MUSHAF_TABLES_1441_SHA256,
+        indopak: MUSHAF_TABLES_INDOPAK_SHA256,
+      }[lines].slice(0, 8);
       if (key && key.split('@')[1].split('.')[1] !== tables) {
-        violations.add(`I6 ${where}: ${key} on the ${lines}H lines`);
+        violations.add(`I6 ${where}: ${key} on the '${lines}' lines`);
       }
     };
     service.subscribeCacheChanges(() => check('cache change'));

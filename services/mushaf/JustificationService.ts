@@ -24,6 +24,7 @@ import {
   STOCK_LINE_UNITS,
   usesStockLayout,
 } from './dkStockLayout';
+import type {MushafLineLayout} from './mushafLineLayout';
 // @ai-end
 
 const lineParStyle = {
@@ -229,10 +230,12 @@ function simpleRuleOfWord(wordInfo: WordInfo): SimpleRule | null {
 }
 // @ai-end
 
+// @ai-start
 // Per-partition page-cache bound. A reader rarely keeps more than a handful of
 // recently visited pages hot; the MMKV layer backs anything evicted, so a
-// modest cap keeps the in-memory cache useful without growing toward 604
-// pages per rewayah/font/ratio partition.
+// modest cap keeps the in-memory cache useful without growing toward a whole
+// mushaf per rewayah/font/ratio partition.
+// @ai-end
 const MAX_CACHED_PAGES_PER_PARTITION = 50;
 
 // --- JustService class ---
@@ -1210,7 +1213,8 @@ export class JustService {
 
     // @ai-start
     // A stock family (dkStockLayout.ts) is justified on its stock text, with
-    // its own line widths, and its basmala is never justified as text.
+    // its own line widths, and its basmala is not justified as text unless
+    // the layout gives it a width (below).
     const stock = usesStockLayout(fontFamily);
     const paraBuilder = Skia.ParagraphBuilder.Make(
       stock ? stockLineParStyle : lineParStyle,
@@ -1234,7 +1238,13 @@ export class JustService {
         ? quranTextService.getStockLine(pageNumber, lineIndex).info
         : quranTextService.analyzeText(pageNumber, lineIndex);
 
-      if (stock && lineInfo.lineType !== 0) {
+      // A basmala the layout gives a width of its own (IndoPak 2:2) is
+      // justified on that width as text, as the reference does on pages 1-2.
+      if (
+        stock &&
+        lineInfo.lineType !== 0 &&
+        !(lineInfo.lineType === 2 && lineInfo.lineWidthRatio !== 1)
+      ) {
         result.push({
           fontFeatures: new Map(),
           simpleSpacing: SPACEWIDTH,
@@ -1362,6 +1372,16 @@ export function reviver(key: string, value: unknown): unknown {
   return value;
 }
 
+// @ai-start
+// The suffix of the partitions of pages set on each line layout
+// (mushafLineLayout.ts).
+const LINE_LAYOUT_PARTITION: Readonly<Record<MushafLineLayout, string>> = {
+  '1421': '',
+  '1441': '+1441',
+  indopak: '+indopak',
+};
+// @ai-end
+
 function getPageLayoutCache(
   fontSizeLineWidthRatio: number,
   fontFamily: string,
@@ -1378,13 +1398,15 @@ function getPageLayoutCache(
   // the older way, at any ratio: the two are kept apart here as they are
   // where they are stored (MushafLayoutCacheService's layoutFontKey).
   const layoutKind = usesStockLayout(fontFamily) ? '+stock' : '';
-  // So are pages set on the 1441H print's lines (Madani 1441), as the data
-  // identity that names their stored layouts does; the pages on the 1421H
-  // print's lines keep their keys. Required lazily, as in getPageLayout.
+  // So are pages set on the 1441H print's lines (Madani 1441) and on
+  // IndoPak's own, as the data identity that names their stored layouts
+  // does; the pages on the 1421H print's lines keep their keys. A stand-in
+  // service without servedLineLayout (tests) reads as those lines. Required
+  // lazily, as in getPageLayout.
   const {digitalKhattDataService} =
     require('./DigitalKhattDataService') as typeof import('./DigitalKhattDataService');
   const lines =
-    digitalKhattDataService?.servedLineLayout === '1441' ? '+1441' : '';
+    LINE_LAYOUT_PARTITION[digitalKhattDataService?.servedLineLayout ?? '1421'];
   const cacheKey = `${fontFamily}${layoutKind}${lines}::${rewayah}::${fontSizeLineWidthRatio}`;
   // @ai-end
   const existing = pageLayoutsCache.get(cacheKey);

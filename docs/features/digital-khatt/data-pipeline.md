@@ -168,6 +168,6 @@ When replacing DB assets:
 3. all pages have expected line rows.
 4. each line has valid `first_word_id <= last_word_id`.
 5. `surah_name` rows carry correct `surah_number`.
-6. pages 1..604 resolve in `pageToSurah`.
+6. every page of the layout (1..604; 1..610 on IndoPak's own lines) resolves in `pageToSurah`.
 7. page 1/2 and 600+ special line ratio pages still render as expected.
 

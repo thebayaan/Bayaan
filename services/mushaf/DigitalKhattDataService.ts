@@ -7,12 +7,19 @@ import {
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 import {
   MUSHAF_TABLES_1441_SHA256, // @ai
+  MUSHAF_TABLES_INDOPAK_SHA256, // @ai
   MUSHAF_TABLES_SHA256,
   REWAYAH_DATA_MANIFEST,
   REWAYAH_DATA_MD5,
 } from './rewayahDataManifest';
 // @ai-start
-import {lineLayoutForRenderer, type MushafLineLayout} from './mushafLineLayout';
+import {
+  EDITION_OF_LAYOUT,
+  lineLayoutFor,
+  PAGE_COUNT,
+  type MushafLineLayout,
+  type PageEdition,
+} from './mushafLineLayout';
 // @ai-end
 import {
   checkWordsTable,
@@ -167,12 +174,14 @@ const AUX_DB_DATA: Readonly<Record<DkAuxDbId, AuxDbConfig>> = {
 // ── The IndoPak page text ───────────────────────────────────────────────────
 //
 // Renderer dk_indopak draws DigitalKhatt's own IndoPak text on the mushaf
-// page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots, verse
-// keys and 604-page layout, with IndoPak words. The page lines (getLineText,
-// getWordText, getWordInfo: what is drawn and every overlay's offsets) read
-// it while the reader shows Hafs under that renderer and the words have
-// loaded; the verse getters (getVerseWords, getVerseText: the player, the
-// lists, shares) keep the Uthmani words, which every other surface draws.
+// page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots and
+// verse keys, with IndoPak words, on the lines `lineLayoutFor` gives renderer
+// dk_indopak (IndoPak's own 610 pages once INDOPAK_OWN_PAGES is true, see
+// mushafLineLayout.ts). The page lines (getLineText, getWordText,
+// getWordInfo: what is drawn and every overlay's offsets) read it while the
+// reader shows Hafs under that renderer and the words have loaded; the verse
+// getters (getVerseWords, getVerseText: the player, the lists, shares) keep
+// the Uthmani words, which every other surface draws.
 /** The text the page lines draw: the rewayah's words, or the IndoPak text. */
 export type DkPageText = 'uthmani' | 'indopak';
 
@@ -321,11 +330,16 @@ function makeDataIdentity(
   return identity;
 }
 
+/** The tables of each line layout (rewayahDataManifest.ts). */
+const TABLES_SHA256: Readonly<Record<MushafLineLayout, string>> = {
+  '1421': MUSHAF_TABLES_SHA256,
+  '1441': MUSHAF_TABLES_1441_SHA256,
+  indopak: MUSHAF_TABLES_INDOPAK_SHA256,
+};
+
 /** The sha8 that names the tables of a line layout in a data identity. */
 function layoutTablesSha8(layout: MushafLineLayout): string {
-  const sha256 =
-    layout === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256;
-  return sha256.slice(0, SHA8_LENGTH);
+  return TABLES_SHA256[layout].slice(0, SHA8_LENGTH);
 }
 
 /** `identity` naming the tables of `layout` (itself when it already does). */
@@ -355,7 +369,7 @@ function assetSha256(file: DkDbAssetFile): string {
  * Identity of the data a rewayah loads in this build (from the bundled
  * manifest), whether or not it is loaded. Null for rewayat without DK data.
  * @ai `layout`: the line layout of the pages (mushafLineLayout.ts); the words
- * are the same on both.
+ * are the same on every one.
  */
 export function getRewayahDataIdentity(
   rewayah: RewayahId,
@@ -392,14 +406,15 @@ function indopakSha8(): string {
 
 /**
  * Identity key of the page text renderer dk_indopak draws in this build
- * (Hafs with the IndoPak words, on that renderer's line layout: the 1421H
- * print's), whether or not it is loaded: the key the layouts of that text
- * are kept under.
+ * (Hafs with the IndoPak words, on that renderer's line layout
+ * (lineLayoutFor): the 1421H print's until IndoPak's own pages are served),
+ * whether or not it is loaded: the key the layouts of that text are kept
+ * under.
  */
 export function getIndoPakTextIdentityKey(): string {
   const hafs = getRewayahDataIdentity(
     'hafs',
-    lineLayoutForRenderer('dk_indopak'),
+    lineLayoutFor('dk_indopak', 'hafs'),
   );
   if (!hafs) throw new Error('[DigitalKhatt] No Hafs data bundled');
   return dataIdentityKey({...hafs, indopakSha8: indopakSha8()});
@@ -741,7 +756,9 @@ export class DigitalKhattDataService {
     // store (tests) may only offer getState.
     if (typeof useMushafSettingsStore?.subscribe === 'function') {
       useMushafSettingsStore.subscribe(state =>
-        this.setLineLayout(lineLayoutForRenderer(state.mushafRenderer)),
+        this.setLineLayout(
+          lineLayoutFor(state.mushafRenderer, this.currentRewayah),
+        ),
       );
     }
   }
@@ -804,16 +821,28 @@ export class DigitalKhattDataService {
   // @ai-start
   /**
    * The line layout the pages are set on (mushafLineLayout.ts): that of the
-   * font in the settings store. Madani 1441 is set on the 1441H print's
-   * lines, every other font on the 1421H print's.
+   * font in the settings store with the committed rewayah (lineLayoutFor).
+   * Madani 1441 is set on the 1441H print's lines, every other font on the
+   * 1421H print's until IndoPak's own pages are served.
    */
   get servedLineLayout(): MushafLineLayout {
     if (this.lineLayout === null) {
-      this.lineLayout = lineLayoutForRenderer(
+      this.lineLayout = lineLayoutFor(
         useMushafSettingsStore.getState().mushafRenderer,
+        this.currentRewayah,
       );
     }
     return this.lineLayout;
+  }
+
+  /** How the served pages are numbered (mushafLineLayout.ts). */
+  get servedPageEdition(): PageEdition {
+    return EDITION_OF_LAYOUT[this.servedLineLayout];
+  }
+
+  /** Pages of the served edition: 604 or 610. */
+  getPageCount(): number {
+    return PAGE_COUNT[this.servedPageEdition];
   }
 
   /**

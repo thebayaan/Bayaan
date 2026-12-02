@@ -7,8 +7,10 @@
  * layout identity key, and every line of the 604 pages and the text of every
  * verse, byte for byte. BASELINE holds what this file found at 262616e1, run
  * there with BASELINE_PRINT=1 (the lines and the verses as SHA-256 of their
- * JSON). dk_1441 (Madani 1441) came after, on lines of its own:
- * DigitalKhattDataService.lineLayout.test.ts covers it.
+ * JSON). dk_1441 (Madani 1441) came after, on lines of its own, and Warsh
+ * under dk_indopak is served the Uthmani text: their three rows are what
+ * this file found at 782a61bd, before IndoPak's own pages were a line
+ * layout. Every case serves the Madani pages, numbered 1-604.
  */
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -60,6 +62,21 @@ const BASELINE: Record<string, Served> = {
   'warsh dk_v1': WARSH,
   'warsh dk_v2': WARSH,
   'warsh qcf_v2': WARSH,
+  // As at 782a61bd: the 1441H print's lines (Madani 1441), and Warsh under
+  // dk_indopak, which serves it as dk_v2 does.
+  'hafs dk_1441': {
+    identity: 'hafs@d6f5ffbd.9774529d',
+    lineCount: 9046,
+    lines: 'd2ac5daeba6bed31b3f02da992cfeb6b08fec59429638f4a8a841e78ff809b77',
+    verses: HAFS.verses,
+  },
+  'warsh dk_1441': {
+    identity: 'warsh@de226764.9774529d.0971c088',
+    lineCount: 9046,
+    lines: '937d3927bd49749164834532d0ecd730b42f44fa17ce095301e2764059c26cda',
+    verses: WARSH.verses,
+  },
+  'warsh dk_indopak': WARSH,
 };
 
 const CASES: [RewayahId, MushafRenderer][] = [
@@ -69,6 +86,9 @@ const CASES: [RewayahId, MushafRenderer][] = [
   ['warsh', 'dk_v1'],
   ['warsh', 'dk_v2'],
   ['warsh', 'qcf_v2'],
+  ['hafs', 'dk_1441'],
+  ['warsh', 'dk_1441'],
+  ['warsh', 'dk_indopak'],
 ];
 
 const sha256 = (value: unknown) =>
@@ -98,6 +118,20 @@ async function served(
   useMushafSettingsStore.setState({rewayah, mushafRenderer});
   const dk = new DigitalKhattDataService();
   await dk.initialize();
+  // The Madani pages, numbered 1-604, and no page after them.
+  expect({
+    rewayah,
+    mushafRenderer,
+    edition: dk.servedPageEdition,
+    pages: dk.getPageCount(),
+    after: dk.getPageLines(605),
+  }).toEqual({
+    rewayah,
+    mushafRenderer,
+    edition: 'madani',
+    pages: 604,
+    after: [],
+  });
   const lines: string[] = [];
   for (let page = 1; page <= 604; page++) {
     for (const line of dk.getPageLines(page)) lines.push(dk.getLineText(line));
@@ -111,7 +145,7 @@ async function served(
 }
 
 (hasNodeSqlite() ? describe : describe.skip)(
-  'the Uthmani words of dk_v1, dk_v2 and qcf_v2, as at 262616e1',
+  'the Uthmani words of dk_v1, dk_v2 and qcf_v2, as at 262616e1, and of dk_1441 and of Warsh under dk_indopak, as at 782a61bd',
   () => {
     let spies: jest.SpyInstance[] = [];
     beforeAll(() => {
