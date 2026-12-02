@@ -44,7 +44,9 @@ const PROBE_LINE =
 /** One word of it. */
 const PROBE_WORD = 'يُؤْمِنُونَ';
 
-/** Px per em the line is drawn at here: a phone's text size, about. */
+/** Px per em the line is drawn at here: about a phone's text size in
+ *  landscape, or a tablet's. A phone in portrait draws at about 20 to 25
+ *  (dkPageGeometry). */
 const DRAW_SIZE = 40;
 /** The gap widths checked, in font units (the font's own space is SPACEWIDTH). */
 const SIMPLE_SPACING = 187.5;

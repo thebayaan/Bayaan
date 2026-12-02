@@ -23,8 +23,15 @@
  * A line of the stock layout (dkStockLayout.ts) registers its paragraph with
  * how it is read (stockLine.ts): the paragraph holds an override character
  * and the line's stock text, and is drawn narrowed sideways. `mockStock.lines`
- * names the lines the stand-in registers so. The last block pins the geometry
- * a page of a family set the stock way gives its lines and its justifier.
+ * names the lines the stand-in registers so. The block before the last pins
+ * the geometry a page of a family set the stock way gives its lines and its
+ * justifier.
+ *
+ * The last block pins which surah titles of the vertical view are told of a
+ * line drawn above them (SkiaSurahHeader's hasLineAbove), also on a page on
+ * screen that switches family: its pages are stacked with no gap, so a title
+ * that opens a page is under the last line of the page above.
+ * SkiaSurahHeader is a stand-in that keeps what it was last told.
  */
 
 import React, {act} from 'react';
@@ -107,6 +114,9 @@ const mockLineProps = new Map<
 const mockLayoutAsks: {ratio: number; page: number; fontFamily: string}[] = [];
 /** The family of each quranTextService.getLineInfo call. */
 const mockLineInfoFamilies: (string | undefined)[] = [];
+/** What each stand-in SkiaSurahHeader was last told of a line above it, by
+ *  its yPos. */
+const mockHeaders = new Map<number, boolean | undefined>();
 const mockHighlightLayers = {
   last: null as {playbackColor: string; selectionColor: string} | null,
 };
@@ -421,7 +431,10 @@ jest.mock('../SkiaLine', () => {
 });
 jest.mock('../SkiaSurahHeader', () => ({
   __esModule: true,
-  default: () => null,
+  default: ({yPos, hasLineAbove}: {yPos: number; hasLineAbove?: boolean}) => {
+    mockHeaders.set(yPos, hasLineAbove);
+    return null;
+  },
 }));
 jest.mock('../pageOverlays', () => ({
   computeLineAllahNameColorMaps: () => null,
@@ -1081,4 +1094,135 @@ describe('the text geometry of a page', () => {
       expect(new Set(mockLineInfoFamilies)).toEqual(new Set([V2]));
     },
   );
+});
+
+// ── The surah titles of the vertical view ───────────────────────────────
+
+describe('the surah titles of MushafPageContent', () => {
+  /** A page that opens with a title, and has another on its fourth line. */
+  function titledPage(): void {
+    mockPage.lines = [
+      {line_type: 'surah_name', surah_number: 3},
+      {line_type: 'basmallah', surah_number: 3},
+      {line_type: 'ayah', surah_number: 3},
+      {line_type: 'surah_name', surah_number: 4},
+    ];
+    mockPage.texts = ['', 'basmala', 'first verse', ''];
+    mockPage.layout = mockPage.lines.map(() => ({}));
+    mockPage.identity = 'hafs@1';
+  }
+  /** A page whose one title is on its second line, under the last verse of
+   *  the surah before it (as on pages 586, 590 and 595). */
+  function titleOnSecondLine(): void {
+    mockPage.lines = [
+      {line_type: 'ayah', surah_number: 80},
+      {line_type: 'surah_name', surah_number: 81},
+      {line_type: 'basmallah', surah_number: 81},
+      {line_type: 'ayah', surah_number: 81},
+    ];
+    mockPage.texts = ['last verse', '', 'basmala', 'first verse'];
+    mockPage.layout = mockPage.lines.map(() => ({}));
+    mockPage.identity = 'hafs@1';
+  }
+  /** The families, and the stock switch, of pages not set the stock way. */
+  const OLDER = [
+    {name: 'Madani 1405', fontFamily: 'DigitalKhattV1', stockOn: true},
+    {name: 'IndoPak', fontFamily: 'DigitalKhattIndoPak', stockOn: true},
+    {
+      name: 'Madani 1421 with the stock layout off',
+      fontFamily: 'DigitalKhattV2',
+      stockOn: false,
+    },
+  ];
+  const renderPage = (pageNumber: number, fontFamily: string) => (
+    <MushafPageContent
+      pageNumber={pageNumber}
+      fontMgr={{} as never}
+      textColor="#111111"
+      dividerColor="#666666"
+      showTajweed={false}
+      indexedTajweedData={null}
+      fontFamily={fontFamily}
+      arabicTextWeight="normal"
+      showAllahNameHighlight={false}
+      allahNameHighlightColor="#000000"
+      rewayah="hafs"
+      showRewayahDiffs={false}
+      textIdentity={mockPage.identity}
+      dividerFont={{} as never}
+      nameFontSize={10}
+      onTap={onTap}
+      render={CONTINUOUS}
+      pageHeight={15 * CONTINUOUS.baseLineHeight}
+    />
+  );
+  /** What the title that opens the page and the one on its fourth line were
+   *  told of a line above them. */
+  const titles = () => ({
+    opening: mockHeaders.get(0),
+    fourthLine: mockHeaders.get(3 * CONTINUOUS.baseLineHeight),
+  });
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+  beforeEach(() => {
+    titledPage();
+    mockHeaders.clear();
+  });
+
+  afterEach(() => {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+  });
+
+  // Page 2 is the first page with a page above it.
+  it.each([2, PAGE])(
+    'tells a title that opens page %i, in a family set the stock way, of the last line of the page above',
+    pageNumber => {
+      setStockDrawingSupported(true);
+      renderer = mount(renderPage(pageNumber, 'DigitalKhattV2'));
+      expect(mockHeaders.size).toBe(2);
+      expect(titles()).toEqual({opening: true, fourthLine: true});
+    },
+  );
+
+  it('tells a title that opens page 1 of none: no page is above it', () => {
+    setStockDrawingSupported(true);
+    renderer = mount(renderPage(1, 'DigitalKhattV2'));
+    expect(titles()).toEqual({opening: false, fourthLine: true});
+  });
+
+  it.each(OLDER)(
+    '$name: tells a title that opens a page of no line above it, and one lower down of the line above it, as before',
+    ({fontFamily, stockOn}) => {
+      setStockDrawingSupported(stockOn);
+      renderer = mount(renderPage(PAGE, fontFamily));
+      expect(titles()).toEqual({opening: false, fourthLine: true});
+    },
+  );
+
+  it.each([
+    {name: 'Madani 1421', fontFamily: 'DigitalKhattV2', stockOn: true},
+    ...OLDER,
+  ])(
+    '$name: tells a title on the second line of a page of the line above it',
+    ({fontFamily, stockOn}) => {
+      titleOnSecondLine();
+      setStockDrawingSupported(stockOn);
+      renderer = mount(renderPage(PAGE, fontFamily));
+      expect(mockHeaders.size).toBe(1);
+      expect(mockHeaders.get(CONTINUOUS.baseLineHeight)).toBe(true);
+    },
+  );
+
+  it('tells a title that opens a page anew when the page, on screen, switches family', () => {
+    // The vertical list is keyed by its width only (main.tsx): a switch of
+    // family draws the pages it has again, with the new family.
+    setStockDrawingSupported(true);
+    renderer = mount(renderPage(PAGE, 'DigitalKhattV1'));
+    expect(titles().opening).toBe(false);
+    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattV2')));
+    expect(titles().opening).toBe(true);
+    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattV1')));
+    expect(titles().opening).toBe(false);
+  });
 });

@@ -1,9 +1,10 @@
 // @ai-generated
 /**
  * Where the text column of a DigitalKhatt page sits in its content width, and
- * how large its letters are. One place for the paged view (SkiaPage), the
- * vertical view (continuousRenderConstants.ts) and MushafPageIcon, so the
- * size a page is justified for is always the size it is drawn at.
+ * how large its letters are. One place for the paged view (SkiaPage) and the
+ * vertical view (continuousRenderConstants.ts), so the size a page is
+ * justified for is always the size it is drawn at. MushafPageIcon, which no
+ * screen renders, follows it too.
  */
 import {FONTSIZE, MARGIN, PAGE_WIDTH} from './QuranTextService';
 import {STOCK_LINE_UNITS, STOCK_MIN_LINE_PITCH} from './dkStockLayout';

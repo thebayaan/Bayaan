@@ -54,12 +54,14 @@ Because the answer is only known once fonts have loaded, anything keyed on the l
 
 ## Geometry
 
-`dkPageGeometry(contentWidth, stockLayout, linePitch)` in `services/mushaf/dkPageGeometry.ts` is the one place that turns a content width into the text column and the text size. The paged view (`SkiaPage`), the vertical view (`continuousRenderConstants.ts`) and `MushafPageIcon` all take their numbers from it, so a page is always justified for the size it is drawn at.
+`dkPageGeometry(contentWidth, stockLayout, linePitch)` in `services/mushaf/dkPageGeometry.ts` is the one place that turns a content width into the text column and the text size. The paged view (`SkiaPage`) and the vertical view (`continuousRenderConstants.ts`) take their numbers from it, so a page is always justified for the size it is drawn at. `MushafPageIcon`, which no screen renders, follows it too.
 
 - The column is the same as the older layout's: margins of 400 units on a page of 17,000.
 - The stock layout puts 16,400 units in that column, so `fontSize = lineWidth * FONTSIZE / STOCK_LINE_UNITS`.
 - `linePitch` is the distance from one line to the next. Where it is under `STOCK_MIN_LINE_PITCH` (1.683 em) at that size, the letters are sized down to it, never under the older layout's size, and the column narrows with them. This happens on 375 × 667 pt phones, on an iPad mini in landscape and in an unfolded phone's window.
 - A line always holds `STOCK_LINE_UNITS` whatever the screen, so one justification of a page serves every screen.
+
+The vertical view stacks its pages with no gap, and the marks under a page's last line are drawn into the first line of the page below (`canvasBottomOverflow`). `SkiaSurahHeader` leaves the top 0.08 of a title's line to the line above it when there is one. For a family set the stock way, whose larger letters reach further down, `MushafPageContent` counts the last line of the page above as that line (`hasLineAbove`) for a title that opens any page but page 1. Measured with Madani 1421 in Hafs on a 393 × 852 pt phone, the line above then touches 7 of the 31 titles that open a page after page 1 instead of 28, and on a 375 × 667 pt phone 15 instead of 30. The older layout and Mushaf 1440's own pages keep a page-opening title at the top of its line.
 
 ## The line's text
 
@@ -177,15 +179,11 @@ The 18 pages that take a surah title from the page before are the most condensed
 
 ### Review pages
 
-Look at pages 507, 499, 77, 377, 350 and 585 (the most narrowed lines and the most condensed pages), 76 (it gives its title to 77), 528, 600 and 602 (the centred lines whose width is derived), and 1, 2 and 604, in the paged and the vertical view. Switch between Madani 1421 and Madani 1441 with a page open: the page redraws on the other lines and nothing else moves. In the vertical view, scroll from 331 into 332 and from 506 into 507 too: see the known limit below.
+Look at pages 507, 499, 77, 377, 350 and 585 (the most narrowed lines and the most condensed pages), 76 (it gives its title to 77), 528, 600 and 602 (the centred lines whose width is derived), and 1, 2 and 604, in the paged and the vertical view. Switch between Madani 1421 and Madani 1441 with a page open: the page redraws on the other lines and nothing else moves. In the vertical view, scroll from 331 into 332 and from 506 into 507 too: see [A title that opens a page](#a-title-that-opens-a-page-in-the-vertical-view).
 
-### Known limit: a title that opens a page, in the vertical view
+### A title that opens a page, in the vertical view
 
-In the vertical view the pages are stacked with no gap, and the marks under a page's last line are drawn into the top of the next page (its canvas runs `canvasBottomOverflow` past the page). `SkiaSurahHeader` moves a title's frame down by 0.08 of a line only when a line of its own page is above it, so a title on a page's first line gets no room from the page above. With the stock layout's larger letters, the line above often reaches the frame.
-
-Measured on a 393 × 852 pt phone, the line above touches the frame at 44 of Madani 1441's 49 page-opening titles, and at 28 of Madani 1421's 31. Of the 18 titles Madani 1441 moves to a surah's first page, 16 touch (342 and 367 do not). On Madani 1421 the same titles end the page before, below a line of their own page, and 16 of them clear it. The most ink is shared at 332, 507, 453, 415 and 526, where a kasra or a verse-end mark of the line above sits on the frame's top border. The text stays readable. On a 375 × 667 pt phone all 18 touch; on an 820 × 1180 pt iPad, 16. The paged view is not affected: nothing is drawn above a page's first line there.
-
-Madani 1441 leaves this as it is, because the fix changes the vertical view of every font, which this option must not do. The fix: give `SkiaSurahHeader` an optional `hasLineAbove` (when not given, `yPos >= 1`, as now), and set it where the pages are stacked: `lineIndex > 0 || pageNumber > 1` in `MushafPageContent`, and the same in `QCFPage` when `ContinuousQCFPage` draws it. That needs a flag of its own in the frame: `centerOpeningPages` is also false in the paged view of a phone in landscape. `SkiaPage` and `SurahDivider` keep the default, and no page's height changes. Measured, it clears 16 of Madani 1441's 18 (415 keeps 2 antialiased pixels, and 507 the contact Madani 1421 has at 506:15), and takes Madani 1421 from 28 contacts to 7.
+Madani 1441 is set the stock way, so in the vertical view a title that opens a page after page 1 takes the inset of a title in the middle of a page ([Geometry](#geometry)). It has 49 such titles: the 31 of Madani 1421 and the 18 it moves to a surah's first page. Measured in Hafs on a 393 × 852 pt phone, the last line of the page above touches 9 of them instead of 44: the 7 it touches on Madani 1421 (151, 282, 496, 582, 591, 602 and 604), and two moved titles, 415 (by 2 antialiased pixels) and 507. On Madani 1421, where these two end the page before (414:15 and 506:15), the line above touches them as well. On a 375 × 667 pt phone the line above touches 20 of the 49 instead of 48, on a 430 × 932 pt phone 8 instead of 44, and on an 820 × 1180 pt iPad 9 instead of 44.
 
 ## Changing it safely
 
