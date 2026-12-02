@@ -17,7 +17,14 @@ import {
   type WordInfo,
   type SubWordInfo,
 } from './QuranTextService';
-import {RLO, STOCK_LINE_UNITS, usesStockLayout} from './dkStockLayout'; // @ai
+// @ai-start
+import {
+  INDOPAK_FAMILY,
+  RLO,
+  STOCK_LINE_UNITS,
+  usesStockLayout,
+} from './dkStockLayout';
+// @ai-end
 
 const lineParStyle = {
   textAlign: TextAlign.Left,
@@ -109,6 +116,118 @@ interface SubWordsMatch {
 const dualJoinLetters = quranTextService.dualJoinLetters;
 const rightNoJoinLetters = quranTextService.rightNoJoinLetters;
 const finalAscendant = 'آادذٱأإكلهة';
+
+// @ai-start
+// --- The IndoPak rule set ---
+// applySimpleJust of DigitalKhatt's reference justifier, from digitalkhatt.org
+// (ClientApp/src/app/components/hbmedina/just.service.ts, commit 4213fab9;
+// MIT License, Copyright (c) 2024 DigitalKhatt, see THIRD_PARTY_LICENSES.md).
+// The reference lengthens the lines of its IndoPak mushaf with these rules,
+// and those of its Madinah ones with applyExperimentalJust. Its letter sets
+// are kept as they are: they hold an alef with madda above (U+0622) that
+// QuranTextService's do not, and the IndoPak text has none.
+const simpleRightNoJoin = 'آاٱأإدذرزوؤءة';
+const simpleDualJoin = 'بتثجحخسشصضطظعغفقكلمنهيئى';
+const rightKash = simpleDualJoin.replace(/[لك]/gu, '');
+const leftChars = simpleDualJoin + simpleRightNoJoin.replace('ء', '');
+const leftKashidaFina = leftChars.replace(/[وهصضطظ]/gu, '');
+const leftKashidaMedi = leftKashidaFina.replace('ه', '');
+const jhk = 'جحخ';
+const altFinPat = '^.*([بتثفكنصضسشقيئى])$';
+const finalKashidaEndWord = `^.*([${rightKash}][آاٱأإملهة])$`;
+const finalKashida = `^.*([${rightKash}][دذآاٱأإملهة])$`;
+const hahKashida = `^.*([${jhk}][${leftKashidaMedi}]).*$|^.*([${jhk}][هة])$`;
+const behBehPat = '^.+([بتثنيسشصض][بتثنيم]).+$';
+const rehPat = `.*([${rightKash}][رز])`;
+const otherPat = `.*([${rightKash}](?:[ل]|[${leftKashidaMedi}]))`;
+const kafPat = '^.*([ك].).*$';
+/** A wider final form of a subword's last letter. */
+const simpleAltFina = new RegExp(altFinPat, 'du');
+/** A kashida after a hah, or before the ascendant that ends a word. */
+const simpleHahFinaAscendant = new RegExp(
+  `${hahKashida}|${finalKashidaEndWord}`,
+  'du',
+);
+/** Every rule: group 1 is a wider final form, group 8 a kaf, and every other
+ *  group a kashida. */
+const simpleAnyRule = new RegExp(
+  [
+    altFinPat,
+    hahKashida,
+    finalKashida,
+    behBehPat,
+    rehPat,
+    otherPat,
+    kafPat,
+  ].join('|'),
+  'du',
+);
+const SIMPLE_KAF_GROUP = 8;
+/** Levels the reference gives its IndoPak lines, of wider forms and of
+ *  kashidas alike. */
+const SIMPLE_JUST_LEVELS = 2;
+
+const enum SimpleRuleKind {
+  AltFina = 1,
+  HahFinaAscendant = 2,
+  Any = 3,
+}
+
+/** The one rule a word takes in the IndoPak rule set. */
+interface SimpleRule {
+  kind: SimpleRuleKind;
+  subWordIndex: number;
+  /** The group of the pattern that matched. */
+  group: number;
+  /** Index, among the subword's base letters, of the group's first letter. */
+  baseIndex: number;
+}
+
+function simpleRuleOf(
+  kind: SimpleRuleKind,
+  subWordIndex: number,
+  match: RegExpExecArray,
+): SimpleRule | null {
+  const indices = (
+    match as RegExpExecArray & {indices?: ([number, number] | undefined)[]}
+  ).indices;
+  if (!indices) return null;
+  // The reference takes the last group that took part; only one does.
+  let group = 0;
+  for (let index = 1; index < indices.length; index++) {
+    if (indices[index]) group = index;
+  }
+  const range = indices[group];
+  return group > 0 && range
+    ? {kind, subWordIndex, group, baseIndex: range[0]}
+    : null;
+}
+
+/**
+ * The rule of a word, found as the reference finds it: a wider final form of
+ * its last subword's last letter; else, unless the word ends in a yeh, a
+ * kashida after a hah or before the ascendant that ends that subword; else
+ * the first rule of the last subword that has one. Null for a word with none
+ * (a verse number has no base letter).
+ */
+function simpleRuleOfWord(wordInfo: WordInfo): SimpleRule | null {
+  if (!wordInfo.baseText.length) return null;
+  const lastIndex = wordInfo.subwords.length - 1;
+  const lastText = wordInfo.subwords[lastIndex].baseText;
+  let match = simpleAltFina.exec(lastText);
+  if (match) return simpleRuleOf(SimpleRuleKind.AltFina, lastIndex, match);
+  if ('يئى'.includes(wordInfo.baseText.slice(-1))) return null;
+  match = simpleHahFinaAscendant.exec(lastText);
+  if (match) {
+    return simpleRuleOf(SimpleRuleKind.HahFinaAscendant, lastIndex, match);
+  }
+  for (let subIndex = lastIndex; subIndex >= 0; subIndex--) {
+    match = simpleAnyRule.exec(wordInfo.subwords[subIndex].baseText);
+    if (match) return simpleRuleOf(SimpleRuleKind.Any, subIndex, match);
+  }
+  return null;
+}
+// @ai-end
 
 // Per-partition page-cache bound. A reader rarely keeps more than a handful of
 // recently visited pages hot; the MMKV layer backs anything evicted, so a
@@ -258,7 +377,7 @@ export class JustService {
           layoutResults,
           desiredWidth,
         };
-        this.applyExperimentalJust(justInfo);
+        this.stretchLine(justInfo); // @ai
         justResults = justInfo;
         currentLineWidth = justResults.textLineWidth;
       }
@@ -294,7 +413,10 @@ export class JustService {
    *    stays under the line's width, and none is taken back;
    *  - a line wider than its width is narrowed sideways (`xScale`), at the
    *    font's own spaces, and keeps its letters' size.
-   * Spacings are in font units.
+   * Spacings are in font units, SPACEWIDTH being the font's own space,
+   * whatever its width (the IndoPak face's is 200 units): stockLine.ts draws
+   * a gap that much wider than the font's space. Letters are lengthened by
+   * the family's rules (stretchLine).
    *
    * A lengthening step's gain is measured on its word alone, as the reference
    * measures it. Where the font sets a word closer to its neighbour (a kaf
@@ -339,7 +461,7 @@ export class JustService {
           layoutResults,
           desiredWidth,
         };
-        this.applyExperimentalJust(justInfo);
+        this.stretchLine(justInfo);
         fontFeatures = justInfo.fontFeatures;
         currentLineWidth = justInfo.textLineWidth;
       }
@@ -373,6 +495,72 @@ export class JustService {
     const width = Math.round(paragraph.getLongestLine());
     paragraph.dispose();
     return width;
+  }
+  // @ai-end
+
+  // @ai-start
+  /**
+   * Lengthens letters of a line by its family's rules, as the reference
+   * justifier does by mushaf: the IndoPak rules (applySimpleJust) for the
+   * IndoPak family, the Madinah ones (applyExperimentalJust) otherwise.
+   */
+  private stretchLine(justInfo: JustInfo): void {
+    if (this.fontFamily === INDOPAK_FAMILY) {
+      this.applySimpleJust(justInfo);
+    } else {
+      this.applyExperimentalJust(justInfo);
+    }
+  }
+
+  /**
+   * The reference's IndoPak rules (applySimpleJust), with the arguments its
+   * stretchLine gives them: every word, not one word at a time, and two
+   * levels of wider forms and of kashidas. Each word has one rule
+   * (simpleRuleOfWord). A level applies each word's rule once more, from the
+   * line's last word to its first. A step that would take the line to its
+   * width or past it ends the stretching; one the rule forbids, or that
+   * changes nothing, moves on to the next word.
+   */
+  private applySimpleJust(justInfo: JustInfo): void {
+    const wordInfos = this.lineTextInfo.wordInfos;
+    const rules = wordInfos.map(simpleRuleOfWord);
+    for (let level = 1; level <= SIMPLE_JUST_LEVELS; level++) {
+      for (let wordIndex = wordInfos.length - 1; wordIndex >= 0; wordIndex--) {
+        const rule = rules[wordIndex];
+        if (!rule) continue;
+        const {kind, subWordIndex, group, baseIndex} = rule;
+        let result: AppliedResult;
+        if (
+          kind === SimpleRuleKind.AltFina ||
+          (kind === SimpleRuleKind.Any && group === 1)
+        ) {
+          const wordInfo = wordInfos[wordIndex];
+          result = this.applyAlternate(
+            justInfo,
+            wordIndex,
+            wordInfo.startIndex +
+              wordInfo.subwords[subWordIndex].baseIndexes[baseIndex],
+          );
+        } else if (kind === SimpleRuleKind.Any && group === SIMPLE_KAF_GROUP) {
+          result = this.applyKaf(
+            justInfo,
+            wordIndex,
+            subWordIndex,
+            baseIndex,
+            baseIndex + 1,
+          );
+        } else {
+          result = this.applyKashida(
+            justInfo,
+            wordIndex,
+            subWordIndex,
+            baseIndex,
+            baseIndex + 1,
+          );
+        }
+        if (result === AppliedResult.Overflow) return;
+      }
+    }
   }
   // @ai-end
 

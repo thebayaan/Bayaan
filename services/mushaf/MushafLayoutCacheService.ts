@@ -2,6 +2,7 @@ import type {MMKV} from 'react-native-mmkv';
 
 import {
   digitalKhattDataService,
+  getIndoPakTextIdentityKey, // @ai
   getRewayahDataIdentityKey,
 } from './DigitalKhattDataService';
 import {type JustResultByLine, replacer, reviver} from './JustificationService';
@@ -27,7 +28,11 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 // v12: a newer build of the DigitalKhattV2 font file, and that family's
 // stock layout (dkStockLayout.ts), whose layouts are stored under a key of
 // their own (layoutFontKey).
-const SCHEMA_VERSION = 12;
+// v13: renderer dk_indopak draws DigitalKhatt's IndoPak text (its layouts are
+// kept under the identity of that text), set the stock way with DigitalKhatt's
+// IndoPak justification rules. The bump drops the IndoPak layouts of the
+// Uthmani text, which were kept under the Hafs identity.
+const SCHEMA_VERSION = 13;
 // @ai-end
 const SCHEMA_VERSION_KEY = 'dk_schema_version';
 const KEY_PREFIX = 'dk';
@@ -201,7 +206,9 @@ class MushafLayoutCacheService {
    * for their rewayah (left behind by a data update), and malformed `dk:`
    * keys. Returns the number of removed entries.
    * @ai A rewayah has an identity for each line layout of the pages
-   * (mushafLineLayout.ts): the layouts filed under either are kept.
+   * (mushafLineLayout.ts), and Hafs one more, that of the IndoPak text on the
+   * 1421H lines (getIndoPakTextIdentityKey): the layouts filed under any of
+   * them are kept.
    */
   pruneStaleEntries(): number {
     const currentByRewayah = new Map<string, ReadonlySet<string>>(); // @ai
@@ -226,14 +233,24 @@ class MushafLayoutCacheService {
             // No identity for it: its layouts are stale.
           }
         }
+        // Hafs drawn in the IndoPak text (renderer dk_indopak) has its own.
+        if (rewayah === 'hafs') {
+          try {
+            current.add(getIndoPakTextIdentityKey());
+          } catch {
+            // Its layouts are stale too.
+          }
+        }
         currentByRewayah.set(rewayah, current);
         // @ai-end
       }
-      // @ai: stale unless it is one of the rewayah's current identities.
+      // @ai-start
+      // Stale unless it is one of the rewayah's current identities.
       if (identity === '' || !currentByRewayah.get(rewayah)?.has(identity)) {
         this.mmkv.remove(key);
         removed += 1;
       }
+      // @ai-end
     }
     return removed;
   }

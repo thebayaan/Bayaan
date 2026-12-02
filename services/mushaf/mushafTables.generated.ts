@@ -13,6 +13,7 @@
 //   ecf5cf88a3379bb35b0e54bab91c20a1b4900715e03749d371fc455e3b6358e5 dk_words_qaloon.db
 //   2b6a35a3dc0c385a99b08901df399a2c7c50e5268c022f0a2ad352accb48d829 dk_words_doori.db
 //   ece4016e2b5c3a5f21dc8f50b411641872761594d910e5a185dd627d517bed43 dk_words_soosi.db
+//   3f7a2170fa784e06e1418f85fd265d9907c1c8244e4432857f391e7dccc0bbd4 dk_words_indopak.db
 
 export const SURAH_VERSE_COUNTS: readonly number[] = [
   7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111,

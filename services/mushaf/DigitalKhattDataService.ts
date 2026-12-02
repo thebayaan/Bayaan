@@ -49,6 +49,7 @@ const DK_DB_ASSETS = {
   'dk_words_doori.db': require('../../data/mushaf/digitalkhatt/dk_words_doori.db'),
   'dk_words_soosi.db': require('../../data/mushaf/digitalkhatt/dk_words_soosi.db'),
   'dk_readings.db': require('../../data/mushaf/digitalkhatt/dk_readings.db'), // @ai
+  'dk_words_indopak.db': require('../../data/mushaf/digitalkhatt/dk_words_indopak.db'), // @ai
 } as const;
 
 type DkDbAssetFile = keyof typeof DK_DB_ASSETS;
@@ -163,6 +164,29 @@ const AUX_DB_DATA: Readonly<Record<DkAuxDbId, AuxDbConfig>> = {
 // @ai-end
 
 // @ai-start
+// ── The IndoPak page text ───────────────────────────────────────────────────
+//
+// Renderer dk_indopak draws DigitalKhatt's own IndoPak text on the mushaf
+// page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots, verse
+// keys and 604-page layout, with IndoPak words. The page lines (getLineText,
+// getWordText, getWordInfo: what is drawn and every overlay's offsets) read
+// it while the reader shows Hafs under that renderer and the words have
+// loaded; the verse getters (getVerseWords, getVerseText: the player, the
+// lists, shares) keep the Uthmani words, which every other surface draws.
+/** The text the page lines draw: the rewayah's words, or the IndoPak text. */
+export type DkPageText = 'uthmani' | 'indopak';
+
+const INDOPAK_TEXT = {
+  dbName: 'dk_words_indopak.db', // on-device name without the content hash
+  assetFile: 'dk_words_indopak.db',
+} as const satisfies {dbName: string; assetFile: DkDbAssetFile};
+
+// The verse whose words are the basmala the IndoPak text draws on every
+// basmala line (the build checks that its 112 basmala lines are this text).
+const INDOPAK_BASMALA_VERSE = '1:1';
+// @ai-end
+
+// @ai-start
 // The Hafs basmala (layout DB has NULL word IDs for basmallah lines). Other
 // rewayat draw their own surah-opening basmala (contract C6): see
 // RewayahBasmalaService and getLineText.
@@ -261,17 +285,26 @@ export interface DKDataIdentity {
    *  lines (RewayahBasmalaService.getDataVersion, contract C6). Absent for
    *  Hafs, whose basmala is the built-in BASMALLAH_TEXT. */
   basmalaVersion?: string;
+  /** sha8 of the IndoPak words DB while the page lines draw the IndoPak
+   *  text instead of the rewayah's words (renderer dk_indopak, Hafs). */
+  indopakSha8?: string;
   // @ai-end
 }
 
 /**
  * Cache-key form of a data identity: `<rewayah>@<wordsSha8>.<layoutSha8>`,
- * plus `.<basmalaVersion>` for a rewayah with its own basmala.
+ * plus `.<basmalaVersion>` for a rewayah with its own basmala, and
+ * `.indopak-<sha8>` while the page lines draw the IndoPak text (@ai).
  */
 export function dataIdentityKey(identity: DKDataIdentity): string {
   // @ai-start
   const key = `${identity.rewayah}@${identity.wordsSha8}.${identity.layoutSha8}`;
-  return identity.basmalaVersion ? `${key}.${identity.basmalaVersion}` : key;
+  const withBasmala = identity.basmalaVersion
+    ? `${key}.${identity.basmalaVersion}`
+    : key;
+  return identity.indopakSha8
+    ? `${withBasmala}.indopak-${identity.indopakSha8}`
+    : withBasmala;
   // @ai-end
 }
 
@@ -351,6 +384,28 @@ export function getRewayahDataIdentityKey(
   return identity ? dataIdentityKey(identity) : null;
 }
 
+// @ai-start
+/** First 8 hex chars of the IndoPak words DB's sha256. */
+function indopakSha8(): string {
+  return assetSha256(INDOPAK_TEXT.assetFile).slice(0, SHA8_LENGTH);
+}
+
+/**
+ * Identity key of the page text renderer dk_indopak draws in this build
+ * (Hafs with the IndoPak words, on that renderer's line layout: the 1421H
+ * print's), whether or not it is loaded: the key the layouts of that text
+ * are kept under.
+ */
+export function getIndoPakTextIdentityKey(): string {
+  const hafs = getRewayahDataIdentity(
+    'hafs',
+    lineLayoutForRenderer('dk_indopak'),
+  );
+  if (!hafs) throw new Error('[DigitalKhatt] No Hafs data bundled');
+  return dataIdentityKey({...hafs, indopakSha8: indopakSha8()});
+}
+// @ai-end
+
 /** Asset basenames of every bundled DK DB (the manifest's key set). */
 export function getBundledDkDbAssetFiles(): string[] {
   return Object.keys(DK_DB_ASSETS);
@@ -378,6 +433,16 @@ export function getCurrentDbNamesByBase(): Map<string, string> {
     }
     byBase.set(base, name);
   }
+  // @ai-start
+  // The IndoPak words of renderer dk_indopak, like a rewayah's words.
+  byBase.set(
+    dbBaseName(INDOPAK_TEXT.dbName),
+    contentAddressedDbName(
+      INDOPAK_TEXT.dbName,
+      assetSha256(INDOPAK_TEXT.assetFile),
+    ),
+  );
+  // @ai-end
   // @ai-start
   // The auxiliary DBs too, so stale-copy sweeps and resetDatabases cover
   // their old copies. One without a manifest entry is left out instead of
@@ -651,6 +716,23 @@ export class DigitalKhattDataService {
   // the settings store by the Hafs commit (runInitialLoad, swapMain).
   private pendingFallbackFrom: RewayahId | null = null;
   // @ai-end
+  // @ai-start
+  // The IndoPak page text (see INDOPAK_TEXT): its words while renderer
+  // dk_indopak wants them, their load, the error of the last failed load or
+  // read (kept until the renderer is chosen again, so a broken copy is not
+  // read in a loop), and whether the page lines draw them now. They are
+  // drawn only once loaded: until then, and whenever they are not wanted,
+  // the page lines draw the rewayah's words.
+  private indopak: WordStore | null = null;
+  private indopakLoading: Promise<void> | null = null;
+  private indopakError: unknown = null;
+  private indopakServed = false;
+  private indopakCloses = new Set<Promise<void>>();
+  // Set while a main commit runs: the settings store changes inside it
+  // (swapMain), and the commit settles the page text itself.
+  private committing = false;
+  private rendererUnsubscribe: (() => void) | null = null;
+  // @ai-end
 
   // @ai-start
   constructor() {
@@ -668,6 +750,20 @@ export class DigitalKhattDataService {
   get initialized(): boolean {
     return this._initialized;
   }
+
+  // @ai-start
+  /**
+   * The text the page lines draw: 'indopak' while the reader shows Hafs
+   * under renderer dk_indopak and the IndoPak words have loaded, else
+   * 'uthmani' (the rewayah's words). A page draws 'indopak' in the IndoPak
+   * face and nothing else in it. Changes notify like a commit: the cache
+   * version and the layout identity key change, onRewayahChange listeners
+   * run, then cache subscribers.
+   */
+  get pageText(): DkPageText {
+    return this.indopakServed ? 'indopak' : 'uthmani';
+  }
+  // @ai-end
 
   /**
    * The rewayah whose text the main cache serves. Changes only when a load
@@ -698,6 +794,7 @@ export class DigitalKhattDataService {
    * (including the first commit when it is not Hafs), and inside the commit
    * that reloads it after a failed read (@ai), after the maps are swapped and
    * before cache subscribers are notified.
+   * @ai Also when the page text changes (pageText), with the rewayah shown.
    */
   onRewayahChange(listener: RewayahChangeListener): () => void {
     this.rewayahListeners.add(listener);
@@ -735,6 +832,8 @@ export class DigitalKhattDataService {
    * (announceMainCommit): the identity names the new tables, the cache
    * version is bumped, the onLineLayoutChange listeners run (they clear the
    * line-text and layout caches), and cache subscribers are woken.
+   * The page text is settled in the same update: the onRewayahChange
+   * listeners run too when it changed.
    */
   private setLineLayout(layout: MushafLineLayout): void {
     const previous = this.lineLayout;
@@ -745,6 +844,13 @@ export class DigitalKhattDataService {
     if (this.activeIdentity) {
       this.activeIdentity = withLineLayout(this.activeIdentity, layout);
     }
+    // The font that changes the lines can end the IndoPak page text too
+    // (IndoPak to Madani 1441). This runs before the renderer follow
+    // (followRenderer, subscribed later), so the text is settled here: no
+    // subscriber sees the IndoPak text on the 1441H lines, which no font
+    // draws. The follow then only closes the IndoPak words. A commit
+    // settles the text itself.
+    const pageTextChanged = !this.committing && this.settlePageText();
     this.cacheVersion += 1;
     for (const listener of [...this.lineLayoutListeners]) {
       try {
@@ -756,6 +862,7 @@ export class DigitalKhattDataService {
         );
       }
     }
+    if (pageTextChanged) this.runRewayahListeners();
     this.notifyCacheListeners();
   }
   // @ai-end
@@ -772,9 +879,13 @@ export class DigitalKhattDataService {
   // useSyncExternalStore's default shallow compare is correct.
   getCacheVersion = (): number => this.cacheVersion;
 
-  /** Asset identity of the text the main cache serves; null before init. */
+  /** Asset identity of the text the main cache serves; null before init.
+   *  @ai With `indopakSha8` while the page lines draw the IndoPak text. */
   getDataIdentity(): DKDataIdentity | null {
-    return this.activeIdentity;
+    // @ai-start
+    if (!this.activeIdentity || !this.indopakServed) return this.activeIdentity;
+    return {...this.activeIdentity, indopakSha8: indopakSha8()};
+    // @ai-end
   }
 
   /**
@@ -790,7 +901,14 @@ export class DigitalKhattDataService {
    */
   getLayoutIdentityKey(): string | null {
     if (!this.words || this.words.hasFailed) return null; // @ai
-    return this.activeIdentity ? dataIdentityKey(this.activeIdentity) : null;
+    // @ai-start
+    // The same for the IndoPak words while the page lines draw them.
+    if (this.indopakServed && (!this.indopak || this.indopak.hasFailed)) {
+      return null;
+    }
+    const identity = this.getDataIdentity();
+    return identity ? dataIdentityKey(identity) : null;
+    // @ai-end
   }
 
   private notifyCacheChange(): void {
@@ -811,6 +929,7 @@ export class DigitalKhattDataService {
   async initialize(): Promise<void> {
     if (this._initialized) return;
     if (this._initializing) return this._initializing;
+    this.followRenderer(); // @ai
 
     // Defensive normalization: the store's persisted value may still be a
     // pre-canonical slug (e.g. "qaloon") if the user is on a build whose
@@ -919,8 +1038,20 @@ export class DigitalKhattDataService {
     this.sweptBases.clear();
     this.sweepsInFlight.clear(); // @ai
     this.verifiedCopies.clear(); // @ai
+    // @ai-start
+    this.indopakServed = false;
+    this.indopakError = null;
+    const indopakLoading = this.indopakLoading;
+    this.indopakLoading = null;
+    this.closeIndoPak();
+    // @ai-end
     // @ai: open words connections close before their files are deleted.
     await this.stores.closeAll();
+    // @ai-start
+    // An IndoPak load still running closes what it opened (epoch).
+    await indopakLoading;
+    await Promise.all(this.indopakCloses);
+    // @ai-end
 
     const currentByBase = sweepNamesByBase();
     const names = new Set<string>();
@@ -1088,13 +1219,25 @@ export class DigitalKhattDataService {
           }
           const firstCommit = !this._initialized;
           const prevRewayah = this.currentRewayah;
-          this.swapMain(snapshot);
-          this.desiredRewayah = null;
-          // Settle before announcing, so a switch requested from inside a
-          // listener cannot reject this (already committed) request as
-          // superseded.
-          this.settleMainWaiters(target, null);
-          this.announceMainCommit(prevRewayah);
+          // @ai-start
+          // The commit settles the page text itself (announceMainCommit);
+          // the settings store changes inside it.
+          this.committing = true;
+          try {
+            this.swapMain(snapshot);
+            this.desiredRewayah = null;
+            // Settle before announcing, so a switch requested from inside a
+            // listener cannot reject this (already committed) request as
+            // superseded.
+            this.settleMainWaiters(target, null);
+            this.announceMainCommit(prevRewayah);
+          } finally {
+            this.committing = false;
+          }
+          // The IndoPak words load or close as the committed rewayah and
+          // the renderer want.
+          this.onPageTextInputs();
+          // @ai-end
           if (firstCommit) {
             // Reclaim space from copies of every base, including rewayat this
             // session may never open (older releases' unversioned files).
@@ -1124,6 +1267,10 @@ export class DigitalKhattDataService {
     console.log(
       `[DigitalKhattDataService] Loaded ${target}: ${words.wordCount} words, ${words.index.keys.length} verses`,
     );
+    // The IndoPak words first, when they are to be drawn: the commit then
+    // draws them at once, not the Uthmani words for a moment. A failed load
+    // leaves the Uthmani words (loadIndoPak never rejects).
+    if (this.wantsIndoPakText(target)) await this.loadIndoPak();
     // @ai-end
     return {
       rewayah: target,
@@ -1178,7 +1325,9 @@ export class DigitalKhattDataService {
     // missing, and this commit serves the same rewayah again.
     const textFailed = this.mainTextFailed;
     this.mainTextFailed = false;
-    if (prevRewayah !== rewayah || textFailed) {
+    // The page text this commit draws: the IndoPak words or the rewayah's.
+    const pageTextChanged = this.settlePageText();
+    if (prevRewayah !== rewayah || textFailed || pageTextChanged) {
       // @ai-end
       for (const listener of [...this.rewayahListeners]) {
         try {
@@ -1566,6 +1715,180 @@ export class DigitalKhattDataService {
   // @ai-end
 
   // @ai-start
+  // ── The IndoPak page text (INDOPAK_TEXT) ──────────────────────────────────
+
+  // Whether the page lines are to draw the IndoPak words: the reader shows
+  // Hafs (`rewayah`, the committed one by default) under renderer dk_indopak.
+  private wantsIndoPakText(rewayah: RewayahId = this.currentRewayah): boolean {
+    return (
+      rewayah === 'hafs' &&
+      useMushafSettingsStore.getState().mushafRenderer === 'dk_indopak'
+    );
+  }
+
+  // Follows the renderer setting, once (the singleton lives as long as the
+  // app).
+  private followRenderer(): void {
+    if (this.rendererUnsubscribe) return;
+    this.rendererUnsubscribe = useMushafSettingsStore.subscribe(() =>
+      this.onPageTextInputs(),
+    );
+  }
+
+  // Draws the page text that is wanted and readable now: the IndoPak words
+  // once loaded, else the rewayah's. True when that changed. Notifies no one.
+  private settlePageText(): boolean {
+    const served =
+      this.activeIdentity !== null &&
+      this.wantsIndoPakText() &&
+      this.indopak !== null &&
+      !this.indopak.hasFailed;
+    if (served === this.indopakServed) return false;
+    this.indopakServed = served;
+    return true;
+  }
+
+  // Announces a change of the page text to the onRewayahChange listeners,
+  // with the rewayah shown, as a commit does (announceMainCommit).
+  private runRewayahListeners(): void {
+    const rewayah = this.currentRewayah;
+    for (const listener of [...this.rewayahListeners]) {
+      try {
+        listener(rewayah);
+      } catch (error) {
+        console.error(
+          '[DigitalKhattDataService] Rewayah listener threw:',
+          error,
+        );
+      }
+    }
+  }
+
+  // The renderer setting changed, or the IndoPak words loaded or failed. A
+  // change of the page text is announced like a commit, then the IndoPak
+  // words load or close as wanted.
+  private onPageTextInputs(): void {
+    if (this.committing) return;
+    if (this.settlePageText()) {
+      this.cacheVersion += 1;
+      this.runRewayahListeners();
+      this.notifyCacheListeners();
+    }
+    if (this.wantsIndoPakText()) {
+      runInBackground('IndoPak text load', this.loadIndoPak());
+    } else {
+      // A later choice of the renderer tries a failed copy again.
+      this.indopakError = null;
+      this.closeIndoPak();
+    }
+  }
+
+  // Loads the IndoPak words, once at a time. Never rejects: after a failed
+  // load the page lines keep the rewayah's words, and the next load waits
+  // for the renderer to be chosen again (indopakError).
+  private loadIndoPak(): Promise<void> {
+    if (this.indopak || this.indopakError !== null) return Promise.resolve();
+    if (this.indopakLoading) return this.indopakLoading;
+    const epoch = this.epoch;
+    const load: Promise<void> = this.openIndoPakStore().then(
+      async store => {
+        if (this.indopakLoading === load) this.indopakLoading = null;
+        if (epoch !== this.epoch || !this.wantsIndoPakText()) {
+          await this.trackClose(store.close());
+          return;
+        }
+        this.indopak = store;
+        this.onPageTextInputs();
+      },
+      (error: unknown) => {
+        if (this.indopakLoading === load) this.indopakLoading = null;
+        if (epoch !== this.epoch) return;
+        this.indopakError = error;
+        console.warn(
+          '[DigitalKhattDataService] Loading the IndoPak text failed; the page draws the Uthmani text',
+          error,
+        );
+      },
+    );
+    this.indopakLoading = load;
+    return load;
+  }
+
+  /** Opens the IndoPak words as a WordStore (see checkedVerseIndex: they
+   *  have the Hafs verse index, which gen-mushaf-tables.mjs checks). */
+  private async openIndoPakStore(): Promise<WordStore> {
+    const spec = bundledDbSpec(INDOPAK_TEXT.dbName, INDOPAK_TEXT.assetFile);
+    return this.readBundledDb(
+      spec,
+      async db =>
+        new WordStore(
+          spec.name,
+          db,
+          await checkedVerseIndex(db),
+          (name, open) => this.closeDb(name, open),
+          (store, error) => this.onIndoPakReadFailed(store, error),
+        ),
+      true,
+    );
+  }
+
+  // A chunk read of the IndoPak words failed: the page goes back to the
+  // rewayah's words, and the copy is replaced (as onWordReadFailed does for
+  // a rewayah's words). Deferred: the read ran inside a render.
+  private onIndoPakReadFailed(store: WordStore, error: unknown): void {
+    console.warn(
+      `[DigitalKhattDataService] Reading the IndoPak text from ${store.dbName} failed:`,
+      error,
+    );
+    Promise.resolve().then(() => {
+      if (store !== this.indopak) return; // Closed or reset meanwhile.
+      this.indopak = null;
+      this.indopakError = error;
+      runInBackground(
+        `Replacing ${store.dbName}`,
+        this.withDbLock(store.dbName, async () => {
+          await this.trackClose(store.close());
+          this.verifiedCopies.delete(store.dbName);
+          await deleteDatabaseQuietly(store.dbName);
+        }),
+      );
+      this.onPageTextInputs();
+    });
+  }
+
+  private closeIndoPak(): void {
+    const store = this.indopak;
+    if (!store) return;
+    this.indopak = null;
+    runInBackground('IndoPak text close', this.trackClose(store.close()));
+  }
+
+  // Keeps a close in flight in indopakCloses (resetDatabases awaits them).
+  private trackClose(closed: Promise<void>): Promise<void> {
+    this.indopakCloses.add(closed);
+    const done = (): void => {
+      this.indopakCloses.delete(closed);
+    };
+    closed.then(done, done);
+    return closed;
+  }
+
+  // The words the page lines draw: the IndoPak words or the rewayah's.
+  private pageWords(): WordStore | null {
+    return this.indopakServed ? this.indopak : this.words;
+  }
+
+  // The basmala the IndoPak text draws on a basmala line: its verse 1:1.
+  private indopakBasmala(store: WordStore): string {
+    const i = store.index.byKey.get(INDOPAK_BASMALA_VERSE);
+    if (i === undefined) return '';
+    return layoutLineSlots(store.index.first[i], store.index.last[i], id =>
+      store.text(id),
+    ).text;
+  }
+  // @ai-end
+
+  // @ai-start
   /** The layout the pages are set on (servedLineLayout, mushafLayout.ts)
    *  once the data is loaded, else null. */
   private get layout(): MushafLayout | null {
@@ -1584,8 +1907,9 @@ export class DigitalKhattDataService {
     return this.layout?.pageLines.get(pageNum) || []; // @ai
   }
 
+  /** @ai A word of the page lines: the IndoPak word while pageText says so. */
   getWordText(wordId: number): string {
-    return this.words?.text(wordId) ?? ''; // @ai
+    return this.pageWords()?.text(wordId) ?? ''; // @ai
   }
 
   /**
@@ -1595,11 +1919,15 @@ export class DigitalKhattDataService {
    * computes its char offsets with getLineWordSpans over the same join.
    * A basmallah line draws the surah-opening basmala of the active rewayah
    * for the surah it opens (Hafs: BASMALLAH_TEXT; contract C6).
+   * @ai While pageText is 'indopak', the IndoPak text's words and basmala.
    */
   getLineText(line: DKLine): string {
     if (line.line_type === 'surah_name') return '';
     // @ai-start
     if (line.line_type === 'basmallah') {
+      if (this.indopakServed && this.indopak) {
+        return this.indopakBasmala(this.indopak);
+      }
       return rewayahBasmalaService.getText(
         this.currentRewayah,
         this.getBasmalaSurah(line),
@@ -1626,8 +1954,10 @@ export class DigitalKhattDataService {
   }
   // @ai-end
 
+  /** @ai A slot of the page lines: the IndoPak word while pageText says so
+   *  (same verse key and position as the Hafs slot). */
   getWordInfo(wordId: number): DKWordInfo | undefined {
-    return this.words?.info(wordId); // @ai
+    return this.pageWords()?.info(wordId); // @ai
   }
 
   getSurahStartPages(): Record<number, number> {

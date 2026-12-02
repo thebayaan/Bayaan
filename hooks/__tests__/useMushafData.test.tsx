@@ -40,7 +40,7 @@ jest.mock('@shopify/react-native-skia', () => ({
 // The stock drawing check builds paragraphs, which this Skia stand-in has
 // not (stockDrawingProbe.test.ts runs it).
 jest.mock('@/components/mushaf/skia/stockDrawingProbe', () => ({
-  probeStockDrawing: () => false,
+  probeStockDrawing: () => [],
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {

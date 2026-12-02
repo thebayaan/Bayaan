@@ -543,7 +543,7 @@ describe('a line of the stock layout', () => {
 
 describe.each([
   [V1, 'on'],
-  ['DigitalKhattIndoPak', 'on'],
+  ['DigitalKhattIndoPak', 'off'],
   [V2, 'off'],
   [V1, 'off'],
 ] as const)(

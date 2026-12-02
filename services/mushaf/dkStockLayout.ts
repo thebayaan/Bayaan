@@ -9,13 +9,14 @@
  * the line and need far more lengthening to fill it.
  *
  * A font family listed here is set the stock way, once this build's Skia has
- * been seen to draw such a line right (setStockDrawingSupported). What that
- * changes:
+ * been seen to draw such a line right in that family
+ * (setStockDrawingSupported). What that changes:
  *  - the line holds STOCK_LINE_UNITS (dkPageGeometry.ts);
  *  - short centred lines take the widths of STOCK_LINE_WIDTHS;
  *  - a rub' el hizb mark is followed by a space (stockLineText);
  *  - JustificationService follows the reference justifier (space limits, an
- *    overfull line narrowed through `xScale`, no `bism` form on 1:1);
+ *    overfull line narrowed through `xScale`, no `bism` form on 1:1, and
+ *    for IndoPak the reference's IndoPak rules);
  *  - SkiaLine draws the line as one run (stockLine.ts).
  *
  * This module holds only numbers and text rules: no Skia and no data service,
@@ -44,15 +45,41 @@ export const RLO = '\u202e';
 /** ARABIC START OF RUB EL HIZB. */
 const RUB_EL_HIZB = '۞';
 
+/** The family of renderer dk_indopak's pages: DigitalKhatt's IndoPak text in
+ *  its IndoPak typeface (DigitalKhattDataService.pageText). */
+export const INDOPAK_FAMILY = 'DigitalKhattIndoPak';
+
+/**
+ * The least line distance, in em, the IndoPak text's letters are sized for.
+ * Its marks reach further below a line than the New Madina text's. Of the 82
+ * surah headers with a line above them on their page, the marks under that
+ * line reached the header's frame, at STOCK_MIN_LINE_PITCH, at 58 on a
+ * 375 × 667 pt phone (the Madani 1421 text: 38), at 36 on a 360 × 740 pt
+ * phone and at 28 in the vertical view of a 393 × 852 pt phone; at this
+ * distance, at 35, 4 and 4.
+ */
+export const INDOPAK_MIN_LINE_PITCH = 1.8;
+
+/** The least line distance, in em, a family's letters are sized for
+ *  (dkPageGeometry's `minLinePitch`). */
+export function stockMinLinePitch(fontFamily: string | undefined): number {
+  return fontFamily === INDOPAK_FAMILY
+    ? INDOPAK_MIN_LINE_PITCH
+    : STOCK_MIN_LINE_PITCH;
+}
+
 /**
  * The families set the stock way. A family is what a page is drawn in, so
- * this takes in every rewayah of Madani 1421 (no rewayah has a family of its
- * own) and the pages Mushaf 1440 draws in this family: those of a rewayah
- * other than Hafs (getDkFontFamily).
+ * this takes in every rewayah of Madani 1421 and of Madani 1441 (the same
+ * family on the 1441H print's lines; no rewayah has a family of its own) and
+ * the pages Mushaf 1440 draws in this family: those of a rewayah other than
+ * Hafs (getDkFontFamily); and IndoPak, the pages of renderer dk_indopak, set
+ * on the 1421H print's lines.
  */
-const STOCK_FAMILIES: readonly string[] = ['DigitalKhattV2'];
+const STOCK_FAMILIES: readonly string[] = ['DigitalKhattV2', INDOPAK_FAMILY];
 
-let stockDrawingSupported = false;
+/** The families this build's Skia was seen to draw right. */
+let supportedFamilies: readonly string[] = [];
 
 /** The font families the stock layout is meant for. */
 export function stockFamilies(): readonly string[] {
@@ -63,19 +90,24 @@ export function stockFamilies(): readonly string[] {
  * Whether this build's Skia draws a stock line right (stockDrawingProbe.ts).
  * Off until MushafPreloadService has checked it on the loaded fonts, which is
  * before a page can draw; while it is off, every family keeps the older
- * layout.
+ * layout. `supported`: true or false for every family, or the families
+ * that were seen to draw right (each is checked in its own text).
  */
-export function setStockDrawingSupported(supported: boolean): void {
-  stockDrawingSupported = supported;
+export function setStockDrawingSupported(
+  supported: boolean | readonly string[],
+): void {
+  if (typeof supported === 'boolean') {
+    supportedFamilies = supported ? STOCK_FAMILIES : [];
+  } else {
+    supportedFamilies = STOCK_FAMILIES.filter(family =>
+      supported.includes(family),
+    );
+  }
 }
 
 /** Whether a font family is set the stock way now. */
 export function usesStockLayout(fontFamily: string | undefined): boolean {
-  return (
-    stockDrawingSupported &&
-    fontFamily !== undefined &&
-    STOCK_FAMILIES.includes(fontFamily)
-  );
+  return fontFamily !== undefined && supportedFamilies.includes(fontFamily);
 }
 
 /**
@@ -87,7 +119,8 @@ export function usesStockLayout(fontFamily: string | undefined): boolean {
  * own table differs on most of them, and no rule from the lines' natural
  * widths gives these. That rendering is of the Hafs text: another rewayah's
  * text on such a line can be a little wider than its width, and is then
- * narrowed like any overfull line.
+ * narrowed like any overfull line. The IndoPak text takes the same widths:
+ * it is set on the same lines, the 1421H print's.
  */
 const STOCK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '1:2': 0.61,

@@ -437,12 +437,10 @@ describe('a Hafs sheet on a Hafs mushaf: unchanged', () => {
       .map(w => w.text)
       .join(' ');
   }
+  // The font, as before but for IndoPak: its face draws only the mushaf
+  // page's IndoPak text, and these Uthmani words are drawn in V2.
   const previousFont = (mushafRenderer: MushafRenderer) =>
-    mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : mushafRenderer === 'dk_v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2';
+    mushafRenderer === 'dk_v1' ? 'DigitalKhattV1' : 'DigitalKhattV2';
 
   beforeEach(() => {
     t.reset('hafs', HAFS);

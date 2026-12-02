@@ -143,13 +143,13 @@ export type RnQuranFontFamily = 'DigitalKhattV1' | 'DigitalKhattV2';
 
 /**
  * The DigitalKhatt face for Quran text drawn with React Native Text: the
- * face getDkFontFamily gives Skia for the renderer and rewayah, except
- * IndoPak, a Skia-only face, which is drawn in Madani 1421 (V2).
+ * face getDkFontFamily gives Skia for the renderer and rewayah. That is never
+ * the IndoPak face, a Skia-only one: under IndoPak this text is drawn in
+ * Madani 1421 (V2).
  */
 export function rnQuranFontFamily(
   renderer: MushafRenderer,
   rewayah: RewayahId,
 ): RnQuranFontFamily {
-  const family = getDkFontFamily(renderer, rewayah);
-  return family === 'DigitalKhattIndoPak' ? 'DigitalKhattV2' : family;
+  return getDkFontFamily(renderer, rewayah);
 }
