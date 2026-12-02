@@ -58,8 +58,9 @@ The IndoPak option draws the mushaf page with DigitalKhatt's own IndoPak text an
 
 - **The text**: `ClientApp/src/app/services/quran_text_indopak_15.ts`, vendored as `scripts/indopak/sources/quran_text_indopak_15.json`: converted to JSON, its text unchanged. The IndoPak words database (`data/mushaf/digitalkhatt/dk_words_indopak.db`) is built from it by `scripts/indopak/build-indopak-words.mjs` and is distributed under the same licence; its word ids and verse keys are those of the Digital Khatt Hafs words database (above). Where it comes from, its checksums and the conversion are in `scripts/indopak/sources/SOURCES.md`.
 - **The justification rules**: the IndoPak rules of `ClientApp/src/app/components/hbmedina/just.service.ts` (`applySimpleJust`, with its letter patterns), ported into `services/mushaf/JustificationService.ts`. The development scripts in `scripts/indopak/` run that file and `harfbuzz.ts` from a checkout of the repository to check the port; neither is bundled.
+- **The pages and line widths**: the 610 pages of its IndoPak 15-line mushaf, as the text breaks them into lines, and the widths of their short lines, from `ClientApp/src/app/services/qurantext.service.ts`: `indoPak15LineWidths`, vendored as `scripts/indopak/sources/indopak_15_line_widths.json`, and the widths it gives lines 2 to 8 of pages 1 and 2. `scripts/rewayah/gen-mushaf-tables-indopak.mjs` writes both into `services/mushaf/mushafTablesIndoPak.generated.ts`, taking each line's words from `data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db`, whose lines `scripts/indopak/build-indopak-words.mjs` checks against the text's on all 9,131 lines. Where the widths come from and how they are read is in `scripts/indopak/sources/SOURCES.md`.
 
-Both are under the MIT License:
+All three are under the MIT License:
 
 ```
 MIT License
