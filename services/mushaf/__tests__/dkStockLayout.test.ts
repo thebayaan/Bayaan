@@ -1,0 +1,355 @@
+// @ai-generated
+/**
+ * The numbers and text rules of the stock DigitalKhatt layout
+ * (dkStockLayout.ts): the switch that turns it on for a font family, the
+ * widths of the lines the layout centres, the space the stock text has after
+ * a rub' el hizb mark, and the index maps between a line text and its stock
+ * text.
+ */
+
+import {
+  RLO,
+  STOCK_BASMALA_SIZE,
+  STOCK_LINE_UNITS,
+  STOCK_MIN_LINE_PITCH,
+  followsRubElHizb,
+  setStockDrawingSupported,
+  stockFamilies,
+  stockLineText,
+  stockLineWidthRatio,
+  toSourceIndex,
+  toStockIndex,
+  usesStockLayout,
+} from '../dkStockLayout';
+
+type StockLayoutModule = typeof import('../dkStockLayout');
+
+/** ARABIC START OF RUB EL HIZB. */
+const MARK = '۞';
+
+// The switch is state of the module: no test may leave it on.
+afterEach(() => {
+  setStockDrawingSupported(false);
+});
+
+describe('the constants', () => {
+  it('are the reference numbers of a 15-line Madani page', () => {
+    expect(STOCK_LINE_UNITS).toBe(16400);
+    expect(STOCK_BASMALA_SIZE).toBe(0.9);
+    expect(STOCK_MIN_LINE_PITCH).toBe(1.683);
+  });
+
+  it('RLO is the one RIGHT-TO-LEFT OVERRIDE character', () => {
+    expect(RLO).toBe('\u202e');
+    expect(RLO).toHaveLength(1);
+  });
+});
+
+describe('the switch', () => {
+  it('is off in a module that was just loaded, for every family', () => {
+    let fresh: StockLayoutModule | undefined;
+    jest.isolateModules(() => {
+      fresh = require('../dkStockLayout') as StockLayoutModule;
+    });
+    expect(fresh?.usesStockLayout('DigitalKhattV2')).toBe(false);
+    expect(fresh?.usesStockLayout('DigitalKhattV1')).toBe(false);
+  });
+
+  it('turns the stock layout on for the Madani 1421 family only', () => {
+    setStockDrawingSupported(true);
+    expect(usesStockLayout('DigitalKhattV2')).toBe(true);
+    for (const family of [
+      'DigitalKhattV1',
+      'DigitalKhattIndoPak',
+      'DigitalKhatt',
+      'digitalkhattv2',
+      '',
+      undefined,
+    ]) {
+      expect(usesStockLayout(family)).toBe(false);
+    }
+  });
+
+  it('turns it off again', () => {
+    setStockDrawingSupported(true);
+    setStockDrawingSupported(false);
+    expect(usesStockLayout('DigitalKhattV2')).toBe(false);
+  });
+
+  it('names its families whether it is on or off', () => {
+    expect(stockFamilies()).toEqual(['DigitalKhattV2']);
+    setStockDrawingSupported(true);
+    expect(stockFamilies()).toEqual(['DigitalKhattV2']);
+  });
+});
+
+describe('the widths of the centred lines', () => {
+  // The ayah lines the 15-line layout centres (`is_centered` of
+  // digital-khatt-15-lines.db, read 2026-12-02): "page:line", both 1-indexed.
+  const CENTRED_LINES = [
+    '1:2',
+    '1:3',
+    '1:4',
+    '1:5',
+    '1:6',
+    '1:7',
+    '1:8',
+    '2:3',
+    '2:4',
+    '2:5',
+    '2:6',
+    '2:7',
+    '2:8',
+    '255:2',
+    '528:9',
+    '534:6',
+    '545:6',
+    '586:1',
+    '593:2',
+    '594:5',
+    '600:10',
+    '602:5',
+    '602:11',
+    '602:15',
+    '603:10',
+    '603:15',
+    '604:4',
+    '604:9',
+    '604:14',
+    '604:15',
+  ];
+
+  function tabledLines(): string[] {
+    const tabled: string[] = [];
+    for (let page = 1; page <= 604; page++) {
+      for (let line = 1; line <= 15; line++) {
+        if (stockLineWidthRatio(page, line) !== 1) {
+          tabled.push(`${page}:${line}`);
+        }
+      }
+    }
+    return tabled;
+  }
+
+  it('has a width for each of the 30 lines the layout centres, and for no other', () => {
+    expect(CENTRED_LINES).toHaveLength(30);
+    expect(tabledLines()).toEqual(CENTRED_LINES);
+  });
+
+  it('gives each of them a share of the line, in hundredths', () => {
+    for (const key of CENTRED_LINES) {
+      const [page, line] = key.split(':').map(Number);
+      const ratio = stockLineWidthRatio(page, line);
+      expect(ratio).toBeGreaterThan(0);
+      expect(ratio).toBeLessThan(1);
+      expect(Math.abs(ratio * 100 - Math.round(ratio * 100))).toBeLessThan(
+        1e-9,
+      );
+    }
+  });
+
+  it.each([
+    [1, 2, 0.61],
+    [1, 5, 0.9],
+    [1, 8, 0.46],
+    [2, 3, 0.84],
+    [2, 8, 0.45],
+    [255, 2, 0.74],
+    [586, 1, 0.8],
+    [600, 10, 0.71],
+    [602, 11, 0.86],
+    [604, 15, 0.45],
+  ])('page %i line %i is %f of the line', (page, line, ratio) => {
+    expect(stockLineWidthRatio(page, line)).toBe(ratio);
+  });
+
+  it('is keyed by the line number of the layout, which starts at 1', () => {
+    // 600:10 is the line the layout centres; a 0-based index would name the
+    // full line after it, or the one before it.
+    expect(stockLineWidthRatio(600, 9)).toBe(1);
+    expect(stockLineWidthRatio(600, 11)).toBe(1);
+  });
+
+  it('is 1 for every other line, and for a line no page has', () => {
+    expect(stockLineWidthRatio(1, 1)).toBe(1);
+    expect(stockLineWidthRatio(3, 1)).toBe(1);
+    expect(stockLineWidthRatio(300, 8)).toBe(1);
+    expect(stockLineWidthRatio(604, 16)).toBe(1);
+    expect(stockLineWidthRatio(0, 0)).toBe(1);
+    expect(stockLineWidthRatio(605, 2)).toBe(1);
+  });
+
+  it('does not depend on the switch', () => {
+    setStockDrawingSupported(true);
+    expect(stockLineWidthRatio(600, 10)).toBe(0.71);
+    setStockDrawingSupported(false);
+    expect(stockLineWidthRatio(600, 10)).toBe(0.71);
+  });
+});
+
+describe('stockLineText', () => {
+  it('leaves a line without the mark as it is', () => {
+    const line = 'وَبَشِّرِ ٱلَّذِينَ ءَامَنُوا۟ ۝٢٥ وَعَمِلُوا۟';
+    expect(stockLineText(line)).toEqual({text: line, insertedSpaces: []});
+    expect(stockLineText('')).toEqual({text: '', insertedSpaces: []});
+  });
+
+  it('adds a space after a mark that opens the line, joined to its word', () => {
+    // 17:1 in the words data: the mark and the word it opens are one word.
+    const {text, insertedSpaces} = stockLineText(`${MARK}مَا نَنسَخْ مِنْ`);
+    expect(text).toBe(`${MARK} مَا نَنسَخْ مِنْ`);
+    expect(insertedSpaces).toEqual([1]);
+  });
+
+  it('adds a space after a mark inside the line', () => {
+    // 5:4 ends like this: a verse number, then the mark joined to a word.
+    const source = `خَٰلِدُونَ ۝٢٥ ${MARK}إِنَّ`;
+    const {text, insertedSpaces} = stockLineText(source);
+    const markAt = source.indexOf(MARK);
+    expect(text).toBe(`خَٰلِدُونَ ۝٢٥ ${MARK} إِنَّ`);
+    expect(insertedSpaces).toEqual([markAt + 1]);
+    expect(text.charAt(insertedSpaces[0])).toBe(' ');
+  });
+
+  it('adds none where a space already follows the mark', () => {
+    const source = `${MARK} مَا نَنسَخْ`;
+    expect(stockLineText(source)).toEqual({text: source, insertedSpaces: []});
+  });
+
+  it('adds none after a mark that ends the text', () => {
+    const source = `مَا نَنسَخْ ${MARK}`;
+    expect(stockLineText(source)).toEqual({text: source, insertedSpaces: []});
+    expect(stockLineText(MARK)).toEqual({text: MARK, insertedSpaces: []});
+  });
+
+  it('gives the index of every added space, in order', () => {
+    const source = `${MARK}ab cd ${MARK}ef ${MARK} gh ${MARK}${MARK}ij`;
+    const {text, insertedSpaces} = stockLineText(source);
+    expect(text).toBe(`${MARK} ab cd ${MARK} ef ${MARK} gh ${MARK} ${MARK} ij`);
+    // The third mark had its space already.
+    expect(insertedSpaces).toEqual([1, 9, 19, 21]);
+    for (const index of insertedSpaces) {
+      expect(text.charAt(index)).toBe(' ');
+      expect(text.charAt(index - 1)).toBe(MARK);
+    }
+    // Without the added spaces the text is the line text again.
+    const added = new Set(insertedSpaces);
+    expect([...text].filter((_, index) => !added.has(index)).join('')).toBe(
+      source,
+    );
+  });
+
+  it('adds no character but those spaces', () => {
+    const source = `ab ${MARK}cd`;
+    const {text, insertedSpaces} = stockLineText(source);
+    expect(text).toHaveLength(source.length + insertedSpaces.length);
+  });
+});
+
+describe('followsRubElHizb', () => {
+  const text = `${MARK} ab ${MARK} cd ef`;
+
+  it('is true for the space after a mark', () => {
+    expect(followsRubElHizb(text, 1)).toBe(true);
+    expect(followsRubElHizb(text, 6)).toBe(true);
+  });
+
+  it('is false for any other space', () => {
+    expect(followsRubElHizb(text, 4)).toBe(false);
+    expect(followsRubElHizb(text, 9)).toBe(false);
+  });
+
+  it('is false at the start of the text', () => {
+    expect(followsRubElHizb(text, 0)).toBe(false);
+    expect(followsRubElHizb(` ${MARK}`, 0)).toBe(false);
+  });
+});
+
+describe('the index maps between a line text and its stock text', () => {
+  const LINES: [name: string, source: string][] = [
+    ['no mark', 'مَا نَنسَخْ ۝١٠٥ مِنْ ءَايَةٍ'],
+    ['a mark that opens the line', `${MARK}مَا نَنسَخْ مِنْ ءَايَةٍ`],
+    ['a mark inside the line', `خَٰلِدُونَ ۝٢٥ ${MARK}إِنَّ ٱللَّهَ`],
+    ['two marks', `${MARK}مَا نَنسَخْ ۝١٠٥ ${MARK}مِنْ ءَايَةٍ`],
+    ['two marks in a row', `ab ${MARK}${MARK}cd`],
+    ['a mark that ends the line', `مَا نَنسَخْ ${MARK}`],
+  ];
+
+  describe.each(LINES)('on a line with %s', (_name, source) => {
+    const {text, insertedSpaces} = stockLineText(source);
+
+    it('toStockIndex finds every character of the line text in the stock text', () => {
+      for (let index = 0; index < source.length; index++) {
+        const stockIndex = toStockIndex(insertedSpaces, index);
+        expect(text.charAt(stockIndex)).toBe(source.charAt(index));
+      }
+    });
+
+    it('toSourceIndex takes every stock index back to its line text index', () => {
+      for (let index = 0; index < source.length; index++) {
+        expect(
+          toSourceIndex(insertedSpaces, toStockIndex(insertedSpaces, index)),
+        ).toBe(index);
+      }
+    });
+
+    it('toStockIndex takes every stock index but an added space back to itself', () => {
+      const added = new Set(insertedSpaces);
+      for (let stockIndex = 0; stockIndex < text.length; stockIndex++) {
+        if (added.has(stockIndex)) continue;
+        expect(
+          toStockIndex(
+            insertedSpaces,
+            toSourceIndex(insertedSpaces, stockIndex),
+          ),
+        ).toBe(stockIndex);
+      }
+    });
+
+    it('an added space gives the mark before it', () => {
+      for (const stockIndex of insertedSpaces) {
+        const sourceIndex = toSourceIndex(insertedSpaces, stockIndex);
+        expect(source.charAt(sourceIndex)).toBe(MARK);
+        expect(sourceIndex).toBe(toSourceIndex(insertedSpaces, stockIndex - 1));
+      }
+    });
+
+    it('both keep the order of the characters', () => {
+      for (let index = 1; index < source.length; index++) {
+        expect(toStockIndex(insertedSpaces, index)).toBeGreaterThan(
+          toStockIndex(insertedSpaces, index - 1),
+        );
+      }
+      for (let stockIndex = 1; stockIndex < text.length; stockIndex++) {
+        expect(
+          toSourceIndex(insertedSpaces, stockIndex),
+        ).toBeGreaterThanOrEqual(toSourceIndex(insertedSpaces, stockIndex - 1));
+      }
+    });
+
+    it('the end of the line text is the end of the stock text', () => {
+      // A range ends one past its last character.
+      expect(toStockIndex(insertedSpaces, source.length)).toBe(text.length);
+      expect(toSourceIndex(insertedSpaces, text.length)).toBe(source.length);
+    });
+  });
+
+  it('a line without a mark keeps every index', () => {
+    for (const index of [0, 1, 7, 40]) {
+      expect(toStockIndex([], index)).toBe(index);
+      expect(toSourceIndex([], index)).toBe(index);
+    }
+  });
+
+  it('shifts by one for each mark before the character', () => {
+    // `${MARK}ab ${MARK}cd`: the marks sit at 0 and 4 of the line text.
+    const {insertedSpaces} = stockLineText(`${MARK}ab ${MARK}cd`);
+    expect(insertedSpaces).toEqual([1, 6]);
+    expect(
+      [0, 1, 2, 3, 4, 5, 6].map(i => toStockIndex(insertedSpaces, i)),
+    ).toEqual([0, 2, 3, 4, 5, 7, 8]);
+    expect(
+      [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => toSourceIndex(insertedSpaces, i)),
+    ).toEqual([0, 0, 1, 2, 3, 4, 4, 5, 6]);
+  });
+});

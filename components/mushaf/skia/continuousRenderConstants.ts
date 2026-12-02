@@ -1,8 +1,11 @@
 // @ai-start
 // The rendering constants of the vertical scroll (ContinuousMushafView), from
-// the live layout metrics. The view builds them; its two page renderers
-// (MushafPageContent, ContinuousQCFPage) draw with them.
-import {PAGE_WIDTH, MARGIN, FONTSIZE} from '@/services/mushaf/QuranTextService';
+// the live layout metrics and from whether the family drawn is set the stock
+// way (dkStockLayout.ts). The view builds them; its two page renderers
+// (MushafPageContent, ContinuousQCFPage) draw with them. The text geometry
+// (the margin, the line width and the letter size) is dkPageGeometry's;
+// Mushaf 1440's pages read none of it.
+import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
 import {type MushafLayoutMetrics} from '../constants';
 // @ai-end
 
@@ -31,13 +34,9 @@ const CONTINUOUS_LINE_HEIGHT_RATIO = 0.1;
 
 export function buildRenderConstants(
   metrics: MushafLayoutMetrics,
+  stockLayout = false, // @ai
 ): RenderConstants {
   const {screenWidth, contentWidth, pageOffsetX} = metrics;
-  const renderScale = contentWidth / PAGE_WIDTH;
-  const skiaMargin = MARGIN * renderScale;
-  const lineWidth = contentWidth - 2 * skiaMargin;
-  const skiaFontSize = FONTSIZE * renderScale * 0.9;
-  const fontSizeLineWidthRatio = skiaFontSize / lineWidth;
   // Horizontal offset from the FlatList item's left edge to the Canvas.
   // On phone: centers the content within the view (legacy behavior).
   // On iPad: adds `pageOffsetX` so the (capped) page sits centered in the
@@ -54,6 +53,17 @@ export function buildRenderConstants(
     metrics.baseLineHeight,
     contentWidth * CONTINUOUS_LINE_HEIGHT_RATIO,
   );
+  // @ai-start
+  // After the line height: a family of the stock layout sizes its letters
+  // for the distance between lines too (dkPageGeometry.ts).
+  const {
+    scale: renderScale,
+    margin: skiaMargin,
+    lineWidth,
+    fontSize: skiaFontSize,
+    fontSizeLineWidthRatio,
+  } = dkPageGeometry(contentWidth, stockLayout, baseLineHeight);
+  // @ai-end
   return {
     screenWidth,
     contentWidth,

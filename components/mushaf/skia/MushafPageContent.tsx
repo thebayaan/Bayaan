@@ -441,6 +441,7 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
             const lineInfo = quranTextService.getLineInfo(
               pageNumber,
               lineIndex,
+              fontFamily, // @ai
             );
             let lineMargin = skiaMargin;
             if (lineInfo.lineWidthRatio !== 1) {

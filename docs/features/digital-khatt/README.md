@@ -8,8 +8,9 @@ If you are a new developer (or an AI agent), read these files in order:
 2. `data-pipeline.md` - SQLite assets, in-memory models, and page/surah mapping
 3. `rendering-pipeline.md` - page/line rendering flow from React to Skia
 4. `justification-engine.md` - Kashida/feature expansion logic in `JustificationService`
-5. `debugging-playbook.md` - symptom-based troubleshooting and instrumentation
-6. `development-guide.md` - safe change workflow, performance constraints, and checklists
+5. `stock-layout.md` - the layout of Madani 1421 (DigitalKhatt's reference layout): where it differs, its start-up check and its fallback
+6. `debugging-playbook.md` - symptom-based troubleshooting and instrumentation
+7. `development-guide.md` - safe change workflow, performance constraints, and checklists
 
 ## TL;DR
 
@@ -20,6 +21,7 @@ If you are a new developer (or an AI agent), read these files in order:
   - then OpenType feature expansion (`cv01`, `cv02`, `cv03`, `cv10`..`cv18`, `basm`),
   - then final spacing fill,
   - or font-size shrink if line overflows.
+- Madani 1421 (`DigitalKhattV2`) takes another branch of all three: 16,400 units to a line, the line shaped as one run, an overfull line narrowed sideways. See `stock-layout.md`.
 - Results are cached in AsyncStorage keys prefixed with `dk_layout_`.
 - `surah_name` rows are intentionally not Skia-rendered; they are RN `Text` overlays using `SURAH_HEADERS`.
 

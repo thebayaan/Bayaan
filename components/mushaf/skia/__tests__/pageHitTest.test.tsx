@@ -19,6 +19,12 @@
  * the touch point inside the line's paragraph), the tap (a word marked while
  * reciting opens it, any other tap is the page's own), the long-press and
  * iOS drag-select gestures, and the playback and selection colours.
+ *
+ * A line of the stock layout (dkStockLayout.ts) registers its paragraph with
+ * how it is read (stockLine.ts): the paragraph holds an override character
+ * and the line's stock text, and is drawn narrowed sideways. `mockStock.lines`
+ * names the lines the stand-in registers so. The last block pins the geometry
+ * a page of a family set the stock way gives its lines and its justifier.
  */
 
 import React, {act} from 'react';
@@ -31,14 +37,23 @@ interface MockLine {
   line_type: 'surah_name' | 'basmallah' | 'ayah';
   surah_number: number;
 }
+interface MockHit {
+  xScale: number;
+  charIndexOf: (paragraphIndex: number) => number;
+}
 interface MockSkiaLineProps {
   pageNumber: number;
   lineIndex: number;
+  pageWidth?: number;
+  fontSize?: number;
+  margin?: number;
+  fontFamily?: string;
   textIdentity?: string | null;
   onParagraphReady?: (
     lineIndex: number,
     paragraph: SkParagraph,
     xPos: number,
+    hit?: MockHit,
   ) => void;
   onParagraphDisposed?: (lineIndex: number) => void;
 }
@@ -78,6 +93,20 @@ const mockRecitation = {
   markedAt: null as {lineIndex: number; charIndex: number} | null,
 };
 const mockTheme = {isDarkMode: false};
+const mockStock = {
+  /** The lines drawn the stock way: how far each is narrowed, and where its
+   *  stock text has a space the line text has not (after a rub el hizb). */
+  lines: new Map<number, {xScale: number; insertedSpaces: number[]}>(),
+};
+/** What each stand-in SkiaLine was last drawn with. */
+const mockLineProps = new Map<
+  number,
+  {pageWidth?: number; fontSize?: number; margin?: number; fontFamily?: string}
+>();
+/** The layouts the pages asked JustService for. */
+const mockLayoutAsks: {ratio: number; page: number; fontFamily: string}[] = [];
+/** The family of each quranTextService.getLineInfo call. */
+const mockLineInfoFamilies: (string | undefined)[] = [];
 const mockHighlightLayers = {
   last: null as {playbackColor: string; selectionColor: string} | null,
 };
@@ -183,7 +212,10 @@ jest.mock('react-native-actions-sheet', () => ({
 }));
 jest.mock('@/services/mushaf/QuranTextService', () => ({
   quranTextService: {
-    getLineInfo: () => ({lineWidthRatio: 1}),
+    getLineInfo: (_page: number, _lineIndex: number, fontFamily?: string) => {
+      mockLineInfoFamilies.push(fontFamily);
+      return {lineWidthRatio: 1};
+    },
     getLineText: (_page: number, lineIndex: number) =>
       mockPage.texts[lineIndex] ?? '',
   },
@@ -193,8 +225,19 @@ jest.mock('@/services/mushaf/QuranTextService', () => ({
 }));
 jest.mock('@/services/mushaf/JustificationService', () => ({
   JustService: {
-    getCachedPageLayout: () => mockPage.layout,
-    getPageLayout: () => mockPage.layout,
+    getCachedPageLayout: (ratio: number, page: number, fontFamily: string) => {
+      mockLayoutAsks.push({ratio, page, fontFamily});
+      return mockPage.layout;
+    },
+    getPageLayout: (
+      page: number,
+      ratio: number,
+      _fontMgr: unknown,
+      fontFamily: string,
+    ) => {
+      mockLayoutAsks.push({ratio, page, fontFamily});
+      return mockPage.layout;
+    },
   },
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
@@ -309,6 +352,9 @@ jest.mock('../SkiaLine', () => {
   const {quranTextService} = jest.requireMock<{
     quranTextService: {getLineText: (page: number, line: number) => string};
   }>('@/services/mushaf/QuranTextService');
+  // SkiaLine reads a stock paragraph's index with this.
+  const {stockSourceIndex} =
+    jest.requireActual<typeof import('../stockLine')>('../stockLine');
   const makeParagraph = (lineIndex: number) => {
     let disposed = false;
     return {
@@ -329,10 +375,15 @@ jest.mock('../SkiaLine', () => {
   const MockSkiaLine = ({
     pageNumber,
     lineIndex,
+    pageWidth,
+    fontSize,
+    margin,
+    fontFamily,
     textIdentity,
     onParagraphReady,
     onParagraphDisposed,
   }: MockSkiaLineProps) => {
+    mockLineProps.set(lineIndex, {pageWidth, fontSize, margin, fontFamily});
     const paragraph = ReactActual.useMemo(
       () =>
         quranTextService.getLineText(pageNumber, lineIndex)
@@ -352,7 +403,16 @@ jest.mock('../SkiaLine', () => {
     );
     ReactActual.useEffect(() => {
       if (paragraph && onParagraphReady) {
-        onParagraphReady(lineIndex, paragraph, MOCK_X_POS);
+        // As SkiaLine: a line of the older layout registers no `hit`.
+        const stock = mockStock.lines.get(lineIndex);
+        const hit = stock
+          ? {
+              xScale: stock.xScale,
+              charIndexOf: (paragraphIndex: number) =>
+                stockSourceIndex(stock, paragraphIndex),
+            }
+          : undefined;
+        onParagraphReady(lineIndex, paragraph, MOCK_X_POS, hit);
       }
     }, [paragraph, lineIndex, onParagraphReady]);
     return null;
@@ -421,6 +481,11 @@ import SkiaPage from '../SkiaPage';
 import MushafPageContent from '../MushafPageContent';
 import {buildRenderConstants} from '../continuousRenderConstants';
 import {calculateLineYPositions, getMushafLayout} from '../../constants';
+import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
+import {
+  STOCK_LINE_UNITS,
+  setStockDrawingSupported,
+} from '@/services/mushaf/dkStockLayout';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -506,6 +571,18 @@ function hitAt(point: {x: number; y: number}) {
   if (!charAt) throw new Error('the page gave no hit test');
   return charAt(point.x, point.y);
 }
+
+beforeEach(() => {
+  mockStock.lines.clear();
+  mockLineProps.clear();
+  mockLayoutAsks.length = 0;
+  mockLineInfoFamilies.length = 0;
+});
+
+// The stock switch is state of dkStockLayout: no test may leave it on.
+afterEach(() => {
+  setStockDrawingSupported(false);
+});
 
 describe.each(PAGES)('$name', ({render, pointOnLine}) => {
   let renderer: TestRenderer.ReactTestRenderer;
@@ -688,6 +765,33 @@ describe.each(LAYOUTS)('the hit test of $name', ({render, frame}) => {
     }
   });
 
+  it('reads a touch on a stock line where it falls in the paragraph before the narrowing, and gives the index in the line text', () => {
+    // Line 0: a stock line drawn at its own width. Line 1: one that opens
+    // with a rub el hizb mark, narrowed to 0.8. Line 2: the older layout.
+    mockStock.lines.set(0, {xScale: 1, insertedSpaces: []});
+    mockStock.lines.set(1, {xScale: 0.8, insertedSpaces: [1]});
+    renderer = mount(render());
+    const {originX, originY, lineTops} = frame();
+    const touch = (lineIndex: number) =>
+      hitAt({x: originX + 20, y: originY + lineTops[lineIndex] + 3});
+    const lastRead = () => mockParagraphReads[mockParagraphReads.length - 1];
+
+    // The paragraph is drawn from MOCK_X_POS, so the touch is 520 px into it.
+    // Its index 7 is 6 of the line text: the override comes first.
+    expect(touch(0)).toEqual({lineIndex: 0, charIndex: 6});
+    expect(lastRead()).toEqual({lineIndex: 0, x: 20 - MOCK_X_POS, y: 3});
+
+    // Drawn at 0.8, those 520 px are 650 px of the paragraph. The override
+    // and the space set after the mark come before its index 7: 5.
+    expect(touch(1)).toEqual({lineIndex: 1, charIndex: 5});
+    expect(lastRead().lineIndex).toBe(1);
+    expect(lastRead().x).toBeCloseTo(650, 9);
+    expect(lastRead().y).toBe(3);
+
+    expect(touch(2)).toEqual({lineIndex: 2, charIndex: 7});
+    expect(lastRead()).toEqual({lineIndex: 2, x: 20 - MOCK_X_POS, y: 3});
+  });
+
   it('finds no text outside the text canvas', () => {
     renderer = mount(render());
     const {originX, originY, width, height, lineTops} = frame();
@@ -759,6 +863,30 @@ describe.each(PAGES)('the tap on $name', ({render, pointOnLine}) => {
     mockRecitation.markedAt = {lineIndex: 1, charIndex: 7};
     renderer = mount(render());
     tap(pointOnLine(0));
+    expect(onTap).toHaveBeenCalledTimes(1);
+    expect(mockSheets).toHaveLength(0);
+  });
+
+  it('opens the mark under a touch on a stock line by its index in the line text', () => {
+    // A stock line that opens with a rub el hizb mark: index 7 of its
+    // paragraph is 5 of the line text, which the marks are kept in.
+    mockStock.lines.set(1, {xScale: 0.8, insertedSpaces: [1]});
+    mockRecitation.marks = [MARK];
+    mockRecitation.markedAt = {lineIndex: 1, charIndex: 5};
+    renderer = mount(render());
+    tap(pointOnLine(1));
+    expect(mockSheets).toEqual([
+      {name: 'recitation-mistake', payload: {mark: MARK}},
+    ]);
+    expect(onTap).not.toHaveBeenCalled();
+  });
+
+  it('opens no mark that sits at the paragraph index of that touch', () => {
+    mockStock.lines.set(1, {xScale: 0.8, insertedSpaces: [1]});
+    mockRecitation.marks = [MARK];
+    mockRecitation.markedAt = {lineIndex: 1, charIndex: 7};
+    renderer = mount(render());
+    tap(pointOnLine(1));
     expect(onTap).toHaveBeenCalledTimes(1);
     expect(mockSheets).toHaveLength(0);
   });
@@ -854,4 +982,103 @@ describe.each(PAGES)('the highlight colours of $name', ({render}) => {
       selectionColor: 'rgba(17, 17, 17, 0.15)',
     });
   });
+});
+
+// ── The geometry of a page whose family is set the stock way ────────────
+
+describe('the text geometry of a page', () => {
+  const V2 = 'DigitalKhattV2';
+  // The paged view on a phone, its lines 36 px apart.
+  const TIGHT = {...PAGED, baseLineHeight: 36};
+  const renderPaged = () => (
+    <SkiaPage
+      pageNumber={PAGE}
+      textColor="#111111"
+      dividerColor="#666666"
+      {...TIGHT}
+    />
+  );
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+  let restore: (() => void)[] = [];
+
+  beforeEach(() => {
+    threeLines();
+    // The reference page and font size as QuranTextService has them (the
+    // mock above names smaller ones, which no hit test reads).
+    const text = jest.requireMock<{
+      PAGE_WIDTH: number;
+      MARGIN: number;
+      FONTSIZE: number;
+    }>('@/services/mushaf/QuranTextService');
+    restore = [
+      jest.replaceProperty(text, 'PAGE_WIDTH', 17000),
+      jest.replaceProperty(text, 'MARGIN', 400),
+      jest.replaceProperty(text, 'FONTSIZE', 1000),
+    ].map(replaced => () => replaced.restore());
+  });
+
+  afterEach(() => {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+    for (const undo of restore) undo();
+  });
+
+  it('SkiaPage sizes a stock family for its width and its line pitch, and justifies for that size', () => {
+    setStockDrawingSupported(true);
+    renderer = mount(renderPaged());
+
+    const geometry = dkPageGeometry(TIGHT.contentWidth, true, 36);
+    // Lines 36 px apart hold the letters under the full stock size.
+    expect(geometry.fontSize).toBeCloseTo(36 / 1.683, 9);
+    expect(geometry.fontSize).toBeLessThan(
+      dkPageGeometry(TIGHT.contentWidth, true).fontSize,
+    );
+
+    expect(mockLineProps.size).toBe(LINE_COUNT);
+    for (const props of mockLineProps.values()) {
+      expect(props).toEqual({
+        pageWidth: TIGHT.contentWidth,
+        fontSize: geometry.fontSize,
+        margin: geometry.margin,
+        fontFamily: V2,
+      });
+    }
+    // One layout of a page serves every screen: 16,400 units a line.
+    expect(mockLayoutAsks.length).toBeGreaterThan(0);
+    for (const ask of mockLayoutAsks) {
+      expect(ask).toEqual({
+        ratio: 1000 / STOCK_LINE_UNITS,
+        page: PAGE,
+        fontFamily: V2,
+      });
+    }
+  });
+
+  it('SkiaPage keeps the older geometry while the stock layout is off', () => {
+    renderer = mount(renderPaged());
+
+    const older = dkPageGeometry(TIGHT.contentWidth, false);
+    expect(older.fontSize).toBeCloseTo(1000 * (384 / 17000) * 0.9, 12);
+    expect(mockLineProps.size).toBe(LINE_COUNT);
+    for (const props of mockLineProps.values()) {
+      expect(props).toEqual({
+        pageWidth: TIGHT.contentWidth,
+        fontSize: older.fontSize,
+        margin: older.margin,
+        fontFamily: V2,
+      });
+    }
+    for (const ask of mockLayoutAsks) {
+      expect(ask.ratio).toBe(older.fontSizeLineWidthRatio);
+    }
+  });
+
+  it.each(PAGES)(
+    '$name asks for the width of each line in the family it draws',
+    ({render}) => {
+      renderer = mount(render());
+      expect(mockLineInfoFamilies.length).toBeGreaterThanOrEqual(LINE_COUNT);
+      expect(new Set(mockLineInfoFamilies)).toEqual(new Set([V2]));
+    },
+  );
 });

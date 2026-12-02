@@ -1,4 +1,13 @@
 import {digitalKhattDataService, DKLine} from './DigitalKhattDataService';
+// @ai-start
+import {
+  followsRubElHizb,
+  stockLineText,
+  stockLineWidthRatio,
+  usesStockLayout,
+  type StockLineText,
+} from './dkStockLayout';
+// @ai-end
 
 export const enum SpaceType {
   Simple = 1,
@@ -26,6 +35,14 @@ export interface LineTextInfo {
   wordInfos: WordInfo[];
 }
 
+// @ai-start
+/** A line as the stock layout sets it (dkStockLayout.ts): its text, and the
+ *  words and spaces of that text. Indexes are into `text`. */
+export interface StockLine extends StockLineText {
+  info: LineTextInfo;
+}
+// @ai-end
+
 // Reference coordinate system constants (from DigitalKhatt reference)
 export const PAGE_WIDTH = 17000;
 export const INTERLINE = 1800;
@@ -41,6 +58,7 @@ class QuranTextService {
   private bases = new Set<number>();
   private lineTextCache: Map<string, string> = new Map();
   private lineTextInfoCache: Map<string, LineTextInfo> = new Map();
+  private stockLineCache: Map<string, StockLine> = new Map(); // @ai
 
   // Line width ratios for special pages (pages with shorter lines)
   private madinaLineWidths = new Map<string, number>();
@@ -56,6 +74,7 @@ class QuranTextService {
   clearCaches(): void {
     this.lineTextCache.clear();
     this.lineTextInfoCache.clear();
+    this.stockLineCache.clear(); // @ai
     // Page layouts are keyed by rewayah/font/ratio; clear them on the same
     // transitions (e.g. rewayah change) so stale partitions don't accumulate.
     // Required lazily to avoid a JustificationService ⇄ QuranTextService
@@ -125,10 +144,14 @@ class QuranTextService {
 
   /**
    * Get line metadata: lineType (0=ayah, 1=surah_name, 2=basmallah), lineWidthRatio
+   * @ai `fontFamily`: the family the line is drawn in. A family set the stock
+   * way (dkStockLayout.ts) has its own widths for the short centred lines, so
+   * every caller that justifies or places a line passes it.
    */
   getLineInfo(
     pageNumber: number,
     lineIndex: number,
+    fontFamily?: string, // @ai
   ): {lineType: number; lineWidthRatio: number; isCentered: boolean} {
     const lines = digitalKhattDataService.getPageLines(pageNumber);
     if (lineIndex >= lines.length) {
@@ -141,8 +164,11 @@ class QuranTextService {
     else if (line.line_type === 'basmallah') lineType = 2;
 
     // Line number is 1-indexed in the DB
-    const lineWidthRatio =
-      this.madinaLineWidths.get(`${pageNumber}:${line.line_number}`) || 1;
+    // @ai-start
+    const lineWidthRatio = usesStockLayout(fontFamily)
+      ? stockLineWidthRatio(pageNumber, line.line_number)
+      : this.madinaLineWidths.get(`${pageNumber}:${line.line_number}`) || 1;
+    // @ai-end
 
     return {
       lineType,
@@ -159,8 +185,45 @@ class QuranTextService {
     const cached = this.lineTextInfoCache.get(key);
     if (cached) return cached;
 
-    const lineText = this.getLineText(pageNumber, lineIndex);
+    // @ai-start
+    const lineTextInfo = this.analyzeLine(
+      this.getLineText(pageNumber, lineIndex),
+      false,
+    );
+    this.lineTextInfoCache.set(key, lineTextInfo);
+    return lineTextInfo;
+  }
 
+  /**
+   * A line as the stock layout sets it (dkStockLayout.ts): the line text with
+   * a space after each rub' el hizb mark, and the words and spaces of that
+   * text. JustService justifies this text for a stock family, and SkiaLine
+   * draws it; `toStockIndex` / `toSourceIndex` map between it and the line
+   * text every overlay indexes into.
+   */
+  getStockLine(pageNumber: number, lineIndex: number): StockLine {
+    const key = `${pageNumber}:${lineIndex}`;
+    const cached = this.stockLineCache.get(key);
+    if (cached) return cached;
+
+    const line = this.stockLineOf(this.getLineText(pageNumber, lineIndex));
+    this.stockLineCache.set(key, line);
+    return line;
+  }
+
+  /** A line text as the stock layout sets it (getStockLine, not cached). */
+  stockLineOf(lineText: string): StockLine {
+    const {text, insertedSpaces} = stockLineText(lineText);
+    return {text, insertedSpaces, info: this.analyzeLine(text, true)};
+  }
+
+  /**
+   * Words and spaces of a line's text. `stock`: the space after a rub' el
+   * hizb mark is of the verse-number kind (it stretches like the one beside
+   * a verse number), as the stock layout sets it.
+   */
+  private analyzeLine(lineText: string, stock: boolean): LineTextInfo {
+    // @ai-end
     const lineTextInfo: LineTextInfo = {
       ayaSpaceIndexes: [],
       simpleSpaceIndexes: [],
@@ -169,8 +232,7 @@ class QuranTextService {
     };
 
     if (!lineText) {
-      this.lineTextInfoCache.set(key, lineTextInfo);
-      return lineTextInfo;
+      return lineTextInfo; // @ai
     }
 
     let currentWord: WordInfo = {
@@ -194,7 +256,8 @@ class QuranTextService {
 
         if (
           (prevCharCode >= 0x0660 && prevCharCode <= 0x0669) ||
-          nextCharCode === 0x06dd
+          nextCharCode === 0x06dd ||
+          (stock && followsRubElHizb(lineText, i)) // @ai
         ) {
           lineTextInfo.ayaSpaceIndexes.push(i);
           lineTextInfo.spaces.set(i, SpaceType.Aya);
@@ -243,8 +306,7 @@ class QuranTextService {
       }
     }
 
-    this.lineTextInfoCache.set(key, lineTextInfo);
-    return lineTextInfo;
+    return lineTextInfo; // @ai
   }
 
   /**
