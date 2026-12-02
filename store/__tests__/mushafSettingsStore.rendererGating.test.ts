@@ -54,8 +54,10 @@ describe('renderer helpers', () => {
     }
   });
 
-  it('never draws non-Hafs text with the IndoPak font', () => {
-    expect(getDkFontFamily('dk_indopak', 'hafs')).toBe('DigitalKhattIndoPak');
+  it('never draws a text of its own with the IndoPak font', () => {
+    // The IndoPak face draws only the IndoPak text of the mushaf page
+    // (pageText); the Uthmani words are drawn in a Madani font.
+    expect(getDkFontFamily('dk_indopak', 'hafs')).toBe('DigitalKhattV2');
     expect(getDkFontFamily('dk_indopak', 'warsh')).toBe('DigitalKhattV2');
     expect(getDkFontFamily('dk_indopak', 'al-bazzi')).toBe('DigitalKhattV2');
     expect(getDkFontFamily('dk_v1', 'warsh')).toBe('DigitalKhattV1');

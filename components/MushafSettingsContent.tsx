@@ -61,6 +61,7 @@ import {
   DISPLAY_MIN,
   DISPLAY_MAX,
   REWAYAH_FALLBACK_RENDERER_LABEL, // @ai
+  getDkFontFamily, // @ai
   type MushafRenderer,
   type MushafScrollDirection,
   type MushafArabicTextWeight,
@@ -823,12 +824,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     theme.isDarkMode,
   );
 
-  const dkFontFamily =
-    mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : mushafRenderer === 'dk_v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2';
+  // The sample is the Uthmani words: in Madani 1421 under IndoPak too.
+  const dkFontFamily = getDkFontFamily(mushafRenderer, rewayah); // @ai
   const subscribedFontMgr = useMushafFontMgr();
   const fontMgr =
     mushafPreloadService.initialized && digitalKhattDataService.initialized
@@ -1371,7 +1368,15 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <Text style={styles.tajweedSubLabel}>
               {rewayah !== 'hafs'
                 ? hafsOnlyTajweedDescription // @ai
-                : t('mushafSettings.tajweedDescription')}
+                : // @ai-start
+                  // The IndoPak pages draw DigitalKhatt's IndoPak text, which
+                  // the Hafs tajweed rules are not mapped onto (pageOverlays:
+                  // isTajweedEnabled). Lists, the player and word study keep
+                  // the colours: they draw the Uthmani words.
+                  mushafRenderer === 'dk_indopak'
+                  ? t('mushafSettings.indopakNoTajweed')
+                  : // @ai-end
+                    t('mushafSettings.tajweedDescription')}
             </Text>
           </View>
           <TajweedToggle

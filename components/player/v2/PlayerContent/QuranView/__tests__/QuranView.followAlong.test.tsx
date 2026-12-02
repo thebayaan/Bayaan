@@ -449,8 +449,9 @@ describe('player text font', () => {
     expect(row.dkFontFamily).toBe('DigitalKhattV2');
     expect(row.fontMgr).toBeTruthy();
     expect(row.rewayah).toBe('warsh');
-    // the word-by-word grid shows Hafs words: the reader's font
-    expect(row.wbwFontFamily).toBe('DigitalKhattIndoPak');
+    // the word-by-word grid shows Hafs's Uthmani words, in V2: the IndoPak
+    // face draws only the mushaf page's IndoPak text
+    expect(row.wbwFontFamily).toBe('DigitalKhattV2');
     // the basmala above the rewayah's verses matches them
     expect(mockHeaderFonts[mockHeaderFonts.length - 1]).toBe('DigitalKhattV2');
     // @ai-start
@@ -463,7 +464,7 @@ describe('player text font', () => {
   });
 
   it.each([
-    ['dk_indopak', 'DigitalKhattIndoPak'],
+    ['dk_indopak', 'DigitalKhattV2'],
     ['dk_v1', 'DigitalKhattV1'],
     ['dk_v2', 'DigitalKhattV2'],
   ] as const)('Hafs track under %s keeps %s', (renderer_, font) => {

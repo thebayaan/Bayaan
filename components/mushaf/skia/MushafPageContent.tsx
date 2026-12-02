@@ -138,12 +138,17 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
     } = render;
 
     // ── Page data ──────────────────────────────────────────
+    // @ai-start
+    // A fresh array per text: the char-offset hooks memo on it (see
+    // SkiaPage: getPageLines gives the same array whatever text the lines
+    // draw).
     const pageLines = useMemo(
-      () => digitalKhattDataService.getPageLines(pageNumber),
+      () => [...digitalKhattDataService.getPageLines(pageNumber)],
       // textIdentity: re-read after a data reload.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [pageNumber, textIdentity], // @ai
+      [pageNumber, textIdentity],
     );
+    // @ai-end
 
     const justResults = useMemo(() => {
       const cached = JustService.getCachedPageLayout(

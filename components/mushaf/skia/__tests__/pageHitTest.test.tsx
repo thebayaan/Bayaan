@@ -76,6 +76,8 @@ const mockPage = {
   /** The layout of each line; a line with none is not drawn. */
   layout: [] as unknown[],
   identity: 'hafs@1',
+  /** The text the page is served (getPageText): its face follows it. */
+  text: 'uthmani' as 'uthmani' | 'indopak',
   listeners: new Set<() => void>(),
 };
 /** Where each stand-in SkiaLine draws its paragraph (its xPos). */
@@ -252,7 +254,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       };
     },
   },
-  getRewayahFontFamily: () => 'DigitalKhattV2',
+  // Hafs has no family of its own: the page's comes from the font setting
+  // and the text served.
+  getRewayahFontFamily: () => null,
 }));
 jest.mock('@/services/mushaf/MushafLayoutCacheService', () => ({
   mushafLayoutCacheService: {setPageLayout: () => undefined},
@@ -428,6 +432,7 @@ jest.mock('../pageOverlays', () => ({
   computeLineCharRuleMaps: () => null,
   computeLineTajweedMaps: () => null,
   computePageDiffBackgrounds: () => null,
+  getPageText: () => mockPage.text,
   getPageTextIdentity: () => mockPage.identity,
   isRewayahDiffPaintEnabled: () => false,
   isTajweedEnabled: () => false,
@@ -483,6 +488,7 @@ import {buildRenderConstants} from '../continuousRenderConstants';
 import {calculateLineYPositions, getMushafLayout} from '../../constants';
 import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
 import {
+  INDOPAK_MIN_LINE_PITCH,
   STOCK_LINE_UNITS,
   setStockDrawingSupported,
 } from '@/services/mushaf/dkStockLayout';
@@ -577,6 +583,7 @@ beforeEach(() => {
   mockLineProps.clear();
   mockLayoutAsks.length = 0;
   mockLineInfoFamilies.length = 0;
+  mockPage.text = 'uthmani';
 });
 
 // The stock switch is state of dkStockLayout: no test may leave it on.
@@ -1070,6 +1077,55 @@ describe('the text geometry of a page', () => {
     }
     for (const ask of mockLayoutAsks) {
       expect(ask.ratio).toBe(older.fontSizeLineWidthRatio);
+    }
+  });
+
+  // Its marks reach further below a line than the Madani text's
+  // (INDOPAK_MIN_LINE_PITCH).
+  it('SkiaPage sizes the IndoPak face for 1.8 em between lines', () => {
+    const INDOPAK = 'DigitalKhattIndoPak';
+    setStockDrawingSupported(true);
+    mockPage.text = 'indopak';
+    renderer = mount(
+      <SkiaPage
+        pageNumber={PAGE}
+        textColor="#111111"
+        dividerColor="#666666"
+        {...PAGED}
+        baseLineHeight={38}
+      />,
+    );
+
+    // Lines 38 px apart leave the Madani text its full size (1.70 em), and
+    // the IndoPak text less.
+    const madani = dkPageGeometry(PAGED.contentWidth, true, 38);
+    expect(madani).toEqual(dkPageGeometry(PAGED.contentWidth, true));
+    const geometry = dkPageGeometry(
+      PAGED.contentWidth,
+      true,
+      38,
+      INDOPAK_MIN_LINE_PITCH,
+    );
+    expect(geometry.fontSize).toBeCloseTo(38 / 1.8, 9);
+    expect(geometry.fontSize).toBeLessThan(madani.fontSize);
+
+    expect(mockLineProps.size).toBe(LINE_COUNT);
+    for (const props of mockLineProps.values()) {
+      expect(props).toEqual({
+        pageWidth: PAGED.contentWidth,
+        fontSize: geometry.fontSize,
+        margin: geometry.margin,
+        fontFamily: INDOPAK,
+      });
+    }
+    // The same 16,400 units a line: the letter size changes, not the layout.
+    expect(mockLayoutAsks.length).toBeGreaterThan(0);
+    for (const ask of mockLayoutAsks) {
+      expect(ask).toEqual({
+        ratio: 1000 / STOCK_LINE_UNITS,
+        page: PAGE,
+        fontFamily: INDOPAK,
+      });
     }
   });
 

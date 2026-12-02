@@ -28,6 +28,7 @@ import {
   clampBandToSlot,
   clampRectToBand,
   fitWordSize,
+  fontSpaceWidth,
   isNaturalWidthLine,
   justifiedLineStrut,
   justifiedSpaceFontSize,
@@ -288,7 +289,12 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
               : lineJust.simpleSpacing;
           const newtextStyle: SkTextStyle = {
             ...lineStyle,
-            fontSize: justifiedSpaceFontSize(wordSize, spacing, spaceExtra),
+            fontSize: justifiedSpaceFontSize(
+              wordSize,
+              spacing,
+              spaceExtra,
+              fontSpaceWidth(fontFamily),
+            ),
           };
           // @ai-end
 

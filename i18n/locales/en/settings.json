@@ -403,6 +403,7 @@
     },
     "hafsOnlyFont": "Hafs only. This font lacks marks used by {{rewayah}}.",
     "hafsOnlyTajweed": "Hafs only. Not shown for {{rewayah}}.",
+    "indopakNoTajweed": "Not shown on IndoPak pages.",
     "fallback": {
       "title": "Couldn't load {{rewayah}}",
       "body": "Hafs is shown instead. {{rewayah}} stays your rewayah and is tried again the next time the app opens.",

@@ -276,11 +276,12 @@ describe('header', () => {
   });
   // @ai-end
 
-  it('keeps the IndoPak face for Skia and draws the fallback in V2', () => {
+  it('draws the Uthmani word in V2 under IndoPak too, in Skia and in the fallback', () => {
+    // The IndoPak face draws only the mushaf page's IndoPak text.
     useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
     render(<WordCard {...props()} />);
     expect(last('header')).toMatchObject({
-      fontFamily: 'DigitalKhattIndoPak',
+      fontFamily: 'DigitalKhattV2',
       rnFontFamily: 'DigitalKhattV2',
     });
   });

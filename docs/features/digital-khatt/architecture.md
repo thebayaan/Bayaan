@@ -4,7 +4,7 @@ This document explains where Digital Khatt fits in the app, how it initializes, 
 
 ## Scope
 
-Digital Khatt applies only to the Uthmani Mushaf mode (`arabicFontFamily !== 'Indopak'`).
+Digital Khatt draws the mushaf page of the Madani 1405, Madani 1421 and IndoPak options (`dk_v1`, `dk_v2`, `dk_indopak`), and Mushaf 1440's pages of a rewayah other than Hafs. IndoPak draws DigitalKhatt's own IndoPak text in its IndoPak face: see the IndoPak section of `stock-layout.md`.
 
 Main entrypoint:
 
@@ -22,7 +22,7 @@ Core implementation:
 
 At runtime, the stack is:
 
-1. `MushafViewer` decides Uthmani vs Indopak.
+1. `MushafViewer` decides between Digital Khatt and Mushaf 1440 (`useDrawsQCF`).
 2. In Uthmani mode, `UthmaniPageView` renders:
    - `SkiaPage` for ayah + basmallah rows
    - RN `Text` overlay for surah headers (`surah_name` rows)

@@ -6,6 +6,7 @@
 // (the margin, the line width and the letter size) is dkPageGeometry's;
 // Mushaf 1440's pages read none of it.
 import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
+import {STOCK_MIN_LINE_PITCH} from '@/services/mushaf/dkStockLayout';
 import {type MushafLayoutMetrics} from '../constants';
 // @ai-end
 
@@ -34,7 +35,12 @@ const CONTINUOUS_LINE_HEIGHT_RATIO = 0.1;
 
 export function buildRenderConstants(
   metrics: MushafLayoutMetrics,
-  stockLayout = false, // @ai
+  // @ai-start
+  // dkPageGeometry's `stockLayout` and `minLinePitch`, for the family drawn
+  // (usesStockLayout, stockMinLinePitch).
+  stockLayout = false,
+  minLinePitch = STOCK_MIN_LINE_PITCH,
+  // @ai-end
 ): RenderConstants {
   const {screenWidth, contentWidth, pageOffsetX} = metrics;
   // Horizontal offset from the FlatList item's left edge to the Canvas.
@@ -62,7 +68,7 @@ export function buildRenderConstants(
     lineWidth,
     fontSize: skiaFontSize,
     fontSizeLineWidthRatio,
-  } = dkPageGeometry(contentWidth, stockLayout, baseLineHeight);
+  } = dkPageGeometry(contentWidth, stockLayout, baseLineHeight, minLinePitch);
   // @ai-end
   return {
     screenWidth,

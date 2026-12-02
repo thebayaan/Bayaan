@@ -41,6 +41,7 @@ const WORDS_DBS = [
   'dk_words_qaloon.db',
   'dk_words_doori.db',
   'dk_words_soosi.db',
+  'dk_words_indopak.db', // @ai: the IndoPak text of renderer dk_indopak
 ];
 // One character for each page line (mushafTables.ts decodes it): an ayah line
 // of n words is letter n of the alphabet, upper case, or lower case when the
