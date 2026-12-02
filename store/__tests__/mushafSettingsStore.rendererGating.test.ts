@@ -5,11 +5,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getDkFontFamily,
+  isDigitalKhattRenderer,
   isRendererCompatibleWithRewayah,
   REWAYAH_FALLBACK_RENDERER,
   useMushafSettingsStore,
   type MushafRenderer,
 } from '../mushafSettingsStore';
+import {lineLayoutForRenderer} from '@/services/mushaf/mushafLineLayout';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -253,3 +255,96 @@ describe('persist migration v21', () => {
   });
 });
 // @ai-end
+
+describe('Madani 1441 (dk_1441)', () => {
+  // The rewayat with bundled text (DigitalKhattDataService.REWAYAH_DATA).
+  const REWAYAT = [
+    'hafs',
+    'shubah',
+    'al-bazzi',
+    'qunbul',
+    'warsh',
+    'qalun',
+    'al-duri-abi-amr',
+    'al-susi',
+  ] as const;
+
+  it('draws every rewayah in the Madani 1421 typeface', () => {
+    for (const rewayah of REWAYAT) {
+      expect(isRendererCompatibleWithRewayah('dk_1441', rewayah)).toBe(true);
+      expect(getDkFontFamily('dk_1441', rewayah)).toBe('DigitalKhattV2');
+    }
+  });
+
+  it('is chosen like Madani 1421, the rewayah untouched', () => {
+    for (const rewayah of ['hafs', 'warsh'] as const) {
+      reset('dk_v1', rewayah);
+
+      useMushafSettingsStore.getState().setMushafRenderer('dk_1441');
+
+      const state = useMushafSettingsStore.getState();
+      expect(state.mushafRenderer).toBe('dk_1441');
+      expect(state.uthmaniFont).toBe('v2');
+      expect(state.rewayah).toBe(rewayah);
+    }
+  });
+
+  it('keeps the font when another rewayah is chosen', () => {
+    reset('dk_1441', 'hafs');
+
+    useMushafSettingsStore.getState().setRewayah('al-susi');
+
+    const state = useMushafSettingsStore.getState();
+    expect(state.rewayah).toBe('al-susi');
+    expect(state.mushafRenderer).toBe('dk_1441');
+  });
+
+  it('is not where a rewayah falls back to', () => {
+    expect(REWAYAH_FALLBACK_RENDERER).toBe('dk_v2');
+  });
+
+  it('sets the pages on the 1441H print lines, and no other font does', () => {
+    const renderers: MushafRenderer[] = [
+      'dk_v1',
+      'dk_v2',
+      'dk_1441',
+      'dk_indopak',
+      'qcf_v2',
+    ];
+    expect(renderers.map(lineLayoutForRenderer)).toEqual([
+      '1421',
+      '1421',
+      '1441',
+      '1421',
+      // Mushaf 1440 draws the print itself; its DigitalKhatt side (another
+      // rewayah's text, the word map) stays on the 1421H lines.
+      '1421',
+    ]);
+    expect(lineLayoutForRenderer(undefined)).toBe('1421');
+  });
+
+  it('draws its pages with a DigitalKhatt font, as every font but Mushaf 1440 does', () => {
+    expect(isDigitalKhattRenderer('dk_1441')).toBe(true);
+    expect(isDigitalKhattRenderer('dk_v1')).toBe(true);
+    expect(isDigitalKhattRenderer('dk_v2')).toBe(true);
+    expect(isDigitalKhattRenderer('dk_indopak')).toBe(true);
+    expect(isDigitalKhattRenderer('qcf_v2')).toBe(false);
+  });
+
+  it('is kept when the saved settings hydrate', async () => {
+    reset('dk_v1', 'hafs');
+    await AsyncStorage.setItem(
+      'mushaf-settings',
+      JSON.stringify({
+        state: {mushafRenderer: 'dk_1441', uthmaniFont: 'v2', rewayah: 'qalun'},
+        version: 22,
+      }),
+    );
+
+    await useMushafSettingsStore.persist.rehydrate();
+
+    const state = useMushafSettingsStore.getState();
+    expect(state.mushafRenderer).toBe('dk_1441');
+    expect(state.rewayah).toBe('qalun');
+  });
+});

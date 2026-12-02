@@ -3,7 +3,13 @@
  * Line widths of the short lines on the last pages: each entry must name the
  * line the layout centres. 600:10 (`وَمَآ أَدْرَىٰكَ مَا هِيَهْ`) is the centred
  * line of page 600; the entry used to name 600:9, a full line.
+ *
+ * The widths are those of the print whose lines the pages are set on
+ * (DigitalKhattDataService.servedLineLayout): the 1441H print's lines
+ * (Madani 1441) begin 600:10 one word later, so it is narrower there.
  */
+
+const mockData = {servedLineLayout: '1421' as '1421' | '1441'};
 
 jest.mock('../DigitalKhattDataService', () => {
   const line = (line_number: number, is_centered: 0 | 1) => ({
@@ -19,11 +25,22 @@ jest.mock('../DigitalKhattDataService', () => {
     line(i + 1, i + 1 === 10 ? 1 : 0),
   );
   return {
-    digitalKhattDataService: {getPageLines: () => lines},
+    digitalKhattDataService: {
+      getPageLines: () => lines,
+      get servedLineLayout() {
+        return mockData.servedLineLayout;
+      },
+    },
   };
 });
 
+import {setStockDrawingSupported} from '../dkStockLayout';
 import {quranTextService} from '../QuranTextService';
+
+afterEach(() => {
+  mockData.servedLineLayout = '1421';
+  setStockDrawingSupported(false);
+});
 
 describe('QuranTextService line widths', () => {
   it('narrows the line page 600 centres, not the full line before it', () => {
@@ -36,5 +53,37 @@ describe('QuranTextService line widths', () => {
       lineWidthRatio: 1,
       isCentered: false,
     });
+  });
+
+  it('narrows it to its own width on the 1441H print lines', () => {
+    mockData.servedLineLayout = '1441';
+    // Set as the 1421H line is set at 84%, less the verse-end mark that
+    // opens the 1421H line.
+    expect(quranTextService.getLineInfo(600, 9).lineWidthRatio).toBe(0.77);
+    expect(quranTextService.getLineInfo(600, 8).lineWidthRatio).toBe(1);
+    // The lines that keep their words keep their widths.
+    expect(quranTextService.getLineInfo(602, 4).lineWidthRatio).toBe(0.61);
+    expect(quranTextService.getLineInfo(604, 14).lineWidthRatio).toBe(0.54);
+    // No width of their own on either print's lines: drawn at their natural
+    // width.
+    expect(quranTextService.getLineInfo(528, 8).lineWidthRatio).toBe(1);
+    expect(quranTextService.getLineInfo(602, 10).lineWidthRatio).toBe(1);
+  });
+
+  it("gives a stock family the widths of the served print's lines", () => {
+    setStockDrawingSupported(true);
+    const width = (page: number, lineIndex: number) =>
+      quranTextService.getLineInfo(page, lineIndex, 'DigitalKhattV2')
+        .lineWidthRatio;
+    expect([width(528, 8), width(600, 9), width(602, 10)]).toEqual([
+      0.52, 0.71, 0.86,
+    ]);
+    expect(width(604, 14)).toBe(0.45);
+
+    mockData.servedLineLayout = '1441';
+    expect([width(528, 8), width(600, 9), width(602, 10)]).toEqual([
+      0.48, 0.64, 0.79,
+    ]);
+    expect(width(604, 14)).toBe(0.45);
   });
 });

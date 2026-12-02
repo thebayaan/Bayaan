@@ -98,6 +98,7 @@ class MushafPreloadService {
   private _initPromise: Promise<void> | null = null;
   // Registered once (a retried init must not stack listeners).
   private _rewayahSubscription: (() => void) | null = null;
+  private _lineLayoutSubscription: (() => void) | null = null; // @ai
   private _diffRewayah: RewayahId | null = null;
   // @ai-start
   // True from the moment the preload stopped waiting for the saved settings
@@ -213,6 +214,18 @@ class MushafPreloadService {
           },
         );
       }
+      // @ai-start
+      // The same when the pages change line layout (Madani 1441 is set on the
+      // 1441H print's lines): the cached line texts and layouts are of the
+      // other lines. The diff ranges are per word, and the page caches built
+      // on them follow the cache version, so the diffs stay.
+      if (!this._lineLayoutSubscription) {
+        this._lineLayoutSubscription =
+          digitalKhattDataService.onLineLayoutChange(() =>
+            quranTextService.clearCaches(),
+          );
+      }
+      // @ai-end
 
       // DK data must be ready first; page lines are needed for layout computation
       await digitalKhattDataService.initialize();

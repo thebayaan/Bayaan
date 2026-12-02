@@ -1190,7 +1190,14 @@ function getPageLayoutCache(
   // the older way, at any ratio: the two are kept apart here as they are
   // where they are stored (MushafLayoutCacheService's layoutFontKey).
   const layoutKind = usesStockLayout(fontFamily) ? '+stock' : '';
-  const cacheKey = `${fontFamily}${layoutKind}::${rewayah}::${fontSizeLineWidthRatio}`;
+  // So are pages set on the 1441H print's lines (Madani 1441), as the data
+  // identity that names their stored layouts does; the pages on the 1421H
+  // print's lines keep their keys. Required lazily, as in getPageLayout.
+  const {digitalKhattDataService} =
+    require('./DigitalKhattDataService') as typeof import('./DigitalKhattDataService');
+  const lines =
+    digitalKhattDataService?.servedLineLayout === '1441' ? '+1441' : '';
+  const cacheKey = `${fontFamily}${layoutKind}${lines}::${rewayah}::${fontSizeLineWidthRatio}`;
   // @ai-end
   const existing = pageLayoutsCache.get(cacheKey);
   if (existing) return existing;
