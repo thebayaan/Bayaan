@@ -158,6 +158,18 @@ describe('the open', () => {
     expect(fitKeys()).toHaveLength(0);
   });
 
+  it('names fit format 2 with the bundle, and a store of format 1 starts empty', () => {
+    // Format 2: the newer DigitalKhattV2 font file draws other widths.
+    launch().setLineFit(KEY, {wordSize: 20, spaceExtra: 1}, true);
+    expect(mockNative.data.get('#version')).toBe(`2:${UPDATE_A}`);
+
+    // The same bundle id over fits that format 1 measured.
+    mockNative.data.set('#version', `1:${UPDATE_A}`);
+    expect(launch().getLineFit(KEY)).toBeUndefined();
+    expect(fitKeys()).toHaveLength(0);
+    expect(mockNative.data.get('#version')).toBe(`2:${UPDATE_A}`);
+  });
+
   it('a build from another commit with the same commit count starts empty', () => {
     mockBundle.updateId = null; // updates off
     const build = {semanticVersion: '2.3.0', buildNumber: '1900'};

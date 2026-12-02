@@ -1,6 +1,7 @@
 import {
   Skia,
   TextAlign,
+  TextDirection, // @ai
   TextHeightBehavior,
   type SkParagraph,
   type SkParagraphBuilder,
@@ -16,11 +17,27 @@ import {
   type WordInfo,
   type SubWordInfo,
 } from './QuranTextService';
+import {RLO, STOCK_LINE_UNITS, usesStockLayout} from './dkStockLayout'; // @ai
 
 const lineParStyle = {
   textAlign: TextAlign.Left,
   textHeightBehavior: TextHeightBehavior.DisableAll,
 };
+
+// @ai-start
+// A stock line (dkStockLayout.ts) is measured the way it is drawn: as one
+// right-to-left run.
+const stockLineParStyle = {
+  ...lineParStyle,
+  textDirection: TextDirection.RTL,
+};
+
+// How far the reference justifier lets a space grow before it lengthens
+// letters, in font units: a space by its own width, the space beside a verse
+// number by twice that.
+const STOCK_MAX_SPACE_STRETCH = SPACEWIDTH;
+const STOCK_MAX_AYA_SPACE_STRETCH = 2 * SPACEWIDTH;
+// @ai-end
 
 // --- Exported types ---
 
@@ -29,6 +46,16 @@ export interface JustResultByLine {
   simpleSpacing: number;
   ayaSpacing: number;
   fontSizeRatio: number;
+  // @ai-start
+  /**
+   * On a line of the stock layout only (dkStockLayout.ts): the factor the
+   * drawn line is narrowed by, sideways, when its text is wider than the
+   * line; 1 otherwise. Such a line's `fontFeatures` are keyed by index in its
+   * stock text (QuranTextService.getStockLine), its spacings are in font
+   * units, and its `fontSizeRatio` is 1.
+   */
+  xScale?: number;
+  // @ai-end
 }
 
 // --- Internal enums ---
@@ -100,6 +127,7 @@ export class JustService {
   private fontSize: number;
   private paraBuilder: SkParagraphBuilder;
   private fontFamily: string;
+  private stock: boolean; // @ai
 
   constructor(
     private pageNumber: number,
@@ -116,6 +144,21 @@ export class JustService {
     this.lineText = quranTextService.getLineText(pageNumber, lineIndex);
     this.parInfiniteWidth = 1.5 * this.desiredWidth;
     this.fontSize = this.fontSizeLineWidthRatio * this.lineWidth;
+    // @ai-start
+    this.stock = usesStockLayout(fontFamily);
+    if (this.stock) {
+      // A stock line holds STOCK_LINE_UNITS whatever ratio the caller draws
+      // at (one layout of a page serves every screen, and the stored one
+      // names no ratio). It is measured at one px a font unit, so the
+      // paragraph's widths are the font's own whole units: the numbers the
+      // reference justifier compares. Its text is the stock text.
+      this.lineWidth = STOCK_LINE_UNITS;
+      this.desiredWidth = Math.round(lineWidthRatio * this.lineWidth);
+      this.lineText = quranTextService.getStockLine(pageNumber, lineIndex).text;
+      this.parInfiniteWidth = 2 * this.lineWidth;
+      this.fontSize = FONTSIZE;
+    }
+    // @ai-end
 
     this.textStyle = {
       fontFamilies: [fontFamily],
@@ -125,11 +168,16 @@ export class JustService {
     if (pParBuilder) {
       this.paraBuilder = pParBuilder;
     } else {
-      this.paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, this.fontMgr);
+      this.paraBuilder = Skia.ParagraphBuilder.Make(
+        this.stock ? stockLineParStyle : lineParStyle, // @ai
+        this.fontMgr,
+      );
     }
   }
 
   justifyLine(): JustResultByLine {
+    if (this.stock) return this.justifyStockLine(); // @ai
+
     const desiredWidth = this.desiredWidth;
     const scale = this.fontSize / FONTSIZE;
     const defaultSpaceWidth = SPACEWIDTH * scale;
@@ -232,6 +280,101 @@ export class JustService {
       fontSizeRatio,
     };
   }
+
+  // @ai-start
+  /**
+   * Justification of a stock line (dkStockLayout.ts), after the reference
+   * justifier of digitalkhatt.org. Against justifyLine above:
+   *  - the line and its words are measured as one right-to-left run each, in
+   *    whole font units (measureStockText);
+   *  - a space grows by up to its own width (twice that beside a verse
+   *    number) before letters are lengthened;
+   *  - what the lengthening leaves is spread over the spaces only when the
+   *    line is still short: a lengthening step is taken only while the sum
+   *    stays under the line's width, and none is taken back;
+   *  - a line wider than its width is narrowed sideways (`xScale`), at the
+   *    font's own spaces, and keeps its letters' size.
+   * Spacings are in font units.
+   *
+   * A lengthening step's gain is measured on its word alone, as the reference
+   * measures it. Where the font sets a word closer to its neighbour (a kaf
+   * tucked over the word before), the line gains a little more or less than
+   * was counted, and nothing measures the line again: 55 of the 8,820 Hafs
+   * lines end 100 to 350 font units off their width (page 330 line 12 is
+   * 350 wider, about 2% of the line). The reference draws these lines the
+   * same, centred on the column, and so does stockLineX (stockLine.ts).
+   */
+  private justifyStockLine(): JustResultByLine {
+    const desiredWidth = this.desiredWidth;
+    const lineTextInfo = this.lineTextInfo;
+
+    const layoutResults: LayoutResult[] = lineTextInfo.wordInfos.map(
+      wordInfo => ({
+        parWidth: this.measureStockText(wordInfo.text),
+        appliedKashidas: new Map(),
+      }),
+    );
+
+    let currentLineWidth = this.measureStockText(this.lineText);
+
+    let xScale = 1;
+    let simpleSpacing = SPACEWIDTH;
+    let ayaSpacing = SPACEWIDTH;
+    let fontFeatures = new Map<number, SkTextFontFeatures[]>();
+
+    if (desiredWidth > currentLineWidth) {
+      const maxStretch =
+        STOCK_MAX_SPACE_STRETCH * lineTextInfo.simpleSpaceIndexes.length +
+        STOCK_MAX_AYA_SPACE_STRETCH * lineTextInfo.ayaSpaceIndexes.length;
+      const stretch = Math.min(desiredWidth - currentLineWidth, maxStretch);
+      const spaceRatio = maxStretch !== 0 ? stretch / maxStretch : 0;
+      simpleSpacing = SPACEWIDTH + spaceRatio * STOCK_MAX_SPACE_STRETCH;
+      ayaSpacing = SPACEWIDTH + spaceRatio * STOCK_MAX_AYA_SPACE_STRETCH;
+      currentLineWidth += stretch;
+
+      if (desiredWidth > currentLineWidth) {
+        const justInfo: JustInfo = {
+          textLineWidth: currentLineWidth,
+          fontFeatures: new Map(),
+          layoutResults,
+          desiredWidth,
+        };
+        this.applyExperimentalJust(justInfo);
+        fontFeatures = justInfo.fontFeatures;
+        currentLineWidth = justInfo.textLineWidth;
+      }
+
+      if (desiredWidth > currentLineWidth && lineTextInfo.spaces.size > 0) {
+        const addToSpace =
+          (desiredWidth - currentLineWidth) / lineTextInfo.spaces.size;
+        simpleSpacing += addToSpace;
+        ayaSpacing += addToSpace;
+      }
+    } else if (currentLineWidth > 0) {
+      xScale = desiredWidth / currentLineWidth;
+    }
+
+    return {fontFeatures, simpleSpacing, ayaSpacing, fontSizeRatio: 1, xScale};
+  }
+
+  /**
+   * Width of `text` in font units, shaped the way a stock line is drawn: as
+   * one right-to-left run (the override keeps a verse number in the run).
+   * The font's advances are whole units; the rounding takes out what a
+   * platform's text stack adds to them in the last decimals.
+   */
+  private measureStockText(text: string): number {
+    const paragraphBuilder = this.paraBuilder;
+    paragraphBuilder.reset();
+    paragraphBuilder.pushStyle(this.textStyle);
+    paragraphBuilder.addText(RLO + text);
+    const paragraph = paragraphBuilder.pop().build();
+    paragraph.layout(this.parInfiniteWidth);
+    const width = Math.round(paragraph.getLongestLine());
+    paragraph.dispose();
+    return width;
+  }
+  // @ai-end
 
   // --- Subword-based justification (ported from upstream applyExperimentalJust) ---
 
@@ -767,7 +910,12 @@ export class JustService {
     const layout = justInfo.layoutResults[wordIndex];
 
     const paragraph = this.shapeWord(wordIndex, newFeatures);
-    const wordNewWidth = paragraph.getLongestLine();
+    // @ai-start
+    // A stock line counts in whole font units (measureStockText).
+    const wordNewWidth = this.stock
+      ? Math.round(paragraph.getLongestLine())
+      : paragraph.getLongestLine();
+    // @ai-end
     paragraph.dispose();
 
     const diff = wordNewWidth - layout.parWidth;
@@ -830,6 +978,7 @@ export class JustService {
     const paragraphBuilder = this.paraBuilder;
     paragraphBuilder.reset();
     paragraphBuilder.pushStyle(this.textStyle);
+    if (this.stock) paragraphBuilder.addText(RLO); // @ai
 
     for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
       const char = this.lineText.charAt(i);
@@ -871,7 +1020,15 @@ export class JustService {
       return cachedPage;
     }
 
-    const paraBuilder = Skia.ParagraphBuilder.Make(lineParStyle, fontMgr);
+    // @ai-start
+    // A stock family (dkStockLayout.ts) is justified on its stock text, with
+    // its own line widths, and its basmala is never justified as text.
+    const stock = usesStockLayout(fontFamily);
+    const paraBuilder = Skia.ParagraphBuilder.Make(
+      stock ? stockLineParStyle : lineParStyle,
+      fontMgr,
+    );
+    // @ai-end
     const result: JustResultByLine[] = [];
 
     // Get all lines for this page from the data service
@@ -879,10 +1036,26 @@ export class JustService {
     const pageLines = digitalKhattDataService.getPageLines(pageNumber);
 
     for (let lineIndex = 0; lineIndex < pageLines.length; lineIndex++) {
-      const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
-      const lineTextInfo = quranTextService.analyzeText(pageNumber, lineIndex);
+      // @ai-start
+      const lineInfo = quranTextService.getLineInfo(
+        pageNumber,
+        lineIndex,
+        fontFamily,
+      );
+      const lineTextInfo = stock
+        ? quranTextService.getStockLine(pageNumber, lineIndex).info
+        : quranTextService.analyzeText(pageNumber, lineIndex);
 
-      if (
+      if (stock && lineInfo.lineType !== 0) {
+        result.push({
+          fontFeatures: new Map(),
+          simpleSpacing: SPACEWIDTH,
+          ayaSpacing: SPACEWIDTH,
+          fontSizeRatio: 1,
+          xScale: 1,
+        });
+      } else if (
+        // @ai-end
         lineInfo.lineType === 1 ||
         (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2)
       ) {
@@ -1012,7 +1185,13 @@ function getPageLayoutCache(
   const {useMushafSettingsStore} =
     require('@/store/mushafSettingsStore') as typeof import('@/store/mushafSettingsStore');
   const rewayah = useMushafSettingsStore.getState().rewayah;
-  const cacheKey = `${fontFamily}::${rewayah}::${fontSizeLineWidthRatio}`;
+  // @ai-start
+  // A family set the stock way has another layout than the same family set
+  // the older way, at any ratio: the two are kept apart here as they are
+  // where they are stored (MushafLayoutCacheService's layoutFontKey).
+  const layoutKind = usesStockLayout(fontFamily) ? '+stock' : '';
+  const cacheKey = `${fontFamily}${layoutKind}::${rewayah}::${fontSizeLineWidthRatio}`;
+  // @ai-end
   const existing = pageLayoutsCache.get(cacheKey);
   if (existing) return existing;
   const created = new Map<number, JustResultByLine[]>();
