@@ -1,4 +1,5 @@
 import {SURAHS, Surah} from '@/data/surahData';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout'; // @ai
 
 // First page of each juz in the 604-page Madani layout used by Digital Khatt.
 // @ai-start
@@ -42,6 +43,10 @@ export function getSurahForPage(page: number): Surah | undefined {
  * that map is still loading (the mushaf data loads in the background at
  * launch) the bundled surah list gives the same answer.
  *
+ * `edition` is the page edition `page` numbers. The bundled surah list
+ * numbers Madani pages, so an IndoPak page gets no answer from it: with no
+ * saved surah and no IndoPak map, none is named.
+ *
  * It used to be the first surah on the page: the surah before, for the 58
  * surahs that start mid-page (Ya-Sin's first page was called Fatir).
  */
@@ -49,11 +54,12 @@ export function getLastReadSurah(
   page: number,
   savedSurahId: number | null,
   pageToSurah: Readonly<Record<number, number>>,
+  edition: PageEdition = 'madani',
 ): Surah | undefined {
   const byId = (id: number | null | undefined): Surah | undefined =>
     id ? SURAHS[id - 1] : undefined;
   const named = byId(savedSurahId) ?? byId(pageToSurah[page]);
-  if (named) return named;
+  if (named || edition !== 'madani') return named;
   let lastStarted: Surah | undefined;
   for (const surah of SURAHS) {
     if (Number(surah.pages.split('-')[0]) <= page) lastStarted = surah;
