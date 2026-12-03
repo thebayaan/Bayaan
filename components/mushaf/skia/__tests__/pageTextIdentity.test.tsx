@@ -19,6 +19,13 @@
  * and nothing else, so the Uthmani words served until the IndoPak text has
  * loaded, or after it fails, are drawn in Madani 1421's face.
  *
+ * While IndoPak's own lines wait for the IndoPak words (isPageTextPending),
+ * no words are drawn on them and no layout is computed: SkiaPage draws its
+ * placeholder, ContinuousMushafView blank items of the page height. When the
+ * wait ends, the page is drawn, with the IndoPak words or, after a failed
+ * load, with the Uthmani words. Tajweed follows the lines served: none is
+ * mapped on IndoPak's own lines, whatever they draw.
+ *
  * Both renderers also band the words a Quran search matched (the word flash,
  * chained after the recitation highlights in SkiaPage and in
  * MushafPageContent, the page of ContinuousMushafView).
@@ -182,6 +189,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   let identity: string | null = null;
   let loaded: MockFixtureDb | null = null;
   let lineLayout: MockLineLayout = '1421';
+  let pending = false;
   const identityOf = (db: MockFixtureDb) =>
     `${base.rewayah}@fixture-${db}${{'1421': '', '1441': '.1441', indopak: '.indopak'}[lineLayout]}`;
   // The 1441H print's lines of a page: here its first ayah line ends one word
@@ -216,6 +224,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
     get servedLineLayout() {
       return lineLayout;
     },
+    get isPageTextPending() {
+      return pending;
+    },
     getCacheVersion: () => version,
     subscribeCacheChanges: (listener: () => void) => {
       listeners.add(listener);
@@ -243,10 +254,10 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
       version += 1;
     },
     /**
-     * setLineLayout, run as the font in the settings store changes: the
-     * identity names the other lines and the version is bumped, the
-     * line-layout listeners run (MushafPreloadService clears the line-text
-     * caches), then cache subscribers wake.
+     * The settle of a font change (settleServing), run as the font in the
+     * settings store changes: the identity names the other lines and the
+     * version is bumped, the line-layout listeners run (MushafPreloadService
+     * clears the line-text caches), then cache subscribers wake.
      */
     setLineLayout(layout: MockLineLayout) {
       if (layout === lineLayout) return;
@@ -255,6 +266,12 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
       version += 1;
       const {quranTextService} = require('@/services/mushaf/QuranTextService');
       quranTextService.clearCaches();
+      service.notify();
+    },
+    /** IndoPak's own lines start or stop waiting for the IndoPak words
+     *  (isPageTextPending), and cache subscribers wake. */
+    setPending(value: boolean) {
+      pending = value;
       service.notify();
     },
     /** A side-cache load or failed load: a cache event, same main text. */
@@ -476,20 +493,25 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     .verseUnitsServiceStub({peek: () => null, status: () => 'loading'}),
 }));
 
+import {Canvas} from '@shopify/react-native-skia';
 import SkiaPage from '../SkiaPage';
 import ContinuousMushafView from '../ContinuousMushafView';
 import {getMushafLayout} from '../../constants';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {JustService} from '@/services/mushaf/JustificationService';
 import {
   lineLayoutFor,
   type MushafLineLayout,
 } from '@/services/mushaf/mushafLineLayout';
 import {quranTextService} from '@/services/mushaf/QuranTextService';
+import * as TajweedMappingService from '@/services/mushaf/TajweedMappingService';
 import {
   useMushafSettingsStore,
   type MushafRenderer,
 } from '@/store/mushafSettingsStore';
 import {useMushafWordFlashStore} from '@/store/mushafWordFlashStore';
+import {useTajweedStore} from '@/store/tajweedStore';
+import type {IndexedTajweedData} from '@/utils/tajweedLoader';
 import type {LineHighlight} from '../verseHighlightLayers';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
@@ -499,6 +521,7 @@ interface TestDKService {
   readonly rewayah: RewayahId;
   swapMain(db: FixtureDb): void;
   setLineLayout(layout: MushafLineLayout): void;
+  setPending(value: boolean): void;
   sideCacheEvent(): void;
   notify(): void;
 }
@@ -712,6 +735,205 @@ describe.each([
     expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
     expect(fonts()).toEqual(['DigitalKhattV2']);
     expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
+  });
+});
+
+describe("while IndoPak's lines wait for the words", () => {
+  const fonts = () => [...new Set(mockSkia.paragraphs.map(p => p.font))];
+  let getPageLayout: jest.SpyInstance;
+
+  beforeEach(() => {
+    getPageLayout = jest.spyOn(JustService, 'getPageLayout');
+  });
+
+  afterEach(() => {
+    getPageLayout.mockRestore();
+    mockPageText.current = 'uthmani';
+    act(() => dk.setPending(false));
+  });
+
+  /** IndoPak is chosen: its own lines, its words still loading. */
+  function chooseIndoPak(): void {
+    act(() => {
+      useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
+      dk.setPending(true);
+      dk.setLineLayout('indopak');
+    });
+  }
+
+  /** The IndoPak words have loaded: the lines draw them. */
+  function wordsLoaded(): void {
+    act(() => {
+      mockPageText.current = 'indopak';
+      dk.setPending(false);
+    });
+  }
+
+  /** The load (or a read) of the IndoPak words failed: only the wait ends.
+   *  The text and its identity stay: the Uthmani words on IndoPak's lines. */
+  function loadFailed(): void {
+    act(() => dk.setPending(false));
+  }
+
+  /** The page is drawn: its lines, in `face`, with their layout. */
+  function expectPageDrawn(face = 'DigitalKhattIndoPak'): void {
+    expect(getPageLayout).toHaveBeenCalled();
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(1);
+    expect(mockSkia.paragraphs.map(p => p.text)).toEqual(lineTexts());
+    expect(fonts()).toEqual([face]);
+    expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
+  }
+
+  it('SkiaPage draws its placeholder and computes no layout, then draws the page', () => {
+    mount(skiaPage());
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    getPageLayout.mockClear();
+    mockSkia.paragraphs.length = 0;
+
+    chooseIndoPak();
+
+    expect(getPageLayout).not.toHaveBeenCalled();
+    expect(mockSkia.paragraphs).toEqual([]);
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(0);
+    const placeholder =
+      renderers[0].toJSON() as TestRenderer.ReactTestRendererJSON;
+    expect(placeholder.type).toBe('View');
+    expect(placeholder.children).toBeNull();
+
+    wordsLoaded();
+    expectPageDrawn();
+  });
+
+  it('SkiaPage draws its placeholder even with a layout of the words served cached', () => {
+    // A failed load: the Uthmani words on IndoPak's own lines, drawn, their
+    // layout cached.
+    act(() => {
+      useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
+      dk.setLineLayout('indopak');
+    });
+    mount(skiaPage());
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    act(() => {
+      for (const renderer of renderers.splice(0)) renderer.unmount();
+    });
+    getPageLayout.mockClear();
+    mockSkia.paragraphs.length = 0;
+
+    // The words load again (IndoPak chosen again), and the page mounts.
+    act(() => dk.setPending(true));
+    mount(skiaPage());
+
+    expect(getPageLayout).not.toHaveBeenCalled();
+    expect(mockSkia.paragraphs).toEqual([]);
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(0);
+
+    wordsLoaded();
+    expectPageDrawn();
+  });
+
+  it('ContinuousMushafView draws blank items of the page height and computes no layout, then draws the page', () => {
+    mount(continuousView());
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    getPageLayout.mockClear();
+    mockSkia.paragraphs.length = 0;
+
+    chooseIndoPak();
+
+    expect(getPageLayout).not.toHaveBeenCalled();
+    expect(mockSkia.paragraphs).toEqual([]);
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(0);
+    const getItemLayout = mockList.props?.getItemLayout;
+    if (!getItemLayout) throw new Error('the list estimates its pages');
+    // The list stays mounted, and each page as tall as its layout entry.
+    expect(renderers[0].toJSON()).toEqual({
+      type: 'View',
+      props: {style: {height: getItemLayout(null, PAGE - 1).length}},
+      children: null,
+    });
+
+    wordsLoaded();
+    expectPageDrawn();
+  });
+
+  it('SkiaPage mounted while the lines wait computes no layout, and draws the Uthmani words when the wait ends without the IndoPak words', () => {
+    // No layout of the page is cached, for any text: the page has none when
+    // it mounts, and only its effect could compute one.
+    mockLayouts.cache.clear();
+    chooseIndoPak();
+
+    mount(skiaPage());
+
+    expect(getPageLayout).not.toHaveBeenCalled();
+    expect(mockSkia.paragraphs).toEqual([]);
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(0);
+    const placeholder =
+      renderers[0].toJSON() as TestRenderer.ReactTestRendererJSON;
+    expect(placeholder.type).toBe('View');
+    expect(placeholder.children).toBeNull();
+
+    loadFailed();
+    expectPageDrawn('DigitalKhattV2');
+  });
+
+  it('ContinuousMushafView draws the Uthmani words again when the wait ends without the IndoPak words', () => {
+    mount(continuousView());
+    chooseIndoPak();
+    expect(renderers[0].root.findAllByType(Canvas)).toHaveLength(0);
+    getPageLayout.mockClear();
+    mockSkia.paragraphs.length = 0;
+
+    // Neither the text nor its identity changes: only the wait ends.
+    loadFailed();
+
+    expectPageDrawn('DigitalKhattV2');
+  });
+});
+
+describe.each([
+  ['SkiaPage', skiaPage],
+  ['ContinuousMushafView', continuousView],
+])('%s: tajweed follows the served lines', (_name, view) => {
+  let tajweedMaps: jest.SpyInstance;
+
+  beforeEach(() => {
+    tajweedMaps = jest
+      .spyOn(TajweedMappingService, 'getLineTajweedMap')
+      .mockReturnValue(new Map());
+    act(() => {
+      useMushafSettingsStore.setState({showTajweed: true});
+      useTajweedStore.setState({
+        indexedTajweedData: {} as IndexedTajweedData,
+      });
+    });
+  });
+
+  afterEach(() => {
+    act(() => useTajweedStore.setState({indexedTajweedData: null}));
+    tajweedMaps.mockRestore();
+  });
+
+  it("computes no tajweed maps on IndoPak's own lines drawing the Uthmani words, and computes them again on the 1421H lines", () => {
+    mount(view());
+    expect(tajweedMaps).toHaveBeenCalled();
+    tajweedMaps.mockClear();
+    mockSkia.paragraphs.length = 0;
+
+    // IndoPak's own lines, with the Uthmani words (a failed load of the
+    // IndoPak words).
+    act(() => {
+      useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
+      dk.setLineLayout('indopak');
+    });
+    // The page is drawn again (a memoized MushafPageContent too: its
+    // textIdentity changes with the lines), with no tajweed map.
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    expect(tajweedMaps).not.toHaveBeenCalled();
+
+    act(() => {
+      useMushafSettingsStore.setState({mushafRenderer: 'dk_v2'});
+      dk.setLineLayout('1421');
+    });
+    expect(tajweedMaps).toHaveBeenCalled();
   });
 });
 

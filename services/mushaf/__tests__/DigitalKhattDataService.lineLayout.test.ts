@@ -16,7 +16,12 @@
  * - every rewayah is served on the 1441H lines, and one committed as the
  *   font changes is served under the identity of the lines the pages are on;
  * - a launch with Madani 1441 saved serves the 1441H lines, whether the saved
- *   font arrives before the pages load or after.
+ *   font arrives before the pages load or after;
+ * - on IndoPak's own pages (lineLayoutFor as it is once they are served,
+ *   switched on per case by mockLayouts.indopakPages), the pages served are
+ *   numbered as IndoPak's, and as Madani's again after dk_v2; a commit that
+ *   changes the lines (Hafs to Warsh under IndoPak) runs the layout
+ *   listeners once, before the rewayah listeners.
  */
 // The storage the settings store hydrates from. A read waits for
 // `mockStorage.gate` while it is set. The store imported below hydrates
@@ -52,6 +57,20 @@ jest.mock('expo-file-system/legacy', () => ({
 jest.mock('expo-localization', () => ({
   getLocales: () => [{languageCode: 'en'}],
 }));
+// IndoPak's own pages, for the cases that set the flag (before their first
+// store change; cleared after dk_v2 in their afterEach). The other cases get
+// the real lineLayoutFor.
+const mockLayouts = {indopakPages: false};
+jest.mock('../mushafLineLayout', () => {
+  const actual = jest.requireActual('../mushafLineLayout');
+  return {
+    ...actual,
+    lineLayoutFor: (renderer: unknown, rewayah: unknown) =>
+      (mockLayouts.indopakPages
+        ? actual.lineLayoutWithIndoPakPages
+        : actual.lineLayoutFor)(renderer, rewayah),
+  };
+});
 
 import {
   dataIdentityKey,
@@ -408,6 +427,86 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
       getRewayahDataIdentityKey('warsh', '1441'),
     );
     choose('dk_v2');
+  });
+});
+
+describeWithSqlite("on IndoPak's own pages", () => {
+  /** A service on Hafs under Madani 1421, with IndoPak's own pages on. */
+  async function hafsService(): Promise<DigitalKhattDataService> {
+    mockLayouts.indopakPages = true;
+    useMushafSettingsStore.setState({rewayah: 'hafs'});
+    choose('dk_v2');
+    const service = new DigitalKhattDataService();
+    await service.initialize();
+    return service;
+  }
+
+  afterEach(() => {
+    // dk_v2 first: every service settles back on the 1421H lines.
+    choose('dk_v2');
+    mockLayouts.indopakPages = false;
+    useMushafSettingsStore.setState({rewayah: 'hafs'});
+  });
+
+  it('servedPageEdition and getPageCount follow the layout', async () => {
+    const service = await hafsService();
+    expect(service.servedPageEdition).toBe('madani');
+    expect(service.getPageCount()).toBe(604);
+
+    choose('dk_indopak');
+
+    expect(service.servedLineLayout).toBe('indopak');
+    expect(service.servedPageEdition).toBe('indopak');
+    expect(service.getPageCount()).toBe(610);
+    expect(servedPages(service)).toEqual(expectedPages('indopak'));
+    await until(() => service.pageText === 'indopak', 'the IndoPak words');
+
+    choose('dk_v2');
+
+    expect(service.servedLineLayout).toBe('1421');
+    expect(service.servedPageEdition).toBe('madani');
+    expect(service.getPageCount()).toBe(604);
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
+  });
+
+  it('a commit that changes the layout runs the layout listeners once, before the rewayah listeners', async () => {
+    const service = await hafsService();
+    choose('dk_indopak');
+    await until(() => service.pageText === 'indopak', 'the IndoPak words');
+    expect(service.servedLineLayout).toBe('indopak');
+    const versionBefore = service.getCacheVersion();
+    const events: string[] = [];
+    const offLayout = service.onLineLayoutChange(layout =>
+      events.push(`lines ${layout} at version ${service.getCacheVersion()}`),
+    );
+    const offRewayah = service.onRewayahChange(rewayah =>
+      events.push(
+        `text of ${rewayah} at version ${service.getCacheVersion()}, ${service.getLayoutIdentityKey()}`,
+      ),
+    );
+    const offCache = service.subscribeCacheChanges(() =>
+      events.push(`cache at version ${service.getCacheVersion()}`),
+    );
+
+    // Warsh is chosen with the font unchanged: the commit alone moves the
+    // pages to the 1421H lines (IndoPak's own pages serve Hafs only).
+    useMushafSettingsStore.setState({rewayah: 'warsh'});
+    await service.switchRewayah('warsh');
+
+    offLayout();
+    offRewayah();
+    offCache();
+    expect(useMushafSettingsStore.getState().mushafRenderer).toBe('dk_indopak');
+    expect(events).toEqual([
+      `lines 1421 at version ${versionBefore + 1}`,
+      `text of warsh at version ${versionBefore + 1}, ${getRewayahDataIdentityKey('warsh')}`,
+      `cache at version ${versionBefore + 1}`,
+    ]);
+    expect(service.rewayah).toBe('warsh');
+    expect(service.servedLineLayout).toBe('1421');
+    expect(service.pageText).toBe('uthmani');
+    expect(service.getPageCount()).toBe(604);
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
   });
 });
 

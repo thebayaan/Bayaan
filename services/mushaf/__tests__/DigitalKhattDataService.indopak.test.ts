@@ -11,7 +11,8 @@
  *  - the layout identity key and the cache version change with the
  *    renderer, and change back;
  *  - until IndoPak's own pages are served, its words are set on the 1421H
- *    lines, numbered 1-604;
+ *    lines, numbered 1-604; while they load, those lines keep the Uthmani
+ *    words and their tajweed, and nothing is announced (no placeholder);
  *  - a switch from IndoPak to Madani 1441 sets the pages on the 1441H
  *    print's lines and the Uthmani words in one update: no subscriber sees
  *    the IndoPak text on those lines;
@@ -209,6 +210,50 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       expect(getIndoPakTextIdentityKey()).toBe(
         'hafs@d6f5ffbd.b332b2c8.indopak-3f7a2170',
       );
+    });
+
+    it("keeps HEAD's look on the 1421H lines while the IndoPak words load", async () => {
+      // Madani 1421 closes the IndoPak words: IndoPak opens them again.
+      setRenderer('dk_v2');
+      expect(dk.pageText).toBe('uthmani');
+      const internals = dk as unknown as {
+        openIndoPakStore(): Promise<unknown>;
+      };
+      const open = internals.openIndoPakStore.bind(dk);
+      let release: () => void = () => undefined;
+      const spy = jest
+        .spyOn(internals, 'openIndoPakStore')
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              release = () => {
+                open().then(resolve, reject);
+              };
+            }),
+        );
+      let notified = 0;
+      const unsubscribe = dk.subscribeCacheChanges(() => {
+        notified += 1;
+      });
+      try {
+        setRenderer('dk_indopak');
+        expect(spy).toHaveBeenCalledTimes(1);
+        // The Uthmani words on the 1421H lines, with their tajweed, as
+        // before IndoPak's own pages: nothing to announce, no placeholder.
+        expect(notified).toBe(0);
+        expect(dk.isPageTextPending).toBe(false);
+        expect(dk.servedLineLayout).toBe('1421');
+        expect(dk.pageText).toBe('uthmani');
+        expect(isTajweedEnabled(true, 'hafs')).toBe(true);
+
+        release();
+        await until(() => dk.pageText === 'indopak', 'the IndoPak words');
+        expect(notified).toBe(1);
+        expect(dk.isPageTextPending).toBe(false);
+      } finally {
+        unsubscribe();
+        spy.mockRestore();
+      }
     });
 
     it('serves slot 72:16:1 as the two words the IndoPak text writes there', () => {

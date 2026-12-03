@@ -60,6 +60,7 @@ import {
   isRewayahDiffPaintEnabled,
   isTajweedEnabled,
 } from './pageOverlays';
+import {usePageTextPending} from './usePageTextPending'; // @ai
 // @ai-start
 import {
   basmalaPlaybackLines, // @ai
@@ -197,6 +198,9 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     digitalKhattDataService.subscribeCacheChanges,
     getPageText,
   );
+  // While IndoPak's own lines wait for the IndoPak words, the page draws its
+  // placeholder and justifies nothing.
+  const pending = usePageTextPending(); // @ai
   const fontFamily =
     getRewayahFontFamily(
       rewayah as Parameters<typeof getRewayahFontFamily>[0],
@@ -348,7 +352,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     );
     return cached ? {key: layoutKey, results: cached} : null;
   });
-  if (layout && layout.key !== layoutKey && fontMgr) {
+  if (layout && layout.key !== layoutKey && fontMgr && !pending) {
     // The text, font or size of a page already drawn changed (e.g. a rewayah
     // switch): take the matching layout during this render, cached or
     // computed, so the previous frame stays up until it is ready instead of
@@ -386,7 +390,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // Only for a page that has not been drawn yet: once it has, a change of
   // text, font or size takes its new layout during render (above).
   useEffect(() => {
-    if (!fontMgr || layout) return;
+    if (!fontMgr || layout || pending) return;
     const results = resolvePageLayout(
       pageNumber,
       fontSizeLineWidthRatio,
@@ -404,7 +408,14 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
       ),
       results,
     });
-  }, [fontMgr, layout, pageNumber, fontSizeLineWidthRatio, fontFamily]);
+  }, [
+    fontMgr,
+    layout,
+    pending,
+    pageNumber,
+    fontSizeLineWidthRatio,
+    fontFamily,
+  ]);
   // @ai-end
 
   // Calculate Y positions for each line
@@ -718,9 +729,12 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
 
   const pageStyle = {width: SCREEN_WIDTH, height: SCREEN_HEIGHT};
 
-  if (!fontMgr || !justResults) {
+  // @ai-start
+  // Pending: the placeholder of IndoPak's own lines.
+  if (!fontMgr || !justResults || pending) {
     return <View style={pageStyle} />;
   }
+  // @ai-end
 
   const content = (
     <View style={pageStyle}>

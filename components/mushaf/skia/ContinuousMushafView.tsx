@@ -7,7 +7,7 @@ import React, {
   useSyncExternalStore,
   forwardRef,
 } from 'react';
-import {FlatList} from 'react-native'; // @ai
+import {FlatList, View} from 'react-native'; // @ai
 import {Skia} from '@shopify/react-native-skia';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {useFirstContent} from '@/hooks/useFirstContent'; // @ai
@@ -25,6 +25,7 @@ import {
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits'; // @ai
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {getPageText, getPageTextIdentity} from './pageOverlays'; // @ai
+import {usePageTextPending} from './usePageTextPending'; // @ai
 // @ai-start
 import {
   type MushafLayoutMetrics,
@@ -98,6 +99,9 @@ const ContinuousMushafView = forwardRef<
       digitalKhattDataService.subscribeCacheChanges,
       getPageText,
     );
+    // While IndoPak's own lines wait for the IndoPak words, each page is a
+    // blank item of its height.
+    const pending = usePageTextPending(); // @ai
     const fontFamily =
       getRewayahFontFamily(
         rewayah as Parameters<typeof getRewayahFontFamily>[0],
@@ -283,6 +287,8 @@ const ContinuousMushafView = forwardRef<
             />
           );
         }
+        // The blank item keeps the list mounted and its offsets right.
+        if (pending) return <View style={{height: pageHeight}} />; // @ai
         // @ai-end
         return (
           <MushafPageContent
@@ -321,6 +327,7 @@ const ContinuousMushafView = forwardRef<
         rewayah,
         showRewayahDiffs,
         textIdentity, // @ai
+        pending, // @ai
         surahHeaderFonts,
         onTap,
         render,
@@ -343,7 +350,7 @@ const ContinuousMushafView = forwardRef<
         ref={listRef} // @ai
         data={pages}
         renderItem={renderItem}
-        extraData={`${drawsQCF}-${showTajweed}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${rewayah}-${showRewayahDiffs}-${textIdentity}`} // @ai
+        extraData={`${drawsQCF}-${showTajweed}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${rewayah}-${showRewayahDiffs}-${textIdentity}-${pending}`} // @ai
         keyExtractor={keyExtractor}
         initialScrollIndex={initialPage - 1}
         // @ai-start

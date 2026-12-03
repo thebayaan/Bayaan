@@ -136,16 +136,16 @@ What changes on the page:
 
 ### Switching
 
-`DigitalKhattDataService.servedLineLayout` is the line layout of the font in the settings store: read on first use, then kept in step by a store subscription (`setLineLayout`), so a launch with Madani 1441 saved serves the 1441H lines whether the saved settings arrive before the pages load or after. A change of line layout:
+`DigitalKhattDataService.servedLineLayout` is the line layout of the font in the settings store and the rewayah the service has committed (`lineLayoutFor`): read on first use, then kept in step by one store subscription that settles the line layout and the page text together (`settleServing`), so a launch with Madani 1441 saved serves the 1441H lines whether the saved settings arrive before the pages load or after. A change of line layout:
 
 1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256`, `MUSHAF_TABLES_1441_SHA256` or `MUSHAF_TABLES_INDOPAK_SHA256`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
 2. bumps the cache version;
 3. runs the `onLineLayoutChange` listeners: `MushafPreloadService` clears the line texts and the in-memory layouts (`quranTextService.clearCaches()`);
 4. wakes the cache subscribers, so a page on screen redraws on the new lines, with layouts keyed by the new identity.
 
-A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives the identity of any line layout, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
+A commit settles the line layout for the rewayah it commits, during the commit, and announces the change once, after it (`announceMainCommit`): a reader that leaves Hafs under IndoPak for another rewayah goes to the 1421H lines and the Uthmani words in one update. `getRewayahDataIdentity(rewayah, layout)` gives the identity of any line layout, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
 
-A change between IndoPak and Madani 1441 changes the page text as well. The store subscription that sets the line layout runs before the one that makes the page text follow the renderer, so `setLineLayout` settles the page text too, before step 2, and runs the `onRewayahChange` listeners after step 3 when it changed. From IndoPak to Madani 1441, the cache subscribers are woken once, on the Uthmani words on the 1441H lines: none sees the IndoPak text on those lines, which no font draws. From Madani 1441 to IndoPak, they are woken on the Uthmani words on the 1421H lines, and again once the IndoPak words have loaded (`DigitalKhattDataService.indopak.test.ts`).
+A change between IndoPak and Madani 1441 changes the page text as well. `settleServing` settles the line layout and the page text in one step, so from IndoPak to Madani 1441 the cache subscribers are woken once, on the Uthmani words on the 1441H lines: none sees the IndoPak text on those lines, which no font draws. From Madani 1441 to IndoPak, they are woken on the Uthmani words on the 1421H lines, and again once the IndoPak words have loaded (`DigitalKhattDataService.indopak.test.ts`).
 
 ### Width tables
 
