@@ -1,10 +1,12 @@
 import {SURAHS, Surah} from '@/data/surahData';
 
 // First page of each juz in the 604-page Madani layout used by Digital Khatt.
-const JUZ_START_PAGES: readonly number[] = [
+// @ai-start
+export const JUZ_START_PAGES: readonly number[] = [
   1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322,
   342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
 ];
+// @ai-end
 
 export function getJuzForPage(page: number): number {
   let juz = 1;
