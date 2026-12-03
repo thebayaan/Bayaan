@@ -79,6 +79,7 @@ describe('mushafSessionStore page editions', () => {
     expect(mushafSessionStore.getLastReadSurahId('indopak')).toBeNull();
     expect(mushafSessionStore.getLastOpeningText(440)).toBe('x');
     expect(mushafSessionStore.getLastOpeningText(440, 'indopak')).toBe('');
+    expect(mushafSessionStore.getLastOpeningEdition()).toBe('madani');
   });
 
   it('reads an edition it does not know as Madani', () => {
@@ -97,6 +98,7 @@ describe('mushafSessionStore page editions', () => {
     expect(mushafSessionStore.getLastReadSurahId('indopak')).toBeNull();
     expect(mushafSessionStore.getLastOpeningText(30)).toBe('x');
     expect(mushafSessionStore.getLastOpeningText(30, 'indopak')).toBe('');
+    expect(mushafSessionStore.getLastOpeningEdition()).toBe('madani');
   });
 
   it('never pairs a surah with the same page number in the other edition', () => {
@@ -148,5 +150,14 @@ describe('mushafSessionStore page editions', () => {
     mushafSessionStore.setLastOpeningText(609, 'y');
     expect(mushafSessionStore.getLastOpeningText(609)).toBe('y');
     expect(mushafSessionStore.getLastOpeningText(609, 'indopak')).toBe('');
+  });
+
+  it('names the edition of the page the kept line was shown on', () => {
+    // No line kept yet: no edition to name.
+    expect(mushafSessionStore.getLastOpeningEdition()).toBeNull();
+    mushafSessionStore.setLastOpeningText(609, 'x', 'indopak');
+    expect(mushafSessionStore.getLastOpeningEdition()).toBe('indopak');
+    mushafSessionStore.setLastOpeningText(603, 'y');
+    expect(mushafSessionStore.getLastOpeningEdition()).toBe('madani');
   });
 });

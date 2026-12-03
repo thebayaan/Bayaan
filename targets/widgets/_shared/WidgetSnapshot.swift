@@ -31,6 +31,16 @@ struct WidgetLastRead: Codable, Hashable {
   let surahName: String
   let juz: Int
   let openingText: String
+  // @ai-start
+  // Set only on a page of another page edition than the Madani one ("indopak",
+  // IndoPak's own pages): `page` is then still a Madani page, for older builds
+  // (the page read when it was a Madani page, else the Madani page that holds
+  // most of it). nil on Madani pages and in older snapshots. `var`, so that
+  // the memberwise initializer defaults them to nil.
+  var edition: String?
+  var editionPage: Int?
+  var pageCount: Int?
+  // @ai-end
 }
 
 struct WidgetTasbeehEntry: Codable, Hashable {

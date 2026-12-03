@@ -75,7 +75,7 @@ precondition(b.count == 8 && ContentLogic.hour(b[0], timeZone: ny) == 0 && Conte
 let full = WidgetSnapshot.decode(load("\(dir)/snapshot.full.json"))!
 func withRecent(_ recent: [WidgetTrack], _ reciter: WidgetReciter?) -> WidgetSnapshot {
   WidgetSnapshot(version: full.version, generatedAt: full.generatedAt, theme: full.theme, nowPlaying: nil,
-                 upNext: [], recent: recent, defaultReciter: reciter, reciterRecents: [:], lastRead: nil, tasbeeh: [:])
+                 upNext: [], recent: recent, defaultReciter: reciter, reciterRecents: [:], lastRead: nil, tasbeeh: [:], adhkar: nil) // @ai
 }
 let upload = WidgetTrack(surahId: 0, surahName: "Talk", reciterId: "me", reciterName: "Me", rewayatId: nil, artworkFile: nil, isUserUpload: true)
 let kahf = full.nowPlaying!.track

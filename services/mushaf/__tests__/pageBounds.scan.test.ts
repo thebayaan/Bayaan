@@ -73,14 +73,14 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
     count: 2,
     why: 'WHOLE_PAGES holds page 604 as a sample page, and its lines are those of pages 1-604',
   },
-  'modules/bayaan-widgets/android/src/main/java/expo/modules/bayaanwidgets/continuereading/ContinueReadingWidget.kt':
+  'modules/bayaan-widgets/android/src/main/java/expo/modules/bayaanwidgets/ContinueReadingLogic.kt':
     {
       count: 1,
-      why: 'MUSHAF_PAGES: the Madani count, for the continue-reading widget',
+      why: 'MUSHAF_PAGES: the Madani count, the fallback for snapshots without pageCount',
     },
-  'targets/widgets/ContinueReading/ContinueReadingWidget.swift': {
+  'targets/widgets/Support/WidgetLogic.swift': {
     count: 1,
-    why: 'mushafPages: the Madani count, for the continue-reading widget',
+    why: 'ContinueReadingLogic.mushafPages: the Madani count, the fallback for snapshots without pageCount',
   },
   // The IndoPak scripts still count the Madani pages; each entry goes when
   // its file takes the count from the page edition.

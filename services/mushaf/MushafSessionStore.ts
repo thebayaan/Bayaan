@@ -85,4 +85,12 @@ export const mushafSessionStore = {
     mmkv.set('lastOpeningText', text);
   },
   // @ai-end
+  // @ai-start
+  /** The edition of the page the kept line was shown on, or null when no
+   *  line is kept. A line an older build kept has no edition: Madani. */
+  getLastOpeningEdition: (): PageEdition | null =>
+    mmkv.getNumber('lastOpeningPage') === undefined
+      ? null
+      : editionAt('lastOpeningEdition'),
+  // @ai-end
 };
