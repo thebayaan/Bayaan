@@ -62,6 +62,7 @@ function renderReader(
       <AppKeyCommands />
       <ReaderKeyCommands
         currentPage={10}
+        pageCount={604}
         pageStep={1}
         canTurnPage
         turnTo={turnTo}
@@ -129,6 +130,16 @@ describe('ReaderKeyCommands', () => {
     r.rerender({currentPage: 603, pageStep: 2});
     pressKeyForTests('space');
     expect(turnTo).toHaveBeenLastCalledWith(604);
+  });
+
+  it('stops at the last page of 610', () => {
+    const r = renderReader({currentPage: 609, pageCount: 610});
+    pressKeyForTests('space');
+    expect(turnTo).toHaveBeenLastCalledWith(610);
+    turnTo.mockClear();
+    r.rerender({currentPage: 610, pageCount: 610});
+    pressKeyForTests('space');
+    expect(turnTo).not.toHaveBeenCalled();
   });
 
   it('does not turn pages while search covers them', () => {

@@ -165,8 +165,8 @@ interface AnalyticsService {
 
 | Event | Trigger | Key Properties |
 |-------|---------|----------------|
-| `mushaf_page_opened` | Page becomes visible | `page_number`, `surah_id`, `juz_number` |
-| `mushaf_page_read` | Page visible > 15s | `page_number`, `duration_ms`, `surah_id` |
+| `mushaf_page_opened` | Page becomes visible | `page_number`, `surah_id`, `juz_number`, `page_edition` (madani/indopak: the edition that numbers the page and juz) |
+| `mushaf_page_read` | Page visible > 15s | `page_number`, `duration_ms`, `surah_id`, `page_edition` (madani/indopak: the edition that numbers the page) |
 | `mushaf_session_ended` | Leave mushaf or app backgrounds | `pages_opened`, `pages_read`, `total_duration_ms` |
 
 #### Adhkar Events

@@ -82,25 +82,9 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
     count: 1,
     why: 'mushafPages: the Madani count, for the continue-reading widget',
   },
-  // The reader, its openers and the IndoPak scripts still count the Madani
+  // The reader's openers and the IndoPak scripts still count the Madani
   // pages; each entry goes when its file takes the count from the page
   // edition.
-  'components/keyboard/ReaderKeyCommands.tsx': {
-    count: 1,
-    why: "TOTAL_PAGES: the key commands' last page, Madani's",
-  },
-  'components/mushaf/MushafSearchView.tsx': {
-    count: 2,
-    why: 'a page number typed in the search, checked against the Madani pages',
-  },
-  'components/mushaf/main.tsx': {
-    count: 1,
-    why: "TOTAL_PAGES: the reader's last page, Madani's",
-  },
-  'components/mushaf/skia/ContinuousMushafView.tsx': {
-    count: 1,
-    why: "TOTAL_PAGES: the vertical view's pages, Madani's",
-  },
   'hooks/useMushafOpenTarget.ts': {
     count: 1,
     why: 'a page to open, checked against the Madani pages',

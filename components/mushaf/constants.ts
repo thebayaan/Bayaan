@@ -2,6 +2,7 @@ import {useMemo} from 'react';
 import {Dimensions, useWindowDimensions, type ScaledSize} from 'react-native';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import {getIsTablet} from '@/utils/responsive';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout'; // @ai
 
 // ---------------------------------------------------------------------------
 // Live window dimensions (kept in sync via Dimensions subscription)
@@ -440,10 +441,20 @@ export function singlePageLayout(
  * Manager resize or a switch between single pages and spreads. Keying the
  * list on what it shows and how wide it is remounts it at the current page
  * instead. Height is left out, so the keyboard never remounts the reader.
+ * @ai: a page edition other than Madani is in the key too, so a list remounts
+ * with the edition's pages at the converted page; Madani keys stay as they
+ * were.
  */
-export function readerListKey(kind: string, width: number): string {
-  return `${kind}-${Math.round(width)}`;
+// @ai-start
+export function readerListKey(
+  kind: string,
+  width: number,
+  edition?: PageEdition,
+): string {
+  const key = `${kind}-${Math.round(width)}`;
+  return edition && edition !== 'madani' ? `${key}-${edition}` : key;
 }
+// @ai-end
 
 /** The widest a line of reading text gets on iPad (reading standards §2). */
 export const READING_COLUMN_MAX_WIDTH = 680;
@@ -626,34 +637,6 @@ export const SURAH_NAMES: Record<number, string> = {
   113: '\u0627\u0644\u0641\u0644\u0642',
   114: '\u0627\u0644\u0646\u0627\u0633',
 };
-
-// Standard Uthmani (Medina) mushaf juz start pages (30 juz)
-export const JUZ_START_PAGES: number[] = [
-  1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322,
-  342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
-];
-
-// Standard Uthmani (Medina) mushaf hizb start pages (60 hizb)
-const HIZB_START_PAGES: number[] = [
-  1, 12, 22, 32, 42, 52, 62, 72, 82, 92, 102, 112, 121, 132, 142, 152, 162, 173,
-  182, 192, 201, 212, 222, 232, 242, 252, 262, 272, 282, 292, 302, 312, 322,
-  332, 342, 352, 362, 372, 382, 392, 402, 412, 422, 432, 442, 452, 462, 472,
-  482, 492, 502, 512, 522, 532, 542, 553, 562, 572, 582, 591,
-];
-
-export function getJuzForPage(page: number): number {
-  for (let i = JUZ_START_PAGES.length - 1; i >= 0; i--) {
-    if (page >= JUZ_START_PAGES[i]) return i + 1;
-  }
-  return 1;
-}
-
-export function getHizbForPage(page: number): number {
-  for (let i = HIZB_START_PAGES.length - 1; i >= 0; i--) {
-    if (page >= HIZB_START_PAGES[i]) return i + 1;
-  }
-  return 1;
-}
 
 /**
  * Calculate Y positions for mushaf page lines with uniform line heights.

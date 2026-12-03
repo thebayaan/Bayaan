@@ -7,10 +7,10 @@ import {useKeyCommands} from '@/hooks/useKeyCommands';
 import type {KeyBinding} from '@/services/keyboard/keyCommands';
 import {toggleRecitation} from '@/services/keyboard/keyActions';
 
-const TOTAL_PAGES = 604;
-
 interface Props {
   currentPage: number;
+  /** How many pages the shown page edition has (604, or IndoPak's 610). */
+  pageCount: number;
   /** 2 when the reader shows two-page spreads. */
   pageStep: 1 | 2;
   /** False while something covers the pages, such as search. */
@@ -30,6 +30,7 @@ interface Props {
  */
 export function ReaderKeyCommands({
   currentPage,
+  pageCount,
   pageStep,
   canTurnPage,
   turnTo,
@@ -43,7 +44,7 @@ export function ReaderKeyCommands({
   const bindings = useMemo<KeyBinding[]>(() => {
     const turn = (direction: 1 | -1) => {
       const page = Math.min(
-        TOTAL_PAGES,
+        pageCount,
         Math.max(1, currentPage + direction * pageStep),
       );
       if (page !== currentPage) turnTo(page);
@@ -98,7 +99,16 @@ export function ReaderKeyCommands({
         run: onEscape,
       },
     ];
-  }, [t, currentPage, pageStep, canTurnPage, turnTo, openSearch, onEscape]);
+  }, [
+    t,
+    currentPage,
+    pageCount,
+    pageStep,
+    canTurnPage,
+    turnTo,
+    openSearch,
+    onEscape,
+  ]);
 
   useKeyCommands(bindings, onScreen && !playerOpen);
   return null;
