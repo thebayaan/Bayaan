@@ -69,3 +69,26 @@ it('hands off once, though the route renders again with a new params object', ()
   });
   expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
 });
+
+it('/mushaf/N?edition=E dismisses to the reader with the page and its edition', () => {
+  mockParams = {page: '609', edition: 'indopak'};
+  act(() => {
+    create(<MushafPageLink />);
+  });
+  expect(mockRouter.replace).not.toHaveBeenCalled();
+  expect(mockRouter.dismissTo).toHaveBeenCalledTimes(1);
+  expect(mockRouter.dismissTo).toHaveBeenCalledWith({
+    pathname: '/mushaf',
+    params: {page: '609', edition: 'indopak'},
+  });
+});
+
+it('/mushaf/N with no edition hands off the page alone, as a Madani page', () => {
+  mockParams = {page: '60'};
+  act(() => {
+    create(<MushafPageLink />);
+  });
+  // toHaveBeenCalledWith passes an `edition: undefined` too: the keys do not.
+  const [{params}] = mockRouter.dismissTo.mock.calls[0];
+  expect(Object.keys(params)).toEqual(['page']);
+});

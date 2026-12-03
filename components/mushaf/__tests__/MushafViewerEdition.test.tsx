@@ -685,6 +685,29 @@ describe('a switch of page editions converts the page shown', () => {
     serve('madani');
     expect(lastRead()).toEqual([29, 2, 'madani']);
   });
+
+  // A link to IndoPak 29 worked out while a Madani edition is served opens
+  // Madani 29 with the verse that converted it (initialAnchor, from
+  // useMushafOpenTarget's pageAnchor). When IndoPak is served later (the
+  // settings load at launch), that verse brings the reader back to the page
+  // linked: most of Madani 29 is on IndoPak 28.
+  it('opened with the verse that converted its page, lands on the page linked (IndoPak 29 -> Madani 29 by 2:188 -> IndoPak 29)', () => {
+    renderViewer({
+      pageNumber: 29,
+      pageEdition: 'madani',
+      initialAnchor: '2:188',
+    });
+    expect(lastRead()).toEqual([29, 2, 'madani']);
+    serve('indopak');
+    expect(lastRead()).toEqual([29, 2, 'indopak']);
+    expect(mockList.initialScrollIndex).toBe(28);
+  });
+
+  it('opened without it, the same switch goes by most of the page (Madani 29 -> IndoPak 28)', () => {
+    renderViewer({pageNumber: 29, pageEdition: 'madani'});
+    serve('indopak');
+    expect(lastRead()).toEqual([28, 2, 'indopak']);
+  });
 });
 
 describe('the surah the reader was sent to', () => {

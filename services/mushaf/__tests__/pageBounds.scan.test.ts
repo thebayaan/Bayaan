@@ -82,13 +82,8 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
     count: 1,
     why: 'mushafPages: the Madani count, for the continue-reading widget',
   },
-  // The reader's openers and the IndoPak scripts still count the Madani
-  // pages; each entry goes when its file takes the count from the page
-  // edition.
-  'hooks/useMushafOpenTarget.ts': {
-    count: 1,
-    why: 'a page to open, checked against the Madani pages',
-  },
+  // The IndoPak scripts still count the Madani pages; each entry goes when
+  // its file takes the count from the page edition.
   'scripts/indopak/compare-justifier.mjs': {
     count: 2,
     why: 'its default and last page: IndoPak on the Madani pages',
