@@ -4,9 +4,9 @@
  * numbered. There are three line layouts:
  *
  *  - '1421': the 1421H print's lines (mushafTables.generated.ts), for every
- *    font but Madani 1441 and, once INDOPAK_OWN_PAGES is true, IndoPak with
- *    Hafs; Mushaf 1440's DigitalKhatt side included: its word map
- *    (qcfDkWordMap.ts) maps these lines onto the print's.
+ *    font but Madani 1441 and IndoPak with Hafs; Mushaf 1440's DigitalKhatt
+ *    side included: its word map (qcfDkWordMap.ts) maps these lines onto the
+ *    print's.
  *  - '1441': the 1441H print's lines (mushafTables1441.generated.ts), the
  *    lines Mushaf 1440 draws, for Madani 1441.
  *  - 'indopak': IndoPak's own pages (mushafTablesIndoPak.generated.ts), for
@@ -18,8 +18,9 @@
  * lines of a page break (scripts/rewayah/gen-mushaf-tables-1441.mjs checks
  * this). 'indopak' numbers IndoPak's own 610 pages.
  *
- * IndoPak's own pages are not served until INDOPAK_OWN_PAGES is true: until
- * then lineLayoutFor gives the IndoPak font the 1421H lines.
+ * lineLayoutFor gives the IndoPak font with Hafs IndoPak's own pages while
+ * INDOPAK_OWN_PAGES is true, as it is; set to false, it gives it the 1421H
+ * lines again.
  *
  * A module of its own that imports nothing at run time, so the data service
  * follows the font wherever a test stands in for the settings store or the
@@ -50,13 +51,14 @@ export const PAGE_COUNT: Readonly<Record<PageEdition, number>> = {
   indopak: 610,
 };
 
-// IndoPak is set on its own 610 pages once this is true; until then on the
-// 1421H lines, as in PR #577.
-const INDOPAK_OWN_PAGES = false;
+// IndoPak is set on its own 610 pages. false sets it on the 1421H lines
+// again, as before; keep it for one release as the way back, then fold
+// lineLayoutWithIndoPakPages into lineLayoutFor and drop the test mocks of it.
+const INDOPAK_OWN_PAGES = true;
 
 /** The line layout with IndoPak on its own pages: what lineLayoutFor gives
- *  once INDOPAK_OWN_PAGES is true. Tests of the 610 pages mock lineLayoutFor
- *  with it. */
+ *  while INDOPAK_OWN_PAGES is true. Tests of the 610 pages mock lineLayoutFor
+ *  with it, so they keep the 610 pages whatever the flag. */
 export function lineLayoutWithIndoPakPages(
   renderer: MushafRenderer | undefined,
   rewayah: RewayahId,

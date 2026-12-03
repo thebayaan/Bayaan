@@ -61,6 +61,8 @@ import {
   isTajweedEnabled,
 } from './pageOverlays';
 import {usePageTextPending} from './usePageTextPending'; // @ai
+import {useServedPageEdition} from '@/hooks/useServedPageEdition'; // @ai
+import {pageCount} from '@/services/mushaf/pageEditions'; // @ai
 // @ai-start
 import {
   basmalaPlaybackLines, // @ai
@@ -418,6 +420,14 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   ]);
   // @ai-end
 
+  // @ai-start
+  // IndoPak's last page holds ten lines: it is centred as pages 1 and 2 are.
+  // The hit test below reads the same positions, so touch follows the lines.
+  const servedEdition = useServedPageEdition();
+  const centreShortPage =
+    servedEdition === 'indopak' && pageNumber === pageCount('indopak');
+  // @ai-end
+
   // Calculate Y positions for each line
   const lineYPositions = useMemo(
     () =>
@@ -427,8 +437,18 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
         CONTENT_HEIGHT,
         BASE_LINE_HEIGHT,
         centerShortPages, // @ai
+        centreShortPage, // @ai
       ),
-    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT, centerShortPages],
+    // @ai-start
+    [
+      pageLines,
+      pageNumber,
+      CONTENT_HEIGHT,
+      BASE_LINE_HEIGHT,
+      centerShortPages,
+      centreShortPage,
+    ],
+    // @ai-end
   );
 
   // Tajweed char-to-rule maps per line (Hafs text only; see pageOverlays).

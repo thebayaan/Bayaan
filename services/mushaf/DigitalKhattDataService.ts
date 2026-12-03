@@ -176,8 +176,8 @@ const AUX_DB_DATA: Readonly<Record<DkAuxDbId, AuxDbConfig>> = {
 // Renderer dk_indopak draws DigitalKhatt's own IndoPak text on the mushaf
 // page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots and
 // verse keys, with IndoPak words, on the lines `lineLayoutFor` gives renderer
-// dk_indopak (IndoPak's own 610 pages once INDOPAK_OWN_PAGES is true, see
-// mushafLineLayout.ts). The page lines (getLineText, getWordText,
+// dk_indopak (IndoPak's own 610 pages while INDOPAK_OWN_PAGES is true, as it
+// is; see mushafLineLayout.ts). The page lines (getLineText, getWordText,
 // getWordInfo: what is drawn and every overlay's offsets) read it while the
 // reader shows Hafs under that renderer and the words have loaded; the verse
 // getters (getVerseWords, getVerseText: the player, the lists, shares) keep
@@ -407,9 +407,9 @@ function indopakSha8(): string {
 /**
  * Identity key of the page text renderer dk_indopak draws in this build
  * (Hafs with the IndoPak words, on that renderer's line layout
- * (lineLayoutFor): the 1421H print's until IndoPak's own pages are served),
- * whether or not it is loaded: the key the layouts of that text are kept
- * under.
+ * (lineLayoutFor): IndoPak's own pages while INDOPAK_OWN_PAGES is true, the
+ * 1421H print's otherwise), whether or not it is loaded: the key the layouts
+ * of that text are kept under.
  */
 export function getIndoPakTextIdentityKey(): string {
   const hafs = getRewayahDataIdentity(
@@ -833,8 +833,8 @@ export class DigitalKhattDataService {
   /**
    * The line layout the pages are set on (mushafLineLayout.ts): that of the
    * font in the settings store with the committed rewayah (lineLayoutFor).
-   * Madani 1441 is set on the 1441H print's lines, every other font on the
-   * 1421H print's until IndoPak's own pages are served. Settled with the
+   * Madani 1441 is set on the 1441H print's lines, IndoPak with Hafs on
+   * IndoPak's own, every other font on the 1421H print's. Settled with the
    * page text (settleServing): it changes with a font choice, or with a
    * commit (a rewayah that IndoPak's pages do not serve).
    */
@@ -901,8 +901,9 @@ export class DigitalKhattDataService {
       this.indopakServed = served;
       this.servingChanges.text = true;
     }
-    // Only IndoPak's own lines wait for its words. On the 1421H lines (before
-    // the 610 switch) the Uthmani words are drawn meanwhile, as in PR #577.
+    // Only IndoPak's own lines wait for its words. On the 1421H lines (with
+    // INDOPAK_OWN_PAGES false) the Uthmani words are drawn meanwhile, as in
+    // PR #577.
     const pending =
       wanted && !served && this.indopakError === null && layout === 'indopak';
     if (pending !== this.indopakPending) {

@@ -64,8 +64,9 @@ content (schema, page size, every row) is not the committed one. With the
 same SQLite version the bytes are the same too; another version writes
 another file header, which `--check` reports but does not fail on.
 
-The app draws these words on the shared 604-page Madani lines, not on the
-610-page lines of the source.
+The app draws these words on the source's own 610 pages
+(`PAGE_LINES_INDOPAK`, see [The line widths](#the-line-widths)) while the
+reader shows Hafs under IndoPak. Every other font keeps the 604 Madani pages.
 
 ## The line widths
 

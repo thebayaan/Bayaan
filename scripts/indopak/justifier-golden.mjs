@@ -2,32 +2,46 @@
 // @ai-generated
 /**
  * Writes services/mushaf/__fixtures__/indopakJustifierGolden.json: lines of
- * the IndoPak text on the Madani lines (indopak-lines.mjs), each with the
+ * the IndoPak text on IndoPak's own pages (indopak-lines.mjs), each with the
  * justification DigitalKhatt's reference justifier gives it with its IndoPak
  * rules (reference-justifier.mjs). JustificationService.indopak.golden.test.ts
  * checks that JustService justifies each the same.
  *
  *   node scripts/indopak/justifier-golden.mjs <digitalkhatt.org checkout> <harfbuzzjs 0.4.5 folder>
  *
- * The lines: every ayah line of pages 1 to 3, 50 and 604, then, rule by rule,
- * lines where the reference applies that rule, until each rule the 604 pages
- * apply at all is applied on at least RULE_LINES lines (or on every line it
- * is), and the same for the outcomes: a line narrowed sideways, a line its
- * spaces alone fill, each feature the rules give. A rule is the one a word
- * takes in applySimpleJust (reference-justifier.mjs, rulesOf), counted where
- * the justified line has a feature on that word. The fixture names the
- * counts over the 604 pages, so the test can see that it holds every rule
- * that is ever applied.
+ * The lines: every line of the WHOLE_PAGES, then, rule by rule, lines where
+ * the reference applies that rule, until each rule the pages apply at all is
+ * applied on at least RULE_LINES lines (or on every line it is), and the same
+ * for the outcomes: a line narrowed sideways, a line its spaces alone fill,
+ * each feature the rules give. A rule is the one a word takes in
+ * applySimpleJust (reference-justifier.mjs, rulesOf), counted where the
+ * justified line has a feature on that word. The fixture names the counts
+ * over all the pages, so the test can see that it holds every rule that is
+ * ever applied, and the tables the lines and widths come from
+ * (MUSHAF_TABLES_INDOPAK_SHA256), so the test fails once they change.
+ *
+ * The reference checkout must be clean at REFERENCE_COMMIT
+ * (reference-justifier.mjs): the script refuses any other.
  *
  * Plain Node (>= 22.13), this repo's typescript, nothing else.
  */
-import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadReferenceJustifier} from './reference-justifier.mjs';
-import {FONT_FILE, WORDS_DB, indoPakLines} from './indopak-lines.mjs';
+import {
+  REFERENCE_COMMIT,
+  checkReferenceCheckout,
+  loadReferenceJustifier,
+} from './reference-justifier.mjs';
+import {
+  FONT_FILE,
+  WORDS_DB,
+  indoPakLines,
+  indoPakPageCount,
+  stockLineUnits,
+  tablesSha256,
+} from './indopak-lines.mjs';
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -37,21 +51,22 @@ const OUT_FILE = path.join(
   ROOT,
   'services/mushaf/__fixtures__/indopakJustifierGolden.json',
 );
-const WHOLE_PAGES = new Set([1, 2, 3, 50, 604]);
+// Whole pages: 1-3 (pages 1 and 2 with their widths, 2:2's basmala
+// among them, and a full page), 50 (an ordinary page), 369 (the most
+// narrowed line), 467 (467:2: centred in the line table but given no
+// width by the reference, so a full line), 498 (498:7: a full line the
+// reference gives 0.7), 548 (the most narrowed short line), 573 (a line
+// at 0.3), 604, 609 and 610 (the last Madani page number, and pages only
+// IndoPak has; 610 holds 10 lines).
+const WHOLE_PAGES = new Set([
+  1, 2, 3, 50, 369, 467, 498, 548, 573, 604, 609, 610,
+]);
 const RULE_LINES = 30;
+// The width of a full line: a line given less is a centred one.
+const UNITS = stockLineUnits();
 
 const sha256 = file =>
   createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-
-function commitOf(checkout) {
-  try {
-    return execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], {
-      encoding: 'utf8',
-    }).trim();
-  } catch {
-    return 'unknown';
-  }
-}
 
 /** What a justified line shows: the rules applied on it, and its outcome. */
 function labelsOf(line, result, rules) {
@@ -69,7 +84,7 @@ function labelsOf(line, result, rules) {
   }
   if (result.xScale < 1) labels.add('narrowed');
   else if (result.fontFeatures.length === 0) labels.add('spaces only');
-  if (line.desiredWidth !== 16400) labels.add('centred');
+  if (line.desiredWidth !== UNITS) labels.add('centred');
   return [...labels].sort();
 }
 
@@ -81,13 +96,14 @@ async function main() {
     );
     process.exit(1);
   }
+  checkReferenceCheckout(checkout);
   const reference = await loadReferenceJustifier({
     checkout,
     harfbuzzjs,
     fontFile: FONT_FILE,
   });
 
-  const all = indoPakLines(1, 604).map(line => {
+  const all = indoPakLines().map(line => {
     const result = reference.justify(line.text, line.desiredWidth);
     const labels = labelsOf(line, result, reference.rulesOf(line.text));
     return {...line, result, labels};
@@ -123,14 +139,17 @@ async function main() {
     }));
   const fixture = {
     source: {
-      reference: `digitalkhatt.org ${commitOf(checkout)}, ClientApp/src/app/components/hbmedina/just.service.ts (applySimpleJust)`,
+      reference: `digitalkhatt.org ${REFERENCE_COMMIT}, ClientApp/src/app/components/hbmedina/just.service.ts (applySimpleJust)`,
       harfbuzz: 'harfbuzzjs 0.4.5 (hb.wasm of the checkout)',
       fontSha256: sha256(FONT_FILE),
       wordsSha256: sha256(WORDS_DB),
+      // The lines and widths: the data of mushafTablesIndoPak.generated.ts.
+      tablesSha256: tablesSha256(),
       spaceWidth: reference.spaceWidth,
     },
-    linesOf604Pages: all.length,
-    labelCountsOf604Pages: Object.fromEntries(
+    pagesOfLayout: indoPakPageCount(),
+    linesOfAllPages: all.length,
+    labelCountsOfAllPages: Object.fromEntries(
       Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)),
     ),
   };

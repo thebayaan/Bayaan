@@ -14,10 +14,11 @@
  * line layouts, so for it too only the line layout tells the page to take its
  * items again.
  *
- * On IndoPak's own pages (lineLayoutFor as it is once they are served,
- * switched on per case by mockLayouts.indopakPages), a commit can change the
- * lines with the font unchanged in the store (Warsh, which those pages do not
- * serve): the page groups by the lines the data service serves.
+ * On IndoPak's own pages (lineLayoutWithIndoPakPages, what lineLayoutFor
+ * gives while INDOPAK_OWN_PAGES is true, switched on per case by
+ * mockLayouts.indopakPages), a commit can change the lines with the font
+ * unchanged in the store (Warsh, which those pages do not serve): the page
+ * groups by the lines the data service serves.
  *
  * The real DigitalKhattDataService on the bundled DBs (node:sqlite, as in
  * DigitalKhattDataService.lineLayout.test.ts), the real settings store,

@@ -1,6 +1,7 @@
 // @ai-generated
 /**
- * Madani 1441 (dk_1441) sets the pages on the 1441H print's lines
+ * Madani 1441 (dk_1441) sets the pages on the 1441H print's lines, and
+ * IndoPak (dk_indopak) with Hafs on IndoPak's own 610 pages
  * (mushafLineLayout.ts). The real DigitalKhattDataService on the real words
  * and tables (read through node:sqlite, as in
  * DigitalKhattDataService.pageForWord.test.ts), with the real settings store:
@@ -8,20 +9,24 @@
  * - choosing Madani 1441 serves the 1441H lines at once, under a new cache
  *   version and a data identity that names their tables; leaving it serves
  *   the 1421H lines under the identity they had;
+ * - choosing IndoPak serves IndoPak's own pages at once, and announces them;
+ *   their data identity names their tables, with IndoPak's own words added
+ *   to it once they load (DigitalKhattDataService.indopak.test.ts); leaving
+ *   it serves the 1421H lines under the identity they had;
  * - every other font serves the 1421H lines under the identity of before
  *   (MUSHAF_TABLES_SHA256), Mushaf 1440 included: its word map is of those
- *   lines; IndoPak too, with its own words added to that identity once they
- *   load (DigitalKhattDataService.indopak.test.ts);
+ *   lines;
  * - no verse, and no surah, changes page;
  * - every rewayah is served on the 1441H lines, and one committed as the
  *   font changes is served under the identity of the lines the pages are on;
  * - a launch with Madani 1441 saved serves the 1441H lines, whether the saved
  *   font arrives before the pages load or after;
- * - on IndoPak's own pages (lineLayoutFor as it is once they are served,
- *   switched on per case by mockLayouts.indopakPages), the pages served are
- *   numbered as IndoPak's, and as Madani's again after dk_v2; a commit that
- *   changes the lines (Hafs to Warsh under IndoPak) runs the layout
- *   listeners once, before the rewayah listeners.
+ * - on IndoPak's own pages (lineLayoutWithIndoPakPages, what lineLayoutFor
+ *   gives while INDOPAK_OWN_PAGES is true, switched on per case by
+ *   mockLayouts.indopakPages), the pages served are numbered as IndoPak's,
+ *   and as Madani's again after dk_v2; a commit that changes the lines
+ *   (Hafs to Warsh under IndoPak) runs the layout listeners once, before
+ *   the rewayah listeners.
  */
 // The storage the settings store hydrates from. A read waits for
 // `mockStorage.gate` while it is set. The store imported below hydrates
@@ -351,27 +356,35 @@ describeWithSqlite('the pages follow the font', () => {
     },
   );
 
-  it('IndoPak keeps the 1421H lines and announces none; its text adds its words to their identity', async () => {
+  it('IndoPak sets its own 610 pages and announces them; its text adds its words to their identity', async () => {
     expect(service.servedLineLayout).toBe('1421');
     const identity1421 = service.getLayoutIdentityKey();
     const announced = jest.fn();
     const off = service.onLineLayoutChange(announced);
 
     choose('dk_indopak');
+    // At once: the layout never waits for the words.
+    expect(service.servedLineLayout).toBe('indopak');
+    expect(announced.mock.calls).toEqual([['indopak']]);
     await until(() => service.pageText === 'indopak', 'the IndoPak words');
 
-    expect(service.servedLineLayout).toBe('1421');
     const indopakKey = service.getLayoutIdentityKey() ?? '';
     expect(indopakKey).toBe(getIndoPakTextIdentityKey());
-    expect(indopakKey.startsWith(`${identity1421}.indopak-`)).toBe(true);
+    expect(
+      indopakKey.startsWith(
+        `${getRewayahDataIdentityKey('hafs', 'indopak')}.indopak-`,
+      ),
+    ).toBe(true);
     expect(indopakKey).toMatch(/\.indopak-[0-9a-f]{8}$/);
-    expect(servedPages(service)).toEqual(expectedPages('1421'));
+    expect(service.getPageCount()).toBe(610);
+    expect(servedPages(service)).toEqual(expectedPages('indopak'));
 
     choose('dk_v2');
     off();
-    expect(announced).not.toHaveBeenCalled();
+    expect(announced.mock.calls).toEqual([['indopak'], ['1421']]);
     expect(service.pageText).toBe('uthmani');
     expect(service.getLayoutIdentityKey()).toBe(identity1421);
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
   });
 });
 

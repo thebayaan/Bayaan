@@ -70,8 +70,8 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
     why: "EXPECTED.pages: the source text's 610 pages",
   },
   'scripts/indopak/justifier-golden.mjs': {
-    count: 2,
-    why: 'WHOLE_PAGES holds page 604 as a sample page, and its lines are those of pages 1-604',
+    count: 3,
+    why: 'WHOLE_PAGES holds pages 604, 609 and 610 as sample pages, not bounds',
   },
   'modules/bayaan-widgets/android/src/main/java/expo/modules/bayaanwidgets/ContinueReadingLogic.kt':
     {
@@ -81,16 +81,6 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
   'targets/widgets/Support/WidgetLogic.swift': {
     count: 1,
     why: 'ContinueReadingLogic.mushafPages: the Madani count, the fallback for snapshots without pageCount',
-  },
-  // The IndoPak scripts still count the Madani pages; each entry goes when
-  // its file takes the count from the page edition.
-  'scripts/indopak/compare-justifier.mjs': {
-    count: 2,
-    why: 'its default and last page: IndoPak on the Madani pages',
-  },
-  'scripts/indopak/indopak-lines.mjs': {
-    count: 1,
-    why: 'its default last page: IndoPak on the Madani pages',
   },
 };
 

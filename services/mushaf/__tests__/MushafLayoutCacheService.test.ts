@@ -424,7 +424,7 @@ describe('MushafLayoutCacheService', () => {
     const hafsIndoPak = 'hafs@aaaaaaaa.ffffffff';
     dk().current.set('hafs', hafs);
     dk().current.set('hafs+indopak', hafsIndoPak);
-    // Once IndoPak's own pages are served, the IndoPak text is set on them.
+    // IndoPak's own pages are served: the IndoPak text is set on them.
     dk().indopak = `${hafsIndoPak}.indopak-eeeeeeee`;
     const keep = [
       `dk:DigitalKhattV2+stock:${hafs}:5`,

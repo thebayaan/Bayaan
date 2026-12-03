@@ -436,8 +436,10 @@ describe('choosing a font (selectMushafRenderer)', () => {
 //  I5 the layout identity names the served rewayah;
 //  I6 and the tables of the lines the font in the store is set on with the
 //     served rewayah (lineLayoutFor: Madani 1441 is set on the 1441H print's
-//     lines, every other font on the 1421H print's until IndoPak's own pages
-//     are served; the row "with IndoPak pages" serves them).
+//     lines, IndoPak with Hafs on IndoPak's own, every other font on the
+//     1421H print's). The row "with IndoPak pages" sets IndoPak's own pages
+//     whatever INDOPAK_OWN_PAGES says: while it is true, that row repeats
+//     the row "with IndoPak"; it goes when the flag is folded.
 describe.each([
   ['with Mushaf 1440', ['dk_v1', 'dk_v2', 'qcf_v2'], false],
   ['with IndoPak', ['dk_v1', 'dk_v2', 'dk_indopak'], false],

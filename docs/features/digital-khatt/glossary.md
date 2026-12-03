@@ -27,7 +27,8 @@ Short definitions used across Digital Khatt documentation and code.
 - `desiredWidth`: target synthetic width for one line in justification engine.
 - `fontSizeRatio`: fallback shrink ratio when line overflows target width.
 - `stock layout`: DigitalKhatt's reference layout of the New Madina and IndoPak typefaces, used for Madani 1421, Madani 1441 and IndoPak (`usesStockLayout`, see `stock-layout.md`). `older layout`: the one every other family keeps.
-- `line layout`: the print whose line breaks the pages follow (`MushafLineLayout`, `mushafLineLayout.ts`): `'1441'`, the 1441H print's, for Madani 1441; `'1421'` for every other font, IndoPak included. `servedLineLayout` is the one the pages are set on now.
+- `line layout`: the print whose line breaks the pages follow (`MushafLineLayout`, `mushafLineLayout.ts`): `'1441'`, the 1441H print's, for Madani 1441; `'indopak'`, IndoPak's own 610 pages, for IndoPak while the reader shows Hafs; `'1421'` for every other font and rewayah. `servedLineLayout` is the one the pages are set on now (`lineLayoutFor`).
+- `page edition`: how the pages served are numbered (`PageEdition`, `mushafLineLayout.ts`): `'madani'`, pages 1 to 604, on the 1421H and 1441H lines, which put every verse on the same page; `'indopak'`, pages 1 to 610, on IndoPak's own. `servedPageEdition` is the one served now. A page number stored or linked without an edition is a Madani page; `pageEditions.ts` converts a page from one edition to the other.
 - `STOCK_LINE_UNITS`: font units a full line of the stock layout holds (16,400; the older layout holds 18,000).
 - `xScale`: on a stock line only, the factor an overfull line is narrowed by sideways where it is drawn. Its letters keep their size.
 - `stock text`: a line's text as the stock layout sets it, with a space after each rub' el hizb mark (`getStockLine`).

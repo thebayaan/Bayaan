@@ -2,9 +2,9 @@
 /**
  * The line layouts and page editions (mushafLineLayout.ts): which lines each
  * font and rewayah are set on, and how many pages each edition numbers.
- * IndoPak's own pages are not served yet (INDOPAK_OWN_PAGES): lineLayoutFor
- * never gives 'indopak', and lineLayoutWithIndoPakPages, what it gives once
- * they are, gives it only to the IndoPak font with Hafs.
+ * IndoPak's own pages are served (INDOPAK_OWN_PAGES): lineLayoutFor gives
+ * 'indopak' only to the IndoPak font with Hafs, as lineLayoutWithIndoPakPages
+ * does.
  */
 import {ALL_REWAYAH_IDS} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
@@ -54,13 +54,14 @@ describe('mushafLineLayout', () => {
     ]);
   });
 
-  it("never gives 'indopak' before the flip, for any renderer and rewayah", () => {
+  it("gives 'indopak' only to the IndoPak font with Hafs, for any renderer and rewayah", () => {
     expect(PAIRS).toHaveLength(6 * ALL_REWAYAH_IDS.length);
     const served = PAIRS.filter(
       ({renderer, rewayah}) => lineLayoutFor(renderer, rewayah) === 'indopak',
     );
-    expect(served).toEqual([]);
-    // Madani 1441 has its print's lines; every other font the 1421H ones.
+    expect(served).toEqual([{renderer: 'dk_indopak', rewayah: 'hafs'}]);
+    // Madani 1441 has its print's lines, IndoPak with Hafs its own; every
+    // other font the 1421H ones.
     for (const {renderer, rewayah} of PAIRS) {
       expect({
         renderer,
@@ -69,7 +70,26 @@ describe('mushafLineLayout', () => {
       }).toEqual({
         renderer,
         rewayah,
-        layout: renderer === 'dk_1441' ? '1441' : '1421',
+        layout:
+          renderer === 'dk_1441'
+            ? '1441'
+            : renderer === 'dk_indopak' && rewayah === 'hafs'
+              ? 'indopak'
+              : '1421',
+      });
+    }
+  });
+
+  it('equals lineLayoutWithIndoPakPages for every renderer and rewayah', () => {
+    for (const {renderer, rewayah} of PAIRS) {
+      expect({
+        renderer,
+        rewayah,
+        layout: lineLayoutFor(renderer, rewayah),
+      }).toEqual({
+        renderer,
+        rewayah,
+        layout: lineLayoutWithIndoPakPages(renderer, rewayah),
       });
     }
   });

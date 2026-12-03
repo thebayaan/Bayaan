@@ -651,6 +651,11 @@ export const SURAH_NAMES: Record<number, string> = {
  * where the page scrolls inside a shorter viewport (phone landscape): the
  * centred block would start below the fold there, and the page would look
  * blank.
+ *
+ * `centreShortPage` centres another page the same way, under the same
+ * `centerShortPages`: SkiaPage passes it for IndoPak's page 610, whose ten
+ * lines are centred as pages 1 and 2 are. Every caller that places a page's
+ * lines passes the same value, so drawing and touch agree.
  */
 // @ai-start
 /**
@@ -673,8 +678,14 @@ export function calculateLineYPositions(
   contentHeight: number = CONTENT_HEIGHT,
   baseLineHeight: number = BASE_LINE_HEIGHT,
   centerShortPages = true, // @ai
+  centreShortPage = false, // @ai
 ): number[] {
-  if ((pageNumber === 1 || pageNumber === 2) && centerShortPages) {
+  // @ai-start
+  if (
+    (pageNumber === 1 || pageNumber === 2 || centreShortPage) &&
+    centerShortPages
+  ) {
+    // @ai-end
     const totalHeight = lines.length * baseLineHeight;
     const topOffset = (contentHeight - totalHeight) / 2;
     return lines.map((_, i) => topOffset + i * baseLineHeight);

@@ -1,11 +1,11 @@
 // @ai-generated
 /**
- * IndoPak's own lines (line layout 'indopak', 610 pages), before the 610
- * switch: lineLayoutFor is mocked with lineLayoutWithIndoPakPages, the line
- * layout it gives once INDOPAK_OWN_PAGES is true. The real
- * DigitalKhattDataService over the bundled DBs (bundledDkSqlite:
- * node:sqlite, Node >= 22.13; skipped without it), with the real settings
- * store, a fresh app for each case:
+ * IndoPak's own lines (line layout 'indopak', 610 pages): lineLayoutFor is
+ * mocked with lineLayoutWithIndoPakPages, the line layout it gives while
+ * INDOPAK_OWN_PAGES is true, so these cases keep the 610 pages whatever the
+ * flag. The real DigitalKhattDataService over the bundled DBs
+ * (bundledDkSqlite: node:sqlite, Node >= 22.13; skipped without it), with
+ * the real settings store, a fresh app for each case:
  *
  * - a switch to IndoPak sets the pages on its 610 at once, and the pages
  *   wait there for the IndoPak words (isPageTextPending): no frame draws the

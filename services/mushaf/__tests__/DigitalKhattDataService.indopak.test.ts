@@ -4,15 +4,16 @@
  * DBs (bundledDkSqlite: node:sqlite, Node >= 22.13; skipped without it). The
  * page lines draw DigitalKhatt's IndoPak text (dk_words_indopak.db) while the
  * reader shows Hafs under that renderer, and the Uthmani words otherwise:
- *  - the lines of pages 1, 2, 3, 50 and 604 are the IndoPak words of their
- *    slots, a basmala line the IndoPak basmala, and slot 72:16:1 holds the
- *    two words the IndoPak text writes there;
+ *  - the lines of pages 1, 2, 3, 50, 604, 605, 609 and 610 of IndoPak's own
+ *    pages are the IndoPak words of their slots, a basmala line the IndoPak
+ *    basmala, and slot 72:16:1 holds the two words the IndoPak text writes
+ *    there;
  *  - every overlay's spans (getLineWordSpans) index that same text;
  *  - the layout identity key and the cache version change with the
  *    renderer, and change back;
- *  - until IndoPak's own pages are served, its words are set on the 1421H
- *    lines, numbered 1-604; while they load, those lines keep the Uthmani
- *    words and their tajweed, and nothing is announced (no placeholder);
+ *  - a switch to IndoPak serves its own 610 pages at once, and every other
+ *    font the 604 Madani pages; the 9,131 lines of IndoPak's pages are
+ *    pinned;
  *  - a switch from IndoPak to Madani 1441 sets the pages on the 1441H
  *    print's lines and the Uthmani words in one update: no subscriber sees
  *    the IndoPak text on those lines;
@@ -35,6 +36,7 @@ jest.mock('expo-file-system/legacy', () => ({
 }));
 
 import {spawnSync} from 'child_process';
+import {createHash} from 'crypto';
 import * as path from 'path';
 import {isTajweedEnabled} from '@/components/mushaf/skia/pageOverlays';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -50,7 +52,15 @@ import {getLineWordSpans} from '../lineWordSpans';
 import {getLineTajweedMap} from '../TajweedMappingService';
 
 const ROOT = path.resolve(__dirname, '../../..');
-const PAGES = [1, 2, 3, 50, 604];
+const PAGES = [1, 2, 3, 50, 604, 605, 609, 610];
+
+// Every line text of IndoPak's 610 pages under dk_indopak, once the IndoPak
+// words have loaded: how many, and the SHA-256 of their JSON (printed with
+// BASELINE_PRINT=1 when the flip served them).
+const PINNED_LINES = {
+  lineCount: 9131,
+  lines: '0a394ad33a64855e5bf2577a3f2ed60537a002fbb3513c9f7a61e585777ac1c3',
+};
 
 function readAll(base: string, sql: string): Record<string, unknown>[] {
   const {DatabaseSync} = require('node:sqlite');
@@ -141,7 +151,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       await until(() => dk.pageText === 'indopak', 'the IndoPak words');
       const indopakKey = dk.getLayoutIdentityKey();
       expect(indopakKey).toBe(getIndoPakTextIdentityKey());
-      expect(indopakKey).toBe(`${uthmaniKey}.${indopakKey?.split('.').pop()}`);
+      expect(indopakKey).toBe(
+        `${getRewayahDataIdentityKey('hafs', 'indopak')}.${indopakKey?.split('.').pop()}`,
+      );
       expect(indopakKey).toMatch(/\.indopak-[0-9a-f]{8}$/);
       const indopakVersion = dk.getCacheVersion();
       expect(indopakVersion).toBeGreaterThan(firstVersion);
@@ -150,7 +162,7 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       expect(dk.pageText).toBe('uthmani');
       expect(dk.getLayoutIdentityKey()).toBe(uthmaniKey);
       expect(dk.getCacheVersion()).toBeGreaterThan(indopakVersion);
-      expect(changes).toEqual(['indopak', 'uthmani']);
+      expect(changes).toEqual(['uthmani', 'indopak', 'uthmani']);
 
       // The other renderers draw the Uthmani words too.
       for (const renderer of ['dk_v1', 'qcf_v2'] as const) {
@@ -158,16 +170,22 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
         expect(dk.pageText).toBe('uthmani');
         expect(dk.getLayoutIdentityKey()).toBe(uthmaniKey);
       }
-      expect(changes).toEqual(['indopak', 'uthmani']);
+      expect(changes).toEqual(['uthmani', 'indopak', 'uthmani']);
 
       setRenderer('dk_indopak');
       await until(() => dk.pageText === 'indopak', 'the IndoPak words again');
       expect(dk.getLayoutIdentityKey()).toBe(indopakKey);
-      expect(changes).toEqual(['indopak', 'uthmani', 'indopak']);
+      expect(changes).toEqual([
+        'uthmani',
+        'indopak',
+        'uthmani',
+        'uthmani',
+        'indopak',
+      ]);
       unsubscribe();
     });
 
-    it('serves the IndoPak words on pages 1, 2, 3, 50 and 604, and the IndoPak basmala', () => {
+    it('serves the IndoPak words on pages 1, 2, 3, 50, 604, 605, 609 and 610, and the IndoPak basmala', () => {
       expect(dk.pageText).toBe('indopak');
       let basmalaLines = 0;
       for (const page of PAGES) {
@@ -198,62 +216,50 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       expect(indopakBasmala).toBe('بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ ۝');
     });
 
-    it('keeps the 1421H lines, numbered 1-604, before the 610 switch', async () => {
+    it("serves IndoPak's own 610 pages, and the 604 Madani pages under every other font", async () => {
       setRenderer('dk_indopak');
       await until(() => dk.pageText === 'indopak', 'the IndoPak words');
-      // IndoPak's own pages are not served yet (INDOPAK_OWN_PAGES): its
-      // words are set on the Madani pages, and named on their lines.
-      expect(dk.servedLineLayout).toBe('1421');
-      expect(dk.servedPageEdition).toBe('madani');
-      expect(dk.getPageCount()).toBe(604);
-      expect(linesOf(605)).toEqual([]);
-      expect(getIndoPakTextIdentityKey()).toBe(
-        'hafs@d6f5ffbd.b332b2c8.indopak-3f7a2170',
+      expect(dk.servedLineLayout).toBe('indopak');
+      expect(dk.servedPageEdition).toBe('indopak');
+      expect(dk.getPageCount()).toBe(610);
+      expect(linesOf(611)).toEqual([]);
+      const last = linesOf(610);
+      expect(last).toHaveLength(10);
+      const ayah = last.filter(line => line.line_type === 'ayah');
+      expect(dk.getWordInfo(ayah[0].first_word_id)?.verseKey).toBe('113:1');
+      expect(dk.getWordInfo(ayah[ayah.length - 1].last_word_id)?.verseKey).toBe(
+        '114:6',
       );
+      for (const renderer of ['dk_v1', 'dk_v2', 'dk_1441', 'qcf_v2'] as const) {
+        setRenderer(renderer);
+        expect([
+          renderer,
+          dk.servedPageEdition,
+          dk.getPageCount(),
+          linesOf(605),
+        ]).toEqual([renderer, 'madani', 604, []]);
+      }
+      setRenderer('dk_indopak');
+      await until(() => dk.pageText === 'indopak', 'the IndoPak words again');
     });
 
-    it("keeps HEAD's look on the 1421H lines while the IndoPak words load", async () => {
-      // Madani 1421 closes the IndoPak words: IndoPak opens them again.
-      setRenderer('dk_v2');
-      expect(dk.pageText).toBe('uthmani');
-      const internals = dk as unknown as {
-        openIndoPakStore(): Promise<unknown>;
-      };
-      const open = internals.openIndoPakStore.bind(dk);
-      let release: () => void = () => undefined;
-      const spy = jest
-        .spyOn(internals, 'openIndoPakStore')
-        .mockImplementationOnce(
-          () =>
-            new Promise((resolve, reject) => {
-              release = () => {
-                open().then(resolve, reject);
-              };
-            }),
-        );
-      let notified = 0;
-      const unsubscribe = dk.subscribeCacheChanges(() => {
-        notified += 1;
-      });
-      try {
-        setRenderer('dk_indopak');
-        expect(spy).toHaveBeenCalledTimes(1);
-        // The Uthmani words on the 1421H lines, with their tajweed, as
-        // before IndoPak's own pages: nothing to announce, no placeholder.
-        expect(notified).toBe(0);
-        expect(dk.isPageTextPending).toBe(false);
-        expect(dk.servedLineLayout).toBe('1421');
-        expect(dk.pageText).toBe('uthmani');
-        expect(isTajweedEnabled(true, 'hafs')).toBe(true);
-
-        release();
-        await until(() => dk.pageText === 'indopak', 'the IndoPak words');
-        expect(notified).toBe(1);
-        expect(dk.isPageTextPending).toBe(false);
-      } finally {
-        unsubscribe();
-        spy.mockRestore();
+    it("serves the 9,131 lines of IndoPak's own pages, as pinned", () => {
+      expect(dk.pageText).toBe('indopak');
+      expect(dk.getPageCount()).toBe(610);
+      const lines: string[] = [];
+      for (let page = 1; page <= dk.getPageCount(); page++) {
+        for (const line of linesOf(page)) lines.push(dk.getLineText(line));
       }
+      const found = {
+        lineCount: lines.length,
+        lines: createHash('sha256').update(JSON.stringify(lines)).digest('hex'),
+      };
+      // Run with BASELINE_PRINT=1 to print what is served now.
+      if (process.env.BASELINE_PRINT) {
+        process.stdout.write(`${JSON.stringify(found, null, 2)}\n`);
+        return;
+      }
+      expect(found).toEqual(PINNED_LINES);
     });
 
     it('serves slot 72:16:1 as the two words the IndoPak text writes there', () => {
@@ -323,9 +329,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       setRenderer('dk_indopak');
       await until(() => dk.pageText === 'indopak', 'the IndoPak words');
       const indopakKey = getIndoPakTextIdentityKey();
-      const madani1421Key = getRewayahDataIdentityKey('hafs', '1421');
+      const indopakLinesKey = getRewayahDataIdentityKey('hafs', 'indopak');
       const madani1441Key = getRewayahDataIdentityKey('hafs', '1441');
-      expect(dk.servedLineLayout).toBe('1421');
+      expect(dk.servedLineLayout).toBe('indopak');
       expect(dk.getLayoutIdentityKey()).toBe(indopakKey);
       const events: string[] = [];
       const offs = [
@@ -345,20 +351,20 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
           `uthmani on 1441: ${madani1441Key}`,
         ]);
 
-        // Back on the 1421H lines, the Uthmani words wait there for the
-        // IndoPak words, which closed.
+        // Back on IndoPak's own lines, the pages wait for the IndoPak words
+        // (pending), which closed.
         events.length = 0;
         setRenderer('dk_indopak');
         expect(events).toEqual([
-          'lines 1421',
-          `uthmani on 1421: ${madani1421Key}`,
+          'lines indopak',
+          `uthmani on indopak: ${indopakLinesKey}`,
         ]);
         await until(() => dk.pageText === 'indopak', 'the IndoPak words again');
         expect(events).toEqual([
-          'lines 1421',
-          `uthmani on 1421: ${madani1421Key}`,
+          'lines indopak',
+          `uthmani on indopak: ${indopakLinesKey}`,
           'text of hafs',
-          `indopak on 1421: ${indopakKey}`,
+          `indopak on indopak: ${indopakKey}`,
         ]);
       } finally {
         for (const off of offs) off();
