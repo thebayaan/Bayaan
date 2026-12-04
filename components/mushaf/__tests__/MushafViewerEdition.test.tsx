@@ -54,10 +54,11 @@ const mockVertical = {
 const mockKeys: string[] = [];
 const mockNavigation = {setOptions: jest.fn(), addListener: jest.fn()};
 /** The page turn the viewer hands the playback follow, and the Recent reads
- *  resume it hands the search view (shown in search mode). */
+ *  resume and the page jump it hands the search view (shown in search mode). */
 const mockTurns = {
   auto: null as ((page: number) => void) | null,
   resumeChain: null as ((index: number, page: number) => void) | null,
+  navigateToPage: null as ((page: number) => void) | null,
 };
 
 jest.mock('react-native-gesture-handler', () => {
@@ -210,8 +211,12 @@ jest.mock('@/components/FrostedView', () => ({FrostedView: () => null}));
 jest.mock('@/components/BackButton', () => ({BackButton: () => null}));
 jest.mock('../MushafSearchView', () => ({
   __esModule: true,
-  default: (props: {onResumeChain: (index: number, page: number) => void}) => {
+  default: (props: {
+    onResumeChain: (index: number, page: number) => void;
+    onNavigateToPage: (page: number) => void;
+  }) => {
     mockTurns.resumeChain = props.onResumeChain;
+    mockTurns.navigateToPage = props.onNavigateToPage;
     return null;
   },
 }));
@@ -497,6 +502,7 @@ beforeEach(() => {
   mockVertical.onPageChange = null;
   mockTurns.auto = null;
   mockTurns.resumeChain = null;
+  mockTurns.navigateToPage = null;
   mockKeys.length = 0;
   mockNavigation.setOptions.mockClear();
   (mushafSessionStore.setLastRead as jest.Mock).mockClear();
@@ -792,6 +798,37 @@ describe("IndoPak's 610 pages", () => {
       610,
       'indopak',
     ]);
+  });
+
+  // A Recent reads page saved without its edition is a Madani page
+  // (decision 1), so every chain write under IndoPak names the edition.
+  it('a page turn moves the active Recent reads chain with the edition (IndoPak 609 -> 610)', () => {
+    renderViewer({pageNumber: 609, pageEdition: 'indopak'});
+    listShows(609);
+    expect(chainCalls('updateActiveChain').at(-1)).toEqual([
+      114,
+      610,
+      'indopak',
+    ]);
+  });
+
+  it('so does a page turn in the vertical Mushaf view (IndoPak 609 -> 610)', () => {
+    useMushafSettingsStore.setState({scrollDirection: 'vertical'});
+    renderViewer({pageNumber: 609, pageEdition: 'indopak'});
+    verticalShows(610);
+    expect(chainCalls('updateActiveChain').at(-1)).toEqual([
+      114,
+      610,
+      'indopak',
+    ]);
+  });
+
+  it('a jump from search starts a Recent reads chain with the edition (IndoPak 586, An-Naba)', () => {
+    renderViewer({pageNumber: 1, pageEdition: 'indopak'});
+    openSearch();
+    act(() => mockTurns.navigateToPage?.(586));
+    expect(mockList.scrolls).toEqual([585]);
+    expect(chainCalls('startNewChain').at(-1)).toEqual([78, 586, 'indopak']);
   });
 
   it('spreads of facing pages: 305, the last opened at index 304', () => {

@@ -4,8 +4,10 @@
  * font and rewayah are set on, and how many pages each edition numbers.
  * IndoPak's own pages are served (INDOPAK_OWN_PAGES): lineLayoutFor gives
  * 'indopak' only to the IndoPak font with Hafs, as lineLayoutWithIndoPakPages
- * does.
+ * does. The IndoPak option's description names its page count (decision 4).
  */
+import arSettings from '@/i18n/locales/ar/settings.json';
+import enSettings from '@/i18n/locales/en/settings.json';
 import {ALL_REWAYAH_IDS} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
 
@@ -52,6 +54,16 @@ describe('mushafLineLayout', () => {
       ['1441', 'madani', 604, 604],
       ['indopak', 'indopak', 610, 610],
     ]);
+  });
+
+  it("names IndoPak's page count in the IndoPak option's description, in English and Arabic", () => {
+    const pages = String(PAGE_COUNT.indopak);
+    expect(enSettings.mushafSettings.fonts.indopak.description).toContain(
+      pages,
+    );
+    expect(arSettings.mushafSettings.fonts.indopak.description).toContain(
+      pages,
+    );
   });
 
   it("gives 'indopak' only to the IndoPak font with Hafs, for any renderer and rewayah", () => {

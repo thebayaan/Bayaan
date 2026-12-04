@@ -405,8 +405,8 @@ describe('MushafLayoutCacheService', () => {
       `dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`,
     ];
     for (const key of keep) store().set(key, serialize(layout()));
-    // The IndoPak text is set on the 1421H lines only: its text on the 1441H
-    // lines is no identity of this build.
+    // With INDOPAK_OWN_PAGES false, the IndoPak text is set on the 1421H
+    // lines: its text on the 1441H lines is no identity of that build.
     store().set(
       `dk:DigitalKhattIndoPak+stock:${hafs1441}.indopak-eeeeeeee:5`,
       'x',
