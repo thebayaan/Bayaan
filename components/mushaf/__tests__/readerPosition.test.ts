@@ -1,10 +1,11 @@
 // @ai-generated
 /**
  * The reader's position across page editions, on the real page editions (the
- * generated tables; no DB): decision 2's switch rule without rendering a
- * reader. A converted position keeps its anchor, so switching back lands on
- * the page the reader left where the page that holds most of the words would
- * not; a live verse (selected, or playing on the page) wins over both.
+ * generated tables; no DB): the switch rule of page-edition decision 2
+ * (stock-layout.md) without rendering a reader. A converted position keeps its
+ * anchor, so switching back lands on the page the reader left where the page
+ * that holds most of the words would not; a live verse (selected, or playing on
+ * the page) wins over both.
  */
 import {
   convertPosition,

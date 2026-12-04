@@ -1,10 +1,11 @@
 // @ai-generated
 /**
- * The reader keeps page plus page edition (decision 2). When the edition
- * served changes (IndoPak's own 610 pages and a Madani font), the reader
- * converts its page in the render: by the selected verse, else the verse
- * playing, else the verse it kept from the last switch, else the page that
- * holds most of the page's words. The kept verse goes with a page turn.
+ * The reader keeps page plus page edition (page-edition decision 2,
+ * stock-layout.md). When the edition served changes (IndoPak's own 610 pages
+ * and a Madani font), the reader converts its page in the render: by the
+ * selected verse, else the verse playing, else the verse it kept from the last
+ * switch, else the page that holds most of the page's words. The kept verse
+ * goes with a page turn.
  *
  * The data service here serves either edition, with the page and surah maps
  * of the real page editions (pageEditions.ts, the generated tables), and
@@ -801,7 +802,8 @@ describe("IndoPak's 610 pages", () => {
   });
 
   // A Recent reads page saved without its edition is a Madani page
-  // (decision 1), so every chain write under IndoPak names the edition.
+  // (page-edition decision 1, stock-layout.md), so every chain write under
+  // IndoPak names the edition.
   it('a page turn moves the active Recent reads chain with the edition (IndoPak 609 -> 610)', () => {
     renderViewer({pageNumber: 609, pageEdition: 'indopak'});
     listShows(609);
@@ -855,7 +857,7 @@ describe("IndoPak's 610 pages", () => {
 
   it('requests: a Madani page converts, a verse decides, an IndoPak page is as asked', () => {
     renderViewer({pageNumber: 1, pageEdition: 'indopak'});
-    // No edition: a Madani page (decision 1).
+    // No edition: a Madani page (page-edition decision 1, stock-layout.md).
     request({page: 604});
     expect(mockList.scrolls.at(-1)).toBe(609);
     request({page: 23, verseKey: '2:146'});

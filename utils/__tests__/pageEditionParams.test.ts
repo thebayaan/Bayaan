@@ -1,8 +1,8 @@
 // @ai-generated
 /**
  * The page edition in params: only 'madani' and 'indopak' are read, only
- * IndoPak is written (a Madani page carries no edition, decision 1), and a
- * stored anchor gives its Hafs key.
+ * IndoPak is written (a Madani page carries no edition: page-edition decision
+ * 1, stock-layout.md), and a stored anchor gives its Hafs key.
  */
 import {editionParams, hafsKeyOf, parsePageEdition} from '../pageEditionParams';
 

@@ -1,8 +1,9 @@
 // @ai-generated
 /**
  * The page edition in route params, pushes and links. Only IndoPak is ever
- * written: a page with no edition is a Madani page (decision 1), so every
- * Madani param, push and link stays exactly as it was (decision 7).
+ * written: a page with no edition is a Madani page (page-edition decision 1,
+ * stock-layout.md), so every Madani param, push and link stays exactly as it
+ * was (page-edition decision 7).
  */
 import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits';

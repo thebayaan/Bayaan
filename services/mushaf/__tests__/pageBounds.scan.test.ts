@@ -2,8 +2,8 @@
 /**
  * No page count is written as a number outside the files that own one. The
  * Madani pages are numbered 1-604 and IndoPak's 1-610 (PAGE_COUNT,
- * mushafLineLayout.ts); code that bounds a page reads PAGE_COUNT or
- * getPageCount(). A literal 603-605 or 609-611 in app code, scripts or the
+ * mushafLineLayout.ts); code that bounds a page reads pageCount(edition)
+ * (pageEditions.ts). A literal 603-605 or 609-611 in app code, scripts or the
  * widgets fails here unless ALLOWED lists its file, how many and why. TS and
  * JS go through the TypeScript parser (numeric literals only: comments,
  * strings and template text never count); Kotlin and Swift are read with
@@ -85,7 +85,7 @@ const ALLOWED: Record<string, {count: number; why: string}> = {
 };
 
 const HINT =
-  'take the count from PAGE_COUNT (mushafLineLayout.ts) or getPageCount(), or add the file to ALLOWED with its reason';
+  'take the count from pageCount(edition) (pageEditions.ts) or PAGE_COUNT (mushafLineLayout.ts), or add the file to ALLOWED with its reason';
 
 interface Hit {
   line: number;

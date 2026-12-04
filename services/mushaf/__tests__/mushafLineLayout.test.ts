@@ -4,7 +4,8 @@
  * font and rewayah are set on, and how many pages each edition numbers.
  * IndoPak's own pages are served (INDOPAK_OWN_PAGES): lineLayoutFor gives
  * 'indopak' only to the IndoPak font with Hafs, as lineLayoutWithIndoPakPages
- * does. The IndoPak option's description names its page count (decision 4).
+ * does. The IndoPak option's description names its page count (page-edition
+ * decision 4, stock-layout.md).
  */
 import arSettings from '@/i18n/locales/ar/settings.json';
 import enSettings from '@/i18n/locales/en/settings.json';

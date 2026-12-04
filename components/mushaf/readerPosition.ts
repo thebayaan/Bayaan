@@ -3,10 +3,10 @@
  * Where the reader stands: a page, the page edition that numbers it, and the
  * verse that keeps a converted page exact. When the served edition changes
  * (IndoPak's own pages and a Madani font), the reader converts its position
- * by decision 2: the selected verse, else the verse playing, else the kept
- * anchor, else the page that holds most of the shown page's words. The anchor
- * is kept until a page turn, so switching back lands on the page the reader
- * left.
+ * by page-edition decision 2 (stock-layout.md): the selected verse, else the
+ * verse playing, else the kept anchor, else the page that holds most of the
+ * shown page's words. The anchor is kept until a page turn, so switching back
+ * lands on the page the reader left.
  *
  * Pure: main.tsx reads the stores and passes their values, so the rule is
  * tested without rendering a reader.
@@ -43,8 +43,9 @@ export function openPosition(
   return convertPosition({page, edition, anchor}, served, null);
 }
 
-/** Decision 2: the position in `served`, by the live anchor, else the kept
- *  anchor, else the page that holds most of the page's words. */
+/** Page-edition decision 2 (stock-layout.md): the position in `served`, by
+ *  the live anchor, else the kept anchor, else the page that holds most of
+ *  the page's words. */
 export function convertPosition(
   pos: ReaderPosition,
   served: PageEdition,

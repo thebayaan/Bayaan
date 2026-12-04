@@ -3,7 +3,8 @@
  * The surah card's link (SurahHeroSection, SurahsHero.tsx). As "Continue
  * reading" it opens the reader at the last-read page: a page of IndoPak's own
  * pages names its edition, and a Madani page goes as it always did, with the
- * page alone (decision 1). With no page, it opens its surah.
+ * page alone (page-edition decision 1, stock-layout.md). With no page, it opens
+ * its surah.
  */
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';

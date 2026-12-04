@@ -204,10 +204,10 @@ function getJuzLabelForPage(pageNumber: number, edition: PageEdition): string {
 
 // @ai-start
 /**
- * What a switch of page editions keeps in view (decision 2), from the
- * stores: the selection, and the verse being recited (a recitation take) or
- * played (the player, paused included). Optional chaining: test mocks
- * create empty stores.
+ * What a switch of page editions keeps in view (page-edition decision 2,
+ * stock-layout.md), from the stores: the selection, and the verse being recited
+ * (a recitation take) or played (the player, paused included). Optional
+ * chaining: test mocks create empty stores.
  */
 function readLive(): LiveVerses {
   const selection = useMushafVerseSelectionStore.getState();
@@ -675,7 +675,8 @@ interface MushafViewerProps {
   onFirstContent?: () => void; // @ai
   // @ai-start
   /** The page edition of `pageNumber`; a Madani page when not given
-   *  (decision 1). The reader converts it to the edition served. */
+   *  (page-edition decision 1, stock-layout.md). The reader converts it to
+   *  the edition served. */
   pageEdition?: PageEdition;
   /** A verse on `pageNumber` that keeps the page exact when it is converted
    *  to the edition served. */
@@ -779,15 +780,15 @@ export default function MushafViewer({
   });
   // The edition served changed (a switch between IndoPak's own pages and a
   // Madani font, or a late settings load at launch): the position converts
-  // in this render (decision 2). React renders again before it commits, so
-  // no frame shows the old number on the new pages, and the lists below get
-  // the converted page in the same commit. React does not keep that update
-  // when an earlier update of the position is still queued (a page report
-  // of another priority, even one that changes nothing): it renders once
-  // more from the position before, after the switch has moved the selection
-  // to its new page, and converting again would land on another page. So
-  // the conversion is kept with the position it came from, and a render
-  // from that same position takes it as it is. The asked surah follows in
+  // in this render (page-edition decision 2, stock-layout.md). React renders
+  // again before it commits, so no frame shows the old number on the new pages,
+  // and the lists below get the converted page in the same commit. React does
+  // not keep that update when an earlier update of the position is still queued
+  // (a page report of another priority, even one that changes nothing): it
+  // renders once more from the position before, after the switch has moved the
+  // selection to its new page, and converting again would land on another page.
+  // So the conversion is kept with the position it came from, and a render from
+  // that same position takes it as it is. The asked surah follows in
   // askedSurahIn.
   const conversionRef = useRef<{
     from: ReaderPosition;
@@ -1164,8 +1165,8 @@ export default function MushafViewer({
   }, []);
 
   // @ai-start
-  // Decision 3: an IndoPak page is shared as the Madani page that holds most
-  // of it (no anchor), which every link opens.
+  // Page-edition decision 3 (stock-layout.md): an IndoPak page is shared as the
+  // Madani page that holds most of it (no anchor), which every link opens.
   const handleSharePage = useCallback(() => {
     const sharedPage =
       pageEdition === 'madani'
@@ -1650,7 +1651,8 @@ export default function MushafViewer({
     clear();
     // A page of the other page edition is converted to the one shown, by its
     // verse when it names one; a request with no edition is a Madani page
-    // (decision 1). Within one edition the page is as asked.
+    // (page-edition decision 1, stock-layout.md). Within one edition the page
+    // is as asked.
     const from = targetEdition ?? 'madani';
     const page =
       from === pageEditionRef.current

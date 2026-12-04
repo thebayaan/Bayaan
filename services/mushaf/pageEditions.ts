@@ -13,6 +13,14 @@
  * built on the first call that needs it and then kept; the page counts, the
  * Madani juz (utils/quranPages.ts) and a conversion within one edition build
  * none.
+ *
+ * These layouts are this module's own. DigitalKhattDataService keeps one of
+ * the line layout it serves too, so an IndoPak reader holds IndoPak's layout
+ * twice, and its first conversion between the editions builds the Madani
+ * one here as well. They are not shared through a module memo on purpose:
+ * the data service's tests mock the tables with rows that change between the
+ * services they build, and a shared memo would hand a later service the
+ * layout of earlier rows.
  */
 import {buildMushafLayout, type MushafLayout} from './mushafLayout';
 import {

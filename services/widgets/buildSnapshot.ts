@@ -152,12 +152,12 @@ function toWidgetReciter(
  * loads the one the card was last published in): a last-read page of the
  * other edition becomes the page that holds most of its words. `page` stays
  * a Madani page, the one widget builds from before page editions show and
- * open (decision 5): the page read when it was a Madani page, else the
- * Madani page that holds most of it. A Madani page shown as it was read is
- * written as it always was, with the same keys in the same order, from the
- * same functions. A page of another edition adds that edition, its own
- * number and the edition's page count, which newer widget builds show and
- * open instead.
+ * open (page-edition decision 5, stock-layout.md): the page read when it was a
+ * Madani page, else the Madani page that holds most of it. A Madani page shown
+ * as it was read is written as it always was, with the same keys in the same
+ * order, from the same functions. A page of another edition adds that edition,
+ * its own number and the edition's page count, which newer widget builds show
+ * and open instead.
  */
 function buildLastRead(input: SnapshotInput): WidgetLastRead | null {
   if (input.lastReadPage === null) return null;

@@ -234,7 +234,7 @@ describe('buildSnapshot: the page edition of the last read', () => {
   beforeEach(() => asked.forEach(fn => fn.mockClear()));
 
   it('writes a Madani page as before, key order included, asking no edition', () => {
-    // The three Madani cases above (decision 7).
+    // The three Madani cases above (page-edition decision 7, stock-layout.md).
     const cases: Array<[Partial<SnapshotInput>, string]> = [
       [
         {lastReadPage: 295},
@@ -252,7 +252,7 @@ describe('buildSnapshot: the page edition of the last read', () => {
     for (const [overrides, json] of cases) {
       const snap = buildSnapshot(input(overrides));
       expect(JSON.stringify(snap.lastRead)).toBe(json);
-      // No edition is Madani (decision 1).
+      // No edition is Madani (page-edition decision 1, stock-layout.md).
       const named = buildSnapshot(
         input({
           ...overrides,
@@ -281,8 +281,9 @@ describe('buildSnapshot: the page edition of the last read', () => {
         surahIdForPage,
       }),
     );
-    // `page` stays a Madani page for builds that read only it (decision 5);
-    // the surah is the one IndoPak's header names on its page 609.
+    // `page` stays a Madani page for builds that read only it (page-edition
+    // decision 5, stock-layout.md); the surah is the one IndoPak's header names
+    // on its page 609.
     expect(JSON.stringify(snap.lastRead)).toBe(
       '{"page":603,"surahId":112,"surahName":"Al-Ikhlas","juz":30,"openingText":"opening","edition":"indopak","editionPage":609,"pageCount":610}',
     );

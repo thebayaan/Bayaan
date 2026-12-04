@@ -22,7 +22,8 @@ export type MushafOpenParams = {
   anchor?: string;
   rewayah?: string;
   words?: string;
-  /** The page edition of `page`; none for a Madani page (decision 1). */
+  /** The page edition of `page`; none for a Madani page (page-edition
+   *  decision 1, stock-layout.md). */
   edition?: string;
 };
 
@@ -80,11 +81,12 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
   const flash = parseFlashWords(params.words);
   const words = verseKey && flash.length ? flash : undefined;
   // The page is a page of the link's edition, a Madani page when it names
-  // none (decision 1). The reader flashes the verse and opens the player
-  // options on the page it shows, so a page of the other edition is
-  // converted here: by the link's verse when it names one, else to the page
-  // that holds most of its words. A number that is no page of the link's
-  // edition (Madani 605-610) goes to the verse, the surah or page 1 below.
+  // none (page-edition decision 1, stock-layout.md). The reader flashes the
+  // verse and opens the player options on the page it shows, so a page of the
+  // other edition is converted here: by the link's verse when it names one,
+  // else to the page that holds most of its words. A number that is no page of
+  // the link's edition (Madani 605-610) goes to the verse, the surah or page 1
+  // below.
   const served = getServedPageEdition();
   const p = page ? parseInt(page, 10) : NaN;
   const linkEdition = parsePageEdition(params.edition) ?? 'madani';

@@ -2,11 +2,11 @@
 /**
  * resolveTarget (hooks/useMushafOpenTarget.ts) gives the page a link, a push
  * or the restore opens, in the page edition served. A page with no edition
- * is a Madani page (decision 1). A page of the other edition is converted to
- * the one served: by the verse the link names, else to the page that holds
- * most of its words, and the verse that converted it comes with the target
- * (pageAnchor). A number that is no page of the link's edition goes to the
- * verse, the surah or page 1, as before.
+ * is a Madani page (page-edition decision 1, stock-layout.md). A page of the
+ * other edition is converted to the one served: by the verse the link names,
+ * else to the page that holds most of its words, and the verse that converted
+ * it comes with the target (pageAnchor). A number that is no page of the link's
+ * edition goes to the verse, the surah or page 1, as before.
  *
  * The data service here serves either edition, with the surah starts and
  * verse pages of the real page editions (pageEditions.ts, the generated

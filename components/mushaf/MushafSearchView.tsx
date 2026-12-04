@@ -165,7 +165,8 @@ interface SearchHistoryItem {
   rewayah?: RewayahId;
   /**
    * The page edition of `page` on a 'page' or 'juz' entry, written only for
-   * IndoPak: an entry with no edition is a Madani page (decision 1).
+   * IndoPak: an entry with no edition is a Madani page (page-edition decision
+   * 1, stock-layout.md).
    */
   edition?: PageEdition;
   // @ai-end

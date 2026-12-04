@@ -901,8 +901,8 @@ export class DigitalKhattDataService {
       this.servingChanges.text = true;
     }
     // Only IndoPak's own lines wait for its words. On the 1421H lines (with
-    // INDOPAK_OWN_PAGES false) the Uthmani words are drawn meanwhile, as in
-    // PR #577.
+    // INDOPAK_OWN_PAGES false) the Uthmani words are drawn meanwhile, as before
+    // IndoPak had its own pages.
     const pending =
       wanted && !served && this.indopakError === null && layout === 'indopak';
     if (pending !== this.indopakPending) {

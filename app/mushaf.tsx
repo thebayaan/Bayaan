@@ -87,8 +87,9 @@ export type MushafScreenParams = {
   // @ai-end
   // @ai-start
   // The page edition of `page`: 'indopak' for a page of IndoPak's own
-  // pages. With none, `page` is a Madani page (decision 1). The screen
-  // converts a page of the other edition to the one served.
+  // pages. With none, `page` is a Madani page (page-edition decision 1,
+  // stock-layout.md). The screen converts a page of the other edition to the
+  // one served.
   edition?: string;
   // @ai-end
 };

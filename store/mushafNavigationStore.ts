@@ -7,7 +7,10 @@ interface MushafNavigationState {
   // The surah a link asked for: the header names it on a page that two
   // surahs share, as at mount. @ai
   targetSurahId: number | null;
-  // The page edition of targetPage; null for a Madani page (decision 1). @ai
+  // @ai-start
+  // The page edition of targetPage; null for a Madani page (page-edition
+  // decision 1, stock-layout.md).
+  // @ai-end
   targetEdition: PageEdition | null; // @ai
   requestId: number;
   // @ai-start

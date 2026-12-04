@@ -49,8 +49,8 @@ export function getPageTextIdentity(): string | null {
  * getPageTextIdentity. The renderers draw it in the IndoPak face while it is
  * 'indopak', and the rewayah's words in a Madani one otherwise: under
  * renderer dk_indopak, until the IndoPak text has loaded (on the 1421H
- * lines; IndoPak's own lines draw a blank page while they wait for it:
- * usePageTextPending), or where it fails.
+ * lines, with INDOPAK_OWN_PAGES false; IndoPak's own lines draw a blank page
+ * while they wait for it: usePageTextPending), or where it fails.
  */
 export function getPageText(): DkPageText {
   return digitalKhattDataService.pageText;

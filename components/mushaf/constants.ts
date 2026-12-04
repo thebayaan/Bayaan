@@ -638,25 +638,6 @@ export const SURAH_NAMES: Record<number, string> = {
   114: '\u0627\u0644\u0646\u0627\u0633',
 };
 
-/**
- * Calculate Y positions for mushaf page lines with uniform line heights.
- * Every line (surah_name, basmallah, ayah) gets exactly `baseLineHeight`.
- * Pages 1-2 center the block vertically; pages 3-604 start from the top.
- *
- * `contentHeight` and `baseLineHeight` default to the module-level constants
- * (phone-portrait snapshot). iPad / rotation-aware callers should pass the
- * values returned by `useMushafLayout()` instead.
- *
- * @ai Pass `metrics.centerShortPages` from `getMushafLayout`. It is false
- * where the page scrolls inside a shorter viewport (phone landscape): the
- * centred block would start below the fold there, and the page would look
- * blank.
- *
- * `centreShortPage` centres another page the same way, under the same
- * `centerShortPages`: SkiaPage passes it for IndoPak's page 610, whose ten
- * lines are centred as pages 1 and 2 are. Every caller that places a page's
- * lines passes the same value, so drawing and touch agree.
- */
 // @ai-start
 /**
  * Room (pt) a mushaf page canvas keeps below its last line. A DigitalKhatt
@@ -672,6 +653,28 @@ export function canvasBottomOverflow(fontSize: number): number {
 }
 // @ai-end
 
+// @ai-start
+/**
+ * Calculate Y positions for mushaf page lines with uniform line heights.
+ * Every line (surah_name, basmallah, ayah) gets exactly `baseLineHeight`.
+ * Pages 1-2 center the block vertically, and so does a page passed with
+ * `centreShortPage`; every other page starts from the top.
+ *
+ * `contentHeight` and `baseLineHeight` default to the module-level constants
+ * (phone-portrait snapshot). iPad / rotation-aware callers should pass the
+ * values returned by `useMushafLayout()` instead.
+ *
+ * @ai Pass `metrics.centerShortPages` from `getMushafLayout`. It is false
+ * where the page scrolls inside a shorter viewport (phone landscape): the
+ * centred block would start below the fold there, and the page would look
+ * blank.
+ *
+ * `centreShortPage` centres another page the same way, under the same
+ * `centerShortPages`: SkiaPage passes it for IndoPak's page 610, whose ten
+ * lines are centred as pages 1 and 2 are. Every caller that places a page's
+ * lines passes the same value, so drawing and touch agree.
+ */
+// @ai-end
 export function calculateLineYPositions(
   lines: {line_type: string}[],
   pageNumber: number,
