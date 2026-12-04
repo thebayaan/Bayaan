@@ -96,7 +96,7 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
       p,
       linkEdition,
       served,
-      hafsKeyOf(anchor) ?? hafsKeyOf(verseKey) ?? undefined,
+      hafsKeyOf(anchor) ?? hafsKeyOf(verseKey),
     );
     return {
       page: converted.page,

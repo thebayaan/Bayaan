@@ -234,18 +234,20 @@ function pageWithSurahLabel(page: number, surahId: number): string {
 
 // @ai-start
 /**
- * Where a 'page' or 'juz' history entry opens in the page edition shown: a
- * juz on its start page there, a page made in the other edition on the page
- * that holds most of it (no anchor, so it can be one page off).
+ * Where a 'page' or 'juz' history entry on `page` (its page, which the
+ * caller has checked) opens in the page edition shown: a juz on its start
+ * page there, a page made in the other edition on the page that holds most
+ * of it (no anchor, so it can be one page off).
  */
 function historyPageIn(
-  item: SearchHistoryItem & {page: number},
+  item: SearchHistoryItem,
+  page: number,
   edition: PageEdition,
 ): number {
   if (item.type === 'juz' && item.juz) {
     return juzStartPage(item.juz, edition) ?? 1;
   }
-  return convertPage(item.page, item.edition ?? 'madani', edition).page;
+  return convertPage(page, item.edition ?? 'madani', edition).page;
 }
 
 /** A history entry's label: a 'page' entry made in the other page edition
@@ -258,7 +260,7 @@ function historyRowLabel(
   return item.type === 'page' &&
     item.page &&
     (item.edition ?? 'madani') !== edition
-    ? pageLabel(historyPageIn({...item, page: item.page}, edition))
+    ? pageLabel(historyPageIn(item, item.page, edition))
     : historyEntryLabel(item, shownRewayah);
 }
 // @ai-end
@@ -752,8 +754,8 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         if (item.type === 'juz') return h.juz === item.juz;
         if (item.type === 'page' && h.page && item.page) {
           return (
-            historyPageIn({...h, page: h.page}, pageEdition) ===
-            historyPageIn({...item, page: item.page}, pageEdition)
+            historyPageIn(h, h.page, pageEdition) ===
+            historyPageIn(item, item.page, pageEdition)
           );
         }
         return h.page === item.page && h.juz === item.juz;
@@ -1071,9 +1073,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         }
       }
       if (item.page) {
-        onNavigateToPage(
-          historyPageIn({...item, page: item.page}, pageEdition),
-        );
+        onNavigateToPage(historyPageIn(item, item.page, pageEdition));
       } else if (item.surahId) {
         onNavigateToSurah(item.surahId);
       }

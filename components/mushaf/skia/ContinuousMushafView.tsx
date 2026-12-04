@@ -23,7 +23,7 @@ import {
   getRewayahFontFamily,
 } from '@/services/mushaf/DigitalKhattDataService';
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits'; // @ai
-import {pageCount} from '@/services/mushaf/pageEditions'; // @ai
+import {isPage, pageCount} from '@/services/mushaf/pageEditions'; // @ai
 import {useServedPageEdition} from '@/hooks/useServedPageEdition'; // @ai
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {getPageText, getPageTextIdentity} from './pageOverlays'; // @ai
@@ -92,7 +92,8 @@ const ContinuousMushafView = forwardRef<
     // The pages of the edition served (604, or IndoPak's own 610). The reader
     // re-keys this view when the edition changes (readerListKey), so it
     // mounts with the new count.
-    const totalPages = pageCount(useServedPageEdition());
+    const servedEdition = useServedPageEdition();
+    const totalPages = pageCount(servedEdition);
     const pages = useMemo(
       () => Array.from({length: totalPages}, (_, i) => i + 1),
       [totalPages],
@@ -233,7 +234,7 @@ const ContinuousMushafView = forwardRef<
     // scrollToIndex throws for an index past the data: only a page of the
     // list is scrolled to.
     const scrollToListPage = (page: number, animated: boolean) => {
-      if (!Number.isInteger(page) || page < 1 || page > totalPages) return;
+      if (!isPage(page, servedEdition)) return;
       listRef.current?.scrollToIndex({index: page - 1, animated});
     };
     // @ai-end

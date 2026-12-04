@@ -40,9 +40,7 @@ export function openPosition(
   anchor: string | null,
   served: PageEdition,
 ): ReaderPosition {
-  if (edition === served) return {page, edition, anchor};
-  const converted = convertPage(page, edition, served, anchor);
-  return {page: converted.page, edition: served, anchor: converted.anchor};
+  return convertPosition({page, edition, anchor}, served, null);
 }
 
 /** Decision 2: the position in `served`, by the live anchor, else the kept
@@ -56,7 +54,7 @@ export function convertPosition(
     pos.page,
     pos.edition,
     served,
-    liveAnchor ?? pos.anchor ?? undefined,
+    liveAnchor ?? pos.anchor,
   );
   return {page: converted.page, edition: served, anchor: converted.anchor};
 }

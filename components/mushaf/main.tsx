@@ -116,6 +116,7 @@ import {sameSpread, spreadPageToShow} from './spreadPage'; // @ai
 import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
 import {
   convertPage,
+  isPage,
   juzOfPage,
   pageCount,
 } from '@/services/mushaf/pageEditions';
@@ -150,14 +151,6 @@ interface Spread {
   left: number | null;
   // @ai-end
 }
-
-// @ai-start
-/** A page the pager can scroll to, of the `count` pages shown.
- *  `scrollToIndex` throws for any other. */
-function isMushafPage(page: number, count: number): boolean {
-  return Number.isInteger(page) && page >= 1 && page <= count;
-}
-// @ai-end
 
 function pageToSpreadIndex(page: number): number {
   return Math.floor((page - 1) / 2);
@@ -829,8 +822,6 @@ export default function MushafViewer({
   // For callbacks whose identity must not change with the edition.
   const pageEditionRef = useRef(pageEdition);
   pageEditionRef.current = pageEdition;
-  const totalPagesRef = useRef(totalPages);
-  totalPagesRef.current = totalPages;
   // @ai-end
   const [isImmersive, setIsImmersive] = useState(false);
   const [isSearchMode, setIsSearchModeRaw] = useState(false);
@@ -1466,7 +1457,7 @@ export default function MushafViewer({
       // asked for the page after it) made `scrollToIndex` throw and took the
       // whole app to its error screen. There is nowhere to go, so stay put.
       // @ai-end
-      if (!isMushafPage(targetPage, totalPagesRef.current)) return; // @ai
+      if (!isPage(targetPage, pageEditionRef.current)) return; // @ai
       setIsSearchMode(false);
       // Preload QCF page font immediately, overlapping with the scroll/animation
       // @ai-start
@@ -1505,7 +1496,7 @@ export default function MushafViewer({
 
   const navigateToPageAnimated = useCallback(
     (targetPage: number) => {
-      if (!isMushafPage(targetPage, totalPagesRef.current)) return; // @ai
+      if (!isPage(targetPage, pageEditionRef.current)) return; // @ai
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage, true);
       } else {
@@ -1668,7 +1659,7 @@ export default function MushafViewer({
             targetPage,
             from,
             pageEditionRef.current,
-            hafsKeyOf(targetVerseKey) ?? undefined,
+            hafsKeyOf(targetVerseKey),
           ).page;
     // To the verse itself: the vertical views scroll to its row instead of
     // the top of its page, and it is selected and flashed as any jump is.
@@ -1687,7 +1678,7 @@ export default function MushafViewer({
 
   const resumeChain = useCallback(
     (index: number, page: number) => {
-      if (!isMushafPage(page, totalPagesRef.current)) return; // @ai
+      if (!isPage(page, pageEditionRef.current)) return; // @ai
       setIsSearchMode(false);
       useMushafSettingsStore.getState().resumeChain(index);
       if (isVertical) {
@@ -1850,7 +1841,7 @@ export default function MushafViewer({
           // @ai-start
           initialScrollIndex={Math.min(
             pageToSpreadIndex(currentPage),
-            Math.ceil(totalPages / 2) - 1,
+            spreads.length - 1,
           )}
           // @ai-end
           getItemLayout={(_, index) => ({

@@ -95,7 +95,7 @@ describe('with IndoPak served', () => {
       edition: 'indopak',
       pageAnchor: '113:1',
     });
-    expect(convert).toHaveBeenCalledWith(604, 'madani', 'indopak', undefined);
+    expect(convert).toHaveBeenCalledWith(604, 'madani', 'indopak', null);
   });
 
   it('converts a Madani page by the verse the link names', () => {
@@ -150,7 +150,7 @@ describe('with a Madani page edition served', () => {
       edition: 'madani',
       pageAnchor: '109:3',
     });
-    expect(convert).toHaveBeenCalledWith(609, 'indopak', 'madani', undefined);
+    expect(convert).toHaveBeenCalledWith(609, 'indopak', 'madani', null);
   });
 
   // Most of Madani 29 is on IndoPak 28: the verse kept with the page is what
@@ -161,7 +161,7 @@ describe('with a Madani page edition served', () => {
       edition: 'madani',
       pageAnchor: '2:188',
     });
-    expect(convert).toHaveBeenCalledWith(29, 'indopak', 'madani', undefined);
+    expect(convert).toHaveBeenCalledWith(29, 'indopak', 'madani', null);
   });
 
   it('converts by most of the page when the verse of the link names none', () => {

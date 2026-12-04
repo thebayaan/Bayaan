@@ -753,10 +753,10 @@ export class DigitalKhattDataService {
   // @ai-end
   // @ai-start
   // What the pages serve, settled together (settleServing): the line layout
-  // (lineLayout), the text drawn (indopakServed), and whether IndoPak's own
-  // lines wait for the IndoPak words. Settled lazily, on first use, so the
-  // store is not read at construction: the first settle is not a change.
-  private servingSettled = false;
+  // (lineLayout, null until the first settle), the text drawn
+  // (indopakServed), and whether IndoPak's own lines wait for the IndoPak
+  // words. Settled lazily, on first use, so the store is not read at
+  // construction: the first settle is not a change.
   private indopakPending = false;
   private servingChanges = {layout: false, text: false, pending: false};
   // initialize() has run: store changes load or close the IndoPak words.
@@ -839,15 +839,14 @@ export class DigitalKhattDataService {
    * commit (a rewayah that IndoPak's pages do not serve).
    */
   get servedLineLayout(): MushafLineLayout {
-    if (!this.servingSettled) this.settleServing();
-    return this.lineLayout as MushafLineLayout;
+    return this.lineLayout ?? this.settleServing();
   }
 
   /** True while IndoPak's own lines wait for the IndoPak words (neither
    *  loaded nor failed): the pages draw a placeholder, so no Uthmani words are
    *  drawn on those lines. Never on the Madani lines. */
   get isPageTextPending(): boolean {
-    if (!this.servingSettled) this.settleServing();
+    if (this.lineLayout === null) this.settleServing();
     return this.indopakPending;
   }
 
@@ -874,17 +873,17 @@ export class DigitalKhattDataService {
   }
 
   /** Settles what the pages serve from the renderer and the committed rewayah,
-   *  and records what changed. Notifies no one. */
-  private settleServing(): void {
-    const first = !this.servingSettled;
-    this.servingSettled = true;
+   *  records what changed, and returns the line layout. Notifies no one. */
+  private settleServing(): MushafLineLayout {
+    // The first settle (no line layout yet) is not a change: nothing was set
+    // on any lines before it.
+    const first = this.lineLayout === null;
     const layout = lineLayoutFor(
       useMushafSettingsStore.getState().mushafRenderer,
       this.currentRewayah,
     );
     if (layout !== this.lineLayout) {
-      // Not set before: nothing was set on any lines yet.
-      if (this.lineLayout !== null) this.servingChanges.layout = true;
+      if (!first) this.servingChanges.layout = true;
       this.lineLayout = layout;
     }
     // Always: a snapshot's identity names the lines at load time.
@@ -910,6 +909,7 @@ export class DigitalKhattDataService {
       this.indopakPending = pending;
       if (!first) this.servingChanges.pending = true;
     }
+    return layout;
   }
 
   private takeServingChanges(): {

@@ -159,31 +159,43 @@ function checkTablesSources(tablesSource, entries) {
 
 // @ai-start
 /**
+ * Fails when `file`, a generated module whose header (`source`) records the
+ * files it was generated from, was generated from other files than
+ * `current` (file name to sha256), or from another version of one of them.
+ * `rerun` says how to generate it again.
+ */
+function checkRecordedSources(file, source, current, rerun) {
+  const recorded = new Map(
+    [...source.matchAll(TABLES_SOURCE_RE)].map(m => [m[2], m[1]]),
+  );
+  if (
+    [...recorded.keys()].sort().join() !== [...current.keys()].sort().join()
+  ) {
+    fail(`${file} was generated from other files. ${rerun}`);
+  }
+  for (const [name, sha256] of current) {
+    if (recorded.get(name) !== sha256) {
+      fail(`${file} is stale: ${name} changed. ${rerun}`);
+    }
+  }
+}
+
+/**
  * Fails when TABLES_1441_FILE was generated from another qcf-pages.json, or
  * checked against other data of TABLES_FILE, than the files here now.
  */
 function check1441Sources(tables1441Source, tablesSource) {
-  const recorded = new Map(
-    [...tables1441Source.matchAll(TABLES_SOURCE_RE)].map(m => [m[2], m[1]]),
-  );
   const qcfPagesPath = path.join(REPO_ROOT, QCF_PAGES_FILE);
   if (!existsSync(qcfPagesPath)) fail(`${QCF_PAGES_FILE} not found`);
-  const current = new Map([
-    [path.basename(QCF_PAGES_FILE), hashOfFile(qcfPagesPath, 'sha256')],
-    [path.basename(TABLES_FILE), tablesDataSha256(tablesSource)],
-  ]);
-  const rerun =
-    'Run: node scripts/rewayah/gen-mushaf-tables-1441.mjs, then this script.';
-  if (
-    [...recorded.keys()].sort().join() !== [...current.keys()].sort().join()
-  ) {
-    fail(`${TABLES_1441_FILE} was generated from other files. ${rerun}`);
-  }
-  for (const [file, sha256] of current) {
-    if (recorded.get(file) !== sha256) {
-      fail(`${TABLES_1441_FILE} is stale: ${file} changed. ${rerun}`);
-    }
-  }
+  checkRecordedSources(
+    TABLES_1441_FILE,
+    tables1441Source,
+    new Map([
+      [path.basename(QCF_PAGES_FILE), hashOfFile(qcfPagesPath, 'sha256')],
+      [path.basename(TABLES_FILE), tablesDataSha256(tablesSource)],
+    ]),
+    'Run: node scripts/rewayah/gen-mushaf-tables-1441.mjs, then this script.',
+  );
 }
 // @ai-end
 
@@ -194,9 +206,6 @@ function check1441Sources(tables1441Source, tablesSource) {
  * files here now.
  */
 function checkIndoPakSources(tablesIndoPakSource, tablesSource) {
-  const recorded = new Map(
-    [...tablesIndoPakSource.matchAll(TABLES_SOURCE_RE)].map(m => [m[2], m[1]]),
-  );
   const current = new Map();
   for (const file of [INDOPAK_LAYOUT_DB_FILE, INDOPAK_WIDTHS_FILE]) {
     const absPath = path.join(REPO_ROOT, file);
@@ -204,18 +213,12 @@ function checkIndoPakSources(tablesIndoPakSource, tablesSource) {
     current.set(path.basename(file), hashOfFile(absPath, 'sha256'));
   }
   current.set(path.basename(TABLES_FILE), tablesDataSha256(tablesSource));
-  const rerun =
-    'Run: node scripts/rewayah/gen-mushaf-tables-indopak.mjs (Node >= 22.13), then this script.';
-  if (
-    [...recorded.keys()].sort().join() !== [...current.keys()].sort().join()
-  ) {
-    fail(`${TABLES_INDOPAK_FILE} was generated from other files. ${rerun}`);
-  }
-  for (const [file, sha256] of current) {
-    if (recorded.get(file) !== sha256) {
-      fail(`${TABLES_INDOPAK_FILE} is stale: ${file} changed. ${rerun}`);
-    }
-  }
+  checkRecordedSources(
+    TABLES_INDOPAK_FILE,
+    tablesIndoPakSource,
+    current,
+    'Run: node scripts/rewayah/gen-mushaf-tables-indopak.mjs (Node >= 22.13), then this script.',
+  );
 }
 // @ai-end
 
