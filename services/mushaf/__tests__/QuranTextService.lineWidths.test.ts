@@ -4,12 +4,16 @@
  * line the layout centres. 600:10 (`وَمَآ أَدْرَىٰكَ مَا هِيَهْ`) is the centred
  * line of page 600; the entry used to name 600:9, a full line.
  *
- * The widths are those of the print whose lines the pages are set on
+ * The widths are those of the lines the pages are set on
  * (DigitalKhattDataService.servedLineLayout): the 1441H print's lines
- * (Madani 1441) begin 600:10 one word later, so it is narrower there.
+ * (Madani 1441) begin 600:10 one word later, so it is narrower there, and
+ * IndoPak's own lines have the reference's widths, on either path and in
+ * either family. A stand-in service without servedLineLayout reads as the
+ * 1421H lines.
  */
+import type {MushafLineLayout} from '../mushafLineLayout';
 
-const mockData = {servedLineLayout: '1421' as '1421' | '1441'};
+let mockServedLineLayout: MushafLineLayout | undefined = '1421';
 
 jest.mock('../DigitalKhattDataService', () => {
   const line = (line_number: number, is_centered: 0 | 1) => ({
@@ -28,7 +32,7 @@ jest.mock('../DigitalKhattDataService', () => {
     digitalKhattDataService: {
       getPageLines: () => lines,
       get servedLineLayout() {
-        return mockData.servedLineLayout;
+        return mockServedLineLayout;
       },
     },
   };
@@ -38,7 +42,7 @@ import {setStockDrawingSupported} from '../dkStockLayout';
 import {quranTextService} from '../QuranTextService';
 
 afterEach(() => {
-  mockData.servedLineLayout = '1421';
+  mockServedLineLayout = '1421';
   setStockDrawingSupported(false);
 });
 
@@ -56,7 +60,7 @@ describe('QuranTextService line widths', () => {
   });
 
   it('narrows it to its own width on the 1441H print lines', () => {
-    mockData.servedLineLayout = '1441';
+    mockServedLineLayout = '1441';
     // Set as the 1421H line is set at 84%, less the verse-end mark that
     // opens the 1421H line.
     expect(quranTextService.getLineInfo(600, 9).lineWidthRatio).toBe(0.77);
@@ -80,10 +84,43 @@ describe('QuranTextService line widths', () => {
     ]);
     expect(width(604, 14)).toBe(0.45);
 
-    mockData.servedLineLayout = '1441';
+    mockServedLineLayout = '1441';
     expect([width(528, 8), width(600, 9), width(602, 10)]).toEqual([
       0.48, 0.64, 0.79,
     ]);
     expect(width(604, 14)).toBe(0.45);
+  });
+
+  it("gives IndoPak's own lines the reference's widths, in either family", () => {
+    mockServedLineLayout = 'indopak';
+    // 255:4: 0.9 in INDOPAK_LINE_WIDTHS, the reference's; no Madani table
+    // has it.
+    const width = (fontFamily?: string) =>
+      quranTextService.getLineInfo(255, 3, fontFamily).lineWidthRatio;
+    setStockDrawingSupported(true);
+    expect(width('DigitalKhattIndoPak')).toBe(0.9);
+    expect(width('DigitalKhattV2')).toBe(0.9);
+    // The older path reads the same widths.
+    setStockDrawingSupported(false);
+    expect(width('DigitalKhattIndoPak')).toBe(0.9);
+    expect(width('DigitalKhattV2')).toBe(0.9);
+    expect(width()).toBe(0.9);
+    // The Madani widths are not read on them.
+    expect(quranTextService.getLineInfo(600, 9).lineWidthRatio).toBe(1);
+
+    mockServedLineLayout = '1421';
+    expect(width()).toBe(1);
+    setStockDrawingSupported(true);
+    expect(width('DigitalKhattV2')).toBe(1);
+  });
+
+  it('reads a stand-in service without servedLineLayout as the 1421H lines', () => {
+    mockServedLineLayout = undefined;
+    expect(quranTextService.getLineInfo(600, 9).lineWidthRatio).toBe(0.84);
+    expect(quranTextService.getLineInfo(604, 14).lineWidthRatio).toBe(0.54);
+    setStockDrawingSupported(true);
+    expect(
+      quranTextService.getLineInfo(600, 9, 'DigitalKhattV2').lineWidthRatio,
+    ).toBe(0.71);
   });
 });

@@ -23,7 +23,7 @@ import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
-import {lineLayoutForRenderer} from '@/services/mushaf/mushafLineLayout'; // @ai
+import {useServedLineLayout} from '@/hooks/useServedPageEdition'; // @ai
 import {
   getReadingPageItems,
   type ReadingPageItem,
@@ -216,10 +216,9 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   const versesVersion = useEnhancedVersesVersion();
   // @ai-start
   // The surah headers follow the pages' title lines, which Madani 1441 sets
-  // on the 1441H print's lines (mushafLineLayout.ts).
-  const lineLayout = useMushafSettingsStore(s =>
-    lineLayoutForRenderer(s.mushafRenderer),
-  );
+  // on the 1441H print's lines (mushafLineLayout.ts): those the data service
+  // serves.
+  const lineLayout = useServedLineLayout();
   // @ai-end
   const items = useMemo<ReadingPageItem[]>(
     () =>

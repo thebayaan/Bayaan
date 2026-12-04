@@ -12,6 +12,8 @@ import {slotTajweedSegments} from '@/utils/quranWordPositions';
  * DK words cache this returns null.
  * @ai So too while the page lines draw DigitalKhatt's IndoPak text
  * (renderer dk_indopak): its words are not the QPC words the rules index.
+ * Nor on IndoPak's own lines (servedLineLayout), whatever they draw: the
+ * IndoPak text, the placeholder, or the Uthmani words after a failed load.
  *
  * For each line, we:
  * 1. Lay out the line's word slots with the shared span model (blank slots
@@ -27,7 +29,14 @@ export function getLineTajweedMap(
   indexedTajweedData: IndexedTajweedData,
 ): Map<number, string> | null {
   if (digitalKhattDataService.rewayah !== 'hafs') return null;
-  if (digitalKhattDataService.pageText === 'indopak') return null; // @ai
+  // @ai-start
+  if (
+    digitalKhattDataService.pageText === 'indopak' ||
+    (digitalKhattDataService.servedLineLayout ?? '1421') === 'indopak'
+  ) {
+    return null;
+  }
+  // @ai-end
 
   const line = digitalKhattDataService.getPageLines(pageNumber)[lineIndex];
   const spans = getLineWordSpans(line, digitalKhattDataService);

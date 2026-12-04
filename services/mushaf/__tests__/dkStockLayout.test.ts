@@ -24,6 +24,9 @@ import {
   toStockIndex,
   usesStockLayout,
 } from '../dkStockLayout';
+import type {MushafLineLayout} from '../mushafLineLayout';
+import {loadPageLineRows} from '../mushafTables';
+import {INDOPAK_LINE_WIDTHS} from '../mushafTablesIndoPak.generated';
 
 type StockLayoutModule = typeof import('../dkStockLayout');
 
@@ -285,6 +288,169 @@ describe('the widths of the centred lines', () => {
         expect(stockLineWidthRatio(page, line)).toBe(width1421);
       },
     );
+  });
+});
+
+// Every width of the two Madani tables as they were before IndoPak's own
+// lines were a line layout: 'indopak' leaves them as they are.
+const MADANI_WIDTHS: Readonly<
+  Record<'1421' | '1441', Readonly<Record<string, number>>>
+> = {
+  '1421': {
+    '1:2': 0.61,
+    '1:3': 0.81,
+    '1:4': 0.9,
+    '1:5': 0.9,
+    '1:6': 0.9,
+    '1:7': 0.77,
+    '1:8': 0.46,
+    '2:3': 0.84,
+    '2:4': 0.9,
+    '2:5': 0.9,
+    '2:6': 0.9,
+    '2:7': 0.79,
+    '2:8': 0.45,
+    '255:2': 0.74,
+    '528:9': 0.52,
+    '534:6': 0.7,
+    '545:6': 0.72,
+    '586:1': 0.8,
+    '593:2': 0.77,
+    '594:5': 0.65,
+    '600:10': 0.71,
+    '602:5': 0.6,
+    '602:11': 0.86,
+    '602:15': 0.49,
+    '603:10': 0.58,
+    '603:15': 0.56,
+    '604:4': 0.52,
+    '604:9': 0.51,
+    '604:14': 0.6,
+    '604:15': 0.45,
+  },
+  '1441': {
+    '1:2': 0.61,
+    '1:3': 0.81,
+    '1:4': 0.9,
+    '1:5': 0.9,
+    '1:6': 0.9,
+    '1:7': 0.77,
+    '1:8': 0.46,
+    '2:3': 0.84,
+    '2:4': 0.9,
+    '2:5': 0.9,
+    '2:6': 0.9,
+    '2:7': 0.79,
+    '2:8': 0.45,
+    '255:2': 0.74,
+    '528:9': 0.48,
+    '534:6': 0.7,
+    '545:6': 0.72,
+    '586:1': 0.8,
+    '593:2': 0.77,
+    '594:5': 0.65,
+    '600:10': 0.64,
+    '602:5': 0.6,
+    '602:11': 0.79,
+    '602:15': 0.49,
+    '603:10': 0.58,
+    '603:15': 0.56,
+    '604:4': 0.52,
+    '604:9': 0.51,
+    '604:14': 0.6,
+    '604:15': 0.45,
+  },
+};
+
+describe('the widths of the Madani tables', () => {
+  it.each(['1421', '1441'] as const)(
+    'keep all 30 widths of the %s table',
+    layout => {
+      const table = MADANI_WIDTHS[layout];
+      expect(Object.keys(table)).toHaveLength(30);
+      const read = Object.fromEntries(
+        Object.keys(table).map(key => {
+          const [page, line] = key.split(':').map(Number);
+          return [key, stockLineWidthRatio(page, line, layout)];
+        }),
+      );
+      expect(read).toEqual(table);
+    },
+  );
+
+  it('are the 1421H ones for a caller that names no line layout', () => {
+    for (const key of Object.keys(MADANI_WIDTHS['1421'])) {
+      const [page, line] = key.split(':').map(Number);
+      expect({key, width: stockLineWidthRatio(page, line)}).toEqual({
+        key,
+        width: MADANI_WIDTHS['1421'][key],
+      });
+    }
+  });
+});
+
+describe("the widths of IndoPak's own lines", () => {
+  it.each([
+    [1, 2, 0.56],
+    [2, 2, 0.56],
+    [255, 4, 0.9],
+    [498, 7, 0.7],
+    [610, 10, 0.7],
+  ])('page %i line %i is %f of the line', (page, line, ratio) => {
+    expect(stockLineWidthRatio(page, line, 'indopak')).toBe(ratio);
+  });
+
+  it('are 1 on a line with no width of its own: 467:2, which the DB centres, and 604:15', () => {
+    expect(stockLineWidthRatio(467, 2, 'indopak')).toBe(1);
+    expect(stockLineWidthRatio(604, 15, 'indopak')).toBe(1);
+    expect(stockLineWidthRatio(604, 15, '1421')).toBe(0.45);
+  });
+
+  it('are those of INDOPAK_LINE_WIDTHS on its 56 lines, and 1 on every other line of the 610 pages', () => {
+    const tabled: Record<string, number> = {};
+    for (let page = 1; page <= 610; page++) {
+      for (let line = 1; line <= 15; line++) {
+        const width = stockLineWidthRatio(page, line, 'indopak');
+        if (width !== 1) tabled[`${page}:${line}`] = width;
+      }
+    }
+    expect(Object.keys(tabled)).toHaveLength(56);
+    expect(tabled).toEqual(INDOPAK_LINE_WIDTHS);
+  });
+
+  it('give the lines the Madani tables name their IndoPak width or 1, never a Madani one', () => {
+    for (const key of Object.keys(INDOPAK_LINE_WIDTHS)) {
+      expect(INDOPAK_LINE_WIDTHS[key]).toBeLessThan(1);
+    }
+    const madani = Object.keys(MADANI_WIDTHS['1421']);
+    const read = madani.map(key => {
+      const [page, line] = key.split(':').map(Number);
+      return {key, width: stockLineWidthRatio(page, line, 'indopak')};
+    });
+    expect(read).toEqual(
+      madani.map(key => ({key, width: INDOPAK_LINE_WIDTHS[key] ?? 1})),
+    );
+    // 14 of the 30 have an IndoPak width (pages 1-2 and 602:15); the other
+    // 16 have none on IndoPak's lines.
+    expect(read.filter(({width}) => width === 1)).toHaveLength(16);
+    expect(read.filter(({key}) => key in INDOPAK_LINE_WIDTHS)).toHaveLength(14);
+  });
+});
+
+// JustService justifies a stock basmala only on a width the layout gives it.
+describe('the basmala lines given a width', () => {
+  it("are none of the Madani lines, and 2:2 of IndoPak's own", () => {
+    const given = (layout: MushafLineLayout) =>
+      loadPageLineRows(layout)
+        .filter(
+          row =>
+            row.line_type === 'basmallah' &&
+            stockLineWidthRatio(row.page_number, row.line_number, layout) !== 1,
+        )
+        .map(row => `${row.page_number}:${row.line_number}`);
+    expect(given('1421')).toEqual([]);
+    expect(given('1441')).toEqual([]);
+    expect(given('indopak')).toEqual(['2:2']);
   });
 });
 

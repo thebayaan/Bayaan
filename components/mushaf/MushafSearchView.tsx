@@ -29,8 +29,18 @@ import {SURAHS, Surah} from '@/data/surahData';
 import {getJuzForSurah, getJuzName} from '@/data/juzData';
 import {useSettings} from '@/hooks/useSettings';
 import {BookmarkChips} from './BookmarkChips';
-import {JUZ_START_PAGES} from './constants';
 import {useMushafSettingsStore, RecentRead} from '@/store/mushafSettingsStore';
+// @ai-start
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {
+  convertPage,
+  isPage,
+  juzStartPage,
+} from '@/services/mushaf/pageEditions';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {editionParams} from '@/utils/pageEditionParams';
+import {recentReadPageIn} from '@/utils/recentReadPage';
+// @ai-end
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
@@ -153,6 +163,12 @@ interface SearchHistoryItem {
    */
   anchor?: string;
   rewayah?: RewayahId;
+  /**
+   * The page edition of `page` on a 'page' or 'juz' entry, written only for
+   * IndoPak: an entry with no edition is a Madani page (page-edition decision
+   * 1, stock-layout.md).
+   */
+  edition?: PageEdition;
   // @ai-end
   /**
    * An ayah opened from the Quran search: its Hafs verse and the Digital
@@ -218,6 +234,39 @@ function pageWithSurahLabel(page: number, surahId: number): string {
 // @ai-end
 
 // @ai-start
+/**
+ * Where a 'page' or 'juz' history entry on `page` (its page, which the
+ * caller has checked) opens in the page edition shown: a juz on its start
+ * page there, a page made in the other edition on the page that holds most
+ * of it (no anchor, so it can be one page off).
+ */
+function historyPageIn(
+  item: SearchHistoryItem,
+  page: number,
+  edition: PageEdition,
+): number {
+  if (item.type === 'juz' && item.juz) {
+    return juzStartPage(item.juz, edition) ?? 1;
+  }
+  return convertPage(page, item.edition ?? 'madani', edition).page;
+}
+
+/** A history entry's label: a 'page' entry made in the other page edition
+ *  names the page it opens, so label and destination agree. */
+function historyRowLabel(
+  item: SearchHistoryItem,
+  edition: PageEdition,
+  shownRewayah: RewayahId,
+): string {
+  return item.type === 'page' &&
+    item.page &&
+    (item.edition ?? 'madani') !== edition
+    ? pageLabel(historyPageIn(item, item.page, edition))
+    : historyEntryLabel(item, shownRewayah);
+}
+// @ai-end
+
+// @ai-start
 function juzLabel(juz: number): string {
   if (juz === 30) return i18n.t('reader:search.juzAmma');
   if (juz === 29) return i18n.t('reader:search.juzTabarak');
@@ -240,6 +289,7 @@ function parseSearchQuery(
   surahStartPages: Record<number, number>,
   pageToSurah: Record<number, number>,
   shown: ShownVerses, // @ai
+  edition: PageEdition, // @ai
 ): SearchResultItem[] {
   const q = normalizeSearchText(query);
   if (!q) return [];
@@ -251,7 +301,7 @@ function parseSearchQuery(
   const pageMatch = q.match(/^(?:page|pg|صفحه|ص)\s*(\d+)$/i);
   if (pageMatch) {
     const page = parseInt(pageMatch[1], 10);
-    if (page >= 1 && page <= 604) {
+    if (isPage(page, edition)) {
       results.push({
         type: 'page',
         page,
@@ -270,7 +320,8 @@ function parseSearchQuery(
     lower === 'الاجزاء'
   ) {
     for (let i = 1; i <= 30; i++) {
-      const page = JUZ_START_PAGES[i - 1];
+      // Each juz 1-30 has a start page: the fallback is never taken.
+      const page = juzStartPage(i, edition) ?? 1;
       results.push({
         type: 'juz',
         juz: i,
@@ -298,7 +349,7 @@ function parseSearchQuery(
   if (juzMatch || juzNames[lower]) {
     const juz = juzMatch ? parseInt(juzMatch[1], 10) : juzNames[lower];
     if (juz >= 1 && juz <= 30) {
-      const page = JUZ_START_PAGES[juz - 1];
+      const page = juzStartPage(juz, edition) ?? 1;
       results.push({
         type: 'juz',
         juz,
@@ -352,7 +403,7 @@ function parseSearchQuery(
     }
     // Juz result
     if (plainNum >= 1 && plainNum <= 30) {
-      const page = JUZ_START_PAGES[plainNum - 1];
+      const page = juzStartPage(plainNum, edition) ?? 1;
       results.push({
         type: 'juz',
         juz: plainNum,
@@ -362,7 +413,7 @@ function parseSearchQuery(
       });
     }
     // Page result
-    if (plainNum >= 1 && plainNum <= 604) {
+    if (isPage(plainNum, edition)) {
       results.push({
         type: 'page',
         page: plainNum,
@@ -459,12 +510,14 @@ HistoryRow.displayName = 'HistoryRow';
 // @ai-start
 const RecentReadChips: React.FC<{
   recentPages: RecentRead[];
+  /** The page edition shown: each chip names and opens its page there. */
+  pageEdition: PageEdition;
   textColor: string;
   secondaryColor: string;
   onPress: (index: number, page: number) => void;
   onClear: () => void;
 }> = React.memo(
-  ({recentPages, textColor, secondaryColor, onPress, onClear}) => {
+  ({recentPages, pageEdition, textColor, secondaryColor, onPress, onClear}) => {
     const {t} = useTranslation(['reader', 'common']);
     if (recentPages.length === 0) return null;
 
@@ -506,6 +559,7 @@ const RecentReadChips: React.FC<{
                 ? SURAHS[item.surahId - 1]
                 : null;
             if (!surah) return null;
+            const page = recentReadPageIn(item, pageEdition);
 
             return (
               <Pressable
@@ -517,7 +571,7 @@ const RecentReadChips: React.FC<{
                     borderColor: Color(textColor).alpha(0.08).toString(),
                   },
                 ]}
-                onPress={() => onPress(index, item.page)}>
+                onPress={() => onPress(index, page)}>
                 <Text style={[styles.chipName, {color: textColor}]}>
                   {getSurahDisplayName(surah)}
                 </Text>
@@ -526,7 +580,7 @@ const RecentReadChips: React.FC<{
                     styles.chipPage,
                     {color: Color(secondaryColor).alpha(0.5).toString()},
                   ]}>
-                  {t('common:labels.pageNumber', {number: item.page})}
+                  {t('common:labels.pageNumber', {number: page})}
                 </Text>
               </Pressable>
             );
@@ -570,6 +624,8 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
 
   const recentPages = useMushafSettingsStore(s => s.recentPages);
   const searchInputRef = useRef<TextInputInstance>(null);
+  // The page edition shown: page and juz numbers are read and named in it.
+  const pageEdition = useServedPageEdition();
 
   // @ai-start
   // The rewayah whose text is on screen and its verse units (decision 3):
@@ -693,13 +749,24 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
     async (item: SearchHistoryItem) => {
       // The same surah, page, juz or verse: a verse is its Hafs number, or
       // its anchor and rewayah, so two verses of one surah are two entries.
+      // A juz is the same juz whichever page edition stored it, and a page
+      // the same where both open in the edition shown: one row each.
+      const samePlace = (h: SearchHistoryItem): boolean => {
+        if (item.type === 'juz') return h.juz === item.juz;
+        if (item.type === 'page' && h.page && item.page) {
+          return (
+            historyPageIn(h, h.page, pageEdition) ===
+            historyPageIn(item, item.page, pageEdition)
+          );
+        }
+        return h.page === item.page && h.juz === item.juz;
+      };
       const deduped = searchHistory.filter(
         h =>
           !(
             h.type === item.type &&
             h.surahId === item.surahId &&
-            h.page === item.page &&
-            h.juz === item.juz &&
+            samePlace(h) &&
             h.verse === item.verse &&
             h.anchor === item.anchor &&
             h.rewayah === item.rewayah
@@ -709,7 +776,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       setSearchHistory(updated);
       await AsyncStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
     },
-    [searchHistory],
+    [searchHistory, pageEdition],
   );
 
   const clearHistory = useCallback(async () => {
@@ -721,8 +788,15 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   // Search results
   // ──────────────────────────────────────────────────────────
   const searchResults = useMemo(
-    () => parseSearchQuery(searchQuery, surahStartPages, pageToSurah, shown),
-    [searchQuery, surahStartPages, pageToSurah, shown],
+    () =>
+      parseSearchQuery(
+        searchQuery,
+        surahStartPages,
+        pageToSurah,
+        shown,
+        pageEdition,
+      ),
+    [searchQuery, surahStartPages, pageToSurah, shown, pageEdition],
   );
 
   // The Quran text search (the Hafs text), after typing pauses. Commands
@@ -860,18 +934,26 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         }
         case 'page':
           historyItem.page = item.page;
+          Object.assign(historyItem, editionParams(pageEdition));
           addToHistory(historyItem);
           onNavigateToPage(item.page);
           break;
         case 'juz':
           historyItem.juz = item.juz;
           historyItem.page = item.page;
+          Object.assign(historyItem, editionParams(pageEdition));
           addToHistory(historyItem);
           onNavigateToPage(item.page);
           break;
       }
     },
-    [addToHistory, onNavigateToPage, onNavigateToSurah, navigateToTarget], // @ai
+    [
+      addToHistory,
+      onNavigateToPage,
+      onNavigateToSurah,
+      navigateToTarget,
+      pageEdition,
+    ],
   );
 
   // An ayah of the Quran search: its matched words flash, it is kept in the
@@ -992,7 +1074,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         }
       }
       if (item.page) {
-        onNavigateToPage(item.page);
+        onNavigateToPage(historyPageIn(item, item.page, pageEdition));
       } else if (item.surahId) {
         onNavigateToSurah(item.surahId);
       }
@@ -1005,6 +1087,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       shown,
       navigateToTarget,
       navigateToHafsPage,
+      pageEdition,
       // @ai-end
     ],
   );
@@ -1209,6 +1292,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       <View>
         <RecentReadChips
           recentPages={recentPages}
+          pageEdition={pageEdition}
           textColor={theme.colors.text}
           secondaryColor={theme.colors.textSecondary}
           onPress={handleChipPress}
@@ -1229,6 +1313,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       handleClearRecentReads,
       SortBar,
       shown, // @ai
+      pageEdition, // @ai
     ],
   );
 
@@ -1385,7 +1470,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
                   <HistoryRow
                     key={`${item.type}-${item.label}-${index}`}
                     item={item}
-                    label={historyEntryLabel(item, shown.rewayah)} // @ai
+                    label={historyRowLabel(item, pageEdition, shown.rewayah)} // @ai
                     textColor={theme.colors.text}
                     secondaryColor={theme.colors.textSecondary}
                     onPress={() => handleHistoryPress(item)}

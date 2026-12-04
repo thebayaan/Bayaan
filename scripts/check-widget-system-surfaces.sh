@@ -61,7 +61,7 @@ let mulk = WidgetTrack(surahId: 67, surahName: "Al-Mulk", reciterId: "r2", recit
                        rewayatId: "rw-2", artworkFile: nil, isUserUpload: false)
 func idle(recent: [WidgetTrack], upNext: [WidgetTrack]) -> WidgetSnapshot {
   WidgetSnapshot(version: 1, generatedAt: 0, theme: .dark, nowPlaying: nil, upNext: upNext,
-                 recent: recent, defaultReciter: nil, reciterRecents: [:], lastRead: nil, tasbeeh: [:])
+                 recent: recent, defaultReciter: nil, reciterRecents: [:], lastRead: nil, tasbeeh: [:], adhkar: nil) // @ai
 }
 precondition(PlaybackResume.action(for: fullSnapshot) == .setPlaying, "resume loaded track")
 precondition(PlaybackResume.action(for: nil) == .nothing, "resume without snapshot")

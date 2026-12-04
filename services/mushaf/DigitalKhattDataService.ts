@@ -7,12 +7,19 @@ import {
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 import {
   MUSHAF_TABLES_1441_SHA256, // @ai
+  MUSHAF_TABLES_INDOPAK_SHA256, // @ai
   MUSHAF_TABLES_SHA256,
   REWAYAH_DATA_MANIFEST,
   REWAYAH_DATA_MD5,
 } from './rewayahDataManifest';
 // @ai-start
-import {lineLayoutForRenderer, type MushafLineLayout} from './mushafLineLayout';
+import {
+  EDITION_OF_LAYOUT,
+  lineLayoutFor,
+  PAGE_COUNT,
+  type MushafLineLayout,
+  type PageEdition,
+} from './mushafLineLayout';
 // @ai-end
 import {
   checkWordsTable,
@@ -167,12 +174,14 @@ const AUX_DB_DATA: Readonly<Record<DkAuxDbId, AuxDbConfig>> = {
 // ── The IndoPak page text ───────────────────────────────────────────────────
 //
 // Renderer dk_indopak draws DigitalKhatt's own IndoPak text on the mushaf
-// page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots, verse
-// keys and 604-page layout, with IndoPak words. The page lines (getLineText,
-// getWordText, getWordInfo: what is drawn and every overlay's offsets) read
-// it while the reader shows Hafs under that renderer and the words have
-// loaded; the verse getters (getVerseWords, getVerseText: the player, the
-// lists, shares) keep the Uthmani words, which every other surface draws.
+// page (scripts/indopak/build-indopak-words.mjs): the Hafs word slots and
+// verse keys, with IndoPak words, on the lines `lineLayoutFor` gives renderer
+// dk_indopak (IndoPak's own 610 pages while INDOPAK_OWN_PAGES is true, as it
+// is; see mushafLineLayout.ts). The page lines (getLineText, getWordText,
+// getWordInfo: what is drawn and every overlay's offsets) read it while the
+// reader shows Hafs under that renderer and the words have loaded; the verse
+// getters (getVerseWords, getVerseText: the player, the lists, shares) keep
+// the Uthmani words, which every other surface draws.
 /** The text the page lines draw: the rewayah's words, or the IndoPak text. */
 export type DkPageText = 'uthmani' | 'indopak';
 
@@ -321,11 +330,16 @@ function makeDataIdentity(
   return identity;
 }
 
+/** The tables of each line layout (rewayahDataManifest.ts). */
+const TABLES_SHA256: Readonly<Record<MushafLineLayout, string>> = {
+  '1421': MUSHAF_TABLES_SHA256,
+  '1441': MUSHAF_TABLES_1441_SHA256,
+  indopak: MUSHAF_TABLES_INDOPAK_SHA256,
+};
+
 /** The sha8 that names the tables of a line layout in a data identity. */
 function layoutTablesSha8(layout: MushafLineLayout): string {
-  const sha256 =
-    layout === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256;
-  return sha256.slice(0, SHA8_LENGTH);
+  return TABLES_SHA256[layout].slice(0, SHA8_LENGTH);
 }
 
 /** `identity` naming the tables of `layout` (itself when it already does). */
@@ -355,7 +369,7 @@ function assetSha256(file: DkDbAssetFile): string {
  * Identity of the data a rewayah loads in this build (from the bundled
  * manifest), whether or not it is loaded. Null for rewayat without DK data.
  * @ai `layout`: the line layout of the pages (mushafLineLayout.ts); the words
- * are the same on both.
+ * are the same on every one.
  */
 export function getRewayahDataIdentity(
   rewayah: RewayahId,
@@ -392,14 +406,15 @@ function indopakSha8(): string {
 
 /**
  * Identity key of the page text renderer dk_indopak draws in this build
- * (Hafs with the IndoPak words, on that renderer's line layout: the 1421H
- * print's), whether or not it is loaded: the key the layouts of that text
- * are kept under.
+ * (Hafs with the IndoPak words, on that renderer's line layout
+ * (lineLayoutFor): IndoPak's own pages while INDOPAK_OWN_PAGES is true, the
+ * 1421H print's otherwise), whether or not it is loaded: the key the layouts
+ * of that text are kept under.
  */
 export function getIndoPakTextIdentityKey(): string {
   const hafs = getRewayahDataIdentity(
     'hafs',
-    lineLayoutForRenderer('dk_indopak'),
+    lineLayoutFor('dk_indopak', 'hafs'),
   );
   if (!hafs) throw new Error('[DigitalKhatt] No Hafs data bundled');
   return dataIdentityKey({...hafs, indopakSha8: indopakSha8()});
@@ -666,8 +681,9 @@ export class DigitalKhattDataService {
   // @ai-start
   // The layout is fixed build-time data, built on first use (layout), once
   // for each line layout (mushafLineLayout.ts). The pages are set on the line
-  // layout of the font in the settings store: read on first use
-  // (servedLineLayout), then kept in step with the store (setLineLayout).
+  // layout of the font in the settings store with the committed rewayah,
+  // settled with the page text (settleServing): on first use
+  // (servedLineLayout), then at each store change and each commit.
   private layouts = new Map<MushafLineLayout, MushafLayout>();
   private lineLayout: MushafLineLayout | null = null;
   private lineLayoutListeners: Set<LineLayoutChangeListener> = new Set();
@@ -721,7 +737,9 @@ export class DigitalKhattDataService {
   // dk_indopak wants them, their load, the error of the last failed load or
   // read (kept until the renderer is chosen again, so a broken copy is not
   // read in a loop), and whether the page lines draw them now. They are
-  // drawn only once loaded: until then, and whenever they are not wanted,
+  // drawn only once loaded. Until then IndoPak's own lines wait for them
+  // (isPageTextPending) and the 1421H lines draw the rewayah's words. After
+  // a failed load or read, and whenever the IndoPak words are not wanted,
   // the page lines draw the rewayah's words.
   private indopak: WordStore | null = null;
   private indopakLoading: Promise<void> | null = null;
@@ -729,20 +747,30 @@ export class DigitalKhattDataService {
   private indopakServed = false;
   private indopakCloses = new Set<Promise<void>>();
   // Set while a main commit runs: the settings store changes inside it
-  // (swapMain), and the commit settles the page text itself.
+  // (swapMain), and the commit announces what its settles changed
+  // (announceMainCommit).
   private committing = false;
-  private rendererUnsubscribe: (() => void) | null = null;
+  // @ai-end
+  // @ai-start
+  // What the pages serve, settled together (settleServing): the line layout
+  // (lineLayout, null until the first settle), the text drawn
+  // (indopakServed), and whether IndoPak's own lines wait for the IndoPak
+  // words. Settled lazily, on first use, so the store is not read at
+  // construction: the first settle is not a change.
+  private indopakPending = false;
+  private servingChanges = {layout: false, text: false, pending: false};
+  // initialize() has run: store changes load or close the IndoPak words.
+  private followsRenderer = false;
   // @ai-end
 
   // @ai-start
   constructor() {
-    // The pages follow the font (setLineLayout), the persisted one included,
-    // which arrives when the store hydrates. Guarded: a stand-in settings
-    // store (tests) may only offer getState.
+    // The pages follow the font and the renderer (onServingInputs), the
+    // persisted one included, which arrives when the store hydrates. This is
+    // the only store subscription. Guarded: a stand-in settings store (tests)
+    // may only offer getState.
     if (typeof useMushafSettingsStore?.subscribe === 'function') {
-      useMushafSettingsStore.subscribe(state =>
-        this.setLineLayout(lineLayoutForRenderer(state.mushafRenderer)),
-      );
+      useMushafSettingsStore.subscribe(() => this.onServingInputs());
     }
   }
   // @ai-end
@@ -804,54 +832,111 @@ export class DigitalKhattDataService {
   // @ai-start
   /**
    * The line layout the pages are set on (mushafLineLayout.ts): that of the
-   * font in the settings store. Madani 1441 is set on the 1441H print's
-   * lines, every other font on the 1421H print's.
+   * font in the settings store with the committed rewayah (lineLayoutFor).
+   * Madani 1441 is set on the 1441H print's lines, IndoPak with Hafs on
+   * IndoPak's own, every other font on the 1421H print's. Settled with the
+   * page text (settleServing): it changes with a font choice, or with a
+   * commit (a rewayah that IndoPak's pages do not serve).
    */
   get servedLineLayout(): MushafLineLayout {
-    if (this.lineLayout === null) {
-      this.lineLayout = lineLayoutForRenderer(
-        useMushafSettingsStore.getState().mushafRenderer,
-      );
-    }
-    return this.lineLayout;
+    return this.lineLayout ?? this.settleServing();
+  }
+
+  /** True while IndoPak's own lines wait for the IndoPak words (neither
+   *  loaded nor failed): the pages draw a placeholder, so no Uthmani words are
+   *  drawn on those lines. Never on the Madani lines. */
+  get isPageTextPending(): boolean {
+    if (this.lineLayout === null) this.settleServing();
+    return this.indopakPending;
+  }
+
+  /** How the served pages are numbered (mushafLineLayout.ts). */
+  get servedPageEdition(): PageEdition {
+    return EDITION_OF_LAYOUT[this.servedLineLayout];
+  }
+
+  /** Pages of the served edition: 604 or 610. */
+  getPageCount(): number {
+    return PAGE_COUNT[this.servedPageEdition];
   }
 
   /**
-   * Fires synchronously when the pages change line layout (the reader picks
-   * Madani 1441 or leaves it), after the cache version is bumped and before
-   * cache subscribers are notified, as onRewayahChange does in a commit.
+   * Fires synchronously when the pages change line layout: a font choice, or
+   * a commit (a rewayah that IndoPak's pages do not serve). It runs after the
+   * cache version is bumped and before cache subscribers are notified, as
+   * onRewayahChange does in a commit, and before the onRewayahChange
+   * listeners when both run.
    */
   onLineLayoutChange(listener: LineLayoutChangeListener): () => void {
     this.lineLayoutListeners.add(listener);
     return () => this.lineLayoutListeners.delete(listener);
   }
 
-  /**
-   * Sets the pages on `layout`. A no-op unless it changes what the pages were
-   * set on; then it announces the change as a commit does
-   * (announceMainCommit): the identity names the new tables, the cache
-   * version is bumped, the onLineLayoutChange listeners run (they clear the
-   * line-text and layout caches), and cache subscribers are woken.
-   * The page text is settled in the same update: the onRewayahChange
-   * listeners run too when it changed.
-   */
-  private setLineLayout(layout: MushafLineLayout): void {
-    const previous = this.lineLayout;
-    if (previous === layout) return;
-    this.lineLayout = layout;
-    // Not read yet: nothing was set on the line layout before.
-    if (previous === null) return;
+  /** Settles what the pages serve from the renderer and the committed rewayah,
+   *  records what changed, and returns the line layout. Notifies no one. */
+  private settleServing(): MushafLineLayout {
+    // The first settle (no line layout yet) is not a change: nothing was set
+    // on any lines before it.
+    const first = this.lineLayout === null;
+    const layout = lineLayoutFor(
+      useMushafSettingsStore.getState().mushafRenderer,
+      this.currentRewayah,
+    );
+    if (layout !== this.lineLayout) {
+      if (!first) this.servingChanges.layout = true;
+      this.lineLayout = layout;
+    }
+    // Always: a snapshot's identity names the lines at load time.
     if (this.activeIdentity) {
       this.activeIdentity = withLineLayout(this.activeIdentity, layout);
     }
-    // The font that changes the lines can end the IndoPak page text too
-    // (IndoPak to Madani 1441). This runs before the renderer follow
-    // (followRenderer, subscribed later), so the text is settled here: no
-    // subscriber sees the IndoPak text on the 1441H lines, which no font
-    // draws. The follow then only closes the IndoPak words. A commit
-    // settles the text itself.
-    const pageTextChanged = !this.committing && this.settlePageText();
+    const wanted = this.wantsIndoPakText();
+    const served =
+      this.activeIdentity !== null &&
+      wanted &&
+      this.indopak !== null &&
+      !this.indopak.hasFailed;
+    if (served !== this.indopakServed) {
+      this.indopakServed = served;
+      this.servingChanges.text = true;
+    }
+    // Only IndoPak's own lines wait for its words. On the 1421H lines (with
+    // INDOPAK_OWN_PAGES false) the Uthmani words are drawn meanwhile, as before
+    // IndoPak had its own pages.
+    const pending =
+      wanted && !served && this.indopakError === null && layout === 'indopak';
+    if (pending !== this.indopakPending) {
+      this.indopakPending = pending;
+      if (!first) this.servingChanges.pending = true;
+    }
+    return layout;
+  }
+
+  private takeServingChanges(): {
+    layout: boolean;
+    text: boolean;
+    pending: boolean;
+  } {
+    const changes = this.servingChanges;
+    this.servingChanges = {layout: false, text: false, pending: false};
+    return changes;
+  }
+
+  /** Outside a commit: one bump, the layout listeners if the lines changed,
+   *  the rewayah listeners if the text changed, then one notify. */
+  private announceServing(): void {
+    const c = this.takeServingChanges();
+    if (!c.layout && !c.text && !c.pending) return;
     this.cacheVersion += 1;
+    if (c.layout) this.runLineLayoutListeners();
+    if (c.text) this.runRewayahListeners();
+    this.notifyCacheListeners();
+  }
+
+  // Announces a change of the line layout to the onLineLayoutChange
+  // listeners (they clear the line-text and layout caches).
+  private runLineLayoutListeners(): void {
+    const layout = this.servedLineLayout;
     for (const listener of [...this.lineLayoutListeners]) {
       try {
         listener(layout);
@@ -862,8 +947,6 @@ export class DigitalKhattDataService {
         );
       }
     }
-    if (pageTextChanged) this.runRewayahListeners();
-    this.notifyCacheListeners();
   }
   // @ai-end
 
@@ -929,7 +1012,7 @@ export class DigitalKhattDataService {
   async initialize(): Promise<void> {
     if (this._initialized) return;
     if (this._initializing) return this._initializing;
-    this.followRenderer(); // @ai
+    this.followsRenderer = true; // @ai
 
     // Defensive normalization: the store's persisted value may still be a
     // pre-canonical slug (e.g. "qaloon") if the user is on a build whose
@@ -1071,6 +1154,13 @@ export class DigitalKhattDataService {
       // Listing failed; the explicit names above still get deleted.
     }
     for (const name of names) await deleteDatabaseQuietly(name);
+    // @ai-start
+    // What the pages serve now that nothing is loaded: IndoPak's own lines
+    // wait again while the IndoPak words are wanted. The notify below
+    // announces it.
+    this.settleServing();
+    this.takeServingChanges();
+    // @ai-end
     // Caches wiped; surface that to consumers so they don't hold onto stale
     // word arrays.
     this.notifyCacheChange();
@@ -1086,8 +1176,9 @@ export class DigitalKhattDataService {
    * - Atomic: the words (and the layout, if it differs) are read into fresh
    *   maps; `rewayah`, every map and the data identity flip together in one
    *   synchronous commit, which then syncs the settings store, runs
-   *   onRewayahChange listeners and notifies cache subscribers. Readers never
-   *   see a half-cleared cache and `rewayah` never names unloaded text.
+   *   onLineLayoutChange listeners if the lines changed (@ai), onRewayahChange
+   *   listeners and notifies cache subscribers. Readers never see a
+   *   half-cleared cache and `rewayah` never names unloaded text.
    * - On failure (after one delete + re-import of the on-device copy) the
    *   previous rewayah stays active and intact, getRewayahLoadState(rewayah)
    *   becomes 'error', and the promise rejects with RewayahLoadError.
@@ -1220,8 +1311,8 @@ export class DigitalKhattDataService {
           const firstCommit = !this._initialized;
           const prevRewayah = this.currentRewayah;
           // @ai-start
-          // The commit settles the page text itself (announceMainCommit);
-          // the settings store changes inside it.
+          // The commit settles what the pages serve (swapMain) and announces
+          // it (announceMainCommit); the settings store changes inside it.
           this.committing = true;
           try {
             this.swapMain(snapshot);
@@ -1236,7 +1327,7 @@ export class DigitalKhattDataService {
           }
           // The IndoPak words load or close as the committed rewayah and
           // the renderer want.
-          this.onPageTextInputs();
+          this.onServingInputs();
           // @ai-end
           if (firstCommit) {
             // Reclaim space from copies of every base, including rewayat this
@@ -1289,9 +1380,15 @@ export class DigitalKhattDataService {
   private swapMain(next: MainSnapshot): void {
     this.words = next.words; // @ai
     this.currentRewayah = next.rewayah;
-    // @ai: the pages may have changed line layout while it loaded.
-    this.activeIdentity = withLineLayout(next.identity, this.servedLineLayout);
+    this.activeIdentity = next.identity; // @ai: settleServing names the lines
     this._initialized = true;
+    // @ai-start
+    // The lines and the page text follow the rewayah committed, before the
+    // store writes below: no store subscriber sees the old lines or the
+    // IndoPak text with the new words. The identity takes the lines served
+    // (they may have changed while it loaded). Committing: only recorded.
+    this.settleServing();
+    // @ai-end
     this.loadErrors.delete(next.rewayah);
     // @ai: the outgoing rewayah stays readable (e.g. the player still showing
     // a track in it), as the most recent store nothing shows.
@@ -1314,9 +1411,13 @@ export class DigitalKhattDataService {
     if (store.rewayah !== next.rewayah) store.setRewayah(next.rewayah);
   }
 
+  // @ai-start
   // Bumps the cache version (so derived caches keyed by it are stale before
-  // anyone runs), then runs onRewayahChange listeners (they clear line-text
-  // and layout caches and reload diff ranges), then wakes cache subscribers.
+  // anyone runs), runs the onLineLayoutChange listeners if the commit changed
+  // the lines, then the onRewayahChange listeners (they clear line-text and
+  // layout caches and reload diff ranges) if the rewayah or the text changed
+  // or a read failed, then wakes cache subscribers.
+  // @ai-end
   private announceMainCommit(prevRewayah: RewayahId): void {
     this.cacheVersion += 1;
     const rewayah = this.currentRewayah;
@@ -1325,9 +1426,14 @@ export class DigitalKhattDataService {
     // missing, and this commit serves the same rewayah again.
     const textFailed = this.mainTextFailed;
     this.mainTextFailed = false;
-    // The page text this commit draws: the IndoPak words or the rewayah's.
-    const pageTextChanged = this.settlePageText();
-    if (prevRewayah !== rewayah || textFailed || pageTextChanged) {
+    // What this commit serves: the lines, and the IndoPak words or the
+    // rewayah's. Settled in swapMain and, through the store subscription, at
+    // each store change since; settled again here for a stand-in store
+    // without subscribe (tests), whose changes reach no settle.
+    this.settleServing();
+    const c = this.takeServingChanges();
+    if (c.layout) this.runLineLayoutListeners();
+    if (prevRewayah !== rewayah || textFailed || c.text) {
       // @ai-end
       for (const listener of [...this.rewayahListeners]) {
         try {
@@ -1726,28 +1832,6 @@ export class DigitalKhattDataService {
     );
   }
 
-  // Follows the renderer setting, once (the singleton lives as long as the
-  // app).
-  private followRenderer(): void {
-    if (this.rendererUnsubscribe) return;
-    this.rendererUnsubscribe = useMushafSettingsStore.subscribe(() =>
-      this.onPageTextInputs(),
-    );
-  }
-
-  // Draws the page text that is wanted and readable now: the IndoPak words
-  // once loaded, else the rewayah's. True when that changed. Notifies no one.
-  private settlePageText(): boolean {
-    const served =
-      this.activeIdentity !== null &&
-      this.wantsIndoPakText() &&
-      this.indopak !== null &&
-      !this.indopak.hasFailed;
-    if (served === this.indopakServed) return false;
-    this.indopakServed = served;
-    return true;
-  }
-
   // Announces a change of the page text to the onRewayahChange listeners,
   // with the rewayah shown, as a commit does (announceMainCommit).
   private runRewayahListeners(): void {
@@ -1764,21 +1848,17 @@ export class DigitalKhattDataService {
     }
   }
 
-  // The renderer setting changed, or the IndoPak words loaded or failed. A
-  // change of the page text is announced like a commit, then the IndoPak
-  // words load or close as wanted.
-  private onPageTextInputs(): void {
+  /** The store changed, or the IndoPak words loaded or failed. */
+  private onServingInputs(): void {
+    this.settleServing();
+    // announceMainCommit announces; runMainWorker loads after it.
     if (this.committing) return;
-    if (this.settlePageText()) {
-      this.cacheVersion += 1;
-      this.runRewayahListeners();
-      this.notifyCacheListeners();
-    }
+    this.announceServing();
+    if (!this.followsRenderer) return; // nothing opens before initialize()
     if (this.wantsIndoPakText()) {
       runInBackground('IndoPak text load', this.loadIndoPak());
     } else {
-      // A later choice of the renderer tries a failed copy again.
-      this.indopakError = null;
+      this.indopakError = null; // a later choice of the renderer tries again
       this.closeIndoPak();
     }
   }
@@ -1798,7 +1878,7 @@ export class DigitalKhattDataService {
           return;
         }
         this.indopak = store;
-        this.onPageTextInputs();
+        this.onServingInputs();
       },
       (error: unknown) => {
         if (this.indopakLoading === load) this.indopakLoading = null;
@@ -1808,6 +1888,9 @@ export class DigitalKhattDataService {
           '[DigitalKhattDataService] Loading the IndoPak text failed; the page draws the Uthmani text',
           error,
         );
+        // Ends the wait on IndoPak's own lines. No reload: loadIndoPak
+        // returns at once while indopakError is set.
+        this.onServingInputs();
       },
     );
     this.indopakLoading = load;
@@ -1852,7 +1935,7 @@ export class DigitalKhattDataService {
           await deleteDatabaseQuietly(store.dbName);
         }),
       );
-      this.onPageTextInputs();
+      this.onServingInputs();
     });
   }
 

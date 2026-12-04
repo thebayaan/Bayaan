@@ -1,4 +1,4 @@
-# Source of the IndoPak text
+# Sources of the IndoPak text and line widths
 
 `quran_text_indopak_15.json` is DigitalKhatt's IndoPak text: the text that
 digitalkhatt.org typesets in its IndoPak 15-line mushaf with the
@@ -32,18 +32,20 @@ written as `\u` escapes, so the file holds none of them raw. The text has
 one, a U+202E before the number of verse 6 inside the word slot 1:7:4
 (page 1, line 7); `JSON.parse` gives it back.
 
-To refresh the copy from a checkout of the repository:
+To refresh the copies (the text, and the widths below) from a checkout of
+the repository:
 
 ```sh
 node scripts/indopak/vendor-indopak-text.mjs <digitalkhatt.org checkout>
 node scripts/indopak/build-indopak-words.mjs
 node scripts/rewayah/gen-mushaf-tables.mjs
+node scripts/rewayah/gen-mushaf-tables-indopak.mjs
 node scripts/rewayah/gen-manifest.mjs
 ```
 
-A new commit of the source file has another SHA-256: update `SOURCE_SHA256`
-in `vendor-indopak-text.mjs` and the table above only after reading the
-change.
+A new commit of either source file has another SHA-256: update
+`SOURCE_SHA256` or `WIDTHS_SOURCE_SHA256` in `vendor-indopak-text.mjs`, and
+the tables here, only after reading the change.
 
 ## What the words DB takes from it
 
@@ -62,8 +64,51 @@ content (schema, page size, every row) is not the committed one. With the
 same SQLite version the bytes are the same too; another version writes
 another file header, which `--check` reports but does not fail on.
 
-The app draws these words on the shared 604-page Madani lines, not on the
-610-page lines of the source.
+The app draws these words on the source's own 610 pages
+(`PAGE_LINES_INDOPAK`, see [The line widths](#the-line-widths)) while the
+reader shows Hafs under IndoPak. Every other font keeps the 604 Madani pages.
+
+## The line widths
+
+`indopak_15_line_widths.json` holds the widths digitalkhatt.org gives the
+short lines of its IndoPak 15-line mushaf, as a share of the full line: the
+42 entries of `indoPak15LineWidths`, keyed `"page:line"` (both from 1),
+sorted by page, then line. Do not edit it: `vendor-indopak-text.mjs` writes
+it with the text, and its `--check` fails when it is not what the source
+file gives.
+
+| | |
+|---|---|
+| File | `ClientApp/src/app/services/qurantext.service.ts`, same repository and commit |
+| File SHA-256 | `afa9ef1d2e6879b669be36a512f8a51f365ffaaf42de90528496e05efeb75e5c` |
+| Lines | 63-106 (`indoPak15LineWidths`), 173-184 (pages 1 and 2) |
+| Vendored copy | `indopak_15_line_widths.json`, SHA-256 `71f91122a8f7e1adcf099547ca20efcc3a397bc5e5a5dcae1ecac65acdb36e66` |
+| Size | 42 lines, on pages 255 to 610 |
+| Licence | MIT, see [Licence](#licence) |
+
+The source writes each key as `P * 15 + L` (`[349 * 15 + 15, 0.9]`) and
+looks a line up as `(pageIndex + 1) * 15 + lineIndex + 1`, so P and L are
+the page and the line, both from 1; the copy keeps them as written. Pages 1
+and 2 have no entry: the source sets their lines 2 to 8 by a rule (line 2 at
+0.7 × 0.8, lines 3 to 8 at 0.7), which `gen-mushaf-tables-indopak.mjs`
+applies itself, writing line 2's width as 0.56.
+
+`gen-mushaf-tables-indopak.mjs` writes the widths, with the pages and lines
+of `data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db`, into
+`services/mushaf/mushafTablesIndoPak.generated.ts`. It fails unless every
+width is on an ayah line (or on 2:2, the basmala of page 2) and, after page
+2, the lines the DB centres are the lines with a width, but for two: 467:2,
+centred in the DB with no width, which the tables leave uncentred, so that it
+is justified to the full line, as the source does, and 498:7, not centred in
+the DB, which keeps its width of 0.7, as in the source.
+
+## The pages and line breaks
+
+This repository does not record where
+`data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db` came from. Its
+line breaks are those of DigitalKhatt's MIT-licensed IndoPak text above:
+`build-indopak-words.mjs --check` fails unless the text and the DB agree on
+the page, the line, the kind and the first and last word of all 9,131 lines.
 
 ## Licence
 

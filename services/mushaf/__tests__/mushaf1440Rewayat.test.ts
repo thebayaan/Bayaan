@@ -18,9 +18,10 @@
  */
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
-import {lineLayoutForRenderer} from '../mushafLineLayout';
+import {lineLayoutFor} from '../mushafLineLayout';
 import {
   MUSHAF_TABLES_1441_SHA256,
+  MUSHAF_TABLES_INDOPAK_SHA256,
   MUSHAF_TABLES_SHA256,
 } from '../rewayahDataManifest';
 
@@ -37,6 +38,21 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
+
+// IndoPak's own pages, for the row that sets the flag (before its first
+// store change; cleared after dk_v2 in its afterEach). The other rows get the
+// real lineLayoutFor.
+const mockLayouts = {indopakPages: false};
+jest.mock('../mushafLineLayout', () => {
+  const actual = jest.requireActual('../mushafLineLayout');
+  return {
+    ...actual,
+    lineLayoutFor: (renderer: unknown, rewayah: unknown) =>
+      (mockLayouts.indopakPages
+        ? actual.lineLayoutWithIndoPakPages
+        : actual.lineLayoutFor)(renderer, rewayah),
+  };
+});
 
 jest.mock('@/services/mushaf/mushafTables', () =>
   jest
@@ -187,6 +203,9 @@ function expected(rewayah: string, verseKey: string): string {
   return VERSE_IDS[verseKey].map(id => `${TAGS[rewayah]}${id}`).join(' ');
 }
 
+// The app the case launched last.
+let launched: App | null = null;
+
 /** A fresh app: new module registry, real store, real service singleton. */
 function launch(
   settings: {rewayah?: RewayahId; mushafRenderer?: MushafRenderer} = {},
@@ -203,7 +222,7 @@ function launch(
     showRewayahDiffs: true,
   });
   const serviceModule = require('../DigitalKhattDataService') as ServiceModule;
-  return {
+  launched = {
     fake,
     service: serviceModule.digitalKhattDataService,
     serviceModule,
@@ -213,6 +232,7 @@ function launch(
       jest.requireMock('@/utils/toastUtils') as {showToast: jest.Mock}
     ).showToast,
   };
+  return launched;
 }
 
 // Holds every read of `base` until the returned function is called.
@@ -414,14 +434,29 @@ describe('choosing a font (selectMushafRenderer)', () => {
 //  I3 tryGetVerseText(vk, r) is null or r's own text, never another's;
 //  I4 once everything settles, store and service agree and nothing loads;
 //  I5 the layout identity names the served rewayah;
-//  I6 and the tables of the lines the font in the store is set on (Madani
-//     1441 is set on the 1441H print's lines, every other font on the 1421H
-//     print's).
+//  I6 and the tables of the lines the font in the store is set on with the
+//     served rewayah (lineLayoutFor: Madani 1441 is set on the 1441H print's
+//     lines, IndoPak with Hafs on IndoPak's own, every other font on the
+//     1421H print's). The row "with IndoPak pages" sets IndoPak's own pages
+//     whatever INDOPAK_OWN_PAGES says: while it is true, that row repeats
+//     the row "with IndoPak"; it goes when the flag is folded.
 describe.each([
-  ['with Mushaf 1440', ['dk_v1', 'dk_v2', 'qcf_v2']],
-  ['with IndoPak', ['dk_v1', 'dk_v2', 'dk_indopak']],
-  ['with Madani 1441', ['dk_v1', 'dk_v2', 'dk_1441', 'qcf_v2']],
-] as const)('switch stress %s', (_label, renderers) => {
+  ['with Mushaf 1440', ['dk_v1', 'dk_v2', 'qcf_v2'], false],
+  ['with IndoPak', ['dk_v1', 'dk_v2', 'dk_indopak'], false],
+  ['with Madani 1441', ['dk_v1', 'dk_v2', 'dk_1441', 'qcf_v2'], false],
+  ['with IndoPak pages', ['dk_v1', 'dk_v2', 'dk_indopak'], true],
+] as const)('switch stress %s', (_label, renderers, indopakPages) => {
+  if (indopakPages) {
+    beforeEach(() => {
+      mockLayouts.indopakPages = true;
+    });
+    afterEach(() => {
+      // dk_v2 first: the service settles back on the 1421H lines.
+      launched?.store.getState().setMushafRenderer('dk_v2');
+      mockLayouts.indopakPages = false;
+    });
+  }
+
   // Seeded linear congruential generator (exact in doubles: < 2^53).
   function rng(seed: number): () => number {
     let s = seed % 4294967296;
@@ -464,12 +499,14 @@ describe.each([
       if (key && !key.startsWith(`${served}@`)) {
         violations.add(`I5 ${where}: ${key} while serving ${served}`);
       }
-      const lines = lineLayoutForRenderer(settings.mushafRenderer);
-      const tables = (
-        lines === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256
-      ).slice(0, 8);
+      const lines = lineLayoutFor(settings.mushafRenderer, service.rewayah);
+      const tables = {
+        '1421': MUSHAF_TABLES_SHA256,
+        '1441': MUSHAF_TABLES_1441_SHA256,
+        indopak: MUSHAF_TABLES_INDOPAK_SHA256,
+      }[lines].slice(0, 8);
       if (key && key.split('@')[1].split('.')[1] !== tables) {
-        violations.add(`I6 ${where}: ${key} on the ${lines}H lines`);
+        violations.add(`I6 ${where}: ${key} on the '${lines}' lines`);
       }
     };
     service.subscribeCacheChanges(() => check('cache change'));

@@ -6,6 +6,13 @@ import {ReaderLinkRedirect} from '@/components/mushaf/ReaderLinkRedirect'; // @a
 // Canonical /mushaf/{page} URL (widgets, App Links). Hands off to the reader:
 // the open one, if there is one (not a second). @ai
 export default function MushafPageLink(): React.ReactElement {
-  const {page} = useLocalSearchParams<{page: string}>();
-  return <ReaderLinkRedirect params={{page}} />; // @ai
+  // @ai-start
+  // A page of IndoPak's own pages comes with ?edition=indopak; with no
+  // edition the page is a Madani page, handed off as it always was.
+  const {page, edition} = useLocalSearchParams<{
+    page: string;
+    edition?: string;
+  }>();
+  return <ReaderLinkRedirect params={edition ? {page, edition} : {page}} />;
+  // @ai-end
 }

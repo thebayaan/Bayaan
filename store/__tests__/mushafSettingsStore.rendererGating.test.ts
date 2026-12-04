@@ -11,7 +11,7 @@ import {
   useMushafSettingsStore,
   type MushafRenderer,
 } from '../mushafSettingsStore';
-import {lineLayoutForRenderer} from '@/services/mushaf/mushafLineLayout';
+import {lineLayoutFor} from '@/services/mushaf/mushafLineLayout';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -305,7 +305,7 @@ describe('Madani 1441 (dk_1441)', () => {
     expect(REWAYAH_FALLBACK_RENDERER).toBe('dk_v2');
   });
 
-  it('sets the pages on the 1441H print lines, and no other font does', () => {
+  it("sets the pages on the 1441H print's lines for Madani 1441, on IndoPak's own for IndoPak with Hafs, and on the 1421H lines otherwise", () => {
     const renderers: MushafRenderer[] = [
       'dk_v1',
       'dk_v2',
@@ -313,16 +313,18 @@ describe('Madani 1441 (dk_1441)', () => {
       'dk_indopak',
       'qcf_v2',
     ];
-    expect(renderers.map(lineLayoutForRenderer)).toEqual([
+    expect(renderers.map(renderer => lineLayoutFor(renderer, 'hafs'))).toEqual([
       '1421',
       '1421',
       '1441',
-      '1421',
+      // IndoPak's own 610 pages, for Hafs only.
+      'indopak',
       // Mushaf 1440 draws the print itself; its DigitalKhatt side (another
       // rewayah's text, the word map) stays on the 1421H lines.
       '1421',
     ]);
-    expect(lineLayoutForRenderer(undefined)).toBe('1421');
+    expect(lineLayoutFor('dk_indopak', 'warsh')).toBe('1421');
+    expect(lineLayoutFor(undefined, 'hafs')).toBe('1421');
   });
 
   it('draws its pages with a DigitalKhatt font, as every font but Mushaf 1440 does', () => {

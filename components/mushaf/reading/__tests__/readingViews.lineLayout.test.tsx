@@ -14,6 +14,12 @@
  * line layouts, so for it too only the line layout tells the page to take its
  * items again.
  *
+ * On IndoPak's own pages (lineLayoutWithIndoPakPages, what lineLayoutFor
+ * gives while INDOPAK_OWN_PAGES is true, switched on per case by
+ * mockLayouts.indopakPages), a commit can change the lines with the font
+ * unchanged in the store (Warsh, which those pages do not serve): the page
+ * groups by the lines the data service serves.
+ *
  * The real DigitalKhattDataService on the bundled DBs (node:sqlite, as in
  * DigitalKhattDataService.lineLayout.test.ts), the real settings store,
  * MushafVerseMapService and RewayahVerseUnitsService. The surah headers and
@@ -39,6 +45,20 @@ jest.mock('expo-file-system/legacy', () => ({
 jest.mock('expo-localization', () => ({
   getLocales: () => [{languageCode: 'en'}],
 }));
+// IndoPak's own pages, for the case that sets the flag (before its first
+// store change; cleared after dk_v2 in afterEach). The other cases get the
+// real lineLayoutFor.
+const mockLayouts = {indopakPages: false};
+jest.mock('@/services/mushaf/mushafLineLayout', () => {
+  const actual = jest.requireActual('@/services/mushaf/mushafLineLayout');
+  return {
+    ...actual,
+    lineLayoutFor: (renderer: unknown, rewayah: unknown) =>
+      (mockLayouts.indopakPages
+        ? actual.lineLayoutWithIndoPakPages
+        : actual.lineLayoutFor)(renderer, rewayah),
+  };
+});
 jest.mock('@/components/player/v2/PlayerContent/QuranView/VerseItem', () => ({
   VerseItem: () => null,
 }));
@@ -177,6 +197,13 @@ const choose = (mushafRenderer: MushafRenderer) =>
     useMushafSettingsStore.getState().setMushafRenderer(mushafRenderer);
   });
 
+async function until(condition: () => boolean, what: string): Promise<void> {
+  for (let tries = 0; tries < 2000 && !condition(); tries++) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  if (!condition()) throw new Error(`Timed out waiting for ${what}`);
+}
+
 let consoleSpies: jest.SpyInstance[] = [];
 beforeAll(() => {
   consoleSpies = [
@@ -193,6 +220,7 @@ afterEach(() => {
   renderer = null;
   // The next test starts on Madani 1421, whatever font this one ended on.
   useMushafSettingsStore.getState().setMushafRenderer('dk_v2');
+  mockLayouts.indopakPages = false;
 });
 
 describeWithSqlite('a page on screen while the reader changes font', () => {
@@ -252,5 +280,43 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
     choose('dk_v2');
     expect(headers()).toEqual([]);
     expect(rowCount()).toBe(rows);
+  });
+});
+
+describeWithSqlite("a page on IndoPak's own lines", () => {
+  beforeAll(async () => {
+    await digitalKhattDataService.initialize();
+  });
+
+  it("groups by the service's lines after a commit that changes them, with the renderer unchanged in the selector", async () => {
+    mockLayouts.indopakPages = true;
+    useMushafSettingsStore.setState({rewayah: 'hafs'});
+    await digitalKhattDataService.switchRewayah('hafs');
+    // Warsh's verse rows are ready before its commit.
+    expect(await rewayahVerseUnitsService.request('warsh')).not.toBeNull();
+    choose('dk_indopak');
+    await until(
+      () => digitalKhattDataService.pageText === 'indopak',
+      'the IndoPak words',
+    );
+
+    renderPage(PAGE);
+    expect(digitalKhattDataService.servedLineLayout).toBe('indopak');
+    // IndoPak's page 77 opens with an-Nisa's title.
+    expect(headers()).toEqual([4]);
+    expect(rowCount()).toBeGreaterThan(0);
+
+    // Warsh, with IndoPak left in the store: the commit moves the pages to
+    // the 1421H lines (IndoPak's own pages serve Hafs only).
+    await act(async () => {
+      useMushafSettingsStore.setState({rewayah: 'warsh'});
+      await digitalKhattDataService.switchRewayah('warsh');
+    });
+
+    expect(useMushafSettingsStore.getState().mushafRenderer).toBe('dk_indopak');
+    expect(digitalKhattDataService.rewayah).toBe('warsh');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(headers()).toEqual([]);
+    expect(rowCount()).toBeGreaterThan(0);
   });
 });

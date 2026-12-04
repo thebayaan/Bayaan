@@ -2,11 +2,13 @@ import {digitalKhattDataService, DKLine} from './DigitalKhattDataService';
 // @ai-start
 import {
   followsRubElHizb,
+  indopakLineWidths,
   stockLineText,
   stockLineWidthRatio,
   usesStockLayout,
   type StockLineText,
 } from './dkStockLayout';
+import type {MushafLineLayout} from './mushafLineLayout';
 // @ai-end
 
 export const enum SpaceType {
@@ -64,6 +66,17 @@ class QuranTextService {
   private madinaLineWidths = new Map<string, number>();
   // @ai The same for the 1441H print's lines (initLineWidths).
   private madinaLineWidths1441 = new Map<string, number>();
+  // @ai-start
+  // The older path's widths of the lines a page is set on.
+  private readonly olderLineWidths: Readonly<
+    Record<MushafLineLayout, (key: string) => number | undefined>
+  > = {
+    '1421': key => this.madinaLineWidths.get(key),
+    '1441': key => this.madinaLineWidths1441.get(key),
+    // IndoPak's own lines: the reference's widths on the older path too.
+    indopak: key => indopakLineWidths()[key],
+  };
+  // @ai-end
 
   public readonly dualJoinLetters = dualJoinLetters;
   public readonly rightNoJoinLetters = rightNoJoinLetters;
@@ -180,13 +193,13 @@ class QuranTextService {
 
     // Line number is 1-indexed in the DB
     // @ai-start
-    // The widths are those of the print whose lines the pages are set on.
-    const lineLayout = digitalKhattDataService.servedLineLayout;
-    const olderWidths =
-      lineLayout === '1441' ? this.madinaLineWidths1441 : this.madinaLineWidths;
+    // The widths are those of the lines the pages are set on. A stand-in
+    // service without servedLineLayout (tests) reads as the 1421H lines.
+    const lineLayout = digitalKhattDataService.servedLineLayout ?? '1421';
+    const key = `${pageNumber}:${line.line_number}`;
     const lineWidthRatio = usesStockLayout(fontFamily)
       ? stockLineWidthRatio(pageNumber, line.line_number, lineLayout)
-      : olderWidths.get(`${pageNumber}:${line.line_number}`) || 1;
+      : this.olderLineWidths[lineLayout](key) || 1;
     // @ai-end
 
     return {

@@ -6,8 +6,10 @@
  * at. A short line's spaces grow first, by up to their own width (twice that
  * beside a verse number); then its letters are lengthened, never past the
  * line; the spaces take what is left. A line wider than its width is narrowed
- * sideways (`xScale`) and keeps its letters' size. Every other family, and
- * every family while the switch is off, is justified as before.
+ * sideways (`xScale`) and keeps its letters' size. A surah name is not
+ * justified, nor is a basmala unless the layout gives it a width of its own
+ * (IndoPak 2:2). Every other family, and every family while the switch is
+ * off, is justified as before.
  *
  * Skia's ParagraphBuilder is a ruler here. In font units (1000 to the em): a
  * letter is 500 wide, a space 100 (SPACEWIDTH), the ayah marker 1200, the rub
@@ -17,6 +19,7 @@
  * override: without it they leave the words' run and take 600 each. A
  * paragraph is never longer than the width it is laid out in.
  */
+import type {MushafLineLayout} from '../mushafLineLayout';
 
 interface MockStyle {
   fontSize: number;
@@ -42,8 +45,9 @@ const mockRuler = {
 };
 const mockData = {
   pages: new Map<number, MockLine[]>(),
-  /** The print whose lines the pages are set on: 1441 for Madani 1441. */
-  lineLayout: '1421' as '1421' | '1441',
+  /** The lines the pages are set on (mushafLineLayout.ts): '1441' for
+   *  Madani 1441, 'indopak' for IndoPak's own. */
+  lineLayout: '1421' as MushafLineLayout,
 };
 
 /** Font units of a character on the ruler. `overridden`: its paragraph starts
@@ -508,20 +512,41 @@ describe('a line of the stock layout', () => {
     expect(layoutOf(604)[0].xScale).toBeCloseTo(7380 / 11800, 12);
   });
 
-  it('does not justify a surah name or a basmala, on any page', () => {
-    for (const page of [1, 2, 3]) {
-      setPage(
-        page,
-        {type: 'surah_name', text: words(4, 5)},
-        {type: 'basmallah', text: words(3, 4, 6, 6)},
+  it.each(['1421', '1441'] as const)(
+    'does not justify a surah name or a basmala on the %s lines, on any page, except a basmala the layout gives a width (IndoPak 2:2)',
+    lineLayout => {
+      mockData.lineLayout = lineLayout;
+      for (const page of [1, 2, 3]) {
+        setPage(
+          page,
+          {type: 'surah_name', text: words(4, 5)},
+          {type: 'basmallah', text: words(3, 4, 6, 6)},
+        );
+      }
+      // 2:2, the basmala of al-Baqarah, has no width on these lines.
+      for (const page of [2, 3]) {
+        expect(layoutOf(page)).toEqual([
+          {...UNJUSTIFIED, xScale: 1},
+          {...UNJUSTIFIED, xScale: 1},
+        ]);
+      }
+      expect(mockRuler.built).toHaveLength(0);
+
+      // 1:2 has one, 0.61 (10,004 units): it is an ayah line on these lines,
+      // and a basmala set there is justified on that width like IndoPak's
+      // 2:2. 19 letters and 3 spaces are 9,800; the 204 missing are 68 a
+      // space. The surah name above it is not justified.
+      const [name, basmala] = layoutOf(1);
+      expect(name).toEqual({...UNJUSTIFIED, xScale: 1});
+      expect(basmala.simpleSpacing).toBeCloseTo(168, 9);
+      expect(basmala.fontFeatures.size).toBe(0);
+      expect(basmala.xScale).toBe(1);
+      expect(drawnUnits(words(3, 4, 6, 6), basmala)).toBeCloseTo(
+        0.61 * STOCK_LINE_UNITS,
+        6,
       );
-      expect(layoutOf(page)).toEqual([
-        {...UNJUSTIFIED, xScale: 1},
-        {...UNJUSTIFIED, xScale: 1},
-      ]);
-    }
-    expect(mockRuler.built).toHaveLength(0);
-  });
+    },
+  );
 
   it('justifies the text lines of a page beside them, each in its place', () => {
     const full = words(7, 7, 6, 6, 6);
@@ -538,6 +563,82 @@ describe('a line of the stock layout', () => {
     expect(layout).toHaveLength(4);
     expect(layout[2].xScale).toBeCloseTo(16400 / 17500, 12);
     expect(layout[3]).toEqual({...UNJUSTIFIED, xScale: 1});
+  });
+
+  describe("on IndoPak's own lines", () => {
+    beforeEach(() => {
+      mockData.lineLayout = 'indopak';
+    });
+
+    it('justifies the basmala of 2:2, which the layout gives a width, on that width as text', () => {
+      // 2:2 is 0.56 of the line: 9,184 units. 17 letters and 4 spaces are
+      // 8,900; the 284 missing are 71 a space.
+      const basmala = words(4, 4, 3, 3, 3);
+      setPage(
+        2,
+        {type: 'surah_name', text: words(4, 5)},
+        {type: 'basmallah', text: basmala},
+      );
+
+      const [name, justified] = layoutOf(2);
+      expect(name).toEqual({...UNJUSTIFIED, xScale: 1});
+      expect(justified.simpleSpacing).toBeCloseTo(171, 9);
+      expect(justified.fontFeatures.size).toBe(0);
+      expect(justified.xScale).toBe(1);
+      expect(justified.fontSizeRatio).toBe(1);
+      expect(drawnUnits(basmala, justified)).toBeCloseTo(
+        0.56 * STOCK_LINE_UNITS,
+        6,
+      );
+
+      // On the Madani lines 2:2 has no width: the same basmala is left as it
+      // is there.
+      mockData.lineLayout = '1421';
+      expect(layoutOf(2)[1]).toEqual({...UNJUSTIFIED, xScale: 1});
+    });
+
+    it('leaves a surah name, and a basmala the layout gives no width, as they are', () => {
+      setPage(
+        3,
+        {type: 'surah_name', text: words(4, 5)},
+        {type: 'basmallah', text: words(3, 4, 6, 6)},
+      );
+
+      expect(layoutOf(3)).toEqual([
+        {...UNJUSTIFIED, xScale: 1},
+        {...UNJUSTIFIED, xScale: 1},
+      ]);
+      expect(mockRuler.built).toHaveLength(0);
+    });
+
+    it('narrows 498:7, a line wider than its width of 0.7, sideways', () => {
+      // 498:7 is 0.7 of the line: 11,480 units. 29 letters and 4 spaces are
+      // 14,900.
+      const text = words(6, 6, 6, 6, 5);
+      setPage(498, {text, number: 7});
+
+      const [narrowed] = layoutOf(498);
+      expect(narrowed.xScale).toBeCloseTo(11480 / 14900, 12);
+      expect(narrowed.xScale).toBeLessThan(1);
+      expect(narrowed.fontSizeRatio).toBe(1);
+      expect(narrowed.fontFeatures.size).toBe(0);
+      expect(drawnUnits(text, narrowed) * (narrowed.xScale ?? NaN)).toBeCloseTo(
+        0.7 * STOCK_LINE_UNITS,
+        6,
+      );
+    });
+
+    it('justifies 467:2, which has no width there, to the whole line', () => {
+      // 31 letters and 5 spaces: 16,000 units. The 400 missing are 80 a
+      // space.
+      const text = words(5, 5, 5, 5, 5, 6);
+      setPage(467, {text, number: 2});
+
+      const [filled] = layoutOf(467);
+      expect(filled.simpleSpacing).toBeCloseTo(180, 9);
+      expect(filled.xScale).toBe(1);
+      expect(drawnUnits(text, filled)).toBeCloseTo(STOCK_LINE_UNITS, 6);
+    });
   });
 });
 
@@ -670,7 +771,7 @@ describe('the layouts kept in memory', () => {
     expect(layoutOf(9, V2, OLDER_RATIO)).toBe(stock);
   });
 
-  it("keeps a page's layouts on the two prints' lines apart", () => {
+  it("keeps a page's layouts on the two prints' lines and on IndoPak's own apart", () => {
     setStockDrawingSupported(true);
     setPage(9, words(6, 6, 6, 6, 5, 5));
     const on1421 = layoutOf(9);
@@ -678,13 +779,24 @@ describe('the layouts kept in memory', () => {
     // The pages are set on the 1441H print's lines (Madani 1441): the layout
     // of the 1421H print's lines is not theirs, though nothing cleared it.
     mockData.lineLayout = '1441';
-    const measured = mockRuler.built.length;
+    let measured = mockRuler.built.length;
     const on1441 = layoutOf(9);
     expect(on1441).not.toBe(on1421);
     expect(mockRuler.built.length).toBeGreaterThan(measured);
     expect(layoutOf(9)).toBe(on1441);
 
-    // And back: the layout of the 1421H print's lines was kept.
+    // On IndoPak's own lines neither is theirs.
+    mockData.lineLayout = 'indopak';
+    measured = mockRuler.built.length;
+    const onIndoPak = layoutOf(9);
+    expect(onIndoPak).not.toBe(on1421);
+    expect(onIndoPak).not.toBe(on1441);
+    expect(mockRuler.built.length).toBeGreaterThan(measured);
+    expect(layoutOf(9)).toBe(onIndoPak);
+
+    // And back: the layouts of the two prints' lines were kept.
+    mockData.lineLayout = '1441';
+    expect(layoutOf(9)).toBe(on1441);
     mockData.lineLayout = '1421';
     expect(layoutOf(9)).toBe(on1421);
   });

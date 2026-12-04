@@ -9,11 +9,13 @@ import {
 } from '@/services/rewayah/RewayahIdentity';
 import type {CancelMayCancel} from '@/services/recitation/secondLook/config';
 import type {EngineChoice} from '@/services/recitation/engineHost';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout'; // @ai
 import {
   perLanguageReadingAids,
   type ReadingAidsByLanguage,
   type WithPersistedReadingAids,
 } from '@/store/readingAidsByLanguage';
+import {recentReadPageIn} from '@/utils/recentReadPage'; // @ai
 
 // Re-exported for backward compat with existing imports across the app.
 // RewayahIdentity is the canonical source; do not redefine the union here.
@@ -120,7 +122,26 @@ export interface RecentRead {
   surahId: number;
   page: number;
   timestamp: number;
+  // @ai-start
+  /** The edition `page` numbers; none: 'madani' (every entry from before
+   *  page editions, and every Madani entry). */
+  edition?: PageEdition;
+  // @ai-end
 }
+
+// @ai-start
+/** A Recent reads entry. Only an IndoPak page names its edition, so a Madani
+ *  entry keeps the three keys it was always saved with. */
+const recentEntry = (
+  surahId: number,
+  page: number,
+  edition: PageEdition,
+): RecentRead => {
+  const entry: RecentRead = {surahId, page, timestamp: Date.now()};
+  if (edition === 'indopak') entry.edition = edition;
+  return entry;
+};
+// @ai-end
 
 /**
  * The English reading aids: the verse translation and transliteration of
@@ -250,8 +271,15 @@ interface MushafSettingsState {
   setPageLayout: (layout: MushafPageLayout) => void;
   setViewMode: (mode: MushafViewMode) => void;
   setScrollDirection: (direction: MushafScrollDirection) => void;
-  updateActiveChain: (surahId: number, page: number) => void;
-  startNewChain: (surahId: number, page: number) => void;
+  // @ai-start
+  // `edition`: the edition `page` numbers ('madani' when not given).
+  updateActiveChain: (
+    surahId: number,
+    page: number,
+    edition?: PageEdition,
+  ) => void;
+  startNewChain: (surahId: number, page: number, edition?: PageEdition) => void;
+  // @ai-end
   resumeChain: (index: number) => void;
   clearRecentPages: () => void;
   setSelectedTranslationId: (id: string) => void;
@@ -390,24 +418,36 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       setViewMode: (mode: MushafViewMode) => set({viewMode: mode}),
       setScrollDirection: (direction: MushafScrollDirection) =>
         set({scrollDirection: direction}),
-      updateActiveChain: (surahId: number, page: number) =>
+      // @ai-start
+      updateActiveChain: (
+        surahId: number,
+        page: number,
+        edition: PageEdition = 'madani',
+      ) =>
         set(state => {
           const updated = [...state.recentPages];
+          const head = recentEntry(surahId, page, edition);
           if (updated.length === 0) {
-            updated.push({surahId, page, timestamp: Date.now()});
+            updated.push(head);
           } else {
-            updated[0] = {surahId, page, timestamp: Date.now()};
+            updated[0] = head;
           }
           return {recentPages: updated};
         }),
-      // @ai-start
-      startNewChain: (surahId: number, page: number) =>
+      startNewChain: (
+        surahId: number,
+        page: number,
+        edition: PageEdition = 'madani',
+      ) =>
         set(state => {
           // A jump to the page the active chain is already on is not a new
           // place: it used to add a second chip for the same page (jump to
           // a verse on the page you are reading, or to the surah that
-          // starts on it).
-          const at = state.recentPages.findIndex(read => read.page === page);
+          // starts on it). An entry of the other page edition is compared
+          // by its page converted to `edition`.
+          const at = state.recentPages.findIndex(
+            read => recentReadPageIn(read, edition) === page,
+          );
           if (at === 0) return state;
           // An older chain on that very page comes back to the front
           // instead of getting an identical chip beside it.
@@ -415,12 +455,8 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
             at > 0
               ? state.recentPages.filter((_, index) => index !== at)
               : state.recentPages;
-          return {
-            recentPages: [
-              {surahId, page, timestamp: Date.now()},
-              ...others,
-            ].slice(0, 10),
-          };
+          const head = recentEntry(surahId, page, edition);
+          return {recentPages: [head, ...others].slice(0, 10)};
         }),
       // @ai-end
       resumeChain: (index: number) =>
