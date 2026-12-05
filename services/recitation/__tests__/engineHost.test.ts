@@ -137,7 +137,7 @@ describe('engineHost and the second look', () => {
 describe('choosing the follower', () => {
   const V1_PATHS = {
     modelPath: 'file:///v1/model.onnx',
-    referencePath: 'file:///v1/ref-v2.json',
+    referencePath: 'file:///v1/ref-v3.json',
   };
   let v1Engine: {dispose: jest.Mock; settle: jest.Mock};
 
