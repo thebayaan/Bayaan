@@ -1,39 +1,37 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import {ensureSecondLookModel} from '../recitationAssets';
 
-// The files Tilawa 1.0 needs, downloaded by the app itself rather than by the SDK:
+// The files Tilawa 2.1 needs, downloaded by the app itself rather than by the SDK:
 // its default storage on React Native keeps the model in memory only (a fresh
 // download every launch) and checks no checksum. Pinned files at fixed URLs, checked
 // by size as the 0.4 files are. The SDK is then handed the model and the reference,
 // so it fetches nothing.
 //
-// - The listener, spliced-clean@1-int8 (the full tier; React Native's `auto` would
-//   pick the lite one, which leaves about six times the false marks after our
-//   check): CC BY 4.0, from Tilawa's models-v1 release.
-// - Its Quran reference, ref-v2 (Tanzil text through quran-transcript), from the
-//   1.0.0-rc.0 tag; the SDK's 1.0.0-rc.1 has no tag and ships the same file. It
-//   names the words that marks and places point at.
+// - The listener, tilawa-v2-full-c16-l128-int8 (the full tier; React Native's `auto`
+//   would pick the lite one): CC BY 4.0, from Tilawa's models-v2 release.
+// - Its Quran reference, ref-v3 (Tanzil text through quran-transcript), from the
+//   v2.1.0 tag. It names the words that marks and places point at.
 //
 // The second look's model (quran-asr-small) checks every mark this engine raises,
 // so it is part of this download too.
 
 export const V1_MODEL = {
-  url: 'https://github.com/yazinsai/tilawa/releases/download/models-v1/spliced-clean-1-int8.onnx',
-  file: 'spliced-clean-1-int8.onnx',
-  bytes: 67759744,
-  sha256: '714e98addee73b1b8781ad7d99b6d3c745acd9116638baf4e12891f53a15af1b',
+  url: 'https://github.com/yazinsai/tilawa/releases/download/models-v2/tilawa-v2-full-c16-l128-int8-1.onnx',
+  file: 'tilawa-v2-full-c16-l128-int8-1.onnx',
+  bytes: 67805289,
+  sha256: '755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a',
 } as const;
 
 export const V1_REFERENCE = {
-  url: 'https://raw.githubusercontent.com/yazinsai/tilawa/v1.0.0-rc.0/packages/core/assets/ref-v2.json',
-  file: 'ref-v2.json',
-  bytes: 4749281,
-  sha256: 'f236384ea91e81ad554ba2777bc4073c3ff41e34120343a8a474571c577b7727',
+  url: 'https://raw.githubusercontent.com/yazinsai/tilawa/v2.1.0/packages/tilawa-core/assets/ref-v3.json',
+  file: 'ref-v3.json',
+  bytes: 8517218,
+  sha256: 'e99a307aec4fd5d5d5bf8f3ad0d9dcb7f6f92c92f3e98c56a0ece874482d1c37',
 } as const;
 
 const ASSET_DIR = 'recitation/v1/';
 
-/** Tilawa 1.0's two files, as the UI states them (the second model comes on top). */
+/** Tilawa 2.1's two files, as the UI states them (the second model comes on top). */
 export const V1_DOWNLOAD_MB = Math.round(
   (V1_MODEL.bytes + V1_REFERENCE.bytes) / 1e6,
 );

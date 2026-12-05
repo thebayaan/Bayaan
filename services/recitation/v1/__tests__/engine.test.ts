@@ -88,7 +88,7 @@ const position = (
     type: 'position',
     v: 1,
     timeMs,
-    referenceVersion: 'ref-v2',
+    referenceVersion: 'ref-v3',
     expected: null,
     observed: word
       ? [

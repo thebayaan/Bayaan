@@ -1,10 +1,10 @@
-// The patched Tilawa 1.0 tracker (patches/@tilawa+core-v1+1.0.0-rc.1.patch), on real
+// The patched Tilawa 2.1 tracker (patches/@tilawa+core-v1+2.1.0.patch), on real
 // code and the real reference from node_modules, with the options the SDK's session
 // gives it. It is fed the reference's own phonemes, one push each, as a listener that
 // heard every sound would give them.
 //
-// 1.0.0-rc.1 holds off a lock right after a phrase (a basmala, the isti'adha) ends,
-// by an offset into the heard phonemes that only acquisition clears. When the first
+// Like 1.0.0-rc.1, 2.1.0 holds off a lock right after a phrase (a basmala, the isti'adha)
+// ends, by an offset into the heard phonemes that only acquisition clears. When the first
 // lock landed in the same 1 s cell as the end of the opening basmala, the offset
 // stayed for the rest of the take, and a later lock found by search came late or
 // never: after a jump, or after a basmala into a surah other than the next one. The
@@ -21,7 +21,7 @@ const {loadReferenceIndex} = jest.requireActual(`${ENGINE}/reference.js`);
 const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const phrases = readJson(path.join(ENGINE, 'phrases-v1.json'));
 const index = loadReferenceIndex(
-  readJson(path.join(PACKAGE, 'assets/ref-v2.json')),
+  readJson(path.join(PACKAGE, 'assets/ref-v3.json')),
 );
 
 interface RefWord {
@@ -157,7 +157,7 @@ const opening = (endOnCell: boolean): Segment => ({
   endOnCell,
 });
 
-describe('the Tilawa 1.0 tracker after its first lock', () => {
+describe('the Tilawa 2.1 tracker after its first lock', () => {
   let sameCell: Take;
   let laterCell: Take;
   beforeAll(() => {
