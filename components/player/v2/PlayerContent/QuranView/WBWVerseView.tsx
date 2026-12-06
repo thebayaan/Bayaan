@@ -1,4 +1,11 @@
-import React, {memo, useCallback, useEffect, useMemo, useState} from 'react';
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   PixelRatio,
   Pressable,
@@ -22,6 +29,13 @@ import {
 import Color from 'color';
 import type {DKWordInfo} from '@/services/mushaf/DigitalKhattDataService';
 import {wbwDataService, type WBWWord} from '@/services/wbw/WBWDataService';
+import {
+  getWbwGlossDirection,
+  getWbwLanguageConfig,
+  type WbwDirection,
+  type WbwLanguageCode,
+} from '@/services/wbw/wbwLanguages';
+import {resolveUiFontFamily} from '@/i18n/fonts';
 import {alignDkWithWbw} from '@/services/wbw/wordAlignment'; // @ai
 import {useRewayahWords} from '@/hooks/useRewayahWords';
 import {useTheme} from '@/hooks/useTheme';
@@ -61,6 +75,7 @@ const DIVIDER_MARGIN = verticalScale(4);
 const DIVIDER_TOTAL_H = DIVIDER_MARGIN * 2 + StyleSheet.hairlineWidth;
 const TRANSLIT_LINE_H = moderateScale(14);
 const TRANS_LINE_H = moderateScale(14);
+const TRANS_LINE_H_NON_LATIN = moderateScale(17);
 const PADDING_VERTICAL = verticalScale(8);
 const TRANS_FONT_SIZE = moderateScale(11);
 const TRANSLIT_FONT_SIZE = moderateScale(10.5);
@@ -107,6 +122,9 @@ interface WBWVerseViewProps {
   /** Disclosure text in a non-Hafs context instead of "Word-by-word shown in
    *  Hafs" (a verse row names the Hafs verse, e.g. "... in Hafs 1:7"). */
   hafsNotice?: string;
+  /** Optional fallback writing direction for WBW gloss text when words do not
+   *  carry an explicit `translationLanguage` (e.g. `'rtl'` for Urdu/Persian). */
+  translationDirection?: WbwDirection;
   // @ai-end
 }
 
@@ -230,10 +248,18 @@ function measureTextWidth(
   text: string,
   fontMgr: SkTypefaceFontProvider,
   fontSize: number,
+  direction: WbwDirection = 'ltr',
+  translationLanguage?: WbwLanguageCode,
 ): number {
-  const builder = Skia.ParagraphBuilder.Make(skLTRParagraphStyle, fontMgr);
+  const isRtl = direction === 'rtl';
+  const builder = Skia.ParagraphBuilder.Make(
+    isRtl ? skParagraphStyle : skLTRParagraphStyle,
+    fontMgr,
+  );
   builder.pushStyle({
-    fontFamilies: ['ManropeRegular'],
+    fontFamilies: isRtl
+      ? ['PlexSansArabicSemiBold', 'ManropeRegular']
+      : ['ManropeRegular'],
     fontSize,
   });
   builder.addText(text);
@@ -241,12 +267,23 @@ function measureTextWidth(
   const p = builder.build();
   // This SkParagraph is built only to measure; dispose its native memory
   // before returning so it doesn't leak on every recompute.
+  let measured: number;
   try {
     p.layout(10000);
-    return Math.ceil(p.getLongestLine()) + 1;
+    measured = Math.ceil(p.getLongestLine()) + 1;
   } finally {
     p.dispose();
   }
+  // Bundled Skia fontMgr carries Latin + Arabic typefaces only; Indic glosses
+  // (Bengali, Hindi, Tamil) render via OS system font in RN Text, so ensure a
+  // conservative width floor so columns never clip.
+  const script = translationLanguage
+    ? getWbwLanguageConfig(translationLanguage)?.script
+    : undefined;
+  if (script === 'Beng' || script === 'Deva' || script === 'Taml') {
+    return Math.max(measured, Math.ceil(text.length * fontSize * 0.68));
+  }
+  return measured;
 }
 
 function computeColumnWidth(
@@ -256,12 +293,20 @@ function computeColumnWidth(
   showTranslation: boolean,
   showTransliteration: boolean,
   fontMgr: SkTypefaceFontProvider,
+  translationDirection: WbwDirection = 'ltr',
+  translationLanguage?: WbwLanguageCode,
 ): number {
   let maxWidth = arabicWidth;
   if (showTranslation && translation) {
     maxWidth = Math.max(
       maxWidth,
-      measureTextWidth(translation, fontMgr, TRANS_FONT_SIZE),
+      measureTextWidth(
+        translation,
+        fontMgr,
+        TRANS_FONT_SIZE,
+        translationDirection,
+        translationLanguage,
+      ),
     );
   }
   if (showTransliteration && transliteration) {
@@ -354,6 +399,7 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
     rewayah: rewayahProp,
     wordRange, // @ai
     hafsNotice: hafsNoticeText, // @ai
+    translationDirection: translationDirectionProp,
   }) => {
     const {t} = useTranslation('player');
     const {theme} = useTheme();
@@ -369,26 +415,92 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
     // the grid never stays on the empty pre-load word list.
     const {words: dkWords} = useRewayahWords(verseKey, 'hafs');
 
-    // Try sync cache first, fall back to async
+    // Subscribe to localized WBW updates (guarded so minimal unit-test mocks keep working).
+    const subscribeWbw = useCallback(
+      (listener: () => void) =>
+        wbwDataService.subscribeCacheChanges?.(listener) ?? (() => undefined),
+      [],
+    );
+    const getWbwVersion = useCallback(
+      () => wbwDataService.getCacheVersion?.() ?? 0,
+      [],
+    );
+    const wbwCacheVersion = useSyncExternalStore(
+      subscribeWbw,
+      getWbwVersion,
+      getWbwVersion,
+    );
+
+    const activeWbwLanguage = wbwDataService.getActiveLanguage?.() ?? 'en';
+
+    // Try sync cache first (localized when ready, or bundled fallback if cached)
     const cachedWords = useMemo(
       () => wbwDataService.getVerseWordsCached(verseKey),
-      [verseKey],
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- wbwCacheVersion invalidates on localized load
+      [verseKey, wbwCacheVersion],
     );
-    const [asyncWords, setAsyncWords] = useState<WBWWord[] | null>(null);
+    const hasFinalSyncWords = Boolean(
+      cachedWords &&
+      (activeWbwLanguage === 'en' ||
+        cachedWords.length === 0 ||
+        cachedWords[0].translationLanguage === activeWbwLanguage),
+    );
+
+    const [asyncState, setAsyncState] = useState<{
+      verseKey: string;
+      words: WBWWord[];
+    } | null>(null);
 
     useEffect(() => {
-      if (cachedWords) return; // Already have data synchronously
       let cancelled = false;
-      setAsyncWords(null);
-      wbwDataService.getVerseWords(verseKey).then(words => {
-        if (!cancelled) setAsyncWords(words);
-      });
+
+      if (!hasFinalSyncWords) {
+        const localLoad = wbwDataService.getVerseWordsLocal
+          ? wbwDataService.getVerseWordsLocal(verseKey)
+          : wbwDataService.getVerseWords(verseKey);
+        localLoad.then(words => {
+          if (!cancelled) setAsyncState({verseKey, words});
+        });
+      }
+
+      if (
+        activeWbwLanguage !== 'en' &&
+        wbwDataService.ensureChapterLoaded &&
+        !wbwDataService.isVerseLocalized?.(verseKey)
+      ) {
+        const surah = Number(verseKey.split(':')[0]);
+        if (Number.isInteger(surah) && surah >= 1 && surah <= 114) {
+          wbwDataService.ensureChapterLoaded(surah).catch(() => undefined);
+        }
+      }
+
       return () => {
         cancelled = true;
       };
-    }, [verseKey, cachedWords]);
+    }, [verseKey, hasFinalSyncWords, activeWbwLanguage, wbwCacheVersion]);
 
-    const wbwWords = cachedWords ?? asyncWords;
+    const asyncWords =
+      asyncState?.verseKey === verseKey ? asyncState.words : null;
+    const wbwWords = hasFinalSyncWords
+      ? cachedWords
+      : (asyncWords ?? cachedWords);
+
+    const effectiveTranslationLanguage: WbwLanguageCode | undefined =
+      wbwWords?.[0]?.translationLanguage;
+    const effectiveTranslationDirection: WbwDirection =
+      effectiveTranslationLanguage
+        ? getWbwGlossDirection(effectiveTranslationLanguage)
+        : (translationDirectionProp ?? 'ltr');
+    const effectiveTranslationScript = effectiveTranslationLanguage
+      ? getWbwLanguageConfig(effectiveTranslationLanguage)?.script
+      : undefined;
+    const isNonLatinGloss =
+      effectiveTranslationDirection === 'rtl' ||
+      (effectiveTranslationScript !== undefined &&
+        effectiveTranslationScript !== 'Latn');
+    const translationFontFamily = effectiveTranslationLanguage
+      ? resolveUiFontFamily('Manrope-Regular', effectiveTranslationLanguage)
+      : 'Manrope-Regular';
 
     // By value: a new wordRange object with the same range is no change. @ai
     const sliceFirst = wordRange?.first; // @ai
@@ -457,10 +569,13 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
         return null;
 
       const scaledFontSize = moderateScale(arabicFontSize);
+      const transLineH = isNonLatinGloss
+        ? TRANS_LINE_H_NON_LATIN
+        : TRANS_LINE_H;
       const subTextH =
         DIVIDER_TOTAL_H +
         (showTransliteration ? TRANSLIT_LINE_H : 0) +
-        (showTranslation ? TRANS_LINE_H : 0);
+        (showTranslation ? transLineH : 0);
 
       const items = matchedWords.map(({dkWord, wbwWord}) => {
         // Compute per-character tajweed rules for this word
@@ -504,6 +619,8 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
             showTranslation,
             showTransliteration,
             fontMgr,
+            effectiveTranslationDirection,
+            effectiveTranslationLanguage,
           ),
           dkPosition: dkWord.wordPositionInVerse,
           position: wbwWord.position,
@@ -553,6 +670,9 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
       arabicTextWeight,
       showAllahNameHighlight,
       allahNameHighlightColor,
+      effectiveTranslationDirection,
+      effectiveTranslationLanguage,
+      isNonLatinGloss,
     ]);
 
     // Each PositionedWord owns Skia paragraphs (native memory JS GC does not
@@ -787,7 +907,13 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
                     <Text
                       style={[
                         styles.translationText,
-                        {color: derivedColors.translation},
+                        {
+                          color: derivedColors.translation,
+                          writingDirection: effectiveTranslationDirection,
+                          ...(translationFontFamily === undefined
+                            ? {fontFamily: undefined}
+                            : undefined),
+                        },
                       ]}>
                       {item.translation}
                     </Text>
@@ -860,7 +986,13 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
               <Text
                 style={[
                   styles.translationText,
-                  {color: derivedColors.translation},
+                  {
+                    color: derivedColors.translation,
+                    writingDirection: effectiveTranslationDirection,
+                    ...(translationFontFamily === undefined
+                      ? {fontFamily: undefined}
+                      : undefined),
+                  },
                 ]}>
                 {wbwWord.translation}
               </Text>

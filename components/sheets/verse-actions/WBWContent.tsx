@@ -1,4 +1,5 @@
 import React, {
+  useEffect,
   useMemo,
   useState,
   useCallback,
@@ -22,6 +23,8 @@ import {
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {wbwDataService} from '@/services/wbw/WBWDataService';
+import {getWbwGlossDirection} from '@/services/wbw/wbwLanguages';
 import {useTajweedStore} from '@/store/tajweedStore';
 import {
   selectionWordParts,
@@ -100,6 +103,23 @@ export const WBWContent: React.FC<WBWContentProps> = ({
     digitalKhattDataService.subscribeCacheChanges,
     () => digitalKhattDataService.isRewayahReady('hafs'),
   );
+
+  // Re-render cleanly when an on-demand localized WBW surah finishes loading
+  // (non-blocking: initial render shows bundled fallback or cached glosses).
+  const subscribeWbw = useCallback(
+    (listener: () => void) =>
+      wbwDataService.subscribeCacheChanges?.(listener) ?? (() => undefined),
+    [],
+  );
+  const getWbwCacheVersion = useCallback(
+    () => wbwDataService.getCacheVersion?.() ?? 0,
+    [],
+  );
+  const wbwCacheVersion = useSyncExternalStore(
+    subscribeWbw,
+    getWbwCacheVersion,
+    getWbwCacheVersion,
+  );
   // @ai-end
 
   const isDK =
@@ -114,6 +134,22 @@ export const WBWContent: React.FC<WBWContentProps> = ({
     () => wbwParts(verseKey, unitStart),
     [verseKey, unitStart],
   );
+
+  // Kick off non-blocking on-demand localized WBW fetch for visible chapter(s).
+  useEffect(() => {
+    if (!wbwDataService.ensureChapterLoaded) return;
+    const surahs = new Set<number>();
+    for (const part of parts) {
+      if (wbwDataService.isVerseLocalized?.(part.verseKey)) continue;
+      const ch = Number(part.verseKey.split(':')[0]);
+      if (Number.isInteger(ch) && ch >= 1 && ch <= 114) {
+        surahs.add(ch);
+      }
+    }
+    for (const ch of surahs) {
+      wbwDataService.ensureChapterLoaded(ch).catch(() => undefined);
+    }
+  }, [parts, wbwCacheVersion]);
 
   // Track selected word (for tap highlight), per Hafs verse shown
   const [selectedWord, setSelectedWord] = useState<{
@@ -173,38 +209,44 @@ export const WBWContent: React.FC<WBWContentProps> = ({
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}>
       {/* @ai-start */}
-      {parts.map(part => (
-        <React.Fragment key={part.verseKey}>
-          {part.caption !== null && (
-            <Text style={styles.partCaption}>{part.caption}</Text>
-          )}
-          <View style={styles.wbwWrapper}>
-            <WBWVerseView
-              key={`${part.verseKey}:${hafsWordsReady ? 'ready' : 'loading'}`}
-              verseKey={part.verseKey}
-              rewayah={rewayah}
-              textColor={theme.colors.text}
-              arabicFontSize={arabicFontSize}
-              dkFontFamily={dkFontFamily}
-              fontMgr={fontMgr}
-              showTranslation={showTranslation}
-              showTransliteration={showTransliteration}
-              onWordPress={wordPressHandlers.get(part.verseKey) ?? noop}
-              selectedWordPosition={
-                selectedWord?.verseKey === part.verseKey
-                  ? selectedWord.position
-                  : null
-              }
-              showTajweed={showTajweed}
-              indexedTajweedData={indexedTajweedData}
-              arabicTextWeight={arabicTextWeight}
-              showAllahNameHighlight={showAllahNameHighlight}
-              allahNameHighlightColor={allahNameHighlightColor}
-              onTap={noop}
-            />
-          </View>
-        </React.Fragment>
-      ))}
+      {parts.map(part => {
+        const translationDirection = getWbwGlossDirection(
+          wbwDataService.getVerseLanguage?.(part.verseKey),
+        );
+        return (
+          <React.Fragment key={part.verseKey}>
+            {part.caption !== null && (
+              <Text style={styles.partCaption}>{part.caption}</Text>
+            )}
+            <View style={styles.wbwWrapper}>
+              <WBWVerseView
+                key={`${part.verseKey}:${hafsWordsReady ? 'ready' : 'loading'}`}
+                verseKey={part.verseKey}
+                rewayah={rewayah}
+                textColor={theme.colors.text}
+                arabicFontSize={arabicFontSize}
+                dkFontFamily={dkFontFamily}
+                fontMgr={fontMgr}
+                showTranslation={showTranslation}
+                showTransliteration={showTransliteration}
+                translationDirection={translationDirection}
+                onWordPress={wordPressHandlers.get(part.verseKey) ?? noop}
+                selectedWordPosition={
+                  selectedWord?.verseKey === part.verseKey
+                    ? selectedWord.position
+                    : null
+                }
+                showTajweed={showTajweed}
+                indexedTajweedData={indexedTajweedData}
+                arabicTextWeight={arabicTextWeight}
+                showAllahNameHighlight={showAllahNameHighlight}
+                allahNameHighlightColor={allahNameHighlightColor}
+                onTap={noop}
+              />
+            </View>
+          </React.Fragment>
+        );
+      })}
       {/* @ai-end */}
     </SheetScrollView>
   );
