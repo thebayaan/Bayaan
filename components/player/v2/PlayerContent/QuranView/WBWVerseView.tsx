@@ -88,11 +88,13 @@ interface WBWVerseViewProps {
   arabicTextWeight?: MushafArabicTextWeight;
   showAllahNameHighlight?: boolean;
   allahNameHighlightColor?: string;
-  onTap?: () => void;
+  /**
+   * Tap handler for the verse row (player / list view, or a no-op when long
+   * press selects a word). When omitted, a plain tap selects the word and
+   * long press is unused.
+   */
+  onTap?: () => void; // @ai
   onLongPress?: () => void;
-  /** Select a word with a plain tap instead of a long press (the i'rab
-   *  view, where tapping a word is the whole interaction). */
-  selectOnTap?: boolean;
   /** Context rewayah (player track or mushaf setting). Word-by-word data
    *  is Hafs-only, so the Arabic here is always rendered in Hafs — this
    *  prop only drives the "Showing Hafs" disclosure label. */
@@ -350,7 +352,6 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
     allahNameHighlightColor,
     onTap,
     onLongPress,
-    selectOnTap = false,
     rewayah: rewayahProp,
     wordRange, // @ai
     hafsNotice: hafsNoticeText, // @ai
@@ -699,8 +700,8 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
           {hafsNotice}
           <Pressable
             onLayout={handleLayout}
-            onPress={selectOnTap ? handleWordPress : onTap}
-            onLongPress={selectOnTap ? undefined : handleWordPress}
+            onPress={onTap ?? handleWordPress}
+            onLongPress={onTap ? handleWordPress : undefined}
             style={[
               styles.singleCanvasContainer,
               forceLTR,
@@ -807,66 +808,61 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
         onLayout={handleLayout}
         style={[styles.fallbackContainer, forceLTR]}>
         {hafsNotice}
-        {matchedWords.map(({dkWord, wbwWord}) => (
-          <Pressable
-            key={dkWord.wordPositionInVerse}
-            style={[
-              styles.fallbackWordUnit,
-              selectedWordPosition === wbwWord.position && {
-                backgroundColor: highlightColor,
-                borderRadius: HIGHLIGHT_RADIUS,
-              },
-            ]}
-            onPress={
-              selectOnTap
-                ? () => {
-                    mediumHaptics();
-                    onWordPress(wbwWord.position);
-                  }
-                : onTap
-            }
-            onLongPress={
-              selectOnTap
-                ? undefined
-                : () => {
-                    mediumHaptics();
-                    onWordPress(wbwWord.position);
-                  }
-            }>
-            <Text
+        {matchedWords.map(({dkWord, wbwWord}) => {
+          const selectWord = () => {
+            mediumHaptics();
+            onWordPress(wbwWord.position);
+          };
+          return (
+            <Pressable
+              key={dkWord.wordPositionInVerse}
               style={[
-                styles.fallbackArabicText,
-                {
-                  color: textColor,
-                  fontSize: moderateScale(arabicFontSize),
-                  fontFamily: dkFontFamily,
+                styles.fallbackWordUnit,
+                selectedWordPosition === wbwWord.position && {
+                  backgroundColor: highlightColor,
+                  borderRadius: HIGHLIGHT_RADIUS,
                 },
-              ]}>
-              {dkWord.text}
-            </Text>
-            <View
-              style={[styles.divider, {backgroundColor: derivedColors.divider}]}
-            />
-            {showTransliteration && (
+              ]}
+              onPress={onTap ?? selectWord}
+              onLongPress={onTap ? selectWord : undefined}>
               <Text
                 style={[
-                  styles.transliterationText,
-                  {color: derivedColors.transliteration},
+                  styles.fallbackArabicText,
+                  {
+                    color: textColor,
+                    fontSize: moderateScale(arabicFontSize),
+                    fontFamily: dkFontFamily,
+                  },
                 ]}>
-                {wbwWord.transliteration}
+                {dkWord.text}
               </Text>
-            )}
-            {showTranslation && (
-              <Text
+              <View
                 style={[
-                  styles.translationText,
-                  {color: derivedColors.translation},
-                ]}>
-                {wbwWord.translation}
-              </Text>
-            )}
-          </Pressable>
-        ))}
+                  styles.divider,
+                  {backgroundColor: derivedColors.divider},
+                ]}
+              />
+              {showTransliteration && (
+                <Text
+                  style={[
+                    styles.transliterationText,
+                    {color: derivedColors.transliteration},
+                  ]}>
+                  {wbwWord.transliteration}
+                </Text>
+              )}
+              {showTranslation && (
+                <Text
+                  style={[
+                    styles.translationText,
+                    {color: derivedColors.translation},
+                  ]}>
+                  {wbwWord.translation}
+                </Text>
+              )}
+            </Pressable>
+          );
+        })}
         {verseEndMarker && (
           <View style={styles.fallbackWordUnit}>
             <Text

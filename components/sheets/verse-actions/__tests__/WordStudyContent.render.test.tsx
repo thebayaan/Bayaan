@@ -352,11 +352,12 @@ describe('one Hafs verse (1:4)', () => {
       verseKey: '1:4',
       wordRange: undefined,
       rewayah: 'hafs',
-      selectOnTap: true,
+      onTap: undefined,
       showTranslation: false,
       showTransliteration: false,
       selectedWordPosition: 1,
     });
+    expect(last('grid')).not.toHaveProperty('selectOnTap');
     expect(cardWord()).toBe('1:4:1');
     expect(texts()).toContain('Word 1 of 3');
     // A single verse: the two tabs, no chips, no caption.

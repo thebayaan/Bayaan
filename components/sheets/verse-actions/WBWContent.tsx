@@ -1,28 +1,17 @@
-import React, {
-  useMemo,
-  useState,
-  useCallback,
-  useSyncExternalStore, // @ai
-} from 'react';
+import React, {useMemo, useState, useCallback} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import Color from 'color';
 import {SheetScrollView} from './sheetGestures';
-import {WBWVerseView} from '@/components/player/v2/PlayerContent/QuranView/WBWVerseView';
+import {HafsWordGrid} from './HafsWordGrid'; // @ai
 // @ai-start
 import {
-  getDkFontFamily,
   useMushafSettingsStore,
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 // @ai-end
-import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
-import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
-import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
-import {useTajweedStore} from '@/store/tajweedStore';
 import {
   selectionWordParts,
   wbwParts,
@@ -63,50 +52,10 @@ export const WBWContent: React.FC<WBWContentProps> = ({
 
   const verseKey = `${surahNumber}:${ayahNumber}`;
 
-  // Inherit mushaf font settings
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
-  const arabicFontSize = useMushafSettingsStore(s => s.arabicFontSize);
   const showTranslation = useMushafSettingsStore(s => s.wbwShowTranslation);
   const showTransliteration = useMushafSettingsStore(
     s => s.wbwShowTransliteration,
   );
-  const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
-  const showAllahNameHighlight = useMushafSettingsStore(
-    s => s.showAllahNameHighlight,
-  );
-  const allahNameHighlightColorSetting = useMushafSettingsStore(
-    s => s.allahNameHighlightColor,
-  );
-  const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-  const allahNameHighlightColor = useMemo(
-    () =>
-      getAllahNameHighlightColorHex(
-        allahNameHighlightColorSetting,
-        theme.isDarkMode,
-      ),
-    [allahNameHighlightColorSetting, theme.isDarkMode],
-  );
-
-  // @ai-start
-  // The grid always draws Hafs words (word-by-word data is Hafs-aligned).
-  const dkFontFamily = getDkFontFamily(mushafRenderer, 'hafs');
-
-  // The Hafs words come from the data service's side cache when the mushaf
-  // is on another rewayah. WBWVerseView memoizes them per verse, so remount
-  // it once they arrive instead of leaving the grid empty. Readiness is the
-  // service's load state, not a non-empty word list.
-  const hafsWordsReady = useSyncExternalStore(
-    digitalKhattDataService.subscribeCacheChanges,
-    () => digitalKhattDataService.isRewayahReady('hafs'),
-  );
-  // @ai-end
-
-  const isDK =
-    mushafPreloadService.initialized && digitalKhattDataService.initialized;
-  const subscribedFontMgr = useMushafFontMgr();
-  const fontMgr = isDK ? subscribedFontMgr : null;
-
-  const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
 
   // @ai-start
   const parts = useMemo(
@@ -178,14 +127,9 @@ export const WBWContent: React.FC<WBWContentProps> = ({
             <Text style={styles.partCaption}>{part.caption}</Text>
           )}
           <View style={styles.wbwWrapper}>
-            <WBWVerseView
-              key={`${part.verseKey}:${hafsWordsReady ? 'ready' : 'loading'}`}
+            <HafsWordGrid
               verseKey={part.verseKey}
               rewayah={rewayah}
-              textColor={theme.colors.text}
-              arabicFontSize={arabicFontSize}
-              dkFontFamily={dkFontFamily}
-              fontMgr={fontMgr}
               showTranslation={showTranslation}
               showTransliteration={showTransliteration}
               onWordPress={wordPressHandlers.get(part.verseKey) ?? noop}
@@ -194,11 +138,6 @@ export const WBWContent: React.FC<WBWContentProps> = ({
                   ? selectedWord.position
                   : null
               }
-              showTajweed={showTajweed}
-              indexedTajweedData={indexedTajweedData}
-              arabicTextWeight={arabicTextWeight}
-              showAllahNameHighlight={showAllahNameHighlight}
-              allahNameHighlightColor={allahNameHighlightColor}
               onTap={noop}
             />
           </View>
