@@ -167,50 +167,56 @@ function buildParagraph(
 
   const build = (withStroke: boolean) => {
     const builder = Skia.ParagraphBuilder.Make(skParagraphStyle, fontMgr);
+    const strokePaint = withStroke
+      ? createTextStrokePaint(baseColor, strokeWidth)
+      : undefined;
 
-    const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
-      const strokePaint = withStroke
-        ? createTextStrokePaint(styleColor, strokeWidth)
-        : undefined;
-      if (strokePaint) {
-        builder.pushStyle(style, strokePaint);
-      } else {
-        builder.pushStyle(style);
-      }
-    };
-
-    pushStyle(baseStyle, baseColor);
-
-    if (allahNameHighlightColor || (charToRule && charToRule.size > 0)) {
-      // Per-character tajweed coloring, with Allah-name override taking priority.
-      for (let i = 0; i < text.length; i++) {
-        const rule = charToRule?.get(i);
-        const resolvedColor =
-          allahNameHighlightColor ||
-          (rule && tajweedColors[rule] ? tajweedColors[rule] : null);
-        if (resolvedColor) {
-          const charColor = Skia.Color(resolvedColor);
-          pushStyle(
-            {
-              ...baseStyle,
-              color: charColor,
-            },
-            charColor,
-          );
-          builder.addText(text.charAt(i));
-          builder.pop();
+    try {
+      const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
+        if (strokePaint) {
+          strokePaint.setColor?.(styleColor);
+          builder.pushStyle(style, strokePaint);
         } else {
-          builder.addText(text.charAt(i));
+          builder.pushStyle(style);
         }
-      }
-    } else {
-      builder.addText(text);
-    }
+      };
 
-    builder.pop();
-    const p = builder.build();
-    p.layout(1000); // Large width, single word never wraps
-    return p;
+      pushStyle(baseStyle, baseColor);
+
+      if (allahNameHighlightColor || (charToRule && charToRule.size > 0)) {
+        // Per-character tajweed coloring, with Allah-name override taking priority.
+        for (let i = 0; i < text.length; i++) {
+          const rule = charToRule?.get(i);
+          const resolvedColor =
+            allahNameHighlightColor ||
+            (rule && tajweedColors[rule] ? tajweedColors[rule] : null);
+          if (resolvedColor) {
+            const charColor = Skia.Color(resolvedColor);
+            pushStyle(
+              {
+                ...baseStyle,
+                color: charColor,
+              },
+              charColor,
+            );
+            builder.addText(text.charAt(i));
+            builder.pop();
+          } else {
+            builder.addText(text.charAt(i));
+          }
+        }
+      } else {
+        builder.addText(text);
+      }
+
+      builder.pop();
+      const p = builder.build();
+      p.layout(1000); // Large width, single word never wraps
+      return p;
+    } finally {
+      strokePaint?.dispose?.();
+      builder?.dispose?.();
+    }
   };
 
   const p = build(false);
@@ -234,20 +240,24 @@ function measureTextWidth(
   fontSize: number,
 ): number {
   const builder = Skia.ParagraphBuilder.Make(skLTRParagraphStyle, fontMgr);
-  builder.pushStyle({
-    fontFamilies: ['ManropeRegular'],
-    fontSize,
-  });
-  builder.addText(text);
-  builder.pop();
-  const p = builder.build();
-  // This SkParagraph is built only to measure; dispose its native memory
-  // before returning so it doesn't leak on every recompute.
   try {
-    p.layout(10000);
-    return Math.ceil(p.getLongestLine()) + 1;
+    builder.pushStyle({
+      fontFamilies: ['ManropeRegular'],
+      fontSize,
+    });
+    builder.addText(text);
+    builder.pop();
+    const p = builder.build();
+    // This SkParagraph is built only to measure; dispose its native memory
+    // before returning so it doesn't leak on every recompute.
+    try {
+      p.layout(10000);
+      return Math.ceil(p.getLongestLine()) + 1;
+    } finally {
+      p.dispose();
+    }
   } finally {
-    p.dispose();
+    builder?.dispose?.();
   }
 }
 

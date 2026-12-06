@@ -159,86 +159,95 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
         fontMgr,
       );
       // @ai-end
+      // Reuse a single stroke SkPaint across all pushStyle calls in this pass:
+      // JsiSkParagraphBuilder::pushStyle copies the SkPaint by value into the
+      // TextStyle, so updating color in place avoids 50+ leaked paints/line.
+      const strokePaint = withStroke
+        ? createTextStrokePaint(color, lineStroke) // @ai
+        : undefined;
 
-      const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
-        const strokePaint = withStroke
-          ? createTextStrokePaint(styleColor, lineStroke) // @ai
-          : undefined;
-        if (strokePaint) {
-          paragraphBuilder.pushStyle(style, strokePaint);
-        } else {
-          paragraphBuilder.pushStyle(style);
-        }
-      };
-
-      pushStyle(lineStyle, color); // @ai
-
-      for (
-        let wordIndex = 0;
-        wordIndex < lineTextInfo.wordInfos.length;
-        wordIndex++
-      ) {
-        const wordInfo = lineTextInfo.wordInfos[wordIndex];
-
-        // Render each character with optional font features and tajweed colors
-        for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
-          const char = lineText.charAt(i);
-          const justInfo = lineJust.fontFeatures.get(i);
-          const tajweedRule = charToRule?.get(i);
-          const customColor = charToColor?.get(i);
-
-          const needsCustomStyle = justInfo || tajweedRule || customColor;
-
-          if (needsCustomStyle) {
-            const charStyle: SkTextStyle = {
-              ...lineStyle, // @ai
-            };
-            let charColor = color;
-            if (justInfo) {
-              charStyle.fontFeatures = justInfo;
-            }
-            if (customColor) {
-              charColor = Skia.Color(customColor);
-              charStyle.color = charColor;
-            } else if (tajweedRule && tajweedColors[tajweedRule]) {
-              charColor = Skia.Color(tajweedColors[tajweedRule]);
-              charStyle.color = charColor;
-            }
-            pushStyle(charStyle, charColor);
-            paragraphBuilder.addText(char);
-            paragraphBuilder.pop();
+      try {
+        const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
+          if (strokePaint) {
+            strokePaint.setColor?.(styleColor);
+            paragraphBuilder.pushStyle(style, strokePaint);
           } else {
-            paragraphBuilder.addText(char);
+            paragraphBuilder.pushStyle(style);
+          }
+        };
+
+        pushStyle(lineStyle, color); // @ai
+
+        for (
+          let wordIndex = 0;
+          wordIndex < lineTextInfo.wordInfos.length;
+          wordIndex++
+        ) {
+          const wordInfo = lineTextInfo.wordInfos[wordIndex];
+
+          // Render each character with optional font features and tajweed colors
+          for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
+            const char = lineText.charAt(i);
+            const justInfo = lineJust.fontFeatures.get(i);
+            const tajweedRule = charToRule?.get(i);
+            const customColor = charToColor?.get(i);
+
+            const needsCustomStyle = justInfo || tajweedRule || customColor;
+
+            if (needsCustomStyle) {
+              const charStyle: SkTextStyle = {
+                ...lineStyle, // @ai
+              };
+              let charColor = color;
+              if (justInfo) {
+                charStyle.fontFeatures = justInfo;
+              }
+              if (customColor) {
+                charColor = Skia.Color(customColor);
+                charStyle.color = charColor;
+              } else if (tajweedRule && tajweedColors[tajweedRule]) {
+                charColor = Skia.Color(tajweedColors[tajweedRule]);
+                charStyle.color = charColor;
+              }
+              pushStyle(charStyle, charColor);
+              paragraphBuilder.addText(char);
+              paragraphBuilder.pop();
+            } else {
+              paragraphBuilder.addText(char);
+            }
+          }
+
+          // @ai-start
+          // Add the space between words at its justified width. SkParagraph
+          // ignores letterSpacing on Arabic, so the width comes from the space's
+          // font size (justifiedSpace.ts).
+          const spaceType = lineTextInfo.spaces.get(wordInfo.endIndex + 1);
+          if (spaceType !== undefined) {
+            const spacing =
+              spaceType === SpaceType.Aya
+                ? lineJust.ayaSpacing
+                : lineJust.simpleSpacing;
+            const newtextStyle: SkTextStyle = {
+              ...lineStyle,
+              fontSize: justifiedSpaceFontSize(wordSize, spacing, spaceExtra),
+            };
+            // @ai-end
+
+            pushStyle(newtextStyle, color);
+            paragraphBuilder.addText(' ');
+            paragraphBuilder.pop();
           }
         }
 
-        // @ai-start
-        // Add the space between words at its justified width. SkParagraph
-        // ignores letterSpacing on Arabic, so the width comes from the space's
-        // font size (justifiedSpace.ts).
-        const spaceType = lineTextInfo.spaces.get(wordInfo.endIndex + 1);
-        if (spaceType !== undefined) {
-          const spacing =
-            spaceType === SpaceType.Aya
-              ? lineJust.ayaSpacing
-              : lineJust.simpleSpacing;
-          const newtextStyle: SkTextStyle = {
-            ...lineStyle,
-            fontSize: justifiedSpaceFontSize(wordSize, spacing, spaceExtra),
-          };
-          // @ai-end
-
-          pushStyle(newtextStyle, color);
-          paragraphBuilder.addText(' ');
-          paragraphBuilder.pop();
-        }
+        const maxWidth = pageWidth * 2;
+        paragraphBuilder.pop();
+        const p = paragraphBuilder.build();
+        p.layout(maxWidth);
+        return p;
+      } finally {
+        strokePaint?.dispose?.();
+        paragraphBuilder?.dispose?.();
       }
-
-      const maxWidth = pageWidth * 2;
-      paragraphBuilder.pop();
-      const p = paragraphBuilder.build();
-      p.layout(maxWidth);
-      return p;
     };
 
     // @ai-start

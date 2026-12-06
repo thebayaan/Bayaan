@@ -106,6 +106,7 @@ import {
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
 import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
+import {getSharedSurahDividerFont} from '@/utils/skiaDividerFontCache';
 import {useFirstContent} from '@/hooks/useFirstContent'; // @ai
 import SkiaSurahHeader from '../skia/SkiaSurahHeader';
 import {
@@ -383,11 +384,15 @@ const QCFPage: React.FC<QCFPageProps> = ({
   const wordGlyphs = useMemo<Map<number, WordGlyphs> | null>(() => {
     if (!primaryTypeface) return null;
     const unit = Skia.Font(primaryTypeface, 1000);
-    unit.setLinearMetrics(true);
-    return measureWordGlyphs(page, {
-      glyphIds: text => primaryTypeface.getGlyphIDs(text),
-      advancesEm: ids => unit.getGlyphWidths(ids).map(w => w / 1000),
-    });
+    try {
+      unit.setLinearMetrics(true);
+      return measureWordGlyphs(page, {
+        glyphIds: text => primaryTypeface.getGlyphIDs(text),
+        advancesEm: ids => unit.getGlyphWidths(ids).map(w => w / 1000),
+      });
+    } finally {
+      unit?.dispose?.();
+    }
   }, [primaryTypeface, page]);
 
   const layout = useMemo<QCFPageLayout | null>(() => {
@@ -607,9 +612,9 @@ const QCFPage: React.FC<QCFPageProps> = ({
     ? getArabicTextWeightStrokeWidth(arabicTextWeight, layout.fontSize)
     : 0;
 
-  const skFonts = useMemo(() => {
+  const skFontPool = useMemo(() => {
     const cache = new Map<string, SkFont>();
-    return (typeface: SkTypeface, size: number): SkFont => {
+    const getFont = (typeface: SkTypeface, size: number): SkFont => {
       const key = `${typeface === current?.primary ? 'p' : 'm'}:${size}`;
       let font = cache.get(key);
       if (!font) {
@@ -620,7 +625,17 @@ const QCFPage: React.FC<QCFPageProps> = ({
       }
       return font;
     };
+    return {cache, getFont};
   }, [current]);
+  const skFonts = skFontPool.getFont;
+
+  useEffect(() => {
+    return () => {
+      if (skFontPool.cache.size > 0) {
+        disposeAfterPendingDraws(Array.from(skFontPool.cache.values()));
+      }
+    };
+  }, [skFontPool]);
 
   const drawnLines = useMemo(() => {
     if (!layout || !wordGlyphs || !current) return [];
@@ -641,17 +656,15 @@ const QCFPage: React.FC<QCFPageProps> = ({
   const lineWidth = contentWidth * QCF_LINE_WIDTH_RATIO;
   const lineLeft = (contentWidth - lineWidth) / 2;
   const surahHeaderFonts = useMemo(() => {
-    const qcTypeface = mushafPreloadService.quranCommonTypeface;
-    if (!qcTypeface) return {dividerFont: null, nameFontSize: 0};
-    const refFont = Skia.Font(qcTypeface, 100);
-    // The divider glyph, written as an escape so no editor can strip the
-    // invisible private-use character.
-    const ids = refFont.getGlyphIDs('\uE000');
-    const measuredW = refFont.getGlyphWidths(ids)[0] || 1;
-    const scaledSize = (lineWidth / measuredW) * 100;
+    const shared = getSharedSurahDividerFont(
+      mushafPreloadService.quranCommonTypeface,
+      lineWidth,
+      0.4,
+    );
+    if (!shared) return {dividerFont: null, nameFontSize: 0};
     return {
-      dividerFont: Skia.Font(qcTypeface, scaledSize),
-      nameFontSize: scaledSize * 0.4,
+      dividerFont: shared.dividerFont,
+      nameFontSize: shared.nameFontSize,
     };
     // fontMgr: rebuild once the preload finishes after this page mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -685,30 +698,39 @@ const QCFPage: React.FC<QCFPageProps> = ({
           },
           fontMgr,
         );
-        const style = (color: string): SkTextStyle => ({
-          color: Skia.Color(color),
-          fontFamilies: [DK_FONT_FAMILY],
-          fontSize: basmalaFontSize,
-          fontFeatures: [{name: 'basm', value: 1}],
-        });
-        const push = (color: string) => {
-          const paint = withStroke
-            ? createTextStrokePaint(Skia.Color(color), basmalaStroke)
-            : undefined;
-          if (paint) builder.pushStyle(style(color), paint);
-          else builder.pushStyle(style(color));
-        };
-        push(textColor);
-        for (let i = 0; i < BASMALLAH_TEXT.length; i++) {
-          const color = charColors?.get(i);
-          if (color) push(color);
-          builder.addText(BASMALLAH_TEXT[i]);
-          if (color) builder.pop();
+        const strokePaint = withStroke
+          ? createTextStrokePaint(Skia.Color(textColor), basmalaStroke)
+          : undefined;
+        try {
+          const style = (color: string): SkTextStyle => ({
+            color: Skia.Color(color),
+            fontFamilies: [DK_FONT_FAMILY],
+            fontSize: basmalaFontSize,
+            fontFeatures: [{name: 'basm', value: 1}],
+          });
+          const push = (color: string) => {
+            if (strokePaint) {
+              strokePaint.setColor?.(Skia.Color(color));
+              builder.pushStyle(style(color), strokePaint);
+            } else {
+              builder.pushStyle(style(color));
+            }
+          };
+          push(textColor);
+          for (let i = 0; i < BASMALLAH_TEXT.length; i++) {
+            const color = charColors?.get(i);
+            if (color) push(color);
+            builder.addText(BASMALLAH_TEXT[i]);
+            if (color) builder.pop();
+          }
+          builder.pop();
+          const paragraph = builder.build();
+          paragraph.layout(lineWidth);
+          return paragraph;
+        } finally {
+          strokePaint?.dispose?.();
+          builder?.dispose?.();
         }
-        builder.pop();
-        const paragraph = builder.build();
-        paragraph.layout(lineWidth);
-        return paragraph;
       };
       out.push({
         lineIndex,

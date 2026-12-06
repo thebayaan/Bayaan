@@ -143,7 +143,12 @@ class QCFFontLoader {
                 await new File(localUri).bytes(),
               ),
             );
-      const typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
+      let typeface: SkTypeface | null;
+      try {
+        typeface = Skia.Typeface.MakeFreeTypeFaceFromData(data);
+      } finally {
+        data?.dispose?.();
+      }
       if (!typeface) {
         throw new Error(`QCF page ${page}: typeface creation returned null`);
       }

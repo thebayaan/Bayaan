@@ -31,6 +31,7 @@ import {
   createTextStrokePaint,
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
+import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 
 const paragraphStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
@@ -65,7 +66,9 @@ function getOrBuildBasmala(
 ): BasmalaCacheEntry {
   // The text is part of the key: each rewayah (and surah) may draw its own
   // basmala. @ai
-  const cacheKey = `${text}:${width}:${textColor}:${dkFontFamily}:${fontSize}:${showTajweed}:${arabicTextWeight}:${showAllahNameHighlight}:${allahNameHighlightColor ?? ''}`; // @ai
+  const cacheKey = `${text}:${width}:${textColor}:${dkFontFamily}:${fontSize}:${showTajweed}:${arabicTextWeight}:${showAllahNameHighlight}:${
+    allahNameHighlightColor ?? ''
+  }`; // @ai
   if (basmalaCache?.key === cacheKey) return basmalaCache;
 
   const color = Skia.Color(textColor);
@@ -84,58 +87,64 @@ function getOrBuildBasmala(
       ? getTextAllahNameCharMap(text) // @ai
       : null;
 
+  const maxWidth = width * 2;
   const buildParagraph = (withStroke: boolean) => {
     const builder = Skia.ParagraphBuilder.Make(paragraphStyle, fontMgr);
-    const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
-      const strokePaint = withStroke
-        ? createTextStrokePaint(styleColor, strokeWidth)
-        : undefined;
-      if (strokePaint) {
-        builder.pushStyle(style, strokePaint);
-      } else {
-        builder.pushStyle(style);
+    const strokePaint = withStroke
+      ? createTextStrokePaint(color, strokeWidth)
+      : undefined;
+    try {
+      const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
+        if (strokePaint) {
+          strokePaint.setColor?.(styleColor);
+          builder.pushStyle(style, strokePaint);
+        } else {
+          builder.pushStyle(style);
+        }
+      };
+
+      pushStyle(baseStyle, color);
+
+      for (let i = 0; i < text.length; i++) {
+        // @ai
+        const char = text.charAt(i); // @ai
+        const allahHighlight = charToAllahHighlight?.has(i);
+        const rule = charToRule?.get(i);
+        const resolvedColor = allahHighlight
+          ? allahNameHighlightColor
+          : rule && tajweedColors[rule]
+            ? tajweedColors[rule]
+            : null;
+
+        if (resolvedColor) {
+          const charColor = Skia.Color(resolvedColor);
+          const charStyle: SkTextStyle = {
+            ...baseStyle,
+            color: charColor,
+          };
+          pushStyle(charStyle, charColor);
+          builder.addText(char);
+          builder.pop();
+        } else {
+          builder.addText(char);
+        }
       }
-    };
 
-    pushStyle(baseStyle, color);
-
-    for (let i = 0; i < text.length; i++) {
-      // @ai
-      const char = text.charAt(i); // @ai
-      const allahHighlight = charToAllahHighlight?.has(i);
-      const rule = charToRule?.get(i);
-      const resolvedColor = allahHighlight
-        ? allahNameHighlightColor
-        : rule && tajweedColors[rule]
-          ? tajweedColors[rule]
-          : null;
-
-      if (resolvedColor) {
-        const charColor = Skia.Color(resolvedColor);
-        const charStyle: SkTextStyle = {
-          ...baseStyle,
-          color: charColor,
-        };
-        pushStyle(charStyle, charColor);
-        builder.addText(char);
-        builder.pop();
-      } else {
-        builder.addText(char);
-      }
+      builder.pop();
+      const p = builder.build();
+      p.layout(maxWidth);
+      return p;
+    } finally {
+      strokePaint?.dispose?.();
+      builder?.dispose?.();
     }
-
-    builder.pop();
-    const p = builder.build();
-    return p;
   };
 
   const p = buildParagraph(false);
   const strokeP = strokeWidth > 0 ? buildParagraph(true) : null;
-  const maxWidth = width * 2;
-  p.layout(maxWidth);
-  strokeP?.layout(maxWidth);
   const lineWidth = p.getLongestLine();
 
+  const previous = basmalaCache;
   basmalaCache = {
     key: cacheKey,
     paragraph: p,
@@ -144,6 +153,9 @@ function getOrBuildBasmala(
     xPos: -(maxWidth - width + (width - lineWidth) / 2),
     maxWidth,
   };
+  if (previous) {
+    disposeAfterPendingDraws([previous.paragraph, previous.strokeParagraph]);
+  }
   return basmalaCache;
 }
 
