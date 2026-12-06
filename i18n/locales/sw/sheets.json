@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "Fuata Kisomo",
+    "description": "Uchezaji wa aya kwa aya haupatikani kwa msomaji wa sasa. Jaribu mmoja wa wasomaji hawa badala yake:"
+  },
+  "playbackSpeed": {
+    "title": "Kasi ya Kucheza",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Kipima Muda wa Kulala",
+    "secondsRemaining_one": "Sekunde {{count}} imebakia",
+    "secondsRemaining_other": "Sekunde {{count}} zimebakia",
+    "minutesRemaining_one": "Dakika {{count}} imebakia",
+    "minutesRemaining_other": "Dakika {{count}} zimebakia",
+    "minutesOption_one": "Dak {{count}}",
+    "minutesOption_other": "Dak {{count}}",
+    "turnOff": "Zima Kipima Muda"
+  },
+  "mushafLayout": {
+    "readingTheme": "Mandhari ya Kusoma"
+  },
+  "themeContent": {
+    "empty": "Hakuna data ya kimada kwa aya hii.",
+    "passage": "Kifungu",
+    "verses": "Aya"
+  },
+  "note": {
+    "title": "Dokezo la {{ref}}",
+    "editTitle": "Hariri Dokezo la {{ref}}",
+    "placeholder": "Andika dokezo lako hapa...",
+    "save": "Hifadhi Dokezo",
+    "update": "Sasisha Dokezo",
+    "delete": "Futa Dokezo",
+    "titleWithoutRef": "Dokezo",
+    "editTitleWithoutRef": "Hariri Dokezo"
+  },
+  "highlight": {
+    "title": "Rangi ya Kuangazia",
+    "chooseColor": "CHAGUA RANGI",
+    "remove": "Ondoa Uangaziaji"
+  },
+  "rewayatInfo": {
+    "title": "Kuhusu Riwaya",
+    "readMore": "soma zaidi",
+    "showLess": "onyesha machache",
+    "available": "Riwaya Zinazopatikana",
+    "explanation": "Riwaya (رواية, wingi: رِوَايَات) ni njia mahususi ya kusoma Qurani inayowakilisha mkondo maalum wa upokezi ndani ya mapokeo mapana ya Qiraat (قِرَاءَة, wingi: قِرَاءَات).\n\nWakati Qiraat ni shule kuu za usomaji wa Qurani zinazohusishwa na maimamu mashuhuri wa qiraat, Riwaya ni namna mahususi ambazo visomo hivyo vilipokelewa kupitia mnyororo wa wapokezi hadi kwa Mtume Muhammad ﷺ.\n\n\"Hakika Qurani hii imeteremshwa kwa harufu saba. Basi someni kilicho chepesi kwenu katika hiyo.\"\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nRiwaya inayotumika zaidi leo ni Hafs 'an Asim (حَفْص عَن عَاصِم), ambayo ndiyo toleo rasmi katika misahafu mingi iliyochapishwa na inafahamika mara moja na Waislamu wengi duniani kote.\n\nKila Riwaya inaweza kuwa na tofauti ndogo katika matamshi, kurefusha mad au mahali pa kutamkia herufi. Tofauti hizi ni za kifonetiki tu na hazibadilishi kamwe maana ya maandishi ya Qurani, kwani zote ni njia sahihi za usomaji wa Qurani zilizohifadhiwa kwa uangalifu mkubwa."
+  },
+  "wordReadings": {
+    "title": "Visomo (Qiraat)",
+    "alike": "Husomwa sawa katika riwaya zote 8",
+    "alikeWithSilah": "Husomwa sawa katika riwaya zote 8; pamoja na silah kwa {{names}}",
+    "differs": "Husomwa tofauti kati ya riwaya",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Tofauti na Hafs",
+    "notRead": "Haisomwi",
+    "current": "Ya sasa",
+    "readTogetherNext": "Husomwa pamoja na neno linalofuata",
+    "readTogetherPrevious": "Husomwa pamoja na neno lililopita",
+    "writtenJoined": "Huandikwa kama neno moja katika {{names}}",
+    "writtenApart": "Huandikwa kama maneno mawili katika {{names}}",
+    "verseEndHere": "Aya ya {{verse}} inaisha baada ya neno hili katika {{names}}",
+    "noVerseEndHere": "Hakuna mwisho wa aya baada ya neno hili katika {{names}}",
+    "basmalaUnnumbered": "Bismillahi haihesabiwi kama aya ya al-Fatihah katika {{names}}",
+    "contextNotCovered": "{{rewayah}} si miongoni mwa riwaya 8 zinazoshughulikiwa",
+    "scope": "Inajumuisha riwaya 8 kutoka kwa wasomaji 4 kati ya 10. Tofauti nyingi za hukumu za matamshi kama urefu wa mad na tashil hazijaorodheshwa.",
+    "source": "Maandishi ya kila riwaya kutoka matoleo ya riwaya ya KFGQPC.",
+    "loadFailed": "Imeshindwa kupakia visomo.",
+    "groupA11y": "{{text}}, ikisomwa na {{narrators}}",
+    "groupA11yCurrent": "{{text}}, ikisomwa na {{narrators}}, ikiwemo riwaya ya sasa",
+    "notReadA11y": "Haisomwi na {{narrators}}",
+    "notReadA11yCurrent": "Haisomwi na {{narrators}}, ikiwemo riwaya ya sasa",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Ongeza kwenye Mkusanyiko",
+    "uploadRecitation": "Pakia Kisomo",
+    "createPlaylist": "Unda Orodha Mpya ya Kucheza",
+    "addFavoriteReciter": "Ongeza Msomaji Mpendwa"
+  },
+  "selectReciter": {
+    "title": "Chagua Msomaji",
+    "useDefault": "Tumia Msomaji Chaguomsingi",
+    "random": "Msomaji wa Nasibu",
+    "browseAll": "Vinjari Wasomaji Wote",
+    "askEveryTime": "Uliza kila wakati",
+    "surahUnavailable": "{{reciter}} hajarekodi {{surah}}",
+    "surahUnavailableHint": "Chagua msomaji mwingine kwa sura hii."
+  },
+  "copy": {
+    "optionsTitle": "Chaguo za Kunakili",
+    "optionsSubtitle": "Chagua cha kunakili",
+    "selectContent": "CHAGUA MAUDHUI",
+    "arabic": "Kiarabu",
+    "transliteration": "Matamshi",
+    "verseReference": "Rejea ya Aya",
+    "copyToClipboard": "Nakili kwenye Ubao wa Kunakilia",
+    "quranReference": "Qurani {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Orodha Mpya ya Kucheza",
+    "editTitle": "Hariri Orodha ya Kucheza",
+    "previewName": "Orodha Yako ya Kucheza",
+    "nameLabel": "Jina la Orodha ya Kucheza",
+    "namePlaceholder": "mf., Visomo vya Asubuhi"
+  },
+  "favoriteReciters": {
+    "title": "Wasomaji Wapendwa",
+    "selected_one": "{{count}} amechaguliwa",
+    "selected_other": "{{count}} wamechaguliwa",
+    "rewayatCount_one": "Riwaya {{count}}",
+    "rewayatCount_other": "Riwaya {{count}}"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Tafuta wasomaji...",
+    "empty": "Hakuna wasomaji waliopatikana"
+  },
+  "adhkarLayout": {
+    "title": "Mpangilio wa Adhkari",
+    "arabicText": "Maandishi ya Kiarabu",
+    "fontSize": "Ukubwa wa Fonti",
+    "showTranslation": "Onyesha Tarjama",
+    "showTransliteration": "Onyesha Matamshi"
+  },
+  "share": {
+    "title": "Shiriki Aya",
+    "showBasmallah": "Onyesha Basmala",
+    "showWatermark": "Onyesha Alama ya Maji",
+    "asImage": "Shiriki kama Picha",
+    "asText": "Shiriki kama Maandishi",
+    "link": "Shiriki Kiungo",
+    "reference": "Qurani {{ref}}",
+    "referenceWithRewayah": "Qurani {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Hitilafu",
+    "addFailed": "Imeshindwa kuongeza sura kwenye orodha ya kucheza",
+    "createFailed": "Imeshindwa kuunda orodha ya kucheza",
+    "loved": "Zilizopendwa",
+    "creating": "Inaunda...",
+    "yourPlaylists": "Orodha Zako za Kucheza",
+    "empty": "Hakuna orodha za kucheza bado. Unda orodha yako ya kwanza hapo juu!"
+  },
+  "options": {
+    "playNow": "Cheza Sasa",
+    "addToQueue": "Ongeza kwenye Foleni",
+    "addToLoved": "Ongeza kwa Zilizopendwa",
+    "removeFromLoved": "Ondoa kutoka kwa Zilizopendwa",
+    "addToCollection": "Ongeza kwenye Mkusanyiko",
+    "learnAboutSurah": "Jifunze Kuhusu Sura",
+    "aboutSurah": "Kuhusu {{surah}}",
+    "editDetails": "Hariri Maelezo",
+    "goToReciter": "Nenda kwa Msomaji",
+    "downloading": "Inapakua {{percent}}%",
+    "downloaded": "Imepakuliwa",
+    "shareListen": "Sikiliza Sura {{surah}} kwenye {{appName}}",
+    "shareListenSurah": "Sikiliza {{surah}} kwenye {{appName}}",
+    "removeFromPlaylist": "Ondoa kutoka kwenye Orodha ya Kucheza",
+    "downloadFailedTitle": "Imeshindwa kupakua {{surah}}",
+    "downloadFailedHint": "Kagua muunganisho wako wa intaneti kisha ujaribu tena.",
+    "downloadOfflineHint": "Huko mtandaoni. Unganisha na intaneti kisha ujaribu tena."
+  },
+  "uploads": {
+    "untagged": "Bila lebo",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Mihadhara",
+      "tafsir": "Tafsiri",
+      "other": "Nyingine"
+    },
+    "versesRange": "Aya {{from}}-{{to}}",
+    "verse": "Aya ya {{verse}}",
+    "salah": "Swala",
+    "studio": "Studio",
+    "deleteTitle": "Futa Kisomo",
+    "deleteMessage": "Una uhakika unataka kufuta \"{{title}}\"?",
+    "uploadedAudio": "Sauti Iliyopakiwa",
+    "upload": "Pakia"
+  },
+  "organize": {
+    "categoryDua": "Dua",
+    "unknownDuration": "Muda haujulikani",
+    "type": "Aina",
+    "surah": "Sura",
+    "searchSurahs": "Tafuta sura...",
+    "verseRangeOptional": "Masafa ya aya (hiari)",
+    "ofVerses_one": "kati ya aya {{count}}",
+    "ofVerses_other": "kati ya aya {{count}}",
+    "title": "Kichwa",
+    "titlePlaceholder": "mf., Adhkari za Asubuhi",
+    "category": "Kategoria",
+    "searchReciters": "Tafuta wasomaji...",
+    "createReciter": "Unda \"{{name}}\"",
+    "customReciter": "Msomaji maalum",
+    "moreOptions": "Chaguo Zaidi",
+    "rewayah": "Riwaya",
+    "style": "Mtindo",
+    "recording": "Rekodi"
+  },
+  "verseActions": {
+    "highlight": "Angazia",
+    "addNote": "Ongeza Dokezo",
+    "similarVerses": "Aya Zinazofanana",
+    "sharedPhrases": "Maneno ya Pamoja",
+    "translation": "Tarjama",
+    "tafseer": "Tafsiri",
+    "contentSettings": "Mipangilio ya tarjama na tafsiri",
+    "theme": "Mada",
+    "wordByWord": "Neno kwa Neno",
+    "playSelection": "Cheza Uchaguzi",
+    "playFromHere": "Cheza Kuanzia Hapa",
+    "repeat": "Rudia",
+    "bookmark": "Alama ya Kuhifadhi",
+    "removeBookmark": "Ondoa Alama ya Kuhifadhi",
+    "communityReflections": "Tafakuri za Jamii",
+    "unnumbered": "Si aya yenye nambari katika riwaya ya {{rewayah}}.",
+    "loadFailed": "Imeshindwa kupakia maandishi ya riwaya ya {{rewayah}}.",
+    "loadingText": "Inapakia maandishi ya riwaya ya {{rewayah}}",
+    "irab": "I'rab",
+    "wordStudy": "Utafiti wa Neno",
+    "rootSearch": "Utafutaji wa mzizi"
+  },
+  "mushafPlayer": {
+    "title": "Mipangilio ya Uchezaji",
+    "selectRange": "Chagua Masafa",
+    "startingVerse": "Aya ya Kuanzia",
+    "endingVerse": "Aya ya Mwisho",
+    "reciter": "Msomaji",
+    "play": "Cheza",
+    "reciterPickerSubtitle": "Wasomaji wenye sauti ya aya kwa aya"
+  },
+  "playlistContext": {
+    "edit": "Hariri Orodha ya Kucheza",
+    "download": "Pakua Orodha ya Kucheza",
+    "delete": "Futa Orodha ya Kucheza",
+    "deleteTitle": "Futa Orodha ya Kucheza",
+    "deleteMessage": "Una uhakika unataka kufuta \"{{name}}\"? Hatua hii haiwezi kutenduliwa.",
+    "emptyTitle": "Orodha Tupu ya Kucheza",
+    "emptyMessage": "Orodha hii ya kucheza ni tupu.",
+    "alreadyDownloadedTitle": "Zimeshapakuliwa",
+    "alreadyDownloadedMessage": "Vipengele vyote katika orodha hii ya kucheza tayari vimepakuliwa.",
+    "completeTitle": "Upakuaji Umekamilika",
+    "completeMessage_one": "Kipengele {{count}} kimepakuliwa kwa mafanikio kutoka \"{{name}}\".",
+    "completeMessage_other": "Vipengele {{count}} vimepakuliwa kwa mafanikio kutoka \"{{name}}\".",
+    "failedTitle": "Upakuaji Umeshindikana",
+    "failedMessage": "Hitilafu imetokea wakati wa kupakua orodha ya kucheza. Tafadhali jaribu tena.",
+    "partialTitle": "Upakuaji Haukukamilika",
+    "partialMessage": "Zimepakuliwa {{downloaded}} kati ya {{total}} kutoka \"{{name}}\". Jaribu tena ili kupakua zilizobaki.",
+    "downloadingPlaylist": "Inapakua orodha ya kucheza...",
+    "itemsProgress_one": "{{current}} kati ya kipengele {{count}}",
+    "itemsProgress_other": "{{current}} kati ya vipengele {{count}}"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Endelea kucheza",
+    "addToQueue": "Ongeza kwenye foleni",
+    "goToReciter": "Nenda kwa msomaji",
+    "addReciterToFavorites": "Ongeza msomaji kwenye vipendwa",
+    "removeReciterFromFavorites": "Ondoa msomaji kutoka vipendwa",
+    "addToLoved": "Ongeza kwa zilizopendwa",
+    "removeFromLoved": "Ondoa kutoka kwa zilizopendwa",
+    "addToCollection": "Ongeza kwenye mkusanyiko",
+    "removeFromRecents": "Ondoa kutoka vya hivi karibuni",
+    "shareRecitation": "Sikiliza {{reciter}} akisoma {{surah}} kwenye {{appName}}",
+    "shareReciter": "Sikiliza kisomo cha {{reciter}} kwenye {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Ondoa Kipakuliwa",
+    "removeMessage": "Una uhakika unataka kuondoa kipakuliwa hiki?"
+  },
+  "translationContent": {
+    "notAvailable": "Tarjama haipatikani",
+    "switch": "Badilisha",
+    "prev": "Iliyopita",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Mipangilio ya Kurudia",
+    "verseRange": "Masafa ya aya",
+    "from": "Kuanzia",
+    "to": "Hadi",
+    "playSpeed": "Kasi ya kucheza",
+    "eachVerse": "Cheza kila aya",
+    "range": "Cheza masafa",
+    "start": "Anza",
+    "loop": "Mfululizo",
+    "times_one": "Mara {{count}}",
+    "times_other": "Mara {{count}}"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Sauti za Mazingira",
+    "none": "Hakuna",
+    "volume": "Kiwango cha sauti",
+    "sounds": {
+      "rain": "Mvua",
+      "forest": "Msitu",
+      "ocean": "Bahari",
+      "stream": "Mto mdogo",
+      "thunder": "Radi",
+      "fireplace": "Moto wa mahali",
+      "wind": "Upepo"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "MANENO YA PAMOJA",
+    "sharedPhrasesTitle": "Maneno ya Pamoja",
+    "similarWording": "MATAMSHI YANAYOFANANA",
+    "similarWordingTitle": "Matamshi Yanayofanana",
+    "foundIn_one": "Imepatikana katika aya {{count}}",
+    "foundIn_other": "Imepatikana katika aya {{count}}",
+    "goToVerse": "Nenda kwenye aya",
+    "more_one": "+{{count}} zaidi",
+    "more_other": "+{{count}} zaidi",
+    "empty": "Hakuna aya zinazofanana zilizopatikana kwa aya hii."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Hakuna Tafsiri Iliyopakuliwa",
+    "emptyMessage": "Gusa hapa ili kupakua tafsiri na kuona ufafanuzi.",
+    "select": "Chagua Tafsiri",
+    "versesRange": "AYA {{range}}",
+    "notAvailable": "Tafsiri haipatikani kwa aya hii"
+  },
+  "communityReflections": {
+    "loadFailed": "Imeshindwa kupakia tafakuri. Jaribu tena baadaye.",
+    "empty": "Hakuna tafakuri bado",
+    "count_one": "Tafakuri {{count}}",
+    "count_other": "Tafakuri {{count}}",
+    "openLabel": "Fungua tafakuri ya {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Si aya yenye nambari katika riwaya ya {{rewayah}}",
+    "loadFailed": "Imeshindwa kupakia maandishi ya riwaya ya {{rewayah}}",
+    "nothingDone": {
+      "copied": "Hakuna kilichonakiliwa.",
+      "shared": "Hakuna kilichoshirikiwa.",
+      "saved": "Hakuna kilichohifadhiwa.",
+      "played": "Hakuna kilichochezwa."
+    },
+    "nothingDoneRetry": {
+      "copied": "Hakuna kilichonakiliwa. Tafadhali jaribu tena.",
+      "shared": "Hakuna kilichoshirikiwa. Tafadhali jaribu tena.",
+      "saved": "Hakuna kilichohifadhiwa. Tafadhali jaribu tena.",
+      "played": "Hakuna kilichochezwa. Tafadhali jaribu tena."
+    },
+    "nothingToCopy": "Hakuna cha kunakili",
+    "nothingToShare": "Hakuna cha kushiriki",
+    "noOwnText": "Katika riwaya ya {{rewayah}}, chaguo hili husomwa kama sehemu ya aya jirani."
+  },
+  "whichAyah": {
+    "title": "Ni aya ipi?",
+    "intro": {
+      "onDevice": "Utambuzi hufanya kazi kwenye simu yako. Sauti haipakiwi kamwe, na hufanya kazi nje ya mtandao.",
+      "download": "Inahitaji maikrofoni na upakuaji wa mara moja wa MB {{size}}.",
+      "hafs": "Hutambua kisomo cha riwaya ya Hafs. Hutaja aya; haikagui tajwidi.",
+      "start": "Ruhusu maikrofoni na pakua",
+      "notNow": "Si sasa"
+    },
+    "downloading": "Inapakua mfumo wa utambuzi… {{percent}}%",
+    "loading": "Inaandaa…",
+    "listening": "Inasikiliza…",
+    "listeningHint": "Soma, au shika simu yako karibu na msomaji.",
+    "paused": "Imesitishwa hadi simu au sauti nyingine iishe…",
+    "following": "Inafuata kisomo",
+    "ayahHeading": "{{surah}} · Aya ya {{ayah}}",
+    "twinsTitle": "Maneno hayohayo pia yapo katika",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Fungua katika msahafu",
+    "listenAgain": "Sikiliza tena",
+    "notFound": "Imeshindwa kutambua mahali pa kisomo hicho.",
+    "notFoundHint": "Jaribu kusogea karibu zaidi na msomaji, penye kelele chache.",
+    "openSettings": "Fungua Mipangilio",
+    "errors": {
+      "permission": "Ruhusu Bayaan kutumia maikrofoni katika Mipangilio.",
+      "download": "Mfumo wa utambuzi haukupakuliwa. Kagua muunganisho wako kisha ujaribu tena.",
+      "mic": "Maikrofoni imesimama.",
+      "interrupted": "Usikilizaji umesimama kwa sababu programu nyingine ilitumia sauti.",
+      "other": "Hitilafu imetokea wakati wa kuanza kusikiliza."
+    },
+    "stopped": "Usikilizaji umesimamishwa."
+  },
+  "recitationIntro": {
+    "title": "Fuata kisomo changu",
+    "follows": "Soma na ukurasa utakuwa ukikufuata, aya kwa aya na neno kwa neno, ukigeuza kurasa unavyoendelea.",
+    "private": "Utambuzi hufanya kazi kwenye simu yako. Sauti yako haipakiwi kamwe, na hufanya kazi nje ya mtandao.",
+    "download": "Inahitaji maikrofoni na upakuaji wa mara moja wa MB {{size}}.",
+    "hafs": "Hufuata kisomo cha riwaya ya Hafs. Hutafuta mahali ulipofika; haikagui tajwidi.",
+    "start": "Ruhusu maikrofoni na pakua",
+    "notNow": "Si sasa"
+  },
+  "recitationSummary": {
+    "title": "Baada ya kisomo chako",
+    "rangeOneSurah": "{{surah}} · aya {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · aya ya {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Hakuna cha kukagua wakati huu.",
+    "worthChecking": "Inafaa kukagua",
+    "flagRef": "{{surah}} · aya ya {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Huenda umeruka aya hii.",
+      "skippedWord": "Huenda neno moja hapa limerukwa.",
+      "similarAyah": "Huenda hapa umehamia kwenye aya inayofanana.",
+      "differentWord": "Huenda neno moja hapa lilikuwa tofauti."
+    },
+    "addedRef": "{{surah}} · aya ya {{ayah}} · kabla ya neno la {{word}}",
+    "wordRef": "{{surah}} · aya ya {{ayah}} · neno la {{word}}",
+    "markKinds": {
+      "missed": "Huenda umekosa neno hili.",
+      "wrong": "Huenda umetamka neno tofauti hapa.",
+      "added": "Huenda neno la ziada limesikika hapa.",
+      "corrected": "Ulirudi na kulisoma kwa usahihi."
+    },
+    "show": "Onyesha",
+    "retry": "Jaribu tena",
+    "readCorrectly": "Nimelisoma kwa usahihi",
+    "footnote": "Haya ni makosa yanayoweza kuwa yamesikika na simu. Haikagui tajwidi wala harakati; mwalimu ndiye hukagua hayo."
+  },
+  "recitationMistake": {
+    "listen": "Sikiliza aya hii",
+    "listenNote": "Kusikiliza kunamaliza kisomo hiki. Gusa maikrofoni ili uanze tena.",
+    "continue": "Endelea"
+  },
+  "practice": {
+    "title": "Mazoezi",
+    "reciteFromMemory": "Soma kwa hifadhi ya moyo",
+    "showAyah": "Onyesha aya",
+    "hideAyah": "Ficha aya",
+    "verdict": {
+      "clean": "Safi kabisa wakati huu.",
+      "flagged": "Bado inafaa kukagua:",
+      "partial": "Ulisimama kabla ya mwisho.",
+      "other": "Hiyo ilisikika kama aya nyingine.",
+      "nothing": "Bayaan haikusikia aya hiyo."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Vitabu vya I'rab",
+    "showAll": "Aya nzima",
+    "showWord": "Neno moja",
+    "wordOf": "Neno la {{n}} kati ya {{total}}",
+    "wordN": "neno la {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Kinachokadiriwa (Muqaddar)",
+    "agreed": "Imethibitishwa na chambuzi mbili huru",
+    "loadFailed": "Imeshindwa kupakia i'rab.",
+    "sources": "I'rab ya neno imetolewa kutoka The Quranic Treebank (iliyojengwa juu ya Quranic Arabic Corpus, Chuo Kikuu cha Leeds) na kuhakikiwa neno kwa neno na MASAQ (Chuo Kikuu cha Jordan). Pale ambapo chambuzi hizo mbili zinatofautiana kuhusu neno, maoni mengine huonyeshwa kama «وجه آخر». Swarf (mzizi, muundo, aina ya kitenzi, idadi na jinsia) inatoka korpusi hiyohiyo; idadi ya kutokea inahesabiwa katika Qurani nzima. Huonyeshwa kwa maandishi ya riwaya ya Hafs.",
+    "booksNote": "Kila kifungu ni ukurasa wa kitabu unaojadili aya hii, hivyo kinaweza pia kujumuisha aya zinazoizunguka.",
+    "noBooks": "Vitabu hivi havina kifungu kwa aya hii.",
+    "passageRef": "Juzuu {{part}}, uk. {{page}}",
+    "readMore": "Soma zaidi",
+    "readLess": "Onyesha machache",
+    "booksSources": "Maandishi kutoka Quranpedia (quranpedia.net).",
+    "morphology": "Swarf (Sarufi ya Neno)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Maana ya Kiarabu",
+      "sources": "Maandishi kutoka {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Msahafu",
+      "imlaei": "Ya Kawaida",
+      "kind": {
+        "hadhf": "Kudondoshwa (Hadhf)",
+        "ziyada": "Kuongezwa (Ziyada)",
+        "badal": "Kubadilishwa (Badal)",
+        "hamz": "Hamza (Hamz)",
+        "wasl": "Kuunganishwa (Wasl)",
+        "fasl": "Kutenganishwa (Fasl)"
+      },
+      "note": {
+        "hadhf": "Herufi {{letter}} haijaandikwa katika msahafu.",
+        "ziyada": "Msahafu umeandika herufi ya ziada {{letter}}.",
+        "badal": "{{standard}} imeandikwa kama {{mushaf}} katika msahafu.",
+        "hamz": "Hamza imeandikwa {{mushaf}} katika msahafu na {{standard}} katika tahajia ya kawaida.",
+        "wasl": "Imeandikwa kama neno moja katika msahafu; tahajia ya kawaida huitenganisha.",
+        "fasl": "Imeandikwa kwa kutengana katika msahafu; tahajia ya kawaida huunganisha maneno hayo."
+      },
+      "sources": "Tahajia ya kawaida kutoka {{source}}. Tofauti zinatokana na kuilinganisha herufi kwa herufi na tahajia ya msahafu; zile tu zinazothibitishwa na alama za msahafu wenyewe, kanuni inayojulikana ya tahajia au uhakiki ndizo zinazoonyeshwa. Huonyeshwa kwa maandishi ya riwaya ya Hafs."
+    }
+  },
+  "wordView": {
+    "tabWords": "Maneno",
+    "tapWord": "Gusa neno ili kulichunguza",
+    "previous": "Iliyopita",
+    "next": "Inayofuata",
+    "previousWord": "Neno lililopita",
+    "nextWord": "Neno linalofuata",
+    "announce": "{{word}}, neno la {{n}} kati ya {{total}}",
+    "gridLabel": "Maneno ya {{verse}}",
+    "gridHint": "Tumia Iliyopita na Inayofuata kuhama kati ya maneno",
+    "loadFailed": "Imeshindwa kupakia maneno.",
+    "noWords": "Data ya maneno haipatikani kwa aya hii.",
+    "wordRef": "{{verse}} · neno la {{n}}",
+    "hafsNote": "Maana, sauti, i'rab, swarf na rasm ni za riwaya ya Hafs.",
+    "hafsNoteReadings": "Maana, sauti, i'rab, swarf na rasm ni za riwaya ya Hafs. Visomo vinaonyesha jinsi riwaya ya {{rewayah}} inavyolisoma.",
+    "playWord": "Cheza neno",
+    "audioFailed": "Imeshindwa kucheza",
+    "studyWord": "Chunguza {{word}}",
+    "morphology": {
+      "searchRoot": "Tafuta mzizi {{root}}"
+    }
+  }
+}

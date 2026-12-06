@@ -1,0 +1,151 @@
+{
+  "queue": {
+    "empty": "Foleni ni tupu",
+    "verseShort": "Aya {{verse}}",
+    "nowPlaying": "Inayochezwa Sasa",
+    "upNext": "Zinazofuata",
+    "played": "Zilizochezwa",
+    "remove": "Ondoa {{title}} kutoka kwenye foleni",
+    "playNext": "Cheza Inayofuata",
+    "repeatAll": "Rudia Zote",
+    "repeatOne": "Rudia Moja",
+    "moveUp": "Sogeza juu",
+    "moveDown": "Sogeza chini",
+    "reorder": "Panga upya {{title}}",
+    "reorderHint": "Buruta ili kuisogeza kwenye foleni",
+    "moreFor": "Chaguo zaidi kwa {{title}}",
+    "clearUpNext": "Safisha Zinazofuata",
+    "nothingNext": "Hakuna kinachofuata"
+  },
+  "panes": {
+    "text": "Maandishi",
+    "queue": "Foleni",
+    "reciters": "Wasomaji"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Swala",
+      "studio": "Studio"
+    },
+    "untagged": "Bila lebo",
+    "addRecitation": "Ongeza Kisomo",
+    "emptyTitle": "Hakuna vipakiwa bado",
+    "emptySubtitle": "Pakia visomo ili uvione hapa"
+  },
+  "uploadPlaceholder": {
+    "hint": "Weka lebo kwenye kisomo hiki ili kuona maandishi ya sura na maelezo",
+    "editDetails": "Hariri Maelezo"
+  },
+  "verse": {
+    "footnote": "Tanbihi",
+    "footnoteContentUnavailable": "Maudhui ya tanbihi hayapatikani",
+    "footnoteDataUnavailable": "Data ya tanbihi haipatikani",
+    "wbwHafsNotice": "Neno kwa neno huonyeshwa kwa riwaya ya Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Sikiliza kisomo cha {{name}} kwenye {{appName}}",
+    "thisReciter": "msomaji huyu",
+    "notFound": "Msomaji hakupatikana",
+    "notFoundHint": "Msomaji huyu hapatikani kwenye programu kwa sasa.",
+    "myUploads": "Vipakiwa Vyangu",
+    "sort": {
+      "asc": "Kupanda",
+      "desc": "Kushuka",
+      "revelation": "Ufunuo"
+    },
+    "searchPlaceholder": "Tafuta sura",
+    "noSurahsAvailable": "Hakuna sura zinazopatikana",
+    "noSurahsFound": "Hakuna sura zilizopatikana",
+    "juzAmma": "Juzuu 'Amma",
+    "playAll": "Cheza zote",
+    "favorite": "Kipendwa",
+    "favorited": "Katika Vipendwa",
+    "downloaded": "Imepakuliwa",
+    "surahCount_one": "Sura {{count}}",
+    "surahCount_other": "Sura {{count}}",
+    "rewayatCount_one": "Riwaya {{count}}",
+    "rewayatCount_other": "Riwaya {{count}}",
+    "downloadAll": {
+      "alreadyTitle": "Zimeshapakuliwa",
+      "alreadyMessage": "Kila sura inayoonyeshwa tayari imepakuliwa kwa riwaya hii.",
+      "stoppedTitle": "Upakuaji Umesimamishwa",
+      "stoppedMessage_one": "Sura {{count}} imepakuliwa kabla ya kusimama.",
+      "stoppedMessage_other": "Sura {{count}} zimepakuliwa kabla ya kusimama.",
+      "finishedTitle": "Upakuaji Umekamilika",
+      "finishedMessage": "{{downloaded}} zimepakuliwa, {{failed}} zimeshindikana. Gusa tena ili kujaribu zilizobaki.",
+      "completeTitle": "Upakuaji Umekamilika",
+      "completeMessage": "Sura zote za {{reciter}} sasa zinapatikana nje ya mtandao.",
+      "errorTitle": "Hitilafu ya Upakuaji",
+      "errorMessage": "Huenda baadhi ya upakuaji ulishindikana.",
+      "stoppedOnLeave": "Upakuaji wa zote umesimama",
+      "stoppedOnLeaveHint": "Fungua tena ukurasa wa msomaji ili kuendelea."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Nyingine",
+    "playAll": "Cheza Zote",
+    "resume": "Endelea",
+    "hideInfo": "Ficha Maelezo",
+    "showInfo": "Onyesha Maelezo",
+    "reciteTimes_one": "Soma mara {{count}}",
+    "reciteTimes_other": "Soma mara {{count}}",
+    "repeatTimes": "Rudia ×{{times}}",
+    "dhikrCount_one": "Dhikri {{count}}",
+    "dhikrCount_other": "Adhkari {{count}}",
+    "tasbeeh": {
+      "a11yLabel": "Kihesabio cha tasbihi, {{current}} kati ya {{target}}",
+      "a11yHint": "Gusa ili kuongeza hesabu",
+      "complete": "Imekamilika",
+      "tapToCount": "Gusa ili kuhesabu",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Weka upya kihesabio",
+      "resetA11yHint": "Hurejesha hesabu kuwa sifuri"
+    },
+    "a11y": {
+      "copyArabic": "Nakili maandishi ya Kiarabu",
+      "addBookmark": "Ongeza alama ya kuhifadhi",
+      "removeBookmark": "Ondoa alama ya kuhifadhi",
+      "shareDhikr": "Shiriki dhikri",
+      "layoutSettings": "Mipangilio ya mwonekano",
+      "playAudio": "Cheza sauti",
+      "pauseAudio": "Sitisha sauti",
+      "enableRepeat": "Washa marudio",
+      "disableRepeat": "Zima marudio",
+      "showInstruction": "Onyesha mwongozo",
+      "hideInstruction": "Ficha mwongozo",
+      "playAll": "Cheza zote",
+      "pauseAll": "Sitisha zote",
+      "resumeAll": "Endelea na zote"
+    }
+  },
+  "playback": {
+    "failedTitle": "Imeshindwa kucheza kisomo hiki",
+    "failedHint": "Kagua muunganisho wako wa intaneti kisha ujaribu tena."
+  },
+  "car": {
+    "ayahOf": "Aya ya {{ayah}} kati ya {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Hufungua kichezaji kamili",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Hufungua wasifu wa msomaji",
+    "skipBack": "Rudi nyuma sekunde {{seconds}}",
+    "skipForward": "Songa mbele sekunde {{seconds}}",
+    "previous": "Iliyopita",
+    "next": "Inayofuata",
+    "love": "Penda",
+    "displayOptions": "Chaguo za mwonekano",
+    "speed": "Kasi ya kucheza",
+    "repeat": "Rudia",
+    "repeatOff": "Imezimwa",
+    "repeatAll": "Zote",
+    "repeatOne": "Moja",
+    "sleepTimer": "Kipima muda wa kulala",
+    "ambient": "Sauti za mazingira",
+    "followAlong": "Fuata kisomo",
+    "queue": "Foleni",
+    "moreOptions": "Chaguo zaidi",
+    "closePlayer": "Funga kichezaji",
+    "openFullProfile": "Fungua wasifu kamili"
+  }
+}

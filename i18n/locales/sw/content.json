@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Hitilafu",
+    "unexpected": "Hitilafu isiyotarajiwa imetokea. Tafadhali jaribu tena.",
+    "storageLoadFailed": "Imeshindwa kupakia taarifa za hifadhi",
+    "timestampsUnavailable": "Muda wa aya haupatikani kwa msomaji huyu katika sura hii. Jaribu msomaji mwingine."
+  },
+  "toasts": {
+    "showingInHafs": "Inaonyesha kwa riwaya ya Hafs",
+    "nowReading": "Unasoma sasa"
+  },
+  "importAudio": {
+    "fileImported": "Faili Limeingizwa",
+    "editDetails": "Hariri Maelezo"
+  },
+  "uploads": {
+    "unknownReciter": "Asiyejulikana",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Mihadhara",
+      "tafsir": "Tafsiri",
+      "other": "Kisomo"
+    }
+  },
+  "units": {
+    "bytes": "Baiti {{value}}",
+    "kb": "KB {{value}}",
+    "mb": "MB {{value}}",
+    "gb": "GB {{value}}"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}}saa {{minutes}}dak",
+    "hours": "{{hours}}saa",
+    "minutes": "{{minutes}}dak"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Tayari kucheza",
+    "selectReciters": "Chagua wasomaji wa kucheza",
+    "morningReflections": {
+      "title": "Tafakuri za Asubuhi",
+      "description": "Anza siku yako kwa sura zinazoinua moyo na kuamsha shukrani na matumaini"
+    },
+    "quickListen": {
+      "title": "Usikilizaji wa Haraka",
+      "subtitle": "Dakika 5-15",
+      "description": "Inafaa sana kwa vipindi vifupi vya kusikiliza ukiwa safarini au mapumzikoni"
+    },
+    "heartSofteners": {
+      "title": "Vilainisha Moyo",
+      "description": "Visomo vyenye hisia na mvuto vinavyogusa nafsi kwa undani"
+    },
+    "storiesProphets": {
+      "title": "Visa vya Mitume",
+      "description": "Sura zenye simulizi za mitume wa Allah"
+    },
+    "protectionHealing": {
+      "title": "Kinga na Uponyaji",
+      "description": "Sura za ruqya na kuomba hifadhi kwa Allah"
+    },
+    "mostLoved": {
+      "title": "Zilizopendwa Zaidi",
+      "description": "Vipendwa vya jamii vinavyowagusa wasikilizaji kote duniani"
+    },
+    "eveningSerenity": {
+      "title": "Utulivu wa Jioni",
+      "description": "Sura tulivu na za amani zinazofaa sana kwa tafakuri ya jioni"
+    },
+    "fridayEssentials": {
+      "title": "Visomo vya Ijumaa",
+      "description": "Al-Kahf na visomo vingine vinavyopendekezwa siku ya Ijumaa"
+    },
+    "focusStudy": {
+      "title": "Umakini na Masomo",
+      "description": "Visomo tulivu na vilivyo wazi vinavyofaa kusikiliza ukiwa unasoma"
+    },
+    "juzAmma": {
+      "title": "Juzuu 'Amma",
+      "subtitle": "Juzuu ya 30",
+      "description": "Mkusanyiko kamili wa sura fupi kutoka juzuu ya mwisho"
+    },
+    "memorizationStation": {
+      "title": "Kituo cha Kuhifadhi",
+      "description": "Sura fupi zinazofaa sana kwa wanaoanza kuhifadhi"
+    },
+    "appEssentials": {
+      "title": "Chaguo Kuu la {{appName}}",
+      "description": "Mapendekezo yetu bora kwa kila msikilizaji"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Karibu {{appName}}",
+      "subtitle": "Ukurasa Mpya",
+      "description": "Msahafu mzuri, uangaziaji wa aya, tarjama ya neno kwa neno, adhkari, sauti za mazingira na mengine mengi."
+    },
+    "mushaf": {
+      "title": "Msahafu",
+      "description": "Skrini maalum ya kusoma yenye maandishi kamili ya Uthmani, rangi nzuri za tajwidi na hali tulivu ya kusoma."
+    },
+    "highlighting": {
+      "title": "Fuata Kisomo",
+      "description": "Kila aya huangaziwa sambamba na kisomo ili usiwahi kupoteza mahali ulipo. Inapatikana kwa wasomaji wengi unaowapenda, na inakuja kwa wote hivi karibuni."
+    },
+    "memorize": {
+      "title": "Sikiliza ili Kuhifadhi",
+      "description": "Rudia aya moja, cheza masafa ya aya au rudia ukurasa mzima mfululizo. Inafaa sana kwa hifadhi na marudio."
+    },
+    "uploads": {
+      "title": "Visomo Binafsi",
+      "description": "Ingiza rekodi zako mwenyewe za sauti, ziwekee lebo za sura na msomaji, na upange mkusanyiko wako binafsi."
+    },
+    "ambient": {
+      "title": "Sauti za Mazingira",
+      "description": "Ongeza sauti tulivu za asili kama mvua, bahari, msitu na nyinginezo juu ya kisomo chako kwa utulivu zaidi."
+    },
+    "verseInteractions": {
+      "title": "Mwingiliano wa Aya",
+      "description": "Weka alama ya kuhifadhi, angazia, andika madokezo, nakili na ushiriki aya yoyote. Maandiko yako husawazishwa kwenye programu nzima."
+    },
+    "adhkar": {
+      "title": "Adhkari (Kumkumbuka Allah)",
+      "description": "Mkusanyiko kamili wa Hisnul Muslim pamoja na sauti, hali ya Cheza Zote na vipendwa vilivyohifadhiwa."
+    },
+    "wbw": {
+      "title": "Neno kwa Neno",
+      "description": "Gusa neno lolote kuona maana yake, matamshi na sarufi — moja kwa moja ndani ya msahafu au kichezaji."
+    },
+    "translations": {
+      "title": "Tarjama na Tafsiri",
+      "description": "Vinjari makumi ya tarjama na tafsiri za wanazuoni katika lugha mbalimbali, zote zikiweza kupakuliwa kwa matumizi ya nje ya mtandao."
+    },
+    "themes": {
+      "title": "Uangaziaji wa Kimada",
+      "description": "Aya hutiwa rangi kulingana na mada ili uweze kuona muundo na mada za kila sura kwa mtazamo mmoja."
+    },
+    "indopak": {
+      "title": "Maandishi ya IndoPak",
+      "description": "Badilisha hadi maandishi ya Nastaliq ya IndoPak kwenye msahafu kwa mtindo unaotumika kote Asia ya Kusini."
+    },
+    "widgets": {
+      "title": "Wijeti",
+      "description": "Endelea Kusikiliza, Aya ya Leo, Tasbihi, kipindi shirikishi cha adhkari na mengine kwenye Skrini yako ya Mwanzo. iPhone pia hupata wijeti za Skrini ya Kufunga, vidhibiti na Siri."
+    },
+    "carplay": {
+      "title": "CarPlay na Android Auto",
+      "description": "Cheza wasomaji wako, sura, orodha za kucheza na vipakuliwa kutoka kwenye skrini ya gari lako, au uliza tu kwa sauti yako."
+    },
+    "arabic": {
+      "title": "Sasa kwa Kiarabu",
+      "description": "Programu sasa inapatikana kwa Kiarabu, ikiwa na mpangilio wa kulia kwenda kushoto. Hufuata lugha ya kifaa chako, na unaweza kuibadilisha wakati wowote katika Mipangilio › Lugha."
+    },
+    "adhkarPlayback": {
+      "title": "Adhkari, Mahali Popote",
+      "description": "Cheza Zote inaendelea kote kwenye programu na kwenye Skrini yako ya Kufunga, pamoja na Live Activity kwenye iPhone. Adhkari za Asubuhi, Jioni na dua za Qurani sasa zinasomwa na Mishary Rashid Alafasy."
+    },
+    "mushaf1440": {
+      "title": "Msahafu 1440",
+      "description": "Chapa ya Madina 1441H, herufi kwa herufi, pamoja na rangi za tajwidi na ufuatiliaji wa kisomo. Unaweza pia kunenepesha maandishi na kuangazia jina la Allah."
+    },
+    "search": {
+      "title": "Utafutaji Bora Zaidi",
+      "description": "Kila upau wa utafutaji sasa huweka tokeo bora zaidi kwanza, husamehe makosa madogo ya tahajia, hupuuza harakati, na huelewa nambari za sura na majina maarufu kama “tabarak”."
+    },
+    "ipad": {
+      "title": "Imeundwa Upya kwa iPad",
+      "description": "Upau wa pembeni unachukua nafasi ya upau wa vichupo, kichezaji hufunguka kwa mgawanyo wa skrini, na mlalo huonyesha kurasa mbili za msahafu zikitazamana, kama msahafu uliochapishwa."
+    },
+    "downloads": {
+      "title": "Upakuaji wa Nje ya Mtandao",
+      "description": "Pakua sura moja moja au orodha nzima za kucheza ili uweze kusikiliza bila muunganisho wa intaneti."
+    },
+    "playlists": {
+      "title": "Orodha za Kucheza",
+      "description": "Unda orodha maalum za kucheza, panga upya vipande na ujenge ratiba yako mwenyewe ya kusikiliza."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Juzuu 'Amma",
+      "description": "Sura 37 za mwisho za Qurani"
+    },
+    "sevenLong": {
+      "title": "Sura Saba Ndefu",
+      "description": "Al-Sab' Al-Tiwal"
+    },
+    "heartOfQuran": {
+      "title": "Moyo wa Qurani",
+      "description": "Sura zenye athari kubwa zaidi"
+    },
+    "dailyAdhkar": {
+      "title": "Adhkari za Kila Siku",
+      "description": "Sura zinazosomwa mara nyingi kila siku"
+    },
+    "prophets": {
+      "title": "Visa vya Mitume"
+    },
+    "mercy": {
+      "title": "Rehema na Msamaha"
+    },
+    "faith": {
+      "title": "Imani na Itikadi"
+    },
+    "short": {
+      "title": "Sura Fupi",
+      "description": "Chini ya aya 20"
+    },
+    "medium": {
+      "title": "Sura za Wastani",
+      "description": "Aya 20-100"
+    },
+    "long": {
+      "title": "Sura Ndefu",
+      "description": "Zaidi ya aya 100"
+    },
+    "meccan": {
+      "title": "Sura Maarufu za Makka"
+    },
+    "medinan": {
+      "title": "Sura Maarufu za Madina"
+    },
+    "mostRecited": {
+      "title": "Zinazosomwa Zaidi"
+    },
+    "mostLoved": {
+      "title": "Zilizopendwa Zaidi na Jamii"
+    },
+    "browse": {
+      "juzAmma": "Juzuu 'Amma",
+      "dailyAdhkar": "Adhkari za Kila Siku",
+      "prophets": "Visa vya Mitume",
+      "heartOfQuran": "Moyo wa Qurani",
+      "mostRecited": "Zinazosomwa Zaidi",
+      "short": "Sura Fupi",
+      "meccan": "Sura za Makka",
+      "medinan": "Sura za Madina"
+    }
+  },
+  "juz": {
+    "amma": "Juzuu 'Amma"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mujawwad",
+      "molim": "Muallim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studio",
+      "salah": "Swala"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Dhahabu",
+    "emerald": "Zamaradi",
+    "blue": "Bluu",
+    "rose": "Waridi"
+  },
+  "readingThemes": {
+    "default": "Krimu",
+    "parchment": "Karatasi ya Kale",
+    "white": "Nyeupe",
+    "sage": "Kijani Hafifu",
+    "rose": "Waridi",
+    "cool": "Kijivu Baridi",
+    "sand": "Mchanga",
+    "darkDefault": "Bluu Nzito",
+    "darkSepia": "Kahawia Nzito",
+    "oled": "Nyeusi Halisi",
+    "darkSage": "Kijani Giza",
+    "charcoal": "Mkaa",
+    "indigo": "Nili",
+    "darkAmber": "Kaharabu Giza"
+  },
+  "adhkarTags": {
+    "daily": "Adhkari za Kila Siku",
+    "prayer": "Swala",
+    "protection": "Kinga",
+    "health": "Afya na Uponyaji",
+    "travel": "Safari",
+    "food": "Chakula na Kinywaji",
+    "social": "Kijamii",
+    "nature": "Asili",
+    "spiritual": "Kiroho",
+    "home": "Nyumbani na Familia",
+    "clothing": "Mavazi",
+    "general": "Jumla"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "al-bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "al-duri-abi-amr": "Al-Duri (Abu Amr)",
+      "al-susi": "Al-Susi",
+      "hisham": "Hisham",
+      "ibn-dhakwan": "Ibn Dhakwan",
+      "khalaf-an-hamzah": "Khalaf (Hamzah)",
+      "khallad": "Khallad",
+      "al-duri-al-kisai": "Al-Duri (al-Kisa'i)",
+      "abu-al-harith": "Abu al-Harith",
+      "ibn-jammaz": "Ibn Jammaz",
+      "ibn-wardan": "Ibn Wardan",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    },
+    "long": {
+      "hafs": "Hafs 'an Asim",
+      "shubah": "Shu'bah 'an Asim",
+      "al-bazzi": "Al-Bazzi 'an Ibn Kathir",
+      "qunbul": "Qunbul 'an Ibn Kathir",
+      "warsh": "Warsh 'an Nafi'",
+      "qalun": "Qalun 'an Nafi'",
+      "al-duri-abi-amr": "Al-Duri 'an Abu Amr",
+      "al-susi": "Al-Susi 'an Abu Amr",
+      "hisham": "Hisham 'an Ibn Amir",
+      "ibn-dhakwan": "Ibn Dhakwan 'an Ibn Amir",
+      "khalaf-an-hamzah": "Khalaf 'an Hamzah",
+      "khallad": "Khallad 'an Hamzah",
+      "al-duri-al-kisai": "Al-Duri 'an al-Kisa'i",
+      "abu-al-harith": "Abu al-Harith 'an al-Kisa'i",
+      "ibn-jammaz": "Ibn Jammaz 'an Abu Ja'far",
+      "ibn-wardan": "Ibn Wardan 'an Abu Ja'far",
+      "rawh": "Rawh 'an Ya'qub",
+      "ruwais": "Ruways 'an Ya'qub",
+      "idris": "Idris 'an Khalaf al-Bazzar",
+      "ishaq": "Ishaq 'an Khalaf al-Bazzar"
+    },
+    "description": {
+      "hafs": "Riwaya rasmi inayotumiwa na sehemu kubwa ya ulimwengu wa Kiislamu",
+      "shubah": "Riwaya ya pili ya Kufa kutoka kwa Asim",
+      "al-bazzi": "Riwaya ya Makka kutoka kwa Ibn Kathir, inayosomwa kote Makka na Yemen",
+      "qunbul": "Riwaya ya pili ya Makka kutoka kwa Ibn Kathir",
+      "warsh": "Riwaya ya Madina kutoka kwa Nafi' — ndiyo inayoongoza Afrika Kaskazini",
+      "qalun": "Riwaya ya pili ya Madina kutoka kwa Nafi' — husomwa Libya na baadhi ya sehemu za Tunisia",
+      "al-duri-abi-amr": "Riwaya ya Basra kutoka kwa Abu Amr — maarufu Sudan na baadhi ya sehemu za Afrika Magharibi",
+      "al-susi": "Riwaya ya pili ya Basra kutoka kwa Abu Amr",
+      "hisham": "Riwaya ya Damasko kutoka kwa Ibn Amir",
+      "ibn-dhakwan": "Riwaya ya pili ya Damasko kutoka kwa Ibn Amir",
+      "khalaf-an-hamzah": "Riwaya ya Kufa kutoka kwa Hamzah",
+      "khallad": "Riwaya ya pili ya Kufa kutoka kwa Hamzah",
+      "al-duri-al-kisai": "Riwaya ya Kufa kutoka kwa al-Kisa'i (tofauti na Al-Duri 'an Abu Amr)",
+      "abu-al-harith": "Riwaya ya pili ya Kufa kutoka kwa al-Kisa'i",
+      "ibn-jammaz": "Riwaya ya Madina kutoka kwa Abu Ja'far (katika Qiraat Kumi)",
+      "ibn-wardan": "Riwaya ya pili ya Madina kutoka kwa Abu Ja'far (katika Qiraat Kumi)",
+      "rawh": "Riwaya ya Basra kutoka kwa Ya'qub (katika Qiraat Kumi)",
+      "ruwais": "Riwaya ya pili ya Basra kutoka kwa Ya'qub (katika Qiraat Kumi)",
+      "idris": "Riwaya kutoka kwa Khalaf al-Bazzar (katika Qiraat Kumi)",
+      "ishaq": "Riwaya ya pili kutoka kwa Khalaf al-Bazzar (katika Qiraat Kumi)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Warsh",
+        "description": "Riwaya ya Warsh kutoka kwa Imam Nafi'"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qalun",
+        "description": "Riwaya ya Qalun kutoka kwa Imam Nafi'"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Al-Bazzi",
+        "description": "Riwaya ya Al-Bazzi kutoka kwa Ibn Kathir"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Riwaya ya Qunbul kutoka kwa Ibn Kathir"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Al-Duri (Abu Amr)",
+        "description": "Riwaya ya Al-Duri kutoka kwa Abu Amr"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Al-Susi",
+        "description": "Riwaya ya Al-Susi kutoka kwa Abu Amr"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Dhakwan",
+        "description": "Riwaya ya Ibn Dhakwan kutoka kwa Ibn Amir"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hisham",
+        "description": "Riwaya ya Hisham kutoka kwa Ibn Amir"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Riwaya ya Hafs kutoka kwa Imam Asim"
+      },
+      "shubah-an-assem": {
+        "displayName": "Shu'bah",
+        "description": "Riwaya ya Shu'bah kutoka kwa Imam Asim"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Khalaf (Hamzah)",
+        "description": "Riwaya ya Khalaf kutoka kwa Hamzah"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Khallad",
+        "description": "Riwaya ya Khallad kutoka kwa Hamzah"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Al-Duri (al-Kisa'i)",
+        "description": "Riwaya ya Al-Duri kutoka kwa al-Kisa'i"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu al-Harith",
+        "description": "Riwaya ya Abu al-Harith kutoka kwa al-Kisa'i"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Jammaz",
+        "description": "Riwaya ya Ibn Jammaz kutoka kwa Abu Ja'far"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Wardan",
+        "description": "Riwaya ya Ibn Wardan kutoka kwa Abu Ja'far"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruwais na Rawh",
+        "description": "Riwaya ya Ruwais na Rawh kutoka kwa Ya'qub al-Hadrami"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Rawh",
+        "description": "Riwaya ya Rawh kutoka kwa Ya'qub al-Hadrami"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruwais",
+        "description": "Riwaya ya Ruwais kutoka kwa Ya'qub al-Hadrami"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Riwaya ya Idris kutoka kwa Khalaf al-Bazzar"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishaq",
+        "description": "Riwaya ya Ishaq kutoka kwa Khalaf al-Bazzar"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibn Kathir",
+      "abuAmr": "Abu Amr",
+      "ibnAmir": "Ibn Amir",
+      "asim": "Asim",
+      "hamzah": "Hamzah",
+      "kisai": "al-Kisa'i",
+      "abuJafar": "Abu Ja'far",
+      "yaqub": "Ya'qub",
+      "khalafAlBazzar": "Khalaf al-Bazzar",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "duri": "Al-Duri",
+      "susi": "Al-Susi",
+      "ibnDhakwan": "Ibn Dhakwan",
+      "hisham": "Hisham",
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "khalaf": "Khalaf",
+      "khallad": "Khallad",
+      "abuAlHarith": "Abu al-Harith",
+      "ibnJammaz": "Ibn Jammaz",
+      "ibnWardan": "Ibn Wardan",
+      "ruwaisAndRawh": "Ruwais na Rawh",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Asubuhi na Jioni",
+    "beforeSleep": "Kabla ya Kulala",
+    "wakingUp": "Kuamka",
+    "badDreams": "Ndoto Mbaya",
+    "fearOfSleep": "Mshtuko Usingizini",
+    "stirringAtNight": "Kugeuka Usiku",
+    "enteringRestroom": "Kuingia Chooni",
+    "leavingRestroom": "Kutoka Chooni",
+    "beforeWudu": "Kabla ya Wudhu",
+    "afterWudu": "Baada ya Wudhu",
+    "leavingHome": "Kutoka Nyumbani",
+    "enteringHome": "Kuingia Nyumbani",
+    "goingToMosque": "Kwenda Msikitini",
+    "enteringMosque": "Kuingia Msikitini",
+    "leavingMosque": "Kutoka Msikitini",
+    "hearingAdhan": "Kusikia Adhana",
+    "openingPrayer": "Dua ya Kufungua Swala",
+    "duringRuku": "Wakati wa Rukuu",
+    "risingFromRuku": "Kuinuka Kutoka Rukuu",
+    "duringSujood": "Wakati wa Sijida",
+    "betweenProstrations": "Kati ya Sijida Mbili",
+    "tashahhud": "Tashahhud",
+    "salawatInPrayer": "Swalawati katika Swala",
+    "beforeSalam": "Kabla ya Salamu",
+    "afterPrayer": "Baada ya Swala",
+    "sujoodTilawah": "Sijida ya Tilawa",
+    "qunut": "Qunuti",
+    "afterWitr": "Baada ya Witri",
+    "againstDistraction": "Waswas katika Swala",
+    "gettingDressed": "Kuvaa Nguo",
+    "newClothes": "Nguo Mpya",
+    "complimentingClothes": "Dua kwa Aliyevaa Nguo Mpya",
+    "undressing": "Kuvua Nguo",
+    "beforeEating": "Kabla ya Kula",
+    "afterEating": "Baada ya Kula",
+    "breakingFast": "Wakati wa Kufuturu",
+    "iftarInvitation": "Dua kwa Aliyekufuturisha",
+    "forHost": "Dua kwa Mwenyeji",
+    "offeredDrink": "Dua kwa Aliyekupa Kinywaji",
+    "decliningFood": "Aliyefunga Akialikwa Kula",
+    "startingTravel": "Dua ya Safari",
+    "ridingVehicle": "Kupanda Kipando",
+    "duringJourney": "Takbira Safarini",
+    "travelerAtDawn": "Msafiri Wakati wa Alfajiri",
+    "travelStop": "Kushuka Safarini",
+    "enteringTown": "Kuingia Mjini",
+    "returningHome": "Kurejea Kutoka Safari",
+    "forTraveler": "Dua kwa Msafiri",
+    "leavingBehind": "Dua ya Msafiri kwa Anayewaacha",
+    "vehicleTrouble": "Kipando Kikikwama",
+    "windBlowing": "Upepo Ukivuma",
+    "whenRaining": "Mvua Ikinyesha",
+    "afterRain": "Baada ya Mvua",
+    "seekingRain": "Kuomba Mvua",
+    "drought": "Ukame wa Mvua",
+    "thunder": "Kusikia Radi",
+    "newMoon": "Kuona Mwezi Mwandamo",
+    "firstFruits": "Kuona Matunda ya Kwanza",
+    "givingSalam": "Kueneza Salamu",
+    "respondingToSalam": "Kujibu Salamu",
+    "sneezing": "Kupiga Chafya",
+    "othersSneezing": "Wengine Wakipiga Chafya",
+    "thankingOthers": "Kushukuru Wema",
+    "loveForAllah": "Kupendana kwa Ajili ya Allah",
+    "receivingBlessing": "Kujibu Dua ya Baraka",
+    "receivingForgiveness": "Kujibu Dua ya Msamaha",
+    "afterBackbiting": "Dua kwa Uliyemtukana",
+    "offeredWealth": "Ukitolewa Mali",
+    "praisingOthers": "Kumsifu Ndugu Muislamu",
+    "beingPraised": "Unaposifiwa",
+    "seeingMisfortune": "Kumwona Aliyefikwa na Mtihani",
+    "avoidingEvilEye": "Kujikinga na Jicho Baya",
+    "leavingGathering": "Kafara ya Kikao",
+    "inGatherings": "Katika Vikao",
+    "communityEtiquette": "Adabu za Kijamii",
+    "worryAndGrief": "Wasiwasi na Huzuni",
+    "anguish": "Dhiki Kuu",
+    "anger": "Wakati wa Hasira",
+    "tragedy": "Kufikwa na Msiba",
+    "goodOrBadNews": "Habari Njema au Mbaya",
+    "goodNews": "Habari Njema",
+    "surprise": "Kushangaa",
+    "fear": "Hofu",
+    "disappointment": "Kukumbwa na Jambo Baya",
+    "difficulty": "Jambo Gumu",
+    "pain": "Maumivu Mwilini",
+    "rudenessWhileFasting": "Ukitukanwa Ukiwa Umefunga",
+    "fearOfHarm": "Kuogopa Madhara",
+    "againstShaytan": "Kumfukuza Shetani",
+    "foilingShaytan": "Kuzuia Hila za Shetani",
+    "fearOfShirk": "Kuogopa Shirki",
+    "doubtInFaith": "Shaka katika Imani",
+    "againstDajjal": "Kinga Dhidi ya Dajjal",
+    "againstBadOmens": "Kuchukia Mikosi",
+    "againstEnemy": "Dua Dhidi ya Adui",
+    "againstOppression": "Dhidi ya Dhuluma",
+    "meetingAdversary": "Kukutana na Adui au Mtawala",
+    "dogBarking": "Mbwa Wakibweka Usiku",
+    "animalsCalling": "Jogoo na Punda Wakilia",
+    "protectingChildren": "Kuwalinda Watoto",
+    "excellenceOfDhikr": "Fadhila za Dhikri",
+    "excellenceOfSalawat": "Fadhila za Swalawati",
+    "glorifyingAllah": "Kumsabihi Allah",
+    "istighfar": "Istighfari",
+    "istikharah": "Dua ya Istikhara",
+    "enteringMarket": "Kuingia Sokoni",
+    "settlingDebt": "Kulipa Deni",
+    "receivingLoan": "Dua kwa Mkopeshi",
+    "forGroom": "Dua kwa Wanandoa",
+    "weddingNight": "Usiku wa Harusi",
+    "newParents": "Pongezi kwa Wazazi Wapya",
+    "beforeIntimacy": "Kabla ya Tendo la Ndoa",
+    "visitingSick": "Kumtembelea Mgonjwa",
+    "rewardOfVisiting": "Fadhila za Kumtembelea Mgonjwa",
+    "terminalIllness": "Mgonjwa Aliyekata Tamaa",
+    "forDyingPerson": "Kwa Anayekaribia Kufariki",
+    "closingEyes": "Kufumba Macho ya Maiti",
+    "janazahPrayer": "Swala ya Jeneza",
+    "childJanazah": "Swala ya Jeneza ya Mtoto",
+    "condolences": "Rambirambi",
+    "placingInGrave": "Kumweka Maiti Kaburini",
+    "afterBurial": "Baada ya Mazishi",
+    "visitingGraves": "Kuzuru Makaburi",
+    "afterSinning": "Baada ya Kufanya Dhambi",
+    "talbiyah": "Talbiya",
+    "atBlackStone": "Kwenye Hajarul Aswad",
+    "betweenCorners": "Kati ya Pembe Mbili",
+    "safaAndMarwah": "Safa na Marwa",
+    "atMuzdalifah": "Katika Muzdalifa",
+    "dayOfArafat": "Siku ya Arafah",
+    "stoningJamarat": "Kurusha Mawe Jamarat",
+    "slaughtering": "Kuchinja"
+  }
+}

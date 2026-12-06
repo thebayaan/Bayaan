@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Hifadhi ya Kifaa",
+    "about": "Kuhusu {{appName}}",
+    "credits": "Shukrani",
+    "mushafSettings": "Mipangilio ya Msahafu",
+    "defaultReciter": "Msomaji Chaguomsingi",
+    "reciterChoice": "Chaguo la Msomaji",
+    "account": "Akaunti",
+    "translations": "Tarjama na Tafsiri",
+    "readingTheme": "Mandhari ya Kusoma",
+    "whatsNew": "Yaliyomo Mapya"
+  },
+  "index": {
+    "appearance": "Mwonekano",
+    "sections": {
+      "quran": "Qurani",
+      "audio": "Sauti na Uchezaji",
+      "appData": "Programu na Data",
+      "feedback": "Maoni",
+      "about": "Kuhusu {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Mipangilio ya Msahafu",
+        "description": "Binafsisha chaguo za mwonekano wa Qurani"
+      },
+      "translations": {
+        "title": "Tarjama na Tafsiri",
+        "description": "Dhibiti tarjama na tafsiri za Qurani"
+      },
+      "defaultReciter": {
+        "title": "Msomaji Chaguomsingi",
+        "description": "Chagua msomaji unayempendelea"
+      },
+      "reciterChoice": {
+        "title": "Chaguo la Msomaji",
+        "description": "Binafsisha namna ya kuchagua msomaji"
+      },
+      "storage": {
+        "title": "Hifadhi ya Kifaa",
+        "description": "Tazama na udhibiti matumizi ya hifadhi"
+      },
+      "rateApp": {
+        "title": "Andika Tathmini",
+        "description": "Shiriki uzoefu wako na wengine"
+      },
+      "featureRequest": {
+        "title": "Maombi ya Vipengele",
+        "description": "Pendekeza maboresho na vipengele vipya"
+      },
+      "support": {
+        "title": "Msaada na Usaidizi",
+        "description": "Pata msaada wa kutumia {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Yaliyomo Mapya",
+        "description": "Ona mapya katika toleo hili"
+      },
+      "about": {
+        "title": "Kuhusu {{appName}}",
+        "description": "Jifunze zaidi kuhusu dhamira yetu"
+      },
+      "credits": {
+        "title": "Shukrani",
+        "description": "Tazama wachangiaji na wanaostahili shukrani"
+      },
+      "github": {
+        "title": "Changia kwenye GitHub",
+        "description": "{{appName}} sasa ni chanzo huria. Weka nyota, ripoti tatizo au tuma PR"
+      },
+      "terms": {
+        "title": "Masharti ya Huduma",
+        "description": "Soma masharti yetu ya huduma"
+      },
+      "privacy": {
+        "title": "Sera ya Faragha",
+        "description": "Tazama sera yetu ya faragha"
+      }
+    },
+    "analytics": {
+      "section": "FARAGHA",
+      "title": "Shiriki data ya matumizi bila utambulisho",
+      "description": "Saidia kuboresha {{appName}} kwa takwimu za matumizi zisizo na utambulisho binafsi. Jina lako na akaunti yako havishirikiwi kamwe."
+    }
+  },
+  "themePicker": {
+    "light": "Mwanga",
+    "dark": "Giza",
+    "system": "Otomatiki"
+  },
+  "about": {
+    "tagline": "Mwandani Wako wa Kisomo cha Qurani",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Sifa njema zote ni za Allah aliyetubariki fursa ya kuhudumia Kitabu Chake na Umma. Tunashukuru sana kwa kuchaguliwa kuunda jukwaa hili linalowaunganisha watu na kisomo kizuri cha Qurani Tukufu.",
+    "missionHeading": "Dhamira Yetu",
+    "missionBody": "{{appName}} imejitolea kufanya kisomo kizuri cha Qurani Tukufu kipatikane kwa urahisi kwa kila mtu. Tunajitahidi kutoa uzoefu tulivu na rahisi wa kusikiliza Qurani, tukiwakusanya wasomaji mashuhuri zaidi duniani pamoja na visomo kadhaa vya kipekee vya {{appName}}.",
+    "featuresHeader": "Vipengele",
+    "features": {
+      "offlineDownloads": {
+        "title": "Upakuaji wa Nje ya Mtandao",
+        "description": "Pakua sura ili kusikiliza nje ya mtandao wakati wowote, mahali popote bila intaneti"
+      },
+      "customPlaylists": {
+        "title": "Orodha Maalum za Kucheza",
+        "description": "Unda na udhibiti orodha zako binafsi za visomo unavyovipenda"
+      },
+      "browseByJuz": {
+        "title": "Vinjari kwa Juzuu",
+        "description": "Pitia Qurani kwa urahisi kupitia mpangilio na makundi ya Juzuu"
+      },
+      "audioControls": {
+        "title": "Vidhibiti vya Sauti vya Hali ya Juu",
+        "description": "Udhibiti sahihi wa uchezaji pamoja na uchezaji endelevu na kasi ya kisomo inayoweza kubadilishwa"
+      },
+      "highQualityAudio": {
+        "title": "Sauti ya Ubora wa Juu",
+        "description": "Visomo safi kabisa kutoka kwa maqari bora zaidi duniani kwa mtiririko ulioboreshwa"
+      },
+      "curatedCollections": {
+        "title": "Mikusanyiko Iliyochaguliwa",
+        "description": "Sura zilizopangwa kwa uangalifu kwa matukio na mada mbalimbali"
+      },
+      "personalization": {
+        "title": "Ubinafsishaji",
+        "description": "Binafsisha mandhari, rangi za msisitizo na mipangilio ya sauti upendavyo"
+      }
+    },
+    "comingSoonHeader": "Inakuja Hivi Karibuni",
+    "comingSoonIntro": "Tunafanya kazi kwa bidii kukuletea vipengele zaidi vitakavyoboresha safari yako ya Qurani, vikiwemo:",
+    "comingSoon": {
+      "translations": {
+        "title": "Tarjama Nyingi",
+        "description": "Pata tarjama za Qurani katika lugha mbalimbali ili kuelewa maana yake kwa undani zaidi"
+      },
+      "wordByWord": {
+        "title": "Kufuata Neno kwa Neno",
+        "description": "Uangaziaji wa maneno papo hapo ukiendana na kisomo ili kukusaidia kufuatilia na kujifunza"
+      },
+      "bookmarking": {
+        "title": "Alama za Kuhifadhi za Kisasa",
+        "description": "Hifadhi aya unazozipenda na ufuatilie maendeleo yako katika sura zote"
+      },
+      "learningTools": {
+        "title": "Zana za Kujifunza",
+        "description": "Vipengele shirikishi vya kukusaidia kuhifadhi na kuielewa Qurani vizuri zaidi"
+      },
+      "community": {
+        "title": "Vipengele vya Jamii",
+        "description": "Ungana na wengine, shiriki safari yako na mkue pamoja katika uzoefu wenu wa Qurani"
+      }
+    },
+    "commitmentHeading": "Ahadi Yetu",
+    "commitmentBody": "Tumejitolea kwa maboresho endelevu na kudumisha viwango vya juu zaidi vya ubora. Timu yetu inafanya kazi kwa bidii kuhakikisha {{appName}} inabaki kuwa jukwaa la kuaminika na lenye heshima kwa kisomo cha Qurani. InshaAllah, kwa msaada wa Allah, tutaendelea kuendeleza na kuboresha vipengele hivi ili kuhudumia Umma vyema zaidi. Tunashukuru kwa msaada wenu na maoni yenu tunapoendelea na safari hii yenye baraka pamoja."
+  },
+  "credits": {
+    "intro": "{{appName}} isingewezekana bila kazi nzuri ya miradi, mashirika na watu binafsi hawa. Tunashukuru sana kwa mchango wao kwa jamii ya Kiislamu na ulimwengu wa teknolojia.",
+    "footer": "Imetengenezwa kwa ❤️ na timu ya {{appName}}",
+    "sections": {
+      "quranData": "Data ya Qurani",
+      "audioSources": "Vyanzo vya Sauti",
+      "adhkarSources": "Vyanzo vya Adhkari",
+      "designResources": "Rasilimali za Usanifu",
+      "openSource": "Maktaba za Chanzo Huria",
+      "specialThanks": "Shukrani Maalum"
+    },
+    "items": {
+      "qul": "Data ya juu ya Qurani na taarifa za ngazi ya neno kutoka Tarteel",
+      "quranicTreebank": "I'rab (sarufi) neno kwa neno ya Qurani nzima, kutoka NoorBayan (MIT). Sarufi ya maneno yake inatoka Quranic Arabic Corpus (GNU GPL)",
+      "quranicCorpus": "Sarufi ya maneno nyuma ya i'rab na utafutaji wa maneno na mizizi ya Qurani (aina ya neno, mzizi, msingi wa neno, hali na muundo), ya Dkt. Kais Dukes, Chuo Kikuu cha Leeds (GNU GPL, pamoja na masharti ya matumizi ya korpusi)",
+      "masaq": "Uchambuzi huru wa i'rab unaotumika kuhakiki kila neno, wa Sawalha na wenzake, Chuo Kikuu cha Jordan (CC BY 4.0)",
+      "quranpedia": "Vitabu vya kale vya i'rab vya al-Ukbari na al-Nahhas, na al-Tibyan cha Ibn al-Ha'im kwa maana ya Kiarabu ya maneno",
+      "tanzilText": "Tahajia ya kawaida (imla'i) ya Qurani, toleo rahisi 1.1, ikilinganishwa herufi kwa herufi na msahafu ili kuonyesha rasm ya kila neno (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Huduma pana za API ya Qurani kutoka Quran.com",
+      "kfgqpcTitle": "Kiwanda cha Mfalme Fahd cha Uchapishaji wa Qurani Tukufu",
+      "kfgqpc": "Maandishi rasmi ya riwaya za Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi na Shu'bah yanayoonyeshwa kwenye msahafu na katika Visomo vya Utafiti wa Neno",
+      "mp3quran": "Mkusanyiko mpana wa wasomaji",
+      "alafasyTitle": "Mishary Rashid Alafasy",
+      "alafasy": "Adhkari za asubuhi na jioni, dua za Qurani na adhkari nyingine za Hisn al-Muslim",
+      "duraihimTitle": "Hamad al-Duraihim, IslamHouse.com",
+      "duraihim": "Sauti za adhkari za Hisn al-Muslim",
+      "removalTitle": "Kuondoa maudhui",
+      "removal": "Wamiliki wa haki wanaweza kuomba kuondolewa kwa maudhui yoyote kupitia {{supportUrl}}.",
+      "hisnmuslim": "Maandishi ya adhkari, tarjama na matamshi ya kilatini",
+      "tanzil": "Matamshi ya kilatini ya Qurani",
+      "wikipediaNames": "Maana za Majina 99 ya Allah na wachangiaji wa Wikipedia, CC BY-SA 4.0",
+      "fitrahive": "Matamshi ya kilatini ya adhkari tatu za asubuhi na jioni, Leseni ya MIT",
+      "svgrepo": "Aikoni na michoro mizuri ya chanzo huria",
+      "manropeTitle": "Fonti ya Manrope",
+      "manrope": "Familia ya kisasa ya fonti za kijiometri bila vishikio",
+      "uthmaniTitle": "Fonti ya Uthmani",
+      "uthmani": "Fonti ya Qurani ya Uthmani kwa riwaya ya Hafs kutoka Kiwanda cha Mfalme Fahd cha Uchapishaji wa Qurani Tukufu",
+      "quranComTitle": "Rasilimali za Quran.com",
+      "quranCom": "Michoro ya SVG na aikoni za majina ya sura",
+      "reactNative": "Mfumo mkuu wa programu",
+      "expo": "Jukwaa la maendeleo",
+      "reanimated": "Maktaba ya michoro inayotembea",
+      "contributorsTitle": "Wachangiaji Wetu",
+      "contributors": "Kila mmoja aliyesaidia kuiboresha {{appName}}",
+      "betaTestersTitle": "Wajaribuji wa Toleo la Beta",
+      "betaTesters": "Kwa maoni na mapendekezo yao yenye thamani kubwa",
+      "communityTitle": "Jamii ya Kiislamu",
+      "community": "Kwa msaada wao endelevu na mwongozo wao"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Badilisha Msomaji Chaguomsingi",
+    "searchPlaceholder": "Tafuta wasomaji...",
+    "completeOnly": "Wasomaji wenye Qurani nzima pekee ndio wanaoonyeshwa",
+    "noResults": "Hakuna wasomaji waliopatikana"
+  },
+  "reciterChoice": {
+    "subtitle": "Chagua jinsi unavyotaka kuchagua wasomaji unapocheza Sura",
+    "preferenceHeader": "Mapendeleo ya Uchaguzi",
+    "askEveryTime": "Uliza Kila Wakati",
+    "askEveryTimeDescription": "Chagua msomaji kila unapocheza",
+    "methodHeader": "Njia Chaguomsingi ya Uchaguzi",
+    "browseAll": "Vinjari Wasomaji Wote",
+    "browseAllDescription": "Tafuta katika mkusanyiko wetu kamili wa wasomaji",
+    "useDefault": "Tumia Msomaji Chaguomsingi",
+    "useDefaultDescription": "Tumia msomaji chaguomsingi uliyemchagua kila wakati",
+    "random": "Msomaji wa Nasibu",
+    "randomDescription": "Cheza kila sura na msomaji aliyechaguliwa kwa nasibu"
+  },
+  "storage": {
+    "loading": "Inapakia taarifa za hifadhi...",
+    "breakdownHeader": "Mgawanyo wa Hifadhi",
+    "manageHeader": "Dhibiti Hifadhi",
+    "otherApps": "Programu nyingine",
+    "downloads": "Vipakuliwa",
+    "cache": "Kache",
+    "free": "Nafasi wazi",
+    "removeDownloadsTitle": "Ondoa vipakuliwa vyote",
+    "removeDownloadsDescription": "Ondoa maudhui yote ya Qurani uliyopakua kwa matumizi ya nje ya mtandao.",
+    "removeDownloadsConfirm": "Una uhakika unataka kuondoa maudhui yote yaliyopakuliwa? Hatua hii haiwezi kutenduliwa.",
+    "removeDownloadsSuccess": "Vipakuliwa vyote vimeondolewa.",
+    "removeDownloadsError": "Imeshindwa kuondoa vipakuliwa.",
+    "clearCacheTitle": "Safisha kache",
+    "clearCacheDescription": "Fungua nafasi ya hifadhi kwa kufuta mafaili ya muda. Hatua hii pia huweka upya kichezaji na Endelea Kusikiliza. Vipakuliwa vyako havitaondolewa.",
+    "clearCacheConfirm": "Hatua hii hufuta mafaili ya muda na kuweka upya kichezaji: uchezaji husimama, na foleni yako, Endelea Kusikiliza na mipangilio ya uchezaji (kasi, marudio, kipima muda wa kulala) hufutwa. Vipakuliwa vyako havitaondolewa.",
+    "clearCacheSuccess": "Kache imesafishwa.",
+    "clearCacheError": "Imeshindwa kusafisha kache.",
+    "success": "Imefanikiwa",
+    "error": "Hitilafu"
+  },
+  "whatsNew": {
+    "empty": "Hakuna orodha ya mabadiliko inayopatikana",
+    "title": "Yaliyomo mapya katika <brand>{{appName}}</brand>",
+    "version": "Toleo {{version}}",
+    "versionRange": "Matoleo {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Toleo {{version}} · {{date}}",
+    "features": "Vipengele Vipya",
+    "improvements": "Maboresho",
+    "fixes": "Marekebisho ya Hitilafu"
+  },
+  "onboarding": {
+    "skip": "Ruka",
+    "getStarted": "Anza"
+  },
+  "version": {
+    "label": "Toleo {{version}}",
+    "withBuildType": "Toleo {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Kubadilisha hali ya mwonekano hutumika kwa programu nzima",
+    "system": "Mfumo",
+    "light": "Mwanga",
+    "dark": "Giza"
+  },
+  "mushafSettings": {
+    "title": "Mipangilio ya Msahafu",
+    "loadingSample": "Inapakia mfano...",
+    "translationError": "Hitilafu katika kupakia tarjama",
+    "transliterationError": "Hitilafu katika kupakia matamshi",
+    "on": "IMEWASHWA",
+    "off": "IMEZIMWA",
+    "viewTypeHeader": "Aina ya Mwonekano",
+    "viewMushaf": "Msahafu",
+    "viewList": "Orodha",
+    "scrollDirectionHeader": "Mwelekeo wa Kusogeza",
+    "horizontal": "Mlalo",
+    "vertical": "Wima",
+    "pageDesignHeader": "Muundo wa Ukurasa",
+    "fullscreen": "Skrini Nzima",
+    "book": "Kitabu",
+    "readingThemeHeader": "Mandhari ya Kusoma",
+    "system": "Mfumo",
+    "wordByWordHeader": "Neno kwa Neno",
+    "wordByWord": "Neno kwa Neno",
+    "englishMeanings": "Maana kwa Kiingereza",
+    "translation": "Tarjama",
+    "transliteration": "Matamshi",
+    "arabicFontSize": "Ukubwa wa Fonti ya Kiarabu",
+    "fontSize": "Ukubwa wa Fonti",
+    "translationSource": "Inatumia: Tarjama ya Saheeh International pamoja na tanbihi",
+    "textThicknessHeader": "Unene wa Maandishi",
+    "divineNamesHeader": "Majina Matukufu",
+    "highlightAllah": "Angazia Allah / Rabb",
+    "highlightAllahHelper": "Huangazia jina la Allah na vyeo vya kiungu kama Rabb katika msahafu.",
+    "thematicHighlighting": "Uangaziaji wa Kimada",
+    "thematicHelper": "Uangaziaji unaobadilishana kulingana na mada ya kifungu",
+    "fontHeader": "Fonti",
+    "tajweedColoring": "Rangi za Tajwidi",
+    "tajweedDescription": "Angazia hukumu za tajwidi kwa rangi",
+    "rewayahHeader": "Riwaya",
+    "nowReading": "Unasoma sasa",
+    "currentlyReading": "Riwaya ya sasa",
+    "rewayahExpandLabel": "Riwaya: {{name}}. Panua ili kubadilisha.",
+    "rewayahCollapseLabel": "Riwaya: {{name}}. Kunja ili kubadilisha.",
+    "previewUnavailableHeader": "Onyesho la awali la maandishi halipatikani bado",
+    "previewUnavailableLabel": "{{name}}, onyesho la awali la maandishi halipatikani bado",
+    "showDifferences": "Onyesha Tofauti",
+    "colorLegend": "Mwongozo wa rangi",
+    "fonts": {
+      "dkV1": {
+        "label": "Madani 1405",
+        "description": "Chapa ya kale ya Kiwanda cha Mfalme Fahd"
+      },
+      "dkV2": {
+        "label": "Madani 1421",
+        "description": "Chapa ya kisasa ya Kiwanda cha Mfalme Fahd"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Mtindo wa Nastaliq wa Bara Hindi"
+      },
+      "qcfV2": {
+        "label": "Msahafu 1440",
+        "description": "Chapa ya Madina 1441H, herufi kwa herufi"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Kawaida",
+        "description": "Unene halisi wa msahafu"
+      },
+      "medium": {
+        "label": "Wastani",
+        "description": "Inayoonekana wazi zaidi kidogo"
+      },
+      "bold": {
+        "label": "Nene",
+        "description": "Uwazi wa juu kabisa"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Huashiria maneno yanayotofautiana na riwaya ya Hafs. Hukumu za tajwidi katika kiwango cha herufi haziangaziwi kwa riwaya hii.",
+      "ibnKathir": "Huashiria maneno yanayotofautiana na riwaya ya Hafs na huangazia silah (kurefusha kiwakilishi) ya Ibn Kathir. Hukumu za tajwidi katika kiwango cha herufi haziangaziwi.",
+      "nafi": "Huangazia hukumu za msahafu uliochapishwa na KFGQPC: tashil, ibdal, madd al-badal, taghliz al-lam, silah na tofauti halisi za maneno. Taqlil, tarqiq al-ra na naql hazijasaidiwa bado.",
+      "abuAmr": "Huashiria tofauti halisi pekee za herufi katika maneno kutoka riwaya ya Hafs. Hukumu maalum za tajwidi za Abu Amr (idgham kabir, imala) hazijaangaziwa bado."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Tofauti ya neno",
+        "description": "Tofauti ya kiwango cha herufi kutoka riwaya ya Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Tofauti ya neno",
+        "description": "Tofauti halisi ya kiwango cha herufi kutoka riwaya ya Hafs"
+      },
+      "vowelShift": {
+        "label": "Tofauti ya irabu / muundo",
+        "description": "Mabadiliko ya irabu ya mwisho au hali ya kisarufi pekee"
+      },
+      "silah": {
+        "label": "Silah",
+        "description": "Alama ya kurefusha kiwakilishi (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Madd al-Badal",
+        "description": "Kurefusha irabu baada ya hamza"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhala",
+        "description": "Matamshi laini ya hamza"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Hamza kubadilishwa kuwa herufi ya mad"
+      },
+      "taghliz": {
+        "label": "Taghliz al-Lam",
+        "description": "Lam nzito katika neno Allah baada ya herufi za msisitizo"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Tofauti ya neno",
+        "silah": "Silah"
+      },
+      "descriptions": {
+        "wordVariant": "Neno linalosomwa tofauti na riwaya ya Hafs",
+        "silah": "Alama ya kurefusha kiwakilishi (ۥ / ۦ)",
+        "silahDifference": "Alama ya kurefusha kiwakilishi (ۥ / ۦ) inayotofautiana na Hafs"
+      },
+      "summary": {
+        "words": "Hutia rangi maneno yanayosomwa tofauti na riwaya ya Hafs. Hukumu za matamshi kama tashil, imala na taqlil haziangaziwi.",
+        "wordsAndSilah": "Hutia rangi maneno yanayosomwa tofauti na riwaya ya Hafs na kupaka rangi alama za silah. Hukumu za matamshi kama tashil, imala na taqlil haziangaziwi."
+      }
+    },
+    "hafsOnlyFont": "Kwa Hafs pekee. Fonti hii haina alama zinazotumiwa na riwaya ya {{rewayah}}.",
+    "hafsOnlyTajweed": "Kwa Hafs pekee. Haionyeshwi kwa riwaya ya {{rewayah}}.",
+    "fallback": {
+      "title": "Imeshindwa kupakia riwaya ya {{rewayah}}",
+      "body": "Riwaya ya Hafs inaonyeshwa badala yake. {{rewayah}} inabaki kuwa riwaya yako uliyochagua na itajaribiwa tena programu itakapofunguliwa wakati ujao.",
+      "retryLabel": "Jaribu kupakia riwaya ya {{rewayah}} tena",
+      "retry": "Jaribu tena",
+      "keepLabel": "Endelea kusoma kwa riwaya ya Hafs",
+      "keep": "Endelea na Hafs"
+    },
+    "rewayahNotice": {
+      "nowReading": "Unasoma sasa",
+      "stillShowing": "Bado inaonyesha riwaya ya {{rewayah}}.",
+      "showingInstead": "Inaonyesha riwaya ya {{rewayah}} badala yake.",
+      "tryAgain": "Tafadhali jaribu tena."
+    },
+    "communityReflections": "Tafakuri za Jamii",
+    "communityReflectionsHelper": "Onyesha tafakuri za jamii chini ya kila aya katika mwonekano wa orodha",
+    "indopakHafsOnly": "IndoPak huonyesha riwaya ya Hafs pekee. Kuchagua riwaya nyingine hubadilisha fonti kuwa {{font}}.",
+    "qcfOtherRewayat": "Herufi za chapa ya Msahafu 1440 ni za riwaya ya Hafs. Riwaya nyingine huonyeshwa kwa fonti ya {{font}}.",
+    "recitation": {
+      "checkLabel": "Kagua kisomo changu",
+      "checkHelper": "Huweka alama nyekundu kwenye neno unapoweza kuwa umeliruka au kutamka neno tofauti. Tajwidi na harakati hazikaguliwi.",
+      "hapticsLabel": "Tetema kwenye makosa",
+      "historyLabel": "Historia ya kisomo",
+      "historyHelper": "Aya ulizosoma, zikihifadhiwa kwenye simu hii pekee. Sauti haihifadhiwi kamwe.",
+      "historyConfirmTitle": "Futa historia ya kisomo?",
+      "historyConfirmMessage": "Hufuta aya, kuchungulia maandishi na vituo vilivyohifadhiwa kutokana na visomo vyako kwenye simu hii.",
+      "modelLabel": "Mfumo wa utambuzi",
+      "modelHelper": "Hutumiwa na maikrofoni kwenye upau wa msahafu kufuata kisomo chako. Hufanya kazi kwenye kifaa chako; sauti haiondoki kamwe kwenye simu yako. Kwa riwaya ya Hafs pekee.",
+      "modelDownloading": "Inapakua {{percent}}%",
+      "modelDownloaded": "Imepakuliwa, MB {{size}}",
+      "modelNotDownloaded": "Haijapakuliwa, MB {{size}}",
+      "removeModel": "Ondoa mfumo wa utambuzi",
+      "removeTitle": "Ondoa mfumo wa utambuzi?",
+      "removeMessage": "Hufungua nafasi ya MB {{size}}. Utapakuliwa tena utakapogusa maikrofoni wakati ujao."
+    },
+    "recitationHeader": "Kisomo"
+  }
+}
