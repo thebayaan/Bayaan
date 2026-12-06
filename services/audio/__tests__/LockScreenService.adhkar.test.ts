@@ -312,9 +312,26 @@ describe('activateAdhkar', () => {
     mushafStore.setState({playbackState: 'paused'});
     lockScreenService.activateAdhkar(asPlayer(adhkarPlayer), session);
     adhkarPlayer.clearLockScreenControls.mockClear();
+    mockMushafPlayer.setActiveForLockScreen.mockClear();
     mockActiveSource = 'mushaf';
-    mushafStore.setState({playbackState: 'playing'});
+    mushafStore.setState({playbackState: 'playing', currentSurah: 2});
     expect(adhkarPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the held entry when a paused mushaf cues the next surah or emits stale playing while adhkar owns audio', () => {
+    lockScreenService.activateAdhkar(asPlayer(adhkarPlayer), session);
+    adhkarPlayer.clearLockScreenControls.mockClear();
+    mockMushafPlayer.setActiveForLockScreen.mockClear();
+    mockActiveSource = 'adhkar';
+
+    mushafStore.setState({playbackState: 'loading', currentSurah: 3});
+    mushafStore.setState({playbackState: 'paused', currentSurah: 3});
+    mushafStore.setState({playbackState: 'playing', currentSurah: 3});
+
+    expect(adhkarPlayer.clearLockScreenControls).not.toHaveBeenCalled();
+    expect(mockMushafPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+    expect(lockScreenService.isAdhkarHeld()).toBe(true);
   });
 
   it('does not restore main when a paused mushaf goes idle while held', () => {
@@ -483,6 +500,24 @@ describe('clearAdhkar', () => {
     mockMainPlayer.setActiveForLockScreen.mockClear();
     lockScreenService.clearAdhkar(asPlayer(adhkarPlayer));
     expect(adhkarPlayer.clearLockScreenControls).toHaveBeenCalled();
+    expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+  });
+
+  it('does not flash main when adhkar clears because a paused mushaf is resuming', () => {
+    mushafStore.setState({playbackState: 'playing', currentSurah: 2});
+    mushafStore.setState({playbackState: 'paused'});
+    lockScreenService.activateAdhkar(asPlayer(adhkarPlayer), session);
+    mockMainPlayer.setActiveForLockScreen.mockClear();
+    mockMushafPlayer.setActiveForLockScreen.mockClear();
+
+    // mushafWillPlay() sets activeSource = 'mushaf' before dispatching
+    // otherAudioStarted -> clearAdhkar, followed by setPlaybackState('playing').
+    mockActiveSource = 'mushaf';
+    lockScreenService.clearAdhkar(asPlayer(adhkarPlayer));
+    expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
+
+    mushafStore.setState({playbackState: 'playing'});
+    expect(mockMushafPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
     expect(mockMainPlayer.setActiveForLockScreen).not.toHaveBeenCalled();
   });
 });
