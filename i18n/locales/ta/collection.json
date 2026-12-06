@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "தொகுப்பில் சேர்",
+    "loved": "விரும்பியவை",
+    "notes": "குறிப்புகள்",
+    "itemsCount_one": "{{count}} உருப்படி",
+    "itemsCount_other": "{{count}} உருப்படிகள்",
+    "empty": {
+      "playlists": "உங்கள் முதல் பிளேலிஸ்டை உருவாக்குங்கள்",
+      "reciters": "விருப்பங்கள் இன்னும் இல்லை",
+      "downloads": "பதிவிறக்கங்கள் இன்னும் இல்லை",
+      "loved": "விரும்பிய சூராக்கள் இன்னும் இல்லை",
+      "bookmarks": "புக்மார்க்குகள் இன்னும் இல்லை",
+      "notes": "குறிப்புகள் இன்னும் இல்லை",
+      "uploads": "பதிவேற்றங்கள் இன்னும் இல்லை"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} புக்மார்க்",
+    "count_other": "{{count}} புக்மார்க்குகள்",
+    "removeBookmark": "புக்மார்க்கை அகற்று",
+    "openingIn": "திறக்கும் ரிவாயத்",
+    "emptySubtitle": "ஆயத்துகளை இங்கே காண புக்மார்க் செய்யவும்"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} குறிப்பு",
+    "count_other": "{{count}} குறிப்புகள்",
+    "openVerse": "ஆயத்தைத் திற",
+    "editNote": "குறிப்பைத் திருத்து",
+    "deleteNote": "குறிப்பை நீக்கு",
+    "emptySubtitle": "ஆயத்துகளை இங்கே காண குறிப்புகளைச் சேர்க்கவும்"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} பிளேலிஸ்ட்",
+    "count_other": "{{count}} பிளேலிஸ்ட்கள்",
+    "emptyTitle": "பிளேலிஸ்ட்கள் இன்னும் இல்லை",
+    "emptySubtitle": "இங்கே காண பிளேலிஸ்ட்களை உருவாக்கவும்",
+    "createNew": "புதிய பிளேலிஸ்ட் உருவாக்கு"
+  },
+  "favoriteRecitersScreen": {
+    "title": "விருப்பமான காரிகள்",
+    "removeFromFavorites": "விருப்பங்களிலிருந்து அகற்று",
+    "emptyTitle": "விருப்பமான காரிகள் இன்னும் இல்லை",
+    "emptySubtitle": "இங்கே காண காரிகளைச் சேர்க்கவும்",
+    "addReciters": "காரிகளைச் சேர்",
+    "searchPlaceholder": "விருப்பமான காரிகளைத் தேடு"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} சூரா பதிவிறக்கப்பட்டது",
+    "surahsDownloaded_other": "{{count}} சூராக்கள் பதிவிறக்கப்பட்டன",
+    "removeAll": "அனைத்து பதிவிறக்கங்களையும் அகற்று",
+    "removeAllTitle": "அனைத்து பதிவிறக்கங்களையும் அகற்றவா?",
+    "removeAllConfirm": "இது இந்தச் சாதனத்தில் பதிவிறக்கப்பட்ட அனைத்து சூராக்களையும் நீக்கும். பின்னர் மீண்டும் பதிவிறக்கலாம்.",
+    "removeReciterConfirm": "இது {{reciter}} ஓதிய பதிவிறக்கப்பட்ட அனைத்து சூராக்களையும் இந்தச் சாதனத்திலிருந்து நீக்கும். பின்னர் மீண்டும் பதிவிறக்கலாம்.",
+    "playAll": "அனைத்தும் இயக்கு",
+    "emptySubtitle": "இங்கே காண சூராக்களைப் பதிவிறக்கவும்"
+  },
+  "lovedScreen": {
+    "allDownloaded": "அனைத்தும் பதிவிறக்கப்பட்டன",
+    "downloadAll": "அனைத்தும் பதிவிறக்கு",
+    "unloveAll": "விரும்பிய சூராக்கள் அனைத்தையும் அகற்று",
+    "unloveAllTitle": "விரும்பிய சூராக்கள் அனைத்தையும் அகற்றவா?",
+    "unloveAllConfirm": "இது உங்கள் விரும்பியவை பட்டியலிலிருந்து அனைத்து சூராக்களையும் அகற்றும். இதைத் திரும்பப் பெற முடியாது.",
+    "emptySubtitle": "இங்கே காண சூராக்களை விரும்பியவையில் சேர்க்கவும்",
+    "alreadyDownloadedTitle": "ஏற்கனவே பதிவிறக்கப்பட்டது",
+    "alreadyDownloadedMessage": "விரும்பிய அனைத்து சூராக்களும் ஏற்கனவே பதிவிறக்கப்பட்டுள்ளன.",
+    "downloadCompleteTitle": "பதிவிறக்கம் முடிந்தது",
+    "downloadCompleteMessage": "விரும்பிய அனைத்து சூராக்களும் பதிவிறக்கப்பட்டன.",
+    "downloadErrorTitle": "பதிவிறக்கப் பிழை",
+    "downloadErrorMessage": "சில பதிவிறக்கங்கள் தோல்வியடைந்திருக்கலாம்.",
+    "downloadFailedMessage": "எந்த சூராவையும் பதிவிறக்க முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    "downloadPartialTitle": "பதிவிறக்கம் நிறைவடைந்தது",
+    "downloadPartialMessage": "பதிவிறக்கப்பட்டவை: {{downloaded}}. தோல்வி: {{failed}}. மீதமுள்ளவற்றை மீண்டும் முயல அனைத்தும் பதிவிறக்கு என்பதைத் தேர்வு செய்யவும்."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} திலாவத்",
+    "recitationsCount_other": "{{count}} திலாவத்துகள்",
+    "removeAll": "அனைத்து பதிவேற்றங்களையும் அகற்று",
+    "removeAllTitle": "அனைத்து பதிவேற்றங்களையும் அகற்றவா?",
+    "removeAllConfirm": "இது நீங்கள் இறக்குமதி செய்த அனைத்து திலாவத்துகளையும் இந்தச் சாதனத்திலிருந்து நிரந்தரமாக நீக்கும். இதைத் திரும்பப் பெற முடியாது.",
+    "emptySubtitle": "இங்கே காண திலாவத்துகளைப் பதிவேற்றவும்",
+    "opening": "திறக்கிறது...",
+    "addRecitation": "திலாவத் சேர்",
+    "untagged": "குறியிடப்படாதது",
+    "verseShort": "ஆயத் {{verse}}",
+    "recordingType": {
+      "salah": "தொழுகை",
+      "studio": "ஸ்டுடியோ"
+    },
+    "category": {
+      "dua": "துஆ",
+      "lecture": "உரை",
+      "tafsir": "தஃப்ஸீர்",
+      "other": "மற்றவை"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "புதிய பிளேலிஸ்ட்",
+    "editTitle": "பிளேலிஸ்டைத் திருத்து",
+    "namePreview": "உங்கள் பிளேலிஸ்ட்",
+    "nameLabel": "பிளேலிஸ்ட் பெயர்",
+    "namePlaceholder": "பெயர்"
+  },
+  "searchModal": {
+    "placeholder": "பிளேலிஸ்ட்கள், காரிகள், சூராக்கள், ரிவாயத்துகளைத் தேடு...",
+    "emptyTitle": "உங்கள் தொகுப்பில் தேடு",
+    "emptySubtitle": "பிளேலிஸ்ட்கள், காரிகள், சூராக்கள், ரிவாயத்துகள் மற்றும் பதிவிறக்கங்களைத் தேடுங்கள்",
+    "searching": "தேடுகிறது...",
+    "tryDifferent": "வேறு சொற்களை முயற்சிக்கவும்",
+    "resultsCount_one": "{{count}} முடிவு",
+    "resultsCount_other": "{{count}} முடிவுகள்",
+    "unknownReciter": "அறியப்படாத காரி",
+    "inPlaylist": "{{reciter}} • «{{playlist}}» பிளேலிஸ்டில்",
+    "lovedBy": "விரும்பியவை • {{reciter}}",
+    "downloadedTitle": "பதிவிறக்கப்பட்டது: {{surah}}",
+    "rewayatAvailable_one": "{{count}} ரிவாயத் உள்ளது",
+    "rewayatAvailable_other": "{{count}} ரிவாயத்துகள் உள்ளன",
+    "rewayahBy": "{{reciter}} - {{rewayah}}",
+    "typeLoved": "விரும்பியவை",
+    "typeInPlaylist": "பிளேலிஸ்டில்"
+  },
+  "playlistDetail": {
+    "empty": "இந்த பிளேலிஸ்டில் சூராக்கள் இல்லை",
+    "notFound": "இந்த பிளேலிஸ்ட் இப்போது இல்லை"
+  },
+  "reciterDownloads": {
+    "empty": "இந்தக் காரிக்கான பதிவிறக்கங்கள் இல்லை"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} தேர்வு",
+    "withReciter": "காரி: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} ம {{minutes}} நிமி",
+    "durationHours": "{{hours}} ம",
+    "durationMinutes": "{{minutes}} நிமி",
+    "noReciterTitle": "காரி கிடைக்கவில்லை",
+    "noReciterMessage": "இந்த பிளேலிஸ்டில் உள்ள அனைத்து சூராக்களையும் ஓதிய காரியைக் கண்டறிய முடியவில்லை. வேறு பிளேலிஸ்டை முயற்சிக்கவும்.",
+    "errorTitle": "பிழை",
+    "playFailed": "பிளேலிஸ்டை இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    "shuffleFailed": "பிளேலிஸ்டைக் கலந்து இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    "playTrackFailed": "ஒலிப்பதிவை இயக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+  },
+  "playlistItem": {
+    "subtitle": "பிளேலிஸ்ட் • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "பதிவிறக்கப்பட்டது • {{surahs}}"
+  },
+  "followAlongBadge": "தொடர்ந்து ஓதுக"
+}

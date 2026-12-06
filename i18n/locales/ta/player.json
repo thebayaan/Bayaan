@@ -1,0 +1,151 @@
+{
+  "queue": {
+    "empty": "வரிசை காலியாக உள்ளது",
+    "verseShort": "ஆயத் {{verse}}",
+    "nowPlaying": "இப்போது இயங்குகிறது",
+    "upNext": "அடுத்தது",
+    "played": "இயக்கப்பட்டவை",
+    "remove": "வரிசையிலிருந்து {{title}} என்பதை அகற்று",
+    "playNext": "அடுத்து இயக்கு",
+    "repeatAll": "அனைத்தும் மீண்டும்",
+    "repeatOne": "ஒன்றை மீண்டும்",
+    "moveUp": "மேலே நகர்த்து",
+    "moveDown": "கீழே நகர்த்து",
+    "reorder": "{{title}} வரிசையை மாற்று",
+    "reorderHint": "வரிசையில் நகர்த்த இழுக்கவும்",
+    "moreFor": "{{title}} - மேலும் விருப்பங்கள்",
+    "clearUpNext": "அடுத்ததை அழி",
+    "nothingNext": "அடுத்து எதுவும் இல்லை"
+  },
+  "panes": {
+    "text": "உரை",
+    "queue": "வரிசை",
+    "reciters": "காரிகள்"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "தொழுகை",
+      "studio": "ஸ்டுடியோ"
+    },
+    "untagged": "குறியிடப்படாதது",
+    "addRecitation": "திலாவத் சேர்",
+    "emptyTitle": "பதிவேற்றங்கள் இன்னும் இல்லை",
+    "emptySubtitle": "இங்கே காண திலாவத்துகளைப் பதிவேற்றவும்"
+  },
+  "uploadPlaceholder": {
+    "hint": "சூரா உரை மற்றும் விவரங்களைக் காண இந்தத் திலாவத்திற்குக் குறியீடு சேர்க்கவும்",
+    "editDetails": "விவரங்களைத் திருத்து"
+  },
+  "verse": {
+    "footnote": "அடிக்குறிப்பு",
+    "footnoteContentUnavailable": "அடிக்குறிப்பு உள்ளடக்கம் இல்லை",
+    "footnoteDataUnavailable": "அடிக்குறிப்புத் தரவு இல்லை",
+    "wbwHafsNotice": "சொல்லுக்குச் சொல் பொருள் ஹஃப்ஸ் ரிவாயத்தில் காட்டப்படுகிறது"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}} செயலியில் {{name}} ஓதுவதைக் கேளுங்கள்",
+    "thisReciter": "இந்தக் காரி",
+    "notFound": "காரி கிடைக்கவில்லை",
+    "notFoundHint": "இந்தக் காரி தற்போது செயலியில் இல்லை.",
+    "myUploads": "என் பதிவேற்றங்கள்",
+    "sort": {
+      "asc": "ஏறு",
+      "desc": "இறங்கு",
+      "revelation": "நூஸூல்"
+    },
+    "searchPlaceholder": "சூராக்களைத் தேடு",
+    "noSurahsAvailable": "சூராக்கள் எதுவும் இல்லை",
+    "noSurahsFound": "சூராக்கள் கிடைக்கவில்லை",
+    "juzAmma": "ஜுஸ்வு அம்மா",
+    "playAll": "அனைத்தும் இயக்கு",
+    "favorite": "விருப்பம்",
+    "favorited": "விருப்பத்தில்",
+    "downloaded": "பதிவிறக்கப்பட்டது",
+    "surahCount_one": "{{count}} சூரா",
+    "surahCount_other": "{{count}} சூராக்கள்",
+    "rewayatCount_one": "{{count}} ரிவாயத்",
+    "rewayatCount_other": "{{count}} ரிவாயத்துகள்",
+    "downloadAll": {
+      "alreadyTitle": "ஏற்கனவே பதிவிறக்கப்பட்டது",
+      "alreadyMessage": "இந்த ரிவாயத்தில் காட்டப்படும் அனைத்து சூராக்களும் ஏற்கனவே பதிவிறக்கப்பட்டுள்ளன.",
+      "stoppedTitle": "பதிவிறக்கம் நிறுத்தப்பட்டது",
+      "stoppedMessage_one": "நிறுத்துவதற்கு முன் {{count}} சூரா பதிவிறக்கப்பட்டது.",
+      "stoppedMessage_other": "நிறுத்துவதற்கு முன் {{count}} சூராக்கள் பதிவிறக்கப்பட்டன.",
+      "finishedTitle": "பதிவிறக்கம் முடிந்தது",
+      "finishedMessage": "{{downloaded}} பதிவிறக்கப்பட்டது, {{failed}} தோல்வி. மீதமுள்ளவற்றை மீண்டும் முயலத் தட்டவும்.",
+      "completeTitle": "பதிவிறக்கம் நிறைவடைந்தது",
+      "completeMessage": "{{reciter}} ஓதிய அனைத்து சூராக்களும் இப்போது ஆஃப்லைனில் கிடைக்கும்.",
+      "errorTitle": "பதிவிறக்கப் பிழை",
+      "errorMessage": "சில பதிவிறக்கங்கள் தோல்வியடைந்திருக்கலாம்.",
+      "stoppedOnLeave": "அனைத்தும் பதிவிறக்குதல் நிறுத்தப்பட்டது",
+      "stoppedOnLeaveHint": "தொடர காரியின் பக்கத்தை மீண்டும் திறக்கவும்."
+    }
+  },
+  "adhkar": {
+    "otherSection": "மற்றவை",
+    "playAll": "அனைத்தும் இயக்கு",
+    "resume": "தொடர்",
+    "hideInfo": "விவரம் மறை",
+    "showInfo": "விவரம் காட்டு",
+    "reciteTimes_one": "{{count}} முறை ஓதுக",
+    "reciteTimes_other": "{{count}} முறை ஓதுக",
+    "repeatTimes": "{{times}}× மீண்டும்",
+    "dhikrCount_one": "{{count}} திக்ர்",
+    "dhikrCount_other": "{{count}} அத்கார்",
+    "tasbeeh": {
+      "a11yLabel": "தஸ்பீஹ் எண்ணி, {{target}} இல் {{current}}",
+      "a11yHint": "எண்ணிக்கையைக் கூட்டத் தட்டவும்",
+      "complete": "நிறைவடைந்தது",
+      "tapToCount": "எண்ணத் தட்டவும்",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "எண்ணியை மீட்டமை",
+      "resetA11yHint": "எண்ணிக்கையைப் பூஜ்ஜியத்திற்கு மீட்டமைக்கும்"
+    },
+    "a11y": {
+      "copyArabic": "அரபு உரையை நகலெடு",
+      "addBookmark": "புக்மார்க் சேர்",
+      "removeBookmark": "புக்மார்க்கை அகற்று",
+      "shareDhikr": "திக்ரைப் பகிர்",
+      "layoutSettings": "அமைப்பு விருப்பங்கள்",
+      "playAudio": "ஒலியை இயக்கு",
+      "pauseAudio": "ஒலியை இடைநிறுத்து",
+      "enableRepeat": "மீண்டும் இயக்குதலை இயக்கு",
+      "disableRepeat": "மீண்டும் இயக்குதலை நிறுத்து",
+      "showInstruction": "வழிகாட்டுதலைக் காட்டு",
+      "hideInstruction": "வழிகாட்டுதலை மறை",
+      "playAll": "அனைத்தும் இயக்கு",
+      "pauseAll": "அனைத்தும் இடைநிறுத்து",
+      "resumeAll": "அனைத்தும் தொடர்"
+    }
+  },
+  "playback": {
+    "failedTitle": "இந்தத் திலாவத்தை இயக்க முடியவில்லை",
+    "failedHint": "உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்."
+  },
+  "car": {
+    "ayahOf": "ஆயத் {{ayah}} / {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "முழு இயக்கியைத் திறக்கும்",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "காரியின் விவரப் பக்கத்தைத் திறக்கும்",
+    "skipBack": "{{seconds}} விநாடிகள் பின்செல்",
+    "skipForward": "{{seconds}} விநாடிகள் முன்செல்",
+    "previous": "முந்தையது",
+    "next": "அடுத்தது",
+    "love": "விருப்பம்",
+    "displayOptions": "காட்சி விருப்பங்கள்",
+    "speed": "இயக்க வேகம்",
+    "repeat": "மீண்டும்",
+    "repeatOff": "நிறுத்தம்",
+    "repeatAll": "அனைத்தும்",
+    "repeatOne": "ஒன்று",
+    "sleepTimer": "தூக்க நேரம்",
+    "ambient": "சூழல் ஒலிகள்",
+    "followAlong": "தொடர்ந்து ஓதுக",
+    "queue": "வரிசை",
+    "moreOptions": "மேலும் விருப்பங்கள்",
+    "closePlayer": "இயக்கியை மூடு",
+    "openFullProfile": "முழு விவரத்தைத் திற"
+  }
+}
