@@ -55,8 +55,6 @@ Service Layer (VerseAnnotationService.ts)
   ↓
 Zustand Stores (verseSelectionStore.ts, verseAnnotationsStore.ts)
   ↓
-Hooks (useVerseSelection, useVerseAnnotations, useVerseActions)
-  ↓
 UI (VerseItem, QuranView, Bottom Sheets)
 ```
 
@@ -215,14 +213,17 @@ interface VerseSelectionState {
 
 ```typescript
 interface VerseAnnotationsState {
-  loadedSurah: number | null;
+  loadedSurahs: Set<number>;                 // every surah loaded so far (accumulates)
   bookmarkedVerseKeys: Set<string>;          // O(1) lookup
   notedVerseKeys: Set<string>;               // O(1) lookup
   highlights: Record<string, HighlightColor>; // verseKey -> color
   loading: boolean;
 
-  // Load all annotations for a surah (called on surah change)
+  // Load the annotations of one surah, or of every surah on a mushaf page.
+  // Loads merge into the cache and never replace it; a load of a surah
+  // that is already loaded does nothing.
   loadAnnotationsForSurah(surahNumber: number): Promise<void>;
+  loadAnnotationsForSurahs(surahNumbers: number[]): Promise<void>;
 
   // Mutations (optimistic update + async SQLite write)
   toggleBookmark(verseKey: string, surahNumber: number, ayahNumber: number): Promise<boolean>;
@@ -240,7 +241,7 @@ interface VerseAnnotationsState {
 
 ### Sync Strategy
 
-- **On surah change:** Single batch query `getAnnotationsForSurah()` populates Sets/Records
+- **On surah or page change:** One `getAnnotationsForSurah()` query for each surah that is not loaded yet; the results merge into the Sets/Records
 - **On mutation:** Optimistic update to Zustand (instant UI) + async SQLite write
 - **No startup pre-loading:** Loads on-demand when the player opens a surah
 
@@ -248,17 +249,7 @@ interface VerseAnnotationsState {
 
 ## 5. Hooks
 
-### `hooks/useVerseSelection.ts`
-
-Thin wrapper over `verseSelectionStore`. Returns `selectedVerseKey`, `selectVerse`, `clearSelection`, `isSelected(verseKey)`.
-
-### `hooks/useVerseActions.ts`
-
-Zero-re-render action-only hook (follows `usePlayerActions` pattern). Returns memoized functions: `toggleBookmark`, `upsertNote`, `deleteNote`, `setHighlight`, `removeHighlight`, `showActionsSheet`.
-
-### `hooks/useVerseAnnotations.ts`
-
-Used by QuranView. Takes `surahNumber`, calls `loadAnnotationsForSurah` on change, returns `isBookmarked`, `hasNote`, `getHighlightColor` functions.
+There are no verse hooks. The UI reads `verseSelectionStore` and `verseAnnotationsStore` directly with selectors (for example `useVerseSelectionStore(s => s.selectVerse)` in `VerseItem`), and the sheets write through the annotations store. The first plan had `hooks/useVerseSelection.ts`, `hooks/useVerseAnnotations.ts` and `hooks/useVerseActions.ts`. Nothing imported them, so they were removed.
 
 ---
 
@@ -290,7 +281,7 @@ Existing `onPress` remains as a stub, reserved for future play-from-verse.
 
 **File:** `components/player/v2/PlayerContent/QuranView/index.tsx`
 
-- Subscribe to `useVerseSelection` and `useVerseAnnotations(currentSurah)`
+- Subscribe to `verseSelectionStore` and `verseAnnotationsStore` with selectors
 - Call `loadAnnotationsForSurah` when `currentSurah` changes
 - Pass annotation props to each VerseItem in `renderItem`
 - `onLongPress` calls `selectVerse()` + `SheetManager.show('verse-actions', { payload })`
@@ -378,11 +369,6 @@ store/
   verseSelectionStore.ts
   verseAnnotationsStore.ts
 
-hooks/
-  useVerseSelection.ts
-  useVerseActions.ts
-  useVerseAnnotations.ts
-
 components/
   sheets/
     VerseActionsSheet.tsx
@@ -416,12 +402,9 @@ services/AppInitializer.ts                                  — register verse a
 
 ### Step 2: Selection UX
 
-1. Create `useVerseSelection` hook
-2. Create `useVerseAnnotations` hook
-3. Create `useVerseActions` hook
-4. Update `VerseItem` with selection/annotation props
-5. Update `QuranView` to wire stores
-6. Update `PlayerContent` to clear selection on surah change
+1. Update `VerseItem` with selection/annotation props
+2. Update `QuranView` to wire stores
+3. Update `PlayerContent` to clear selection on surah change
 
 ### Step 3: Actions Sheet
 

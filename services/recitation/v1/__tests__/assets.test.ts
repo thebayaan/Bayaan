@@ -21,8 +21,8 @@ jest.mock('../../recitationAssets', () => ({
 }));
 
 const DIR = 'file:///docs/recitation/v1/';
-const MODEL = `${DIR}spliced-clean-1-int8.onnx`;
-const REFERENCE = `${DIR}ref-v2.json`;
+const MODEL = `${DIR}tilawa-v2-full-c16-l128-int8-1.onnx`;
+const REFERENCE = `${DIR}ref-v3.json`;
 const SIZES: Record<string, number> = {
   [MODEL]: V1_MODEL.bytes,
   [REFERENCE]: V1_REFERENCE.bytes,

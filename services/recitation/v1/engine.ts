@@ -8,6 +8,7 @@ import {
   type LoadedModel,
   type PositionEvent,
   type ReferenceAsset,
+  type ReferenceAssetV3,
   type SessionPolicy,
   type TilawaSession,
 } from '@tilawa/core-v1';
@@ -21,7 +22,7 @@ import type {
 import type {V1AssetPaths} from './assets';
 import type {V1MarkClass, V1MarkMessage, V1Timeline, WordTime} from './types';
 
-// Tilawa 1.0 behind the app's engine interface. Its position events become the
+// Tilawa 2.1 behind the app's engine interface. Its position events become the
 // messages the follow-along already reads (word_progress, verse_match and the
 // located / lost / tentative debug events), and its checker events become
 // v1_mark messages for the app's own check. What only the 0.4 engine has (modes,
@@ -64,8 +65,13 @@ export interface V1Engine extends RecitationEngine {
 /** The pieces of the SDK the adapter uses, so tests can stand in for them. */
 export interface V1Sdk {
   loadModel: (modelPath: string) => Promise<LoadedModel>;
-  loadReference: (referencePath: string) => Promise<ReferenceAsset>;
-  create: (model: LoadedModel, reference: ReferenceAsset) => Promise<Tilawa>;
+  loadReference: (
+    referencePath: string,
+  ) => Promise<ReferenceAsset | ReferenceAssetV3>;
+  create: (
+    model: LoadedModel,
+    reference: ReferenceAsset | ReferenceAssetV3,
+  ) => Promise<Tilawa>;
 }
 
 function stripFileScheme(uri: string): string {
@@ -90,9 +96,9 @@ export const defaultV1Sdk: V1Sdk = {
     return {manifest: full.manifest, backend, supported: full.supported};
   },
   async loadReference(referencePath) {
-    return JSON.parse(
-      await FileSystem.readAsStringAsync(referencePath),
-    ) as ReferenceAsset;
+    return JSON.parse(await FileSystem.readAsStringAsync(referencePath)) as
+      | ReferenceAsset
+      | ReferenceAssetV3;
   },
   create: (model, reference) => createTilawa({model, reference, tier: 'full'}),
 };

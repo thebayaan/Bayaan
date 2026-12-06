@@ -112,7 +112,7 @@ jest.mock('@/services/recitation/v1/assets', () => ({
   }),
   ensureV1Assets: jest.fn(),
   deleteV1Assets: jest.fn(async () => undefined),
-  V1_DOWNLOAD_MB: 72,
+  V1_DOWNLOAD_MB: 76,
 }));
 jest.mock('@/services/recitation/v1/engine', () => ({
   createTilawaV1Engine: async (
