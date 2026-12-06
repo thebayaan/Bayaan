@@ -1,0 +1,524 @@
+{
+  "followAlong": {
+    "title": "Prati učenje",
+    "description": "Trenutni učač ne podržava reprodukciju ajet po ajet. Pokušajte s jednim od ovih učača:"
+  },
+  "playbackSpeed": {
+    "title": "Brzina reprodukcije",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Tajmer za spavanje",
+    "secondsRemaining_one": "Preostala {{count}} sekunda",
+    "secondsRemaining_few": "Preostale {{count}} sekunde",
+    "secondsRemaining_other": "Preostalo {{count}} sekundi",
+    "minutesRemaining_one": "Preostala {{count}} minuta",
+    "minutesRemaining_few": "Preostale {{count}} minute",
+    "minutesRemaining_other": "Preostalo {{count}} minuta",
+    "minutesOption_one": "{{count}} min",
+    "minutesOption_few": "{{count}} min",
+    "minutesOption_other": "{{count}} min",
+    "turnOff": "Isključi tajmer"
+  },
+  "mushafLayout": {
+    "readingTheme": "Tema čitanja"
+  },
+  "themeContent": {
+    "empty": "Nema tematskih podataka za ovaj ajet.",
+    "passage": "Odlomak",
+    "verses": "Ajeti"
+  },
+  "note": {
+    "title": "Bilješka za {{ref}}",
+    "editTitle": "Uredi bilješku za {{ref}}",
+    "placeholder": "Napišite svoju bilješku ovdje…",
+    "save": "Sačuvaj bilješku",
+    "update": "Ažuriraj bilješku",
+    "delete": "Izbriši bilješku",
+    "titleWithoutRef": "Bilješka",
+    "editTitleWithoutRef": "Uredi bilješku"
+  },
+  "highlight": {
+    "title": "Boja isticanja",
+    "chooseColor": "ODABERITE BOJU",
+    "remove": "Ukloni isticanje"
+  },
+  "rewayatInfo": {
+    "title": "O rivajetima",
+    "readMore": "pročitaj više",
+    "showLess": "prikaži manje",
+    "available": "Dostupni rivajeti",
+    "explanation": "Rivajet (رواية, množina: rivajeti رِوَايَات) predstavlja poseban način učenja Kur'ana koji označava određeni put predaje unutar šire tradicije kiraeta (قِرَاءَة, množina: kiraeti قِرَاءَات).\n\nDok su kiraeti glavne škole učenja Kur'ana pripisane poznatim imamima kiraeta, rivajeti su specifični načini na koje su se ta učenja prenosila lancima prenosilaca sve do Poslanika Muhammeda ﷺ.\n\n„Kur'an je objavljen na sedam harfova (načina). Pa učite ono što vam je iz njega lahko.“\n- Sahihul-Buhari 2419, Sahihu Muslim 818\n\nNajrasprostranjeniji rivajet danas je Hafs od Asima (حَفْص عَن عَاصِم), koji se smatra standardnom verzijom u većini štampanih mushafa i prepoznatljiv je većini muslimana širom svijeta.\n\nSvaki rivajet može imati manje razlike u izgovoru, dužini vokala ili ishodištima glasova. Te razlike su isključivo zvučne prirode i nikada ne mijenjaju značenje kur'anskog teksta, jer svi predstavljaju vjerodostojne načine učenja Kur'ana koji su brižljivo sačuvani."
+  },
+  "wordReadings": {
+    "title": "Kiraeti",
+    "alike": "Uči se isto u svih 8 rivajeta",
+    "alikeWithSilah": "Uči se isto u svih 8 rivajeta; sila kod {{names}}",
+    "differs": "Uči se različito među rivajetima",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Razlikuje se od Hafsa",
+    "notRead": "Ne uči se",
+    "current": "Trenutni",
+    "readTogetherNext": "Uči se zajedno sa sljedećom riječi",
+    "readTogetherPrevious": "Uči se zajedno s prethodnom riječi",
+    "writtenJoined": "Piše se kao jedna riječ kod {{names}}",
+    "writtenApart": "Piše se kao dvije riječi kod {{names}}",
+    "verseEndHere": "Ajet {{verse}} završava nakon ove riječi kod {{names}}",
+    "noVerseEndHere": "Nijedan ajet ne završava nakon ove riječi kod {{names}}",
+    "basmalaUnnumbered": "Bismilla se ne ubraja u ajet Fatihe kod {{names}}",
+    "contextNotCovered": "{{rewayah}} nije jedan od 8 obuhvaćenih rivajeta",
+    "scope": "Obuhvata 8 rivajeta od 4 od 10 imama kiraeta. Većina razlika u pravilima izgovora, poput dužine medda i teshila, nije navedena.",
+    "source": "Tekst svakog rivajeta preuzet je iz izdanja rivajeta Kompleksa kralja Fehda.",
+    "loadFailed": "Nije moguće učitati kiraete.",
+    "groupA11y": "{{text}}, uče {{narrators}}",
+    "groupA11yCurrent": "{{text}}, uče {{narrators}}, uključujući trenutni rivajet",
+    "notReadA11y": "Ne uče {{narrators}}",
+    "notReadA11yCurrent": "Ne uče {{narrators}}, uključujući trenutni rivajet",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Dodaj u kolekciju",
+    "uploadRecitation": "Učitaj učenje",
+    "createPlaylist": "Kreiraj novu listu",
+    "addFavoriteReciter": "Dodaj omiljenog učača"
+  },
+  "selectReciter": {
+    "title": "Odaberi učača",
+    "useDefault": "Koristi zadanog učača",
+    "random": "Nasumični učač",
+    "browseAll": "Pregledaj sve učače",
+    "askEveryTime": "Pitaj svaki put",
+    "surahUnavailable": "{{reciter}} nema snimljenu suru {{surah}}",
+    "surahUnavailableHint": "Odaberite drugog učača za ovu suru."
+  },
+  "copy": {
+    "optionsTitle": "Opcije kopiranja",
+    "optionsSubtitle": "Odaberite šta želite kopirati",
+    "selectContent": "ODABERITE SADRŽAJ",
+    "arabic": "Arapski",
+    "transliteration": "Transkripcija",
+    "verseReference": "Referenca ajeta",
+    "copyToClipboard": "Kopiraj u međuspremnik",
+    "quranReference": "Kur'an {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Nova lista",
+    "editTitle": "Uredi listu",
+    "previewName": "Vaša lista",
+    "nameLabel": "Naziv liste",
+    "namePlaceholder": "npr. Jutarnja učenja"
+  },
+  "favoriteReciters": {
+    "title": "Omiljeni učači",
+    "selected_one": "Odabran {{count}}",
+    "selected_few": "Odabrana {{count}}",
+    "selected_other": "Odabrano {{count}}",
+    "rewayatCount_one": "{{count}} rivajet",
+    "rewayatCount_few": "{{count}} rivajeta",
+    "rewayatCount_other": "{{count}} rivajeta"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Pretraži učače…",
+    "empty": "Nije pronađen nijedan učač"
+  },
+  "adhkarLayout": {
+    "title": "Prikaz zikrova",
+    "arabicText": "Arapski tekst",
+    "fontSize": "Veličina pisma",
+    "showTranslation": "Prikaži prijevod",
+    "showTransliteration": "Prikaži transkripciju"
+  },
+  "share": {
+    "title": "Podijeli ajet",
+    "showBasmallah": "Prikaži Bismillu",
+    "showWatermark": "Prikaži vodeni žig",
+    "asImage": "Podijeli kao sliku",
+    "asText": "Podijeli kao tekst",
+    "link": "Podijeli link",
+    "reference": "Kur'an {{ref}}",
+    "referenceWithRewayah": "Kur'an {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Greška",
+    "addFailed": "Dodavanje sure na listu nije uspjelo",
+    "createFailed": "Kreiranje liste nije uspjelo",
+    "loved": "Voljene",
+    "creating": "Kreiranje…",
+    "yourPlaylists": "Vaše liste",
+    "empty": "Još nema lista. Kreirajte svoju prvu listu iznad!"
+  },
+  "options": {
+    "playNow": "Pusti sada",
+    "addToQueue": "Dodaj u redoslijed",
+    "addToLoved": "Dodaj u voljene",
+    "removeFromLoved": "Ukloni iz voljenih",
+    "addToCollection": "Dodaj u kolekciju",
+    "learnAboutSurah": "Saznaj više o suri",
+    "aboutSurah": "O suri {{surah}}",
+    "editDetails": "Uredi detalje",
+    "goToReciter": "Idi na učača",
+    "downloading": "Preuzimanje {{percent}}%",
+    "downloaded": "Preuzeto",
+    "shareListen": "Slušaj suru {{surah}} na {{appName}}",
+    "shareListenSurah": "Slušaj {{surah}} na {{appName}}",
+    "removeFromPlaylist": "Ukloni s liste",
+    "downloadFailedTitle": "Nije moguće preuzeti {{surah}}",
+    "downloadFailedHint": "Provjerite internet vezu i pokušajte ponovo.",
+    "downloadOfflineHint": "Nema internet veze. Povežite se na internet i pokušajte ponovo."
+  },
+  "uploads": {
+    "untagged": "Neoznačeno",
+    "categories": {
+      "dua": "Dova",
+      "lecture": "Predavanje",
+      "tafsir": "Tefsir",
+      "other": "Ostalo"
+    },
+    "versesRange": "Ajeti {{from}}-{{to}}",
+    "verse": "Ajet {{verse}}",
+    "salah": "Namaz",
+    "studio": "Studio",
+    "deleteTitle": "Izbriši učenje",
+    "deleteMessage": "Jeste li sigurni da želite izbrisati „{{title}}“?",
+    "uploadedAudio": "Učitani zvuk",
+    "upload": "Učitani zapis"
+  },
+  "organize": {
+    "categoryDua": "Dova",
+    "unknownDuration": "Nepoznato trajanje",
+    "type": "Vrsta",
+    "surah": "Sura",
+    "searchSurahs": "Pretraži sure…",
+    "verseRangeOptional": "Opseg ajeta (opcionalno)",
+    "ofVerses_one": "od {{count}} ajeta",
+    "ofVerses_few": "od {{count}} ajeta",
+    "ofVerses_other": "od {{count}} ajeta",
+    "title": "Naslov",
+    "titlePlaceholder": "npr. Jutarnji zikrovi",
+    "category": "Kategorija",
+    "searchReciters": "Pretraži učače…",
+    "createReciter": "Kreiraj „{{name}}“",
+    "customReciter": "Vlastiti učač",
+    "moreOptions": "Više opcija",
+    "rewayah": "Rivajet",
+    "style": "Stil",
+    "recording": "Snimak"
+  },
+  "verseActions": {
+    "highlight": "Istakni",
+    "addNote": "Dodaj bilješku",
+    "similarVerses": "Slični ajeti",
+    "sharedPhrases": "Zajednički izrazi",
+    "translation": "Prijevod",
+    "tafseer": "Tefsir",
+    "contentSettings": "Postavke prijevoda i tefsira",
+    "theme": "Tema",
+    "wordByWord": "Riječ po riječ",
+    "playSelection": "Pusti odabir",
+    "playFromHere": "Pusti odavde",
+    "repeat": "Ponavljaj",
+    "bookmark": "Označi",
+    "removeBookmark": "Ukloni oznaku",
+    "communityReflections": "Razmišljanja zajednice",
+    "unnumbered": "Nije numerisani ajet u rivajetu {{rewayah}}.",
+    "loadFailed": "Nije moguće učitati tekst rivajeta {{rewayah}}.",
+    "loadingText": "Učitavanje teksta rivajeta {{rewayah}}",
+    "irab": "Irab",
+    "wordStudy": "Analiza riječi",
+    "rootSearch": "Pretraga korijena"
+  },
+  "mushafPlayer": {
+    "title": "Postavke reprodukcije",
+    "selectRange": "Odaberi opseg",
+    "startingVerse": "Početni ajet",
+    "endingVerse": "Završni ajet",
+    "reciter": "Učač",
+    "play": "Pusti",
+    "reciterPickerSubtitle": "Učači sa zvukom ajet po ajet"
+  },
+  "playlistContext": {
+    "edit": "Uredi listu",
+    "download": "Preuzmi listu",
+    "delete": "Izbriši listu",
+    "deleteTitle": "Izbriši listu",
+    "deleteMessage": "Jeste li sigurni da želite izbrisati „{{name}}“? Ova radnja se ne može poništiti.",
+    "emptyTitle": "Prazna lista",
+    "emptyMessage": "Ova lista je prazna.",
+    "alreadyDownloadedTitle": "Već preuzeto",
+    "alreadyDownloadedMessage": "Sve stavke na ovoj listi su već preuzete.",
+    "completeTitle": "Preuzimanje završeno",
+    "completeMessage_one": "Uspješno preuzeta {{count}} stavka s liste „{{name}}“.",
+    "completeMessage_few": "Uspješno preuzete {{count}} stavke s liste „{{name}}“.",
+    "completeMessage_other": "Uspješno preuzeto {{count}} stavki s liste „{{name}}“.",
+    "failedTitle": "Preuzimanje neuspješno",
+    "failedMessage": "Došlo je do greške pri preuzimanju liste. Pokušajte ponovo.",
+    "partialTitle": "Preuzimanje nepotpuno",
+    "partialMessage": "Preuzeto {{downloaded}} od {{total}} s liste „{{name}}“. Pokušajte ponovo za ostatak.",
+    "downloadingPlaylist": "Preuzimanje liste…",
+    "itemsProgress_one": "{{current}} od {{count}} stavke",
+    "itemsProgress_few": "{{current}} od {{count}} stavke",
+    "itemsProgress_other": "{{current}} od {{count}} stavki"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Nastavi slušati",
+    "addToQueue": "Dodaj u redoslijed",
+    "goToReciter": "Idi na učača",
+    "addReciterToFavorites": "Dodaj učača u omiljene",
+    "removeReciterFromFavorites": "Ukloni učača iz omiljenih",
+    "addToLoved": "Dodaj u voljene",
+    "removeFromLoved": "Ukloni iz voljenih",
+    "addToCollection": "Dodaj u kolekciju",
+    "removeFromRecents": "Ukloni iz nedavnih",
+    "shareRecitation": "Slušaj učača {{reciter}} kako uči {{surah}} na {{appName}}",
+    "shareReciter": "Slušaj učača {{reciter}} na {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Ukloni preuzimanje",
+    "removeMessage": "Jeste li sigurni da želite ukloniti ovo preuzimanje?"
+  },
+  "translationContent": {
+    "notAvailable": "Prijevod nije dostupan",
+    "switch": "Promijeni",
+    "prev": "Preth.",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Postavke ponavljanja",
+    "verseRange": "Opseg ajeta",
+    "from": "Od",
+    "to": "Do",
+    "playSpeed": "Brzina reprodukcije",
+    "eachVerse": "Ponovi svaki ajet",
+    "range": "Ponovi opseg",
+    "start": "Pokreni",
+    "loop": "Neprekidno",
+    "times_one": "{{count}} put",
+    "times_few": "{{count}} puta",
+    "times_other": "{{count}} puta"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Ambijentalni zvukovi",
+    "none": "Bez zvuka",
+    "volume": "Jačina zvuka",
+    "sounds": {
+      "rain": "Kiša",
+      "forest": "Šuma",
+      "ocean": "Okean",
+      "stream": "Potok",
+      "thunder": "Grmljavina",
+      "fireplace": "Kamin",
+      "wind": "Vjetar"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "ZAJEDNIČKI IZRAZI",
+    "sharedPhrasesTitle": "Zajednički izrazi",
+    "similarWording": "SLIČAN TEKST",
+    "similarWordingTitle": "Sličan tekst",
+    "foundIn_one": "Pronađeno u {{count}} ajetu",
+    "foundIn_few": "Pronađeno u {{count}} ajeta",
+    "foundIn_other": "Pronađeno u {{count}} ajeta",
+    "goToVerse": "Idi na ajet",
+    "more_one": "+{{count}} više",
+    "more_few": "+{{count}} više",
+    "more_other": "+{{count}} više",
+    "empty": "Nema pronađenih sličnih ajeta za ovaj ajet."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Nema preuzetih tefsira",
+    "emptyMessage": "Dodirnite ovdje da preuzmete tefsir i pregledate tumačenje.",
+    "select": "Odaberi tefsir",
+    "versesRange": "AJETI {{range}}",
+    "notAvailable": "Tefsir nije dostupan za ovaj ajet"
+  },
+  "communityReflections": {
+    "loadFailed": "Nije moguće učitati razmišljanja. Pokušajte ponovo kasnije.",
+    "empty": "Još nema razmišljanja",
+    "count_one": "{{count}} razmišljanje",
+    "count_few": "{{count}} razmišljanja",
+    "count_other": "{{count}} razmišljanja",
+    "openLabel": "Otvori razmišljanje autora {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Nije numerisani ajet u rivajetu {{rewayah}}",
+    "loadFailed": "Nije moguće učitati tekst rivajeta {{rewayah}}",
+    "nothingDone": {
+      "copied": "Ništa nije kopirano.",
+      "shared": "Ništa nije podijeljeno.",
+      "saved": "Ništa nije sačuvano.",
+      "played": "Ništa nije pušteno."
+    },
+    "nothingDoneRetry": {
+      "copied": "Ništa nije kopirano. Pokušajte ponovo.",
+      "shared": "Ništa nije podijeljeno. Pokušajte ponovo.",
+      "saved": "Ništa nije sačuvano. Pokušajte ponovo.",
+      "played": "Ništa nije pušteno. Pokušajte ponovo."
+    },
+    "nothingToCopy": "Nema ničega za kopiranje",
+    "nothingToShare": "Nema ničega za dijeljenje",
+    "noOwnText": "U rivajetu {{rewayah}} ovaj odabir se uči kao dio susjednog ajeta."
+  },
+  "whichAyah": {
+    "title": "Koji je ajet?",
+    "intro": {
+      "onDevice": "Prepoznavanje radi na vašem telefonu. Zvuk se nikada ne šalje na mrežu i radi bez interneta.",
+      "download": "Potreban je mikrofon i jednokratno preuzimanje od {{size}} MB.",
+      "hafs": "Prepoznaje učenje po rivajetu Hafs. Pronalazi ajet, ali ne provjerava tedžvid.",
+      "start": "Dozvoli mikrofon i preuzmi",
+      "notNow": "Ne sada"
+    },
+    "downloading": "Preuzimanje modela prepoznavanja… {{percent}}%",
+    "loading": "Priprema…",
+    "listening": "Slušanje…",
+    "listeningHint": "Učite ili približite telefon učaču.",
+    "paused": "Pauzirano dok se poziv ili zvuk ne završi…",
+    "following": "Prati učenje",
+    "ayahHeading": "{{surah}} · Ajet {{ayah}}",
+    "twinsTitle": "Iste riječi se nalaze i u",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Otvori u Mushafu",
+    "listenAgain": "Slušaj ponovo",
+    "notFound": "Nije moguće prepoznati ovo učenje.",
+    "notFoundHint": "Pokušajte bliže učaču, uz manje buke u okolini.",
+    "openSettings": "Otvori postavke",
+    "errors": {
+      "permission": "Dozvolite pristup mikrofonu za Bayaan u Postavkama.",
+      "download": "Model prepoznavanja nije preuzet. Provjerite vezu i pokušajte ponovo.",
+      "mic": "Mikrofon je prestao raditi.",
+      "interrupted": "Slušanje je zaustavljeno jer je druga aplikacija koristila zvuk.",
+      "other": "Došlo je do greške pri pokretanju slušanja."
+    },
+    "stopped": "Slušanje zaustavljeno."
+  },
+  "recitationIntro": {
+    "title": "Prati moje učenje",
+    "follows": "Učite i stranica vas prati ajet po ajet i riječ po riječ, okrećući stranice dok napredujete.",
+    "private": "Prepoznavanje radi na vašem telefonu. Vaš glas se nikada ne šalje na mrežu i radi bez interneta.",
+    "download": "Potreban je mikrofon i jednokratno preuzimanje od {{size}} MB.",
+    "hafs": "Prati učenje po rivajetu Hafs. Pronalazi vaše mjesto, ali ne provjerava tedžvid.",
+    "start": "Dozvoli mikrofon i preuzmi",
+    "notNow": "Ne sada"
+  },
+  "recitationSummary": {
+    "title": "Nakon vašeg učenja",
+    "rangeOneSurah": "{{surah}} · ajeti {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · ajet {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Ovaj put nema ništa za provjeru.",
+    "worthChecking": "Vrijedi provjeriti",
+    "flagRef": "{{surah}} · ajet {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Možda ste preskočili ovaj ajet.",
+      "skippedWord": "Ovdje je možda preskočena riječ.",
+      "similarAyah": "Možda ste ovdje prešli na sličan ajet.",
+      "differentWord": "Ovdje je riječ možda bila drugačija."
+    },
+    "addedRef": "{{surah}} · ajet {{ayah}} · prije riječi {{word}}",
+    "wordRef": "{{surah}} · ajet {{ayah}} · riječ {{word}}",
+    "markKinds": {
+      "missed": "Možda ste propustili ovu riječ.",
+      "wrong": "Možda ste ovdje rekli drugu riječ.",
+      "added": "Ovdje se možda čula dodatna riječ.",
+      "corrected": "Vratili ste se i proučili ispravno."
+    },
+    "show": "Prikaži",
+    "retry": "Pokušaj ponovo",
+    "readCorrectly": "Proučio sam ispravno",
+    "footnote": "Ovo su mogući propusti koje je telefon čuo. Ne provjerava tedžvid niti hareke; to radi učitelj."
+  },
+  "recitationMistake": {
+    "listen": "Poslušaj ovaj ajet",
+    "listenNote": "Slušanje završava ovo učenje. Dodirnite mikrofon za ponovni početak.",
+    "continue": "Nastavi"
+  },
+  "practice": {
+    "title": "Vježba",
+    "reciteFromMemory": "Uči napamet",
+    "showAyah": "Prikaži ajet",
+    "hideAyah": "Sakrij ajet",
+    "verdict": {
+      "clean": "Ovaj put bez greške.",
+      "flagged": "Još vrijedi provjeriti:",
+      "partial": "Stali ste prije kraja.",
+      "other": "Zvučalo je kao drugi ajet.",
+      "nothing": "Bayaan nije čuo ajet."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Knjige iraba",
+    "showAll": "Cijeli ajet",
+    "showWord": "Jedna riječ",
+    "wordOf": "Riječ {{n}} od {{total}}",
+    "wordN": "riječ {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Podrazumijevano (mukadder)",
+    "agreed": "Potvrđeno dvjema nezavisnim analizama",
+    "loadFailed": "Nije moguće učitati irab.",
+    "sources": "Irab riječi generisan je iz The Quranic Treebanka (zasnovanog na Quranic Arabic Corpusu, Univerzitet u Leedsu) i unakrsno provjeren riječ po riječ s bazom MASAQ (Univerzitet u Jordanu). Tamo gdje se analize razlikuju, drugo tumačenje prikazano je kao «وجه آخر». Morfologija (korijen, obrazac, glagolski oblik, broj i rod) potiče iz istog korpusa; broj pojavljivanja vrijedi za cijeli Kur'an. Prikazano za tekst Hafs.",
+    "booksNote": "Svaki odlomak je stranica knjige koja obrađuje ovaj ajet, pa može obuhvatati i susjedne ajete.",
+    "noBooks": "U ovim knjigama nema odlomka za ovaj ajet.",
+    "passageRef": "Tom {{part}}, str. {{page}}",
+    "readMore": "Pročitaj više",
+    "readLess": "Prikaži manje",
+    "booksSources": "Tekst preuzet s Quranpedia (quranpedia.net).",
+    "morphology": "Morfologija (sarf)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Arapsko značenje",
+      "sources": "Tekst iz: {{source}}."
+    },
+    "rasm": {
+      "title": "Resm (pravopis)",
+      "uthmani": "Mushaf",
+      "imlaei": "Standardno",
+      "kind": {
+        "hadhf": "Izostavljanje (hazf)",
+        "ziyada": "Dodavanje (zijada)",
+        "badal": "Zamjena (bedel)",
+        "hamz": "Hemze (hemz)",
+        "wasl": "Spajanje (vasl)",
+        "fasl": "Razdvajanje (fasl)"
+      },
+      "note": {
+        "hadhf": "Slovo {{letter}} se ne piše u mushafu.",
+        "ziyada": "Mushaf sadrži dodatno slovo {{letter}}.",
+        "badal": "Standardno {{standard}} piše se kao {{mushaf}} u mushafu.",
+        "hamz": "Hemze se u mushafu piše kao {{mushaf}}, a u standardnom pravopisu kao {{standard}}.",
+        "wasl": "Piše se kao jedna riječ u mushafu; standardni pravopis je razdvaja.",
+        "fasl": "Piše se odvojeno u mushafu; standardni pravopis spaja riječi."
+      },
+      "sources": "Standardni pravopis iz: {{source}}. Razlike su dobijene poređenjem slovo po slovo s pravopisom mushafa; prikazane su samo one potvrđene znakovima mushafa, poznatim pravilom pisanja ili pregledom. Prikazano za tekst Hafs."
+    }
+  },
+  "wordView": {
+    "tabWords": "Riječi",
+    "tapWord": "Dodirnite riječ da je proučite",
+    "previous": "Prethodna",
+    "next": "Sljedeća",
+    "previousWord": "Prethodna riječ",
+    "nextWord": "Sljedeća riječ",
+    "announce": "{{word}}, riječ {{n}} od {{total}}",
+    "gridLabel": "Riječi ajeta {{verse}}",
+    "gridHint": "Koristite Prethodna i Sljedeća za kretanje između riječi",
+    "loadFailed": "Nije moguće učitati riječi.",
+    "noWords": "Podaci o riječima nisu dostupni za ovaj ajet.",
+    "wordRef": "{{verse}} · riječ {{n}}",
+    "hafsNote": "Značenja, zvuk, irab, morfologija i resm odnose se na Hafs.",
+    "hafsNoteReadings": "Značenja, zvuk, irab, morfologija i resm odnose se na Hafs. Kiraeti prikazuju kako se uči u rivajetu {{rewayah}}.",
+    "playWord": "Pusti riječ",
+    "audioFailed": "Reprodukcija nije uspjela",
+    "studyWord": "Prouči {{word}}",
+    "morphology": {
+      "searchRoot": "Pretraži korijen {{root}}"
+    }
+  }
+}

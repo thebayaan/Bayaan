@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Greška",
+    "unexpected": "Došlo je do neočekivane greške. Pokušajte ponovo.",
+    "storageLoadFailed": "Učitavanje informacija o pohrani nije uspjelo",
+    "timestampsUnavailable": "Vremenske oznake nisu dostupne za ovog učača u ovoj suri. Pokušajte s drugim učačem."
+  },
+  "toasts": {
+    "showingInHafs": "Prikazano u rivajetu Hafs",
+    "nowReading": "Trenutno čitate"
+  },
+  "importAudio": {
+    "fileImported": "Datoteka uvezena",
+    "editDetails": "Uredi detalje"
+  },
+  "uploads": {
+    "unknownReciter": "Nepoznat",
+    "categories": {
+      "dua": "Dova",
+      "lecture": "Predavanje",
+      "tafsir": "Tefsir",
+      "other": "Učenje"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} bajta",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} h {{minutes}} min",
+    "hours": "{{hours}} h",
+    "minutes": "{{minutes}} min"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Spremno za puštanje",
+    "selectReciters": "Odaberite učače za puštanje",
+    "morningReflections": {
+      "title": "Jutarnja razmišljanja",
+      "description": "Započnite dan nadahnjujućim surama koje bude zahvalnost i nadu"
+    },
+    "quickListen": {
+      "title": "Kratko slušanje",
+      "subtitle": "5–15 minuta",
+      "description": "Idealno za kratko slušanje tokom putovanja ili pauza"
+    },
+    "heartSofteners": {
+      "title": "Za smekšavanje srca",
+      "description": "Dirljiva i emotivna učenja koja duboko dotiču dušu"
+    },
+    "storiesProphets": {
+      "title": "Kazivanja o poslanicima",
+      "description": "Sure s kazivanjima o Allahovim poslanicima"
+    },
+    "protectionHealing": {
+      "title": "Zaštita i lijek",
+      "description": "Sure za rukju i traženje utočišta kod Allaha"
+    },
+    "mostLoved": {
+      "title": "Najvoljenije",
+      "description": "Omiljeni izbori zajednice koji nadahnjuju slušaoce širom svijeta"
+    },
+    "eveningSerenity": {
+      "title": "Večernji smiraj",
+      "description": "Smirujuće i blage sure idealne za večernje promišljanje"
+    },
+    "fridayEssentials": {
+      "title": "Sure za petak",
+      "description": "Sura El-Kehf i druga preporučena učenja petkom"
+    },
+    "focusStudy": {
+      "title": "Fokus i učenje",
+      "description": "Odmjerena, jasna učenja idealna za slušanje u pozadini"
+    },
+    "juzAmma": {
+      "title": "Amme džuz",
+      "subtitle": "30. džuz",
+      "description": "Potpuna zbirka kratkih sura iz posljednjeg džuza"
+    },
+    "memorizationStation": {
+      "title": "Kutak za hifz",
+      "description": "Kratke sure idealne za one koji započinju hifz"
+    },
+    "appEssentials": {
+      "title": "Izbor {{appName}}",
+      "description": "Naše najbolje preporuke za svakog slušaoca"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Dobrodošli u {{appName}}",
+      "subtitle": "Novo poglavlje",
+      "description": "Prekrasan Mushaf, označavanje ajeta, prijevod riječ po riječ, zikrovi, ambijentalni zvukovi i još mnogo toga."
+    },
+    "mushaf": {
+      "title": "Mushaf",
+      "description": "Poseban ekran za čitanje s potpunim osmanijskim pismom, tedžvidskim bojenjem i mirnim načinom čitanja."
+    },
+    "highlighting": {
+      "title": "Prati učenje",
+      "description": "Svaki ajet se označava usklađeno s učenjem kako nikada ne biste izgubili mjesto. Dostupno za većinu omiljenih učača, a uskoro za sve."
+    },
+    "memorize": {
+      "title": "Slušaj za hifz",
+      "description": "Ponavljajte jedan ajet, pustite opseg ajeta ili neprekidno ponavljajte cijelu stranicu. Idealno za hifz i obnavljanje."
+    },
+    "uploads": {
+      "title": "Lična učenja",
+      "description": "Uvezite vlastite zvučne snimke, označite ih podacima o suri i učaču te organizirajte svoju ličnu zbirku."
+    },
+    "ambient": {
+      "title": "Ambijentalni zvukovi",
+      "description": "Dodajte umirujuće zvukove prirode poput kiše, okeana, šume i drugih uz učenje za dublju usredotočenost."
+    },
+    "verseInteractions": {
+      "title": "Rad s ajetima",
+      "description": "Označite, istaknite bojom, dodajte bilješke, kopirajte i podijelite bilo koji ajet. Vaši zapisi ostaju usklađeni u cijeloj aplikaciji."
+    },
+    "adhkar": {
+      "title": "Zikrovi (Sjećanje na Allaha)",
+      "description": "Potpuna zbirka Hisnul-muslima sa zvučnom reprodukcijom, opcijom Pusti sve i sačuvanim favoritima."
+    },
+    "wbw": {
+      "title": "Riječ po riječ",
+      "description": "Dodirnite bilo koju riječ da vidite njeno značenje, transkripciju i gramatiku — direktno u mushafu ili plejeru."
+    },
+    "translations": {
+      "title": "Prijevodi i tefsir",
+      "description": "Pregledajte desetine prijevoda i učenih tefsira na različitim jezicima, sve dostupno za preuzimanje bez interneta."
+    },
+    "themes": {
+      "title": "Tematsko isticanje",
+      "description": "Ajeti su označeni bojama prema temama kako biste jednim pogledom vidjeli strukturu i teme svake sure."
+    },
+    "indopak": {
+      "title": "IndoPak pismo",
+      "description": "Prebacite se na IndoPak nestalik pismo u mushafu, stil koji se koristi širom Južne Azije."
+    },
+    "widgets": {
+      "title": "Vidžeti",
+      "description": "Nastavi slušati, Ajet dana, Tespih, interaktivni zikrovi i još više na početnom ekranu. iPhone nudi i vidžete zaključanog ekrana, kontrole i Siri."
+    },
+    "carplay": {
+      "title": "CarPlay i Android Auto",
+      "description": "Puštajte svoje učače, sure, liste i preuzimanja s ekrana automobila ili ih jednostavno zatražite glasom."
+    },
+    "arabic": {
+      "title": "Sada na arapskom",
+      "description": "Aplikacija je sada dostupna na arapskom s rasporedom zdesna nalijevo. Prati jezik uređaja, a možete ga promijeniti bilo kada u Postavke › Jezik."
+    },
+    "adhkarPlayback": {
+      "title": "Zikrovi bilo gdje",
+      "description": "Pusti sve nastavlja raditi kroz cijelu aplikaciju i na zaključanom ekranu, uz Aktivnost uživo na iPhoneu. Jutarnje, večernje i kur'anske dove sada uči Mišari Rašid el-Afasi."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "Medinska štampa 1441. h.g., znak po znak, s tedžvidskim bojenjem i praćenjem učenja. Možete i podebljati tekst te istaknuti Allahovo ime."
+    },
+    "search": {
+      "title": "Pametnija pretraga",
+      "description": "Svaka traka pretrage sada stavlja najbolji rezultat na vrh, oprašta greške u kucanju, zanemaruje hareke i razumije brojeve sura te poznate nazive poput „tebareke“."
+    },
+    "ipad": {
+      "title": "Redizajnirano za iPad",
+      "description": "Bočni meni zamjenjuje traku kartica, plejer se otvara u podijeljenom prikazu, a pejzažni režim prikazuje dvije sučelne stranice baš kao štampani mushaf."
+    },
+    "downloads": {
+      "title": "Preuzimanja bez interneta",
+      "description": "Preuzmite pojedinačne sure ili čitave liste kako biste mogli slušati bez internet veze."
+    },
+    "playlists": {
+      "title": "Liste",
+      "description": "Kreirajte vlastite liste, presložite zapise i izgradite sopstvenu rutinu slušanja."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Amme džuz",
+      "description": "Posljednjih 37 sura Kur'ana"
+    },
+    "sevenLong": {
+      "title": "Sedam dugih sura",
+      "description": "Es-Seb'ut-tival"
+    },
+    "heartOfQuran": {
+      "title": "Srce Kur'ana",
+      "description": "Najupečatljivije sure"
+    },
+    "dailyAdhkar": {
+      "title": "Dnevni zikrovi",
+      "description": "Sure koje se često uče svakodnevno"
+    },
+    "prophets": {
+      "title": "Kazivanja o poslanicima"
+    },
+    "mercy": {
+      "title": "Milost i oprost"
+    },
+    "faith": {
+      "title": "Iman i vjerovanje"
+    },
+    "short": {
+      "title": "Kratke sure",
+      "description": "Manje od 20 ajeta"
+    },
+    "medium": {
+      "title": "Srednje sure",
+      "description": "20–100 ajeta"
+    },
+    "long": {
+      "title": "Duge sure",
+      "description": "Više od 100 ajeta"
+    },
+    "meccan": {
+      "title": "Istaknute mekanske sure"
+    },
+    "medinan": {
+      "title": "Istaknute medinske sure"
+    },
+    "mostRecited": {
+      "title": "Najčešće učene"
+    },
+    "mostLoved": {
+      "title": "Najvoljenije u zajednici"
+    },
+    "browse": {
+      "juzAmma": "Amme džuz",
+      "dailyAdhkar": "Dnevni zikrovi",
+      "prophets": "Kazivanja o poslanicima",
+      "heartOfQuran": "Srce Kur'ana",
+      "mostRecited": "Najčešće učene",
+      "short": "Kratke sure",
+      "meccan": "Mekanske sure",
+      "medinan": "Medinske sure"
+    }
+  },
+  "juz": {
+    "amma": "Amme džuz"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murettel",
+      "mojawwad": "Mudževved",
+      "molim": "Muallim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studio",
+      "salah": "Namaz"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Zlatna",
+    "emerald": "Smaragdna",
+    "blue": "Plava",
+    "rose": "Ružičasta"
+  },
+  "readingThemes": {
+    "default": "Krem",
+    "parchment": "Pergament",
+    "white": "Bijela",
+    "sage": "Kadulja",
+    "rose": "Ružičasta",
+    "cool": "Hladna siva",
+    "sand": "Pijesak",
+    "darkDefault": "Tamnoplava",
+    "darkSepia": "Tamna sepija",
+    "oled": "Čisto crna",
+    "darkSage": "Tamna kadulja",
+    "charcoal": "Ugalj",
+    "indigo": "Indigo",
+    "darkAmber": "Tamni ćilibar"
+  },
+  "adhkarTags": {
+    "daily": "Dnevni zikrovi",
+    "prayer": "Namaz",
+    "protection": "Zaštita",
+    "health": "Zdravlje i lijek",
+    "travel": "Putovanje",
+    "food": "Hrana i piće",
+    "social": "Društvo",
+    "nature": "Priroda",
+    "spiritual": "Duhovnost",
+    "home": "Dom i porodica",
+    "clothing": "Odjeća",
+    "general": "Općenito"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Šu'be",
+      "al-bazzi": "El-Bezzi",
+      "qunbul": "Kunbul",
+      "warsh": "Verš",
+      "qalun": "Kalun",
+      "al-duri-abi-amr": "Ed-Duri (Ebu Amr)",
+      "al-susi": "Es-Susi",
+      "hisham": "Hišam",
+      "ibn-dhakwan": "Ibn Zekvan",
+      "khalaf-an-hamzah": "Halef (Hamza)",
+      "khallad": "Hallad",
+      "al-duri-al-kisai": "Ed-Duri (el-Kisai)",
+      "abu-al-harith": "Ebul-Haris",
+      "ibn-jammaz": "Ibn Džemmaz",
+      "ibn-wardan": "Ibn Verdan",
+      "rawh": "Revh",
+      "ruwais": "Ruvejs",
+      "idris": "Idris",
+      "ishaq": "Ishak"
+    },
+    "long": {
+      "hafs": "Hafs od Asima",
+      "shubah": "Šu'be od Asima",
+      "al-bazzi": "El-Bezzi od Ibn Kesira",
+      "qunbul": "Kunbul od Ibn Kesira",
+      "warsh": "Verš od Nafija",
+      "qalun": "Kalun od Nafija",
+      "al-duri-abi-amr": "Ed-Duri od Ebu Amra",
+      "al-susi": "Es-Susi od Ebu Amra",
+      "hisham": "Hišam od Ibn Amira",
+      "ibn-dhakwan": "Ibn Zekvan od Ibn Amira",
+      "khalaf-an-hamzah": "Halef od Hamze",
+      "khallad": "Hallad od Hamze",
+      "al-duri-al-kisai": "Ed-Duri od el-Kisaija",
+      "abu-al-harith": "Ebul-Haris od el-Kisaija",
+      "ibn-jammaz": "Ibn Džemmaz od Ebu Džafera",
+      "ibn-wardan": "Ibn Verdan od Ebu Džafera",
+      "rawh": "Revh od Ja'kuba",
+      "ruwais": "Ruvejs od Ja'kuba",
+      "idris": "Idris od Halefa el-Bezzara",
+      "ishaq": "Ishak od Halefa el-Bezzara"
+    },
+    "description": {
+      "hafs": "Standardni rivajet kojim uči većina islamskog svijeta",
+      "shubah": "Druga kufanska predaja od Asima",
+      "al-bazzi": "Mekanska predaja od Ibn Kesira, uči se u Meki i Jemenu",
+      "qunbul": "Druga mekanska predaja od Ibn Kesira",
+      "warsh": "Medinska predaja od Nafija — dominantna širom Sjeverne Afrike",
+      "qalun": "Druga medinska predaja od Nafija — uči se u Libiji i dijelovima Tunisa",
+      "al-duri-abi-amr": "Basranska predaja od Ebu Amra — česta u Sudanu i dijelovima Zapadne Afrike",
+      "al-susi": "Druga basranska predaja od Ebu Amra",
+      "hisham": "Damaskanska predaja od Ibn Amira",
+      "ibn-dhakwan": "Druga damaskanska predaja od Ibn Amira",
+      "khalaf-an-hamzah": "Kufanska predaja od Hamze",
+      "khallad": "Druga kufanska predaja od Hamze",
+      "al-duri-al-kisai": "Kufanska predaja od el-Kisaija (različita od Ed-Durija od Ebu Amra)",
+      "abu-al-harith": "Druga kufanska predaja od el-Kisaija",
+      "ibn-jammaz": "Medinska predaja od Ebu Džafera (Deset kiraeta)",
+      "ibn-wardan": "Druga medinska predaja od Ebu Džafera (Deset kiraeta)",
+      "rawh": "Basranska predaja od Ja'kuba (Deset kiraeta)",
+      "ruwais": "Druga basranska predaja od Ja'kuba (Deset kiraeta)",
+      "idris": "Predaja od Halefa el-Bezzara (Deset kiraeta)",
+      "ishaq": "Druga predaja od Halefa el-Bezzara (Deset kiraeta)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Verš",
+        "description": "Rivajet Verša od imama Nafija"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Kalun",
+        "description": "Rivajet Kaluna od imama Nafija"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "El-Bezzi",
+        "description": "Rivajet el-Bezzija od Ibn Kesira"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Kunbul",
+        "description": "Rivajet Kunbula od Ibn Kesira"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Ed-Duri (Ebu Amr)",
+        "description": "Rivajet ed-Durija od Ebu Amra"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Es-Susi",
+        "description": "Rivajet es-Susija od Ebu Amra"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Zekvan",
+        "description": "Rivajet Ibn Zekvana od Ibn Amira"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hišam",
+        "description": "Rivajet Hišama od Ibn Amira"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Rivajet Hafsa od imama Asima"
+      },
+      "shubah-an-assem": {
+        "displayName": "Šu'be",
+        "description": "Rivajet Šu'be od imama Asima"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Halef (Hamza)",
+        "description": "Rivajet Halefa od Hamze"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Hallad",
+        "description": "Rivajet Hallada od Hamze"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Ed-Duri (el-Kisai)",
+        "description": "Rivajet ed-Durija od el-Kisaija"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Ebul-Haris",
+        "description": "Rivajet Ebul-Harisa od el-Kisaija"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Džemmaz",
+        "description": "Rivajet Ibn Džemmaza od Ebu Džafera"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Verdan",
+        "description": "Rivajet Ibn Verdana od Ebu Džafera"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruvejs i Revh",
+        "description": "Rivajet Ruvejsa i Revha od Ja'kuba el-Hadremija"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Revh",
+        "description": "Rivajet Revha od Ja'kuba el-Hadremija"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruvejs",
+        "description": "Rivajet Ruvejsa od Ja'kuba el-Hadremija"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Rivajet Idrisa od Halefa el-Bezzara"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishak",
+        "description": "Rivajet Ishaka od Halefa el-Bezzara"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibn Kesir",
+      "abuAmr": "Ebu Amr",
+      "ibnAmir": "Ibn Amir",
+      "asim": "Asim",
+      "hamzah": "Hamza",
+      "kisai": "el-Kisai",
+      "abuJafar": "Ebu Džafer",
+      "yaqub": "Ja'kub",
+      "khalafAlBazzar": "Halef el-Bezzar",
+      "warsh": "Verš",
+      "qalun": "Kalun",
+      "bazzi": "El-Bezzi",
+      "qunbul": "Kunbul",
+      "duri": "Ed-Duri",
+      "susi": "Es-Susi",
+      "ibnDhakwan": "Ibn Zekvan",
+      "hisham": "Hišam",
+      "hafs": "Hafs",
+      "shubah": "Šu'be",
+      "khalaf": "Halef",
+      "khallad": "Hallad",
+      "abuAlHarith": "Ebul-Haris",
+      "ibnJammaz": "Ibn Džemmaz",
+      "ibnWardan": "Ibn Verdan",
+      "ruwaisAndRawh": "Ruvejs i Revh",
+      "rawh": "Revh",
+      "ruwais": "Ruvejs",
+      "idris": "Idris",
+      "ishaq": "Ishak"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Jutro i večer",
+    "beforeSleep": "Prije spavanja",
+    "wakingUp": "Pri buđenju",
+    "badDreams": "Ružan san",
+    "fearOfSleep": "Strah u snu",
+    "stirringAtNight": "Okretanje noću",
+    "enteringRestroom": "Ulazak u toalet",
+    "leavingRestroom": "Izlazak iz toaleta",
+    "beforeWudu": "Prije abdesta",
+    "afterWudu": "Poslije abdesta",
+    "leavingHome": "Izlazak iz kuće",
+    "enteringHome": "Ulazak u kuću",
+    "goingToMosque": "Odlazak u džamiju",
+    "enteringMosque": "Ulazak u džamiju",
+    "leavingMosque": "Izlazak iz džamije",
+    "hearingAdhan": "Pri slušanju ezana",
+    "openingPrayer": "Početna dova",
+    "duringRuku": "Na ruku'u",
+    "risingFromRuku": "Dizanje s ruku'a",
+    "duringSujood": "Na sedždi",
+    "betweenProstrations": "Između dvije sedžde",
+    "tashahhud": "Tešehhud",
+    "salawatInPrayer": "Salavati u namazu",
+    "beforeSalam": "Prije selama",
+    "afterPrayer": "Poslije namaza",
+    "sujoodTilawah": "Tilavet-sedžda",
+    "qunut": "Kunut",
+    "afterWitr": "Poslije vitra",
+    "againstDistraction": "Protiv vesvese u namazu",
+    "gettingDressed": "Pri oblačenju",
+    "newClothes": "Nova odjeća",
+    "complimentingClothes": "Za onoga u novoj odjeći",
+    "undressing": "Pri svlačenju",
+    "beforeEating": "Prije jela",
+    "afterEating": "Poslije jela",
+    "breakingFast": "Pri iftaru",
+    "iftarInvitation": "Za onoga ko priredi iftar",
+    "forHost": "Dova za domaćina",
+    "offeredDrink": "Za onoga ko ponudi piće",
+    "decliningFood": "Postač pozvan na jelo",
+    "startingTravel": "Dova za putovanje",
+    "ridingVehicle": "Pri ulasku u vozilo",
+    "duringJourney": "Tekbir na putovanju",
+    "travelerAtDawn": "Putnik u praskozorje",
+    "travelStop": "Zaustavljanje na putu",
+    "enteringTown": "Ulazak u grad",
+    "returningHome": "Povratak s putovanja",
+    "forTraveler": "Dova za putnika",
+    "leavingBehind": "Putnikova dova za one kod kuće",
+    "vehicleTrouble": "Posrtanje prevoznog sredstva",
+    "windBlowing": "Kada puše vjetar",
+    "whenRaining": "Kada pada kiša",
+    "afterRain": "Poslije kiše",
+    "seekingRain": "Dova za kišu",
+    "drought": "Kod suše",
+    "thunder": "Pri grmljavini",
+    "newMoon": "Pri viđenju mlađaka",
+    "firstFruits": "Pri prvim plodovima",
+    "givingSalam": "Širenje selama",
+    "respondingToSalam": "Odgovor na pozdrav",
+    "sneezing": "Pri kihanju",
+    "othersSneezing": "Kada drugi kihnu",
+    "thankingOthers": "Zahvala na dobru",
+    "loveForAllah": "Ljubav u ime Allaha",
+    "receivingBlessing": "Odgovor na dovu za bereket",
+    "receivingForgiveness": "Odgovor na dovu za oprost",
+    "afterBackbiting": "Dova za onoga koga uvrijedite",
+    "offeredWealth": "Za onoga ko ponudi imetak",
+    "praisingOthers": "Pri pohvali brata",
+    "beingPraised": "Kada vas pohvale",
+    "seeingMisfortune": "Pri viđenju iskušanog",
+    "avoidingEvilEye": "Zaštita od uroka",
+    "leavingGathering": "Keffaret sijela",
+    "inGatherings": "Na sijelima",
+    "communityEtiquette": "Adabi druženja",
+    "worryAndGrief": "Briga i tuga",
+    "anguish": "U tjeskobi",
+    "anger": "Pri srdžbi",
+    "tragedy": "Pri nedaći",
+    "goodOrBadNews": "Radosna ili tužna vijest",
+    "goodNews": "Radosna vijest",
+    "surprise": "Pri čuđenju",
+    "fear": "Pri strahu",
+    "disappointment": "Kod neželjenog događaja",
+    "difficulty": "Kod poteškoće",
+    "pain": "Kod tjelesnog bola",
+    "rudenessWhileFasting": "Kada postača vrijeđaju",
+    "fearOfHarm": "Strah od ljudi",
+    "againstShaytan": "Protiv šejtana",
+    "foilingShaytan": "Odbijanje šejtanske spletke",
+    "fearOfShirk": "Strah od širka",
+    "doubtInFaith": "Sumnja u imanu",
+    "againstDajjal": "Zaštita od Dedždžala",
+    "againstBadOmens": "Protiv sujevjerja",
+    "againstEnemy": "Protiv neprijatelja",
+    "againstOppression": "Protiv nepravde",
+    "meetingAdversary": "Susret s neprijateljem",
+    "dogBarking": "Lavež pasa noću",
+    "animalsCalling": "Kukurikanje pijetla i njakanje magarca",
+    "protectingChildren": "Zaštita djece",
+    "excellenceOfDhikr": "Vrijednost zikra",
+    "excellenceOfSalawat": "Vrijednost salavata",
+    "glorifyingAllah": "Poslanikov tesbih",
+    "istighfar": "Istigfar",
+    "istikharah": "Istihara",
+    "enteringMarket": "Ulazak na pijacu",
+    "settlingDebt": "Otplata duga",
+    "receivingLoan": "Dova za zajmodavca",
+    "forGroom": "Čestitka mladoženji",
+    "weddingNight": "Prva bračna noć",
+    "newParents": "Čestitka za novorođenče",
+    "beforeIntimacy": "Prije bračnog odnosa",
+    "visitingSick": "Posjeta bolesniku",
+    "rewardOfVisiting": "Nagrada za posjetu bolesniku",
+    "terminalIllness": "Teško oboljeli bolesnik",
+    "forDyingPerson": "Telkin na samrti",
+    "closingEyes": "Zatvaranje očiju umrlog",
+    "janazahPrayer": "Dženaza-namaz",
+    "childJanazah": "Dženaza djetetu",
+    "condolences": "Saučešće (ta'zija)",
+    "placingInGrave": "Spuštanje u kabur",
+    "afterBurial": "Poslije ukopa",
+    "visitingGraves": "Posjeta mezarju",
+    "afterSinning": "Poslije učinjenog grijeha",
+    "talbiyah": "Telbija",
+    "atBlackStone": "Kod Hadžerul-esveda",
+    "betweenCorners": "Između dva ugla Kabe",
+    "safaAndMarwah": "Safa i Merva",
+    "atMuzdalifah": "Na Muzdelifi",
+    "dayOfArafat": "Dan Arefata",
+    "stoningJamarat": "Bacanje kamenčića na džemretima",
+    "slaughtering": "Pri klanju kurbana"
+  }
+}

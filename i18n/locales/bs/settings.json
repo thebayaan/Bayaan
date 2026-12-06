@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Pohrana",
+    "about": "O aplikaciji {{appName}}",
+    "credits": "Zasluge",
+    "mushafSettings": "Postavke Mushafa",
+    "defaultReciter": "Zadani učač",
+    "reciterChoice": "Odabir učača",
+    "account": "Račun",
+    "translations": "Prijevodi i tefsiri",
+    "readingTheme": "Tema čitanja",
+    "whatsNew": "Šta je novo"
+  },
+  "index": {
+    "appearance": "Izgled",
+    "sections": {
+      "quran": "Kur'an",
+      "audio": "Zvuk i reprodukcija",
+      "appData": "Aplikacija i podaci",
+      "feedback": "Povratne informacije",
+      "about": "O aplikaciji {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Postavke Mushafa",
+        "description": "Prilagodite opcije prikaza Kur'ana"
+      },
+      "translations": {
+        "title": "Prijevodi i tefsiri",
+        "description": "Upravljajte prijevodima i tefsirima Kur'ana"
+      },
+      "defaultReciter": {
+        "title": "Zadani učač",
+        "description": "Odaberite svog omiljenog učača"
+      },
+      "reciterChoice": {
+        "title": "Odabir učača",
+        "description": "Prilagodite način odabira učača"
+      },
+      "storage": {
+        "title": "Pohrana",
+        "description": "Pregledajte i upravljajte zauzećem pohrane"
+      },
+      "rateApp": {
+        "title": "Napiši recenziju",
+        "description": "Podijelite svoje iskustvo s drugima"
+      },
+      "featureRequest": {
+        "title": "Prijedlozi funkcija",
+        "description": "Predložite poboljšanja i nove mogućnosti"
+      },
+      "support": {
+        "title": "Pomoć i podrška",
+        "description": "Zatražite pomoć pri korištenju aplikacije {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Šta je novo",
+        "description": "Pogledajte novosti u ovoj verziji"
+      },
+      "about": {
+        "title": "O aplikaciji {{appName}}",
+        "description": "Saznajte više o našoj misiji"
+      },
+      "credits": {
+        "title": "Zasluge",
+        "description": "Pogledajte saradnike i zahvale"
+      },
+      "github": {
+        "title": "Doprinesi na GitHubu",
+        "description": "{{appName}} je sada otvorenog koda. Dodajte zvjezdicu, prijavite grešku ili pošaljite PR"
+      },
+      "terms": {
+        "title": "Uslovi korištenja",
+        "description": "Pročitajte naše uslove korištenja"
+      },
+      "privacy": {
+        "title": "Politika privatnosti",
+        "description": "Pogledajte našu politiku privatnosti"
+      }
+    },
+    "analytics": {
+      "section": "PRIVATNOST",
+      "title": "Dijeli anonimne podatke o korištenju",
+      "description": "Pomozite u poboljšanju aplikacije {{appName}} putem anonimne, nelične analitike. Vaše ime i račun se nikada ne dijele."
+    }
+  },
+  "themePicker": {
+    "light": "Svijetla",
+    "dark": "Tamna",
+    "system": "Auto"
+  },
+  "about": {
+    "tagline": "Vaš saputnik u učenju Kur'ana",
+    "alhamdulillahHeading": "Elhamdulillah",
+    "alhamdulillahBody": "Hvala Allahu što nam je podario priliku da služimo Njegovoj Knjizi i ummetu. Duboko smo zahvalni što smo dobili čast da razvijamo ovu platformu koja povezuje ljude s lijepim učenjem Časnog Kur'ana.",
+    "missionHeading": "Naša misija",
+    "missionBody": "{{appName}} je posvećen tome da lijepo učenje Časnog Kur'ana učini dostupnim svima. Nastojimo pružiti smireno i intuitivno iskustvo slušanja Kur'ana uz najpoznatije svjetske učače i nekoliko ekskluzivnih zapisa na {{appName}}.",
+    "featuresHeader": "Mogućnosti",
+    "features": {
+      "offlineDownloads": {
+        "title": "Preuzimanje za slušanje bez interneta",
+        "description": "Preuzmite sure za slušanje bilo kada i bilo gdje bez internet veze"
+      },
+      "customPlaylists": {
+        "title": "Prilagođene liste",
+        "description": "Kreirajte i uređujte vlastite liste svojih omiljenih učenja"
+      },
+      "browseByJuz": {
+        "title": "Pregled po džuzovima",
+        "description": "Lahko se krećite kroz Kur'an pomoću organizacije i grupiranja po džuzovima"
+      },
+      "audioControls": {
+        "title": "Napredne audio kontrole",
+        "description": "Precizna kontrola reprodukcije uz neprekidno puštanje i podesivu brzinu učenja"
+      },
+      "highQualityAudio": {
+        "title": "Zvuk visokog kvaliteta",
+        "description": "Kristalno čista učenja najboljih svjetskih karija uz optimiziran prijenos"
+      },
+      "curatedCollections": {
+        "title": "Odabrane zbirke",
+        "description": "Pažljivo odabrane sure za različite prilike i teme"
+      },
+      "personalization": {
+        "title": "Prilagodba",
+        "description": "Prilagodite teme, akcentne boje i postavke zvuka po svojoj želji"
+      }
+    },
+    "comingSoonHeader": "Uskoro",
+    "comingSoonIntro": "Predano radimo na još više funkcija koje će obogatiti vaše putovanje s Kur'anom, uključujući:",
+    "comingSoon": {
+      "translations": {
+        "title": "Više prijevoda",
+        "description": "Pristupite prijevodima Kur'ana na različitim jezicima radi boljeg razumijevanja značenja"
+      },
+      "wordByWord": {
+        "title": "Praćenje riječ po riječ",
+        "description": "Označavanje riječi u stvarnom vremenu usklađeno s učenjem za lakše praćenje i učenje"
+      },
+      "bookmarking": {
+        "title": "Pametne oznake",
+        "description": "Sačuvajte omiljene ajete i pratite svoj napredak kroz sure"
+      },
+      "learningTools": {
+        "title": "Alati za učenje",
+        "description": "Interaktivne funkcije koje pomažu u hifzu i dubljem razumijevanju Kur'ana"
+      },
+      "community": {
+        "title": "Funkcije zajednice",
+        "description": "Povežite se s drugima, podijelite svoje iskustvo i rastite zajedno uz Kur'an"
+      }
+    },
+    "commitmentHeading": "Naša predanost",
+    "commitmentBody": "Posvećeni smo stalnom unapređenju i održavanju najviših standarda kvaliteta. Naš tim marljivo radi kako bi {{appName}} ostao pouzdana i dostojanstvena platforma za učenje Kur'ana. Inšallah, uz Allahovu pomoć, nastavit ćemo razvijati i unapređivati ove funkcije na dobrobit ummeta. Zahvalni smo vam na podršci i povratnim informacijama na ovom blagoslovljenom putu."
+  },
+  "credits": {
+    "intro": "{{appName}} ne bi bio moguć bez izvanrednog rada ovih projekata, organizacija i pojedinaca. Duboko smo zahvalni na njihovom doprinosu muslimanskoj zajednici i svijetu tehnologije.",
+    "footer": "S ❤️ napravio tim {{appName}}",
+    "sections": {
+      "quranData": "Podaci o Kur'anu",
+      "audioSources": "Izvori zvuka",
+      "adhkarSources": "Izvori zikrova",
+      "designResources": "Dizajnerski resursi",
+      "openSource": "Biblioteke otvorenog koda",
+      "specialThanks": "Posebne zahvale"
+    },
+    "items": {
+      "qul": "Napredni kur'anski podaci i informacije na nivou riječi od Tarteela",
+      "quranicTreebank": "Irab (sintaksa) cijelog Kur'ana riječ po riječ, autor NoorBayan (MIT). Morfološki podaci potiču iz Quranic Arabic Corpusa (GNU GPL)",
+      "quranicCorpus": "Morfologija iza iraba te pretrage Kur'ana po riječima i korijenima (vrsta riječi, korijen, lema, padež i način), dr. Kais Dukes, Univerzitet u Leedsu (GNU GPL, uz uslove korištenja korpusa)",
+      "masaq": "Nezavisna anotacija iraba korištena za unakrsnu provjeru svake riječi, Sawalha i sar., Univerzitet u Jordanu (CC BY 4.0)",
+      "quranpedia": "Klasična djela iraba el-Ukberija i en-Nehhasa te djelo et-Tibjan Ibnul-Haima za arapska značenja riječi",
+      "tanzilText": "Standardni (imlai) pravopis Kur'ana, Simple verzija 1.1, upoređen slovo po slovo s mushafom radi prikaza resma svake riječi (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Sveobuhvatni Kur'an API servisi od Quran.com",
+      "kfgqpcTitle": "Kompleks kralja Fehda za štampanje Časnog Kur'ana",
+      "kfgqpc": "Zvanični tekstovi rivajeta Verš, Kalun, el-Bezzi, Kunbul, ed-Duri, es-Susi i Šu'be prikazani u mushafu i u odjeljku Kiraeti pri analizi riječi",
+      "mp3quran": "Sveobuhvatna zbirka učača",
+      "alafasyTitle": "Mišari Rašid el-Afasi",
+      "alafasy": "Jutarnji i večernji zikrovi, kur'anske dove i drugi zikrovi iz Hisnul-muslima",
+      "duraihimTitle": "Hamed ed-Durejhim, IslamHouse.com",
+      "duraihim": "Audio snimci zikrova iz Hisnul-muslima",
+      "removalTitle": "Uklanjanje sadržaja",
+      "removal": "Nosioci autorskih prava mogu zatražiti uklanjanje bilo kojeg sadržaja putem {{supportUrl}}.",
+      "hisnmuslim": "Tekstovi zikrova, prijevodi i transkripcije",
+      "tanzil": "Transkripcija Kur'ana",
+      "wikipediaNames": "Značenja 99 Allahovih lijepih imena, saradnici Wikipedije, CC BY-SA 4.0",
+      "fitrahive": "Transkripcije tri jutarnja i večernja zikra, MIT licenca",
+      "svgrepo": "Lijepe ikone i ilustracije otvorenog koda",
+      "manropeTitle": "Font Manrope",
+      "manrope": "Moderna geometrijska bezserifna porodica fontova",
+      "uthmaniTitle": "Uthmani font",
+      "uthmani": "Osmanijski Hafs kur'anski font Kompleksa kralja Fehda za štampanje Časnog Kur'ana",
+      "quranComTitle": "Resursi Quran.com",
+      "quranCom": "SVG zapisi naziva sura i ikone",
+      "reactNative": "Osnovni razvojni okvir",
+      "expo": "Razvojna platforma",
+      "reanimated": "Biblioteka animacija",
+      "contributorsTitle": "Naši saradnici",
+      "contributors": "Svi koji su pomogli da {{appName}} postane bolji",
+      "betaTestersTitle": "Beta testeri",
+      "betaTesters": "Za njihove dragocjene povratne informacije i prijedloge",
+      "communityTitle": "Muslimanska zajednica",
+      "community": "Za njihovu stalnu podršku i smjernice"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Promijeni zadanog učača",
+    "searchPlaceholder": "Pretraži učače…",
+    "completeOnly": "Prikazuju se samo učači sa kompletnim Kur'anom",
+    "noResults": "Nije pronađen nijedan učač"
+  },
+  "reciterChoice": {
+    "subtitle": "Odaberite kako želite birati učače pri puštanju sura",
+    "preferenceHeader": "Postavka odabira",
+    "askEveryTime": "Pitaj svaki put",
+    "askEveryTimeDescription": "Odaberite učača svaki put kada pustite suru",
+    "methodHeader": "Zadani način odabira",
+    "browseAll": "Pregledaj sve učače",
+    "browseAllDescription": "Pretražite našu potpunu zbirku učača",
+    "useDefault": "Koristi zadanog učača",
+    "useDefaultDescription": "Uvijek koristi vašeg odabranog zadanog učača",
+    "random": "Nasumični učač",
+    "randomDescription": "Pusti svaku suru uz nasumično odabranog učača"
+  },
+  "storage": {
+    "loading": "Učitavanje informacija o pohrani…",
+    "breakdownHeader": "Pregled pohrane",
+    "manageHeader": "Upravljanje pohranom",
+    "otherApps": "Druge aplikacije",
+    "downloads": "Preuzimanja",
+    "cache": "Keš",
+    "free": "Slobodno",
+    "removeDownloadsTitle": "Ukloni sva preuzimanja",
+    "removeDownloadsDescription": "Uklonite sav kur'anski sadržaj koji ste preuzeli za korištenje bez interneta.",
+    "removeDownloadsConfirm": "Jeste li sigurni da želite ukloniti sav preuzeti sadržaj? Ova radnja se ne može poništiti.",
+    "removeDownloadsSuccess": "Sva preuzimanja su uklonjena.",
+    "removeDownloadsError": "Uklanjanje preuzimanja nije uspjelo.",
+    "clearCacheTitle": "Očisti keš",
+    "clearCacheDescription": "Oslobodite prostor brisanjem privremenih datoteka. Ovo također resetuje plejer i odjeljak Nastavi slušati. Vaša preuzimanja neće biti uklonjena.",
+    "clearCacheConfirm": "Ovo briše privremene datoteke i resetuje plejer: reprodukcija se zaustavlja, a redoslijed, Nastavi slušati i postavke reprodukcije (brzina, ponavljanje, tajmer za spavanje) se brišu. Vaša preuzimanja ostaju sačuvana.",
+    "clearCacheSuccess": "Keš je očišćen.",
+    "clearCacheError": "Čišćenje keša nije uspjelo.",
+    "success": "Uspješno",
+    "error": "Greška"
+  },
+  "whatsNew": {
+    "empty": "Nema dostupne liste izmjena",
+    "title": "Novosti u <brand>{{appName}}</brand>",
+    "version": "Verzija {{version}}",
+    "versionRange": "Verzije {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Verzija {{version}} · {{date}}",
+    "features": "Nove funkcije",
+    "improvements": "Poboljšanja",
+    "fixes": "Ispravke grešaka"
+  },
+  "onboarding": {
+    "skip": "Preskoči",
+    "getStarted": "Započni"
+  },
+  "version": {
+    "label": "Verzija {{version}}",
+    "withBuildType": "Verzija {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Promjena načina prikaza primjenjuje se na cijelu aplikaciju",
+    "system": "Sistem",
+    "light": "Svijetla",
+    "dark": "Tamna"
+  },
+  "mushafSettings": {
+    "title": "Postavke Mushafa",
+    "loadingSample": "Učitavanje uzorka…",
+    "translationError": "Greška pri učitavanju prijevoda",
+    "transliterationError": "Greška pri učitavanju transkripcije",
+    "on": "UKLJ.",
+    "off": "ISKLJ.",
+    "viewTypeHeader": "Vrsta prikaza",
+    "viewMushaf": "Mushaf",
+    "viewList": "Lista",
+    "scrollDirectionHeader": "Smjer pomjeranja",
+    "horizontal": "Vodoravno",
+    "vertical": "Uspravno",
+    "pageDesignHeader": "Dizajn stranice",
+    "fullscreen": "Cijeli ekran",
+    "book": "Knjiga",
+    "readingThemeHeader": "Tema čitanja",
+    "system": "Sistem",
+    "wordByWordHeader": "Riječ po riječ",
+    "wordByWord": "Riječ po riječ",
+    "englishMeanings": "Engleska značenja",
+    "translation": "Prijevod",
+    "transliteration": "Transkripcija",
+    "arabicFontSize": "Veličina arapskog pisma",
+    "fontSize": "Veličina pisma",
+    "translationSource": "Korišteno: Saheeh International prijevod s fusnotama",
+    "textThicknessHeader": "Debljina teksta",
+    "divineNamesHeader": "Uzvišena imena",
+    "highlightAllah": "Istakni Allah / Rabb",
+    "highlightAllahHelper": "Ističe Allahovo ime i uzvišene nazive poput Rabb u mushafu.",
+    "thematicHighlighting": "Tematsko isticanje",
+    "thematicHelper": "Naizmjenično isticanje po tematskim cjelinama",
+    "fontHeader": "Font",
+    "tajweedColoring": "Tedžvidsko bojenje",
+    "tajweedDescription": "Označi tedžvidska pravila bojama",
+    "rewayahHeader": "Rivajet",
+    "nowReading": "Trenutno čitate",
+    "currentlyReading": "Trenutni rivajet",
+    "rewayahExpandLabel": "Rivajet: {{name}}. Proširite za promjenu.",
+    "rewayahCollapseLabel": "Rivajet: {{name}}. Skupite za promjenu.",
+    "previewUnavailableHeader": "Pregled teksta još nije dostupan",
+    "previewUnavailableLabel": "{{name}}, pregled teksta još nije dostupan",
+    "showDifferences": "Prikaži razlike",
+    "colorLegend": "Legenda boja",
+    "fonts": {
+      "dkV1": {
+        "label": "Medinski 1405",
+        "description": "Klasično izdanje Kompleksa kralja Fehda"
+      },
+      "dkV2": {
+        "label": "Medinski 1421",
+        "description": "Savremeno izdanje Kompleksa kralja Fehda"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Južnoazijski nestalik stil"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "Medinska štampa 1441. h.g., znak po znak"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Normalno",
+        "description": "Izvorna debljina mushafa"
+      },
+      "medium": {
+        "label": "Srednje",
+        "description": "Nešto izraženije"
+      },
+      "bold": {
+        "label": "Podebljano",
+        "description": "Maksimalna izraženost"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Označava riječi koje se razlikuju od rivajeta Hafs. Tedžvidska pravila na nivou slova nisu istaknuta za ovaj rivajet.",
+      "ibnKathir": "Označava riječi koje se razlikuju od rivajeta Hafs i ističe silu (duženje zamjenice) kod Ibn Kesira. Tedžvidska pravila na nivou slova nisu istaknuta.",
+      "nafi": "Ističe pravila zabilježena u štampanom mushafu Kompleksa kralja Fehda: teshil, ibdal, meddul-bedel, taglizul-lam, silu i stvarne razlike u riječima. Taklil, terkikur-ra i nakl još nisu podržani.",
+      "abuAmr": "Označava samo stvarne razlike u riječima na nivou slova u odnosu na Hafs. Tedžvidska pravila svojstvena Ebu Amru (idgam kebir, imala) još nisu istaknuta."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Varijanta riječi",
+        "description": "Razlika na nivou slova u odnosu na Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Varijanta riječi",
+        "description": "Stvarna razlika na nivou slova u odnosu na Hafs"
+      },
+      "vowelShift": {
+        "label": "Promjena hareke / iraba",
+        "description": "Samo promjena završnog vokala ili načina"
+      },
+      "silah": {
+        "label": "Sila",
+        "description": "Znak za duženje zamjenice (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Meddul-bedel",
+        "description": "Duženje vokala poslije hemzeta"
+      },
+      "tashil": {
+        "label": "Teshil / Musehhele",
+        "description": "Ublaženi izgovor hemzeta"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Zamjena hemzeta dugim vokalom"
+      },
+      "taghliz": {
+        "label": "Taglizul-lam",
+        "description": "Krupni lam u riječi Allah poslije krupnih slova"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Varijanta riječi",
+        "silah": "Sila"
+      },
+      "descriptions": {
+        "wordVariant": "Riječ koja se uči drugačije nego kod Hafsa",
+        "silah": "Znak za duženje zamjenice (ۥ / ۦ)",
+        "silahDifference": "Znak za duženje zamjenice (ۥ / ۦ) koji se razlikuje od Hafsa"
+      },
+      "summary": {
+        "words": "Oboji riječi koje se uče drugačije nego kod Hafsa. Pravila izgovora poput teshila, imale i taklila nisu istaknuta.",
+        "wordsAndSilah": "Oboji riječi koje se uče drugačije nego kod Hafsa i ističe znakove sile. Pravila izgovora poput teshila, imale i taklila nisu istaknuta."
+      }
+    },
+    "hafsOnlyFont": "Samo za Hafs. Ovaj font nema znakove koje koristi rivajet {{rewayah}}.",
+    "hafsOnlyTajweed": "Samo za Hafs. Ne prikazuje se za rivajet {{rewayah}}.",
+    "fallback": {
+      "title": "Nije moguće učitati rivajet {{rewayah}}",
+      "body": "Umjesto toga prikazuje se Hafs. {{rewayah}} ostaje vaš odabrani rivajet i pokušat će se ponovo učitati pri sljedećem pokretanju aplikacije.",
+      "retryLabel": "Pokušaj ponovo učitati rivajet {{rewayah}}",
+      "retry": "Pokušaj ponovo",
+      "keepLabel": "Nastavi čitati u rivajetu Hafs",
+      "keep": "Zadrži Hafs"
+    },
+    "rewayahNotice": {
+      "nowReading": "Trenutno čitate",
+      "stillShowing": "I dalje se prikazuje rivajet {{rewayah}}.",
+      "showingInstead": "Umjesto toga prikazuje se rivajet {{rewayah}}.",
+      "tryAgain": "Pokušajte ponovo."
+    },
+    "communityReflections": "Razmišljanja zajednice",
+    "communityReflectionsHelper": "Prikaži razmišljanja zajednice ispod svakog ajeta u prikazu liste",
+    "indopakHafsOnly": "IndoPak prikazuje samo Hafs. Odabirom drugog rivajeta font se mijenja u {{font}}.",
+    "qcfOtherRewayat": "Štampani znakovi Mushafa 1440 su za Hafs. Ostali rivajeti se prikazuju u fontu {{font}}.",
+    "recitation": {
+      "checkLabel": "Provjeri moje učenje",
+      "checkHelper": "Označava riječ crvenom bojom ako ste je možda preskočili ili izgovorili drugačije. Tedžvid i hareke se ne provjeravaju.",
+      "hapticsLabel": "Vibracija kod greške",
+      "historyLabel": "Historija učenja",
+      "historyHelper": "Koje ste ajete proučili čuva se samo na ovom telefonu. Zvuk se nikada ne snima.",
+      "historyConfirmTitle": "Obrisati historiju učenja?",
+      "historyConfirmMessage": "Briše ajete, poglede na tekst i pauze sačuvane iz vaših učenja na ovom telefonu.",
+      "modelLabel": "Model prepoznavanja",
+      "modelHelper": "Koristi ga mikrofon u traci Mushafa za praćenje vašeg učenja. Radi na vašem uređaju; zvuk nikada ne napušta telefon. Samo za Hafs.",
+      "modelDownloading": "Preuzimanje {{percent}}%",
+      "modelDownloaded": "Preuzeto, {{size}} MB",
+      "modelNotDownloaded": "Nije preuzeto, {{size}} MB",
+      "removeModel": "Ukloni model prepoznavanja",
+      "removeTitle": "Ukloniti model prepoznavanja?",
+      "removeMessage": "Oslobađa {{size}} MB. Ponovo će se preuzeti sljedeći put kada dodirnete mikrofon."
+    },
+    "recitationHeader": "Učenje"
+  }
+}

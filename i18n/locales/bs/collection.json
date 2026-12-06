@@ -1,0 +1,157 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Dodaj u kolekciju",
+    "loved": "Voljene",
+    "notes": "Bilješke",
+    "itemsCount_one": "{{count}} stavka",
+    "itemsCount_few": "{{count}} stavke",
+    "itemsCount_other": "{{count}} stavki",
+    "empty": {
+      "playlists": "Kreirajte svoju prvu listu",
+      "reciters": "Još nema omiljenih",
+      "downloads": "Još nema preuzimanja",
+      "loved": "Još nema voljenih sura",
+      "bookmarks": "Još nema oznaka",
+      "notes": "Još nema bilješki",
+      "uploads": "Još nema učitanih zapisa"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} oznaka",
+    "count_few": "{{count}} oznake",
+    "count_other": "{{count}} oznaka",
+    "removeBookmark": "Ukloni oznaku",
+    "openingIn": "Otvara se u",
+    "emptySubtitle": "Označite ajete da biste ih vidjeli ovdje"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} bilješka",
+    "count_few": "{{count}} bilješke",
+    "count_other": "{{count}} bilješki",
+    "openVerse": "Otvori ajet",
+    "editNote": "Uredi bilješku",
+    "deleteNote": "Izbriši bilješku",
+    "emptySubtitle": "Dodajte bilješke na ajete da biste ih vidjeli ovdje"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} lista",
+    "count_few": "{{count}} liste",
+    "count_other": "{{count}} lista",
+    "emptyTitle": "Još nema lista",
+    "emptySubtitle": "Kreirajte liste da biste ih vidjeli ovdje",
+    "createNew": "Kreiraj novu listu"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Omiljeni učači",
+    "removeFromFavorites": "Ukloni iz omiljenih",
+    "emptyTitle": "Još nema omiljenih učača",
+    "emptySubtitle": "Dodajte učače da biste ih vidjeli ovdje",
+    "addReciters": "Dodaj učače",
+    "searchPlaceholder": "Pretraži omiljene učače"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "Preuzeta {{count}} sura",
+    "surahsDownloaded_few": "Preuzete {{count}} sure",
+    "surahsDownloaded_other": "Preuzeto {{count}} sura",
+    "removeAll": "Ukloni sva preuzimanja",
+    "removeAllTitle": "Ukloniti sva preuzimanja?",
+    "removeAllConfirm": "Ovo briše svaku preuzetu suru s ovog uređaja. Možete ih kasnije ponovo preuzeti.",
+    "removeReciterConfirm": "Ovo briše svaku preuzetu suru učača {{reciter}} s ovog uređaja. Možete ih kasnije ponovo preuzeti.",
+    "playAll": "Pusti sve",
+    "emptySubtitle": "Preuzmite sure da biste ih vidjeli ovdje"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Sve preuzeto",
+    "downloadAll": "Preuzmi sve",
+    "unloveAll": "Ukloni sve voljene sure",
+    "unloveAllTitle": "Ukloniti sve voljene sure?",
+    "unloveAllConfirm": "Ovo uklanja sve sure s vaše liste Voljene. Ova radnja se ne može poništiti.",
+    "emptySubtitle": "Označite sure kao voljene da biste ih vidjeli ovdje",
+    "alreadyDownloadedTitle": "Već preuzeto",
+    "alreadyDownloadedMessage": "Sve voljene sure su već preuzete.",
+    "downloadCompleteTitle": "Preuzimanje završeno",
+    "downloadCompleteMessage": "Sve voljene sure su preuzete.",
+    "downloadErrorTitle": "Greška pri preuzimanju",
+    "downloadErrorMessage": "Neka preuzimanja možda nisu uspjela.",
+    "downloadFailedMessage": "Nijedna sura nije mogla biti preuzeta. Provjerite internet vezu i pokušajte ponovo.",
+    "downloadPartialTitle": "Preuzimanje završeno",
+    "downloadPartialMessage": "Preuzeto: {{downloaded}}. Neuspješno: {{failed}}. Ponovo odaberite „Preuzmi sve“ da pokušate za ostatak."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} učenje",
+    "recitationsCount_few": "{{count}} učenja",
+    "recitationsCount_other": "{{count}} učenja",
+    "removeAll": "Ukloni sve učitane zapise",
+    "removeAllTitle": "Ukloniti sve učitane zapise?",
+    "removeAllConfirm": "Ovo trajno briše sva vaša uvezena učenja s ovog uređaja. Ova radnja se ne može poništiti.",
+    "emptySubtitle": "Učitajte učenja da biste ih vidjeli ovdje",
+    "opening": "Otvaranje…",
+    "addRecitation": "Dodaj učenje",
+    "untagged": "Neoznačeno",
+    "verseShort": "a. {{verse}}",
+    "recordingType": {
+      "salah": "Namaz",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Dova",
+      "lecture": "Predavanje",
+      "tafsir": "Tefsir",
+      "other": "Ostalo"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Nova lista",
+    "editTitle": "Uredi listu",
+    "namePreview": "Vaša lista",
+    "nameLabel": "Naziv liste",
+    "namePlaceholder": "Naziv"
+  },
+  "searchModal": {
+    "placeholder": "Pretraži liste, učače, sure, rivajete…",
+    "emptyTitle": "Pretražite svoju kolekciju",
+    "emptySubtitle": "Pretražite liste, učače, sure, rivajete i preuzimanja",
+    "searching": "Pretraživanje…",
+    "tryDifferent": "Pokušajte s drugim ključnim riječima",
+    "resultsCount_one": "{{count}} rezultat",
+    "resultsCount_few": "{{count}} rezultata",
+    "resultsCount_other": "{{count}} rezultata",
+    "unknownReciter": "Nepoznat učač",
+    "inPlaylist": "{{reciter}} • na listi „{{playlist}}“",
+    "lovedBy": "Voljeno • {{reciter}}",
+    "downloadedTitle": "Preuzeto: {{surah}}",
+    "rewayatAvailable_one": "Dostupan {{count}} rivajet",
+    "rewayatAvailable_few": "Dostupna {{count}} rivajeta",
+    "rewayatAvailable_other": "Dostupno {{count}} rivajeta",
+    "rewayahBy": "{{rewayah}} · {{reciter}}",
+    "typeLoved": "Voljeno",
+    "typeInPlaylist": "Na listi"
+  },
+  "playlistDetail": {
+    "empty": "Nema sura na ovoj listi",
+    "notFound": "Ova lista više ne postoji"
+  },
+  "reciterDownloads": {
+    "empty": "Nema preuzimanja za ovog učača"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Izbor {{appName}}",
+    "withReciter": "učač {{reciter}}",
+    "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+    "durationHours": "{{hours}} h",
+    "durationMinutes": "{{minutes}} min",
+    "noReciterTitle": "Nema dostupnog učača",
+    "noReciterMessage": "Nije pronađen učač sa svim surama s ove liste. Pokušajte s drugom listom.",
+    "errorTitle": "Greška",
+    "playFailed": "Nije moguće pustiti listu. Pokušajte ponovo.",
+    "shuffleFailed": "Nije moguće nasumično pustiti listu. Pokušajte ponovo.",
+    "playTrackFailed": "Nije moguće pustiti zapis. Pokušajte ponovo."
+  },
+  "playlistItem": {
+    "subtitle": "Lista • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Preuzeto • {{surahs}}"
+  },
+  "followAlongBadge": "Prati učenje"
+}

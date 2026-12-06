@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "Redoslijed je prazan",
+    "verseShort": "a. {{verse}}",
+    "nowPlaying": "Trenutno se pušta",
+    "upNext": "Sljedeće",
+    "played": "Odslušano",
+    "remove": "Ukloni {{title}} iz redoslijeda",
+    "playNext": "Pusti sljedeće",
+    "repeatAll": "Ponavljaj sve",
+    "repeatOne": "Ponavljaj jedno",
+    "moveUp": "Pomjeri gore",
+    "moveDown": "Pomjeri dolje",
+    "reorder": "Promijeni redoslijed za {{title}}",
+    "reorderHint": "Povucite za premještanje u redoslijedu",
+    "moreFor": "Više opcija za {{title}}",
+    "clearUpNext": "Očisti sljedeće",
+    "nothingNext": "Nema ništa sljedeće"
+  },
+  "panes": {
+    "text": "Tekst",
+    "queue": "Redoslijed",
+    "reciters": "Učači"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Namaz",
+      "studio": "Studio"
+    },
+    "untagged": "Neoznačeno",
+    "addRecitation": "Dodaj učenje",
+    "emptyTitle": "Još nema učitanih zapisa",
+    "emptySubtitle": "Učitajte učenja da biste ih vidjeli ovdje"
+  },
+  "uploadPlaceholder": {
+    "hint": "Označite ovo učenje da biste vidjeli tekst sure i detalje",
+    "editDetails": "Uredi detalje"
+  },
+  "verse": {
+    "footnote": "Fusnota",
+    "footnoteContentUnavailable": "Sadržaj fusnote nije dostupan",
+    "footnoteDataUnavailable": "Podaci fusnote nisu dostupni",
+    "wbwHafsNotice": "Prikaz riječ po riječ je prema rivajetu Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Slušaj učača {{name}} na {{appName}}",
+    "thisReciter": "ovog učača",
+    "notFound": "Učač nije pronađen",
+    "notFoundHint": "Ovaj učač trenutno nije dostupan u aplikaciji.",
+    "myUploads": "Moji zapisi",
+    "sort": {
+      "asc": "Rastuće",
+      "desc": "Silazno",
+      "revelation": "Objava"
+    },
+    "searchPlaceholder": "Pretraži sure",
+    "noSurahsAvailable": "Nema dostupnih sura",
+    "noSurahsFound": "Nije pronađena nijedna sura",
+    "juzAmma": "Amme džuz",
+    "playAll": "Pusti sve",
+    "favorite": "Omiljeni",
+    "favorited": "U omiljenim",
+    "downloaded": "Preuzeto",
+    "surahCount_one": "{{count}} sura",
+    "surahCount_few": "{{count}} sure",
+    "surahCount_other": "{{count}} sura",
+    "rewayatCount_one": "{{count}} rivajet",
+    "rewayatCount_few": "{{count}} rivajeta",
+    "rewayatCount_other": "{{count}} rivajeta",
+    "downloadAll": {
+      "alreadyTitle": "Već preuzeto",
+      "alreadyMessage": "Sve prikazane sure su već preuzete za ovaj rivajet.",
+      "stoppedTitle": "Preuzimanje zaustavljeno",
+      "stoppedMessage_one": "Preuzeta {{count}} sura prije zaustavljanja.",
+      "stoppedMessage_few": "Preuzete {{count}} sure prije zaustavljanja.",
+      "stoppedMessage_other": "Preuzeto {{count}} sura prije zaustavljanja.",
+      "finishedTitle": "Preuzimanje završeno",
+      "finishedMessage": "Preuzeto: {{downloaded}}, neuspješno: {{failed}}. Dodirnite ponovo za ostatak.",
+      "completeTitle": "Preuzimanje dovršeno",
+      "completeMessage": "Sve sure učača {{reciter}} sada su dostupne bez interneta.",
+      "errorTitle": "Greška pri preuzimanju",
+      "errorMessage": "Neka preuzimanja možda nisu uspjela.",
+      "stoppedOnLeave": "Preuzimanje svih zaustavljeno",
+      "stoppedOnLeaveHint": "Ponovo otvorite profil učača za nastavak."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Ostalo",
+    "playAll": "Pusti sve",
+    "resume": "Nastavi",
+    "hideInfo": "Sakrij info",
+    "showInfo": "Prikaži info",
+    "reciteTimes_one": "Prouči {{count}} put",
+    "reciteTimes_few": "Prouči {{count}} puta",
+    "reciteTimes_other": "Prouči {{count}} puta",
+    "repeatTimes": "Ponovi {{times}}×",
+    "dhikrCount_one": "{{count}} zikr",
+    "dhikrCount_few": "{{count}} zikra",
+    "dhikrCount_other": "{{count}} zikrova",
+    "tasbeeh": {
+      "a11yLabel": "Tespih brojač, {{current}} od {{target}}",
+      "a11yHint": "Dodirnite da povećate broj",
+      "complete": "Završeno",
+      "tapToCount": "Dodirnite za brojanje",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Resetuj brojač",
+      "resetA11yHint": "Vraća brojač na nulu"
+    },
+    "a11y": {
+      "copyArabic": "Kopiraj arapski tekst",
+      "addBookmark": "Dodaj oznaku",
+      "removeBookmark": "Ukloni oznaku",
+      "shareDhikr": "Podijeli zikr",
+      "layoutSettings": "Postavke prikaza",
+      "playAudio": "Pusti zvuk",
+      "pauseAudio": "Pauziraj zvuk",
+      "enableRepeat": "Uključi ponavljanje",
+      "disableRepeat": "Isključi ponavljanje",
+      "showInstruction": "Prikaži uputstvo",
+      "hideInstruction": "Sakrij uputstvo",
+      "playAll": "Pusti sve",
+      "pauseAll": "Pauziraj sve",
+      "resumeAll": "Nastavi sve"
+    }
+  },
+  "playback": {
+    "failedTitle": "Nije moguće pustiti ovo učenje",
+    "failedHint": "Provjerite internet vezu i pokušajte ponovo."
+  },
+  "car": {
+    "ayahOf": "Ajet {{ayah}} od {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Otvara puni plejer",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Otvara profil učača",
+    "skipBack": "Nazad {{seconds}} sekundi",
+    "skipForward": "Naprijed {{seconds}} sekundi",
+    "previous": "Prethodno",
+    "next": "Sljedeće",
+    "love": "Voljeno",
+    "displayOptions": "Opcije prikaza",
+    "speed": "Brzina reprodukcije",
+    "repeat": "Ponavljanje",
+    "repeatOff": "Isključeno",
+    "repeatAll": "Sve",
+    "repeatOne": "Jedno",
+    "sleepTimer": "Tajmer za spavanje",
+    "ambient": "Ambijentalni zvukovi",
+    "followAlong": "Prati učenje",
+    "queue": "Redoslijed",
+    "moreOptions": "Više opcija",
+    "closePlayer": "Zatvori plejer",
+    "openFullProfile": "Otvori puni profil"
+  }
+}
