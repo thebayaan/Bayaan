@@ -31,7 +31,7 @@ const ALL_SCRIPTS: Script[] = [
 
 /** Scripts each UI font strategy covers. */
 const FONT_SCRIPTS: Record<UiFont, Script[]> = {
-  manrope: ['Latn'],
+  manrope: ['Latn', 'Cyrl'],
   plexSansArabic: ['Arab', 'Latn'],
   // System font fallback delegates to OS fonts covering the device script + Latin.
   system: ALL_SCRIPTS,
@@ -200,4 +200,21 @@ it('restricts Android resourceConfigurations in build.gradle to shipped locales'
     expected.add('in');
   }
   expect([...new Set(normalized)].sort()).toEqual([...expected].sort());
+});
+
+it('declares every shipped language in ios/Bayaan/Info.plist CFBundleLocalizations', () => {
+  const infoPlist = readFileSync(
+    join(__dirname, '../../ios/Bayaan/Info.plist'),
+    'utf8',
+  );
+  const match =
+    /<key>CFBundleLocalizations<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(
+      infoPlist,
+    );
+  expect(match).not.toBeNull();
+  const declared = Array.from(
+    (match?.[1] ?? '').matchAll(/<string>([^<]+)<\/string>/g),
+    m => m[1].trim(),
+  ).filter(Boolean);
+  expect([...declared].sort()).toEqual([...SHIPPED_LANGUAGES].sort());
 });

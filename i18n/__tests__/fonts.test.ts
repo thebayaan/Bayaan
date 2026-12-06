@@ -10,7 +10,7 @@ import {
 import {LANGUAGES, NO_LETTER_SPACING_SCRIPTS} from '../languages';
 
 describe('i18n/fonts', () => {
-  it('loads bundled Manrope assets for Manrope-covered Latin languages', () => {
+  it('loads bundled Manrope assets for Manrope-covered Latin and Cyrillic languages', () => {
     for (const lang of [
       'en',
       'id',
@@ -19,6 +19,7 @@ describe('i18n/fonts', () => {
       'ms',
       'es',
       'de',
+      'ru',
       'sw',
       'bs',
       'nl',
@@ -45,9 +46,12 @@ describe('i18n/fonts', () => {
     }
   });
 
-  it('uses OS system-font fallback (0 bundled font files, undefined family) for non-Manrope scripts and extended Latin', () => {
-    for (const lang of ['bn', 'ru', 'hi', 'ha', 'uz', 'ml', 'ta'] as const) {
-      expect(getUiFontFiles(lang)).toEqual({});
+  it('keeps Manrope weights loaded for systemFallback languages so OS fallback preserves bold/semibold weight cascading', () => {
+    for (const lang of ['bn', 'hi', 'ha', 'uz', 'ml', 'ta'] as const) {
+      const files = getUiFontFiles(lang);
+      expect(Object.keys(files)).toContain('Manrope-Regular');
+      expect(Object.keys(files)).toContain('Manrope-Bold');
+      expect(Object.keys(files)).toContain('Manrope-SemiBold');
       expect(usesSystemUiFont(lang)).toBe(true);
       expect(resolveUiFontFamily('Manrope-Regular', lang)).toBeUndefined();
       expect(resolveUiFontFamily('Manrope-Bold', lang)).toBeUndefined();

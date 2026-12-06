@@ -161,10 +161,24 @@ describe('translate.ts — provider detection and JSON response parsing', () => 
 });
 
 describe('translate.ts — dry-run planning on real Bayaan locales', () => {
+  it('skips all cached keys on incremental dry-run when i18n/.translation-hashes.json is synced', async () => {
+    const result = await runTranslate({
+      locales: ['id', 'ur', 'tr', 'fr', 'bn', 'ms', 'ru', 'fa'],
+      dryRun: true,
+      env: {},
+    });
+    expect(result.dryRun).toBe(true);
+    for (const plan of result.plans) {
+      expect(plan.totalLogicalKeys).toBe(1741);
+      expect(plan.keysToTranslate).toBe(0);
+    }
+  });
+
   it('builds complete dual-source plans for all 6 Wave 1 locales plus arbitrary Wave 2/3 locales without API keys', async () => {
     const result = await runTranslate({
       locales: ['id', 'ur', 'tr', 'fr', 'bn', 'ms', 'ru', 'fa'],
       dryRun: true,
+      force: true,
       env: {},
     });
 

@@ -13,19 +13,21 @@ export type UiFontFamily =
 
 type BundledFontMap = Record<UiFontFamily, number>;
 
+const loadManropeFontFiles = (): BundledFontMap => ({
+  'Manrope-Regular': require('@/assets/fonts/Manrope-Regular.ttf'),
+  'Manrope-Bold': require('@/assets/fonts/Manrope-Bold.ttf'),
+  'Manrope-Medium': require('@/assets/fonts/Manrope-Medium.ttf'),
+  'Manrope-SemiBold': require('@/assets/fonts/Manrope-SemiBold.ttf'),
+  'Manrope-Light': require('@/assets/fonts/Manrope-Light.ttf'),
+  'Manrope-ExtraLight': require('@/assets/fonts/Manrope-ExtraLight.ttf'),
+  'Manrope-ExtraBold': require('@/assets/fonts/Manrope-ExtraBold.ttf'),
+});
+
 // Lazily resolved so only the active language's bundled typeface assets are
 // referenced, and `'system'` scripts (Bengali, Devanagari, Tamil, Malayalam,
-// Ethiopic, CJK, etc.) add 0 MB binary bloat and 0 ms extra font loading.
+// extended Latin, etc.) add 0 MB extra font binary bloat.
 const fontLoaders: Record<UiFont, () => Partial<BundledFontMap>> = {
-  manrope: () => ({
-    'Manrope-Regular': require('@/assets/fonts/Manrope-Regular.ttf'),
-    'Manrope-Bold': require('@/assets/fonts/Manrope-Bold.ttf'),
-    'Manrope-Medium': require('@/assets/fonts/Manrope-Medium.ttf'),
-    'Manrope-SemiBold': require('@/assets/fonts/Manrope-SemiBold.ttf'),
-    'Manrope-Light': require('@/assets/fonts/Manrope-Light.ttf'),
-    'Manrope-ExtraLight': require('@/assets/fonts/Manrope-ExtraLight.ttf'),
-    'Manrope-ExtraBold': require('@/assets/fonts/Manrope-ExtraBold.ttf'),
-  }),
+  manrope: loadManropeFontFiles,
   // Manrope has no Arabic glyphs. In Arabic/Urdu/Persian mode the Manrope
   // aliases resolve to the matching IBM Plex Sans Arabic weight so existing
   // styles need no changes. Plex Sans Arabic has no ExtraBold; Bold is closest.
@@ -38,13 +40,16 @@ const fontLoaders: Record<UiFont, () => Partial<BundledFontMap>> = {
     'Manrope-ExtraLight': require('@/assets/fonts/IBMPlexSansArabic-ExtraLight.ttf'),
     'Manrope-ExtraBold': require('@/assets/fonts/IBMPlexSansArabic-Bold.ttf'),
   }),
-  // Non-Latin / non-Arabic scripts rely on OS system-font fallback (e.g.
-  // Kohinoor Bangla / Noto Sans Bengali on iOS/Android) — zero tofu and zero
-  // bundled font bloat as Bayaan scales to 40+ languages.
-  system: () => ({}),
+  // Non-Latin / extended-Latin scripts rely on OS system-font fallback (e.g.
+  // Kohinoor Bangla / Noto Sans Indic on iOS/Android) with 0 MB extra font
+  // binaries. Keep the already-bundled Manrope weight files registered so
+  // styles using `fontFamily: 'Manrope-Bold'` / `'Manrope-SemiBold'` /
+  // `'Manrope-Medium'` without an explicit `fontWeight` still cascade their
+  // weight trait onto the OS fallback typeface instead of flattening to 400.
+  system: loadManropeFontFiles,
 };
 
-/** Returns the Expo `useFonts` map for `language` (`{}` for OS system fallback). */
+/** Returns the Expo `useFonts` map for `language`. */
 export function getUiFontFiles(
   language: AppLanguage = currentLanguage,
 ): Partial<BundledFontMap> {

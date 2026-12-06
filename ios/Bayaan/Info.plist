@@ -26,6 +26,24 @@
 	<array>
 		<string>en</string>
 		<string>ar</string>
+		<string>id</string>
+		<string>ur</string>
+		<string>tr</string>
+		<string>fr</string>
+		<string>bn</string>
+		<string>ms</string>
+		<string>fa</string>
+		<string>es</string>
+		<string>de</string>
+		<string>ru</string>
+		<string>hi</string>
+		<string>sw</string>
+		<string>ha</string>
+		<string>uz</string>
+		<string>bs</string>
+		<string>nl</string>
+		<string>ml</string>
+		<string>ta</string>
 	</array>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>

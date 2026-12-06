@@ -9,7 +9,6 @@ import {
 } from '@/services/mushaf/DigitalKhattDataService';
 import {hasTextData} from '@/services/rewayah/RewayahIdentity';
 import {
-  REWAYAH_FALLBACK_RENDERER_LABEL,
   useMushafSettingsStore,
   type RewayahId,
 } from '@/store/mushafSettingsStore';
@@ -77,7 +76,7 @@ export async function restoreSavedRewayah(
     showToast(
       i18n.t('reader:savedRewayah.opening', {rewayah: savedLabel}),
       i18n.t('reader:savedRewayah.fontChanged', {
-        font: REWAYAH_FALLBACK_RENDERER_LABEL,
+        font: i18n.t('settings:mushafSettings.fonts.dkV2.label'),
       }),
     );
   } else {

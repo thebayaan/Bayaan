@@ -7,6 +7,29 @@ import {
   getLanguageConfig,
   type Digits,
 } from './languages';
+import {loadLanguageResources} from './resources';
+
+/**
+ * Internal sentinel artist string stored on untagged user uploads
+ * (see `utils/track.ts`). Localized to `home:home.myRecitations` at display
+ * time while keeping stored metadata and sentinel comparisons intact.
+ */
+export const DEFAULT_UPLOAD_ARTIST = 'My Recitations';
+
+function getDefaultUploadArtistDisplay(language: AppLanguage): string {
+  const localized = (
+    loadLanguageResources(language).home as {home?: {myRecitations?: string}}
+  ).home?.myRecitations;
+  if (localized) {
+    return localized;
+  }
+  const source = (
+    loadLanguageResources(SOURCE_LANGUAGE).home as {
+      home?: {myRecitations?: string};
+    }
+  ).home?.myRecitations;
+  return source ?? DEFAULT_UPLOAD_ARTIST;
+}
 
 function reciterNameKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -215,16 +238,22 @@ export function getReciterDisplayName(
   );
 }
 
-/** Artist line on a queued track. Uploads keep their own name. */
+/**
+ * Artist line on a queued track. Uploads keep custom artist names verbatim,
+ * while the default untagged `'My Recitations'` sentinel localizes to
+ * `home:home.myRecitations`.
+ */
 export function getTrackArtistDisplay(
   track: {artist: string; reciterId?: string; isUserUpload?: boolean},
   language: AppLanguage = currentLanguage,
 ): string {
-  if (
-    !usesArabicScriptNames(language) ||
-    track.isUserUpload ||
-    !track.reciterId
-  ) {
+  if (track.isUserUpload) {
+    if (!track.artist || track.artist === DEFAULT_UPLOAD_ARTIST) {
+      return getDefaultUploadArtistDisplay(language);
+    }
+    return track.artist;
+  }
+  if (!usesArabicScriptNames(language) || !track.reciterId) {
     return track.artist;
   }
   return getReciterDisplayName(

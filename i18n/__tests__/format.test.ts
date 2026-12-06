@@ -11,6 +11,7 @@ import {
   getSurahDisplayName,
   getSurahMeaning,
   getReciterDisplayName,
+  getTrackArtistDisplay,
   getTrackDisplayTitle,
 } from '../format';
 
@@ -163,6 +164,37 @@ describe('surah and reciter names', () => {
     expect(
       getReciterDisplayName({name: 'Mishary', name_arabic: 'مشاري'}, 'ar'),
     ).toBe('مشاري');
+  });
+
+  it('localizes the default My Recitations upload artist while keeping custom upload names', () => {
+    expect(
+      getTrackArtistDisplay(
+        {artist: 'My Recitations', isUserUpload: true},
+        'ar',
+      ),
+    ).toBe('تلاواتي');
+    expect(
+      getTrackArtistDisplay(
+        {artist: 'My Recitations', isUserUpload: true},
+        'fr',
+      ),
+    ).toBe('Mes récitations');
+    expect(
+      getTrackArtistDisplay(
+        {artist: 'My Recitations', isUserUpload: true},
+        'en',
+      ),
+    ).toBe('My Recitations');
+    expect(
+      getTrackArtistDisplay(
+        {
+          artist: 'Sheikh Bilal',
+          reciterId: 'b3bca7d8-b004-4511-b46e-f3527f6b1f67',
+          isUserUpload: true,
+        },
+        'ar',
+      ),
+    ).toBe('Sheikh Bilal');
   });
 });
 
