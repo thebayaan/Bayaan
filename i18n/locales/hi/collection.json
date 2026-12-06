@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "संग्रह में जोड़ें",
+    "loved": "दिलपसंद",
+    "notes": "नोट्स",
+    "itemsCount_one": "{{count}} आइटम",
+    "itemsCount_other": "{{count}} आइटम",
+    "empty": {
+      "playlists": "अपनी पहली प्लेलिस्ट बनाएँ",
+      "reciters": "अभी कोई पसंदीदा नहीं",
+      "downloads": "अभी कोई डाउनलोड नहीं",
+      "loved": "अभी कोई दिलपसंद सूरा नहीं",
+      "bookmarks": "अभी कोई बुकमार्क नहीं",
+      "notes": "अभी कोई नोट नहीं",
+      "uploads": "अभी कोई अपलोड नहीं"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} बुकमार्क",
+    "count_other": "{{count}} बुकमार्क",
+    "removeBookmark": "बुकमार्क हटाएँ",
+    "openingIn": "खुल रहा है",
+    "emptySubtitle": "यहाँ देखने के लिए आयतों को बुकमार्क करें"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} नोट",
+    "count_other": "{{count}} नोट्स",
+    "openVerse": "आयत खोलें",
+    "editNote": "नोट संपादित करें",
+    "deleteNote": "नोट हटाएँ",
+    "emptySubtitle": "यहाँ देखने के लिए आयतों पर नोट्स जोड़ें"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} प्लेलिस्ट",
+    "count_other": "{{count}} प्लेलिस्ट",
+    "emptyTitle": "अभी कोई प्लेलिस्ट नहीं",
+    "emptySubtitle": "यहाँ देखने के लिए प्लेलिस्ट बनाएँ",
+    "createNew": "नई प्लेलिस्ट बनाएँ"
+  },
+  "favoriteRecitersScreen": {
+    "title": "पसंदीदा क़ारी",
+    "removeFromFavorites": "पसंदीदा से हटाएँ",
+    "emptyTitle": "अभी कोई पसंदीदा क़ारी नहीं",
+    "emptySubtitle": "यहाँ देखने के लिए क़ारियों को जोड़ें",
+    "addReciters": "क़ारी जोड़ें",
+    "searchPlaceholder": "पसंदीदा क़ारी खोजें"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} सूरा डाउनलोड",
+    "surahsDownloaded_other": "{{count}} सूरतें डाउनलोड",
+    "removeAll": "सभी डाउनलोड हटाएँ",
+    "removeAllTitle": "सभी डाउनलोड हटाएँ?",
+    "removeAllConfirm": "इससे इस डिवाइस से डाउनलोड की गई सभी सूरतें हट जाएँगी। आप इन्हें बाद में फिर डाउनलोड कर सकते हैं।",
+    "removeReciterConfirm": "इससे इस डिवाइस से {{reciter}} की डाउनलोड की गई सभी सूरतें हट जाएँगी। आप इन्हें बाद में फिर डाउनलोड कर सकते हैं।",
+    "playAll": "सभी चलाएँ",
+    "emptySubtitle": "यहाँ देखने के लिए सूरतें डाउनलोड करें"
+  },
+  "lovedScreen": {
+    "allDownloaded": "सभी डाउनलोड हैं",
+    "downloadAll": "सभी डाउनलोड करें",
+    "unloveAll": "सभी दिलपसंद सूरतें हटाएँ",
+    "unloveAllTitle": "सभी दिलपसंद सूरतें हटाएँ?",
+    "unloveAllConfirm": "इससे आपकी दिलपसंद सूची से सभी सूरतें हट जाएँगी। इसे वापस नहीं किया जा सकता।",
+    "emptySubtitle": "यहाँ देखने के लिए सूरतों को दिलपसंद में जोड़ें",
+    "alreadyDownloadedTitle": "पहले से डाउनलोड",
+    "alreadyDownloadedMessage": "सभी दिलपसंद सूरतें पहले से डाउनलोड हैं।",
+    "downloadCompleteTitle": "डाउनलोड पूरा हुआ",
+    "downloadCompleteMessage": "सभी दिलपसंद सूरतें डाउनलोड हो गई हैं।",
+    "downloadErrorTitle": "डाउनलोड त्रुटि",
+    "downloadErrorMessage": "कुछ डाउनलोड विफल हो सकते हैं।",
+    "downloadFailedMessage": "कोई भी सूरा डाउनलोड नहीं हो सकी। अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।",
+    "downloadPartialTitle": "डाउनलोड समाप्त",
+    "downloadPartialMessage": "डाउनलोड हुए: {{downloaded}}। विफल: {{failed}}। बाक़ी के लिए फिर से “सभी डाउनलोड करें” चुनें।"
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} तिलावत",
+    "recitationsCount_other": "{{count}} तिलावतें",
+    "removeAll": "सभी अपलोड हटाएँ",
+    "removeAllTitle": "सभी अपलोड हटाएँ?",
+    "removeAllConfirm": "इससे इस डिवाइस से आपकी सभी आयातित तिलावतें स्थायी रूप से हट जाएँगी। इसे वापस नहीं किया जा सकता।",
+    "emptySubtitle": "यहाँ देखने के लिए तिलावतें अपलोड करें",
+    "opening": "खुल रहा है…",
+    "addRecitation": "तिलावत जोड़ें",
+    "untagged": "बिना टैग",
+    "verseShort": "आयत {{verse}}",
+    "recordingType": {
+      "salah": "नमाज़",
+      "studio": "स्टूडियो"
+    },
+    "category": {
+      "dua": "दुआ",
+      "lecture": "तक़रीर",
+      "tafsir": "तफ़सीर",
+      "other": "अन्य"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "नई प्लेलिस्ट",
+    "editTitle": "प्लेलिस्ट संपादित करें",
+    "namePreview": "आपकी प्लेलिस्ट",
+    "nameLabel": "प्लेलिस्ट का नाम",
+    "namePlaceholder": "नाम"
+  },
+  "searchModal": {
+    "placeholder": "प्लेलिस्ट, क़ारी, सूरतें, रिवायतें खोजें…",
+    "emptyTitle": "अपने संग्रह में खोजें",
+    "emptySubtitle": "प्लेलिस्ट, क़ारी, सूरतें, रिवायतें और डाउनलोड खोजें",
+    "searching": "खोजा जा रहा है…",
+    "tryDifferent": "अलग शब्दों से प्रयास करें",
+    "resultsCount_one": "{{count}} परिणाम",
+    "resultsCount_other": "{{count}} परिणाम",
+    "unknownReciter": "अज्ञात क़ारी",
+    "inPlaylist": "{{reciter}} • “{{playlist}}” प्लेलिस्ट में",
+    "lovedBy": "दिलपसंद • {{reciter}}",
+    "downloadedTitle": "डाउनलोड: {{surah}}",
+    "rewayatAvailable_one": "{{count}} रिवायत उपलब्ध",
+    "rewayatAvailable_other": "{{count}} रिवायतें उपलब्ध",
+    "rewayahBy": "{{reciter}} की {{rewayah}}",
+    "typeLoved": "दिलपसंद",
+    "typeInPlaylist": "प्लेलिस्ट में"
+  },
+  "playlistDetail": {
+    "empty": "इस प्लेलिस्ट में कोई सूरा नहीं है",
+    "notFound": "यह प्लेलिस्ट अब मौजूद नहीं है"
+  },
+  "reciterDownloads": {
+    "empty": "इस क़ारी के लिए कोई डाउनलोड नहीं"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} चयनित",
+    "withReciter": "क़ारी: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} घं {{minutes}} मि",
+    "durationHours": "{{hours}} घं",
+    "durationMinutes": "{{minutes}} मि",
+    "noReciterTitle": "कोई क़ारी उपलब्ध नहीं",
+    "noReciterMessage": "इस प्लेलिस्ट की सभी सूरतों के साथ कोई क़ारी नहीं मिला। कृपया कोई अन्य प्लेलिस्ट आज़माएँ।",
+    "errorTitle": "त्रुटि",
+    "playFailed": "प्लेलिस्ट नहीं चल सकी। कृपया फिर प्रयास करें।",
+    "shuffleFailed": "प्लेलिस्ट शफ़ल नहीं हो सकी। कृपया फिर प्रयास करें।",
+    "playTrackFailed": "ट्रैक नहीं चल सका। कृपया फिर प्रयास करें।"
+  },
+  "playlistItem": {
+    "subtitle": "प्लेलिस्ट • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "डाउनलोड • {{surahs}}"
+  },
+  "followAlongBadge": "तिलावत के साथ चलें"
+}

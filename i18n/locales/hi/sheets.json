@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "तिलावत के साथ चलें",
+    "description": "वर्तमान क़ारी द्वारा आयत-दर-आयत प्लेबैक समर्थित नहीं है। इसके बजाय इनमें से किसी क़ारी को आज़माएँ:"
+  },
+  "playbackSpeed": {
+    "title": "प्लेबैक गति",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "स्लीप टाइमर",
+    "secondsRemaining_one": "{{count}} सेकंड शेष",
+    "secondsRemaining_other": "{{count}} सेकंड शेष",
+    "minutesRemaining_one": "{{count}} मिनट शेष",
+    "minutesRemaining_other": "{{count}} मिनट शेष",
+    "minutesOption_one": "{{count}} मि",
+    "minutesOption_other": "{{count}} मि",
+    "turnOff": "टाइमर बंद करें"
+  },
+  "mushafLayout": {
+    "readingTheme": "पठन थीम"
+  },
+  "themeContent": {
+    "empty": "इस आयत के लिए कोई विषयगत डेटा नहीं है।",
+    "passage": "अंश",
+    "verses": "आयतें"
+  },
+  "note": {
+    "title": "{{ref}} के लिए नोट",
+    "editTitle": "{{ref}} का नोट संपादित करें",
+    "placeholder": "अपना नोट यहाँ लिखें…",
+    "save": "नोट सहेजें",
+    "update": "नोट अपडेट करें",
+    "delete": "नोट हटाएँ",
+    "titleWithoutRef": "नोट",
+    "editTitleWithoutRef": "नोट संपादित करें"
+  },
+  "highlight": {
+    "title": "हाइलाइट रंग",
+    "chooseColor": "रंग चुनें",
+    "remove": "हाइलाइट हटाएँ"
+  },
+  "rewayatInfo": {
+    "title": "रिवायतों के बारे में",
+    "readMore": "और पढ़ें",
+    "showLess": "कम देखें",
+    "available": "उपलब्ध रिवायतें",
+    "explanation": "रिवायत (رواية, बहुवचन: रिवायतें رِوَايَات) क़ुरआन तिलावत की एक विशिष्ट शैली है, जो किसी बड़ी क़िराअत (قِرَاءَة, बहुवचन: क़िराअत قِرَاءَات) परंपरा के भीतर एक विशेष वर्णन-शृंखला का प्रतिनिधित्व करती है।\n\nजहाँ क़िराअत प्रसिद्ध इमामों और क़ारियों से संबंधित क़ुरआन तिलावत की प्रमुख धाराएँ हैं, वहीं रिवायतें वे विशिष्ट तरीक़े हैं जिनसे ये तिलावतें रावी-शृंखलाओं के माध्यम से पैग़ंबर मुहम्मद ﷺ तक पहुँची हैं।\n\n“निश्चय ही यह क़ुरआन सात हुरूफ़ (शैलियों) पर नाज़िल किया गया है। अतः इसमें से जो तुम्हारे लिए आसान हो, वही पढ़ो।”\n- सहीह अल-बुख़ारी 2419, सहीह मुस्लिम 818\n\nआज सबसे अधिक प्रचलित रिवायत हफ़्स अन आसिम (حَفْص عَن عَاصِم) है, जिसे अधिकांश मुद्रित क़ुरआनों में मानक संस्करण माना जाता है और जो दुनिया भर के अधिकांश मुसलमानों के लिए तुरंत परिचित है।\n\nप्रत्येक रिवायत में उच्चारण, मद्द (दीर्घता) या मख़ारिज में सूक्ष्म अंतर हो सकते हैं। ये अंतर केवल ध्वनिगत हैं और क़ुरआनी पाठ के अर्थ को कभी नहीं बदलते, क्योंकि ये सभी क़ुरआन पढ़ने के प्रामाणिक और पूर्ण सावधानी से संरक्षित तरीक़े हैं।"
+  },
+  "wordReadings": {
+    "title": "क़िराअत",
+    "alike": "सभी 8 रिवायतों में एक समान पढ़ा जाता है",
+    "alikeWithSilah": "सभी 8 रिवायतों में एक समान पढ़ा जाता है; {{names}} में सिलह सहित",
+    "differs": "रिवायतों में अलग-अलग पढ़ा जाता है",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "हफ़्स से भिन्न",
+    "notRead": "नहीं पढ़ा जाता",
+    "current": "वर्तमान",
+    "readTogetherNext": "अगले शब्द के साथ मिलाकर पढ़ा जाता है",
+    "readTogetherPrevious": "पिछले शब्द के साथ मिलाकर पढ़ा जाता है",
+    "writtenJoined": "{{names}} में एक शब्द के रूप में लिखा गया है",
+    "writtenApart": "{{names}} में दो शब्दों के रूप में लिखा गया है",
+    "verseEndHere": "{{names}} में इस शब्द के बाद आयत {{verse}} समाप्त होती है",
+    "noVerseEndHere": "{{names}} में इस शब्द के बाद कोई आयत समाप्त नहीं होती",
+    "basmalaUnnumbered": "{{names}} में बिस्मिल्लाह को सूरा अल-फ़ातिहा की आयत नहीं गिना जाता",
+    "contextNotCovered": "{{rewayah}} शामिल की गई 8 रिवायतों में से नहीं है",
+    "scope": "10 क़ारियों में से 4 की 8 रिवायतें शामिल हैं। मद्द की लंबाई और तसहील जैसे अधिकांश उच्चारण नियमों के अंतर सूचीबद्ध नहीं हैं।",
+    "source": "प्रत्येक रिवायत का पाठ किंग फ़हद क़ुरआन मुद्रण परिसर के रिवायत संस्करणों से है।",
+    "loadFailed": "क़िराअत लोड नहीं हो सकी।",
+    "groupA11y": "{{text}}, {{narrators}} द्वारा पठित",
+    "groupA11yCurrent": "{{text}}, {{narrators}} द्वारा पठित, वर्तमान रिवायत सहित",
+    "notReadA11y": "{{narrators}} द्वारा नहीं पढ़ा जाता",
+    "notReadA11yCurrent": "{{narrators}} द्वारा नहीं पढ़ा जाता, वर्तमान रिवायत सहित",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "संग्रह में जोड़ें",
+    "uploadRecitation": "तिलावत अपलोड करें",
+    "createPlaylist": "नई प्लेलिस्ट बनाएँ",
+    "addFavoriteReciter": "पसंदीदा क़ारी जोड़ें"
+  },
+  "selectReciter": {
+    "title": "क़ारी चुनें",
+    "useDefault": "डिफ़ॉल्ट क़ारी का उपयोग करें",
+    "random": "यादृच्छिक क़ारी",
+    "browseAll": "सभी क़ारी देखें",
+    "askEveryTime": "हर बार पूछें",
+    "surahUnavailable": "{{reciter}} ने {{surah}} रिकॉर्ड नहीं की है",
+    "surahUnavailableHint": "इसके लिए कोई अन्य क़ारी चुनें।"
+  },
+  "copy": {
+    "optionsTitle": "कॉपी विकल्प",
+    "optionsSubtitle": "चुनें कि क्या कॉपी करना है",
+    "selectContent": "सामग्री चुनें",
+    "arabic": "अरबी",
+    "transliteration": "उच्चारण",
+    "verseReference": "आयत संदर्भ",
+    "copyToClipboard": "क्लिपबोर्ड पर कॉपी करें",
+    "quranReference": "क़ुरआन {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "नई प्लेलिस्ट",
+    "editTitle": "प्लेलिस्ट संपादित करें",
+    "previewName": "आपकी प्लेलिस्ट",
+    "nameLabel": "प्लेलिस्ट का नाम",
+    "namePlaceholder": "जैसे: सुबह की तिलावतें"
+  },
+  "favoriteReciters": {
+    "title": "पसंदीदा क़ारी",
+    "selected_one": "{{count}} चयनित",
+    "selected_other": "{{count}} चयनित",
+    "rewayatCount_one": "{{count}} रिवायत",
+    "rewayatCount_other": "{{count}} रिवायतें"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "क़ारी खोजें…",
+    "empty": "कोई क़ारी नहीं मिला"
+  },
+  "adhkarLayout": {
+    "title": "अज़कार लेआउट",
+    "arabicText": "अरबी पाठ",
+    "fontSize": "फ़ॉन्ट आकार",
+    "showTranslation": "अनुवाद दिखाएँ",
+    "showTransliteration": "उच्चारण दिखाएँ"
+  },
+  "share": {
+    "title": "आयत शेयर करें",
+    "showBasmallah": "बिस्मिल्लाह दिखाएँ",
+    "showWatermark": "वॉटरमार्क दिखाएँ",
+    "asImage": "छवि के रूप में शेयर करें",
+    "asText": "टेक्स्ट के रूप में शेयर करें",
+    "link": "लिंक शेयर करें",
+    "reference": "क़ुरआन {{ref}}",
+    "referenceWithRewayah": "क़ुरआन {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "त्रुटि",
+    "addFailed": "प्लेलिस्ट में सूरा नहीं जोड़ी जा सकी",
+    "createFailed": "प्लेलिस्ट नहीं बनाई जा सकी",
+    "loved": "दिलपसंद",
+    "creating": "बनाई जा रही है…",
+    "yourPlaylists": "आपकी प्लेलिस्ट",
+    "empty": "अभी कोई प्लेलिस्ट नहीं है। ऊपर से अपनी पहली प्लेलिस्ट बनाएँ!"
+  },
+  "options": {
+    "playNow": "अभी चलाएँ",
+    "addToQueue": "कतार में जोड़ें",
+    "addToLoved": "दिलपसंद में जोड़ें",
+    "removeFromLoved": "दिलपसंद से हटाएँ",
+    "addToCollection": "संग्रह में जोड़ें",
+    "learnAboutSurah": "सूरा के बारे में जानें",
+    "aboutSurah": "{{surah}} के बारे में",
+    "editDetails": "विवरण संपादित करें",
+    "goToReciter": "क़ारी के पेज पर जाएँ",
+    "downloading": "डाउनलोड हो रहा है {{percent}}%",
+    "downloaded": "डाउनलोड",
+    "shareListen": "{{appName}} पर सूरा {{surah}} सुनें",
+    "shareListenSurah": "{{appName}} पर {{surah}} सुनें",
+    "removeFromPlaylist": "प्लेलिस्ट से हटाएँ",
+    "downloadFailedTitle": "{{surah}} डाउनलोड नहीं हो सकी",
+    "downloadFailedHint": "अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।",
+    "downloadOfflineHint": "आप ऑफ़लाइन हैं। इंटरनेट से जुड़ें और फिर प्रयास करें।"
+  },
+  "uploads": {
+    "untagged": "बिना टैग",
+    "categories": {
+      "dua": "दुआ",
+      "lecture": "तक़रीर",
+      "tafsir": "तफ़सीर",
+      "other": "अन्य"
+    },
+    "versesRange": "आयतें {{from}}-{{to}}",
+    "verse": "आयत {{verse}}",
+    "salah": "नमाज़",
+    "studio": "स्टूडियो",
+    "deleteTitle": "तिलावत हटाएँ",
+    "deleteMessage": "क्या आप वाक़ई “{{title}}” को हटाना चाहते हैं?",
+    "uploadedAudio": "अपलोड किया गया ऑडियो",
+    "upload": "अपलोड"
+  },
+  "organize": {
+    "categoryDua": "दुआ",
+    "unknownDuration": "अज्ञात अवधि",
+    "type": "प्रकार",
+    "surah": "सूरा",
+    "searchSurahs": "सूरतें खोजें…",
+    "verseRangeOptional": "आयतों की सीमा (वैकल्पिक)",
+    "ofVerses_one": "{{count}} आयत में से",
+    "ofVerses_other": "{{count}} आयतों में से",
+    "title": "शीर्षक",
+    "titlePlaceholder": "जैसे: सुबह के अज़कार",
+    "category": "श्रेणी",
+    "searchReciters": "क़ारी खोजें…",
+    "createReciter": "“{{name}}” बनाएँ",
+    "customReciter": "कस्टम क़ारी",
+    "moreOptions": "और विकल्प",
+    "rewayah": "रिवायत",
+    "style": "शैली",
+    "recording": "रिकॉर्डिंग"
+  },
+  "verseActions": {
+    "highlight": "हाइलाइट",
+    "addNote": "नोट जोड़ें",
+    "similarVerses": "मिलती-जुलती आयतें",
+    "sharedPhrases": "समान वाक्यांश",
+    "translation": "अनुवाद",
+    "tafseer": "तफ़सीर",
+    "contentSettings": "अनुवाद और तफ़सीर सेटिंग्स",
+    "theme": "विषय",
+    "wordByWord": "शब्द-दर-शब्द",
+    "playSelection": "चयन चलाएँ",
+    "playFromHere": "यहाँ से चलाएँ",
+    "repeat": "दोहराएँ",
+    "bookmark": "बुकमार्क",
+    "removeBookmark": "बुकमार्क हटाएँ",
+    "communityReflections": "समुदाय के तदब्बुर",
+    "unnumbered": "{{rewayah}} रिवायत में यह क्रमांकित आयत नहीं है।",
+    "loadFailed": "{{rewayah}} का पाठ लोड नहीं हो सका।",
+    "loadingText": "{{rewayah}} का पाठ लोड हो रहा है",
+    "irab": "इ'राब",
+    "wordStudy": "शब्द अध्ययन",
+    "rootSearch": "मूल खोज"
+  },
+  "mushafPlayer": {
+    "title": "प्लेबैक सेटिंग्स",
+    "selectRange": "सीमा चुनें",
+    "startingVerse": "शुरुआती आयत",
+    "endingVerse": "अंतिम आयत",
+    "reciter": "क़ारी",
+    "play": "चलाएँ",
+    "reciterPickerSubtitle": "आयत-दर-आयत ऑडियो वाले क़ारी"
+  },
+  "playlistContext": {
+    "edit": "प्लेलिस्ट संपादित करें",
+    "download": "प्लेलिस्ट डाउनलोड करें",
+    "delete": "प्लेलिस्ट हटाएँ",
+    "deleteTitle": "प्लेलिस्ट हटाएँ",
+    "deleteMessage": "क्या आप वाक़ई “{{name}}” को हटाना चाहते हैं? इसे वापस नहीं किया जा सकता।",
+    "emptyTitle": "ख़ाली प्लेलिस्ट",
+    "emptyMessage": "यह प्लेलिस्ट ख़ाली है।",
+    "alreadyDownloadedTitle": "पहले से डाउनलोड",
+    "alreadyDownloadedMessage": "इस प्लेलिस्ट के सभी आइटम पहले से डाउनलोड हैं।",
+    "completeTitle": "डाउनलोड पूरा हुआ",
+    "completeMessage_one": "“{{name}}” से {{count}} आइटम सफलतापूर्वक डाउनलोड हो गया।",
+    "completeMessage_other": "“{{name}}” से {{count}} आइटम सफलतापूर्वक डाउनलोड हो गए।",
+    "failedTitle": "डाउनलोड विफल",
+    "failedMessage": "प्लेलिस्ट डाउनलोड करते समय त्रुटि हुई। कृपया फिर प्रयास करें।",
+    "partialTitle": "डाउनलोड अधूरा",
+    "partialMessage": "“{{name}}” से {{total}} में से {{downloaded}} डाउनलोड हुए। बाक़ी डाउनलोड करने के लिए फिर प्रयास करें।",
+    "downloadingPlaylist": "प्लेलिस्ट डाउनलोड हो रही है…",
+    "itemsProgress_one": "{{count}} आइटम में से {{current}}",
+    "itemsProgress_other": "{{count}} आइटम में से {{current}}"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "चलाना जारी रखें",
+    "addToQueue": "कतार में जोड़ें",
+    "goToReciter": "क़ारी के पेज पर जाएँ",
+    "addReciterToFavorites": "क़ारी को पसंदीदा में जोड़ें",
+    "removeReciterFromFavorites": "क़ारी को पसंदीदा से हटाएँ",
+    "addToLoved": "दिलपसंद में जोड़ें",
+    "removeFromLoved": "दिलपसंद से हटाएँ",
+    "addToCollection": "संग्रह में जोड़ें",
+    "removeFromRecents": "हालिया सूची से हटाएँ",
+    "shareRecitation": "{{appName}} पर {{reciter}} की आवाज़ में {{surah}} सुनें",
+    "shareReciter": "{{appName}} पर {{reciter}} की तिलावत सुनें"
+  },
+  "downloadOptions": {
+    "removeTitle": "डाउनलोड हटाएँ",
+    "removeMessage": "क्या आप वाक़ई इस डाउनलोड को हटाना चाहते हैं?"
+  },
+  "translationContent": {
+    "notAvailable": "अनुवाद उपलब्ध नहीं है",
+    "switch": "बदलें",
+    "prev": "पिछला",
+    "names": {
+      "saheeh": "सहीह इंटरनेशनल",
+      "clearQuran": "द क्लियर क़ुरआन"
+    }
+  },
+  "repeat": {
+    "title": "दोहराव सेटिंग्स",
+    "verseRange": "आयतों की सीमा",
+    "from": "से",
+    "to": "तक",
+    "playSpeed": "प्लेबैक गति",
+    "eachVerse": "हर आयत चलाएँ",
+    "range": "पूरी सीमा चलाएँ",
+    "start": "शुरू करें",
+    "loop": "लगातार",
+    "times_one": "{{count}} बार",
+    "times_other": "{{count}} बार"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "परिवेश ध्वनियाँ",
+    "none": "कोई नहीं",
+    "volume": "आवाज़ स्तर",
+    "sounds": {
+      "rain": "बारिश",
+      "forest": "जंगल",
+      "ocean": "समुद्र",
+      "stream": "झरना",
+      "thunder": "गरज",
+      "fireplace": "अंगीठी",
+      "wind": "हवा"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "समान वाक्यांश",
+    "sharedPhrasesTitle": "समान वाक्यांश",
+    "similarWording": "मिलती-जुलती शब्दावली",
+    "similarWordingTitle": "मिलती-जुलती शब्दावली",
+    "foundIn_one": "{{count}} आयत में मिला",
+    "foundIn_other": "{{count}} आयतों में मिला",
+    "goToVerse": "आयत पर जाएँ",
+    "more_one": "+{{count}} और",
+    "more_other": "+{{count}} और",
+    "empty": "इस आयत के लिए कोई मिलती-जुलती आयत नहीं मिली।"
+  },
+  "tafseerContent": {
+    "emptyTitle": "कोई तफ़सीर डाउनलोड नहीं है",
+    "emptyMessage": "तफ़सीर डाउनलोड करने और व्याख्या पढ़ने के लिए यहाँ टैप करें।",
+    "select": "तफ़सीर चुनें",
+    "versesRange": "आयतें {{range}}",
+    "notAvailable": "इस आयत के लिए तफ़सीर उपलब्ध नहीं है"
+  },
+  "communityReflections": {
+    "loadFailed": "तदब्बुर लोड नहीं हो सके। बाद में फिर प्रयास करें।",
+    "empty": "अभी कोई तदब्बुर नहीं",
+    "count_one": "{{count}} तदब्बुर",
+    "count_other": "{{count}} तदब्बुर",
+    "openLabel": "{{author}} का तदब्बुर खोलें"
+  },
+  "selectionFailure": {
+    "unnumbered": "{{rewayah}} रिवायत में क्रमांकित आयत नहीं है",
+    "loadFailed": "{{rewayah}} का पाठ लोड नहीं हो सका",
+    "nothingDone": {
+      "copied": "कुछ कॉपी नहीं हुआ।",
+      "shared": "कुछ शेयर नहीं हुआ।",
+      "saved": "कुछ सहेजा नहीं गया।",
+      "played": "कुछ नहीं चला।"
+    },
+    "nothingDoneRetry": {
+      "copied": "कुछ कॉपी नहीं हुआ। कृपया फिर प्रयास करें।",
+      "shared": "कुछ शेयर नहीं हुआ। कृपया फिर प्रयास करें।",
+      "saved": "कुछ सहेजा नहीं गया। कृपया फिर प्रयास करें।",
+      "played": "कुछ नहीं चला। कृपया फिर प्रयास करें।"
+    },
+    "nothingToCopy": "कॉपी करने के लिए कुछ नहीं",
+    "nothingToShare": "शेयर करने के लिए कुछ नहीं",
+    "noOwnText": "{{rewayah}} रिवायत में यह चयन साथ वाली आयत के हिस्से के रूप में पढ़ा जाता है।"
+  },
+  "whichAyah": {
+    "title": "यह कौन-सी आयत है?",
+    "intro": {
+      "onDevice": "पहचान आपके फ़ोन पर ही होती है। ऑडियो कभी अपलोड नहीं होता और यह ऑफ़लाइन काम करता है।",
+      "download": "माइक्रोफ़ोन की अनुमति और एक बार {{size}} एमबी डाउनलोड आवश्यक है।",
+      "hafs": "हफ़्स तिलावत की पहचान करता है। यह आयत का नाम बताता है; तजवीद नहीं जाँचता।",
+      "start": "माइक्रोफ़ोन की अनुमति दें और डाउनलोड करें",
+      "notNow": "अभी नहीं"
+    },
+    "downloading": "पहचान मॉडल डाउनलोड हो रहा है… {{percent}}%",
+    "loading": "तैयार हो रहा है…",
+    "listening": "सुन रहा है…",
+    "listeningHint": "तिलावत करें, या अपना फ़ोन क़ारी के पास रखें।",
+    "paused": "कॉल या ऑडियो समाप्त होने तक रुका हुआ है…",
+    "following": "तिलावत का अनुसरण कर रहा है",
+    "ayahHeading": "{{surah}} · आयत {{ayah}}",
+    "twinsTitle": "यही शब्द यहाँ भी मौजूद हैं",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "मुसहफ़ में खोलें",
+    "listenAgain": "फिर से सुनें",
+    "notFound": "इस तिलावत की पहचान नहीं हो सकी।",
+    "notFoundHint": "कम शोर में क़ारी के और क़रीब जाकर कोशिश करें।",
+    "openSettings": "सेटिंग्स खोलें",
+    "errors": {
+      "permission": "सेटिंग्स में बयान को माइक्रोफ़ोन की अनुमति दें।",
+      "download": "पहचान मॉडल डाउनलोड नहीं हुआ। अपना कनेक्शन जाँचें और फिर प्रयास करें।",
+      "mic": "माइक्रोफ़ोन बंद हो गया।",
+      "interrupted": "किसी अन्य ऐप द्वारा ऑडियो उपयोग किए जाने के कारण सुनना बंद हो गया।",
+      "other": "सुनना शुरू करते समय कुछ गड़बड़ हो गई।"
+    },
+    "stopped": "सुनना बंद हो गया।"
+  },
+  "recitationIntro": {
+    "title": "मेरी तिलावत का अनुसरण करें",
+    "follows": "आप तिलावत करें और पृष्ठ आयत-दर-आयत व शब्द-दर-शब्द आपके साथ चलता रहेगा, और आगे बढ़ने पर पन्ने खुद पलट जाएँगे।",
+    "private": "पहचान आपके फ़ोन पर ही होती है। आपकी आवाज़ कभी अपलोड नहीं होती और यह ऑफ़लाइन काम करती है।",
+    "download": "माइक्रोफ़ोन की अनुमति और एक बार {{size}} एमबी डाउनलोड आवश्यक है।",
+    "hafs": "हफ़्स तिलावत का अनुसरण करता है। यह आपकी जगह पहचानता है; तजवीद नहीं जाँचता।",
+    "start": "माइक्रोफ़ोन की अनुमति दें और डाउनलोड करें",
+    "notNow": "अभी नहीं"
+  },
+  "recitationSummary": {
+    "title": "आपकी तिलावत के बाद",
+    "rangeOneSurah": "{{surah}} · आयतें {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · आयत {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "इस बार जाँचने के लिए कुछ नहीं है।",
+    "worthChecking": "जाँचना उपयोगी है",
+    "flagRef": "{{surah}} · आयत {{ayah}}",
+    "kinds": {
+      "skippedAyah": "शायद आपसे यह आयत छूट गई।",
+      "skippedWord": "शायद यहाँ कोई शब्द छूट गया।",
+      "similarAyah": "शायद यह किसी मिलती-जुलती आयत पर चला गया।",
+      "differentWord": "शायद यहाँ कोई शब्द अलग था।"
+    },
+    "addedRef": "{{surah}} · आयत {{ayah}} · शब्द {{word}} से पहले",
+    "wordRef": "{{surah}} · आयत {{ayah}} · शब्द {{word}}",
+    "markKinds": {
+      "missed": "शायद आपसे यह शब्द छूट गया।",
+      "wrong": "शायद आपने यहाँ कोई अलग शब्द कहा।",
+      "added": "शायद यहाँ एक अतिरिक्त शब्द सुना गया।",
+      "corrected": "आप वापस गए और इसे सही पढ़ा।"
+    },
+    "show": "दिखाएँ",
+    "retry": "फिर कोशिश करें",
+    "readCorrectly": "मैंने सही पढ़ा",
+    "footnote": "ये संभावित चूक हैं जो फ़ोन ने सुनीं। यह तजवीद या हरकात की जाँच नहीं करता; यह काम उस्ताद का है।"
+  },
+  "recitationMistake": {
+    "listen": "यह आयत सुनें",
+    "listenNote": "सुनने से यह तिलावत समाप्त हो जाएगी। फिर से शुरू करने के लिए माइक पर टैप करें।",
+    "continue": "जारी रखें"
+  },
+  "practice": {
+    "title": "अभ्यास",
+    "reciteFromMemory": "हिफ़्ज़ से तिलावत करें",
+    "showAyah": "आयत दिखाएँ",
+    "hideAyah": "आयत छिपाएँ",
+    "verdict": {
+      "clean": "इस बार बिल्कुल सही।",
+      "flagged": "अभी भी जाँचना उपयोगी है:",
+      "partial": "आप अंत से पहले रुक गए।",
+      "other": "यह किसी दूसरी आयत जैसा लगा।",
+      "nothing": "बयान को आयत सुनाई नहीं दी।"
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "इ'राब की किताबें",
+    "showAll": "पूरी आयत",
+    "showWord": "एक शब्द",
+    "wordOf": "{{total}} में से शब्द {{n}}",
+    "wordN": "शब्द {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "हफ़्स {{verse}}",
+    "implied": "मुक़द्दर (अंतर्निहित)",
+    "agreed": "दो स्वतंत्र विश्लेषणों से पुष्ट",
+    "loadFailed": "इ'राब लोड नहीं हो सका।",
+    "sources": "शब्द इ'राब द क़ुरआनिक ट्रीबैंक (क़ुरआनिक अरबी कॉर्पस, लीड्स विश्वविद्यालय पर आधारित) से निर्मित और मसाक़ (जॉर्डन विश्वविद्यालय) के साथ शब्द-दर-शब्द जाँचा गया है। जहाँ दोनों किसी शब्द को अलग पढ़ते हैं, वहाँ दूसरा मत «وجه آخر» के रूप में दिखाया जाता है। सर्फ़ या रूपविज्ञान (मूल, वज़्न, क्रिया रूप, वचन और लिंग) उसी कॉर्पस से है; आवृत्तियाँ पूरे क़ुरआन पर आधारित हैं। हफ़्स पाठ के लिए दिखाया गया है।",
+    "booksNote": "प्रत्येक अंश किताब का वह पृष्ठ है जो इस आयत की चर्चा करता है, इसलिए इसमें आस-पास की आयतें भी शामिल हो सकती हैं।",
+    "noBooks": "इन किताबों में इस आयत के लिए कोई अंश नहीं है।",
+    "passageRef": "जिल्द {{part}}, पृ. {{page}}",
+    "readMore": "और पढ़ें",
+    "readLess": "कम देखें",
+    "booksSources": "पाठ स्रोत: क़ुरआनपीडिया (quranpedia.net)।",
+    "morphology": "सर्फ़ (रूपविज्ञान)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "अरबी अर्थ",
+      "sources": "पाठ स्रोत: {{source}}।"
+    },
+    "rasm": {
+      "title": "रस्म",
+      "uthmani": "मुसहफ़",
+      "imlaei": "प्रचलित",
+      "kind": {
+        "hadhf": "लोप (हज़्फ़)",
+        "ziyada": "वृद्धि (ज़ियादह)",
+        "badal": "परिवर्तन (बदल)",
+        "hamz": "हम्ज़ा (हम्ज़)",
+        "wasl": "संयोग (वस्ल)",
+        "fasl": "वियोग (फ़स्ल)"
+      },
+      "note": {
+        "hadhf": "मुसहफ़ में {{letter}} नहीं लिखा जाता।",
+        "ziyada": "मुसहफ़ में एक अतिरिक्त {{letter}} लिखा जाता है।",
+        "badal": "मुसहफ़ में {{standard}} को {{mushaf}} के रूप में लिखा जाता है।",
+        "hamz": "हम्ज़ा मुसहफ़ में {{mushaf}} और प्रचलित वर्तनी में {{standard}} लिखा जाता है।",
+        "wasl": "मुसहफ़ में एक शब्द के रूप में लिखा है; प्रचलित वर्तनी इसे अलग लिखती है।",
+        "fasl": "मुसहफ़ में अलग लिखा है; प्रचलित वर्तनी शब्दों को जोड़कर लिखती है।"
+      },
+      "sources": "प्रचलित वर्तनी स्रोत: {{source}}। मुसहफ़ की वर्तनी से अक्षर-दर-अक्षर तुलना करके अंतर निकाले गए हैं; केवल वही दिखाए जाते हैं जिनकी पुष्टि मुसहफ़ के चिह्नों, ज्ञात लेखन नियम या समीक्षा से होती है। हफ़्स पाठ के लिए दिखाया गया है।"
+    }
+  },
+  "wordView": {
+    "tabWords": "शब्द",
+    "tapWord": "अध्ययन करने के लिए किसी शब्द पर टैप करें",
+    "previous": "पिछला",
+    "next": "अगला",
+    "previousWord": "पिछला शब्द",
+    "nextWord": "अगला शब्द",
+    "announce": "{{word}}, {{total}} में से शब्द {{n}}",
+    "gridLabel": "{{verse}} के शब्द",
+    "gridHint": "शब्दों के बीच जाने के लिए पिछला और अगला उपयोग करें",
+    "loadFailed": "शब्द लोड नहीं हो सके।",
+    "noWords": "इस आयत के लिए शब्द डेटा उपलब्ध नहीं है।",
+    "wordRef": "{{verse}} · शब्द {{n}}",
+    "hafsNote": "अर्थ, ऑडियो, इ'राब, सर्फ़ और रस्म हफ़्स रिवायत के लिए हैं।",
+    "hafsNoteReadings": "अर्थ, ऑडियो, इ'राब, सर्फ़ और रस्म हफ़्स रिवायत के लिए हैं। “क़िराअत” दिखाता है कि {{rewayah}} इसे कैसे पढ़ती है।",
+    "playWord": "शब्द चलाएँ",
+    "audioFailed": "चल नहीं सका",
+    "studyWord": "{{word}} का अध्ययन करें",
+    "morphology": {
+      "searchRoot": "मूल {{root}} खोजें"
+    }
+  }
+}
