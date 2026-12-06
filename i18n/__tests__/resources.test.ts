@@ -11,6 +11,7 @@ import {
   registerRemoteLocaleLoader,
   type NamespaceResources,
 } from '../resources';
+import {SHIPPED_LANGUAGES, type AppLanguage} from '../languages';
 
 function makeStubNamespaces(label: string): NamespaceResources {
   return {
@@ -73,33 +74,39 @@ describe('lazy locale resource loader', () => {
     }
   });
 
-  it('returns empty namespace shells for unbundled inProgress languages without throwing', () => {
-    expect(hasBundledLocale('bn')).toBe(false);
-    const loaded = loadLanguageResources('bn');
+  it('returns empty namespace shells for unbundled languages without throwing', () => {
+    const unbundled = 'so' as AppLanguage;
+    expect(hasBundledLocale(unbundled)).toBe(false);
+    const loaded = loadLanguageResources(unbundled);
     expect(Object.keys(loaded).sort()).toEqual([...namespaces].sort());
     for (const ns of namespaces) {
       expect(loaded[ns]).toEqual({});
     }
-    const initial = loadInitialResources('bn');
+    const initial = loadInitialResources(unbundled);
     expect(Object.keys(initial)).toEqual(['en']);
   });
 
   it('supports async remote/on-demand locale loaders for future downloadable packs', async () => {
+    const unbundled = 'so' as AppLanguage;
     const remoteLoader = jest.fn(async (lang: string) =>
-      lang === 'bn' ? {common: {appName: 'বয়ান'}} : null,
+      lang === unbundled ? {common: {appName: 'Bayaan'}} : null,
     );
     registerRemoteLocaleLoader(remoteLoader);
 
-    const loaded = await loadRemoteLanguageResources('bn');
-    expect(remoteLoader).toHaveBeenCalledWith('bn');
-    expect(loaded?.common).toEqual({appName: 'বয়ান'});
+    const loaded = await loadRemoteLanguageResources(unbundled);
+    expect(remoteLoader).toHaveBeenCalledWith(unbundled);
+    expect(loaded?.common).toEqual({appName: 'Bayaan'});
     expect(loaded?.home).toEqual({});
     // Cached for synchronous access afterwards.
-    expect(loadLanguageResources('bn').common).toEqual({appName: 'বয়ান'});
+    expect(loadLanguageResources(unbundled).common).toEqual({
+      appName: 'Bayaan',
+    });
   });
 
-  it('includes bundled shipped locales in BUNDLED_LOCALE_LANGUAGES', () => {
-    expect(BUNDLED_LOCALE_LANGUAGES).toContain('en');
-    expect(BUNDLED_LOCALE_LANGUAGES).toContain('ar');
+  it('includes every shipped locale in BUNDLED_LOCALE_LANGUAGES', () => {
+    expect(BUNDLED_LOCALE_LANGUAGES).toHaveLength(SHIPPED_LANGUAGES.length);
+    for (const lang of SHIPPED_LANGUAGES) {
+      expect(BUNDLED_LOCALE_LANGUAGES).toContain(lang);
+    }
   });
 });

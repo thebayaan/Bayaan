@@ -140,9 +140,9 @@ describe('a launch in the wrong native direction', () => {
   });
 
   it('restarts left to right on a phone in an RTL language the app lacks', () => {
-    // A fresh install allows RTL, so a Persian phone starts native RTL while
+    // A fresh install allows RTL, so a Pashto phone starts native RTL while
     // the app falls back to English.
-    mockDeviceLanguage = 'fa';
+    mockDeviceLanguage = 'ps';
     expect(launch(true)).toBe(true);
     expect(mockRestartApp).toHaveBeenCalledWith(false);
   });

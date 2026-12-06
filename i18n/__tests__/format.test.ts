@@ -49,26 +49,43 @@ describe('localizeDigits', () => {
     expect(localizeDigits('2:255', 'bn')).toBe('২:২৫৫');
     expect(localizeDigits(6236, 'bn')).toBe('৬২৩৬');
   });
+
+  it('converts ASCII digits to Persian (arabext) digits in Persian', () => {
+    expect(localizeDigits('2:255', 'fa')).toBe('۲:۲۵۵');
+    expect(localizeDigits(6236, 'fa')).toBe('۶۲۳۶');
+  });
 });
 
 describe('formatNumber', () => {
   it('groups thousands in Western 3-digit groups', () => {
     expect(formatNumber(6236, 'en')).toBe('6,236');
     expect(formatNumber(6236, 'ar')).toBe('٦٬٢٣٦');
+    expect(formatNumber(6236, 'fa')).toBe('۶٬۲۳۶');
     expect(formatNumber(999, 'ar')).toBe('٩٩٩');
     expect(formatNumber(6236, 'id')).toBe('6.236');
     expect(formatNumber(6236, 'tr')).toBe('6.236');
+    expect(formatNumber(6236, 'es')).toBe('6.236');
+    expect(formatNumber(6236, 'de')).toBe('6.236');
+    expect(formatNumber(6236, 'bs')).toBe('6.236');
+    expect(formatNumber(6236, 'nl')).toBe('6.236');
+    expect(formatNumber(6236, 'ru')).toBe('6\u00a0236');
+    expect(formatNumber(6236, 'uz')).toBe('6\u00a0236');
     expect(formatNumber(6236, 'ms')).toBe('6,236');
     expect(formatNumber(6236, 'ur')).toBe('6,236');
+    expect(formatNumber(6236, 'sw')).toBe('6,236');
+    expect(formatNumber(6236, 'ha')).toBe('6,236');
     expect(formatNumber(1234567, 'en')).toBe('1,234,567');
   });
 
-  it('uses South Asian lakh/crore secondary grouping (2 digits) for Bengali', () => {
+  it('uses South Asian lakh/crore secondary grouping (2 digits) for bn, hi, ml, ta', () => {
     expect(formatNumber(999, 'bn')).toBe('৯৯৯');
     expect(formatNumber(6236, 'bn')).toBe('৬,২৩৬');
     expect(formatNumber(1234567, 'bn')).toBe('১২,৩৪,৫৬৭');
     expect(formatNumber(12345678, 'bn')).toBe('১,২৩,৪৫,৬৭৮');
     expect(formatNumber(-1234567, 'bn')).toBe('-১২,৩৪,৫৬৭');
+    expect(formatNumber(1234567, 'hi')).toBe('12,34,567');
+    expect(formatNumber(1234567, 'ml')).toBe('12,34,567');
+    expect(formatNumber(1234567, 'ta')).toBe('12,34,567');
   });
 
   it('substitutes U+00A0 NBSP for U+202F in French under Manrope to prevent tofu', () => {
@@ -90,9 +107,10 @@ describe('toLocaleUpper', () => {
 });
 
 describe('surah and reciter names', () => {
-  it('picks the Arabic surah name for Arabic-script languages (ar, ur) and Latin otherwise', () => {
+  it('picks the Arabic surah name for Arabic-script languages (ar, ur, fa) and Latin otherwise', () => {
     expect(getSurahDisplayName(fatiha, 'ar')).toBe('الفاتحة');
     expect(getSurahDisplayName(fatiha, 'ur')).toBe('الفاتحة');
+    expect(getSurahDisplayName(fatiha, 'fa')).toBe('الفاتحة');
     expect(getSurahDisplayName(fatiha, 'en')).toBe('Al-Fatihah');
     expect(getSurahDisplayName(fatiha, 'bn')).toBe('Al-Fatihah');
     expect(getSurahDisplayName(fatiha, 'fr')).toBe('Al-Fatihah');
@@ -152,9 +170,19 @@ describe('decimalSeparator', () => {
   it("matches the language's digits", () => {
     expect(decimalSeparator('en')).toBe('.');
     expect(decimalSeparator('ar')).toBe('٫');
+    expect(decimalSeparator('fa')).toBe('٫');
     expect(decimalSeparator('fr')).toBe(',');
     expect(decimalSeparator('tr')).toBe(',');
     expect(decimalSeparator('id')).toBe(',');
+    expect(decimalSeparator('es')).toBe(',');
+    expect(decimalSeparator('de')).toBe(',');
+    expect(decimalSeparator('ru')).toBe(',');
+    expect(decimalSeparator('uz')).toBe(',');
+    expect(decimalSeparator('bs')).toBe(',');
+    expect(decimalSeparator('nl')).toBe(',');
     expect(decimalSeparator('bn')).toBe('.');
+    expect(decimalSeparator('hi')).toBe('.');
+    expect(decimalSeparator('ml')).toBe('.');
+    expect(decimalSeparator('ta')).toBe('.');
   });
 });

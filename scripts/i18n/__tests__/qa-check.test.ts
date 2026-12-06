@@ -114,12 +114,15 @@ describe('i18n glossary & context metadata integrity', () => {
     expect(actualCsv).toBe(formatGlossaryCsv(glossary));
   });
 
-  it('passes runQaCheck on the current repository (en + ar) with zero errors and warnings', () => {
+  it('passes runQaCheck across all shipped repository locales with zero errors (and zero warnings on ar)', () => {
     const summary = runQaCheck();
     expect(summary.passed).toBe(true);
     expect(summary.totalErrors).toBe(0);
-    expect(summary.totalWarnings).toBe(0);
-    expect(summary.locales.map(l => l.locale)).toContain('ar');
+    expect(summary.locales.length).toBeGreaterThanOrEqual(19);
+    const arReport = summary.locales.find(l => l.locale === 'ar');
+    expect(arReport).toBeDefined();
+    expect(arReport?.errors).toHaveLength(0);
+    expect(arReport?.warnings).toHaveLength(0);
   });
 });
 

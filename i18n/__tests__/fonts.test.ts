@@ -10,8 +10,19 @@ import {
 import {LANGUAGES, NO_LETTER_SPACING_SCRIPTS} from '../languages';
 
 describe('i18n/fonts', () => {
-  it('loads bundled Manrope assets for Latin languages', () => {
-    for (const lang of ['en', 'id', 'tr', 'fr', 'ms'] as const) {
+  it('loads bundled Manrope assets for Manrope-covered Latin languages', () => {
+    for (const lang of [
+      'en',
+      'id',
+      'tr',
+      'fr',
+      'ms',
+      'es',
+      'de',
+      'sw',
+      'bs',
+      'nl',
+    ] as const) {
       const files = getUiFontFiles(lang);
       expect(Object.keys(files)).toContain('Manrope-Regular');
       expect(Object.keys(files)).toContain('Manrope-Bold');
@@ -22,8 +33,8 @@ describe('i18n/fonts', () => {
     }
   });
 
-  it('loads bundled IBM Plex Sans Arabic assets for Arabic and Urdu', () => {
-    for (const lang of ['ar', 'ur'] as const) {
+  it('loads bundled IBM Plex Sans Arabic assets for Arabic, Urdu, and Persian', () => {
+    for (const lang of ['ar', 'ur', 'fa'] as const) {
       const files = getUiFontFiles(lang);
       expect(Object.keys(files)).toContain('Manrope-Regular');
       expect(Object.keys(files)).toContain('Manrope-SemiBold');
@@ -34,11 +45,13 @@ describe('i18n/fonts', () => {
     }
   });
 
-  it('uses OS system-font fallback (0 bundled font files, undefined family) for Bengali', () => {
-    expect(getUiFontFiles('bn')).toEqual({});
-    expect(usesSystemUiFont('bn')).toBe(true);
-    expect(resolveUiFontFamily('Manrope-Regular', 'bn')).toBeUndefined();
-    expect(resolveUiFontFamily('Manrope-Bold', 'bn')).toBeUndefined();
+  it('uses OS system-font fallback (0 bundled font files, undefined family) for non-Manrope scripts and extended Latin', () => {
+    for (const lang of ['bn', 'ru', 'hi', 'ha', 'uz', 'ml', 'ta'] as const) {
+      expect(getUiFontFiles(lang)).toEqual({});
+      expect(usesSystemUiFont(lang)).toBe(true);
+      expect(resolveUiFontFamily('Manrope-Regular', lang)).toBeUndefined();
+      expect(resolveUiFontFamily('Manrope-Bold', lang)).toBeUndefined();
+    }
   });
 
   it('drops forced letterSpacing for cursive and Indic scripts in NO_LETTER_SPACING_SCRIPTS', () => {
@@ -47,11 +60,19 @@ describe('i18n/fonts', () => {
     );
     expect(uiLetterSpacing(1.2, 'ar')).toBe(0);
     expect(uiLetterSpacing(1.2, 'ur')).toBe(0);
+    expect(uiLetterSpacing(1.2, 'fa')).toBe(0);
     expect(uiLetterSpacing(1.2, 'bn')).toBe(0);
     expect(uiLetterSpacing(-0.5, 'bn')).toBe(0);
+    expect(uiLetterSpacing(1.2, 'hi')).toBe(0);
+    expect(uiLetterSpacing(1.2, 'ml')).toBe(0);
+    expect(uiLetterSpacing(1.2, 'ta')).toBe(0);
     expect(uiLetterSpacing(1.2, 'en')).toBe(1.2);
     expect(uiLetterSpacing(1.2, 'tr')).toBe(1.2);
     expect(uiLetterSpacing(1.2, 'fr')).toBe(1.2);
+    expect(uiLetterSpacing(1.2, 'ru')).toBe(1.2);
     expect(LANGUAGES.bn.allowsLetterSpacing).toBe(false);
+    expect(LANGUAGES.hi.allowsLetterSpacing).toBe(false);
+    expect(LANGUAGES.ml.allowsLetterSpacing).toBe(false);
+    expect(LANGUAGES.ta.allowsLetterSpacing).toBe(false);
   });
 });

@@ -101,7 +101,10 @@ android {
         // (verified by i18n/__tests__/languages.test.ts).
         // Note: when Indonesian ('id') ships, include both "in" and "id" for
         // legacy Java/Android Locale compatibility (Android maps id <-> in).
-        resourceConfigurations += ["en", "ar"]
+        resourceConfigurations += [
+            "en", "ar", "id", "in", "ur", "tr", "fr", "bn", "ms",
+            "fa", "es", "de", "ru", "hi", "sw", "ha", "uz", "bs", "nl", "ml", "ta"
+        ]
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
