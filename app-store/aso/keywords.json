@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "ios": {
+    "en-US": {
+      "appCode": "en",
+      "keywords": "surah,offline,audio,recitation,tajweed,hifz,duas,qiraat,warsh,hafs,tasbeeh,translation,juz,free",
+      "notes": "Primary US English slot. Zero overlap with 'Bayaan: Quran & Adhkar' / '200+ Reciters, Mushaf & Tafsir'."
+    },
+    "en-GB": {
+      "appCode": "en",
+      "titleOverride": "Bayaan: Quran & Adhkar",
+      "subtitleOverride": "Offline Audio, Mushaf & Tafsir",
+      "keywords": "reciters,surah,recitation,tajweed,hifz,duas,qiraat,warsh,hafs,tasbeeh,juz,translation,islamic,free",
+      "notes": "Primary Commonwealth English slot indexed across UK, PK, BD, IN, MY, SG, AE, SA."
+    },
+    "en-AU": {
+      "appCode": "en",
+      "titleOverride": "Bayaan: Quran & Adhkar",
+      "subtitleOverride": "200+ Reciters, Mushaf & Duas",
+      "keywords": "tafseer,tilawat,para,tarjuma,azkar,qari,namaz,bangla,surah,warsh,hafs,masnoon,yaseen,juz,hifz",
+      "notes": "Secondary English ASO slot capturing Roman Urdu & Banglish high-intent queries on English-UI iOS devices."
+    },
+    "ar-SA": {
+      "appCode": "ar",
+      "keywords": "تلاوة,روايات,ورش,قالون,حفص,تجويد,حفظ,دعاء,تسبيح,سورة",
+      "notes": "Arabic UTF-8 is 2 bytes/char (~48 chars max). Zero overlap with title/subtitle."
+    },
+    "id": {
+      "appCode": "id",
+      "keywords": "qori,terjemahan,tafsir,doa,tajwid,hafalan,juz,surah,madinah,harian,tasbih,ayat,tilawah,gratis,amma",
+      "notes": "Indonesian slot. Zero 'Ayah' (uses 'ayat'). Zero overlap with 'Bayaan: Al-Quran & Murottal' / 'Mushaf, Dzikir & Audio Offline'."
+    },
+    "ur-PK": {
+      "appCode": "ur",
+      "keywords": "تفسیر,دعا,حفظ,پارہ,قاری,تجوید,آفلائن,سورت,نماز,تسبیح",
+      "notes": "Requires March 31, 2026 ASC locale ur-PK (2 bytes/char UTF-8). Zero overlap with title/subtitle."
+    },
+    "tr": {
+      "appCode": "tr",
+      "keywords": "tefsir,zikirmatik,dua,hatim,cüz,tesbih,reklamsız,tecvid,hafızlık,mukabele,sure,mushaf,hafız",
+      "notes": "Turkish ASC locale is 'tr' (vs 'tr-TR' on Play). Diacritics are 2 UTF-8 bytes/char."
+    },
+    "fr-FR": {
+      "appCode": "fr",
+      "keywords": "sourate,qalun,hafs,récitation,tafsir,invocations,mémorisation,hifz,verset,traduction,gratuit,juz",
+      "notes": "Primary French slot covering France, Maghreb, and Francophone West Africa. Warsh is already indexed via Subtitle."
+    },
+    "fr-CA": {
+      "appCode": "fr",
+      "titleOverride": "Bayaan : Coran & Mushaf",
+      "subtitleOverride": "Hors Ligne, Warsh & Tafsir",
+      "keywords": "français,audio,dhikr,sourate,qalun,hafs,récitation,invocations,warch,tasbih,verset,gratuit",
+      "notes": "Secondary Francophone ASO slot adding alternate spelling 'warch' and complementary terms."
+    },
+    "bn-BD": {
+      "appCode": "bn",
+      "keywords": "সূরা,দোয়া,অফলাইন,ক্বারী,তাজবীদ,পারা",
+      "notes": "Requires March 31, 2026 ASC locale bn-BD. Bengali is 3 UTF-8 bytes/char — tightly packed under 100 bytes with zero title/subtitle duplicates."
+    },
+    "ms": {
+      "appCode": "ms",
+      "keywords": "mushaf,bacaan,offline,doa,tafsir,tajwid,hafazan,yasin,qari,surah,juzuk,percuma,tasbih,ayat,tilawah",
+      "notes": "Authentic Malay terms only (hafazan, percuma, ayat, qari). Zero 'Ayah' and zero Indonesian-only terms."
+    }
+  },
+  "play": {
+    "en-US": {
+      "appCode": "en",
+      "clusters": [
+        "quran offline",
+        "uthmani mushaf",
+        "quran reciters",
+        "morning evening adhkar",
+        "tafsir word by word",
+        "warsh qalun hafs",
+        "ad free quran app"
+      ]
+    },
+    "en-GB": {
+      "appCode": "en",
+      "clusters": [
+        "quran audio offline",
+        "quran tafsir",
+        "mushaf madinah",
+        "daily adhkar tasbeeh",
+        "hifz memorisation",
+        "ad free quran"
+      ]
+    },
+    "en-AU": {
+      "appCode": "en",
+      "clusters": [
+        "quran offline",
+        "quran tafseer",
+        "urdu tarjuma",
+        "bangla quran",
+        "adhkar audio",
+        "mushaf"
+      ]
+    },
+    "ar": {
+      "appCode": "ar",
+      "clusters": [
+        "القرآن الكريم بدون نت",
+        "مصحف المدينة",
+        "تفسير القرآن",
+        "أذكار الصباح والمساء",
+        "رواية ورش وقالون",
+        "تطبيق قرآن بدون إعلانات"
+      ]
+    },
+    "id": {
+      "appCode": "id",
+      "clusters": [
+        "al quran offline",
+        "murottal qori",
+        "muammar za",
+        "terjemahan tafsir",
+        "dzikir pagi petang",
+        "doa harian",
+        "mushaf madinah tanpa iklan"
+      ]
+    },
+    "ur": {
+      "appCode": "ur",
+      "clusters": [
+        "قرآن مجید آف لائن",
+        "اردو ترجمہ اور تفسیر",
+        "30 پارہ مصحف",
+        "صبح و شام کے اذکار",
+        "مسنون دعائیں",
+        "بغیر اشتہارات قرآن"
+      ],
+      "romanizedClusters": [
+        "quran tafseer",
+        "urdu tarjuma",
+        "tilawat offline",
+        "30 para quran",
+        "surah yaseen",
+        "masnoon dua",
+        "namaz azkar",
+        "hifz qari"
+      ]
+    },
+    "tr-TR": {
+      "appCode": "tr",
+      "clusters": [
+        "kuranı kerim çevrimdışı",
+        "sesli kuran meal tefsir",
+        "mehmet emin ay davut kaya",
+        "zikirmatik tesbih",
+        "hatim mukabele cüz",
+        "reklamsız kuran"
+      ]
+    },
+    "fr-FR": {
+      "appCode": "fr",
+      "clusters": [
+        "coran français audio",
+        "coran hors ligne",
+        "mushaf warsh qalun hafs",
+        "citadelle du musulman",
+        "invocations dhikr",
+        "coran sans pub"
+      ]
+    },
+    "fr-CA": {
+      "appCode": "fr",
+      "clusters": [
+        "coran audio hors ligne",
+        "coran français tafsir",
+        "warsh warch qalun",
+        "invocations matin soir",
+        "coran gratuit sans pub"
+      ]
+    },
+    "bn-BD": {
+      "appCode": "bn",
+      "clusters": [
+        "আল কুরআন বাংলা অনুবাদ",
+        "কুরআন অডিও অফলাইন",
+        "বাংলা তাফসির",
+        "সকাল সন্ধ্যার দোয়া জিকির",
+        "বিজ্ঞাপন মুক্ত কুরআন"
+      ],
+      "romanizedClusters": [
+        "bangla quran",
+        "al quran bangla",
+        "quran audio offline",
+        "surah bangla",
+        "dua bangla",
+        "namaz dua",
+        "zikir tasbih"
+      ]
+    },
+    "ms": {
+      "appCode": "ms",
+      "clusters": [
+        "al quran melayu",
+        "terjemahan bahasa melayu",
+        "bacaan quran offline",
+        "zikir harian doa",
+        "hafazan surah yasin",
+        "tanpa iklan percuma"
+      ]
+    },
+    "ms-MY": {
+      "appCode": "ms",
+      "clusters": [
+        "al quran malaysia",
+        "terjemahan melayu tafsir",
+        "qari offline",
+        "zikir pagi petang",
+        "surah yasin al kahfi",
+        "mushaf uthmani percuma"
+      ]
+    }
+  }
+}

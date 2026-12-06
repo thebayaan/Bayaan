@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8"/>
+<style>
+  {{FONT_FACES}}
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  html, body {
+    width: 1024px;
+    height: 500px;
+    overflow: hidden;
+    background: #071914;
+    color: #F8FAFC;
+    font-family: {{FONT_STACK}};
+    -webkit-font-smoothing: antialiased;
+  }
+  .banner {
+    position: relative;
+    width: 1024px;
+    height: 500px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 44px 56px;
+    gap: 36px;
+    overflow: hidden;
+  }
+  .mesh {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+  .copy {
+    position: relative;
+    z-index: 2;
+    flex: 1.25;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .brand-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .starburst {
+    width: 30px;
+    height: 30px;
+    color: #34D399;
+  }
+  .brand-name {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: {{BRAND_TRACKING}};
+    color: #FFFFFF;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    color: #A7F3D0;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: {{BADGE_LINE_HEIGHT}};
+  }
+  .headline {
+    font-size: {{FG_HEADLINE_SIZE}}px;
+    font-weight: 800;
+    line-height: {{FG_HEADLINE_LINE_HEIGHT}};
+    color: #FFFFFF;
+  }
+  .subheadline {
+    font-size: {{FG_SUB_SIZE}}px;
+    font-weight: 500;
+    line-height: {{FG_SUB_LINE_HEIGHT}};
+    color: rgba(241, 245, 249, 0.84);
+    max-width: 540px;
+  }
+  .preview-col {
+    position: relative;
+    z-index: 2;
+    flex: 0.85;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  .mini-phone {
+    width: 280px;
+    height: 410px;
+    border-radius: 38px;
+    padding: 10px;
+    background: linear-gradient(150deg, rgba(255,255,255,0.28), rgba(15,23,42,0.8));
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.58), 0 0 60px rgba(52, 211, 153, 0.2);
+    transform: translateY(22px) rotate({{PHONE_TILT}}deg);
+  }
+  .mini-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 28px;
+    background: radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.25), #0B1319 70%);
+    padding: 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .mini-island {
+    width: 78px;
+    height: 20px;
+    border-radius: 999px;
+    background: #020617;
+    margin: 0 auto 4px;
+  }
+  .mini-surah-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #A7F3D0;
+    text-align: center;
+  }
+  .mini-ayah-box {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 16px;
+    padding: 16px 12px;
+    text-align: center;
+    direction: rtl;
+  }
+  .mini-arabic {
+    font-family: 'UthmanicHafs', 'ScheherazadeNew', 'IBMPlexSansArabic', serif;
+    font-size: 23px;
+    line-height: 1.9;
+    color: #FFFFFF;
+  }
+  .mini-highlight {
+    background: rgba(52, 211, 153, 0.22);
+    padding: 2px 8px;
+    border-radius: 8px;
+  }
+  .mini-player {
+    margin-top: auto;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    direction: ltr;
+  }
+  .mini-bars {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .mini-bar {
+    width: 4px;
+    border-radius: 999px;
+    background: #34D399;
+  }
+  .mini-tag {
+    font-size: 11px;
+    font-weight: 700;
+    color: #D1FAE5;
+  }
+</style>
+</head>
+<body>
+<div class="banner">
+  <svg class="mesh" width="1024" height="500" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="fg1" cx="0.16" cy="0.22" r="0.58">
+        <stop offset="0%" stop-color="#10B981" stop-opacity="0.38"/>
+        <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="fg2" cx="0.82" cy="0.72" r="0.52">
+        <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="fg3" cx="0.52" cy="0.10" r="0.45">
+        <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.18"/>
+        <stop offset="100%" stop-color="#FBBF24" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="1024" height="500" fill="url(#fg1)"/>
+    <rect width="1024" height="500" fill="url(#fg2)"/>
+    <rect width="1024" height="500" fill="url(#fg3)"/>
+  </svg>
+
+  <div class="copy">
+    <div class="brand-row">
+      <svg class="starburst" viewBox="0 0 1023 872" xmlns="http://www.w3.org/2000/svg">
+        <path d="{{STARBURST_PATH}}" fill="currentColor"/>
+      </svg>
+      <span class="brand-name">{{BRAND_NAME}}</span>
+    </div>
+    <div class="badge">{{BADGE}}</div>
+    <h1 class="headline">{{HEADLINE}}</h1>
+    <p class="subheadline">{{SUBHEADLINE}}</p>
+  </div>
+
+  <div class="preview-col">
+    <div class="mini-phone">
+      <div class="mini-screen">
+        <div class="mini-island"></div>
+        <div class="mini-surah-title">{{PREVIEW_TITLE}}</div>
+        <div class="mini-ayah-box">
+          <div class="mini-arabic">
+            <span class="mini-highlight">بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ</span><br/>
+            ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ
+          </div>
+        </div>
+        <div class="mini-player">
+          <div class="mini-bars">
+            <div class="mini-bar" style="height:10px"></div>
+            <div class="mini-bar" style="height:20px"></div>
+            <div class="mini-bar" style="height:14px"></div>
+            <div class="mini-bar" style="height:24px"></div>
+            <div class="mini-bar" style="height:12px"></div>
+            <div class="mini-bar" style="height:18px"></div>
+          </div>
+          <span class="mini-tag">{{PREVIEW_META}}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

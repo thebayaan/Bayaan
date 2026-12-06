@@ -1,0 +1,481 @@
+{
+  "schemaVersion": 1,
+  "app": {
+    "name": "Bayaan",
+    "iosAppId": "6648769980",
+    "bundleId": "com.bayaan.app",
+    "androidPackage": "com.bayaan.app",
+    "defaultLocale": "en",
+    "privacyPolicyUrl": "https://thebayaan.com/privacy",
+    "supportUrl": "https://thebayaan.com/support",
+    "marketingUrl": "https://thebayaan.com"
+  },
+  "locales": [
+    {
+      "appCode": "en",
+      "englishName": "English",
+      "endonym": "English",
+      "wave": 0,
+      "crowdin": "en",
+      "iosBundle": "en",
+      "asc": "en-US",
+      "ascExtraLocales": ["en-GB", "en-AU"],
+      "play": "en-US",
+      "playExtraLocales": ["en-GB", "en-AU"],
+      "androidRes": "values",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Source locale. en-GB and en-AU serve as secondary iOS ASO keyword slots (Commonwealth + Roman Urdu / Banglish capture)."
+    },
+    {
+      "appCode": "ar",
+      "englishName": "Arabic",
+      "endonym": "العربية",
+      "wave": 0,
+      "crowdin": "ar",
+      "iosBundle": "ar",
+      "asc": "ar-SA",
+      "ascExtraLocales": [],
+      "play": "ar",
+      "playExtraLocales": [],
+      "androidRes": "values-ar",
+      "dir": "rtl",
+      "script": "Arab",
+      "screenshotMaxChars": {
+        "headline": 30,
+        "subheadline": 62,
+        "badge": 24
+      },
+      "notes": "Human-protected Arabic locale. Mismatch: ar-SA on App Store Connect vs ar on Google Play."
+    },
+    {
+      "appCode": "id",
+      "englishName": "Indonesian",
+      "endonym": "Bahasa Indonesia",
+      "wave": 1,
+      "crowdin": "id",
+      "iosBundle": "id",
+      "asc": "id",
+      "ascExtraLocales": [],
+      "play": "id",
+      "playExtraLocales": [],
+      "androidRes": "values-in",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Android legacy resource folder uses values-in (AGP also supports values-b+id). Never use 'Ayah' (means father); always use 'ayat'."
+    },
+    {
+      "appCode": "ur",
+      "englishName": "Urdu",
+      "endonym": "اردو",
+      "wave": 1,
+      "crowdin": "ur",
+      "iosBundle": "ur",
+      "asc": "ur-PK",
+      "ascExtraLocales": [],
+      "play": "ur",
+      "playExtraLocales": [],
+      "androidRes": "values-ur",
+      "dir": "rtl",
+      "script": "Arab",
+      "ascRequiresMar2026Expansion": true,
+      "screenshotMaxChars": {
+        "headline": 30,
+        "subheadline": 62,
+        "badge": 24
+      },
+      "notes": "Apple ASC added ur-PK on March 31, 2026 (passing bare 'ur' fails with HTTP 400). Play uses 'ur'. Pair with Roman Urdu discovery block on Play + en-AU iOS ASO slot."
+    },
+    {
+      "appCode": "tr",
+      "englishName": "Turkish",
+      "endonym": "Türkçe",
+      "wave": 1,
+      "crowdin": "tr",
+      "iosBundle": "tr",
+      "asc": "tr",
+      "ascExtraLocales": [],
+      "play": "tr-TR",
+      "playExtraLocales": [],
+      "androidRes": "values-tr",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Mismatch: tr on App Store Connect vs tr-TR on Google Play. Feature Mehmet Emin Ay & Davut Kaya in screenshots."
+    },
+    {
+      "appCode": "fr",
+      "englishName": "French",
+      "endonym": "Français",
+      "wave": 1,
+      "crowdin": "fr",
+      "iosBundle": "fr",
+      "asc": "fr-FR",
+      "ascExtraLocales": ["fr-CA"],
+      "play": "fr-FR",
+      "playExtraLocales": ["fr-CA"],
+      "androidRes": "values-fr",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "fr-FR covers France, Maghreb, and Francophone West Africa. Highlight Digital Khatt Warsh & Qalun on Slide #2."
+    },
+    {
+      "appCode": "bn",
+      "englishName": "Bengali",
+      "endonym": "বাংলা",
+      "wave": 1,
+      "crowdin": "bn",
+      "iosBundle": "bn",
+      "asc": "bn-BD",
+      "ascExtraLocales": [],
+      "play": "bn-BD",
+      "playExtraLocales": [],
+      "androidRes": "values-bn",
+      "dir": "ltr",
+      "script": "Beng",
+      "ascRequiresMar2026Expansion": true,
+      "screenshotMaxChars": {
+        "headline": 30,
+        "subheadline": 60,
+        "badge": 24
+      },
+      "notes": "Apple ASC added bn-BD ('Bangla') on March 31, 2026. Bengali is 3 UTF-8 bytes/char (~32 chars max for iOS 100B keywords). Pair with Banglish discovery block on Play + en-AU iOS ASO slot."
+    },
+    {
+      "appCode": "ms",
+      "englishName": "Malay",
+      "endonym": "Bahasa Melayu",
+      "wave": 1,
+      "crowdin": "ms",
+      "iosBundle": "ms",
+      "asc": "ms",
+      "ascExtraLocales": [],
+      "play": "ms",
+      "playExtraLocales": ["ms-MY"],
+      "androidRes": "values-ms",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Authentic Bahasa Melayu (MY/BN/SG) — never copy Indonesian. Use 'hafazan', 'zikir', 'percuma', 'muat turun', 'ayat' (never 'Ayah')."
+    },
+    {
+      "appCode": "de",
+      "englishName": "German",
+      "endonym": "Deutsch",
+      "wave": 2,
+      "crowdin": "de",
+      "iosBundle": "de",
+      "asc": "de-DE",
+      "ascExtraLocales": [],
+      "play": "de-DE",
+      "playExtraLocales": [],
+      "androidRes": "values-de",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2A: High-iOS EU Muslim diaspora."
+    },
+    {
+      "appCode": "ru",
+      "englishName": "Russian",
+      "endonym": "Русский",
+      "wave": 2,
+      "crowdin": "ru",
+      "iosBundle": "ru",
+      "asc": "ru",
+      "ascExtraLocales": [],
+      "play": "ru-RU",
+      "playExtraLocales": [],
+      "androidRes": "values-ru",
+      "dir": "ltr",
+      "script": "Cyrl",
+      "screenshotMaxChars": {
+        "headline": 32,
+        "subheadline": 64,
+        "badge": 24
+      },
+      "notes": "Wave 2A: Russia and Central Asia. Cyrillic is 2 UTF-8 bytes/char."
+    },
+    {
+      "appCode": "es",
+      "englishName": "Spanish",
+      "endonym": "Español",
+      "wave": 2,
+      "crowdin": "es-ES",
+      "iosBundle": "es",
+      "asc": "es-ES",
+      "ascExtraLocales": ["es-MX"],
+      "play": "es-ES",
+      "playExtraLocales": ["es-419"],
+      "androidRes": "values-es",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2A: Spain, Latin America, and US Spanish speakers."
+    },
+    {
+      "appCode": "ml",
+      "englishName": "Malayalam",
+      "endonym": "മലയാളം",
+      "wave": 2,
+      "crowdin": "ml-IN",
+      "iosBundle": "ml",
+      "asc": "ml-IN",
+      "ascExtraLocales": [],
+      "play": "ml-IN",
+      "playExtraLocales": [],
+      "androidRes": "values-ml",
+      "dir": "ltr",
+      "script": "Mlym",
+      "ascRequiresMar2026Expansion": true,
+      "screenshotMaxChars": {
+        "headline": 28,
+        "subheadline": 56,
+        "badge": 22
+      },
+      "notes": "Wave 2A: Kerala & GCC diaspora. Newly native on Apple ASC (March 31, 2026). 3 UTF-8 bytes/char."
+    },
+    {
+      "appCode": "ta",
+      "englishName": "Tamil",
+      "endonym": "தமிழ்",
+      "wave": 2,
+      "crowdin": "ta",
+      "iosBundle": "ta",
+      "asc": "ta-IN",
+      "ascExtraLocales": [],
+      "play": "ta-IN",
+      "playExtraLocales": [],
+      "androidRes": "values-ta",
+      "dir": "ltr",
+      "script": "Taml",
+      "ascRequiresMar2026Expansion": true,
+      "screenshotMaxChars": {
+        "headline": 28,
+        "subheadline": 56,
+        "badge": 22
+      },
+      "notes": "Wave 2A: Tamil Nadu, Malaysia, Singapore, Sri Lanka. Newly native on Apple ASC (March 31, 2026). 3 UTF-8 bytes/char."
+    },
+    {
+      "appCode": "hi",
+      "englishName": "Hindi",
+      "endonym": "हिन्दी",
+      "wave": 2,
+      "crowdin": "hi",
+      "iosBundle": "hi",
+      "asc": "hi",
+      "ascExtraLocales": [],
+      "play": "hi-IN",
+      "playExtraLocales": [],
+      "androidRes": "values-hi",
+      "dir": "ltr",
+      "script": "Deva",
+      "screenshotMaxChars": {
+        "headline": 30,
+        "subheadline": 60,
+        "badge": 24
+      },
+      "notes": "Wave 2A: India storefront & Hinglish/Urdu cross-index booster. 3 UTF-8 bytes/char."
+    },
+    {
+      "appCode": "fa",
+      "englishName": "Persian",
+      "endonym": "فارسی",
+      "wave": 2,
+      "crowdin": "fa",
+      "iosBundle": "fa",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": "fa",
+      "playExtraLocales": [],
+      "androidRes": "values-fa",
+      "dir": "rtl",
+      "script": "Arab",
+      "screenshotMaxChars": {
+        "headline": 30,
+        "subheadline": 62,
+        "badge": 24
+      },
+      "notes": "Wave 2B: Play-native. Not in Apple ASC; cross-index via ar-SA and en-GB."
+    },
+    {
+      "appCode": "bs",
+      "englishName": "Bosnian",
+      "endonym": "Bosanski",
+      "wave": 2,
+      "crowdin": "bs",
+      "iosBundle": "bs",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": "bs",
+      "playExtraLocales": [],
+      "androidRes": "values-bs",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: Play-native. Cross-index on iOS via hr/de-DE/en-GB."
+    },
+    {
+      "appCode": "sq",
+      "englishName": "Albanian",
+      "endonym": "Shqip",
+      "wave": 2,
+      "crowdin": "sq",
+      "iosBundle": "sq",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": "sq",
+      "playExtraLocales": [],
+      "androidRes": "values-sq",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: Play-native. Cross-index on iOS via en-GB/de-DE."
+    },
+    {
+      "appCode": "uz",
+      "englishName": "Uzbek",
+      "endonym": "Oʻzbekcha",
+      "wave": 2,
+      "crowdin": "uz",
+      "iosBundle": "uz",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": "uz",
+      "playExtraLocales": [],
+      "androidRes": "values-uz",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: Play-native. Cross-index on iOS via ru/tr."
+    },
+    {
+      "appCode": "nl",
+      "englishName": "Dutch",
+      "endonym": "Nederlands",
+      "wave": 2,
+      "crowdin": "nl",
+      "iosBundle": "nl",
+      "asc": "nl-NL",
+      "ascExtraLocales": [],
+      "play": "nl-NL",
+      "playExtraLocales": [],
+      "androidRes": "values-nl",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: Netherlands & Belgium diaspora; native on both stores."
+    },
+    {
+      "appCode": "ha",
+      "englishName": "Hausa",
+      "endonym": "Hausa",
+      "wave": 2,
+      "crowdin": "ha",
+      "iosBundle": "ha",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": null,
+      "playExtraLocales": [],
+      "androidRes": "values-ha",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: In-app + Play Custom Store Listing (NG/NE/GH) + web landing page."
+    },
+    {
+      "appCode": "sw",
+      "englishName": "Swahili",
+      "endonym": "Kiswahili",
+      "wave": 2,
+      "crowdin": "sw",
+      "iosBundle": "sw",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": "sw",
+      "playExtraLocales": [],
+      "androidRes": "values-sw",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: Play-native (East Africa: TZ/KE/UG)."
+    },
+    {
+      "appCode": "so",
+      "englishName": "Somali",
+      "endonym": "Soomaali",
+      "wave": 2,
+      "crowdin": "so",
+      "iosBundle": "so",
+      "asc": null,
+      "ascExtraLocales": [],
+      "play": null,
+      "playExtraLocales": [],
+      "androidRes": "values-so",
+      "dir": "ltr",
+      "script": "Latn",
+      "screenshotMaxChars": {
+        "headline": 34,
+        "subheadline": 68,
+        "badge": 26
+      },
+      "notes": "Wave 2B: In-app + Play Custom Store Listing (SO/KE/UK/US diaspora) + web landing page."
+    }
+  ]
+}

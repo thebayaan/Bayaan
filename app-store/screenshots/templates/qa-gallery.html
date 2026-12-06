@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Bayaan Store Screenshots QA Gallery</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0f14;
+    --card: #131a22;
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: 32px;
+    line-height: 1.5;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 28px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 24px; font-weight: 700; }
+  .meta { color: var(--muted); font-size: 14px; }
+  .locale-section {
+    margin-bottom: 44px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+  }
+  .locale-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .locale-title { font-size: 20px; font-weight: 700; }
+  .pill {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(52, 211, 153, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+  }
+  .pill.muted {
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--muted);
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+  .size-group { margin-top: 20px; }
+  .size-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .grid.feature {
+    grid-template-columns: minmax(320px, 640px);
+  }
+  figure {
+    background: #0a0e13;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  figure img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  figcaption {
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Bayaan Store Screenshots QA Gallery</h1>
+    <p class="meta">Generated {{GENERATED_AT}} · {{TOTAL_IMAGES}} rendered PNG(s) across {{LOCALE_COUNT}} locale(s)</p>
+  </div>
+  <div class="meta">Inspect RTL/BiDi, Nastaliq &amp; Bengali HarfBuzz shaping before uploading to ASC / Google Play</div>
+</header>
+{{SECTIONS}}
+</body>
+</html>

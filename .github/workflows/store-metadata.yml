@@ -1,0 +1,208 @@
+name: Store Metadata & ASO
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'app-store/**'
+      - 'scripts/store/**'
+      - '.github/workflows/store-metadata.yml'
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'app-store/**'
+      - 'scripts/store/**'
+      - '.github/workflows/store-metadata.yml'
+  workflow_dispatch:
+    inputs:
+      publish_ios:
+        description: 'Push compiled metadata to App Store Connect via asc CLI'
+        required: false
+        type: boolean
+        default: false
+      publish_play:
+        description: 'Push compiled listings to Google Play Developer API v3'
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Preview publish operations without mutating live stores'
+        required: false
+        type: boolean
+        default: true
+      only_text:
+        description: 'Push text metadata only (skip screenshot uploads)'
+        required: false
+        type: boolean
+        default: true
+      render_screenshots:
+        description: 'Render Playwright + Sharp localized screenshot QA gallery'
+        required: false
+        type: boolean
+        default: false
+      locales:
+        description: 'Optional comma-separated locale subset (e.g. en,ar,ur,bn)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate & Compile Store Metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate store metadata, UTF-8 byte budgets & glossary rules
+        run: npx tsx scripts/store/validate-metadata.ts
+
+      - name: Run store tooling unit tests
+        run: npx jest --watchAll=false --ci --maxWorkers=2 scripts/store/__tests__/
+
+      - name: Compile ASC, Google Play & Native metadata artifacts
+        run: npx tsx scripts/store/compile-metadata.ts
+
+      - name: Dry-run Google Play sync plan
+        run: npx tsx scripts/store/push-play-metadata.ts --dry-run --only-text
+
+  screenshots-preview:
+    name: Render Localized Screenshot QA Gallery
+    needs: validate
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.render_screenshots) ||
+      github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Noto Nastaliq Urdu & Noto Sans Bengali fonts for HarfBuzz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-extra fontconfig
+          fc-cache -f
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Render localized feature graphics & sample slides
+        run: |
+          LOCALE_ARG=""
+          if [ -n "${{ inputs.locales }}" ]; then
+            LOCALE_ARG="--locales ${{ inputs.locales }}"
+          fi
+          npx tsx scripts/store/render-screenshots.ts $LOCALE_ARG --sizes feature,play-phone --slides 1,2
+
+      - name: Upload QA gallery artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-screenshots-qa
+          path: app-store/screenshots/dist/
+          retention-days: 14
+
+  publish-store:
+    name: Publish Store Metadata
+    needs: validate
+    runs-on: ubuntu-latest
+    # Fork-safe guardrail: only runs on explicit maintainer dispatch in upstream repo
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'thebayaan/Bayaan' &&
+      (inputs.publish_ios || inputs.publish_play)
+    environment: production-release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Compile store metadata
+        run: |
+          LOCALE_ARG=""
+          if [ -n "${{ inputs.locales }}" ]; then
+            LOCALE_ARG="--locales ${{ inputs.locales }}"
+          fi
+          npx tsx scripts/store/compile-metadata.ts $LOCALE_ARG
+
+      - name: Render screenshots for upload
+        if: ${{ !inputs.only_text }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-extra fontconfig
+          fc-cache -f
+          npx playwright install chromium
+          LOCALE_ARG=""
+          if [ -n "${{ inputs.locales }}" ]; then
+            LOCALE_ARG="--locales ${{ inputs.locales }}"
+          fi
+          npx tsx scripts/store/render-screenshots.ts $LOCALE_ARG --sizes iphone-69,ipad-13,play-phone,play-tablet,feature
+
+      - name: Sync Google Play listings
+        if: ${{ inputs.publish_play }}
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ARGS=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS="$ARGS --dry-run"
+          fi
+          if [ "${{ inputs.only_text }}" = "true" ]; then
+            ARGS="$ARGS --only-text"
+          fi
+          npx tsx scripts/store/push-play-metadata.ts $ARGS
+
+      - name: Sync Apple App Store Connect metadata via asc CLI
+        if: ${{ inputs.publish_ios }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_P8: ${{ secrets.ASC_PRIVATE_KEY_P8 }}
+        run: |
+          APP_VERSION=$(node -p "require('./package.json').version")
+          if ! command -v asc >/dev/null 2>&1; then
+            echo "Install asc CLI (https://asccli.sh) in runner image or action step before live iOS publish."
+            exit 1
+          fi
+          DRY_FLAG=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+          asc metadata apply \
+            --app 6648769980 \
+            --platform IOS \
+            --version "$APP_VERSION" \
+            --dir app-store/generated/asc \
+            $DRY_FLAG
