@@ -40,7 +40,9 @@
     "footnote": "Nota kaki",
     "footnoteContentUnavailable": "Kandungan nota kaki tidak tersedia",
     "footnoteDataUnavailable": "Data nota kaki tidak tersedia",
-    "wbwHafsNotice": "Kata demi kata dipaparkan dalam riwayat Hafs"
+    "wbwHafsNotice": "Kata demi kata dipaparkan dalam riwayat Hafs",
+    "textUnavailable": "Teks ayat gagal dimuatkan.",
+    "loadingText": "Memuatkan teks ayat"
   },
   "reciterProfile": {
     "shareMessage": "Dengarkan bacaan {{name}} di {{appName}}",
@@ -75,7 +77,10 @@
       "errorTitle": "Ralat Muat Turun",
       "errorMessage": "Sesetengah muat turun mungkin gagal.",
       "stoppedOnLeave": "Muat turun semua dihentikan",
-      "stoppedOnLeaveHint": "Buka halaman qari ini semula untuk meneruskan."
+      "stoppedOnLeaveHint": "Buka halaman qari ini semula untuk meneruskan.",
+      "cancelA11y": "Batal muat turun semua surah",
+      "allDownloadedA11y": "Semua surah telah dimuat turun",
+      "downloadA11y": "Muat turun semua surah"
     }
   },
   "adhkar": {

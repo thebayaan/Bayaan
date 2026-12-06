@@ -3,6 +3,15 @@
     "title": "Seguir la recitación",
     "description": "La reproducción aleya por aleya no es compatible con el recitador actual. Prueba con uno de estos recitadores:"
   },
+  "playFromHere": {
+    "pendingTitle": "Preparando la sincronización de aleyas",
+    "pendingMessage": "Inténtalo de nuevo en un momento.",
+    "unavailableTitle": "No se puede empezar en esta aleya",
+    "unavailableMessage": "Los tiempos de este recitador para esta sura no coinciden con sus aleyas.",
+    "noTimingMessage": "Este recitador no tiene sincronización de aleyas para esta sura.",
+    "loadFailedMessage": "No se pudo cargar la sincronización de esta sura. Comprueba tu conexión o inténtalo más tarde.",
+    "otherSurahMessage": "El reproductor ahora está en otra sura."
+  },
   "playbackSpeed": {
     "title": "Velocidad de reproducción",
     "speed": "{{speed}}x"

@@ -40,7 +40,9 @@
     "footnote": "Tanbihi",
     "footnoteContentUnavailable": "Maudhui ya tanbihi hayapatikani",
     "footnoteDataUnavailable": "Data ya tanbihi haipatikani",
-    "wbwHafsNotice": "Neno kwa neno huonyeshwa kwa riwaya ya Hafs"
+    "wbwHafsNotice": "Neno kwa neno huonyeshwa kwa riwaya ya Hafs",
+    "textUnavailable": "Maandishi ya aya yameshindwa kupakiwa.",
+    "loadingText": "Inapakia maandishi ya aya"
   },
   "reciterProfile": {
     "shareMessage": "Sikiliza kisomo cha {{name}} kwenye {{appName}}",
@@ -78,7 +80,10 @@
       "errorTitle": "Hitilafu ya Upakuaji",
       "errorMessage": "Huenda baadhi ya upakuaji ulishindikana.",
       "stoppedOnLeave": "Upakuaji wa zote umesimama",
-      "stoppedOnLeaveHint": "Fungua tena ukurasa wa msomaji ili kuendelea."
+      "stoppedOnLeaveHint": "Fungua tena ukurasa wa msomaji ili kuendelea.",
+      "cancelA11y": "Ghairi kupakua sura zote",
+      "allDownloadedA11y": "Sura zote zimepakuliwa",
+      "downloadA11y": "Pakua sura zote"
     }
   },
   "adhkar": {

@@ -40,7 +40,9 @@
     "footnote": "Note de bas de page",
     "footnoteContentUnavailable": "Contenu de la note indisponible",
     "footnoteDataUnavailable": "Données de la note indisponibles",
-    "wbwHafsNotice": "Mot à mot affiché selon Hafs"
+    "wbwHafsNotice": "Mot à mot affiché selon Hafs",
+    "textUnavailable": "Impossible de charger le texte du verset.",
+    "loadingText": "Chargement du texte du verset"
   },
   "reciterProfile": {
     "shareMessage": "Écoutez {{name}} sur {{appName}}",
@@ -81,7 +83,10 @@
       "errorTitle": "Erreur de téléchargement",
       "errorMessage": "Certains téléchargements ont peut-être échoué.",
       "stoppedOnLeave": "Téléchargement global arrêté",
-      "stoppedOnLeaveHint": "Rouvrez la page du récitateur pour continuer."
+      "stoppedOnLeaveHint": "Rouvrez la page du récitateur pour continuer.",
+      "cancelA11y": "Annuler le téléchargement de toutes les sourates",
+      "allDownloadedA11y": "Toutes les sourates sont téléchargées",
+      "downloadA11y": "Télécharger toutes les sourates"
     }
   },
   "adhkar": {

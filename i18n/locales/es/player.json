@@ -40,7 +40,9 @@
     "footnote": "Nota al pie",
     "footnoteContentUnavailable": "Contenido de la nota no disponible",
     "footnoteDataUnavailable": "Datos de la nota no disponibles",
-    "wbwHafsNotice": "Palabra por palabra mostrado en Hafs"
+    "wbwHafsNotice": "Palabra por palabra mostrado en Hafs",
+    "textUnavailable": "No se pudo cargar el texto de la aleya.",
+    "loadingText": "Cargando el texto de la aleya"
   },
   "reciterProfile": {
     "shareMessage": "Escucha a {{name}} en {{appName}}",
@@ -81,7 +83,10 @@
       "errorTitle": "Error de descarga",
       "errorMessage": "Es posible que algunas descargas hayan fallado.",
       "stoppedOnLeave": "Descarga masiva detenida",
-      "stoppedOnLeaveHint": "Abre de nuevo al recitador para continuar."
+      "stoppedOnLeaveHint": "Abre de nuevo al recitador para continuar.",
+      "cancelA11y": "Cancelar la descarga de todas las suras",
+      "allDownloadedA11y": "Todas las suras descargadas",
+      "downloadA11y": "Descargar todas las suras"
     }
   },
   "adhkar": {

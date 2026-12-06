@@ -40,7 +40,9 @@
     "footnote": "Dipnot",
     "footnoteContentUnavailable": "Dipnot içeriği mevcut değil",
     "footnoteDataUnavailable": "Dipnot verisi mevcut değil",
-    "wbwHafsNotice": "Kelime kelime görünüm Hafs rivayetiyle sunulur"
+    "wbwHafsNotice": "Kelime kelime görünüm Hafs rivayetiyle sunulur",
+    "textUnavailable": "Ayet metni yüklenemedi.",
+    "loadingText": "Ayet metni yükleniyor"
   },
   "reciterProfile": {
     "shareMessage": "{{appName}} uygulamasında {{name}} tilavetini dinle",
@@ -78,7 +80,10 @@
       "errorTitle": "İndirme Hatası",
       "errorMessage": "Bazı indirmeler başarısız olmuş olabilir.",
       "stoppedOnLeave": "Toplu indirme durduruldu",
-      "stoppedOnLeaveHint": "Devam etmek için kâri sayfasını tekrar açın."
+      "stoppedOnLeaveHint": "Devam etmek için kâri sayfasını tekrar açın.",
+      "cancelA11y": "Tüm sureleri indirmeyi iptal et",
+      "allDownloadedA11y": "Tüm sureler indirildi",
+      "downloadA11y": "Tüm sureleri indir"
     }
   },
   "adhkar": {

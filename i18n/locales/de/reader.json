@@ -122,6 +122,9 @@
     "openSettings": "Einstellungen öffnen",
     "stoppedTitle": "Rezitation gestoppt",
     "errorInterruption": "Rezitation gestoppt, da eine andere App Audio verwendet hat.",
-    "errorMicSilent": "Das Mikrofon wurde gestoppt. Tippe auf das Mikrofon, um neu zu starten."
+    "errorMicSilent": "Das Mikrofon wurde gestoppt. Tippe auf das Mikrofon, um neu zu starten.",
+    "errorDownload": "Das Rezitationsmodell konnte nicht heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "errorMicStart": "Das Mikrofon konnte nicht gestartet werden. Versuche es erneut.",
+    "errorUnexpected": "Beim Starten der Rezitation ist ein Fehler aufgetreten. Versuche es erneut."
   }
 }

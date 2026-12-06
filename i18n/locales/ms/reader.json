@@ -117,6 +117,9 @@
     "openSettings": "Buka Tetapan",
     "stoppedTitle": "Bacaan dihentikan",
     "errorInterruption": "Bacaan dihentikan kerana aplikasi lain menggunakan audio.",
-    "errorMicSilent": "Mikrofon terhenti. Ketik mikrofon untuk bermula semula."
+    "errorMicSilent": "Mikrofon terhenti. Ketik mikrofon untuk bermula semula.",
+    "errorDownload": "Gagal memuat turun model bacaan. Semak sambungan anda dan cuba lagi.",
+    "errorMicStart": "Gagal memulakan mikrofon. Cuba lagi.",
+    "errorUnexpected": "Berlaku ralat semasa memulakan bacaan. Cuba lagi."
   }
 }

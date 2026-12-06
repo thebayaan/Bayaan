@@ -127,6 +127,9 @@
     "openSettings": "Ouvrir les réglages",
     "stoppedTitle": "Récitation arrêtée",
     "errorInterruption": "La récitation s’est arrêtée car une autre application a utilisé l’audio.",
-    "errorMicSilent": "Le microphone s’est arrêté. Touchez le micro pour recommencer."
+    "errorMicSilent": "Le microphone s’est arrêté. Touchez le micro pour recommencer.",
+    "errorDownload": "Impossible de télécharger le modèle de récitation. Vérifiez votre connexion et réessayez.",
+    "errorMicStart": "Impossible de démarrer le microphone. Réessayez.",
+    "errorUnexpected": "Une erreur s’est produite lors du démarrage de la récitation. Réessayez."
   }
 }

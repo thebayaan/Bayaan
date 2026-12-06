@@ -40,7 +40,9 @@
     "footnote": "পাদটীকা",
     "footnoteContentUnavailable": "পাদটীকার বিষয়বস্তু উপলব্ধ নয়",
     "footnoteDataUnavailable": "পাদটীকার তথ্য উপলব্ধ নয়",
-    "wbwHafsNotice": "শব্দে-শব্দে অনুবাদ হাফস রিওয়ায়াতে প্রদর্শিত হচ্ছে"
+    "wbwHafsNotice": "শব্দে-শব্দে অনুবাদ হাফস রিওয়ায়াতে প্রদর্শিত হচ্ছে",
+    "textUnavailable": "আয়াতের পাঠ্য লোড করা যায়নি।",
+    "loadingText": "আয়াতের পাঠ্য লোড হচ্ছে"
   },
   "reciterProfile": {
     "shareMessage": "{{appName}}-এ {{name}}-এর তিলাওয়াত শুনুন",
@@ -78,7 +80,10 @@
       "errorTitle": "ডাউনলোড ত্রুটি",
       "errorMessage": "কিছু ডাউনলোড ব্যর্থ হয়ে থাকতে পারে।",
       "stoppedOnLeave": "সব ডাউনলোড থামানো হয়েছে",
-      "stoppedOnLeaveHint": "চালিয়ে যেতে ক্বারীর পাতাটি আবার খুলুন।"
+      "stoppedOnLeaveHint": "চালিয়ে যেতে ক্বারীর পাতাটি আবার খুলুন।",
+      "cancelA11y": "সব সূরা ডাউনলোড বাতিল করুন",
+      "allDownloadedA11y": "সব সূরা ডাউনলোড হয়েছে",
+      "downloadA11y": "সব সূরা ডাউনলোড করুন"
     }
   },
   "adhkar": {

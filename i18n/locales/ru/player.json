@@ -40,7 +40,9 @@
     "footnote": "Примечание",
     "footnoteContentUnavailable": "Текст примечания недоступен",
     "footnoteDataUnavailable": "Данные примечания недоступны",
-    "wbwHafsNotice": "Пословный разбор показан по риваяту Хафс"
+    "wbwHafsNotice": "Пословный разбор показан по риваяту Хафс",
+    "textUnavailable": "Не удалось загрузить текст аята.",
+    "loadingText": "Загрузка текста аята"
   },
   "reciterProfile": {
     "shareMessage": "Слушайте {{name}} в {{appName}}",
@@ -84,7 +86,10 @@
       "errorTitle": "Ошибка загрузки",
       "errorMessage": "Некоторые файлы не удалось загрузить.",
       "stoppedOnLeave": "Массовая загрузка остановлена",
-      "stoppedOnLeaveHint": "Откройте профиль чтеца снова, чтобы продолжить."
+      "stoppedOnLeaveHint": "Откройте профиль чтеца снова, чтобы продолжить.",
+      "cancelA11y": "Отменить загрузку всех сур",
+      "allDownloadedA11y": "Все суры загружены",
+      "downloadA11y": "Загрузить все суры"
     }
   },
   "adhkar": {

@@ -3,6 +3,15 @@
     "title": "Suivre la récitation",
     "description": "La lecture verset par verset n’est pas prise en charge par le récitateur actuel. Essayez plutôt l’un de ces récitateurs :"
   },
+  "playFromHere": {
+    "pendingTitle": "Préparation du minutage des versets",
+    "pendingMessage": "Réessayez dans un instant.",
+    "unavailableTitle": "Impossible de démarrer à ce verset",
+    "unavailableMessage": "Le minutage de ce récitateur pour cette sourate ne correspond pas à ses versets.",
+    "noTimingMessage": "Ce récitateur ne dispose pas de minutage des versets pour cette sourate.",
+    "loadFailedMessage": "Impossible de charger le minutage de cette sourate. Vérifiez votre connexion ou réessayez plus tard.",
+    "otherSurahMessage": "Le lecteur est désormais sur une autre sourate."
+  },
   "playbackSpeed": {
     "title": "Vitesse de lecture",
     "speed": "{{speed}}x"

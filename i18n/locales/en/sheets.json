@@ -3,6 +3,15 @@
     "title": "Follow Along",
     "description": "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:"
   },
+  "playFromHere": {
+    "pendingTitle": "Preparing verse timing",
+    "pendingMessage": "Try again in a moment.",
+    "unavailableTitle": "Can't start at this verse",
+    "unavailableMessage": "This reciter's timings for this surah can't be matched to its verses.",
+    "noTimingMessage": "This reciter has no verse timing for this surah.",
+    "loadFailedMessage": "This surah's verse timing couldn't be loaded. Check your connection, or try again later.",
+    "otherSurahMessage": "The player is now on another surah."
+  },
   "playbackSpeed": {
     "title": "Playback Speed",
     "speed": "{{speed}}x"

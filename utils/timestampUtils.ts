@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import type {AyahTimestamp} from '@/types/timestamps';
 import {
   getRegisteredTimingNumbering,
@@ -123,23 +124,43 @@ export function findAyahTimestamp(
 
 // @ai-start
 /** "Play from here" while the verse numbering of the surah is being resolved. */
-export const PLAY_FROM_HERE_PENDING = {
-  title: 'Preparing verse timing',
-  message: 'Try again in a moment.',
-} as const;
+export const PLAY_FROM_HERE_PENDING: {
+  readonly title: string;
+  readonly message: string;
+} = {
+  get title() {
+    return i18n.t('sheets:playFromHere.pendingTitle');
+  },
+  get message() {
+    return i18n.t('sheets:playFromHere.pendingMessage');
+  },
+};
 
 /** "Play from here" where no verse of the timing set can be found. */
-export const PLAY_FROM_HERE_UNAVAILABLE = {
-  title: "Can't start at this verse",
-  message:
-    "This reciter's timings for this surah can't be matched to its verses.",
-} as const;
+export const PLAY_FROM_HERE_UNAVAILABLE: {
+  readonly title: string;
+  readonly message: string;
+} = {
+  get title() {
+    return i18n.t('sheets:playFromHere.unavailableTitle');
+  },
+  get message() {
+    return i18n.t('sheets:playFromHere.unavailableMessage');
+  },
+};
 
 /** "Play from here" on a surah the reciter has no verse timing for. */
-export const PLAY_FROM_HERE_NO_TIMING = {
-  title: "Can't start at this verse",
-  message: 'This reciter has no verse timing for this surah.',
-} as const;
+export const PLAY_FROM_HERE_NO_TIMING: {
+  readonly title: string;
+  readonly message: string;
+} = {
+  get title() {
+    return i18n.t('sheets:playFromHere.unavailableTitle');
+  },
+  get message() {
+    return i18n.t('sheets:playFromHere.noTimingMessage');
+  },
+};
 
 /**
  * "Play from here" after the surah's verse timing failed to load (offline, a
@@ -147,20 +168,33 @@ export const PLAY_FROM_HERE_NO_TIMING = {
  * shows it retries the load (resolvePlayFromHere in store/timestampStore.ts),
  * so trying again can succeed.
  */
-export const PLAY_FROM_HERE_LOAD_FAILED = {
-  title: "Can't start at this verse",
-  message:
-    "This surah's verse timing couldn't be loaded. Check your connection, or try again later.",
-} as const;
+export const PLAY_FROM_HERE_LOAD_FAILED: {
+  readonly title: string;
+  readonly message: string;
+} = {
+  get title() {
+    return i18n.t('sheets:playFromHere.unavailableTitle');
+  },
+  get message() {
+    return i18n.t('sheets:playFromHere.loadFailedMessage');
+  },
+};
 
 /**
  * "Play from here" on a verse of another surah than the one the player is on
  * (the track moved on while the verse's menu was open).
  */
-export const PLAY_FROM_HERE_OTHER_SURAH = {
-  title: "Can't start at this verse",
-  message: 'The player is now on another surah.',
-} as const;
+export const PLAY_FROM_HERE_OTHER_SURAH: {
+  readonly title: string;
+  readonly message: string;
+} = {
+  get title() {
+    return i18n.t('sheets:playFromHere.unavailableTitle');
+  },
+  get message() {
+    return i18n.t('sheets:playFromHere.otherSurahMessage');
+  },
+};
 
 /**
  * Where the main player's timings for its current track stand (kept by

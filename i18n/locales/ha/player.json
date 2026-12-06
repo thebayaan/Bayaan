@@ -40,7 +40,9 @@
     "footnote": "Bayanin ƙasa",
     "footnoteContentUnavailable": "Bayanin ƙasa ba ya samuwa",
     "footnoteDataUnavailable": "Bayanan ƙasa ba su samuwa",
-    "wbwHafsNotice": "Ana nuna kalma bayan kalma a riwayar Hafs"
+    "wbwHafsNotice": "Ana nuna kalma bayan kalma a riwayar Hafs",
+    "textUnavailable": "An kasa loda rubutun aya.",
+    "loadingText": "Ana loda rubutun aya"
   },
   "reciterProfile": {
     "shareMessage": "Saurari karatun {{name}} a {{appName}}",
@@ -78,7 +80,10 @@
       "errorTitle": "Kuskuren Saukowa",
       "errorMessage": "Wasu saukowa na iya gaza.",
       "stoppedOnLeave": "An tsayar da sauke duka",
-      "stoppedOnLeaveHint": "Sake buɗe shafin maƙaranci don ci gaba."
+      "stoppedOnLeaveHint": "Sake buɗe shafin maƙaranci don ci gaba.",
+      "cancelA11y": "Soke sauke dukkan surori",
+      "allDownloadedA11y": "An sauke dukkan surori",
+      "downloadA11y": "Sauke dukkan surori"
     }
   },
   "adhkar": {

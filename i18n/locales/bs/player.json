@@ -40,7 +40,9 @@
     "footnote": "Fusnota",
     "footnoteContentUnavailable": "Sadržaj fusnote nije dostupan",
     "footnoteDataUnavailable": "Podaci fusnote nisu dostupni",
-    "wbwHafsNotice": "Prikaz riječ po riječ je prema rivajetu Hafs"
+    "wbwHafsNotice": "Prikaz riječ po riječ je prema rivajetu Hafs",
+    "textUnavailable": "Tekst ajeta nije mogao biti učitan.",
+    "loadingText": "Učitavanje teksta ajeta"
   },
   "reciterProfile": {
     "shareMessage": "Slušaj učača {{name}} na {{appName}}",
@@ -81,7 +83,10 @@
       "errorTitle": "Greška pri preuzimanju",
       "errorMessage": "Neka preuzimanja možda nisu uspjela.",
       "stoppedOnLeave": "Preuzimanje svih zaustavljeno",
-      "stoppedOnLeaveHint": "Ponovo otvorite profil učača za nastavak."
+      "stoppedOnLeaveHint": "Ponovo otvorite profil učača za nastavak.",
+      "cancelA11y": "Otkaži preuzimanje svih sura",
+      "allDownloadedA11y": "Sve sure su preuzete",
+      "downloadA11y": "Preuzmi sve sure"
     }
   },
   "adhkar": {

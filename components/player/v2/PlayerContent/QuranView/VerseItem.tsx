@@ -90,7 +90,7 @@ const PHYSICAL_RIGHT = isRTL ? 'left' : 'right';
 // @ai-end
 
 // Shown in place of the Arabic line when the rewayah's words fail to load. @ai
-const TEXT_UNAVAILABLE_MESSAGE = "Verse text couldn't be loaded.";
+// (Localized via `player:verse.textUnavailable` inside VerseItem.)
 
 // Load Saheeh data at module scope (require() is cached — zero cost since QuranView already loaded it)
 const saheehDataForFootnotes =
@@ -693,16 +693,16 @@ export const VerseItem = memo<VerseItemProps>(
               styles.textUnavailable,
               {color: derivedColors.translationSource},
             ]}>
-            {TEXT_UNAVAILABLE_MESSAGE}
+            {t('player:verse.textUnavailable')}
           </Text>
         ) : (
           <View
             style={placeholderStyle}
-            accessibilityLabel="Loading verse text"
+            accessibilityLabel={t('player:verse.loadingText')}
             testID="verse-text-placeholder"
           />
         ),
-      [placeholderStyle, derivedColors.translationSource],
+      [placeholderStyle, derivedColors.translationSource, t],
     );
     // @ai-end
 

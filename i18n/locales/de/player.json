@@ -40,7 +40,9 @@
     "footnote": "Fußnote",
     "footnoteContentUnavailable": "Fußnoteninhalt nicht verfügbar",
     "footnoteDataUnavailable": "Fußnotendaten nicht verfügbar",
-    "wbwHafsNotice": "Wort-für-Wort-Ansicht wird nach Hafs angezeigt"
+    "wbwHafsNotice": "Wort-für-Wort-Ansicht wird nach Hafs angezeigt",
+    "textUnavailable": "Verstext konnte nicht geladen werden.",
+    "loadingText": "Verstext wird geladen"
   },
   "reciterProfile": {
     "shareMessage": "Höre {{name}} auf {{appName}}",
@@ -78,7 +80,10 @@
       "errorTitle": "Download-Fehler",
       "errorMessage": "Einige Downloads sind möglicherweise fehlgeschlagen.",
       "stoppedOnLeave": "Alle herunterladen gestoppt",
-      "stoppedOnLeaveHint": "Öffne den Rezitator erneut, um fortzufahren."
+      "stoppedOnLeaveHint": "Öffne den Rezitator erneut, um fortzufahren.",
+      "cancelA11y": "Herunterladen aller Suren abbrechen",
+      "allDownloadedA11y": "Alle Suren heruntergeladen",
+      "downloadA11y": "Alle Suren herunterladen"
     }
   },
   "adhkar": {

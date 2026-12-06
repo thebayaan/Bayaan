@@ -3,6 +3,15 @@
     "title": "Ikuti Bacaan",
     "description": "Pemutaran ayat demi ayat tidak didukung oleh qari saat ini. Coba salah satu qari berikut sebagai gantinya:"
   },
+  "playFromHere": {
+    "pendingTitle": "Menyiapkan waktu ayat",
+    "pendingMessage": "Coba lagi sebentar lagi.",
+    "unavailableTitle": "Tidak dapat memulai dari ayat ini",
+    "unavailableMessage": "Waktu bacaan qari ini untuk surah ini tidak dapat dicocokkan dengan ayat-ayatnya.",
+    "noTimingMessage": "Qari ini tidak memiliki waktu ayat untuk surah ini.",
+    "loadFailedMessage": "Waktu ayat surah ini gagal dimuat. Periksa koneksi Anda atau coba lagi nanti.",
+    "otherSurahMessage": "Pemutar kini berada di surah lain."
+  },
   "playbackSpeed": {
     "title": "Kecepatan Pemutaran",
     "speed": "{{speed}}x"

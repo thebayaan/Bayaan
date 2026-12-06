@@ -122,6 +122,9 @@
     "openSettings": "Sozlamalarni ochish",
     "stoppedTitle": "Tilovat toʻxtatildi",
     "errorInterruption": "Boshqa ilova audiodan foydalangani uchun tilovat toʻxtatildi.",
-    "errorMicSilent": "Mikrofon toʻxtadi. Qayta boshlash uchun mikrofonga bosing."
+    "errorMicSilent": "Mikrofon toʻxtadi. Qayta boshlash uchun mikrofonga bosing.",
+    "errorDownload": "Tilovat modelini yuklab boʻlmadi. Aloqangizni tekshirib, qayta urinib koʻring.",
+    "errorMicStart": "Mikrofonni ishga tushirib boʻlmadi. Qayta urinib koʻring.",
+    "errorUnexpected": "Tilovatni boshlashda xatolik yuz berdi. Qayta urinib koʻring."
   }
 }

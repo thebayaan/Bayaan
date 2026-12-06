@@ -40,7 +40,9 @@
     "footnote": "Voetnoot",
     "footnoteContentUnavailable": "Inhoud van voetnoot niet beschikbaar",
     "footnoteDataUnavailable": "Gegevens van voetnoot niet beschikbaar",
-    "wbwHafsNotice": "Woord voor woord weergegeven in Hafs"
+    "wbwHafsNotice": "Woord voor woord weergegeven in Hafs",
+    "textUnavailable": "Verstekst kon niet worden geladen.",
+    "loadingText": "Verstekst laden"
   },
   "reciterProfile": {
     "shareMessage": "Luister naar {{name}} op {{appName}}",
@@ -78,7 +80,10 @@
       "errorTitle": "Downloadfout",
       "errorMessage": "Sommige downloads zijn mogelijk mislukt.",
       "stoppedOnLeave": "Alles downloaden gestopt",
-      "stoppedOnLeaveHint": "Open de reciteerder opnieuw om verder te gaan."
+      "stoppedOnLeaveHint": "Open de reciteerder opnieuw om verder te gaan.",
+      "cancelA11y": "Downloaden van alle soera's annuleren",
+      "allDownloadedA11y": "Alle soera's gedownload",
+      "downloadA11y": "Alle soera's downloaden"
     }
   },
   "adhkar": {

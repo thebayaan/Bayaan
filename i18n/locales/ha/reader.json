@@ -122,6 +122,9 @@
     "openSettings": "Buɗe Saituna",
     "stoppedTitle": "An tsayar da karatu",
     "errorInterruption": "An tsayar da karatu saboda wata manhaja ta yi amfani da sauti.",
-    "errorMicSilent": "Makirufo ya tsaya. Danna makirufo don sake farawa."
+    "errorMicSilent": "Makirufo ya tsaya. Danna makirufo don sake farawa.",
+    "errorDownload": "An kasa sauke tsarin gane tilawa. Duba haɗin intanet ɗinka ka sake gwadawa.",
+    "errorMicStart": "An kasa kunna makirufo. Sake gwadawa.",
+    "errorUnexpected": "Wata matsala ta faru yayin fara tilawa. Sake gwadawa."
   }
 }

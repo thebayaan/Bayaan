@@ -3,6 +3,15 @@
     "title": "Ikuti Bacaan",
     "description": "Main balik ayat demi ayat tidak disokong oleh qari semasa. Cuba salah seorang qari berikut sebagai ganti:"
   },
+  "playFromHere": {
+    "pendingTitle": "Menyediakan masa ayat",
+    "pendingMessage": "Cuba lagi sebentar lagi.",
+    "unavailableTitle": "Tidak dapat bermula pada ayat ini",
+    "unavailableMessage": "Masa bacaan qari ini bagi surah ini tidak dapat dipadankan dengan ayatnya.",
+    "noTimingMessage": "Qari ini tiada masa ayat bagi surah ini.",
+    "loadFailedMessage": "Masa ayat surah ini gagal dimuatkan. Semak sambungan anda atau cuba lagi nanti.",
+    "otherSurahMessage": "Pemain kini berada pada surah lain."
+  },
   "playbackSpeed": {
     "title": "Kelajuan Main Balik",
     "speed": "{{speed}}x"

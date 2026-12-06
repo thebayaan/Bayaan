@@ -127,6 +127,9 @@
     "openSettings": "Otvori postavke",
     "stoppedTitle": "Učenje zaustavljeno",
     "errorInterruption": "Učenje je zaustavljeno jer je druga aplikacija koristila zvuk.",
-    "errorMicSilent": "Mikrofon je prestao raditi. Dodirnite mikrofon za ponovno pokretanje."
+    "errorMicSilent": "Mikrofon je prestao raditi. Dodirnite mikrofon za ponovno pokretanje.",
+    "errorDownload": "Preuzimanje modela za učenje nije uspjelo. Provjerite vezu i pokušajte ponovo.",
+    "errorMicStart": "Pokretanje mikrofona nije uspjelo. Pokušajte ponovo.",
+    "errorUnexpected": "Došlo je do greške pri pokretanju učenja. Pokušajte ponovo."
   }
 }

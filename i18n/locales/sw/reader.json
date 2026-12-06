@@ -122,6 +122,9 @@
     "openSettings": "Fungua Mipangilio",
     "stoppedTitle": "Kisomo kimesimamishwa",
     "errorInterruption": "Kisomo kimesimamishwa kwa sababu programu nyingine ilitumia sauti.",
-    "errorMicSilent": "Maikrofoni imesimama. Gusa maikrofoni ili uanze tena."
+    "errorMicSilent": "Maikrofoni imesimama. Gusa maikrofoni ili uanze tena.",
+    "errorDownload": "Imeshindwa kupakua modeli ya usomaji. Kagua muunganisho wako na ujaribu tena.",
+    "errorMicStart": "Imeshindwa kuwasha maikrofoni. Jaribu tena.",
+    "errorUnexpected": "Hitilafu imetokea wakati wa kuanza usomaji. Jaribu tena."
   }
 }

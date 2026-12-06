@@ -117,6 +117,9 @@
     "openSettings": "Buka Pengaturan",
     "stoppedTitle": "Tilawah dihentikan",
     "errorInterruption": "Tilawah dihentikan karena aplikasi lain menggunakan audio.",
-    "errorMicSilent": "Mikrofon berhenti. Ketuk ikon mikrofon untuk memulai lagi."
+    "errorMicSilent": "Mikrofon berhenti. Ketuk ikon mikrofon untuk memulai lagi.",
+    "errorDownload": "Gagal mengunduh model tilawah. Periksa koneksi Anda dan coba lagi.",
+    "errorMicStart": "Gagal mengaktifkan mikrofon. Coba lagi.",
+    "errorUnexpected": "Terjadi kesalahan saat memulai tilawah. Coba lagi."
   }
 }

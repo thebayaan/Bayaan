@@ -40,7 +40,9 @@
     "footnote": "پاورقی",
     "footnoteContentUnavailable": "متن پاورقی در دسترس نیست",
     "footnoteDataUnavailable": "اطلاعات پاورقی در دسترس نیست",
-    "wbwHafsNotice": "نمایش کلمه‌به‌کلمه بر اساس روایت حفص است"
+    "wbwHafsNotice": "نمایش کلمه‌به‌کلمه بر اساس روایت حفص است",
+    "textUnavailable": "متن آیه بارگذاری نشد.",
+    "loadingText": "در حال بارگذاری متن آیه"
   },
   "reciterProfile": {
     "shareMessage": "به تلاوت {{name}} در {{appName}} گوش دهید",
@@ -78,7 +80,10 @@
       "errorTitle": "خطای دانلود",
       "errorMessage": "ممکن است برخی دانلودها ناموفق بوده باشند.",
       "stoppedOnLeave": "دانلود همه متوقف شد",
-      "stoppedOnLeaveHint": "برای ادامه، دوباره صفحه قاری را باز کنید."
+      "stoppedOnLeaveHint": "برای ادامه، دوباره صفحه قاری را باز کنید.",
+      "cancelA11y": "لغو دانلود همه سوره‌ها",
+      "allDownloadedA11y": "همه سوره‌ها دانلود شده‌اند",
+      "downloadA11y": "دانلود همه سوره‌ها"
     }
   },
   "adhkar": {

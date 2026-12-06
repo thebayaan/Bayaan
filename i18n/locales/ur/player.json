@@ -40,7 +40,9 @@
     "footnote": "حاشیہ",
     "footnoteContentUnavailable": "حاشیے کا متن دستیاب نہیں",
     "footnoteDataUnavailable": "حاشیے کا ڈیٹا دستیاب نہیں",
-    "wbwHafsNotice": "لفظ بہ لفظ ترجمہ روایتِ حفص میں دکھایا جا رہا ہے"
+    "wbwHafsNotice": "لفظ بہ لفظ ترجمہ روایتِ حفص میں دکھایا جا رہا ہے",
+    "textUnavailable": "آیت کا متن لوڈ نہیں ہو سکا۔",
+    "loadingText": "آیت کا متن لوڈ ہو رہا ہے"
   },
   "reciterProfile": {
     "shareMessage": "{{appName}} پر {{name}} کی تلاوت سنیں",
@@ -78,7 +80,10 @@
       "errorTitle": "ڈاؤن لوڈ میں خرابی",
       "errorMessage": "کچھ ڈاؤن لوڈز ناکام ہو سکتے ہیں۔",
       "stoppedOnLeave": "سب ڈاؤن لوڈ کرنا رک گیا",
-      "stoppedOnLeaveHint": "جاری رکھنے کے لیے قاری کا صفحہ دوبارہ کھولیں۔"
+      "stoppedOnLeaveHint": "جاری رکھنے کے لیے قاری کا صفحہ دوبارہ کھولیں۔",
+      "cancelA11y": "تمام سورتوں کی ڈاؤن لوڈ منسوخ کریں",
+      "allDownloadedA11y": "تمام سورتیں ڈاؤن لوڈ ہو چکی ہیں",
+      "downloadA11y": "تمام سورتیں ڈاؤن لوڈ کریں"
     }
   },
   "adhkar": {

@@ -3,6 +3,15 @@
     "title": "Fuata Kisomo",
     "description": "Uchezaji wa aya kwa aya haupatikani kwa msomaji wa sasa. Jaribu mmoja wa wasomaji hawa badala yake:"
   },
+  "playFromHere": {
+    "pendingTitle": "Inaandaa muda wa aya",
+    "pendingMessage": "Jaribu tena baada ya muda mfupi.",
+    "unavailableTitle": "Haiwezi kuanza kwenye aya hii",
+    "unavailableMessage": "Muda wa msomaji huyu kwa sura hii hauwezi kuoanishwa na aya zake.",
+    "noTimingMessage": "Msomaji huyu hana muda wa aya kwa sura hii.",
+    "loadFailedMessage": "Muda wa aya wa sura hii umeshindwa kupakiwa. Kagua muunganisho wako au jaribu tena baadaye.",
+    "otherSurahMessage": "Kichezaji sasa kiko kwenye sura nyingine."
+  },
   "playbackSpeed": {
     "title": "Kasi ya Kucheza",
     "speed": "{{speed}}x"

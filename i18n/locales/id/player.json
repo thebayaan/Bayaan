@@ -40,7 +40,9 @@
     "footnote": "Catatan Kaki",
     "footnoteContentUnavailable": "Isi catatan kaki tidak tersedia",
     "footnoteDataUnavailable": "Data catatan kaki tidak tersedia",
-    "wbwHafsNotice": "Kata demi kata ditampilkan dalam riwayat Hafs"
+    "wbwHafsNotice": "Kata demi kata ditampilkan dalam riwayat Hafs",
+    "textUnavailable": "Teks ayat gagal dimuat.",
+    "loadingText": "Memuat teks ayat"
   },
   "reciterProfile": {
     "shareMessage": "Dengarkan {{name}} di {{appName}}",
@@ -75,7 +77,10 @@
       "errorTitle": "Kesalahan Unduhan",
       "errorMessage": "Sebagian unduhan mungkin gagal.",
       "stoppedOnLeave": "Unduh semua dihentikan",
-      "stoppedOnLeaveHint": "Buka kembali profil qari untuk melanjutkan."
+      "stoppedOnLeaveHint": "Buka kembali profil qari untuk melanjutkan.",
+      "cancelA11y": "Batalkan pengunduhan semua surah",
+      "allDownloadedA11y": "Semua surah telah diunduh",
+      "downloadA11y": "Unduh semua surah"
     }
   },
   "adhkar": {

@@ -127,6 +127,9 @@
     "openSettings": "Abrir Ajustes",
     "stoppedTitle": "Recitación detenida",
     "errorInterruption": "La recitación se detuvo porque otra aplicación usó el audio.",
-    "errorMicSilent": "El micrófono se detuvo. Toca el micrófono para empezar de nuevo."
+    "errorMicSilent": "El micrófono se detuvo. Toca el micrófono para empezar de nuevo.",
+    "errorDownload": "No se pudo descargar el modelo de recitación. Comprueba tu conexión e inténtalo de nuevo.",
+    "errorMicStart": "No se pudo iniciar el micrófono. Inténtalo de nuevo.",
+    "errorUnexpected": "Ocurrió un error al iniciar la recitación. Inténtalo de nuevo."
   }
 }

@@ -3,6 +3,15 @@
     "title": "Prati učenje",
     "description": "Trenutni učač ne podržava reprodukciju ajet po ajet. Pokušajte s jednim od ovih učača:"
   },
+  "playFromHere": {
+    "pendingTitle": "Priprema vremenskih oznaka ajeta",
+    "pendingMessage": "Pokušajte ponovo za trenutak.",
+    "unavailableTitle": "Nije moguće početi od ovog ajeta",
+    "unavailableMessage": "Vremenske oznake ovog učača za ovu suru ne mogu se uskladiti s njenim ajetima.",
+    "noTimingMessage": "Ovaj učač nema vremenske oznake ajeta za ovu suru.",
+    "loadFailedMessage": "Vremenske oznake ajeta za ovu suru nisu mogle biti učitane. Provjerite vezu ili pokušajte kasnije.",
+    "otherSurahMessage": "Plejer je sada na drugoj suri."
+  },
   "playbackSpeed": {
     "title": "Brzina reprodukcije",
     "speed": "{{speed}}x"

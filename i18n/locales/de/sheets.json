@@ -3,6 +3,15 @@
     "title": "Mitlesen",
     "description": "Vers-für-Vers-Wiedergabe wird vom aktuellen Rezitator nicht unterstützt. Probiere stattdessen einen dieser Rezitatoren:"
   },
+  "playFromHere": {
+    "pendingTitle": "Vers-Zeitmarken werden vorbereitet",
+    "pendingMessage": "Versuche es gleich noch einmal.",
+    "unavailableTitle": "Start ab dieser Aya nicht möglich",
+    "unavailableMessage": "Die Zeitmarken dieses Rezitators für diese Sure lassen sich den Ayat nicht zuordnen.",
+    "noTimingMessage": "Für diesen Rezitator gibt es keine Vers-Zeitmarken für diese Sure.",
+    "loadFailedMessage": "Die Vers-Zeitmarken dieser Sure konnten nicht geladen werden. Prüfe deine Verbindung oder versuche es später erneut.",
+    "otherSurahMessage": "Der Player spielt jetzt eine andere Sure ab."
+  },
   "playbackSpeed": {
     "title": "Wiedergabetempo",
     "speed": "{{speed}}x"

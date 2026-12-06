@@ -40,7 +40,9 @@
     "footnote": "Footnote",
     "footnoteContentUnavailable": "Footnote content not available",
     "footnoteDataUnavailable": "Footnote data not available",
-    "wbwHafsNotice": "Word-by-word shown in Hafs"
+    "wbwHafsNotice": "Word-by-word shown in Hafs",
+    "textUnavailable": "Verse text couldn't be loaded.",
+    "loadingText": "Loading verse text"
   },
   "reciterProfile": {
     "shareMessage": "Listen to {{name}} on {{appName}}",
@@ -78,7 +80,10 @@
       "errorTitle": "Download Error",
       "errorMessage": "Some downloads may have failed.",
       "stoppedOnLeave": "Download all stopped",
-      "stoppedOnLeaveHint": "Open the reciter again to carry on."
+      "stoppedOnLeaveHint": "Open the reciter again to carry on.",
+      "cancelA11y": "Cancel downloading all surahs",
+      "allDownloadedA11y": "All surahs downloaded",
+      "downloadA11y": "Download all surahs"
     }
   },
   "adhkar": {

@@ -3,6 +3,15 @@
     "title": "Tilavet Takibi",
     "description": "Mevcut kâri ayet ayet oynatmayı desteklemiyor. Bunun yerine şu kârilerden birini deneyin:"
   },
+  "playFromHere": {
+    "pendingTitle": "Ayet zamanlaması hazırlanıyor",
+    "pendingMessage": "Biraz sonra tekrar deneyin.",
+    "unavailableTitle": "Bu ayetten başlatılamıyor",
+    "unavailableMessage": "Bu kârinin bu sure için zamanlamaları ayetlerle eşleştirilemiyor.",
+    "noTimingMessage": "Bu kârinin bu sure için ayet zamanlaması yok.",
+    "loadFailedMessage": "Bu surenin ayet zamanlaması yüklenemedi. Bağlantınızı kontrol edin veya daha sonra tekrar deneyin.",
+    "otherSurahMessage": "Oynatıcı artık başka bir surede."
+  },
   "playbackSpeed": {
     "title": "Oynatma Hızı",
     "speed": "{{speed}}x"

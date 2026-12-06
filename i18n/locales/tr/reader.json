@@ -122,6 +122,9 @@
     "openSettings": "Ayarları Aç",
     "stoppedTitle": "Tilavet durduruldu",
     "errorInterruption": "Başka bir uygulama sesi kullandığı için tilavet durduruldu.",
-    "errorMicSilent": "Mikrofon durdu. Yeniden başlamak için mikrofona dokunun."
+    "errorMicSilent": "Mikrofon durdu. Yeniden başlamak için mikrofona dokunun.",
+    "errorDownload": "Tilavet modeli indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+    "errorMicStart": "Mikrofon başlatılamadı. Tekrar deneyin.",
+    "errorUnexpected": "Tilavet başlatılırken bir sorun oluştu. Tekrar deneyin."
   }
 }

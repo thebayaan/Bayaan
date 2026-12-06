@@ -40,7 +40,9 @@
     "footnote": "Izoh",
     "footnoteContentUnavailable": "Izoh matni mavjud emas",
     "footnoteDataUnavailable": "Izoh maʼlumotlari mavjud emas",
-    "wbwHafsNotice": "Soʻzma-soʻz tarjima Hafs rivoyatida koʻrsatilmoqda"
+    "wbwHafsNotice": "Soʻzma-soʻz tarjima Hafs rivoyatida koʻrsatilmoqda",
+    "textUnavailable": "Oyat matnini yuklab boʻlmadi.",
+    "loadingText": "Oyat matni yuklanmoqda"
   },
   "reciterProfile": {
     "shareMessage": "{{appName}} ilovasida {{name}} tilovatini tinglang",
@@ -78,7 +80,10 @@
       "errorTitle": "Yuklab olishda xatolik",
       "errorMessage": "Baʼzi yuklanmalar muvaffaqiyatsiz boʻlgan boʻlishi mumkin.",
       "stoppedOnLeave": "Barchasini yuklab olish toʻxtatildi",
-      "stoppedOnLeaveHint": "Davom etish uchun qori sahifasini qayta oching."
+      "stoppedOnLeaveHint": "Davom etish uchun qori sahifasini qayta oching.",
+      "cancelA11y": "Barcha suralarni yuklab olishni bekor qilish",
+      "allDownloadedA11y": "Barcha suralar yuklab olingan",
+      "downloadA11y": "Barcha suralarni yuklab olish"
     }
   },
   "adhkar": {

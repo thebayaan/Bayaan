@@ -3,6 +3,15 @@
     "title": "Bi Karatu",
     "description": "Maƙarancin yanzu ba ya goyon bayan kunna aya bayan aya. Gwada ɗaya daga cikin waɗannan maƙaranta a madadinsa:"
   },
+  "playFromHere": {
+    "pendingTitle": "Ana shirya lokacin ayoyi",
+    "pendingMessage": "Sake gwadawa nan da ɗan lokaci.",
+    "unavailableTitle": "Ba za a iya farawa daga wannan aya ba",
+    "unavailableMessage": "Lokutan karatun wannan maƙaranci don wannan sura ba su dace da ayoyinta ba.",
+    "noTimingMessage": "Wannan maƙaranci ba shi da lokacin ayoyi don wannan sura.",
+    "loadFailedMessage": "An kasa loda lokacin ayoyin wannan sura. Duba haɗin intanet ɗinka ko sake gwadawa anjima.",
+    "otherSurahMessage": "Mai kunna sauti yanzu yana kan wata sura ta daban."
+  },
   "playbackSpeed": {
     "title": "Saurin Kunnawa",
     "speed": "{{speed}}x"

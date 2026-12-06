@@ -3,6 +3,15 @@
     "title": "Kuzatib borish",
     "description": "Joriy qori oyatma-oyat ijroni qoʻllab-quvvatlamaydi. Oʻrniga quyidagi qorilardan birini sinab koʻring:"
   },
+  "playFromHere": {
+    "pendingTitle": "Oyatlar vaqti tayyorlanmoqda",
+    "pendingMessage": "Birozdan soʻng qayta urinib koʻring.",
+    "unavailableTitle": "Bu oyatdan boshlab boʻlmadi",
+    "unavailableMessage": "Ushbu qorining bu sura uchun vaqt belgilari uning oyatlariga mos kelmadi.",
+    "noTimingMessage": "Bu qorida ushbu sura uchun oyat vaqtlari mavjud emas.",
+    "loadFailedMessage": "Bu suraning oyat vaqtlarini yuklab boʻlmadi. Aloqangizni tekshiring yoki keyinroq qayta urinib koʻring.",
+    "otherSurahMessage": "Pleyer hozir boshqa surada."
+  },
   "playbackSpeed": {
     "title": "Ijro tezligi",
     "speed": "{{speed}}x"

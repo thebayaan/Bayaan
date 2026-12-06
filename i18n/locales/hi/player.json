@@ -40,7 +40,9 @@
     "footnote": "पादटिप्पणी",
     "footnoteContentUnavailable": "पादटिप्पणी की सामग्री उपलब्ध नहीं है",
     "footnoteDataUnavailable": "पादटिप्पणी का डेटा उपलब्ध नहीं है",
-    "wbwHafsNotice": "शब्द-दर-शब्द अर्थ हफ़्स रिवायत में दिखाया जा रहा है"
+    "wbwHafsNotice": "शब्द-दर-शब्द अर्थ हफ़्स रिवायत में दिखाया जा रहा है",
+    "textUnavailable": "आयत का पाठ लोड नहीं हो सका।",
+    "loadingText": "आयत का पाठ लोड हो रहा है"
   },
   "reciterProfile": {
     "shareMessage": "{{appName}} पर {{name}} की तिलावत सुनें",
@@ -78,7 +80,10 @@
       "errorTitle": "डाउनलोड त्रुटि",
       "errorMessage": "कुछ डाउनलोड विफल हो सकते हैं।",
       "stoppedOnLeave": "सभी डाउनलोड रुक गए",
-      "stoppedOnLeaveHint": "जारी रखने के लिए क़ारी का पेज फिर से खोलें।"
+      "stoppedOnLeaveHint": "जारी रखने के लिए क़ारी का पेज फिर से खोलें।",
+      "cancelA11y": "सभी सूरतों का डाउनलोड रद्द करें",
+      "allDownloadedA11y": "सभी सूरतें डाउनलोड हो गई हैं",
+      "downloadA11y": "सभी सूरतें डाउनलोड करें"
     }
   },
   "adhkar": {
