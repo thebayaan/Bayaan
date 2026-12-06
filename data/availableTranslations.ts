@@ -839,15 +839,6 @@ export const AVAILABLE_TRANSLATIONS: RemoteTranslationEdition[] = [
     direction: 'ltr',
   },
   {
-    identifier: 'quran-buck',
-    language: 'ar',
-    name: 'Buck',
-    englishName: 'Buck',
-    format: 'text',
-    type: 'translation',
-    direction: 'rtl',
-  },
-  {
     identifier: 'zh.mazhonggang',
     language: 'zh',
     name: 'Ma Zhong Gang',
@@ -858,7 +849,7 @@ export const AVAILABLE_TRANSLATIONS: RemoteTranslationEdition[] = [
   },
   {
     identifier: 'ba.mehanovic',
-    language: 'ba',
+    language: 'bs',
     name: "Kur'an - sa prevodom (značenja) na bosanski jezik, utemeljen na Ibn Kesirovom tumačenju, i kratki komentar",
     englishName: 'Quran translation by Muhamed Mehanovic',
     format: 'text',

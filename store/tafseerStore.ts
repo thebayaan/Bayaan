@@ -5,6 +5,54 @@ import type {DownloadedTafseerMeta} from '@/types/tafseer';
 import {tafseerApiService} from '@/services/tafseer/TafseerApiService';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {AVAILABLE_TAFASEER} from '@/data/availableTafaseer';
+import {currentLanguage, type AppLanguage} from '@/i18n/language'; // @ai
+import {SOURCE_LANGUAGE, getLanguageConfig} from '@/i18n/languages'; // @ai
+import {BUNDLED_TAFSEER_ID} from '@/i18n/recommendedContent'; // @ai
+
+// @ai-start
+/**
+ * Whether a tafseer edition's language matches the user's UI language
+ * (comparing both BCP-47 code and the English language name Quran.com uses).
+ */
+function isNativeTafseerLanguage(
+  editionLanguage: string,
+  language: AppLanguage | undefined,
+): boolean {
+  if (!language) return false;
+  const config = getLanguageConfig(language);
+  if (!config) return false;
+  const normalized = editionLanguage.trim().toLowerCase();
+  return (
+    normalized === language || normalized === config.englishName.toLowerCase()
+  );
+}
+
+/**
+ * Whether a freshly downloaded tafseer should automatically become active.
+ *
+ * Bundled English Ibn Kathir (`'169'`) stays the startup default so offline
+ * Tafseer works out of the box across every locale. When a non-English reader
+ * (e.g. Arabic, Urdu, Bengali, Russian) is still on that bundled English
+ * fallback and downloads a tafseer in their own UI language, switch straight
+ * to it instead of requiring a second manual tap.
+ */
+export function shouldAutoSelectDownloadedTafseer(
+  currentSelectedId: string | null,
+  downloadedEditionLanguage: string,
+  language: AppLanguage = currentLanguage,
+): boolean {
+  if (!currentSelectedId) {
+    return true;
+  }
+  if (!language || language === SOURCE_LANGUAGE) {
+    return false;
+  }
+  return (
+    currentSelectedId === BUNDLED_TAFSEER_ID &&
+    isNativeTafseerLanguage(downloadedEditionLanguage, language)
+  );
+}
+// @ai-end
 
 interface TafseerStoreState {
   // Metadata for downloaded tafaseer (synced from SQLite)
@@ -61,9 +109,16 @@ export const useTafseerStore = create<TafseerStoreState>()(
           const meta = await tafseerDbService.getDownloadedTafaseer();
           set({downloadedMeta: meta, downloadingId: null, downloadProgress: 0});
 
-          // Auto-select if no tafseer is currently selected
+          // Auto-select if no tafseer is selected, or when a non-English
+          // reader still on the bundled English fallback ('169') downloads a
+          // tafseer in their own UI language.
           const {selectedTafseerId} = get();
-          if (!selectedTafseerId) {
+          if (
+            shouldAutoSelectDownloadedTafseer(
+              selectedTafseerId,
+              edition.language,
+            )
+          ) {
             set({selectedTafseerId: edition.identifier});
           }
         } catch (error) {
@@ -79,11 +134,18 @@ export const useTafseerStore = create<TafseerStoreState>()(
           const meta = await tafseerDbService.getDownloadedTafaseer();
           set({downloadedMeta: meta});
 
-          // If we deleted the selected tafseer, switch to the first available or null
+          // If we deleted the selected tafseer, prefer another downloaded
+          // tafseer in the reader's language before falling back to the first
+          // remaining edition or null.
           const {selectedTafseerId} = get();
           if (selectedTafseerId === editionId) {
+            const preferred = meta.find(m =>
+              isNativeTafseerLanguage(m.language, currentLanguage),
+            );
             set({
-              selectedTafseerId: meta.length > 0 ? meta[0].identifier : null,
+              selectedTafseerId:
+                preferred?.identifier ??
+                (meta.length > 0 ? meta[0].identifier : null),
             });
           }
         } catch (error) {

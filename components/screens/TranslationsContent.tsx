@@ -16,7 +16,7 @@ import {
 import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
-import {Theme} from '@/utils/themeUtils';
+import {Theme, overBackground, readableAccent} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
 import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
@@ -55,7 +55,11 @@ import {
 } from '@/i18n/language';
 import {SOURCE_LANGUAGE} from '@/i18n/languages';
 import {
-  compareTafaseer,
+  DEFAULT_TRANSLATION_ID,
+  isRecommendedTafseer,
+  isRecommendedTranslation,
+} from '@/i18n/recommendedContent';
+import {
   getTafseerDisplayName,
   isPreferredTafseerLanguage,
 } from '@/i18n/tafseer';
@@ -193,6 +197,82 @@ export function sortTranslationLanguages(
     return displayName(a).localeCompare(displayName(b), language);
   });
 }
+
+/**
+ * Resolves a human-readable row title for a translation edition, falling back
+ * to the native name when upstream metadata reports `"Unknown"` (e.g.
+ * `id.indonesian`, `ja.japanese`, `ko.korean`).
+ */
+export function getTranslationRowTitle(item: {
+  name: string;
+  englishName: string;
+}): string {
+  const trimmed = item.englishName.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'unknown') {
+    return item.name;
+  }
+  return item.englishName;
+}
+
+/**
+ * Whether a freshly downloaded translation should automatically become active:
+ * when a non-English reader is still on the bundled English default
+ * (`'saheeh'`) and downloads a translation in their own UI language.
+ */
+export function shouldAutoSelectDownloadedTranslation(
+  currentSelectedId: string,
+  downloadedEditionLanguage: string | undefined,
+  language: AppLanguage = currentLanguage,
+): boolean {
+  if (!downloadedEditionLanguage || !language || language === SOURCE_LANGUAGE) {
+    return false;
+  }
+  return (
+    currentSelectedId === DEFAULT_TRANSLATION_ID &&
+    downloadedEditionLanguage.trim().toLowerCase() === language
+  );
+}
+
+/**
+ * Sorts translation rows so the recommended edition for `language` comes
+ * first, followed by already-downloaded editions and alphabetical order.
+ */
+export function compareTranslationRows(
+  a: {id: string; name: string; englishName: string; isDownloaded: boolean},
+  b: {id: string; name: string; englishName: string; isDownloaded: boolean},
+  language: AppLanguage = currentLanguage,
+): number {
+  const aRec = isRecommendedTranslation(a.id, language);
+  const bRec = isRecommendedTranslation(b.id, language);
+  if (aRec !== bRec) return aRec ? -1 : 1;
+  if (a.isDownloaded !== b.isDownloaded) return a.isDownloaded ? -1 : 1;
+  return getTranslationRowTitle(a).localeCompare(
+    getTranslationRowTitle(b),
+    language,
+  );
+}
+
+/**
+ * Sorts tafseer rows so the recommended edition for `language` comes first,
+ * followed by preferred-language editions and localized alphabetical order.
+ */
+export function compareTafseerRows(
+  a: {id: string; name: string; englishName: string; language: string},
+  b: {id: string; name: string; englishName: string; language: string},
+  language: AppLanguage = currentLanguage,
+): number {
+  const aRec = isRecommendedTafseer(a.id, language);
+  const bRec = isRecommendedTafseer(b.id, language);
+  if (aRec !== bRec) return aRec ? -1 : 1;
+  return (
+    Number(isPreferredTafseerLanguage(b.language, language)) -
+      Number(isPreferredTafseerLanguage(a.language, language)) ||
+    getTafseerDisplayName(a, language).localeCompare(
+      getTafseerDisplayName(b, language),
+      language,
+    )
+  );
+}
 // @ai-end
 
 /** Tafseer editions store the English language name rather than a code. */
@@ -229,6 +309,7 @@ interface RowItem {
   language: string;
   isBundled: boolean;
   isDownloaded: boolean;
+  isRecommended: boolean;
   isFirstInGroup: boolean;
   isLastInGroup: boolean;
 }
@@ -250,7 +331,15 @@ export default function TranslationsContent({
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const navigation = useNavigation();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const accentColor = useMemo(() => {
+    if (!theme.colors.primary) return theme.colors.text;
+    const cardSurface = overBackground(theme, theme.colors.text, 0.04);
+    return readableAccent(theme, [cardSurface]);
+  }, [theme]);
+  const styles = useMemo(
+    () => createStyles(theme, accentColor),
+    [theme, accentColor],
+  );
   const rawHeaderHeight = useHeaderHeight();
   const headerHeight = USE_GLASS && !onClose ? rawHeaderHeight : 0;
   const bottomInset = useBottomInset();
@@ -291,10 +380,16 @@ export default function TranslationsContent({
 
   useEffect(() => {
     for (const meta of downloadedMeta) {
-      registerRemoteTranslationName(meta.identifier, meta.englishName);
+      registerRemoteTranslationName(
+        meta.identifier,
+        getTranslationRowTitle(meta),
+      );
     }
     for (const edition of AVAILABLE_TRANSLATIONS) {
-      registerRemoteTranslationName(edition.identifier, edition.englishName);
+      registerRemoteTranslationName(
+        edition.identifier,
+        getTranslationRowTitle(edition),
+      );
     }
   }, [downloadedMeta]);
 
@@ -331,6 +426,17 @@ export default function TranslationsContent({
       }
       try {
         await downloadTranslation(editionId);
+        const downloadedEdition = AVAILABLE_TRANSLATIONS.find(
+          e => e.identifier === editionId,
+        );
+        if (
+          shouldAutoSelectDownloadedTranslation(
+            useMushafSettingsStore.getState().selectedTranslationId,
+            downloadedEdition?.language,
+          )
+        ) {
+          setSelectedTranslationId(editionId);
+        }
       } catch {
         Alert.alert(
           t('translations.downloadFailedTitle'),
@@ -338,14 +444,16 @@ export default function TranslationsContent({
         );
       }
     },
-    [downloadTranslation, downloadingId, t],
+    [downloadTranslation, downloadingId, setSelectedTranslationId, t],
   );
 
   const handleDelete = useCallback(
     (meta: DownloadedTranslationMeta) => {
       confirmDestructive({
         title: t('translations.deleteTranslationTitle'),
-        message: t('translations.deleteMessage', {name: meta.englishName}),
+        message: t('translations.deleteMessage', {
+          name: getTranslationRowTitle(meta),
+        }),
         confirmText: t('common:actions.delete'),
         cancelText: t('common:actions.cancel'),
         onConfirm: async () => {
@@ -424,6 +532,7 @@ export default function TranslationsContent({
         language: 'en',
         isBundled: true,
         isDownloaded: true,
+        isRecommended: isRecommendedTranslation(id, currentLanguage),
         isFirstInGroup: false,
         isLastInGroup: false,
       });
@@ -439,6 +548,10 @@ export default function TranslationsContent({
         language: meta.language,
         isBundled: false,
         isDownloaded: true,
+        isRecommended: isRecommendedTranslation(
+          meta.identifier,
+          currentLanguage,
+        ),
         isFirstInGroup: false,
         isLastInGroup: false,
       });
@@ -455,15 +568,51 @@ export default function TranslationsContent({
         language: edition.language,
         isBundled: false,
         isDownloaded: false,
+        isRecommended: isRecommendedTranslation(
+          edition.identifier,
+          currentLanguage,
+        ),
         isFirstInGroup: false,
         isLastInGroup: false,
       });
     }
 
-    // Available section — downloaded items (excluding active)
+    // Put matching-language editions before other downloads for non-English
+    // readers, with the recommended edition pinned at the top (mirroring
+    // Tafaseer). Arabic has no Quran translations, so preferredRows is empty.
+    const preferredRows =
+      currentLanguage !== SOURCE_LANGUAGE
+        ? allRows
+            .filter(
+              row =>
+                row.id !== selectedTranslationId &&
+                row.language === currentLanguage,
+            )
+            .sort((a, b) => compareTranslationRows(a, b))
+        : [];
+    const preferredIds = new Set(preferredRows.map(row => row.id));
+    if (preferredRows.length > 0) {
+      items.push({
+        type: 'lang-header',
+        title: getLanguageDisplayName(currentLanguage),
+        count: preferredRows.length,
+      });
+      preferredRows.forEach((row, idx) => {
+        row.isFirstInGroup = idx === 0;
+        row.isLastInGroup = idx === preferredRows.length - 1;
+      });
+      items.push(...preferredRows);
+    }
+
+    // Available section — downloaded items (excluding active & preferred)
     const availableRows = allRows
-      .filter(r => r.isDownloaded && r.id !== selectedTranslationId)
-      .sort((a, b) => a.englishName.localeCompare(b.englishName));
+      .filter(
+        r =>
+          r.isDownloaded &&
+          r.id !== selectedTranslationId &&
+          !preferredIds.has(r.id),
+      )
+      .sort((a, b) => compareTranslationRows(a, b));
 
     if (availableRows.length > 0) {
       items.push({type: 'meta-header', title: t('translations.available')});
@@ -474,8 +623,10 @@ export default function TranslationsContent({
       items.push(...availableRows);
     }
 
-    // Language groups — only non-downloaded items
-    const browseRows = allRows.filter(r => !r.isDownloaded);
+    // Language groups — only non-downloaded items outside the promoted group
+    const browseRows = allRows.filter(
+      r => !r.isDownloaded && !preferredIds.has(r.id),
+    );
     const byLang: Record<string, RowItem[]> = {};
     for (const row of browseRows) {
       (byLang[row.language] ??= []).push(row);
@@ -484,9 +635,7 @@ export default function TranslationsContent({
     const sortedLangs = sortTranslationLanguages(Object.keys(byLang));
 
     for (const lang of sortedLangs) {
-      const rows = byLang[lang].sort((a, b) =>
-        a.englishName.localeCompare(b.englishName),
-      );
+      const rows = byLang[lang].sort((a, b) => compareTranslationRows(a, b));
       items.push({
         type: 'lang-header',
         title: getLanguageDisplayName(lang),
@@ -516,6 +665,7 @@ export default function TranslationsContent({
         language: normalizeTafseerLanguage(meta.language),
         isBundled: false,
         isDownloaded: true,
+        isRecommended: isRecommendedTafseer(meta.identifier, currentLanguage),
         isFirstInGroup: false,
         isLastInGroup: false,
       });
@@ -531,13 +681,18 @@ export default function TranslationsContent({
         language: normalizeTafseerLanguage(edition.language),
         isBundled: false,
         isDownloaded: false,
+        isRecommended: isRecommendedTafseer(
+          edition.identifier,
+          currentLanguage,
+        ),
         isFirstInGroup: false,
         isLastInGroup: false,
       });
     }
 
     // Put matching-language editions before other downloads for non-English
-    // readers. The explicitly selected edition remains in the active card.
+    // readers, with the recommended tafseer pinned at the top. The explicitly
+    // selected edition remains in the active card.
     const preferredRows =
       currentLanguage !== SOURCE_LANGUAGE
         ? allRows
@@ -546,7 +701,7 @@ export default function TranslationsContent({
                 row.id !== selectedTafseerId &&
                 isPreferredTafseerLanguage(row.language),
             )
-            .sort(compareTafaseer)
+            .sort((a, b) => compareTafseerRows(a, b))
         : [];
     const preferredIds = new Set(preferredRows.map(row => row.id));
     if (preferredRows.length > 0) {
@@ -570,7 +725,7 @@ export default function TranslationsContent({
           r.id !== selectedTafseerId &&
           !preferredIds.has(r.id),
       )
-      .sort(compareTafaseer);
+      .sort((a, b) => compareTafseerRows(a, b));
 
     if (availableRows.length > 0) {
       items.push({type: 'meta-header', title: t('translations.available')});
@@ -602,7 +757,7 @@ export default function TranslationsContent({
     });
 
     for (const lang of sortedLangs) {
-      const rows = byLang[lang].sort(compareTafaseer);
+      const rows = byLang[lang].sort((a, b) => compareTafseerRows(a, b));
       items.push({
         type: 'lang-header',
         title: getTafseerLanguageDisplayName(lang),
@@ -638,17 +793,17 @@ export default function TranslationsContent({
   }, []);
 
   const translationListHeader = useMemo(() => {
-    const activeName = getTranslationName(selectedTranslationId);
+    const activeEdition =
+      AVAILABLE_TRANSLATIONS.find(
+        e => e.identifier === selectedTranslationId,
+      ) ?? downloadedMeta.find(m => m.identifier === selectedTranslationId);
+    const activeName =
+      !isBundledTranslation(selectedTranslationId) && activeEdition
+        ? getTranslationRowTitle(activeEdition)
+        : getTranslationName(selectedTranslationId);
     const activeLang = isBundledTranslation(selectedTranslationId)
       ? getLanguageDisplayName('en')
-      : getLanguageDisplayName(
-          AVAILABLE_TRANSLATIONS.find(
-            e => e.identifier === selectedTranslationId,
-          )?.language ??
-            downloadedMeta.find(m => m.identifier === selectedTranslationId)
-              ?.language ??
-            '',
-        );
+      : getLanguageDisplayName(activeEdition?.language ?? '');
     return (
       <>
         <View style={styles.metaHeaderContainer}>
@@ -753,6 +908,7 @@ export default function TranslationsContent({
     const isDownloading = item.id === downloadingId;
     const isReady = item.isBundled || item.isDownloaded;
     const isDeletable = item.isDownloaded && !item.isBundled;
+    const displayTitle = getTranslationRowTitle(item);
 
     const cardStyle = [
       styles.cardRow,
@@ -768,7 +924,11 @@ export default function TranslationsContent({
     return (
       <View style={cardStyle}>
         <Pressable
-          style={({pressed}) => [styles.row, pressed && styles.rowPressed]}
+          style={({pressed}) => [
+            styles.row,
+            item.isRecommended && styles.rowRecommended,
+            pressed && styles.rowPressed,
+          ]}
           onPress={() => {
             if (isReady) {
               handleSelectTranslation(item.id);
@@ -777,12 +937,25 @@ export default function TranslationsContent({
             }
           }}>
           <View style={styles.rowContent}>
-            <Text
-              style={[styles.rowName, isActive && styles.rowNameActive]}
-              numberOfLines={1}>
-              {item.englishName}
-            </Text>
-            {item.name !== item.englishName && (
+            <View style={styles.rowTitleContainer}>
+              <Text
+                style={[
+                  styles.rowName,
+                  styles.rowTitleText,
+                  (isActive || item.isRecommended) && styles.rowNameActive,
+                ]}
+                numberOfLines={1}>
+                {displayTitle}
+              </Text>
+              {item.isRecommended && (
+                <Feather
+                  name="star"
+                  size={moderateScale(12)}
+                  color={accentColor}
+                />
+              )}
+            </View>
+            {item.name !== displayTitle && (
               <Text style={styles.rowNativeName} numberOfLines={1}>
                 {item.name}
               </Text>
@@ -815,6 +988,17 @@ export default function TranslationsContent({
                   />
                 </Pressable>
               )}
+            </View>
+          ) : item.isRecommended ? (
+            <View style={styles.recommendedDownloadBadge}>
+              <Feather
+                name="arrow-down"
+                size={moderateScale(12)}
+                color={accentColor}
+              />
+              <Text style={styles.recommendedDownloadText}>
+                {t('common:actions.download')}
+              </Text>
             </View>
           ) : (
             <Feather
@@ -849,7 +1033,11 @@ export default function TranslationsContent({
     return (
       <View style={cardStyle}>
         <Pressable
-          style={({pressed}) => [styles.row, pressed && styles.rowPressed]}
+          style={({pressed}) => [
+            styles.row,
+            item.isRecommended && styles.rowRecommended,
+            pressed && styles.rowPressed,
+          ]}
           onPress={() => {
             if (isReady) {
               handleSelectTafseer(item.id);
@@ -858,11 +1046,24 @@ export default function TranslationsContent({
             }
           }}>
           <View style={styles.rowContent}>
-            <Text
-              style={[styles.rowName, isActive && styles.rowNameActive]}
-              numberOfLines={1}>
-              {getTafseerDisplayName(item)}
-            </Text>
+            <View style={styles.rowTitleContainer}>
+              <Text
+                style={[
+                  styles.rowName,
+                  styles.rowTitleText,
+                  (isActive || item.isRecommended) && styles.rowNameActive,
+                ]}
+                numberOfLines={1}>
+                {getTafseerDisplayName(item)}
+              </Text>
+              {item.isRecommended && (
+                <Feather
+                  name="star"
+                  size={moderateScale(12)}
+                  color={accentColor}
+                />
+              )}
+            </View>
             {currentLanguage !== SOURCE_LANGUAGE ? (
               <Text style={styles.rowNativeName} numberOfLines={1}>
                 {getTafseerLanguageDisplayName(item.language)}
@@ -902,6 +1103,17 @@ export default function TranslationsContent({
                   />
                 </Pressable>
               )}
+            </View>
+          ) : item.isRecommended ? (
+            <View style={styles.recommendedDownloadBadge}>
+              <Feather
+                name="arrow-down"
+                size={moderateScale(12)}
+                color={accentColor}
+              />
+              <Text style={styles.recommendedDownloadText}>
+                {t('common:actions.download')}
+              </Text>
             </View>
           ) : (
             <Feather
@@ -1039,7 +1251,7 @@ export default function TranslationsContent({
 // @ai-end
 
 // @ai-start
-const createStyles = (theme: Theme) =>
+const createStyles = (theme: Theme, accentColor: string) =>
   ScaledSheet.create({
     container: {
       flex: 1,
@@ -1184,6 +1396,9 @@ const createStyles = (theme: Theme) =>
       paddingVertical: moderateScale(12),
       paddingHorizontal: moderateScale(14),
     },
+    rowRecommended: {
+      backgroundColor: Color(accentColor).alpha(0.06).toString(),
+    },
     rowPressed: {
       backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
     },
@@ -1201,6 +1416,14 @@ const createStyles = (theme: Theme) =>
       flex: 1,
       marginRight: moderateScale(10),
     },
+    rowTitleContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(6),
+    },
+    rowTitleText: {
+      flexShrink: 1,
+    },
     rowName: {
       textAlign: 'left',
       fontSize: moderateScale(13.5),
@@ -1217,6 +1440,21 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textTertiary,
       marginTop: moderateScale(1),
+    },
+    recommendedDownloadBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(4),
+      paddingHorizontal: moderateScale(10),
+      paddingVertical: moderateScale(5),
+      borderRadius: moderateScale(8),
+      backgroundColor: Color(accentColor).alpha(0.12).toString(),
+    },
+    recommendedDownloadText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+      letterSpacing: latinLetterSpacing(0.2),
+      color: accentColor,
     },
 
     // Selected dot indicator

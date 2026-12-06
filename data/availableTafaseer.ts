@@ -12,6 +12,19 @@ import type {TafseerEdition} from '@/types/tafseer';
  * either: (a) keep this static list and treat `fetchAvailableEditions`
  * as a future hook, (b) replace it with a `useEffect` that calls
  * `fetchAvailableEditions`, or (c) merge both.
+ *
+ * Provider coverage note: Bayaan's default `QuranComTafsirProvider`
+ * fetches `https://api.quran.com/api/v4/tafsirs/{id}/by_chapter/{ch}`,
+ * which currently hosts exactly these 20 editions across 6 languages
+ * (Arabic, Bengali, English, Kurdish, Russian, Urdu). Shipped UI
+ * languages without a Quran.com v4 tafsir (id, tr, fr, ms, fa, es, de,
+ * hi, sw, ha, uz, bs, nl, ml, ta) cannot be fetched via this provider
+ * (`id.jalalayn` returns 404 on Quran.com v4 and is instead served by
+ * alQuran.cloud as a translation edition). Supporting native tafaseer
+ * for those languages will require either a multi-source `TafsirProvider`
+ * or prebuilt R2-hosted compact tafseer packs (e.g.
+ * `cdn.thebayaan.com/tafaseer/{id}.json.gz`) plus `home:tafseerNames`
+ * locale entries.
  */
 export const AVAILABLE_TAFASEER: TafseerEdition[] = [
   {
