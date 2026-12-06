@@ -1,0 +1,157 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Añadir a la colección",
+    "loved": "Favoritas",
+    "notes": "Notas",
+    "itemsCount_one": "{{count}} elemento",
+    "itemsCount_many": "{{count}} de elementos",
+    "itemsCount_other": "{{count}} elementos",
+    "empty": {
+      "playlists": "Crea tu primera lista",
+      "reciters": "Aún no tienes favoritos",
+      "downloads": "Aún no hay descargas",
+      "loved": "Aún no tienes suras favoritas",
+      "bookmarks": "Aún no hay marcadores",
+      "notes": "Aún no hay notas",
+      "uploads": "Aún no hay archivos importados"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} marcador",
+    "count_many": "{{count}} de marcadores",
+    "count_other": "{{count}} marcadores",
+    "removeBookmark": "Quitar marcador",
+    "openingIn": "Abriendo en",
+    "emptySubtitle": "Marca aleyas para verlas aquí"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} nota",
+    "count_many": "{{count}} de notas",
+    "count_other": "{{count}} notas",
+    "openVerse": "Abrir aleya",
+    "editNote": "Editar nota",
+    "deleteNote": "Eliminar nota",
+    "emptySubtitle": "Añade notas a las aleyas para verlas aquí"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} lista",
+    "count_many": "{{count}} de listas",
+    "count_other": "{{count}} listas",
+    "emptyTitle": "Aún no hay listas",
+    "emptySubtitle": "Crea listas para verlas aquí",
+    "createNew": "Crear nueva lista"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Recitadores favoritos",
+    "removeFromFavorites": "Quitar de favoritos",
+    "emptyTitle": "Aún no tienes recitadores favoritos",
+    "emptySubtitle": "Añade recitadores para verlos aquí",
+    "addReciters": "Añadir recitadores",
+    "searchPlaceholder": "Buscar recitadores favoritos"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} sura descargada",
+    "surahsDownloaded_many": "{{count}} de suras descargadas",
+    "surahsDownloaded_other": "{{count}} suras descargadas",
+    "removeAll": "Eliminar todas las descargas",
+    "removeAllTitle": "¿Eliminar todas las descargas?",
+    "removeAllConfirm": "Esto elimina todas las suras descargadas de este dispositivo. Podrás volver a descargarlas más tarde.",
+    "removeReciterConfirm": "Esto elimina todas las suras descargadas de {{reciter}} en este dispositivo. Podrás volver a descargarlas más tarde.",
+    "playAll": "Reproducir todo",
+    "emptySubtitle": "Descarga suras para verlas aquí"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Todo descargado",
+    "downloadAll": "Descargar todo",
+    "unloveAll": "Quitar todas las suras favoritas",
+    "unloveAllTitle": "¿Quitar todas las suras favoritas?",
+    "unloveAllConfirm": "Esto quita todas las suras de tu lista de favoritas. Esta acción no se puede deshacer.",
+    "emptySubtitle": "Añade suras a favoritas para verlas aquí",
+    "alreadyDownloadedTitle": "Ya descargadas",
+    "alreadyDownloadedMessage": "Todas las suras favoritas ya están descargadas.",
+    "downloadCompleteTitle": "Descarga completada",
+    "downloadCompleteMessage": "Se han descargado todas las suras favoritas.",
+    "downloadErrorTitle": "Error de descarga",
+    "downloadErrorMessage": "Es posible que algunas descargas hayan fallado.",
+    "downloadFailedMessage": "No se pudo descargar ninguna sura. Comprueba tu conexión e inténtalo de nuevo.",
+    "downloadPartialTitle": "Descarga finalizada",
+    "downloadPartialMessage": "Descargadas: {{downloaded}}. Fallidas: {{failed}}. Elige «Descargar todo» de nuevo para reintentar el resto."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} recitación",
+    "recitationsCount_many": "{{count}} de recitaciones",
+    "recitationsCount_other": "{{count}} recitaciones",
+    "removeAll": "Eliminar todos los importados",
+    "removeAllTitle": "¿Eliminar todos los importados?",
+    "removeAllConfirm": "Esto elimina de forma permanente todas tus recitaciones importadas de este dispositivo. Esta acción no se puede deshacer.",
+    "emptySubtitle": "Importa recitaciones para verlas aquí",
+    "opening": "Abriendo…",
+    "addRecitation": "Añadir recitación",
+    "untagged": "Sin etiqueta",
+    "verseShort": "al. {{verse}}",
+    "recordingType": {
+      "salah": "Salat",
+      "studio": "Estudio"
+    },
+    "category": {
+      "dua": "Duá",
+      "lecture": "Conferencia",
+      "tafsir": "Tafsir",
+      "other": "Otro"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Nueva lista",
+    "editTitle": "Editar lista",
+    "namePreview": "Tu lista",
+    "nameLabel": "Nombre de la lista",
+    "namePlaceholder": "Nombre"
+  },
+  "searchModal": {
+    "placeholder": "Buscar listas, recitadores, suras, riwayat…",
+    "emptyTitle": "Buscar en tu colección",
+    "emptySubtitle": "Busca listas, recitadores, suras, riwayat y descargas",
+    "searching": "Buscando…",
+    "tryDifferent": "Prueba con otras palabras clave",
+    "resultsCount_one": "{{count}} resultado",
+    "resultsCount_many": "{{count}} de resultados",
+    "resultsCount_other": "{{count}} resultados",
+    "unknownReciter": "Recitador desconocido",
+    "inPlaylist": "{{reciter}} • en la lista «{{playlist}}»",
+    "lovedBy": "Favoritas • {{reciter}}",
+    "downloadedTitle": "Descargada: {{surah}}",
+    "rewayatAvailable_one": "{{count}} riwaya disponible",
+    "rewayatAvailable_many": "{{count}} de riwayat disponibles",
+    "rewayatAvailable_other": "{{count}} riwayat disponibles",
+    "rewayahBy": "{{rewayah}} por {{reciter}}",
+    "typeLoved": "Favoritas",
+    "typeInPlaylist": "En una lista"
+  },
+  "playlistDetail": {
+    "empty": "No hay suras en esta lista",
+    "notFound": "Esta lista ya no existe"
+  },
+  "reciterDownloads": {
+    "empty": "No hay descargas de este recitador"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Selección de {{appName}}",
+    "withReciter": "con {{reciter}}",
+    "durationHoursMinutes": "{{hours}} h {{minutes}} min",
+    "durationHours": "{{hours}} h",
+    "durationMinutes": "{{minutes}} min",
+    "noReciterTitle": "Ningún recitador disponible",
+    "noReciterMessage": "No se encontró un recitador con todas las suras de esta lista. Prueba con otra lista.",
+    "errorTitle": "Error",
+    "playFailed": "No se pudo reproducir la lista. Inténtalo de nuevo.",
+    "shuffleFailed": "No se pudo reproducir la lista en modo aleatorio. Inténtalo de nuevo.",
+    "playTrackFailed": "No se pudo reproducir la pista. Inténtalo de nuevo."
+  },
+  "playlistItem": {
+    "subtitle": "Lista • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Descargadas • {{surahs}}"
+  },
+  "followAlongBadge": "Seguir la recitación"
+}

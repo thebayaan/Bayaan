@@ -1,0 +1,524 @@
+{
+  "followAlong": {
+    "title": "Seguir la recitación",
+    "description": "La reproducción aleya por aleya no es compatible con el recitador actual. Prueba con uno de estos recitadores:"
+  },
+  "playbackSpeed": {
+    "title": "Velocidad de reproducción",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Temporizador de apagado",
+    "secondsRemaining_one": "Queda {{count}} segundo",
+    "secondsRemaining_many": "Quedan {{count}} de segundos",
+    "secondsRemaining_other": "Quedan {{count}} segundos",
+    "minutesRemaining_one": "Queda {{count}} minuto",
+    "minutesRemaining_many": "Quedan {{count}} de minutos",
+    "minutesRemaining_other": "Quedan {{count}} minutos",
+    "minutesOption_one": "{{count}} min",
+    "minutesOption_many": "{{count}} min",
+    "minutesOption_other": "{{count}} min",
+    "turnOff": "Desactivar temporizador"
+  },
+  "mushafLayout": {
+    "readingTheme": "Tema de lectura"
+  },
+  "themeContent": {
+    "empty": "No hay datos temáticos para esta aleya.",
+    "passage": "Pasaje",
+    "verses": "Aleyas"
+  },
+  "note": {
+    "title": "Nota para {{ref}}",
+    "editTitle": "Editar nota para {{ref}}",
+    "placeholder": "Escribe tu nota aquí…",
+    "save": "Guardar nota",
+    "update": "Actualizar nota",
+    "delete": "Eliminar nota",
+    "titleWithoutRef": "Nota",
+    "editTitleWithoutRef": "Editar nota"
+  },
+  "highlight": {
+    "title": "Color de resaltado",
+    "chooseColor": "ELEGIR COLOR",
+    "remove": "Quitar resaltado"
+  },
+  "rewayatInfo": {
+    "title": "Acerca de las riwayat",
+    "readMore": "leer más",
+    "showLess": "mostrar menos",
+    "available": "Riwayat disponibles",
+    "explanation": "Una riwaya (رواية, plural: riwayat رِوَايَات) es un método específico de recitar el Corán que representa una vía particular de transmisión dentro de una tradición más amplia de Qira'at (قِرَاءَة, plural: Qira'at قِرَاءَات, o lecturas coránicas).\n\nMientras que las Qira'at son las grandes escuelas de recitación coránica atribuidas a célebres recitadores, las riwayat son las vías concretas mediante las cuales estas recitaciones se transmitieron a través de cadenas de narradores que se remontan hasta el Profeta Muhammad ﷺ.\n\n«El Corán fue revelado en siete ahruf (modos). Recitad, pues, lo que os resulte más fácil de él.»\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nLa riwaya más difundida hoy en día es Hafs 'an Asim (حَفْص عَن عَاصِم), considerada la versión estándar en la mayoría de los Coranes impresos y reconocida de inmediato por la mayoría de los musulmanes en todo el mundo.\n\nCada riwaya puede presentar ligeras variaciones en la pronunciación, el alargamiento o los puntos de articulación. Estas diferencias son puramente fonéticas y nunca alteran el significado del texto coránico, ya que todas representan formas auténticas de recitar el Corán preservadas meticulosamente."
+  },
+  "wordReadings": {
+    "title": "Lecturas",
+    "alike": "Se lee igual en las 8 riwayat",
+    "alikeWithSilah": "Se lee igual en las 8 riwayat; silah en {{names}}",
+    "differs": "Se lee de forma distinta según la riwaya",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Difiere de Hafs",
+    "notRead": "No se lee",
+    "current": "Actual",
+    "readTogetherNext": "Se lee junto con la palabra siguiente",
+    "readTogetherPrevious": "Se lee junto con la palabra anterior",
+    "writtenJoined": "Se escribe como una sola palabra en {{names}}",
+    "writtenApart": "Se escribe en dos palabras en {{names}}",
+    "verseEndHere": "La aleya {{verse}} termina después de esta palabra en {{names}}",
+    "noVerseEndHere": "Ninguna aleya termina después de esta palabra en {{names}}",
+    "basmalaUnnumbered": "La Basmala no se cuenta como aleya de al-Fatiha en {{names}}",
+    "contextNotCovered": "{{rewayah}} no está entre las 8 riwayat cubiertas",
+    "scope": "Cubre 8 riwayat de 4 de los 10 lectores. La mayoría de las diferencias en reglas de pronunciación, como la duración del madd y el tashil, no se enumeran.",
+    "source": "Texto de cada riwaya procedente de las ediciones de riwayat del KFGQPC.",
+    "loadFailed": "No se pudieron cargar las lecturas.",
+    "groupA11y": "{{text}}, leído por {{narrators}}",
+    "groupA11yCurrent": "{{text}}, leído por {{narrators}}, incluida la riwaya actual",
+    "notReadA11y": "No leído por {{narrators}}",
+    "notReadA11yCurrent": "No leído por {{narrators}}, incluida la riwaya actual",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Añadir a la colección",
+    "uploadRecitation": "Importar recitación",
+    "createPlaylist": "Crear nueva lista",
+    "addFavoriteReciter": "Añadir recitador favorito"
+  },
+  "selectReciter": {
+    "title": "Seleccionar recitador",
+    "useDefault": "Usar recitador predeterminado",
+    "random": "Recitador aleatorio",
+    "browseAll": "Explorar todos los recitadores",
+    "askEveryTime": "Preguntar siempre",
+    "surahUnavailable": "{{reciter}} no ha grabado {{surah}}",
+    "surahUnavailableHint": "Elige otro recitador para esta sura."
+  },
+  "copy": {
+    "optionsTitle": "Opciones de copia",
+    "optionsSubtitle": "Selecciona qué copiar",
+    "selectContent": "SELECCIONAR CONTENIDO",
+    "arabic": "Árabe",
+    "transliteration": "Transliteración",
+    "verseReference": "Referencia de la aleya",
+    "copyToClipboard": "Copiar al portapapeles",
+    "quranReference": "Corán {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Nueva lista",
+    "editTitle": "Editar lista",
+    "previewName": "Tu lista",
+    "nameLabel": "Nombre de la lista",
+    "namePlaceholder": "p. ej., Recitaciones de la mañana"
+  },
+  "favoriteReciters": {
+    "title": "Recitadores favoritos",
+    "selected_one": "{{count}} seleccionado",
+    "selected_many": "{{count}} seleccionados",
+    "selected_other": "{{count}} seleccionados",
+    "rewayatCount_one": "{{count}} riwaya",
+    "rewayatCount_many": "{{count}} de riwayat",
+    "rewayatCount_other": "{{count}} riwayat"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Buscar recitadores…",
+    "empty": "No se encontraron recitadores"
+  },
+  "adhkarLayout": {
+    "title": "Diseño de adhkar",
+    "arabicText": "Texto árabe",
+    "fontSize": "Tamaño de fuente",
+    "showTranslation": "Mostrar traducción",
+    "showTransliteration": "Mostrar transliteración"
+  },
+  "share": {
+    "title": "Compartir aleya",
+    "showBasmallah": "Mostrar basmala",
+    "showWatermark": "Mostrar marca de agua",
+    "asImage": "Compartir como imagen",
+    "asText": "Compartir como texto",
+    "link": "Compartir enlace",
+    "reference": "Corán {{ref}}",
+    "referenceWithRewayah": "Corán {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Error",
+    "addFailed": "No se pudo añadir la sura a la lista",
+    "createFailed": "No se pudo crear la lista",
+    "loved": "Favoritas",
+    "creating": "Creando…",
+    "yourPlaylists": "Tus listas",
+    "empty": "Aún no hay listas. ¡Crea tu primera lista arriba!"
+  },
+  "options": {
+    "playNow": "Reproducir ahora",
+    "addToQueue": "Añadir a la cola",
+    "addToLoved": "Añadir a favoritas",
+    "removeFromLoved": "Quitar de favoritas",
+    "addToCollection": "Añadir a la colección",
+    "learnAboutSurah": "Saber más sobre la sura",
+    "aboutSurah": "Acerca de {{surah}}",
+    "editDetails": "Editar detalles",
+    "goToReciter": "Ir al recitador",
+    "downloading": "Descargando {{percent}}%",
+    "downloaded": "Descargado",
+    "shareListen": "Escucha la sura {{surah}} en {{appName}}",
+    "shareListenSurah": "Escucha {{surah}} en {{appName}}",
+    "removeFromPlaylist": "Quitar de la lista",
+    "downloadFailedTitle": "No se pudo descargar {{surah}}",
+    "downloadFailedHint": "Comprueba tu conexión a internet e inténtalo de nuevo.",
+    "downloadOfflineHint": "Estás sin conexión. Conéctate a internet e inténtalo de nuevo."
+  },
+  "uploads": {
+    "untagged": "Sin etiqueta",
+    "categories": {
+      "dua": "Duá",
+      "lecture": "Conferencia",
+      "tafsir": "Tafsir",
+      "other": "Otro"
+    },
+    "versesRange": "Aleyas {{from}}-{{to}}",
+    "verse": "Aleya {{verse}}",
+    "salah": "Salat",
+    "studio": "Estudio",
+    "deleteTitle": "Eliminar recitación",
+    "deleteMessage": "¿Seguro que deseas eliminar «{{title}}»?",
+    "uploadedAudio": "Audio importado",
+    "upload": "Importar"
+  },
+  "organize": {
+    "categoryDua": "Duá",
+    "unknownDuration": "Duración desconocida",
+    "type": "Tipo",
+    "surah": "Sura",
+    "searchSurahs": "Buscar suras…",
+    "verseRangeOptional": "Rango de aleyas (opcional)",
+    "ofVerses_one": "de {{count}} aleya",
+    "ofVerses_many": "de {{count}} de aleyas",
+    "ofVerses_other": "de {{count}} aleyas",
+    "title": "Título",
+    "titlePlaceholder": "p. ej., Adhkar de la mañana",
+    "category": "Categoría",
+    "searchReciters": "Buscar recitadores…",
+    "createReciter": "Crear «{{name}}»",
+    "customReciter": "Recitador personalizado",
+    "moreOptions": "Más opciones",
+    "rewayah": "Riwaya",
+    "style": "Estilo",
+    "recording": "Grabación"
+  },
+  "verseActions": {
+    "highlight": "Resaltar",
+    "addNote": "Añadir nota",
+    "similarVerses": "Aleyas similares",
+    "sharedPhrases": "Frases compartidas",
+    "translation": "Traducción",
+    "tafseer": "Tafsir",
+    "contentSettings": "Ajustes de traducción y tafsir",
+    "theme": "Tema",
+    "wordByWord": "Palabra por palabra",
+    "playSelection": "Reproducir selección",
+    "playFromHere": "Reproducir desde aquí",
+    "repeat": "Repetir",
+    "bookmark": "Añadir marcador",
+    "removeBookmark": "Quitar marcador",
+    "communityReflections": "Reflexiones de la comunidad",
+    "unnumbered": "No es una aleya numerada en {{rewayah}}.",
+    "loadFailed": "No se pudo cargar el texto de {{rewayah}}.",
+    "loadingText": "Cargando el texto de {{rewayah}}",
+    "irab": "I'rab",
+    "wordStudy": "Estudio de palabras",
+    "rootSearch": "Buscar por raíz"
+  },
+  "mushafPlayer": {
+    "title": "Ajustes de reproducción",
+    "selectRange": "Seleccionar rango",
+    "startingVerse": "Aleya inicial",
+    "endingVerse": "Aleya final",
+    "reciter": "Recitador",
+    "play": "Reproducir",
+    "reciterPickerSubtitle": "Recitadores con audio aleya por aleya"
+  },
+  "playlistContext": {
+    "edit": "Editar lista",
+    "download": "Descargar lista",
+    "delete": "Eliminar lista",
+    "deleteTitle": "Eliminar lista",
+    "deleteMessage": "¿Seguro que deseas eliminar «{{name}}»? Esta acción no se puede deshacer.",
+    "emptyTitle": "Lista vacía",
+    "emptyMessage": "Esta lista está vacía.",
+    "alreadyDownloadedTitle": "Ya descargada",
+    "alreadyDownloadedMessage": "Todos los elementos de esta lista ya están descargados.",
+    "completeTitle": "Descarga completada",
+    "completeMessage_one": "Se descargó {{count}} elemento de «{{name}}» correctamente.",
+    "completeMessage_many": "Se descargaron {{count}} de elementos de «{{name}}» correctamente.",
+    "completeMessage_other": "Se descargaron {{count}} elementos de «{{name}}» correctamente.",
+    "failedTitle": "Error de descarga",
+    "failedMessage": "Ocurrió un error al descargar la lista. Inténtalo de nuevo.",
+    "partialTitle": "Descarga incompleta",
+    "partialMessage": "Se descargaron {{downloaded}} de {{total}} de «{{name}}». Inténtalo de nuevo para descargar el resto.",
+    "downloadingPlaylist": "Descargando lista…",
+    "itemsProgress_one": "{{current}} de {{count}} elemento",
+    "itemsProgress_many": "{{current}} de {{count}} de elementos",
+    "itemsProgress_other": "{{current}} de {{count}} elementos"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Continuar reproduciendo",
+    "addToQueue": "Añadir a la cola",
+    "goToReciter": "Ir al recitador",
+    "addReciterToFavorites": "Añadir recitador a favoritos",
+    "removeReciterFromFavorites": "Quitar recitador de favoritos",
+    "addToLoved": "Añadir a favoritas",
+    "removeFromLoved": "Quitar de favoritas",
+    "addToCollection": "Añadir a la colección",
+    "removeFromRecents": "Quitar de recientes",
+    "shareRecitation": "Escucha a {{reciter}} recitar {{surah}} en {{appName}}",
+    "shareReciter": "Escucha a {{reciter}} en {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Eliminar descarga",
+    "removeMessage": "¿Seguro que deseas eliminar esta descarga?"
+  },
+  "translationContent": {
+    "notAvailable": "Traducción no disponible",
+    "switch": "Cambiar",
+    "prev": "Ant.",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Ajustes de repetición",
+    "verseRange": "Rango de aleyas",
+    "from": "Desde",
+    "to": "Hasta",
+    "playSpeed": "Velocidad de reproducción",
+    "eachVerse": "Reproducir cada aleya",
+    "range": "Reproducir el rango",
+    "start": "Iniciar",
+    "loop": "En bucle",
+    "times_one": "{{count}} vez",
+    "times_many": "{{count}} de veces",
+    "times_other": "{{count}} veces"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Sonidos ambientales",
+    "none": "Ninguno",
+    "volume": "Volumen",
+    "sounds": {
+      "rain": "Lluvia",
+      "forest": "Bosque",
+      "ocean": "Océano",
+      "stream": "Arroyo",
+      "thunder": "Trueno",
+      "fireplace": "Chimenea",
+      "wind": "Viento"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "FRASES COMPARTIDAS",
+    "sharedPhrasesTitle": "Frases compartidas",
+    "similarWording": "REDACCIÓN SIMILAR",
+    "similarWordingTitle": "Redacción similar",
+    "foundIn_one": "Presente en {{count}} aleya",
+    "foundIn_many": "Presente en {{count}} de aleyas",
+    "foundIn_other": "Presente en {{count}} aleyas",
+    "goToVerse": "Ir a la aleya",
+    "more_one": "+{{count}} más",
+    "more_many": "+{{count}} más",
+    "more_other": "+{{count}} más",
+    "empty": "No se encontraron aleyas similares para esta aleya."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Sin tafsires descargados",
+    "emptyMessage": "Toca aquí para descargar un tafsir y ver el comentario.",
+    "select": "Seleccionar tafsir",
+    "versesRange": "ALEYAS {{range}}",
+    "notAvailable": "Tafsir no disponible para esta aleya"
+  },
+  "communityReflections": {
+    "loadFailed": "No se pudieron cargar las reflexiones. Inténtalo más tarde.",
+    "empty": "Aún no hay reflexiones",
+    "count_one": "{{count}} reflexión",
+    "count_many": "{{count}} de reflexiones",
+    "count_other": "{{count}} reflexiones",
+    "openLabel": "Abrir la reflexión de {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "No es una aleya numerada en {{rewayah}}",
+    "loadFailed": "No se pudo cargar el texto de {{rewayah}}",
+    "nothingDone": {
+      "copied": "No se copió nada.",
+      "shared": "No se compartió nada.",
+      "saved": "No se guardó nada.",
+      "played": "No se reprodujo nada."
+    },
+    "nothingDoneRetry": {
+      "copied": "No se copió nada. Inténtalo de nuevo.",
+      "shared": "No se compartió nada. Inténtalo de nuevo.",
+      "saved": "No se guardó nada. Inténtalo de nuevo.",
+      "played": "No se reprodujo nada. Inténtalo de nuevo."
+    },
+    "nothingToCopy": "Nada que copiar",
+    "nothingToShare": "Nada que compartir",
+    "noOwnText": "En {{rewayah}}, esta selección se lee como parte de una aleya vecina."
+  },
+  "whichAyah": {
+    "title": "¿Qué aleya es?",
+    "intro": {
+      "onDevice": "El reconocimiento se ejecuta en tu teléfono. El audio nunca se sube y funciona sin conexión.",
+      "download": "Requiere el micrófono y una descarga única de {{size}} MB.",
+      "hafs": "Reconoce la recitación en Hafs. Identifica la aleya; no revisa el taywid.",
+      "start": "Permitir micrófono y descargar",
+      "notNow": "Ahora no"
+    },
+    "downloading": "Descargando el modelo de reconocimiento… {{percent}}%",
+    "loading": "Preparando…",
+    "listening": "Escuchando…",
+    "listeningHint": "Recita o acerca tu teléfono al recitador.",
+    "paused": "En pausa hasta que termine la llamada o el audio…",
+    "following": "Siguiendo la recitación",
+    "ayahHeading": "{{surah}} · Aleya {{ayah}}",
+    "twinsTitle": "Las mismas palabras también aparecen en",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Abrir en el mushaf",
+    "listenAgain": "Escuchar de nuevo",
+    "notFound": "No se pudo ubicar esa recitación.",
+    "notFoundHint": "Prueba más cerca del recitador, con menos ruido alrededor.",
+    "openSettings": "Abrir Ajustes",
+    "errors": {
+      "permission": "Permite el acceso al micrófono para Bayaan en Ajustes.",
+      "download": "No se descargó el modelo de reconocimiento. Comprueba tu conexión e inténtalo de nuevo.",
+      "mic": "El micrófono se detuvo.",
+      "interrupted": "La escucha se detuvo porque otra aplicación usó el audio.",
+      "other": "Ocurrió un error al empezar a escuchar."
+    },
+    "stopped": "Escucha detenida."
+  },
+  "recitationIntro": {
+    "title": "Seguir mi recitación",
+    "follows": "Recita y la página te sigue, aleya por aleya y palabra por palabra, pasando las páginas a medida que avanzas.",
+    "private": "El reconocimiento se ejecuta en tu teléfono. Tu voz nunca se sube y funciona sin conexión.",
+    "download": "Requiere el micrófono y una descarga única de {{size}} MB.",
+    "hafs": "Sigue la recitación en Hafs. Encuentra tu posición; no revisa el taywid.",
+    "start": "Permitir micrófono y descargar",
+    "notNow": "Ahora no"
+  },
+  "recitationSummary": {
+    "title": "Después de tu recitación",
+    "rangeOneSurah": "{{surah}} · aleyas {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · aleya {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Nada que revisar esta vez.",
+    "worthChecking": "Conviene revisar",
+    "flagRef": "{{surah}} · aleya {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Puede que te hayas saltado esta aleya.",
+      "skippedWord": "Puede que se haya omitido una palabra aquí.",
+      "similarAyah": "Puede que hayas pasado a una aleya similar.",
+      "differentWord": "Puede que una palabra aquí fuera distinta."
+    },
+    "addedRef": "{{surah}} · aleya {{ayah}} · antes de la palabra {{word}}",
+    "wordRef": "{{surah}} · aleya {{ayah}} · palabra {{word}}",
+    "markKinds": {
+      "missed": "Puede que hayas omitido esta palabra.",
+      "wrong": "Puede que hayas dicho otra palabra aquí.",
+      "added": "Puede que se haya escuchado una palabra de más aquí.",
+      "corrected": "Volviste atrás y la recitaste correctamente."
+    },
+    "show": "Mostrar",
+    "retry": "Reintentar",
+    "readCorrectly": "La recité correctamente",
+    "footnote": "Son posibles deslices detectados por el teléfono. No revisa el taywid ni las harakat; eso corresponde a un maestro."
+  },
+  "recitationMistake": {
+    "listen": "Escuchar esta aleya",
+    "listenNote": "Escuchar finaliza esta recitación. Toca el micrófono para empezar de nuevo.",
+    "continue": "Continuar"
+  },
+  "practice": {
+    "title": "Práctica",
+    "reciteFromMemory": "Recitar de memoria",
+    "showAyah": "Mostrar la aleya",
+    "hideAyah": "Ocultar la aleya",
+    "verdict": {
+      "clean": "Sin errores esta vez.",
+      "flagged": "Aún conviene revisar:",
+      "partial": "Te detuviste antes del final.",
+      "other": "Sonó como otra aleya.",
+      "nothing": "Bayaan no escuchó la aleya."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Libros de i'rab",
+    "showAll": "Aleya completa",
+    "showWord": "Una palabra",
+    "wordOf": "Palabra {{n}} de {{total}}",
+    "wordN": "palabra {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Sobreentendido",
+    "agreed": "Confirmado por dos análisis independientes",
+    "loadFailed": "No se pudo cargar el i'rab.",
+    "sources": "I'rab (análisis gramatical) de palabras generado a partir de The Quranic Treebank (basado en el Quranic Arabic Corpus, Universidad de Leeds) y contrastado palabra por palabra con MASAQ (Universidad de Jordania). Cuando ambos difieren en una palabra, la otra lectura se muestra como «وجه آخر». La morfología (raíz, patrón, forma verbal, número y género) procede del mismo corpus; los recuentos de apariciones abarcan todo el Corán. Mostrado para el texto en Hafs.",
+    "booksNote": "Cada pasaje corresponde a la página del libro que trata esta aleya, por lo que también puede abarcar las aleyas cercanas.",
+    "noBooks": "Estos libros no tienen ningún pasaje para esta aleya.",
+    "passageRef": "Vol. {{part}}, p. {{page}}",
+    "readMore": "Leer más",
+    "readLess": "Mostrar menos",
+    "booksSources": "Texto procedente de Quranpedia (quranpedia.net).",
+    "morphology": "Morfología (ṣarf)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Significado en árabe",
+      "sources": "Texto procedente de {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushaf",
+      "imlaei": "Estándar",
+      "kind": {
+        "hadhf": "Omitida (ḥadhf)",
+        "ziyada": "Añadida (ziyādah)",
+        "badal": "Sustituida (badal)",
+        "hamz": "Hamza (hamz)",
+        "wasl": "Unida (waṣl)",
+        "fasl": "Separada (faṣl)"
+      },
+      "note": {
+        "hadhf": "{{letter}} no se escribe en el mushaf.",
+        "ziyada": "El mushaf escribe una {{letter}} adicional.",
+        "badal": "{{standard}} se escribe como {{mushaf}} en el mushaf.",
+        "hamz": "La hamza se escribe {{mushaf}} en el mushaf y {{standard}} en la ortografía estándar.",
+        "wasl": "Se escribe como una sola palabra en el mushaf; la ortografía estándar la separa.",
+        "fasl": "Se escribe separada en el mushaf; la ortografía estándar une las palabras."
+      },
+      "sources": "Ortografía estándar procedente de {{source}}. Las diferencias resultan de compararla letra por letra con la ortografía del mushaf; solo se muestran las confirmadas por los signos del mushaf, una regla ortográfica conocida o una revisión. Mostrado para el texto en Hafs."
+    }
+  },
+  "wordView": {
+    "tabWords": "Palabras",
+    "tapWord": "Toca una palabra para estudiarla",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "previousWord": "Palabra anterior",
+    "nextWord": "Palabra siguiente",
+    "announce": "{{word}}, palabra {{n}} de {{total}}",
+    "gridLabel": "Palabras de {{verse}}",
+    "gridHint": "Usa Anterior y Siguiente para moverte entre palabras",
+    "loadFailed": "No se pudieron cargar las palabras.",
+    "noWords": "Los datos de palabras no están disponibles para esta aleya.",
+    "wordRef": "{{verse}} · palabra {{n}}",
+    "hafsNote": "Los significados, el audio, el i'rab, la morfología y el rasm corresponden a Hafs.",
+    "hafsNoteReadings": "Los significados, el audio, el i'rab, la morfología y el rasm corresponden a Hafs. «Lecturas» muestra cómo la lee {{rewayah}}.",
+    "playWord": "Reproducir la palabra",
+    "audioFailed": "No se pudo reproducir",
+    "studyWord": "Estudiar {{word}}",
+    "morphology": {
+      "searchRoot": "Buscar la raíz {{root}}"
+    }
+  }
+}

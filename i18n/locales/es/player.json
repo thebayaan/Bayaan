@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "La cola está vacía",
+    "verseShort": "al. {{verse}}",
+    "nowPlaying": "En reproducción",
+    "upNext": "A continuación",
+    "played": "Reproducidas",
+    "remove": "Quitar {{title}} de la cola",
+    "playNext": "Reproducir a continuación",
+    "repeatAll": "Repetir todo",
+    "repeatOne": "Repetir una",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "reorder": "Reordenar {{title}}",
+    "reorderHint": "Arrastra para moverlo en la cola",
+    "moreFor": "Más opciones para {{title}}",
+    "clearUpNext": "Vaciar siguientes",
+    "nothingNext": "Nada a continuación"
+  },
+  "panes": {
+    "text": "Texto",
+    "queue": "Cola",
+    "reciters": "Recitadores"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Salat",
+      "studio": "Estudio"
+    },
+    "untagged": "Sin etiqueta",
+    "addRecitation": "Añadir recitación",
+    "emptyTitle": "Aún no hay archivos importados",
+    "emptySubtitle": "Importa recitaciones para verlas aquí"
+  },
+  "uploadPlaceholder": {
+    "hint": "Etiqueta esta recitación para ver el texto de la sura y sus detalles",
+    "editDetails": "Editar detalles"
+  },
+  "verse": {
+    "footnote": "Nota al pie",
+    "footnoteContentUnavailable": "Contenido de la nota no disponible",
+    "footnoteDataUnavailable": "Datos de la nota no disponibles",
+    "wbwHafsNotice": "Palabra por palabra mostrado en Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Escucha a {{name}} en {{appName}}",
+    "thisReciter": "este recitador",
+    "notFound": "Recitador no encontrado",
+    "notFoundHint": "Este recitador no está disponible en la aplicación en este momento.",
+    "myUploads": "Mis importados",
+    "sort": {
+      "asc": "Asc.",
+      "desc": "Desc.",
+      "revelation": "Rev."
+    },
+    "searchPlaceholder": "Buscar suras",
+    "noSurahsAvailable": "No hay suras disponibles",
+    "noSurahsFound": "No se encontraron suras",
+    "juzAmma": "Yuz 'Amma",
+    "playAll": "Reproducir todo",
+    "favorite": "Favorito",
+    "favorited": "En favoritos",
+    "downloaded": "Descargado",
+    "surahCount_one": "{{count}} sura",
+    "surahCount_many": "{{count}} de suras",
+    "surahCount_other": "{{count}} suras",
+    "rewayatCount_one": "{{count}} riwaya",
+    "rewayatCount_many": "{{count}} de riwayat",
+    "rewayatCount_other": "{{count}} riwayat",
+    "downloadAll": {
+      "alreadyTitle": "Ya descargadas",
+      "alreadyMessage": "Todas las suras mostradas ya están descargadas para esta riwaya.",
+      "stoppedTitle": "Descarga detenida",
+      "stoppedMessage_one": "Se descargó {{count}} sura antes de detenerse.",
+      "stoppedMessage_many": "Se descargaron {{count}} de suras antes de detenerse.",
+      "stoppedMessage_other": "Se descargaron {{count}} suras antes de detenerse.",
+      "finishedTitle": "Descarga finalizada",
+      "finishedMessage": "{{downloaded}} descargadas, {{failed}} fallidas. Toca de nuevo para reintentar el resto.",
+      "completeTitle": "Descarga completada",
+      "completeMessage": "Todas las suras de {{reciter}} ya están disponibles sin conexión.",
+      "errorTitle": "Error de descarga",
+      "errorMessage": "Es posible que algunas descargas hayan fallado.",
+      "stoppedOnLeave": "Descarga masiva detenida",
+      "stoppedOnLeaveHint": "Abre de nuevo al recitador para continuar."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Otros",
+    "playAll": "Reproducir todo",
+    "resume": "Reanudar",
+    "hideInfo": "Ocultar info",
+    "showInfo": "Mostrar info",
+    "reciteTimes_one": "Recitar {{count}} vez",
+    "reciteTimes_many": "Recitar {{count}} de veces",
+    "reciteTimes_other": "Recitar {{count}} veces",
+    "repeatTimes": "Repetir {{times}}×",
+    "dhikrCount_one": "{{count}} dhikr",
+    "dhikrCount_many": "{{count}} de adhkar",
+    "dhikrCount_other": "{{count}} adhkar",
+    "tasbeeh": {
+      "a11yLabel": "Contador de tasbih, {{current}} de {{target}}",
+      "a11yHint": "Toca para aumentar el contador",
+      "complete": "Completado",
+      "tapToCount": "Toca para contar",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Restablecer contador",
+      "resetA11yHint": "Reinicia la cuenta a cero"
+    },
+    "a11y": {
+      "copyArabic": "Copiar texto árabe",
+      "addBookmark": "Añadir marcador",
+      "removeBookmark": "Quitar marcador",
+      "shareDhikr": "Compartir dhikr",
+      "layoutSettings": "Ajustes de diseño",
+      "playAudio": "Reproducir audio",
+      "pauseAudio": "Pausar audio",
+      "enableRepeat": "Activar repetición",
+      "disableRepeat": "Desactivar repetición",
+      "showInstruction": "Mostrar indicación",
+      "hideInstruction": "Ocultar indicación",
+      "playAll": "Reproducir todo",
+      "pauseAll": "Pausar todo",
+      "resumeAll": "Reanudar todo"
+    }
+  },
+  "playback": {
+    "failedTitle": "No se pudo reproducir esta recitación",
+    "failedHint": "Comprueba tu conexión a internet e inténtalo de nuevo."
+  },
+  "car": {
+    "ayahOf": "Aleya {{ayah}} de {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Abre el reproductor completo",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Abre el perfil del recitador",
+    "skipBack": "Retroceder {{seconds}} segundos",
+    "skipForward": "Avanzar {{seconds}} segundos",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "love": "Favorita",
+    "displayOptions": "Opciones de visualización",
+    "speed": "Velocidad de reproducción",
+    "repeat": "Repetir",
+    "repeatOff": "Desactivada",
+    "repeatAll": "Todo",
+    "repeatOne": "Una",
+    "sleepTimer": "Temporizador de apagado",
+    "ambient": "Sonidos ambientales",
+    "followAlong": "Seguir la recitación",
+    "queue": "Cola",
+    "moreOptions": "Más opciones",
+    "closePlayer": "Cerrar reproductor",
+    "openFullProfile": "Abrir perfil completo"
+  }
+}
