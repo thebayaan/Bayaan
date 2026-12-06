@@ -1,29 +1,69 @@
 import * as SQLite from 'expo-sqlite';
-import {IRAB_DB_NAME} from '@/constants/bundledDatabases'; // @ai
+// @ai-start
+import {
+  IRAB_DB_MD5,
+  IRAB_DB_NAME,
+  IRAB_DB_VERSION,
+  IRAB_ON_DEVICE_DB_NAME,
+} from '@/constants/bundledDatabases';
+import {
+  openBundledDatabase,
+  sweepStaleDbCopies,
+} from '@/services/sqlite/bundledDb';
 import {
   decodeEntries,
   decodeMorph,
+  decodePassageText,
+  IRAB_PASSAGES_ENCODING,
   type IrabBookPassages,
   type WordIrab,
 } from './irabFormat';
 
 /**
- * The bundled i'rab database. The file name carries its version: a new build
- * of the data ships as a new file, so installed apps never keep a stale
- * import (bundled databases are imported once). The name is IRAB_DB_NAME
- * (constants/bundledDatabases.ts), which matches the build's DB_VERSION
- * (scripts/irab/build-irab-db.ts); rename the require() below with it, and
- * list the name it replaces in OLD_DB_NAMES: those copies are deleted on the
- * first open of every session, before anything is imported.
+ * The bundled i'rab database is delivered through the shared content-addressed
+ * importer (`services/sqlite/bundledDb.ts`), the same mechanism
+ * `DigitalKhattDataService` uses:
+ * - On-device copy name: `irab.<sha8>.db` (`IRAB_ON_DEVICE_DB_NAME`), derived
+ *   from `IRAB_DB_SHA256`. Any rebuild automatically lands under a new name.
+ * - Legacy copies (`irab-v1.db`, `irab-v2.db`) and earlier content-addressed
+ *   copies (`irab.<oldSha8>.db` plus SQLite sidecars) are swept before import
+ *   so a nearly full phone has room, and once per session even when the
+ *   current copy is already installed.
+ * - Completeness is verified against `meta.version` and
+ *   `meta.passages_encoding` (plus MD5 verification once per session), never
+ *   by probing a column name.
  */
-const DB_NAME = IRAB_DB_NAME; // @ai
-const OLD_DB_NAMES: readonly string[] = ['irab-v1.db'];
+const DB_NAME = IRAB_ON_DEVICE_DB_NAME;
+const LEGACY_DB_NAMES: readonly string[] = ['irab-v1.db', 'irab-v2.db'];
+const SWEEP_NAMES_BY_BASE: ReadonlyMap<string, string> = new Map([
+  ['irab', DB_NAME],
+  ['irab-v1', ''],
+  ['irab-v2', ''],
+]);
+
+async function isIrabDbReady(db: SQLite.SQLiteDatabase): Promise<boolean> {
+  try {
+    const rows = await db.getAllAsync<{key: string; value: string}>(
+      "SELECT key, value FROM meta WHERE key IN ('version', 'passages_encoding')",
+    );
+    const meta = new Map(rows.map(r => [r.key, r.value]));
+    return (
+      meta.get('version') === String(IRAB_DB_VERSION) &&
+      meta.get('passages_encoding') === IRAB_PASSAGES_ENCODING
+    );
+  } catch {
+    return false;
+  }
+}
+// @ai-end
 
 class IrabDataService {
   private db: SQLite.SQLiteDatabase | null = null;
   private texts: string[] = [];
   private verseCache = new Map<string, WordIrab[]>();
   private initializing: Promise<void> | null = null;
+  private swept = false; // @ai
+  private verifiedCopies = new Set<string>(); // @ai
 
   /** Opens the database on first use (not at app start). */
   initialize(): Promise<void> {
@@ -37,37 +77,47 @@ class IrabDataService {
     return this.initializing;
   }
 
-  private async open(): Promise<void> {
-    // The copies older releases imported go first: a nearly full phone then
-    // has room for the import, and a copy an earlier session failed to
-    // delete (or was killed before deleting) goes on the next launch. Best
-    // effort: once a copy is gone, deleting it throws, and that is fine.
-    for (const old of OLD_DB_NAMES) {
-      await SQLite.deleteDatabaseAsync(old).catch(() => undefined);
-    }
-    let db = await SQLite.openDatabaseAsync(DB_NAME);
-    // Imported and complete (the morph column is part of this build).
-    const ready = await db
-      .getFirstAsync<{
-        name: string;
-      }>("SELECT name FROM pragma_table_info('word_irab') WHERE name='morph'")
-      .catch(() => null);
-    if (!ready) {
-      await db.closeAsync();
-      await SQLite.deleteDatabaseAsync(DB_NAME);
-      await SQLite.importDatabaseFromAssetAsync(DB_NAME, {
-        assetId: require('../../assets/data/irab-v2.db'),
-      });
-      db = await SQLite.openDatabaseAsync(DB_NAME);
-    }
-    const rows = await db.getAllAsync<{id: number; text: string}>(
-      'SELECT id, text FROM texts ORDER BY id',
-    );
-    const texts: string[] = [];
-    for (const row of rows) texts[row.id] = row.text;
-    this.texts = texts;
-    this.db = db;
+  // @ai-start
+  private async sweepStaleOnce(): Promise<void> {
+    if (this.swept) return;
+    this.swept = true;
+    await sweepStaleDbCopies({
+      currentNameByBase: SWEEP_NAMES_BY_BASE,
+      keep: new Set([DB_NAME]),
+      explicitLegacyNames: LEGACY_DB_NAMES,
+      logTag: 'IrabDataService',
+    });
   }
+
+  private async open(): Promise<void> {
+    // Reclaim stale copies up front on first open of the session: frees space
+    // before any import on a nearly full phone, and cleans up any legacy copy
+    // left behind by an earlier session even when the current copy is ready.
+    await this.sweepStaleOnce();
+    const db = await openBundledDatabase({
+      name: DB_NAME,
+      assetId: require('../../assets/data/irab-v2.db'),
+      assetLabel: IRAB_DB_NAME,
+      isReady: isIrabDbReady,
+      expectedMd5: IRAB_DB_MD5,
+      verifiedCopies: this.verifiedCopies,
+      beforeImport: () => this.sweepStaleOnce(),
+      logTag: 'IrabDataService',
+    });
+    try {
+      const rows = await db.getAllAsync<{id: number; text: string}>(
+        'SELECT id, text FROM texts ORDER BY id',
+      );
+      const texts: string[] = [];
+      for (const row of rows) texts[row.id] = row.text;
+      this.texts = texts;
+      this.db = db;
+    } catch (error) {
+      await db.closeAsync().catch(() => undefined);
+      throw error;
+    }
+  }
+  // @ai-end
 
   /** Every word of a (Hafs) verse with its i'rab, in word order. */
   async getVerse(verseKey: string): Promise<WordIrab[]> {
@@ -104,7 +154,7 @@ class IrabDataService {
       name_ar: string;
       author_ar: string;
       passage_id: number;
-      text: string;
+      text: string | Uint8Array | ArrayBuffer; // @ai
       part: string;
       page: string;
     }>(
@@ -114,7 +164,7 @@ class IrabDataService {
          JOIN books b ON b.id = v.book_id
          JOIN passages p ON p.id = v.passage_id
         WHERE v.verse_key = ?
-        ORDER BY b.id, v.ord`,
+        ORDER BY v.book_id, v.ord`, // @ai: follows verse_passages PK
       [verseKey],
     );
     const books = new Map<number, IrabBookPassages>();
@@ -131,7 +181,7 @@ class IrabDataService {
       }
       book.passages.push({
         id: row.passage_id,
-        text: row.text,
+        text: decodePassageText(row.text), // @ai
         part: row.part,
         page: row.page,
       });

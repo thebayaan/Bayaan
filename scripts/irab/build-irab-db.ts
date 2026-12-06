@@ -1,8 +1,10 @@
 /**
  * Builds assets/data/irab-v2.db: word-level i'rab for the whole Quran plus
- * two classical i'rab books per verse. The file name carries DB_VERSION:
- * installed apps import a bundled database once per name, so a rebuild
- * that changes the data ships under a new version (see IrabDataService).
+ * two classical i'rab books per verse (stored raw-deflated per passage, with
+ * verse_passages keyed on (verse_key, book_id, ord)). After rebuilding,
+ * update IRAB_DB_SHA256 / IRAB_DB_MD5 in constants/bundledDatabases.ts and
+ * services/search/__tests__/bundledDatabases.sha256.json so IrabDataService
+ * imports the new content-addressed copy (`irab.<sha8>.db`).
  *
  *   npx tsx scripts/irab/build-irab-db.ts \
  *     --treebank <Quranic.csv> --masaq <MASAQ.tsv> --books <dir> \
@@ -283,7 +285,9 @@ function parseTreebank(file: string): Map<number, TreebankToken[]> {
     const row = lines[i].split('\t');
     if (row.length !== header.length) {
       throw new Error(
-        `treebank row ${i + 1}: ${row.length} columns, expected ${header.length}`,
+        `treebank row ${i + 1}: ${row.length} columns, expected ${
+          header.length
+        }`,
       );
     }
     const locM = /^\((\d+):(\d+):(\d+):(\d+)\)$/.exec(v(row, 'location'));
@@ -527,7 +531,9 @@ export function cleanBookHtml(html: string): string {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/.test(text)) {
     throw new Error(
-      `book passage has a control character: ${JSON.stringify(text.slice(0, 120))}`,
+      `book passage has a control character: ${JSON.stringify(
+        text.slice(0, 120),
+      )}`,
     );
   }
   return text;
@@ -567,13 +573,18 @@ export function stripEditorNotes(html: string): {html: string} & EditorNotes {
     const after = close ? block.slice(close.index + close[0].length) : '';
     if (!/^(?:\s|<\/\s*[a-z]+\s*>)*$/i.test(after)) {
       throw new Error(
-        `page text after its footnotes: ${after.replace(/<[^>]*>/g, '').slice(0, 120)}`,
+        `page text after its footnotes: ${after
+          .replace(/<[^>]*>/g, '')
+          .slice(0, 120)}`,
       );
     }
     const notes = block.replace(/<[^>]*>/g, '').trim();
     if (!/^\([٠-٩0-9]+\)/.test(notes)) {
       throw new Error(
-        `a footnote block that does not start with a note: ${notes.slice(0, 120)}`,
+        `a footnote block that does not start with a note: ${notes.slice(
+          0,
+          120,
+        )}`,
       );
     }
     page = page.slice(0, start);
@@ -597,7 +608,10 @@ export function bookPassage(
     : {html, footnoteBlocks: 0, markers: 0};
   if (/foot-?notes/i.test(page.html)) {
     throw new Error(
-      `book passage still has the editor's footnotes: ${page.html.slice(0, 120)}`,
+      `book passage still has the editor's footnotes: ${page.html.slice(
+        0,
+        120,
+      )}`,
     );
   }
   const text = cleanBookHtml(page.html);
@@ -774,7 +788,9 @@ function main(): void {
   if (corrupted.length) {
     console.warn(
       `note: ${corrupted.length} app words have U+FFFD in wbw-en.db text_uthmani ` +
-        `(matched letter-for-letter around the damage): ${corrupted.join(', ')}`,
+        `(matched letter-for-letter around the damage): ${corrupted.join(
+          ', ',
+        )}`,
     );
   }
 
@@ -830,7 +846,9 @@ function main(): void {
     fs.writeFileSync(process.env.IRAB_REPORT, signDiffers.join('\n'));
   console.log(
     `MASAQ cross-check: ${compared} words compared, ${agreed.size} agree ` +
-      `(${((agreed.size / compared) * 100).toFixed(1)}%), ${alternatives} other readings added, ` +
+      `(${((agreed.size / compared) * 100).toFixed(
+        1,
+      )}%), ${alternatives} other readings added, ` +
       `${unaligned} words not aligned`,
   );
 
@@ -859,18 +877,19 @@ function main(): void {
       book_id INTEGER NOT NULL,
       part TEXT,
       page TEXT,
-      text TEXT NOT NULL
+      text BLOB NOT NULL
     );
     CREATE TABLE verse_passages (
-      book_id INTEGER NOT NULL,
       verse_key TEXT NOT NULL,
+      book_id INTEGER NOT NULL,
       ord INTEGER NOT NULL,
       passage_id INTEGER NOT NULL,
-      PRIMARY KEY (book_id, verse_key, ord)
+      PRIMARY KEY (verse_key, book_id, ord)
     ) WITHOUT ROWID;
   `);
   const meta = db.prepare('INSERT INTO meta VALUES (?, ?)');
   meta.run('version', String(DB_VERSION));
+  meta.run('passages_encoding', 'deflate-raw'); // @ai
   meta.run(
     'treebank',
     `https://github.com/NoorBayan/Quranic@${TREEBANK_COMMIT}`,
@@ -886,7 +905,7 @@ function main(): void {
   meta.run(
     'masaq',
     'https://data.mendeley.com/datasets/9yvrzxktmr/5 ' +
-      '(CC BY 4.0, https://creativecommons.org/licenses/by/4.0/) ' +
+      '(doi:10.17632/9yvrzxktmr.5; CC BY 4.0, https://creativecommons.org/licenses/by/4.0/) ' +
       `sha256:${MASAQ_SHA256}`,
   );
   meta.run('relation_fixes', fixed.join(', '));
@@ -991,12 +1010,12 @@ function main(): void {
               book.id,
               String(c.part ?? ''),
               String(c.page ?? ''),
-              text,
+              zlib.deflateRawSync(Buffer.from(text, 'utf8'), {level: 9}), // @ai
             );
           }
           const ord = ords.get(vk) ?? 0;
           ords.set(vk, ord + 1);
-          insVerse.run(book.id, vk, ord, id);
+          insVerse.run(vk, book.id, ord, id); // @ai
           filled.add(vk);
         }
       }
@@ -1006,7 +1025,9 @@ function main(): void {
           throw new Error(`book ${book.id}: no opening page found`);
         meta.run(
           `book_${book.id}_opening_refiled`,
-          `${[...refiled].join(', ')}: ${book.opening.from} → ${book.opening.to}`,
+          `${[...refiled].join(', ')}: ${book.opening.from} → ${
+            book.opening.to
+          }`,
         );
       }
       if (book.editorNotes) {
