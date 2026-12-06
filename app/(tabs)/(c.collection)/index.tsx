@@ -39,7 +39,7 @@ import {
   localizeDigits,
 } from '@/i18n/format';
 import {useCollectionPreviews} from '@/hooks/useCollectionPreviews';
-import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
 import {CollectionSearchResults} from '@/components/collection/CollectionSearchResults';
 import type {VerseBookmark, VerseNote} from '@/types/verse-annotations';
 // @ai-end
@@ -305,7 +305,7 @@ export default function CollectionScreen() {
           searching={searching}
           onStartSearch={() => setSearching(true)}
           search={
-            <CollectionSearchField
+            <SearchField
               value={query}
               onChangeText={setQuery}
               onCancel={() => {

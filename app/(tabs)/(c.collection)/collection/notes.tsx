@@ -45,11 +45,12 @@ import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
-import {matchesQuery, matchesVerseRef} from '@/utils/collectionSearch';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
+import {rankVerseItems} from '@/utils/search/filterList';
 // @ai-end
 // @ai-end
 
@@ -96,19 +97,13 @@ const NotesScreen = () => {
       list.sort((a, b) => b.note.updatedAt - a.note.updatedAt);
     }
     if (!searching || !query.trim()) return list;
-    // Your own words first: a note matches on its text, its verse number
-    // ("2:255") or its surah's name.
-    return list.filter(n => {
-      const surah = getSurahById(n.note.surahNumber);
-      return (
-        matchesVerseRef(query, n.note.surahNumber, n.note.ayahNumber) ||
-        matchesQuery(query, [
-          n.note.content,
-          n.surahName,
-          surah?.name,
-          surah?.translated_name_english,
-        ])
-      );
+    // A note matches on its text, its verse reference ("2:255", "kahf 10",
+    // "kursi") or its surah's name, ranked by relevance.
+    return rankVerseItems(list, query, {
+      getSurahNumber: n => n.note.surahNumber,
+      getAyahNumber: n => n.note.ayahNumber,
+      getSurah: n => getSurahById(n.note.surahNumber),
+      getText: n => n.note.content,
     });
   }, [notes, sort, searching, query]);
   const renderHeaderRight = useCallback(
@@ -254,7 +249,7 @@ const NotesScreen = () => {
 
   // @ai-start
   const listHeader = searching ? (
-    <CollectionSearchField
+    <SearchField
       value={query}
       onChangeText={setQuery}
       onCancel={() => {
@@ -266,7 +261,11 @@ const NotesScreen = () => {
       })}
       resultLabel={
         query.trim()
-          ? t('collectionScreen.search.matches', {count: visibleNotes.length})
+          ? t('common:search.countOfTotal', {
+              shown: visibleNotes.length,
+              total: notes.length,
+              name: t('collectionScreen.notes').toLowerCase(),
+            })
           : undefined
       }
       style={{
@@ -401,6 +400,14 @@ const NotesScreen = () => {
         renderItem={renderItem}
         keyExtractor={getItemKey}
         ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintNotes')}
+            />
+          ) : undefined
+        } // @ai
         keyboardShouldPersistTaps="handled" // @ai
         keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[

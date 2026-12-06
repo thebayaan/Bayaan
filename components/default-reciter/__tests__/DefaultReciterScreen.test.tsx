@@ -22,10 +22,10 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 jest.mock('@/components/ReciterImage', () => ({ReciterImage: () => null}));
-jest.mock('@/components/SearchInput', () => {
+jest.mock('@/components/search/SearchField', () => {
   const {TextInput} = jest.requireActual('react-native');
   return {
-    SearchInput: (props: {
+    SearchField: (props: {
       value: string;
       onChangeText: (s: string) => void;
       placeholder: string;

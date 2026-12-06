@@ -75,11 +75,12 @@ import {
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankCollectionItems} from '@/utils/search/filterList';
 // @ai-end
 // @ai-end
 // @ai-end
@@ -368,17 +369,12 @@ export default function UploadsScreen() {
   const visibleRecitations = useMemo(
     () =>
       searching && query.trim()
-        ? recitations.filter(r => {
-            const surah = r.surahNumber
-              ? getSurahById(r.surahNumber)
-              : undefined;
-            return matchesQuery(query, [
-              uploadTitle(r),
-              r.originalFilename,
-              surah?.name,
-              surah?.translated_name_english,
-              r.category,
-            ]);
+        ? rankCollectionItems(recitations, query, {
+            getSurah: r =>
+              r.surahNumber ? getSurahById(r.surahNumber) : undefined,
+            getReciter: r =>
+              r.reciterId ? getReciterByIdSync(r.reciterId) : undefined,
+            getExtraText: r => [uploadTitle(r), r.originalFilename, r.category],
           })
         : recitations,
     [recitations, searching, query, uploadTitle],
@@ -600,7 +596,7 @@ export default function UploadsScreen() {
 
   // @ai-start
   const listHeader = searching ? (
-    <CollectionSearchField
+    <SearchField
       value={query}
       onChangeText={setQuery}
       onCancel={() => {
@@ -612,8 +608,10 @@ export default function UploadsScreen() {
       })}
       resultLabel={
         query.trim()
-          ? t('collectionScreen.search.matches', {
-              count: visibleRecitations.length,
+          ? t('common:search.countOfTotal', {
+              shown: visibleRecitations.length,
+              total: recitations.length,
+              name: t('common:terms.uploads').toLowerCase(),
             })
           : undefined
       }
@@ -699,6 +697,14 @@ export default function UploadsScreen() {
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintUploads')}
+            />
+          ) : undefined
+        } // @ai
         keyboardShouldPersistTaps="handled" // @ai
         keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[

@@ -42,8 +42,9 @@ import {useIsStackRoot} from '@/components/tablet/useIsStackRoot'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahMosaic} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -53,7 +54,14 @@ import {
 } from '@/components/collection/CollectionGridTile';
 import {usePlaylistCovers} from '@/hooks/useCollectionPreviews';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankList} from '@/utils/search/filterList';
+import type {SearchField as IndexField} from '@/utils/search/createSearchIndex';
+import type {UserPlaylist} from '@/services/playlist/PlaylistService';
+
+const PLAYLIST_SEARCH_FIELDS: readonly IndexField<UserPlaylist>[] = [
+  {get: p => p.name, weight: 1},
+  {get: p => p.description ?? '', weight: 0.7},
+];
 // @ai-end
 
 // @ai-start
@@ -91,9 +99,7 @@ export default function PlaylistsScreen() {
   const visiblePlaylists = useMemo(
     () =>
       searching && query.trim()
-        ? sortedPlaylists.filter(p =>
-            matchesQuery(query, [p.name, p.description]),
-          )
+        ? rankList(sortedPlaylists, query, PLAYLIST_SEARCH_FIELDS)
         : sortedPlaylists,
     [sortedPlaylists, searching, query],
   );
@@ -434,7 +440,7 @@ export default function PlaylistsScreen() {
 
   // @ai-start
   const listHeader = searching ? (
-    <CollectionSearchField
+    <SearchField
       value={query}
       onChangeText={setQuery}
       onCancel={() => {
@@ -446,8 +452,10 @@ export default function PlaylistsScreen() {
       })}
       resultLabel={
         query.trim()
-          ? t('collectionScreen.search.matches', {
-              count: visiblePlaylists.length,
+          ? t('common:search.countOfTotal', {
+              shown: visiblePlaylists.length,
+              total: playlists.length,
+              name: t('common:terms.playlists').toLowerCase(),
             })
           : undefined
       }
@@ -513,6 +521,14 @@ export default function PlaylistsScreen() {
         renderItem={renderItem}
         keyExtractor={item => item.id}
         ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintPlaylists')}
+            />
+          ) : undefined
+        } // @ai
         numColumns={view === 'grid' ? 3 : 1} // @ai
         columnWrapperStyle={
           view === 'grid' // @ai

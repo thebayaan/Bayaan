@@ -23,6 +23,7 @@
     "allChip": "All",
     "searchReciters": "Search reciters...",
     "searchSurahs": "Search surahs...",
+    "searchSurahsHint": "Try a surah name, meaning, or number",
     "reciters": "Reciters",
     "moreRewayat": "More",
     "moreRewayatTitle": "More rewayat",
@@ -57,7 +58,30 @@
     "all": "All",
     "topResult": "Top result",
     "reciteToSearch": "Recite to search",
-    "reciteToSearchHint": "Recite a few words and Bayaan finds the ayah."
+    "reciteToSearchHint": "Recite a few words and Bayaan finds the ayah.",
+    "sections": {
+      "goTo": "Go to",
+      "recitations": "Recitations",
+      "themes": "Topics",
+      "collections": "In your Collection"
+    },
+    "filter": {
+      "title": "Filters",
+      "addFilter": "Filter",
+      "addAsFilter": "Add {{label}} as filter",
+      "hiddenBy": "Hidden by {{filters}}: {{kinds}}",
+      "rewaya": "Rewayah",
+      "style": "Style",
+      "collection": "Collection",
+      "favourite": "Favorites",
+      "followAlong": "Follow Along",
+      "place": "Revelation",
+      "juz": "Juz",
+      "teacher": "Teacher",
+      "student": "Student",
+      "tags": "Tags",
+      "hasPhoto": "With photo"
+    }
   },
   "systemPlaylist": {
     "invalidId": "Invalid playlist ID",

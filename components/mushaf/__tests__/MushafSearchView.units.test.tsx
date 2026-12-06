@@ -146,12 +146,12 @@ jest.mock('@/hooks/useSettings', () => {
     })),
   };
 });
-jest.mock('@/components/SearchInput', () => {
+jest.mock('@/components/search/SearchField', () => {
   const ReactActual = jest.requireActual('react');
   return {
-    SearchInput: ReactActual.forwardRef(
+    SearchField: ReactActual.forwardRef(
       (props: Record<string, unknown>, _ref: unknown) =>
-        ReactActual.createElement('SearchInput', props),
+        ReactActual.createElement('SearchField', props),
     ),
   };
 });
@@ -199,7 +199,7 @@ async function renderSearch(autoFocusSearch = true): Promise<{
 
 function activeInput(renderer: TestRenderer.ReactTestRenderer) {
   return renderer.root.find(
-    n => (n.type as unknown) === 'SearchInput' && n.props.editable !== false,
+    n => (n.type as unknown) === 'SearchField' && n.props.editable !== false,
   );
 }
 

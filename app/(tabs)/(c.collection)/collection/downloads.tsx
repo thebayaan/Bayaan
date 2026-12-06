@@ -62,8 +62,9 @@ import {
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahCover} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -78,7 +79,7 @@ import {
   useCollectionViewStore,
 } from '@/store/collectionViewStore';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankCollectionItems} from '@/utils/search/filterList';
 // @ai-end
 // @ai-end
 
@@ -191,16 +192,10 @@ export default function DownloadsScreen() {
   const visibleData = useMemo(
     () =>
       searching && query.trim()
-        ? sortedData.filter(d =>
-            matchesQuery(query, [
-              d.surah ? getSurahDisplayName(d.surah) : '',
-              d.surah?.name,
-              d.surah?.translated_name_english,
-              d.reciter ? getReciterDisplayName(d.reciter) : '',
-              d.reciter?.name,
-              d.download.surahId,
-            ]),
-          )
+        ? rankCollectionItems(sortedData, query, {
+            getSurah: d => d.surah,
+            getReciter: d => d.reciter,
+          })
         : sortedData,
     [sortedData, searching, query],
   );
@@ -752,7 +747,7 @@ export default function DownloadsScreen() {
         paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
         paddingBottom: moderateScale(12),
       }}>
-      <CollectionSearchField
+      <SearchField
         value={query}
         onChangeText={setQuery}
         onCancel={() => {
@@ -764,7 +759,11 @@ export default function DownloadsScreen() {
         })}
         resultLabel={
           query.trim()
-            ? t('collectionScreen.search.matches', {count: visibleData.length})
+            ? t('common:search.countOfTotal', {
+                shown: visibleData.length,
+                total: sortedData.length,
+                name: t('common:terms.downloads').toLowerCase(),
+              })
             : undefined
         }
       />
@@ -969,6 +968,14 @@ export default function DownloadsScreen() {
             : `track-${item.downloadData.download.reciterId}-${item.downloadData.download.surahId}-${item.downloadData.download.rewayatId}`
         }
         ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintTracks')}
+            />
+          ) : undefined
+        }
         numColumns={columns}
         columnWrapperStyle={
           columns > 1

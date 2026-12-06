@@ -49,10 +49,68 @@ module.exports = {
             message:
               "Import ActionSheet from '@/components/sheets/AdaptiveActionSheet' so sheets stop at 560pt on iPad (ipad-standards §5.3).",
           },
+          // @ai-start
+          {
+            name: '@/components/SearchInput',
+            message:
+              "Use '@/components/search/SearchField' instead (search-guidelines §2.3 U1).",
+          },
+          {
+            name: '@/components/SearchBar',
+            message:
+              "Use '@/components/search/SearchField' instead (search-guidelines §2.3 U1).",
+          },
+          {
+            name: '@/utils/collectionSearch',
+            message:
+              "Use '@/utils/search/filterList' (rankList / rankCollectionItems / rankVerseItems) instead (search-guidelines §2.1 S1–S2).",
+          },
+          // @ai-end
         ],
       },
     ],
+    // @ai-start
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector:
+          "CallExpression[callee.property.name='includes'][callee.object.callee.property.name='toLowerCase']",
+        message:
+          'Do not filter user search with .toLowerCase().includes(). Use rankSurahs, rankReciters, rankList, or createSearchIndex (search-guidelines §2.1 S2).',
+      },
+      {
+        selector:
+          "JSXOpeningElement[name.name='TextInput'] > JSXAttribute[name.name='returnKeyType'][value.value='search']",
+        message:
+          "Do not build a raw search TextInput. Use '@/components/search/SearchField' (search-guidelines §2.3 U1).",
+      },
+    ],
+    // @ai-end
   },
+  // @ai-start
+  overrides: [
+    {
+      files: ['components/search/SearchField.tsx'],
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector:
+              "CallExpression[callee.property.name='includes'][callee.object.callee.property.name='toLowerCase']",
+            message:
+              'Do not filter user search with .toLowerCase().includes(). Use rankSurahs, rankReciters, rankList, or createSearchIndex (search-guidelines §2.1 S2).',
+          },
+        ],
+      },
+    },
+    {
+      files: ['**/__tests__/**'],
+      rules: {
+        'no-restricted-syntax': 'off',
+      },
+    },
+  ],
+  // @ai-end
   settings: {
     react: {
       version: 'detect',

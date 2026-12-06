@@ -66,7 +66,9 @@ import {SearchIcon} from '@/components/ActionIcons';
 import {NativeMenu} from '@/components/native/NativeMenu';
 import {nativeMenusAvailable} from '@/components/native/nativeMenus';
 import type {NativeMenuEntry} from '@/components/native/menuTypes';
-import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
+import {getReciterCollection} from '@/data/reciterCollections';
 import {
   PANEL_MARGIN,
   PANEL_ROW_PADDING,
@@ -120,6 +122,12 @@ interface BrowseRecitersProps {
    * Applies only when `has-photo` is in `branding.searchFilters`.
    */
   initialHasPhoto?: boolean;
+  /** RFC-024: opens filtered to a canonical RewayahId directly. */
+  initialRewayah?: RewayahId | null;
+  /** RFC-024: `view=favorites` opens filtered to favourite reciters. */
+  initialFavoritesOnly?: boolean;
+  /** RFC-024: `collection=<id>` opens filtered to a curated Home reciter collection. */
+  initialCollection?: string;
 }
 
 /** The rewayah a Home "Explore by rewayah" card names, by teacher/student. */
@@ -143,9 +151,14 @@ function rewayahFromPeople(
 function recordingFor(
   reciter: Reciter,
   rewayah: RewayahId | null,
+  surahId?: number,
 ): Rewayat | undefined {
   if (!rewayah) return undefined;
-  return reciter.rewayat.find(r => resolveRewayahFromName(r.name) === rewayah);
+  return reciter.rewayat.find(
+    r =>
+      resolveRewayahFromName(r.name) === rewayah &&
+      (surahId === undefined || r.surah_list?.includes(surahId)),
+  );
 }
 
 export default function BrowseReciters({
@@ -156,6 +169,9 @@ export default function BrowseReciters({
   initialTeacher,
   initialStudent,
   initialHasPhoto = false,
+  initialRewayah,
+  initialFavoritesOnly = false,
+  initialCollection,
 }: BrowseRecitersProps) {
   const router = useRouter();
   const navigation = useNavigation();
@@ -176,11 +192,12 @@ export default function BrowseReciters({
   // ── Filters, view and sort ────────────────────────────────────────────
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [rewayah, setRewayah] = useState<RewayahId | null>(() =>
-    rewayahFromPeople(initialTeacher, initialStudent),
+  const [rewayah, setRewayah] = useState<RewayahId | null>(
+    () => initialRewayah ?? rewayahFromPeople(initialTeacher, initialStudent),
   );
   const [completeOnly, setCompleteOnly] = useState(false);
   const [downloadedOnly, setDownloadedOnly] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(initialFavoritesOnly);
   const hasPhotoOnly =
     initialHasPhoto && !!branding.searchFilters?.includes('has-photo');
   const {
@@ -202,12 +219,17 @@ export default function BrowseReciters({
     setRewayah(null);
     setCompleteOnly(false);
     setDownloadedOnly(false);
+    setFavoritesOnly(false);
     setQuery('');
   }, []);
 
   // ── Data ──────────────────────────────────────────────────────────────
   const {favoriteReciters, isFavoriteReciter, toggleFavorite} =
     useFavoriteReciters();
+  const favoriteIds = useMemo(
+    () => new Set(favoriteReciters.map(r => r.id)),
+    [favoriteReciters],
+  );
   const downloads = useDownloadStore(s => s.downloads);
   const downloadedIds = useMemo(
     () =>
@@ -216,10 +238,25 @@ export default function BrowseReciters({
       ),
     [downloads],
   );
+  const downloadedUnitSurahs = useMemo(() => {
+    const set = new Set<string>();
+    for (const d of downloads) {
+      if (d.status === 'completed' && d.rewayatId && d.surahId) {
+        set.add(`${d.rewayatId}:${Number(d.surahId)}`);
+      }
+    }
+    return set;
+  }, [downloads]);
 
-  // Reciters the screen can show at all (a surah narrows it).
+  // Reciters the screen can show at all (a surah or collection narrows it).
   const pool = useMemo(() => {
     let list: Reciter[] = RECITERS;
+    if (initialCollection) {
+      const colReciters = getReciterCollection(
+        initialCollection as Parameters<typeof getReciterCollection>[0],
+      );
+      if (colReciters.length > 0) list = colReciters;
+    }
     if (surahId) {
       list = list.filter(r =>
         r.rewayat.some(rewaya => rewaya.surah_list?.includes(surahId)),
@@ -229,7 +266,7 @@ export default function BrowseReciters({
       list = list.filter(r => !!r.image_url || !!getLocalReciterImage(r.name));
     }
     return list;
-  }, [surahId, hasPhotoOnly]);
+  }, [initialCollection, surahId, hasPhotoOnly]);
 
   const reciters = useMemo(
     () =>
@@ -241,6 +278,10 @@ export default function BrowseReciters({
           completeOnly,
           downloadedOnly,
           downloadedIds,
+          downloadedUnitSurahs,
+          surahId,
+          favoritesOnly,
+          favoriteIds,
         },
         sort,
       ),
@@ -252,12 +293,19 @@ export default function BrowseReciters({
       completeOnly,
       downloadedOnly,
       downloadedIds,
+      downloadedUnitSurahs,
+      surahId,
+      favoritesOnly,
+      favoriteIds,
       sort,
     ],
   );
 
   // ── Rewayah chips ─────────────────────────────────────────────────────
-  const allRewayat = useMemo(() => rewayahCounts(pool), [pool]);
+  const allRewayat = useMemo(
+    () => rewayahCounts(pool, surahId),
+    [pool, surahId],
+  );
   const chipRewayat = useMemo(() => {
     // Android has no native menu for "More", so every rewayah is a chip.
     const top = nativeMenusAvailable
@@ -357,7 +405,7 @@ export default function BrowseReciters({
   const handleReciterPress = useCallback(
     async (reciter: Reciter) => {
       Keyboard.dismiss();
-      const match = recordingFor(reciter, rewayah);
+      const match = recordingFor(reciter, rewayah, surahId);
       if (match?.id) setReciterPreference(reciter.id, match.id);
 
       if (!surahId) {
@@ -812,7 +860,7 @@ export default function BrowseReciters({
         </View>
       ) : null}
       {searching ? (
-        <CollectionSearchField
+        <SearchField
           value={query}
           onChangeText={setQuery}
           onCancel={stopSearching}
@@ -826,34 +874,16 @@ export default function BrowseReciters({
 
   const empty =
     items.length === 0 ? (
-      <View style={styles.empty}>
-        <View style={styles.emptyIcon}>
-          <Feather
-            name={isSearch ? 'search' : 'users'}
-            size={moderateScale(26)}
-            color={Color(theme.colors.text).alpha(0.5).toString()}
-          />
-        </View>
-        <Text style={styles.emptyTitle} accessibilityRole="header">
-          {isSearch
-            ? t('browse.noResultsTitle', {query: query.trim()})
-            : t('browse.noMatchTitle')}
-        </Text>
-        <Text style={styles.emptyBody}>
-          {isSearch ? t('browse.noResultsBody') : t('browse.noMatchBody')}
-        </Text>
-        {!isSearch ? (
-          <Pressable
-            onPress={clearFilters}
-            accessibilityRole="button"
-            style={({pressed}) => [
-              styles.emptyButton,
-              pressed && {opacity: 0.7},
-            ]}>
-            <Text style={styles.emptyButtonText}>{t('browse.showAll')}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <SearchEmptyState
+        query={isSearch ? query : undefined}
+        heading={isSearch ? undefined : t('browse.noMatchTitle')}
+        hint={isSearch ? t('browse.noResultsBody') : t('browse.noMatchBody')}
+        action={
+          !isSearch
+            ? {label: t('browse.showAll'), onPress: clearFilters}
+            : undefined
+        }
+      />
     ) : null;
 
   return (

@@ -107,6 +107,10 @@
     "downloading": "Downloading…",
     "downloaded": "Downloaded"
   },
+  "search": {
+    "nothingMatches": "Nothing matches “{{query}}”",
+    "countOfTotal": "{{shown}} of {{total}}"
+  },
   "app": {
     "sharedAudio": "Shared Audio",
     "fileImported": "File imported",
