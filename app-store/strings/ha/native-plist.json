@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan yana amfani da makirufo don bin karatunka kai tsaye. Sautin yana kasancewa a cikin na'urarka kaɗai.",
+    "NSAppleMusicUsageDescription": "Wannan manhaja tana amfani da ɗakin sauti don kunna sauti.",
+    "NSCameraUsageDescription": "Wannan manhaja ba ta amfani da kyamara."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

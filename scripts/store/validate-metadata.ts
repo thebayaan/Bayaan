@@ -817,18 +817,29 @@ export function validateAppStoreDirectory(
     }
 
     const localeDir = path.join(appStoreDir, 'strings', locale);
+    const metaPath = path.join(localeDir, 'metadata.json');
+    const screensPath = path.join(localeDir, 'screenshots.json');
+    const plistPath = path.join(localeDir, 'native-plist.json');
+    // Wave 2 locales may ship native-plist.json (OS permissions + app name)
+    // ahead of full App Store / Play listings and screenshots.
+    const isNativePlistOnlyWave2 =
+      config.wave > 1 &&
+      !fs.existsSync(metaPath) &&
+      !fs.existsSync(screensPath) &&
+      fs.existsSync(plistPath);
 
     // 1. metadata.json
-    const metaPath = path.join(localeDir, 'metadata.json');
     if (!fs.existsSync(metaPath)) {
-      pushIssue(
-        issues,
-        'error',
-        'metadata',
-        locale,
-        'file',
-        'Missing metadata.json.',
-      );
+      if (!isNativePlistOnlyWave2) {
+        pushIssue(
+          issues,
+          'error',
+          'metadata',
+          locale,
+          'file',
+          'Missing metadata.json.',
+        );
+      }
     } else {
       const metadata = loadLocaleMetadata(locale, appStoreDir);
       metadataByLocale.set(locale, metadata);
@@ -836,23 +847,23 @@ export function validateAppStoreDirectory(
     }
 
     // 2. screenshots.json
-    const screensPath = path.join(localeDir, 'screenshots.json');
     if (!fs.existsSync(screensPath)) {
-      pushIssue(
-        issues,
-        'error',
-        'screenshots',
-        locale,
-        'file',
-        'Missing screenshots.json.',
-      );
+      if (!isNativePlistOnlyWave2) {
+        pushIssue(
+          issues,
+          'error',
+          'screenshots',
+          locale,
+          'file',
+          'Missing screenshots.json.',
+        );
+      }
     } else {
       const screenshots = loadLocaleScreenshots(locale, appStoreDir);
       issues.push(...validateLocaleScreenshots(locale, screenshots, config));
     }
 
     // 3. native-plist.json
-    const plistPath = path.join(localeDir, 'native-plist.json');
     if (!fs.existsSync(plistPath)) {
       pushIssue(
         issues,

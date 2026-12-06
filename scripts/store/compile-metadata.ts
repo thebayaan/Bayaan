@@ -175,85 +175,94 @@ export function compileStoreMetadata(
       throw new Error(`Locale "${appCode}" is missing from locales.map.json.`);
     }
 
-    const metadata = loadLocaleMetadata(appCode, appStoreDir);
+    const metaPath = path.join(
+      appStoreDir,
+      'strings',
+      appCode,
+      'metadata.json',
+    );
     const nativePlist = loadLocaleNativePlist(appCode, appStoreDir);
 
-    // 1. Apple App Store Connect (`asc` CLI canonical directory layout)
-    const allAscSlots = [
-      ...(localeEntry.asc ? [localeEntry.asc] : []),
-      ...localeEntry.ascExtraLocales,
-    ];
-    for (const ascLocale of allAscSlots) {
-      if (options.ascLegacyOnly && localeEntry.ascRequiresMar2026Expansion) {
-        continue;
-      }
+    if (fs.existsSync(metaPath)) {
+      const metadata = loadLocaleMetadata(appCode, appStoreDir);
 
-      const kwEntry = keywordsFile.ios[ascLocale];
-      if (!kwEntry) {
-        throw new Error(
-          `Missing iOS keywords entry for ASC locale "${ascLocale}".`,
+      // 1. Apple App Store Connect (`asc` CLI canonical directory layout)
+      const allAscSlots = [
+        ...(localeEntry.asc ? [localeEntry.asc] : []),
+        ...localeEntry.ascExtraLocales,
+      ];
+      for (const ascLocale of allAscSlots) {
+        if (options.ascLegacyOnly && localeEntry.ascRequiresMar2026Expansion) {
+          continue;
+        }
+
+        const kwEntry = keywordsFile.ios[ascLocale];
+        if (!kwEntry) {
+          throw new Error(
+            `Missing iOS keywords entry for ASC locale "${ascLocale}".`,
+          );
+        }
+
+        const appInfo: AscAppInfoLocalization = {
+          name: kwEntry.titleOverride ?? metadata.title,
+          subtitle: kwEntry.subtitleOverride ?? metadata.subtitle,
+          privacyPolicyUrl:
+            metadata.privacy_policy_url ?? localesMap.app.privacyPolicyUrl,
+        };
+
+        const versionLoc: AscVersionLocalization = {
+          description: metadata.full_desc,
+          keywords: kwEntry.keywords,
+          promotionalText: metadata.promo_text,
+          whatsNew: metadata.whats_new_ios,
+          supportUrl: metadata.support_url ?? localesMap.app.supportUrl,
+          marketingUrl: metadata.marketing_url ?? localesMap.app.marketingUrl,
+        };
+
+        writeArtifact(
+          outDir,
+          path.join('asc', 'app-info', `${ascLocale}.json`),
+          formatJson(appInfo),
+          records,
         );
+        writeArtifact(
+          outDir,
+          path.join('asc', 'version', version, `${ascLocale}.json`),
+          formatJson(versionLoc),
+          records,
+        );
+        ascLocales.push(ascLocale);
       }
 
-      const appInfo: AscAppInfoLocalization = {
-        name: kwEntry.titleOverride ?? metadata.title,
-        subtitle: kwEntry.subtitleOverride ?? metadata.subtitle,
-        privacyPolicyUrl:
-          metadata.privacy_policy_url ?? localesMap.app.privacyPolicyUrl,
-      };
+      // 2. Google Play Developer API v3 listings
+      const allPlaySlots = [
+        ...(localeEntry.play ? [localeEntry.play] : []),
+        ...localeEntry.playExtraLocales,
+      ];
+      for (const playLocale of allPlaySlots) {
+        const matchingIosOverride = keywordsFile.ios[playLocale]?.titleOverride;
+        const playListing: PlayCompiledListing = {
+          language: playLocale,
+          appCode,
+          title: matchingIosOverride ?? metadata.title,
+          shortDescription: metadata.short_desc,
+          fullDescription: metadata.full_desc,
+        };
 
-      const versionLoc: AscVersionLocalization = {
-        description: metadata.full_desc,
-        keywords: kwEntry.keywords,
-        promotionalText: metadata.promo_text,
-        whatsNew: metadata.whats_new_ios,
-        supportUrl: metadata.support_url ?? localesMap.app.supportUrl,
-        marketingUrl: metadata.marketing_url ?? localesMap.app.marketingUrl,
-      };
-
-      writeArtifact(
-        outDir,
-        path.join('asc', 'app-info', `${ascLocale}.json`),
-        formatJson(appInfo),
-        records,
-      );
-      writeArtifact(
-        outDir,
-        path.join('asc', 'version', version, `${ascLocale}.json`),
-        formatJson(versionLoc),
-        records,
-      );
-      ascLocales.push(ascLocale);
-    }
-
-    // 2. Google Play Developer API v3 listings
-    const allPlaySlots = [
-      ...(localeEntry.play ? [localeEntry.play] : []),
-      ...localeEntry.playExtraLocales,
-    ];
-    for (const playLocale of allPlaySlots) {
-      const matchingIosOverride = keywordsFile.ios[playLocale]?.titleOverride;
-      const playListing: PlayCompiledListing = {
-        language: playLocale,
-        appCode,
-        title: matchingIosOverride ?? metadata.title,
-        shortDescription: metadata.short_desc,
-        fullDescription: metadata.full_desc,
-      };
-
-      writeArtifact(
-        outDir,
-        path.join('play', 'listings', playLocale, 'listing.json'),
-        formatJson(playListing),
-        records,
-      );
-      writeArtifact(
-        outDir,
-        path.join('play', 'listings', playLocale, 'release-notes.txt'),
-        `${metadata.whats_new_play.trim()}\n`,
-        records,
-      );
-      playLocales.push(playLocale);
+        writeArtifact(
+          outDir,
+          path.join('play', 'listings', playLocale, 'listing.json'),
+          formatJson(playListing),
+          records,
+        );
+        writeArtifact(
+          outDir,
+          path.join('play', 'listings', playLocale, 'release-notes.txt'),
+          `${metadata.whats_new_play.trim()}\n`,
+          records,
+        );
+        playLocales.push(playLocale);
+      }
     }
 
     // 3. Native iOS InfoPlist & Android strings.xml

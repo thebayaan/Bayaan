@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan usa el micrófono para seguir tu recitación en tiempo real. El audio permanece en tu dispositivo.",
+    "NSAppleMusicUsageDescription": "Esta aplicación usa la biblioteca musical para reproducir audio.",
+    "NSCameraUsageDescription": "Esta aplicación no usa la cámara."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

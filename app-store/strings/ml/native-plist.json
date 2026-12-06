@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "നിങ്ങളുടെ പാരായണം തത്സമയം പിന്തുടരാൻ ബയാൻ മൈക്രോഫോൺ ഉപയോഗിക്കുന്നു. ഓഡിയോ നിങ്ങളുടെ ഉപകരണത്തിൽ തന്നെ നിലനിൽക്കും.",
+    "NSAppleMusicUsageDescription": "ഓഡിയോ പ്ലേ ചെയ്യാൻ ഈ ആപ്പ് മ്യൂസിക് ലൈബ്രറി ഉപയോഗിക്കുന്നു.",
+    "NSCameraUsageDescription": "ഈ ആപ്പ് ക്യാമറ ഉപയോഗിക്കുന്നില്ല."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

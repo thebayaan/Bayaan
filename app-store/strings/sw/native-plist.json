@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan hutumia maikrofoni kufuatilia kisomo chako moja kwa moja. Sauti hubaki kwenye kifaa chako pekee.",
+    "NSAppleMusicUsageDescription": "Programu hii hutumia maktaba ya sauti kucheza sauti.",
+    "NSCameraUsageDescription": "Programu hii haitumii kamera."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

@@ -179,6 +179,38 @@ it.each(['ios', 'android'])(
   },
 );
 
+it('wires every shipped language native-plist.json in app.config.js locales', () => {
+  const appConfig = readFileSync(
+    join(__dirname, '../../app.config.js'),
+    'utf8',
+  );
+  const match = /\blocales:\s*\{([^}]*)\}/.exec(appConfig);
+  expect(match).not.toBeNull();
+  const entries = Array.from(
+    (match?.[1] ?? '').matchAll(/(\w+):\s*['"]([^'"]+)['"]/g),
+    m => [m[1], m[2]] as const,
+  );
+  const declared = entries.map(([lang]) => lang);
+  expect([...declared].sort()).toEqual([...SHIPPED_LANGUAGES].sort());
+  for (const [lang, relPath] of entries) {
+    expect(relPath).toBe(`./app-store/strings/${lang}/native-plist.json`);
+    const parsed = JSON.parse(
+      readFileSync(join(__dirname, '../..', relPath), 'utf8'),
+    ) as {ios?: Record<string, string>; android?: Record<string, string>};
+    expect(parsed.ios?.CFBundleDisplayName?.trim().length).toBeGreaterThan(0);
+    expect(
+      parsed.ios?.NSMicrophoneUsageDescription?.trim().length,
+    ).toBeGreaterThan(0);
+    expect(
+      parsed.ios?.NSAppleMusicUsageDescription?.trim().length,
+    ).toBeGreaterThan(0);
+    expect(parsed.ios?.NSCameraUsageDescription?.trim().length).toBeGreaterThan(
+      0,
+    );
+    expect(parsed.android?.app_name?.trim().length).toBeGreaterThan(0);
+  }
+});
+
 it('restricts Android resourceConfigurations in build.gradle to shipped locales', () => {
   const buildGradle = readFileSync(
     join(__dirname, '../../android/app/build.gradle'),

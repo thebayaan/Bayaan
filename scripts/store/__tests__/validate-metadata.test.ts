@@ -28,19 +28,32 @@ import {
 describe('app-store repository validation', () => {
   const appStoreDir = getAppStoreDir();
 
-  it('validates all Wave 0 & Wave 1 store metadata, keywords, screenshots & plists cleanly', () => {
+  it('validates all Wave 0 & Wave 1 store metadata, keywords, screenshots & all 20 shipped native plists cleanly', () => {
     const report = validateAppStoreDirectory(appStoreDir);
     expect(report.errors).toEqual([]);
+    expect(report.warnings).toEqual([]);
     expect(report.ok).toBe(true);
     expect(report.checkedLocales).toEqual([
       'ar',
       'bn',
+      'bs',
+      'de',
       'en',
+      'es',
+      'fa',
       'fr',
+      'ha',
+      'hi',
       'id',
+      'ml',
       'ms',
+      'nl',
+      'ru',
+      'sw',
+      'ta',
       'tr',
       'ur',
+      'uz',
     ]);
     expect(report.checkedIosKeywordLocales).toEqual(
       expect.arrayContaining([
@@ -306,6 +319,38 @@ describe('validateLocaleMetadata, screenshots & glossary rules', () => {
     ).toBe(true);
   });
 
+  it('rejects Wave 0/1 locales missing metadata.json and incomplete Wave 2 store directories', () => {
+    const appStoreDir = getAppStoreDir();
+    const tmpStore = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'bayaan-store-wave-test-'),
+    );
+    try {
+      fs.cpSync(appStoreDir, tmpStore, {recursive: true});
+      // Removing Wave 1 metadata.json must still fail validation
+      fs.unlinkSync(path.join(tmpStore, 'strings', 'id', 'metadata.json'));
+      // Adding metadata.json without screenshots.json on Wave 2 must fail
+      fs.copyFileSync(
+        path.join(appStoreDir, 'strings', 'en', 'metadata.json'),
+        path.join(tmpStore, 'strings', 'fa', 'metadata.json'),
+      );
+      const report = validateAppStoreDirectory(tmpStore);
+      expect(report.ok).toBe(false);
+      expect(
+        report.errors.some(
+          e => e.locale === 'id' && e.message.includes('Missing metadata.json'),
+        ),
+      ).toBe(true);
+      expect(
+        report.errors.some(
+          e =>
+            e.locale === 'fa' && e.message.includes('Missing screenshots.json'),
+        ),
+      ).toBe(true);
+    } finally {
+      fs.rmSync(tmpStore, {recursive: true, force: true});
+    }
+  });
+
   it('detects wrong ASC mapping for Urdu (passing bare ur instead of ur-PK)', () => {
     const map = loadLocalesMap();
     const broken = {
@@ -362,12 +407,51 @@ describe('compileStoreMetadata and push-play-metadata helpers', () => {
     );
     expect(utf8ByteLength(bnVersion.keywords)).toBeLessThanOrEqual(100);
 
+    // Verify native compilation covers all 20 shipped locales (Wave 0/1 + 12 Wave 2 native-plist locales)
+    expect(result.nativeLocales).toHaveLength(20);
+    expect(result.nativeLocales).toEqual(
+      expect.arrayContaining([
+        'en',
+        'ar',
+        'id',
+        'ur',
+        'tr',
+        'fr',
+        'bn',
+        'ms',
+        'fa',
+        'es',
+        'de',
+        'ru',
+        'hi',
+        'sw',
+        'ha',
+        'uz',
+        'bs',
+        'nl',
+        'ml',
+        'ta',
+      ]),
+    );
+
     // Verify Android XML native output
     const arXml = fs.readFileSync(
       path.join(tmpDir, 'native', 'android', 'values-ar', 'strings.xml'),
       'utf8',
     );
     expect(arXml).toContain('<string name="app_name">بيان</string>');
+
+    const faIosPlist = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'native', 'ios', 'fa.json'), 'utf8'),
+    );
+    expect(faIosPlist.CFBundleDisplayName).toBe('Bayaan');
+    expect(faIosPlist.NSMicrophoneUsageDescription).toContain('میکروفون');
+
+    const faAndroidXml = fs.readFileSync(
+      path.join(tmpDir, 'native', 'android', 'values-fa', 'strings.xml'),
+      'utf8',
+    );
+    expect(faAndroidXml).toContain('<string name="app_name">Bayaan</string>');
 
     // Verify Play dry-run sync plan
     const plan = buildPlaySyncPlan({

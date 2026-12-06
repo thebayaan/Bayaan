@@ -169,7 +169,7 @@ describe('translate.ts — dry-run planning on real Bayaan locales', () => {
     });
     expect(result.dryRun).toBe(true);
     for (const plan of result.plans) {
-      expect(plan.totalLogicalKeys).toBe(1756);
+      expect(plan.totalLogicalKeys).toBe(1785);
       expect(plan.keysToTranslate).toBe(0);
     }
   });
@@ -199,8 +199,8 @@ describe('translate.ts — dry-run planning on real Bayaan locales', () => {
     );
 
     for (const plan of result.plans) {
-      expect(plan.totalLogicalKeys).toBe(1756);
-      expect(plan.keysToTranslate).toBe(1756);
+      expect(plan.totalLogicalKeys).toBe(1785);
+      expect(plan.keysToTranslate).toBe(1785);
       expect(plan.batches.length).toBeGreaterThan(10);
       expect(plan.estimatedInputTokens).toBeGreaterThan(10_000);
       expect(plan.estimatedCostUsd.gemini).toBeGreaterThan(0);

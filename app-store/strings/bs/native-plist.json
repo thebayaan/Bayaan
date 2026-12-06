@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan koristi mikrofon kako bi uživo pratio vaše učenje. Zvuk ostaje isključivo na vašem uređaju.",
+    "NSAppleMusicUsageDescription": "Ova aplikacija koristi muzičku biblioteku za reprodukciju zvuka.",
+    "NSCameraUsageDescription": "Ova aplikacija ne koristi kameru."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

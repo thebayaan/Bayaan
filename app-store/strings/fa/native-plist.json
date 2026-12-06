@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "بیان برای همراهی با تلاوت شما از میکروفون استفاده می‌کند. صدا تنها در دستگاه شما باقی می‌ماند.",
+    "NSAppleMusicUsageDescription": "این برنامه برای پخش صدا از کتابخانه صوتی استفاده می‌کند.",
+    "NSCameraUsageDescription": "این برنامه از دوربین استفاده نمی‌کند."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

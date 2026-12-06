@@ -781,7 +781,11 @@ export async function renderStoreScreenshots(
     localesMap.locales.map(entry => [entry.appCode, entry]),
   );
 
-  const availableLocales = listStringLocales(appStoreDir);
+  const availableLocales = listStringLocales(appStoreDir).filter(locale =>
+    fs.existsSync(
+      path.join(appStoreDir, 'strings', locale, 'screenshots.json'),
+    ),
+  );
   const requestedLocales = options.locales;
   const selectedLocales = requestedLocales
     ? availableLocales.filter(l => requestedLocales.includes(l))

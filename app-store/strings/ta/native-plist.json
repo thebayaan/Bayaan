@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "நீங்கள் ஓதுவதை நேரடியாகப் பின்தொடர பயான் மைக்ரோஃபோனைப் பயன்படுத்துகிறது. ஒலி உங்கள் சாதனத்திலேயே இருக்கும்.",
+    "NSAppleMusicUsageDescription": "ஒலியை இயக்க இந்த செயலி இசை நூலகத்தைப் பயன்படுத்துகிறது.",
+    "NSCameraUsageDescription": "இந்த செயலி கேமராவைப் பயன்படுத்துவதில்லை."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

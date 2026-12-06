@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "बयान आपकी तिलावत के साथ-साथ चलने के लिए माइक्रोफ़ोन का उपयोग करता है। ऑडियो केवल आपके डिवाइस पर रहता है।",
+    "NSAppleMusicUsageDescription": "यह ऐप ऑडियो चलाने के लिए संगीत लाइब्रेरी का उपयोग करता है।",
+    "NSCameraUsageDescription": "यह ऐप कैमरे का उपयोग नहीं करता है।"
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

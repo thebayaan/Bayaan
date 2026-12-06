@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan tilovatingizni jonli kuzatib borish uchun mikrofondan foydalanadi. Audio faqat qurilmangizda qoladi.",
+    "NSAppleMusicUsageDescription": "Ushbu ilova audio ijro etish uchun musiqa kutubxonasidan foydalanadi.",
+    "NSCameraUsageDescription": "Ushbu ilova kameradan foydalanmaydi."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

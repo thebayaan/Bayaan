@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan использует микрофон, чтобы следовать за вашим чтением. Аудио остаётся только на вашем устройстве.",
+    "NSAppleMusicUsageDescription": "Это приложение использует медиатеку для воспроизведения аудио.",
+    "NSCameraUsageDescription": "Это приложение не использует камеру."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

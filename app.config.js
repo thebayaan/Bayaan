@@ -163,6 +163,32 @@ module.exports = {
           }
         : {}),
     },
+    // Native iOS InfoPlist.strings (permission prompts + display name) and
+    // Android values-b+<lang>/strings.xml for all 20 shipped languages.
+    // Keep in sync with SHIPPED_LANGUAGES in i18n/languages.ts
+    // (verified by i18n/__tests__/languages.test.ts).
+    locales: {
+      en: './app-store/strings/en/native-plist.json',
+      ar: './app-store/strings/ar/native-plist.json',
+      id: './app-store/strings/id/native-plist.json',
+      ur: './app-store/strings/ur/native-plist.json',
+      tr: './app-store/strings/tr/native-plist.json',
+      fr: './app-store/strings/fr/native-plist.json',
+      bn: './app-store/strings/bn/native-plist.json',
+      ms: './app-store/strings/ms/native-plist.json',
+      fa: './app-store/strings/fa/native-plist.json',
+      es: './app-store/strings/es/native-plist.json',
+      de: './app-store/strings/de/native-plist.json',
+      ru: './app-store/strings/ru/native-plist.json',
+      hi: './app-store/strings/hi/native-plist.json',
+      sw: './app-store/strings/sw/native-plist.json',
+      ha: './app-store/strings/ha/native-plist.json',
+      uz: './app-store/strings/uz/native-plist.json',
+      bs: './app-store/strings/bs/native-plist.json',
+      nl: './app-store/strings/nl/native-plist.json',
+      ml: './app-store/strings/ml/native-plist.json',
+      ta: './app-store/strings/ta/native-plist.json',
+    },
     experiments: {
       reactCompiler: true,
     },

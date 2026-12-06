@@ -10,6 +10,7 @@ import type enContent from '@/i18n/locales/en/content.json';
 
 // @ai-start
 type ShortTitleKey = keyof (typeof enContent)['adhkarShortTitles'];
+type SuperCategoryTitleKey = keyof (typeof enContent)['adhkarSuperCategories'];
 // @ai-end
 
 /**
@@ -218,12 +219,25 @@ const TITLE_SHORTENINGS: Record<string, ShortTitleKey> = {
 };
 // @ai-end
 
-/** Super-category label: Arabic title in Arabic mode, English otherwise. */
+/**
+ * Super-category display label resolved via `content:adhkarSuperCategories.<id>`
+ * across all shipped languages, falling back to the seeded Arabic or English
+ * title when `id` is omitted or unmapped.
+ */
 // @ai-start
 export function getSuperCategoryDisplayTitle(category: {
+  id?: string;
   title: string;
   arabicTitle?: string | null;
 }): string {
+  if (category.id) {
+    const key = `content:adhkarSuperCategories.${category.id}`;
+    if (i18n.exists(key)) {
+      return i18n.t(
+        `content:adhkarSuperCategories.${category.id as SuperCategoryTitleKey}`,
+      );
+    }
+  }
   if (currentLanguageConfig.bilingualContent === 'ar' && category.arabicTitle) {
     return category.arabicTitle;
   }
