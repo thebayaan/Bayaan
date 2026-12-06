@@ -124,12 +124,38 @@ describe('lock screen names in Arabic', () => {
     });
   });
 
-  it('keeps an upload’s own title and name', () => {
+  it('keeps an upload’s own title and custom artist name', () => {
     setMain({
       queue: {
         tracks: [
           {
             id: 'u',
+            title: 'Fajr at the masjid',
+            artist: 'Sheikh Bilal',
+            reciterId: reciter.id,
+            reciterName: 'Sheikh Bilal',
+            surahId: '2',
+            isUserUpload: true,
+            artwork: 'https://example.com/u.png',
+          },
+        ],
+        currentIndex: 0,
+      },
+    });
+
+    expect(mockMainPlayer.setActiveForLockScreen.mock.calls[0][1]).toEqual({
+      title: 'Fajr at the masjid',
+      artist: 'Sheikh Bilal',
+      artworkUrl: 'https://example.com/u.png',
+    });
+  });
+
+  it('localizes the default untagged upload artist in Arabic', () => {
+    setMain({
+      queue: {
+        tracks: [
+          {
+            id: 'u2',
             title: 'Fajr at the masjid',
             artist: 'My Recitations',
             reciterId: reciter.id,
@@ -145,7 +171,7 @@ describe('lock screen names in Arabic', () => {
 
     expect(mockMainPlayer.setActiveForLockScreen.mock.calls[0][1]).toEqual({
       title: 'Fajr at the masjid',
-      artist: 'My Recitations',
+      artist: 'تلاواتي',
       artworkUrl: 'https://example.com/u.png',
     });
   });

@@ -1,0 +1,271 @@
+{
+  "translations": {
+    "title": "Prijevodi i tefsiri",
+    "downloadFailedTitle": "Preuzimanje neuspješno",
+    "translationDownloadFailed": "Nije moguće preuzeti ovaj prijevod. Provjerite internet vezu i pokušajte ponovo.",
+    "tafseerDownloadFailed": "Nije moguće preuzeti ovaj tefsir. Provjerite internet vezu i pokušajte ponovo.",
+    "deleteTranslationTitle": "Izbriši prijevod",
+    "deleteTafseerTitle": "Izbriši tefsir",
+    "deleteMessage": "Ukloniti „{{name}}“? Možete ga ponovo preuzeti kasnije.",
+    "available": "DOSTUPNO",
+    "activeTranslation": "AKTIVNI PRIJEVOD",
+    "activeTafseer": "AKTIVNI TEFSIR",
+    "active": "Aktivno",
+    "noTranslations": "Nema pronađenih prijevoda",
+    "noTafaseer": "Nema pronađenih tefsira",
+    "downloadInProgress": "Preuzimanje u toku",
+    "waitForDownload": "Sačekajte da se trenutno preuzimanje završi prije pokretanja novog."
+  },
+  "browse": {
+    "browseAll": "Pregledaj sve",
+    "allSurahs": "Sve sure",
+    "browseRecitersForSurah": "Pregledaj učače - {{surah}}",
+    "chooseReciterForSurah": "Odaberite učača · {{surah}}",
+    "allChip": "Sve",
+    "rewayahSeparator": "od",
+    "searchReciters": "Pretraži učače…",
+    "hasPhoto": "Sa slikom",
+    "recitersFound_one": "Pronađen {{count}} učač s trenutnim filterima",
+    "recitersFound_few": "Pronađena {{count}} učača s trenutnim filterima",
+    "recitersFound_other": "Pronađeno {{count}} učača s trenutnim filterima",
+    "clearAll": "Očisti sve",
+    "reciterCount_one": "{{count}} učač",
+    "reciterCount_few": "{{count}} učača",
+    "reciterCount_other": "{{count}} učača",
+    "searchSurahs": "Pretraži sure…"
+  },
+  "search": {
+    "placeholder": "Traži sure, učače ili ajete",
+    "recentSearches": "Nedavne pretrage",
+    "noRecent": "Nema nedavnih pretraga",
+    "noRecentHint": "Historija pretrage će se pojaviti ovdje",
+    "noResultsHint": "Pokušajte s drugim ključnim riječima ili provjerite pravopis",
+    "all": "Sve",
+    "topResult": "Najbolji rezultat",
+    "reciteToSearch": "Pretraži učenjem",
+    "reciteToSearchHint": "Proučite nekoliko riječi i Bayaan će pronaći ajet."
+  },
+  "systemPlaylist": {
+    "invalidId": "Neispravan ID liste",
+    "notFound": "Lista nije pronađena"
+  },
+  "adhkar": {
+    "saved": "Sačuvano",
+    "count_one": "{{count}} zikr",
+    "count_few": "{{count}} zikra",
+    "count_other": "{{count}} zikrova",
+    "noSavedYet": "Još nema sačuvanih zikrova",
+    "noSavedHint": "Dodirnite ikonu oznake na bilo kojem zikru da ga sačuvate ovdje",
+    "noSaved": "Nema sačuvanih zikrova",
+    "noneFound": "Nema pronađenih zikrova",
+    "play": "Pusti zikrove",
+    "pause": "Pauziraj zikrove",
+    "stopSession": "Zaustavi zikrove",
+    "openPlaying": "Otvori trenutni zikr",
+    "jumpToPlaying": "Trenutno se pušta",
+    "position": "{{current}} od {{total}}",
+    "dhikrPosition": "Zikr {{current}} od {{total}}",
+    "remaining_one": "Preostao {{count}}",
+    "remaining_few": "Preostala {{count}}",
+    "remaining_other": "Preostalo {{count}}",
+    "dhikr": "Zikr",
+    "shareCategory": "Pogledaj {{title}} na {{appName}}",
+    "shareDhikr": "Pogledaj ovaj zikr na {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SURA DANA",
+    "continueReading": "NASTAVI ČITATI",
+    "continueListening": "NASTAVI SLUŠATI",
+    "browseAllSurahs": "Pregledaj svih {{total}} sura",
+    "verses": "Ajeti",
+    "number": "Broj"
+  },
+  "randomHero": {
+    "findFailed": "Nije moguće pronaći nasumična učenja. Pokušajte ponovo.",
+    "playing": "Pušta se {{surah}} · učač {{reciter}}",
+    "playFailed": "Nije moguće pustiti nasumično učenje. Pokušajte ponovo.",
+    "shuffleListen": "Nasumično slušanje",
+    "letQuranSurprise": "Neka vas Kur'an iznenadi",
+    "discover": "Otkrij",
+    "hearSomethingNew": "Poslušajte nešto novo",
+    "explore": "Istraži",
+    "discoverNewVoice": "Otkrijte novi glas",
+    "randomRecitation": "Nasumično učenje",
+    "surpriseMe": "Iznenadi me",
+    "exploreUnexpected": "Istražite neočekivano",
+    "randomMix": "Nasumični izbor",
+    "chosenForMoment": "Učenje odabrano baš za ovaj trenutak"
+  },
+  "adhkarHero": {
+    "title_one": "SAČUVANI ZIKR",
+    "title_few": "SAČUVANI ZIKROVI",
+    "title_other": "SAČUVANI ZIKROVI",
+    "yourCollection": "Vaša kolekcija"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Pregledajte cijelu kolekciju",
+      "everyReciter": "Istražite svakog učača",
+      "everyVoice": "Svaki glas na jednom mjestu",
+      "worldOfRecitations": "Svijet učenja Kur'ana",
+      "allRecitersAwait": "Svi učači vas čekaju",
+      "oneTap": "Svaki učač jednim dodirom"
+    },
+    "labels": {
+      "allReciters": "Svi učači",
+      "browseVoices": "Pregledaj glasove",
+      "discover": "Otkrij",
+      "fullLibrary": "Cijela biblioteka",
+      "explore": "Istraži",
+      "browse": "Pregledaj"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "Dostupan {{count}} rivajet",
+    "rewayatAvailable_few": "Dostupna {{count}} rivajeta",
+    "rewayatAvailable_other": "Dostupno {{count}} rivajeta"
+  },
+  "filters": {
+    "title": "Filtriraj učače",
+    "recitationStyles": "Stilovi učenja",
+    "rewayatTypes": "Vrste rivajeta"
+  },
+  "surahItem": {
+    "a11yName": "Sura {{name}}",
+    "a11yPlaying": "trenutno se pušta",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Pušta suru",
+    "makkah": "Mekanska",
+    "madinah": "Medinska",
+    "moreOptions": "Više opcija",
+    "moreOptionsHint": "Otvara meni s dodatnim radnjama za ovu suru",
+    "verses_one": "{{count}} ajet",
+    "verses_few": "{{count}} ajeta",
+    "verses_other": "{{count}} ajeta",
+    "a11yReadHint": "Otvara suru u Mushafu",
+    "a11yPlayAction": "Pusti",
+    "a11yMoreAction": "Više opcija",
+    "columnSurah": "Sura",
+    "columnRevelation": "Objava",
+    "columnVerses": "Ajeti"
+  },
+  "sort": {
+    "asc": "Rastuće",
+    "desc": "Silazno",
+    "revelation": "Objava"
+  },
+  "juz": {
+    "amma": "Amme džuz"
+  },
+  "home": {
+    "myRecitations": "Moja učenja",
+    "upload": "Učitani zapis",
+    "continueListening": "Nastavi slušati",
+    "newToQuran": "Novi ste s Kur'anom? Počnite ovdje",
+    "yourFavorites": "Vaši omiljeni",
+    "featuredReciters": "Istaknuti učači",
+    "seeMore": "Prikaži više",
+    "followAlong": "Prati učenje",
+    "yourPlaylists": "Vaše liste",
+    "exclusives": "Ekskluzivno",
+    "bestForTajweed": "Najbolje za tedžvid",
+    "bestForMemorization": "Najbolje za hifz",
+    "exploreByRewayah": "Istraži po rivajetu",
+    "fromYourCollection": "Iz vaše kolekcije"
+  },
+  "reciterBrowse": {
+    "title": "Pregledaj učače",
+    "noneFound": "Nije pronađen nijedan učač"
+  },
+  "network": {
+    "offline": "Nema internet veze",
+    "restored": "Veza ponovo uspostavljena",
+    "showingCached": "Prikazuju se keširani podaci",
+    "backendUnreachable": "Server nije dostupan"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} je naišao na neočekivanu grešku na ovom ekranu. Vaša preuzimanja i sačuvane stavke su sigurni.",
+    "repeat": "{{appName}} se stalno susreće s greškama. Potpuno zatvorite aplikaciju i ponovo je otvorite."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} znakova"
+  },
+  "cards": {
+    "lovedSurahs": "Voljene sure",
+    "recitations_one": "{{count}} učenje",
+    "recitations_few": "{{count}} učenja",
+    "recitations_other": "{{count}} učenja",
+    "downloadedCount_one": "Preuzeto • {{count}} sura",
+    "downloadedCount_few": "Preuzeto • {{count}} sure",
+    "downloadedCount_other": "Preuzeto • {{count}} sura"
+  },
+  "duration": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{value}} h"
+  },
+  "languages": {
+    "en": "Engleski",
+    "ar": "Arapski",
+    "fr": "Francuski",
+    "de": "Njemački",
+    "es": "Španski",
+    "pt": "Portugalski",
+    "ru": "Ruski",
+    "tr": "Turski",
+    "ur": "Urdu",
+    "id": "Indonezijski",
+    "ms": "Malajski",
+    "bn": "Bengalski",
+    "hi": "Hindi",
+    "fa": "Perzijski",
+    "zh": "Kineski",
+    "ja": "Japanski",
+    "ko": "Korejski",
+    "it": "Italijanski",
+    "nl": "Nizozemski",
+    "pl": "Poljski",
+    "sv": "Švedski",
+    "th": "Tajlandski",
+    "vi": "Vijetnamski",
+    "ha": "Hausa",
+    "so": "Somalski",
+    "sw": "Svahili",
+    "am": "Amharski",
+    "az": "Azerbejdžanski",
+    "bs": "Bosanski",
+    "cs": "Češki",
+    "dv": "Divehi",
+    "ku": "Kurdski",
+    "ml": "Malajalam",
+    "no": "Norveški",
+    "ro": "Rumunski",
+    "sq": "Albanski",
+    "ta": "Tamilski",
+    "tt": "Tatarski",
+    "ug": "Ujgurski",
+    "uz": "Uzbečki"
+  },
+  "tafseerNames": {
+    "169": "Ibn Kesir (Skraćeni)",
+    "381": "Tefsir Fethul-Medžid",
+    "16": "Tefsir el-Mujesser",
+    "165": "Tefsir Ahsenul-Bejan",
+    "166": "Tefsir Ebu Bekr Zekerijja",
+    "93": "Et-Tefsirul-Vesit (Tantavi)",
+    "14": "Tefsir Ibn Kesir",
+    "15": "Tefsir et-Taberi",
+    "164": "Tefsir Ibn Kesir",
+    "90": "Tefsir el-Kurtubi",
+    "168": "Me'ariful-Kur'an",
+    "91": "Tefsir es-Sa'di",
+    "170": "Tefsir es-Sa'di",
+    "94": "Tefsir el-Begavi",
+    "157": "Fi zilalil-Kur'an",
+    "804": "Rebar kurdski tefsir",
+    "817": "Tezkirul-Kur'an (Mevlana Vahiduddin Han)",
+    "160": "Tefsir Ibn Kesir",
+    "818": "Tezkirul-Kur'an",
+    "159": "Bejanul-Kur'an"
+  }
+}

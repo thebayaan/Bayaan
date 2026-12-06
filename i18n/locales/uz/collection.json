@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Toʻplamga qoʻshish",
+    "loved": "Yoqtirilganlar",
+    "notes": "Eslatmalar",
+    "itemsCount_one": "{{count}} ta element",
+    "itemsCount_other": "{{count}} ta element",
+    "empty": {
+      "playlists": "Ilk pleylistingizni yarating",
+      "reciters": "Hali sevimlilar yoʻq",
+      "downloads": "Hali yuklanmalar yoʻq",
+      "loved": "Hali yoqtirilgan suralar yoʻq",
+      "bookmarks": "Hali xatchoʻplar yoʻq",
+      "notes": "Hali eslatmalar yoʻq",
+      "uploads": "Hali yuklanganlar yoʻq"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} xatchoʻp",
+    "count_other": "{{count}} xatchoʻp",
+    "removeBookmark": "Xatchoʻpni olib tashlash",
+    "openingIn": "Ochilmoqda:",
+    "emptySubtitle": "Bu yerda koʻrish uchun oyatlarga xatchoʻp qoʻying"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} eslatma",
+    "count_other": "{{count}} eslatma",
+    "openVerse": "Oyatni ochish",
+    "editNote": "Eslatmani tahrirlash",
+    "deleteNote": "Eslatmani oʻchirish",
+    "emptySubtitle": "Bu yerda koʻrish uchun oyatlarga eslatma qoʻshing"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} pleylist",
+    "count_other": "{{count}} pleylist",
+    "emptyTitle": "Hali pleylistlar yoʻq",
+    "emptySubtitle": "Bu yerda koʻrish uchun pleylistlar yarating",
+    "createNew": "Yangi pleylist yaratish"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Sevimli qorilar",
+    "removeFromFavorites": "Sevimlilardan olib tashlash",
+    "emptyTitle": "Hali sevimli qorilar yoʻq",
+    "emptySubtitle": "Bu yerda koʻrish uchun qorilarni qoʻshing",
+    "addReciters": "Qorilarni qoʻshish",
+    "searchPlaceholder": "Sevimli qorilarni qidirish"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} sura yuklab olingan",
+    "surahsDownloaded_other": "{{count}} sura yuklab olingan",
+    "removeAll": "Barcha yuklanmalarni oʻchirish",
+    "removeAllTitle": "Barcha yuklanmalar oʻchirilsinmi?",
+    "removeAllConfirm": "Bu amal ushbu qurilmadagi barcha yuklab olingan suralarni oʻchiradi. Ularni keyinroq qayta yuklab olishingiz mumkin.",
+    "removeReciterConfirm": "Bu amal ushbu qurilmadagi {{reciter}} qorining barcha yuklab olingan suralarini oʻchiradi. Ularni keyinroq qayta yuklab olishingiz mumkin.",
+    "playAll": "Barchasini ijro etish",
+    "emptySubtitle": "Bu yerda koʻrish uchun suralarni yuklab oling"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Barchasi yuklab olingan",
+    "downloadAll": "Barchasini yuklab olish",
+    "unloveAll": "Barcha yoqtirilganlarni oʻchirish",
+    "unloveAllTitle": "Barcha yoqtirilganlar oʻchirilsinmi?",
+    "unloveAllConfirm": "Bu amal Yoqtirilganlar roʻyxatingizdagi barcha suralarni olib tashlaydi. Buni bekor qilib boʻlmaydi.",
+    "emptySubtitle": "Bu yerda koʻrish uchun suralarni yoqtiring",
+    "alreadyDownloadedTitle": "Allaqachon yuklab olingan",
+    "alreadyDownloadedMessage": "Barcha yoqtirilgan suralar allaqachon yuklab olingan.",
+    "downloadCompleteTitle": "Yuklab olish yakunlandi",
+    "downloadCompleteMessage": "Barcha yoqtirilgan suralar yuklab olindi.",
+    "downloadErrorTitle": "Yuklab olishda xatolik",
+    "downloadErrorMessage": "Baʼzi yuklanmalar muvaffaqiyatsiz boʻlgan boʻlishi mumkin.",
+    "downloadFailedMessage": "Suralarning birortasini ham yuklab olib boʻlmadi. Ulanishingizni tekshiring va qayta urinib koʻring.",
+    "downloadPartialTitle": "Yuklab olish tugadi",
+    "downloadPartialMessage": "Yuklab olindi: {{downloaded}}. Muvaffaqiyatsiz: {{failed}}. Qolganlari uchun «Barchasini yuklab olish»ni qayta tanlang."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} tilovat",
+    "recitationsCount_other": "{{count}} tilovat",
+    "removeAll": "Barcha yuklanganlarni oʻchirish",
+    "removeAllTitle": "Barcha yuklanganlar oʻchirilsinmi?",
+    "removeAllConfirm": "Bu amal ushbu qurilmaga import qilingan barcha tilovatlaringizni butunlay oʻchiradi. Buni bekor qilib boʻlmaydi.",
+    "emptySubtitle": "Bu yerda koʻrish uchun tilovatlarni yuklang",
+    "opening": "Ochilmoqda…",
+    "addRecitation": "Tilovat qoʻshish",
+    "untagged": "Teglarsiz",
+    "verseShort": "{{verse}}-oyat",
+    "recordingType": {
+      "salah": "Namoz",
+      "studio": "Studiya"
+    },
+    "category": {
+      "dua": "Duo",
+      "lecture": "Maʼruza",
+      "tafsir": "Tafsir",
+      "other": "Boshqa"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Yangi pleylist",
+    "editTitle": "Pleylistni tahrirlash",
+    "namePreview": "Pleylistingiz",
+    "nameLabel": "Pleylist nomi",
+    "namePlaceholder": "Nomi"
+  },
+  "searchModal": {
+    "placeholder": "Pleylist, qori, sura, rivoyatlarni qidirish…",
+    "emptyTitle": "Toʻplamingizda qidirish",
+    "emptySubtitle": "Pleylistlar, qorilar, suralar, rivoyatlar va yuklanmalarni qidiring",
+    "searching": "Qidirilmoqda…",
+    "tryDifferent": "Boshqa kalit soʻzlarni sinab koʻring",
+    "resultsCount_one": "{{count}} natija",
+    "resultsCount_other": "{{count}} natija",
+    "unknownReciter": "Nomaʼlum qori",
+    "inPlaylist": "{{reciter}} • «{{playlist}}» pleylistida",
+    "lovedBy": "Yoqtirilgan • {{reciter}}",
+    "downloadedTitle": "Yuklab olingan: {{surah}}",
+    "rewayatAvailable_one": "{{count}} rivoyat mavjud",
+    "rewayatAvailable_other": "{{count}} rivoyat mavjud",
+    "rewayahBy": "{{reciter}} ijrosida {{rewayah}}",
+    "typeLoved": "Yoqtirilgan",
+    "typeInPlaylist": "Pleylistda"
+  },
+  "playlistDetail": {
+    "empty": "Bu pleylistda suralar yoʻq",
+    "notFound": "Bu pleylist endi mavjud emas"
+  },
+  "reciterDownloads": {
+    "empty": "Ushbu qori uchun yuklanmalar yoʻq"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} tanlovi",
+    "withReciter": "{{reciter}} ijrosida",
+    "durationHoursMinutes": "{{hours}} s {{minutes}} daq",
+    "durationHours": "{{hours}} s",
+    "durationMinutes": "{{minutes}} daq",
+    "noReciterTitle": "Mavjud qori yoʻq",
+    "noReciterMessage": "Ushbu pleylistdagi barcha suralarga ega qori topilmadi. Iltimos, boshqa pleylistni sinab koʻring.",
+    "errorTitle": "Xatolik",
+    "playFailed": "Pleylistni ijro etib boʻlmadi. Iltimos, qayta urinib koʻring.",
+    "shuffleFailed": "Pleylistni aralashtirib ijro etib boʻlmadi. Iltimos, qayta urinib koʻring.",
+    "playTrackFailed": "Trekni ijro etib boʻlmadi. Iltimos, qayta urinib koʻring."
+  },
+  "playlistItem": {
+    "subtitle": "Pleylist • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Yuklab olingan • {{surahs}}"
+  },
+  "followAlongBadge": "Kuzatib borish"
+}

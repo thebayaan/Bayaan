@@ -1,0 +1,141 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Tambah ke Koleksi",
+    "loved": "Disukai",
+    "notes": "Catatan",
+    "itemsCount_other": "{{count}} item",
+    "empty": {
+      "playlists": "Buat daftar putar pertama Anda",
+      "reciters": "Belum ada favorit",
+      "downloads": "Belum ada unduhan",
+      "loved": "Belum ada surah disukai",
+      "bookmarks": "Belum ada penanda",
+      "notes": "Belum ada catatan",
+      "uploads": "Belum ada unggahan"
+    }
+  },
+  "bookmarksScreen": {
+    "count_other": "{{count}} penanda",
+    "removeBookmark": "Hapus Penanda",
+    "openingIn": "Dibuka dalam riwayat",
+    "emptySubtitle": "Tandai ayat untuk melihatnya di sini"
+  },
+  "notesScreen": {
+    "count_other": "{{count}} catatan",
+    "openVerse": "Buka Ayat",
+    "editNote": "Edit Catatan",
+    "deleteNote": "Hapus Catatan",
+    "emptySubtitle": "Tambahkan catatan pada ayat untuk melihatnya di sini"
+  },
+  "playlistsScreen": {
+    "count_other": "{{count}} daftar putar",
+    "emptyTitle": "Belum ada daftar putar",
+    "emptySubtitle": "Buat daftar putar untuk melihatnya di sini",
+    "createNew": "Buat Daftar Putar Baru"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Qari Favorit",
+    "removeFromFavorites": "Hapus dari Favorit",
+    "emptyTitle": "Belum ada qari favorit",
+    "emptySubtitle": "Tambahkan qari untuk melihatnya di sini",
+    "addReciters": "Tambah Qari",
+    "searchPlaceholder": "Cari qari favorit"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_other": "{{count}} surah diunduh",
+    "removeAll": "Hapus Semua Unduhan",
+    "removeAllTitle": "Hapus Semua Unduhan?",
+    "removeAllConfirm": "Tindakan ini akan menghapus semua surah yang diunduh dari perangkat ini. Anda dapat mengunduhnya kembali nanti.",
+    "removeReciterConfirm": "Tindakan ini akan menghapus semua surah yang diunduh dari {{reciter}} di perangkat ini. Anda dapat mengunduhnya kembali nanti.",
+    "playAll": "Putar Semua",
+    "emptySubtitle": "Unduh surah untuk melihatnya di sini"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Semua Diunduh",
+    "downloadAll": "Unduh Semua",
+    "unloveAll": "Hapus Semua Surah Disukai",
+    "unloveAllTitle": "Hapus Semua Surah Disukai?",
+    "unloveAllConfirm": "Tindakan ini akan menghapus semua surah dari daftar Disukai Anda. Tindakan ini tidak dapat dibatalkan.",
+    "emptySubtitle": "Sukai surah untuk melihatnya di sini",
+    "alreadyDownloadedTitle": "Sudah Diunduh",
+    "alreadyDownloadedMessage": "Semua surah yang disukai sudah diunduh.",
+    "downloadCompleteTitle": "Unduhan Selesai",
+    "downloadCompleteMessage": "Semua surah yang disukai telah diunduh.",
+    "downloadErrorTitle": "Kesalahan Unduhan",
+    "downloadErrorMessage": "Sebagian unduhan mungkin gagal.",
+    "downloadFailedMessage": "Tidak ada surah yang berhasil diunduh. Periksa koneksi Anda dan coba lagi.",
+    "downloadPartialTitle": "Unduhan Selesai",
+    "downloadPartialMessage": "Berhasil diunduh: {{downloaded}}. Gagal: {{failed}}. Pilih Unduh Semua lagi untuk mencoba ulang sisanya."
+  },
+  "uploadsScreen": {
+    "recitationsCount_other": "{{count}} tilawah",
+    "removeAll": "Hapus Semua Unggahan",
+    "removeAllTitle": "Hapus Semua Unggahan?",
+    "removeAllConfirm": "Tindakan ini akan menghapus permanen semua tilawah yang Anda impor dari perangkat ini. Tindakan ini tidak dapat dibatalkan.",
+    "emptySubtitle": "Unggah tilawah untuk melihatnya di sini",
+    "opening": "Membuka...",
+    "addRecitation": "Tambah Tilawah",
+    "untagged": "Tanpa Label",
+    "verseShort": "Ayat {{verse}}",
+    "recordingType": {
+      "salah": "Salat",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Doa",
+      "lecture": "Ceramah",
+      "tafsir": "Tafsir",
+      "other": "Lainnya"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Daftar Putar Baru",
+    "editTitle": "Edit Daftar Putar",
+    "namePreview": "Daftar Putar Anda",
+    "nameLabel": "Nama Daftar Putar",
+    "namePlaceholder": "Nama"
+  },
+  "searchModal": {
+    "placeholder": "Cari daftar putar, qari, surah, riwayat...",
+    "emptyTitle": "Cari di Koleksi Anda",
+    "emptySubtitle": "Cari daftar putar, qari, surah, riwayat, dan unduhan",
+    "searching": "Mencari...",
+    "tryDifferent": "Coba kata kunci lain",
+    "resultsCount_other": "{{count}} hasil",
+    "unknownReciter": "Qari Tidak Dikenal",
+    "inPlaylist": "{{reciter}} • di daftar putar \"{{playlist}}\"",
+    "lovedBy": "Disukai • {{reciter}}",
+    "downloadedTitle": "Diunduh: {{surah}}",
+    "rewayatAvailable_other": "{{count}} riwayat tersedia",
+    "rewayahBy": "{{rewayah}} oleh {{reciter}}",
+    "typeLoved": "Disukai",
+    "typeInPlaylist": "Di Daftar Putar"
+  },
+  "playlistDetail": {
+    "empty": "Belum ada surah di daftar putar ini",
+    "notFound": "Daftar putar ini sudah tidak ada"
+  },
+  "reciterDownloads": {
+    "empty": "Belum ada unduhan untuk qari ini"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Pilihan {{appName}}",
+    "withReciter": "oleh {{reciter}}",
+    "durationHoursMinutes": "{{hours}} jam {{minutes}} mnt",
+    "durationHours": "{{hours}} jam",
+    "durationMinutes": "{{minutes}} mnt",
+    "noReciterTitle": "Qari Tidak Tersedia",
+    "noReciterMessage": "Tidak ditemukan qari yang memiliki semua surah dalam daftar putar ini. Silakan coba daftar putar lain.",
+    "errorTitle": "Kesalahan",
+    "playFailed": "Gagal memutar daftar putar. Silakan coba lagi.",
+    "shuffleFailed": "Gagal memutar acak daftar putar. Silakan coba lagi.",
+    "playTrackFailed": "Gagal memutar trek. Silakan coba lagi."
+  },
+  "playlistItem": {
+    "subtitle": "Daftar Putar • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Diunduh • {{surahs}}"
+  },
+  "followAlongBadge": "Ikuti Bacaan"
+}

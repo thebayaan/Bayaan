@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Fout",
+    "unexpected": "Er is een onverwachte fout opgetreden. Probeer het opnieuw.",
+    "storageLoadFailed": "Kan opslaginformatie niet laden",
+    "timestampsUnavailable": "Tijdstempels zijn niet beschikbaar voor deze reciteerder bij deze soera. Probeer een andere reciteerder."
+  },
+  "toasts": {
+    "showingInHafs": "Weergegeven in Hafs",
+    "nowReading": "Nu aan het lezen"
+  },
+  "importAudio": {
+    "fileImported": "Bestand geïmporteerd",
+    "editDetails": "Details bewerken"
+  },
+  "uploads": {
+    "unknownReciter": "Onbekend",
+    "categories": {
+      "dua": "Doea",
+      "lecture": "Lezing",
+      "tafsir": "Tafsier",
+      "other": "Recitatie"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} bytes",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} u {{minutes}} min",
+    "hours": "{{hours}} u",
+    "minutes": "{{minutes}} min"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Klaar om af te spelen",
+    "selectReciters": "Selecteer reciteerders om af te spelen",
+    "morningReflections": {
+      "title": "Ochtendreflecties",
+      "description": "Begin je dag met inspirerende soera's die dankbaarheid en hoop opwekken"
+    },
+    "quickListen": {
+      "title": "Snel luisteren",
+      "subtitle": "5-15 minuten",
+      "description": "Perfect voor korte luistersessies onderweg of tijdens een pauze"
+    },
+    "heartSofteners": {
+      "title": "Verzachting voor het hart",
+      "description": "Ontroerende en indringende recitaties die de ziel diep raken"
+    },
+    "storiesProphets": {
+      "title": "Verhalen van de profeten",
+      "description": "Soera's met verhalen over de boodschappers van Allah"
+    },
+    "protectionHealing": {
+      "title": "Bescherming & genezing",
+      "description": "Soera's voor roeqyah en het zoeken van toevlucht bij Allah"
+    },
+    "mostLoved": {
+      "title": "Meest geliefd",
+      "description": "Favorieten uit de gemeenschap die wereldwijd luisteraars raken"
+    },
+    "eveningSerenity": {
+      "title": "Avondrust",
+      "description": "Rustige en vredige soera's, ideaal voor bezinning in de avond"
+    },
+    "fridayEssentials": {
+      "title": "Vrijdag-essentials",
+      "description": "Al-Kahf en andere aanbevolen recitaties voor vrijdag"
+    },
+    "focusStudy": {
+      "title": "Focus & studie",
+      "description": "Rustige, heldere recitaties die ideaal zijn als achtergrond"
+    },
+    "juzAmma": {
+      "title": "Djoez Amma",
+      "subtitle": "De 30e djoez",
+      "description": "Volledige verzameling korte soera's uit de laatste djoez"
+    },
+    "memorizationStation": {
+      "title": "Memorisatiehoek",
+      "description": "Korte soera's, ideaal voor wie begint met memoriseren"
+    },
+    "appEssentials": {
+      "title": "{{appName}}-essentials",
+      "description": "Onze beste aanbevelingen voor elke luisteraar"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Welkom bij {{appName}}",
+      "subtitle": "Een nieuw hoofdstuk",
+      "description": "Een prachtige Mushaf, versmarkering, woord-voor-woordvertaling, adhkar, achtergrondgeluiden en nog veel meer."
+    },
+    "mushaf": {
+      "title": "De Mushaf",
+      "description": "Een speciaal leesscherm met het volledige Uthmani-schrift, prachtige tadjwiedkleuring en een meeslepende leesmodus."
+    },
+    "highlighting": {
+      "title": "Meeluisteren",
+      "description": "Elk vers licht synchroon op met de recitatie zodat je nooit de draad kwijtraakt. Beschikbaar voor de meeste van je favoriete reciteerders, en binnenkort voor allemaal."
+    },
+    "memorize": {
+      "title": "Luisteren om te memoriseren",
+      "description": "Herhaal één vers, speel een reeks verzen af of herhaal een hele pagina. Ideaal voor hifz en herhaling."
+    },
+    "uploads": {
+      "title": "Persoonlijke recitaties",
+      "description": "Importeer je eigen audio-opnamen, voeg soera- en reciteerdergegevens toe en organiseer je persoonlijke collectie."
+    },
+    "ambient": {
+      "title": "Achtergrondgeluiden",
+      "description": "Combineer rustgevende natuurgeluiden zoals regen, oceaan, bos en meer met je recitatie voor een geconcentreerde luisterervaring."
+    },
+    "verseInteractions": {
+      "title": "Interactie met verzen",
+      "description": "Voeg bladwijzers toe, markeer, maak notities, kopieer en deel elk vers. Je aantekeningen blijven in de hele app gesynchroniseerd."
+    },
+    "adhkar": {
+      "title": "Adhkar (gedenkingen)",
+      "description": "De volledige Hisnul Muslim-collectie met audio, Alles afspelen-modus en opgeslagen favorieten."
+    },
+    "wbw": {
+      "title": "Woord voor woord",
+      "description": "Tik op elk woord om de betekenis, transliteratie en grammatica te zien — direct in de mushaf of de speler."
+    },
+    "translations": {
+      "title": "Vertalingen & tafsier",
+      "description": "Blader door tientallen vertalingen en geleerde commentaren in meerdere talen, allemaal te downloaden voor offline gebruik."
+    },
+    "themes": {
+      "title": "Thematische markering",
+      "description": "Verzen zijn per thema gekleurd zodat je in één oogopslag de structuur en onderwerpen van elke soera ziet."
+    },
+    "indopak": {
+      "title": "IndoPak-schrift",
+      "description": "Schakel over naar het IndoPak Nastaliq-schrift in de mushaf voor de stijl die in Zuid-Azië wordt gebruikt."
+    },
+    "widgets": {
+      "title": "Widgets",
+      "description": "Verder luisteren, Vers van de dag, Tasbih, een interactieve adhkar-sessie en meer op je beginscherm. Op iPhone ook toegangsscherm-widgets, bediening en Siri."
+    },
+    "carplay": {
+      "title": "CarPlay & Android Auto",
+      "description": "Speel je reciteerders, soera's, afspeellijsten en downloads af vanaf het scherm van je auto, of vraag het gewoon met je stem."
+    },
+    "arabic": {
+      "title": "Nu in het Arabisch",
+      "description": "De app is nu beschikbaar in het Arabisch met een lay-out van rechts naar links. Deze volgt je apparaattaal en je kunt dit altijd wijzigen via Instellingen › Taal."
+    },
+    "adhkarPlayback": {
+      "title": "Adhkar, overal",
+      "description": "'Alles afspelen' blijft doorlopen in de hele app en op je toegangsscherm, met een Live Activity op iPhone. Ochtend-, avond- en Koransmeekbeden worden nu gereciteerd door Mishary Rashid Alafasy."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "De Medina-druk van 1441H, glyph voor glyph, met tadjwiedkleuring en recitatievolging. Je kunt de tekst ook dikker maken en de naam van Allah markeren."
+    },
+    "search": {
+      "title": "Slimmer zoeken",
+      "description": "Elke zoekbalk zet nu de beste treffer bovenaan, vergeeft typfouten, negeert diakritische tekens en herkent soeranummers en bijnamen zoals 'tabarak'."
+    },
+    "ipad": {
+      "title": "Opnieuw ontworpen voor iPad",
+      "description": "Een zijbalk vervangt de tabbladbalk, de speler opent in gesplitste weergave en in liggende stand zie je twee pagina's naast elkaar, net als in een gedrukte mushaf."
+    },
+    "downloads": {
+      "title": "Offline downloaden",
+      "description": "Download losse soera's of hele afspeellijsten zodat je zonder internetverbinding kunt luisteren."
+    },
+    "playlists": {
+      "title": "Afspeellijsten",
+      "description": "Maak eigen afspeellijsten, wijzig de volgorde van nummers en stel je eigen luisterroutines samen."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Djoez Amma",
+      "description": "De laatste 37 soera's van de Koran"
+    },
+    "sevenLong": {
+      "title": "De zeven lange soera's",
+      "description": "Al-Sab' Al-Tiwal"
+    },
+    "heartOfQuran": {
+      "title": "Hart van de Koran",
+      "description": "Meest indrukwekkende soera's"
+    },
+    "dailyAdhkar": {
+      "title": "Dagelijkse adhkar",
+      "description": "Soera's die vaak dagelijks worden gereciteerd"
+    },
+    "prophets": {
+      "title": "Verhalen van de profeten"
+    },
+    "mercy": {
+      "title": "Barmhartigheid en vergeving"
+    },
+    "faith": {
+      "title": "Geloof en overtuiging"
+    },
+    "short": {
+      "title": "Korte soera's",
+      "description": "Minder dan 20 verzen"
+    },
+    "medium": {
+      "title": "Middellange soera's",
+      "description": "20-100 verzen"
+    },
+    "long": {
+      "title": "Lange soera's",
+      "description": "Meer dan 100 verzen"
+    },
+    "meccan": {
+      "title": "Bekende Mekkaanse soera's"
+    },
+    "medinan": {
+      "title": "Bekende Medinense soera's"
+    },
+    "mostRecited": {
+      "title": "Meest gereciteerd"
+    },
+    "mostLoved": {
+      "title": "Meest geliefd door de community"
+    },
+    "browse": {
+      "juzAmma": "Djoez Amma",
+      "dailyAdhkar": "Dagelijkse adhkar",
+      "prophets": "Profetenverhalen",
+      "heartOfQuran": "Hart van de Koran",
+      "mostRecited": "Meest gereciteerd",
+      "short": "Korte soera's",
+      "meccan": "Mekkaanse soera's",
+      "medinan": "Medinense soera's"
+    }
+  },
+  "juz": {
+    "amma": "Djoez 'Amma"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mujawwad",
+      "molim": "Mu'allim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studio",
+      "salah": "Salaat"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Goud",
+    "emerald": "Smaragd",
+    "blue": "Blauw",
+    "rose": "Roze"
+  },
+  "readingThemes": {
+    "default": "Crème",
+    "parchment": "Perkament",
+    "white": "Wit",
+    "sage": "Salie",
+    "rose": "Roze",
+    "cool": "Koelgrijs",
+    "sand": "Zand",
+    "darkDefault": "Donkerblauw",
+    "darkSepia": "Donkersepia",
+    "oled": "Puur zwart",
+    "darkSage": "Donkersalie",
+    "charcoal": "Antraciet",
+    "indigo": "Indigo",
+    "darkAmber": "Donkeramber"
+  },
+  "adhkarTags": {
+    "daily": "Dagelijkse adhkar",
+    "prayer": "Gebed",
+    "protection": "Bescherming",
+    "health": "Gezondheid & genezing",
+    "travel": "Reizen",
+    "food": "Eten & drinken",
+    "social": "Sociaal",
+    "nature": "Natuur",
+    "spiritual": "Spiritueel",
+    "home": "Thuis & familie",
+    "clothing": "Kleding",
+    "general": "Algemeen"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "al-bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "al-duri-abi-amr": "Al-Duri (Abu Amr)",
+      "al-susi": "Al-Susi",
+      "hisham": "Hisham",
+      "ibn-dhakwan": "Ibn Dhakwan",
+      "khalaf-an-hamzah": "Khalaf (Hamzah)",
+      "khallad": "Khallad",
+      "al-duri-al-kisai": "Al-Duri (al-Kisa'i)",
+      "abu-al-harith": "Abu al-Harith",
+      "ibn-jammaz": "Ibn Jammaz",
+      "ibn-wardan": "Ibn Wardan",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    },
+    "long": {
+      "hafs": "Hafs 'an Asim",
+      "shubah": "Shu'bah 'an Asim",
+      "al-bazzi": "Al-Bazzi 'an Ibn Kathir",
+      "qunbul": "Qunbul 'an Ibn Kathir",
+      "warsh": "Warsh 'an Nafi'",
+      "qalun": "Qalun 'an Nafi'",
+      "al-duri-abi-amr": "Al-Duri 'an Abu Amr",
+      "al-susi": "Al-Susi 'an Abu Amr",
+      "hisham": "Hisham 'an Ibn Amir",
+      "ibn-dhakwan": "Ibn Dhakwan 'an Ibn Amir",
+      "khalaf-an-hamzah": "Khalaf 'an Hamzah",
+      "khallad": "Khallad 'an Hamzah",
+      "al-duri-al-kisai": "Al-Duri 'an al-Kisa'i",
+      "abu-al-harith": "Abu al-Harith 'an al-Kisa'i",
+      "ibn-jammaz": "Ibn Jammaz 'an Abu Ja'far",
+      "ibn-wardan": "Ibn Wardan 'an Abu Ja'far",
+      "rawh": "Rawh 'an Ya'qub",
+      "ruwais": "Ruways 'an Ya'qub",
+      "idris": "Idris 'an Khalaf al-Bazzar",
+      "ishaq": "Ishaq 'an Khalaf al-Bazzar"
+    },
+    "description": {
+      "hafs": "De standaardlezing, gebruikt door het grootste deel van de moslimwereld",
+      "shubah": "De tweede Koefische overlevering van Asim",
+      "al-bazzi": "Mekkaanse overlevering van Ibn Kathir, gelezen in heel Mekka en Jemen",
+      "qunbul": "De tweede Mekkaanse overlevering van Ibn Kathir",
+      "warsh": "Medinense overlevering van Nafi' — overheersend in Noord-Afrika",
+      "qalun": "De tweede Medinense overlevering van Nafi' — gelezen in Libië en delen van Tunesië",
+      "al-duri-abi-amr": "Basrische overlevering van Abu Amr — gebruikelijk in Soedan en delen van West-Afrika",
+      "al-susi": "De tweede Basrische overlevering van Abu Amr",
+      "hisham": "Damasceense overlevering van Ibn Amir",
+      "ibn-dhakwan": "De tweede Damasceense overlevering van Ibn Amir",
+      "khalaf-an-hamzah": "Koefische overlevering van Hamzah",
+      "khallad": "De tweede Koefische overlevering van Hamzah",
+      "al-duri-al-kisai": "Koefische overlevering van al-Kisa'i (onderscheiden van Al-Duri 'an Abu Amr)",
+      "abu-al-harith": "De tweede Koefische overlevering van al-Kisa'i",
+      "ibn-jammaz": "Medinense overlevering van Abu Ja'far (uit de tien Qira'at)",
+      "ibn-wardan": "De tweede Medinense overlevering van Abu Ja'far (uit de tien Qira'at)",
+      "rawh": "Basrische overlevering van Ya'qub (uit de tien Qira'at)",
+      "ruwais": "De tweede Basrische overlevering van Ya'qub (uit de tien Qira'at)",
+      "idris": "Overlevering van Khalaf al-Bazzar (uit de tien Qira'at)",
+      "ishaq": "De tweede overlevering van Khalaf al-Bazzar (uit de tien Qira'at)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Warsh",
+        "description": "Riwaya van Warsh volgens imam Nafi'"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qalun",
+        "description": "Riwaya van Qalun volgens imam Nafi'"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Al-Bazzi",
+        "description": "Riwaya van Al-Bazzi volgens Ibn Kathir"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Riwaya van Qunbul volgens Ibn Kathir"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Al-Duri (Abu Amr)",
+        "description": "Riwaya van Al-Duri volgens Abu Amr"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Al-Susi",
+        "description": "Riwaya van Al-Susi volgens Abu Amr"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Dhakwan",
+        "description": "Riwaya van Ibn Dhakwan volgens Ibn Amir"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hisham",
+        "description": "Riwaya van Hisham volgens Ibn Amir"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Riwaya van Hafs volgens imam Asim"
+      },
+      "shubah-an-assem": {
+        "displayName": "Shu'bah",
+        "description": "Riwaya van Shu'bah volgens imam Asim"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Khalaf (Hamzah)",
+        "description": "Riwaya van Khalaf volgens Hamzah"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Khallad",
+        "description": "Riwaya van Khallad volgens Hamzah"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Al-Duri (al-Kisa'i)",
+        "description": "Riwaya van Al-Duri volgens al-Kisa'i"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu al-Harith",
+        "description": "Riwaya van Abu al-Harith volgens al-Kisa'i"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Jammaz",
+        "description": "Riwaya van Ibn Jammaz volgens Abu Ja'far"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Wardan",
+        "description": "Riwaya van Ibn Wardan volgens Abu Ja'far"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruwais & Rawh",
+        "description": "Riwaya van Ruwais en Rawh volgens Ya'qub al-Hadrami"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Rawh",
+        "description": "Riwaya van Rawh volgens Ya'qub al-Hadrami"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruwais",
+        "description": "Riwaya van Ruwais volgens Ya'qub al-Hadrami"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Riwaya van Idris volgens Khalaf al-Bazzar"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishaq",
+        "description": "Riwaya van Ishaq volgens Khalaf al-Bazzar"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibn Kathir",
+      "abuAmr": "Abu Amr",
+      "ibnAmir": "Ibn Amir",
+      "asim": "Asim",
+      "hamzah": "Hamzah",
+      "kisai": "al-Kisa'i",
+      "abuJafar": "Abu Ja'far",
+      "yaqub": "Ya'qub",
+      "khalafAlBazzar": "Khalaf al-Bazzar",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "duri": "Al-Duri",
+      "susi": "Al-Susi",
+      "ibnDhakwan": "Ibn Dhakwan",
+      "hisham": "Hisham",
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "khalaf": "Khalaf",
+      "khallad": "Khallad",
+      "abuAlHarith": "Abu al-Harith",
+      "ibnJammaz": "Ibn Jammaz",
+      "ibnWardan": "Ibn Wardan",
+      "ruwaisAndRawh": "Ruwais en Rawh",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Ochtend & avond",
+    "beforeSleep": "Voor het slapen",
+    "wakingUp": "Bij het ontwaken",
+    "badDreams": "Nare dromen",
+    "fearOfSleep": "Angst in de slaap",
+    "stirringAtNight": "Woelen in de nacht",
+    "enteringRestroom": "Toilet binnengaan",
+    "leavingRestroom": "Toilet verlaten",
+    "beforeWudu": "Voor de woedoe",
+    "afterWudu": "Na de woedoe",
+    "leavingHome": "Huis verlaten",
+    "enteringHome": "Huis binnengaan",
+    "goingToMosque": "Naar de moskee gaan",
+    "enteringMosque": "Moskee binnengaan",
+    "leavingMosque": "Moskee verlaten",
+    "hearingAdhan": "Bij het horen van de adhan",
+    "openingPrayer": "Opening van het gebed",
+    "duringRuku": "Tijdens de roekoe",
+    "risingFromRuku": "Opstaan uit de roekoe",
+    "duringSujood": "Tijdens de neerknieling",
+    "betweenProstrations": "Tussen de neerknielingen",
+    "tashahhud": "Tashahhud",
+    "salawatInPrayer": "Salawat in het gebed",
+    "beforeSalam": "Voor de salam",
+    "afterPrayer": "Na het gebed",
+    "sujoodTilawah": "Neerknieling bij recitatie",
+    "qunut": "Qunut",
+    "afterWitr": "Na het witr-gebed",
+    "againstDistraction": "Tegen afleiding",
+    "gettingDressed": "Aankleden",
+    "newClothes": "Nieuwe kleding",
+    "complimentingClothes": "Iemand feliciteren met kleding",
+    "undressing": "Uitkleden",
+    "beforeEating": "Voor het eten",
+    "afterEating": "Na het eten",
+    "breakingFast": "Vasten verbreken",
+    "iftarInvitation": "Uitnodiging voor iftar",
+    "forHost": "Voor de gastheer",
+    "offeredDrink": "Aangeboden drank",
+    "decliningFood": "Eten afslaan",
+    "startingTravel": "Begin van een reis",
+    "ridingVehicle": "Instappen in een voertuig",
+    "duringJourney": "Tijdens de reis",
+    "travelerAtDawn": "Reiziger bij zonsopgang",
+    "travelStop": "Tussenstop op reis",
+    "enteringTown": "Een stad binnengaan",
+    "returningHome": "Terugkeren naar huis",
+    "forTraveler": "Voor de reiziger",
+    "leavingBehind": "Voor achterblijvers",
+    "vehicleTrouble": "Pech onderweg",
+    "windBlowing": "Als de wind waait",
+    "whenRaining": "Als het regent",
+    "afterRain": "Na de regen",
+    "seekingRain": "Vragen om regen",
+    "drought": "Droogte",
+    "thunder": "Donder",
+    "newMoon": "Nieuwe maan",
+    "firstFruits": "Eerste vruchten",
+    "givingSalam": "Salam geven",
+    "respondingToSalam": "Antwoorden op salam",
+    "sneezing": "Niezen",
+    "othersSneezing": "Als een ander niest",
+    "thankingOthers": "Anderen bedanken",
+    "loveForAllah": "Liefhebben omwille van Allah",
+    "receivingBlessing": "Een zegening ontvangen",
+    "receivingForgiveness": "Vergeving ontvangen",
+    "afterBackbiting": "Na roddelen",
+    "offeredWealth": "Aangeboden bezit",
+    "praisingOthers": "Anderen prijzen",
+    "beingPraised": "Geprezen worden",
+    "seeingMisfortune": "Tegenspoed zien",
+    "avoidingEvilEye": "Tegen het boze oog",
+    "leavingGathering": "Bijeenkomst verlaten",
+    "inGatherings": "In bijeenkomsten",
+    "communityEtiquette": "Omgangsvormen",
+    "worryAndGrief": "Zorgen & verdriet",
+    "anguish": "Benauwdheid",
+    "anger": "Woede",
+    "tragedy": "Tegenslag",
+    "goodOrBadNews": "Goed of slecht nieuws",
+    "goodNews": "Goed nieuws",
+    "surprise": "Verbazing",
+    "fear": "Angst",
+    "disappointment": "Teleurstelling",
+    "difficulty": "Moeilijkheid",
+    "pain": "Pijn",
+    "rudenessWhileFasting": "Belediging tijdens vasten",
+    "fearOfHarm": "Vrees voor schade",
+    "againstShaytan": "Tegen Shaytan",
+    "foilingShaytan": "Shaytan dwarsbomen",
+    "fearOfShirk": "Vrees voor shirk",
+    "doubtInFaith": "Twijfel in het geloof",
+    "againstDajjal": "Tegen de Dajjal",
+    "againstBadOmens": "Tegen slechte voortekenen",
+    "againstEnemy": "Tegen de vijand",
+    "againstOppression": "Tegen onderdrukking",
+    "meetingAdversary": "Tegenstander ontmoeten",
+    "dogBarking": "Blaffende honden",
+    "animalsCalling": "Geluiden van dieren",
+    "protectingChildren": "Kinderen beschermen",
+    "excellenceOfDhikr": "Verdienste van dhikr",
+    "excellenceOfSalawat": "Verdienste van salawat",
+    "glorifyingAllah": "Allah verheerlijken",
+    "istighfar": "Istighfar",
+    "istikharah": "Istikharah",
+    "enteringMarket": "Markt betreden",
+    "settlingDebt": "Schuld aflossen",
+    "receivingLoan": "Lening ontvangen",
+    "forGroom": "Voor de bruidegom",
+    "weddingNight": "Huwelijksnacht",
+    "newParents": "Kersverse ouders",
+    "beforeIntimacy": "Voor intimiteit",
+    "visitingSick": "Ziekenbezoek",
+    "rewardOfVisiting": "Beloning van ziekenbezoek",
+    "terminalIllness": "Ongeneeslijke ziekte",
+    "forDyingPerson": "Voor een stervende",
+    "closingEyes": "Ogen sluiten",
+    "janazahPrayer": "Djanazah-gebed",
+    "childJanazah": "Djanazah van een kind",
+    "condolences": "Condoleances",
+    "placingInGrave": "In het graf plaatsen",
+    "afterBurial": "Na de begrafenis",
+    "visitingGraves": "Graven bezoeken",
+    "afterSinning": "Na een zonde",
+    "talbiyah": "Talbiyah",
+    "atBlackStone": "Bij de Zwarte Steen",
+    "betweenCorners": "Tussen de twee hoeken",
+    "safaAndMarwah": "Safa & Marwah",
+    "atMuzdalifah": "In Muzdalifah",
+    "dayOfArafat": "Dag van Arafat",
+    "stoningJamarat": "Steniging van de jamarat",
+    "slaughtering": "Offeren"
+  }
+}

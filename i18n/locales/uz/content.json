@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Xatolik",
+    "unexpected": "Kutilmagan xatolik yuz berdi. Iltimos, qayta urinib koʻring.",
+    "storageLoadFailed": "Xotira maʼlumotlarini yuklab boʻlmadi",
+    "timestampsUnavailable": "Bu surada ushbu qori uchun oyat vaqt belgilari mavjud emas. Boshqa qorini sinab koʻring."
+  },
+  "toasts": {
+    "showingInHafs": "Hafs rivoyatida koʻrsatilmoqda",
+    "nowReading": "Hozir oʻqilmoqda"
+  },
+  "importAudio": {
+    "fileImported": "Fayl import qilindi",
+    "editDetails": "Tafsilotlarni tahrirlash"
+  },
+  "uploads": {
+    "unknownReciter": "Nomaʼlum",
+    "categories": {
+      "dua": "Duo",
+      "lecture": "Maʼruza",
+      "tafsir": "Tafsir",
+      "other": "Tilovat"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} bayt",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} s {{minutes}} daq",
+    "hours": "{{hours}} s",
+    "minutes": "{{minutes}} daq"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Ijroga tayyor",
+    "selectReciters": "Ijro etish uchun qorilarni tanlang",
+    "morningReflections": {
+      "title": "Tonggi tafakkur",
+      "description": "Kuningizni shukr va umid uygʻotuvchi ruhlantiruvchi suralar bilan boshlang"
+    },
+    "quickListen": {
+      "title": "Qisqa tinglash",
+      "subtitle": "5–15 daqiqa",
+      "description": "Yoʻlda yoki tanaffus paytida qisqa tinglash uchun ayni muddao"
+    },
+    "heartSofteners": {
+      "title": "Qalbni yumshatuvchilar",
+      "description": "Ruhni chuqur taʼsirlantiruvchi hayajonli va taʼsirchan tilovatlar"
+    },
+    "storiesProphets": {
+      "title": "Paygʻambarlar qissalari",
+      "description": "Alloh paygʻambarlarining qissalari keltirilgan suralar"
+    },
+    "protectionHealing": {
+      "title": "Himoya va shifo",
+      "description": "Ruqiya va Allohdan panoh soʻrash suralari"
+    },
+    "mostLoved": {
+      "title": "Eng sevimlilar",
+      "description": "Butun dunyo tinglovchilari qalbidan joy olgan sevimli suralar"
+    },
+    "eveningSerenity": {
+      "title": "Kechki sokinlik",
+      "description": "Kechki tafakkur uchun ideal sokin va osoyishta suralar"
+    },
+    "fridayEssentials": {
+      "title": "Juma sunnatlari",
+      "description": "Kahf surasi va juma kuni tavsiya etilgan boshqa tilovatlar"
+    },
+    "focusStudy": {
+      "title": "Diqqat va mutolaa",
+      "description": "Fonda tinglash uchun ideal boʻlgan vazmin va ravon tilovatlar"
+    },
+    "juzAmma": {
+      "title": "Amma juzi",
+      "subtitle": "30-juz",
+      "description": "Oxirgi juzdagi qisqa suralarning toʻliq toʻplami"
+    },
+    "memorizationStation": {
+      "title": "Hifz bekati",
+      "description": "Yodlashni endi boshlayotganlar uchun qulay qisqa suralar"
+    },
+    "appEssentials": {
+      "title": "{{appName}} saralanganlari",
+      "description": "Har bir tinglovchi uchun eng yaxshi tavsiyalarimiz"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "{{appName}} ilovasiga xush kelibsiz",
+      "subtitle": "Yangi sahifa",
+      "description": "Goʻzal Mushaf, oyatlarni ajratib koʻrsatish, soʻzma-soʻz tarjima, azkor, tabiat tovushlari va yana koʻp imkoniyatlar."
+    },
+    "mushaf": {
+      "title": "Mushaf",
+      "description": "Toʻliq Usmoniy yozuv, chiroyli tajvid ranglari va chalgʻitmaydigan oʻqish rejimiga ega maxsus mutolaa ekrani."
+    },
+    "highlighting": {
+      "title": "Kuzatib borish",
+      "description": "Har bir oyat tilovat bilan hamohang ajratib koʻrsatiladi, shuning uchun oʻrningizni hech qachon yoʻqotmaysiz. Aksariyat sevimli qorilaringiz uchun mavjud va tez orada barcha qorilarga qoʻshiladi."
+    },
+    "memorize": {
+      "title": "Yodlash uchun tinglang",
+      "description": "Bitta oyatni takrorlang, oyatlar oraligʻini ijro eting yoki butun sahifani uzluksiz tinglang. Hifz va takrorlash uchun aʼlo."
+    },
+    "uploads": {
+      "title": "Shaxsiy tilovatlar",
+      "description": "Oʻz audio yozuvlaringizni import qiling, ularga sura va qori maʼlumotlarini biriktiring va shaxsiy toʻplamingizni tartibga soling."
+    },
+    "ambient": {
+      "title": "Tabiat tovushlari",
+      "description": "Diqqatni jamlash uchun tilovatga yomgʻir, okean, oʻrmon kabi tinchlantiruvchi tabiat tovushlarini qoʻshing."
+    },
+    "verseInteractions": {
+      "title": "Oyatlar bilan ishlash",
+      "description": "Istalgan oyatga xatchoʻp qoʻying, rang bilan ajrating, eslatma yozing, nusxalang va ulashing. Barcha qaydlar ilova boʻylab sinxronlanadi."
+    },
+    "adhkar": {
+      "title": "Azkor (Zikrlar)",
+      "description": "Audio ijro, Barchasini ijro etish rejimi va saqlangan sevimlilar bilan toʻliq Hisnul Muslim toʻplami."
+    },
+    "wbw": {
+      "title": "Soʻzma-soʻz",
+      "description": "Istalgan soʻzga bosib uning maʼnosi, transkripsiyasi va grammatikasini toʻgʻridan-toʻgʻri Mushaf yoki pleyerda koʻring."
+    },
+    "translations": {
+      "title": "Tarjimalar va tafsirlar",
+      "description": "Turli tillardagi oʻnlab tarjimalar va ilmiy tafsirlarni koʻring — ularning barchasini oflayn foydalanish uchun yuklab olish mumkin."
+    },
+    "themes": {
+      "title": "Mavzuviy ajratish",
+      "description": "Oyatlar mavzu boʻyicha ranglanadi, shunda har bir suraning tuzilishi va mavzularini bir qarashda koʻrishingiz mumkin."
+    },
+    "indopak": {
+      "title": "IndoPak yozuvi",
+      "description": "Janubiy Osiyoda keng qoʻllaniladigan uslub uchun Mushafda IndoPak nastaʼliq yozuviga oʻting."
+    },
+    "widgets": {
+      "title": "Vidjetlar",
+      "description": "Bosh ekranda Tinglashni davom ettirish, Kun oyati, Tasbeh, interaktiv azkor seansi va boshqalar. iPhone da qulf ekrani vidjetlari, boshqaruv va Siri ham mavjud."
+    },
+    "carplay": {
+      "title": "CarPlay va Android Auto",
+      "description": "Avtomobilingiz ekranidan qorilar, suralar, pleylistlar va yuklanmalaringizni ijro eting yoki shunchaki ovozingiz bilan soʻrang."
+    },
+    "arabic": {
+      "title": "Endi arab tilida ham",
+      "description": "Ilova endi arab tilida, oʻngdan chapga joylashuv bilan mavjud. U qurilmangiz tiliga amal qiladi va uni istalgan payt Sozlamalar › Til boʻlimidan oʻzgartirishingiz mumkin."
+    },
+    "adhkarPlayback": {
+      "title": "Azkor — har yerda",
+      "description": "«Barchasini ijro etish» ilova boʻylab va qulf ekranida davom etadi, iPhone da esa Live Activity ham bor. Tonggi, kechki va Qurʼoniy duolar endi Mishariy Roshid Alafasiy ijrosida."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "1441-hijriy Madina nashri, harfma-harf, tajvid ranglari va tilovatni kuzatish bilan. Shuningdek, matnni qalinlashtirish va Alloh ismini ajratib koʻrsatish mumkin."
+    },
+    "search": {
+      "title": "Aqlliroq qidiruv",
+      "description": "Endi har bir qidiruv satri eng mos natijani birinchi chiqaradi, imlo xatolarini kechiradi, harakatlarni eʼtiborsiz qoldiradi hamda sura raqamlari va «taborak» kabi mashhur nomlarni tushunadi."
+    },
+    "ipad": {
+      "title": "iPad uchun yangi dizayn",
+      "description": "Varaqlar paneli oʻrnini yon panel egallaydi, pleyer boʻlingan koʻrinishda ochiladi, gorizontal holatda esa bosma mushaf kabi ikki qarama-qarshi sahifa koʻrinadi."
+    },
+    "downloads": {
+      "title": "Oflayn yuklanmalar",
+      "description": "Internet ulanishisiz tinglash uchun alohida suralarni yoki butun pleylistlarni yuklab oling."
+    },
+    "playlists": {
+      "title": "Pleylistlar",
+      "description": "Shaxsiy pleylistlar yarating, treklar tartibini oʻzgartiring va oʻzingizning tinglash tartibingizni tuzing."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Amma juzi",
+      "description": "Qurʼonning oxirgi 37 surasi"
+    },
+    "sevenLong": {
+      "title": "Yetti uzun sura",
+      "description": "As-Sabʼ at-Tivol"
+    },
+    "heartOfQuran": {
+      "title": "Qurʼon qalbi",
+      "description": "Eng taʼsirli suralar"
+    },
+    "dailyAdhkar": {
+      "title": "Kundalik azkor",
+      "description": "Odatda har kuni oʻqiladigan suralar"
+    },
+    "prophets": {
+      "title": "Paygʻambarlar qissalari"
+    },
+    "mercy": {
+      "title": "Rahmat va magʻfirat"
+    },
+    "faith": {
+      "title": "Imon va eʼtiqod"
+    },
+    "short": {
+      "title": "Qisqa suralar",
+      "description": "20 oyatdan kam"
+    },
+    "medium": {
+      "title": "Oʻrtacha suralar",
+      "description": "20–100 oyat"
+    },
+    "long": {
+      "title": "Uzun suralar",
+      "description": "100 oyatdan koʻp"
+    },
+    "meccan": {
+      "title": "Mashhur Makkiy suralar"
+    },
+    "medinan": {
+      "title": "Mashhur Madaniy suralar"
+    },
+    "mostRecited": {
+      "title": "Eng koʻp tilovat qilingan"
+    },
+    "mostLoved": {
+      "title": "Jamoada eng sevimlilar"
+    },
+    "browse": {
+      "juzAmma": "Amma juzi",
+      "dailyAdhkar": "Kundalik azkor",
+      "prophets": "Paygʻambarlar qissalari",
+      "heartOfQuran": "Qurʼon qalbi",
+      "mostRecited": "Eng koʻp oʻqilgan",
+      "short": "Qisqa suralar",
+      "meccan": "Makkiy suralar",
+      "medinan": "Madaniy suralar"
+    }
+  },
+  "juz": {
+    "amma": "Amma juzi"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mujavvad",
+      "molim": "Muallim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studiya",
+      "salah": "Namoz"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Oltin",
+    "emerald": "Zumrad",
+    "blue": "Koʻk",
+    "rose": "Pushti"
+  },
+  "readingThemes": {
+    "default": "Krem",
+    "parchment": "Pergament",
+    "white": "Oq",
+    "sage": "Yashil-kulrang",
+    "rose": "Atirgul",
+    "cool": "Sovuq kulrang",
+    "sand": "Qumrang",
+    "darkDefault": "Toʻq koʻk",
+    "darkSepia": "Toʻq sepiya",
+    "oled": "Sof qora",
+    "darkSage": "Toʻq yashil",
+    "charcoal": "Koʻmir",
+    "indigo": "Indigo",
+    "darkAmber": "Toʻq qahrabo"
+  },
+  "adhkarTags": {
+    "daily": "Kundalik azkor",
+    "prayer": "Namoz",
+    "protection": "Himoya",
+    "health": "Salomatlik va shifo",
+    "travel": "Safar",
+    "food": "Taom va ichimlik",
+    "social": "Ijtimoiy",
+    "nature": "Tabiat",
+    "spiritual": "Maʼnaviy",
+    "home": "Uy va oila",
+    "clothing": "Kiyim",
+    "general": "Umumiy"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Shuʼba",
+      "al-bazzi": "Bazziy",
+      "qunbul": "Qunbul",
+      "warsh": "Varsh",
+      "qalun": "Qolun",
+      "al-duri-abi-amr": "Duriy (Abu Amr)",
+      "al-susi": "Susiy",
+      "hisham": "Hishom",
+      "ibn-dhakwan": "Ibn Zakvon",
+      "khalaf-an-hamzah": "Xalaf (Hamza)",
+      "khallad": "Xallod",
+      "al-duri-al-kisai": "Duriy (Kisoiy)",
+      "abu-al-harith": "Abu Horis",
+      "ibn-jammaz": "Ibn Jammoz",
+      "ibn-wardan": "Ibn Vardon",
+      "rawh": "Ravh",
+      "ruwais": "Ruvays",
+      "idris": "Idris",
+      "ishaq": "Ishoq"
+    },
+    "long": {
+      "hafs": "Hafs an Osim",
+      "shubah": "Shuʼba an Osim",
+      "al-bazzi": "Bazziy an Ibn Kasir",
+      "qunbul": "Qunbul an Ibn Kasir",
+      "warsh": "Varsh an Nofeʼ",
+      "qalun": "Qolun an Nofeʼ",
+      "al-duri-abi-amr": "Duriy an Abu Amr",
+      "al-susi": "Susiy an Abu Amr",
+      "hisham": "Hishom an Ibn Omir",
+      "ibn-dhakwan": "Ibn Zakvon an Ibn Omir",
+      "khalaf-an-hamzah": "Xalaf an Hamza",
+      "khallad": "Xallod an Hamza",
+      "al-duri-al-kisai": "Duriy an Kisoiy",
+      "abu-al-harith": "Abu Horis an Kisoiy",
+      "ibn-jammaz": "Ibn Jammoz an Abu Jaʼfar",
+      "ibn-wardan": "Ibn Vardon an Abu Jaʼfar",
+      "rawh": "Ravh an Yaʼqub",
+      "ruwais": "Ruvays an Yaʼqub",
+      "idris": "Idris an Xalaf Bazzor",
+      "ishaq": "Ishoq an Xalaf Bazzor"
+    },
+    "description": {
+      "hafs": "Aksariyat musulmon dunyosida qoʻllaniladigan asosiy qiroat",
+      "shubah": "Osimdan ikkinchi Kufa rivoyati",
+      "al-bazzi": "Ibn Kasirdan Makka rivoyati — Makka va Yamanda oʻqiladi",
+      "qunbul": "Ibn Kasirdan ikkinchi Makka rivoyati",
+      "warsh": "Nofeʼdan Madina rivoyati — Shimoliy Afrikada keng tarqalgan",
+      "qalun": "Nofeʼdan ikkinchi Madina rivoyati — Liviya va Tunisning bir qismida oʻqiladi",
+      "al-duri-abi-amr": "Abu Amrdan Basra rivoyati — Sudan va Gʻarbiy Afrikaning bir qismida keng tarqalgan",
+      "al-susi": "Abu Amrdan ikkinchi Basra rivoyati",
+      "hisham": "Ibn Omirdan Damashq rivoyati",
+      "ibn-dhakwan": "Ibn Omirdan ikkinchi Damashq rivoyati",
+      "khalaf-an-hamzah": "Hamzadan Kufa rivoyati",
+      "khallad": "Hamzadan ikkinchi Kufa rivoyati",
+      "al-duri-al-kisai": "Kisoiydan Kufa rivoyati (Duriy an Abu Amrdan farqli)",
+      "abu-al-harith": "Kisoiydan ikkinchi Kufa rivoyati",
+      "ibn-jammaz": "Abu Jaʼfardan Madina rivoyati (10 qiroatdan)",
+      "ibn-wardan": "Abu Jaʼfardan ikkinchi Madina rivoyati (10 qiroatdan)",
+      "rawh": "Yaʼqubdan Basra rivoyati (10 qiroatdan)",
+      "ruwais": "Yaʼqubdan ikkinchi Basra rivoyati (10 qiroatdan)",
+      "idris": "Xalaf Bazzordan rivoyat (10 qiroatdan)",
+      "ishaq": "Xalaf Bazzordan ikkinchi rivoyat (10 qiroatdan)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Varsh",
+        "description": "Imom Nofeʼdan Varsh rivoyati"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qolun",
+        "description": "Imom Nofeʼdan Qolun rivoyati"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Bazziy",
+        "description": "Ibn Kasirdan Bazziy rivoyati"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Ibn Kasirdan Qunbul rivoyati"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Duriy (Abu Amr)",
+        "description": "Abu Amrdan Duriy rivoyati"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Susiy",
+        "description": "Abu Amrdan Susiy rivoyati"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Zakvon",
+        "description": "Ibn Omirdan Ibn Zakvon rivoyati"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hishom",
+        "description": "Ibn Omirdan Hishom rivoyati"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Imom Osimdan Hafs rivoyati"
+      },
+      "shubah-an-assem": {
+        "displayName": "Shuʼba",
+        "description": "Imom Osimdan Shuʼba rivoyati"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Xalaf (Hamza)",
+        "description": "Hamzadan Xalaf rivoyati"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Xallod",
+        "description": "Hamzadan Xallod rivoyati"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Duriy (Kisoiy)",
+        "description": "Kisoiydan Duriy rivoyati"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu Horis",
+        "description": "Kisoiydan Abu Horis rivoyati"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Jammoz",
+        "description": "Abu Jaʼfardan Ibn Jammoz rivoyati"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Vardon",
+        "description": "Abu Jaʼfardan Ibn Vardon rivoyati"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruvays va Ravh",
+        "description": "Yaʼqub Hazramiydan Ruvays va Ravh rivoyati"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Ravh",
+        "description": "Yaʼqub Hazramiydan Ravh rivoyati"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruvays",
+        "description": "Yaʼqub Hazramiydan Ruvays rivoyati"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Xalaf Bazzordan Idris rivoyati"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishoq",
+        "description": "Xalaf Bazzordan Ishoq rivoyati"
+      }
+    },
+    "people": {
+      "nafi": "Nofeʼ",
+      "ibnKathir": "Ibn Kasir",
+      "abuAmr": "Abu Amr",
+      "ibnAmir": "Ibn Omir",
+      "asim": "Osim",
+      "hamzah": "Hamza",
+      "kisai": "Kisoiy",
+      "abuJafar": "Abu Jaʼfar",
+      "yaqub": "Yaʼqub",
+      "khalafAlBazzar": "Xalaf Bazzor",
+      "warsh": "Varsh",
+      "qalun": "Qolun",
+      "bazzi": "Bazziy",
+      "qunbul": "Qunbul",
+      "duri": "Duriy",
+      "susi": "Susiy",
+      "ibnDhakwan": "Ibn Zakvon",
+      "hisham": "Hishom",
+      "hafs": "Hafs",
+      "shubah": "Shuʼba",
+      "khalaf": "Xalaf",
+      "khallad": "Xallod",
+      "abuAlHarith": "Abu Horis",
+      "ibnJammaz": "Ibn Jammoz",
+      "ibnWardan": "Ibn Vardon",
+      "ruwaisAndRawh": "Ruvays va Ravh",
+      "rawh": "Ravh",
+      "ruwais": "Ruvays",
+      "idris": "Idris",
+      "ishaq": "Ishoq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Tonggi va kechki azkor",
+    "beforeSleep": "Uyqudan oldin",
+    "wakingUp": "Uygʻonganda",
+    "badDreams": "Yomon tush koʻrganda",
+    "fearOfSleep": "Uyquda qoʻrqqanda",
+    "stirringAtNight": "Tunda agʻdarilganda",
+    "enteringRestroom": "Hojatxonaga kirishda",
+    "leavingRestroom": "Hojatxonadan chiqishda",
+    "beforeWudu": "Tahoratdan oldin",
+    "afterWudu": "Tahoratdan keyin",
+    "leavingHome": "Uydan chiqishda",
+    "enteringHome": "Uyga kirishda",
+    "goingToMosque": "Masjidga borayotganda",
+    "enteringMosque": "Masjidga kirishda",
+    "leavingMosque": "Masjiddan chiqishda",
+    "hearingAdhan": "Azon eshitganda",
+    "openingPrayer": "Namoz boshlash duosi",
+    "duringRuku": "Rukuda",
+    "risingFromRuku": "Rukudan turganda",
+    "duringSujood": "Sajdada",
+    "betweenProstrations": "Ikki sajda orasida",
+    "tashahhud": "Tashahhud",
+    "salawatInPrayer": "Namozdagi salovot",
+    "beforeSalam": "Salomdan oldin",
+    "afterPrayer": "Namozdan keyin",
+    "sujoodTilawah": "Tilovat sajdasi",
+    "qunut": "Qunut duosi",
+    "afterWitr": "Vitr namozidan keyin",
+    "againstDistraction": "Namozda vasvasaga qarshi",
+    "gettingDressed": "Kiyim kiyishda",
+    "newClothes": "Yangi kiyim kiyganda",
+    "complimentingClothes": "Yangi kiyim kiyganga duo",
+    "undressing": "Kiyim yechishda",
+    "beforeEating": "Ovqatdan oldin",
+    "afterEating": "Ovqatdan keyin",
+    "breakingFast": "Iftorlik paytida",
+    "iftarInvitation": "Iftor qildirganga duo",
+    "forHost": "Mezbon haqiga duo",
+    "offeredDrink": "Suv berganga duo",
+    "decliningFood": "Roʻzador taomga taklif etilganda",
+    "startingTravel": "Safar duosi",
+    "ridingVehicle": "Ulovga minganda",
+    "duringJourney": "Safar davomida takbir",
+    "travelerAtDawn": "Musofirning sahar duosi",
+    "travelStop": "Safarda toʻxtaganda",
+    "enteringTown": "Shaharga kirishda",
+    "returningHome": "Safardan qaytganda",
+    "forTraveler": "Musofir haqiga duo",
+    "leavingBehind": "Musofirning muqimga duosi",
+    "vehicleTrouble": "Ulov qoqilganda",
+    "windBlowing": "Shamol esganda",
+    "whenRaining": "Yomgʻir yoqqanda",
+    "afterRain": "Yomgʻirdan keyin",
+    "seekingRain": "Yomgʻir soʻrash duosi",
+    "drought": "Qurgʻoqchilikda",
+    "thunder": "Momaqaldiroq gumburlaganda",
+    "newMoon": "Yangi oy koʻrganda",
+    "firstFruits": "Yangi meva koʻrganda",
+    "givingSalam": "Salom berish",
+    "respondingToSalam": "Gʻayridinning salomiga javob",
+    "sneezing": "Aksirganda",
+    "othersSneezing": "Gʻayridin aksirganda",
+    "thankingOthers": "Yaxshilikka minnatdorchilik",
+    "loveForAllah": "Alloh yoʻlida muhabbat",
+    "receivingBlessing": "Baraka duosiga javob",
+    "receivingForgiveness": "Magʻfirat duosiga javob",
+    "afterBackbiting": "Gʻiybat qilingan kishi haqiga",
+    "offeredWealth": "Mol taklif qilganga duo",
+    "praisingOthers": "Boshqalarni maqtash odobi",
+    "beingPraised": "Maqtalganda",
+    "seeingMisfortune": "Musibatga uchraganni koʻrganda",
+    "avoidingEvilEye": "Koʻz tegishidan saqlanish",
+    "leavingGathering": "Majlis kafforati",
+    "inGatherings": "Majlislarda",
+    "communityEtiquette": "Muomala odoblari",
+    "worryAndGrief": "Gʻam va tashvishda",
+    "anguish": "Ogʻir mashaqqatda",
+    "anger": "Gʻazablanganda",
+    "tragedy": "Musibat yetganda",
+    "goodOrBadNews": "Xushxabar yoki noxush xabarda",
+    "goodNews": "Xushxabar eshitganda",
+    "surprise": "Ajablanganda",
+    "fear": "Qoʻrquvda",
+    "disappointment": "Koʻngilsiz holatda",
+    "difficulty": "Ish ogʻirlashganda",
+    "pain": "Tanada ogʻriq boʻlganda",
+    "rudenessWhileFasting": "Roʻzada haqorat eshitganda",
+    "fearOfHarm": "Insonlar zararidan qoʻrqqanda",
+    "againstShaytan": "Shaytondan panoh",
+    "foilingShaytan": "Shayton makriga qarshi",
+    "fearOfShirk": "Shirkdan qoʻrqqanda",
+    "doubtInFaith": "Imonda vasvasaga qarshi",
+    "againstDajjal": "Dajjoldan himoya",
+    "againstBadOmens": "Irim-sirimdan saqlanish",
+    "againstEnemy": "Dushmanga qarshi duo",
+    "againstOppression": "Zulmdan panoh",
+    "meetingAdversary": "Dushman yoki hokimga yoʻliqqanda",
+    "dogBarking": "Tunda itlar hurganda",
+    "animalsCalling": "Xoʻroz va eshak ovozi",
+    "protectingChildren": "Bolalarni himoya qilish",
+    "excellenceOfDhikr": "Zikr fazilati",
+    "excellenceOfSalawat": "Salovot fazilati",
+    "glorifyingAllah": "Allohni tasbeh etish",
+    "istighfar": "Istigʻfor",
+    "istikharah": "Istixora",
+    "enteringMarket": "Bozorga kirishda",
+    "settlingDebt": "Qarzni uzishda",
+    "receivingLoan": "Qarz berganga duo",
+    "forGroom": "Kuyovga tabrik duosi",
+    "weddingNight": "Nikoh kechasi duosi",
+    "newParents": "Farzand muborakbodligi",
+    "beforeIntimacy": "Yaqinlikdan oldin",
+    "visitingSick": "Bemorni ziyorat qilish",
+    "rewardOfVisiting": "Bemor ziyorati savobi",
+    "terminalIllness": "Umidsiz bemor duosi",
+    "forDyingPerson": "Jon berayotganga talqin",
+    "closingEyes": "Mayyit koʻzini yumishda",
+    "janazahPrayer": "Janoza namozi",
+    "childJanazah": "Bola janozasi",
+    "condolences": "Taʼziya bildirish",
+    "placingInGrave": "Mayyitni qabrga qoʻyishda",
+    "afterBurial": "Dafndan keyin",
+    "visitingGraves": "Qabriston ziyorati",
+    "afterSinning": "Gunohdan keyingi tavba",
+    "talbiyah": "Talbiya",
+    "atBlackStone": "Hajarul Asvad yonida takbir",
+    "betweenCorners": "Ikki rukn orasida",
+    "safaAndMarwah": "Safo va Marvada",
+    "atMuzdalifah": "Muzdalifada",
+    "dayOfArafat": "Arafa kuni duosi",
+    "stoningJamarat": "Jamarotga tosh otishda",
+    "slaughtering": "Qurbonlik soʻyishda"
+  }
+}

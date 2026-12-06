@@ -1,0 +1,521 @@
+{
+  "followAlong": {
+    "title": "همراهی با تلاوت",
+    "description": "پخش آیه‌به‌آیه توسط قاری فعلی پشتیبانی نمی‌شود. به‌جای آن یکی از این قاریان را امتحان کنید:"
+  },
+  "playFromHere": {
+    "pendingTitle": "در حال آماده‌سازی زمان‌بندی آیات",
+    "pendingMessage": "لحظه‌ای دیگر دوباره امتحان کنید.",
+    "unavailableTitle": "امکان شروع از این آیه وجود ندارد",
+    "unavailableMessage": "زمان‌بندی این قاری برای این سوره با آیات آن قابل تطبیق نیست.",
+    "noTimingMessage": "این قاری برای این سوره زمان‌بندی آیات ندارد.",
+    "loadFailedMessage": "بارگذاری زمان‌بندی آیات این سوره ناموفق بود. اتصال خود را بررسی کنید یا بعداً دوباره امتحان کنید.",
+    "otherSurahMessage": "پخش‌کننده اکنون روی سوره دیگری است."
+  },
+  "playbackSpeed": {
+    "title": "سرعت پخش",
+    "speed": "{{speed}}×"
+  },
+  "sleepTimer": {
+    "title": "زمان‌سنج خواب",
+    "secondsRemaining_one": "{{count}} ثانیه باقی‌مانده",
+    "secondsRemaining_other": "{{count}} ثانیه باقی‌مانده",
+    "minutesRemaining_one": "{{count}} دقیقه باقی‌مانده",
+    "minutesRemaining_other": "{{count}} دقیقه باقی‌مانده",
+    "minutesOption_one": "{{count}} دقیقه",
+    "minutesOption_other": "{{count}} دقیقه",
+    "turnOff": "خاموش کردن زمان‌سنج"
+  },
+  "mushafLayout": {
+    "readingTheme": "پوسته مطالعه"
+  },
+  "themeContent": {
+    "empty": "داده موضوعی برای این آیه وجود ندارد.",
+    "passage": "بخش",
+    "verses": "آیات"
+  },
+  "note": {
+    "title": "یادداشت برای {{ref}}",
+    "editTitle": "ویرایش یادداشت {{ref}}",
+    "placeholder": "یادداشت خود را اینجا بنویسید…",
+    "save": "ذخیره یادداشت",
+    "update": "به‌روزرسانی یادداشت",
+    "delete": "حذف یادداشت",
+    "titleWithoutRef": "یادداشت",
+    "editTitleWithoutRef": "ویرایش یادداشت"
+  },
+  "highlight": {
+    "title": "رنگ برجسته‌سازی",
+    "chooseColor": "انتخاب رنگ",
+    "remove": "حذف برجسته‌سازی"
+  },
+  "rewayatInfo": {
+    "title": "درباره روایات",
+    "readMore": "بیشتر بخوانید",
+    "showLess": "نمایش کمتر",
+    "available": "روایات موجود",
+    "explanation": "روایت (جمع: روایات) شیوه‌ای مشخص در تلاوت قرآن است که مسیر نقل خاصی را در دل یکی از قرائات (مفرد: قرائت) نشان می‌دهد.\n\nقرائات مکاتب بزرگ تلاوت قرآن هستند که به ائمه مشهور قرائت منسوب‌اند، در حالی که روایات شیوه‌های خاصی هستند که این قرائات از طریق سلسله راویان متصل به پیامبر اکرم محمد ﷺ نقل شده‌اند.\n\n«همانا این قرآن بر هفت حرف نازل شده است؛ پس هر اندازه که برایتان آسان‌تر است از آن بخوانید.»\n- صحیح بخاری ۲۴۱۹، صحیح مسلم ۸۱۸\n\nرایج‌ترین روایت امروز، روایت حفص عن عاصم است که نسخه استاندارد در بیشتر مصاحف چاپی به‌شمار می‌رود و برای اغلب مسلمانان سراسر جهان کاملاً آشناست.\n\nهر روایت ممکن است تفاوت‌های اندکی در تلفظ، مقدار مد یا مخارج حروف داشته باشد. این تفاوت‌ها کاملاً آوایی هستند و هرگز معنای متن قرآن را تغییر نمی‌دهند، چرا که همگی شیوه‌های معتبر تلاوت قرآن‌اند که با دقت تمام حفظ شده‌اند."
+  },
+  "wordReadings": {
+    "title": "قرائات",
+    "alike": "در هر ۸ روایت به یک صورت خوانده می‌شود",
+    "alikeWithSilah": "در هر ۸ روایت به یک صورت خوانده می‌شود؛ با صله در {{names}}",
+    "differs": "در روایات مختلف به صورت‌های گوناگون خوانده می‌شود",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": "، ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "متفاوت با حفص",
+    "notRead": "خوانده نمی‌شود",
+    "current": "فعلی",
+    "readTogetherNext": "همراه با کلمه بعدی خوانده می‌شود",
+    "readTogetherPrevious": "همراه با کلمه قبلی خوانده می‌شود",
+    "writtenJoined": "در {{names}} به‌صورت یک کلمه نوشته می‌شود",
+    "writtenApart": "در {{names}} به‌صورت دو کلمه نوشته می‌شود",
+    "verseEndHere": "در {{names}}، آیه {{verse}} پس از این کلمه پایان می‌یابد",
+    "noVerseEndHere": "در {{names}}، پس از این کلمه هیچ آیه‌ای پایان نمی‌یابد",
+    "basmalaUnnumbered": "در {{names}}، بسم‌الله به‌عنوان آیه‌ای از سوره فاتحه شمرده نمی‌شود",
+    "contextNotCovered": "{{rewayah}} جزو ۸ روایت پوشش‌داده‌شده نیست",
+    "scope": "شامل ۸ روایت از ۴ تن از قاریان عشره است. بیشتر تفاوت‌های احکام تلفظی مانند مقدار مد و تسهیل فهرست نشده‌اند.",
+    "source": "متن هر روایت از نسخه‌های چاپی مجتمع ملک فهد است.",
+    "loadFailed": "بارگذاری قرائات انجام نشد.",
+    "groupA11y": "{{text}}، به قرائت {{narrators}}",
+    "groupA11yCurrent": "{{text}}، به قرائت {{narrators}}، از جمله روایت فعلی",
+    "notReadA11y": "در {{narrators}} خوانده نمی‌شود",
+    "notReadA11yCurrent": "در {{narrators}} خوانده نمی‌شود، از جمله روایت فعلی",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "افزودن به مجموعه",
+    "uploadRecitation": "بارگذاری تلاوت",
+    "createPlaylist": "ایجاد فهرست پخش جدید",
+    "addFavoriteReciter": "افزودن قاری محبوب"
+  },
+  "selectReciter": {
+    "title": "انتخاب قاری",
+    "useDefault": "استفاده از قاری پیش‌فرض",
+    "random": "قاری تصادفی",
+    "browseAll": "مرور همه قاریان",
+    "askEveryTime": "پرسش در هر بار",
+    "surahUnavailable": "{{reciter}} سوره {{surah}} را ضبط نکرده است",
+    "surahUnavailableHint": "قاری دیگری را برای آن انتخاب کنید."
+  },
+  "copy": {
+    "optionsTitle": "گزینه‌های کپی",
+    "optionsSubtitle": "انتخاب کنید چه چیزی کپی شود",
+    "selectContent": "انتخاب محتوا",
+    "arabic": "متن عربی",
+    "transliteration": "آوانگاری",
+    "verseReference": "نشانی آیه",
+    "copyToClipboard": "کپی در حافظه موقت",
+    "quranReference": "قرآن {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "فهرست پخش جدید",
+    "editTitle": "ویرایش فهرست پخش",
+    "previewName": "فهرست پخش شما",
+    "nameLabel": "نام فهرست پخش",
+    "namePlaceholder": "مثلاً تلاوت‌های صبحگاهی"
+  },
+  "favoriteReciters": {
+    "title": "قاریان محبوب",
+    "selected_one": "{{count}} انتخاب‌شده",
+    "selected_other": "{{count}} انتخاب‌شده",
+    "rewayatCount_one": "{{count}} روایت",
+    "rewayatCount_other": "{{count}} روایت"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "جستجوی قاریان…",
+    "empty": "قاری‌ای یافت نشد"
+  },
+  "adhkarLayout": {
+    "title": "چیدمان اذکار",
+    "arabicText": "متن عربی",
+    "fontSize": "اندازه فونت",
+    "showTranslation": "نمایش ترجمه",
+    "showTransliteration": "نمایش آوانگاری"
+  },
+  "share": {
+    "title": "اشتراک‌گذاری آیه",
+    "showBasmallah": "نمایش بسم‌الله",
+    "showWatermark": "نمایش واترمارک",
+    "asImage": "اشتراک‌گذاری به‌صورت تصویر",
+    "asText": "اشتراک‌گذاری به‌صورت متن",
+    "link": "اشتراک‌گذاری پیوند",
+    "reference": "قرآن {{ref}}",
+    "referenceWithRewayah": "قرآن {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "خطا",
+    "addFailed": "افزودن سوره به فهرست پخش ناموفق بود",
+    "createFailed": "ایجاد فهرست پخش ناموفق بود",
+    "loved": "پسندیده‌ها",
+    "creating": "در حال ایجاد…",
+    "yourPlaylists": "فهرست‌های پخش شما",
+    "empty": "هنوز فهرست پخشی ندارید. اولین فهرست پخش خود را از بالا بسازید!"
+  },
+  "options": {
+    "playNow": "پخش اکنون",
+    "addToQueue": "افزودن به صف پخش",
+    "addToLoved": "افزودن به پسندیده‌ها",
+    "removeFromLoved": "حذف از پسندیده‌ها",
+    "addToCollection": "افزودن به مجموعه",
+    "learnAboutSurah": "درباره این سوره",
+    "aboutSurah": "درباره {{surah}}",
+    "editDetails": "ویرایش جزئیات",
+    "goToReciter": "رفتن به صفحه قاری",
+    "downloading": "در حال دانلود {{percent}}٪",
+    "downloaded": "دانلودشده",
+    "shareListen": "به سوره {{surah}} در {{appName}} گوش دهید",
+    "shareListenSurah": "به {{surah}} در {{appName}} گوش دهید",
+    "removeFromPlaylist": "حذف از فهرست پخش",
+    "downloadFailedTitle": "دانلود {{surah}} انجام نشد",
+    "downloadFailedHint": "اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.",
+    "downloadOfflineHint": "آفلاین هستید. به اینترنت متصل شوید و دوباره تلاش کنید."
+  },
+  "uploads": {
+    "untagged": "بدون برچسب",
+    "categories": {
+      "dua": "دعا",
+      "lecture": "سخنرانی",
+      "tafsir": "تفسیر",
+      "other": "سایر"
+    },
+    "versesRange": "آیات {{from}}-{{to}}",
+    "verse": "آیه {{verse}}",
+    "salah": "نماز",
+    "studio": "استودیو",
+    "deleteTitle": "حذف تلاوت",
+    "deleteMessage": "آیا مطمئن هستید که می‌خواهید «{{title}}» را حذف کنید؟",
+    "uploadedAudio": "صوت بارگذاری‌شده",
+    "upload": "بارگذاری"
+  },
+  "organize": {
+    "categoryDua": "دعا",
+    "unknownDuration": "مدت نامشخص",
+    "type": "نوع",
+    "surah": "سوره",
+    "searchSurahs": "جستجوی سوره‌ها…",
+    "verseRangeOptional": "بازه آیات (اختیاری)",
+    "ofVerses_one": "از {{count}} آیه",
+    "ofVerses_other": "از {{count}} آیه",
+    "title": "عنوان",
+    "titlePlaceholder": "مثلاً اذکار صبحگاهی",
+    "category": "دسته‌بندی",
+    "searchReciters": "جستجوی قاریان…",
+    "createReciter": "ایجاد «{{name}}»",
+    "customReciter": "قاری دلخواه",
+    "moreOptions": "گزینه‌های بیشتر",
+    "rewayah": "روایت",
+    "style": "سبک",
+    "recording": "ضبط"
+  },
+  "verseActions": {
+    "highlight": "برجسته‌سازی",
+    "addNote": "افزودن یادداشت",
+    "similarVerses": "آیات مشابه",
+    "sharedPhrases": "عبارات مشترک",
+    "translation": "ترجمه",
+    "tafseer": "تفسیر",
+    "contentSettings": "تنظیمات ترجمه و تفسیر",
+    "theme": "موضوع",
+    "wordByWord": "کلمه‌به‌کلمه",
+    "playSelection": "پخش بخش انتخابی",
+    "playFromHere": "پخش از اینجا",
+    "repeat": "تکرار",
+    "bookmark": "نشانک‌گذاری",
+    "removeBookmark": "حذف نشانک",
+    "communityReflections": "تدبرات کاربران",
+    "unnumbered": "در روایت {{rewayah}} آیه شماره‌گذاری‌شده نیست.",
+    "loadFailed": "بارگذاری متن روایت {{rewayah}} انجام نشد.",
+    "loadingText": "در حال بارگذاری متن روایت {{rewayah}}",
+    "irab": "اعراب (تجزیه نحوی)",
+    "wordStudy": "مطالعه واژگان",
+    "rootSearch": "جستجوی ریشه"
+  },
+  "mushafPlayer": {
+    "title": "تنظیمات پخش",
+    "selectRange": "انتخاب بازه",
+    "startingVerse": "آیه آغاز",
+    "endingVerse": "آیه پایان",
+    "reciter": "قاری",
+    "play": "پخش",
+    "reciterPickerSubtitle": "قاریان دارای صوت آیه‌به‌آیه"
+  },
+  "playlistContext": {
+    "edit": "ویرایش فهرست پخش",
+    "download": "دانلود فهرست پخش",
+    "delete": "حذف فهرست پخش",
+    "deleteTitle": "حذف فهرست پخش",
+    "deleteMessage": "آیا مطمئن هستید که می‌خواهید «{{name}}» را حذف کنید؟ این عمل قابل بازگشت نیست.",
+    "emptyTitle": "فهرست پخش خالی",
+    "emptyMessage": "این فهرست پخش خالی است.",
+    "alreadyDownloadedTitle": "قبلاً دانلود شده",
+    "alreadyDownloadedMessage": "همه موارد این فهرست پخش قبلاً دانلود شده‌اند.",
+    "completeTitle": "دانلود کامل شد",
+    "completeMessage_one": "{{count}} مورد از «{{name}}» با موفقیت دانلود شد.",
+    "completeMessage_other": "{{count}} مورد از «{{name}}» با موفقیت دانلود شد.",
+    "failedTitle": "دانلود ناموفق بود",
+    "failedMessage": "هنگام دانلود فهرست پخش خطایی رخ داد. لطفاً دوباره تلاش کنید.",
+    "partialTitle": "دانلود ناقص ماند",
+    "partialMessage": "{{downloaded}} از {{total}} مورد از «{{name}}» دانلود شد. برای دانلود بقیه دوباره تلاش کنید.",
+    "downloadingPlaylist": "در حال دانلود فهرست پخش…",
+    "itemsProgress_one": "{{current}} از {{count}} مورد",
+    "itemsProgress_other": "{{current}} از {{count}} مورد"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "ادامه پخش",
+    "addToQueue": "افزودن به صف پخش",
+    "goToReciter": "رفتن به صفحه قاری",
+    "addReciterToFavorites": "افزودن قاری به علاقه‌مندی‌ها",
+    "removeReciterFromFavorites": "حذف قاری از علاقه‌مندی‌ها",
+    "addToLoved": "افزودن به پسندیده‌ها",
+    "removeFromLoved": "حذف از پسندیده‌ها",
+    "addToCollection": "افزودن به مجموعه",
+    "removeFromRecents": "حذف از موارد اخیر",
+    "shareRecitation": "به تلاوت {{surah}} با صدای {{reciter}} در {{appName}} گوش دهید",
+    "shareReciter": "به تلاوت {{reciter}} در {{appName}} گوش دهید"
+  },
+  "downloadOptions": {
+    "removeTitle": "حذف دانلود",
+    "removeMessage": "آیا مطمئن هستید که می‌خواهید این دانلود را حذف کنید؟"
+  },
+  "translationContent": {
+    "notAvailable": "ترجمه در دسترس نیست",
+    "switch": "تغییر",
+    "prev": "قبلی",
+    "names": {
+      "saheeh": "صحیح اینترنشنال",
+      "clearQuran": "قرآن روشن (The Clear Quran)"
+    }
+  },
+  "repeat": {
+    "title": "تنظیمات تکرار",
+    "verseRange": "بازه آیات",
+    "from": "از",
+    "to": "تا",
+    "playSpeed": "سرعت پخش",
+    "eachVerse": "تکرار هر آیه",
+    "range": "تکرار کل بازه",
+    "start": "شروع",
+    "loop": "تکرار پیوسته",
+    "times_one": "{{count}} بار",
+    "times_other": "{{count}} بار"
+  },
+  "percent": "{{value}}٪",
+  "ambient": {
+    "title": "صداهای محیطی",
+    "none": "هیچ‌کدام",
+    "volume": "میزان صدا",
+    "sounds": {
+      "rain": "باران",
+      "forest": "جنگل",
+      "ocean": "اقیانوس",
+      "stream": "جویبار",
+      "thunder": "رعدوبرق",
+      "fireplace": "شومینه",
+      "wind": "باد"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "عبارات مشترک",
+    "sharedPhrasesTitle": "عبارات مشترک",
+    "similarWording": "واژگان مشابه",
+    "similarWordingTitle": "واژگان مشابه",
+    "foundIn_one": "یافت‌شده در {{count}} آیه",
+    "foundIn_other": "یافت‌شده در {{count}} آیه",
+    "goToVerse": "رفتن به آیه",
+    "more_one": "+{{count}} مورد دیگر",
+    "more_other": "+{{count}} مورد دیگر",
+    "empty": "آیه مشابهی برای این آیه یافت نشد."
+  },
+  "tafseerContent": {
+    "emptyTitle": "تفسیری دانلود نشده",
+    "emptyMessage": "برای دانلود تفسیر و مشاهده شرح اینجا بزنید.",
+    "select": "انتخاب تفسیر",
+    "versesRange": "آیات {{range}}",
+    "notAvailable": "تفسیری برای این آیه در دسترس نیست"
+  },
+  "communityReflections": {
+    "loadFailed": "بارگذاری تدبرات انجام نشد. بعداً دوباره تلاش کنید.",
+    "empty": "هنوز تدبری ثبت نشده",
+    "count_one": "{{count}} تدبر",
+    "count_other": "{{count}} تدبر",
+    "openLabel": "باز کردن تدبر {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "در روایت {{rewayah}} آیه شماره‌گذاری‌شده نیست",
+    "loadFailed": "بارگذاری متن روایت {{rewayah}} انجام نشد",
+    "nothingDone": {
+      "copied": "چیزی کپی نشد.",
+      "shared": "چیزی به اشتراک گذاشته نشد.",
+      "saved": "چیزی ذخیره نشد.",
+      "played": "چیزی پخش نشد."
+    },
+    "nothingDoneRetry": {
+      "copied": "چیزی کپی نشد. لطفاً دوباره تلاش کنید.",
+      "shared": "چیزی به اشتراک گذاشته نشد. لطفاً دوباره تلاش کنید.",
+      "saved": "چیزی ذخیره نشد. لطفاً دوباره تلاش کنید.",
+      "played": "چیزی پخش نشد. لطفاً دوباره تلاش کنید."
+    },
+    "nothingToCopy": "چیزی برای کپی نیست",
+    "nothingToShare": "چیزی برای اشتراک‌گذاری نیست",
+    "noOwnText": "در روایت {{rewayah}}، این بخش انتخاب‌شده به‌عنوان جزئی از آیه مجاور خوانده می‌شود."
+  },
+  "whichAyah": {
+    "title": "کدام آیه است؟",
+    "intro": {
+      "onDevice": "تشخیص روی گوشی شما انجام می‌شود. صوت هرگز بارگذاری نمی‌شود و به‌صورت آفلاین کار می‌کند.",
+      "download": "نیاز به میکروفون و یک دانلود یک‌باره به حجم {{size}} مگابایت دارد.",
+      "hafs": "تلاوت به روایت حفص را تشخیص می‌دهد. آیه را مشخص می‌کند اما تجوید را بررسی نمی‌کند.",
+      "start": "اجازه میکروفون و دانلود",
+      "notNow": "الان نه"
+    },
+    "downloading": "در حال دانلود مدل تشخیص… {{percent}}٪",
+    "loading": "در حال آماده‌سازی…",
+    "listening": "در حال گوش دادن…",
+    "listeningHint": "تلاوت کنید یا گوشی را نزدیک قاری بگیرید.",
+    "paused": "تا پایان تماس یا صوت متوقف شد…",
+    "following": "در حال همراهی با تلاوت",
+    "ayahHeading": "{{surah}} · آیه {{ayah}}",
+    "twinsTitle": "همین عبارات اینجا هم آمده است",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "باز کردن در مصحف",
+    "listenAgain": "گوش دادن دوباره",
+    "notFound": "تشخیص جایگاه این تلاوت ممکن نشد.",
+    "notFoundHint": "نزدیک‌تر به قاری و در محیطی آرام‌تر امتحان کنید.",
+    "openSettings": "باز کردن تنظیمات",
+    "errors": {
+      "permission": "در تنظیمات به بیان اجازه دسترسی به میکروفون بدهید.",
+      "download": "مدل تشخیص دانلود نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+      "mic": "میکروفون متوقف شد.",
+      "interrupted": "گوش دادن متوقف شد زیرا برنامه دیگری از صدا استفاده کرد.",
+      "other": "هنگام شروع گوش دادن مشکلی پیش آمد."
+    },
+    "stopped": "گوش دادن متوقف شد."
+  },
+  "recitationIntro": {
+    "title": "همراهی با تلاوت من",
+    "follows": "تلاوت کنید تا صفحه آیه‌به‌آیه و کلمه‌به‌کلمه با شما پیش برود و هم‌زمان صفحات را ورق بزند.",
+    "private": "تشخیص روی گوشی شما انجام می‌شود. صدای شما هرگز بارگذاری نمی‌شود و به‌صورت آفلاین کار می‌کند.",
+    "download": "نیاز به میکروفون و یک دانلود یک‌باره به حجم {{size}} مگابایت دارد.",
+    "hafs": "تلاوت به روایت حفص را دنبال می‌کند. جایگاه شما را می‌یابد اما تجوید را بررسی نمی‌کند.",
+    "start": "اجازه میکروفون و دانلود",
+    "notNow": "الان نه"
+  },
+  "recitationSummary": {
+    "title": "پس از تلاوت شما",
+    "rangeOneSurah": "{{surah}} · آیات {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · آیه {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "این بار موردی برای بررسی نیست.",
+    "worthChecking": "نیازمند بررسی",
+    "flagRef": "{{surah}} · آیه {{ayah}}",
+    "kinds": {
+      "skippedAyah": "ممکن است از این آیه عبور کرده باشید.",
+      "skippedWord": "ممکن است کلمه‌ای در اینجا جا افتاده باشد.",
+      "similarAyah": "ممکن است به آیه مشابهی منتقل شده باشد.",
+      "differentWord": "ممکن است کلمه‌ای در اینجا متفاوت خوانده شده باشد."
+    },
+    "addedRef": "{{surah}} · آیه {{ayah}} · پیش از کلمه {{word}}",
+    "wordRef": "{{surah}} · آیه {{ayah}} · کلمه {{word}}",
+    "markKinds": {
+      "missed": "ممکن است این کلمه را جا انداخته باشید.",
+      "wrong": "ممکن است کلمه دیگری در اینجا گفته باشید.",
+      "added": "ممکن است کلمه اضافه‌ای در اینجا شنیده شده باشد.",
+      "corrected": "برگشتید و آن را درست تلاوت کردید."
+    },
+    "show": "نمایش",
+    "retry": "تلاش مجدد",
+    "readCorrectly": "درست خواندم",
+    "footnote": "این‌ها خطاهای احتمالی هستند که گوشی شنیده است. این ابزار تجوید یا حرکات را بررسی نمی‌کند؛ این کار بر عهده استاد است."
+  },
+  "recitationMistake": {
+    "listen": "شنیدن این آیه",
+    "listenNote": "شنیدن به این تلاوت پایان می‌دهد. برای شروع مجدد روی میکروفون بزنید.",
+    "continue": "ادامه"
+  },
+  "practice": {
+    "title": "تمرین",
+    "reciteFromMemory": "تلاوت از حفظ",
+    "showAyah": "نمایش آیه",
+    "hideAyah": "پنهان کردن آیه",
+    "verdict": {
+      "clean": "این بار بی‌نقص بود.",
+      "flagged": "همچنان نیازمند بررسی:",
+      "partial": "پیش از پایان آیه متوقف شدید.",
+      "other": "به نظر می‌رسید آیه دیگری بود.",
+      "nothing": "بیان آیه را نشنید."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "کتاب‌های اعراب (تجزیه نحوی)",
+    "showAll": "کل آیه",
+    "showWord": "یک کلمه",
+    "wordOf": "کلمه {{n}} از {{total}}",
+    "wordN": "کلمه {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "حفص {{verse}}",
+    "implied": "مقدّر",
+    "agreed": "تأییدشده در دو تحلیل مستقل",
+    "loadFailed": "بارگذاری اعراب (تجزیه نحوی) انجام نشد.",
+    "sources": "اعراب (تجزیه نحوی) واژگان برگرفته از The Quranic Treebank (مبتنی بر Quranic Arabic Corpus، دانشگاه لیدز) و تطبیق‌داده‌شده کلمه‌به‌کلمه با MASAQ (دانشگاه اردن) است. در مواردی که دو تحلیل قرائت متفاوتی دارند، وجه دیگر با عنوان «وجه آخر» نمایش داده می‌شود. صرف (ریشه، وزن، باب فعل، شمار و جنس) از همین پیکره است؛ تعداد تکرار در کل قرآن محاسبه شده است. بر اساس متن روایت حفص نمایش داده می‌شود.",
+    "booksNote": "هر بخش، صفحه کتابی است که به این آیه می‌پردازد؛ بنابراین ممکن است آیات پیرامون آن را نیز در بر بگیرد.",
+    "noBooks": "در این کتاب‌ها بخشی برای این آیه وجود ندارد.",
+    "passageRef": "جلد {{part}}، صفحه {{page}}",
+    "readMore": "بیشتر بخوانید",
+    "readLess": "نمایش کمتر",
+    "booksSources": "متن از Quranpedia (quranpedia.net).",
+    "morphology": "صرف (علم صرف)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "معنای عربی",
+      "sources": "متن از {{source}}."
+    },
+    "rasm": {
+      "title": "رسم‌الخط",
+      "uthmani": "مصحف (عثمانی)",
+      "imlaei": "استاندارد (املایی)",
+      "kind": {
+        "hadhf": "حذف",
+        "ziyada": "زیادت",
+        "badal": "بدل",
+        "hamz": "همز",
+        "wasl": "وصل",
+        "fasl": "فصل"
+      },
+      "note": {
+        "hadhf": "{{letter}} در مصحف نوشته نشده است.",
+        "ziyada": "در مصحف یک {{letter}} اضافه نوشته شده است.",
+        "badal": "{{standard}} در مصحف به‌صورت {{mushaf}} نوشته شده است.",
+        "hamz": "همزه در مصحف به‌صورت {{mushaf}} و در املای استاندارد به‌صورت {{standard}} نوشته شده است.",
+        "wasl": "در مصحف به‌صورت یک کلمه نوشته شده؛ املای استاندارد آن را جدا می‌کند.",
+        "fasl": "در مصحف جدا نوشته شده؛ املای استاندارد کلمات را به هم متصل می‌کند."
+      },
+      "sources": "املای استاندارد از {{source}}. تفاوت‌ها از تطبیق حرف‌به‌حرف با رسم‌الخط مصحف به دست آمده‌اند؛ تنها مواردی نمایش داده می‌شوند که نشانه‌های خود مصحف، قاعده‌ای شناخته‌شده از رسم‌الخط یا بازبینی آن را تأیید کند. بر اساس متن روایت حفص نمایش داده می‌شود."
+    }
+  },
+  "wordView": {
+    "tabWords": "کلمات",
+    "tapWord": "برای مطالعه، روی یک کلمه ضربه بزنید",
+    "previous": "قبلی",
+    "next": "بعدی",
+    "previousWord": "کلمه قبلی",
+    "nextWord": "کلمه بعدی",
+    "announce": "{{word}}، کلمه {{n}} از {{total}}",
+    "gridLabel": "کلمات {{verse}}",
+    "gridHint": "برای جابه‌جایی میان کلمات از «قبلی» و «بعدی» استفاده کنید",
+    "loadFailed": "بارگذاری کلمات انجام نشد.",
+    "noWords": "اطلاعات واژگان برای این آیه در دسترس نیست.",
+    "wordRef": "{{verse}} · کلمه {{n}}",
+    "hafsNote": "معانی، صوت، اعراب (تجزیه نحوی)، صرف و رسم‌الخط بر اساس روایت حفص است.",
+    "hafsNoteReadings": "معانی، صوت، اعراب (تجزیه نحوی)، صرف و رسم‌الخط بر اساس روایت حفص است. بخش «قرائات» نحوه خوانش آن را در روایت {{rewayah}} نشان می‌دهد.",
+    "playWord": "پخش کلمه",
+    "audioFailed": "پخش انجام نشد",
+    "studyWord": "مطالعه {{word}}",
+    "morphology": {
+      "searchRoot": "جستجوی ریشه {{root}}"
+    }
+  }
+}

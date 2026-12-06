@@ -1,0 +1,141 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Tambah ke Koleksi",
+    "loved": "Disukai",
+    "notes": "Nota",
+    "itemsCount_other": "{{count}} item",
+    "empty": {
+      "playlists": "Cipta senarai main pertama anda",
+      "reciters": "Belum ada kegemaran",
+      "downloads": "Belum ada muat turun",
+      "loved": "Belum ada surah disukai",
+      "bookmarks": "Belum ada penanda buku",
+      "notes": "Belum ada nota",
+      "uploads": "Belum ada muat naik"
+    }
+  },
+  "bookmarksScreen": {
+    "count_other": "{{count}} penanda buku",
+    "removeBookmark": "Alih Keluar Penanda Buku",
+    "openingIn": "Dibuka dalam",
+    "emptySubtitle": "Tandakan ayat untuk melihatnya di sini"
+  },
+  "notesScreen": {
+    "count_other": "{{count}} nota",
+    "openVerse": "Buka Ayat",
+    "editNote": "Sunting Nota",
+    "deleteNote": "Padam Nota",
+    "emptySubtitle": "Tambah nota pada ayat untuk melihatnya di sini"
+  },
+  "playlistsScreen": {
+    "count_other": "{{count}} senarai main",
+    "emptyTitle": "Belum ada senarai main",
+    "emptySubtitle": "Cipta senarai main untuk melihatnya di sini",
+    "createNew": "Cipta Senarai Main Baharu"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Qari Kegemaran",
+    "removeFromFavorites": "Alih Keluar daripada Kegemaran",
+    "emptyTitle": "Belum ada qari kegemaran",
+    "emptySubtitle": "Tambah qari untuk melihatnya di sini",
+    "addReciters": "Tambah Qari",
+    "searchPlaceholder": "Cari qari kegemaran"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_other": "{{count}} surah dimuat turun",
+    "removeAll": "Alih Keluar Semua Muat Turun",
+    "removeAllTitle": "Alih Keluar Semua Muat Turun?",
+    "removeAllConfirm": "Tindakan ini akan memadamkan setiap surah yang dimuat turun daripada peranti ini. Anda boleh memuat turunnya semula kemudian.",
+    "removeReciterConfirm": "Tindakan ini akan memadamkan setiap surah yang dimuat turun bagi bacaan {{reciter}} daripada peranti ini. Anda boleh memuat turunnya semula kemudian.",
+    "playAll": "Main Semua",
+    "emptySubtitle": "Muat turun surah untuk melihatnya di sini"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Semua Dimuat Turun",
+    "downloadAll": "Muat Turun Semua",
+    "unloveAll": "Nyahsuka Semua Surah",
+    "unloveAllTitle": "Nyahsuka Semua Surah?",
+    "unloveAllConfirm": "Tindakan ini mengalih keluar setiap surah daripada senarai Disukai anda. Tindakan ini tidak boleh dibuat asal.",
+    "emptySubtitle": "Sukai surah untuk melihatnya di sini",
+    "alreadyDownloadedTitle": "Sudah Dimuat Turun",
+    "alreadyDownloadedMessage": "Semua surah yang disukai sudah dimuat turun.",
+    "downloadCompleteTitle": "Muat Turun Lengkap",
+    "downloadCompleteMessage": "Semua surah yang disukai telah dimuat turun.",
+    "downloadErrorTitle": "Ralat Muat Turun",
+    "downloadErrorMessage": "Sesetengah muat turun mungkin gagal.",
+    "downloadFailedMessage": "Tiada surah dapat dimuat turun. Semak sambungan anda dan cuba lagi.",
+    "downloadPartialTitle": "Muat Turun Selesai",
+    "downloadPartialMessage": "Dimuat turun: {{downloaded}}. Gagal: {{failed}}. Pilih Muat Turun Semua lagi untuk mencuba semula selebihnya."
+  },
+  "uploadsScreen": {
+    "recitationsCount_other": "{{count}} tilawah",
+    "removeAll": "Alih Keluar Semua Muat Naik",
+    "removeAllTitle": "Alih Keluar Semua Muat Naik?",
+    "removeAllConfirm": "Tindakan ini memadamkan semua tilawah yang anda import secara kekal daripada peranti ini. Tindakan ini tidak boleh dibuat asal.",
+    "emptySubtitle": "Muat naik tilawah untuk melihatnya di sini",
+    "opening": "Membuka...",
+    "addRecitation": "Tambah Tilawah",
+    "untagged": "Tidak bertag",
+    "verseShort": "Ayat {{verse}}",
+    "recordingType": {
+      "salah": "Solat",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Doa",
+      "lecture": "Kuliah",
+      "tafsir": "Tafsir",
+      "other": "Lain-lain"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Senarai Main Baharu",
+    "editTitle": "Sunting Senarai Main",
+    "namePreview": "Senarai Main Anda",
+    "nameLabel": "Nama Senarai Main",
+    "namePlaceholder": "Nama"
+  },
+  "searchModal": {
+    "placeholder": "Cari senarai main, qari, surah, riwayat...",
+    "emptyTitle": "Cari dalam Koleksi Anda",
+    "emptySubtitle": "Cari senarai main, qari, surah, riwayat dan muat turun",
+    "searching": "Mencari...",
+    "tryDifferent": "Cuba kata kunci lain",
+    "resultsCount_other": "{{count}} hasil",
+    "unknownReciter": "Qari Tidak Diketahui",
+    "inPlaylist": "{{reciter}} • dalam senarai main \"{{playlist}}\"",
+    "lovedBy": "Disukai • {{reciter}}",
+    "downloadedTitle": "Dimuat turun: {{surah}}",
+    "rewayatAvailable_other": "{{count}} riwayat tersedia",
+    "rewayahBy": "{{rewayah}} oleh {{reciter}}",
+    "typeLoved": "Disukai",
+    "typeInPlaylist": "Dalam Senarai Main"
+  },
+  "playlistDetail": {
+    "empty": "Tiada surah dalam senarai main ini",
+    "notFound": "Senarai main ini tidak lagi wujud"
+  },
+  "reciterDownloads": {
+    "empty": "Tiada muat turun untuk qari ini"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Pilihan {{appName}}",
+    "withReciter": "bersama {{reciter}}",
+    "durationHoursMinutes": "{{hours}}j {{minutes}}m",
+    "durationHours": "{{hours}}j",
+    "durationMinutes": "{{minutes}}m",
+    "noReciterTitle": "Tiada Qari Tersedia",
+    "noReciterMessage": "Tidak dapat menemui qari yang mempunyai semua surah dalam senarai main ini. Sila cuba senarai main lain.",
+    "errorTitle": "Ralat",
+    "playFailed": "Gagal memainkan senarai main. Sila cuba lagi.",
+    "shuffleFailed": "Gagal merawak senarai main. Sila cuba lagi.",
+    "playTrackFailed": "Gagal memainkan trek. Sila cuba lagi."
+  },
+  "playlistItem": {
+    "subtitle": "Senarai main • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Dimuat turun • {{surahs}}"
+  },
+  "followAlongBadge": "Ikuti Bacaan"
+}

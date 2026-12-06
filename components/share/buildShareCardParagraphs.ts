@@ -41,8 +41,89 @@ import i18n from 'i18next';
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import branding from '@/config/branding';
 // @ai-start
-import {latinLetterSpacing} from '@/utils/rtl';
+import {isRTL, latinLetterSpacing} from '@/utils/rtl';
+import {currentLanguage} from '@/i18n/language';
+import {
+  getLanguageConfig,
+  type AppLanguage,
+  type Script,
+} from '@/i18n/languages';
 // @ai-end
+
+// Preferred OS system UI families per non-Latin/non-Arabic script so Skia
+// resolves native glyphs (e.g. Bengali, Devanagari, Tamil, Ethiopic, CJK) via
+// Skia.FontMgr.System() without bundling multi-MB UI fonts.
+const SCRIPT_SYSTEM_FONT_FAMILIES: Partial<Record<Script, readonly string[]>> =
+  {
+    Beng: ['Kohinoor Bangla', 'Bangla Sangam MN', 'Noto Sans Bengali'],
+    Deva: [
+      'Kohinoor Devanagari',
+      'Devanagari Sangam MN',
+      'Noto Sans Devanagari',
+    ],
+    Taml: ['Tamil Sangam MN', 'Noto Sans Tamil'],
+    Mlym: ['Malayalam Sangam MN', 'Noto Sans Malayalam'],
+    Ethi: ['Kefa', 'Noto Sans Ethiopic'],
+    Hans: ['PingFang SC', 'Noto Sans CJK SC', 'Noto Sans SC'],
+    Thai: ['Thonburi', 'Noto Sans Thai'],
+    Thaa: ['Noto Sans Thaana', 'MV Boli'],
+  };
+
+const GENERIC_SYSTEM_FAMILIES = ['System', 'sans-serif'] as const;
+
+const systemFamilyCache = new WeakMap<object, ReadonlySet<string>>();
+
+function getInstalledSystemFamilies(): ReadonlySet<string> | null {
+  try {
+    const sysMgr = Skia.FontMgr?.System?.();
+    if (!sysMgr || typeof sysMgr.countFamilies !== 'function') {
+      return null;
+    }
+    const cached = systemFamilyCache.get(sysMgr);
+    if (cached) return cached;
+    const count = sysMgr.countFamilies();
+    const names = new Set<string>();
+    for (let i = 0; i < count; i++) {
+      const family = sysMgr.getFamilyName(i);
+      if (family) names.add(family);
+    }
+    systemFamilyCache.set(sysMgr, names);
+    return names;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the Skia `fontFamilies` fallback chain for share card UI labels
+ * (rewayah disclosure + watermark). Keeps Manrope for Latin and IBM Plex Sans
+ * Arabic for Arabic/Urdu while appending OS system fallback families via
+ * `Skia.FontMgr.System()` so Bengali and other non-Latin/non-Arabic scripts
+ * never render missing-glyph tofu.
+ */
+export function getShareCardUiFontFamilies(
+  language: AppLanguage = currentLanguage,
+): string[] {
+  const {uiFont, script} = getLanguageConfig(language);
+  const bundled =
+    uiFont === 'plexSansArabic'
+      ? ['PlexSansArabicSemiBold', 'ManropeSemiBold']
+      : ['ManropeSemiBold', 'PlexSansArabicSemiBold'];
+
+  const scriptCandidates = SCRIPT_SYSTEM_FONT_FAMILIES[script] ?? [];
+  const installed = getInstalledSystemFamilies();
+  const matchedSystem = installed
+    ? scriptCandidates.filter(name => installed.has(name))
+    : [...scriptCandidates];
+
+  const ordered = [
+    ...bundled,
+    ...matchedSystem,
+    ...scriptCandidates,
+    ...GENERIC_SYSTEM_FAMILIES,
+  ];
+  return [...new Set(ordered)];
+}
 
 // Reference coordinate system constants (from DigitalKhatt / QuranTextService)
 const FONTSIZE = 1000;
@@ -302,19 +383,26 @@ export function buildShareCardParagraphs(
     };
   });
 
+  const uiFontFamilies = getShareCardUiFontFamilies(currentLanguage);
+  const uiParagraphDirection = isRTL
+    ? {textDirection: TextDirection.RTL}
+    : undefined;
+
   // Rewayah disclosure label (only when non-Hafs). Rendered centered, above
   // the watermark, so the share card makes the reading explicit.
   let rewayahLabelParagraph: SkParagraph | null = null;
   let rewayahLabelHeight = 0;
   if (rewayah && rewayah !== 'hafs') {
     const labelBuilder = Skia.ParagraphBuilder.Make(
-      {textAlign: TextAlign.Center},
+      {...uiParagraphDirection, textAlign: TextAlign.Center},
       fontMgr,
     );
     labelBuilder.pushStyle({
       color: Skia.Color(colors.secondary),
-      fontFamilies: ['ManropeSemiBold', 'PlexSansArabicSemiBold'],
+      fontFamilies: uiFontFamilies,
       fontSize: watermarkFontSize,
+      fontStyle: {weight: 600},
+      locale: currentLanguage,
     });
     labelBuilder.addText(getRewayahShortLabel(rewayah));
     labelBuilder.pop();
@@ -331,13 +419,15 @@ export function buildShareCardParagraphs(
   const watermarkGap = CARD_WATERMARK_GAP * scale;
   if (showWatermark) {
     const wmBuilder = Skia.ParagraphBuilder.Make(
-      {textAlign: TextAlign.Left},
+      {...uiParagraphDirection, textAlign: TextAlign.Left},
       fontMgr,
     );
     wmBuilder.pushStyle({
       color: Skia.Color(colors.secondary),
-      fontFamilies: ['ManropeSemiBold', 'PlexSansArabicSemiBold'],
+      fontFamilies: uiFontFamilies,
       fontSize: watermarkFontSize,
+      fontStyle: {weight: 600},
+      locale: currentLanguage,
     });
     wmBuilder.addText(
       i18n.t('reader:shareCard.madeWith', {appName: branding.appName}),

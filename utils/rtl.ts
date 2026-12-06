@@ -10,7 +10,8 @@ export const appDirection = isRTL ? 'rtl' : 'ltr';
 export const appLayoutDirection: ViewStyle = {direction: appDirection};
 
 /**
- * Letter spacing breaks cursive joining (Arabic and similar scripts), so it is
+ * Letter spacing breaks cursive joining (Arabic, Thaana) and detaches Indic
+ * vowel matras/conjuncts (Bengali, Devanagari, Tamil, Malayalam), so it is
  * dropped for languages whose script does not allow it.
  */
 export function latinLetterSpacing(value: number): number {

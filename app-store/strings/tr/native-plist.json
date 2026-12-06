@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan, okurken ayetleri canlı takip etmek için mikrofonu kullanır. Ses yalnızca cihazınızda kalır.",
+    "NSAppleMusicUsageDescription": "Bu uygulama ses oynatmak için müzik kütüphanesini kullanır.",
+    "NSCameraUsageDescription": "Bu uygulama kamerayı kullanmaz."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

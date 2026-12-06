@@ -1,0 +1,1033 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "sourceLanguage": "en",
+  "referenceLanguage": "ar",
+  "description": "Canonical Islamic, Quranic, and domain terminology for Bayaan UI localization. Source of truth for automated QA trap checks, dual-source AI translation prompts, and Crowdin TBX/CSV glossary exports.",
+  "supportedWave1Locales": ["id", "ur", "tr", "fr", "bn", "ms"],
+  "terms": [
+    {
+      "id": "surah",
+      "category": "quran_structure",
+      "en": "Surah",
+      "enVariants": ["Surah", "Surahs"],
+      "pos": "noun",
+      "definitionEn": "One of the 114 chapters of the Holy Quran.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "سورة",
+        "plural": "السور"
+      },
+      "translations": {
+        "id": {"term": "Surah", "plural": "Surah"},
+        "ur": {
+          "term": "سورۃ",
+          "plural": "سورتیں",
+          "aliases": ["سورہ"],
+          "notes": "Use سورۃ in construct form (e.g. سورۃ الفاتحہ) and سورہ standalone."
+        },
+        "tr": {"term": "Sure", "plural": "Sureler"},
+        "fr": {"term": "Sourate", "plural": "Sourates"},
+        "bn": {"term": "সূরা", "plural": "সূরাসমূহ"},
+        "ms": {"term": "Surah", "plural": "Surah"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "bab",
+            "whenSourceMatches": "\\bsurahs?\\b",
+            "severity": "error",
+            "reason": "Use 'Surah' in Indonesian; never translate as generic 'bab' (chapter)."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "bab",
+            "whenSourceMatches": "\\bsurahs?\\b",
+            "severity": "error",
+            "reason": "Use 'Surah' in Malay; never translate as generic 'bab' (chapter)."
+          }
+        ],
+        "fr": [
+          {
+            "pattern": "chapitre",
+            "whenSourceMatches": "\\bsurahs?\\b",
+            "severity": "error",
+            "reason": "Use 'Sourate' in French; never translate Surah as generic 'chapitre'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "bölüm",
+            "whenSourceMatches": "\\bsurahs?\\b",
+            "severity": "error",
+            "reason": "Use 'Sure' in Turkish; never translate Surah as generic 'bölüm'."
+          }
+        ]
+      },
+      "translatorNotes": "Always use established local Islamic orthography; never generic 'chapter'."
+    },
+    {
+      "id": "ayah",
+      "category": "quran_structure",
+      "en": "Ayah",
+      "enVariants": ["Ayah", "Ayahs", "Verse", "Verses"],
+      "pos": "noun",
+      "definitionEn": "A single verse of the Holy Quran.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "آية",
+        "plural": "آيات"
+      },
+      "translations": {
+        "id": {
+          "term": "Ayat",
+          "plural": "Ayat",
+          "notes": "HARD RULE: NEVER write 'Ayah' in Indonesian — 'Ayah' means 'Father'!"
+        },
+        "ur": {"term": "آیت", "plural": "آیات"},
+        "tr": {"term": "Ayet", "plural": "Ayetler"},
+        "fr": {
+          "term": "Verset",
+          "plural": "Versets",
+          "aliases": ["Ayah"],
+          "notes": "Use 'Verset' in standard UI; 'Ayah' only in scholarly notes."
+        },
+        "bn": {"term": "আয়াত", "plural": "আয়াত"},
+        "ms": {
+          "term": "Ayat",
+          "plural": "Ayat",
+          "notes": "HARD RULE: NEVER write 'Ayah' in Malay — 'Ayah' means 'Father'!"
+        }
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "ayah",
+            "severity": "error",
+            "reason": "CRITICAL TRAP: 'Ayah' means 'Father' in Bahasa Indonesia! Always use 'Ayat'."
+          },
+          {
+            "pattern": "ayahs",
+            "severity": "error",
+            "reason": "CRITICAL TRAP: Never use 'Ayahs' in Indonesian; always use 'Ayat'."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "ayah",
+            "severity": "error",
+            "reason": "CRITICAL TRAP: 'Ayah' means 'Father' in Bahasa Melayu! Always use 'Ayat'."
+          },
+          {
+            "pattern": "ayahs",
+            "severity": "error",
+            "reason": "CRITICAL TRAP: Never use 'Ayahs' in Malay; always use 'Ayat'."
+          }
+        ]
+      },
+      "translatorNotes": "HARD TRAP: NEVER use 'Ayah' in id/ms (it means Father). Use 'Ayat' in id/ms, 'Ayet' in tr, 'Verset' in fr, 'آیت' in ur, 'আয়াত' in bn."
+    },
+    {
+      "id": "juz",
+      "category": "quran_structure",
+      "en": "Juz",
+      "enVariants": ["Juz", "Juz'", "Ajza"],
+      "pos": "noun",
+      "definitionEn": "One of the 30 roughly equal divisions of the Holy Quran.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "جزء",
+        "plural": "أجزاء"
+      },
+      "translations": {
+        "id": {"term": "Juz", "plural": "Juz"},
+        "ur": {
+          "term": "پارہ",
+          "plural": "پارے",
+          "aliases": ["جزء"],
+          "notes": "IndoPak tradition uses پارہ (Para) for Juz."
+        },
+        "tr": {"term": "Cüz", "plural": "Cüzler"},
+        "fr": {"term": "Juz", "plural": "Juz"},
+        "bn": {
+          "term": "পারা",
+          "plural": "পারা",
+          "aliases": ["জুজ"],
+          "notes": "South Asian Bengali readers expect পারা (Para); জুজ is secondary."
+        },
+        "ms": {
+          "term": "Juzuk",
+          "plural": "Juzuk",
+          "aliases": ["Juz"],
+          "notes": "Standard DBP/JAKIM Malay uses 'Juzuk' (keep 'Juz Amma' as proper title if needed)."
+        }
+      },
+      "translatorNotes": "Follow regional Islamic convention: Para in Urdu/Bengali, Cüz in Turkish, Juzuk in Malay, Juz in Indonesian/French."
+    },
+    {
+      "id": "hizb",
+      "category": "quran_structure",
+      "en": "Hizb",
+      "enVariants": ["Hizb", "Ahzab"],
+      "pos": "noun",
+      "definitionEn": "One of the 60 divisions of the Quran (two hizbs per juz).",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "حزب",
+        "plural": "أحزاب"
+      },
+      "translations": {
+        "id": {"term": "Hizb", "plural": "Hizb"},
+        "ur": {"term": "حزب", "plural": "احزاب"},
+        "tr": {"term": "Hizb", "plural": "Hizibler", "aliases": ["Hizib"]},
+        "fr": {"term": "Hizb", "plural": "Hizb"},
+        "bn": {"term": "হিযব", "plural": "হিযব"},
+        "ms": {"term": "Hizb", "plural": "Hizb"}
+      },
+      "forbiddenTerms": {
+        "*": [
+          {
+            "pattern": "party",
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Never translate 'Hizb' (Quranic 1/60th division) as 'party'."
+          }
+        ],
+        "id": [
+          {
+            "pattern": "partai|kelompok|golongan",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'Hizb' in Indonesian; never translate as 'partai' or 'kelompok'."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "parti|kumpulan|puak",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'Hizb' in Malay; never translate as 'parti' or 'kumpulan'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "parti|grup",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'Hizb'/'Hizib' in Turkish; never translate as 'parti' or 'grup'."
+          }
+        ],
+        "fr": [
+          {
+            "pattern": "parti|faction|groupe",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'Hizb' in French; never translate as 'parti' or 'groupe'."
+          }
+        ],
+        "ur": [
+          {
+            "pattern": "پارٹی|جماعت",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'حزب' in Urdu; never translate as 'پارٹی' or 'جماعت'."
+          }
+        ],
+        "bn": [
+          {
+            "pattern": "দল|পার্টি",
+            "isRegex": true,
+            "whenSourceMatches": "\\bhizb\\b",
+            "severity": "error",
+            "reason": "Preserve 'হিযব' in Bengali; never translate as 'দল' (political party)."
+          }
+        ]
+      },
+      "translatorNotes": "HARD TRAP: Preserve as Quranic subdivision 'Hizb'; NEVER translate as political party, faction, or group."
+    },
+    {
+      "id": "ruku",
+      "category": "quran_structure",
+      "en": "Ruku",
+      "enVariants": ["Ruku", "Ruku'"],
+      "pos": "noun",
+      "definitionEn": "A thematic Quranic passage division (especially marked in IndoPak mushafs), distinct from bowing in prayer.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "ركوع",
+        "plural": "ركوعات"
+      },
+      "translations": {
+        "id": {"term": "Ruku'", "aliases": ["Ruku"]},
+        "ur": {"term": "رکوع", "plural": "رکوعات"},
+        "tr": {"term": "Rükû", "plural": "Rükûlar"},
+        "fr": {"term": "Rukû'", "aliases": ["Ruku"]},
+        "bn": {"term": "রুকু", "plural": "রুকু"},
+        "ms": {"term": "Ruku'", "aliases": ["Ruku"]}
+      },
+      "translatorNotes": "Quranic passage/section marker; distinguish from bowing in Salah when context describes mushaf structure."
+    },
+    {
+      "id": "sajdah",
+      "category": "quran_structure",
+      "en": "Sajdah",
+      "enVariants": ["Sajdah", "Sajda", "Sujud"],
+      "pos": "noun",
+      "definitionEn": "A verse of prostration (Sajdah Tilawah) in the Holy Quran.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "سجدة",
+        "plural": "سجدات"
+      },
+      "translations": {
+        "id": {"term": "Sajdah", "aliases": ["Sujud Tilawah"]},
+        "ur": {"term": "سجدہ", "aliases": ["سجدۂ تلاوت"]},
+        "tr": {"term": "Secde", "aliases": ["Tilavet Secdesi"]},
+        "fr": {"term": "Sajda", "aliases": ["Prosternation"]},
+        "bn": {"term": "সিজদা", "aliases": ["তিলাওয়াতের সিজদা"]},
+        "ms": {"term": "Sajdah", "aliases": ["Sujud Tilawah"]}
+      },
+      "translatorNotes": "Preserve Quranic prostration context (Sajdah Tilawah)."
+    },
+    {
+      "id": "basmala",
+      "category": "quran_structure",
+      "en": "Basmala",
+      "enVariants": ["Basmala", "Basmalah", "Bismillah"],
+      "pos": "noun",
+      "definitionEn": "The opening Quranic formula 'Bismillahir-Rahmanir-Rahim'.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "البسملة",
+        "aliases": ["بسم الله"]
+      },
+      "translations": {
+        "id": {"term": "Basmalah", "aliases": ["Bismillah"]},
+        "ur": {"term": "بسم اللہ", "aliases": ["بسملہ"]},
+        "tr": {"term": "Besmele"},
+        "fr": {"term": "Basmala", "aliases": ["Bismillah"]},
+        "bn": {"term": "বিসমিল্লাহ", "aliases": ["বাসমালাহ"]},
+        "ms": {"term": "Basmalah", "aliases": ["Bismillah"]}
+      },
+      "translatorNotes": "Keep aligned with common:terms.bismillah in each locale."
+    },
+    {
+      "id": "tajweed",
+      "category": "sciences_study",
+      "en": "Tajweed",
+      "enVariants": ["Tajweed", "Tajwid"],
+      "pos": "noun",
+      "definitionEn": "The classical rules governing proper pronunciation and articulation when reciting the Quran.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "تجويد"
+      },
+      "translations": {
+        "id": {"term": "Tajwid"},
+        "ur": {"term": "تجوید"},
+        "tr": {"term": "Tecvid"},
+        "fr": {"term": "Tajwid"},
+        "bn": {"term": "তাজবীদ"},
+        "ms": {"term": "Tajwid"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "tajweed",
+            "whenSourceMatches": "\\btajweed\\b",
+            "severity": "error",
+            "reason": "Use Indonesian Islamic orthography 'Tajwid', not English 'Tajweed'."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "tajweed",
+            "whenSourceMatches": "\\btajweed\\b",
+            "severity": "error",
+            "reason": "Use Malay Islamic orthography 'Tajwid', not English 'Tajweed'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "tajweed|tajwid",
+            "isRegex": true,
+            "whenSourceMatches": "\\btajweed\\b",
+            "severity": "error",
+            "reason": "Use Turkish Islamic orthography 'Tecvid'."
+          }
+        ]
+      },
+      "translatorNotes": "Use established local Islamic orthography (Tajwid / Tecvid / تجوید / তাজবীদ)."
+    },
+    {
+      "id": "rewayah",
+      "category": "qiraat_rewayat",
+      "en": "Rewayah",
+      "enVariants": ["Rewayah", "Rewayat", "Riwayah", "Riwayat"],
+      "pos": "noun",
+      "definitionEn": "A canonical Quranic transmission chain from one of the Ten Readers (e.g., Hafs 'an Asim, Warsh 'an Nafi').",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "رواية",
+        "plural": "روايات"
+      },
+      "translations": {
+        "id": {"term": "Riwayat", "plural": "Riwayat"},
+        "ur": {"term": "روایت", "plural": "روایات"},
+        "tr": {"term": "Rivayet", "plural": "Rivayetler"},
+        "fr": {"term": "Riwaya", "plural": "Riwayat"},
+        "bn": {"term": "রিওয়ায়াত", "plural": "রিওয়ায়াত"},
+        "ms": {"term": "Riwayat", "plural": "Riwayat"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "rewayah|rewayat",
+            "isRegex": true,
+            "whenSourceMatches": "\\brewaya[ht]\\b",
+            "severity": "warn",
+            "reason": "Prefer Indonesian Islamic orthography 'Riwayat' over English transliteration 'Rewayah'."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "rewayah|rewayat",
+            "isRegex": true,
+            "whenSourceMatches": "\\brewaya[ht]\\b",
+            "severity": "warn",
+            "reason": "Prefer Malay Islamic orthography 'Riwayat' over English transliteration 'Rewayah'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "rewayah|rewayat",
+            "isRegex": true,
+            "whenSourceMatches": "\\brewaya[ht]\\b",
+            "severity": "warn",
+            "reason": "Prefer Turkish orthography 'Rivayet' over 'Rewayah'."
+          }
+        ]
+      },
+      "translatorNotes": "Refers strictly to canonical Quranic transmission chains, not general stories or narrations."
+    },
+    {
+      "id": "hafs",
+      "category": "qiraat_rewayat",
+      "en": "Hafs",
+      "enVariants": ["Hafs"],
+      "pos": "proper_noun",
+      "definitionEn": "Hafs 'an Asim, the most widely recited canonical Quranic rewayah.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "حفص"
+      },
+      "translations": {
+        "id": {"term": "Hafs"},
+        "ur": {"term": "حفص"},
+        "tr": {"term": "Hafs"},
+        "fr": {"term": "Hafs"},
+        "bn": {"term": "হাফস"},
+        "ms": {"term": "Hafs"}
+      },
+      "translatorNotes": "Proper name of Imam Hafs ibn Sulayman; preserve verbatim or script-transliterate."
+    },
+    {
+      "id": "warsh",
+      "category": "qiraat_rewayat",
+      "en": "Warsh",
+      "enVariants": ["Warsh"],
+      "pos": "proper_noun",
+      "definitionEn": "Warsh 'an Nafi', the primary canonical rewayah across North and West Africa.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "ورش"
+      },
+      "translations": {
+        "id": {"term": "Warsy", "aliases": ["Warsh"]},
+        "ur": {"term": "ورش"},
+        "tr": {"term": "Verş"},
+        "fr": {"term": "Warch", "aliases": ["Warsh"]},
+        "bn": {"term": "ওয়ারশ"},
+        "ms": {"term": "Warsy", "aliases": ["Warsh"]}
+      },
+      "translatorNotes": "High visibility for Maghreb and Francophone users ('Warch' or 'Warsh' in French, 'Verş' in Turkish, 'Warsy' in id/ms)."
+    },
+    {
+      "id": "qiraat",
+      "category": "qiraat_rewayat",
+      "en": "Qira'at",
+      "enVariants": ["Qira'at", "Qiraat", "Readings"],
+      "pos": "noun",
+      "definitionEn": "The canonical schools and variant readings of Quranic recitation.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "قراءات",
+        "aliases": ["القراءات"]
+      },
+      "translations": {
+        "id": {"term": "Qira'at", "aliases": ["Qiraat"]},
+        "ur": {"term": "قراءات"},
+        "tr": {"term": "Kıraat", "plural": "Kıraatler"},
+        "fr": {"term": "Qirâ'ât", "aliases": ["Lectures coraniques"]},
+        "bn": {
+          "term": "কিরাআত",
+          "notes": "Use scholarly কিরাআত, avoiding colloquial কিরাত (melodic style) when referring to canonical readings."
+        },
+        "ms": {"term": "Qiraat", "aliases": ["Qira'at"]}
+      },
+      "forbiddenTerms": {
+        "bn": [
+          {
+            "pattern": "কিরাত",
+            "whenSourceMatches": "\\b(qira['’]?at|readings)\\b",
+            "severity": "warn",
+            "reason": "In Bengali, use scholarly 'কিরাআত' for canonical Qira'at instead of colloquial 'কিরাত' (melody)."
+          }
+        ]
+      },
+      "translatorNotes": "In sheets:wordReadings.title ('Readings' / 'القراءات'), translate specifically as Quranic Qira'at, never generic reading history."
+    },
+    {
+      "id": "mushaf",
+      "category": "quran_structure",
+      "en": "Mushaf",
+      "enVariants": ["Mushaf", "Mushafs"],
+      "pos": "noun",
+      "definitionEn": "The written codex/copy of the Holy Quran displayed page-by-page in the reader.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "المصحف",
+        "plural": "المصاحف",
+        "aliases": ["مصحف"]
+      },
+      "translations": {
+        "id": {"term": "Mushaf"},
+        "ur": {"term": "مصحف"},
+        "tr": {"term": "Mushaf"},
+        "fr": {"term": "Mushaf"},
+        "bn": {"term": "মুসহাফ"},
+        "ms": {"term": "Mushaf"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "buku",
+            "whenSourceMatches": "\\bmushaf\\b",
+            "severity": "error",
+            "reason": "Preserve 'Mushaf' in Indonesian; never translate as generic 'buku' (book)."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "buku",
+            "whenSourceMatches": "\\bmushaf\\b",
+            "severity": "error",
+            "reason": "Preserve 'Mushaf' in Malay; never translate as generic 'buku' (book)."
+          }
+        ],
+        "fr": [
+          {
+            "pattern": "livre",
+            "whenSourceMatches": "\\bmushaf\\b",
+            "severity": "warn",
+            "reason": "Preserve 'Mushaf' when referring to the Quran codex; avoid generic 'livre'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "kitap",
+            "whenSourceMatches": "\\bmushaf\\b",
+            "severity": "warn",
+            "reason": "Preserve 'Mushaf' when referring to the Quran codex; avoid generic 'kitap'."
+          }
+        ]
+      },
+      "translatorNotes": "Always preserve 'Mushaf'; never translate as generic 'book' (except where English explicitly says 'Book' for two-page spread layout)."
+    },
+    {
+      "id": "hifz",
+      "category": "devotion_worship",
+      "en": "Hifz",
+      "enVariants": ["Hifz", "Memorization"],
+      "pos": "noun",
+      "definitionEn": "Memorization of the Holy Quran.",
+      "policy": "context_dependent",
+      "ar": {
+        "term": "حفظ"
+      },
+      "translations": {
+        "id": {"term": "Hafalan", "aliases": ["Tahfidz"]},
+        "ur": {"term": "حفظ"},
+        "tr": {"term": "Ezber", "aliases": ["Hıfz"]},
+        "fr": {"term": "Mémorisation", "aliases": ["Hifz"]},
+        "bn": {"term": "হিফজ", "aliases": ["মুখস্থ"]},
+        "ms": {"term": "Hafazan", "aliases": ["Tahfiz"]}
+      },
+      "translatorNotes": "Use natural local verb/noun for UI actions (Hafalan/Hafazan/Ezber/Mémorisation), and Hifz/Tahfiz for the discipline."
+    },
+    {
+      "id": "tilawah",
+      "category": "devotion_worship",
+      "en": "Tilawah",
+      "enVariants": ["Tilawah", "Recitation"],
+      "pos": "noun",
+      "definitionEn": "Recitation of the Holy Quran.",
+      "policy": "context_dependent",
+      "ar": {
+        "term": "تلاوة"
+      },
+      "translations": {
+        "id": {"term": "Tilawah", "aliases": ["Bacaan"]},
+        "ur": {"term": "تلاوت"},
+        "tr": {"term": "Tilavet"},
+        "fr": {"term": "Récitation"},
+        "bn": {"term": "তিলাওয়াত"},
+        "ms": {"term": "Tilawah", "aliases": ["Bacaan"]}
+      },
+      "translatorNotes": "Use natural local Quranic recitation terminology."
+    },
+    {
+      "id": "adhkar",
+      "category": "devotion_worship",
+      "en": "Adhkar",
+      "enVariants": ["Adhkar", "Dhikr", "Zikr"],
+      "pos": "noun",
+      "definitionEn": "Prophetic remembrances and devotional formulas of Allah (plural: Adhkar, singular: Dhikr).",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "الأذكار",
+        "aliases": ["ذكر"]
+      },
+      "translations": {
+        "id": {
+          "term": "Dzikir",
+          "aliases": ["Zikir"],
+          "notes": "Use consistent 'Dzikir' across Indonesian UI (do not mix Zikir/Dzikir)."
+        },
+        "ur": {"term": "اذکار", "aliases": ["ذکر"]},
+        "tr": {"term": "Zikirler", "aliases": ["Zikir"]},
+        "fr": {"term": "Adhkar", "aliases": ["Dhikr"]},
+        "bn": {"term": "আযকার", "aliases": ["যিকির"]},
+        "ms": {
+          "term": "Zikir",
+          "notes": "Standard Malay DBP spelling is 'Zikir' (not Indonesian 'Dzikir')."
+        }
+      },
+      "forbiddenTerms": {
+        "ms": [
+          {
+            "pattern": "dzikir",
+            "whenSourceMatches": "\\b(adhkar|dhikr)\\b",
+            "severity": "warn",
+            "reason": "Standard Malay (DBP/JAKIM) spelling is 'Zikir', not Indonesian 'Dzikir'."
+          }
+        ]
+      },
+      "translatorNotes": "Keep distinct from Dua (supplication)."
+    },
+    {
+      "id": "dua",
+      "category": "devotion_worship",
+      "en": "Dua",
+      "enVariants": ["Dua", "Du'a", "Supplication"],
+      "pos": "noun",
+      "definitionEn": "Islamic supplication and personal invocation to Allah.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "دعاء",
+        "plural": "أدعية"
+      },
+      "translations": {
+        "id": {"term": "Doa"},
+        "ur": {"term": "دعا", "plural": "دعائیں"},
+        "tr": {"term": "Dua", "plural": "Dualar"},
+        "fr": {"term": "Doua", "aliases": ["Invocation"]},
+        "bn": {"term": "দুআ", "aliases": ["দোয়া"]},
+        "ms": {"term": "Doa"}
+      },
+      "translatorNotes": "Use established local form; distinct from Salah (ritual prayer) and Adhkar (remembrance)."
+    },
+    {
+      "id": "tafsir",
+      "category": "sciences_study",
+      "en": "Tafsir",
+      "enVariants": ["Tafsir", "Tafseer", "Tafaseer"],
+      "pos": "noun",
+      "definitionEn": "Classical scholarly Quranic exegesis.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "التفسير",
+        "plural": "التفاسير",
+        "aliases": ["تفسير"]
+      },
+      "translations": {
+        "id": {"term": "Tafsir"},
+        "ur": {"term": "تفسیر", "plural": "تفاسیر"},
+        "tr": {"term": "Tefsir", "plural": "Tefsirler"},
+        "fr": {"term": "Tafsir", "plural": "Tafsirs"},
+        "bn": {"term": "তাফসীর", "plural": "তাফসীর"},
+        "ms": {"term": "Tafsir"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "tafseer|tafaseer",
+            "isRegex": true,
+            "whenSourceMatches": "\\btafs(ee|i)r|tafaseer\\b",
+            "severity": "error",
+            "reason": "Use Indonesian orthography 'Tafsir', not English 'Tafseer'."
+          }
+        ],
+        "ms": [
+          {
+            "pattern": "tafseer|tafaseer",
+            "isRegex": true,
+            "whenSourceMatches": "\\btafs(ee|i)r|tafaseer\\b",
+            "severity": "error",
+            "reason": "Use Malay orthography 'Tafsir', not English 'Tafseer'."
+          }
+        ],
+        "tr": [
+          {
+            "pattern": "tafseer|tafaseer|tafsir",
+            "isRegex": true,
+            "whenSourceMatches": "\\btafs(ee|i)r|tafaseer\\b",
+            "severity": "error",
+            "reason": "Use Turkish orthography 'Tefsir'."
+          }
+        ]
+      },
+      "translatorNotes": "Never replace primary UI label with generic 'commentary'."
+    },
+    {
+      "id": "irab",
+      "category": "sciences_study",
+      "en": "I'rab",
+      "enVariants": ["I'rab", "Irab"],
+      "pos": "noun",
+      "definitionEn": "Classical Arabic grammatical and syntactic parsing of Quranic verses.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "الإعراب",
+        "aliases": ["إعراب"]
+      },
+      "translations": {
+        "id": {"term": "I'rab"},
+        "ur": {
+          "term": "اعراب (نحوی تجزیہ)",
+          "aliases": ["نحوی اعراب"],
+          "notes": "TRAP: Bare 'اعراب' in Urdu is often read as vowel marks (harakat). Clarify grammatical/syntactic parsing in descriptions."
+        },
+        "tr": {"term": "İrab"},
+        "fr": {"term": "I'râb", "aliases": ["Analyse grammaticale"]},
+        "bn": {"term": "ই'রাব", "aliases": ["ইরাব"]},
+        "ms": {"term": "I'rab"}
+      },
+      "translatorNotes": "In Urdu, bare اعراب can be confused with vowel diacritics (harakat); clarify syntactic parsing (نحوی تجزیہ) where space allows."
+    },
+    {
+      "id": "khatm",
+      "category": "devotion_worship",
+      "en": "Khatm",
+      "enVariants": ["Khatm", "Khatam"],
+      "pos": "noun",
+      "definitionEn": "A complete recitation of the entire Holy Quran from start to finish.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "ختم",
+        "aliases": ["ختمة"]
+      },
+      "translations": {
+        "id": {"term": "Khatam"},
+        "ur": {"term": "ختمِ قرآن", "aliases": ["ختم"]},
+        "tr": {"term": "Hatim"},
+        "fr": {"term": "Khatm"},
+        "bn": {"term": "খতম"},
+        "ms": {"term": "Khatam"}
+      },
+      "translatorNotes": "Completion of a full Quran reading."
+    },
+    {
+      "id": "wird",
+      "category": "devotion_worship",
+      "en": "Wird",
+      "enVariants": ["Wird"],
+      "pos": "noun",
+      "definitionEn": "A regular daily portion of Quran recitation or remembrance.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "ورد",
+        "plural": "أوراد"
+      },
+      "translations": {
+        "id": {"term": "Wirid"},
+        "ur": {"term": "ورد", "plural": "اوراد"},
+        "tr": {"term": "Vird"},
+        "fr": {"term": "Wird"},
+        "bn": {"term": "উইরদ", "aliases": ["দৈনিক তিলাওয়াত"]},
+        "ms": {"term": "Wirid"}
+      },
+      "translatorNotes": "Daily devotional reading portion."
+    },
+    {
+      "id": "qibla",
+      "category": "devotion_worship",
+      "en": "Qibla",
+      "enVariants": ["Qibla", "Qiblah"],
+      "pos": "noun",
+      "definitionEn": "The direction of the Kaaba in Makkah faced during Islamic prayer.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "قبلة",
+        "aliases": ["القبلة"]
+      },
+      "translations": {
+        "id": {"term": "Kiblat"},
+        "ur": {"term": "قبلہ"},
+        "tr": {"term": "Kıble"},
+        "fr": {"term": "Qibla"},
+        "bn": {"term": "কিবলা"},
+        "ms": {"term": "Kiblat"}
+      },
+      "translatorNotes": "Use established local Islamic orthography."
+    },
+    {
+      "id": "reciter",
+      "category": "recitation_styles",
+      "en": "Reciter",
+      "enVariants": ["Reciter", "Reciters"],
+      "pos": "noun",
+      "definitionEn": "A Quran reciter (Qari) whose audio recitation is played in Bayaan.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "القارئ",
+        "plural": "القرّاء"
+      },
+      "translations": {
+        "id": {"term": "Qari", "plural": "Qari"},
+        "ur": {"term": "قاری", "plural": "قراء"},
+        "tr": {"term": "Kâri", "plural": "Kâriler", "aliases": ["Okuyucu"]},
+        "fr": {"term": "Récitateur", "plural": "Récitateurs"},
+        "bn": {"term": "ক্বারী", "plural": "ক্বারীগণ"},
+        "ms": {"term": "Qari", "plural": "Qari"}
+      },
+      "translatorNotes": "Local Quran-app convention: 'Qari' in id/ms, 'قاری' in ur, 'ক্বারী' in bn, 'Récitateur' in fr, 'Kâri' in tr."
+    },
+    {
+      "id": "meccan",
+      "category": "quran_structure",
+      "en": "Meccan",
+      "enVariants": ["Meccan", "Makkah"],
+      "pos": "adjective",
+      "definitionEn": "A Surah revealed in Makkah before the Hijrah.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "مكية"
+      },
+      "translations": {
+        "id": {"term": "Makkiyah"},
+        "ur": {"term": "مکی"},
+        "tr": {"term": "Mekkî"},
+        "fr": {"term": "Mecquoise"},
+        "bn": {"term": "মাক্কী"},
+        "ms": {"term": "Makkiyah"}
+      },
+      "translatorNotes": "Used for revelation classification badges (common:revelation.Makkah, home:surahItem.makkah)."
+    },
+    {
+      "id": "medinan",
+      "category": "quran_structure",
+      "en": "Medinan",
+      "enVariants": ["Medinan", "Madinah"],
+      "pos": "adjective",
+      "definitionEn": "A Surah revealed in Madinah after the Hijrah.",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "مدنية"
+      },
+      "translations": {
+        "id": {"term": "Madaniyah"},
+        "ur": {"term": "مدنی"},
+        "tr": {"term": "Medenî"},
+        "fr": {"term": "Médinoise"},
+        "bn": {"term": "মাদানী"},
+        "ms": {"term": "Madaniyah"}
+      },
+      "translatorNotes": "Used for revelation classification badges (common:revelation.Madinah, home:surahItem.madinah)."
+    },
+    {
+      "id": "murattal",
+      "category": "recitation_styles",
+      "en": "Murattal",
+      "enVariants": ["Murattal"],
+      "pos": "noun",
+      "definitionEn": "Measured, steady-paced Quran recitation style suitable for study and daily listening.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "مرتل"
+      },
+      "translations": {
+        "id": {"term": "Murattal"},
+        "ur": {"term": "مرتل"},
+        "tr": {"term": "Mürattel"},
+        "fr": {"term": "Murattal"},
+        "bn": {"term": "মুরাত্তাল"},
+        "ms": {"term": "Murattal"}
+      },
+      "translatorNotes": "Preserve phonetic recitation style term (common:styles.murattal, content:recitation.styles.murattal)."
+    },
+    {
+      "id": "mojawwad",
+      "category": "recitation_styles",
+      "en": "Mojawwad",
+      "enVariants": ["Mojawwad", "Mujawwad"],
+      "pos": "noun",
+      "definitionEn": "Melodic, slower, artistically embellished Quran recitation style with full maqamat and tajweed.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "مجوّد"
+      },
+      "translations": {
+        "id": {"term": "Mujawwad"},
+        "ur": {"term": "مجود"},
+        "tr": {"term": "Mücevved"},
+        "fr": {"term": "Mujawwad"},
+        "bn": {"term": "মুজাওয়াদ"},
+        "ms": {"term": "Mujawwad"}
+      },
+      "translatorNotes": "Preserve phonetic recitation style term (common:styles.mojawwad, content:recitation.styles.mojawwad)."
+    },
+    {
+      "id": "molim",
+      "category": "recitation_styles",
+      "en": "Molim",
+      "enVariants": ["Molim", "Mu'allim", "Muallim"],
+      "pos": "noun",
+      "definitionEn": "Instructional teacher-student (Mu'allim) Quran recitation style with pauses for repetition.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "معلّم"
+      },
+      "translations": {
+        "id": {"term": "Mu'allim", "aliases": ["Mualim"]},
+        "ur": {"term": "معلم"},
+        "tr": {"term": "Muallim"},
+        "fr": {"term": "Mu'allim", "aliases": ["Éducatif"]},
+        "bn": {"term": "মুয়াল্লিম"},
+        "ms": {"term": "Mu'allim", "aliases": ["Mualim"]}
+      },
+      "translatorNotes": "Preserve phonetic recitation style term (common:styles.molim, content:recitation.styles.molim)."
+    },
+    {
+      "id": "hadr",
+      "category": "recitation_styles",
+      "en": "Hadr",
+      "enVariants": ["Hadr"],
+      "pos": "noun",
+      "definitionEn": "Brisk-paced Quran recitation style while maintaining full tajweed accuracy.",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "حدر"
+      },
+      "translations": {
+        "id": {"term": "Hadr"},
+        "ur": {"term": "حدر"},
+        "tr": {"term": "Hadr"},
+        "fr": {"term": "Hadr"},
+        "bn": {"term": "হাদর"},
+        "ms": {"term": "Hadr"}
+      },
+      "translatorNotes": "Preserve phonetic recitation style term (content:recitation.styles.hadr)."
+    },
+    {
+      "id": "rasm",
+      "category": "sciences_study",
+      "en": "Rasm",
+      "enVariants": ["Rasm"],
+      "pos": "noun",
+      "definitionEn": "Classical Uthmani Quranic orthography compared against standard modern Arabic spelling (Imlaei).",
+      "policy": "preserve_arabic",
+      "ar": {
+        "term": "الرسم",
+        "aliases": ["الرسم العثماني"]
+      },
+      "translations": {
+        "id": {"term": "Rasm", "aliases": ["Rasm Utsmani"]},
+        "ur": {"term": "رسمِ عثمانی", "aliases": ["رسم"]},
+        "tr": {"term": "Resm-i Osmanî", "aliases": ["Resm"]},
+        "fr": {"term": "Rasm", "aliases": ["Orthographe coranique"]},
+        "bn": {"term": "রাসম", "aliases": ["রাসমে উসমানী"]},
+        "ms": {"term": "Rasm", "aliases": ["Rasm Uthmani"]}
+      },
+      "translatorNotes": "Used in sheets:wordStudy.rasm.* to compare Uthmani mushaf orthography vs standard Imlaei spelling."
+    },
+    {
+      "id": "salah",
+      "category": "devotion_worship",
+      "en": "Salah",
+      "enVariants": ["Salah", "Salat"],
+      "pos": "noun",
+      "definitionEn": "Ritual Islamic prayer; in Bayaan upload tags, indicates a recitation recorded live during congregational prayer (as opposed to Studio).",
+      "policy": "localize_islamic",
+      "ar": {
+        "term": "صلاة"
+      },
+      "translations": {
+        "id": {"term": "Salat", "aliases": ["Shalat"]},
+        "ur": {"term": "نماز", "aliases": ["صلاۃ"]},
+        "tr": {"term": "Namaz"},
+        "fr": {"term": "Salat", "aliases": ["Prière"]},
+        "bn": {"term": "সালাত", "aliases": ["নামাজ"]},
+        "ms": {"term": "Solat"}
+      },
+      "translatorNotes": "In recordingType.salah / uploads.salah, denotes a recitation recorded live during congregational prayer (contrasted with 'Studio')."
+    },
+    {
+      "id": "bayaan",
+      "category": "brand",
+      "en": "Bayaan",
+      "enVariants": ["Bayaan"],
+      "pos": "proper_noun",
+      "definitionEn": "The official name of the Bayaan Quran application (per TRADEMARKS.md).",
+      "policy": "preserve_brand",
+      "ar": {
+        "term": "بيان"
+      },
+      "translations": {
+        "id": {"term": "Bayaan"},
+        "ur": {"term": "بیان", "aliases": ["Bayaan"]},
+        "tr": {"term": "Bayaan"},
+        "fr": {"term": "Bayaan"},
+        "bn": {"term": "বায়ান", "aliases": ["Bayaan"]},
+        "ms": {"term": "Bayaan"}
+      },
+      "forbiddenTerms": {
+        "id": [
+          {
+            "pattern": "penjelasan|pernyataan",
+            "isRegex": true,
+            "whenSourceMatches": "\\bBayaan\\b",
+            "severity": "warn",
+            "reason": "Preserve the app brand name 'Bayaan'; never translate it literally."
+          }
+        ],
+        "fr": [
+          {
+            "pattern": "déclaration|explication",
+            "isRegex": true,
+            "whenSourceMatches": "\\bBayaan\\b",
+            "severity": "warn",
+            "reason": "Preserve the app brand name 'Bayaan'; never translate it literally."
+          }
+        ]
+      },
+      "translatorNotes": "Always keep 'Bayaan' in Latin scripts; use 'بيان' in Arabic, 'بیان' in Urdu, 'বায়ান' in Bengali."
+    }
+  ]
+}

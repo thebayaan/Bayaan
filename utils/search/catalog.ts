@@ -14,15 +14,21 @@ import {
 import {toSearchKey, tokenize} from './normalize';
 
 // @ai-start
-// "surah 36", "yasin surah", "chapter 36", "سورة يس": the surah word carries
-// no meaning wherever it sits. Directly after it, Urdu "e" ("surah e
-// yaseen") and "no" / "number" / "رقم" ("surah number 36") are link words.
+// "surah 36", "yasin surah", "chapter 36", "سورة يس", "sourate 36",
+// "sure 36", "সূরা ৩৬": the surah word carries no meaning wherever it sits.
+// Directly after it, Urdu "e" ("surah e yaseen") and "no" / "number" / "رقم"
+// ("surah number 36") are link words.
 const SURAH_WORDS = new Set([
   'surah',
   'surat',
   'sura',
   'soorah',
   'chapter',
+  'sourate',
+  'sure',
+  'suresi',
+  'সূরা',
+  'সুরা',
   'سوره',
   'سورت',
 ]);

@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Speicher",
+    "about": "Über {{appName}}",
+    "credits": "Danksagungen",
+    "mushafSettings": "Mushaf-Einstellungen",
+    "defaultReciter": "Standard-Rezitator",
+    "reciterChoice": "Rezitator-Auswahl",
+    "account": "Konto",
+    "translations": "Übersetzungen & Tafsire",
+    "readingTheme": "Lesedesign",
+    "whatsNew": "Neuigkeiten"
+  },
+  "index": {
+    "appearance": "Erscheinungsbild",
+    "sections": {
+      "quran": "Koran",
+      "audio": "Audio & Wiedergabe",
+      "appData": "App & Daten",
+      "feedback": "Feedback",
+      "about": "Über {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Mushaf-Einstellungen",
+        "description": "Anzeigeoptionen für den Koran anpassen"
+      },
+      "translations": {
+        "title": "Übersetzungen & Tafsire",
+        "description": "Koran-Übersetzungen und Tafsire verwalten"
+      },
+      "defaultReciter": {
+        "title": "Standard-Rezitator",
+        "description": "Wähle deinen bevorzugten Rezitator"
+      },
+      "reciterChoice": {
+        "title": "Rezitator-Auswahl",
+        "description": "Auswahlverhalten für Rezitatoren anpassen"
+      },
+      "storage": {
+        "title": "Speicher",
+        "description": "Speicherverbrauch ansehen und verwalten"
+      },
+      "rateApp": {
+        "title": "Bewertung schreiben",
+        "description": "Teile deine Erfahrung mit anderen"
+      },
+      "featureRequest": {
+        "title": "Funktionswünsche",
+        "description": "Verbesserungen und neue Funktionen vorschlagen"
+      },
+      "support": {
+        "title": "Hilfe & Support",
+        "description": "Unterstützung bei der Nutzung von {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Neuigkeiten",
+        "description": "Sieh dir an, was in dieser Version neu ist"
+      },
+      "about": {
+        "title": "Über {{appName}}",
+        "description": "Mehr über unsere Mission erfahren"
+      },
+      "credits": {
+        "title": "Danksagungen",
+        "description": "Mitwirkende und Quellen ansehen"
+      },
+      "github": {
+        "title": "Auf GitHub mitwirken",
+        "description": "{{appName}} ist jetzt Open Source. Vergib einen Stern, melde Fehler oder sende einen PR"
+      },
+      "terms": {
+        "title": "Nutzungsbedingungen",
+        "description": "Unsere Nutzungsbedingungen lesen"
+      },
+      "privacy": {
+        "title": "Datenschutzerklärung",
+        "description": "Unsere Datenschutzerklärung ansehen"
+      }
+    },
+    "analytics": {
+      "section": "DATENSCHUTZ",
+      "title": "Anonyme Nutzungsdaten teilen",
+      "description": "Hilf mit anonymen, nicht personenbezogenen Analysen, {{appName}} zu verbessern. Dein Name und Konto werden niemals geteilt."
+    }
+  },
+  "themePicker": {
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "Auto"
+  },
+  "about": {
+    "tagline": "Dein Begleiter für die Koran-Rezitation",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Alles Lob gebührt Allah, der uns die Möglichkeit geschenkt hat, Seinem Buch und der Umma zu dienen. Wir sind zutiefst dankbar dafür, diese Plattform entwickeln zu dürfen, die Menschen mit der schönen Rezitation des Heiligen Korans verbindet.",
+    "missionHeading": "Unsere Mission",
+    "missionBody": "{{appName}} hat es sich zur Aufgabe gemacht, die schöne Rezitation des Heiligen Korans für alle zugänglich zu machen. Wir streben ein ruhiges und intuitives Hörerlebnis an, mit den weltweit bekanntesten Rezitatoren sowie einigen {{appName}}-Exklusivaufnahmen.",
+    "featuresHeader": "Funktionen",
+    "features": {
+      "offlineDownloads": {
+        "title": "Offline-Downloads",
+        "description": "Lade Suren herunter, um sie jederzeit und überall ohne Internetverbindung zu hören"
+      },
+      "customPlaylists": {
+        "title": "Eigene Playlists",
+        "description": "Erstelle und verwalte persönliche Playlists mit deinen Lieblingsrezitationen"
+      },
+      "browseByJuz": {
+        "title": "Nach Dschuz durchsuchen",
+        "description": "Navigiere mühelos durch den Koran mit einer Einteilung nach Dschuz"
+      },
+      "audioControls": {
+        "title": "Erweiterte Audiosteuerung",
+        "description": "Präzise Wiedergabesteuerung mit fortlaufender Wiedergabe und einstellbarem Tempo"
+      },
+      "highQualityAudio": {
+        "title": "Hohe Audioqualität",
+        "description": "Glasklare Rezitationen der weltbesten Rezitatoren mit optimiertem Streaming"
+      },
+      "curatedCollections": {
+        "title": "Kuratierte Sammlungen",
+        "description": "Sorgfältig zusammengestellte Suren für verschiedene Anlässe und Themen"
+      },
+      "personalization": {
+        "title": "Personalisierung",
+        "description": "Passe Designs, Akzentfarben und Audioeinstellungen ganz nach deinen Wünschen an"
+      }
+    },
+    "comingSoonHeader": "Demnächst",
+    "comingSoonIntro": "Wir arbeiten mit Hochdruck an weiteren Funktionen, um deine Reise mit dem Koran zu bereichern, darunter:",
+    "comingSoon": {
+      "translations": {
+        "title": "Mehrere Übersetzungen",
+        "description": "Greife auf Koran-Übersetzungen in verschiedenen Sprachen zu, um die Bedeutungen besser zu verstehen"
+      },
+      "wordByWord": {
+        "title": "Wort-für-Wort-Mitlesen",
+        "description": "Wortmarkierung in Echtzeit synchron zur Rezitation für leichteres Mitlesen und Lernen"
+      },
+      "bookmarking": {
+        "title": "Intelligente Lesezeichen",
+        "description": "Speichere deine Lieblingsverse und verfolge deinen Fortschritt über alle Suren hinweg"
+      },
+      "learningTools": {
+        "title": "Lernwerkzeuge",
+        "description": "Interaktive Funktionen, die dir beim Auswendiglernen und Verstehen des Korans helfen"
+      },
+      "community": {
+        "title": "Community-Funktionen",
+        "description": "Vernetze dich mit anderen, teile deinen Weg und wachse gemeinsam in deiner Koran-Praxis"
+      }
+    },
+    "commitmentHeading": "Unser Versprechen",
+    "commitmentBody": "Wir verpflichten uns zu stetiger Verbesserung und höchsten Qualitätsstandards. Unser Team arbeitet sorgfältig daran, dass {{appName}} eine verlässliche und würdige Plattform für die Koran-Rezitation bleibt. Inscha'Allah werden wir diese Funktionen mit Allahs Hilfe weiter ausbauen, um der Umma noch besser zu dienen. Wir danken dir für deine Unterstützung und dein Feedback auf diesem gesegneten Weg."
+  },
+  "credits": {
+    "intro": "{{appName}} wäre ohne die großartige Arbeit dieser Projekte, Organisationen und Menschen nicht möglich. Wir sind zutiefst dankbar für ihre Beiträge für die muslimische Gemeinschaft und die Technologiewelt.",
+    "footer": "Mit ❤️ erstellt vom {{appName}}-Team",
+    "sections": {
+      "quranData": "Korandaten",
+      "audioSources": "Audioquellen",
+      "adhkarSources": "Adhkar-Quellen",
+      "designResources": "Design-Ressourcen",
+      "openSource": "Open-Source-Bibliotheken",
+      "specialThanks": "Besonderer Dank"
+    },
+    "items": {
+      "qul": "Erweiterte Korandaten und Wortinformationen von Tarteel",
+      "quranicTreebank": "Wort-für-Wort-I'rab (Syntax) des gesamten Korans von NoorBayan (MIT). Die Morphologie stammt aus dem Quranic Arabic Corpus (GNU GPL)",
+      "quranicCorpus": "Morphologie hinter dem I'rab sowie der Wort- und Wurzelsuche im Koran (Wortart, Wurzel, Lemma, Kasus und Modus), von Dr. Kais Dukes, University of Leeds (GNU GPL, gemäß den Nutzungsbedingungen des Korpus)",
+      "masaq": "Unabhängige I'rab-Annotation zur Gegenprüfung jedes Wortes, von Sawalha et al., University of Jordan (CC BY 4.0)",
+      "quranpedia": "Klassische I'rab-Werke von al-Ukbari und an-Nahhas sowie Ibn al-Ha'ims al-Tibyan für arabische Wortbedeutungen",
+      "tanzilText": "Standardschreibweise (imla'i) des Korans, Simple-Version 1.1, Zeichen für Zeichen mit dem Mushaf verglichen zur Darstellung des Rasm jedes Wortes (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Umfassende Koran-API-Dienste von Quran.com",
+      "kfgqpcTitle": "König-Fahd-Komplex für den Druck des Heiligen Korans",
+      "kfgqpc": "Offizielle Texte der Riwayat von Warsh, Qalun, al-Bazzi, Qunbul, ad-Duri, as-Susi und Schu'ba, angezeigt im Mushaf und unter „Lesarten“ in der Wortstudie",
+      "mp3quran": "Umfassende Sammlung von Rezitatoren",
+      "alafasyTitle": "Mischari Raschid al-Afasi",
+      "alafasy": "Morgen- und Abend-Adhkar, koranische Bittgebete und weitere Adhkar aus Hisn al-Muslim",
+      "duraihimTitle": "Hamad ad-Duraihim, IslamHouse.com",
+      "duraihim": "Audioaufnahmen der Adhkar aus Hisn al-Muslim",
+      "removalTitle": "Inhaltsentfernung",
+      "removal": "Rechteinhaber können die Entfernung von Inhalten über {{supportUrl}} beantragen.",
+      "hisnmuslim": "Adhkar-Texte, Übersetzungen und Transliterationen",
+      "tanzil": "Koran-Transliteration",
+      "wikipediaNames": "Bedeutungen der 99 Namen Allahs von Wikipedia-Autoren, CC BY-SA 4.0",
+      "fitrahive": "Transliterationen von drei Morgen- und Abend-Adhkar, MIT-Lizenz",
+      "svgrepo": "Schöne Open-Source-Symbole und Illustrationen",
+      "manropeTitle": "Schriftart Manrope",
+      "manrope": "Moderne geometrische serifenlose Schriftfamilie",
+      "uthmaniTitle": "Uthmani-Schriftart",
+      "uthmani": "Uthmanische Hafs-Koranschrift des König-Fahd-Komplexes für den Druck des Heiligen Korans",
+      "quranComTitle": "Quran.com-Ressourcen",
+      "quranCom": "SVGs und Symbole für Surennamen",
+      "reactNative": "Kern-Framework",
+      "expo": "Entwicklungsplattform",
+      "reanimated": "Animationsbibliothek",
+      "contributorsTitle": "Unsere Mitwirkenden",
+      "contributors": "Alle, die geholfen haben, {{appName}} besser zu machen",
+      "betaTestersTitle": "Betatester",
+      "betaTesters": "Für ihr wertvolles Feedback und ihre Vorschläge",
+      "communityTitle": "Muslimische Gemeinschaft",
+      "community": "Für ihre fortwährende Unterstützung und Wegweisung"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Standard-Rezitator ändern",
+    "searchPlaceholder": "Rezitatoren suchen…",
+    "completeOnly": "Es werden nur Rezitatoren mit vollständigem Koran angezeigt",
+    "noResults": "Keine Rezitatoren gefunden"
+  },
+  "reciterChoice": {
+    "subtitle": "Lege fest, wie Rezitatoren beim Abspielen von Suren ausgewählt werden",
+    "preferenceHeader": "Auswahlpräferenz",
+    "askEveryTime": "Jedes Mal fragen",
+    "askEveryTimeDescription": "Bei jeder Wiedergabe einen Rezitator wählen",
+    "methodHeader": "Standard-Auswahlmethode",
+    "browseAll": "Alle Rezitatoren durchsuchen",
+    "browseAllDescription": "In unserer gesamten Rezitatoren-Sammlung suchen",
+    "useDefault": "Standard-Rezitator verwenden",
+    "useDefaultDescription": "Immer deinen ausgewählten Standard-Rezitator nutzen",
+    "random": "Zufälliger Rezitator",
+    "randomDescription": "Jede Sure mit einem zufällig gewählten Rezitator abspielen"
+  },
+  "storage": {
+    "loading": "Speicherinformationen werden geladen…",
+    "breakdownHeader": "Speicherverteilung",
+    "manageHeader": "Speicher verwalten",
+    "otherApps": "Andere Apps",
+    "downloads": "Downloads",
+    "cache": "Cache",
+    "free": "Frei",
+    "removeDownloadsTitle": "Alle Downloads entfernen",
+    "removeDownloadsDescription": "Entferne alle Koraninhalte, die du für die Offline-Nutzung heruntergeladen hast.",
+    "removeDownloadsConfirm": "Möchtest du wirklich alle heruntergeladenen Inhalte entfernen? Diese Aktion kann nicht rückgängig gemacht werden.",
+    "removeDownloadsSuccess": "Alle Downloads wurden entfernt.",
+    "removeDownloadsError": "Downloads konnten nicht entfernt werden.",
+    "clearCacheTitle": "Cache leeren",
+    "clearCacheDescription": "Gib Speicherplatz frei, indem du temporäre Dateien löschst. Dadurch werden auch der Player und „Weiterhören“ zurückgesetzt. Deine Downloads bleiben erhalten.",
+    "clearCacheConfirm": "Dadurch werden temporäre Dateien gelöscht und der Player zurückgesetzt: Die Wiedergabe stoppt, und deine Warteliste, „Weiterhören“ sowie Wiedergabeeinstellungen (Tempo, Wiederholung, Sleep-Timer) werden geleert. Deine Downloads bleiben erhalten.",
+    "clearCacheSuccess": "Cache wurde geleert.",
+    "clearCacheError": "Cache konnte nicht geleert werden.",
+    "success": "Erfolg",
+    "error": "Fehler"
+  },
+  "whatsNew": {
+    "empty": "Kein Änderungsprotokoll verfügbar",
+    "title": "Neu in <brand>{{appName}}</brand>",
+    "version": "Version {{version}}",
+    "versionRange": "Versionen {{from}} – {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Version {{version}} · {{date}}",
+    "features": "Neue Funktionen",
+    "improvements": "Verbesserungen",
+    "fixes": "Fehlerbehebungen"
+  },
+  "onboarding": {
+    "skip": "Überspringen",
+    "getStarted": "Loslegen"
+  },
+  "version": {
+    "label": "Version {{version}}",
+    "withBuildType": "Version {{version}} – {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Das Ändern des Erscheinungsbilds gilt für die gesamte App",
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "mushafSettings": {
+    "title": "Mushaf-Einstellungen",
+    "loadingSample": "Vorschau wird geladen…",
+    "translationError": "Fehler beim Laden der Übersetzung",
+    "transliterationError": "Fehler beim Laden der Transliteration",
+    "on": "EIN",
+    "off": "AUS",
+    "viewTypeHeader": "Ansichtsart",
+    "viewMushaf": "Mushaf",
+    "viewList": "Liste",
+    "scrollDirectionHeader": "Scrollrichtung",
+    "horizontal": "Horizontal",
+    "vertical": "Vertikal",
+    "pageDesignHeader": "Seitendesign",
+    "fullscreen": "Vollbild",
+    "book": "Buch",
+    "readingThemeHeader": "Lesedesign",
+    "system": "System",
+    "wordByWordHeader": "Wort für Wort",
+    "wordByWord": "Wort für Wort",
+    "englishMeanings": "Englische Bedeutungen",
+    "translation": "Übersetzung",
+    "transliteration": "Transliteration",
+    "arabicFontSize": "Arabische Schriftgröße",
+    "fontSize": "Schriftgröße",
+    "translationSource": "Aktiv: Saheeh International Übersetzung mit Fußnoten",
+    "textThicknessHeader": "Schriftstärke",
+    "divineNamesHeader": "Göttliche Namen",
+    "highlightAllah": "Allah / Rabb hervorheben",
+    "highlightAllahHelper": "Hebt den Namen Allahs und göttliche Bezeichnungen wie Rabb im Mushaf hervor.",
+    "thematicHighlighting": "Thematische Hervorhebung",
+    "thematicHelper": "Wechselnde Hervorhebung nach thematischem Abschnitt",
+    "fontHeader": "Schriftart",
+    "tajweedColoring": "Tadschwid-Färbung",
+    "tajweedDescription": "Tadschwid-Regeln farblich hervorheben",
+    "rewayahHeader": "Riwaya",
+    "nowReading": "Aktuell gelesen",
+    "currentlyReading": "Aktuelle Riwaya",
+    "rewayahExpandLabel": "Riwaya: {{name}}. Zum Ändern aufklappen.",
+    "rewayahCollapseLabel": "Riwaya: {{name}}. Zum Ändern einklappen.",
+    "previewUnavailableHeader": "Textvorschau noch nicht verfügbar",
+    "previewUnavailableLabel": "{{name}}, Textvorschau noch nicht verfügbar",
+    "showDifferences": "Unterschiede anzeigen",
+    "colorLegend": "Farblegende",
+    "fonts": {
+      "dkV1": {
+        "label": "Medina 1405",
+        "description": "Klassischer König-Fahd-Komplex"
+      },
+      "dkV2": {
+        "label": "Medina 1421",
+        "description": "Moderner König-Fahd-Komplex"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Südasiatischer Nastaliq-Stil"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "Medina-Druck 1441H, Zeichen für Zeichen"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Normal",
+        "description": "Originale Mushaf-Stärke"
+      },
+      "medium": {
+        "label": "Mittel",
+        "description": "Etwas kräftiger"
+      },
+      "bold": {
+        "label": "Fett",
+        "description": "Maximale Deutlichkeit"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Markiert Wörter, die von Hafs abweichen. Tadschwid-Regeln auf Buchstabenebene werden für diese Riwaya nicht hervorgehoben.",
+      "ibnKathir": "Markiert Wörter, die von Hafs abweichen, und hebt die Sila (Pronomendehnung) bei Ibn Kathir hervor. Tadschwid-Regeln auf Buchstabenebene werden nicht hervorgehoben.",
+      "nafi": "Hebt die im Druck-Mushaf des König-Fahd-Komplexes kodierten Regeln hervor: Tashil, Ibdal, Madd al-Badal, Taghliz al-Lam, Sila und echte Wortvarianten. Taqlil, Tarqiq ar-Ra und Naql werden noch nicht unterstützt.",
+      "abuAmr": "Markiert nur echte Wortvarianten auf Buchstabenebene gegenüber Hafs. Spezifische Tadschwid-Regeln von Abu Amr (Idgham Kabir, Imala) werden noch nicht hervorgehoben."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Wortvariante",
+        "description": "Unterschied auf Buchstabenebene gegenüber Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Wortvariante",
+        "description": "Echter Unterschied auf Buchstabenebene gegenüber Hafs"
+      },
+      "vowelShift": {
+        "label": "Vokal-/Moduswechsel",
+        "description": "Nur Änderung des Endvokals oder Modus"
+      },
+      "silah": {
+        "label": "Sila",
+        "description": "Zeichen für Pronomendehnung (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Madd al-Badal",
+        "description": "Langer Vokal nach einem Hamza"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhala",
+        "description": "Abgeschwächte Hamza-Aussprache"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Hamza durch langen Vokal ersetzt"
+      },
+      "taghliz": {
+        "label": "Taghliz al-Lam",
+        "description": "Dunkles Lam in Allah nach emphatischen Buchstaben"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Wortvariante",
+        "silah": "Sila"
+      },
+      "descriptions": {
+        "wordVariant": "Wort, das anders gelesen wird als bei Hafs",
+        "silah": "Zeichen für Pronomendehnung (ۥ / ۦ)",
+        "silahDifference": "Zeichen für Pronomendehnung (ۥ / ۦ), das von Hafs abweicht"
+      },
+      "summary": {
+        "words": "Färbt Wörter ein, die anders als bei Hafs gelesen werden. Ausspracheregeln wie Tashil, Imala und Taqlil werden nicht hervorgehoben.",
+        "wordsAndSilah": "Färbt Wörter ein, die anders als bei Hafs gelesen werden, und markiert Sila-Zeichen. Ausspracheregeln wie Tashil, Imala und Taqlil werden nicht hervorgehoben."
+      }
+    },
+    "hafsOnlyFont": "Nur für Hafs. Dieser Schriftart fehlen Zeichen, die in {{rewayah}} verwendet werden.",
+    "hafsOnlyTajweed": "Nur für Hafs. Wird für {{rewayah}} nicht angezeigt.",
+    "fallback": {
+      "title": "{{rewayah}} konnte nicht geladen werden",
+      "body": "Stattdessen wird Hafs angezeigt. {{rewayah}} bleibt deine ausgewählte Riwaya und wird beim nächsten App-Start erneut versucht.",
+      "retryLabel": "Laden von {{rewayah}} erneut versuchen",
+      "retry": "Erneut versuchen",
+      "keepLabel": "Weiter in Hafs lesen",
+      "keep": "Bei Hafs bleiben"
+    },
+    "rewayahNotice": {
+      "nowReading": "Aktuell gelesen",
+      "stillShowing": "Es wird weiterhin {{rewayah}} angezeigt.",
+      "showingInstead": "Stattdessen wird {{rewayah}} angezeigt.",
+      "tryAgain": "Bitte versuche es erneut."
+    },
+    "communityReflections": "Community-Reflexionen",
+    "communityReflectionsHelper": "Community-Reflexionen unter jedem Vers in der Listenansicht anzeigen",
+    "indopakHafsOnly": "IndoPak unterstützt nur Hafs. Bei Wahl einer anderen Riwaya wechselt die Schriftart zu {{font}}.",
+    "qcfOtherRewayat": "Die Druckzeichen von Mushaf 1440 gelten für Hafs. Andere Riwayat werden in {{font}} angezeigt.",
+    "recitation": {
+      "checkLabel": "Meine Rezitation prüfen",
+      "checkHelper": "Markiert ein Wort rot, wenn du es möglicherweise ausgelassen oder anders gesprochen hast. Tadschwid und Vokalzeichen werden nicht geprüft.",
+      "hapticsLabel": "Bei Fehlern vibrieren",
+      "historyLabel": "Rezitationsverlauf",
+      "historyHelper": "Welche Verse du rezitiert hast – wird nur lokal auf diesem Gerät gespeichert. Audio wird niemals gespeichert.",
+      "historyConfirmTitle": "Rezitationsverlauf löschen?",
+      "historyConfirmMessage": "Löscht die auf diesem Gerät gespeicherten Verse, Texteinblicke und Pausen deiner Rezitationen.",
+      "modelLabel": "Erkennungsmodell",
+      "modelHelper": "Wird vom Mikrofon in der Mushaf-Leiste genutzt, um deiner Rezitation zu folgen. Läuft lokal auf deinem Gerät; Audio verlässt dein Telefon nie. Nur für Hafs.",
+      "modelDownloading": "Download läuft ({{percent}} %)",
+      "modelDownloaded": "Heruntergeladen, {{size}} MB",
+      "modelNotDownloaded": "Nicht heruntergeladen, {{size}} MB",
+      "removeModel": "Erkennungsmodell entfernen",
+      "removeTitle": "Erkennungsmodell entfernen?",
+      "removeMessage": "Gibt {{size}} MB frei. Beim nächsten Tippen auf das Mikrofon wird es erneut geladen."
+    },
+    "recitationHeader": "Rezitation"
+  }
+}

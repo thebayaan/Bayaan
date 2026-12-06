@@ -1,0 +1,101 @@
+{
+  "locale": "en",
+  "featureGraphic": {
+    "badge": "100% FREE & AD-FREE",
+    "headline": "Read, Listen & Reflect",
+    "subheadline": "Digital Khatt Mushaf, 200+ Reciters & Daily Adhkar"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "DIGITAL KHATT MUSHAF",
+      "headline": "Crisp Uthmani Mushaf",
+      "subheadline": "Follow every verse live with synchronized audio highlighting",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "Al-Fatihah",
+        "subtitle": "Page 1 · Juz 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "Follow-Along Active · Hafs 'an 'Asim"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ RECITERS OFFLINE",
+      "headline": "200+ World Reciters",
+      "subheadline": "Download any Surah for gapless offline listening anytime",
+      "mockup": {
+        "screen": "reciters",
+        "title": "Mishary Rashid Alafasy",
+        "subtitle": "Surah Al-Kahf · Offline Ready",
+        "highlight": "Abdul Basit · Al-Husary · Al-Shuraim",
+        "meta": "200+ Qaris · Murattal & Mujawwad",
+        "reciterImage": "Mishary-Alafasi.jpeg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 AUTHENTIC REWAYAT",
+      "headline": "Eight Authentic Qira'at",
+      "subheadline": "Switch effortlessly between Hafs, Warsh, Qalun, Shu'bah & more",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "Select Rewayah",
+        "subtitle": "Authentic Mushaf & Matching Audio",
+        "highlight": "Hafs · Warsh · Qalun · Shu'bah · Ad-Duri · As-Susi",
+        "meta": "8 Verified Rewayat"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "TRANSLATION & TAFSIR",
+      "headline": "Word-by-Word & Tafsir",
+      "subheadline": "Understand every verse with clear translations and classical Tafsir",
+      "mockup": {
+        "screen": "translation",
+        "title": "Surah Al-Mulk · 67:1",
+        "subtitle": "Word-by-Word · Tafsir Ibn Kathir",
+        "highlight": "Blessed is He in whose hand is dominion",
+        "meta": "Offline Study Mode"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "ADHKAR AUDIO & TASBEEH",
+      "headline": "Daily Adhkar & Tasbeeh",
+      "subheadline": "Guided morning and evening supplications with audio and counter",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "Morning Adhkar",
+        "subtitle": "Guided Audio · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "Hisn al-Muslim · Smart Reminders"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "FREE & OPEN SOURCE",
+      "headline": "Live Recitation & Zero Ads",
+      "subheadline": "Private on-device tracking, ambient sounds, and home widgets",
+      "mockup": {
+        "screen": "recitation",
+        "title": "Live Recitation",
+        "subtitle": "On-Device Mic · Ambient Rain",
+        "highlight": "100% Free · No Ads · Open Source",
+        "meta": "Widgets · In-Car Audio · Dark Mode"
+      }
+    }
+  ]
+}

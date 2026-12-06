@@ -43,6 +43,7 @@ import {showToast} from '@/utils/toastUtils';
 beforeEach(() => {
   mockService.rewayah = 'hafs';
   mockSettings.rewayah = 'hafs';
+  mockSettings.mushafRenderer = 'dk_v2';
   jest.mocked(showToast).mockClear();
 });
 
@@ -61,10 +62,26 @@ describe('restoreSavedRewayah toasts', () => {
     expect(showToast).toHaveBeenCalledWith('يُفتح برواية', 'ورش');
   });
 
+  it('Arabic: a font-change toast uses the localized Madani font label', async () => {
+    await i18n.changeLanguage('ar');
+    mockSettings.mushafRenderer = 'dk_indopak';
+    mockSettings.setRewayah.mockImplementationOnce((id: string) => {
+      mockSettings.rewayah = id;
+      mockSettings.mushafRenderer = 'dk_v2';
+    });
+    await restoreSavedRewayah('warsh');
+    expect(showToast).toHaveBeenCalledWith(
+      'يُفتح برواية ورش',
+      'الخط الهندي الباكستاني يعرض رواية حفص فقط، لذا أصبح الخط المدني 1421.',
+    );
+  });
+
   it('Arabic: a failed switch is reported in Arabic', async () => {
     await i18n.changeLanguage('ar');
     mockService.switchRewayah.mockRejectedValueOnce(new Error('db'));
-    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const error = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     await restoreSavedRewayah('warsh');
     error.mockRestore();
     expect(showToast).toHaveBeenCalledWith(

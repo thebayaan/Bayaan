@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "ക്യൂ ശൂന്യമാണ്",
+    "verseShort": "ആയത്ത് {{verse}}",
+    "nowPlaying": "ഇപ്പോൾ പ്ലേ ചെയ്യുന്നത്",
+    "upNext": "അടുത്തത്",
+    "played": "കേട്ടവ",
+    "remove": "ക്യൂവിൽ നിന്ന് {{title}} നീക്കുക",
+    "playNext": "അടുത്തതായി പ്ലേ ചെയ്യുക",
+    "repeatAll": "എല്ലാം ആവർത്തിക്കുക",
+    "repeatOne": "ഒന്ന് ആവർത്തിക്കുക",
+    "moveUp": "മുകളിലേക്ക് നീക്കുക",
+    "moveDown": "താഴേക്ക് നീക്കുക",
+    "reorder": "{{title}} ക്രമം മാറ്റുക",
+    "reorderHint": "ക്യൂവിൽ നീക്കാൻ വലിച്ചിടുക",
+    "moreFor": "{{title}} എന്നതിനുള്ള കൂടുതൽ ഓപ്ഷനുകൾ",
+    "clearUpNext": "അടുത്തവ മായ്ക്കുക",
+    "nothingNext": "അടുത്തതായി ഒന്നുമില്ല"
+  },
+  "panes": {
+    "text": "പാഠം",
+    "queue": "ക്യൂ",
+    "reciters": "ഖാരിഉകൾ"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "നമസ്കാരം",
+      "studio": "സ്റ്റുഡിയോ"
+    },
+    "untagged": "ടാഗ് ചെയ്യാത്തവ",
+    "addRecitation": "പാരായണം ചേർക്കുക",
+    "emptyTitle": "ഇതുവരെ അപ്‌ലോഡുകളില്ല",
+    "emptySubtitle": "ഇവിടെ കാണാൻ പാരായണങ്ങൾ അപ്‌ലോഡ് ചെയ്യുക"
+  },
+  "uploadPlaceholder": {
+    "hint": "സൂറയുടെ പാഠവും വിശദാംശങ്ങളും കാണാൻ ഈ പാരായണത്തിന് ടാഗ് ചേർക്കുക",
+    "editDetails": "വിശദാംശങ്ങൾ തിരുത്തുക"
+  },
+  "verse": {
+    "footnote": "അടിക്കുറിപ്പ്",
+    "footnoteContentUnavailable": "അടിക്കുറിപ്പ് ഉള്ളടക്കം ലഭ്യമല്ല",
+    "footnoteDataUnavailable": "അടിക്കുറിപ്പ് വിവരങ്ങൾ ലഭ്യമല്ല",
+    "wbwHafsNotice": "പദാനുപദ അർത്ഥം ഹഫ്സ് രിവായത്തിലാണ് കാണിക്കുന്നത്",
+    "textUnavailable": "ആയത്ത് പാഠം ലോഡ് ചെയ്യാനായില്ല.",
+    "loadingText": "ആയത്ത് പാഠം ലോഡ് ചെയ്യുന്നു"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}}-ൽ {{name}} പാരായണം കേൾക്കുക",
+    "thisReciter": "ഈ ഖാരിഅ്",
+    "notFound": "ഖാരിഇനെ കണ്ടെത്തിയില്ല",
+    "notFoundHint": "ഈ ഖാരിഅ് ഇപ്പോൾ ആപ്പിൽ ലഭ്യമല്ല.",
+    "myUploads": "എന്റെ അപ്‌ലോഡുകൾ",
+    "sort": {
+      "asc": "ക്രമം",
+      "desc": "വിപരീതം",
+      "revelation": "അവതരണം"
+    },
+    "searchPlaceholder": "സൂറകൾ തിരയുക",
+    "noSurahsAvailable": "സൂറകളൊന്നും ലഭ്യമല്ല",
+    "noSurahsFound": "സൂറകളൊന്നും കണ്ടെത്തിയില്ല",
+    "juzAmma": "ജുസ്അ് അമ്മ",
+    "playAll": "എല്ലാം പ്ലേ ചെയ്യുക",
+    "favorite": "പ്രിയപ്പെട്ടത്",
+    "favorited": "പ്രിയപ്പെട്ടവയിൽ",
+    "downloaded": "ഡൗൺലോഡ് ചെയ്തു",
+    "surahCount_one": "{{count}} സൂറ",
+    "surahCount_other": "{{count}} സൂറകൾ",
+    "rewayatCount_one": "{{count}} രിവായത്ത്",
+    "rewayatCount_other": "{{count}} രിവായത്തുകൾ",
+    "downloadAll": {
+      "alreadyTitle": "മുമ്പേ ഡൗൺലോഡ് ചെയ്തതാണ്",
+      "alreadyMessage": "ഈ രിവായത്തിൽ കാണിക്കുന്ന എല്ലാ സൂറകളും മുമ്പേ ഡൗൺലോഡ് ചെയ്തിട്ടുണ്ട്.",
+      "stoppedTitle": "ഡൗൺലോഡ് നിർത്തി",
+      "stoppedMessage_one": "നിർത്തുന്നതിന് മുമ്പ് {{count}} സൂറ ഡൗൺലോഡ് ചെയ്തു.",
+      "stoppedMessage_other": "നിർത്തുന്നതിന് മുമ്പ് {{count}} സൂറകൾ ഡൗൺലോഡ് ചെയ്തു.",
+      "finishedTitle": "ഡൗൺലോഡ് പൂർത്തിയായി",
+      "finishedMessage": "{{downloaded}} ഡൗൺലോഡ് ചെയ്തു, {{failed}} പരാജയപ്പെട്ടു. ബാക്കിയുള്ളവയ്ക്കായി വീണ്ടും ടാപ്പ് ചെയ്യുക.",
+      "completeTitle": "ഡൗൺലോഡ് പൂർത്തിയായി",
+      "completeMessage": "{{reciter}} പാരായണം ചെയ്ത എല്ലാ സൂറകളും ഇപ്പോൾ ഓഫ്‌ലൈനിൽ ലഭ്യമാണ്.",
+      "errorTitle": "ഡൗൺലോഡ് പിശക്",
+      "errorMessage": "ചില ഡൗൺലോഡുകൾ പരാജയപ്പെട്ടിരിക്കാം.",
+      "stoppedOnLeave": "എല്ലാ ഡൗൺലോഡുകളും നിർത്തി",
+      "stoppedOnLeaveHint": "തുടരാൻ ഖാരിഇന്റെ പേജ് വീണ്ടും തുറക്കുക.",
+      "cancelA11y": "എല്ലാ സൂറകളും ഡൗൺലോഡ് ചെയ്യുന്നത് റദ്ദാക്കുക",
+      "allDownloadedA11y": "എല്ലാ സൂറകളും ഡൗൺലോഡ് ചെയ്തു",
+      "downloadA11y": "എല്ലാ സൂറകളും ഡൗൺലോഡ് ചെയ്യുക"
+    }
+  },
+  "adhkar": {
+    "otherSection": "മറ്റുള്ളവ",
+    "playAll": "എല്ലാം പ്ലേ ചെയ്യുക",
+    "resume": "പുനരാരംഭിക്കുക",
+    "hideInfo": "വിവരങ്ങൾ മറയ്ക്കുക",
+    "showInfo": "വിവരങ്ങൾ കാണിക്കുക",
+    "reciteTimes_one": "{{count}} തവണ ചൊല്ലുക",
+    "reciteTimes_other": "{{count}} തവണ ചൊല്ലുക",
+    "repeatTimes": "{{times}}× ആവർത്തിക്കുക",
+    "dhikrCount_one": "{{count}} ദിക്ർ",
+    "dhikrCount_other": "{{count}} അദ്കാർ",
+    "tasbeeh": {
+      "a11yLabel": "തസ്ബീഹ് കൗണ്ടർ, {{target}}-ൽ {{current}}",
+      "a11yHint": "എണ്ണം കൂട്ടാൻ ടാപ്പ് ചെയ്യുക",
+      "complete": "പൂർത്തിയായി",
+      "tapToCount": "എണ്ണാൻ ടാപ്പ് ചെയ്യുക",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "കൗണ്ടർ റീസെറ്റ് ചെയ്യുക",
+      "resetA11yHint": "എണ്ണം പൂജ്യത്തിലേക്ക് റീസെറ്റ് ചെയ്യുന്നു"
+    },
+    "a11y": {
+      "copyArabic": "അറബി പാഠം പകർത്തുക",
+      "addBookmark": "ബുക്ക്മാർക്ക് ചേർക്കുക",
+      "removeBookmark": "ബുക്ക്മാർക്ക് നീക്കുക",
+      "shareDhikr": "ദിക്ർ പങ്കിടുക",
+      "layoutSettings": "ലേഔട്ട് ക്രമീകരണങ്ങൾ",
+      "playAudio": "ഓഡിയോ പ്ലേ ചെയ്യുക",
+      "pauseAudio": "ഓഡിയോ താൽക്കാലികമായി നിർത്തുക",
+      "enableRepeat": "ആവർത്തനം ഓൺ ചെയ്യുക",
+      "disableRepeat": "ആവർത്തനം ഓഫ് ചെയ്യുക",
+      "showInstruction": "നിർദ്ദേശം കാണിക്കുക",
+      "hideInstruction": "നിർദ്ദേശം മറയ്ക്കുക",
+      "playAll": "എല്ലാം പ്ലേ ചെയ്യുക",
+      "pauseAll": "എല്ലാം താൽക്കാലികമായി നിർത്തുക",
+      "resumeAll": "എല്ലാം പുനരാരംഭിക്കുക"
+    }
+  },
+  "playback": {
+    "failedTitle": "ഈ പാരായണം പ്ലേ ചെയ്യാനായില്ല",
+    "failedHint": "നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക."
+  },
+  "car": {
+    "ayahOf": "{{total}}-ൽ ആയത്ത് {{ayah}}"
+  },
+  "a11y": {
+    "openPlayer": "പൂർണ്ണ പ്ലെയർ തുറക്കുന്നു",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "ഖാരിഇന്റെ പ്രൊഫൈൽ തുറക്കുന്നു",
+    "skipBack": "{{seconds}} സെക്കൻഡ് പിന്നിലേക്ക്",
+    "skipForward": "{{seconds}} സെക്കൻഡ് മുന്നിലേക്ക്",
+    "previous": "മുൻപത്തേത്",
+    "next": "അടുത്തത്",
+    "love": "ഇഷ്ടപ്പെടുക",
+    "displayOptions": "പ്രദർശന ഓപ്ഷനുകൾ",
+    "speed": "പ്ലേബാക്ക് വേഗത",
+    "repeat": "ആവർത്തിക്കുക",
+    "repeatOff": "ഓഫ്",
+    "repeatAll": "എല്ലാം",
+    "repeatOne": "ഒന്ന്",
+    "sleepTimer": "സ്ലീപ്പ് ടൈമർ",
+    "ambient": "പശ്ചാത്തല ശബ്ദങ്ങൾ",
+    "followAlong": "പാരായണം പിന്തുടരുക",
+    "queue": "ക്യൂ",
+    "moreOptions": "കൂടുതൽ ഓപ്ഷനുകൾ",
+    "closePlayer": "പ്ലെയർ അടയ്ക്കുക",
+    "openFullProfile": "പൂർണ്ണ പ്രൊഫൈൽ തുറക്കുക"
+  }
+}

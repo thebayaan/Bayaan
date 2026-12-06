@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "Bayaan menggunakan mikrofon untuk mengikut bacaan Al-Quran anda secara langsung. Audio kekal pada peranti anda sahaja.",
+    "NSAppleMusicUsageDescription": "Aplikasi ini menggunakan pustaka muzik untuk memainkan audio.",
+    "NSCameraUsageDescription": "Aplikasi ini tidak menggunakan kamera."
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

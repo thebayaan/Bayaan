@@ -1,0 +1,101 @@
+{
+  "locale": "ms",
+  "featureGraphic": {
+    "badge": "100% PERCUMA & TANPA IKLAN",
+    "headline": "Baca, Dengar & Hayati",
+    "subheadline": "Mushaf Digital Khatt, 200+ Qari & Zikir Harian"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "MUSHAF DIGITAL KHATT",
+      "headline": "Mushaf Uthmani Jelas",
+      "subheadline": "Sorotan ayat serentak mengikut bacaan audio secara langsung",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "Al-Fatihah",
+        "subtitle": "Muka Surat 1 · Juzuk 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "Ikut Bacaan · Mushaf Uthmani"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ QARI OFFLINE",
+      "headline": "200+ Qari Terkemuka",
+      "subheadline": "Muat turun surah pilihan untuk didengar tanpa talian bila-bila",
+      "mockup": {
+        "screen": "reciters",
+        "title": "Mishary Rashid Alafasy",
+        "subtitle": "Surah Yasin · Sedia Offline",
+        "highlight": "Abdul Basit · Al-Husary · Al-Shuraim",
+        "meta": "200+ Qari · Ulangan Hafazan",
+        "reciterImage": "Mishary-Alafasi.jpeg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 RIWAYAT MUKTABAR",
+      "headline": "8 Riwayat Qiraat Sahih",
+      "subheadline": "Tukar mudah antara Hafs, Warsh, Qalun, Shu'bah dan lain-lain",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "Pilih Riwayat",
+        "subtitle": "Mushaf & Bacaan Qari Sepadan",
+        "highlight": "Hafs · Warsh · Qalun · Shu'bah · Ad-Duri · As-Susi",
+        "meta": "8 Riwayat Disahkan"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "TERJEMAHAN MELAYU",
+      "headline": "Terjemahan & Tafsir Ayat",
+      "subheadline": "Fahami setiap ayat melalui maksud perkataan dan tafsir pilihan",
+      "mockup": {
+        "screen": "translation",
+        "title": "Surah Al-Mulk · 67:1",
+        "subtitle": "Bahasa Melayu · Tafsir Ibn Kathir",
+        "highlight": "Maha Berkat Tuhan yang menguasai pemerintahan",
+        "meta": "Mod Bacaan Offline"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "ZIKIR AUDIO & TASBIH",
+      "headline": "Zikir Pagi & Petang",
+      "subheadline": "Himpunan zikir dan doa harian bersama audio serta tasbih",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "Zikir Pagi",
+        "subtitle": "Audio Terpandu · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "Hisnul Muslim · Peringatan Harian"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "PERCUMA & TANPA IKLAN",
+      "headline": "Jejak Bacaan Tanpa Iklan",
+      "subheadline": "Privasi penuh di peranti, bunyi alam, widget & sumber terbuka",
+      "mockup": {
+        "screen": "recitation",
+        "title": "Jejak Bacaan Langsung",
+        "subtitle": "Mikrofon Peranti · Bunyi Hujan",
+        "highlight": "100% Percuma · Tanpa Iklan · Sumber Terbuka",
+        "meta": "Widget · Audio Kereta · Mod Gelap"
+      }
+    }
+  ]
+}

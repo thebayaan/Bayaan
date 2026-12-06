@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "त्रुटि",
+    "unexpected": "एक अप्रत्याशित त्रुटि हुई। कृपया फिर प्रयास करें।",
+    "storageLoadFailed": "स्टोरेज जानकारी लोड नहीं हो सकी",
+    "timestampsUnavailable": "इस सूरा पर इस क़ारी के लिए समय-चिह्न उपलब्ध नहीं हैं। कोई अन्य क़ारी चुनें।"
+  },
+  "toasts": {
+    "showingInHafs": "हफ़्स में दिखाया जा रहा है",
+    "nowReading": "अभी पढ़ रहे हैं"
+  },
+  "importAudio": {
+    "fileImported": "फ़ाइल आयात हो गई",
+    "editDetails": "विवरण संपादित करें"
+  },
+  "uploads": {
+    "unknownReciter": "अज्ञात",
+    "categories": {
+      "dua": "दुआ",
+      "lecture": "तक़रीर",
+      "tafsir": "तफ़सीर",
+      "other": "तिलावत"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} बाइट",
+    "kb": "{{value}} केबी",
+    "mb": "{{value}} एमबी",
+    "gb": "{{value}} जीबी"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} घं {{minutes}} मि",
+    "hours": "{{hours}} घं",
+    "minutes": "{{minutes}} मि"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "चलाने के लिए तैयार",
+    "selectReciters": "चलाने के लिए क़ारी चुनें",
+    "morningReflections": {
+      "title": "सुबह का तदब्बुर",
+      "description": "शुक्र और उम्मीद जगाने वाली प्रेरणादायक सूरतों के साथ अपने दिन की शुरुआत करें"
+    },
+    "quickListen": {
+      "title": "संक्षिप्त श्रवण",
+      "subtitle": "5-15 मिनट",
+      "description": "सफ़र या छोटे विराम के दौरान सुनने के लिए उत्तम"
+    },
+    "heartSofteners": {
+      "title": "दिल को नरम करने वाली",
+      "description": "भावुक और दिल को छू लेने वाली तिलावतें जो रूह को गहराई से झकझोरती हैं"
+    },
+    "storiesProphets": {
+      "title": "अंबिया के क़िस्से",
+      "description": "अल्लाह के रसूलों के वाक़ियात बयान करने वाली सूरतें"
+    },
+    "protectionHealing": {
+      "title": "हिफ़ाज़त और शिफ़ा",
+      "description": "रुक़याह और अल्लाह की पनाह माँगने की सूरतें"
+    },
+    "mostLoved": {
+      "title": "सबसे ज़्यादा पसंद की गईं",
+      "description": "दुनिया भर के श्रोताओं के दिलों से जुड़ी लोकप्रिय तिलावतें"
+    },
+    "eveningSerenity": {
+      "title": "शाम का सुकून",
+      "description": "शाम के शांत चिंतन के लिए सुकून देने वाली सूरतें"
+    },
+    "fridayEssentials": {
+      "title": "जुमे की सूरतें",
+      "description": "सूरा अल-कहफ़ और जुमे के दिन की अन्य मुस्तहब तिलावतें"
+    },
+    "focusStudy": {
+      "title": "एकाग्रता और अध्ययन",
+      "description": "पृष्ठभूमि में सुनने के लिए सधी हुई और स्पष्ट तिलावतें"
+    },
+    "juzAmma": {
+      "title": "अम्मा पारा",
+      "subtitle": "30वाँ पारा",
+      "description": "आख़िरी पारे की छोटी सूरतों का पूरा संग्रह"
+    },
+    "memorizationStation": {
+      "title": "हिफ़्ज़ केंद्र",
+      "description": "हिफ़्ज़ की शुरुआत करने वालों के लिए आदर्श छोटी सूरतें"
+    },
+    "appEssentials": {
+      "title": "{{appName}} विशेष",
+      "description": "हर श्रोता के लिए हमारी प्रमुख सिफारिशें"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "{{appName}} में आपका स्वागत है",
+      "subtitle": "एक नया अध्याय",
+      "description": "ख़ूबसूरत मुसहफ़, आयत हाइलाइटिंग, शब्द-दर-शब्द अनुवाद, अज़कार, परिवेश ध्वनियाँ और बहुत कुछ।"
+    },
+    "mushaf": {
+      "title": "मुसहफ़",
+      "description": "संपूर्ण उस्मानी लिपि, ख़ूबसूरत तजवीद रंग और एकाग्र पठन मोड के साथ समर्पित रीडिंग स्क्रीन।"
+    },
+    "highlighting": {
+      "title": "तिलावत के साथ चलें",
+      "description": "तिलावत के साथ हर आयत हाइलाइट होती है ताकि आपकी जगह कभी न खोए। अधिकांश पसंदीदा क़ारियों के लिए उपलब्ध, और जल्द सभी क़ारियों के लिए।"
+    },
+    "memorize": {
+      "title": "सुनकर हिफ़्ज़ करें",
+      "description": "एक आयत दोहराएँ, आयतों की सीमा चलाएँ या पूरा पृष्ठ लूप करें। हिफ़्ज़ और दोहराई के लिए बेहतरीन।"
+    },
+    "uploads": {
+      "title": "निजी तिलावतें",
+      "description": "अपनी ऑडियो रिकॉर्डिंग आयात करें, सूरा और क़ारी का विवरण जोड़ें और अपना निजी संग्रह व्यवस्थित करें।"
+    },
+    "ambient": {
+      "title": "परिवेश ध्वनियाँ",
+      "description": "एकाग्र अनुभव के लिए तिलावत के साथ बारिश, समुद्र, जंगल जैसी शांत प्राकृतिक ध्वनियाँ जोड़ें।"
+    },
+    "verseInteractions": {
+      "title": "आयतों के साथ अंतःक्रिया",
+      "description": "किसी भी आयत को बुकमार्क करें, हाइलाइट करें, नोट लिखें, कॉपी और शेयर करें। आपकी टिप्पणियाँ पूरे ऐप में सहेजी रहती हैं।"
+    },
+    "adhkar": {
+      "title": "अज़कार (ज़िक्र)",
+      "description": "ऑडियो प्लेबैक, “सभी चलाएँ” मोड और पसंदीदा सहेजने के साथ संपूर्ण हिस्नुल मुस्लिम संग्रह।"
+    },
+    "wbw": {
+      "title": "शब्द-दर-शब्द",
+      "description": "सीधे मुसहफ़ या प्लेयर में किसी भी शब्द पर टैप करके उसका अर्थ, उच्चारण और व्याकरण देखें।"
+    },
+    "translations": {
+      "title": "अनुवाद और तफ़सीर",
+      "description": "कई भाषाओं में दर्जनों अनुवाद और प्रामाणिक तफ़सीरें देखें, सभी ऑफ़लाइन उपयोग के लिए डाउनलोड योग्य।"
+    },
+    "themes": {
+      "title": "विषयगत हाइलाइटिंग",
+      "description": "आयतें विषय के अनुसार रंग-कोडित हैं ताकि आप एक नज़र में हर सूरा की संरचना और विषय समझ सकें।"
+    },
+    "indopak": {
+      "title": "इंडोपाक लिपि",
+      "description": "दक्षिण एशिया में प्रचलित शैली के लिए मुसहफ़ में इंडोपाक नस्तालीक़ लिपि चुनें।"
+    },
+    "widgets": {
+      "title": "विजेट्स",
+      "description": "आपकी होम स्क्रीन पर “सुनना जारी रखें”, आज की आयत, तस्बीह, इंटरैक्टिव अज़कार सत्र और भी बहुत कुछ। iPhone पर लॉक स्क्रीन विजेट्स, कंट्रोल और Siri भी मिलते हैं।"
+    },
+    "carplay": {
+      "title": "CarPlay और Android Auto",
+      "description": "अपनी कार की स्क्रीन से अपने क़ारी, सूरतें, प्लेलिस्ट और डाउनलोड चलाएँ, या बस अपनी आवाज़ से कहें।"
+    },
+    "arabic": {
+      "title": "अब अरबी में भी",
+      "description": "दाएँ-से-बाएँ लेआउट के साथ ऐप अब अरबी में उपलब्ध है। यह आपके डिवाइस की भाषा का पालन करता है और आप इसे कभी भी सेटिंग्स › भाषा में बदल सकते हैं।"
+    },
+    "adhkarPlayback": {
+      "title": "अज़कार, हर जगह",
+      "description": "iPhone पर लाइव एक्टिविटी के साथ “सभी चलाएँ” पूरे ऐप और लॉक स्क्रीन पर चलता रहता है। सुबह, शाम और क़ुरआनी दुआएँ अब मिशारी राशिद अल-अफ़ासी की आवाज़ में।"
+    },
+    "mushaf1440": {
+      "title": "मुसहफ़ 1440",
+      "description": "तजवीद रंग और तिलावत ट्रैकिंग के साथ 1441 हिजरी मदीना मुद्रण, हूबहू अक्षर रूप में। आप अक्षरों को बोल्ड बना सकते हैं और अल्लाह के नाम को हाइलाइट कर सकते हैं।"
+    },
+    "search": {
+      "title": "और स्मार्ट खोज",
+      "description": "हर खोज बार अब सबसे सटीक मिलान सबसे ऊपर दिखाता है, टाइपिंग की गलतियाँ समझता है, हरकात नज़रअंदाज़ करता है और सूरा संख्या तथा “तबारक” जैसे प्रचलित नाम समझता है।"
+    },
+    "ipad": {
+      "title": "iPad के लिए नया डिज़ाइन",
+      "description": "टैब बार की जगह साइडबार, प्लेयर स्प्लिट व्यू में खुलता है और लैंडस्केप में छपे मुसहफ़ की तरह आमने-सामने दो पृष्ठ दिखते हैं।"
+    },
+    "downloads": {
+      "title": "ऑफ़लाइन डाउनलोड",
+      "description": "इंटरनेट के बिना सुनने के लिए अलग-अलग सूरतें या पूरी प्लेलिस्ट डाउनलोड करें।"
+    },
+    "playlists": {
+      "title": "प्लेलिस्ट",
+      "description": "कस्टम प्लेलिस्ट बनाएँ, ट्रैक का क्रम बदलें और अपनी सुनने की दिनचर्या बनाएँ।"
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "अम्मा पारा",
+      "description": "क़ुरआन की आख़िरी 37 सूरतें"
+    },
+    "sevenLong": {
+      "title": "सात लंबी सूरतें",
+      "description": "अस-सब' अत-तिवाल"
+    },
+    "heartOfQuran": {
+      "title": "क़ुरआन का दिल",
+      "description": "सबसे प्रभावशाली सूरतें"
+    },
+    "dailyAdhkar": {
+      "title": "दैनिक अज़कार",
+      "description": "रोज़ाना पढ़ी जाने वाली प्रमुख सूरतें"
+    },
+    "prophets": {
+      "title": "अंबिया के क़िस्से"
+    },
+    "mercy": {
+      "title": "रहमत और मग़फ़िरत"
+    },
+    "faith": {
+      "title": "ईमान और अक़ीदा"
+    },
+    "short": {
+      "title": "छोटी सूरतें",
+      "description": "20 से कम आयतें"
+    },
+    "medium": {
+      "title": "मध्यम सूरतें",
+      "description": "20-100 आयतें"
+    },
+    "long": {
+      "title": "लंबी सूरतें",
+      "description": "100 से अधिक आयतें"
+    },
+    "meccan": {
+      "title": "प्रमुख मक्की सूरतें"
+    },
+    "medinan": {
+      "title": "प्रमुख मदनी सूरतें"
+    },
+    "mostRecited": {
+      "title": "सर्वाधिक पठित"
+    },
+    "mostLoved": {
+      "title": "समुदाय की सबसे पसंदीदा"
+    },
+    "browse": {
+      "juzAmma": "अम्मा पारा",
+      "dailyAdhkar": "दैनिक अज़कार",
+      "prophets": "अंबिया के क़िस्से",
+      "heartOfQuran": "क़ुरआन का दिल",
+      "mostRecited": "सर्वाधिक पठित",
+      "short": "छोटी सूरतें",
+      "meccan": "मक्की सूरतें",
+      "medinan": "मदनी सूरतें"
+    }
+  },
+  "juz": {
+    "amma": "अम्मा पारा"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "मुरत्तल",
+      "mojawwad": "मुजव्वद",
+      "molim": "मुअल्लिम",
+      "hadr": "हद्र"
+    },
+    "recordingTypes": {
+      "studio": "स्टूडियो",
+      "salah": "नमाज़"
+    }
+  },
+  "allahHighlight": {
+    "gold": "सुनहरा",
+    "emerald": "पन्ना हरा",
+    "blue": "नीला",
+    "rose": "गुलाबी"
+  },
+  "readingThemes": {
+    "default": "क्रीम",
+    "parchment": "पार्चमेंट",
+    "white": "सफ़ेद",
+    "sage": "सेज",
+    "rose": "गुलाबी",
+    "cool": "शीतल धूसर",
+    "sand": "रेत",
+    "darkDefault": "गहरा नेवी",
+    "darkSepia": "गहरा सेपिया",
+    "oled": "शुद्ध काला",
+    "darkSage": "गहरा सेज",
+    "charcoal": "चारकोल",
+    "indigo": "इंडिगो",
+    "darkAmber": "गहरा अंबर"
+  },
+  "adhkarTags": {
+    "daily": "दैनिक अज़कार",
+    "prayer": "नमाज़",
+    "protection": "हिफ़ाज़त",
+    "health": "सेहत और शिफ़ा",
+    "travel": "सफ़र",
+    "food": "खाना-पीना",
+    "social": "सामाजिक",
+    "nature": "प्रकृति",
+    "spiritual": "रूहानी",
+    "home": "घर और परिवार",
+    "clothing": "लिबास",
+    "general": "सामान्य"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "हफ़्स",
+      "shubah": "शु'बह",
+      "al-bazzi": "अल-बज़्ज़ी",
+      "qunbul": "क़ुम्बुल",
+      "warsh": "वर्श",
+      "qalun": "क़ालून",
+      "al-duri-abi-amr": "अद-दूरी (अबू अम्र)",
+      "al-susi": "अस-सूसी",
+      "hisham": "हिशाम",
+      "ibn-dhakwan": "इब्ने ज़कवान",
+      "khalaf-an-hamzah": "ख़लफ़ (हम्ज़ा)",
+      "khallad": "ख़ल्लाद",
+      "al-duri-al-kisai": "अद-दूरी (अल-किसाई)",
+      "abu-al-harith": "अबुल हारिस",
+      "ibn-jammaz": "इब्ने जम्माज़",
+      "ibn-wardan": "इब्ने वरदान",
+      "rawh": "रौह",
+      "ruwais": "रुवैस",
+      "idris": "इदरीस",
+      "ishaq": "इसहाक़"
+    },
+    "long": {
+      "hafs": "हफ़्स अन आसिम",
+      "shubah": "शु'बह अन आसिम",
+      "al-bazzi": "अल-बज़्ज़ी अन इब्ने कसीर",
+      "qunbul": "क़ुम्बुल अन इब्ने कसीर",
+      "warsh": "वर्श अन नाफ़ि'",
+      "qalun": "क़ालून अन नाफ़ि'",
+      "al-duri-abi-amr": "अद-दूरी अन अबू अम्र",
+      "al-susi": "अस-सूसी अन अबू अम्र",
+      "hisham": "हिशाम अन इब्ने आमिर",
+      "ibn-dhakwan": "इब्ने ज़कवान अन इब्ने आमिर",
+      "khalaf-an-hamzah": "ख़लफ़ अन हम्ज़ा",
+      "khallad": "ख़ल्लाद अन हम्ज़ा",
+      "al-duri-al-kisai": "अद-दूरी अन अल-किसाई",
+      "abu-al-harith": "अबुल हारिस अन अल-किसाई",
+      "ibn-jammaz": "इब्ने जम्माज़ अन अबू जा'फ़र",
+      "ibn-wardan": "इब्ने वरदान अन अबू जा'फ़र",
+      "rawh": "रौह अन याक़ूब",
+      "ruwais": "रुवैस अन याक़ूब",
+      "idris": "इदरीस अन ख़लफ़ अल-बज़्ज़ार",
+      "ishaq": "इसहाक़ अन ख़लफ़ अल-बज़्ज़ार"
+    },
+    "description": {
+      "hafs": "सबसे प्रचलित क़िराअत, मुस्लिम जगत के अधिकांश हिस्से में प्रयुक्त",
+      "shubah": "इमाम आसिम से दूसरी कूफ़ी रिवायत",
+      "al-bazzi": "इब्ने कसीर से मक्की रिवायत, मक्का और यमन में पढ़ी जाती है",
+      "qunbul": "इब्ने कसीर से दूसरी मक्की रिवायत",
+      "warsh": "इमाम नाफ़ि' से मदनी रिवायत — उत्तरी अफ़्रीका में प्रमुख",
+      "qalun": "इमाम नाफ़ि' से दूसरी मदनी रिवायत — लीबिया और ट्यूनीशिया के कुछ हिस्सों में पढ़ी जाती है",
+      "al-duri-abi-amr": "अबू अम्र से बसरी रिवायत — सूडान और पश्चिम अफ़्रीका के हिस्सों में प्रचलित",
+      "al-susi": "अबू अम्र से दूसरी बसरी रिवायत",
+      "hisham": "इब्ने आमिर से दमिश्क़ी रिवायत",
+      "ibn-dhakwan": "इब्ने आमिर से दूसरी दमिश्क़ी रिवायत",
+      "khalaf-an-hamzah": "हम्ज़ा से कूफ़ी रिवायत",
+      "khallad": "हम्ज़ा से दूसरी कूफ़ी रिवायत",
+      "al-duri-al-kisai": "अल-किसाई से कूफ़ी रिवायत (अद-दूरी अन अबू अम्र से भिन्न)",
+      "abu-al-harith": "अल-किसाई से दूसरी कूफ़ी रिवायत",
+      "ibn-jammaz": "अबू जा'फ़र से मदनी रिवायत (दस क़िराअतों में शामिल)",
+      "ibn-wardan": "अबू जा'फ़र से दूसरी मदनी रिवायत (दस क़िराअतों में शामिल)",
+      "rawh": "याक़ूब से बसरी रिवायत (दस क़िराअतों में शामिल)",
+      "ruwais": "याक़ूब से दूसरी बसरी रिवायत (दस क़िराअतों में शामिल)",
+      "idris": "ख़लफ़ अल-बज़्ज़ार से रिवायत (दस क़िराअतों में शामिल)",
+      "ishaq": "ख़लफ़ अल-बज़्ज़ार से दूसरी रिवायत (दस क़िराअतों में शामिल)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "वर्श",
+        "description": "इमाम नाफ़ि' से वर्श की रिवायत"
+      },
+      "qalon-an-nafi": {
+        "displayName": "क़ालून",
+        "description": "इमाम नाफ़ि' से क़ालून की रिवायत"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "अल-बज़्ज़ी",
+        "description": "इब्ने कसीर से अल-बज़्ज़ी की रिवायत"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "क़ुम्बुल",
+        "description": "इब्ने कसीर से क़ुम्बुल की रिवायत"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "अद-दूरी (अबू अम्र)",
+        "description": "अबू अम्र से अद-दूरी की रिवायत"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "अस-सूसी",
+        "description": "अबू अम्र से अस-सूसी की रिवायत"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "इब्ने ज़कवान",
+        "description": "इब्ने आमिर से इब्ने ज़कवान की रिवायत"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "हिशाम",
+        "description": "इब्ने आमिर से हिशाम की रिवायत"
+      },
+      "hafs-an-assem": {
+        "displayName": "हफ़्स",
+        "description": "इमाम आसिम से हफ़्स की रिवायत"
+      },
+      "shubah-an-assem": {
+        "displayName": "शु'बह",
+        "description": "इमाम आसिम से शु'बह की रिवायत"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "ख़लफ़ (हम्ज़ा)",
+        "description": "हम्ज़ा से ख़लफ़ की रिवायत"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "ख़ल्लाद",
+        "description": "हम्ज़ा से ख़ल्लाद की रिवायत"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "अद-दूरी (अल-किसाई)",
+        "description": "अल-किसाई से अद-दूरी की रिवायत"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "अबुल हारिस",
+        "description": "अल-किसाई से अबुल हारिस की रिवायत"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "इब्ने जम्माज़",
+        "description": "अबू जा'फ़र से इब्ने जम्माज़ की रिवायत"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "इब्ने वरदान",
+        "description": "अबू जा'फ़र से इब्ने वरदान की रिवायत"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "रुवैस और रौह",
+        "description": "याक़ूब अल-हदरमी से रुवैस और रौह की रिवायत"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "रौह",
+        "description": "याक़ूब अल-हदरमी से रौह की रिवायत"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "रुवैस",
+        "description": "याक़ूब अल-हदरमी से रुवैस की रिवायत"
+      },
+      "idris-an-khalaf": {
+        "displayName": "इदरीस",
+        "description": "ख़लफ़ अल-बज़्ज़ार से इदरीस की रिवायत"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "इसहाक़",
+        "description": "ख़लफ़ अल-बज़्ज़ार से इसहाक़ की रिवायत"
+      }
+    },
+    "people": {
+      "nafi": "नाफ़ि'",
+      "ibnKathir": "इब्ने कसीर",
+      "abuAmr": "अबू अम्र",
+      "ibnAmir": "इब्ने आमिर",
+      "asim": "आसिम",
+      "hamzah": "हम्ज़ा",
+      "kisai": "अल-किसाई",
+      "abuJafar": "अबू जा'फ़र",
+      "yaqub": "याक़ूब",
+      "khalafAlBazzar": "ख़लफ़ अल-बज़्ज़ार",
+      "warsh": "वर्श",
+      "qalun": "क़ालून",
+      "bazzi": "अल-बज़्ज़ी",
+      "qunbul": "क़ुम्बुल",
+      "duri": "अद-दूरी",
+      "susi": "अस-सूसी",
+      "ibnDhakwan": "इब्ने ज़कवान",
+      "hisham": "हिशाम",
+      "hafs": "हफ़्स",
+      "shubah": "शु'बह",
+      "khalaf": "ख़लफ़",
+      "khallad": "ख़ल्लाद",
+      "abuAlHarith": "अबुल हारिस",
+      "ibnJammaz": "इब्ने जम्माज़",
+      "ibnWardan": "इब्ने वरदान",
+      "ruwaisAndRawh": "रुवैस और रौह",
+      "rawh": "रौह",
+      "ruwais": "रुवैस",
+      "idris": "इदरीस",
+      "ishaq": "इसहाक़"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "सुबह और शाम",
+    "beforeSleep": "सोने से पहले",
+    "wakingUp": "जागने पर",
+    "badDreams": "बुरे ख़्वाब पर",
+    "fearOfSleep": "नींद में घबराहट",
+    "stirringAtNight": "रात में करवट बदलने पर",
+    "enteringRestroom": "बैतुल-ख़ला में दाख़िल होते वक़्त",
+    "leavingRestroom": "बैतुल-ख़ला से निकलते वक़्त",
+    "beforeWudu": "वुज़ू से पहले",
+    "afterWudu": "वुज़ू के बाद",
+    "leavingHome": "घर से निकलते वक़्त",
+    "enteringHome": "घर में दाख़िल होते वक़्त",
+    "goingToMosque": "मस्जिद जाते वक़्त",
+    "enteringMosque": "मस्जिद में दाख़िल होते वक़्त",
+    "leavingMosque": "मस्जिद से निकलते वक़्त",
+    "hearingAdhan": "अज़ान सुनने पर",
+    "openingPrayer": "नमाज़ शुरू करने की दुआ",
+    "duringRuku": "रुकू की दुआ",
+    "risingFromRuku": "रुकू से उठने पर",
+    "duringSujood": "सजदे की दुआ",
+    "betweenProstrations": "दो सजदों के बीच",
+    "tashahhud": "तशह्हुद",
+    "salawatInPrayer": "नमाज़ में दुरूद",
+    "beforeSalam": "सलाम से पहले",
+    "afterPrayer": "नमाज़ के बाद",
+    "sujoodTilawah": "सजदा-ए-तिलावत",
+    "qunut": "क़ुनूत",
+    "afterWitr": "वित्र के बाद",
+    "againstDistraction": "नमाज़ में वसवसे से बचाव",
+    "gettingDressed": "कपड़े पहनते वक़्त",
+    "newClothes": "नए कपड़े पहनने पर",
+    "complimentingClothes": "नए कपड़ों की दुआ",
+    "undressing": "कपड़े उतारते वक़्त",
+    "beforeEating": "खाने से पहले",
+    "afterEating": "खाने के बाद",
+    "breakingFast": "इफ़्तार के वक़्त",
+    "iftarInvitation": "इफ़्तार कराने वाले के लिए",
+    "forHost": "मेज़बान के लिए दुआ",
+    "offeredDrink": "पानी पिलाने वाले के लिए",
+    "decliningFood": "रोज़ेदार की दावत पर",
+    "startingTravel": "सफ़र की दुआ",
+    "ridingVehicle": "सवारी पर बैठते वक़्त",
+    "duringJourney": "सफ़र के दौरान",
+    "travelerAtDawn": "सफ़र में सहरी के वक़्त",
+    "travelStop": "सफ़र में पड़ाव पर",
+    "enteringTown": "शहर में दाख़िल होते वक़्त",
+    "returningHome": "सफ़र से वापसी पर",
+    "forTraveler": "मुसाफ़िर के लिए दुआ",
+    "leavingBehind": "रुख़सत लेते वक़्त",
+    "vehicleTrouble": "सवारी लड़खड़ाने पर",
+    "windBlowing": "तेज़ हवा चलने पर",
+    "whenRaining": "बारिश के वक़्त",
+    "afterRain": "बारिश के बाद",
+    "seekingRain": "बारिश की दुआ",
+    "drought": "सूखे के समय",
+    "thunder": "बिजली की गरज पर",
+    "newMoon": "नया चाँद देखने पर",
+    "firstFruits": "पहला फल देखने पर",
+    "givingSalam": "सलाम करना",
+    "respondingToSalam": "सलाम का जवाब",
+    "sneezing": "छींक आने पर",
+    "othersSneezing": "दूसरों के छींकने पर",
+    "thankingOthers": "शुक्रिया अदा करना",
+    "loveForAllah": "अल्लाह के लिए मोहब्बत",
+    "receivingBlessing": "बरकत की दुआ का जवाब",
+    "receivingForgiveness": "मग़फ़िरत की दुआ का जवाब",
+    "afterBackbiting": "ग़ीबत के बाद दुआ",
+    "offeredWealth": "माल पेश करने वाले के लिए",
+    "praisingOthers": "दूसरों की तारीफ़ पर",
+    "beingPraised": "तारीफ़ किए जाने पर",
+    "seeingMisfortune": "मुसीबतज़दा को देखने पर",
+    "avoidingEvilEye": "नज़र-ए-बद से बचाव",
+    "leavingGathering": "मजलिस के आख़िर में",
+    "inGatherings": "मजलिस में",
+    "communityEtiquette": "सामाजिक आदाब",
+    "worryAndGrief": "ग़म और परेशानी",
+    "anguish": "सख़्त तकलीफ़ में",
+    "anger": "ग़ुस्सा आने पर",
+    "tragedy": "मुसीबत के वक़्त",
+    "goodOrBadNews": "अच्छी या बुरी ख़बर पर",
+    "goodNews": "ख़ुशख़बरी पर",
+    "surprise": "हैरानी के वक़्त",
+    "fear": "डर लगने पर",
+    "disappointment": "नापसंद घटना पर",
+    "difficulty": "मुश्किल काम में",
+    "pain": "शारीरिक दर्द में",
+    "rudenessWhileFasting": "रोज़े में बदसलूकी पर",
+    "fearOfHarm": "नुक़सान के डर से",
+    "againstShaytan": "शैतान से पनाह",
+    "foilingShaytan": "शैतान की चाल नाकाम करना",
+    "fearOfShirk": "शिर्क के डर से",
+    "doubtInFaith": "ईमान में शंका होने पर",
+    "againstDajjal": "दज्जाल से हिफ़ाज़त",
+    "againstBadOmens": "बदशगुनी से बचाव",
+    "againstEnemy": "दुश्मन के ख़िलाफ़ दुआ",
+    "againstOppression": "ज़ुल्म से बचाव",
+    "meetingAdversary": "दुश्मन या हाकिम के सामने",
+    "dogBarking": "रात में कुत्ते भौंकने पर",
+    "animalsCalling": "मुर्ग़े और गधे की आवाज़ पर",
+    "protectingChildren": "बच्चों की हिफ़ाज़त",
+    "excellenceOfDhikr": "ज़िक्र की फ़ज़ीलत",
+    "excellenceOfSalawat": "दुरूद की फ़ज़ीलत",
+    "glorifyingAllah": "अल्लाह की तस्बीह",
+    "istighfar": "इस्तिग़फ़ार",
+    "istikharah": "इस्तिख़ारा",
+    "enteringMarket": "बाज़ार में दाख़िल होते वक़्त",
+    "settlingDebt": "क़र्ज़ अदायगी की दुआ",
+    "receivingLoan": "क़र्ज़ देने वाले के लिए",
+    "forGroom": "नवविवाहित के लिए दुआ",
+    "weddingNight": "शादी की रात की दुआ",
+    "newParents": "नवजात पर मुबारकबाद",
+    "beforeIntimacy": "हमबिस्तरी से पहले",
+    "visitingSick": "बीमार की अयादत",
+    "rewardOfVisiting": "अयादत का सवाब",
+    "terminalIllness": "लाइलाज बीमारी में",
+    "forDyingPerson": "मरने वाले के पास तलक़ीन",
+    "closingEyes": "मय्यत की आँखें बंद करना",
+    "janazahPrayer": "नमाज़-ए-जनाज़ा",
+    "childJanazah": "बच्चे का जनाज़ा",
+    "condolences": "ताज़ियत (संवेदना)",
+    "placingInGrave": "क़ब्र में उतारते वक़्त",
+    "afterBurial": "दफ़्न के बाद",
+    "visitingGraves": "क़ब्रिस्तान की ज़ियारत",
+    "afterSinning": "गुनाह हो जाने पर",
+    "talbiyah": "तलबियाह",
+    "atBlackStone": "हज्र-ए-असवद पर",
+    "betweenCorners": "दो रुक्नों के बीच",
+    "safaAndMarwah": "सफ़ा और मरवा पर",
+    "atMuzdalifah": "मुज़दलिफ़ा में",
+    "dayOfArafat": "अरफ़ात के दिन",
+    "stoningJamarat": "जमरात पर कंकरी मारना",
+    "slaughtering": "क़ुर्बानी और ज़बह"
+  }
+}

@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "خطا",
+    "unexpected": "خطای غیرمنتظره‌ای رخ داد. لطفاً دوباره تلاش کنید.",
+    "storageLoadFailed": "بارگذاری اطلاعات فضای ذخیره‌سازی انجام نشد",
+    "timestampsUnavailable": "زمان‌بندی آیات برای این قاری در این سوره موجود نیست. قاری دیگری را امتحان کنید."
+  },
+  "toasts": {
+    "showingInHafs": "نمایش با روایت حفص",
+    "nowReading": "در حال قرائت"
+  },
+  "importAudio": {
+    "fileImported": "فایل وارد شد",
+    "editDetails": "ویرایش جزئیات"
+  },
+  "uploads": {
+    "unknownReciter": "ناشناس",
+    "categories": {
+      "dua": "دعا",
+      "lecture": "سخنرانی",
+      "tafsir": "تفسیر",
+      "other": "تلاوت"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} بایت",
+    "kb": "{{value}} کیلوبایت",
+    "mb": "{{value}} مگابایت",
+    "gb": "{{value}} گیگابایت"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} ساعت و {{minutes}} دقیقه",
+    "hours": "{{hours}} ساعت",
+    "minutes": "{{minutes}} دقیقه"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "آماده پخش",
+    "selectReciters": "قاریان را برای پخش انتخاب کنید",
+    "morningReflections": {
+      "title": "تدبرات صبحگاهی",
+      "description": "روز خود را با سوره‌های الهام‌بخشی آغاز کنید که شکرگزاری و امید می‌بخشند"
+    },
+    "quickListen": {
+      "title": "شنیدن سریع",
+      "subtitle": "۵ تا ۱۵ دقیقه",
+      "description": "عالی برای فرصت‌های کوتاه شنیدن در مسیر رفت‌وآمد یا استراحت"
+    },
+    "heartSofteners": {
+      "title": "نرم‌کننده دل‌ها",
+      "description": "تلاوت‌های احساسی و تأثیرگذار که جان را عمیقاً آرام و دگرگون می‌کنند"
+    },
+    "storiesProphets": {
+      "title": "قصص پیامبران",
+      "description": "سوره‌های دربردارنده داستان‌های پیامبران الهی"
+    },
+    "protectionHealing": {
+      "title": "محافظت و شفا",
+      "description": "سوره‌هایی برای رقیه و پناه بردن به خداوند"
+    },
+    "mostLoved": {
+      "title": "محبوب‌ترین‌ها",
+      "description": "برگزیده‌های کاربران که در دل شنوندگان سراسر جهان جای دارند"
+    },
+    "eveningSerenity": {
+      "title": "آرامش شامگاهی",
+      "description": "سوره‌های آرام‌بخش و دلنشین، عالی برای تدبر در شبانگاه"
+    },
+    "fridayEssentials": {
+      "title": "سوره‌های روز جمعه",
+      "description": "سوره کهف و دیگر تلاوت‌های مستحب روز جمعه"
+    },
+    "focusStudy": {
+      "title": "تمرکز و مطالعه",
+      "description": "تلاوت‌های متین و روشن، مناسب برای شنیدن در پس‌زمینه"
+    },
+    "juzAmma": {
+      "title": "جزء عمّ",
+      "subtitle": "جزء سی‌ام",
+      "description": "مجموعه کامل سوره‌های کوتاه از جزء آخر"
+    },
+    "memorizationStation": {
+      "title": "ایستگاه حفظ",
+      "description": "سوره‌های کوتاه و مناسب برای آغازگران مسیر حفظ"
+    },
+    "appEssentials": {
+      "title": "برگزیده‌های {{appName}}",
+      "description": "بهترین پیشنهادهای ما برای هر شنونده"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "به {{appName}} خوش آمدید",
+      "subtitle": "فصلی نو",
+      "description": "مصحفی زیبا، برجسته‌سازی آیات، ترجمه کلمه‌به‌کلمه، اذکار، صداهای محیطی و امکانات بسیار دیگر."
+    },
+    "mushaf": {
+      "title": "مصحف",
+      "description": "صفحه مطالعه اختصاصی با خط کامل عثمانی، رنگ‌بندی زیبای تجوید و حالت مطالعه فراگیر."
+    },
+    "highlighting": {
+      "title": "همراهی با تلاوت",
+      "description": "هر آیه هم‌زمان با تلاوت برجسته می‌شود تا هرگز جای خود را گم نکنید. برای بیشتر قاریان محبوب شما در دسترس است و به‌زودی برای همه قاریان اضافه می‌شود."
+    },
+    "memorize": {
+      "title": "گوش دادن برای حفظ",
+      "description": "یک آیه را تکرار کنید، بازه‌ای از آیات را پخش کنید یا یک صفحه کامل را پشت سر هم بشنوید. عالی برای حفظ و مرور."
+    },
+    "uploads": {
+      "title": "تلاوت‌های شخصی",
+      "description": "ضبط‌های صوتی خود را وارد کنید، اطلاعات سوره و قاری را به آن‌ها بیفزایید و مجموعه شخصی خود را سامان‌دهی کنید."
+    },
+    "ambient": {
+      "title": "صداهای محیطی",
+      "description": "صداهای آرام‌بخش طبیعت مانند باران، اقیانوس، جنگل و غیره را برای تجربه‌ای متمرکزتر به تلاوت بیفزایید."
+    },
+    "verseInteractions": {
+      "title": "تعامل با آیات",
+      "description": "هر آیه‌ای را نشانک‌گذاری یا برجسته کنید، یادداشت بنویسید، کپی و به اشتراک بگذارید. یادداشت‌های شما در سراسر برنامه همگام می‌مانند."
+    },
+    "adhkar": {
+      "title": "اذکار",
+      "description": "مجموعه کامل حصن المسلم همراه با پخش صوتی، حالت پخش همه و علاقه‌مندی‌های ذخیره‌شده."
+    },
+    "wbw": {
+      "title": "کلمه‌به‌کلمه",
+      "description": "روی هر کلمه بزنید تا معنا، آوانگاری و اعراب (تجزیه نحوی) آن را مستقیماً در مصحف یا پخش‌کننده ببینید."
+    },
+    "translations": {
+      "title": "ترجمه‌ها و تفاسیر",
+      "description": "ده‌ها ترجمه و تفسیر معتبر را به زبان‌های مختلف مرور کنید؛ همگی قابل دانلود برای استفاده آفلاین."
+    },
+    "themes": {
+      "title": "برجسته‌سازی موضوعی",
+      "description": "آیات بر اساس موضوع رنگ‌بندی می‌شوند تا ساختار و موضوعات هر سوره را در یک نگاه ببینید."
+    },
+    "indopak": {
+      "title": "خط هندی‌پاکستانی",
+      "description": "برای سبک رایج در جنوب آسیا، در مصحف به خط نستعلیق هندی‌پاکستانی بروید."
+    },
+    "widgets": {
+      "title": "ابزارک‌ها",
+      "description": "ادامه شنیدن، آیه روز، تسبیح، جلسه تعاملی اذکار و موارد بیشتر در صفحه اصلی. در iPhone ابزارک‌های صفحه قفل، کنترل‌ها و Siri نیز در دسترس است."
+    },
+    "carplay": {
+      "title": "CarPlay و Android Auto",
+      "description": "قاریان، سوره‌ها، فهرست‌های پخش و دانلودهای خود را از نمایشگر خودرو پخش کنید یا با صدای خود بخواهید."
+    },
+    "arabic": {
+      "title": "اکنون به زبان عربی",
+      "description": "برنامه اکنون به زبان عربی با چیدمان راست‌به‌چپ در دسترس است. از زبان دستگاه شما پیروی می‌کند و هر زمان می‌توانید از تنظیمات › زبان آن را تغییر دهید."
+    },
+    "adhkarPlayback": {
+      "title": "اذکار در همه‌جا",
+      "description": "«پخش همه» در سراسر برنامه و روی صفحه قفل ادامه می‌یابد، همراه با فعالیت زنده در iPhone. اذکار صبح، شام و دعاهای قرآنی اکنون با صدای مشاری راشد العفاسی پخش می‌شوند."
+    },
+    "mushaf1440": {
+      "title": "مصحف 1440",
+      "description": "چاپ مدینه 1441ق، نقش‌به‌نقش، با رنگ‌بندی تجوید و ردیابی تلاوت. همچنین می‌توانید متن را ضخیم‌تر کرده و لفظ الله را برجسته کنید."
+    },
+    "search": {
+      "title": "جستجوی هوشمندتر",
+      "description": "هر نوار جستجو اکنون بهترین نتیجه را نخست نمایش می‌دهد، غلط‌های املایی را می‌بخشد، اعراب‌گذاری را نادیده می‌گیرد و شماره سوره‌ها و نام‌های معروفی مانند «تبارک» را می‌شناسد."
+    },
+    "ipad": {
+      "title": "بازطراحی‌شده برای iPad",
+      "description": "نوار کناری جایگزین نوار زبانه‌ها شده، پخش‌کننده در نمای دوقسمتی باز می‌شود و حالت افقی دو صفحه روبه‌روی هم را همچون مصحف چاپی نمایش می‌دهد."
+    },
+    "downloads": {
+      "title": "دانلودهای آفلاین",
+      "description": "سوره‌های تکی یا فهرست‌های پخش کامل را دانلود کنید تا بدون اتصال اینترنت بشنوید."
+    },
+    "playlists": {
+      "title": "فهرست‌های پخش",
+      "description": "فهرست‌های پخش دلخواه بسازید، ترتیب قطعات را تغییر دهید و برنامه شنیداری خود را بچینید."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "جزء عمّ",
+      "description": "۳۷ سوره آخر قرآن"
+    },
+    "sevenLong": {
+      "title": "هفت سوره بلند",
+      "description": "السبع الطوال"
+    },
+    "heartOfQuran": {
+      "title": "قلب قرآن",
+      "description": "تأثیرگذارترین سوره‌ها"
+    },
+    "dailyAdhkar": {
+      "title": "اذکار روزانه",
+      "description": "سوره‌هایی که معمولاً روزانه تلاوت می‌شوند"
+    },
+    "prophets": {
+      "title": "قصص پیامبران"
+    },
+    "mercy": {
+      "title": "رحمت و آمرزش"
+    },
+    "faith": {
+      "title": "ایمان و عقیده"
+    },
+    "short": {
+      "title": "سوره‌های کوتاه",
+      "description": "کمتر از ۲۰ آیه"
+    },
+    "medium": {
+      "title": "سوره‌های میانه",
+      "description": "۲۰ تا ۱۰۰ آیه"
+    },
+    "long": {
+      "title": "سوره‌های بلند",
+      "description": "بیش از ۱۰۰ آیه"
+    },
+    "meccan": {
+      "title": "سوره‌های مکی برجسته"
+    },
+    "medinan": {
+      "title": "سوره‌های مدنی برجسته"
+    },
+    "mostRecited": {
+      "title": "پرتلاوت‌ترین‌ها"
+    },
+    "mostLoved": {
+      "title": "محبوب‌ترین‌ها نزد کاربران"
+    },
+    "browse": {
+      "juzAmma": "جزء عمّ",
+      "dailyAdhkar": "اذکار روزانه",
+      "prophets": "قصص پیامبران",
+      "heartOfQuran": "قلب قرآن",
+      "mostRecited": "پرتلاوت‌ترین‌ها",
+      "short": "سوره‌های کوتاه",
+      "meccan": "سوره‌های مکی",
+      "medinan": "سوره‌های مدنی"
+    }
+  },
+  "juz": {
+    "amma": "جزء عمّ"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "مرتل",
+      "mojawwad": "مجوّد",
+      "molim": "معلّم",
+      "hadr": "حدر"
+    },
+    "recordingTypes": {
+      "studio": "استودیو",
+      "salah": "نماز"
+    }
+  },
+  "allahHighlight": {
+    "gold": "طلایی",
+    "emerald": "زمردی",
+    "blue": "آبی",
+    "rose": "صورتی"
+  },
+  "readingThemes": {
+    "default": "کرمی",
+    "parchment": "پوست‌آهویی",
+    "white": "سفید",
+    "sage": "سبز مریم‌گلی",
+    "rose": "رز",
+    "cool": "خاکستری سرد",
+    "sand": "شنی",
+    "darkDefault": "سرمه‌ای تیره",
+    "darkSepia": "سپیای تیره",
+    "oled": "سیاه خالص",
+    "darkSage": "سبز تیره",
+    "charcoal": "ذغالی",
+    "indigo": "نیلی",
+    "darkAmber": "کهربایی تیره"
+  },
+  "adhkarTags": {
+    "daily": "اذکار روزانه",
+    "prayer": "نماز",
+    "protection": "محافظت",
+    "health": "سلامتی و شفا",
+    "travel": "سفر",
+    "food": "خوردن و آشامیدن",
+    "social": "اجتماعی",
+    "nature": "طبیعت",
+    "spiritual": "معنوی",
+    "home": "خانه و خانواده",
+    "clothing": "پوشاک",
+    "general": "عمومی"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "حفص",
+      "shubah": "شعبه",
+      "al-bazzi": "بزی",
+      "qunbul": "قنبل",
+      "warsh": "ورش",
+      "qalun": "قالون",
+      "al-duri-abi-amr": "دوری (ابوعمرو)",
+      "al-susi": "سوسی",
+      "hisham": "هشام",
+      "ibn-dhakwan": "ابن ذکوان",
+      "khalaf-an-hamzah": "خلف (حمزه)",
+      "khallad": "خلاد",
+      "al-duri-al-kisai": "دوری (کسائی)",
+      "abu-al-harith": "ابوالحارث",
+      "ibn-jammaz": "ابن جماز",
+      "ibn-wardan": "ابن وردان",
+      "rawh": "روح",
+      "ruwais": "رویس",
+      "idris": "ادریس",
+      "ishaq": "اسحاق"
+    },
+    "long": {
+      "hafs": "حفص عن عاصم",
+      "shubah": "شعبه عن عاصم",
+      "al-bazzi": "بزی عن ابن کثیر",
+      "qunbul": "قنبل عن ابن کثیر",
+      "warsh": "ورش عن نافع",
+      "qalun": "قالون عن نافع",
+      "al-duri-abi-amr": "دوری عن ابی عمرو",
+      "al-susi": "سوسی عن ابی عمرو",
+      "hisham": "هشام عن ابن عامر",
+      "ibn-dhakwan": "ابن ذکوان عن ابن عامر",
+      "khalaf-an-hamzah": "خلف عن حمزه",
+      "khallad": "خلاد عن حمزه",
+      "al-duri-al-kisai": "دوری عن کسائی",
+      "abu-al-harith": "ابوالحارث عن کسائی",
+      "ibn-jammaz": "ابن جماز عن ابی جعفر",
+      "ibn-wardan": "ابن وردان عن ابی جعفر",
+      "rawh": "روح عن یعقوب",
+      "ruwais": "رویس عن یعقوب",
+      "idris": "ادریس عن خلف بزار",
+      "ishaq": "اسحاق عن خلف بزار"
+    },
+    "description": {
+      "hafs": "قرائت معیار، مورد استفاده در بخش اعظم جهان اسلام",
+      "shubah": "دومین روایت کوفی از عاصم",
+      "al-bazzi": "روایت مکی از ابن کثیر، رایج در مکه و یمن",
+      "qunbul": "دومین روایت مکی از ابن کثیر",
+      "warsh": "روایت مدنی از نافع — رایج در سراسر شمال آفریقا",
+      "qalun": "دومین روایت مدنی از نافع — رایج در لیبی و بخش‌هایی از تونس",
+      "al-duri-abi-amr": "روایت بصری از ابوعمرو — رایج در سودان و بخش‌هایی از غرب آفریقا",
+      "al-susi": "دومین روایت بصری از ابوعمرو",
+      "hisham": "روایت دمشقی از ابن عامر",
+      "ibn-dhakwan": "دومین روایت دمشقی از ابن عامر",
+      "khalaf-an-hamzah": "روایت کوفی از حمزه",
+      "khallad": "دومین روایت کوفی از حمزه",
+      "al-duri-al-kisai": "روایت کوفی از کسائی (متفاوت از دوری عن ابی عمرو)",
+      "abu-al-harith": "دومین روایت کوفی از کسائی",
+      "ibn-jammaz": "روایت مدنی از ابوجعفر (از قرائات عشره)",
+      "ibn-wardan": "دومین روایت مدنی از ابوجعفر (از قرائات عشره)",
+      "rawh": "روایت بصری از یعقوب (از قرائات عشره)",
+      "ruwais": "دومین روایت بصری از یعقوب (از قرائات عشره)",
+      "idris": "روایت از خلف بزار (از قرائات عشره)",
+      "ishaq": "دومین روایت از خلف بزار (از قرائات عشره)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "ورش",
+        "description": "روایت ورش از امام نافع"
+      },
+      "qalon-an-nafi": {
+        "displayName": "قالون",
+        "description": "روایت قالون از امام نافع"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "بزی",
+        "description": "روایت بزی از ابن کثیر"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "قنبل",
+        "description": "روایت قنبل از ابن کثیر"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "دوری (ابوعمرو)",
+        "description": "روایت دوری از ابوعمرو"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "سوسی",
+        "description": "روایت سوسی از ابوعمرو"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "ابن ذکوان",
+        "description": "روایت ابن ذکوان از ابن عامر"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "هشام",
+        "description": "روایت هشام از ابن عامر"
+      },
+      "hafs-an-assem": {
+        "displayName": "حفص",
+        "description": "روایت حفص از امام عاصم"
+      },
+      "shubah-an-assem": {
+        "displayName": "شعبه",
+        "description": "روایت شعبه از امام عاصم"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "خلف (حمزه)",
+        "description": "روایت خلف از حمزه"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "خلاد",
+        "description": "روایت خلاد از حمزه"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "دوری (کسائی)",
+        "description": "روایت دوری از کسائی"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "ابوالحارث",
+        "description": "روایت ابوالحارث از کسائی"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "ابن جماز",
+        "description": "روایت ابن جماز از ابوجعفر"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "ابن وردان",
+        "description": "روایت ابن وردان از ابوجعفر"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "رویس و روح",
+        "description": "روایت رویس و روح از یعقوب حضرمی"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "روح",
+        "description": "روایت روح از یعقوب حضرمی"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "رویس",
+        "description": "روایت رویس از یعقوب حضرمی"
+      },
+      "idris-an-khalaf": {
+        "displayName": "ادریس",
+        "description": "روایت ادریس از خلف بزار"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "اسحاق",
+        "description": "روایت اسحاق از خلف بزار"
+      }
+    },
+    "people": {
+      "nafi": "نافع",
+      "ibnKathir": "ابن کثیر",
+      "abuAmr": "ابوعمرو",
+      "ibnAmir": "ابن عامر",
+      "asim": "عاصم",
+      "hamzah": "حمزه",
+      "kisai": "کسائی",
+      "abuJafar": "ابوجعفر",
+      "yaqub": "یعقوب",
+      "khalafAlBazzar": "خلف بزار",
+      "warsh": "ورش",
+      "qalun": "قالون",
+      "bazzi": "بزی",
+      "qunbul": "قنبل",
+      "duri": "دوری",
+      "susi": "سوسی",
+      "ibnDhakwan": "ابن ذکوان",
+      "hisham": "هشام",
+      "hafs": "حفص",
+      "shubah": "شعبه",
+      "khalaf": "خلف",
+      "khallad": "خلاد",
+      "abuAlHarith": "ابوالحارث",
+      "ibnJammaz": "ابن جماز",
+      "ibnWardan": "ابن وردان",
+      "ruwaisAndRawh": "رویس و روح",
+      "rawh": "روح",
+      "ruwais": "رویس",
+      "idris": "ادریس",
+      "ishaq": "اسحاق"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "اذکار صبح و شام",
+    "beforeSleep": "پیش از خواب",
+    "wakingUp": "هنگام بیدار شدن",
+    "badDreams": "خواب ناخوشایند",
+    "fearOfSleep": "ترس در خواب",
+    "stirringAtNight": "غلتیدن در شب",
+    "enteringRestroom": "ورود به دستشویی",
+    "leavingRestroom": "خروج از دستشویی",
+    "beforeWudu": "پیش از وضو",
+    "afterWudu": "پس از وضو",
+    "leavingHome": "خروج از خانه",
+    "enteringHome": "ورود به خانه",
+    "goingToMosque": "رفتن به مسجد",
+    "enteringMosque": "ورود به مسجد",
+    "leavingMosque": "خروج از مسجد",
+    "hearingAdhan": "شنیدن اذان",
+    "openingPrayer": "دعای استفتاح",
+    "duringRuku": "در رکوع",
+    "risingFromRuku": "برخاستن از رکوع",
+    "duringSujood": "در سجده",
+    "betweenProstrations": "میان دو سجده",
+    "tashahhud": "تشهد",
+    "salawatInPrayer": "صلوات ابراهیمی",
+    "beforeSalam": "پیش از سلام نماز",
+    "afterPrayer": "پس از نماز",
+    "sujoodTilawah": "سجده تلاوت",
+    "qunut": "دعای قنوت",
+    "afterWitr": "پس از نماز وتر",
+    "againstDistraction": "وسوسه در نماز",
+    "gettingDressed": "پوشیدن لباس",
+    "newClothes": "لباس نو",
+    "complimentingClothes": "دعا برای پوشنده لباس نو",
+    "undressing": "درآوردن لباس",
+    "beforeEating": "پیش از غذا",
+    "afterEating": "پس از غذا",
+    "breakingFast": "هنگام افطار",
+    "iftarInvitation": "دعا برای میزبان افطار",
+    "forHost": "دعا برای میزبان",
+    "offeredDrink": "دعا برای کسی که آب دهد",
+    "decliningFood": "دعوت روزه‌دار به غذا",
+    "startingTravel": "دعای سفر",
+    "ridingVehicle": "سوار شدن بر مرکب",
+    "duringJourney": "تکبیر در سفر",
+    "travelerAtDawn": "دعای مسافر در سحرگاه",
+    "travelStop": "توقف در منزلگاه سفر",
+    "enteringTown": "ورود به شهر یا روستا",
+    "returningHome": "بازگشت از سفر",
+    "forTraveler": "دعای مقیم برای مسافر",
+    "leavingBehind": "دعای مسافر برای مقیم",
+    "vehicleTrouble": "لغزش مرکب",
+    "windBlowing": "وزش باد",
+    "whenRaining": "هنگام بارش باران",
+    "afterRain": "پس از بارش باران",
+    "seekingRain": "دعای طلب باران",
+    "drought": "قطع باران و خشکسالی",
+    "thunder": "هنگام رعدوبرق",
+    "newMoon": "رؤیت هلال ماه",
+    "firstFruits": "دیدن نوبرانه میوه",
+    "givingSalam": "پراکندن سلام",
+    "respondingToSalam": "پاسخ سلام غیرمسلمان",
+    "sneezing": "هنگام عطسه",
+    "othersSneezing": "عطسه غیرمسلمان",
+    "thankingOthers": "تشکر از نیکی",
+    "loveForAllah": "دوستی برای خدا",
+    "receivingBlessing": "پاسخ دعای برکت",
+    "receivingForgiveness": "پاسخ دعای آمرزش",
+    "afterBackbiting": "دعا برای کسی که بدگویی‌اش کرده‌ای",
+    "offeredWealth": "دعا برای بخشنده مال",
+    "praisingOthers": "ستایش برادر مسلمان",
+    "beingPraised": "هنگام ستایش شدن",
+    "seeingMisfortune": "دیدن فرد مصیبت‌زده",
+    "avoidingEvilEye": "دوری از چشم‌زخم",
+    "leavingGathering": "کفاره مجلس",
+    "inGatherings": "در مجالس",
+    "communityEtiquette": "آداب معاشرت",
+    "worryAndGrief": "غم و اندوه",
+    "anguish": "پریشانی و سختی",
+    "anger": "هنگام خشم",
+    "tragedy": "هنگام مصیبت",
+    "goodOrBadNews": "خبر خوش یا ناگوار",
+    "goodNews": "امر خوشایند",
+    "surprise": "هنگام شگفتی",
+    "fear": "ترس و هراس",
+    "disappointment": "رخداد ناخوشایند",
+    "difficulty": "کار دشوار",
+    "pain": "درد در بدن",
+    "rudenessWhileFasting": "بدزبانی هنگام روزه",
+    "fearOfHarm": "ترس از آسیب مردم",
+    "againstShaytan": "دفع شیطان",
+    "foilingShaytan": "دفع مکر شیطان",
+    "fearOfShirk": "ترس از شرک",
+    "doubtInFaith": "تردید در ایمان",
+    "againstDajjal": "محافظت از دجال",
+    "againstBadOmens": "پرهیز از فال بد",
+    "againstEnemy": "دعا علیه دشمن",
+    "againstOppression": "پناه از ستم",
+    "meetingAdversary": "رویارویی با دشمن یا حاکم",
+    "dogBarking": "پارس سگ در شب",
+    "animalsCalling": "بانگ خروس و صدای الاغ",
+    "protectingChildren": "دعای محافظت از کودکان",
+    "excellenceOfDhikr": "فضیلت ذکر",
+    "excellenceOfSalawat": "فضیلت صلوات",
+    "glorifyingAllah": "تسبیح خداوند",
+    "istighfar": "استغفار",
+    "istikharah": "استخاره",
+    "enteringMarket": "ورود به بازار",
+    "settlingDebt": "ادای قرض",
+    "receivingLoan": "دعا برای قرض‌دهنده",
+    "forGroom": "دعا برای داماد",
+    "weddingNight": "شب زفاف",
+    "newParents": "تبریک نوزاد",
+    "beforeIntimacy": "پیش از آمیزش",
+    "visitingSick": "عیادت بیمار",
+    "rewardOfVisiting": "فضیلت عیادت بیمار",
+    "terminalIllness": "بیمار ناامید از زندگی",
+    "forDyingPerson": "تلقین به محتضر",
+    "closingEyes": "بستن چشم میت",
+    "janazahPrayer": "نماز میت",
+    "childJanazah": "نماز میت کودک",
+    "condolences": "تسلیت",
+    "placingInGrave": "نهادن میت در قبر",
+    "afterBurial": "پس از دفن",
+    "visitingGraves": "زیارت اهل قبور",
+    "afterSinning": "پس از گناه",
+    "talbiyah": "تلبیه",
+    "atBlackStone": "تکبیر نزد حجرالاسود",
+    "betweenCorners": "میان دو رکن",
+    "safaAndMarwah": "بر صفا و مروه",
+    "atMuzdalifah": "در مشعرالحرام (مزدلفه)",
+    "dayOfArafat": "روز عرفه",
+    "stoningJamarat": "رمی جمرات",
+    "slaughtering": "ذبح و قربانی"
+  }
+}

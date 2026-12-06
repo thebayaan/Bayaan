@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Hata",
+    "unexpected": "Beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
+    "storageLoadFailed": "Depolama bilgileri yüklenemedi",
+    "timestampsUnavailable": "Bu surede bu kâri için ayet zamanlaması mevcut değil. Farklı bir kâri deneyin."
+  },
+  "toasts": {
+    "showingInHafs": "Hafs rivayetiyle gösteriliyor",
+    "nowReading": "Şu an okunan"
+  },
+  "importAudio": {
+    "fileImported": "Dosya İçe Aktarıldı",
+    "editDetails": "Ayrıntıları Düzenle"
+  },
+  "uploads": {
+    "unknownReciter": "Bilinmeyen",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Sohbet",
+      "tafsir": "Tefsir",
+      "other": "Tilavet"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} Bayt",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} sa {{minutes}} dk",
+    "hours": "{{hours}} sa",
+    "minutes": "{{minutes}} dk"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Oynatmaya hazır",
+    "selectReciters": "Oynatmak için kâri seçin",
+    "morningReflections": {
+      "title": "Sabah Tefekkürleri",
+      "description": "Güne şükür ve umut aşılayan gönül açıcı surelerle başlayın"
+    },
+    "quickListen": {
+      "title": "Kısa Dinleme",
+      "subtitle": "5-15 dakika",
+      "description": "Yolda veya kısa molalarda dinlemek için ideal"
+    },
+    "heartSofteners": {
+      "title": "Kalpleri Yumuşatanlar",
+      "description": "Ruha derinden dokunan duygulu ve etkileyici tilavetler"
+    },
+    "storiesProphets": {
+      "title": "Peygamber Kıssaları",
+      "description": "Allah'ın elçilerinin kıssalarını anlatan sureler"
+    },
+    "protectionHealing": {
+      "title": "Korunma ve Şifa",
+      "description": "Rukye ve Allah'a sığınmak için okunan sureler"
+    },
+    "mostLoved": {
+      "title": "En Çok Beğenilenler",
+      "description": "Dünya genelindeki dinleyicilerin gönlünde yer eden topluluk favorileri"
+    },
+    "eveningSerenity": {
+      "title": "Akşam Huzuru",
+      "description": "Akşam tefekkürü için ideal, sakin ve huzur veren sureler"
+    },
+    "fridayEssentials": {
+      "title": "Cuma Sureleri",
+      "description": "Kehf Suresi ve cuma günü okunması tavsiye edilen diğer tilavetler"
+    },
+    "focusStudy": {
+      "title": "Odaklanma ve Çalışma",
+      "description": "Arka planda dinlemek için dengeli ve berrak tilavetler"
+    },
+    "juzAmma": {
+      "title": "Amme Cüzü",
+      "subtitle": "30. Cüz",
+      "description": "Son cüzdeki kısa surelerin tam koleksiyonu"
+    },
+    "memorizationStation": {
+      "title": "Ezber Durağı",
+      "description": "Hıfza yeni başlayanlar için ideal kısa sureler"
+    },
+    "appEssentials": {
+      "title": "{{appName}} Seçkileri",
+      "description": "Her dinleyici için öne çıkan önerilerimiz"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "{{appName}} Uygulamasına Hoş Geldiniz",
+      "subtitle": "Yeni Bir Sayfa",
+      "description": "Zarif bir Mushaf, ayet vurgulaması, kelime kelime meal, zikirler, ortam sesleri ve çok daha fazlası."
+    },
+    "mushaf": {
+      "title": "Mushaf",
+      "description": "Tam Osmanî hat, güzel tecvid renklendirmesi ve sürükleyici okuma moduyla özel bir okuma ekranı."
+    },
+    "highlighting": {
+      "title": "Tilavet Takibi",
+      "description": "Her ayet tilavetle eş zamanlı vurgulanır; böylece yerinizi asla kaybetmezsiniz. Favori kârilerinizin çoğunda mevcut, yakında tümünde."
+    },
+    "memorize": {
+      "title": "Ezber İçin Dinle",
+      "description": "Tek bir ayeti tekrarlayın, bir ayet aralığını oynatın veya tam bir sayfayı döngüye alın. Hıfz ve tekrar için idealdir."
+    },
+    "uploads": {
+      "title": "Kişisel Tilavetler",
+      "description": "Kendi ses kayıtlarınızı içe aktarın, sure ve kâri bilgileriyle etiketleyin ve kişisel koleksiyonunuzu düzenleyin."
+    },
+    "ambient": {
+      "title": "Ortam Sesleri",
+      "description": "Daha odaklı bir deneyim için tilavetinize yağmur, okyanus, orman gibi sakinleştirici doğa sesleri ekleyin."
+    },
+    "verseInteractions": {
+      "title": "Ayet Etkileşimleri",
+      "description": "İstediğiniz ayete yer imi ekleyin, vurgulayın, not alın, kopyalayın ve paylaşın. İşaretleriniz uygulama genelinde eşzamanlı kalır."
+    },
+    "adhkar": {
+      "title": "Zikirler",
+      "description": "Sesli oynatma, Tümünü Oynat modu ve kayıtlı favorilerle eksiksiz Hısnü'l-Müslim koleksiyonu."
+    },
+    "wbw": {
+      "title": "Kelime Kelime",
+      "description": "Mushaf'ta veya oynatıcıda herhangi bir kelimeye dokunarak anlamını, okunuşunu ve dil bilgisini hemen görün."
+    },
+    "translations": {
+      "title": "Mealler ve Tefsirler",
+      "description": "Farklı dillerde onlarca meal ve tefsire göz atın; hepsini çevrimdışı kullanım için indirin."
+    },
+    "themes": {
+      "title": "Konusal Vurgulama",
+      "description": "Ayetler konularına göre renklendirilir; böylece her surenin yapısını ve ana başlıklarını tek bakışta görebilirsiniz."
+    },
+    "indopak": {
+      "title": "IndoPak Hattı",
+      "description": "Güney Asya'da kullanılan üslup için Mushaf'ta IndoPak Nestalik hattına geçin."
+    },
+    "widgets": {
+      "title": "Araç Takımları",
+      "description": "Ana Ekranınızda Dinlemeye Devam Et, Günün Ayeti, Tesbih, etkileşimli zikir oturumu ve daha fazlası. iPhone'da Kilit Ekranı araç takımları, denetimler ve Siri desteği de bulunur."
+    },
+    "carplay": {
+      "title": "CarPlay ve Android Auto",
+      "description": "Kârilerinizi, surelerinizi, oynatma listelerinizi ve indirilenlerinizi aracınızın ekranından oynatın ya da sesli olarak isteyin."
+    },
+    "arabic": {
+      "title": "Artık Arapça",
+      "description": "Uygulama artık sağdan sola düzeniyle Arapça olarak da kullanılabilir. Cihaz dilinizi takip eder ve Ayarlar › Dil bölümünden istediğiniz zaman değiştirebilirsiniz."
+    },
+    "adhkarPlayback": {
+      "title": "Zikirler Her Yerde",
+      "description": "Tümünü Oynat, uygulama genelinde ve Kilit Ekranınızda kesintisiz devam eder; iPhone'da Canlı Etkinlik desteğiyle. Sabah, akşam ve Kur'an duaları artık Mişârî Râşid el-Afâsî sesinden."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "Hicri 1441 Medine baskısı, harfi harfine; tecvid renklendirmesi ve tilavet takibiyle. Ayrıca metni kalınlaştırabilir ve Allah lafzını vurgulayabilirsiniz."
+    },
+    "search": {
+      "title": "Daha Akıllı Arama",
+      "description": "Her arama çubuğu artık en iyi eşleşmeyi ilk sıraya koyar, yazım hatalarını tolere eder, harekeleri yok sayar ve sure numaralarıyla “tebareke” gibi bilinen adları anlar."
+    },
+    "ipad": {
+      "title": "iPad İçin Yeniden Tasarlandı",
+      "description": "Sekme çubuğunun yerini yan menü alır, oynatıcı bölünmüş görünümde açılır ve yatay modda tıpkı basılı bir mushaf gibi karşılıklı iki sayfa gösterilir."
+    },
+    "downloads": {
+      "title": "Çevrimdışı İndirmeler",
+      "description": "İnternet bağlantısı olmadan dinlemek için tek tek sureleri veya tüm oynatma listelerini indirin."
+    },
+    "playlists": {
+      "title": "Oynatma Listeleri",
+      "description": "Özel oynatma listeleri oluşturun, kayıtları sıralayın ve kendi dinleme rutininizi kurun."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Amme Cüzü",
+      "description": "Kur'an'ın son 37 suresi"
+    },
+    "sevenLong": {
+      "title": "Yedi Uzun Sure",
+      "description": "es-Seb'u't-Tıvâl"
+    },
+    "heartOfQuran": {
+      "title": "Kur'an'ın Kalbi",
+      "description": "En etkileyici sureler"
+    },
+    "dailyAdhkar": {
+      "title": "Günlük Virdler",
+      "description": "Her gün sıkça okunan sureler"
+    },
+    "prophets": {
+      "title": "Peygamber Kıssaları"
+    },
+    "mercy": {
+      "title": "Rahmet ve Mağfiret"
+    },
+    "faith": {
+      "title": "İman ve İtikad"
+    },
+    "short": {
+      "title": "Kısa Sureler",
+      "description": "20 ayetten az"
+    },
+    "medium": {
+      "title": "Orta Uzunlukta Sureler",
+      "description": "20-100 ayet"
+    },
+    "long": {
+      "title": "Uzun Sureler",
+      "description": "100 ayetten fazla"
+    },
+    "meccan": {
+      "title": "Öne Çıkan Mekkî Sureler"
+    },
+    "medinan": {
+      "title": "Öne Çıkan Medenî Sureler"
+    },
+    "mostRecited": {
+      "title": "En Çok Okunanlar"
+    },
+    "mostLoved": {
+      "title": "Topluluğun En Beğendikleri"
+    },
+    "browse": {
+      "juzAmma": "Amme Cüzü",
+      "dailyAdhkar": "Günlük Virdler",
+      "prophets": "Peygamber Kıssaları",
+      "heartOfQuran": "Kur'an'ın Kalbi",
+      "mostRecited": "En Çok Okunanlar",
+      "short": "Kısa Sureler",
+      "meccan": "Mekkî Sureler",
+      "medinan": "Medenî Sureler"
+    }
+  },
+  "juz": {
+    "amma": "Amme Cüzü"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Mürattel",
+      "mojawwad": "Mücevved",
+      "molim": "Muallim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Stüdyo",
+      "salah": "Namaz"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Altın",
+    "emerald": "Zümrüt",
+    "blue": "Mavi",
+    "rose": "Gül"
+  },
+  "readingThemes": {
+    "default": "Krem",
+    "parchment": "Parşömen",
+    "white": "Beyaz",
+    "sage": "Adaçayı",
+    "rose": "Gül",
+    "cool": "Soğuk Gri",
+    "sand": "Kum",
+    "darkDefault": "Koyu Lacivert",
+    "darkSepia": "Koyu Sepya",
+    "oled": "Tam Siyah",
+    "darkSage": "Koyu Adaçayı",
+    "charcoal": "Kömür",
+    "indigo": "Çivit",
+    "darkAmber": "Koyu Kehribar"
+  },
+  "adhkarTags": {
+    "daily": "Günlük Zikirler",
+    "prayer": "Namaz",
+    "protection": "Korunma",
+    "health": "Sağlık ve Şifa",
+    "travel": "Yolculuk",
+    "food": "Yeme ve İçme",
+    "social": "Sosyal Hayat",
+    "nature": "Doğa",
+    "spiritual": "Maneviyat",
+    "home": "Ev ve Aile",
+    "clothing": "Giyim",
+    "general": "Genel"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Şu'be",
+      "al-bazzi": "Bezzî",
+      "qunbul": "Kunbül",
+      "warsh": "Verş",
+      "qalun": "Kâlûn",
+      "al-duri-abi-amr": "Dûrî (Ebû Amr)",
+      "al-susi": "Sûsî",
+      "hisham": "Hişâm",
+      "ibn-dhakwan": "İbn Zekvân",
+      "khalaf-an-hamzah": "Halef (Hamza)",
+      "khallad": "Hallâd",
+      "al-duri-al-kisai": "Dûrî (Kisâî)",
+      "abu-al-harith": "Ebü'l-Hâris",
+      "ibn-jammaz": "İbn Cemmâz",
+      "ibn-wardan": "İbn Verdân",
+      "rawh": "Ravh",
+      "ruwais": "Ruveys",
+      "idris": "İdris",
+      "ishaq": "İshak"
+    },
+    "long": {
+      "hafs": "Hafs an Âsım",
+      "shubah": "Şu'be an Âsım",
+      "al-bazzi": "Bezzî an İbn Kesir",
+      "qunbul": "Kunbül an İbn Kesir",
+      "warsh": "Verş an Nâfi",
+      "qalun": "Kâlûn an Nâfi",
+      "al-duri-abi-amr": "Dûrî an Ebû Amr",
+      "al-susi": "Sûsî an Ebû Amr",
+      "hisham": "Hişâm an İbn Âmir",
+      "ibn-dhakwan": "İbn Zekvân an İbn Âmir",
+      "khalaf-an-hamzah": "Halef an Hamza",
+      "khallad": "Hallâd an Hamza",
+      "al-duri-al-kisai": "Dûrî an Kisâî",
+      "abu-al-harith": "Ebü'l-Hâris an Kisâî",
+      "ibn-jammaz": "İbn Cemmâz an Ebû Cafer",
+      "ibn-wardan": "İbn Verdân an Ebû Cafer",
+      "rawh": "Ravh an Yakub",
+      "ruwais": "Ruveys an Yakub",
+      "idris": "İdris an Halef el-Bezzâr",
+      "ishaq": "İshak an Halef el-Bezzâr"
+    },
+    "description": {
+      "hafs": "İslam dünyasının büyük çoğunluğunda okunan standart rivayet",
+      "shubah": "Âsım'dan nakledilen ikinci Kûfe rivayeti",
+      "al-bazzi": "İbn Kesir'den Mekke rivayeti; Mekke ve Yemen'de okunur",
+      "qunbul": "İbn Kesir'den ikinci Mekke rivayeti",
+      "warsh": "Nâfi'den Medine rivayeti — Kuzey Afrika'da en yaygın okuyuştur",
+      "qalun": "Nâfi'den ikinci Medine rivayeti — Libya ve Tunus'un bir kısmında okunur",
+      "al-duri-abi-amr": "Ebû Amr'dan Basra rivayeti — Sudan ve Batı Afrika'nın bir kısmında yaygındır",
+      "al-susi": "Ebû Amr'dan ikinci Basra rivayeti",
+      "hisham": "İbn Âmir'den Şam rivayeti",
+      "ibn-dhakwan": "İbn Âmir'den ikinci Şam rivayeti",
+      "khalaf-an-hamzah": "Hamza'dan Kûfe rivayeti",
+      "khallad": "Hamza'dan ikinci Kûfe rivayeti",
+      "al-duri-al-kisai": "Kisâî'den Kûfe rivayeti (Dûrî an Ebû Amr'dan farklıdır)",
+      "abu-al-harith": "Kisâî'den ikinci Kûfe rivayeti",
+      "ibn-jammaz": "Ebû Cafer'den Medine rivayeti (On Kıraat'ten)",
+      "ibn-wardan": "Ebû Cafer'den ikinci Medine rivayeti (On Kıraat'ten)",
+      "rawh": "Yakub'dan Basra rivayeti (On Kıraat'ten)",
+      "ruwais": "Yakub'dan ikinci Basra rivayeti (On Kıraat'ten)",
+      "idris": "Halef el-Bezzâr'dan rivayet (On Kıraat'ten)",
+      "ishaq": "Halef el-Bezzâr'dan ikinci rivayet (On Kıraat'ten)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Verş",
+        "description": "İmam Nâfi'den Verş rivayeti"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Kâlûn",
+        "description": "İmam Nâfi'den Kâlûn rivayeti"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Bezzî",
+        "description": "İbn Kesir'den Bezzî rivayeti"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Kunbül",
+        "description": "İbn Kesir'den Kunbül rivayeti"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Dûrî (Ebû Amr)",
+        "description": "Ebû Amr'dan Dûrî rivayeti"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Sûsî",
+        "description": "Ebû Amr'dan Sûsî rivayeti"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "İbn Zekvân",
+        "description": "İbn Âmir'den İbn Zekvân rivayeti"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hişâm",
+        "description": "İbn Âmir'den Hişâm rivayeti"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "İmam Âsım'dan Hafs rivayeti"
+      },
+      "shubah-an-assem": {
+        "displayName": "Şu'be",
+        "description": "İmam Âsım'dan Şu'be rivayeti"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Halef (Hamza)",
+        "description": "Hamza'dan Halef rivayeti"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Hallâd",
+        "description": "Hamza'dan Hallâd rivayeti"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Dûrî (Kisâî)",
+        "description": "Kisâî'den Dûrî rivayeti"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Ebü'l-Hâris",
+        "description": "Kisâî'den Ebü'l-Hâris rivayeti"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "İbn Cemmâz",
+        "description": "Ebû Cafer'den İbn Cemmâz rivayeti"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "İbn Verdân",
+        "description": "Ebû Cafer'den İbn Verdân rivayeti"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruveys ve Ravh",
+        "description": "Yakub el-Hadramî'den Ruveys ve Ravh rivayeti"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Ravh",
+        "description": "Yakub el-Hadramî'den Ravh rivayeti"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruveys",
+        "description": "Yakub el-Hadramî'den Ruveys rivayeti"
+      },
+      "idris-an-khalaf": {
+        "displayName": "İdris",
+        "description": "Halef el-Bezzâr'dan İdris rivayeti"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "İshak",
+        "description": "Halef el-Bezzâr'dan İshak rivayeti"
+      }
+    },
+    "people": {
+      "nafi": "Nâfi",
+      "ibnKathir": "İbn Kesir",
+      "abuAmr": "Ebû Amr",
+      "ibnAmir": "İbn Âmir",
+      "asim": "Âsım",
+      "hamzah": "Hamza",
+      "kisai": "Kisâî",
+      "abuJafar": "Ebû Cafer",
+      "yaqub": "Yakub",
+      "khalafAlBazzar": "Halef el-Bezzâr",
+      "warsh": "Verş",
+      "qalun": "Kâlûn",
+      "bazzi": "Bezzî",
+      "qunbul": "Kunbül",
+      "duri": "Dûrî",
+      "susi": "Sûsî",
+      "ibnDhakwan": "İbn Zekvân",
+      "hisham": "Hişâm",
+      "hafs": "Hafs",
+      "shubah": "Şu'be",
+      "khalaf": "Halef",
+      "khallad": "Hallâd",
+      "abuAlHarith": "Ebü'l-Hâris",
+      "ibnJammaz": "İbn Cemmâz",
+      "ibnWardan": "İbn Verdân",
+      "ruwaisAndRawh": "Ruveys ve Ravh",
+      "rawh": "Ravh",
+      "ruwais": "Ruveys",
+      "idris": "İdris",
+      "ishaq": "İshak"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Sabah ve Akşam",
+    "beforeSleep": "Uyumadan Önce",
+    "wakingUp": "Uyanınca",
+    "badDreams": "Kötü Rüya Görünce",
+    "fearOfSleep": "Uykuda Korkunca",
+    "stirringAtNight": "Gece Uyanınca",
+    "enteringRestroom": "Tuvalete Girerken",
+    "leavingRestroom": "Tuvaletten Çıkarken",
+    "beforeWudu": "Abdestten Önce",
+    "afterWudu": "Abdestten Sonra",
+    "leavingHome": "Evden Çıkarken",
+    "enteringHome": "Eve Girerken",
+    "goingToMosque": "Camiye Giderken",
+    "enteringMosque": "Camiye Girerken",
+    "leavingMosque": "Camiden Çıkarken",
+    "hearingAdhan": "Ezan Duyunca",
+    "openingPrayer": "İftitah Duası",
+    "duringRuku": "Rükûda",
+    "risingFromRuku": "Rükûdan Kalkarken",
+    "duringSujood": "Secdede",
+    "betweenProstrations": "İki Secde Arasında",
+    "tashahhud": "Teşehhüd",
+    "salawatInPrayer": "Namazda Salavat",
+    "beforeSalam": "Selamdan Önce",
+    "afterPrayer": "Namazdan Sonra",
+    "sujoodTilawah": "Tilavet Secdesi",
+    "qunut": "Kunut",
+    "afterWitr": "Vitirden Sonra",
+    "againstDistraction": "Namazda Vesveseye Karşı",
+    "gettingDressed": "Giyinirken",
+    "newClothes": "Yeni Elbise Giyerken",
+    "complimentingClothes": "Yeni Giyen İçin Dua",
+    "undressing": "Soyunurken",
+    "beforeEating": "Yemekten Önce",
+    "afterEating": "Yemekten Sonra",
+    "breakingFast": "İftar Ederken",
+    "iftarInvitation": "İftar Verene Dua",
+    "forHost": "Ev Sahibine Dua",
+    "offeredDrink": "İçecek İkram Edene",
+    "decliningFood": "Oruçlunun İkrama Cevabı",
+    "startingTravel": "Yolculuk Duası",
+    "ridingVehicle": "Bineğe Binerken",
+    "duringJourney": "Yolculukta Tekbir",
+    "travelerAtDawn": "Yolcunun Seher Duası",
+    "travelStop": "Yolda Konaklarken",
+    "enteringTown": "Beldeye Girerken",
+    "returningHome": "Yolculuktan Dönüş",
+    "forTraveler": "Yolcuya Edilen Dua",
+    "leavingBehind": "Yolcunun Geride Kalanlara Duası",
+    "vehicleTrouble": "Bineğin Tökezlemesi",
+    "windBlowing": "Rüzgâr Eserken",
+    "whenRaining": "Yağmur Yağarken",
+    "afterRain": "Yağmurdan Sonra",
+    "seekingRain": "Yağmur Duası",
+    "drought": "Yağmurun Kesilmesi",
+    "thunder": "Gök Gürültüsü",
+    "newMoon": "Hilali Görünce",
+    "firstFruits": "İlk Mahsulü Görünce",
+    "givingSalam": "Selamı Yaymak",
+    "respondingToSalam": "Selamın Karşılığı",
+    "sneezing": "Hapşırınca",
+    "othersSneezing": "Başkası Hapşırınca",
+    "thankingOthers": "İyiliğe Teşekkür",
+    "loveForAllah": "Allah İçin Sevgi",
+    "receivingBlessing": "Bereket Duasına Karşılık",
+    "receivingForgiveness": "Mağfiret Duasına Karşılık",
+    "afterBackbiting": "Kırıcı Sözden Sonra",
+    "offeredWealth": "Malını Teklif Edene",
+    "praisingOthers": "Kardeşini Överken",
+    "beingPraised": "Övülünce",
+    "seeingMisfortune": "Musibetli Birini Görünce",
+    "avoidingEvilEye": "Nazardan Korunma",
+    "leavingGathering": "Meclis Kefareti",
+    "inGatherings": "Meclislerde",
+    "communityEtiquette": "Topluluk Adabı",
+    "worryAndGrief": "Keder ve Hüzün",
+    "anguish": "Sıkıntı Anında",
+    "anger": "Öfke Anında",
+    "tragedy": "Musibet Anında",
+    "goodOrBadNews": "Sevinçli veya Üzücü Haber",
+    "goodNews": "Müjdeli Haber",
+    "surprise": "Hayret Anında",
+    "fear": "Korku Anında",
+    "disappointment": "İstenmeyen Durumda",
+    "difficulty": "Zorluk Anında",
+    "pain": "Bedendeki Ağrı İçin",
+    "rudenessWhileFasting": "Oruçluya Sataşılınca",
+    "fearOfHarm": "İnsanların Şerrinden Korkunca",
+    "againstShaytan": "Şeytandan Sığınma",
+    "foilingShaytan": "Şeytanın Hilesine Karşı",
+    "fearOfShirk": "Şirkten Korkunca",
+    "doubtInFaith": "İmanda Vesvese",
+    "againstDajjal": "Deccal'den Korunma",
+    "againstBadOmens": "Uğursuzluk İnancına Karşı",
+    "againstEnemy": "Düşmana Karşı",
+    "againstOppression": "Zulme Karşı",
+    "meetingAdversary": "Düşmanla Karşılaşınca",
+    "dogBarking": "Gece Köpek Havlayınca",
+    "animalsCalling": "Horoz ve Merkep Sesi",
+    "protectingChildren": "Çocukları Korumak İçin",
+    "excellenceOfDhikr": "Zikrin Fazileti",
+    "excellenceOfSalawat": "Salavatın Fazileti",
+    "glorifyingAllah": "Peygamberin Tesbihi",
+    "istighfar": "İstiğfar",
+    "istikharah": "İstihare",
+    "enteringMarket": "Çarşıya Girerken",
+    "settlingDebt": "Borç Ödeme Duası",
+    "receivingLoan": "Borç Verene Dua",
+    "forGroom": "Evlenene Dua",
+    "weddingNight": "Gerdek Gecesi",
+    "newParents": "Yeni Doğan Bebek Tebriği",
+    "beforeIntimacy": "Eşlerin Birlikteliğinden Önce",
+    "visitingSick": "Hasta Ziyareti",
+    "rewardOfVisiting": "Hasta Ziyaretinin Fazileti",
+    "terminalIllness": "Ümidi Kesilen Hasta",
+    "forDyingPerson": "Ölüm Döşeğindekine Telkin",
+    "closingEyes": "Vefat Edenin Gözlerini Kapatırken",
+    "janazahPrayer": "Cenaze Namazı",
+    "childJanazah": "Çocuk Cenazesi",
+    "condolences": "Taziye",
+    "placingInGrave": "Kabre Koyarken",
+    "afterBurial": "Definden Sonra",
+    "visitingGraves": "Kabir Ziyareti",
+    "afterSinning": "Günah İşledikten Sonra",
+    "talbiyah": "Telbiye",
+    "atBlackStone": "Hacerülesved Hizasında",
+    "betweenCorners": "İki Rükün Arasında",
+    "safaAndMarwah": "Safa ve Merve",
+    "atMuzdalifah": "Müzdelife'de",
+    "dayOfArafat": "Arefe Günü",
+    "stoningJamarat": "Şeytan Taşlama",
+    "slaughtering": "Kurban Keserken"
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "locale": "ur",
+  "featureGraphic": {
+    "badge": "100% مفت · بغیر اشتہارات",
+    "headline": "پڑھیں، سنیں اور تدبر کریں",
+    "subheadline": "30 پارہ مصحف، 200+ قاری آف لائن اور اردو ترجمہ"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "30 پارہ انڈوپاک و عثمانی",
+      "headline": "واضح 30 پارہ مصحف",
+      "subheadline": "انڈوپاک اور عثمانی خط میں تلاوت کے ساتھ آیت فالو کریں",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "سورۃ الفاتحہ",
+        "subtitle": "صفحہ 1 · پارہ 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "30 پارہ نیویگیشن · حفص عن عاصم"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ قاری آف لائن",
+      "headline": "200+ عالمی قاری آف لائن",
+      "subheadline": "سورہ یٰسین، کہف یا مکمل قرآن ڈاؤن لوڈ کر کے آف لائن سنیں",
+      "mockup": {
+        "screen": "reciters",
+        "title": "مشاري راشد العفاسي",
+        "subtitle": "سورۃ یٰسین · آف لائن دستیاب",
+        "highlight": "عبدالباسط · الحصری · الشریم",
+        "meta": "200+ قاری · حفظ ریپیٹ موڈ",
+        "reciterImage": "Mishary-Alafasi.jpeg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 مستند قراءات",
+      "headline": "آٹھ مستند قراءات و روایات",
+      "subheadline": "حفص، ورش، قالون، شعبہ، الدوری اور السوسی کے درمیان فوری انتخاب",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "روایت منتخب کریں",
+        "subtitle": "مستند مصحف اور موافق تلاوت",
+        "highlight": "حفص · ورش · قالون · شعبہ · الدوری · السوسی",
+        "meta": "8 تصدیق شدہ روایات"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "اردو ترجمہ اور تفسیر",
+      "headline": "اردو ترجمہ و لفظی معنی",
+      "subheadline": "ہر آیت کا آسان اردو ترجمہ، لفظ بلفظ معنی اور مستند تفسیر پڑھیں",
+      "mockup": {
+        "screen": "translation",
+        "title": "سورۃ الملک · 67:1",
+        "subtitle": "اردو ترجمہ · تفسیر ابن کثیر",
+        "highlight": "بابرکت ہے وہ ذات جس کے ہاتھ میں بادشاہی ہے",
+        "meta": "آف لائن مطالعہ"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "مسنون اذکار اور تسبیح",
+      "headline": "صبح و شام کے اذکار و تسبیح",
+      "subheadline": "حصن المسلم کی مسنون دعائیں، آڈیو اذکار اور ڈیجیٹل تسبیح کاؤنٹر",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "صبح کے اذکار",
+        "subtitle": "آڈیو رہنمائی · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "حصن المسلم · روزانہ یاددہانی"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "مفت اور اوپن سورس",
+      "headline": "براہِ راست ٹریکنگ، نو ایڈز",
+      "subheadline": "مکمل رازداری، قدرتی آوازیں، ہوم وجیٹس اور بغیر اشتہارات تجربہ",
+      "mockup": {
+        "screen": "recitation",
+        "title": "براہِ راست تلاوت",
+        "subtitle": "ڈیوائس مائیک · پُرسکون بارش",
+        "highlight": "100% مفت · بغیر اشتہارات · اوپن سورس",
+        "meta": "وجیٹس · کار آڈیو · ڈارک موڈ"
+      }
+    }
+  ]
+}

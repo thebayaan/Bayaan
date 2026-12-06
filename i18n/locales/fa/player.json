@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "صف پخش خالی است",
+    "verseShort": "آیه {{verse}}",
+    "nowPlaying": "در حال پخش",
+    "upNext": "بعدی",
+    "played": "پخش‌شده",
+    "remove": "حذف {{title}} از صف پخش",
+    "playNext": "پخش بعدی",
+    "repeatAll": "تکرار همه",
+    "repeatOne": "تکرار یکی",
+    "moveUp": "انتقال به بالا",
+    "moveDown": "انتقال به پایین",
+    "reorder": "تغییر ترتیب {{title}}",
+    "reorderHint": "برای جابه‌جایی در صف پخش بکشید",
+    "moreFor": "گزینه‌های بیشتر برای {{title}}",
+    "clearUpNext": "پاک کردن بخش بعدی",
+    "nothingNext": "موردی در ادامه نیست"
+  },
+  "panes": {
+    "text": "متن",
+    "queue": "صف پخش",
+    "reciters": "قاریان"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "نماز",
+      "studio": "استودیو"
+    },
+    "untagged": "بدون برچسب",
+    "addRecitation": "افزودن تلاوت",
+    "emptyTitle": "هنوز فایلی بارگذاری نشده",
+    "emptySubtitle": "تلاوت‌ها را بارگذاری کنید تا اینجا نمایش داده شوند"
+  },
+  "uploadPlaceholder": {
+    "hint": "این تلاوت را برچسب‌گذاری کنید تا متن سوره و جزئیات آن نمایش داده شود",
+    "editDetails": "ویرایش جزئیات"
+  },
+  "verse": {
+    "footnote": "پاورقی",
+    "footnoteContentUnavailable": "متن پاورقی در دسترس نیست",
+    "footnoteDataUnavailable": "اطلاعات پاورقی در دسترس نیست",
+    "wbwHafsNotice": "نمایش کلمه‌به‌کلمه بر اساس روایت حفص است",
+    "textUnavailable": "متن آیه بارگذاری نشد.",
+    "loadingText": "در حال بارگذاری متن آیه"
+  },
+  "reciterProfile": {
+    "shareMessage": "به تلاوت {{name}} در {{appName}} گوش دهید",
+    "thisReciter": "این قاری",
+    "notFound": "قاری یافت نشد",
+    "notFoundHint": "این قاری در حال حاضر در برنامه در دسترس نیست.",
+    "myUploads": "بارگذاری‌های من",
+    "sort": {
+      "asc": "صعودی",
+      "desc": "نزولی",
+      "revelation": "نزول"
+    },
+    "searchPlaceholder": "جستجوی سوره‌ها",
+    "noSurahsAvailable": "سوره‌ای در دسترس نیست",
+    "noSurahsFound": "سوره‌ای یافت نشد",
+    "juzAmma": "جزء عمّ",
+    "playAll": "پخش همه",
+    "favorite": "افزودن به علاقه‌مندی‌ها",
+    "favorited": "در علاقه‌مندی‌ها",
+    "downloaded": "دانلود شده",
+    "surahCount_one": "{{count}} سوره",
+    "surahCount_other": "{{count}} سوره",
+    "rewayatCount_one": "{{count}} روایت",
+    "rewayatCount_other": "{{count}} روایت",
+    "downloadAll": {
+      "alreadyTitle": "قبلاً دانلود شده",
+      "alreadyMessage": "همه سوره‌های نمایش‌داده‌شده برای این روایت قبلاً دانلود شده‌اند.",
+      "stoppedTitle": "دانلود متوقف شد",
+      "stoppedMessage_one": "پیش از توقف، {{count}} سوره دانلود شد.",
+      "stoppedMessage_other": "پیش از توقف، {{count}} سوره دانلود شد.",
+      "finishedTitle": "دانلود به پایان رسید",
+      "finishedMessage": "{{downloaded}} دانلود شد، {{failed}} ناموفق بود. برای تلاش مجدد بقیه دوباره بزنید.",
+      "completeTitle": "دانلود کامل شد",
+      "completeMessage": "همه سوره‌های {{reciter}} اکنون به‌صورت آفلاین در دسترس هستند.",
+      "errorTitle": "خطای دانلود",
+      "errorMessage": "ممکن است برخی دانلودها ناموفق بوده باشند.",
+      "stoppedOnLeave": "دانلود همه متوقف شد",
+      "stoppedOnLeaveHint": "برای ادامه، دوباره صفحه قاری را باز کنید.",
+      "cancelA11y": "لغو دانلود همه سوره‌ها",
+      "allDownloadedA11y": "همه سوره‌ها دانلود شده‌اند",
+      "downloadA11y": "دانلود همه سوره‌ها"
+    }
+  },
+  "adhkar": {
+    "otherSection": "سایر",
+    "playAll": "پخش همه",
+    "resume": "ادامه",
+    "hideInfo": "پنهان کردن جزئیات",
+    "showInfo": "نمایش جزئیات",
+    "reciteTimes_one": "{{count}} بار خوانده شود",
+    "reciteTimes_other": "{{count}} بار خوانده شود",
+    "repeatTimes": "تکرار {{times}}×",
+    "dhikrCount_one": "{{count}} ذکر",
+    "dhikrCount_other": "{{count}} ذکر",
+    "tasbeeh": {
+      "a11yLabel": "ذکرشمار، {{current}} از {{target}}",
+      "a11yHint": "برای افزایش شمارش ضربه بزنید",
+      "complete": "تکمیل شد",
+      "tapToCount": "برای شمارش ضربه بزنید",
+      "percent": "{{value}}٪",
+      "resetA11yLabel": "بازنشانی شمارشگر",
+      "resetA11yHint": "شمارش را به صفر برمی‌گرداند"
+    },
+    "a11y": {
+      "copyArabic": "کپی متن عربی",
+      "addBookmark": "افزودن نشانک",
+      "removeBookmark": "حذف نشانک",
+      "shareDhikr": "اشتراک‌گذاری ذکر",
+      "layoutSettings": "تنظیمات چیدمان",
+      "playAudio": "پخش صوت",
+      "pauseAudio": "توقف موقت صوت",
+      "enableRepeat": "فعال کردن تکرار",
+      "disableRepeat": "غیرفعال کردن تکرار",
+      "showInstruction": "نمایش راهنما",
+      "hideInstruction": "پنهان کردن راهنما",
+      "playAll": "پخش همه",
+      "pauseAll": "توقف موقت همه",
+      "resumeAll": "ادامه همه"
+    }
+  },
+  "playback": {
+    "failedTitle": "امکان پخش این تلاوت نبود",
+    "failedHint": "اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید."
+  },
+  "car": {
+    "ayahOf": "آیه {{ayah}} از {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "پخش‌کننده کامل را باز می‌کند",
+    "nowPlaying": "{{title}}، {{artist}}",
+    "openReciter": "پروفایل قاری را باز می‌کند",
+    "skipBack": "{{seconds}} ثانیه به عقب",
+    "skipForward": "{{seconds}} ثانیه به جلو",
+    "previous": "قبلی",
+    "next": "بعدی",
+    "love": "پسندیدن",
+    "displayOptions": "گزینه‌های نمایش",
+    "speed": "سرعت پخش",
+    "repeat": "تکرار",
+    "repeatOff": "خاموش",
+    "repeatAll": "همه",
+    "repeatOne": "یکی",
+    "sleepTimer": "زمان‌سنج خواب",
+    "ambient": "صداهای محیطی",
+    "followAlong": "همراهی با تلاوت",
+    "queue": "صف پخش",
+    "moreOptions": "گزینه‌های بیشتر",
+    "closePlayer": "بستن پخش‌کننده",
+    "openFullProfile": "باز کردن پروفایل کامل"
+  }
+}

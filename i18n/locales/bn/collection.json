@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "সংগ্রহে যোগ করুন",
+    "loved": "পছন্দের",
+    "notes": "নোট",
+    "itemsCount_one": "{{count}}টি আইটেম",
+    "itemsCount_other": "{{count}}টি আইটেম",
+    "empty": {
+      "playlists": "আপনার প্রথম প্লেলিস্ট তৈরি করুন",
+      "reciters": "এখনো কোনো প্রিয় ক্বারী নেই",
+      "downloads": "এখনো কোনো ডাউনলোড নেই",
+      "loved": "এখনো কোনো পছন্দের সূরা নেই",
+      "bookmarks": "এখনো কোনো বুকমার্ক নেই",
+      "notes": "এখনো কোনো নোট নেই",
+      "uploads": "এখনো কোনো আপলোড নেই"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}}টি বুকমার্ক",
+    "count_other": "{{count}}টি বুকমার্ক",
+    "removeBookmark": "বুকমার্ক সরান",
+    "openingIn": "খোলা হচ্ছে",
+    "emptySubtitle": "আয়াত বুকমার্ক করলে এখানে দেখা যাবে"
+  },
+  "notesScreen": {
+    "count_one": "{{count}}টি নোট",
+    "count_other": "{{count}}টি নোট",
+    "openVerse": "আয়াত খুলুন",
+    "editNote": "নোট সম্পাদনা করুন",
+    "deleteNote": "নোট মুছে ফেলুন",
+    "emptySubtitle": "আয়াতে নোট যোগ করলে এখানে দেখা যাবে"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}}টি প্লেলিস্ট",
+    "count_other": "{{count}}টি প্লেলিস্ট",
+    "emptyTitle": "এখনো কোনো প্লেলিস্ট নেই",
+    "emptySubtitle": "প্লেলিস্ট তৈরি করলে এখানে দেখা যাবে",
+    "createNew": "নতুন প্লেলিস্ট তৈরি করুন"
+  },
+  "favoriteRecitersScreen": {
+    "title": "প্রিয় ক্বারীগণ",
+    "removeFromFavorites": "প্রিয় তালিকা থেকে সরান",
+    "emptyTitle": "এখনো কোনো প্রিয় ক্বারী নেই",
+    "emptySubtitle": "ক্বারী যোগ করলে এখানে দেখা যাবে",
+    "addReciters": "ক্বারী যোগ করুন",
+    "searchPlaceholder": "প্রিয় ক্বারী খুঁজুন"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}}টি সূরা ডাউনলোড হয়েছে",
+    "surahsDownloaded_other": "{{count}}টি সূরা ডাউনলোড হয়েছে",
+    "removeAll": "সব ডাউনলোড মুছে ফেলুন",
+    "removeAllTitle": "সব ডাউনলোড মুছে ফেলবেন?",
+    "removeAllConfirm": "এতে এই ডিভাইস থেকে ডাউনলোড করা প্রতিটি সূরা মুছে যাবে। আপনি পরে আবার ডাউনলোড করতে পারবেন।",
+    "removeReciterConfirm": "এতে এই ডিভাইস থেকে {{reciter}}-এর ডাউনলোড করা প্রতিটি সূরা মুছে যাবে। আপনি পরে আবার ডাউনলোড করতে পারবেন।",
+    "playAll": "সব চালান",
+    "emptySubtitle": "সূরা ডাউনলোড করলে এখানে দেখা যাবে"
+  },
+  "lovedScreen": {
+    "allDownloaded": "সব ডাউনলোড হয়েছে",
+    "downloadAll": "সব ডাউনলোড করুন",
+    "unloveAll": "সব পছন্দের সূরা সরান",
+    "unloveAllTitle": "সব পছন্দের সূরা সরাবেন?",
+    "unloveAllConfirm": "এতে আপনার পছন্দের তালিকা থেকে সব সূরা সরে যাবে। এটি আর ফিরিয়ে আনা যাবে না।",
+    "emptySubtitle": "সূরা পছন্দ করলে এখানে দেখা যাবে",
+    "alreadyDownloadedTitle": "ইতিমধ্যে ডাউনলোড করা আছে",
+    "alreadyDownloadedMessage": "সব পছন্দের সূরা ইতিমধ্যে ডাউনলোড করা আছে।",
+    "downloadCompleteTitle": "ডাউনলোড সম্পন্ন",
+    "downloadCompleteMessage": "সব পছন্দের সূরা ডাউনলোড হয়েছে।",
+    "downloadErrorTitle": "ডাউনলোড ত্রুটি",
+    "downloadErrorMessage": "কিছু ডাউনলোড ব্যর্থ হয়ে থাকতে পারে।",
+    "downloadFailedMessage": "কোনো সূরাই ডাউনলোড করা যায়নি। আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "downloadPartialTitle": "ডাউনলোড শেষ হয়েছে",
+    "downloadPartialMessage": "ডাউনলোড হয়েছে: {{downloaded}}। ব্যর্থ হয়েছে: {{failed}}। বাকিগুলো আবার চেষ্টা করতে “সব ডাউনলোড করুন” বেছে নিন।"
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}}টি তিলাওয়াত",
+    "recitationsCount_other": "{{count}}টি তিলাওয়াত",
+    "removeAll": "সব আপলোড মুছে ফেলুন",
+    "removeAllTitle": "সব আপলোড মুছে ফেলবেন?",
+    "removeAllConfirm": "এতে আপনার ইম্পোর্ট করা সব তিলাওয়াত এই ডিভাইস থেকে স্থায়ীভাবে মুছে যাবে। এটি আর ফিরিয়ে আনা যাবে না।",
+    "emptySubtitle": "তিলাওয়াত আপলোড করলে এখানে দেখা যাবে",
+    "opening": "খোলা হচ্ছে…",
+    "addRecitation": "তিলাওয়াত যোগ করুন",
+    "untagged": "ট্যাগবিহীন",
+    "verseShort": "আয়াত {{verse}}",
+    "recordingType": {
+      "salah": "নামাজ",
+      "studio": "স্টুডিও"
+    },
+    "category": {
+      "dua": "দুআ",
+      "lecture": "বক্তব্য",
+      "tafsir": "তাফসীর",
+      "other": "অন্যান্য"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "নতুন প্লেলিস্ট",
+    "editTitle": "প্লেলিস্ট সম্পাদনা",
+    "namePreview": "আপনার প্লেলিস্ট",
+    "nameLabel": "প্লেলিস্টের নাম",
+    "namePlaceholder": "নাম"
+  },
+  "searchModal": {
+    "placeholder": "প্লেলিস্ট, ক্বারী, সূরা, রিওয়ায়াত খুঁজুন…",
+    "emptyTitle": "আপনার সংগ্রহে খুঁজুন",
+    "emptySubtitle": "প্লেলিস্ট, ক্বারী, সূরা, রিওয়ায়াত ও ডাউনলোড খুঁজুন",
+    "searching": "খোঁজা হচ্ছে…",
+    "tryDifferent": "ভিন্ন শব্দ দিয়ে চেষ্টা করুন",
+    "resultsCount_one": "{{count}}টি ফলাফল",
+    "resultsCount_other": "{{count}}টি ফলাফল",
+    "unknownReciter": "অজানা ক্বারী",
+    "inPlaylist": "{{reciter}} • “{{playlist}}” প্লেলিস্টে",
+    "lovedBy": "পছন্দের • {{reciter}}",
+    "downloadedTitle": "ডাউনলোডকৃত: {{surah}}",
+    "rewayatAvailable_one": "{{count}}টি রিওয়ায়াত উপলব্ধ",
+    "rewayatAvailable_other": "{{count}}টি রিওয়ায়াত উপলব্ধ",
+    "rewayahBy": "{{reciter}}-এর {{rewayah}}",
+    "typeLoved": "পছন্দের",
+    "typeInPlaylist": "প্লেলিস্টে"
+  },
+  "playlistDetail": {
+    "empty": "এই প্লেলিস্টে কোনো সূরা নেই",
+    "notFound": "এই প্লেলিস্টটি আর বিদ্যমান নেই"
+  },
+  "reciterDownloads": {
+    "empty": "এই ক্বারীর কোনো ডাউনলোড নেই"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} নির্বাচিত",
+    "withReciter": "ক্বারী: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} ঘ {{minutes}} মি",
+    "durationHours": "{{hours}} ঘ",
+    "durationMinutes": "{{minutes}} মি",
+    "noReciterTitle": "কোনো ক্বারী উপলব্ধ নেই",
+    "noReciterMessage": "এই প্লেলিস্টের সব সূরাসহ কোনো ক্বারী পাওয়া যায়নি। অনুগ্রহ করে অন্য একটি প্লেলিস্ট চেষ্টা করুন।",
+    "errorTitle": "ত্রুটি",
+    "playFailed": "প্লেলিস্ট চালানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    "shuffleFailed": "প্লেলিস্ট এলোমেলোভাবে চালানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    "playTrackFailed": "ট্র্যাক চালানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।"
+  },
+  "playlistItem": {
+    "subtitle": "প্লেলিস্ট • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "ডাউনলোডকৃত • {{surahs}}"
+  },
+  "followAlongBadge": "তিলাওয়াত অনুসরণ"
+}

@@ -1,0 +1,165 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Добавить в коллекцию",
+    "loved": "Любимые",
+    "notes": "Заметки",
+    "itemsCount_one": "{{count}} элемент",
+    "itemsCount_few": "{{count}} элемента",
+    "itemsCount_many": "{{count}} элементов",
+    "itemsCount_other": "{{count}} элемента",
+    "empty": {
+      "playlists": "Создайте первый плейлист",
+      "reciters": "Избранных чтецов пока нет",
+      "downloads": "Загрузок пока нет",
+      "loved": "Любимых сур пока нет",
+      "bookmarks": "Закладок пока нет",
+      "notes": "Заметок пока нет",
+      "uploads": "Записей пока нет"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} закладка",
+    "count_few": "{{count}} закладки",
+    "count_many": "{{count}} закладок",
+    "count_other": "{{count}} закладки",
+    "removeBookmark": "Удалить закладку",
+    "openingIn": "Открывается в риваяте",
+    "emptySubtitle": "Добавляйте аяты в закладки, чтобы видеть их здесь"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} заметка",
+    "count_few": "{{count}} заметки",
+    "count_many": "{{count}} заметок",
+    "count_other": "{{count}} заметки",
+    "openVerse": "Открыть аят",
+    "editNote": "Изменить заметку",
+    "deleteNote": "Удалить заметку",
+    "emptySubtitle": "Добавляйте заметки к аятам, чтобы видеть их здесь"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} плейлист",
+    "count_few": "{{count}} плейлиста",
+    "count_many": "{{count}} плейлистов",
+    "count_other": "{{count}} плейлиста",
+    "emptyTitle": "Плейлистов пока нет",
+    "emptySubtitle": "Создайте плейлисты, чтобы видеть их здесь",
+    "createNew": "Создать плейлист"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Избранные чтецы",
+    "removeFromFavorites": "Удалить из избранного",
+    "emptyTitle": "Избранных чтецов пока нет",
+    "emptySubtitle": "Добавляйте чтецов, чтобы видеть их здесь",
+    "addReciters": "Добавить чтецов",
+    "searchPlaceholder": "Поиск среди избранных чтецов"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "Загружена {{count}} сура",
+    "surahsDownloaded_few": "Загружено {{count}} суры",
+    "surahsDownloaded_many": "Загружено {{count}} сур",
+    "surahsDownloaded_other": "Загружено {{count}} суры",
+    "removeAll": "Удалить все загрузки",
+    "removeAllTitle": "Удалить все загрузки?",
+    "removeAllConfirm": "Все загруженные суры будут удалены с этого устройства. Вы сможете загрузить их снова позже.",
+    "removeReciterConfirm": "Все загруженные суры чтеца {{reciter}} будут удалены с этого устройства. Вы сможете загрузить их снова позже.",
+    "playAll": "Воспроизвести все",
+    "emptySubtitle": "Загружайте суры, чтобы видеть их здесь"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Все загружены",
+    "downloadAll": "Загрузить все",
+    "unloveAll": "Очистить любимые суры",
+    "unloveAllTitle": "Очистить любимые суры?",
+    "unloveAllConfirm": "Все суры будут удалены из списка любимых. Это действие нельзя отменить.",
+    "emptySubtitle": "Добавляйте суры в любимые, чтобы видеть их здесь",
+    "alreadyDownloadedTitle": "Уже загружены",
+    "alreadyDownloadedMessage": "Все любимые суры уже загружены.",
+    "downloadCompleteTitle": "Загрузка завершена",
+    "downloadCompleteMessage": "Все любимые суры загружены.",
+    "downloadErrorTitle": "Ошибка загрузки",
+    "downloadErrorMessage": "Некоторые файлы не удалось загрузить.",
+    "downloadFailedMessage": "Не удалось загрузить ни одной суры. Проверьте подключение и попробуйте снова.",
+    "downloadPartialTitle": "Загрузка завершена",
+    "downloadPartialMessage": "Загружено: {{downloaded}}. Ошибок: {{failed}}. Нажмите «Загрузить все» снова, чтобы повторить загрузку оставшихся."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} запись",
+    "recitationsCount_few": "{{count}} записи",
+    "recitationsCount_many": "{{count}} записей",
+    "recitationsCount_other": "{{count}} записи",
+    "removeAll": "Удалить все записи",
+    "removeAllTitle": "Удалить все записи?",
+    "removeAllConfirm": "Все импортированные записи будут безвозвратно удалены с этого устройства. Это действие нельзя отменить.",
+    "emptySubtitle": "Загружайте свои записи, чтобы видеть их здесь",
+    "opening": "Открытие...",
+    "addRecitation": "Добавить запись",
+    "untagged": "Без тегов",
+    "verseShort": "Аят {{verse}}",
+    "recordingType": {
+      "salah": "Намаз",
+      "studio": "Студия"
+    },
+    "category": {
+      "dua": "Дуа",
+      "lecture": "Лекция",
+      "tafsir": "Тафсир",
+      "other": "Другое"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Новый плейлист",
+    "editTitle": "Изменить плейлист",
+    "namePreview": "Ваш плейлист",
+    "nameLabel": "Название плейлиста",
+    "namePlaceholder": "Название"
+  },
+  "searchModal": {
+    "placeholder": "Поиск плейлистов, чтецов, сур, риваятов...",
+    "emptyTitle": "Поиск по коллекции",
+    "emptySubtitle": "Ищите плейлисты, чтецов, суры, риваяты и загрузки",
+    "searching": "Поиск...",
+    "tryDifferent": "Попробуйте другие слова",
+    "resultsCount_one": "{{count}} результат",
+    "resultsCount_few": "{{count}} результата",
+    "resultsCount_many": "{{count}} результатов",
+    "resultsCount_other": "{{count}} результата",
+    "unknownReciter": "Неизвестный чтец",
+    "inPlaylist": "{{reciter}} • в плейлисте «{{playlist}}»",
+    "lovedBy": "Любимые • {{reciter}}",
+    "downloadedTitle": "Загружено: {{surah}}",
+    "rewayatAvailable_one": "Доступен {{count}} риваят",
+    "rewayatAvailable_few": "Доступно {{count}} риваята",
+    "rewayatAvailable_many": "Доступно {{count}} риваятов",
+    "rewayatAvailable_other": "Доступно {{count}} риваята",
+    "rewayahBy": "{{rewayah}} — {{reciter}}",
+    "typeLoved": "Любимые",
+    "typeInPlaylist": "В плейлисте"
+  },
+  "playlistDetail": {
+    "empty": "В этом плейлисте нет сур",
+    "notFound": "Этот плейлист больше не существует"
+  },
+  "reciterDownloads": {
+    "empty": "Нет загрузок для этого чтеца"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Подборка {{appName}}",
+    "withReciter": "чтец: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} ч {{minutes}} мин",
+    "durationHours": "{{hours}} ч",
+    "durationMinutes": "{{minutes}} мин",
+    "noReciterTitle": "Нет доступного чтеца",
+    "noReciterMessage": "Не найден чтец со всеми сурами этого плейлиста. Попробуйте другой плейлист.",
+    "errorTitle": "Ошибка",
+    "playFailed": "Не удалось воспроизвести плейлист. Попробуйте снова.",
+    "shuffleFailed": "Не удалось перемешать плейлист. Попробуйте снова.",
+    "playTrackFailed": "Не удалось воспроизвести трек. Попробуйте снова."
+  },
+  "playlistItem": {
+    "subtitle": "Плейлист • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Загружено • {{surahs}}"
+  },
+  "followAlongBadge": "Следовать за чтением"
+}

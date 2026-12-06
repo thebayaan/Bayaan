@@ -122,6 +122,9 @@
     "openSettings": "Open Settings",
     "stoppedTitle": "Recitation stopped",
     "errorInterruption": "Recitation stopped because another app used audio.",
-    "errorMicSilent": "The microphone stopped. Tap the mic to start again."
+    "errorMicSilent": "The microphone stopped. Tap the mic to start again.",
+    "errorDownload": "Couldn't download the recitation model. Check your connection and try again.",
+    "errorMicStart": "Couldn't start the microphone. Try again.",
+    "errorUnexpected": "Something went wrong while starting recitation. Try again."
   }
 }

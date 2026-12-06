@@ -31,6 +31,7 @@ import {
 } from './verseUnitScreens'; // @ai
 import {unitSelection} from '@/components/share/rewayahVerseSelection'; // @ai
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat'; // @ai
+import {latinLetterSpacing} from '@/utils/rtl'; // @ai
 import type {WordRef} from './wordStudy'; // @ai
 
 interface WBWContentProps {
@@ -222,7 +223,7 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.textTertiary,
-      letterSpacing: 0.3,
+      letterSpacing: latinLetterSpacing(0.3),
       marginTop: verticalScale(6),
       marginBottom: verticalScale(6),
       marginLeft: moderateScale(4),

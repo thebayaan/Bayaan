@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "আপনার তিলাওয়াত সরাসরি অনুসরণ করতে Bayaan মাইক্রোফোন ব্যবহার করে। অডিও কেবল আপনার ডিভাইসেই থাকে।",
+    "NSAppleMusicUsageDescription": "অডিও প্লে করার জন্য এই অ্যাপ মিউজিক লাইব্রেরি ব্যবহার করে।",
+    "NSCameraUsageDescription": "এই অ্যাপ ক্যামেরা ব্যবহার করে না।"
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

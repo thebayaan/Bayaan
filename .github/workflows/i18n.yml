@@ -43,6 +43,13 @@ jobs:
         if: success() || failure()
         run: npx i18next-cli lint
 
+      # Blocking: strict locale QA across all present locales (key coverage,
+      # placeholder & rich-text tag parity, CLDR plurals, Islamic glossary trap
+      # bans, compact UI maxLength budgets, LLM artifact checks, RTL BiDi).
+      - name: Locale QA gate
+        if: success() || failure()
+        run: npm run i18n:qa
+
       # Advisory: translation progress for shipped languages. In-progress
       # languages are left out of i18next.config.ts on purpose.
       - name: Translation status

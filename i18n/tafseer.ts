@@ -1,7 +1,7 @@
 // @ai-generated
 import {currentLanguage, type AppLanguage} from './language';
 import {SOURCE_LANGUAGE, getLanguageConfig} from './languages';
-import {resources} from './resources';
+import {loadLanguageResources} from './resources';
 
 interface HomeTables {
   languages?: Record<string, string>;
@@ -13,8 +13,8 @@ function homeTable(
   language: AppLanguage,
   table: keyof HomeTables,
 ): Record<string, string> {
-  const source: HomeTables = resources[SOURCE_LANGUAGE].home;
-  const localized: HomeTables = resources[language].home;
+  const source = loadLanguageResources(SOURCE_LANGUAGE).home as HomeTables;
+  const localized = loadLanguageResources(language).home as HomeTables;
   return {...source[table], ...localized[table]};
 }
 

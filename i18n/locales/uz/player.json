@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "Navbat boʻsh",
+    "verseShort": "{{verse}}-oyat",
+    "nowPlaying": "Hozir ijro etilmoqda",
+    "upNext": "Keyingilar",
+    "played": "Ijro etilgan",
+    "remove": "{{title}} ni navbatdan olib tashlash",
+    "playNext": "Keyingi boʻlib ijro etish",
+    "repeatAll": "Barchasini takrorlash",
+    "repeatOne": "Bittasini takrorlash",
+    "moveUp": "Yuqoriga surish",
+    "moveDown": "Pastga surish",
+    "reorder": "{{title}} tartibini oʻzgartirish",
+    "reorderHint": "Navbatda koʻchirish uchun sudrang",
+    "moreFor": "{{title}} uchun qoʻshimcha amallar",
+    "clearUpNext": "Keyingilarni tozalash",
+    "nothingNext": "Keyingi ijro yoʻq"
+  },
+  "panes": {
+    "text": "Matn",
+    "queue": "Navbat",
+    "reciters": "Qorilar"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Namoz",
+      "studio": "Studiya"
+    },
+    "untagged": "Teglarsiz",
+    "addRecitation": "Tilovat qoʻshish",
+    "emptyTitle": "Hali yuklanganlar yoʻq",
+    "emptySubtitle": "Bu yerda koʻrish uchun tilovatlarni yuklang"
+  },
+  "uploadPlaceholder": {
+    "hint": "Sura matni va tafsilotlarini koʻrish uchun ushbu tilovatga teg qoʻshing",
+    "editDetails": "Tafsilotlarni tahrirlash"
+  },
+  "verse": {
+    "footnote": "Izoh",
+    "footnoteContentUnavailable": "Izoh matni mavjud emas",
+    "footnoteDataUnavailable": "Izoh maʼlumotlari mavjud emas",
+    "wbwHafsNotice": "Soʻzma-soʻz tarjima Hafs rivoyatida koʻrsatilmoqda",
+    "textUnavailable": "Oyat matnini yuklab boʻlmadi.",
+    "loadingText": "Oyat matni yuklanmoqda"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}} ilovasida {{name}} tilovatini tinglang",
+    "thisReciter": "ushbu qori",
+    "notFound": "Qori topilmadi",
+    "notFoundHint": "Ushbu qori hozircha ilovada mavjud emas.",
+    "myUploads": "Yuklaganlarim",
+    "sort": {
+      "asc": "Oʻsish",
+      "desc": "Kamay.",
+      "revelation": "Nozil"
+    },
+    "searchPlaceholder": "Suralarni qidirish",
+    "noSurahsAvailable": "Mavjud suralar yoʻq",
+    "noSurahsFound": "Suralar topilmadi",
+    "juzAmma": "Amma juzi",
+    "playAll": "Barchasini ijro etish",
+    "favorite": "Sevimlilar",
+    "favorited": "Sevimlilarda",
+    "downloaded": "Yuklab olingan",
+    "surahCount_one": "{{count}} sura",
+    "surahCount_other": "{{count}} sura",
+    "rewayatCount_one": "{{count}} rivoyat",
+    "rewayatCount_other": "{{count}} rivoyat",
+    "downloadAll": {
+      "alreadyTitle": "Allaqachon yuklab olingan",
+      "alreadyMessage": "Koʻrsatilgan barcha suralar ushbu rivoyat uchun allaqachon yuklab olingan.",
+      "stoppedTitle": "Yuklab olish toʻxtatildi",
+      "stoppedMessage_one": "Toʻxtatishdan oldin {{count}} sura yuklab olindi.",
+      "stoppedMessage_other": "Toʻxtatishdan oldin {{count}} sura yuklab olindi.",
+      "finishedTitle": "Yuklab olish tugadi",
+      "finishedMessage": "{{downloaded}} ta yuklab olindi, {{failed}} ta muvaffaqiyatsiz. Qolganlari uchun qayta bosing.",
+      "completeTitle": "Yuklab olish yakunlandi",
+      "completeMessage": "{{reciter}} qorining barcha suralari endi oflayn rejimda mavjud.",
+      "errorTitle": "Yuklab olishda xatolik",
+      "errorMessage": "Baʼzi yuklanmalar muvaffaqiyatsiz boʻlgan boʻlishi mumkin.",
+      "stoppedOnLeave": "Barchasini yuklab olish toʻxtatildi",
+      "stoppedOnLeaveHint": "Davom etish uchun qori sahifasini qayta oching.",
+      "cancelA11y": "Barcha suralarni yuklab olishni bekor qilish",
+      "allDownloadedA11y": "Barcha suralar yuklab olingan",
+      "downloadA11y": "Barcha suralarni yuklab olish"
+    }
+  },
+  "adhkar": {
+    "otherSection": "Boshqa",
+    "playAll": "Barchasini ijro etish",
+    "resume": "Davom ettirish",
+    "hideInfo": "Maʼlumotni yashirish",
+    "showInfo": "Maʼlumotni koʻrsatish",
+    "reciteTimes_one": "{{count}} marta oʻqing",
+    "reciteTimes_other": "{{count}} marta oʻqing",
+    "repeatTimes": "{{times}}× takrorlash",
+    "dhikrCount_one": "{{count}} zikr",
+    "dhikrCount_other": "{{count}} zikr",
+    "tasbeeh": {
+      "a11yLabel": "Tasbeh hisoblagichi, {{target}} tadan {{current}} ta",
+      "a11yHint": "Sanoqni oshirish uchun bosing",
+      "complete": "Yakunlandi",
+      "tapToCount": "Sanash uchun bosing",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Hisoblagichni nolga tushirish",
+      "resetA11yHint": "Sanoqni nolga qaytaradi"
+    },
+    "a11y": {
+      "copyArabic": "Arabcha matnni nusxalash",
+      "addBookmark": "Xatchoʻp qoʻshish",
+      "removeBookmark": "Xatchoʻpni olib tashlash",
+      "shareDhikr": "Zikrni ulashish",
+      "layoutSettings": "Koʻrinish sozlamalari",
+      "playAudio": "Audioni ijro etish",
+      "pauseAudio": "Audioni toʻxtatish",
+      "enableRepeat": "Takrorlashni yoqish",
+      "disableRepeat": "Takrorlashni oʻchirish",
+      "showInstruction": "Koʻrsatmani koʻrsatish",
+      "hideInstruction": "Koʻrsatmani yashirish",
+      "playAll": "Barchasini ijro etish",
+      "pauseAll": "Barchasini pauza qilish",
+      "resumeAll": "Barchasini davom ettirish"
+    }
+  },
+  "playback": {
+    "failedTitle": "Ushbu tilovatni ijro etib boʻlmadi",
+    "failedHint": "Internet ulanishingizni tekshiring va qayta urinib koʻring."
+  },
+  "car": {
+    "ayahOf": "{{total}} oyatdan {{ayah}}-oyat"
+  },
+  "a11y": {
+    "openPlayer": "Toʻliq pleyerni ochadi",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Qori profilini ochadi",
+    "skipBack": "{{seconds}} soniya orqaga",
+    "skipForward": "{{seconds}} soniya oldinga",
+    "previous": "Oldingi",
+    "next": "Keyingi",
+    "love": "Yoqtirish",
+    "displayOptions": "Koʻrsatish sozlamalari",
+    "speed": "Ijro tezligi",
+    "repeat": "Takrorlash",
+    "repeatOff": "Oʻchiq",
+    "repeatAll": "Barchasi",
+    "repeatOne": "Bitta",
+    "sleepTimer": "Uyqu taymeri",
+    "ambient": "Tabiat tovushlari",
+    "followAlong": "Kuzatib borish",
+    "queue": "Navbat",
+    "moreOptions": "Qoʻshimcha imkoniyatlar",
+    "closePlayer": "Pleyerni yopish",
+    "openFullProfile": "Toʻliq profilni ochish"
+  }
+}

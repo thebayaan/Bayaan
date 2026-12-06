@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "Tarjama na Tafsiri",
+    "downloadFailedTitle": "Upakuaji Umeshindikana",
+    "translationDownloadFailed": "Imeshindwa kupakua tarjama hii. Tafadhali kagua muunganisho wako wa intaneti kisha ujaribu tena.",
+    "tafseerDownloadFailed": "Imeshindwa kupakua tafsiri hii. Tafadhali kagua muunganisho wako wa intaneti kisha ujaribu tena.",
+    "deleteTranslationTitle": "Futa Tarjama",
+    "deleteTafseerTitle": "Futa Tafsiri",
+    "deleteMessage": "Ondoa \"{{name}}\"? Unaweza kuipakua tena baadaye.",
+    "available": "ZINAZOPATIKANA",
+    "activeTranslation": "TARJAMA INAYOTUMIKA",
+    "activeTafseer": "TAFSIRI INAYOTUMIKA",
+    "active": "Inatumika",
+    "noTranslations": "Hakuna tarjama zilizopatikana",
+    "noTafaseer": "Hakuna tafsiri zilizopatikana",
+    "downloadInProgress": "Upakuaji Unaendelea",
+    "waitForDownload": "Tafadhali subiri hadi upakuaji wa sasa ukamilike kabla ya kuanza mwingine."
+  },
+  "browse": {
+    "browseAll": "Vinjari Zote",
+    "allSurahs": "Sura Zote",
+    "browseRecitersForSurah": "Vinjari Wasomaji - {{surah}}",
+    "chooseReciterForSurah": "Chagua msomaji · {{surah}}",
+    "allChip": "Zote",
+    "rewayahSeparator": "kutoka kwa",
+    "searchReciters": "Tafuta wasomaji...",
+    "hasPhoto": "Ana picha",
+    "recitersFound_one": "Msomaji {{count}} amepatikana kwa vichujio vya sasa",
+    "recitersFound_other": "Wasomaji {{count}} wamepatikana kwa vichujio vya sasa",
+    "clearAll": "Safisha Zote",
+    "reciterCount_one": "Msomaji {{count}}",
+    "reciterCount_other": "Wasomaji {{count}}",
+    "searchSurahs": "Tafuta sura..."
+  },
+  "search": {
+    "placeholder": "Tafuta sura, wasomaji au aya",
+    "recentSearches": "Utafutaji wa hivi karibuni",
+    "noRecent": "Hakuna utafutaji wa hivi karibuni",
+    "noRecentHint": "Historia yako ya utafutaji itaonekana hapa",
+    "noResultsHint": "Jaribu maneno mengine au kagua tahajia",
+    "all": "Zote",
+    "topResult": "Tokeo bora",
+    "reciteToSearch": "Soma ili kutafuta",
+    "reciteToSearchHint": "Soma maneno machache na Bayaan itapata aya hiyo."
+  },
+  "systemPlaylist": {
+    "invalidId": "Kitambulisho cha orodha ya kucheza si sahihi",
+    "notFound": "Orodha ya kucheza haikupatikana"
+  },
+  "adhkar": {
+    "saved": "Zilizohifadhiwa",
+    "count_one": "Dhikri {{count}}",
+    "count_other": "Adhkari {{count}}",
+    "noSavedYet": "Hakuna adhkari zilizohifadhiwa bado",
+    "noSavedHint": "Gusa aikoni ya alama ya kuhifadhi kwenye dhikri yoyote ili kuihifadhi hapa",
+    "noSaved": "Hakuna adhkari zilizohifadhiwa",
+    "noneFound": "Hakuna adhkari zilizopatikana",
+    "play": "Cheza adhkari",
+    "pause": "Sitisha adhkari",
+    "stopSession": "Simamisha adhkari",
+    "openPlaying": "Fungua dhikri inayochezwa",
+    "jumpToPlaying": "Inayochezwa sasa",
+    "position": "{{current}} kati ya {{total}}",
+    "dhikrPosition": "Dhikri ya {{current}} kati ya {{total}}",
+    "remaining_one": "Imebakia {{count}}",
+    "remaining_other": "Zimebakia {{count}}",
+    "dhikr": "Dhikri",
+    "shareCategory": "Tazama {{title}} kwenye {{appName}}",
+    "shareDhikr": "Tazama dhikri hii kwenye {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SURA YA LEO",
+    "continueReading": "ENDELEA KUSOMA",
+    "continueListening": "ENDELEA KUSIKILIZA",
+    "browseAllSurahs": "Vinjari sura zote {{total}}",
+    "verses": "Aya",
+    "number": "Nambari"
+  },
+  "randomHero": {
+    "findFailed": "Imeshindwa kupata visomo vya nasibu. Tafadhali jaribu tena.",
+    "playing": "Inacheza {{surah}} ya {{reciter}}",
+    "playFailed": "Imeshindwa kucheza kisomo cha nasibu. Tafadhali jaribu tena.",
+    "shuffleListen": "Changanya na Sikiliza",
+    "letQuranSurprise": "Acha Qurani ikushangaze",
+    "discover": "Gundua",
+    "hearSomethingNew": "Sikia kitu kipya",
+    "explore": "Chunguza",
+    "discoverNewVoice": "Gundua sauti mpya",
+    "randomRecitation": "Kisomo cha Nasibu",
+    "surpriseMe": "Nishangaze",
+    "exploreUnexpected": "Gundua usichotarajia",
+    "randomMix": "Mchanganyiko wa Nasibu",
+    "chosenForMoment": "Kisomo kilichochaguliwa kwa wakati huu"
+  },
+  "adhkarHero": {
+    "title_one": "DHIKRI ILIYOHIFADHIWA",
+    "title_other": "ADHKARI ZILIZOHIFADHIWA",
+    "yourCollection": "Mkusanyiko wako"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Vinjari Mkusanyiko Kamili",
+      "everyReciter": "Gundua Kila Msomaji",
+      "everyVoice": "Kila Sauti, Mahali Pamoja",
+      "worldOfRecitations": "Ulimwengu wa Visomo",
+      "allRecitersAwait": "Wasomaji Wote Wanakusubiri",
+      "oneTap": "Kila Msomaji, Mguso Mmoja"
+    },
+    "labels": {
+      "allReciters": "Wasomaji Wote",
+      "browseVoices": "Vinjari Sauti",
+      "discover": "Gundua",
+      "fullLibrary": "Maktaba Kamili",
+      "explore": "Chunguza",
+      "browse": "Vinjari"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "Riwaya {{count}} inapatikana",
+    "rewayatAvailable_other": "Riwaya {{count}} zinapatikana"
+  },
+  "filters": {
+    "title": "Chuja Wasomaji",
+    "recitationStyles": "Mitindo ya Kisomo",
+    "rewayatTypes": "Aina za Riwaya"
+  },
+  "surahItem": {
+    "a11yName": "Sura {{name}}",
+    "a11yPlaying": "inachezwa sasa",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Hucheza sura",
+    "makkah": "Makkiyya",
+    "madinah": "Madaniyya",
+    "moreOptions": "Chaguo zaidi",
+    "moreOptionsHint": "Hufungua menyu yenye vitendo zaidi kwa Sura hii",
+    "verses_one": "Aya {{count}}",
+    "verses_other": "Aya {{count}}",
+    "a11yReadHint": "Hufungua sura katika msahafu",
+    "a11yPlayAction": "Cheza",
+    "a11yMoreAction": "Chaguo zaidi",
+    "columnSurah": "Sura",
+    "columnRevelation": "Ufunuo",
+    "columnVerses": "Aya"
+  },
+  "sort": {
+    "asc": "Kupanda",
+    "desc": "Kushuka",
+    "revelation": "Ufunuo"
+  },
+  "juz": {
+    "amma": "Juzuu 'Amma"
+  },
+  "home": {
+    "myRecitations": "Visomo Vyangu",
+    "upload": "Kipakiwa",
+    "continueListening": "Endelea Kusikiliza",
+    "newToQuran": "Mgeni kwa Qurani? Anza Hapa",
+    "yourFavorites": "Vipendwa Vyako",
+    "featuredReciters": "Wasomaji Maarufu",
+    "seeMore": "Ona Zaidi",
+    "followAlong": "Fuata Kisomo",
+    "yourPlaylists": "Orodha Zako za Kucheza",
+    "exclusives": "Za Kipekee",
+    "bestForTajweed": "Bora kwa Tajwidi",
+    "bestForMemorization": "Bora kwa Kuhifadhi",
+    "exploreByRewayah": "Chunguza kwa Riwaya",
+    "fromYourCollection": "Kutoka Mkusanyiko Wako"
+  },
+  "reciterBrowse": {
+    "title": "Vinjari Wasomaji",
+    "noneFound": "Hakuna wasomaji waliopatikana"
+  },
+  "network": {
+    "offline": "Hakuna muunganisho wa intaneti",
+    "restored": "Muunganisho umerejea",
+    "showingCached": "Inaonyesha data iliyohifadhiwa",
+    "backendUnreachable": "Seva haipatikani"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} imekumbana na hitilafu isiyotarajiwa kwenye skrini hii. Vipakuliwa vyako na vitu ulivyohifadhi viko salama.",
+    "repeat": "{{appName}} inaendelea kukumbana na hitilafu. Tafadhali funga programu kabisa kisha uifungue tena."
+  },
+  "input": {
+    "characterCount": "Herufi {{current}}/{{max}}"
+  },
+  "cards": {
+    "lovedSurahs": "Sura Zilizopendwa",
+    "recitations_one": "Kisomo {{count}}",
+    "recitations_other": "Visomo {{count}}",
+    "downloadedCount_one": "Imepakuliwa • Sura {{count}}",
+    "downloadedCount_other": "Imepakuliwa • Sura {{count}}"
+  },
+  "duration": {
+    "seconds": "{{value}}sek",
+    "minutes": "{{value}}dak",
+    "hours": "{{value}}saa"
+  },
+  "languages": {
+    "en": "Kiingereza",
+    "ar": "Kiarabu",
+    "fr": "Kifaransa",
+    "de": "Kijerumani",
+    "es": "Kihispania",
+    "pt": "Kireno",
+    "ru": "Kirusi",
+    "tr": "Kituruki",
+    "ur": "Kiurdu",
+    "id": "Kiindonesia",
+    "ms": "Kimalei",
+    "bn": "Kibengali",
+    "hi": "Kihindi",
+    "fa": "Kiajemi",
+    "zh": "Kichina",
+    "ja": "Kijapani",
+    "ko": "Kikorea",
+    "it": "Kiitaliano",
+    "nl": "Kiholanzi",
+    "pl": "Kipolandi",
+    "sv": "Kiswidi",
+    "th": "Kithai",
+    "vi": "Kivietinamu",
+    "ha": "Kihausa",
+    "so": "Kisomali",
+    "sw": "Kiswahili",
+    "am": "Kiamhari",
+    "az": "Kiazerbaijani",
+    "bs": "Kibosnia",
+    "cs": "Kicheki",
+    "dv": "Kidivehi",
+    "ku": "Kikurdi",
+    "ml": "Kimalayalamu",
+    "no": "Kinorwe",
+    "ro": "Kiromania",
+    "sq": "Kialbania",
+    "ta": "Kitamili",
+    "tt": "Kitatari",
+    "ug": "Kiuyghur",
+    "uz": "Kiuzbeki"
+  },
+  "tafseerNames": {
+    "169": "Tafsiri ya Ibn Kathir (Muhtasari)",
+    "381": "Tafsiri ya Fathul Majid",
+    "16": "Tafsiri ya al-Muyassar",
+    "165": "Tafsiri ya Ahsanul Bayan",
+    "166": "Tafsiri ya Abu Bakr Zakaria",
+    "93": "Al-Tafsir al-Wasit (Tantawi)",
+    "14": "Tafsiri ya Ibn Kathir",
+    "15": "Tafsiri ya al-Tabari",
+    "164": "Tafsiri ya Ibn Kathir",
+    "90": "Tafsiri ya al-Qurtubi",
+    "168": "Ma'arif al-Quran",
+    "91": "Tafsiri ya al-Sa'di",
+    "170": "Tafsiri ya al-Sa'di",
+    "94": "Tafsiri ya al-Baghawi",
+    "157": "Fi Zilal al-Quran",
+    "804": "Tafsiri ya Rebar (Kikurdi)",
+    "817": "Tazkirul Quran (Maulana Wahiduddin Khan)",
+    "160": "Tafsiri ya Ibn Kathir",
+    "818": "Tazkirul Quran",
+    "159": "Bayanul Quran"
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "locale": "fr",
+  "featureGraphic": {
+    "badge": "100 % GRATUIT & SANS PUB",
+    "headline": "Lire, Écouter & Méditer",
+    "subheadline": "Mushaf Hafs & Warsh, 200+ Récitateurs & Dhikr"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "MUSHAF DIGITAL KHATT",
+      "headline": "Mushaf Uthmani d'Exception",
+      "subheadline": "Suivez chaque verset en direct grâce au surlignage synchronisé",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "Sourate Al-Fatiha",
+        "subtitle": "Page 1 · Juz 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "Suivi en direct · Mushaf Médine"
+      }
+    },
+    {
+      "id": "02-rewayat",
+      "rawName": "02-rewayat.png",
+      "theme": "gold",
+      "badge": "WARSH, QALUN & HAFS",
+      "headline": "Digital Khatt Warsh & Qalun",
+      "subheadline": "8 lectures authentiques avec Mushaf dédié et récitateurs assortis",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "Choisir la lecture",
+        "subtitle": "Mushaf Warsh, Qalun & Hafs Natif",
+        "highlight": "Warsh · Qalun · Hafs · Shu'bah · Ad-Duri · As-Susi",
+        "meta": "8 Rewayat Authentiques"
+      }
+    },
+    {
+      "id": "03-reciters",
+      "rawName": "03-reciters.png",
+      "theme": "sapphire",
+      "badge": "AUDIO HORS LIGNE · 200+",
+      "headline": "200+ Récitateurs Hors Ligne",
+      "subheadline": "Téléchargez vos sourates pour une écoute fluide sans internet",
+      "mockup": {
+        "screen": "reciters",
+        "title": "Mishary Rashid Alafasy",
+        "subtitle": "Sourate Al-Kahf · Hors ligne",
+        "highlight": "Abdul Basit · Al-Husary · Al-Qazabri",
+        "meta": "200+ Récitateurs · Répétition Hifz",
+        "reciterImage": "Mishary-Alafasi.jpeg"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "FRANÇAIS & TAFSIR",
+      "headline": "Traduction & Tafsir Clair",
+      "subheadline": "Comprenez chaque verset mot à mot avec les tafsirs classiques",
+      "mockup": {
+        "screen": "translation",
+        "title": "Sourate Al-Mulk · 67:1",
+        "subtitle": "Mot à mot · Tafsir Ibn Kathir",
+        "highlight": "Béni soit Celui dans la main de Qui est la royauté",
+        "meta": "Étude Hors Ligne"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "INVOCATIONS & TASBIH",
+      "headline": "Invocations Matin & Soir",
+      "subheadline": "La Citadelle du Musulman en audio avec compteur de tasbih",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "Invocations du matin",
+        "subtitle": "Audio guidé · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "Hisn al-Muslim · Rappels"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "GRATUIT & OPEN SOURCE",
+      "headline": "Suivi Vocal & Zéro Pub",
+      "subheadline": "Suivi privé sur l'appareil, sons apaisants et widgets d'accueil",
+      "mockup": {
+        "screen": "recitation",
+        "title": "Suivi de récitation",
+        "subtitle": "Micro local · Pluie apaisante",
+        "highlight": "100 % Gratuit · Sans Pub · Open Source",
+        "meta": "Widgets · Voiture · Mode Sombre"
+      }
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Ƙara zuwa Tarin Ajiya",
+    "loved": "Waɗanda Aka So",
+    "notes": "Bayanai",
+    "itemsCount_one": "Abu {{count}}",
+    "itemsCount_other": "Abubuwa {{count}}",
+    "empty": {
+      "playlists": "Ƙirƙiri jerin kunnawarka na farko",
+      "reciters": "Babu waɗanda aka fi so tukuna",
+      "downloads": "Babu abin da aka sauke tukuna",
+      "loved": "Babu surorin da aka so tukuna",
+      "bookmarks": "Babu alamomin shafi tukuna",
+      "notes": "Babu bayanai tukuna",
+      "uploads": "Babu abin da aka ɗora tukuna"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "Alamar shafi {{count}}",
+    "count_other": "Alamomin shafi {{count}}",
+    "removeBookmark": "Cire Alamar Shafi",
+    "openingIn": "Ana buɗewa a",
+    "emptySubtitle": "Saka alamar shafi a ayoyi don ganin su a nan"
+  },
+  "notesScreen": {
+    "count_one": "Bayanin kula {{count}}",
+    "count_other": "Bayanai na kula {{count}}",
+    "openVerse": "Buɗe Aya",
+    "editNote": "Gyara Bayani",
+    "deleteNote": "Goge Bayani",
+    "emptySubtitle": "Ƙara bayanai a kan ayoyi don ganin su a nan"
+  },
+  "playlistsScreen": {
+    "count_one": "Jerin kunnawa {{count}}",
+    "count_other": "Jerukan kunnawa {{count}}",
+    "emptyTitle": "Babu jerin kunnawa tukuna",
+    "emptySubtitle": "Ƙirƙiri jerin kunnawa don ganin su a nan",
+    "createNew": "Ƙirƙiri Sabon Jerin Kunnawa"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Maƙaranta da Aka Fi So",
+    "removeFromFavorites": "Cire daga Waɗanda Aka Fi So",
+    "emptyTitle": "Babu maƙaranta da aka fi so tukuna",
+    "emptySubtitle": "Ƙara maƙaranta don ganin su a nan",
+    "addReciters": "Ƙara Maƙaranta",
+    "searchPlaceholder": "Bincika maƙaranta da aka fi so"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "An sauke sura {{count}}",
+    "surahsDownloaded_other": "An sauke surori {{count}}",
+    "removeAll": "Cire Duk Saukowa",
+    "removeAllTitle": "A Cire Duk Saukowa?",
+    "removeAllConfirm": "Wannan zai goge kowace sura da aka sauke daga wannan na'ura. Za ka iya sake sauke su daga baya.",
+    "removeReciterConfirm": "Wannan zai goge kowace sura ta {{reciter}} da aka sauke daga wannan na'ura. Za ka iya sake sauke su daga baya.",
+    "playAll": "Kunna Duka",
+    "emptySubtitle": "Sauke surori don ganin su a nan"
+  },
+  "lovedScreen": {
+    "allDownloaded": "An Sauke Duka",
+    "downloadAll": "Sauke Duka",
+    "unloveAll": "Cire Duk Surorin da Aka So",
+    "unloveAllTitle": "A Cire Duk Surorin da Aka So?",
+    "unloveAllConfirm": "Wannan zai cire kowace sura daga jerin Waɗanda Aka So. Ba za a iya dawo da wannan ba.",
+    "emptySubtitle": "So surori don ganin su a nan",
+    "alreadyDownloadedTitle": "An Riga An Sauke",
+    "alreadyDownloadedMessage": "Duk surorin da aka so an riga an sauke su.",
+    "downloadCompleteTitle": "Saukowa ta Kammala",
+    "downloadCompleteMessage": "An sauke duk surorin da aka so.",
+    "downloadErrorTitle": "Kuskuren Saukowa",
+    "downloadErrorMessage": "Wasu saukowa na iya gaza.",
+    "downloadFailedMessage": "Ba a iya sauke kowace sura ba. Duba haɗin intanet ɗinka sannan ka sake gwadawa.",
+    "downloadPartialTitle": "An Kammala Saukowa",
+    "downloadPartialMessage": "An sauke: {{downloaded}}. Sun gaza: {{failed}}. Sake zaɓar Sauke Duka don gwada sauran."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "Tilawa {{count}}",
+    "recitationsCount_other": "Tilawoyi {{count}}",
+    "removeAll": "Cire Duk Ɗorawa",
+    "removeAllTitle": "A Cire Duk Ɗorawa?",
+    "removeAllConfirm": "Wannan zai goge duk tilawoyin da ka shigo da su har abada daga wannan na'ura. Ba za a iya dawo da wannan ba.",
+    "emptySubtitle": "Ɗora tilawoyi don ganin su a nan",
+    "opening": "Ana buɗewa...",
+    "addRecitation": "Ƙara Tilawa",
+    "untagged": "Babu alama",
+    "verseShort": "Aya {{verse}}",
+    "recordingType": {
+      "salah": "Sallah",
+      "studio": "Sitidiyo"
+    },
+    "category": {
+      "dua": "Addu'a",
+      "lecture": "Wa'azi",
+      "tafsir": "Tafsiri",
+      "other": "Sauran"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Sabon Jerin Kunnawa",
+    "editTitle": "Gyara Jerin Kunnawa",
+    "namePreview": "Jerin Kunnawarka",
+    "nameLabel": "Sunan Jerin Kunnawa",
+    "namePlaceholder": "Suna"
+  },
+  "searchModal": {
+    "placeholder": "Bincika jerukan kunnawa, maƙaranta, surori, riwayoyi...",
+    "emptyTitle": "Bincika Tarin Ajiyarka",
+    "emptySubtitle": "Bincika jerukan kunnawa, maƙaranta, surori, riwayoyi da saukowa",
+    "searching": "Ana bincike...",
+    "tryDifferent": "Gwada wasu kalmomin bincike",
+    "resultsCount_one": "Sakamako {{count}}",
+    "resultsCount_other": "Sakamako {{count}}",
+    "unknownReciter": "Maƙaranci da Ba a Sani Ba",
+    "inPlaylist": "{{reciter}} • a cikin jerin \"{{playlist}}\"",
+    "lovedBy": "Abin so • {{reciter}}",
+    "downloadedTitle": "An sauke: {{surah}}",
+    "rewayatAvailable_one": "Riwaya {{count}} tana samuwa",
+    "rewayatAvailable_other": "Riwayoyi {{count}} suna samuwa",
+    "rewayahBy": "{{rewayah}} ta {{reciter}}",
+    "typeLoved": "Abin So",
+    "typeInPlaylist": "A Cikin Jerin Kunnawa"
+  },
+  "playlistDetail": {
+    "empty": "Babu surori a cikin wannan jerin kunnawa",
+    "notFound": "Wannan jerin kunnawa ba ya nan yanzu"
+  },
+  "reciterDownloads": {
+    "empty": "Babu saukowa ga wannan maƙaranci"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Zaɓin {{appName}}",
+    "withReciter": "tare da {{reciter}}",
+    "durationHoursMinutes": "{{hours}}a {{minutes}}m",
+    "durationHours": "{{hours}}a",
+    "durationMinutes": "{{minutes}}m",
+    "noReciterTitle": "Babu Maƙaranci da ke Samuwa",
+    "noReciterMessage": "Ba a sami maƙaranci mai duk surorin wannan jerin kunnawa ba. Da fatan a gwada wani jerin daban.",
+    "errorTitle": "Kuskure",
+    "playFailed": "An kasa kunna jerin kunnawa. Da fatan a sake gwadawa.",
+    "shuffleFailed": "An kasa cakuɗa jerin kunnawa. Da fatan a sake gwadawa.",
+    "playTrackFailed": "An kasa kunna faifan sauti. Da fatan a sake gwadawa."
+  },
+  "playlistItem": {
+    "subtitle": "Jerin kunnawa • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "An sauke • {{surahs}}"
+  },
+  "followAlongBadge": "Bi Karatu"
+}

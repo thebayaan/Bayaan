@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "Tarjimalar va tafsirlar",
+    "downloadFailedTitle": "Yuklab olib boʻlmadi",
+    "translationDownloadFailed": "Ushbu tarjimani yuklab olib boʻlmadi. Iltimos, internet ulanishingizni tekshiring va qayta urinib koʻring.",
+    "tafseerDownloadFailed": "Ushbu tafsirni yuklab olib boʻlmadi. Iltimos, internet ulanishingizni tekshiring va qayta urinib koʻring.",
+    "deleteTranslationTitle": "Tarjimani oʻchirish",
+    "deleteTafseerTitle": "Tafsirni oʻchirish",
+    "deleteMessage": "«{{name}}» olib tashlansinmi? Uni keyinroq qayta yuklab olishingiz mumkin.",
+    "available": "MAVJUD",
+    "activeTranslation": "FAOL TARJIMA",
+    "activeTafseer": "FAOL TAFSIR",
+    "active": "Faol",
+    "noTranslations": "Tarjimalar topilmadi",
+    "noTafaseer": "Tafsirlar topilmadi",
+    "downloadInProgress": "Yuklab olish davom etmoqda",
+    "waitForDownload": "Boshqasini boshlashdan oldin joriy yuklab olish yakunlanishini kuting."
+  },
+  "browse": {
+    "browseAll": "Barchasini koʻrish",
+    "allSurahs": "Barcha suralar",
+    "browseRecitersForSurah": "Qorilarni koʻrish - {{surah}}",
+    "chooseReciterForSurah": "Qorini tanlang · {{surah}}",
+    "allChip": "Barchasi",
+    "rewayahSeparator": "an",
+    "searchReciters": "Qorilarni qidirish…",
+    "hasPhoto": "Surati bor",
+    "recitersFound_one": "Joriy filtrlar boʻyicha {{count}} qori topildi",
+    "recitersFound_other": "Joriy filtrlar boʻyicha {{count}} qori topildi",
+    "clearAll": "Barchasini tozalash",
+    "reciterCount_one": "{{count}} qori",
+    "reciterCount_other": "{{count}} qori",
+    "searchSurahs": "Suralarni qidirish…"
+  },
+  "search": {
+    "placeholder": "Sura, qori yoki oyatlarni qidirish",
+    "recentSearches": "Soʻnggi qidiruvlar",
+    "noRecent": "Soʻnggi qidiruvlar yoʻq",
+    "noRecentHint": "Qidiruv tarixingiz shu yerda koʻrinadi",
+    "noResultsHint": "Boshqa kalit soʻzlarni sinab koʻring yoki imloni tekshiring",
+    "all": "Barchasi",
+    "topResult": "Eng mos natija",
+    "reciteToSearch": "Tilovat bilan qidirish",
+    "reciteToSearchHint": "Bir nechta soʻzni tilovat qiling va Bayaan oyatni topadi."
+  },
+  "systemPlaylist": {
+    "invalidId": "Pleylist identifikatori notoʻgʻri",
+    "notFound": "Pleylist topilmadi"
+  },
+  "adhkar": {
+    "saved": "Saqlanganlar",
+    "count_one": "{{count}} zikr",
+    "count_other": "{{count}} zikr",
+    "noSavedYet": "Hali saqlangan azkor yoʻq",
+    "noSavedHint": "Istalgan zikrni bu yerga saqlash uchun xatchoʻp belgisini bosing",
+    "noSaved": "Saqlangan azkor yoʻq",
+    "noneFound": "Azkor topilmadi",
+    "play": "Azkorni ijro etish",
+    "pause": "Azkorni pauza qilish",
+    "stopSession": "Azkorni toʻxtatish",
+    "openPlaying": "Ijro etilayotgan zikrni ochish",
+    "jumpToPlaying": "Hozir ijro etilmoqda",
+    "position": "{{total}} tadan {{current}}",
+    "dhikrPosition": "{{total}} tadan {{current}}-zikr",
+    "remaining_one": "{{count}} ta qoldi",
+    "remaining_other": "{{count}} ta qoldi",
+    "dhikr": "Zikr",
+    "shareCategory": "{{appName}} ilovasida {{title}} bilan tanishing",
+    "shareDhikr": "{{appName}} ilovasida ushbu zikr bilan tanishing"
+  },
+  "hero": {
+    "surahOfTheDay": "KUN SURASI",
+    "continueReading": "OʻQISHNI DAVOM ETTIRISH",
+    "continueListening": "TINGLASHNI DAVOM ETTIRISH",
+    "browseAllSurahs": "Barcha {{total}} surani koʻrish",
+    "verses": "Oyatlar",
+    "number": "Raqam"
+  },
+  "randomHero": {
+    "findFailed": "Tasodifiy tilovatlarni topib boʻlmadi. Iltimos, qayta urinib koʻring.",
+    "playing": "{{reciter}} ijrosida {{surah}} ijro etilmoqda",
+    "playFailed": "Tasodifiy tilovatni ijro etib boʻlmadi. Iltimos, qayta urinib koʻring.",
+    "shuffleListen": "Tasodifiy tinglash",
+    "letQuranSurprise": "Qurʼondan tasodifiy tilovat tinglang",
+    "discover": "Kashf eting",
+    "hearSomethingNew": "Yangi tilovat tinglang",
+    "explore": "Oʻrganing",
+    "discoverNewVoice": "Yangi ovozni kashf eting",
+    "randomRecitation": "Tasodifiy tilovat",
+    "surpriseMe": "Tasodifiy tanlov",
+    "exploreUnexpected": "Kutilmagan tilovatni tinglang",
+    "randomMix": "Tasodifiy terma",
+    "chosenForMoment": "Aynan shu lahza uchun tanlangan tilovat"
+  },
+  "adhkarHero": {
+    "title_one": "SAQLANGAN ZIKR",
+    "title_other": "SAQLANGAN AZKOR",
+    "yourCollection": "Toʻplamingiz"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Toʻliq toʻplamni koʻrish",
+      "everyReciter": "Har bir qorini kashf eting",
+      "everyVoice": "Har bir ovoz bir joyda",
+      "worldOfRecitations": "Tilovatlar olami",
+      "allRecitersAwait": "Barcha qorilar sizni kutmoqda",
+      "oneTap": "Barcha qorilar bir bosishda"
+    },
+    "labels": {
+      "allReciters": "Barcha qorilar",
+      "browseVoices": "Ovozlarni koʻrish",
+      "discover": "Kashf etish",
+      "fullLibrary": "Toʻliq kutubxona",
+      "explore": "Oʻrganish",
+      "browse": "Koʻrish"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} rivoyat mavjud",
+    "rewayatAvailable_other": "{{count}} rivoyat mavjud"
+  },
+  "filters": {
+    "title": "Qorilarni filtrlash",
+    "recitationStyles": "Tilovat uslublari",
+    "rewayatTypes": "Rivoyat turlari"
+  },
+  "surahItem": {
+    "a11yName": "{{name}} surasi",
+    "a11yPlaying": "hozir ijro etilmoqda",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Surani ijro etadi",
+    "makkah": "Makkiy",
+    "madinah": "Madaniy",
+    "moreOptions": "Qoʻshimcha imkoniyatlar",
+    "moreOptionsHint": "Ushbu sura uchun qoʻshimcha amallar menyusini ochadi",
+    "verses_one": "{{count}} oyat",
+    "verses_other": "{{count}} oyat",
+    "a11yReadHint": "Surani Mushafda ochadi",
+    "a11yPlayAction": "Ijro etish",
+    "a11yMoreAction": "Qoʻshimcha imkoniyatlar",
+    "columnSurah": "Sura",
+    "columnRevelation": "Nozil",
+    "columnVerses": "Oyatlar"
+  },
+  "sort": {
+    "asc": "Oʻsish",
+    "desc": "Kamay.",
+    "revelation": "Nozil"
+  },
+  "juz": {
+    "amma": "Amma juzi"
+  },
+  "home": {
+    "myRecitations": "Tilovatlarim",
+    "upload": "Yuklash",
+    "continueListening": "Tinglashni davom ettirish",
+    "newToQuran": "Qurʼonni endi boshladingizmi? Shu yerdan boshlang",
+    "yourFavorites": "Sevimlilaringiz",
+    "featuredReciters": "Tanlangan qorilar",
+    "seeMore": "Koʻproq koʻrish",
+    "followAlong": "Kuzatib borish",
+    "yourPlaylists": "Pleylistlaringiz",
+    "exclusives": "Eksklyuzivlar",
+    "bestForTajweed": "Tajvid uchun eng yaxshi",
+    "bestForMemorization": "Hifz uchun eng yaxshi",
+    "exploreByRewayah": "Rivoyat boʻyicha koʻrish",
+    "fromYourCollection": "Toʻplamingizdan"
+  },
+  "reciterBrowse": {
+    "title": "Qorilarni koʻrish",
+    "noneFound": "Qorilar topilmadi"
+  },
+  "network": {
+    "offline": "Internet aloqasi yoʻq",
+    "restored": "Ulanish tiklandi",
+    "showingCached": "Keshlangan maʼlumotlar koʻrsatilmoqda",
+    "backendUnreachable": "Serverga ulanib boʻlmadi"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} ushbu ekranda kutilmagan xatolikka duch keldi. Yuklanmalaringiz va saqlangan elementlaringiz xavfsiz.",
+    "repeat": "{{appName}} da xatoliklar takrorlanmoqda. Iltimos, ilovani toʻliq yoping va qayta oching."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} belgi"
+  },
+  "cards": {
+    "lovedSurahs": "Yoqtirilgan suralar",
+    "recitations_one": "{{count}} tilovat",
+    "recitations_other": "{{count}} tilovat",
+    "downloadedCount_one": "Yuklab olingan • {{count}} sura",
+    "downloadedCount_other": "Yuklab olingan • {{count}} sura"
+  },
+  "duration": {
+    "seconds": "{{value}} son",
+    "minutes": "{{value}} daq",
+    "hours": "{{value}} s"
+  },
+  "languages": {
+    "en": "Inglizcha",
+    "ar": "Arabcha",
+    "fr": "Fransuzcha",
+    "de": "Nemischa",
+    "es": "Ispancha",
+    "pt": "Portugalcha",
+    "ru": "Ruscha",
+    "tr": "Turkcha",
+    "ur": "Urducha",
+    "id": "Indonezcha",
+    "ms": "Malaycha",
+    "bn": "Bengalcha",
+    "hi": "Hindcha",
+    "fa": "Forscha",
+    "zh": "Xitoycha",
+    "ja": "Yaponcha",
+    "ko": "Koreyscha",
+    "it": "Italyancha",
+    "nl": "Niderlandcha",
+    "pl": "Polyakcha",
+    "sv": "Shvedcha",
+    "th": "Taycha",
+    "vi": "Vyetnamcha",
+    "ha": "Xausa",
+    "so": "Somalicha",
+    "sw": "Suaxili",
+    "am": "Amxarcha",
+    "az": "Ozarbayjoncha",
+    "bs": "Bosniyacha",
+    "cs": "Chexcha",
+    "dv": "Divehi",
+    "ku": "Kurdcha",
+    "ml": "Malayalamcha",
+    "no": "Norvegcha",
+    "ro": "Rumincha",
+    "sq": "Albancha",
+    "ta": "Tamilcha",
+    "tt": "Tatarcha",
+    "ug": "Uygʻurcha",
+    "uz": "Oʻzbekcha"
+  },
+  "tafseerNames": {
+    "169": "Ibn Kasir tafsiri (Qisqartirilgan)",
+    "381": "Fathul Majid tafsiri",
+    "16": "Tafsiri Muyassar",
+    "165": "Ahsanul Bayon tafsiri",
+    "166": "Abu Bakr Zakariyo tafsiri",
+    "93": "At-Tafsir al-Vasit (Tantoviy)",
+    "14": "Ibn Kasir tafsiri",
+    "15": "Tabariy tafsiri",
+    "164": "Ibn Kasir tafsiri",
+    "90": "Qurtubiy tafsiri",
+    "168": "Maoriful Qurʼon",
+    "91": "Saʼdiy tafsiri",
+    "170": "Saʼdiy tafsiri",
+    "94": "Bagʻaviy tafsiri",
+    "157": "Fi zilolil Qurʼon",
+    "804": "Rebar kurdcha tafsiri",
+    "817": "Tazkirul Qurʼon (Mavlono Vahiduddin Xon)",
+    "160": "Ibn Kasir tafsiri",
+    "818": "Tazkirul Qurʼon",
+    "159": "Bayonul Qurʼon"
+  }
+}

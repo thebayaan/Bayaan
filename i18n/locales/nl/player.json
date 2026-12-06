@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "Wachtrij is leeg",
+    "verseShort": "v. {{verse}}",
+    "nowPlaying": "Nu aan het afspelen",
+    "upNext": "Hierna",
+    "played": "Afgespeeld",
+    "remove": "{{title}} uit wachtrij verwijderen",
+    "playNext": "Hierna afspelen",
+    "repeatAll": "Alles herhalen",
+    "repeatOne": "Eén herhalen",
+    "moveUp": "Omhoog verplaatsen",
+    "moveDown": "Omlaag verplaatsen",
+    "reorder": "{{title}} verplaatsen",
+    "reorderHint": "Sleep om te verplaatsen in de wachtrij",
+    "moreFor": "Meer opties voor {{title}}",
+    "clearUpNext": "'Hierna' wissen",
+    "nothingNext": "Niets hierna"
+  },
+  "panes": {
+    "text": "Tekst",
+    "queue": "Wachtrij",
+    "reciters": "Reciteerders"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Salaat",
+      "studio": "Studio"
+    },
+    "untagged": "Zonder label",
+    "addRecitation": "Recitatie toevoegen",
+    "emptyTitle": "Nog geen imports",
+    "emptySubtitle": "Importeer recitaties om ze hier te zien"
+  },
+  "uploadPlaceholder": {
+    "hint": "Label deze recitatie om de soeratekst en details te zien",
+    "editDetails": "Details bewerken"
+  },
+  "verse": {
+    "footnote": "Voetnoot",
+    "footnoteContentUnavailable": "Inhoud van voetnoot niet beschikbaar",
+    "footnoteDataUnavailable": "Gegevens van voetnoot niet beschikbaar",
+    "wbwHafsNotice": "Woord voor woord weergegeven in Hafs",
+    "textUnavailable": "Verstekst kon niet worden geladen.",
+    "loadingText": "Verstekst laden"
+  },
+  "reciterProfile": {
+    "shareMessage": "Luister naar {{name}} op {{appName}}",
+    "thisReciter": "deze reciteerder",
+    "notFound": "Reciteerder niet gevonden",
+    "notFoundHint": "Deze reciteerder is momenteel niet beschikbaar in de app.",
+    "myUploads": "Mijn imports",
+    "sort": {
+      "asc": "Opl.",
+      "desc": "Afl.",
+      "revelation": "Openb."
+    },
+    "searchPlaceholder": "Zoek soera's",
+    "noSurahsAvailable": "Geen soera's beschikbaar",
+    "noSurahsFound": "Geen soera's gevonden",
+    "juzAmma": "Djoez 'Amma",
+    "playAll": "Alles afspelen",
+    "favorite": "Favoriet",
+    "favorited": "In favorieten",
+    "downloaded": "Gedownload",
+    "surahCount_one": "{{count}} soera",
+    "surahCount_other": "{{count}} soera's",
+    "rewayatCount_one": "{{count}} riwaya",
+    "rewayatCount_other": "{{count}} riwayat",
+    "downloadAll": {
+      "alreadyTitle": "Al gedownload",
+      "alreadyMessage": "Elke getoonde soera is al gedownload voor deze riwaya.",
+      "stoppedTitle": "Downloaden gestopt",
+      "stoppedMessage_one": "{{count}} soera gedownload vóór het stoppen.",
+      "stoppedMessage_other": "{{count}} soera's gedownload vóór het stoppen.",
+      "finishedTitle": "Downloaden voltooid",
+      "finishedMessage": "{{downloaded}} gedownload, {{failed}} mislukt. Tik opnieuw om de rest nogmaals te proberen.",
+      "completeTitle": "Download voltooid",
+      "completeMessage": "Alle soera's van {{reciter}} zijn nu offline beschikbaar.",
+      "errorTitle": "Downloadfout",
+      "errorMessage": "Sommige downloads zijn mogelijk mislukt.",
+      "stoppedOnLeave": "Alles downloaden gestopt",
+      "stoppedOnLeaveHint": "Open de reciteerder opnieuw om verder te gaan.",
+      "cancelA11y": "Downloaden van alle soera's annuleren",
+      "allDownloadedA11y": "Alle soera's gedownload",
+      "downloadA11y": "Alle soera's downloaden"
+    }
+  },
+  "adhkar": {
+    "otherSection": "Overig",
+    "playAll": "Alles afspelen",
+    "resume": "Hervatten",
+    "hideInfo": "Info verbergen",
+    "showInfo": "Info tonen",
+    "reciteTimes_one": "{{count}} keer reciteren",
+    "reciteTimes_other": "{{count}} keer reciteren",
+    "repeatTimes": "{{times}}× herhalen",
+    "dhikrCount_one": "{{count}} dhikr",
+    "dhikrCount_other": "{{count}} adhkar",
+    "tasbeeh": {
+      "a11yLabel": "Tasbih-teller, {{current}} van {{target}}",
+      "a11yHint": "Tik om de teller te verhogen",
+      "complete": "Voltooid",
+      "tapToCount": "Tik om te tellen",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Teller resetten",
+      "resetA11yHint": "Zet de teller terug op nul"
+    },
+    "a11y": {
+      "copyArabic": "Arabische tekst kopiëren",
+      "addBookmark": "Bladwijzer toevoegen",
+      "removeBookmark": "Bladwijzer verwijderen",
+      "shareDhikr": "Dhikr delen",
+      "layoutSettings": "Indelingsinstellingen",
+      "playAudio": "Audio afspelen",
+      "pauseAudio": "Audio pauzeren",
+      "enableRepeat": "Herhalen inschakelen",
+      "disableRepeat": "Herhalen uitschakelen",
+      "showInstruction": "Instructie tonen",
+      "hideInstruction": "Instructie verbergen",
+      "playAll": "Alles afspelen",
+      "pauseAll": "Alles pauzeren",
+      "resumeAll": "Alles hervatten"
+    }
+  },
+  "playback": {
+    "failedTitle": "Kan deze recitatie niet afspelen",
+    "failedHint": "Controleer je internetverbinding en probeer het opnieuw."
+  },
+  "car": {
+    "ayahOf": "Vers {{ayah}} van {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Opent de volledige speler",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Opent het profiel van de reciteerder",
+    "skipBack": "{{seconds}} seconden terug",
+    "skipForward": "{{seconds}} seconden vooruit",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "love": "Favoriet",
+    "displayOptions": "Weergave-opties",
+    "speed": "Afspeelsnelheid",
+    "repeat": "Herhalen",
+    "repeatOff": "Uit",
+    "repeatAll": "Alles",
+    "repeatOne": "Eén",
+    "sleepTimer": "Slaaptimer",
+    "ambient": "Achtergrondgeluiden",
+    "followAlong": "Meeluisteren",
+    "queue": "Wachtrij",
+    "moreOptions": "Meer opties",
+    "closePlayer": "Speler sluiten",
+    "openFullProfile": "Volledig profiel openen"
+  }
+}

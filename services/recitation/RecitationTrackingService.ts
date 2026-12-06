@@ -998,14 +998,27 @@ function onUpdate(update: SessionUpdate): void {
       setState({
         ...RECITATION_TRACKING_IDLE,
         status: 'error',
-        error:
-          update.kind === 'permission'
-            ? i18n.t('reader:recitation.micPermission')
-            : update.message,
+        error: recitationErrorMessage(update.kind, update.stage),
         errorKind: update.kind,
       });
       return;
   }
+}
+
+function recitationErrorMessage(
+  kind: 'permission' | 'other',
+  stage: 'permission' | 'download' | 'model_load' | 'mic' | 'engine',
+): string {
+  if (kind === 'permission') {
+    return i18n.t('reader:recitation.micPermission');
+  }
+  if (stage === 'download') {
+    return i18n.t('reader:recitation.errorDownload');
+  }
+  if (stage === 'mic') {
+    return i18n.t('reader:recitation.errorMicStart');
+  }
+  return i18n.t('reader:recitation.errorUnexpected');
 }
 
 const handlers: SessionHandlers = {

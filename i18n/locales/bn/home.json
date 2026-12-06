@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "অনুবাদ ও তাফসীর",
+    "downloadFailedTitle": "ডাউনলোড ব্যর্থ",
+    "translationDownloadFailed": "এই অনুবাদটি ডাউনলোড করা যায়নি। অনুগ্রহ করে আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "tafseerDownloadFailed": "এই তাফসীরটি ডাউনলোড করা যায়নি। অনুগ্রহ করে আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "deleteTranslationTitle": "অনুবাদ মুছে ফেলুন",
+    "deleteTafseerTitle": "তাফসীর মুছে ফেলুন",
+    "deleteMessage": "“{{name}}” অপসারণ করবেন? আপনি পরে এটি আবার ডাউনলোড করতে পারবেন।",
+    "available": "উপলব্ধ",
+    "activeTranslation": "সক্রিয় অনুবাদ",
+    "activeTafseer": "সক্রিয় তাফসীর",
+    "active": "সক্রিয়",
+    "noTranslations": "কোনো অনুবাদ পাওয়া যায়নি",
+    "noTafaseer": "কোনো তাফসীর পাওয়া যায়নি",
+    "downloadInProgress": "ডাউনলোড চলছে",
+    "waitForDownload": "আরেকটি ডাউনলোড শুরু করার আগে অনুগ্রহ করে বর্তমান ডাউনলোড শেষ হওয়া পর্যন্ত অপেক্ষা করুন।"
+  },
+  "browse": {
+    "browseAll": "সব দেখুন",
+    "allSurahs": "সব সূরা",
+    "browseRecitersForSurah": "ক্বারী ব্রাউজ করুন - {{surah}}",
+    "chooseReciterForSurah": "একজন ক্বারী বেছে নিন · {{surah}}",
+    "allChip": "সব",
+    "rewayahSeparator": "আন",
+    "searchReciters": "ক্বারী খুঁজুন…",
+    "hasPhoto": "ছবিসহ",
+    "recitersFound_one": "বর্তমান ফিল্টারে {{count}} জন ক্বারী পাওয়া গেছে",
+    "recitersFound_other": "বর্তমান ফিল্টারে {{count}} জন ক্বারী পাওয়া গেছে",
+    "clearAll": "সব মুছুন",
+    "reciterCount_one": "{{count}} জন ক্বারী",
+    "reciterCount_other": "{{count}} জন ক্বারী",
+    "searchSurahs": "সূরা খুঁজুন…"
+  },
+  "search": {
+    "placeholder": "সূরা, ক্বারী বা আয়াত খুঁজুন",
+    "recentSearches": "সাম্প্রতিক অনুসন্ধান",
+    "noRecent": "কোনো সাম্প্রতিক অনুসন্ধান নেই",
+    "noRecentHint": "আপনার অনুসন্ধানের ইতিহাস এখানে দেখা যাবে",
+    "noResultsHint": "ভিন্ন শব্দ চেষ্টা করুন বা বানান পরীক্ষা করুন",
+    "all": "সব",
+    "topResult": "শীর্ষ ফলাফল",
+    "reciteToSearch": "তিলাওয়াত করে খুঁজুন",
+    "reciteToSearchHint": "কয়েকটি শব্দ তিলাওয়াত করুন, বায়ান আয়াতটি খুঁজে বের করবে।"
+  },
+  "systemPlaylist": {
+    "invalidId": "অবৈধ প্লেলিস্ট আইডি",
+    "notFound": "প্লেলিস্ট পাওয়া যায়নি"
+  },
+  "adhkar": {
+    "saved": "সংরক্ষিত",
+    "count_one": "{{count}}টি যিকির",
+    "count_other": "{{count}}টি আযকার",
+    "noSavedYet": "এখনো কোনো আযকার সংরক্ষিত নেই",
+    "noSavedHint": "এখানে সংরক্ষণ করতে যেকোনো যিকিরের বুকমার্ক আইকনে ট্যাপ করুন",
+    "noSaved": "কোনো সংরক্ষিত আযকার নেই",
+    "noneFound": "কোনো আযকার পাওয়া যায়নি",
+    "play": "আযকার চালান",
+    "pause": "আযকার বিরতি দিন",
+    "stopSession": "আযকার থামান",
+    "openPlaying": "চলমান যিকির খুলুন",
+    "jumpToPlaying": "এখন চলছে",
+    "position": "{{total}}-এর মধ্যে {{current}}",
+    "dhikrPosition": "{{total}}-এর মধ্যে যিকির {{current}}",
+    "remaining_one": "{{count}}টি বাকি",
+    "remaining_other": "{{count}}টি বাকি",
+    "dhikr": "যিকির",
+    "shareCategory": "{{appName}}-এ {{title}} দেখুন",
+    "shareDhikr": "{{appName}}-এ এই যিকিরটি দেখুন"
+  },
+  "hero": {
+    "surahOfTheDay": "আজকের সূরা",
+    "continueReading": "পাঠ চালিয়ে যান",
+    "continueListening": "শোনা চালিয়ে যান",
+    "browseAllSurahs": "সব {{total}}টি সূরা দেখুন",
+    "verses": "আয়াত",
+    "number": "নম্বর"
+  },
+  "randomHero": {
+    "findFailed": "এলোমেলো তিলাওয়াত খুঁজে পাওয়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    "playing": "{{reciter}}-এর কণ্ঠে {{surah}} চলছে",
+    "playFailed": "এলোমেলো তিলাওয়াত চালানো যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    "shuffleListen": "এলোমেলো শুনুন",
+    "letQuranSurprise": "কুরআনের নতুন সৌন্দর্য অনুভব করুন",
+    "discover": "আবিষ্কার করুন",
+    "hearSomethingNew": "নতুন কিছু শুনুন",
+    "explore": "অন্বেষণ করুন",
+    "discoverNewVoice": "নতুন একটি কণ্ঠ শুনুন",
+    "randomRecitation": "এলোমেলো তিলাওয়াত",
+    "surpriseMe": "চমক দিন",
+    "exploreUnexpected": "অপ্রত্যাশিত কিছু অন্বেষণ করুন",
+    "randomMix": "এলোমেলো সংকলন",
+    "chosenForMoment": "ঠিক এই মুহূর্তের জন্য বাছাইকৃত তিলাওয়াত"
+  },
+  "adhkarHero": {
+    "title_one": "সংরক্ষিত যিকির",
+    "title_other": "সংরক্ষিত আযকার",
+    "yourCollection": "আপনার সংগ্রহ"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "সম্পূর্ণ সংগ্রহ ব্রাউজ করুন",
+      "everyReciter": "প্রতিটি ক্বারী অন্বেষণ করুন",
+      "everyVoice": "সব কণ্ঠ, এক জায়গায়",
+      "worldOfRecitations": "তিলাওয়াতের এক ভুবন",
+      "allRecitersAwait": "সব ক্বারী আপনার অপেক্ষায়",
+      "oneTap": "সব ক্বারী, এক ট্যাপেই"
+    },
+    "labels": {
+      "allReciters": "সব ক্বারী",
+      "browseVoices": "কণ্ঠ দেখুন",
+      "discover": "আবিষ্কার",
+      "fullLibrary": "সম্পূর্ণ লাইব্রেরি",
+      "explore": "অন্বেষণ",
+      "browse": "ব্রাউজ"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}}টি রিওয়ায়াত উপলব্ধ",
+    "rewayatAvailable_other": "{{count}}টি রিওয়ায়াত উপলব্ধ"
+  },
+  "filters": {
+    "title": "ক্বারী ফিল্টার করুন",
+    "recitationStyles": "তিলাওয়াতের ধরন",
+    "rewayatTypes": "রিওয়ায়াতের ধরন"
+  },
+  "surahItem": {
+    "a11yName": "সূরা {{name}}",
+    "a11yPlaying": "এখন চলছে",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "সূরাটি চালায়",
+    "makkah": "মাক্কী",
+    "madinah": "মাদানী",
+    "moreOptions": "আরও বিকল্প",
+    "moreOptionsHint": "এই সূরার অতিরিক্ত কার্যক্রমের মেনু খোলে",
+    "verses_one": "{{count}}টি আয়াত",
+    "verses_other": "{{count}}টি আয়াত",
+    "a11yReadHint": "মুসহাফে সূরাটি খোলে",
+    "a11yPlayAction": "চালান",
+    "a11yMoreAction": "আরও বিকল্প",
+    "columnSurah": "সূরা",
+    "columnRevelation": "নাযিল",
+    "columnVerses": "আয়াত"
+  },
+  "sort": {
+    "asc": "ক্রম",
+    "desc": "বিপরীত",
+    "revelation": "নাযিল"
+  },
+  "juz": {
+    "amma": "আম্মাপারা"
+  },
+  "home": {
+    "myRecitations": "আমার তিলাওয়াত",
+    "upload": "আপলোড",
+    "continueListening": "শোনা চালিয়ে যান",
+    "newToQuran": "কুরআনে নতুন? এখান থেকে শুরু করুন",
+    "yourFavorites": "আপনার প্রিয়",
+    "featuredReciters": "বিশেষ ক্বারীগণ",
+    "seeMore": "আরও দেখুন",
+    "followAlong": "তিলাওয়াত অনুসরণ",
+    "yourPlaylists": "আপনার প্লেলিস্ট",
+    "exclusives": "বিশেষ সংকলন",
+    "bestForTajweed": "তাজবীদের জন্য সেরা",
+    "bestForMemorization": "হিফজের জন্য সেরা",
+    "exploreByRewayah": "রিওয়ায়াত অনুযায়ী অন্বেষণ",
+    "fromYourCollection": "আপনার সংগ্রহ থেকে"
+  },
+  "reciterBrowse": {
+    "title": "ক্বারী ব্রাউজ করুন",
+    "noneFound": "কোনো ক্বারী পাওয়া যায়নি"
+  },
+  "network": {
+    "offline": "ইন্টারনেট সংযোগ নেই",
+    "restored": "সংযোগ পুনরুদ্ধার হয়েছে",
+    "showingCached": "সংরক্ষিত তথ্য দেখানো হচ্ছে",
+    "backendUnreachable": "সার্ভারে সংযোগ করা যাচ্ছে না"
+  },
+  "errorBoundary": {
+    "message": "এই স্ক্রিনে {{appName}} একটি অপ্রত্যাশিত ত্রুটির সম্মুখীন হয়েছে। আপনার ডাউনলোড ও সংরক্ষিত আইটেমগুলো নিরাপদ আছে।",
+    "repeat": "{{appName}}-এ বারবার ত্রুটি দেখা দিচ্ছে। অনুগ্রহ করে অ্যাপটি সম্পূর্ণ বন্ধ করে আবার খুলুন।"
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} অক্ষর"
+  },
+  "cards": {
+    "lovedSurahs": "পছন্দের সূরাসমূহ",
+    "recitations_one": "{{count}}টি তিলাওয়াত",
+    "recitations_other": "{{count}}টি তিলাওয়াত",
+    "downloadedCount_one": "ডাউনলোডকৃত • {{count}}টি সূরা",
+    "downloadedCount_other": "ডাউনলোডকৃত • {{count}}টি সূরা"
+  },
+  "duration": {
+    "seconds": "{{value}} সে",
+    "minutes": "{{value}} মি",
+    "hours": "{{value}} ঘ"
+  },
+  "languages": {
+    "en": "ইংরেজি",
+    "ar": "আরবি",
+    "fr": "ফরাসি",
+    "de": "জার্মান",
+    "es": "স্প্যানিশ",
+    "pt": "পর্তুগিজ",
+    "ru": "রুশ",
+    "tr": "তুর্কি",
+    "ur": "উর্দু",
+    "id": "ইন্দোনেশীয়",
+    "ms": "মালয়",
+    "bn": "বাংলা",
+    "hi": "হিন্দি",
+    "fa": "ফারসি",
+    "zh": "চীনা",
+    "ja": "জাপানি",
+    "ko": "কোরীয়",
+    "it": "ইতালীয়",
+    "nl": "ডাচ",
+    "pl": "পোলিশ",
+    "sv": "সুইডিশ",
+    "th": "থাই",
+    "vi": "ভিয়েতনামী",
+    "ha": "হাউসা",
+    "so": "সোমালি",
+    "sw": "সোয়াহিলি",
+    "am": "আমহারিক",
+    "az": "আজারবাইজানি",
+    "bs": "বসনীয়",
+    "cs": "চেক",
+    "dv": "দিভেহি",
+    "ku": "কুর্দি",
+    "ml": "মালয়ালম",
+    "no": "নরওয়েজীয়",
+    "ro": "রোমানীয়",
+    "sq": "আলবেনীয়",
+    "ta": "তামিল",
+    "tt": "তাতার",
+    "ug": "উইঘুর",
+    "uz": "উজবেক"
+  },
+  "tafseerNames": {
+    "169": "তাফসীর ইবনে কাসীর (সংক্ষিপ্ত)",
+    "381": "তাফসীর ফাতহুল মাজীদ",
+    "16": "তাফসীর মুয়াসসার",
+    "165": "তাফসীর আহসানুল বায়ান",
+    "166": "তাফসীর আবু বকর যাকারিয়া",
+    "93": "আত-তাফসীরুল ওয়াসীত (তানতাভী)",
+    "14": "তাফসীর ইবনে কাসীর",
+    "15": "তাফসীর আত-তাবারী",
+    "164": "তাফসীর ইবনে কাসীর",
+    "90": "তাফসীর আল-কুরতুবী",
+    "168": "মাআরিফুল কুরআন",
+    "91": "তাফসীর আস-সা'দী",
+    "170": "তাফসীর আস-সা'দী",
+    "94": "তাফসীর আল-বাগাভী",
+    "157": "ফী যিলালিল কুরআন",
+    "804": "রেবার কুর্দি তাফসীর",
+    "817": "তাযকিরুল কুরআন (মাওলানা ওয়াহিদুদ্দীন খান)",
+    "160": "তাফসীর ইবনে কাসীর",
+    "818": "তাযকিরুল কুরআন",
+    "159": "বায়ানুল কুরআন"
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "कतार ख़ाली है",
+    "verseShort": "आयत {{verse}}",
+    "nowPlaying": "अभी चल रहा है",
+    "upNext": "अगला",
+    "played": "चल चुका",
+    "remove": "{{title}} को कतार से हटाएँ",
+    "playNext": "अगला चलाएँ",
+    "repeatAll": "सभी दोहराएँ",
+    "repeatOne": "एक दोहराएँ",
+    "moveUp": "ऊपर ले जाएँ",
+    "moveDown": "नीचे ले जाएँ",
+    "reorder": "{{title}} का क्रम बदलें",
+    "reorderHint": "कतार में स्थान बदलने के लिए खींचें",
+    "moreFor": "{{title}} के लिए और विकल्प",
+    "clearUpNext": "अगली सूची साफ़ करें",
+    "nothingNext": "आगे कुछ नहीं"
+  },
+  "panes": {
+    "text": "पाठ",
+    "queue": "कतार",
+    "reciters": "क़ारी"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "नमाज़",
+      "studio": "स्टूडियो"
+    },
+    "untagged": "बिना टैग",
+    "addRecitation": "तिलावत जोड़ें",
+    "emptyTitle": "अभी कोई अपलोड नहीं",
+    "emptySubtitle": "यहाँ देखने के लिए तिलावतें अपलोड करें"
+  },
+  "uploadPlaceholder": {
+    "hint": "सूरा का पाठ और विवरण देखने के लिए इस तिलावत को टैग करें",
+    "editDetails": "विवरण संपादित करें"
+  },
+  "verse": {
+    "footnote": "पादटिप्पणी",
+    "footnoteContentUnavailable": "पादटिप्पणी की सामग्री उपलब्ध नहीं है",
+    "footnoteDataUnavailable": "पादटिप्पणी का डेटा उपलब्ध नहीं है",
+    "wbwHafsNotice": "शब्द-दर-शब्द अर्थ हफ़्स रिवायत में दिखाया जा रहा है",
+    "textUnavailable": "आयत का पाठ लोड नहीं हो सका।",
+    "loadingText": "आयत का पाठ लोड हो रहा है"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}} पर {{name}} की तिलावत सुनें",
+    "thisReciter": "यह क़ारी",
+    "notFound": "क़ारी नहीं मिले",
+    "notFoundHint": "यह क़ारी अभी ऐप में उपलब्ध नहीं हैं।",
+    "myUploads": "मेरे अपलोड",
+    "sort": {
+      "asc": "क्रम",
+      "desc": "उल्टा",
+      "revelation": "नुज़ूल"
+    },
+    "searchPlaceholder": "सूरतें खोजें",
+    "noSurahsAvailable": "कोई सूरा उपलब्ध नहीं",
+    "noSurahsFound": "कोई सूरा नहीं मिली",
+    "juzAmma": "अम्मा पारा",
+    "playAll": "सभी चलाएँ",
+    "favorite": "पसंदीदा",
+    "favorited": "पसंदीदा में",
+    "downloaded": "डाउनलोड",
+    "surahCount_one": "{{count}} सूरा",
+    "surahCount_other": "{{count}} सूरतें",
+    "rewayatCount_one": "{{count}} रिवायत",
+    "rewayatCount_other": "{{count}} रिवायतें",
+    "downloadAll": {
+      "alreadyTitle": "पहले से डाउनलोड",
+      "alreadyMessage": "इस रिवायत के लिए दिखाई गई सभी सूरतें पहले से डाउनलोड हैं।",
+      "stoppedTitle": "डाउनलोड रुका",
+      "stoppedMessage_one": "रुकने से पहले {{count}} सूरा डाउनलोड हुई।",
+      "stoppedMessage_other": "रुकने से पहले {{count}} सूरतें डाउनलोड हुईं।",
+      "finishedTitle": "डाउनलोड समाप्त",
+      "finishedMessage": "{{downloaded}} डाउनलोड हुईं, {{failed}} विफल। बाक़ी के लिए फिर टैप करें।",
+      "completeTitle": "डाउनलोड पूरा हुआ",
+      "completeMessage": "{{reciter}} की सभी सूरतें अब ऑफ़लाइन उपलब्ध हैं।",
+      "errorTitle": "डाउनलोड त्रुटि",
+      "errorMessage": "कुछ डाउनलोड विफल हो सकते हैं।",
+      "stoppedOnLeave": "सभी डाउनलोड रुक गए",
+      "stoppedOnLeaveHint": "जारी रखने के लिए क़ारी का पेज फिर से खोलें।",
+      "cancelA11y": "सभी सूरतों का डाउनलोड रद्द करें",
+      "allDownloadedA11y": "सभी सूरतें डाउनलोड हो गई हैं",
+      "downloadA11y": "सभी सूरतें डाउनलोड करें"
+    }
+  },
+  "adhkar": {
+    "otherSection": "अन्य",
+    "playAll": "सभी चलाएँ",
+    "resume": "फिर चलाएँ",
+    "hideInfo": "विवरण छिपाएँ",
+    "showInfo": "विवरण दिखाएँ",
+    "reciteTimes_one": "{{count}} बार पढ़ें",
+    "reciteTimes_other": "{{count}} बार पढ़ें",
+    "repeatTimes": "{{times}}× दोहराएँ",
+    "dhikrCount_one": "{{count}} ज़िक्र",
+    "dhikrCount_other": "{{count}} अज़कार",
+    "tasbeeh": {
+      "a11yLabel": "तस्बीह काउंटर, {{target}} में से {{current}}",
+      "a11yHint": "गिनती बढ़ाने के लिए टैप करें",
+      "complete": "पूर्ण",
+      "tapToCount": "गिनने के लिए टैप करें",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "काउंटर रीसेट करें",
+      "resetA11yHint": "गिनती को शून्य पर रीसेट करता है"
+    },
+    "a11y": {
+      "copyArabic": "अरबी पाठ कॉपी करें",
+      "addBookmark": "बुकमार्क जोड़ें",
+      "removeBookmark": "बुकमार्क हटाएँ",
+      "shareDhikr": "ज़िक्र शेयर करें",
+      "layoutSettings": "लेआउट सेटिंग्स",
+      "playAudio": "ऑडियो चलाएँ",
+      "pauseAudio": "ऑडियो रोकें",
+      "enableRepeat": "दोहराना चालू करें",
+      "disableRepeat": "दोहराना बंद करें",
+      "showInstruction": "निर्देश दिखाएँ",
+      "hideInstruction": "निर्देश छिपाएँ",
+      "playAll": "सभी चलाएँ",
+      "pauseAll": "सभी रोकें",
+      "resumeAll": "सभी फिर चलाएँ"
+    }
+  },
+  "playback": {
+    "failedTitle": "यह तिलावत नहीं चल सकी",
+    "failedHint": "अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।"
+  },
+  "car": {
+    "ayahOf": "{{total}} में से आयत {{ayah}}"
+  },
+  "a11y": {
+    "openPlayer": "पूरा प्लेयर खोलता है",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "क़ारी की प्रोफ़ाइल खोलता है",
+    "skipBack": "{{seconds}} सेकंड पीछे",
+    "skipForward": "{{seconds}} सेकंड आगे",
+    "previous": "पिछला",
+    "next": "अगला",
+    "love": "दिलपसंद",
+    "displayOptions": "प्रदर्शन विकल्प",
+    "speed": "प्लेबैक गति",
+    "repeat": "दोहराएँ",
+    "repeatOff": "बंद",
+    "repeatAll": "सभी",
+    "repeatOne": "एक",
+    "sleepTimer": "स्लीप टाइमर",
+    "ambient": "परिवेश ध्वनियाँ",
+    "followAlong": "तिलावत के साथ चलें",
+    "queue": "कतार",
+    "moreOptions": "और विकल्प",
+    "closePlayer": "प्लेयर बंद करें",
+    "openFullProfile": "पूरी प्रोफ़ाइल खोलें"
+  }
+}

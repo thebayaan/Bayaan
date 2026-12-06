@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Kuskure",
+    "unexpected": "Wani kuskuren da ba a zata ba ya faru. Da fatan a sake gwadawa.",
+    "storageLoadFailed": "An kasa loda bayanan ajiya",
+    "timestampsUnavailable": "Alamar lokaci ba ta samuwa ga wannan maƙaranci a wannan surar. Gwada wani maƙaranci."
+  },
+  "toasts": {
+    "showingInHafs": "Ana nunawa a riwayar Hafs",
+    "nowReading": "Ana karatu yanzu"
+  },
+  "importAudio": {
+    "fileImported": "An Shigo da Fayil",
+    "editDetails": "Gyara Bayanai"
+  },
+  "uploads": {
+    "unknownReciter": "Ba a Sani Ba",
+    "categories": {
+      "dua": "Addu'a",
+      "lecture": "Wa'azi",
+      "tafsir": "Tafsiri",
+      "other": "Tilawa"
+    }
+  },
+  "units": {
+    "bytes": "Bait {{value}}",
+    "kb": "KB {{value}}",
+    "mb": "MB {{value}}",
+    "gb": "GB {{value}}"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}}a {{minutes}}m",
+    "hours": "{{hours}}a",
+    "minutes": "{{minutes}}m"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "A shirye don kunnawa",
+    "selectReciters": "Zaɓi maƙaranta don kunnawa",
+    "morningReflections": {
+      "title": "Tadabburin Safe",
+      "description": "Fara ranarka da surori masu ƙarfafa zuciya da ke kawo godiya da fata nagari"
+    },
+    "quickListen": {
+      "title": "Sauraro Mai Sauri",
+      "subtitle": "Minti 5-15",
+      "description": "Mafi dacewa don gajeren sauraro yayin tafiya ko hutawa"
+    },
+    "heartSofteners": {
+      "title": "Masu Lausasa Zuciya",
+      "description": "Tilawoyi masu taɓa zuciya da motsa rai sosai"
+    },
+    "storiesProphets": {
+      "title": "Labaran Annabawa",
+      "description": "Surorin da ke ƙunshe da labaran manzannin Allah"
+    },
+    "protectionHealing": {
+      "title": "Kariya da Waraka",
+      "description": "Surori don ruƙiya da neman tsari daga Allah"
+    },
+    "mostLoved": {
+      "title": "Waɗanda Aka Fi So",
+      "description": "Zaɓin al'umma da ke jan hankalin masu sauraro a faɗin duniya"
+    },
+    "eveningSerenity": {
+      "title": "Natsuwar Yamma",
+      "description": "Surori masu sanyaya rai da suka dace da tadabburin yamma"
+    },
+    "fridayEssentials": {
+      "title": "Karatun Juma'a",
+      "description": "Suratul Kahf da sauran tilawoyin da aka sunnanta ranar Juma'a"
+    },
+    "focusStudy": {
+      "title": "Natsuwa da Karatu",
+      "description": "Tilawoyi masu natsuwa da bayani sarai da suka dace da sauraro a baya"
+    },
+    "juzAmma": {
+      "title": "Juzu'in 'Amma",
+      "subtitle": "Juzu'i na 30",
+      "description": "Cikakken tarin ƙananan surori daga juzu'in ƙarshe"
+    },
+    "memorizationStation": {
+      "title": "Tashar Hadda",
+      "description": "Ƙananan surori da suka dace da masu fara hadda"
+    },
+    "appEssentials": {
+      "title": "Zaɓin {{appName}}",
+      "description": "Mafi kyawun shawarwarinmu ga kowane mai sauraro"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Barka da zuwa {{appName}}",
+      "subtitle": "Sabon Babi",
+      "description": "Kyakkyawan Mushafi, haskaka aya, fassarar kalma bayan kalma, azkar, sautunan yanayi da ƙari mai yawa."
+    },
+    "mushaf": {
+      "title": "Mushafi",
+      "description": "Allon karatu na musamman mai cikakken rubutun Uthmani, kyakkyawan launin tajwidi da yanayin karatu mai natsuwa."
+    },
+    "highlighting": {
+      "title": "Bi Karatu",
+      "description": "Kowace aya tana haskakawa tare da tilawa don kada ka ɓace inda kake. Yana samuwa ga yawancin maƙarantan da ka fi so, kuma yana tafe ga duka nan ba da jimawa ba."
+    },
+    "memorize": {
+      "title": "Saurara don Hadda",
+      "description": "Maimaita aya ɗaya, kunna iyakan ayoyi ko maimaita shafi gaba ɗaya. Mafi dacewa don hadda da bita."
+    },
+    "uploads": {
+      "title": "Tilawoyin Kanka",
+      "description": "Shigo da rikodin sautinka, saka musu alamar sura da maƙaranci kuma tsara tarin ajiyarka na kanka."
+    },
+    "ambient": {
+      "title": "Sautunan Yanayi",
+      "description": "Haɗa sautunan yanayi masu sanyaya rai kamar ruwan sama, teku, daji da sauransu a kan tilawarka don ƙara maida hankali."
+    },
+    "verseInteractions": {
+      "title": "Mu'amala da Ayoyi",
+      "description": "Saka alamar shafi, haskaka, rubuta bayani, kwafa kuma raba kowace aya. Bayananka suna daidaituwa a duk manhajar."
+    },
+    "adhkar": {
+      "title": "Azkar (Ambaton Allah)",
+      "description": "Cikakken tarin Hisnul Muslim tare da sauti, yanayin Kunna Duka da waɗanda aka ajiye."
+    },
+    "wbw": {
+      "title": "Kalma Bayan Kalma",
+      "description": "Danna kowace kalma don ganin ma'anarta, furucinta da nahawunta — kai tsaye a cikin mushafi ko na'urar kunnawa."
+    },
+    "translations": {
+      "title": "Fassarori da Tafsiri",
+      "description": "Bincika tarin fassarori da tafsirai na malamai a harsuna daban-daban, duka ana iya sauke su don amfani ba tare da intanet ba."
+    },
+    "themes": {
+      "title": "Haskaka Maudu'i",
+      "description": "Ana ba wa ayoyi launi bisa maudu'i don ka ga tsarin da batutuwan kowace sura a kallo ɗaya."
+    },
+    "indopak": {
+      "title": "Rubutun IndoPak",
+      "description": "Koma zuwa rubutun Nastaliq na IndoPak a mushafi don salon da ake amfani da shi a Kudancin Asiya."
+    },
+    "widgets": {
+      "title": "Wijet",
+      "description": "Ci gaba da Sauraro, Ayar Yau, Tasbihi, zaman azkar mai hulɗa da ƙari a Allon Gidanka. iPhone kuma yana samun wijet na Allon Kulle, sarrafawa da Siri."
+    },
+    "carplay": {
+      "title": "CarPlay da Android Auto",
+      "description": "Kunna maƙarantanka, surori, jerukan kunnawa da saukowa daga allon motarka, ko tambaya kawai da muryarka."
+    },
+    "arabic": {
+      "title": "Yanzu a Larabci",
+      "description": "Manhajar yanzu tana samuwa a Larabci, tare da tsarin dama zuwa hagu. Tana bin harshen na'urarka, kuma za ka iya canja shi kowane lokaci a Saituna › Harshe."
+    },
+    "adhkarPlayback": {
+      "title": "Azkar, A Ko'ina",
+      "description": "Kunna Duka yana ci gaba a duk manhajar da kan Allon Kullenka, tare da Live Activity a iPhone. Azkar na Safe, Yamma da addu'o'in Alƙur'ani yanzu Mishary Rashid Alafasy ne ke karanta su."
+    },
+    "mushaf1440": {
+      "title": "Mushafi 1440",
+      "description": "Bugun Madina 1441H, harafi bayan harafi, tare da launin tajwidi da bin tilawa. Za ka iya ƙara kaurin rubutu kuma ka haskaka sunan Allah."
+    },
+    "search": {
+      "title": "Bincike Mai Wayo",
+      "description": "Kowane ramin bincike yanzu yana sanya mafi dacewa a farko, yana gafarta kuskuren rubutu, yana watsi da wasulla, kuma yana fahimtar lambobin surori da laƙabi kamar “tabarak”."
+    },
+    "ipad": {
+      "title": "An Sake Ƙira don iPad",
+      "description": "Shafin gefe ya maye gurbin sandar shafuka, na'urar kunnawa tana buɗewa a rabe, kuma kwance tana nuna shafuka biyu na mushafi masu fuskantar juna kamar mushafi da aka buga."
+    },
+    "downloads": {
+      "title": "Saukowa don Amfani ba Intanet",
+      "description": "Sauke surori ɗaya-ɗaya ko dukkan jerin kunnawa don ka iya sauraro ba tare da haɗin intanet ba."
+    },
+    "playlists": {
+      "title": "Jerukan Kunnawa",
+      "description": "Ƙirƙiri jerukan kunnawa na musamman, sake tsara fayafan sauti kuma gina tsarin sauraranka na kanka."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Juzu'in 'Amma",
+      "description": "Surori 37 na ƙarshe a Alƙur'ani"
+    },
+    "sevenLong": {
+      "title": "Dogayen Surori Bakwai",
+      "description": "Al-Sab' Al-Tiwal"
+    },
+    "heartOfQuran": {
+      "title": "Zuciyar Alƙur'ani",
+      "description": "Surori mafi tasiri"
+    },
+    "dailyAdhkar": {
+      "title": "Azkar na Kullum",
+      "description": "Surorin da aka saba karantawa kullum"
+    },
+    "prophets": {
+      "title": "Labaran Annabawa"
+    },
+    "mercy": {
+      "title": "Rahama da Gafara"
+    },
+    "faith": {
+      "title": "Imani da Aƙida"
+    },
+    "short": {
+      "title": "Ƙananan Surori",
+      "description": "Ƙasa da ayoyi 20"
+    },
+    "medium": {
+      "title": "Matsakaitan Surori",
+      "description": "Ayoyi 20-100"
+    },
+    "long": {
+      "title": "Dogayen Surori",
+      "description": "Sama da ayoyi 100"
+    },
+    "meccan": {
+      "title": "Fitattun Surorin Makka"
+    },
+    "medinan": {
+      "title": "Fitattun Surorin Madina"
+    },
+    "mostRecited": {
+      "title": "Waɗanda Aka Fi Karantawa"
+    },
+    "mostLoved": {
+      "title": "Waɗanda Al'umma Ta Fi So"
+    },
+    "browse": {
+      "juzAmma": "Juzu'in 'Amma",
+      "dailyAdhkar": "Azkar na Kullum",
+      "prophets": "Labaran Annabawa",
+      "heartOfQuran": "Zuciyar Alƙur'ani",
+      "mostRecited": "Mafi Karatu",
+      "short": "Ƙananan Surori",
+      "meccan": "Surorin Makka",
+      "medinan": "Surorin Madina"
+    }
+  },
+  "juz": {
+    "amma": "Juzu'in 'Amma"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mujawwad",
+      "molim": "Mu'allim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Sitidiyo",
+      "salah": "Sallah"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Zinare",
+    "emerald": "Zamaradi",
+    "blue": "Shuɗi",
+    "rose": "Fure"
+  },
+  "readingThemes": {
+    "default": "Kirim",
+    "parchment": "Fatar Rubutu",
+    "white": "Fari",
+    "sage": "Kore Mai Haske",
+    "rose": "Fure",
+    "cool": "Toka Mai Sanyi",
+    "sand": "Yashi",
+    "darkDefault": "Shuɗi Mai Duhu",
+    "darkSepia": "Ruwan Ƙasa Mai Duhu",
+    "oled": "Baƙi Ƙirin",
+    "darkSage": "Kore Mai Duhu",
+    "charcoal": "Gawayi",
+    "indigo": "Shuni",
+    "darkAmber": "Kaharabu Mai Duhu"
+  },
+  "adhkarTags": {
+    "daily": "Azkar na Kullum",
+    "prayer": "Sallah",
+    "protection": "Kariya",
+    "health": "Lafiya da Waraka",
+    "travel": "Tafiya",
+    "food": "Abinci da Abin Sha",
+    "social": "Zamantakewa",
+    "nature": "Yanayi",
+    "spiritual": "Ruhaniya",
+    "home": "Gida da Iyali",
+    "clothing": "Tufafi",
+    "general": "Gama-gari"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "al-bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "al-duri-abi-amr": "Al-Duri (Abu Amr)",
+      "al-susi": "Al-Susi",
+      "hisham": "Hisham",
+      "ibn-dhakwan": "Ibn Dhakwan",
+      "khalaf-an-hamzah": "Khalaf (Hamzah)",
+      "khallad": "Khallad",
+      "al-duri-al-kisai": "Al-Duri (al-Kisa'i)",
+      "abu-al-harith": "Abu al-Harith",
+      "ibn-jammaz": "Ibn Jammaz",
+      "ibn-wardan": "Ibn Wardan",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    },
+    "long": {
+      "hafs": "Hafs 'an Asim",
+      "shubah": "Shu'bah 'an Asim",
+      "al-bazzi": "Al-Bazzi 'an Ibn Kathir",
+      "qunbul": "Qunbul 'an Ibn Kathir",
+      "warsh": "Warsh 'an Nafi'",
+      "qalun": "Qalun 'an Nafi'",
+      "al-duri-abi-amr": "Al-Duri 'an Abu Amr",
+      "al-susi": "Al-Susi 'an Abu Amr",
+      "hisham": "Hisham 'an Ibn Amir",
+      "ibn-dhakwan": "Ibn Dhakwan 'an Ibn Amir",
+      "khalaf-an-hamzah": "Khalaf 'an Hamzah",
+      "khallad": "Khallad 'an Hamzah",
+      "al-duri-al-kisai": "Al-Duri 'an al-Kisa'i",
+      "abu-al-harith": "Abu al-Harith 'an al-Kisa'i",
+      "ibn-jammaz": "Ibn Jammaz 'an Abu Ja'far",
+      "ibn-wardan": "Ibn Wardan 'an Abu Ja'far",
+      "rawh": "Rawh 'an Ya'qub",
+      "ruwais": "Ruways 'an Ya'qub",
+      "idris": "Idris 'an Khalaf al-Bazzar",
+      "ishaq": "Ishaq 'an Khalaf al-Bazzar"
+    },
+    "description": {
+      "hafs": "Riwayar gama-gari da yawancin duniyar Musulunci ke amfani da ita",
+      "shubah": "Riwayar Kufa ta biyu daga Asim",
+      "al-bazzi": "Riwayar Makka daga Ibn Kathir, ana karanta ta a Makka da Yemen",
+      "qunbul": "Riwayar Makka ta biyu daga Ibn Kathir",
+      "warsh": "Riwayar Madina daga Nafi' — ta shahara sosai a Arewacin Afirka da Yammacin Afirka",
+      "qalun": "Riwayar Madina ta biyu daga Nafi' — ana karanta ta a Libya da wasu sassan Tunisiya",
+      "al-duri-abi-amr": "Riwayar Basra daga Abu Amr — ta shahara a Sudan da wasu sassan Yammacin Afirka",
+      "al-susi": "Riwayar Basra ta biyu daga Abu Amr",
+      "hisham": "Riwayar Dimashƙa daga Ibn Amir",
+      "ibn-dhakwan": "Riwayar Dimashƙa ta biyu daga Ibn Amir",
+      "khalaf-an-hamzah": "Riwayar Kufa daga Hamzah",
+      "khallad": "Riwayar Kufa ta biyu daga Hamzah",
+      "al-duri-al-kisai": "Riwayar Kufa daga al-Kisa'i (ta bambanta da Al-Duri 'an Abu Amr)",
+      "abu-al-harith": "Riwayar Kufa ta biyu daga al-Kisa'i",
+      "ibn-jammaz": "Riwayar Madina daga Abu Ja'far (cikin Ƙira'o'i Goma)",
+      "ibn-wardan": "Riwayar Madina ta biyu daga Abu Ja'far (cikin Ƙira'o'i Goma)",
+      "rawh": "Riwayar Basra daga Ya'qub (cikin Ƙira'o'i Goma)",
+      "ruwais": "Riwayar Basra ta biyu daga Ya'qub (cikin Ƙira'o'i Goma)",
+      "idris": "Riwaya daga Khalaf al-Bazzar (cikin Ƙira'o'i Goma)",
+      "ishaq": "Riwaya ta biyu daga Khalaf al-Bazzar (cikin Ƙira'o'i Goma)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Warsh",
+        "description": "Riwayar Warsh daga Imam Nafi'"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qalun",
+        "description": "Riwayar Qalun daga Imam Nafi'"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Al-Bazzi",
+        "description": "Riwayar Al-Bazzi daga Ibn Kathir"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Riwayar Qunbul daga Ibn Kathir"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Al-Duri (Abu Amr)",
+        "description": "Riwayar Al-Duri daga Abu Amr"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "Al-Susi",
+        "description": "Riwayar Al-Susi daga Abu Amr"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Dhakwan",
+        "description": "Riwayar Ibn Dhakwan daga Ibn Amir"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hisham",
+        "description": "Riwayar Hisham daga Ibn Amir"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Riwayar Hafs daga Imam Asim"
+      },
+      "shubah-an-assem": {
+        "displayName": "Shu'bah",
+        "description": "Riwayar Shu'bah daga Imam Asim"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Khalaf (Hamzah)",
+        "description": "Riwayar Khalaf daga Hamzah"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Khallad",
+        "description": "Riwayar Khallad daga Hamzah"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Al-Duri (al-Kisa'i)",
+        "description": "Riwayar Al-Duri daga al-Kisa'i"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu al-Harith",
+        "description": "Riwayar Abu al-Harith daga al-Kisa'i"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Jammaz",
+        "description": "Riwayar Ibn Jammaz daga Abu Ja'far"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Wardan",
+        "description": "Riwayar Ibn Wardan daga Abu Ja'far"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruwais da Rawh",
+        "description": "Riwayar Ruwais da Rawh daga Ya'qub al-Hadrami"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Rawh",
+        "description": "Riwayar Rawh daga Ya'qub al-Hadrami"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruwais",
+        "description": "Riwayar Ruwais daga Ya'qub al-Hadrami"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Riwayar Idris daga Khalaf al-Bazzar"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishaq",
+        "description": "Riwayar Ishaq daga Khalaf al-Bazzar"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibn Kathir",
+      "abuAmr": "Abu Amr",
+      "ibnAmir": "Ibn Amir",
+      "asim": "Asim",
+      "hamzah": "Hamzah",
+      "kisai": "al-Kisa'i",
+      "abuJafar": "Abu Ja'far",
+      "yaqub": "Ya'qub",
+      "khalafAlBazzar": "Khalaf al-Bazzar",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "duri": "Al-Duri",
+      "susi": "Al-Susi",
+      "ibnDhakwan": "Ibn Dhakwan",
+      "hisham": "Hisham",
+      "hafs": "Hafs",
+      "shubah": "Shu'bah",
+      "khalaf": "Khalaf",
+      "khallad": "Khallad",
+      "abuAlHarith": "Abu al-Harith",
+      "ibnJammaz": "Ibn Jammaz",
+      "ibnWardan": "Ibn Wardan",
+      "ruwaisAndRawh": "Ruwais da Rawh",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Safe da Yamma",
+    "beforeSleep": "Kafin Barci",
+    "wakingUp": "Tashi Daga Barci",
+    "badDreams": "Mummunan Mafarki",
+    "fearOfSleep": "Firgita a Barci",
+    "stirringAtNight": "Juyawa da Dare",
+    "enteringRestroom": "Shiga Bayan Gida",
+    "leavingRestroom": "Fita Daga Bayan Gida",
+    "beforeWudu": "Kafin Alwala",
+    "afterWudu": "Bayan Alwala",
+    "leavingHome": "Fita Daga Gida",
+    "enteringHome": "Shiga Gida",
+    "goingToMosque": "Zuwa Masallaci",
+    "enteringMosque": "Shiga Masallaci",
+    "leavingMosque": "Fita Daga Masallaci",
+    "hearingAdhan": "Jin Kiran Sallah",
+    "openingPrayer": "Addu'ar Buɗe Sallah",
+    "duringRuku": "Cikin Ruku'i",
+    "risingFromRuku": "Ɗagowa Daga Ruku'i",
+    "duringSujood": "Cikin Sujada",
+    "betweenProstrations": "Tsakanin Sujadodi Biyu",
+    "tashahhud": "Tahiya",
+    "salawatInPrayer": "Salati a Sallah",
+    "beforeSalam": "Kafin Sallama",
+    "afterPrayer": "Bayan Sallah",
+    "sujoodTilawah": "Sujadar Tilawa",
+    "qunut": "Ƙunuti",
+    "afterWitr": "Bayan Wutiri",
+    "againstDistraction": "Waswasin Sallah",
+    "gettingDressed": "Saka Tufafi",
+    "newClothes": "Sabon Tufafi",
+    "complimentingClothes": "Addu'a ga Mai Sabon Tufafi",
+    "undressing": "Cire Tufafi",
+    "beforeEating": "Kafin Cin Abinci",
+    "afterEating": "Bayan Cin Abinci",
+    "breakingFast": "Lokacin Buɗa Baki",
+    "iftarInvitation": "Addu'a ga Wanda Ya Buɗa Maka Baki",
+    "forHost": "Addu'a ga Mai Masauki",
+    "offeredDrink": "Addu'a ga Wanda Ya Ba Ka Ruwa",
+    "decliningFood": "Mai Azumi Idan Aka Gayyace Shi Abinci",
+    "startingTravel": "Addu'ar Tafiya",
+    "ridingVehicle": "Hawan Abin Hawa",
+    "duringJourney": "Kabbara a Tafiya",
+    "travelerAtDawn": "Matafiyi da Asuba",
+    "travelStop": "Sauka a Tafiya",
+    "enteringTown": "Shiga Gari",
+    "returningHome": "Dawowa Daga Tafiya",
+    "forTraveler": "Addu'a ga Matafiyi",
+    "leavingBehind": "Addu'ar Matafiyi ga Mazauna",
+    "vehicleTrouble": "Tuntuben Abin Hawa",
+    "windBlowing": "Busowar Iska",
+    "whenRaining": "Lokacin Ruwan Sama",
+    "afterRain": "Bayan Ruwan Sama",
+    "seekingRain": "Neman Ruwan Sama",
+    "drought": "Fari da Rashin Ruwa",
+    "thunder": "Jin Tsawa",
+    "newMoon": "Ganin Sabon Wata",
+    "firstFruits": "Ganin 'Ya'yan Itace na Farko",
+    "givingSalam": "Yaɗa Sallama",
+    "respondingToSalam": "Amsa Sallama",
+    "sneezing": "Yin Atishawa",
+    "othersSneezing": "Idan Wasu Suka Yi Atishawa",
+    "thankingOthers": "Gode wa Alheri",
+    "loveForAllah": "Soyayya Don Allah",
+    "receivingBlessing": "Amsa Addu'ar Albarka",
+    "receivingForgiveness": "Amsa Addu'ar Gafara",
+    "afterBackbiting": "Addu'a ga Wanda Ka Zaga",
+    "offeredWealth": "Idan Aka Ba Ka Dukiya",
+    "praisingOthers": "Yabon Ɗan'uwa Musulmi",
+    "beingPraised": "Idan Aka Yabe Ka",
+    "seeingMisfortune": "Ganin Wanda Aka Jarabta",
+    "avoidingEvilEye": "Kariya Daga Kambu",
+    "leavingGathering": "Kaffarar Majalisi",
+    "inGatherings": "A Cikin Majalisi",
+    "communityEtiquette": "Ladubban Zamantakewa",
+    "worryAndGrief": "Damuwa da Baƙin Ciki",
+    "anguish": "Tsananin Baƙin Ciki",
+    "anger": "Lokacin Fushi",
+    "tragedy": "Samun Masifa",
+    "goodOrBadNews": "Labari Mai Daɗi ko Maras Daɗi",
+    "goodNews": "Labari Mai Daɗi",
+    "surprise": "Yin Mamaki",
+    "fear": "Jin Tsoro",
+    "disappointment": "Farowar Abin da Ba a So",
+    "difficulty": "Al'amari Mai Wuya",
+    "pain": "Ciwo a Jiki",
+    "rudenessWhileFasting": "Idan Aka Zagi Mai Azumi",
+    "fearOfHarm": "Tsoron Cutarwa",
+    "againstShaytan": "Korar Shaiɗan",
+    "foilingShaytan": "Karya Makircin Shaiɗan",
+    "fearOfShirk": "Tsoron Shirka",
+    "doubtInFaith": "Shakka a Imani",
+    "againstDajjal": "Kariya Daga Dujal",
+    "againstBadOmens": "Ƙin Camfi",
+    "againstEnemy": "Addu'a a Kan Maƙiyi",
+    "againstOppression": "Kariya Daga Zalunci",
+    "meetingAdversary": "Haɗuwa da Maƙiyi ko Shugaba",
+    "dogBarking": "Haushin Karnuka da Dare",
+    "animalsCalling": "Carar Zakara da Kukan Jaki",
+    "protectingChildren": "Neman Tsari ga Yara",
+    "excellenceOfDhikr": "Falalar Zikiri",
+    "excellenceOfSalawat": "Falalar Salati",
+    "glorifyingAllah": "Tasbihin Annabi",
+    "istighfar": "Istigfari",
+    "istikharah": "Addu'ar Istihara",
+    "enteringMarket": "Shiga Kasuwa",
+    "settlingDebt": "Biyan Bashi",
+    "receivingLoan": "Addu'a ga Mai Bada Bashi",
+    "forGroom": "Addu'a ga Ango da Amarya",
+    "weddingNight": "Daren Aure",
+    "newParents": "Taya Murnar Haihuwa",
+    "beforeIntimacy": "Kafin Saduwar Aure",
+    "visitingSick": "Ziyarar Maras Lafiya",
+    "rewardOfVisiting": "Falalar Ziyarar Maras Lafiya",
+    "terminalIllness": "Maras Lafiyar da Ya Fidda Rai",
+    "forDyingPerson": "Talƙini ga Mai Mutuwa",
+    "closingEyes": "Rufe Idon Mamaci",
+    "janazahPrayer": "Sallar Jana'iza",
+    "childJanazah": "Sallar Jana'izar Yaro",
+    "condolences": "Ta'aziyya",
+    "placingInGrave": "Saka Mamaci a Kabari",
+    "afterBurial": "Bayan Binne Mamaci",
+    "visitingGraves": "Ziyarar Makabarta",
+    "afterSinning": "Bayan Yin Zunubi",
+    "talbiyah": "Talbiya",
+    "atBlackStone": "A Hajarul Aswad",
+    "betweenCorners": "Tsakanin Rukunai Biyu",
+    "safaAndMarwah": "Safa da Marwa",
+    "atMuzdalifah": "A Muzdalifa",
+    "dayOfArafat": "Ranar Arfa",
+    "stoningJamarat": "Jifan Jamarat",
+    "slaughtering": "Yanka"
+  }
+}

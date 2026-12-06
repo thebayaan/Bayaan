@@ -26,7 +26,11 @@ import {GradientText} from '@/components/GradientText';
 // @ai-start
 import i18n from '@/i18n';
 import {useTranslation} from 'react-i18next';
-import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+import {
+  getSurahDisplayName,
+  localizeDigits,
+  toLocaleUpper,
+} from '@/i18n/format';
 import {currentLanguage} from '@/i18n/language';
 import {SOURCE_LANGUAGE} from '@/i18n/languages';
 import {getRecitationStyleLabel} from '@/components/player/v2/recitationStyle';
@@ -80,7 +84,7 @@ function getDisplaySubtitle(item: UploadedRecitation): string {
     if (item.style) {
       parts.push(
         currentLanguage === SOURCE_LANGUAGE
-          ? item.style.charAt(0).toUpperCase() + item.style.slice(1)
+          ? toLocaleUpper(item.style.charAt(0)) + item.style.slice(1)
           : getRecitationStyleLabel(item.style),
       );
     }
@@ -207,7 +211,7 @@ const ReciterUploadListItem: React.FC<ReciterUploadListItemProps> = React.memo(
               {item.type === 'other' && item.category && (
                 <View style={styles.tag}>
                   <Text style={styles.tagText}>
-                    {item.category.charAt(0).toUpperCase() +
+                    {toLocaleUpper(item.category.charAt(0)) +
                       item.category.slice(1)}
                   </Text>
                 </View>

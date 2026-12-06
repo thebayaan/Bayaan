@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "ശേഖരത്തിൽ ചേർക്കുക",
+    "loved": "ഇഷ്ടപ്പെട്ടവ",
+    "notes": "കുറിപ്പുകൾ",
+    "itemsCount_one": "{{count}} ഇനം",
+    "itemsCount_other": "{{count}} ഇനങ്ങൾ",
+    "empty": {
+      "playlists": "നിങ്ങളുടെ ആദ്യ പ്ലേലിസ്റ്റ് സൃഷ്ടിക്കുക",
+      "reciters": "ഇതുവരെ പ്രിയപ്പെട്ടവയില്ല",
+      "downloads": "ഇതുവരെ ഡൗൺലോഡുകളില്ല",
+      "loved": "ഇതുവരെ ഇഷ്ടപ്പെട്ട സൂറകളില്ല",
+      "bookmarks": "ഇതുവരെ ബുക്ക്മാർക്കുകളില്ല",
+      "notes": "ഇതുവരെ കുറിപ്പുകളില്ല",
+      "uploads": "ഇതുവരെ അപ്‌ലോഡുകളില്ല"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} ബുക്ക്മാർക്ക്",
+    "count_other": "{{count}} ബുക്ക്മാർക്കുകൾ",
+    "removeBookmark": "ബുക്ക്മാർക്ക് നീക്കുക",
+    "openingIn": "തുറക്കുന്നത്",
+    "emptySubtitle": "ഇവിടെ കാണാൻ ആയത്തുകൾ ബുക്ക്മാർക്ക് ചെയ്യുക"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} കുറിപ്പ്",
+    "count_other": "{{count}} കുറിപ്പുകൾ",
+    "openVerse": "ആയത്ത് തുറക്കുക",
+    "editNote": "കുറിപ്പ് തിരുത്തുക",
+    "deleteNote": "കുറിപ്പ് നീക്കുക",
+    "emptySubtitle": "ഇവിടെ കാണാൻ ആയത്തുകളിൽ കുറിപ്പുകൾ ചേർക്കുക"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} പ്ലേലിസ്റ്റ്",
+    "count_other": "{{count}} പ്ലേലിസ്റ്റുകൾ",
+    "emptyTitle": "ഇതുവരെ പ്ലേലിസ്റ്റുകളില്ല",
+    "emptySubtitle": "ഇവിടെ കാണാൻ പ്ലേലിസ്റ്റുകൾ സൃഷ്ടിക്കുക",
+    "createNew": "പുതിയ പ്ലേലിസ്റ്റ് സൃഷ്ടിക്കുക"
+  },
+  "favoriteRecitersScreen": {
+    "title": "പ്രിയപ്പെട്ട ഖാരിഉകൾ",
+    "removeFromFavorites": "പ്രിയപ്പെട്ടവയിൽ നിന്ന് നീക്കുക",
+    "emptyTitle": "ഇതുവരെ പ്രിയപ്പെട്ട ഖാരിഉകളില്ല",
+    "emptySubtitle": "ഇവിടെ കാണാൻ ഖാരിഉകളെ ചേർക്കുക",
+    "addReciters": "ഖാരിഉകളെ ചേർക്കുക",
+    "searchPlaceholder": "പ്രിയപ്പെട്ട ഖാരിഉകളെ തിരയുക"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} സൂറ ഡൗൺലോഡ് ചെയ്തു",
+    "surahsDownloaded_other": "{{count}} സൂറകൾ ഡൗൺലോഡ് ചെയ്തു",
+    "removeAll": "എല്ലാ ഡൗൺലോഡുകളും നീക്കുക",
+    "removeAllTitle": "എല്ലാ ഡൗൺലോഡുകളും നീക്കണോ?",
+    "removeAllConfirm": "ഇത് ഈ ഉപകരണത്തിൽ നിന്ന് ഡൗൺലോഡ് ചെയ്ത എല്ലാ സൂറകളും നീക്കം ചെയ്യും. നിങ്ങൾക്ക് പിന്നീട് അവ വീണ്ടും ഡൗൺലോഡ് ചെയ്യാം.",
+    "removeReciterConfirm": "ഇത് ഈ ഉപകരണത്തിൽ നിന്ന് {{reciter}} പാരായണം ചെയ്ത് ഡൗൺലോഡ് ചെയ്ത എല്ലാ സൂറകളും നീക്കം ചെയ്യും. നിങ്ങൾക്ക് പിന്നീട് അവ വീണ്ടും ഡൗൺലോഡ് ചെയ്യാം.",
+    "playAll": "എല്ലാം പ്ലേ ചെയ്യുക",
+    "emptySubtitle": "ഇവിടെ കാണാൻ സൂറകൾ ഡൗൺലോഡ് ചെയ്യുക"
+  },
+  "lovedScreen": {
+    "allDownloaded": "എല്ലാം ഡൗൺലോഡ് ചെയ്തു",
+    "downloadAll": "എല്ലാം ഡൗൺലോഡ് ചെയ്യുക",
+    "unloveAll": "ഇഷ്ടപ്പെട്ട എല്ലാ സൂറകളും നീക്കുക",
+    "unloveAllTitle": "ഇഷ്ടപ്പെട്ട എല്ലാ സൂറകളും നീക്കണോ?",
+    "unloveAllConfirm": "ഇത് നിങ്ങളുടെ ഇഷ്ടപ്പെട്ട പട്ടികയിൽ നിന്ന് എല്ലാ സൂറകളും ഒഴിവാക്കും. ഇത് തിരിച്ചെടുക്കാനാകില്ല.",
+    "emptySubtitle": "ഇവിടെ കാണാൻ സൂറകൾ ഇഷ്ടപ്പെട്ടവയിൽ ചേർക്കുക",
+    "alreadyDownloadedTitle": "മുമ്പേ ഡൗൺലോഡ് ചെയ്തതാണ്",
+    "alreadyDownloadedMessage": "ഇഷ്ടപ്പെട്ട എല്ലാ സൂറകളും മുമ്പേ ഡൗൺലോഡ് ചെയ്തിട്ടുണ്ട്.",
+    "downloadCompleteTitle": "ഡൗൺലോഡ് പൂർത്തിയായി",
+    "downloadCompleteMessage": "ഇഷ്ടപ്പെട്ട എല്ലാ സൂറകളും ഡൗൺലോഡ് ചെയ്തു.",
+    "downloadErrorTitle": "ഡൗൺലോഡ് പിശക്",
+    "downloadErrorMessage": "ചില ഡൗൺലോഡുകൾ പരാജയപ്പെട്ടിരിക്കാം.",
+    "downloadFailedMessage": "ഒരു സൂറയും ഡൗൺലോഡ് ചെയ്യാനായില്ല. നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
+    "downloadPartialTitle": "ഡൗൺലോഡ് പൂർത്തിയായി",
+    "downloadPartialMessage": "ഡൗൺലോഡ് ചെയ്തത്: {{downloaded}}. പരാജയപ്പെട്ടത്: {{failed}}. ബാക്കിയുള്ളവയ്ക്കായി “എല്ലാം ഡൗൺലോഡ് ചെയ്യുക” വീണ്ടും തിരഞ്ഞെടുക്കുക."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} പാരായണം",
+    "recitationsCount_other": "{{count}} പാരായണങ്ങൾ",
+    "removeAll": "എല്ലാ അപ്‌ലോഡുകളും നീക്കുക",
+    "removeAllTitle": "എല്ലാ അപ്‌ലോഡുകളും നീക്കണോ?",
+    "removeAllConfirm": "ഇത് ഈ ഉപകരണത്തിൽ നിന്ന് നിങ്ങൾ ഇംപോർട്ട് ചെയ്ത എല്ലാ പാരായണങ്ങളും സ്ഥിരമായി നീക്കം ചെയ്യും. ഇത് തിരിച്ചെടുക്കാനാകില്ല.",
+    "emptySubtitle": "ഇവിടെ കാണാൻ പാരായണങ്ങൾ അപ്‌ലോഡ് ചെയ്യുക",
+    "opening": "തുറക്കുന്നു…",
+    "addRecitation": "പാരായണം ചേർക്കുക",
+    "untagged": "ടാഗ് ചെയ്യാത്തവ",
+    "verseShort": "ആയത്ത് {{verse}}",
+    "recordingType": {
+      "salah": "നമസ്കാരം",
+      "studio": "സ്റ്റുഡിയോ"
+    },
+    "category": {
+      "dua": "ദുആ",
+      "lecture": "പ്രഭാഷണം",
+      "tafsir": "തഫ്സീർ",
+      "other": "മറ്റുള്ളവ"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "പുതിയ പ്ലേലിസ്റ്റ്",
+    "editTitle": "പ്ലേലിസ്റ്റ് തിരുത്തുക",
+    "namePreview": "നിങ്ങളുടെ പ്ലേലിസ്റ്റ്",
+    "nameLabel": "പ്ലേലിസ്റ്റിന്റെ പേര്",
+    "namePlaceholder": "പേര്"
+  },
+  "searchModal": {
+    "placeholder": "പ്ലേലിസ്റ്റുകൾ, ഖാരിഉകൾ, സൂറകൾ, രിവായത്തുകൾ തിരയുക…",
+    "emptyTitle": "നിങ്ങളുടെ ശേഖരത്തിൽ തിരയുക",
+    "emptySubtitle": "പ്ലേലിസ്റ്റുകൾ, ഖാരിഉകൾ, സൂറകൾ, രിവായത്തുകൾ, ഡൗൺലോഡുകൾ എന്നിവ തിരയുക",
+    "searching": "തിരയുന്നു…",
+    "tryDifferent": "മറ്റു വാക്കുകൾ ഉപയോഗിച്ച് ശ്രമിക്കുക",
+    "resultsCount_one": "{{count}} ഫലം",
+    "resultsCount_other": "{{count}} ഫലങ്ങൾ",
+    "unknownReciter": "അജ്ഞാത ഖാരിഅ്",
+    "inPlaylist": "{{reciter}} • “{{playlist}}” പ്ലേലിസ്റ്റിൽ",
+    "lovedBy": "ഇഷ്ടപ്പെട്ടവ • {{reciter}}",
+    "downloadedTitle": "ഡൗൺലോഡ്: {{surah}}",
+    "rewayatAvailable_one": "{{count}} രിവായത്ത് ലഭ്യമാണ്",
+    "rewayatAvailable_other": "{{count}} രിവായത്തുകൾ ലഭ്യമാണ്",
+    "rewayahBy": "{{reciter}} - {{rewayah}}",
+    "typeLoved": "ഇഷ്ടപ്പെട്ടവ",
+    "typeInPlaylist": "പ്ലേലിസ്റ്റിൽ"
+  },
+  "playlistDetail": {
+    "empty": "ഈ പ്ലേലിസ്റ്റിൽ സൂറകളൊന്നുമില്ല",
+    "notFound": "ഈ പ്ലേലിസ്റ്റ് ഇനി നിലവിലില്ല"
+  },
+  "reciterDownloads": {
+    "empty": "ഈ ഖാരിഇനായി ഡൗൺലോഡുകളൊന്നുമില്ല"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} തിരഞ്ഞെടുത്തവ",
+    "withReciter": "ഖാരിഅ്: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} മ {{minutes}} മി",
+    "durationHours": "{{hours}} മ",
+    "durationMinutes": "{{minutes}} മി",
+    "noReciterTitle": "ഖാരിഅ് ലഭ്യമല്ല",
+    "noReciterMessage": "ഈ പ്ലേലിസ്റ്റിലെ എല്ലാ സൂറകളുമുള്ള ഒരു ഖാരിഇനെ കണ്ടെത്താനായില്ല. ദയവായി മറ്റൊരു പ്ലേലിസ്റ്റ് ശ്രമിക്കുക.",
+    "errorTitle": "പിശക്",
+    "playFailed": "പ്ലേലിസ്റ്റ് പ്ലേ ചെയ്യാനായില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
+    "shuffleFailed": "പ്ലേലിസ്റ്റ് ഷഫിൾ ചെയ്യാനായില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
+    "playTrackFailed": "ട്രാക്ക് പ്ലേ ചെയ്യാനായില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക."
+  },
+  "playlistItem": {
+    "subtitle": "പ്ലേലിസ്റ്റ് • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "ഡൗൺലോഡ് • {{surahs}}"
+  },
+  "followAlongBadge": "പാരായണം പിന്തുടരുക"
+}

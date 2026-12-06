@@ -1,0 +1,521 @@
+{
+  "followAlong": {
+    "title": "Meeluisteren",
+    "description": "Vers-voor-vers afspelen wordt niet ondersteund door de huidige reciteerder. Probeer in plaats daarvan een van deze reciteerders:"
+  },
+  "playFromHere": {
+    "pendingTitle": "Verstiming wordt voorbereid",
+    "pendingMessage": "Probeer het over een ogenblik opnieuw.",
+    "unavailableTitle": "Kan niet bij dit vers beginnen",
+    "unavailableMessage": "De tijdsaanduidingen van deze reciteerder voor deze soera komen niet overeen met de verzen.",
+    "noTimingMessage": "Deze reciteerder heeft geen verstiming voor deze soera.",
+    "loadFailedMessage": "De verstiming van deze soera kon niet worden geladen. Controleer je verbinding of probeer het later opnieuw.",
+    "otherSurahMessage": "De speler staat nu op een andere soera."
+  },
+  "playbackSpeed": {
+    "title": "Afspeelsnelheid",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Slaaptimer",
+    "secondsRemaining_one": "Nog {{count}} seconde",
+    "secondsRemaining_other": "Nog {{count}} seconden",
+    "minutesRemaining_one": "Nog {{count}} minuut",
+    "minutesRemaining_other": "Nog {{count}} minuten",
+    "minutesOption_one": "{{count}} min",
+    "minutesOption_other": "{{count}} min",
+    "turnOff": "Timer uitschakelen"
+  },
+  "mushafLayout": {
+    "readingTheme": "Leesthema"
+  },
+  "themeContent": {
+    "empty": "Geen thematische gegevens voor dit vers.",
+    "passage": "Passage",
+    "verses": "Verzen"
+  },
+  "note": {
+    "title": "Notitie voor {{ref}}",
+    "editTitle": "Notitie bewerken voor {{ref}}",
+    "placeholder": "Schrijf hier je notitie…",
+    "save": "Notitie opslaan",
+    "update": "Notitie bijwerken",
+    "delete": "Notitie verwijderen",
+    "titleWithoutRef": "Notitie",
+    "editTitleWithoutRef": "Notitie bewerken"
+  },
+  "highlight": {
+    "title": "Markeerkleur",
+    "chooseColor": "KIES KLEUR",
+    "remove": "Markering verwijderen"
+  },
+  "rewayatInfo": {
+    "title": "Over riwayat",
+    "readMore": "meer lezen",
+    "showLess": "minder tonen",
+    "available": "Beschikbare riwayat",
+    "explanation": "Een riwaya (رواية, meervoud: riwayat رِوَايَات) is een specifieke wijze van Koranrecitatie die een bepaalde overleveringsketen vertegenwoordigt binnen een bredere traditie van Qira'at (قِرَاءَة, meervoud: Qira'at قِرَاءَات, of Koranlezingen).\n\nTerwijl Qira'at de grote scholen van Koranrecitatie zijn die aan bekende reciteerders worden toegeschreven, zijn riwayat de specifieke wegen waarlangs deze recitaties via ketens van overleveraars teruggaan tot de Profeet Muhammad ﷺ.\n\n'De Koran is geopenbaard in zeven ahruf (stijlen). Reciteer er dus uit wat voor jullie het gemakkelijkst is.'\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nDe meest gebruikte riwaya van vandaag is Hafs 'an Asim (حَفْص عَن عَاصِم), beschouwd als de standaardversie in de meeste gedrukte Korans en direct herkenbaar voor de meeste moslims wereldwijd.\n\nElke riwaya kan lichte variaties bevatten in uitspraak, verlenging of articulatiepunten. Deze verschillen zijn puur fonetisch en veranderen nooit de betekenis van de Korantekst, aangezien ze allemaal authentieke en zorgvuldig bewaarde manieren zijn om de Koran te reciteren."
+  },
+  "wordReadings": {
+    "title": "Lezingen",
+    "alike": "Hetzelfde gelezen in alle 8 riwayat",
+    "alikeWithSilah": "Hetzelfde gelezen in alle 8 riwayat; silah bij {{names}}",
+    "differs": "Verschillend gelezen tussen de riwayat",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Wijkt af van Hafs",
+    "notRead": "Niet gelezen",
+    "current": "Huidig",
+    "readTogetherNext": "Samen gelezen met het volgende woord",
+    "readTogetherPrevious": "Samen gelezen met het vorige woord",
+    "writtenJoined": "Als één woord geschreven bij {{names}}",
+    "writtenApart": "Als twee woorden geschreven bij {{names}}",
+    "verseEndHere": "Vers {{verse}} eindigt na dit woord bij {{names}}",
+    "noVerseEndHere": "Er eindigt geen vers na dit woord bij {{names}}",
+    "basmalaUnnumbered": "De Basmala wordt niet als vers van al-Fatiha geteld bij {{names}}",
+    "contextNotCovered": "{{rewayah}} behoort niet tot de 8 opgenomen riwayat",
+    "scope": "Omvat 8 riwayat van 4 van de 10 lezers. De meeste verschillen in uitspraakregels, zoals madd-lengte en tashil, worden niet vermeld.",
+    "source": "Tekst van elke riwaya afkomstig uit de riwaya-uitgaven van het KFGQPC.",
+    "loadFailed": "Kan de lezingen niet laden.",
+    "groupA11y": "{{text}}, gelezen door {{narrators}}",
+    "groupA11yCurrent": "{{text}}, gelezen door {{narrators}}, inclusief de huidige riwaya",
+    "notReadA11y": "Niet gelezen door {{narrators}}",
+    "notReadA11yCurrent": "Niet gelezen door {{narrators}}, inclusief de huidige riwaya",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Toevoegen aan collectie",
+    "uploadRecitation": "Recitatie importeren",
+    "createPlaylist": "Nieuwe afspeellijst maken",
+    "addFavoriteReciter": "Favoriete reciteerder toevoegen"
+  },
+  "selectReciter": {
+    "title": "Reciteerder kiezen",
+    "useDefault": "Standaardreciteerder gebruiken",
+    "random": "Willekeurige reciteerder",
+    "browseAll": "Alle reciteerders bekijken",
+    "askEveryTime": "Elke keer vragen",
+    "surahUnavailable": "{{reciter}} heeft {{surah}} niet opgenomen",
+    "surahUnavailableHint": "Kies een andere reciteerder voor deze soera."
+  },
+  "copy": {
+    "optionsTitle": "Kopieeropties",
+    "optionsSubtitle": "Selecteer wat je wilt kopiëren",
+    "selectContent": "INHOUD SELECTEREN",
+    "arabic": "Arabisch",
+    "transliteration": "Transliteratie",
+    "verseReference": "Versverwijzing",
+    "copyToClipboard": "Kopiëren naar klembord",
+    "quranReference": "Koran {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Nieuwe afspeellijst",
+    "editTitle": "Afspeellijst bewerken",
+    "previewName": "Jouw afspeellijst",
+    "nameLabel": "Naam van afspeellijst",
+    "namePlaceholder": "bijv. Ochtendrecitaties"
+  },
+  "favoriteReciters": {
+    "title": "Favoriete reciteerders",
+    "selected_one": "{{count}} geselecteerd",
+    "selected_other": "{{count}} geselecteerd",
+    "rewayatCount_one": "{{count}} riwaya",
+    "rewayatCount_other": "{{count}} riwayat"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Zoek reciteerders…",
+    "empty": "Geen reciteerders gevonden"
+  },
+  "adhkarLayout": {
+    "title": "Adhkar-indeling",
+    "arabicText": "Arabische tekst",
+    "fontSize": "Tekengrootte",
+    "showTranslation": "Vertaling tonen",
+    "showTransliteration": "Transliteratie tonen"
+  },
+  "share": {
+    "title": "Vers delen",
+    "showBasmallah": "Basmala tonen",
+    "showWatermark": "Watermerk tonen",
+    "asImage": "Delen als afbeelding",
+    "asText": "Delen als tekst",
+    "link": "Link delen",
+    "reference": "Koran {{ref}}",
+    "referenceWithRewayah": "Koran {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Fout",
+    "addFailed": "Kan soera niet aan afspeellijst toevoegen",
+    "createFailed": "Kan afspeellijst niet aanmaken",
+    "loved": "Favorieten",
+    "creating": "Aanmaken…",
+    "yourPlaylists": "Jouw afspeellijsten",
+    "empty": "Nog geen afspeellijsten. Maak hierboven je eerste afspeellijst!"
+  },
+  "options": {
+    "playNow": "Nu afspelen",
+    "addToQueue": "Toevoegen aan wachtrij",
+    "addToLoved": "Toevoegen aan favorieten",
+    "removeFromLoved": "Verwijderen uit favorieten",
+    "addToCollection": "Toevoegen aan collectie",
+    "learnAboutSurah": "Meer over de soera",
+    "aboutSurah": "Over {{surah}}",
+    "editDetails": "Details bewerken",
+    "goToReciter": "Ga naar reciteerder",
+    "downloading": "Downloaden {{percent}}%",
+    "downloaded": "Gedownload",
+    "shareListen": "Luister naar soera {{surah}} op {{appName}}",
+    "shareListenSurah": "Luister naar {{surah}} op {{appName}}",
+    "removeFromPlaylist": "Verwijderen uit afspeellijst",
+    "downloadFailedTitle": "Kan {{surah}} niet downloaden",
+    "downloadFailedHint": "Controleer je internetverbinding en probeer het opnieuw.",
+    "downloadOfflineHint": "Je bent offline. Maak verbinding met internet en probeer het opnieuw."
+  },
+  "uploads": {
+    "untagged": "Zonder label",
+    "categories": {
+      "dua": "Doea",
+      "lecture": "Lezing",
+      "tafsir": "Tafsier",
+      "other": "Overig"
+    },
+    "versesRange": "Verzen {{from}}-{{to}}",
+    "verse": "Vers {{verse}}",
+    "salah": "Salaat",
+    "studio": "Studio",
+    "deleteTitle": "Recitatie verwijderen",
+    "deleteMessage": "Weet je zeker dat je '{{title}}' wilt verwijderen?",
+    "uploadedAudio": "Geïmporteerde audio",
+    "upload": "Import"
+  },
+  "organize": {
+    "categoryDua": "Doea",
+    "unknownDuration": "Onbekende duur",
+    "type": "Type",
+    "surah": "Soera",
+    "searchSurahs": "Zoek soera's…",
+    "verseRangeOptional": "Versbereik (optioneel)",
+    "ofVerses_one": "van {{count}} vers",
+    "ofVerses_other": "van {{count}} verzen",
+    "title": "Titel",
+    "titlePlaceholder": "bijv. Ochtendadhkar",
+    "category": "Categorie",
+    "searchReciters": "Zoek reciteerders…",
+    "createReciter": "'{{name}}' aanmaken",
+    "customReciter": "Eigen reciteerder",
+    "moreOptions": "Meer opties",
+    "rewayah": "Riwaya",
+    "style": "Stijl",
+    "recording": "Opname"
+  },
+  "verseActions": {
+    "highlight": "Markeren",
+    "addNote": "Notitie toevoegen",
+    "similarVerses": "Vergelijkbare verzen",
+    "sharedPhrases": "Gedeelde zinsdelen",
+    "translation": "Vertaling",
+    "tafseer": "Tafsier",
+    "contentSettings": "Instellingen voor vertaling en tafsier",
+    "theme": "Thema",
+    "wordByWord": "Woord voor woord",
+    "playSelection": "Selectie afspelen",
+    "playFromHere": "Afspelen vanaf hier",
+    "repeat": "Herhalen",
+    "bookmark": "Bladwijzer",
+    "removeBookmark": "Bladwijzer verwijderen",
+    "communityReflections": "Reflecties uit de community",
+    "unnumbered": "Geen genummerd vers in {{rewayah}}.",
+    "loadFailed": "Kan de tekst van {{rewayah}} niet laden.",
+    "loadingText": "Tekst van {{rewayah}} laden",
+    "irab": "I'rab",
+    "wordStudy": "Woordstudie",
+    "rootSearch": "Zoeken op wortel"
+  },
+  "mushafPlayer": {
+    "title": "Afspeelinstellingen",
+    "selectRange": "Bereik kiezen",
+    "startingVerse": "Beginvers",
+    "endingVerse": "Eindvers",
+    "reciter": "Reciteerder",
+    "play": "Afspelen",
+    "reciterPickerSubtitle": "Reciteerders met vers-voor-vers audio"
+  },
+  "playlistContext": {
+    "edit": "Afspeellijst bewerken",
+    "download": "Afspeellijst downloaden",
+    "delete": "Afspeellijst verwijderen",
+    "deleteTitle": "Afspeellijst verwijderen",
+    "deleteMessage": "Weet je zeker dat je '{{name}}' wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "emptyTitle": "Lege afspeellijst",
+    "emptyMessage": "Deze afspeellijst is leeg.",
+    "alreadyDownloadedTitle": "Al gedownload",
+    "alreadyDownloadedMessage": "Alle items in deze afspeellijst zijn al gedownload.",
+    "completeTitle": "Download voltooid",
+    "completeMessage_one": "{{count}} item uit '{{name}}' is gedownload.",
+    "completeMessage_other": "{{count}} items uit '{{name}}' zijn gedownload.",
+    "failedTitle": "Download mislukt",
+    "failedMessage": "Er is een fout opgetreden bij het downloaden van de afspeellijst. Probeer het opnieuw.",
+    "partialTitle": "Download onvolledig",
+    "partialMessage": "{{downloaded}} van {{total}} gedownload uit '{{name}}'. Probeer het opnieuw om de rest te downloaden.",
+    "downloadingPlaylist": "Afspeellijst downloaden…",
+    "itemsProgress_one": "{{current}} van {{count}} item",
+    "itemsProgress_other": "{{current}} van {{count}} items"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Verder afspelen",
+    "addToQueue": "Toevoegen aan wachtrij",
+    "goToReciter": "Ga naar reciteerder",
+    "addReciterToFavorites": "Reciteerder toevoegen aan favorieten",
+    "removeReciterFromFavorites": "Reciteerder verwijderen uit favorieten",
+    "addToLoved": "Toevoegen aan favorieten",
+    "removeFromLoved": "Verwijderen uit favorieten",
+    "addToCollection": "Toevoegen aan collectie",
+    "removeFromRecents": "Verwijderen uit recent",
+    "shareRecitation": "Luister naar {{reciter}} die {{surah}} reciteert op {{appName}}",
+    "shareReciter": "Luister naar {{reciter}} op {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Download verwijderen",
+    "removeMessage": "Weet je zeker dat je deze download wilt verwijderen?"
+  },
+  "translationContent": {
+    "notAvailable": "Vertaling niet beschikbaar",
+    "switch": "Wisselen",
+    "prev": "Vor.",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Herhaalinstellingen",
+    "verseRange": "Versbereik",
+    "from": "Van",
+    "to": "Tot",
+    "playSpeed": "Afspeelsnelheid",
+    "eachVerse": "Elk vers afspelen",
+    "range": "Bereik afspelen",
+    "start": "Start",
+    "loop": "Herhalen",
+    "times_one": "{{count}} keer",
+    "times_other": "{{count}} keer"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Achtergrondgeluiden",
+    "none": "Geen",
+    "volume": "Volume",
+    "sounds": {
+      "rain": "Regen",
+      "forest": "Bos",
+      "ocean": "Oceaan",
+      "stream": "Beekje",
+      "thunder": "Donder",
+      "fireplace": "Open haard",
+      "wind": "Wind"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "GEDEELDE ZINSDELEN",
+    "sharedPhrasesTitle": "Gedeelde zinsdelen",
+    "similarWording": "VERGELIJKBARE BEWOORDING",
+    "similarWordingTitle": "Vergelijkbare bewoording",
+    "foundIn_one": "Gevonden in {{count}} vers",
+    "foundIn_other": "Gevonden in {{count}} verzen",
+    "goToVerse": "Ga naar vers",
+    "more_one": "+{{count}} meer",
+    "more_other": "+{{count}} meer",
+    "empty": "Geen vergelijkbare verzen gevonden voor dit vers."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Geen tafsirs gedownload",
+    "emptyMessage": "Tik hier om een tafsier te downloaden en uitleg te bekijken.",
+    "select": "Tafsier kiezen",
+    "versesRange": "VERZEN {{range}}",
+    "notAvailable": "Tafsier niet beschikbaar voor dit vers"
+  },
+  "communityReflections": {
+    "loadFailed": "Kan reflecties niet laden. Probeer het later opnieuw.",
+    "empty": "Nog geen reflecties",
+    "count_one": "{{count}} reflectie",
+    "count_other": "{{count}} reflecties",
+    "openLabel": "Open reflectie van {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Geen genummerd vers in {{rewayah}}",
+    "loadFailed": "Kan de tekst van {{rewayah}} niet laden",
+    "nothingDone": {
+      "copied": "Er is niets gekopieerd.",
+      "shared": "Er is niets gedeeld.",
+      "saved": "Er is niets opgeslagen.",
+      "played": "Er is niets afgespeeld."
+    },
+    "nothingDoneRetry": {
+      "copied": "Er is niets gekopieerd. Probeer het opnieuw.",
+      "shared": "Er is niets gedeeld. Probeer het opnieuw.",
+      "saved": "Er is niets opgeslagen. Probeer het opnieuw.",
+      "played": "Er is niets afgespeeld. Probeer het opnieuw."
+    },
+    "nothingToCopy": "Niets om te kopiëren",
+    "nothingToShare": "Niets om te delen",
+    "noOwnText": "In {{rewayah}} wordt deze selectie gelezen als onderdeel van een aangrenzend vers."
+  },
+  "whichAyah": {
+    "title": "Welk vers is dit?",
+    "intro": {
+      "onDevice": "Herkenning draait op je telefoon. Audio wordt nooit geüpload en het werkt offline.",
+      "download": "Vereist de microfoon en een eenmalige download van {{size}} MB.",
+      "hafs": "Herkent recitatie volgens Hafs. Benoemt het vers; controleert geen tadjwied.",
+      "start": "Microfoon toestaan en downloaden",
+      "notNow": "Niet nu"
+    },
+    "downloading": "Herkenningsmodel downloaden… {{percent}}%",
+    "loading": "Voorbereiden…",
+    "listening": "Luisteren…",
+    "listeningHint": "Reciteer of houd je telefoon dicht bij de reciteerder.",
+    "paused": "Gepauzeerd tot het gesprek of de audio stopt…",
+    "following": "Recitatie wordt gevolgd",
+    "ayahHeading": "{{surah}} · Vers {{ayah}}",
+    "twinsTitle": "Dezelfde woorden staan ook in",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Openen in mushaf",
+    "listenAgain": "Opnieuw luisteren",
+    "notFound": "Kon deze recitatie niet plaatsen.",
+    "notFoundHint": "Probeer dichter bij de reciteerder, met minder omgevingsgeluid.",
+    "openSettings": "Instellingen openen",
+    "errors": {
+      "permission": "Geef Bayaan toegang tot de microfoon in Instellingen.",
+      "download": "Het herkenningsmodel is niet gedownload. Controleer je verbinding en probeer het opnieuw.",
+      "mic": "De microfoon is gestopt.",
+      "interrupted": "Het luisteren is gestopt omdat een andere app audio gebruikte.",
+      "other": "Er ging iets mis bij het starten van het luisteren."
+    },
+    "stopped": "Luisteren gestopt."
+  },
+  "recitationIntro": {
+    "title": "Volg mijn recitatie",
+    "follows": "Reciteer en de pagina volgt je, vers voor vers en woord voor woord, en slaat automatisch bladzijden om.",
+    "private": "Herkenning draait op je telefoon. Je stem wordt nooit geüpload en het werkt offline.",
+    "download": "Vereist de microfoon en een eenmalige download van {{size}} MB.",
+    "hafs": "Volgt recitatie volgens Hafs. Vindt je plek; controleert geen tadjwied.",
+    "start": "Microfoon toestaan en downloaden",
+    "notNow": "Niet nu"
+  },
+  "recitationSummary": {
+    "title": "Na je recitatie",
+    "rangeOneSurah": "{{surah}} · verzen {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · vers {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Niets om te controleren deze keer.",
+    "worthChecking": "Even nakijken",
+    "flagRef": "{{surah}} · vers {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Je hebt dit vers mogelijk overgeslagen.",
+      "skippedWord": "Hier is mogelijk een woord overgeslagen.",
+      "similarAyah": "Dit ging mogelijk over in een vergelijkbaar vers.",
+      "differentWord": "Een woord hier was mogelijk anders."
+    },
+    "addedRef": "{{surah}} · vers {{ayah}} · vóór woord {{word}}",
+    "wordRef": "{{surah}} · vers {{ayah}} · woord {{word}}",
+    "markKinds": {
+      "missed": "Je hebt dit woord mogelijk gemist.",
+      "wrong": "Je hebt hier mogelijk een ander woord gezegd.",
+      "added": "Hier is mogelijk een extra woord gehoord.",
+      "corrected": "Je ging terug en reciteerde het correct."
+    },
+    "show": "Tonen",
+    "retry": "Opnieuw",
+    "readCorrectly": "Ik heb het goed gelezen",
+    "footnote": "Dit zijn mogelijke vergissingen die de telefoon hoorde. Het controleert geen tadjwied of harakat; dat doet een docent."
+  },
+  "recitationMistake": {
+    "listen": "Luister naar dit vers",
+    "listenNote": "Luisteren beëindigt deze recitatie. Tik op de microfoon om opnieuw te beginnen.",
+    "continue": "Doorgaan"
+  },
+  "practice": {
+    "title": "Oefenen",
+    "reciteFromMemory": "Uit het hoofd reciteren",
+    "showAyah": "Vers tonen",
+    "hideAyah": "Vers verbergen",
+    "verdict": {
+      "clean": "Foutloos deze keer.",
+      "flagged": "Nog even nakijken:",
+      "partial": "Je bent vóór het einde gestopt.",
+      "other": "Dat klonk als een ander vers.",
+      "nothing": "Bayaan heeft het vers niet gehoord."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "I'rab-boeken",
+    "showAll": "Hele vers",
+    "showWord": "Eén woord",
+    "wordOf": "Woord {{n}} van {{total}}",
+    "wordN": "woord {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Geïmpliceerd",
+    "agreed": "Bevestigd door twee onafhankelijke analyses",
+    "loadFailed": "Kan de i'rab niet laden.",
+    "sources": "Woord-i'rab (grammaticale analyse) gegenereerd uit The Quranic Treebank (gebaseerd op het Quranic Arabic Corpus, Universiteit van Leeds) en woord voor woord gecontroleerd met MASAQ (Universiteit van Jordanië). Wanneer beide een woord verschillend analyseren, wordt de andere lezing getoond als «وجه آخر». Morfologie (wortel, patroon, werkwoordsvorm, getal en geslacht) komt uit hetzelfde corpus; het aantal voorkomens geldt voor de hele Koran. Getoond voor de Hafs-tekst.",
+    "booksNote": "Elke passage is de pagina uit het boek waarin dit vers wordt besproken en kan dus ook omliggende verzen behandelen.",
+    "noBooks": "Deze boeken bevatten geen passage voor dit vers.",
+    "passageRef": "Dl. {{part}}, p. {{page}}",
+    "readMore": "Meer lezen",
+    "readLess": "Minder tonen",
+    "booksSources": "Tekst afkomstig van Quranpedia (quranpedia.net).",
+    "morphology": "Morfologie (ṣarf)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Arabische betekenis",
+      "sources": "Tekst afkomstig van {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushaf",
+      "imlaei": "Standaard",
+      "kind": {
+        "hadhf": "Weggelaten (ḥadhf)",
+        "ziyada": "Toegevoegd (ziyādah)",
+        "badal": "Vervangen (badal)",
+        "hamz": "Hamza (hamz)",
+        "wasl": "Samengevoegd (waṣl)",
+        "fasl": "Gescheiden (faṣl)"
+      },
+      "note": {
+        "hadhf": "{{letter}} wordt niet geschreven in de mushaf.",
+        "ziyada": "De mushaf schrijft een extra {{letter}}.",
+        "badal": "{{standard}} wordt in de mushaf geschreven als {{mushaf}}.",
+        "hamz": "De hamza wordt in de mushaf geschreven als {{mushaf}} en in de standaardspelling als {{standard}}.",
+        "wasl": "Als één woord geschreven in de mushaf; de standaardspelling scheidt het.",
+        "fasl": "Gescheiden geschreven in de mushaf; de standaardspelling voegt de woorden samen."
+      },
+      "sources": "Standaardspelling afkomstig van {{source}}. De verschillen komen voort uit een letter-voor-lettervergelijking met de spelling in de mushaf; alleen verschillen die door tekens in de mushaf, een bekende spellingsregel of een controle zijn bevestigd worden getoond. Getoond voor de Hafs-tekst."
+    }
+  },
+  "wordView": {
+    "tabWords": "Woorden",
+    "tapWord": "Tik op een woord om het te bestuderen",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "previousWord": "Vorig woord",
+    "nextWord": "Volgend woord",
+    "announce": "{{word}}, woord {{n}} van {{total}}",
+    "gridLabel": "Woorden van {{verse}}",
+    "gridHint": "Gebruik Vorige en Volgende om tussen woorden te schakelen",
+    "loadFailed": "Kan de woorden niet laden.",
+    "noWords": "Woordgegevens zijn niet beschikbaar voor dit vers.",
+    "wordRef": "{{verse}} · woord {{n}}",
+    "hafsNote": "Betekenissen, audio, i'rab, morfologie en rasm gelden voor Hafs.",
+    "hafsNoteReadings": "Betekenissen, audio, i'rab, morfologie en rasm gelden voor Hafs. 'Lezingen' toont hoe {{rewayah}} het leest.",
+    "playWord": "Woord afspelen",
+    "audioFailed": "Kan niet afspelen",
+    "studyWord": "{{word}} bestuderen",
+    "morphology": {
+      "searchRoot": "Zoek op de wortel {{root}}"
+    }
+  }
+}

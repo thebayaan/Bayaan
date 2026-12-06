@@ -1,0 +1,932 @@
+{
+  "schemaVersion": 1,
+  "description": "Disambiguation context, UI surface metadata, and compact character budgets for Bayaan i18n keys. Consumed by scripts/i18n/qa-check.ts, scripts/i18n/translate.ts, and optional Crowdin string context sync.",
+  "compactBudgets": [
+    {
+      "pattern": "common:tabs.*",
+      "maxLength": 14,
+      "uiElement": "tabLabel",
+      "note": "Bottom navigation bar tab label (single line, no wrapping)."
+    },
+    {
+      "pattern": "home:sort.*",
+      "maxLength": 8,
+      "uiElement": "sortChip",
+      "note": "Compact segmented sort pill on Surah browse header."
+    },
+    {
+      "pattern": "player:reciterProfile.sort.*",
+      "maxLength": 8,
+      "uiElement": "sortChip",
+      "note": "Compact segmented sort pill on Reciter Profile surah list."
+    },
+    {
+      "pattern": "reader:search.sort*",
+      "maxLength": 8,
+      "uiElement": "sortChip",
+      "note": "Compact segmented sort pill in Mushaf search modal."
+    },
+    {
+      "pattern": "settings:themePicker.*",
+      "maxLength": 10,
+      "uiElement": "segmentedControl",
+      "note": "3-way appearance mode selector (Light / Dark / Auto)."
+    },
+    {
+      "pattern": "common:actions.*",
+      "maxLength": 18,
+      "uiElement": "button",
+      "note": "Shared compact action button label; specific longer labels override individually."
+    }
+  ],
+  "keys": {
+    "common:tabs.home": {
+      "description": "Bottom tab label for the main Home / Discovery screen.",
+      "screen": "BottomTabBar",
+      "uiElement": "tabLabel",
+      "maxLength": 14
+    },
+    "common:tabs.surahs": {
+      "description": "Bottom tab label for the 114-Surah Quran index screen.",
+      "screen": "BottomTabBar",
+      "uiElement": "tabLabel",
+      "maxLength": 14,
+      "scholarlySensitive": true
+    },
+    "common:tabs.search": {
+      "description": "Bottom tab label for global search across surahs, reciters, and verses.",
+      "screen": "BottomTabBar",
+      "uiElement": "tabLabel",
+      "maxLength": 14
+    },
+    "common:tabs.collection": {
+      "description": "Bottom tab label for the user's personal library (bookmarks, notes, loved recitations, playlists, downloads, uploads).",
+      "screen": "BottomTabBar",
+      "uiElement": "tabLabel",
+      "maxLength": 14,
+      "example": "Arabic uses 'مكتبتي' (My Library)"
+    },
+    "common:tabs.settings": {
+      "description": "Bottom tab label for app preferences and settings.",
+      "screen": "BottomTabBar",
+      "uiElement": "tabLabel",
+      "maxLength": 14
+    },
+    "common:actions.hideSidebar": {
+      "description": "iPad split-view toolbar accessibility/action label to collapse the navigation sidebar.",
+      "screen": "TabletLayout",
+      "uiElement": "button",
+      "maxLength": 28
+    },
+    "common:actions.showSidebar": {
+      "description": "iPad split-view toolbar accessibility/action label to expand the navigation sidebar.",
+      "screen": "TabletLayout",
+      "uiElement": "button",
+      "maxLength": 28
+    },
+    "common:actions.showMore": {
+      "description": "Inline link button to expand truncated text or additional rows.",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 24
+    },
+    "common:actions.showLess": {
+      "description": "Inline link button to collapse expanded text or rows.",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 24
+    },
+    "common:actions.clear": {
+      "description": "Button verb: clear a search field, filter set, or queue (not the adjective 'transparent').",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 18
+    },
+    "common:actions.done": {
+      "description": "Button to dismiss a modal or confirm completion of editing.",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 18
+    },
+    "common:actions.ok": {
+      "description": "Standard alert confirmation button.",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 14
+    },
+    "common:actions.shuffle": {
+      "description": "Audio playback button verb: play tracks in random order.",
+      "screen": "Player",
+      "uiElement": "button",
+      "maxLength": 18
+    },
+    "common:actions.retry": {
+      "description": "Error recovery button verb: try the failed network or load action again.",
+      "screen": "Shared",
+      "uiElement": "button",
+      "maxLength": 18
+    },
+    "common:terms.ayah": {
+      "description": "Canonical singular label for a Quranic verse. CRITICAL: In id/ms MUST be 'Ayat', NEVER 'Ayah' (=father).",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.ayahs": {
+      "description": "Canonical plural label for Quranic verses. CRITICAL: In id/ms MUST be 'Ayat', NEVER 'Ayahs'.",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.hizb": {
+      "description": "1/60th structural division of the Quran (half a Juz). NEVER translate as political party or group.",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.juz": {
+      "description": "1/30th structural division of the Quran. Use regional convention (Para in ur/bn, Cüz in tr, Juzuk in ms, Juz in id/fr).",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.mushaf": {
+      "description": "The written Quran codex. Preserve 'Mushaf'; never translate as generic 'book'.",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.rewayah": {
+      "description": "Canonical Quranic transmission chain (e.g., Hafs 'an Asim, Warsh 'an Nafi').",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.tafseer": {
+      "description": "Classical Quranic exegesis. Use established Islamic spelling (Tafsir/Tefsir/تفسیر/তাফসীর).",
+      "screen": "Shared",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "common:terms.uploads": {
+      "description": "Audio recitation files imported by the user onto their device (not cloud file uploads).",
+      "screen": "Collection",
+      "uiElement": "label",
+      "example": "Arabic uses 'الملفات المستوردة' (Imported files)"
+    },
+    "common:terms.queue": {
+      "description": "Audio playback Up Next queue.",
+      "screen": "Player",
+      "uiElement": "label"
+    },
+    "common:labels.verseKey": {
+      "description": "Numeric Surah:Ayah reference template (e.g., 2:255). Keep placeholders verbatim.",
+      "screen": "Shared",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "common:keyboard.menus.go": {
+      "description": "iPadOS hardware keyboard menu title for navigation shortcuts (like macOS/iPadOS 'Go' menu), not 'start'.",
+      "screen": "iPadKeyboardMenu",
+      "uiElement": "menuTitle",
+      "example": "Arabic uses 'انتقال'",
+      "recommendedMaxLength": 14
+    },
+    "common:keyboard.menus.playback": {
+      "description": "iPadOS hardware keyboard menu title for audio playback shortcuts.",
+      "screen": "iPadKeyboardMenu",
+      "uiElement": "menuTitle",
+      "recommendedMaxLength": 16
+    },
+    "common:keyboard.menus.reader": {
+      "description": "iPadOS hardware keyboard menu title for Mushaf reader shortcuts.",
+      "screen": "iPadKeyboardMenu",
+      "uiElement": "menuTitle",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 16
+    },
+    "common:keyboard.followAlong": {
+      "description": "Feature name: live verse-by-verse highlighting synchronized with audio recitation.",
+      "screen": "iPadKeyboardMenu",
+      "uiElement": "menuItem"
+    },
+    "home:sort.asc": {
+      "description": "Compact sort chip: ascending Surah order (1 to 114).",
+      "screen": "SurahsBrowse",
+      "uiElement": "sortChip",
+      "maxLength": 8,
+      "example": "EN='Asc', AR='تصاعدي'"
+    },
+    "home:sort.desc": {
+      "description": "Compact sort chip: descending Surah order (114 to 1).",
+      "screen": "SurahsBrowse",
+      "uiElement": "sortChip",
+      "maxLength": 8,
+      "example": "EN='Desc', AR='تنازلي'"
+    },
+    "home:sort.revelation": {
+      "description": "Compact sort chip: sort Surahs by chronological Quranic revelation order (Meccan/Medinan). Abbreviation of 'Revelation', NOT 'Review' or 'Revision' or 'Reverse'!",
+      "screen": "SurahsBrowse",
+      "uiElement": "sortChip",
+      "maxLength": 8,
+      "scholarlySensitive": true,
+      "example": "EN='Rev', AR='النزول'"
+    },
+    "home:browse.allChip": {
+      "description": "Filter chip meaning 'show all reciters / surahs without filtering'.",
+      "screen": "BrowseReciters",
+      "uiElement": "filterChip",
+      "recommendedMaxLength": 10
+    },
+    "home:browse.rewayahSeparator": {
+      "description": "Arabic isnad transmission preposition 'عن' ('on the authority of') joining narrator and reader, e.g. 'Hafs A'n Asim'.",
+      "screen": "BrowseReciters",
+      "uiElement": "label",
+      "scholarlySensitive": true,
+      "example": "AR='عن', EN=\"A'n\"",
+      "recommendedMaxLength": 12
+    },
+    "home:translations.available": {
+      "description": "Uppercase section header listing downloadable Quran translations.",
+      "screen": "TranslationCatalog",
+      "uiElement": "sectionHeader"
+    },
+    "home:translations.active": {
+      "description": "Badge on the currently selected/enabled Quran translation edition.",
+      "screen": "TranslationCatalog",
+      "uiElement": "badge",
+      "recommendedMaxLength": 14
+    },
+    "home:home.upload": {
+      "description": "Card subtitle/badge identifying a user-imported local audio recording (noun, not verb 'upload').",
+      "screen": "Home",
+      "uiElement": "badge",
+      "example": "AR='ملف مرفوع'",
+      "recommendedMaxLength": 18
+    },
+    "home:home.exclusives": {
+      "description": "Home carousel title showcasing exclusive recitations available on Bayaan.",
+      "screen": "Home",
+      "uiElement": "sectionHeader"
+    },
+    "home:home.followAlong": {
+      "description": "Home carousel title for reciters who support synchronized verse-by-verse audio highlighting.",
+      "screen": "Home",
+      "uiElement": "sectionHeader"
+    },
+    "home:surahItem.makkah": {
+      "description": "Badge showing a Surah was revealed in Makkah (Meccan).",
+      "screen": "SurahList",
+      "uiElement": "badge",
+      "scholarlySensitive": true,
+      "example": "AR='مكية'",
+      "recommendedMaxLength": 14
+    },
+    "home:surahItem.madinah": {
+      "description": "Badge showing a Surah was revealed in Madinah (Medinan).",
+      "screen": "SurahList",
+      "uiElement": "badge",
+      "scholarlySensitive": true,
+      "example": "AR='مدنية'",
+      "recommendedMaxLength": 14
+    },
+    "home:hero.number": {
+      "description": "Metadata label above a Surah's canonical number (1-114) on the hero card.",
+      "screen": "SurahHero",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "collection:collectionScreen.loved": {
+      "description": "Collection category for recitations/tracks the user hearted (favorited). Noun/adjective, not past-tense verb.",
+      "screen": "CollectionScreen",
+      "uiElement": "label",
+      "example": "AR='المحبّبة'",
+      "recommendedMaxLength": 18
+    },
+    "collection:collectionScreen.notes": {
+      "description": "Collection category for personal study reflections/notes written by the user on Quranic verses (not musical notes).",
+      "screen": "CollectionScreen",
+      "uiElement": "label",
+      "recommendedMaxLength": 18
+    },
+    "collection:searchModal.typeLoved": {
+      "description": "Type badge on search results indicating an item from the user's Loved collection.",
+      "screen": "CollectionSearchModal",
+      "uiElement": "badge",
+      "recommendedMaxLength": 16
+    },
+    "collection:uploadsScreen.untagged": {
+      "description": "Badge for an imported audio recording that has not yet been tagged with Surah/Reciter metadata.",
+      "screen": "UploadsScreen",
+      "uiElement": "badge",
+      "recommendedMaxLength": 18
+    },
+    "collection:uploadsScreen.verseShort": {
+      "description": "Ultra-compact verse badge for imported recordings (e.g. 'v12' = verse 12). Keep concise; do NOT use 'Ayah' in id/ms.",
+      "screen": "UploadsScreen",
+      "uiElement": "badge",
+      "example": "EN='v{{verse}}', AR='آية {{verse}}'",
+      "recommendedMaxLength": 16
+    },
+    "collection:uploadsScreen.recordingType.salah": {
+      "description": "Recording venue tag: recitation recorded live during congregational prayer (Salah), contrasted with Studio.",
+      "screen": "UploadsScreen",
+      "uiElement": "badge",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 14
+    },
+    "collection:uploadsScreen.recordingType.studio": {
+      "description": "Recording venue tag: recitation recorded in a sound studio, contrasted with live Salah.",
+      "screen": "UploadsScreen",
+      "uiElement": "badge",
+      "recommendedMaxLength": 14
+    },
+    "collection:followAlongBadge": {
+      "description": "Small badge showing a playlist or reciter supports synchronized verse-by-verse highlighting.",
+      "screen": "Collection",
+      "uiElement": "badge",
+      "recommendedMaxLength": 24
+    },
+    "player:reciterProfile.sort.asc": {
+      "description": "Compact sort chip: ascending Surah order (1 to 114).",
+      "screen": "ReciterProfile",
+      "uiElement": "sortChip",
+      "maxLength": 8
+    },
+    "player:reciterProfile.sort.desc": {
+      "description": "Compact sort chip: descending Surah order (114 to 1).",
+      "screen": "ReciterProfile",
+      "uiElement": "sortChip",
+      "maxLength": 8
+    },
+    "player:reciterProfile.sort.revelation": {
+      "description": "Compact sort chip: sort Surahs by Quranic revelation order (Meccan/Medinan), NOT 'Review' or 'Reverse'.",
+      "screen": "ReciterProfile",
+      "uiElement": "sortChip",
+      "maxLength": 8,
+      "scholarlySensitive": true
+    },
+    "player:adhkar.resume": {
+      "description": "Action button verb: continue an interrupted Adhkar/Dhikr recitation session from where the user left off (NOT a job CV/résumé!).",
+      "screen": "AdhkarPlayer",
+      "uiElement": "button",
+      "example": "AR='استئناف'",
+      "recommendedMaxLength": 16
+    },
+    "player:adhkar.tasbeeh.complete": {
+      "description": "Status indicator shown when the user reaches the target count on the digital tasbeeh counter.",
+      "screen": "AdhkarPlayer",
+      "uiElement": "status",
+      "recommendedMaxLength": 18
+    },
+    "player:panes.text": {
+      "description": "Player pane switcher tab showing the Quranic verse text while audio plays (not SMS/text message).",
+      "screen": "FullPlayer",
+      "uiElement": "tabLabel",
+      "example": "AR='النص'",
+      "recommendedMaxLength": 14
+    },
+    "player:panes.queue": {
+      "description": "Player pane switcher tab showing the Up Next playback queue.",
+      "screen": "FullPlayer",
+      "uiElement": "tabLabel",
+      "recommendedMaxLength": 18
+    },
+    "player:panes.reciters": {
+      "description": "Player pane switcher tab for switching the active Quran reciter.",
+      "screen": "FullPlayer",
+      "uiElement": "tabLabel",
+      "recommendedMaxLength": 16
+    },
+    "player:queue.played": {
+      "description": "Section header for tracks already played earlier in the current listening session.",
+      "screen": "QueuePane",
+      "uiElement": "sectionHeader",
+      "recommendedMaxLength": 18
+    },
+    "player:uploads.recordingType.salah": {
+      "description": "Recording venue tag in player: recorded live during congregational prayer (Salah).",
+      "screen": "FullPlayer",
+      "uiElement": "badge",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 14
+    },
+    "player:uploads.recordingType.studio": {
+      "description": "Recording venue tag in player: recorded in a studio.",
+      "screen": "FullPlayer",
+      "uiElement": "badge",
+      "recommendedMaxLength": 14
+    },
+    "player:a11y.love": {
+      "description": "Accessibility label for the heart button to add the current recitation to Loved.",
+      "screen": "FullPlayer",
+      "uiElement": "a11yLabel"
+    },
+    "player:a11y.repeatOff": {
+      "description": "Accessibility state: audio repeat mode is disabled.",
+      "screen": "FullPlayer",
+      "uiElement": "a11yLabel"
+    },
+    "player:a11y.repeatAll": {
+      "description": "Accessibility state: repeat entire playlist/queue.",
+      "screen": "FullPlayer",
+      "uiElement": "a11yLabel"
+    },
+    "player:a11y.repeatOne": {
+      "description": "Accessibility state: repeat current single surah/track.",
+      "screen": "FullPlayer",
+      "uiElement": "a11yLabel"
+    },
+    "reader:verseLabel": {
+      "description": "Verse reference template '{{surah}} {{surahNumber}}:{{ayah}}'. Keep placeholder order/formatting natural.",
+      "screen": "MushafReader",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "reader:search.sortAsc": {
+      "description": "Compact sort chip: ascending Surah order (1 to 114).",
+      "screen": "MushafSearch",
+      "uiElement": "sortChip",
+      "maxLength": 8
+    },
+    "reader:search.sortDesc": {
+      "description": "Compact sort chip: descending Surah order (114 to 1).",
+      "screen": "MushafSearch",
+      "uiElement": "sortChip",
+      "maxLength": 8
+    },
+    "reader:search.sortRevelation": {
+      "description": "Compact sort chip: sort by Quranic revelation order (Meccan/Medinan), NOT 'Review' or 'Reverse'.",
+      "screen": "MushafSearch",
+      "uiElement": "sortChip",
+      "maxLength": 8,
+      "scholarlySensitive": true
+    },
+    "reader:quranSearch.rootKeyword": {
+      "description": "Search operator keyword meaning classical Arabic triliteral/quadriliteral morphological root (جذر), NOT plant root or system admin root!",
+      "screen": "QuranSearch",
+      "uiElement": "searchKeyword",
+      "scholarlySensitive": true,
+      "example": "EN='root', AR='جذر'",
+      "recommendedMaxLength": 16
+    },
+    "reader:quranSearch.summary": {
+      "description": "Middle-dot separator template '{{ayahs}} · {{matches}}'.",
+      "screen": "QuranSearch",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "reader:quranSearch.hitLabel": {
+      "description": "Search result row template '{{verse}}: {{text}}'.",
+      "screen": "QuranSearch",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "reader:quranSearch.ellipsis": {
+      "description": "Typography ellipsis symbol for truncated Quranic snippet.",
+      "screen": "QuranSearch",
+      "uiElement": "symbol",
+      "doNotTranslate": true
+    },
+    "reader:recitation.recite": {
+      "description": "Toolbar button verb: start live microphone Quran recitation tracking (Tilawah follower).",
+      "screen": "MushafToolbar",
+      "uiElement": "button",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 14
+    },
+    "reader:recitation.stop": {
+      "description": "Toolbar button verb: stop active microphone recitation session.",
+      "screen": "MushafToolbar",
+      "uiElement": "button",
+      "recommendedMaxLength": 12
+    },
+    "reader:recitation.listening": {
+      "description": "Active status badge while the microphone is listening to the user's live Quran recitation.",
+      "screen": "MushafToolbar",
+      "uiElement": "status",
+      "recommendedMaxLength": 18
+    },
+    "reader:recitation.barLabel": {
+      "description": "Live recitation bar reference template '{{surah}} {{verseKey}}'.",
+      "screen": "MushafReader",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "settings:themePicker.light": {
+      "description": "Compact appearance segmented option: Light UI theme.",
+      "screen": "Settings",
+      "uiElement": "segmentedControl",
+      "maxLength": 10
+    },
+    "settings:themePicker.dark": {
+      "description": "Compact appearance segmented option: Dark UI theme.",
+      "screen": "Settings",
+      "uiElement": "segmentedControl",
+      "maxLength": 10
+    },
+    "settings:themePicker.system": {
+      "description": "Compact appearance segmented option: follow OS appearance automatically ('Auto').",
+      "screen": "Settings",
+      "uiElement": "segmentedControl",
+      "maxLength": 10
+    },
+    "settings:whatsNew.title": {
+      "description": "Release notes header containing rich-text <brand> tag. MUST preserve '<brand>{{appName}}</brand>' tags and variable verbatim!",
+      "screen": "WhatsNewModal",
+      "uiElement": "heading",
+      "example": "What's new in <brand>{{appName}}</brand>"
+    },
+    "settings:storage.free": {
+      "description": "Legend label on the device storage chart meaning available/unused disk space (NOT 'free of charge' / '$0'!).",
+      "screen": "StorageSettings",
+      "uiElement": "label",
+      "example": "AR='متاح' (available)",
+      "recommendedMaxLength": 16
+    },
+    "settings:storage.cache": {
+      "description": "Legend label on the device storage chart for temporary cached files.",
+      "screen": "StorageSettings",
+      "uiElement": "label"
+    },
+    "settings:onboarding.skip": {
+      "description": "Button to bypass the onboarding walkthrough.",
+      "screen": "Onboarding",
+      "uiElement": "button",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.on": {
+      "description": "Compact toggle pill state: feature enabled.",
+      "screen": "MushafSettings",
+      "uiElement": "toggle",
+      "maxLength": 12
+    },
+    "settings:mushafSettings.off": {
+      "description": "Compact toggle pill state: feature disabled.",
+      "screen": "MushafSettings",
+      "uiElement": "toggle",
+      "maxLength": 12
+    },
+    "settings:mushafSettings.viewMushaf": {
+      "description": "Reader layout toggle: traditional printed Mushaf page layout.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.viewList": {
+      "description": "Reader layout toggle: vertical verse-by-verse list view (contrasted with Mushaf page view).",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.book": {
+      "description": "iPad/landscape page design toggle: two-page open-book spread layout (contrasted with Fullscreen single page).",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.fullscreen": {
+      "description": "Page design toggle: edge-to-edge single-page Mushaf layout.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 16
+    },
+    "settings:mushafSettings.horizontal": {
+      "description": "Page turning direction: swipe horizontally page-by-page.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 16
+    },
+    "settings:mushafSettings.vertical": {
+      "description": "Page turning direction: scroll vertically continuously.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 16
+    },
+    "settings:mushafSettings.weights.normal.label": {
+      "description": "Font stroke weight option: regular/standard thickness of the Arabic Quran script.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.weights.medium.label": {
+      "description": "Font stroke weight option: medium thickness of the Arabic Quran script.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.weights.bold.label": {
+      "description": "Font stroke weight option: bold thickness of the Arabic Quran script.",
+      "screen": "MushafSettings",
+      "uiElement": "segmentedControl",
+      "recommendedMaxLength": 14
+    },
+    "settings:mushafSettings.fonts.indopak.label": {
+      "description": "Mushaf script style used in South Asia (IndoPak Nastaliq / 15-line South Asian Quran print).",
+      "screen": "MushafSettings",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "settings:mushafSettings.legend.silah.label": {
+      "description": "Qira'at tajweed term: Silah (الصلة), lengthening of pronoun/mim suffix vowel in certain rewayat.",
+      "screen": "MushafSettings",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "settings:mushafSettings.legend.ibdal.label": {
+      "description": "Qira'at tajweed term: Ibdal (الإبدال), replacing a hamza with a long vowel in Warsh/Al-Susi.",
+      "screen": "MushafSettings",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "settings:mushafSettings.legendV2.labels.silah": {
+      "description": "Qira'at tajweed legend badge: Silah (الصلة).",
+      "screen": "MushafSettings",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "sheets:verseActions.theme": {
+      "description": "Action sheet button to open the Quranic thematic passage/topic analysis for this verse (AR='الموضوع'), NOT UI color theme!",
+      "screen": "VerseActionsSheet",
+      "uiElement": "sheetTab",
+      "scholarlySensitive": true,
+      "example": "AR='الموضوع' (Topic/Theme of the passage)",
+      "recommendedMaxLength": 16
+    },
+    "sheets:verseActions.irab": {
+      "description": "Action sheet button to open classical Arabic syntactic/grammatical parsing (الإعراب) of the verse.",
+      "screen": "VerseActionsSheet",
+      "uiElement": "sheetTab",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 16
+    },
+    "sheets:verseActions.highlight": {
+      "description": "Action sheet verb: apply a color highlight to this Quranic verse.",
+      "screen": "VerseActionsSheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 16
+    },
+    "sheets:verseActions.repeat": {
+      "description": "Action sheet button: open verse range repeat/memorization loop settings.",
+      "screen": "VerseActionsSheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 16
+    },
+    "sheets:verseActions.wordStudy": {
+      "description": "Action sheet button: open deep word-level study (Arabic meaning, Rasm orthography, Qira'at readings, I'rab).",
+      "screen": "VerseActionsSheet",
+      "uiElement": "button",
+      "scholarlySensitive": true
+    },
+    "sheets:themeContent.passage": {
+      "description": "Label for a contiguous thematic passage of Quranic verses sharing one topic (AR='المقطع').",
+      "screen": "VerseThemeSheet",
+      "uiElement": "sectionHeader",
+      "scholarlySensitive": true
+    },
+    "sheets:wordReadings.title": {
+      "description": "Word Study section header for canonical Quranic Qira'at variant readings across the 8 rewayat (AR='القراءات'), NOT reading history!",
+      "screen": "WordStudySheet",
+      "uiElement": "sectionHeader",
+      "scholarlySensitive": true,
+      "example": "AR='القراءات'",
+      "recommendedMaxLength": 18
+    },
+    "sheets:wordReadings.current": {
+      "description": "Badge marking the user's currently active Rewayah in the Qira'at comparison list.",
+      "screen": "WordStudySheet",
+      "uiElement": "badge",
+      "example": "AR='الحالية'",
+      "recommendedMaxLength": 14
+    },
+    "sheets:wordReadings.narrators": {
+      "description": "Template '{{narrators}} ({{reader}})' for canonical narrator/imam pairs.",
+      "screen": "WordStudySheet",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "sheets:wordReadings.clusterSeparator": {
+      "description": "Middle-dot separator ' · ' between reading clusters.",
+      "screen": "WordStudySheet",
+      "uiElement": "symbol",
+      "doNotTranslate": true
+    },
+    "sheets:wordReadings.memberA11y": {
+      "description": "Accessibility template '{{name}}: {{text}}'.",
+      "screen": "WordStudySheet",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "sheets:wordStudy.rasm.title": {
+      "description": "Section title for classical Uthmani Quranic orthography (الرسم العثماني).",
+      "screen": "WordStudySheet",
+      "uiElement": "sectionHeader",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 18
+    },
+    "sheets:wordStudy.rasm.uthmani": {
+      "description": "Column/badge label for the Uthmani Mushaf spelling of a Quranic word (AR='العثماني'), contrasted with Standard modern Imlaei.",
+      "screen": "WordStudySheet",
+      "uiElement": "label",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 16
+    },
+    "sheets:wordStudy.rasm.imlaei": {
+      "description": "Column/badge label for standard modern Arabic spelling (الإملائي), contrasted with Uthmani Mushaf spelling.",
+      "screen": "WordStudySheet",
+      "uiElement": "label",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 16
+    },
+    "sheets:irab.implied": {
+      "description": "Arabic grammar (Nahw) badge indicating an elided/implicit grammatical element (مقدَّر / taqdir).",
+      "screen": "IrabSheet",
+      "uiElement": "badge",
+      "scholarlySensitive": true,
+      "example": "AR='مقدَّر'",
+      "recommendedMaxLength": 18
+    },
+    "sheets:irab.otherVerseRef": {
+      "description": "Template '{{word}} ({{verse}})' linking to another verse in I'rab notes.",
+      "screen": "IrabSheet",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "sheets:repeat.loop": {
+      "description": "Repeat-count chip meaning repeat endlessly/continuously without stopping (AR='بلا توقف'), contrasted with finite counts like 3x, 5x.",
+      "screen": "RepeatSheet",
+      "uiElement": "filterChip",
+      "example": "AR='بلا توقف'",
+      "recommendedMaxLength": 14
+    },
+    "sheets:repeat.from": {
+      "description": "Range selector label for the starting verse of a repeat loop.",
+      "screen": "RepeatSheet",
+      "uiElement": "label",
+      "recommendedMaxLength": 12
+    },
+    "sheets:repeat.to": {
+      "description": "Range selector label for the ending verse of a repeat loop.",
+      "screen": "RepeatSheet",
+      "uiElement": "label",
+      "recommendedMaxLength": 12
+    },
+    "sheets:repeat.start": {
+      "description": "Primary CTA button to begin looping recitation.",
+      "screen": "RepeatSheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 14
+    },
+    "sheets:ambient.none": {
+      "description": "Ambient background sound picker option meaning silent / no ambient sound playing (AR='بلا صوت'), NOT generic 'none'!",
+      "screen": "AmbientSoundSheet",
+      "uiElement": "filterChip",
+      "example": "AR='بلا صوت'",
+      "recommendedMaxLength": 14
+    },
+    "sheets:translationContent.switch": {
+      "description": "Compact button to switch to a different Quran translation edition.",
+      "screen": "VerseTranslationSheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 14
+    },
+    "sheets:translationContent.prev": {
+      "description": "Compact pagination button to go to the previous verse.",
+      "screen": "VerseTranslationSheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 12
+    },
+    "sheets:uploads.salah": {
+      "description": "Recording venue chip in organize/edit upload sheet: recorded live during congregational prayer (Salah).",
+      "screen": "UploadSheet",
+      "uiElement": "filterChip",
+      "scholarlySensitive": true,
+      "recommendedMaxLength": 14
+    },
+    "sheets:uploads.studio": {
+      "description": "Recording venue chip in organize/edit upload sheet: recorded in a studio.",
+      "screen": "UploadSheet",
+      "uiElement": "filterChip",
+      "recommendedMaxLength": 14
+    },
+    "sheets:uploads.upload": {
+      "description": "Badge identifying an imported local recording (noun, AR='مرفوع').",
+      "screen": "UploadSheet",
+      "uiElement": "badge",
+      "recommendedMaxLength": 16
+    },
+    "sheets:selectPlaylist.loved": {
+      "description": "System playlist row for Loved (hearted) recitations.",
+      "screen": "SelectPlaylistSheet",
+      "uiElement": "label",
+      "recommendedMaxLength": 18
+    },
+    "sheets:practice.title": {
+      "description": "Header of the Hifz / Quran recitation memory-practice sheet (AR='تدريب').",
+      "screen": "PracticeSheet",
+      "uiElement": "heading",
+      "recommendedMaxLength": 18
+    },
+    "sheets:practice.flagLine": {
+      "description": "Template '{{ref}}: {{message}}' listing a flagged recitation discrepancy.",
+      "screen": "PracticeSheet",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "sheets:recitationSummary.show": {
+      "description": "Button verb: reveal the hidden Quranic text after reciting from memory.",
+      "screen": "RecitationSummarySheet",
+      "uiElement": "button",
+      "recommendedMaxLength": 14
+    },
+    "sheets:recitationSummary.rangeSurahs": {
+      "description": "Verse range template spanning surahs '{{fromSurah}} {{from}} – {{toSurah}} {{to}}'.",
+      "screen": "RecitationSummarySheet",
+      "uiElement": "template",
+      "doNotTranslate": true
+    },
+    "sheets:whichAyah.twinsMore": {
+      "description": "Compact overflow badge '+{{n}}' for additional identical Quranic verses (mutashabihat).",
+      "screen": "WhichAyahSheet",
+      "uiElement": "badge",
+      "doNotTranslate": true
+    },
+    "sheets:wordView.tabWords": {
+      "description": "Tab label inside the verse study sheet showing word-by-word breakdown (AR='الكلمات').",
+      "screen": "WordViewSheet",
+      "uiElement": "sheetTab",
+      "recommendedMaxLength": 14
+    },
+    "sheets:percent": {
+      "description": "Percentage formatting template '{{value}}%' (use locale percent symbol if standard, e.g. ٪ in Arabic).",
+      "screen": "Sheets",
+      "uiElement": "template"
+    },
+    "content:recitation.recordingTypes.salah": {
+      "description": "Recording venue label: recitation recorded live during congregational prayer (Salah).",
+      "screen": "RecitationMetadata",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    },
+    "content:recitation.recordingTypes.studio": {
+      "description": "Recording venue label: recitation recorded in a studio.",
+      "screen": "RecitationMetadata",
+      "uiElement": "label"
+    },
+    "content:readingThemes.default": {
+      "description": "Mushaf paper background color theme: warm off-white cream paper.",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:readingThemes.parchment": {
+      "description": "Mushaf paper background color theme: warm antique manuscript parchment (AR='رَقّ').",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 16
+    },
+    "content:readingThemes.sage": {
+      "description": "Mushaf paper background color theme: soft muted sage green color (NOT 'wise person').",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:readingThemes.rose": {
+      "description": "Mushaf paper background color theme: soft rose pink tint (color, not flower action).",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:readingThemes.sand": {
+      "description": "Mushaf paper background color theme: warm desert sand tone.",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:readingThemes.charcoal": {
+      "description": "Mushaf paper background color theme: deep dark charcoal gray.",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 16
+    },
+    "content:readingThemes.indigo": {
+      "description": "Mushaf paper background color theme: deep night indigo blue.",
+      "screen": "ReadingThemePicker",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:allahHighlight.rose": {
+      "description": "Color swatch name for highlighting Allah/Rabb in the Mushaf: rose pink.",
+      "screen": "MushafSettings",
+      "uiElement": "label",
+      "recommendedMaxLength": 14
+    },
+    "content:uploads.categories.other": {
+      "description": "Default category label for imported Quran recitations (EN='Recitation', AR='تلاوة').",
+      "screen": "Uploads",
+      "uiElement": "label",
+      "scholarlySensitive": true
+    }
+  }
+}

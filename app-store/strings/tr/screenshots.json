@@ -1,0 +1,101 @@
+{
+  "locale": "tr",
+  "featureGraphic": {
+    "badge": "%100 ÜCRETSİZ & REKLAMSIZ",
+    "headline": "Oku, Dinle ve Tefekkür Et",
+    "subheadline": "Dijital Hat Mushaf, 200+ Hafız & Sesli Zikirler"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "DİJİTAL HAT MUSHAF",
+      "headline": "Keskin Osmanî Mushaf",
+      "subheadline": "Sesli tilavetle eş zamanlı canlı ayet takibi ve mukabele",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "Fatiha Suresi",
+        "subtitle": "Sayfa 1 · 1. Cüz",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "Canlı Takip · Hafs Rivayeti"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ HAFIZ ÇEVRİMDIŞI",
+      "headline": "Mehmet Emin Ay & 200+ Hafız",
+      "subheadline": "Davut Kaya ve seçkin hafızları indirip internetsiz dinleyin",
+      "mockup": {
+        "screen": "reciters",
+        "title": "Mehmet Emin Ay",
+        "subtitle": "Kehf Suresi · Çevrimdışı Hazır",
+        "highlight": "Davut Kaya · Mişari el-Afasi · el-Husari",
+        "meta": "200+ Hafız · Hatim & Hafızlık",
+        "reciterImage": "Mehmet-Emin-Ay.jpg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 SAHİH KIRAAT",
+      "headline": "8 Sahih Rivayet Bir Arada",
+      "subheadline": "Hafs, Verş, Kalun, Şube ve diğer rivayetler arasında geçiş",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "Rivayet Seçin",
+        "subtitle": "Uyumlu Mushaf ve Hafız Kayıtları",
+        "highlight": "Hafs · Verş · Kalun · Şube · Duri · Susi",
+        "meta": "8 Doğrulanmış Rivayet"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "MEAL VE TEFSİR",
+      "headline": "Türkçe Meal & Tefsir",
+      "subheadline": "Her ayeti kelime meali ve güvenilir tefsirlerle kolayca anlayın",
+      "mockup": {
+        "screen": "translation",
+        "title": "Mülk Suresi · 67:1",
+        "subtitle": "Kelime Meali · İbn Kesir Tefsiri",
+        "highlight": "Mülk elinde bulunan Allah yüceler yücesidir",
+        "meta": "Çevrimdışı Çalışma Modu"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "SESLİ ZİKİR & ZİKİRMATİK",
+      "headline": "Sabah Akşam Zikirleri",
+      "subheadline": "Hisnul Müslim duaları, sesli zikirler ve akıllı tesbih sayacı",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "Sabah Zikirleri",
+        "subtitle": "Sesli Rehber · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "Zikirmatik · Günlük Hatırlatma"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "ÜCRETSİZ & AÇIK KAYNAK",
+      "headline": "Canlı Takip, Sıfır Reklam",
+      "subheadline": "Cihaz içi gizli okuma takibi, doğa sesleri ve ana ekran widget",
+      "mockup": {
+        "screen": "recitation",
+        "title": "Canlı Tilavet Takibi",
+        "subtitle": "Cihaz İçi Mikrofon · Yağmur Sesi",
+        "highlight": "%100 Ücretsiz · Reklamsız · Açık Kaynak",
+        "meta": "Widget · Araç Desteği · Koyu Tema"
+      }
+    }
+  ]
+}

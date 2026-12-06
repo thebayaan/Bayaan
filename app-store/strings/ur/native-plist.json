@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "Bayaan",
+    "NSMicrophoneUsageDescription": "بیان آپ کی تلاوت کے ساتھ مصحف پر آیت فالو کرنے کے لیے مائیکروفون استعمال کرتا ہے۔ آڈیو صرف آپ کے ڈیوائس پر رہتی ہے۔",
+    "NSAppleMusicUsageDescription": "یہ ایپ آڈیو چلانے کے لیے میوزک لائبریری استعمال کرتی ہے۔",
+    "NSCameraUsageDescription": "یہ ایپ کیمرہ استعمال نہیں کرتی۔"
+  },
+  "android": {
+    "app_name": "Bayaan"
+  }
+}

@@ -73,10 +73,30 @@ it.each(['ar', 'en'])('sets reading-aid defaults for %s', language => {
 
 it('falls back to English for a device language the app does not ship', () => {
   mockDeviceLocales.mockReturnValue([
-    {languageCode: 'fr'},
+    {languageCode: 'ja'},
     {languageCode: null},
   ]);
   expect(loadLanguage().currentLanguage).toBe('en');
+});
+
+it('does not offer a language when its locale bundle is missing', () => {
+  jest.doMock('../resources', () => {
+    const actual =
+      jest.requireActual<typeof import('../resources')>('../resources');
+    return {
+      ...actual,
+      hasBundledLocale: (lang: string) =>
+        lang !== 'fr' && actual.hasBundledLocale(lang as never),
+    };
+  });
+  try {
+    mockDeviceLocales.mockReturnValue([{languageCode: 'fr'}]);
+    const loaded = loadLanguage();
+    expect(loaded.AVAILABLE_LANGUAGES).not.toContain('fr');
+    expect(loaded.currentLanguage).toBe('en');
+  } finally {
+    jest.dontMock('../resources');
+  }
 });
 
 it('treats an unknown stored preference as System', () => {

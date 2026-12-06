@@ -1,0 +1,56 @@
+# Stage 1 — Deterministic App Screenshot Capture (Maestro)
+# Captures 6 canonical raw screens per locale into:
+#   app-store/screenshots/raw/<locale>/<device>/<slide>.png
+#
+# Recommended pre-flight before running Maestro:
+#   iOS Simulator:
+#     xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+#   Android Emulator:
+#     adb shell settings put global sysui_demo_allowed 1
+#     adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
+#
+# Run example:
+#   maestro test app-store/screenshots/maestro/capture.yaml \
+#     -e LOCALE=id -e DEVICE=iphone-69 -e FEATURED_RECITER="Muammar ZA"
+
+appId: com.bayaan.app
+env:
+  LOCALE: en
+  DEVICE: iphone-69
+  FEATURED_RECITER: "Mishary Rashid Alafasy"
+---
+- launchApp:
+    clearState: false
+    arguments:
+      bayaan_locale: ${LOCALE}
+      bayaan_screenshot_mode: "true"
+
+# 1. Digital Khatt Mushaf + Follow-Along highlight
+- openLink: "bayaan://mushaf?surah=1&ayah=1&followAlong=true"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/01-mushaf"
+
+# 2. 200+ Reciters & Offline Audio (locale-seeded reciter)
+- openLink: "bayaan://reciter?search=${FEATURED_RECITER}"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/02-reciters"
+
+# 3. 8 Authentic Rewayat (promoted to Slide #2 in fr/screenshots.json)
+- openLink: "bayaan://mushaf?openSheet=rewayat"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/03-rewayat"
+
+# 4. Word-by-Word + Native Translation & Tafsir
+- openLink: "bayaan://quran/67?ayah=1&mode=study"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/04-translation"
+
+# 5. Morning/Evening Adhkar Audio & Tasbeeh Counter
+- openLink: "bayaan://adhkar/morning"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/05-adhkar"
+
+# 6. Live Recitation Tracking + Ambient Sounds + Ad-Free
+- openLink: "bayaan://mushaf?surah=18&recitation=demo"
+- waitForAnimationToEnd
+- takeScreenshot: "app-store/screenshots/raw/${LOCALE}/${DEVICE}/06-recitation"

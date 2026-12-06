@@ -36,6 +36,7 @@ import {
   getSurahDisplayName,
   getSurahMeaning,
   localizeDigits,
+  toLocaleUpper,
 } from '@/i18n/format';
 import {getUploadDisplayTitle} from './options/uploadOptions';
 // @ai-end
@@ -84,7 +85,7 @@ function getDisplaySubtitle(item: UploadedRecitation): string {
     parts.push(i18n.t('sheets:uploads.untagged'));
   } else if (item.type === 'other' && item.category) {
     const fallback =
-      item.category.charAt(0).toUpperCase() + item.category.slice(1);
+      toLocaleUpper(item.category.charAt(0)) + item.category.slice(1);
     parts.push(
       i18n.t(`sheets:uploads.categories.${item.category}`, {
         defaultValue: fallback,

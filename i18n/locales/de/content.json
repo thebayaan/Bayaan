@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Fehler",
+    "unexpected": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuche es erneut.",
+    "storageLoadFailed": "Speicherinformationen konnten nicht geladen werden",
+    "timestampsUnavailable": "Für diesen Rezitator gibt es bei dieser Sure keine Zeitmarken. Wähle einen anderen Rezitator."
+  },
+  "toasts": {
+    "showingInHafs": "Wird in Hafs angezeigt",
+    "nowReading": "Aktuell gelesen"
+  },
+  "importAudio": {
+    "fileImported": "Datei importiert",
+    "editDetails": "Details bearbeiten"
+  },
+  "uploads": {
+    "unknownReciter": "Unbekannt",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Vortrag",
+      "tafsir": "Tafsir",
+      "other": "Rezitation"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} Byte",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} Std. {{minutes}} Min.",
+    "hours": "{{hours}} Std.",
+    "minutes": "{{minutes}} Min."
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Bereit zur Wiedergabe",
+    "selectReciters": "Rezitatoren zum Abspielen wählen",
+    "morningReflections": {
+      "title": "Morgen-Reflexionen",
+      "description": "Starte den Tag mit erhebenden Suren, die Dankbarkeit und Hoffnung schenken"
+    },
+    "quickListen": {
+      "title": "Kurz reinhören",
+      "subtitle": "5–15 Minuten",
+      "description": "Ideal für kurze Hörpausen unterwegs oder zwischendurch"
+    },
+    "heartSofteners": {
+      "title": "Für das Herz",
+      "description": "Gefühlvolle und berührende Rezitationen, die die Seele tief bewegen"
+    },
+    "storiesProphets": {
+      "title": "Geschichten der Propheten",
+      "description": "Suren mit Erzählungen über die Gesandten Allahs"
+    },
+    "protectionHealing": {
+      "title": "Schutz & Heilung",
+      "description": "Suren für Ruqya und das Zufluchtsuchen bei Allah"
+    },
+    "mostLoved": {
+      "title": "Am beliebtesten",
+      "description": "Favoriten der Community, die Hörer weltweit berühren"
+    },
+    "eveningSerenity": {
+      "title": "Abendruhe",
+      "description": "Ruhige und friedvolle Suren, ideal zur Besinnung am Abend"
+    },
+    "fridayEssentials": {
+      "title": "Freitags-Suren",
+      "description": "Al-Kahf und weitere empfohlene Rezitationen für den Freitag"
+    },
+    "focusStudy": {
+      "title": "Fokus & Lernen",
+      "description": "Ausgewogene, klare Rezitationen, ideal zum Hören im Hintergrund"
+    },
+    "juzAmma": {
+      "title": "Dschuz Amma",
+      "subtitle": "Der 30. Dschuz",
+      "description": "Vollständige Sammlung der kurzen Suren aus dem letzten Dschuz"
+    },
+    "memorizationStation": {
+      "title": "Hifz-Station",
+      "description": "Kurze Suren, ideal für den Einstieg ins Auswendiglernen"
+    },
+    "appEssentials": {
+      "title": "{{appName}}-Empfehlungen",
+      "description": "Unsere Top-Empfehlungen für jeden Hörer"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Willkommen bei {{appName}}",
+      "subtitle": "Ein neues Kapitel",
+      "description": "Ein schöner Mushaf, Vershervorhebung, Wort-für-Wort-Übersetzung, Adhkar, Umgebungsgeräusche und vieles mehr."
+    },
+    "mushaf": {
+      "title": "Der Mushaf",
+      "description": "Ein eigener Lesebildschirm mit vollständiger Uthmani-Schrift, schöner Tadschwid-Färbung und einem ruhigen Lesemodus."
+    },
+    "highlighting": {
+      "title": "Mitlesen",
+      "description": "Jeder Vers wird synchron zur Rezitation hervorgehoben, damit du nie die Stelle verlierst. Für die meisten Lieblingsrezitatoren verfügbar und bald für alle."
+    },
+    "memorize": {
+      "title": "Hören zum Auswendiglernen",
+      "description": "Wiederhole einen einzelnen Vers, spiele einen Versbereich ab oder wiederhole eine ganze Seite endlos. Ideal für Hifz und Wiederholung."
+    },
+    "uploads": {
+      "title": "Eigene Rezitationen",
+      "description": "Importiere deine eigenen Audioaufnahmen, ergänze Suren- und Rezitator-Angaben und ordne deine persönliche Sammlung."
+    },
+    "ambient": {
+      "title": "Umgebungsgeräusche",
+      "description": "Lege beruhigende Naturklänge wie Regen, Ozean, Wald und mehr unter deine Rezitation für fokussiertes Zuhören."
+    },
+    "verseInteractions": {
+      "title": "Mit Versen arbeiten",
+      "description": "Setze Lesezeichen, markiere, mache Notizen, kopiere und teile jeden Vers. Deine Einträge bleiben in der ganzen App synchron."
+    },
+    "adhkar": {
+      "title": "Adhkar (Gedenken)",
+      "description": "Die vollständige Hisn-al-Muslim-Sammlung mit Audiowiedergabe, „Alle abspielen“-Modus und gespeicherten Favoriten."
+    },
+    "wbw": {
+      "title": "Wort für Wort",
+      "description": "Tippe auf ein beliebiges Wort, um Bedeutung, Transliteration und Grammatik zu sehen – direkt im Mushaf oder Player."
+    },
+    "translations": {
+      "title": "Übersetzungen & Tafsir",
+      "description": "Durchstöbere Dutzende Übersetzungen und gelehrte Tafsire in vielen Sprachen – alle auch offline verfügbar."
+    },
+    "themes": {
+      "title": "Thematische Hervorhebung",
+      "description": "Verse sind thematisch farblich markiert, sodass du Aufbau und Themen jeder Sure auf einen Blick erkennst."
+    },
+    "indopak": {
+      "title": "IndoPak-Schrift",
+      "description": "Wechsle im Mushaf zur IndoPak-Nastaliq-Schrift, dem in Südasien verbreiteten Stil."
+    },
+    "widgets": {
+      "title": "Widgets",
+      "description": "Weiterhören, Aya des Tages, Tasbih, eine interaktive Adhkar-Sitzung und mehr auf dem Home-Bildschirm. Auf dem iPhone zusätzlich Sperrbildschirm-Widgets, Steuerelemente und Siri."
+    },
+    "carplay": {
+      "title": "CarPlay & Android Auto",
+      "description": "Spiele deine Rezitatoren, Suren, Playlists und Downloads über das Display deines Autos ab – oder einfach per Sprachbefehl."
+    },
+    "arabic": {
+      "title": "Jetzt auf Arabisch",
+      "description": "Die App ist jetzt auf Arabisch mit Rechts-nach-links-Layout verfügbar. Sie folgt deiner Gerätesprache und lässt sich jederzeit unter Einstellungen › Sprache ändern."
+    },
+    "adhkarPlayback": {
+      "title": "Adhkar, überall",
+      "description": "„Alle abspielen“ läuft in der gesamten App und auf dem Sperrbildschirm weiter, mit Live-Aktivität auf dem iPhone. Morgen-, Abend- und Koran-Bittgebete werden jetzt von Mischari Raschid al-Afasi rezitiert."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "Der Medina-Druck von 1441H, Zeichen für Zeichen, mit Tadschwid-Färbung und Rezitationsverfolgung. Außerdem kannst du die Schrift kräftiger machen und den Namen Allahs hervorheben."
+    },
+    "search": {
+      "title": "Cleverere Suche",
+      "description": "Jede Suchleiste zeigt nun den besten Treffer zuerst, verzeiht Tippfehler, ignoriert Diakritika und versteht Surennummern sowie geläufige Namen wie „tabarak“."
+    },
+    "ipad": {
+      "title": "Neu gestaltet für das iPad",
+      "description": "Eine Seitenleiste ersetzt die Tableiste, der Player öffnet sich im geteilten Bildschirm und im Querformat erscheinen zwei gegenüberliegende Seiten wie in einem gedruckten Mushaf."
+    },
+    "downloads": {
+      "title": "Offline-Downloads",
+      "description": "Lade einzelne Suren oder ganze Playlists herunter, um ohne Internetverbindung zu hören."
+    },
+    "playlists": {
+      "title": "Playlists",
+      "description": "Erstelle eigene Playlists, ordne Titel neu an und gestalte deine persönlichen Hörgewohnheiten."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Dschuz Amma",
+      "description": "Die letzten 37 Suren des Korans"
+    },
+    "sevenLong": {
+      "title": "Die sieben langen Suren",
+      "description": "As-Sab' at-Tiwal"
+    },
+    "heartOfQuran": {
+      "title": "Herz des Korans",
+      "description": "Besonders eindrucksvolle Suren"
+    },
+    "dailyAdhkar": {
+      "title": "Tägliche Rezitationen",
+      "description": "Suren, die häufig täglich rezitiert werden"
+    },
+    "prophets": {
+      "title": "Geschichten der Propheten"
+    },
+    "mercy": {
+      "title": "Barmherzigkeit & Vergebung"
+    },
+    "faith": {
+      "title": "Glaube & Überzeugung"
+    },
+    "short": {
+      "title": "Kurze Suren",
+      "description": "Weniger als 20 Verse"
+    },
+    "medium": {
+      "title": "Mittellange Suren",
+      "description": "20–100 Verse"
+    },
+    "long": {
+      "title": "Lange Suren",
+      "description": "Mehr als 100 Verse"
+    },
+    "meccan": {
+      "title": "Bedeutende mekkanische Suren"
+    },
+    "medinan": {
+      "title": "Bedeutende medinensische Suren"
+    },
+    "mostRecited": {
+      "title": "Am häufigsten rezitiert"
+    },
+    "mostLoved": {
+      "title": "Beliebteste in der Community"
+    },
+    "browse": {
+      "juzAmma": "Dschuz Amma",
+      "dailyAdhkar": "Tägliche Adhkar",
+      "prophets": "Prophetengeschichten",
+      "heartOfQuran": "Herz des Korans",
+      "mostRecited": "Meistrezitiert",
+      "short": "Kurze Suren",
+      "meccan": "Mekkanische Suren",
+      "medinan": "Medinensische Suren"
+    }
+  },
+  "juz": {
+    "amma": "Dschuz Amma"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mudschawwad",
+      "molim": "Mu'allim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studio",
+      "salah": "Gebet"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Gold",
+    "emerald": "Smaragd",
+    "blue": "Blau",
+    "rose": "Rosé"
+  },
+  "readingThemes": {
+    "default": "Creme",
+    "parchment": "Pergament",
+    "white": "Weiß",
+    "sage": "Salbei",
+    "rose": "Rosé",
+    "cool": "Kühles Grau",
+    "sand": "Sand",
+    "darkDefault": "Dunkelblau",
+    "darkSepia": "Dunkles Sepia",
+    "oled": "Tiefschwarz",
+    "darkSage": "Dunkles Salbei",
+    "charcoal": "Anthrazit",
+    "indigo": "Indigo",
+    "darkAmber": "Dunkler Bernstein"
+  },
+  "adhkarTags": {
+    "daily": "Tägliche Adhkar",
+    "prayer": "Gebet",
+    "protection": "Schutz",
+    "health": "Gesundheit & Heilung",
+    "travel": "Reise",
+    "food": "Essen & Trinken",
+    "social": "Gemeinschaft",
+    "nature": "Natur",
+    "spiritual": "Spiritualität",
+    "home": "Zuhause & Familie",
+    "clothing": "Kleidung",
+    "general": "Allgemein"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Schu'ba",
+      "al-bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "al-duri-abi-amr": "Ad-Duri (Abu Amr)",
+      "al-susi": "As-Susi",
+      "hisham": "Hischam",
+      "ibn-dhakwan": "Ibn Dhakwan",
+      "khalaf-an-hamzah": "Chalaf (Hamza)",
+      "khallad": "Challad",
+      "al-duri-al-kisai": "Ad-Duri (al-Kisa'i)",
+      "abu-al-harith": "Abu al-Harith",
+      "ibn-jammaz": "Ibn Dschammaz",
+      "ibn-wardan": "Ibn Wardan",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    },
+    "long": {
+      "hafs": "Hafs 'an Asim",
+      "shubah": "Schu'ba 'an Asim",
+      "al-bazzi": "Al-Bazzi 'an Ibn Kathir",
+      "qunbul": "Qunbul 'an Ibn Kathir",
+      "warsh": "Warsh 'an Nafi'",
+      "qalun": "Qalun 'an Nafi'",
+      "al-duri-abi-amr": "Ad-Duri 'an Abu Amr",
+      "al-susi": "As-Susi 'an Abu Amr",
+      "hisham": "Hischam 'an Ibn Amir",
+      "ibn-dhakwan": "Ibn Dhakwan 'an Ibn Amir",
+      "khalaf-an-hamzah": "Chalaf 'an Hamza",
+      "khallad": "Challad 'an Hamza",
+      "al-duri-al-kisai": "Ad-Duri 'an al-Kisa'i",
+      "abu-al-harith": "Abu al-Harith 'an al-Kisa'i",
+      "ibn-jammaz": "Ibn Dschammaz 'an Abu Dscha'far",
+      "ibn-wardan": "Ibn Wardan 'an Abu Dscha'far",
+      "rawh": "Rawh 'an Ya'qub",
+      "ruwais": "Ruwais 'an Ya'qub",
+      "idris": "Idris 'an Chalaf al-Bazzar",
+      "ishaq": "Ishaq 'an Chalaf al-Bazzar"
+    },
+    "description": {
+      "hafs": "Die Standardlesart, verbreitet im Großteil der islamischen Welt",
+      "shubah": "Die zweite kufische Überlieferung von Asim",
+      "al-bazzi": "Mekkanische Überlieferung von Ibn Kathir, gelesen in Mekka und im Jemen",
+      "qunbul": "Die zweite mekkanische Überlieferung von Ibn Kathir",
+      "warsh": "Medinensische Überlieferung von Nafi' – vorherrschend in Nordafrika",
+      "qalun": "Die zweite medinensische Überlieferung von Nafi' – gelesen in Libyen und Teilen Tunesiens",
+      "al-duri-abi-amr": "Basrische Überlieferung von Abu Amr – verbreitet im Sudan und Teilen Westafrikas",
+      "al-susi": "Die zweite basrische Überlieferung von Abu Amr",
+      "hisham": "Damaszenische Überlieferung von Ibn Amir",
+      "ibn-dhakwan": "Die zweite damaszenische Überlieferung von Ibn Amir",
+      "khalaf-an-hamzah": "Kufische Überlieferung von Hamza",
+      "khallad": "Die zweite kufische Überlieferung von Hamza",
+      "al-duri-al-kisai": "Kufische Überlieferung von al-Kisa'i (nicht identisch mit ad-Duri 'an Abu Amr)",
+      "abu-al-harith": "Die zweite kufische Überlieferung von al-Kisa'i",
+      "ibn-jammaz": "Medinensische Überlieferung von Abu Dscha'far (Zehn Qira'at)",
+      "ibn-wardan": "Die zweite medinensische Überlieferung von Abu Dscha'far (Zehn Qira'at)",
+      "rawh": "Basrische Überlieferung von Ya'qub (Zehn Qira'at)",
+      "ruwais": "Die zweite basrische Überlieferung von Ya'qub (Zehn Qira'at)",
+      "idris": "Überlieferung von Chalaf al-Bazzar (Zehn Qira'at)",
+      "ishaq": "Die zweite Überlieferung von Chalaf al-Bazzar (Zehn Qira'at)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Warsh",
+        "description": "Überlieferung von Warsh nach Imam Nafi'"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qalun",
+        "description": "Überlieferung von Qalun nach Imam Nafi'"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Al-Bazzi",
+        "description": "Überlieferung von al-Bazzi nach Ibn Kathir"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Überlieferung von Qunbul nach Ibn Kathir"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Ad-Duri (Abu Amr)",
+        "description": "Überlieferung von ad-Duri nach Abu Amr"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "As-Susi",
+        "description": "Überlieferung von as-Susi nach Abu Amr"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibn Dhakwan",
+        "description": "Überlieferung von Ibn Dhakwan nach Ibn Amir"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hischam",
+        "description": "Überlieferung von Hischam nach Ibn Amir"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Überlieferung von Hafs nach Imam Asim"
+      },
+      "shubah-an-assem": {
+        "displayName": "Schu'ba",
+        "description": "Überlieferung von Schu'ba nach Imam Asim"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Chalaf (Hamza)",
+        "description": "Überlieferung von Chalaf nach Hamza"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Challad",
+        "description": "Überlieferung von Challad nach Hamza"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Ad-Duri (al-Kisa'i)",
+        "description": "Überlieferung von ad-Duri nach al-Kisa'i"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu al-Harith",
+        "description": "Überlieferung von Abu al-Harith nach al-Kisa'i"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibn Dschammaz",
+        "description": "Überlieferung von Ibn Dschammaz nach Abu Dscha'far"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibn Wardan",
+        "description": "Überlieferung von Ibn Wardan nach Abu Dscha'far"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruwais & Rawh",
+        "description": "Überlieferung von Ruwais und Rawh nach Ya'qub al-Hadrami"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Rawh",
+        "description": "Überlieferung von Rawh nach Ya'qub al-Hadrami"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruwais",
+        "description": "Überlieferung von Ruwais nach Ya'qub al-Hadrami"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Überlieferung von Idris nach Chalaf al-Bazzar"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishaq",
+        "description": "Überlieferung von Ishaq nach Chalaf al-Bazzar"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibn Kathir",
+      "abuAmr": "Abu Amr",
+      "ibnAmir": "Ibn Amir",
+      "asim": "Asim",
+      "hamzah": "Hamza",
+      "kisai": "al-Kisa'i",
+      "abuJafar": "Abu Dscha'far",
+      "yaqub": "Ya'qub",
+      "khalafAlBazzar": "Chalaf al-Bazzar",
+      "warsh": "Warsh",
+      "qalun": "Qalun",
+      "bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "duri": "Ad-Duri",
+      "susi": "As-Susi",
+      "ibnDhakwan": "Ibn Dhakwan",
+      "hisham": "Hischam",
+      "hafs": "Hafs",
+      "shubah": "Schu'ba",
+      "khalaf": "Chalaf",
+      "khallad": "Challad",
+      "abuAlHarith": "Abu al-Harith",
+      "ibnJammaz": "Ibn Dschammaz",
+      "ibnWardan": "Ibn Wardan",
+      "ruwaisAndRawh": "Ruwais und Rawh",
+      "rawh": "Rawh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Morgen & Abend",
+    "beforeSleep": "Vor dem Schlafen",
+    "wakingUp": "Beim Aufwachen",
+    "badDreams": "Schlechte Träume",
+    "fearOfSleep": "Schreck im Schlaf",
+    "stirringAtNight": "Nachts aufwachen",
+    "enteringRestroom": "Betreten der Toilette",
+    "leavingRestroom": "Verlassen der Toilette",
+    "beforeWudu": "Vor dem Wudu",
+    "afterWudu": "Nach dem Wudu",
+    "leavingHome": "Haus verlassen",
+    "enteringHome": "Haus betreten",
+    "goingToMosque": "Auf dem Weg zur Moschee",
+    "enteringMosque": "Moschee betreten",
+    "leavingMosque": "Moschee verlassen",
+    "hearingAdhan": "Beim Hören des Adhan",
+    "openingPrayer": "Eröffnungsbittgebet",
+    "duringRuku": "Im Ruku",
+    "risingFromRuku": "Aufrichten aus dem Ruku",
+    "duringSujood": "In der Niederwerfung",
+    "betweenProstrations": "Zwischen den Niederwerfungen",
+    "tashahhud": "Taschahhud",
+    "salawatInPrayer": "Salawat im Gebet",
+    "beforeSalam": "Vor dem Salam",
+    "afterPrayer": "Nach dem Gebet",
+    "sujoodTilawah": "Sadschda at-Tilawa",
+    "qunut": "Qunut",
+    "afterWitr": "Nach dem Witr",
+    "againstDistraction": "Gegen Einflüsterung im Gebet",
+    "gettingDressed": "Beim Ankleiden",
+    "newClothes": "Neue Kleidung",
+    "complimentingClothes": "Für jemanden mit neuer Kleidung",
+    "undressing": "Beim Auskleiden",
+    "beforeEating": "Vor dem Essen",
+    "afterEating": "Nach dem Essen",
+    "breakingFast": "Beim Fastenbrechen",
+    "iftarInvitation": "Für den Gastgeber beim Iftar",
+    "forHost": "Für den Gastgeber",
+    "offeredDrink": "Für jemanden, der zu trinken gibt",
+    "decliningFood": "Fastender bei Einladung zum Essen",
+    "startingTravel": "Reisebittgebet",
+    "ridingVehicle": "Beim Besteigen eines Fahrzeugs",
+    "duringJourney": "Takbir auf Reisen",
+    "travelerAtDawn": "Reisender im Morgengrauen",
+    "travelStop": "Bei einer Rast auf Reisen",
+    "enteringTown": "Betreten einer Stadt",
+    "returningHome": "Rückkehr von der Reise",
+    "forTraveler": "Für den Reisenden",
+    "leavingBehind": "Vom Reisenden für Zurückbleibende",
+    "vehicleTrouble": "Straucheln des Reittiers",
+    "windBlowing": "Bei starkem Wind",
+    "whenRaining": "Wenn es regnet",
+    "afterRain": "Nach dem Regen",
+    "seekingRain": "Bittgebet um Regen",
+    "drought": "Bei ausbleibendem Regen",
+    "thunder": "Bei Donner",
+    "newMoon": "Beim Sichten der Mondsichel",
+    "firstFruits": "Bei den ersten Früchten",
+    "givingSalam": "Den Salam verbreiten",
+    "respondingToSalam": "Antwort auf den Gruß",
+    "sneezing": "Beim Niesen",
+    "othersSneezing": "Wenn andere niesen",
+    "thankingOthers": "Dank für Güte",
+    "loveForAllah": "Liebe um Allahs willen",
+    "receivingBlessing": "Antwort auf Segenswunsch",
+    "receivingForgiveness": "Antwort auf Vergebungsbitte",
+    "afterBackbiting": "Für jemanden, den man gekränkt hat",
+    "offeredWealth": "Für jemanden, der Vermögen anbietet",
+    "praisingOthers": "Wenn man jemanden lobt",
+    "beingPraised": "Wenn man gelobt wird",
+    "seeingMisfortune": "Beim Anblick eines Geprüften",
+    "avoidingEvilEye": "Schutz vor dem bösen Blick",
+    "leavingGathering": "Sühne der Versammlung",
+    "inGatherings": "In Versammlungen",
+    "communityEtiquette": "Umgangsformen",
+    "worryAndGrief": "Sorge & Kummer",
+    "anguish": "In Bedrängnis",
+    "anger": "Bei Zorn",
+    "tragedy": "Bei einem Schicksalsschlag",
+    "goodOrBadNews": "Erfreuliche oder betrübliche Nachricht",
+    "goodNews": "Bei guter Nachricht",
+    "surprise": "Bei Staunen",
+    "fear": "Bei Angst",
+    "disappointment": "Bei Unangenehmem",
+    "difficulty": "Bei einer Schwierigkeit",
+    "pain": "Bei körperlichem Schmerz",
+    "rudenessWhileFasting": "Wenn ein Fastender beleidigt wird",
+    "fearOfHarm": "Angst vor Menschen",
+    "againstShaytan": "Gegen den Schaitan",
+    "foilingShaytan": "List des Schaitans abwehren",
+    "fearOfShirk": "Angst vor Schirk",
+    "doubtInFaith": "Zweifel im Glauben",
+    "againstDajjal": "Schutz vor dem Daddschal",
+    "againstBadOmens": "Gegen Aberglauben",
+    "againstEnemy": "Gegen einen Feind",
+    "againstOppression": "Gegen Unterdrückung",
+    "meetingAdversary": "Begegnung mit Gegnern",
+    "dogBarking": "Hundegebell in der Nacht",
+    "animalsCalling": "Hahnenschrei & Eselsgeschrei",
+    "protectingChildren": "Schutzbittgebet für Kinder",
+    "excellenceOfDhikr": "Vorzug des Dhikr",
+    "excellenceOfSalawat": "Vorzug der Salawat",
+    "glorifyingAllah": "Lobpreisung des Propheten",
+    "istighfar": "Istighfar",
+    "istikharah": "Istichara",
+    "enteringMarket": "Betreten des Marktes",
+    "settlingDebt": "Zum Begleichen von Schulden",
+    "receivingLoan": "Für den Kreditgeber",
+    "forGroom": "Glückwunsch zur Heirat",
+    "weddingNight": "Hochzeitsnacht",
+    "newParents": "Glückwunsch zur Geburt",
+    "beforeIntimacy": "Vor der ehelichen Intimität",
+    "visitingSick": "Krankenbesuch",
+    "rewardOfVisiting": "Lohn des Krankenbesuchs",
+    "terminalIllness": "Für den hoffnungslos Kranken",
+    "forDyingPerson": "Für einen Sterbenden",
+    "closingEyes": "Schließen der Augen des Verstorbenen",
+    "janazahPrayer": "Totengebet (Dschanaza)",
+    "childJanazah": "Totengebet für ein Kind",
+    "condolences": "Beileidsbekundung",
+    "placingInGrave": "Bei der Grablegung",
+    "afterBurial": "Nach der Bestattung",
+    "visitingGraves": "Friedhofsbesuch",
+    "afterSinning": "Nach einer Sünde",
+    "talbiyah": "Talbiya",
+    "atBlackStone": "Am Schwarzen Stein",
+    "betweenCorners": "Zwischen den beiden Ecken",
+    "safaAndMarwah": "Safa & Marwa",
+    "atMuzdalifah": "In Muzdalifa",
+    "dayOfArafat": "Tag von Arafa",
+    "stoningJamarat": "Steinigung der Dschamarat",
+    "slaughtering": "Beim Opfern"
+  }
+}

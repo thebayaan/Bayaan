@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "بيان",
+    "NSMicrophoneUsageDescription": "يستخدم بيان الميكروفون لمتابعة موضع تلاوتك في المصحف. يبقى الصوت على جهازك فقط.",
+    "NSAppleMusicUsageDescription": "يستخدم هذا التطبيق مكتبة الصوت لتشغيل التلاوات.",
+    "NSCameraUsageDescription": "لا يستخدم هذا التطبيق الكاميرا."
+  },
+  "android": {
+    "app_name": "بيان"
+  }
+}

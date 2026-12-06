@@ -69,9 +69,13 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   const styles = createStyles(theme);
 
   const getDownloadAllLabel = () => {
-    if (isDownloadingAll) return 'Cancel downloading all surahs';
-    if (allDownloaded) return 'All surahs downloaded';
-    return 'Download all surahs';
+    if (isDownloadingAll) {
+      return t('player:reciterProfile.downloadAll.cancelA11y');
+    }
+    if (allDownloaded) {
+      return t('player:reciterProfile.downloadAll.allDownloadedA11y');
+    }
+    return t('player:reciterProfile.downloadAll.downloadA11y');
   };
 
   const favoriteLabel = t('player:reciterProfile.favorite');

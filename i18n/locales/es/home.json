@@ -1,0 +1,271 @@
+{
+  "translations": {
+    "title": "Traducciones y tafsires",
+    "downloadFailedTitle": "Error de descarga",
+    "translationDownloadFailed": "No se pudo descargar esta traducción. Comprueba tu conexión a internet e inténtalo de nuevo.",
+    "tafseerDownloadFailed": "No se pudo descargar este tafsir. Comprueba tu conexión a internet e inténtalo de nuevo.",
+    "deleteTranslationTitle": "Eliminar traducción",
+    "deleteTafseerTitle": "Eliminar tafsir",
+    "deleteMessage": "¿Quitar «{{name}}»? Podrás volver a descargarlo más tarde.",
+    "available": "DISPONIBLES",
+    "activeTranslation": "TRADUCCIÓN ACTIVA",
+    "activeTafseer": "TAFSIR ACTIVO",
+    "active": "Activo",
+    "noTranslations": "No se encontraron traducciones",
+    "noTafaseer": "No se encontraron tafsires",
+    "downloadInProgress": "Descarga en curso",
+    "waitForDownload": "Espera a que termine la descarga actual antes de iniciar otra."
+  },
+  "browse": {
+    "browseAll": "Explorar todo",
+    "allSurahs": "Todas las suras",
+    "browseRecitersForSurah": "Recitadores - {{surah}}",
+    "chooseReciterForSurah": "Elige un recitador · {{surah}}",
+    "allChip": "Todos",
+    "rewayahSeparator": "'an",
+    "searchReciters": "Buscar recitadores…",
+    "hasPhoto": "Con foto",
+    "recitersFound_one": "{{count}} recitador encontrado con los filtros actuales",
+    "recitersFound_many": "{{count}} de recitadores encontrados con los filtros actuales",
+    "recitersFound_other": "{{count}} recitadores encontrados con los filtros actuales",
+    "clearAll": "Borrar todo",
+    "reciterCount_one": "{{count}} recitador",
+    "reciterCount_many": "{{count}} de recitadores",
+    "reciterCount_other": "{{count}} recitadores",
+    "searchSurahs": "Buscar suras…"
+  },
+  "search": {
+    "placeholder": "Buscar suras, recitadores o aleyas",
+    "recentSearches": "Búsquedas recientes",
+    "noRecent": "Sin búsquedas recientes",
+    "noRecentHint": "Tu historial de búsqueda aparecerá aquí",
+    "noResultsHint": "Prueba con otras palabras clave o revisa la ortografía",
+    "all": "Todo",
+    "topResult": "Mejor resultado",
+    "reciteToSearch": "Recitar para buscar",
+    "reciteToSearchHint": "Recita unas palabras y Bayaan encontrará la aleya."
+  },
+  "systemPlaylist": {
+    "invalidId": "ID de lista no válido",
+    "notFound": "Lista no encontrada"
+  },
+  "adhkar": {
+    "saved": "Guardados",
+    "count_one": "{{count}} dhikr",
+    "count_many": "{{count}} de adhkar",
+    "count_other": "{{count}} adhkar",
+    "noSavedYet": "Aún no hay adhkar guardados",
+    "noSavedHint": "Toca el icono de marcador en cualquier dhikr para guardarlo aquí",
+    "noSaved": "Sin adhkar guardados",
+    "noneFound": "No se encontraron adhkar",
+    "play": "Reproducir adhkar",
+    "pause": "Pausar adhkar",
+    "stopSession": "Detener adhkar",
+    "openPlaying": "Abrir el dhikr en reproducción",
+    "jumpToPlaying": "En reproducción",
+    "position": "{{current}} de {{total}}",
+    "dhikrPosition": "Dhikr {{current}} de {{total}}",
+    "remaining_one": "Queda {{count}}",
+    "remaining_many": "Quedan {{count}}",
+    "remaining_other": "Quedan {{count}}",
+    "dhikr": "Dhikr",
+    "shareCategory": "Descubre {{title}} en {{appName}}",
+    "shareDhikr": "Descubre este dhikr en {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SURA DEL DÍA",
+    "continueReading": "CONTINUAR LECTURA",
+    "continueListening": "CONTINUAR ESCUCHANDO",
+    "browseAllSurahs": "Explorar las {{total}} suras",
+    "verses": "Aleyas",
+    "number": "Número"
+  },
+  "randomHero": {
+    "findFailed": "No se pudieron encontrar recitaciones aleatorias. Inténtalo de nuevo.",
+    "playing": "Reproduciendo {{surah}} por {{reciter}}",
+    "playFailed": "No se pudo reproducir la recitación aleatoria. Inténtalo de nuevo.",
+    "shuffleListen": "Escucha aleatoria",
+    "letQuranSurprise": "Deja que el Corán te sorprenda",
+    "discover": "Descubrir",
+    "hearSomethingNew": "Escucha algo nuevo",
+    "explore": "Explorar",
+    "discoverNewVoice": "Descubre una nueva voz",
+    "randomRecitation": "Recitación aleatoria",
+    "surpriseMe": "Sorpréndeme",
+    "exploreUnexpected": "Explora lo inesperado",
+    "randomMix": "Mezcla aleatoria",
+    "chosenForMoment": "Una recitación elegida especialmente para este momento"
+  },
+  "adhkarHero": {
+    "title_one": "DHIKR GUARDADO",
+    "title_many": "ADHKAR GUARDADOS",
+    "title_other": "ADHKAR GUARDADOS",
+    "yourCollection": "Tu colección"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Explora la colección completa",
+      "everyReciter": "Descubre a todos los recitadores",
+      "everyVoice": "Todas las voces en un solo lugar",
+      "worldOfRecitations": "Un mundo de recitaciones",
+      "allRecitersAwait": "Todos los recitadores te esperan",
+      "oneTap": "Todos los recitadores en un toque"
+    },
+    "labels": {
+      "allReciters": "Todos los recitadores",
+      "browseVoices": "Explorar voces",
+      "discover": "Descubrir",
+      "fullLibrary": "Biblioteca completa",
+      "explore": "Explorar",
+      "browse": "Explorar"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} riwaya disponible",
+    "rewayatAvailable_many": "{{count}} de riwayat disponibles",
+    "rewayatAvailable_other": "{{count}} riwayat disponibles"
+  },
+  "filters": {
+    "title": "Filtrar recitadores",
+    "recitationStyles": "Estilos de recitación",
+    "rewayatTypes": "Tipos de riwayat"
+  },
+  "surahItem": {
+    "a11yName": "Sura {{name}}",
+    "a11yPlaying": "reproduciendo ahora",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Reproduce la sura",
+    "makkah": "Mequí",
+    "madinah": "Medinense",
+    "moreOptions": "Más opciones",
+    "moreOptionsHint": "Abre un menú con acciones adicionales para esta sura",
+    "verses_one": "{{count}} aleya",
+    "verses_many": "{{count}} de aleyas",
+    "verses_other": "{{count}} aleyas",
+    "a11yReadHint": "Abre la sura en el Mushaf",
+    "a11yPlayAction": "Reproducir",
+    "a11yMoreAction": "Más opciones",
+    "columnSurah": "Sura",
+    "columnRevelation": "Revelación",
+    "columnVerses": "Aleyas"
+  },
+  "sort": {
+    "asc": "Asc.",
+    "desc": "Desc.",
+    "revelation": "Rev."
+  },
+  "juz": {
+    "amma": "Yuz 'Amma"
+  },
+  "home": {
+    "myRecitations": "Mis recitaciones",
+    "upload": "Importar",
+    "continueListening": "Continuar escuchando",
+    "newToQuran": "¿Nuevo en el Corán? Empieza aquí",
+    "yourFavorites": "Tus favoritos",
+    "featuredReciters": "Recitadores destacados",
+    "seeMore": "Ver más",
+    "followAlong": "Seguir la recitación",
+    "yourPlaylists": "Tus listas",
+    "exclusives": "Exclusivos",
+    "bestForTajweed": "Ideal para el taywid",
+    "bestForMemorization": "Ideal para la memorización",
+    "exploreByRewayah": "Explorar por riwaya",
+    "fromYourCollection": "De tu colección"
+  },
+  "reciterBrowse": {
+    "title": "Explorar recitadores",
+    "noneFound": "No se encontraron recitadores"
+  },
+  "network": {
+    "offline": "Sin conexión a internet",
+    "restored": "Conexión restablecida",
+    "showingCached": "Mostrando datos en caché",
+    "backendUnreachable": "No se puede conectar con el servidor"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} encontró un error inesperado en esta pantalla. Tus descargas y elementos guardados están a salvo.",
+    "repeat": "{{appName}} sigue encontrando errores. Cierra la aplicación por completo y vuelve a abrirla."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} caracteres"
+  },
+  "cards": {
+    "lovedSurahs": "Suras favoritas",
+    "recitations_one": "{{count}} recitación",
+    "recitations_many": "{{count}} de recitaciones",
+    "recitations_other": "{{count}} recitaciones",
+    "downloadedCount_one": "Descargadas • {{count}} sura",
+    "downloadedCount_many": "Descargadas • {{count}} de suras",
+    "downloadedCount_other": "Descargadas • {{count}} suras"
+  },
+  "duration": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{value}} h"
+  },
+  "languages": {
+    "en": "Inglés",
+    "ar": "Árabe",
+    "fr": "Francés",
+    "de": "Alemán",
+    "es": "Español",
+    "pt": "Portugués",
+    "ru": "Ruso",
+    "tr": "Turco",
+    "ur": "Urdu",
+    "id": "Indonesio",
+    "ms": "Malayo",
+    "bn": "Bengalí",
+    "hi": "Hindi",
+    "fa": "Persa",
+    "zh": "Chino",
+    "ja": "Japonés",
+    "ko": "Coreano",
+    "it": "Italiano",
+    "nl": "Neerlandés",
+    "pl": "Polaco",
+    "sv": "Sueco",
+    "th": "Tailandés",
+    "vi": "Vietnamita",
+    "ha": "Hausa",
+    "so": "Somalí",
+    "sw": "Suajili",
+    "am": "Amhárico",
+    "az": "Azerbaiyano",
+    "bs": "Bosnio",
+    "cs": "Checo",
+    "dv": "Maldivo",
+    "ku": "Kurdo",
+    "ml": "Malabar",
+    "no": "Noruego",
+    "ro": "Rumano",
+    "sq": "Albanés",
+    "ta": "Tamil",
+    "tt": "Tártaro",
+    "ug": "Uigur",
+    "uz": "Uzbeko"
+  },
+  "tafseerNames": {
+    "169": "Ibn Kathir (abreviado)",
+    "381": "Tafsir Fathul Majid",
+    "16": "Tafsir Muyassar",
+    "165": "Tafsir Ahsanul Bayaan",
+    "166": "Tafsir Abu Bakr Zakaria",
+    "93": "Al-Tafsir al-Wasit (Tantawi)",
+    "14": "Tafsir Ibn Kathir",
+    "15": "Tafsir al-Tabari",
+    "164": "Tafsir Ibn Kathir",
+    "90": "Al-Qurtubi",
+    "168": "Ma'arif al-Qur'an",
+    "91": "السعدي Al-Sa'di",
+    "170": "Al-Sa'di",
+    "94": "Tafsir Al-Baghawi",
+    "157": "Fi Zilal al-Quran",
+    "804": "Tafsir kurdo Rebar",
+    "817": "Tazkirul Quran (Maulana Wahiduddin Khan)",
+    "160": "Tafsir Ibn Kathir",
+    "818": "Tazkir ul Quran",
+    "159": "Bayan ul Quran"
+  }
+}

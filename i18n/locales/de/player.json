@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "Warteliste ist leer",
+    "verseShort": "V. {{verse}}",
+    "nowPlaying": "Aktuelle Wiedergabe",
+    "upNext": "Als Nächstes",
+    "played": "Bereits gespielt",
+    "remove": "{{title}} aus Warteliste entfernen",
+    "playNext": "Als Nächstes abspielen",
+    "repeatAll": "Alle wiederholen",
+    "repeatOne": "Einzeln wiederholen",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "reorder": "{{title}} neu anordnen",
+    "reorderHint": "Ziehen, um die Position in der Warteliste zu ändern",
+    "moreFor": "Weitere Optionen für {{title}}",
+    "clearUpNext": "„Als Nächstes“ leeren",
+    "nothingNext": "Nichts mehr in der Warteliste"
+  },
+  "panes": {
+    "text": "Text",
+    "queue": "Warteliste",
+    "reciters": "Rezitatoren"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Gebet",
+      "studio": "Studio"
+    },
+    "untagged": "Ohne Angaben",
+    "addRecitation": "Rezitation hinzufügen",
+    "emptyTitle": "Noch keine Uploads",
+    "emptySubtitle": "Lade Rezitationen hoch, um sie hier zu sehen"
+  },
+  "uploadPlaceholder": {
+    "hint": "Weise dieser Rezitation Angaben zu, um Surentext und Details anzuzeigen",
+    "editDetails": "Details bearbeiten"
+  },
+  "verse": {
+    "footnote": "Fußnote",
+    "footnoteContentUnavailable": "Fußnoteninhalt nicht verfügbar",
+    "footnoteDataUnavailable": "Fußnotendaten nicht verfügbar",
+    "wbwHafsNotice": "Wort-für-Wort-Ansicht wird nach Hafs angezeigt",
+    "textUnavailable": "Verstext konnte nicht geladen werden.",
+    "loadingText": "Verstext wird geladen"
+  },
+  "reciterProfile": {
+    "shareMessage": "Höre {{name}} auf {{appName}}",
+    "thisReciter": "diesem Rezitator",
+    "notFound": "Rezitator nicht gefunden",
+    "notFoundHint": "Dieser Rezitator ist derzeit in der App nicht verfügbar.",
+    "myUploads": "Meine Uploads",
+    "sort": {
+      "asc": "Aufst.",
+      "desc": "Abst.",
+      "revelation": "Offenb."
+    },
+    "searchPlaceholder": "Suren durchsuchen",
+    "noSurahsAvailable": "Keine Suren verfügbar",
+    "noSurahsFound": "Keine Suren gefunden",
+    "juzAmma": "Dschuz Amma",
+    "playAll": "Alle abspielen",
+    "favorite": "Favorit",
+    "favorited": "Favorisiert",
+    "downloaded": "Heruntergeladen",
+    "surahCount_one": "{{count}} Sure",
+    "surahCount_other": "{{count}} Suren",
+    "rewayatCount_one": "{{count}} Riwaya",
+    "rewayatCount_other": "{{count}} Riwayat",
+    "downloadAll": {
+      "alreadyTitle": "Bereits heruntergeladen",
+      "alreadyMessage": "Alle angezeigten Suren sind für diese Riwaya bereits heruntergeladen.",
+      "stoppedTitle": "Download gestoppt",
+      "stoppedMessage_one": "{{count}} Sure vor dem Abbruch heruntergeladen.",
+      "stoppedMessage_other": "{{count}} Suren vor dem Abbruch heruntergeladen.",
+      "finishedTitle": "Download beendet",
+      "finishedMessage": "{{downloaded}} heruntergeladen, {{failed}} fehlgeschlagen. Erneut tippen, um den Rest zu laden.",
+      "completeTitle": "Download abgeschlossen",
+      "completeMessage": "Alle Suren von {{reciter}} sind jetzt offline verfügbar.",
+      "errorTitle": "Download-Fehler",
+      "errorMessage": "Einige Downloads sind möglicherweise fehlgeschlagen.",
+      "stoppedOnLeave": "Alle herunterladen gestoppt",
+      "stoppedOnLeaveHint": "Öffne den Rezitator erneut, um fortzufahren.",
+      "cancelA11y": "Herunterladen aller Suren abbrechen",
+      "allDownloadedA11y": "Alle Suren heruntergeladen",
+      "downloadA11y": "Alle Suren herunterladen"
+    }
+  },
+  "adhkar": {
+    "otherSection": "Weitere",
+    "playAll": "Alle abspielen",
+    "resume": "Fortsetzen",
+    "hideInfo": "Info ausblenden",
+    "showInfo": "Info anzeigen",
+    "reciteTimes_one": "{{count}}-mal rezitieren",
+    "reciteTimes_other": "{{count}}-mal rezitieren",
+    "repeatTimes": "{{times}}× wiederholen",
+    "dhikrCount_one": "{{count}} Dhikr",
+    "dhikrCount_other": "{{count}} Adhkar",
+    "tasbeeh": {
+      "a11yLabel": "Tasbih-Zähler, {{current}} von {{target}}",
+      "a11yHint": "Tippen, um zu zählen",
+      "complete": "Abgeschlossen",
+      "tapToCount": "Zum Zählen tippen",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Zähler zurücksetzen",
+      "resetA11yHint": "Setzt den Zähler auf Null zurück"
+    },
+    "a11y": {
+      "copyArabic": "Arabischen Text kopieren",
+      "addBookmark": "Lesezeichen hinzufügen",
+      "removeBookmark": "Lesezeichen entfernen",
+      "shareDhikr": "Dhikr teilen",
+      "layoutSettings": "Anzeigeeinstellungen",
+      "playAudio": "Audio abspielen",
+      "pauseAudio": "Audio pausieren",
+      "enableRepeat": "Wiederholung aktivieren",
+      "disableRepeat": "Wiederholung deaktivieren",
+      "showInstruction": "Hinweis anzeigen",
+      "hideInstruction": "Hinweis ausblenden",
+      "playAll": "Alle abspielen",
+      "pauseAll": "Alle pausieren",
+      "resumeAll": "Alle fortsetzen"
+    }
+  },
+  "playback": {
+    "failedTitle": "Rezitation konnte nicht abgespielt werden",
+    "failedHint": "Prüfe deine Internetverbindung und versuche es erneut."
+  },
+  "car": {
+    "ayahOf": "Vers {{ayah}} von {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Öffnet den vollständigen Player",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Öffnet das Profil des Rezitators",
+    "skipBack": "{{seconds}} Sekunden zurück",
+    "skipForward": "{{seconds}} Sekunden vor",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "love": "Gefällt mir",
+    "displayOptions": "Anzeigeoptionen",
+    "speed": "Wiedergabegeschwindigkeit",
+    "repeat": "Wiederholen",
+    "repeatOff": "Aus",
+    "repeatAll": "Alle",
+    "repeatOne": "Einzeln",
+    "sleepTimer": "Sleep-Timer",
+    "ambient": "Umgebungsgeräusche",
+    "followAlong": "Mitlesen",
+    "queue": "Warteliste",
+    "moreOptions": "Weitere Optionen",
+    "closePlayer": "Player schließen",
+    "openFullProfile": "Vollständiges Profil öffnen"
+  }
+}

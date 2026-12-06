@@ -40,7 +40,9 @@
     "footnote": "حاشية",
     "footnoteContentUnavailable": "محتوى الحاشية غير متوفر",
     "footnoteDataUnavailable": "بيانات الحاشية غير متوفرة",
-    "wbwHafsNotice": "يُعرض كلمة بكلمة وفق رواية حفص"
+    "wbwHafsNotice": "يُعرض كلمة بكلمة وفق رواية حفص",
+    "textUnavailable": "تعذّر تحميل نص الآية.",
+    "loadingText": "جارٍ تحميل نص الآية"
   },
   "reciterProfile": {
     "shareMessage": "استمع إلى {{name}} على {{appName}}",
@@ -90,7 +92,10 @@
       "errorTitle": "خطأ في التنزيل",
       "errorMessage": "ربما تعذّر تنزيل بعض السور.",
       "stoppedOnLeave": "توقّف تنزيل الكل",
-      "stoppedOnLeaveHint": "افتح صفحة القارئ مجددًا للمتابعة."
+      "stoppedOnLeaveHint": "افتح صفحة القارئ مجددًا للمتابعة.",
+      "cancelA11y": "إلغاء تنزيل جميع السور",
+      "allDownloadedA11y": "تم تنزيل جميع السور",
+      "downloadA11y": "تنزيل جميع السور"
     }
   },
   "adhkar": {

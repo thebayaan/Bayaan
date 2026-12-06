@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Storan",
+    "about": "Perihal {{appName}}",
+    "credits": "Penghargaan",
+    "mushafSettings": "Tetapan Mushaf",
+    "defaultReciter": "Qari Lalai",
+    "reciterChoice": "Pilihan Qari",
+    "account": "Akaun",
+    "translations": "Terjemahan & Tafsir",
+    "readingTheme": "Tema Bacaan",
+    "whatsNew": "Apa yang Baharu"
+  },
+  "index": {
+    "appearance": "Penampilan",
+    "sections": {
+      "quran": "Al-Quran",
+      "audio": "Audio & Main Balik",
+      "appData": "Aplikasi & Data",
+      "feedback": "Maklum Balas",
+      "about": "Perihal {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Tetapan Mushaf",
+        "description": "Sesuaikan pilihan paparan al-Quran"
+      },
+      "translations": {
+        "title": "Terjemahan & Tafsir",
+        "description": "Urus terjemahan dan tafsir al-Quran"
+      },
+      "defaultReciter": {
+        "title": "Qari Lalai",
+        "description": "Pilih qari pilihan anda"
+      },
+      "reciterChoice": {
+        "title": "Pilihan Qari",
+        "description": "Sesuaikan cara pemilihan qari"
+      },
+      "storage": {
+        "title": "Storan",
+        "description": "Lihat dan urus penggunaan storan"
+      },
+      "rateApp": {
+        "title": "Tulis Ulasan",
+        "description": "Kongsi pengalaman anda dengan orang lain"
+      },
+      "featureRequest": {
+        "title": "Cadangan Ciri",
+        "description": "Cadangkan penambahbaikan dan ciri baharu"
+      },
+      "support": {
+        "title": "Bantuan & Sokongan",
+        "description": "Dapatkan bantuan menggunakan {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Apa yang Baharu",
+        "description": "Lihat pembaharuan dalam versi ini"
+      },
+      "about": {
+        "title": "Perihal {{appName}}",
+        "description": "Ketahui lebih lanjut tentang misi kami"
+      },
+      "credits": {
+        "title": "Penghargaan",
+        "description": "Lihat penyumbang dan pihak yang dihargai"
+      },
+      "github": {
+        "title": "Sumbang di GitHub",
+        "description": "{{appName}} kini sumber terbuka. Beri bintang, laporkan isu atau hantar PR"
+      },
+      "terms": {
+        "title": "Terma Perkhidmatan",
+        "description": "Baca terma perkhidmatan kami"
+      },
+      "privacy": {
+        "title": "Dasar Privasi",
+        "description": "Lihat dasar privasi kami"
+      }
+    },
+    "analytics": {
+      "section": "PRIVASI",
+      "title": "Kongsi data penggunaan tanpa nama",
+      "description": "Bantu menambah baik {{appName}} melalui analitik tanpa nama yang bukan peribadi. Nama dan akaun anda tidak pernah dikongsi."
+    }
+  },
+  "themePicker": {
+    "light": "Cerah",
+    "dark": "Gelap",
+    "system": "Auto"
+  },
+  "about": {
+    "tagline": "Teman Anda dalam Tilawah Al-Quran",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Segala puji bagi Allah yang telah mengurniakan kami peluang untuk berkhidmat kepada Kitab-Nya dan Ummah. Kami amat bersyukur kerana diberi kesempatan membangunkan platform ini yang menghubungkan orang ramai dengan keindahan bacaan al-Quran al-Karim.",
+    "missionHeading": "Misi Kami",
+    "missionBody": "{{appName}} berdedikasi untuk menjadikan keindahan bacaan al-Quran al-Karim mudah dicapai oleh semua orang. Kami berusaha menyediakan pengalaman mendengar al-Quran yang tenang dan mudah digunakan, menampilkan qari tersohor dunia serta beberapa rakaman Eksklusif {{appName}}.",
+    "featuresHeader": "Ciri-ciri",
+    "features": {
+      "offlineDownloads": {
+        "title": "Muat Turun Luar Talian",
+        "description": "Muat turun surah untuk didengari di luar talian pada bila-bila masa, di mana-mana sahaja tanpa sambungan internet"
+      },
+      "customPlaylists": {
+        "title": "Senarai Main Tersuai",
+        "description": "Cipta dan urus senarai main peribadi bagi tilawah kegemaran anda"
+      },
+      "browseByJuz": {
+        "title": "Layari mengikut Juzuk",
+        "description": "Navigasi al-Quran dengan mudah melalui susunan dan pengelompokan berasaskan Juzuk"
+      },
+      "audioControls": {
+        "title": "Kawalan Audio Lanjutan",
+        "description": "Kawalan main balik yang tepat dengan mainan berterusan dan kelajuan bacaan boleh laras"
+      },
+      "highQualityAudio": {
+        "title": "Audio Berkualiti Tinggi",
+        "description": "Tilawah yang jelas dan jernih daripada qari terbaik dunia dengan penstriman teroptimum"
+      },
+      "curatedCollections": {
+        "title": "Koleksi Pilihan",
+        "description": "Surah yang disusun dengan teliti untuk pelbagai kesempatan dan tema"
+      },
+      "personalization": {
+        "title": "Pemperibadian",
+        "description": "Sesuaikan tema, warna aksen dan tetapan audio mengikut citarasa anda"
+      }
+    },
+    "comingSoonHeader": "Akan Datang",
+    "comingSoonIntro": "Kami sedang berusaha gigih untuk membawakan lebih banyak ciri bagi memperkayakan perjalanan anda bersama al-Quran, termasuk:",
+    "comingSoon": {
+      "translations": {
+        "title": "Pelbagai Terjemahan",
+        "description": "Akses terjemahan al-Quran dalam pelbagai bahasa untuk memahami maknanya dengan lebih mendalam"
+      },
+      "wordByWord": {
+        "title": "Ikuti Kata demi Kata",
+        "description": "Penyerlahan perkataan secara masa nyata yang disegerakkan dengan bacaan untuk membantu anda mengikuti dan belajar"
+      },
+      "bookmarking": {
+        "title": "Penanda Buku Pintar",
+        "description": "Simpan ayat kegemaran anda dan jejaki kemajuan anda merentasi surah"
+      },
+      "learningTools": {
+        "title": "Alat Pembelajaran",
+        "description": "Ciri interaktif untuk membantu anda menghafaz dan memahami al-Quran dengan lebih baik"
+      },
+      "community": {
+        "title": "Ciri Komuniti",
+        "description": "Berhubung dengan orang lain, kongsi perjalanan anda dan berkembang bersama dalam penghayatan al-Quran"
+      }
+    },
+    "commitmentHeading": "Komitmen Kami",
+    "commitmentBody": "Kami komited terhadap penambahbaikan berterusan dan mengekalkan piawaian kualiti tertinggi. Pasukan kami bekerja dengan tekun bagi memastikan {{appName}} kekal sebagai platform yang boleh dipercayai dan penuh adab untuk tilawah al-Quran. Insya-Allah, dengan pertolongan Allah, kami akan terus membangunkan dan mempertingkatkan ciri-ciri ini demi khidmat yang lebih baik kepada Ummah. Kami menghargai sokongan dan maklum balas anda semasa kita melangkah bersama dalam perjalanan yang diberkati ini."
+  },
+  "credits": {
+    "intro": "{{appName}} tidak akan terwujud tanpa sumbangan luar biasa daripada projek, organisasi dan individu berikut. Kami amat menghargai sumbangan mereka kepada masyarakat Islam dan dunia teknologi.",
+    "footer": "Dihasilkan dengan ❤️ oleh pasukan {{appName}}",
+    "sections": {
+      "quranData": "Data Al-Quran",
+      "audioSources": "Sumber Audio",
+      "adhkarSources": "Sumber Zikir",
+      "designResources": "Sumber Reka Bentuk",
+      "openSource": "Pustaka Sumber Terbuka",
+      "specialThanks": "Penghargaan Khas"
+    },
+    "items": {
+      "qul": "Data al-Quran lanjutan dan maklumat peringkat perkataan oleh Tarteel",
+      "quranicTreebank": "I'rab (sintaksis) kata demi kata bagi keseluruhan al-Quran, oleh NoorBayan (MIT). Morfologinya daripada Quranic Arabic Corpus (GNU GPL)",
+      "quranicCorpus": "Morfologi di sebalik i'rab serta carian perkataan dan akar kata al-Quran (golongan kata, akar kata, lema, kes dan modus), oleh Dr. Kais Dukes, University of Leeds (GNU GPL, tertakluk pada syarat penggunaan korpus)",
+      "masaq": "Anotasi i'rab bebas yang digunakan untuk semak silang setiap perkataan, oleh Sawalha et al., University of Jordan (CC BY 4.0)",
+      "quranpedia": "Kitab i'rab klasik oleh al-Ukbari dan al-Nahhas, serta al-Tibyan oleh Ibn al-Ha'im bagi makna perkataan Arab",
+      "tanzilText": "Ejaan piawai (imla'i) al-Quran, versi Ringkas 1.1, dibandingkan huruf demi huruf dengan mushaf untuk memaparkan rasm setiap perkataan (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Perkhidmatan API al-Quran yang komprehensif oleh Quran.com",
+      "kfgqpcTitle": "Kompleks Percetakan Al-Quran Raja Fahd",
+      "kfgqpc": "Teks rasmi riwayat Warsy, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi dan Syu'bah yang dipaparkan dalam mushaf dan bahagian Qiraat pada Kajian Kata",
+      "mp3quran": "Koleksi qari yang komprehensif",
+      "alafasyTitle": "Mishary Rashid Alafasy",
+      "alafasy": "Zikir pagi dan petang, doa-doa al-Quran serta zikir Hisn al-Muslim yang lain",
+      "duraihimTitle": "Hamad al-Duraihim, IslamHouse.com",
+      "duraihim": "Audio zikir Hisn al-Muslim",
+      "removalTitle": "Pembuangan kandungan",
+      "removal": "Pemegang hak cipta boleh memohon pembuangan mana-mana kandungan melalui {{supportUrl}}.",
+      "hisnmuslim": "Teks zikir, terjemahan dan transliterasi",
+      "tanzil": "Transliterasi al-Quran",
+      "wikipediaNames": "Makna 99 Nama Allah oleh penyumbang Wikipedia, CC BY-SA 4.0",
+      "fitrahive": "Transliterasi tiga zikir pagi dan petang, Lesen MIT",
+      "svgrepo": "Ikon dan ilustrasi sumber terbuka yang indah",
+      "manropeTitle": "Fon Manrope",
+      "manrope": "Keluarga fon sans-serif geometri moden",
+      "uthmaniTitle": "Fon Uthmani",
+      "uthmani": "Fon al-Quran Uthmani riwayat Hafs oleh Kompleks Percetakan Al-Quran Raja Fahd",
+      "quranComTitle": "Sumber Quran.com",
+      "quranCom": "SVG dan ikon nama surah",
+      "reactNative": "Rangka kerja teras",
+      "expo": "Platform pembangunan",
+      "reanimated": "Pustaka animasi",
+      "contributorsTitle": "Penyumbang Kami",
+      "contributors": "Semua pihak yang membantu menjadikan {{appName}} lebih baik",
+      "betaTestersTitle": "Penguji Beta",
+      "betaTesters": "Atas maklum balas dan cadangan mereka yang amat bernilai",
+      "communityTitle": "Komuniti Muslim",
+      "community": "Atas sokongan dan bimbingan berterusan mereka"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Tukar Qari Lalai",
+    "searchPlaceholder": "Cari qari...",
+    "completeOnly": "Hanya qari dengan bacaan lengkap al-Quran dipaparkan",
+    "noResults": "Tiada qari ditemui"
+  },
+  "reciterChoice": {
+    "subtitle": "Pilih cara anda mahu memilih qari apabila memainkan Surah",
+    "preferenceHeader": "Keutamaan Pemilihan",
+    "askEveryTime": "Tanya Setiap Kali",
+    "askEveryTimeDescription": "Pilih qari setiap kali anda memainkan bacaan",
+    "methodHeader": "Kaedah Pemilihan Lalai",
+    "browseAll": "Layari Semua Qari",
+    "browseAllDescription": "Cari dalam koleksi lengkap qari kami",
+    "useDefault": "Gunakan Qari Lalai",
+    "useDefaultDescription": "Sentiasa gunakan qari lalai yang anda pilih",
+    "random": "Qari Rawak",
+    "randomDescription": "Mainkan setiap surah dengan qari yang dipilih secara rawak"
+  },
+  "storage": {
+    "loading": "Memuatkan maklumat storan...",
+    "breakdownHeader": "Pecahan Storan",
+    "manageHeader": "Urus Storan",
+    "otherApps": "Aplikasi lain",
+    "downloads": "Muat turun",
+    "cache": "Cache",
+    "free": "Kosong",
+    "removeDownloadsTitle": "Alih keluar semua muat turun",
+    "removeDownloadsDescription": "Alih keluar semua kandungan al-Quran yang anda muat turun untuk kegunaan luar talian.",
+    "removeDownloadsConfirm": "Adakah anda pasti mahu mengalih keluar semua kandungan yang dimuat turun? Tindakan ini tidak boleh dibuat asal.",
+    "removeDownloadsSuccess": "Semua muat turun telah dialih keluar.",
+    "removeDownloadsError": "Gagal mengalih keluar muat turun.",
+    "clearCacheTitle": "Kosongkan cache",
+    "clearCacheDescription": "Kosongkan ruang storan dengan memadamkan fail sementara. Ini juga menetapkan semula pemain dan Teruskan Mendengar. Muat turun anda tidak akan dialih keluar.",
+    "clearCacheConfirm": "Tindakan ini memadamkan fail sementara dan menetapkan semula pemain: main balik akan dihentikan, manakala baris gilir, Teruskan Mendengar dan tetapan main balik (kelajuan, ulangan, pemasa tidur) akan dikosongkan. Muat turun anda tidak akan dialih keluar.",
+    "clearCacheSuccess": "Cache telah dikosongkan.",
+    "clearCacheError": "Gagal mengosongkan cache.",
+    "success": "Berjaya",
+    "error": "Ralat"
+  },
+  "whatsNew": {
+    "empty": "Tiada log perubahan tersedia",
+    "title": "Apa yang baharu dalam <brand>{{appName}}</brand>",
+    "version": "Versi {{version}}",
+    "versionRange": "Versi {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Versi {{version}} · {{date}}",
+    "features": "Ciri Baharu",
+    "improvements": "Penambahbaikan",
+    "fixes": "Pembaikan Pepijat"
+  },
+  "onboarding": {
+    "skip": "Langkau",
+    "getStarted": "Mulakan"
+  },
+  "version": {
+    "label": "Versi {{version}}",
+    "withBuildType": "Versi {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Penukaran mod penampilan akan digunakan pada keseluruhan aplikasi",
+    "system": "Sistem",
+    "light": "Cerah",
+    "dark": "Gelap"
+  },
+  "mushafSettings": {
+    "title": "Tetapan Mushaf",
+    "loadingSample": "Memuatkan contoh...",
+    "translationError": "Ralat memuatkan terjemahan",
+    "transliterationError": "Ralat memuatkan transliterasi",
+    "on": "HIDUP",
+    "off": "MATI",
+    "viewTypeHeader": "Jenis Paparan",
+    "viewMushaf": "Mushaf",
+    "viewList": "Senarai",
+    "scrollDirectionHeader": "Arah Tatal",
+    "horizontal": "Mendatar",
+    "vertical": "Menegak",
+    "pageDesignHeader": "Reka Bentuk Halaman",
+    "fullscreen": "Skrin Penuh",
+    "book": "Buku",
+    "readingThemeHeader": "Tema Bacaan",
+    "system": "Sistem",
+    "wordByWordHeader": "Kata demi Kata",
+    "wordByWord": "Kata demi Kata",
+    "englishMeanings": "Makna Bahasa Inggeris",
+    "translation": "Terjemahan",
+    "transliteration": "Transliterasi",
+    "arabicFontSize": "Saiz Fon Arab",
+    "fontSize": "Saiz Fon",
+    "translationSource": "Menggunakan: Terjemahan Saheeh International berserta nota kaki",
+    "textThicknessHeader": "Ketebalan Teks",
+    "divineNamesHeader": "Lafaz Jalalah",
+    "highlightAllah": "Serlahkan Allah / Rabb",
+    "highlightAllahHelper": "Menyerlahkan nama Allah dan bentuk gelaran ketuhanan seperti Rabb dalam mushaf.",
+    "thematicHighlighting": "Penyerlahan Bertema",
+    "thematicHelper": "Penyerlahan berselang-seli mengikut bahagian bertema",
+    "fontHeader": "Fon",
+    "tajweedColoring": "Pewarnaan Tajwid",
+    "tajweedDescription": "Serlahkan hukum tajwid dengan warna",
+    "rewayahHeader": "Riwayat",
+    "nowReading": "Sedang membaca",
+    "currentlyReading": "Riwayat semasa",
+    "rewayahExpandLabel": "Riwayat: {{name}}. Kembangkan untuk menukar.",
+    "rewayahCollapseLabel": "Riwayat: {{name}}. Runtuhkan untuk menukar.",
+    "previewUnavailableHeader": "Pratonton teks belum tersedia",
+    "previewUnavailableLabel": "{{name}}, pratonton teks belum tersedia",
+    "showDifferences": "Tunjukkan Perbezaan",
+    "colorLegend": "Petunjuk warna",
+    "fonts": {
+      "dkV1": {
+        "label": "Madani 1405",
+        "description": "Cetakan klasik Kompleks Raja Fahd"
+      },
+      "dkV2": {
+        "label": "Madani 1421",
+        "description": "Cetakan moden Kompleks Raja Fahd"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Gaya Nastaliq Benua Kecil India"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "Cetakan Madinah 1441H, glif demi glif"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Biasa",
+        "description": "Ketebalan asal mushaf"
+      },
+      "medium": {
+        "label": "Sederhana",
+        "description": "Sedikit lebih jelas"
+      },
+      "bold": {
+        "label": "Tebal",
+        "description": "Kejelasan maksimum"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Menandakan perkataan yang berbeza daripada riwayat Hafs. Hukum tajwid peringkat huruf tidak diserlahkan bagi riwayat ini.",
+      "ibnKathir": "Menandakan perkataan yang berbeza daripada riwayat Hafs dan menyerlahkan silah (pemanjangan kata ganti) Ibn Kathir. Hukum tajwid peringkat huruf tidak diserlahkan.",
+      "nafi": "Menyerlahkan hukum cetakan mushaf yang dikodkan oleh KFGQPC: tashil, ibdal, mad badal, taghliz al-lam, silah dan kelainan perkataan sebenar. Taqlil, tarqiq al-ra dan naql belum disokong.",
+      "abuAmr": "Hanya menandakan kelainan perkataan peringkat huruf yang sebenar daripada riwayat Hafs. Hukum tajwid khusus Abu Amr (idgham kabir, imalah) belum diserlahkan."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Kelainan perkataan",
+        "description": "Perbezaan peringkat huruf daripada riwayat Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Kelainan perkataan",
+        "description": "Perbezaan sebenar peringkat huruf daripada riwayat Hafs"
+      },
+      "vowelShift": {
+        "label": "Perubahan baris / i'rab",
+        "description": "Perubahan baris akhir atau i'rab sahaja"
+      },
+      "silah": {
+        "label": "Silah",
+        "description": "Tanda pemanjangan kata ganti (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Mad Badal",
+        "description": "Pemanjangan vokal selepas hamzah"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhalah",
+        "description": "Sebutan hamzah yang dilembutkan"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Hamzah digantikan dengan huruf mad"
+      },
+      "taghliz": {
+        "label": "Taghliz al-Lam",
+        "description": "Sebutan tebal huruf lam pada lafaz Allah selepas huruf isti'la'"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Kelainan perkataan",
+        "silah": "Silah"
+      },
+      "descriptions": {
+        "wordVariant": "Perkataan yang dibaca berbeza daripada riwayat Hafs",
+        "silah": "Tanda pemanjangan kata ganti (ۥ / ۦ)",
+        "silahDifference": "Tanda pemanjangan kata ganti (ۥ / ۦ) yang berbeza daripada riwayat Hafs"
+      },
+      "summary": {
+        "words": "Mewarnakan perkataan yang dibaca berbeza daripada riwayat Hafs. Hukum sebutan seperti tashil, imalah dan taqlil tidak diserlahkan.",
+        "wordsAndSilah": "Mewarnakan perkataan yang dibaca berbeza daripada riwayat Hafs serta tanda silah. Hukum sebutan seperti tashil, imalah dan taqlil tidak diserlahkan."
+      }
+    },
+    "hafsOnlyFont": "Untuk Hafs sahaja. Fon ini tidak mempunyai tanda yang digunakan oleh riwayat {{rewayah}}.",
+    "hafsOnlyTajweed": "Untuk Hafs sahaja. Tidak dipaparkan untuk riwayat {{rewayah}}.",
+    "fallback": {
+      "title": "Tidak dapat memuatkan riwayat {{rewayah}}",
+      "body": "Riwayat Hafs dipaparkan sebagai ganti. {{rewayah}} kekal sebagai pilihan riwayat anda dan akan dicuba semula apabila aplikasi dibuka lain kali.",
+      "retryLabel": "Cuba muatkan riwayat {{rewayah}} semula",
+      "retry": "Cuba lagi",
+      "keepLabel": "Teruskan membaca riwayat Hafs",
+      "keep": "Kekalkan Hafs"
+    },
+    "rewayahNotice": {
+      "nowReading": "Sedang membaca",
+      "stillShowing": "Masih memaparkan riwayat {{rewayah}}.",
+      "showingInstead": "Memaparkan riwayat {{rewayah}} sebagai ganti.",
+      "tryAgain": "Sila cuba lagi."
+    },
+    "communityReflections": "Tadabbur Komuniti",
+    "communityReflectionsHelper": "Tunjukkan tadabbur komuniti di bawah setiap ayat dalam paparan senarai",
+    "indopakHafsOnly": "IndoPak hanya memaparkan riwayat Hafs. Memilih riwayat lain akan menukar fon kepada {{font}}.",
+    "qcfOtherRewayat": "Glif cetakan Mushaf 1440 adalah untuk riwayat Hafs. Riwayat lain dipaparkan menggunakan fon {{font}}.",
+    "recitation": {
+      "checkLabel": "Semak bacaan saya",
+      "checkHelper": "Menandakan perkataan dengan warna merah jika anda mungkin tertinggal atau menyebut perkataan lain. Tajwid dan baris harakat tidak disemak.",
+      "hapticsLabel": "Bergetar apabila tersilap",
+      "historyLabel": "Sejarah tilawah",
+      "historyHelper": "Ayat yang anda baca, disimpan pada telefon ini sahaja. Audio tidak pernah disimpan.",
+      "historyConfirmTitle": "Kosongkan sejarah tilawah?",
+      "historyConfirmMessage": "Memadamkan ayat, intipan teks dan jeda yang disimpan daripada tilawah anda pada telefon ini.",
+      "modelLabel": "Model pengecaman",
+      "modelHelper": "Digunakan oleh mikrofon dalam bar mushaf untuk mengikuti bacaan anda. Berjalan pada peranti anda; audio tidak pernah meninggalkan telefon anda. Untuk riwayat Hafs sahaja.",
+      "modelDownloading": "Memuat turun {{percent}}%",
+      "modelDownloaded": "Dimuat turun, {{size}} MB",
+      "modelNotDownloaded": "Belum dimuat turun, {{size}} MB",
+      "removeModel": "Alih keluar model pengecaman",
+      "removeTitle": "Alih keluar model pengecaman?",
+      "removeMessage": "Mengosongkan {{size}} MB. Ia akan dimuat turun semula apabila anda mengetik mikrofon lain kali."
+    },
+    "recitationHeader": "Tilawah"
+  }
+}

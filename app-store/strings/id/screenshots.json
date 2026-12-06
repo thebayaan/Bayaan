@@ -1,0 +1,101 @@
+{
+  "locale": "id",
+  "featureGraphic": {
+    "badge": "100% GRATIS & TANPA IKLAN",
+    "headline": "Baca, Dengar & Tadabbur",
+    "subheadline": "Mushaf Digital Khatt, 200+ Qori & Dzikir Harian"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "MUSHAF DIGITAL KHATT",
+      "headline": "Mushaf Utsmani Tajam",
+      "subheadline": "Sorotan ayat otomatis mengikuti lantunan audio secara langsung",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "Al-Fatihah",
+        "subtitle": "Halaman 1 · Juz 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "Ikuti Bacaan · Mushaf Madinah"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ QORI OFFLINE",
+      "headline": "Muammar ZA & 200+ Qori",
+      "subheadline": "Unduh surah pilihan atau 30 juz untuk murottal tanpa internet",
+      "mockup": {
+        "screen": "reciters",
+        "title": "H. Muammar ZA",
+        "subtitle": "Surah Al-Kahfi · Siap Offline",
+        "highlight": "Mishary Alafasy · Al-Husary · Abdul Basit",
+        "meta": "200+ Qori Dunia · Murattal & Mujawwad",
+        "reciterImage": "Muamar-(From-Indonesia).jpeg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 RIWAYAT OTENTIK",
+      "headline": "8 Riwayat Qira'at Lengkap",
+      "subheadline": "Pindah mudah antara Hafs, Warsh, Qalun, Shu'bah dan lainnya",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "Pilih Riwayat",
+        "subtitle": "Mushaf & Audio Qori Sesuai Riwayat",
+        "highlight": "Hafs · Warsh · Qalun · Shu'bah · Ad-Duri · As-Susi",
+        "meta": "8 Riwayat Terverifikasi"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "TERJEMAHAN & TAFSIR",
+      "headline": "Terjemahan & Tafsir Ayat",
+      "subheadline": "Pahami setiap ayat dengan makna per kata dan tafsir terpercaya",
+      "mockup": {
+        "screen": "translation",
+        "title": "Surah Al-Mulk · 67:1",
+        "subtitle": "Per Kata · Tafsir Ibnu Katsir",
+        "highlight": "Mahasuci Allah yang menguasai segala kerajaan",
+        "meta": "Tersedia Offline"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "DZIKIR AUDIO & TASBIH",
+      "headline": "Dzikir Pagi & Petang",
+      "subheadline": "Doa harian Hisnul Muslim dengan audio dan penghitung tasbih",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "Dzikir Pagi",
+        "subtitle": "Audio Terpandu · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "Hisnul Muslim · Pengingat Harian"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "GRATIS & TANPA IKLAN",
+      "headline": "Lacak Tilawah Tanpa Iklan",
+      "subheadline": "Privasi penuh di perangkat, suara alam, widget, sumber terbuka",
+      "mockup": {
+        "screen": "recitation",
+        "title": "Pelacakan Tilawah",
+        "subtitle": "Mikrofon Lokal · Suara Hujan",
+        "highlight": "100% Gratis · Tanpa Iklan · Sumber Terbuka",
+        "meta": "Widget · Audio Kendaraan · Mode Gelap"
+      }
+    }
+  ]
+}

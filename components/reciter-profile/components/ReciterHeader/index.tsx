@@ -11,6 +11,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {Reciter} from '@/data/reciterData';
 // @ai-start
 import {getReciterDisplayName} from '@/i18n/format';
+import {latinLetterSpacing} from '@/utils/rtl';
 // @ai-end
 
 export function countUniqueSurahs(reciter: Reciter): number {
@@ -111,7 +112,7 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-ExtraBold',
       color: theme.colors.text,
       lineHeight: moderateScale(38),
-      letterSpacing: -0.5,
+      letterSpacing: latinLetterSpacing(-0.5),
       marginTop: moderateScale(14),
     },
   });

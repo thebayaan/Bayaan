@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Ongeza kwenye Mkusanyiko",
+    "loved": "Zilizopendwa",
+    "notes": "Madokezo",
+    "itemsCount_one": "Kipengele {{count}}",
+    "itemsCount_other": "Vipengele {{count}}",
+    "empty": {
+      "playlists": "Unda orodha yako ya kwanza ya kucheza",
+      "reciters": "Hakuna vipendwa bado",
+      "downloads": "Hakuna vipakuliwa bado",
+      "loved": "Hakuna sura zilizopendwa bado",
+      "bookmarks": "Hakuna alama za kuhifadhi bado",
+      "notes": "Hakuna madokezo bado",
+      "uploads": "Hakuna vipakiwa bado"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "Alama {{count}} ya kuhifadhi",
+    "count_other": "Alama {{count}} za kuhifadhi",
+    "removeBookmark": "Ondoa Alama ya Kuhifadhi",
+    "openingIn": "Inafunguka kwa",
+    "emptySubtitle": "Weka alama ya kuhifadhi kwenye aya ili uzione hapa"
+  },
+  "notesScreen": {
+    "count_one": "Dokezo {{count}}",
+    "count_other": "Madokezo {{count}}",
+    "openVerse": "Fungua Aya",
+    "editNote": "Hariri Dokezo",
+    "deleteNote": "Futa Dokezo",
+    "emptySubtitle": "Ongeza madokezo kwenye aya ili uyaone hapa"
+  },
+  "playlistsScreen": {
+    "count_one": "Orodha {{count}} ya kucheza",
+    "count_other": "Orodha {{count}} za kucheza",
+    "emptyTitle": "Hakuna orodha za kucheza bado",
+    "emptySubtitle": "Unda orodha za kucheza ili uzione hapa",
+    "createNew": "Unda Orodha Mpya ya Kucheza"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Wasomaji Wapendwa",
+    "removeFromFavorites": "Ondoa kutoka kwa Vipendwa",
+    "emptyTitle": "Hakuna wasomaji wapendwa bado",
+    "emptySubtitle": "Ongeza wasomaji ili uwaone hapa",
+    "addReciters": "Ongeza Wasomaji",
+    "searchPlaceholder": "Tafuta wasomaji wapendwa"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "Sura {{count}} imepakuliwa",
+    "surahsDownloaded_other": "Sura {{count}} zimepakuliwa",
+    "removeAll": "Ondoa Vipakuliwa Vyote",
+    "removeAllTitle": "Ondoa Vipakuliwa Vyote?",
+    "removeAllConfirm": "Hatua hii inafuta kila sura iliyopakuliwa kutoka kwenye kifaa hiki. Unaweza kuzipakua tena baadaye.",
+    "removeReciterConfirm": "Hatua hii inafuta kila sura iliyopakuliwa ya {{reciter}} kutoka kwenye kifaa hiki. Unaweza kuzipakua tena baadaye.",
+    "playAll": "Cheza Zote",
+    "emptySubtitle": "Pakua sura ili uzione hapa"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Zote Zimepakuliwa",
+    "downloadAll": "Pakua Zote",
+    "unloveAll": "Ondoa Sura Zote Zilizopendwa",
+    "unloveAllTitle": "Ondoa Sura Zote Zilizopendwa?",
+    "unloveAllConfirm": "Hatua hii inaondoa kila sura kutoka kwenye orodha yako ya Zilizopendwa. Haiwezi kutenduliwa.",
+    "emptySubtitle": "Penda sura ili uzione hapa",
+    "alreadyDownloadedTitle": "Zimeshapakuliwa",
+    "alreadyDownloadedMessage": "Sura zote zilizopendwa tayari zimepakuliwa.",
+    "downloadCompleteTitle": "Upakuaji Umekamilika",
+    "downloadCompleteMessage": "Sura zote zilizopendwa zimepakuliwa.",
+    "downloadErrorTitle": "Hitilafu ya Upakuaji",
+    "downloadErrorMessage": "Huenda baadhi ya upakuaji ulishindikana.",
+    "downloadFailedMessage": "Hakuna sura iliyoweza kupakuliwa. Kagua muunganisho wako kisha ujaribu tena.",
+    "downloadPartialTitle": "Upakuaji Umekamilika",
+    "downloadPartialMessage": "Zilizopakuliwa: {{downloaded}}. Zilizoshindikana: {{failed}}. Chagua Pakua Zote tena ili kujaribu zilizobaki."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "Kisomo {{count}}",
+    "recitationsCount_other": "Visomo {{count}}",
+    "removeAll": "Ondoa Vipakiwa Vyote",
+    "removeAllTitle": "Ondoa Vipakiwa Vyote?",
+    "removeAllConfirm": "Hatua hii inafuta kabisa visomo vyako vyote vilivyoingizwa kutoka kwenye kifaa hiki. Haiwezi kutenduliwa.",
+    "emptySubtitle": "Pakia visomo ili uvione hapa",
+    "opening": "Inafungua...",
+    "addRecitation": "Ongeza Kisomo",
+    "untagged": "Bila lebo",
+    "verseShort": "Aya {{verse}}",
+    "recordingType": {
+      "salah": "Swala",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Dua",
+      "lecture": "Mihadhara",
+      "tafsir": "Tafsiri",
+      "other": "Nyingine"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Orodha Mpya ya Kucheza",
+    "editTitle": "Hariri Orodha ya Kucheza",
+    "namePreview": "Orodha Yako ya Kucheza",
+    "nameLabel": "Jina la Orodha ya Kucheza",
+    "namePlaceholder": "Jina"
+  },
+  "searchModal": {
+    "placeholder": "Tafuta orodha za kucheza, wasomaji, sura, riwaya...",
+    "emptyTitle": "Tafuta katika Mkusanyiko Wako",
+    "emptySubtitle": "Tafuta orodha za kucheza, wasomaji, sura, riwaya na vipakuliwa",
+    "searching": "Inatafuta...",
+    "tryDifferent": "Jaribu maneno mengine ya utafutaji",
+    "resultsCount_one": "Tokeo {{count}}",
+    "resultsCount_other": "Matokeo {{count}}",
+    "unknownReciter": "Msomaji Asiyejulikana",
+    "inPlaylist": "{{reciter}} • katika orodha \"{{playlist}}\"",
+    "lovedBy": "Imependwa • {{reciter}}",
+    "downloadedTitle": "Imepakuliwa: {{surah}}",
+    "rewayatAvailable_one": "Riwaya {{count}} inapatikana",
+    "rewayatAvailable_other": "Riwaya {{count}} zinapatikana",
+    "rewayahBy": "{{rewayah}} ya {{reciter}}",
+    "typeLoved": "Imependwa",
+    "typeInPlaylist": "Katika Orodha ya Kucheza"
+  },
+  "playlistDetail": {
+    "empty": "Hakuna sura katika orodha hii ya kucheza",
+    "notFound": "Orodha hii ya kucheza haipo tena"
+  },
+  "reciterDownloads": {
+    "empty": "Hakuna vipakuliwa kwa msomaji huyu"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Chaguo la {{appName}}",
+    "withReciter": "na {{reciter}}",
+    "durationHoursMinutes": "{{hours}}saa {{minutes}}dak",
+    "durationHours": "{{hours}}saa",
+    "durationMinutes": "{{minutes}}dak",
+    "noReciterTitle": "Hakuna Msomaji Anayepatikana",
+    "noReciterMessage": "Haikuweza kumpata msomaji mwenye sura zote katika orodha hii ya kucheza. Tafadhali jaribu orodha nyingine.",
+    "errorTitle": "Hitilafu",
+    "playFailed": "Imeshindwa kucheza orodha ya kucheza. Tafadhali jaribu tena.",
+    "shuffleFailed": "Imeshindwa kuchanganya orodha ya kucheza. Tafadhali jaribu tena.",
+    "playTrackFailed": "Imeshindwa kucheza kipande hiki. Tafadhali jaribu tena."
+  },
+  "playlistItem": {
+    "subtitle": "Orodha ya kucheza • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Imepakuliwa • {{surahs}}"
+  },
+  "followAlongBadge": "Fuata Kisomo"
+}

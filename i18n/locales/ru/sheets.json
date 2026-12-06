@@ -1,0 +1,545 @@
+{
+  "followAlong": {
+    "title": "Следовать за чтением",
+    "description": "Текущий чтец не поддерживает поаятное воспроизведение. Попробуйте одного из этих чтецов:"
+  },
+  "playFromHere": {
+    "pendingTitle": "Подготовка таймингов аятов",
+    "pendingMessage": "Повторите попытку через мгновение.",
+    "unavailableTitle": "Невозможно начать с этого аята",
+    "unavailableMessage": "Тайминги этого чтеца для данной суры не удаётся сопоставить с её аятами.",
+    "noTimingMessage": "У этого чтеца нет таймингов аятов для данной суры.",
+    "loadFailedMessage": "Не удалось загрузить тайминги аятов этой суры. Проверьте соединение или повторите попытку позже.",
+    "otherSurahMessage": "В плеере сейчас открыта другая сура."
+  },
+  "playbackSpeed": {
+    "title": "Скорость воспроизведения",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Таймер сна",
+    "secondsRemaining_one": "Осталась {{count}} секунда",
+    "secondsRemaining_few": "Осталось {{count}} секунды",
+    "secondsRemaining_many": "Осталось {{count}} секунд",
+    "secondsRemaining_other": "Осталось {{count}} секунды",
+    "minutesRemaining_one": "Осталась {{count}} минута",
+    "minutesRemaining_few": "Осталось {{count}} минуты",
+    "minutesRemaining_many": "Осталось {{count}} минут",
+    "minutesRemaining_other": "Осталось {{count}} минуты",
+    "minutesOption_one": "{{count}} мин",
+    "minutesOption_few": "{{count}} мин",
+    "minutesOption_many": "{{count}} мин",
+    "minutesOption_other": "{{count}} мин",
+    "turnOff": "Отключить таймер"
+  },
+  "mushafLayout": {
+    "readingTheme": "Тема чтения"
+  },
+  "themeContent": {
+    "empty": "Для этого аята нет тематических данных.",
+    "passage": "Отрывок",
+    "verses": "Аяты"
+  },
+  "note": {
+    "title": "Заметка к {{ref}}",
+    "editTitle": "Изменить заметку к {{ref}}",
+    "placeholder": "Напишите заметку здесь...",
+    "save": "Сохранить заметку",
+    "update": "Обновить заметку",
+    "delete": "Удалить заметку",
+    "titleWithoutRef": "Заметка",
+    "editTitleWithoutRef": "Изменить заметку"
+  },
+  "highlight": {
+    "title": "Цвет выделения",
+    "chooseColor": "ВЫБЕРИТЕ ЦВЕТ",
+    "remove": "Убрать выделение"
+  },
+  "rewayatInfo": {
+    "title": "О риваятах",
+    "readMore": "читать далее",
+    "showLess": "свернуть",
+    "available": "Доступные риваяты",
+    "explanation": "Риваят (رواية, мн. ч.: риваяты رِوَايَات) — это определённый способ чтения Корана, представляющий конкретную линию передачи внутри более широкой традиции кираатов (قِرَاءَة, мн. ч.: кирааты قِرَاءَات).\n\nЕсли кирааты — это крупные школы коранического чтения, восходящие к известным имамам-чтецам, то риваяты — это конкретные пути передачи этих чтений через непрерывные цепочки передатчиков вплоть до Пророка Мухаммада ﷺ.\n\n«Поистине, этот Коран был ниспослан в семи харфах. Читайте же из него то, что для вас легче».\n— Сахих аль-Бухари 2419, Сахих Муслим 818\n\nНаиболее распространённым риваятом сегодня является Хафс от Асима (حَفْص عَن عَاصِم), который принят за стандарт в большинстве печатных мусхафов и хорошо знаком большинству мусульман по всему миру.\n\nКаждый риваят может иметь небольшие отличия в произношении, длительности удлинений (мадд) или местах артикуляции букв. Эти различия носят фонетический характер и никогда не искажают смысл коранического текста, поскольку все они являются достоверными и бережно сохранёнными способами чтения Корана."
+  },
+  "wordReadings": {
+    "title": "Кирааты",
+    "alike": "Читается одинаково во всех 8 риваятах",
+    "alikeWithSilah": "Читается одинаково во всех 8 риваятах; с сылей у {{names}}",
+    "differs": "Читается по-разному в риваятах",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Отличается от Хафса",
+    "notRead": "Не читается",
+    "current": "Текущий",
+    "readTogetherNext": "Читается слитно со следующим словом",
+    "readTogetherPrevious": "Читается слитно с предыдущим словом",
+    "writtenJoined": "Пишется одним словом у {{names}}",
+    "writtenApart": "Пишется двумя словами у {{names}}",
+    "verseEndHere": "Аят {{verse}} заканчивается после этого слова у {{names}}",
+    "noVerseEndHere": "Аят не заканчивается после этого слова у {{names}}",
+    "basmalaUnnumbered": "Басмала не считается отдельным аятом суры аль-Фатиха у {{names}}",
+    "contextNotCovered": "{{rewayah}} не входит в 8 охваченных риваятов",
+    "scope": "Охватывает 8 риваятов от 4 из 10 имамов кираатов. Большинство различий в правилах произношения, таких как длина мадда и тасхиль, не перечисляются.",
+    "source": "Текст каждого риваята взят из изданий KFGQPC.",
+    "loadFailed": "Не удалось загрузить кирааты.",
+    "groupA11y": "{{text}}, читают {{narrators}}",
+    "groupA11yCurrent": "{{text}}, читают {{narrators}}, включая текущий риваят",
+    "notReadA11y": "Не читается у {{narrators}}",
+    "notReadA11yCurrent": "Не читается у {{narrators}}, включая текущий риваят",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Добавить в коллекцию",
+    "uploadRecitation": "Загрузить свою запись",
+    "createPlaylist": "Создать плейлист",
+    "addFavoriteReciter": "Добавить любимого чтеца"
+  },
+  "selectReciter": {
+    "title": "Выбор чтеца",
+    "useDefault": "Чтец по умолчанию",
+    "random": "Случайный чтец",
+    "browseAll": "Все чтецы",
+    "askEveryTime": "Спрашивать каждый раз",
+    "surahUnavailable": "{{reciter}} не записал суру {{surah}}",
+    "surahUnavailableHint": "Выберите для неё другого чтеца."
+  },
+  "copy": {
+    "optionsTitle": "Параметры копирования",
+    "optionsSubtitle": "Выберите, что скопировать",
+    "selectContent": "ВЫБЕРИТЕ СОДЕРЖИМОЕ",
+    "arabic": "Арабский текст",
+    "transliteration": "Транскрипция",
+    "verseReference": "Ссылка на аят",
+    "copyToClipboard": "Скопировать в буфер",
+    "quranReference": "Коран {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Новый плейлист",
+    "editTitle": "Изменить плейлист",
+    "previewName": "Ваш плейлист",
+    "nameLabel": "Название плейлиста",
+    "namePlaceholder": "напр., Утренние чтения"
+  },
+  "favoriteReciters": {
+    "title": "Избранные чтецы",
+    "selected_one": "Выбран {{count}}",
+    "selected_few": "Выбрано {{count}}",
+    "selected_many": "Выбрано {{count}}",
+    "selected_other": "Выбрано {{count}}",
+    "rewayatCount_one": "{{count}} риваят",
+    "rewayatCount_few": "{{count}} риваята",
+    "rewayatCount_many": "{{count}} риваятов",
+    "rewayatCount_other": "{{count}} риваята"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Поиск чтецов...",
+    "empty": "Чтецы не найдены"
+  },
+  "adhkarLayout": {
+    "title": "Отображение азкаров",
+    "arabicText": "Арабский текст",
+    "fontSize": "Размер шрифта",
+    "showTranslation": "Показывать перевод",
+    "showTransliteration": "Показывать транскрипцию"
+  },
+  "share": {
+    "title": "Поделиться аятом",
+    "showBasmallah": "Показать басмалу",
+    "showWatermark": "Показать водяной знак",
+    "asImage": "Поделиться как изображением",
+    "asText": "Поделиться текстом",
+    "link": "Поделиться ссылкой",
+    "reference": "Коран {{ref}}",
+    "referenceWithRewayah": "Коран {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Ошибка",
+    "addFailed": "Не удалось добавить суру в плейлист",
+    "createFailed": "Не удалось создать плейлист",
+    "loved": "Любимые",
+    "creating": "Создание...",
+    "yourPlaylists": "Ваши плейлисты",
+    "empty": "Плейлистов пока нет. Создайте свой первый плейлист выше!"
+  },
+  "options": {
+    "playNow": "Воспроизвести сейчас",
+    "addToQueue": "Добавить в очередь",
+    "addToLoved": "Добавить в любимые",
+    "removeFromLoved": "Удалить из любимых",
+    "addToCollection": "Добавить в коллекцию",
+    "learnAboutSurah": "О суре",
+    "aboutSurah": "О суре {{surah}}",
+    "editDetails": "Изменить сведения",
+    "goToReciter": "Перейти к чтецу",
+    "downloading": "Загрузка {{percent}}%",
+    "downloaded": "Загружено",
+    "shareListen": "Слушайте суру {{surah}} в {{appName}}",
+    "shareListenSurah": "Слушайте {{surah}} в {{appName}}",
+    "removeFromPlaylist": "Удалить из плейлиста",
+    "downloadFailedTitle": "Не удалось загрузить {{surah}}",
+    "downloadFailedHint": "Проверьте подключение к интернету и попробуйте снова.",
+    "downloadOfflineHint": "Вы не в сети. Подключитесь к интернету и попробуйте снова."
+  },
+  "uploads": {
+    "untagged": "Без тегов",
+    "categories": {
+      "dua": "Дуа",
+      "lecture": "Лекция",
+      "tafsir": "Тафсир",
+      "other": "Другое"
+    },
+    "versesRange": "Аяты {{from}}–{{to}}",
+    "verse": "Аят {{verse}}",
+    "salah": "Намаз",
+    "studio": "Студия",
+    "deleteTitle": "Удалить запись",
+    "deleteMessage": "Вы уверены, что хотите удалить «{{title}}»?",
+    "uploadedAudio": "Загруженное аудио",
+    "upload": "Запись"
+  },
+  "organize": {
+    "categoryDua": "Дуа",
+    "unknownDuration": "Длительность неизвестна",
+    "type": "Тип",
+    "surah": "Сура",
+    "searchSurahs": "Поиск сур...",
+    "verseRangeOptional": "Диапазон аятов (необязательно)",
+    "ofVerses_one": "из {{count}} аята",
+    "ofVerses_few": "из {{count}} аятов",
+    "ofVerses_many": "из {{count}} аятов",
+    "ofVerses_other": "из {{count}} аятов",
+    "title": "Название",
+    "titlePlaceholder": "напр., Утренние азкары",
+    "category": "Категория",
+    "searchReciters": "Поиск чтецов...",
+    "createReciter": "Создать «{{name}}»",
+    "customReciter": "Свой чтец",
+    "moreOptions": "Дополнительно",
+    "rewayah": "Риваят",
+    "style": "Стиль",
+    "recording": "Запись"
+  },
+  "verseActions": {
+    "highlight": "Выделить",
+    "addNote": "Добавить заметку",
+    "similarVerses": "Похожие аяты",
+    "sharedPhrases": "Общие фразы",
+    "translation": "Перевод",
+    "tafseer": "Тафсир",
+    "contentSettings": "Настройки переводов и тафсиров",
+    "theme": "Тема",
+    "wordByWord": "Пословно",
+    "playSelection": "Воспроизвести выделенное",
+    "playFromHere": "Воспроизвести отсюда",
+    "repeat": "Повтор",
+    "bookmark": "Закладка",
+    "removeBookmark": "Удалить закладку",
+    "communityReflections": "Размышления сообщества",
+    "unnumbered": "Не нумеруется как отдельный аят в риваяте {{rewayah}}.",
+    "loadFailed": "Не удалось загрузить текст риваята {{rewayah}}.",
+    "loadingText": "Загрузка текста риваята {{rewayah}}",
+    "irab": "Ираб",
+    "wordStudy": "Разбор слов",
+    "rootSearch": "Поиск по корню"
+  },
+  "mushafPlayer": {
+    "title": "Настройки воспроизведения",
+    "selectRange": "Выбор диапазона",
+    "startingVerse": "Начальный аят",
+    "endingVerse": "Конечный аят",
+    "reciter": "Чтец",
+    "play": "Воспроизвести",
+    "reciterPickerSubtitle": "Чтецы с поаятным аудио"
+  },
+  "playlistContext": {
+    "edit": "Изменить плейлист",
+    "download": "Загрузить плейлист",
+    "delete": "Удалить плейлист",
+    "deleteTitle": "Удалить плейлист",
+    "deleteMessage": "Вы уверены, что хотите удалить «{{name}}»? Это действие нельзя отменить.",
+    "emptyTitle": "Пустой плейлист",
+    "emptyMessage": "Этот плейлист пуст.",
+    "alreadyDownloadedTitle": "Уже загружен",
+    "alreadyDownloadedMessage": "Все элементы этого плейлиста уже загружены.",
+    "completeTitle": "Загрузка завершена",
+    "completeMessage_one": "Успешно загружен {{count}} элемент из «{{name}}».",
+    "completeMessage_few": "Успешно загружено {{count}} элемента из «{{name}}».",
+    "completeMessage_many": "Успешно загружено {{count}} элементов из «{{name}}».",
+    "completeMessage_other": "Успешно загружено {{count}} элемента из «{{name}}».",
+    "failedTitle": "Ошибка загрузки",
+    "failedMessage": "Произошла ошибка при загрузке плейлиста. Попробуйте снова.",
+    "partialTitle": "Загрузка не завершена",
+    "partialMessage": "Загружено {{downloaded}} из {{total}} из «{{name}}». Попробуйте снова, чтобы загрузить оставшиеся.",
+    "downloadingPlaylist": "Загрузка плейлиста...",
+    "itemsProgress_one": "{{current}} из {{count}} элемента",
+    "itemsProgress_few": "{{current}} из {{count}} элементов",
+    "itemsProgress_many": "{{current}} из {{count}} элементов",
+    "itemsProgress_other": "{{current}} из {{count}} элементов"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Продолжить воспроизведение",
+    "addToQueue": "Добавить в очередь",
+    "goToReciter": "Перейти к чтецу",
+    "addReciterToFavorites": "Добавить чтеца в избранное",
+    "removeReciterFromFavorites": "Удалить чтеца из избранного",
+    "addToLoved": "Добавить в любимые",
+    "removeFromLoved": "Удалить из любимых",
+    "addToCollection": "Добавить в коллекцию",
+    "removeFromRecents": "Убрать из недавних",
+    "shareRecitation": "Слушайте, как {{reciter}} читает {{surah}} в {{appName}}",
+    "shareReciter": "Слушайте {{reciter}} в {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Удалить загрузку",
+    "removeMessage": "Вы уверены, что хотите удалить эту загрузку?"
+  },
+  "translationContent": {
+    "notAvailable": "Перевод недоступен",
+    "switch": "Сменить",
+    "prev": "Назад",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Настройки повтора",
+    "verseRange": "Диапазон аятов",
+    "from": "От",
+    "to": "До",
+    "playSpeed": "Скорость",
+    "eachVerse": "Повтор каждого аята",
+    "range": "Повтор диапазона",
+    "start": "Начать",
+    "loop": "Бесконечно",
+    "times_one": "{{count}} раз",
+    "times_few": "{{count}} раза",
+    "times_many": "{{count}} раз",
+    "times_other": "{{count}} раза"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Фоновые звуки",
+    "none": "Нет",
+    "volume": "Громкость",
+    "sounds": {
+      "rain": "Дождь",
+      "forest": "Лес",
+      "ocean": "Океан",
+      "stream": "Ручей",
+      "thunder": "Гром",
+      "fireplace": "Камин",
+      "wind": "Ветер"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "ОБЩИЕ ФРАЗЫ",
+    "sharedPhrasesTitle": "Общие фразы",
+    "similarWording": "СХОЖИЕ ФОРМУЛИРОВКИ",
+    "similarWordingTitle": "Схожие формулировки",
+    "foundIn_one": "Найдено в {{count}} аяте",
+    "foundIn_few": "Найдено в {{count}} аятах",
+    "foundIn_many": "Найдено в {{count}} аятах",
+    "foundIn_other": "Найдено в {{count}} аятах",
+    "goToVerse": "Перейти к аяту",
+    "more_one": "Ещё +{{count}}",
+    "more_few": "Ещё +{{count}}",
+    "more_many": "Ещё +{{count}}",
+    "more_other": "Ещё +{{count}}",
+    "empty": "Похожих аятов не найдено."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Тафсиры не загружены",
+    "emptyMessage": "Нажмите здесь, чтобы загрузить тафсир и открыть толкование.",
+    "select": "Выбрать тафсир",
+    "versesRange": "АЯТЫ {{range}}",
+    "notAvailable": "Тафсир для этого аята недоступен"
+  },
+  "communityReflections": {
+    "loadFailed": "Не удалось загрузить размышления. Попробуйте позже.",
+    "empty": "Размышлений пока нет",
+    "count_one": "{{count}} размышление",
+    "count_few": "{{count}} размышления",
+    "count_many": "{{count}} размышлений",
+    "count_other": "{{count}} размышления",
+    "openLabel": "Открыть размышление автора {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Не нумеруется как отдельный аят в риваяте {{rewayah}}",
+    "loadFailed": "Не удалось загрузить текст риваята {{rewayah}}",
+    "nothingDone": {
+      "copied": "Ничего не скопировано.",
+      "shared": "Ничего не отправлено.",
+      "saved": "Ничего не сохранено.",
+      "played": "Ничего не воспроизведено."
+    },
+    "nothingDoneRetry": {
+      "copied": "Ничего не скопировано. Попробуйте снова.",
+      "shared": "Ничего не отправлено. Попробуйте снова.",
+      "saved": "Ничего не сохранено. Попробуйте снова.",
+      "played": "Ничего не воспроизведено. Попробуйте снова."
+    },
+    "nothingToCopy": "Нечего копировать",
+    "nothingToShare": "Нечем поделиться",
+    "noOwnText": "В риваяте {{rewayah}} этот фрагмент читается как часть соседнего аята."
+  },
+  "whichAyah": {
+    "title": "Какой это аят?",
+    "intro": {
+      "onDevice": "Распознавание работает прямо на телефоне. Аудио не загружается в сеть и работает офлайн.",
+      "download": "Потребуется микрофон и однократная загрузка {{size}} МБ.",
+      "hafs": "Распознаёт чтение по риваяту Хафс. Определяет аят, но не проверяет таджвид.",
+      "start": "Разрешить микрофон и загрузить",
+      "notNow": "Не сейчас"
+    },
+    "downloading": "Загрузка модели распознавания… {{percent}}%",
+    "loading": "Подготовка…",
+    "listening": "Слушаю…",
+    "listeningHint": "Читайте вслух или поднесите телефон к чтецу.",
+    "paused": "Пауза до завершения звонка или аудио…",
+    "following": "Отслеживание чтения",
+    "ayahHeading": "{{surah}} · Аят {{ayah}}",
+    "twinsTitle": "Те же слова встречаются также в",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Открыть в мусхафе",
+    "listenAgain": "Слушать снова",
+    "notFound": "Не удалось определить это чтение.",
+    "notFoundHint": "Попробуйте поднести телефон ближе к чтецу в более тихом месте.",
+    "openSettings": "Открыть Настройки",
+    "errors": {
+      "permission": "Разрешите доступ к микрофону для Bayaan в Настройках.",
+      "download": "Не удалось загрузить модель распознавания. Проверьте соединение и попробуйте снова.",
+      "mic": "Микрофон остановился.",
+      "interrupted": "Прослушивание остановлено, так как аудио использовало другое приложение.",
+      "other": "Произошла ошибка при запуске прослушивания."
+    },
+    "stopped": "Прослушивание остановлено."
+  },
+  "recitationIntro": {
+    "title": "Следовать за моим чтением",
+    "follows": "Читайте, и страница будет следовать за вами аят за аятом и слово за словом, автоматически перелистываясь.",
+    "private": "Распознавание работает на вашем телефоне. Голос никогда не отправляется в сеть и работает офлайн.",
+    "download": "Потребуется микрофон и однократная загрузка {{size}} МБ.",
+    "hafs": "Отслеживает чтение по риваяту Хафс. Определяет место, но не проверяет таджвид.",
+    "start": "Разрешить микрофон и загрузить",
+    "notNow": "Не сейчас"
+  },
+  "recitationSummary": {
+    "title": "Итоги вашего чтения",
+    "rangeOneSurah": "{{surah}} · аяты {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · аят {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "На этот раз замечаний нет.",
+    "worthChecking": "Стоит проверить",
+    "flagRef": "{{surah}} · аят {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Возможно, вы пропустили этот аят.",
+      "skippedWord": "Возможно, здесь было пропущено слово.",
+      "similarAyah": "Возможно, чтение перешло на похожий аят.",
+      "differentWord": "Возможно, здесь прозвучало другое слово."
+    },
+    "addedRef": "{{surah}} · аят {{ayah}} · перед словом {{word}}",
+    "wordRef": "{{surah}} · аят {{ayah}} · слово {{word}}",
+    "markKinds": {
+      "missed": "Возможно, вы пропустили это слово.",
+      "wrong": "Возможно, здесь было сказано другое слово.",
+      "added": "Возможно, здесь прозвучало лишнее слово.",
+      "corrected": "Вы вернулись и прочли это правильно."
+    },
+    "show": "Показать",
+    "retry": "Повторить",
+    "readCorrectly": "Прочитано верно",
+    "footnote": "Это возможные оговорки, распознанные телефоном. Приложение не проверяет таджвид и огласовки — это делает учитель."
+  },
+  "recitationMistake": {
+    "listen": "Прослушать этот аят",
+    "listenNote": "Прослушивание завершит текущую сессию чтения. Нажмите на микрофон, чтобы начать заново.",
+    "continue": "Продолжить"
+  },
+  "practice": {
+    "title": "Практика",
+    "reciteFromMemory": "Прочтите по памяти",
+    "showAyah": "Показать аят",
+    "hideAyah": "Скрыть аят",
+    "verdict": {
+      "clean": "На этот раз без замечаний.",
+      "flagged": "Всё ещё стоит проверить:",
+      "partial": "Вы остановились до конца аята.",
+      "other": "Это прозвучало как другой аят.",
+      "nothing": "Bayaan не услышал аят."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Книги по ирабу",
+    "showAll": "Весь аят",
+    "showWord": "Одно слово",
+    "wordOf": "Слово {{n}} из {{total}}",
+    "wordN": "слово {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Хафс {{verse}}",
+    "implied": "Подразумеваемое",
+    "agreed": "Подтверждено двумя независимыми разборами",
+    "loadFailed": "Не удалось загрузить ираб.",
+    "sources": "Пословный ираб создан на основе The Quranic Treebank (базируется на Quranic Arabic Corpus, Университет Лидса) и сверен слово за словом с MASAQ (Иорданский университет). При расхождении двух разборов альтернативное мнение отмечено как «وجه آخر». Морфология (корень, модель, порода глагола, число и род) взята из того же корпуса; число вхождений подсчитано по всему Корану. Показано для текста Хафс.",
+    "booksNote": "Каждый фрагмент — это страница книги, разбирающая данный аят, поэтому она может затрагивать и соседние аяты.",
+    "noBooks": "В этих книгах нет фрагмента для данного аята.",
+    "passageRef": "Т. {{part}}, с. {{page}}",
+    "readMore": "Читать далее",
+    "readLess": "Свернуть",
+    "booksSources": "Текст предоставлен Quranpedia (quranpedia.net).",
+    "morphology": "Морфология (сарф)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Арабское значение",
+      "sources": "Текст из {{source}}."
+    },
+    "rasm": {
+      "title": "Расм",
+      "uthmani": "Мусхаф",
+      "imlaei": "Стандарт",
+      "kind": {
+        "hadhf": "Опущение (хазф)",
+        "ziyada": "Добавление (зияда)",
+        "badal": "Замена (бадаль)",
+        "hamz": "Хамза (хамз)",
+        "wasl": "Слитное написание (васль)",
+        "fasl": "Раздельное написание (фасль)"
+      },
+      "note": {
+        "hadhf": "Буква {{letter}} не пишется в мусхафе.",
+        "ziyada": "В мусхафе добавлена буква {{letter}}.",
+        "badal": "{{standard}} пишется как {{mushaf}} в мусхафе.",
+        "hamz": "Хамза пишется как {{mushaf}} в мусхафе и как {{standard}} в стандартном написании.",
+        "wasl": "Пишется одним словом в мусхафе; в стандартном написании разделяется.",
+        "fasl": "Пишется раздельно в мусхафе; в стандартном написании соединяется."
+      },
+      "sources": "Стандартное написание взято из {{source}}. Различия выявлены побуквенным сравнением с написанием в мусхафе; показаны только те, что подтверждены знаками самого мусхафа, известным правилом расма или ручной проверкой. Показано для текста Хафс."
+    }
+  },
+  "wordView": {
+    "tabWords": "Слова",
+    "tapWord": "Нажмите на слово для разбора",
+    "previous": "Назад",
+    "next": "Далее",
+    "previousWord": "Предыдущее слово",
+    "nextWord": "Следующее слово",
+    "announce": "{{word}}, слово {{n}} из {{total}}",
+    "gridLabel": "Слова аята {{verse}}",
+    "gridHint": "Используйте «Назад» и «Далее» для перехода между словами",
+    "loadFailed": "Не удалось загрузить слова.",
+    "noWords": "Данные по словам для этого аята недоступны.",
+    "wordRef": "{{verse}} · слово {{n}}",
+    "hafsNote": "Значения, аудио, ираб, морфология и расм даны по риваяту Хафс.",
+    "hafsNoteReadings": "Значения, аудио, ираб, морфология и расм даны по риваяту Хафс. Вкладка «Кирааты» показывает чтение по риваяту {{rewayah}}.",
+    "playWord": "Произнести слово",
+    "audioFailed": "Не удалось воспроизвести",
+    "studyWord": "Разобрать {{word}}",
+    "morphology": {
+      "searchRoot": "Искать корень {{root}}"
+    }
+  }
+}

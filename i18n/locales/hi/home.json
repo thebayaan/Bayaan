@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "अनुवाद और तफ़सीरें",
+    "downloadFailedTitle": "डाउनलोड विफल",
+    "translationDownloadFailed": "यह अनुवाद डाउनलोड नहीं हो सका। कृपया अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।",
+    "tafseerDownloadFailed": "यह तफ़सीर डाउनलोड नहीं हो सकी। कृपया अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।",
+    "deleteTranslationTitle": "अनुवाद हटाएँ",
+    "deleteTafseerTitle": "तफ़सीर हटाएँ",
+    "deleteMessage": "क्या “{{name}}” को हटाएँ? आप इसे बाद में फिर डाउनलोड कर सकते हैं।",
+    "available": "उपलब्ध",
+    "activeTranslation": "सक्रिय अनुवाद",
+    "activeTafseer": "सक्रिय तफ़सीर",
+    "active": "सक्रिय",
+    "noTranslations": "कोई अनुवाद नहीं मिला",
+    "noTafaseer": "कोई तफ़सीर नहीं मिली",
+    "downloadInProgress": "डाउनलोड जारी है",
+    "waitForDownload": "कृपया दूसरा डाउनलोड शुरू करने से पहले वर्तमान डाउनलोड पूरा होने तक प्रतीक्षा करें।"
+  },
+  "browse": {
+    "browseAll": "सभी देखें",
+    "allSurahs": "सभी सूरतें",
+    "browseRecitersForSurah": "क़ारी देखें - {{surah}}",
+    "chooseReciterForSurah": "एक क़ारी चुनें · {{surah}}",
+    "allChip": "सभी",
+    "rewayahSeparator": "अन",
+    "searchReciters": "क़ारी खोजें…",
+    "hasPhoto": "फ़ोटो सहित",
+    "recitersFound_one": "वर्तमान फ़िल्टर से {{count}} क़ारी मिला",
+    "recitersFound_other": "वर्तमान फ़िल्टर से {{count}} क़ारी मिले",
+    "clearAll": "सभी साफ़ करें",
+    "reciterCount_one": "{{count}} क़ारी",
+    "reciterCount_other": "{{count}} क़ारी",
+    "searchSurahs": "सूरतें खोजें…"
+  },
+  "search": {
+    "placeholder": "सूरतें, क़ारी या आयतें खोजें",
+    "recentSearches": "हालिया खोजें",
+    "noRecent": "कोई हालिया खोज नहीं",
+    "noRecentHint": "आपका खोज इतिहास यहाँ दिखाई देगा",
+    "noResultsHint": "अलग शब्दों से प्रयास करें या वर्तनी जाँचें",
+    "all": "सभी",
+    "topResult": "शीर्ष परिणाम",
+    "reciteToSearch": "तिलावत से खोजें",
+    "reciteToSearchHint": "कुछ शब्द तिलावत करें और बयान आयत खोज देगा।"
+  },
+  "systemPlaylist": {
+    "invalidId": "अमान्य प्लेलिस्ट आईडी",
+    "notFound": "प्लेलिस्ट नहीं मिली"
+  },
+  "adhkar": {
+    "saved": "सहेजे गए",
+    "count_one": "{{count}} ज़िक्र",
+    "count_other": "{{count}} अज़कार",
+    "noSavedYet": "अभी कोई अज़कार सहेजे नहीं गए",
+    "noSavedHint": "यहाँ सहेजने के लिए किसी भी ज़िक्र के बुकमार्क आइकन पर टैप करें",
+    "noSaved": "कोई सहेजे गए अज़कार नहीं",
+    "noneFound": "कोई अज़कार नहीं मिले",
+    "play": "अज़कार चलाएँ",
+    "pause": "अज़कार रोकें",
+    "stopSession": "अज़कार बंद करें",
+    "openPlaying": "चल रहा ज़िक्र खोलें",
+    "jumpToPlaying": "अभी चल रहा है",
+    "position": "{{total}} में से {{current}}",
+    "dhikrPosition": "{{total}} में से ज़िक्र {{current}}",
+    "remaining_one": "{{count}} शेष",
+    "remaining_other": "{{count}} शेष",
+    "dhikr": "ज़िक्र",
+    "shareCategory": "{{appName}} पर {{title}} देखें",
+    "shareDhikr": "{{appName}} पर यह ज़िक्र देखें"
+  },
+  "hero": {
+    "surahOfTheDay": "आज की सूरा",
+    "continueReading": "पढ़ना जारी रखें",
+    "continueListening": "सुनना जारी रखें",
+    "browseAllSurahs": "सभी {{total}} सूरतें देखें",
+    "verses": "आयतें",
+    "number": "क्रम"
+  },
+  "randomHero": {
+    "findFailed": "यादृच्छिक तिलावत नहीं मिल सकी। कृपया फिर प्रयास करें।",
+    "playing": "{{reciter}} की आवाज़ में {{surah}} चल रही है",
+    "playFailed": "यादृच्छिक तिलावत नहीं चल सकी। कृपया फिर प्रयास करें।",
+    "shuffleListen": "शफ़ल करें और सुनें",
+    "letQuranSurprise": "क़ुरआन की नई खूबसूरती महसूस करें",
+    "discover": "खोजें",
+    "hearSomethingNew": "कुछ नया सुनें",
+    "explore": "अन्वेषण करें",
+    "discoverNewVoice": "एक नई आवाज़ सुनें",
+    "randomRecitation": "यादृच्छिक तिलावत",
+    "surpriseMe": "मुझे चौंकाएँ",
+    "exploreUnexpected": "कुछ अनूठा अनुभव करें",
+    "randomMix": "यादृच्छिक चयन",
+    "chosenForMoment": "ठीक इस पल के लिए चुनी गई तिलावत"
+  },
+  "adhkarHero": {
+    "title_one": "सहेजा गया ज़िक्र",
+    "title_other": "सहेजे गए अज़कार",
+    "yourCollection": "आपका संग्रह"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "पूरा संग्रह देखें",
+      "everyReciter": "हर क़ारी को जानें",
+      "everyVoice": "हर आवाज़, एक जगह",
+      "worldOfRecitations": "तिलावतों की दुनिया",
+      "allRecitersAwait": "सभी क़ारी आपकी प्रतीक्षा में",
+      "oneTap": "हर क़ारी, एक टैप में"
+    },
+    "labels": {
+      "allReciters": "सभी क़ारी",
+      "browseVoices": "आवाज़ें देखें",
+      "discover": "खोजें",
+      "fullLibrary": "पूरी लाइब्रेरी",
+      "explore": "अन्वेषण",
+      "browse": "ब्राउज़ करें"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} रिवायत उपलब्ध",
+    "rewayatAvailable_other": "{{count}} रिवायतें उपलब्ध"
+  },
+  "filters": {
+    "title": "क़ारी फ़िल्टर करें",
+    "recitationStyles": "तिलावत की शैलियाँ",
+    "rewayatTypes": "रिवायत के प्रकार"
+  },
+  "surahItem": {
+    "a11yName": "सूरा {{name}}",
+    "a11yPlaying": "अभी चल रहा है",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "सूरा चलाता है",
+    "makkah": "मक्की",
+    "madinah": "मदनी",
+    "moreOptions": "और विकल्प",
+    "moreOptionsHint": "इस सूरा के अतिरिक्त विकल्पों का मेनू खोलता है",
+    "verses_one": "{{count}} आयत",
+    "verses_other": "{{count}} आयतें",
+    "a11yReadHint": "मुसहफ़ में सूरा खोलता है",
+    "a11yPlayAction": "चलाएँ",
+    "a11yMoreAction": "और विकल्प",
+    "columnSurah": "सूरा",
+    "columnRevelation": "नुज़ूल",
+    "columnVerses": "आयतें"
+  },
+  "sort": {
+    "asc": "क्रम",
+    "desc": "उल्टा",
+    "revelation": "नुज़ूल"
+  },
+  "juz": {
+    "amma": "अम्मा पारा"
+  },
+  "home": {
+    "myRecitations": "मेरी तिलावतें",
+    "upload": "अपलोड",
+    "continueListening": "सुनना जारी रखें",
+    "newToQuran": "क़ुरआन में नए हैं? यहाँ से शुरू करें",
+    "yourFavorites": "आपके पसंदीदा",
+    "featuredReciters": "प्रमुख क़ारी",
+    "seeMore": "और देखें",
+    "followAlong": "तिलावत के साथ चलें",
+    "yourPlaylists": "आपकी प्लेलिस्ट",
+    "exclusives": "विशेष संकलन",
+    "bestForTajweed": "तजवीद के लिए श्रेष्ठ",
+    "bestForMemorization": "हिफ़्ज़ के लिए श्रेष्ठ",
+    "exploreByRewayah": "रिवायत के अनुसार देखें",
+    "fromYourCollection": "आपके संग्रह से"
+  },
+  "reciterBrowse": {
+    "title": "क़ारी देखें",
+    "noneFound": "कोई क़ारी नहीं मिला"
+  },
+  "network": {
+    "offline": "इंटरनेट कनेक्शन नहीं है",
+    "restored": "कनेक्शन बहाल हो गया",
+    "showingCached": "कैश किया गया डेटा दिखाया जा रहा है",
+    "backendUnreachable": "सर्वर तक नहीं पहुँचा जा सका"
+  },
+  "errorBoundary": {
+    "message": "इस स्क्रीन पर {{appName}} में एक अप्रत्याशित त्रुटि आई है। आपके डाउनलोड और सहेजे गए आइटम सुरक्षित हैं।",
+    "repeat": "{{appName}} में बार-बार त्रुटियाँ आ रही हैं। कृपया ऐप को पूरी तरह बंद करके फिर से खोलें।"
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} अक्षर"
+  },
+  "cards": {
+    "lovedSurahs": "दिलपसंद सूरतें",
+    "recitations_one": "{{count}} तिलावत",
+    "recitations_other": "{{count}} तिलावतें",
+    "downloadedCount_one": "डाउनलोड • {{count}} सूरा",
+    "downloadedCount_other": "डाउनलोड • {{count}} सूरतें"
+  },
+  "duration": {
+    "seconds": "{{value}} से",
+    "minutes": "{{value}} मि",
+    "hours": "{{value}} घं"
+  },
+  "languages": {
+    "en": "अंग्रेज़ी",
+    "ar": "अरबी",
+    "fr": "फ़्रेंच",
+    "de": "जर्मन",
+    "es": "स्पेनिश",
+    "pt": "पुर्तगाली",
+    "ru": "रूसी",
+    "tr": "तुर्की",
+    "ur": "उर्दू",
+    "id": "इंडोनेशियाई",
+    "ms": "मलय",
+    "bn": "बंगाली",
+    "hi": "हिन्दी",
+    "fa": "फ़ारसी",
+    "zh": "चीनी",
+    "ja": "जापानी",
+    "ko": "कोरियाई",
+    "it": "इतालवी",
+    "nl": "डच",
+    "pl": "पोलिश",
+    "sv": "स्वीडिश",
+    "th": "थाई",
+    "vi": "वियतनामी",
+    "ha": "हौसा",
+    "so": "सोमाली",
+    "sw": "स्वाहिली",
+    "am": "अम्हारिक",
+    "az": "अज़रबैजानी",
+    "bs": "बोस्नियाई",
+    "cs": "चेक",
+    "dv": "दिवेही",
+    "ku": "कुर्दिश",
+    "ml": "मलयालम",
+    "no": "नॉर्वेजियन",
+    "ro": "रोमानियाई",
+    "sq": "अल्बानियाई",
+    "ta": "तमिल",
+    "tt": "तातार",
+    "ug": "उइग़ुर",
+    "uz": "उज़्बेक"
+  },
+  "tafseerNames": {
+    "169": "तफ़सीर इब्ने कसीर (संक्षिप्त)",
+    "381": "तफ़सीर फ़त्हुल मजीद",
+    "16": "तफ़सीर मुयस्सर",
+    "165": "तफ़सीर अहसनुल बयान",
+    "166": "तफ़सीर अबू बक्र ज़करिया",
+    "93": "अत-तफ़सीरुल वसीत (तनतावी)",
+    "14": "तफ़सीर इब्ने कसीर",
+    "15": "तफ़सीर अत-तबरी",
+    "164": "तफ़सीर इब्ने कसीर",
+    "90": "तफ़सीर अल-क़ुर्तुबी",
+    "168": "मआरिफ़ुल क़ुरआन",
+    "91": "तफ़सीर अस-सा'दी",
+    "170": "तफ़सीर अस-सा'दी",
+    "94": "तफ़सीर अल-बग़वी",
+    "157": "फ़ी ज़िलालिल क़ुरआन",
+    "804": "रेबार कुर्दिश तफ़सीर",
+    "817": "तज़किरुल क़ुरआन (मौलाना वहीदुद्दीन ख़ान)",
+    "160": "तफ़सीर इब्ने कसीर",
+    "818": "तज़किरुल क़ुरआन",
+    "159": "बयानुल क़ुरआन"
+  }
+}

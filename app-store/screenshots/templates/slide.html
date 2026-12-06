@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8"/>
+<style>
+  {{FONT_FACES}}
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  html, body {
+    width: {{WIDTH}}px;
+    height: {{HEIGHT}}px;
+    overflow: hidden;
+    background: {{BG_BASE}};
+    color: #F8FAFC;
+    font-family: {{FONT_STACK}};
+    -webkit-font-smoothing: antialiased;
+  }
+  .canvas {
+    position: relative;
+    width: {{WIDTH}}px;
+    height: {{HEIGHT}}px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: {{TOP_PAD}}px;
+    padding-inline: {{SIDE_PAD}}px;
+    overflow: hidden;
+  }
+  .mesh {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+  .header {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: {{HEADER_GAP}}px;
+    margin-bottom: {{DEVICE_GAP}}px;
+  }
+  .brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: {{BADGE_ICON_GAP}}px;
+    padding: {{BADGE_PAD_Y}}px {{BADGE_PAD_X}}px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1.5px solid {{ACCENT_BORDER}};
+    color: {{ACCENT_SOFT}};
+    font-size: {{BADGE_SIZE}}px;
+    font-weight: 700;
+    letter-spacing: {{BADGE_TRACKING}};
+    line-height: {{BADGE_LINE_HEIGHT}};
+  }
+  .brand-star {
+    width: {{BADGE_ICON_SIZE}}px;
+    height: {{BADGE_ICON_SIZE}}px;
+    color: {{ACCENT}};
+    flex-shrink: 0;
+  }
+  .headline {
+    font-size: {{HEADLINE_SIZE}}px;
+    font-weight: 800;
+    line-height: {{HEADLINE_LINE_HEIGHT}};
+    color: #FFFFFF;
+    max-width: 94%;
+    text-wrap: balance;
+  }
+  .subheadline {
+    font-size: {{SUBHEADLINE_SIZE}}px;
+    font-weight: 500;
+    line-height: {{SUBHEADLINE_LINE_HEIGHT}};
+    color: rgba(241, 245, 249, 0.84);
+    max-width: 88%;
+    text-wrap: balance;
+  }
+  .device-stage {
+    position: relative;
+    z-index: 2;
+    width: {{DEVICE_WIDTH}}px;
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .device-frame {
+    position: relative;
+    width: {{DEVICE_WIDTH}}px;
+    height: {{DEVICE_HEIGHT}}px;
+    border-radius: {{DEVICE_RADIUS}}px;
+    padding: {{BEZEL_SIZE}}px;
+    background: linear-gradient(155deg, rgba(255,255,255,0.28) 0%, rgba(148,163,184,0.14) 45%, rgba(15,23,42,0.72) 100%);
+    box-shadow:
+      0 42px 110px rgba(0, 0, 0, 0.62),
+      0 0 0 2px rgba(255, 255, 255, 0.14),
+      0 0 90px {{ACCENT_GLOW}};
+  }
+  .device-screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: {{SCREEN_RADIUS}}px;
+    overflow: hidden;
+    background: #0D141B;
+    display: flex;
+    flex-direction: column;
+  }
+  .dynamic-island {
+    display: {{ISLAND_DISPLAY}};
+    position: absolute;
+    top: {{ISLAND_TOP}}px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: {{ISLAND_WIDTH}}px;
+    height: {{ISLAND_HEIGHT}}px;
+    border-radius: 999px;
+    background: #030712;
+    z-index: 10;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.08);
+  }
+  .raw-screenshot {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  /* Styled placeholder screen when raw Maestro capture is not yet present */
+  .mockup {
+    width: 100%;
+    height: 100%;
+    padding: {{MOCKUP_TOP_PAD}}px {{MOCKUP_SIDE_PAD}}px {{MOCKUP_SIDE_PAD}}px;
+    display: flex;
+    flex-direction: column;
+    gap: {{MOCKUP_GAP}}px;
+    background: radial-gradient(circle at 50% 0%, {{MOCKUP_TINT}}, #0B1117 65%);
+  }
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: {{STATUS_SIZE}}px;
+    font-weight: 700;
+    color: rgba(248, 250, 252, 0.85);
+    direction: ltr;
+    padding-inline: 8px;
+  }
+  .status-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: rgba(248, 250, 252, 0.78);
+  }
+  .mockup-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: {{CARD_RADIUS}}px;
+    padding: {{CARD_PAD}}px;
+    display: flex;
+    flex-direction: column;
+    gap: {{CARD_GAP}}px;
+  }
+  .mockup-app-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+  }
+  .mockup-title {
+    font-size: {{MOCKUP_TITLE_SIZE}}px;
+    font-weight: 700;
+    color: #FFFFFF;
+    line-height: {{MOCKUP_LINE_HEIGHT}};
+  }
+  .mockup-subtitle {
+    font-size: {{MOCKUP_SUB_SIZE}}px;
+    color: {{ACCENT_SOFT}};
+    font-weight: 600;
+    line-height: {{MOCKUP_LINE_HEIGHT}};
+  }
+  .mockup-arabic-box {
+    background: rgba(255, 255, 255, 0.045);
+    border: 1.5px solid {{ACCENT_BORDER}};
+    border-radius: {{CARD_RADIUS}}px;
+    padding: {{CARD_PAD}}px;
+    text-align: center;
+    direction: rtl;
+  }
+  .arabic-verse {
+    font-family: 'UthmanicHafs', 'ScheherazadeNew', 'IBMPlexSansArabic', serif;
+    font-size: {{ARABIC_SIZE}}px;
+    line-height: 1.85;
+    color: #FFFFFF;
+  }
+  .arabic-highlight {
+    display: inline;
+    background: {{ACCENT_HIGHLIGHT}};
+    padding: 4px 14px;
+    border-radius: 12px;
+  }
+  .mockup-highlight-text {
+    font-size: {{MOCKUP_HIGHLIGHT_SIZE}}px;
+    font-weight: 600;
+    color: #F8FAFC;
+    line-height: {{MOCKUP_LINE_HEIGHT}};
+  }
+  .reciter-hero {
+    display: flex;
+    align-items: center;
+    gap: {{CARD_GAP}}px;
+  }
+  .reciter-avatar {
+    width: {{AVATAR_SIZE}}px;
+    height: {{AVATAR_SIZE}}px;
+    border-radius: 24px;
+    object-fit: cover;
+    border: 2px solid {{ACCENT_BORDER}};
+    flex-shrink: 0;
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .chip {
+    padding: 10px 20px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-size: {{CHIP_SIZE}}px;
+    font-weight: 600;
+    color: #E2E8F0;
+  }
+  .chip.active {
+    background: {{ACCENT_HIGHLIGHT}};
+    border-color: {{ACCENT}};
+    color: #FFFFFF;
+  }
+  .waveform {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    height: {{WAVE_HEIGHT}}px;
+    direction: ltr;
+  }
+  .wave-bar {
+    width: 10px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, {{ACCENT}}, {{ACCENT_SOFT}});
+  }
+  .tasbeeh-ring {
+    width: {{RING_SIZE}}px;
+    height: {{RING_SIZE}}px;
+    margin: 8px auto;
+    border-radius: 50%;
+    border: 10px solid rgba(255,255,255,0.1);
+    border-top-color: {{ACCENT}};
+    border-right-color: {{ACCENT_SOFT}};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: {{RING_TEXT_SIZE}}px;
+    font-weight: 800;
+    color: #FFFFFF;
+  }
+  .mockup-footer {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: {{META_SIZE}}px;
+    color: rgba(226, 232, 240, 0.8);
+    font-weight: 600;
+  }
+  .footer-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: {{ACCENT_SOFT}};
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <svg class="mesh" width="{{WIDTH}}" height="{{HEIGHT}}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="mg1" cx="0.18" cy="0.14" r="0.52">
+        <stop offset="0%" stop-color="{{PALETTE_0}}" stop-opacity="0.34"/>
+        <stop offset="100%" stop-color="{{PALETTE_0}}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="mg2" cx="0.86" cy="0.32" r="0.46">
+        <stop offset="0%" stop-color="{{PALETTE_1}}" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="{{PALETTE_1}}" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="mg3" cx="0.50" cy="0.92" r="0.55">
+        <stop offset="0%" stop-color="{{PALETTE_2}}" stop-opacity="0.24"/>
+        <stop offset="100%" stop-color="{{PALETTE_2}}" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="{{WIDTH}}" height="{{HEIGHT}}" fill="url(#mg1)"/>
+    <rect width="{{WIDTH}}" height="{{HEIGHT}}" fill="url(#mg2)"/>
+    <rect width="{{WIDTH}}" height="{{HEIGHT}}" fill="url(#mg3)"/>
+  </svg>
+
+  <header class="header">
+    <div class="brand-pill">
+      <svg class="brand-star" viewBox="0 0 1023 872" xmlns="http://www.w3.org/2000/svg">
+        <path d="{{STARBURST_PATH}}" fill="currentColor"/>
+      </svg>
+      <span>{{BADGE}}</span>
+    </div>
+    <h1 class="headline">{{HEADLINE}}</h1>
+    <p class="subheadline">{{SUBHEADLINE}}</p>
+  </header>
+
+  <main class="device-stage">
+    <div class="device-frame">
+      <div class="device-screen">
+        <div class="dynamic-island"></div>
+        {{SCREEN_CONTENT}}
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

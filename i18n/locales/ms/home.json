@@ -1,0 +1,253 @@
+{
+  "translations": {
+    "title": "Terjemahan & Tafsir",
+    "downloadFailedTitle": "Muat Turun Gagal",
+    "translationDownloadFailed": "Tidak dapat memuat turun terjemahan ini. Sila semak sambungan internet anda dan cuba lagi.",
+    "tafseerDownloadFailed": "Tidak dapat memuat turun tafsir ini. Sila semak sambungan internet anda dan cuba lagi.",
+    "deleteTranslationTitle": "Padam Terjemahan",
+    "deleteTafseerTitle": "Padam Tafsir",
+    "deleteMessage": "Alih keluar \"{{name}}\"? Anda boleh memuat turunnya semula kemudian.",
+    "available": "TERSEDIA",
+    "activeTranslation": "TERJEMAHAN AKTIF",
+    "activeTafseer": "TAFSIR AKTIF",
+    "active": "Aktif",
+    "noTranslations": "Tiada terjemahan ditemui",
+    "noTafaseer": "Tiada tafsir ditemui",
+    "downloadInProgress": "Muat Turun Sedang Berjalan",
+    "waitForDownload": "Sila tunggu sehingga muat turun semasa selesai sebelum memulakan yang lain."
+  },
+  "browse": {
+    "browseAll": "Layari Semua",
+    "allSurahs": "Semua Surah",
+    "browseRecitersForSurah": "Layari Qari - {{surah}}",
+    "chooseReciterForSurah": "Pilih qari · {{surah}}",
+    "allChip": "Semua",
+    "rewayahSeparator": "daripada",
+    "searchReciters": "Cari qari...",
+    "hasPhoto": "Ada foto",
+    "recitersFound_other": "{{count}} qari ditemui dengan penapis semasa",
+    "clearAll": "Kosongkan Semua",
+    "reciterCount_other": "{{count}} qari",
+    "searchSurahs": "Cari surah..."
+  },
+  "search": {
+    "placeholder": "Cari surah, qari atau ayat",
+    "recentSearches": "Carian terkini",
+    "noRecent": "Tiada carian terkini",
+    "noRecentHint": "Sejarah carian anda akan dipaparkan di sini",
+    "noResultsHint": "Cuba kata kunci lain atau semak ejaan",
+    "all": "Semua",
+    "topResult": "Hasil teratas",
+    "reciteToSearch": "Baca untuk mencari",
+    "reciteToSearchHint": "Bacakan beberapa perkataan dan Bayaan akan mencari ayat tersebut."
+  },
+  "systemPlaylist": {
+    "invalidId": "ID senarai main tidak sah",
+    "notFound": "Senarai main tidak ditemui"
+  },
+  "adhkar": {
+    "saved": "Disimpan",
+    "count_other": "{{count}} zikir",
+    "noSavedYet": "Belum ada zikir disimpan",
+    "noSavedHint": "Ketik ikon penanda buku pada mana-mana zikir untuk menyimpannya di sini",
+    "noSaved": "Tiada zikir disimpan",
+    "noneFound": "Tiada zikir ditemui",
+    "play": "Mainkan zikir",
+    "pause": "Jedakan zikir",
+    "stopSession": "Hentikan zikir",
+    "openPlaying": "Buka zikir yang sedang dimainkan",
+    "jumpToPlaying": "Sedang dimainkan",
+    "position": "{{current}} daripada {{total}}",
+    "dhikrPosition": "Zikir {{current}} daripada {{total}}",
+    "remaining_other": "Berbaki {{count}}",
+    "dhikr": "Zikir",
+    "shareCategory": "Lihat {{title}} di {{appName}}",
+    "shareDhikr": "Lihat zikir ini di {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SURAH HARIAN",
+    "continueReading": "TERUSKAN MEMBACA",
+    "continueListening": "TERUSKAN MENDENGAR",
+    "browseAllSurahs": "Layari semua {{total}} surah",
+    "verses": "Ayat",
+    "number": "Nombor"
+  },
+  "randomHero": {
+    "findFailed": "Gagal mencari tilawah rawak. Sila cuba lagi.",
+    "playing": "Memainkan {{surah}} oleh {{reciter}}",
+    "playFailed": "Gagal memainkan tilawah rawak. Sila cuba lagi.",
+    "shuffleListen": "Rawak & Dengar",
+    "letQuranSurprise": "Biarkan al-Quran mengejutkan anda",
+    "discover": "Temui",
+    "hearSomethingNew": "Dengarkan sesuatu yang baharu",
+    "explore": "Terokai",
+    "discoverNewVoice": "Temui suara baharu",
+    "randomRecitation": "Tilawah Rawak",
+    "surpriseMe": "Kejutkan saya",
+    "exploreUnexpected": "Terokai yang tidak dijangka",
+    "randomMix": "Campuran Rawak",
+    "chosenForMoment": "Tilawah yang dipilih khas untuk saat ini"
+  },
+  "adhkarHero": {
+    "title_other": "ZIKIR DISIMPAN",
+    "yourCollection": "Koleksi anda"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Layari Koleksi Penuh",
+      "everyReciter": "Terokai Setiap Qari",
+      "everyVoice": "Setiap Suara, Satu Tempat",
+      "worldOfRecitations": "Dunia Tilawah",
+      "allRecitersAwait": "Semua Qari Menanti",
+      "oneTap": "Setiap Qari, Satu Ketikan"
+    },
+    "labels": {
+      "allReciters": "Semua Qari",
+      "browseVoices": "Layari Suara",
+      "discover": "Temui",
+      "fullLibrary": "Pustaka Penuh",
+      "explore": "Terokai",
+      "browse": "Layari"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_other": "{{count}} riwayat tersedia"
+  },
+  "filters": {
+    "title": "Tapis Qari",
+    "recitationStyles": "Gaya Tilawah",
+    "rewayatTypes": "Jenis Riwayat"
+  },
+  "surahItem": {
+    "a11yName": "Surah {{name}}",
+    "a11yPlaying": "sedang dimainkan",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Memainkan surah",
+    "makkah": "Makkiyah",
+    "madinah": "Madaniyah",
+    "moreOptions": "Pilihan lanjut",
+    "moreOptionsHint": "Membuka menu dengan tindakan tambahan untuk Surah ini",
+    "verses_other": "{{count}} ayat",
+    "a11yReadHint": "Membuka surah dalam mushaf",
+    "a11yPlayAction": "Main",
+    "a11yMoreAction": "Pilihan lanjut",
+    "columnSurah": "Surah",
+    "columnRevelation": "Nuzul",
+    "columnVerses": "Ayat"
+  },
+  "sort": {
+    "asc": "Menaik",
+    "desc": "Menurun",
+    "revelation": "Nuzul"
+  },
+  "juz": {
+    "amma": "Juzuk 'Amma"
+  },
+  "home": {
+    "myRecitations": "Tilawah Saya",
+    "upload": "Muat naik",
+    "continueListening": "Teruskan Mendengar",
+    "newToQuran": "Baharu dengan Al-Quran? Mulakan di Sini",
+    "yourFavorites": "Kegemaran Anda",
+    "featuredReciters": "Qari Pilihan",
+    "seeMore": "Lihat Lagi",
+    "followAlong": "Ikuti Bacaan",
+    "yourPlaylists": "Senarai Main Anda",
+    "exclusives": "Eksklusif",
+    "bestForTajweed": "Terbaik untuk Tajwid",
+    "bestForMemorization": "Terbaik untuk Hafazan",
+    "exploreByRewayah": "Terokai mengikut Riwayat",
+    "fromYourCollection": "Daripada Koleksi Anda"
+  },
+  "reciterBrowse": {
+    "title": "Layari Qari",
+    "noneFound": "Tiada qari ditemui"
+  },
+  "network": {
+    "offline": "Tiada sambungan internet",
+    "restored": "Sambungan dipulihkan",
+    "showingCached": "Memaparkan data cache",
+    "backendUnreachable": "Pelayan tidak dapat dihubungi"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} mengalami ralat yang tidak dijangka pada skrin ini. Muat turun dan item tersimpan anda selamat.",
+    "repeat": "{{appName}} terus mengalami ralat. Sila tutup aplikasi sepenuhnya dan buka semula."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} aksara"
+  },
+  "cards": {
+    "lovedSurahs": "Surah Disukai",
+    "recitations_other": "{{count}} tilawah",
+    "downloadedCount_other": "Dimuat turun • {{count}} surah"
+  },
+  "duration": {
+    "seconds": "{{value}}s",
+    "minutes": "{{value}}m",
+    "hours": "{{value}}j"
+  },
+  "languages": {
+    "en": "Inggeris",
+    "ar": "Arab",
+    "fr": "Perancis",
+    "de": "Jerman",
+    "es": "Sepanyol",
+    "pt": "Portugis",
+    "ru": "Rusia",
+    "tr": "Turki",
+    "ur": "Urdu",
+    "id": "Indonesia",
+    "ms": "Melayu",
+    "bn": "Benggali",
+    "hi": "Hindi",
+    "fa": "Parsi",
+    "zh": "Cina",
+    "ja": "Jepun",
+    "ko": "Korea",
+    "it": "Itali",
+    "nl": "Belanda",
+    "pl": "Poland",
+    "sv": "Sweden",
+    "th": "Thai",
+    "vi": "Vietnam",
+    "ha": "Hausa",
+    "so": "Somali",
+    "sw": "Swahili",
+    "am": "Amhara",
+    "az": "Azerbaijan",
+    "bs": "Bosnia",
+    "cs": "Czech",
+    "dv": "Divehi",
+    "ku": "Kurdi",
+    "ml": "Malayalam",
+    "no": "Norway",
+    "ro": "Romania",
+    "sq": "Albania",
+    "ta": "Tamil",
+    "tt": "Tatar",
+    "ug": "Uyghur",
+    "uz": "Uzbek"
+  },
+  "tafseerNames": {
+    "169": "Tafsir Ibn Kathir (Ringkasan)",
+    "381": "Tafsir Fathul Majid",
+    "16": "Tafsir al-Muyassar",
+    "165": "Tafsir Ahsanul Bayan",
+    "166": "Tafsir Abu Bakr Zakaria",
+    "93": "Al-Tafsir al-Wasit (Tantawi)",
+    "14": "Tafsir Ibn Kathir",
+    "15": "Tafsir al-Tabari",
+    "164": "Tafsir Ibn Kathir",
+    "90": "Tafsir al-Qurtubi",
+    "168": "Ma'arif al-Quran",
+    "91": "Tafsir al-Sa'di",
+    "170": "Tafsir al-Sa'di",
+    "94": "Tafsir al-Baghawi",
+    "157": "Fi Zilal al-Quran",
+    "804": "Tafsir Rebar (Kurdi)",
+    "817": "Tazkirul Quran (Maulana Wahiduddin Khan)",
+    "160": "Tafsir Ibn Kathir",
+    "818": "Tazkirul Quran",
+    "159": "Bayanul Quran"
+  }
+}

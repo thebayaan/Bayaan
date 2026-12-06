@@ -235,7 +235,7 @@ function surahSecondaryLabel(surah: Surah): string {
 // @ai-end
 
 // @ai-start
-function parseSearchQuery(
+export function parseSearchQuery(
   query: string,
   surahStartPages: Record<number, number>,
   pageToSurah: Record<number, number>,
@@ -247,8 +247,11 @@ function parseSearchQuery(
   const lower = q.toLowerCase();
   const results: SearchResultItem[] = [];
 
-  // 1. "page N" or "pg N"
-  const pageMatch = q.match(/^(?:page|pg|صفحه|ص)\s*(\d+)$/i);
+  // 1. "page N" or "pg N" (and Wave 1 localized commands: ar/ur/id/ms/tr/fr/bn)
+  // Note: Urdu `صفحہ` folds `ہ -> ه` via normalizeSearchText -> `صفحه`.
+  const pageMatch = q.match(
+    /^(?:page|pg|صفحه|ص|halaman|hal|muka surat|sayfa|sf|পৃষ্ঠা|পাতা)\s*(\d+)$/i,
+  );
   if (pageMatch) {
     const page = parseInt(pageMatch[1], 10);
     if (page >= 1 && page <= 604) {
@@ -262,10 +265,19 @@ function parseSearchQuery(
     return results;
   }
 
-  // 2. Show all Juz list if typing "juz" or "jz"
+  // 2. Show all Juz list if typing "juz" / "jz" or Wave 1 equivalents
+  // Note: Urdu `پارہ` folds `ہ -> ه` -> `پاره`; `پارے` folds `ے -> ي` -> `پاري`.
   if (
     lower === 'juz' ||
     lower === 'jz' ||
+    lower === 'juzuk' ||
+    lower === 'para' ||
+    lower === 'پاره' ||
+    lower === 'پاري' ||
+    lower === 'cüz' ||
+    lower === 'cuz' ||
+    lower === 'পারা' ||
+    lower === 'জুজ' ||
     lower === 'جزء' ||
     lower === 'الاجزاء'
   ) {
@@ -282,17 +294,27 @@ function parseSearchQuery(
     return results;
   }
 
-  // 3. "juz N", "j N", "jz N" or common names like "Amma"
-  const juzMatch = q.match(/^(?:juz|j|jz|الجزء|جزء|ج)\s*(\d+)$/i);
+  // 3. "juz N", "para N", "پارہ N", "cüz N", "পারা N", or common names like "Amma"
+  const juzMatch = q.match(
+    /^(?:juzuk|juz|j|jz|para|پاره|cüz|cuz|পারা|জুজ|الجزء|جزء|ج)\s*(\d+)$/i,
+  );
   const juzNames: Record<string, number> = {
     amma: 30,
+    amme: 30,
     'juz amma': 30,
+    'para amma': 30,
+    'cüz amme': 30,
+    'cuz amme': 30,
     tabarak: 29,
     'juz tabarak': 29,
+    'para tabarak': 29,
     عم: 30,
     'جزء عم': 30,
+    'پاره عم': 30,
     تبارك: 29,
     'جزء تبارك': 29,
+    'پاره تبارك': 29,
+    'পারা আম্মা': 30,
   };
 
   if (juzMatch || juzNames[lower]) {

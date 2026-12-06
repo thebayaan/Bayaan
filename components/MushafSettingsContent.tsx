@@ -60,7 +60,6 @@ import {
   getDisplayValue,
   DISPLAY_MIN,
   DISPLAY_MAX,
-  REWAYAH_FALLBACK_RENDERER_LABEL, // @ai
   type MushafRenderer,
   type MushafScrollDirection,
   type MushafArabicTextWeight,
@@ -1452,7 +1451,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
       {mushafRenderer === 'dk_indopak' && (
         <Text style={styles.helperText}>
           {t('mushafSettings.indopakHafsOnly', {
-            font: REWAYAH_FALLBACK_RENDERER_LABEL,
+            font: t('mushafSettings.fonts.dkV2.label'),
           })}
         </Text>
       )}

@@ -16,10 +16,14 @@ describe('rankSurahs', () => {
     '112',
     '١١٢',
     '۱۱۲',
+    '১১২',
     ' ١١٢ ',
     '\u200f١١٢\u200f',
     'surah 112',
     'سورة ١١٢',
+    'sourate 112',
+    'sure 112',
+    'সূরা ১১২',
   ])('treats %s as surah number 112', query => {
     expect(rankSurahs(query).map(s => s.id)).toEqual([112]);
   });
@@ -60,6 +64,12 @@ describe('rankSurahs', () => {
     ['سورة رقم ٣٦', 36],
     ['surah e yaseen', 36],
     ['surah-e-rahman', 55],
+    ['sourate yasin', 36],
+    ['sure yasin', 36],
+    ['yasin suresi', 36],
+    ['fatıha suresi', 1],
+    ['সূরা ৩৬', 36],
+    ['সুরা ৩৬', 36],
   ])('ignores the surah word anywhere: %s', (query, id) => {
     expect(rankSurahs(query)[0]?.id).toBe(id);
   });

@@ -1,0 +1,101 @@
+{
+  "locale": "ar",
+  "featureGraphic": {
+    "badge": "مجاني 100% وبلا إعلانات",
+    "headline": "اقرأ واستمع وتدبّر",
+    "subheadline": "مصحف الخط الرقمي، 200+ قارئ وأذكار يومية"
+  },
+  "slides": [
+    {
+      "id": "01-mushaf",
+      "rawName": "01-mushaf.png",
+      "theme": "emerald",
+      "badge": "مصحف الخط الرقمي",
+      "headline": "مصحف عثماني فائق الوضوح",
+      "subheadline": "تابع كل آية مباشرةً مع تمييز متزامن للتلاوة الصوتية",
+      "mockup": {
+        "screen": "mushaf",
+        "title": "سورة الفاتحة",
+        "subtitle": "صفحة 1 · الجزء 1",
+        "highlight": "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
+        "meta": "المتابعة مع التلاوة · حفص عن عاصم"
+      }
+    },
+    {
+      "id": "02-reciters",
+      "rawName": "02-reciters.png",
+      "theme": "sapphire",
+      "badge": "200+ قارئ دون إنترنت",
+      "headline": "أكثر من 200 قارئ",
+      "subheadline": "نزّل السور والمصاحف للاستماع المتواصل دون اتصال",
+      "mockup": {
+        "screen": "reciters",
+        "title": "مشاري راشد العفاسي",
+        "subtitle": "سورة الكهف · متاح دون إنترنت",
+        "highlight": "عبد الباسط · الحصري · الشريم",
+        "meta": "مرتّل ومجوّد ومعلّم",
+        "reciterImage": "Mishary-Alafasi.jpeg"
+      }
+    },
+    {
+      "id": "03-rewayat",
+      "rawName": "03-rewayat.png",
+      "theme": "gold",
+      "badge": "8 روايات معتمدة",
+      "headline": "ثماني روايات قرآنية",
+      "subheadline": "تنقّل بسهولة بين حفص وورش وقالون وشعبة والدوري والسوسي",
+      "mockup": {
+        "screen": "rewayat",
+        "title": "اختر الرواية",
+        "subtitle": "مصحف مخصّص وتلاوات متوافقة",
+        "highlight": "حفص · ورش · قالون · شعبة · الدوري · السوسي",
+        "meta": "8 روايات موثّقة"
+      }
+    },
+    {
+      "id": "04-translation",
+      "rawName": "04-translation.png",
+      "theme": "violet",
+      "badge": "التفسير ومعاني الكلمات",
+      "headline": "تفسير ومعانٍ لكل آية",
+      "subheadline": "تصفّح أمهات كتب التفسير وإعراب الكلمات بلمسة واحدة",
+      "mockup": {
+        "screen": "translation",
+        "title": "سورة الملك · 67:1",
+        "subtitle": "تفسير ابن كثير · السعدي",
+        "highlight": "تَبَارَكَ ٱلَّذِى بِيَدِهِ ٱلْمُلْكُ",
+        "meta": "متاح للقراءة دون إنترنت"
+      }
+    },
+    {
+      "id": "05-adhkar",
+      "rawName": "05-adhkar.png",
+      "theme": "teal",
+      "badge": "الأذكار الصوتية والمسبحة",
+      "headline": "أذكار الصباح والمساء",
+      "subheadline": "أذكار صوتية من حصن المسلم مع عدّاد تسبيح ذكي",
+      "mockup": {
+        "screen": "adhkar",
+        "title": "أذكار الصباح",
+        "subtitle": "تلاوة صوتية · 33 / 33",
+        "highlight": "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ",
+        "meta": "حصن المسلم · تذكير يومي"
+      }
+    },
+    {
+      "id": "06-recitation",
+      "rawName": "06-recitation.png",
+      "theme": "slate",
+      "badge": "مجاني ومفتوح المصدر",
+      "headline": "متابعة حية وبلا إعلانات",
+      "subheadline": "تتبّع تلاوتك محليًا بخصوصية، مع أصوات طبيعية وودجت",
+      "mockup": {
+        "screen": "recitation",
+        "title": "المتابعة الحية للتلاوة",
+        "subtitle": "معالجة محلية على جهازك",
+        "highlight": "مجاني 100% · بلا إعلانات · مفتوح المصدر",
+        "meta": "ودجت · دعم السيارة · الوضع الليلي"
+      }
+    }
+  ]
+}
