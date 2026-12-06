@@ -19,6 +19,8 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "i18n:check": "i18next-cli extract --ci --dry-run && i18next-cli lint",
+    "i18n:qa": "tsx scripts/i18n/qa-check.ts",
+    "i18n:translate": "tsx scripts/i18n/translate.ts",
     "i18n:status": "i18next-cli status",
     "i18n:unused": "i18next-cli status --unused",
     "apply:timestamps-coverage": "tsx scripts/apply-timestamps-coverage.ts",

@@ -1,0 +1,45 @@
+# @ai-generated
+# Ready-to-enable Crowdin configuration template for Bayaan.
+#
+# Bayaan runs 100% Zero-Crowdin today via Git + `npm run i18n:qa` + `npm run i18n:translate`.
+# When ready to onboard community translators via Crowdin (free Open Source license for AGPL-3.0):
+#   1. Copy this file to `crowdin.yml`
+#   2. Set `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` in GitHub Actions secrets
+#   3. Upload `i18n/glossary/bayaan-glossary.csv` to Crowdin Glossaries
+#   4. Upload `i18n/locales/ar/*.json` as a read-only reference (`--auto-approve-imported`),
+#      and NEVER download `ar` back from Crowdin (human-authored gold standard in Git).
+#   5. Sacred Quranic/Hadith data (`data/**`, `assets/data/**`, `targets/widgets/ayat.json`,
+#      `targets/widgets/surahs.json`) must NEVER be added to Crowdin.
+
+project_id_env: CROWDIN_PROJECT_ID
+api_token_env: CROWDIN_PERSONAL_TOKEN
+preserve_hierarchy: true
+
+files:
+  # 1. React Native UI (i18next v4 JSON — all 8 namespaces)
+  - source: /i18n/locales/en/*.json
+    translation: /i18n/locales/%two_letters_code%/%original_file_name%
+    type: i18next_json
+    export_only_approved: true
+    skip_untranslated_strings: true
+    skip_untranslated_files: true
+    languages_mapping:
+      two_letters_code:
+        zh-CN: zh-Hans
+        pt-BR: pt-BR
+
+  # 2. Android Home Screen Widgets (12 widgets; never translate generated android/app/.../bayaan_widgets.xml)
+  - source: /modules/bayaan-widgets/android/src/main/res/values/strings.xml
+    translation: /modules/bayaan-widgets/android/src/main/res/values-%android_code%/strings.xml
+    type: android
+    export_only_approved: true
+    skip_untranslated_strings: true
+    skip_untranslated_files: true
+
+  # 3. Optional: App Store & Google Play ASO strings (uncomment once enabled in Crowdin)
+  # - source: /app-store/strings/en/metadata.json
+  #   translation: /app-store/strings/%two_letters_code%/metadata.json
+  #   type: json
+  #   export_only_approved: true
+  #   skip_untranslated_strings: true
+  #   skip_untranslated_files: true
