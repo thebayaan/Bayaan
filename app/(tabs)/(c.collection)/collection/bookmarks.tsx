@@ -51,11 +51,12 @@ import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
-import {matchesQuery, matchesVerseRef} from '@/utils/collectionSearch';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
+import {rankVerseItems} from '@/utils/search/filterList';
 // @ai-end
 // @ai-end
 
@@ -104,16 +105,10 @@ const BookmarksScreen = () => {
       list.sort((a, b) => b.bookmark.createdAt - a.bookmark.createdAt);
     }
     if (!searching || !query.trim()) return list;
-    return list.filter(b => {
-      const surah = getSurahById(b.bookmark.surahNumber);
-      return (
-        matchesVerseRef(query, b.bookmark.surahNumber, b.bookmark.ayahNumber) ||
-        matchesQuery(query, [
-          b.surahName,
-          surah?.name,
-          surah?.translated_name_english,
-        ])
-      );
+    return rankVerseItems(list, query, {
+      getSurahNumber: b => b.bookmark.surahNumber,
+      getAyahNumber: b => b.bookmark.ayahNumber,
+      getSurah: b => getSurahById(b.bookmark.surahNumber),
     });
   }, [bookmarks, sort, searching, query]);
   const surahCount = useMemo(
@@ -223,7 +218,7 @@ const BookmarksScreen = () => {
 
   // @ai-start
   const listHeader = searching ? (
-    <CollectionSearchField
+    <SearchField
       value={query}
       onChangeText={setQuery}
       onCancel={() => {
@@ -235,8 +230,10 @@ const BookmarksScreen = () => {
       })}
       resultLabel={
         query.trim()
-          ? t('collectionScreen.search.matches', {
-              count: visibleBookmarks.length,
+          ? t('common:search.countOfTotal', {
+              shown: visibleBookmarks.length,
+              total: bookmarks.length,
+              name: t('common:terms.bookmarks').toLowerCase(),
             })
           : undefined
       }
@@ -373,6 +370,14 @@ const BookmarksScreen = () => {
         renderItem={renderItem}
         keyExtractor={getItemKey}
         ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintVerses')}
+            />
+          ) : undefined
+        } // @ai
         keyboardShouldPersistTaps="handled" // @ai
         keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[

@@ -66,8 +66,9 @@ import {
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahCover} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -77,7 +78,7 @@ import {
 } from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankCollectionItems} from '@/utils/search/filterList';
 import {PlayIcon, ShuffleIcon, DownloadIcon} from '@/components/Icons';
 // @ai-end
 
@@ -201,16 +202,10 @@ const LovedScreen = () => {
   const visibleData = useMemo(
     () =>
       searching && query.trim()
-        ? lovedData.filter(d =>
-            matchesQuery(query, [
-              d.surah ? getSurahDisplayName(d.surah) : '',
-              d.surah?.name,
-              d.surah?.translated_name_english,
-              d.reciter ? getReciterDisplayName(d.reciter) : '',
-              d.reciter?.name,
-              d.track.surahId,
-            ]),
-          )
+        ? rankCollectionItems(lovedData, query, {
+            getSurah: d => d.surah,
+            getReciter: d => d.reciter,
+          })
         : lovedData,
     [lovedData, searching, query],
   );
@@ -724,7 +719,7 @@ const LovedScreen = () => {
   const ListHeaderComponent = useCallback(() => {
     if (searching) {
       return (
-        <CollectionSearchField
+        <SearchField
           value={query}
           onChangeText={setQuery}
           onCancel={() => {
@@ -736,8 +731,10 @@ const LovedScreen = () => {
           })}
           resultLabel={
             query.trim()
-              ? t('collectionScreen.search.matches', {
-                  count: visibleData.length,
+              ? t('common:search.countOfTotal', {
+                  shown: visibleData.length,
+                  total: lovedData.length,
+                  name: t('collectionScreen.loved').toLowerCase(),
                 })
               : undefined
           }
@@ -921,6 +918,14 @@ const LovedScreen = () => {
           renderItem={renderItem}
           keyExtractor={getItemKey}
           ListHeaderComponent={ListHeaderComponent()} // @ai an element, so typing keeps focus
+          ListEmptyComponent={
+            searching && query.trim() ? (
+              <SearchEmptyState
+                query={query}
+                hint={t('collectionScreen.search.hintTracks')}
+              />
+            ) : undefined
+          } // @ai
           numColumns={view === 'grid' ? 3 : 1} // @ai
           columnWrapperStyle={
             view === 'grid' ? styles.gridRow : undefined // @ai

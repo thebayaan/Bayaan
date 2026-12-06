@@ -23,6 +23,7 @@
     "allChip": "الكل",
     "searchReciters": "ابحث عن قارئ…",
     "searchSurahs": "ابحث عن سورة…",
+    "searchSurahsHint": "جرّب اسم السورة أو معناها أو رقمها",
     "reciters": "القرّاء",
     "moreRewayat": "المزيد",
     "moreRewayatTitle": "روايات أخرى",
@@ -61,7 +62,30 @@
     "all": "الكل",
     "topResult": "أفضل نتيجة",
     "reciteToSearch": "ابحث بالتلاوة",
-    "reciteToSearchHint": "اتلُ بضع كلمات ويجد بيان الآية."
+    "reciteToSearchHint": "اتلُ بضع كلمات ويجد بيان الآية.",
+    "sections": {
+      "goTo": "الانتقال إلى",
+      "recitations": "التلاوات",
+      "themes": "المواضيع",
+      "collections": "في مكتبتك"
+    },
+    "filter": {
+      "title": "الفلاتر",
+      "addFilter": "فلتر",
+      "addAsFilter": "أضف «{{label}}» كفلتر",
+      "hiddenBy": "مخفي بسبب {{filters}}: {{kinds}}",
+      "rewaya": "الرواية",
+      "style": "الأسلوب",
+      "collection": "المجموعة",
+      "favourite": "المفضلة",
+      "followAlong": "المتابعة مع التلاوة",
+      "place": "النزول",
+      "juz": "الجزء",
+      "teacher": "الشيخ",
+      "student": "التلميذ",
+      "tags": "الوسوم",
+      "hasPhoto": "بصورة"
+    }
   },
   "systemPlaylist": {
     "invalidId": "معرّف قائمة التشغيل غير صالح",

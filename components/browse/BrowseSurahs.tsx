@@ -1,9 +1,10 @@
 import React, {useState, useMemo, useCallback, useLayoutEffect} from 'react';
 import {View, FlatList, Text, Pressable} from 'react-native';
 // @ai-start
-import {Stack, useRouter, useNavigation} from 'expo-router';
-import {SearchInput} from '@/components/SearchInput';
+import {useRouter, useNavigation} from 'expo-router';
 import {rankSurahs} from '@/utils/search/catalog'; // @ai
+import {SearchField} from '@/components/search/SearchField'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 // @ai-end
 import {moderateScale, verticalScale, ScaledSheet} from '@/utils/scale';
 import {SURAHS, Surah} from '@/data/surahData';
@@ -33,7 +34,6 @@ import {useTranslation} from 'react-i18next';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {nativeMenusAvailable} from '@/components/native/nativeMenus';
 import {ReciterViewMenu} from '@/components/reciter-profile/components/ReciterViewMenu';
-import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
 import {
   PANEL_MARGIN,
   PANEL_ROW_PADDING,
@@ -465,14 +465,14 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
             option === 'asc'
               ? 'arrow-up'
               : option === 'desc'
-              ? 'arrow-down'
-              : 'calendar';
+                ? 'arrow-down'
+                : 'calendar';
           const label =
             option === 'asc'
               ? t('sort.asc')
               : option === 'desc'
-              ? t('sort.desc')
-              : t('sort.revelation');
+                ? t('sort.desc')
+                : t('sort.revelation');
           return (
             <Pressable
               key={option}
@@ -543,6 +543,7 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
 
   const flatListProps = {
     keyboardShouldPersistTaps: 'handled' as const,
+    keyboardDismissMode: 'on-drag' as const,
     showsVerticalScrollIndicator: false,
     scrollEnabled: true,
     initialNumToRender: 25,
@@ -554,34 +555,28 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
 
   // iOS search mode: the field sits at the top of the list, under the header.
   const listHeader = !headerControls ? undefined : searching ? (
-    <CollectionSearchField
+    <SearchField
       value={searchQuery}
       onChangeText={setSearchQuery}
       onCancel={stopSearching}
       placeholder={t('browse.searchSurahs')}
-      resultLabel={
-        isSearching && displaySurahs.length === 0
-          ? t('common:status.noResults')
-          : undefined
-      }
       style={styles.searchField}
     />
   ) : (
     <View style={styles.panelTopGap} />
   );
 
+  const searchEmpty =
+    isSearching && displaySurahs.length === 0 ? (
+      <SearchEmptyState
+        query={searchQuery}
+        hint={t('browse.searchSurahsHint')}
+      />
+    ) : undefined;
+
   return (
     <View
       style={[styles.container, {backgroundColor: theme.colors.background}]}>
-      {isGlass && !headerControls && (
-        <Stack.SearchBar
-          placeholder={t('browse.searchSurahs')}
-          onChangeText={event => setSearchQuery(event.nativeEvent.text)}
-          onCancelButtonPress={() => setSearchQuery('')}
-          onClose={() => setSearchQuery('')}
-          hideWhenScrolling={false}
-        />
-      )}
       {/* Android: custom header | iOS: native header via layout */}
       {!isGlass && (
         <Header title={t('browse.allSurahs')} onBack={onBack} showBlur={true} />
@@ -592,16 +587,12 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
           styles.content,
           !isGlass && {marginTop: insets.top + moderateScale(56)},
         ]}>
-        {!isGlass && (
-          <SearchInput
+        {(!isGlass || !headerControls) && (
+          <SearchField
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholder={t('browse.searchSurahs')}
-            showCancelButton={false}
-            iconColor={theme.colors.text}
-            textColor={theme.colors.text}
-            backgroundColor={Color(theme.colors.text).alpha(0.04).toString()}
-            borderColor={Color(theme.colors.text).alpha(0.06).toString()}
+            style={styles.searchField}
           />
         )}
         {/* Android: inline options row (normal flow) */}
@@ -637,6 +628,7 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
               numColumns={2}
               columnWrapperStyle={styles.columnWrapper}
               ListHeaderComponent={listHeader}
+              ListEmptyComponent={searchEmpty}
               {...flatListProps}
             />
           </View>
@@ -666,6 +658,7 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
               numColumns={1}
               {...flatListProps}
               ListHeaderComponent={listHeader}
+              ListEmptyComponent={searchEmpty}
               ItemSeparatorComponent={undefined}
             />
           </View>

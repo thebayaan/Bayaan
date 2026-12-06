@@ -32,7 +32,9 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/components/collection/CollectionScreenHeader', () => ({
   CollectionScreenHeader: () => null,
   CollectionHeaderActions: () => null,
-  CollectionSearchField: () => null,
+}));
+jest.mock('@/components/search/SearchField', () => ({
+  SearchField: () => null,
 }));
 jest.mock('@/hooks/useCollectionPreviews', () => ({
   useCollectionPreviews: () => ({}),

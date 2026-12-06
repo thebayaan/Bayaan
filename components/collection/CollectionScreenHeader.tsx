@@ -1,14 +1,6 @@
 // @ai-generated
-import React, {useEffect, useMemo, useState} from 'react';
-import {
-  Platform,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import React, {useMemo} from 'react';
+import {Platform, Pressable, Text, View} from 'react-native';
 import {Feather, MaterialIcons} from '@expo/vector-icons';
 import {SymbolView} from 'expo-symbols';
 import Color from 'color';
@@ -290,89 +282,6 @@ export function CollectionHeaderActions({
   );
 }
 
-/**
- * The search field that takes the header's place while searching, with a
- * Cancel button, as on the reciter page.
- */
-export function CollectionSearchField({
-  value,
-  onChangeText,
-  onCancel,
-  placeholder,
-  resultLabel,
-  style,
-}: {
-  value: string;
-  onChangeText: (text: string) => void;
-  onCancel?: () => void;
-  placeholder: string;
-  /** "2 of 8 bookmarks", under the field. */
-  resultLabel?: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const {theme} = useTheme();
-  const {t} = useTranslation('common');
-  const styles = useMemo(() => createStyles(theme), [theme]);
-  // The field keeps its own text so fast typing never waits on the screen
-  // re-rendering (a late `value` would move the cursor and mix letters).
-  // A change from outside, such as Clear, still comes through.
-  const [text, setText] = useState(value);
-  useEffect(() => {
-    setText(current => (current === value ? current : value));
-  }, [value]);
-  const change = (next: string) => {
-    setText(next);
-    onChangeText(next);
-  };
-  return (
-    <View style={style}>
-      <View style={styles.searchRow}>
-        <View style={styles.field}>
-          <Feather
-            name="search"
-            size={moderateScale(16)}
-            color={theme.colors.textSecondary}
-          />
-          <TextInput
-            autoFocus={Boolean(onCancel)}
-            value={text}
-            onChangeText={change}
-            placeholder={placeholder}
-            placeholderTextColor={theme.colors.textSecondary}
-            style={styles.input}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            clearButtonMode="never"
-            accessibilityLabel={placeholder}
-          />
-          {text.length > 0 ? (
-            <Pressable
-              onPress={() => change('')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('actions.clear')}>
-              <Feather
-                name="x-circle"
-                size={moderateScale(16)}
-                color={theme.colors.textSecondary}
-              />
-            </Pressable>
-          ) : null}
-        </View>
-        {onCancel ? (
-          <Pressable onPress={onCancel} hitSlop={8} accessibilityRole="button">
-            <Text style={styles.cancel}>{t('actions.cancel')}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {resultLabel ? (
-        <Text style={styles.resultLabel}>{resultLabel}</Text>
-      ) : null}
-    </View>
-  );
-}
-
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     container: {
@@ -448,40 +357,4 @@ const createStyles = (theme: Theme) =>
       color: theme.colors.text,
     },
     pressed: {opacity: 0.6},
-    searchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: '12@ms',
-    },
-    field: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: '8@ms',
-      height: '40@ms',
-      borderRadius: '12@ms',
-      paddingHorizontal: '12@ms',
-      backgroundColor: Color(theme.colors.text).alpha(0.07).toString(),
-    },
-    input: {
-      flex: 1,
-      fontSize: '15@ms',
-      fontFamily: theme.fonts.medium,
-      color: theme.colors.text,
-      paddingVertical: 0,
-    },
-    cancel: {
-      // Arabic's Cancel sits tight to the field on gap alone.
-      paddingStart: '4@ms',
-      fontSize: '15@ms',
-      fontFamily: theme.fonts.semiBold,
-      color: theme.colors.text,
-    },
-    resultLabel: {
-      fontSize: '12@ms',
-      fontFamily: theme.fonts.medium,
-      color: theme.colors.textSecondary,
-      marginTop: '8@ms',
-      marginStart: '4@ms',
-    },
   });

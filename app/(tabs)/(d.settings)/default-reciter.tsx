@@ -8,12 +8,12 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {moderateScale} from '@/utils/scale';
-import {SearchInput} from '@/components/SearchInput';
+import {SearchField} from '@/components/search/SearchField'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {RECITERS, Reciter} from '@/data/reciterData';
 import {useReciterStore} from '@/store/reciterStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
@@ -63,7 +63,7 @@ interface UndoState {
 
 export default function DefaultReciterScreen() {
   const {theme} = useTheme();
-  const {t} = useTranslation('settings');
+  const {t} = useTranslation(['settings', 'home']);
   const {t: tCommon} = useTranslation('common');
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {width, height} = useWindowDimensions();
@@ -251,20 +251,13 @@ export default function DefaultReciterScreen() {
         onLayout={e => {
           searchY.current = e.nativeEvent.layout.y;
         }}>
-        <SearchInput
+        <SearchField
           onFocus={handleSearchFocus}
           onBlur={() => setSearchFocused(false)}
           placeholder={t('defaultReciter.searchPlaceholder')}
           value={query}
           onChangeText={setQuery}
-          showCancelButton={false}
-          iconColor={theme.colors.text}
-          iconOpacity={0.5}
-          placeholderTextColor={Color(theme.colors.text).alpha(0.5).toString()}
-          textColor={theme.colors.text}
-          backgroundColor={Color(theme.colors.text).alpha(0.06).toString()}
-          borderColor="transparent"
-          containerStyle={styles.search}
+          style={styles.search}
         />
       </View>
     </View>
@@ -293,9 +286,17 @@ export default function DefaultReciterScreen() {
       renderSectionFooter={() => <View style={styles.sectionGap} />}
       ListHeaderComponent={listHeader}
       ListEmptyComponent={
-        <Text style={styles.empty}>
-          {catalogReady ? t('defaultReciter.noResults') : null}
-        </Text>
+        catalogReady ? (
+          query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('home:browse.noResultsBody')}
+              compact
+            />
+          ) : (
+            <Text style={styles.empty}>{t('defaultReciter.noResults')}</Text>
+          )
+        ) : undefined
       }
       stickySectionHeadersEnabled={false}
       keyboardDismissMode="on-drag"

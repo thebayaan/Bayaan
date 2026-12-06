@@ -27,8 +27,8 @@ jest.mock('@/components/sheets/AdaptiveActionSheet', () => ({
   __esModule: true,
   default: ({children}: {children: React.ReactNode}) => children,
 }));
-jest.mock('@/components/SearchInput', () => ({
-  SearchInput: ({onChangeText}: {onChangeText: (query: string) => void}) => {
+jest.mock('@/components/search/SearchField', () => ({
+  SearchField: ({onChangeText}: {onChangeText: (query: string) => void}) => {
     mockType = onChangeText;
     return null;
   },

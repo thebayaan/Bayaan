@@ -11,7 +11,6 @@ import {
   View,
   Text,
   Pressable,
-  TextInput,
   ScrollView as RNScrollView,
   FlatList as RNFlatList,
   Keyboard,
@@ -22,8 +21,9 @@ import {
   SheetFlatList,
   SheetScrollView,
 } from '@/components/sheets/SheetGestures'; // @ai
-import {Ionicons} from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import {SearchField} from '@/components/search/SearchField'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {useTranslation} from 'react-i18next';
 import {moderateScale as ms} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -404,29 +404,13 @@ export function VersePicker({
           {endpoint('end')}
         </View>
         <View style={styles.searchRow}>
-          <View style={[styles.search, {backgroundColor: c.chip}]}>
-            <Ionicons name="search" size={ms(15)} color={c.secondary} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t('mushafPlayer.searchVerses')}
-              placeholderTextColor={c.faint}
-              style={[styles.searchInput, {color: c.text}]}
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              keyboardAppearance={theme.isDarkMode ? 'dark' : 'light'}
-              accessibilityLabel={t('mushafPlayer.searchVerses')}
-            />
-            {!!query && (
-              <Pressable
-                onPress={() => setQuery('')}
-                hitSlop={8}
-                accessibilityRole="button">
-                <Ionicons name="close-circle" size={ms(17)} color={c.faint} />
-              </Pressable>
-            )}
-          </View>
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('mushafPlayer.searchVerses')}
+            accessibilityLabel={t('mushafPlayer.searchVerses')}
+            style={styles.searchWrap}
+          />
           {!query && (
             <View style={[styles.segment, {backgroundColor: c.chip}]}>
               {(['numbers', 'text'] as const).map(m => (
@@ -566,9 +550,11 @@ export function VersePicker({
   const suggestionsView = (
     <View style={styles.body}>
       {suggestions.length === 0 ? (
-        <Text style={[styles.empty, {color: c.secondary}]}>
-          {t('mushafPlayer.noMatches')}
-        </Text>
+        <SearchEmptyState
+          query={query}
+          hint={t('mushafPlayer.noMatches')}
+          compact
+        />
       ) : (
         <View style={styles.suggestions}>
           {suggestions.map((s, i) => (
@@ -635,6 +621,7 @@ export function VersePicker({
           style={styles.fill}
           contentContainerStyle={{paddingBottom: bottomInset + ms(16)}}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}>
           {suggestionsView}
         </SheetScrollView>
@@ -703,20 +690,8 @@ const styles = StyleSheet.create({
     gap: ms(8),
     marginTop: ms(12),
   },
-  search: {
+  searchWrap: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: ms(8),
-    height: ms(42),
-    borderRadius: ms(21),
-    paddingHorizontal: ms(14),
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: ms(15),
-    fontFamily: 'Manrope-SemiBold',
-    paddingVertical: 0,
   },
   segment: {
     flexDirection: 'row',

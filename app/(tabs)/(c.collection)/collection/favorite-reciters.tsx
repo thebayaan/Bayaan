@@ -36,8 +36,9 @@ import {rankReciters} from '@/utils/search/catalog'; // @ai
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {SearchField} from '@/components/search/SearchField';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 // @ai-end
@@ -369,7 +370,7 @@ export default function FavoriteRecitersScreen() {
     // @ai-start
     if (showSearch) {
       return (
-        <CollectionSearchField
+        <SearchField
           value={searchQuery}
           onChangeText={setSearchQuery}
           onCancel={() => {
@@ -379,8 +380,10 @@ export default function FavoriteRecitersScreen() {
           placeholder={t('favoriteRecitersScreen.searchPlaceholder')}
           resultLabel={
             searchQuery.trim()
-              ? t('collectionScreen.search.matches', {
-                  count: filteredReciters.length,
+              ? t('common:search.countOfTotal', {
+                  shown: filteredReciters.length,
+                  total: favoriteReciters.length,
+                  name: t('common:terms.reciters').toLowerCase(),
                 })
               : undefined
           }
@@ -445,6 +448,14 @@ export default function FavoriteRecitersScreen() {
         renderItem={renderItem}
         keyExtractor={item => item.id}
         ListHeaderComponent={renderListHeader()} // @ai
+        ListEmptyComponent={
+          showSearch && searchQuery.trim() ? (
+            <SearchEmptyState
+              query={searchQuery}
+              hint={t('collectionScreen.search.hintReciters')}
+            />
+          ) : undefined
+        } // @ai
         keyboardShouldPersistTaps="handled" // @ai
         keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[
