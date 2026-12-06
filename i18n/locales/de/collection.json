@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Zur Sammlung hinzufügen",
+    "loved": "Gefällt mir",
+    "notes": "Notizen",
+    "itemsCount_one": "{{count}} Eintrag",
+    "itemsCount_other": "{{count}} Einträge",
+    "empty": {
+      "playlists": "Erstelle deine erste Playlist",
+      "reciters": "Noch keine Favoriten",
+      "downloads": "Noch keine Downloads",
+      "loved": "Noch keine Lieblingssuren",
+      "bookmarks": "Noch keine Lesezeichen",
+      "notes": "Noch keine Notizen",
+      "uploads": "Noch keine Uploads"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} Lesezeichen",
+    "count_other": "{{count}} Lesezeichen",
+    "removeBookmark": "Lesezeichen entfernen",
+    "openingIn": "Wird geöffnet in",
+    "emptySubtitle": "Setze Lesezeichen bei Versen, um sie hier zu sehen"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} Notiz",
+    "count_other": "{{count}} Notizen",
+    "openVerse": "Vers öffnen",
+    "editNote": "Notiz bearbeiten",
+    "deleteNote": "Notiz löschen",
+    "emptySubtitle": "Füge Versen Notizen hinzu, um sie hier zu sehen"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} Playlist",
+    "count_other": "{{count}} Playlists",
+    "emptyTitle": "Noch keine Playlists",
+    "emptySubtitle": "Erstelle Playlists, um sie hier zu sehen",
+    "createNew": "Neue Playlist erstellen"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Lieblingsrezitatoren",
+    "removeFromFavorites": "Aus Favoriten entfernen",
+    "emptyTitle": "Noch keine Lieblingsrezitatoren",
+    "emptySubtitle": "Füge Rezitatoren hinzu, um sie hier zu sehen",
+    "addReciters": "Rezitatoren hinzufügen",
+    "searchPlaceholder": "Lieblingsrezitatoren durchsuchen"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} Sure heruntergeladen",
+    "surahsDownloaded_other": "{{count}} Suren heruntergeladen",
+    "removeAll": "Alle Downloads entfernen",
+    "removeAllTitle": "Alle Downloads entfernen?",
+    "removeAllConfirm": "Dadurch werden alle heruntergeladenen Suren von diesem Gerät gelöscht. Du kannst sie später erneut herunterladen.",
+    "removeReciterConfirm": "Dadurch werden alle heruntergeladenen Suren von {{reciter}} von diesem Gerät gelöscht. Du kannst sie später erneut herunterladen.",
+    "playAll": "Alle abspielen",
+    "emptySubtitle": "Lade Suren herunter, um sie hier zu sehen"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Alle heruntergeladen",
+    "downloadAll": "Alle herunterladen",
+    "unloveAll": "Alle aus „Gefällt mir“ entfernen",
+    "unloveAllTitle": "Alle Suren entfernen?",
+    "unloveAllConfirm": "Dadurch werden alle Suren aus deiner „Gefällt mir“-Liste entfernt. Dies kann nicht rückgängig gemacht werden.",
+    "emptySubtitle": "Markiere Suren mit Herz, um sie hier zu sehen",
+    "alreadyDownloadedTitle": "Bereits heruntergeladen",
+    "alreadyDownloadedMessage": "Alle markierten Suren sind bereits heruntergeladen.",
+    "downloadCompleteTitle": "Download abgeschlossen",
+    "downloadCompleteMessage": "Alle markierten Suren wurden heruntergeladen.",
+    "downloadErrorTitle": "Download-Fehler",
+    "downloadErrorMessage": "Einige Downloads sind möglicherweise fehlgeschlagen.",
+    "downloadFailedMessage": "Keine der Suren konnte heruntergeladen werden. Prüfe deine Verbindung und versuche es erneut.",
+    "downloadPartialTitle": "Download beendet",
+    "downloadPartialMessage": "Heruntergeladen: {{downloaded}}. Fehlgeschlagen: {{failed}}. Wähle erneut „Alle herunterladen“, um den Rest zu versuchen."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} Rezitation",
+    "recitationsCount_other": "{{count}} Rezitationen",
+    "removeAll": "Alle Uploads entfernen",
+    "removeAllTitle": "Alle Uploads entfernen?",
+    "removeAllConfirm": "Dadurch werden alle deine importierten Rezitationen dauerhaft von diesem Gerät gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "emptySubtitle": "Lade Rezitationen hoch, um sie hier zu sehen",
+    "opening": "Wird geöffnet…",
+    "addRecitation": "Rezitation hinzufügen",
+    "untagged": "Ohne Angaben",
+    "verseShort": "V. {{verse}}",
+    "recordingType": {
+      "salah": "Gebet",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Dua",
+      "lecture": "Vortrag",
+      "tafsir": "Tafsir",
+      "other": "Sonstiges"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Neue Playlist",
+    "editTitle": "Playlist bearbeiten",
+    "namePreview": "Deine Playlist",
+    "nameLabel": "Name der Playlist",
+    "namePlaceholder": "Name"
+  },
+  "searchModal": {
+    "placeholder": "Playlists, Rezitatoren, Suren, Riwayat suchen…",
+    "emptyTitle": "Sammlung durchsuchen",
+    "emptySubtitle": "Durchsuche Playlists, Rezitatoren, Suren, Riwayat und Downloads",
+    "searching": "Wird gesucht…",
+    "tryDifferent": "Versuche andere Suchbegriffe",
+    "resultsCount_one": "{{count}} Ergebnis",
+    "resultsCount_other": "{{count}} Ergebnisse",
+    "unknownReciter": "Unbekannter Rezitator",
+    "inPlaylist": "{{reciter}} • in Playlist „{{playlist}}“",
+    "lovedBy": "Gefällt mir • {{reciter}}",
+    "downloadedTitle": "Heruntergeladen: {{surah}}",
+    "rewayatAvailable_one": "{{count}} Riwaya verfügbar",
+    "rewayatAvailable_other": "{{count}} Riwayat verfügbar",
+    "rewayahBy": "{{rewayah}} von {{reciter}}",
+    "typeLoved": "Gefällt mir",
+    "typeInPlaylist": "In Playlist"
+  },
+  "playlistDetail": {
+    "empty": "Keine Suren in dieser Playlist",
+    "notFound": "Diese Playlist existiert nicht mehr"
+  },
+  "reciterDownloads": {
+    "empty": "Keine Downloads für diesen Rezitator"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Von {{appName}} kuratiert",
+    "withReciter": "mit {{reciter}}",
+    "durationHoursMinutes": "{{hours}} Std. {{minutes}} Min.",
+    "durationHours": "{{hours}} Std.",
+    "durationMinutes": "{{minutes}} Min.",
+    "noReciterTitle": "Kein Rezitator verfügbar",
+    "noReciterMessage": "Es konnte kein Rezitator mit allen Suren dieser Playlist gefunden werden. Bitte wähle eine andere Playlist.",
+    "errorTitle": "Fehler",
+    "playFailed": "Playlist konnte nicht abgespielt werden. Bitte versuche es erneut.",
+    "shuffleFailed": "Zufallswiedergabe fehlgeschlagen. Bitte versuche es erneut.",
+    "playTrackFailed": "Titel konnte nicht abgespielt werden. Bitte versuche es erneut."
+  },
+  "playlistItem": {
+    "subtitle": "Playlist • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Heruntergeladen • {{surahs}}"
+  },
+  "followAlongBadge": "Mitlesen"
+}
