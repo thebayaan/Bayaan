@@ -107,6 +107,22 @@ published package in a scratch git repo laid out as `node_modules/@tilawa/core`:
 in the repo to do this: its `prepare` script rebuilds it from source that is not
 there. Check the result on a clean copy with `patch-package --error-on-fail`.
 
+# @tilawa/core-v1 (Tilawa 2.1) follower
+
+`@tilawa+core-v1+2.1.0.patch` adds one line of code to `dist/engine/tracker.js`.
+Like 1.0.0-rc.1, 2.1.0 holds off a lock right after a phrase (the isti'adha, a basmala) ends,
+by `phraseCut`, an offset into the heard phonemes that only acquisition clears. When the first
+lock lands in the same 1 s acquisition cell as the end of such a phrase, the offset stays for
+the rest of the take. Every later lock found by search (after a jump, a misfit, or a basmala
+into a surah other than the next one) then waits until the search window holds enough phonemes
+past the offset, or never happens. `startLocal` now clears it with the rest of the acquisition
+state. The first lock is unchanged; after it, a lock waits only while a phrase or a repeat is
+in progress. `services/recitation/v1/__tests__/enginePatch.test.ts` replays such a take.
+
+Upstream 2.1.0 still has the same bug. On a later release, check whether it is fixed there
+before regenerating the patch. Make it as above, in a scratch git repo laid out as
+`node_modules/@tilawa/core-v1`.
+
 # react-native-actions-sheet drag threshold
 
 `react-native-actions-sheet+10.1.2.patch` raises the sheet's drag gesture
