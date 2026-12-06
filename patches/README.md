@@ -133,3 +133,43 @@ view waits for. Scrolling inside a sheet is linked to the drag through
 `components/sheets/SheetGestures.tsx`; this patch only changes when the drag
 starts. When upgrading the library, re-check that both offsets are still
 ±5 upstream and regenerate the patch.
+
+# @shopify/react-native-skia native memory leaks & cache bounds
+
+`@shopify+react-native-skia+2.14.0.patch` fixes native GPU/surface/paragraph
+memory leaks that caused Mushaf page turns to grow RSS linearly until OOM on
+2 GB Android phones (#482), and adds cache bounds and OS memory-pressure
+purging on both Android and iOS:
+
+- **Android `ANativeWindow` / `BufferQueue` leak (`RNSkOpenGLCanvasProvider.cpp`,
+  `OpenGLWindowContext.h`, `JniSkiaPictureView.h`)**: `ANativeWindow_fromSurface`
+  returns a reference (1) and `OpenGLWindowContext` calls `ANativeWindow_acquire`
+  (2), while `~OpenGLWindowContext` releases only once (2→1), permanently leaking
+  the native window and its `BufferQueue` on every `<Canvas>` unmount. The patch
+  drops the extra local ref after `MakeWindow`, calls `Surface.release()` on the
+  transient Java `Surface` wrapper, cleans up the `_jSurfaceTexture` global ref
+  on overwrite and destruction, unbinds the EGL window surface back to the 1×1
+  pbuffer before `eglDestroySurface`, and calls `surfaceDestroyed()` eagerly in
+  `JniSkiaPictureView::unregisterView()` instead of waiting for `FinalizerDaemon`.
+- **Cross-platform `JsiSkParagraphBuilder` disposal (`JsiSkParagraphBuilder.h`)**:
+  switches `JsiSkParagraphBuilder` to `JsiSkWrappingSharedPtrNativeObject` so JS
+  `builder.dispose()` immediately frees the native builder and clears its private
+  `FontCollection`, disables the unused per-builder 128-slot `ParagraphCache`,
+  shares one immutable `SkUnicode` instance across builders, and reports realistic
+  external memory pressure (`64 KB` instead of `256 B`).
+- **iOS `CAMetalDrawable` retention (`MetalWindowContext.h/.mm`)**: clears
+  `_currentDrawable = nil` after `[commandBuffer commit]` and on `resize`, so
+  idle `<Canvas>` views do not pin full-screen IOSurfaces.
+- **GPU/glyph cache limits & memory-pressure hooks (`OpenGLContext.h`,
+  `JniSkiaManager.h/.cpp`, `SkiaManager.java`, `RNSkiaModule.java`,
+  `MetalContext.h/.mm`, `RNSkMetalCanvasProvider.mm`)**: caps Ganesh's
+  `GrDirectContext` resource cache (32 MB on <=3 GB Android / 64 MB above; 48 MB /
+  96 MB on iOS) and Skia's CPU glyph strike cache (4 MB / 256 strikes), purges
+  unlocked scratch GPU resources when a canvas surface tears down, and hooks
+  Android `ComponentCallbacks2` (`onTrimMemory`/`onLowMemory`) and iOS
+  `UIApplicationDidReceiveMemoryWarningNotification` to purge unlocked GPU and
+  Skia caches.
+
+When upgrading `@shopify/react-native-skia`, check which of these have landed
+upstream before regenerating the patch in a scratch git repo laid out as
+`node_modules/@shopify/react-native-skia`.

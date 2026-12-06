@@ -1,5 +1,6 @@
 import {digitalKhattDataService} from './DigitalKhattDataService';
 import {getLineWordSpans} from './lineWordSpans';
+import {LruMap} from '@/utils/lruMap';
 // @ai-start
 import {
   formatAnchorKey,
@@ -106,7 +107,12 @@ function hafsAnchorRef(
     : null;
 }
 
-const hafsRefs = new Map<string, VerseUnitRef>();
+// Bounded caches so long reading sessions don't retain every visited page/line.
+export const MAX_VERSE_MAP_LINE_ENTRIES = 300;
+export const MAX_VERSE_MAP_PAGE_ENTRIES = 64;
+const MAX_HAFS_REF_ENTRIES = 512;
+
+const hafsRefs = new LruMap<string, VerseUnitRef>(MAX_HAFS_REF_ENTRIES);
 
 /**
  * Hafs without building its units: a Hafs unit IS its Hafs verse (same key,
@@ -234,14 +240,22 @@ const NO_SEGMENTS: readonly VerseSegment[] = Object.freeze([]);
  */
 class MushafVerseMapService {
   // Cache: key = "pageNumber:lineIndex"
-  private cache: Map<string, VerseSegment[]> = new Map();
+  private cache: LruMap<string, VerseSegment[]> = new LruMap(
+    MAX_VERSE_MAP_LINE_ENTRIES,
+  );
   // Cache: key = pageNumber
-  private orderedVerseKeysCache: Map<number, string[]> = new Map();
+  private orderedVerseKeysCache: LruMap<number, string[]> = new LruMap(
+    MAX_VERSE_MAP_PAGE_ENTRIES,
+  );
   // @ai-start
   // Unit-segment caches (same keys as above) and the units they used:
   // undefined = not resolved yet for this data, null = none (fail closed).
-  private unitCache: Map<string, readonly VerseSegment[]> = new Map();
-  private orderedUnitKeysCache: Map<number, string[]> = new Map();
+  private unitCache: LruMap<string, readonly VerseSegment[]> = new LruMap(
+    MAX_VERSE_MAP_LINE_ENTRIES,
+  );
+  private orderedUnitKeysCache: LruMap<number, string[]> = new LruMap(
+    MAX_VERSE_MAP_PAGE_ENTRIES,
+  );
   private shownUnits: ShownVerseUnits | null | undefined = undefined;
   // Version of the units service the unit caches were computed on.
   private unitsVersion = -1;

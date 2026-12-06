@@ -309,18 +309,38 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
           );
 
           // MERGE into whatever is in the store now (read at set-time, not a
-          // stale snapshot) — never replace. This is what keeps a narrow load
-          // from unpainting a wider one, and keeps still-mounted neighbour
-          // pages tinted across a page change. @ai
-          const bookmarkedVerseKeys = new Set(get().bookmarkedVerseKeys);
-          const notedVerseKeys = new Set(get().notedVerseKeys);
-          const highlightsRecord: Record<string, HighlightColor> = {
-            ...get().highlights,
-          };
+          // stale snapshot) — never replace. Only clone collections that
+          // actually gain rows so crossing into an unannotated surah keeps
+          // existing Set/Record references stable and avoids re-rendering every
+          // mounted mushaf page. @ai
+          const current = get();
+          let hasNewBookmarks = false;
+          let hasNewNotes = false;
+          let hasNewHighlights = false;
+          for (const {bookmarks, notes, highlights} of results) {
+            if (bookmarks.length > 0) hasNewBookmarks = true;
+            if (notes.length > 0) hasNewNotes = true;
+            if (highlights.length > 0) hasNewHighlights = true;
+          }
+
+          const bookmarkedVerseKeys = hasNewBookmarks
+            ? new Set(current.bookmarkedVerseKeys)
+            : current.bookmarkedVerseKeys;
+          const notedVerseKeys = hasNewNotes
+            ? new Set(current.notedVerseKeys)
+            : current.notedVerseKeys;
+          const highlightsRecord: Record<string, HighlightColor> =
+            hasNewHighlights ? {...current.highlights} : current.highlights;
           // @ai-start
-          const bookmarkRows = {...get().bookmarkRows};
-          const noteRows = {...get().noteRows};
-          const highlightRows = {...get().highlightRows};
+          const bookmarkRows = hasNewBookmarks
+            ? {...current.bookmarkRows}
+            : current.bookmarkRows;
+          const noteRows = hasNewNotes
+            ? {...current.noteRows}
+            : current.noteRows;
+          const highlightRows = hasNewHighlights
+            ? {...current.highlightRows}
+            : current.highlightRows;
           // @ai-end
           for (const {bookmarks, notes, highlights} of results) {
             bookmarks.forEach(b => {
@@ -350,7 +370,7 @@ export const useVerseAnnotationsStore = create<VerseAnnotationsState>()(
               // @ai-end
             });
           }
-          const loadedSurahs = new Set(get().loadedSurahs);
+          const loadedSurahs = new Set(current.loadedSurahs);
           missing.forEach(n => loadedSurahs.add(n));
 
           set({
