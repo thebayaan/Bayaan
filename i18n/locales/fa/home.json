@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "ترجمه‌ها و تفاسیر",
+    "downloadFailedTitle": "دانلود ناموفق بود",
+    "translationDownloadFailed": "امکان دانلود این ترجمه وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.",
+    "tafseerDownloadFailed": "امکان دانلود این تفسیر وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کنید و دوباره تلاش کنید.",
+    "deleteTranslationTitle": "حذف ترجمه",
+    "deleteTafseerTitle": "حذف تفسیر",
+    "deleteMessage": "«{{name}}» حذف شود؟ می‌توانید بعداً دوباره آن را دانلود کنید.",
+    "available": "موجود",
+    "activeTranslation": "ترجمه فعال",
+    "activeTafseer": "تفسیر فعال",
+    "active": "فعال",
+    "noTranslations": "ترجمه‌ای یافت نشد",
+    "noTafaseer": "تفسیری یافت نشد",
+    "downloadInProgress": "دانلود در حال انجام است",
+    "waitForDownload": "لطفاً تا پایان دانلود فعلی صبر کنید و سپس دانلود دیگری را آغاز کنید."
+  },
+  "browse": {
+    "browseAll": "مرور همه",
+    "allSurahs": "همه سوره‌ها",
+    "browseRecitersForSurah": "مرور قاریان - {{surah}}",
+    "chooseReciterForSurah": "انتخاب قاری · {{surah}}",
+    "allChip": "همه",
+    "rewayahSeparator": "عن",
+    "searchReciters": "جستجوی قاریان…",
+    "hasPhoto": "دارای تصویر",
+    "recitersFound_one": "{{count}} قاری با فیلترهای فعلی یافت شد",
+    "recitersFound_other": "{{count}} قاری با فیلترهای فعلی یافت شد",
+    "clearAll": "پاک کردن همه",
+    "reciterCount_one": "{{count}} قاری",
+    "reciterCount_other": "{{count}} قاری",
+    "searchSurahs": "جستجوی سوره‌ها…"
+  },
+  "search": {
+    "placeholder": "جستجوی سوره، قاری یا آیه",
+    "recentSearches": "جستجوهای اخیر",
+    "noRecent": "جستجوی اخیری نیست",
+    "noRecentHint": "سابقه جستجوی شما اینجا نمایش داده می‌شود",
+    "noResultsHint": "کلیدواژه‌های دیگری را امتحان کنید یا املا را بررسی کنید",
+    "all": "همه",
+    "topResult": "بهترین نتیجه",
+    "reciteToSearch": "جستجو با تلاوت",
+    "reciteToSearchHint": "چند کلمه تلاوت کنید تا بیان آیه را پیدا کند."
+  },
+  "systemPlaylist": {
+    "invalidId": "شناسه فهرست پخش نامعتبر است",
+    "notFound": "فهرست پخش یافت نشد"
+  },
+  "adhkar": {
+    "saved": "ذخیره‌شده",
+    "count_one": "{{count}} ذکر",
+    "count_other": "{{count}} ذکر",
+    "noSavedYet": "هنوز ذکری ذخیره نشده",
+    "noSavedHint": "برای ذخیره هر ذکر در اینجا، روی نماد نشانک آن بزنید",
+    "noSaved": "ذکر ذخیره‌شده‌ای نیست",
+    "noneFound": "ذکری یافت نشد",
+    "play": "پخش اذکار",
+    "pause": "توقف موقت اذکار",
+    "stopSession": "توقف اذکار",
+    "openPlaying": "باز کردن ذکر در حال پخش",
+    "jumpToPlaying": "در حال پخش",
+    "position": "{{current}} از {{total}}",
+    "dhikrPosition": "ذکر {{current}} از {{total}}",
+    "remaining_one": "{{count}} باقی‌مانده",
+    "remaining_other": "{{count}} باقی‌مانده",
+    "dhikr": "ذکر",
+    "shareCategory": "{{title}} را در {{appName}} ببینید",
+    "shareDhikr": "این ذکر را در {{appName}} ببینید"
+  },
+  "hero": {
+    "surahOfTheDay": "سوره روز",
+    "continueReading": "ادامه قرائت",
+    "continueListening": "ادامه شنیدن",
+    "browseAllSurahs": "مرور همه {{total}} سوره",
+    "verses": "آیات",
+    "number": "شماره"
+  },
+  "randomHero": {
+    "findFailed": "یافتن تلاوت‌های تصادفی ناموفق بود. لطفاً دوباره تلاش کنید.",
+    "playing": "در حال پخش {{surah}} با صدای {{reciter}}",
+    "playFailed": "پخش تلاوت تصادفی ناموفق بود. لطفاً دوباره تلاش کنید.",
+    "shuffleListen": "پخش تصادفی و شنیدن",
+    "letQuranSurprise": "تلاوتی به انتخاب تصادفی بشنوید",
+    "discover": "کشف کنید",
+    "hearSomethingNew": "تلاوتی تازه بشنوید",
+    "explore": "کاوش",
+    "discoverNewVoice": "صدای تازه‌ای کشف کنید",
+    "randomRecitation": "تلاوت تصادفی",
+    "surpriseMe": "انتخاب تصادفی",
+    "exploreUnexpected": "تلاوتی غیرمنتظره بشنوید",
+    "randomMix": "گلچین تصادفی",
+    "chosenForMoment": "تلاوتی برگزیده برای همین لحظه"
+  },
+  "adhkarHero": {
+    "title_one": "ذکر ذخیره‌شده",
+    "title_other": "اذکار ذخیره‌شده",
+    "yourCollection": "مجموعه شما"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "مرور مجموعه کامل",
+      "everyReciter": "کاوش همه قاریان",
+      "everyVoice": "همه صداها در یک جا",
+      "worldOfRecitations": "دنیایی از تلاوت‌ها",
+      "allRecitersAwait": "همه قاریان در دسترس شما",
+      "oneTap": "همه قاریان با یک لمس"
+    },
+    "labels": {
+      "allReciters": "همه قاریان",
+      "browseVoices": "مرور صداها",
+      "discover": "کشف کنید",
+      "fullLibrary": "کتابخانه کامل",
+      "explore": "کاوش",
+      "browse": "مرور"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} روایت موجود",
+    "rewayatAvailable_other": "{{count}} روایت موجود"
+  },
+  "filters": {
+    "title": "فیلتر قاریان",
+    "recitationStyles": "سبک‌های تلاوت",
+    "rewayatTypes": "انواع روایات"
+  },
+  "surahItem": {
+    "a11yName": "سوره {{name}}",
+    "a11yPlaying": "در حال پخش",
+    "a11ySeparator": "، ",
+    "a11yPlayHint": "سوره را پخش می‌کند",
+    "makkah": "مکی",
+    "madinah": "مدنی",
+    "moreOptions": "گزینه‌های بیشتر",
+    "moreOptionsHint": "منوی اقدامات بیشتر برای این سوره را باز می‌کند",
+    "verses_one": "{{count}} آیه",
+    "verses_other": "{{count}} آیه",
+    "a11yReadHint": "سوره را در مصحف باز می‌کند",
+    "a11yPlayAction": "پخش",
+    "a11yMoreAction": "گزینه‌های بیشتر",
+    "columnSurah": "سوره",
+    "columnRevelation": "نزول",
+    "columnVerses": "آیات"
+  },
+  "sort": {
+    "asc": "صعودی",
+    "desc": "نزولی",
+    "revelation": "نزول"
+  },
+  "juz": {
+    "amma": "جزء عمّ"
+  },
+  "home": {
+    "myRecitations": "تلاوت‌های من",
+    "upload": "بارگذاری",
+    "continueListening": "ادامه شنیدن",
+    "newToQuran": "تازه‌آشنا با قرآن؟ از اینجا شروع کنید",
+    "yourFavorites": "علاقه‌مندی‌های شما",
+    "featuredReciters": "قاریان برگزیده",
+    "seeMore": "مشاهده بیشتر",
+    "followAlong": "همراهی با تلاوت",
+    "yourPlaylists": "فهرست‌های پخش شما",
+    "exclusives": "اختصاصی‌ها",
+    "bestForTajweed": "بهترین برای تجوید",
+    "bestForMemorization": "بهترین برای حفظ",
+    "exploreByRewayah": "کاوش بر اساس روایت",
+    "fromYourCollection": "از مجموعه شما"
+  },
+  "reciterBrowse": {
+    "title": "مرور قاریان",
+    "noneFound": "قاری‌ای یافت نشد"
+  },
+  "network": {
+    "offline": "اتصال اینترنت برقرار نیست",
+    "restored": "اتصال برقرار شد",
+    "showingCached": "نمایش داده‌های ذخیره‌شده",
+    "backendUnreachable": "سرور در دسترس نیست"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} در این صفحه با خطای غیرمنتظره‌ای روبه‌رو شد. دانلودها و موارد ذخیره‌شده شما امن هستند.",
+    "repeat": "{{appName}} پیوسته با خطا روبه‌رو می‌شود. لطفاً برنامه را کاملاً ببندید و دوباره باز کنید."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} نویسه"
+  },
+  "cards": {
+    "lovedSurahs": "سوره‌های پسندیده",
+    "recitations_one": "{{count}} تلاوت",
+    "recitations_other": "{{count}} تلاوت",
+    "downloadedCount_one": "دانلودشده • {{count}} سوره",
+    "downloadedCount_other": "دانلودشده • {{count}} سوره"
+  },
+  "duration": {
+    "seconds": "{{value}} ثانیه",
+    "minutes": "{{value}} دقیقه",
+    "hours": "{{value}} ساعت"
+  },
+  "languages": {
+    "en": "انگلیسی",
+    "ar": "عربی",
+    "fr": "فرانسوی",
+    "de": "آلمانی",
+    "es": "اسپانیایی",
+    "pt": "پرتغالی",
+    "ru": "روسی",
+    "tr": "ترکی",
+    "ur": "اردو",
+    "id": "اندونزیایی",
+    "ms": "مالایی",
+    "bn": "بنگالی",
+    "hi": "هندی",
+    "fa": "فارسی",
+    "zh": "چینی",
+    "ja": "ژاپنی",
+    "ko": "کره‌ای",
+    "it": "ایتالیایی",
+    "nl": "هلندی",
+    "pl": "لهستانی",
+    "sv": "سوئدی",
+    "th": "تایلندی",
+    "vi": "ویتنامی",
+    "ha": "هوسایی",
+    "so": "سومالیایی",
+    "sw": "سواحیلی",
+    "am": "امهری",
+    "az": "آذربایجانی",
+    "bs": "بوسنیایی",
+    "cs": "چکی",
+    "dv": "دیوهی",
+    "ku": "کردی",
+    "ml": "مالایالامی",
+    "no": "نروژی",
+    "ro": "رومانیایی",
+    "sq": "آلبانیایی",
+    "ta": "تامیلی",
+    "tt": "تاتاری",
+    "ug": "اویغوری",
+    "uz": "ازبکی"
+  },
+  "tafseerNames": {
+    "169": "تفسیر ابن کثیر (مختصر)",
+    "381": "تفسیر فتح المجید",
+    "16": "تفسیر میسّر",
+    "165": "تفسیر احسن البیان",
+    "166": "تفسیر ابوبکر زکریا",
+    "93": "التفسیر الوسیط (طنطاوی)",
+    "14": "تفسیر ابن کثیر",
+    "15": "تفسیر طبری",
+    "164": "تفسیر ابن کثیر",
+    "90": "تفسیر قرطبی",
+    "168": "معارف القرآن",
+    "91": "تفسیر سعدی",
+    "170": "تفسیر سعدی",
+    "94": "تفسیر بغوی",
+    "157": "فی ظلال القرآن",
+    "804": "تفسیر کردی ریبوار",
+    "817": "تذکیر القرآن (مولانا وحیدالدین خان)",
+    "160": "تفسیر ابن کثیر",
+    "818": "تذکیر القرآن",
+    "159": "بیان القرآن"
+  }
+}

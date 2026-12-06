@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "افزودن به مجموعه",
+    "loved": "پسندیده‌ها",
+    "notes": "یادداشت‌ها",
+    "itemsCount_one": "{{count}} مورد",
+    "itemsCount_other": "{{count}} مورد",
+    "empty": {
+      "playlists": "نخستین فهرست پخش خود را بسازید",
+      "reciters": "هنوز علاقه‌مندی‌ای نیست",
+      "downloads": "هنوز دانلودی نیست",
+      "loved": "هنوز سوره پسندیده‌ای نیست",
+      "bookmarks": "هنوز نشانکی نیست",
+      "notes": "هنوز یادداشتی نیست",
+      "uploads": "هنوز بارگذاری‌ای نیست"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} نشانک",
+    "count_other": "{{count}} نشانک",
+    "removeBookmark": "حذف نشانک",
+    "openingIn": "باز کردن با",
+    "emptySubtitle": "آیات را نشانک‌گذاری کنید تا اینجا نمایش داده شوند"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} یادداشت",
+    "count_other": "{{count}} یادداشت",
+    "openVerse": "باز کردن آیه",
+    "editNote": "ویرایش یادداشت",
+    "deleteNote": "حذف یادداشت",
+    "emptySubtitle": "به آیات یادداشت اضافه کنید تا اینجا نمایش داده شوند"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} فهرست پخش",
+    "count_other": "{{count}} فهرست پخش",
+    "emptyTitle": "هنوز فهرست پخشی نیست",
+    "emptySubtitle": "فهرست پخش بسازید تا اینجا نمایش داده شود",
+    "createNew": "ایجاد فهرست پخش جدید"
+  },
+  "favoriteRecitersScreen": {
+    "title": "قاریان محبوب",
+    "removeFromFavorites": "حذف از علاقه‌مندی‌ها",
+    "emptyTitle": "هنوز قاری محبوبی ندارید",
+    "emptySubtitle": "قاریان را اضافه کنید تا اینجا نمایش داده شوند",
+    "addReciters": "افزودن قاریان",
+    "searchPlaceholder": "جستجوی قاریان محبوب"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} سوره دانلودشده",
+    "surahsDownloaded_other": "{{count}} سوره دانلودشده",
+    "removeAll": "حذف همه دانلودها",
+    "removeAllTitle": "همه دانلودها حذف شوند؟",
+    "removeAllConfirm": "این کار تمام سوره‌های دانلودشده را از این دستگاه حذف می‌کند. می‌توانید بعداً دوباره آن‌ها را دانلود کنید.",
+    "removeReciterConfirm": "این کار تمام سوره‌های دانلودشده {{reciter}} را از این دستگاه حذف می‌کند. می‌توانید بعداً دوباره آن‌ها را دانلود کنید.",
+    "playAll": "پخش همه",
+    "emptySubtitle": "سوره‌ها را دانلود کنید تا اینجا نمایش داده شوند"
+  },
+  "lovedScreen": {
+    "allDownloaded": "همه دانلود شدند",
+    "downloadAll": "دانلود همه",
+    "unloveAll": "حذف همه سوره‌های پسندیده",
+    "unloveAllTitle": "همه سوره‌های پسندیده حذف شوند؟",
+    "unloveAllConfirm": "این کار همه سوره‌ها را از فهرست پسندیده‌های شما حذف می‌کند و قابل بازگشت نیست.",
+    "emptySubtitle": "سوره‌ها را بپسندید تا اینجا نمایش داده شوند",
+    "alreadyDownloadedTitle": "قبلاً دانلود شده",
+    "alreadyDownloadedMessage": "همه سوره‌های پسندیده قبلاً دانلود شده‌اند.",
+    "downloadCompleteTitle": "دانلود کامل شد",
+    "downloadCompleteMessage": "همه سوره‌های پسندیده دانلود شدند.",
+    "downloadErrorTitle": "خطای دانلود",
+    "downloadErrorMessage": "ممکن است برخی دانلودها ناموفق بوده باشند.",
+    "downloadFailedMessage": "دانلود هیچ‌یک از سوره‌ها ممکن نشد. اتصال خود را بررسی کنید و دوباره تلاش کنید.",
+    "downloadPartialTitle": "دانلود به پایان رسید",
+    "downloadPartialMessage": "دانلودشده: {{downloaded}}. ناموفق: {{failed}}. برای تلاش مجدد بقیه، دوباره «دانلود همه» را انتخاب کنید."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} تلاوت",
+    "recitationsCount_other": "{{count}} تلاوت",
+    "removeAll": "حذف همه بارگذاری‌ها",
+    "removeAllTitle": "همه بارگذاری‌ها حذف شوند؟",
+    "removeAllConfirm": "این کار همه تلاوت‌های واردشده شما را برای همیشه از این دستگاه حذف می‌کند و قابل بازگشت نیست.",
+    "emptySubtitle": "تلاوت‌ها را بارگذاری کنید تا اینجا نمایش داده شوند",
+    "opening": "در حال باز کردن…",
+    "addRecitation": "افزودن تلاوت",
+    "untagged": "بدون برچسب",
+    "verseShort": "آیه {{verse}}",
+    "recordingType": {
+      "salah": "نماز",
+      "studio": "استودیو"
+    },
+    "category": {
+      "dua": "دعا",
+      "lecture": "سخنرانی",
+      "tafsir": "تفسیر",
+      "other": "سایر"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "فهرست پخش جدید",
+    "editTitle": "ویرایش فهرست پخش",
+    "namePreview": "فهرست پخش شما",
+    "nameLabel": "نام فهرست پخش",
+    "namePlaceholder": "نام"
+  },
+  "searchModal": {
+    "placeholder": "جستجوی فهرست‌های پخش، قاریان، سوره‌ها، روایات…",
+    "emptyTitle": "جستجو در مجموعه شما",
+    "emptySubtitle": "در فهرست‌های پخش، قاریان، سوره‌ها، روایات و دانلودها جستجو کنید",
+    "searching": "در حال جستجو…",
+    "tryDifferent": "کلیدواژه‌های دیگری را امتحان کنید",
+    "resultsCount_one": "{{count}} نتیجه",
+    "resultsCount_other": "{{count}} نتیجه",
+    "unknownReciter": "قاری ناشناس",
+    "inPlaylist": "{{reciter}} • در فهرست پخش «{{playlist}}»",
+    "lovedBy": "پسندیده • {{reciter}}",
+    "downloadedTitle": "دانلودشده: {{surah}}",
+    "rewayatAvailable_one": "{{count}} روایت موجود",
+    "rewayatAvailable_other": "{{count}} روایت موجود",
+    "rewayahBy": "{{rewayah}} با صدای {{reciter}}",
+    "typeLoved": "پسندیده",
+    "typeInPlaylist": "در فهرست پخش"
+  },
+  "playlistDetail": {
+    "empty": "سوره‌ای در این فهرست پخش نیست",
+    "notFound": "این فهرست پخش دیگر وجود ندارد"
+  },
+  "reciterDownloads": {
+    "empty": "دانلودی برای این قاری وجود ندارد"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "برگزیده {{appName}}",
+    "withReciter": "با صدای {{reciter}}",
+    "durationHoursMinutes": "{{hours}} ساعت و {{minutes}} دقیقه",
+    "durationHours": "{{hours}} ساعت",
+    "durationMinutes": "{{minutes}} دقیقه",
+    "noReciterTitle": "قاری در دسترس نیست",
+    "noReciterMessage": "قاری‌ای که همه سوره‌های این فهرست پخش را داشته باشد پیدا نشد. لطفاً فهرست پخش دیگری را امتحان کنید.",
+    "errorTitle": "خطا",
+    "playFailed": "پخش فهرست پخش انجام نشد. لطفاً دوباره تلاش کنید.",
+    "shuffleFailed": "پخش تصادفی فهرست پخش انجام نشد. لطفاً دوباره تلاش کنید.",
+    "playTrackFailed": "پخش قطعه انجام نشد. لطفاً دوباره تلاش کنید."
+  },
+  "playlistItem": {
+    "subtitle": "فهرست پخش • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "دانلودشده • {{surahs}}"
+  },
+  "followAlongBadge": "همراهی با تلاوت"
+}
