@@ -189,7 +189,14 @@ module.exports = {
         'expo-localization',
         // Direction is controlled by the in-app language preference. Static
         // supportsRTL/forcesRTL resets I18nManager to the device locale on iOS.
-        {supportedLocales: {ios: ['en', 'ar']}},
+        // Keep ios & android lists in sync with SHIPPED_LANGUAGES in
+        // i18n/languages.ts (verified by i18n/__tests__/languages.test.ts).
+        {
+          supportedLocales: {
+            ios: ['en', 'ar'],
+            android: ['en', 'ar'],
+          },
+        },
       ],
       '@bacons/apple-targets',
       // Playback only here: the mic belongs to react-native-audio-api, for

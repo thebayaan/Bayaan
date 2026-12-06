@@ -36,7 +36,12 @@ import {TabletDockedPlayer} from '@/components/tablet/TabletDockedPlayer';
 import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
 import branding from '@/config/branding';
-import {appLayoutDirection, flipX, isRTL} from '@/utils/rtl';
+import {
+  appLayoutDirection,
+  flipX,
+  isRTL,
+  latinLetterSpacing,
+} from '@/utils/rtl';
 import {useTabletSidebarStore} from '@/store/tabletSidebarStore';
 import {
   LIBRARY_SECTIONS,
@@ -424,8 +429,8 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
               accessibilityRole="header"
               style={[
                 styles.sectionHeader,
-                // Spacing letters apart breaks up Arabic script.
-                {color: mutedColor, letterSpacing: isRTL ? 0 : 0.6},
+                // Spacing letters apart breaks cursive and Indic scripts.
+                {color: mutedColor, letterSpacing: latinLetterSpacing(0.6)},
               ]}
               numberOfLines={1}
               maxFontSizeMultiplier={MAX_FONT_SCALE}>

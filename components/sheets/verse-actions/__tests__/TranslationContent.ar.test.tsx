@@ -204,3 +204,23 @@ it('keeps 44pt Previous and Next buttons in Arabic', async () => {
     expect(button?.minHeight).toBeGreaterThanOrEqual(44);
   }
 });
+
+it('keeps English translations LTR and Urdu translations RTL inside the Arabic RTL UI', async () => {
+  await open();
+  // Active translation is bundled English (saheeh): physical left in RN RTL = 'right'.
+  const enNode = root().find(
+    n =>
+      (n.type as unknown) === Text &&
+      typeof n.props.children === 'string' &&
+      n.props.children.includes('In the name of'),
+  );
+  const enStyle = StyleSheet.flatten(enNode.props.style);
+  expect(enStyle.writingDirection).toBe('ltr');
+  expect(enStyle.textAlign).toBe('right');
+
+  // Downloaded Urdu translation (direction: 'rtl'): physical right in RN RTL = 'left'.
+  const urNode = textNode('ur.jalandhry@1:1');
+  const urStyle = StyleSheet.flatten(urNode.props.style);
+  expect(urStyle.writingDirection).toBe('rtl');
+  expect(urStyle.textAlign).toBe('left');
+});

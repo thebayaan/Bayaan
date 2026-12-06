@@ -47,8 +47,12 @@ import {AVAILABLE_TAFASEER} from '@/data/availableTafaseer';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
-import {localizeDigits} from '@/i18n/format';
-import {currentLanguage, currentLanguageConfig} from '@/i18n/language';
+import {localizeDigits, toLocaleUpper} from '@/i18n/format';
+import {
+  currentLanguage,
+  currentLanguageConfig,
+  type AppLanguage,
+} from '@/i18n/language';
 import {SOURCE_LANGUAGE} from '@/i18n/languages';
 import {
   compareTafaseer,
@@ -170,7 +174,24 @@ function getLanguageDisplayName(code: string): string {
   if (isLanguageCode(code)) {
     return i18n.t(`home:languages.${code}`);
   }
-  return code.charAt(0).toUpperCase() + code.slice(1);
+  return toLocaleUpper(code.charAt(0)) + code.slice(1);
+}
+
+/**
+ * Sorts browseable translation language codes so the user's current UI
+ * language always appears first (matching Tafaseer sorting), followed by all
+ * other languages in localized alphabetical order.
+ */
+export function sortTranslationLanguages(
+  langs: readonly string[],
+  language: AppLanguage = currentLanguage,
+  displayName: (code: string) => string = getLanguageDisplayName,
+): string[] {
+  return [...langs].sort((a, b) => {
+    if (a === language) return -1;
+    if (b === language) return 1;
+    return displayName(a).localeCompare(displayName(b), language);
+  });
 }
 // @ai-end
 
@@ -460,11 +481,7 @@ export default function TranslationsContent({
       (byLang[row.language] ??= []).push(row);
     }
 
-    const sortedLangs = Object.keys(byLang).sort((a, b) => {
-      if (a === 'en') return -1;
-      if (b === 'en') return 1;
-      return getLanguageDisplayName(a).localeCompare(getLanguageDisplayName(b));
-    });
+    const sortedLangs = sortTranslationLanguages(Object.keys(byLang));
 
     for (const lang of sortedLangs) {
       const rows = byLang[lang].sort((a, b) =>

@@ -22,7 +22,7 @@ import {
 } from '@/types/translation';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 // @ai-start
-import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {flipX, isRTL, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
 import {currentLanguage} from '@/i18n/language';
@@ -74,6 +74,13 @@ const bundledIds = Object.keys(BUNDLED_TRANSLATIONS) as BundledTranslationId[];
  * catalogue gives it.
  */
 const CAPITALIZE_NAMES = getLanguageConfig(currentLanguage).script === 'Latn';
+
+// Match VerseItem.tsx: LTR translations start at physical left with explicit
+// `writingDirection: 'ltr'` (preventing punctuation inversion in RTL UI), and
+// RTL translations (Urdu, Arabic, Persian...) start at physical right with
+// `writingDirection: 'rtl'`. React Native swaps textAlign left/right in RTL.
+const PHYSICAL_LEFT = isRTL ? 'right' : 'left';
+const PHYSICAL_RIGHT = isRTL ? 'left' : 'right';
 
 /** The footer buttons' minimum height: the 44pt tap target. */
 const NAV_BUTTON_MIN_HEIGHT = 44;
@@ -144,6 +151,16 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
       downloadedMeta
         .filter(m => !isBundledTranslation(m.identifier))
         .map(m => m.identifier),
+    [downloadedMeta],
+  );
+
+  const rtlTranslationIds = useMemo(
+    () =>
+      new Set(
+        downloadedMeta
+          .filter(m => m.direction === 'rtl')
+          .map(m => m.identifier),
+      ),
     [downloadedMeta],
   );
 
@@ -269,7 +286,14 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
         {/* Active Translation */}
         <Text style={styles.translationLabel}>{activeTranslationName}</Text>
         {activeTranslationText ? (
-          <Text style={styles.translationText}>{activeTranslationText}</Text>
+          <Text
+            style={[
+              styles.translationText,
+              rtlTranslationIds.has(selectedTranslationId) &&
+                styles.rtlTranslationText,
+            ]}>
+            {activeTranslationText}
+          </Text>
         ) : (
           <Text style={styles.noTranslation}>
             {t('translationContent.notAvailable')}
@@ -306,7 +330,13 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
                 </View>
               </Pressable>
               {text ? (
-                <Text style={styles.translationTextSecondary}>{text}</Text>
+                <Text
+                  style={[
+                    styles.translationTextSecondary,
+                    rtlTranslationIds.has(id) && styles.rtlTranslationText,
+                  ]}>
+                  {text}
+                </Text>
               ) : (
                 <Text style={styles.noTranslation}>
                   {t('translationContent.notAvailable')}
@@ -428,12 +458,20 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
       lineHeight: moderateScale(24),
+      textAlign: PHYSICAL_LEFT,
+      writingDirection: 'ltr',
     },
     translationTextSecondary: {
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-Regular',
       color: Color(theme.colors.textSecondary).alpha(0.7).toString(),
       lineHeight: moderateScale(22),
+      textAlign: PHYSICAL_LEFT,
+      writingDirection: 'ltr',
+    },
+    rtlTranslationText: {
+      textAlign: PHYSICAL_RIGHT,
+      writingDirection: 'rtl',
     },
     noTranslation: {
       fontSize: moderateScale(14),

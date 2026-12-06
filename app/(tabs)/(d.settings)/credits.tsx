@@ -8,6 +8,7 @@ import {Theme} from '@/utils/themeUtils';
 import branding from '@/config/branding';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
+import {toLocaleUpper} from '@/i18n/format';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 // @ai-end
@@ -230,7 +231,7 @@ export default function CreditsScreen() {
           {credits.map(section => (
             <View key={section.section} style={styles.section}>
               <Text style={styles.sectionHeader}>
-                {section.section.toUpperCase()}
+                {toLocaleUpper(section.section)}
               </Text>
               <View style={styles.card}>
                 {section.items.map((item, index) => (

@@ -21,7 +21,7 @@ import {TafseerHtmlRenderer} from './TafseerHtmlRenderer';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
-import {localizeDigits} from '@/i18n/format';
+import {localizeDigits, toLocaleUpper} from '@/i18n/format';
 import {
   compareTafaseer,
   getTafseerDisplayName,
@@ -311,7 +311,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
             {/* Tafseer label */}
             {activeTafseer && downloadedMeta.length === 1 && (
               <Text style={styles.tafseerLabel}>
-                {getTafseerDisplayName(activeTafseer).toUpperCase()}
+                {toLocaleUpper(getTafseerDisplayName(activeTafseer))}
               </Text>
             )}
 

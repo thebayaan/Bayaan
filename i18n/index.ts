@@ -4,7 +4,7 @@ import i18n, {type PostProcessorModule} from 'i18next';
 import {initReactI18next} from 'react-i18next';
 import {currentLanguage} from './language';
 import {localizeDigits} from './format';
-import {resources, defaultNS, namespaces} from './resources';
+import {loadInitialResources, defaultNS, namespaces} from './resources';
 import {SOURCE_LANGUAGE, getLanguageConfig} from './languages';
 
 const localizedDigits: PostProcessorModule = {
@@ -17,10 +17,10 @@ i18n
   .use(initReactI18next)
   .use(localizedDigits)
   .init({
-    resources,
+    resources: loadInitialResources(currentLanguage),
     lng: currentLanguage,
     fallbackLng: SOURCE_LANGUAGE,
-    ns: namespaces,
+    ns: [...namespaces],
     defaultNS,
     initAsync: false,
     returnNull: false,

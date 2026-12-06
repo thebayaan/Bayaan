@@ -19,6 +19,7 @@ import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {toLocaleUpper} from '@/i18n/format';
 import {useTranslation} from 'react-i18next';
 import {useScreenFocusEffect} from '@/hooks/useScreenFocusEffect';
 // @ai-end
@@ -286,7 +287,7 @@ export function BrowseAllHero({style}: BrowseAllHeroProps) {
           <View style={styles.content}>
             <View style={styles.textContainer}>
               <Text style={[styles.label, {color: labelColor}]}>
-                {label.toUpperCase()}
+                {toLocaleUpper(label)}
               </Text>
               <Text style={[styles.title, {color: titleColor}]}>{title}</Text>
             </View>

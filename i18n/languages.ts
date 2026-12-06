@@ -9,25 +9,79 @@
 
 export const SOURCE_LANGUAGE = 'en';
 
-/** Every shipped or in-progress UI language, as BCP 47 tags without region. */
-export const SUPPORTED_LANGUAGES = ['en', 'ar'] as const;
+/** Every shipped, beta, or in-progress UI language, as BCP 47 tags without region. */
+export const SUPPORTED_LANGUAGES = [
+  'en',
+  'ar',
+  'id',
+  'ur',
+  'tr',
+  'fr',
+  'bn',
+  'ms',
+] as const;
 
 export type AppLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 /** ISO 15924 script code, the same value Intl.Locale#maximize() reports. */
-export type Script = 'Latn' | 'Arab';
+export type Script =
+  | 'Latn'
+  | 'Arab'
+  | 'Beng'
+  | 'Deva'
+  | 'Taml'
+  | 'Mlym'
+  | 'Cyrl'
+  | 'Ethi'
+  | 'Hans'
+  | 'Thai'
+  | 'Thaa';
+
+/**
+ * Scripts where positive or negative letter spacing breaks glyph joining,
+ * detaches vowel matras, or splits conjunct ligatures.
+ */
+export const NO_LETTER_SPACING_SCRIPTS: readonly Script[] = [
+  'Arab',
+  'Beng',
+  'Deva',
+  'Taml',
+  'Mlym',
+  'Thaa',
+];
 
 /** CLDR numbering system used for digits in UI text. */
-export type Digits = 'latn' | 'arab';
+export type Digits = 'latn' | 'arab' | 'arabext' | 'deva' | 'beng';
 
-/** Code point of the digit zero in each numbering system. */
+/**
+ * Code point of the digit zero in each numbering system (checked against
+ * Intl in the tests). `arabext` is Persian/Urdu-India, `deva` Hindi/Marathi,
+ * `beng` Bengali; add a system here before a language can use it.
+ */
 export const DIGIT_ZERO: Readonly<Record<Digits, number>> = {
   latn: 0x30,
   arab: 0x660,
+  arabext: 0x6f0,
+  deva: 0x966,
+  beng: 0x9e6,
 };
 
-/** Font family the Manrope style aliases resolve to (see i18n/fonts.ts). */
-export type UiFont = 'manrope' | 'plexSansArabic';
+/**
+ * Font family the Manrope style aliases resolve to (see i18n/fonts.ts).
+ * `'system'` delegates to the OS typeface so 40+ scripts ship with 0 MB extra
+ * font binary bloat while Latin keeps Manrope and Arabic/Urdu/Persian keep
+ * IBM Plex Sans Arabic.
+ */
+export type UiFont = 'manrope' | 'plexSansArabic' | 'system';
+
+/** Whether UI typography loads bundled font binaries or uses OS system fallback. */
+export type FontStrategy = 'bundled' | 'systemFallback';
+
+/** Release readiness lifecycle for a UI language. */
+export type LanguageStatus = 'shipped' | 'beta' | 'inProgress';
+
+/** Provenance of a language's translation files (protects hand-crafted locales). */
+export type L10nSource = 'source' | 'git' | 'ai' | 'crowdin';
 
 export interface LanguageConfig {
   code: AppLanguage;
@@ -41,12 +95,27 @@ export interface LanguageConfig {
   /** CLDR separators for `digits` (checked against Intl in the tests). */
   groupSeparator: string;
   decimalSeparator: string;
+  /**
+   * CLDR secondary grouping size: 3 for 1,234,567; 2 for the South Asian
+   * lakh/crore 12,34,567 (Bengali, Hindi, Tamil, Malayalam). The first group
+   * from the right is always 3 digits.
+   */
+  secondaryGroupSize: 2 | 3;
   uiFont: UiFont;
-  /** False for cursive scripts, where letter spacing breaks joining. */
+  fontStrategy: FontStrategy;
+  /** False for cursive and Indic scripts where letter spacing breaks shaping. */
   allowsLetterSpacing: boolean;
   /**
-   * Which side of data that only exists in Arabic and English to show:
-   * surah names, adhkar category titles, tafsir edition titles.
+   * Which script side to show for proper names that exist in Arabic & Latin
+   * (surah names, reciter names, calligraphic surah glyph suppression).
+   * Arabic-script languages like Urdu use `'ar'` here even when readers do not
+   * understand Arabic editorial prose.
+   */
+  scriptNameContent: 'ar' | 'en';
+  /**
+   * Which side of editorial prose that only exists in Arabic and English to
+   * show: theme passage titles, word-study grammar labels, adhkar
+   * super-category titles, and untranslated tafsir catalogue fallbacks.
    */
   bilingualContent: 'ar' | 'en';
   /**
@@ -57,10 +126,13 @@ export interface LanguageConfig {
   understandsArabic: boolean;
   /**
    * 'shipped' languages must be complete (enforced by the locale tests and
-   * CI). 'inProgress' languages may have missing keys, which fall back to
-   * English, and are only offered in development builds.
+   * CI). 'beta' languages are complete enough for opt-in/release exposure with
+   * English fallback. 'inProgress' languages may have missing keys and are
+   * development-only (once bundled).
    */
-  status: 'shipped' | 'inProgress';
+  status: LanguageStatus;
+  /** Source of truth for translation updates (e.g. 'git' protects hand-crafted Arabic). */
+  l10nSource: L10nSource;
 }
 
 export const LANGUAGES: Readonly<Record<AppLanguage, LanguageConfig>> = {
@@ -73,11 +145,15 @@ export const LANGUAGES: Readonly<Record<AppLanguage, LanguageConfig>> = {
     digits: 'latn',
     groupSeparator: ',',
     decimalSeparator: '.',
+    secondaryGroupSize: 3,
     uiFont: 'manrope',
+    fontStrategy: 'bundled',
     allowsLetterSpacing: true,
+    scriptNameContent: 'en',
     bilingualContent: 'en',
     understandsArabic: false,
     status: 'shipped',
+    l10nSource: 'source',
   },
   ar: {
     code: 'ar',
@@ -88,11 +164,131 @@ export const LANGUAGES: Readonly<Record<AppLanguage, LanguageConfig>> = {
     digits: 'arab',
     groupSeparator: '٬',
     decimalSeparator: '٫',
+    secondaryGroupSize: 3,
     uiFont: 'plexSansArabic',
+    fontStrategy: 'bundled',
     allowsLetterSpacing: false,
+    scriptNameContent: 'ar',
     bilingualContent: 'ar',
     understandsArabic: true,
     status: 'shipped',
+    l10nSource: 'git',
+  },
+  id: {
+    code: 'id',
+    endonym: 'Bahasa Indonesia',
+    englishName: 'Indonesian',
+    direction: 'ltr',
+    script: 'Latn',
+    digits: 'latn',
+    groupSeparator: '.',
+    decimalSeparator: ',',
+    secondaryGroupSize: 3,
+    uiFont: 'manrope',
+    fontStrategy: 'bundled',
+    allowsLetterSpacing: true,
+    scriptNameContent: 'en',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
+  },
+  ur: {
+    code: 'ur',
+    endonym: 'اردو',
+    englishName: 'Urdu',
+    direction: 'rtl',
+    script: 'Arab',
+    digits: 'latn',
+    groupSeparator: ',',
+    decimalSeparator: '.',
+    secondaryGroupSize: 3,
+    uiFont: 'plexSansArabic',
+    fontStrategy: 'bundled',
+    allowsLetterSpacing: false,
+    scriptNameContent: 'ar',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
+  },
+  tr: {
+    code: 'tr',
+    endonym: 'Türkçe',
+    englishName: 'Turkish',
+    direction: 'ltr',
+    script: 'Latn',
+    digits: 'latn',
+    groupSeparator: '.',
+    decimalSeparator: ',',
+    secondaryGroupSize: 3,
+    uiFont: 'manrope',
+    fontStrategy: 'bundled',
+    allowsLetterSpacing: true,
+    scriptNameContent: 'en',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
+  },
+  fr: {
+    code: 'fr',
+    endonym: 'Français',
+    englishName: 'French',
+    direction: 'ltr',
+    script: 'Latn',
+    digits: 'latn',
+    // CLDR groups French digits with narrow no-break space (U+202F).
+    // formatNumber substitutes U+00A0 when Manrope is active (lacks U+202F).
+    groupSeparator: '\u202f',
+    decimalSeparator: ',',
+    secondaryGroupSize: 3,
+    uiFont: 'manrope',
+    fontStrategy: 'bundled',
+    allowsLetterSpacing: true,
+    scriptNameContent: 'en',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
+  },
+  bn: {
+    code: 'bn',
+    endonym: 'বাংলা',
+    englishName: 'Bengali',
+    direction: 'ltr',
+    script: 'Beng',
+    digits: 'beng',
+    groupSeparator: ',',
+    decimalSeparator: '.',
+    secondaryGroupSize: 2,
+    uiFont: 'system',
+    fontStrategy: 'systemFallback',
+    allowsLetterSpacing: false,
+    scriptNameContent: 'en',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
+  },
+  ms: {
+    code: 'ms',
+    endonym: 'Bahasa Melayu',
+    englishName: 'Malay',
+    direction: 'ltr',
+    script: 'Latn',
+    digits: 'latn',
+    groupSeparator: ',',
+    decimalSeparator: '.',
+    secondaryGroupSize: 3,
+    uiFont: 'manrope',
+    fontStrategy: 'bundled',
+    allowsLetterSpacing: true,
+    scriptNameContent: 'en',
+    bilingualContent: 'en',
+    understandsArabic: false,
+    status: 'inProgress',
+    l10nSource: 'ai',
   },
 };
 

@@ -43,6 +43,7 @@ export function normalizeSearchText(text: string): string {
       .normalize('NFKC')
       .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660))
       .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 0x06f0))
+      .replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6))
       .replace(ARABIC_MARKS, '')
       .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''),
   )
@@ -53,9 +54,11 @@ export function normalizeSearchText(text: string): string {
 }
 
 /**
- * Matching key: normalizeSearchText plus Latin accent stripping, hamza
- * carrier folding, apostrophe removal and punctuation-to-space. Only ever
- * compared against other keys; never shown to the user.
+ * Matching key: normalizeSearchText plus Latin accent stripping, Turkish
+ * dotless `ı -> i` folding, hamza carrier folding, apostrophe removal and
+ * punctuation-to-space (preserving Indic vowel marks `\p{M}` so Bengali words
+ * like `সূরা` stay intact). Only ever compared against other keys; never shown
+ * to the user.
  */
 export function toSearchKey(text: string): string {
   // @ai-start
@@ -64,10 +67,11 @@ export function toSearchKey(text: string): string {
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .normalize('NFC')
+      .replace(/ı/g, 'i')
       .replace(/\u200b|\u200c|\u200d|\ufeff/g, ''),
   )
     .replace(/['’‘`´ʼʻ]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
   // @ai-end
 }

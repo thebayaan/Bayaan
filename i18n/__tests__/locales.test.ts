@@ -1,5 +1,9 @@
 // @ai-generated
-import {resources, namespaces} from '../resources';
+import {
+  hasBundledLocale,
+  loadLanguageResources,
+  namespaces,
+} from '../resources';
 import {LANGUAGES, SOURCE_LANGUAGE, SUPPORTED_LANGUAGES} from '../languages';
 
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
@@ -54,7 +58,9 @@ const translatedLanguages = SUPPORTED_LANGUAGES.filter(
 );
 
 describe.each(namespaces)('locale namespace "%s"', ns => {
-  const flatSource = flatten(resources[SOURCE_LANGUAGE][ns] as Tree);
+  const flatSource = flatten(
+    loadLanguageResources(SOURCE_LANGUAGE)[ns] as Tree,
+  );
   const source = group(flatSource);
 
   it('has no empty strings in the source language', () => {
@@ -75,9 +81,12 @@ describe.each(namespaces)('locale namespace "%s"', ns => {
   });
 
   describe.each(translatedLanguages)('%s', language => {
-    const flat = flatten(resources[language][ns] as Tree);
-    const translated = group(flat);
     const {status} = LANGUAGES[language];
+    const bundled = hasBundledLocale(language);
+    const flat = bundled
+      ? flatten(loadLanguageResources(language)[ns] as Tree)
+      : {};
+    const translated = group(flat);
 
     it('has no keys that the source language lacks', () => {
       const extra = [...translated.keys()].filter(key => !source.has(key));
@@ -86,6 +95,7 @@ describe.each(namespaces)('locale namespace "%s"', ns => {
 
     if (status === 'shipped') {
       it('has every source key (shipped languages are complete)', () => {
+        expect(bundled).toBe(true);
         const missing = [...source.keys()].filter(key => !translated.has(key));
         expect(missing).toEqual([]);
       });

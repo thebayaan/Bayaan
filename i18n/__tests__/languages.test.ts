@@ -6,22 +6,36 @@ import {join} from 'path';
 import {
   DIGIT_ZERO,
   LANGUAGES,
+  NO_LETTER_SPACING_SCRIPTS,
   SHIPPED_LANGUAGES,
   SOURCE_LANGUAGE,
   SUPPORTED_LANGUAGES,
   type Script,
   type UiFont,
 } from '../languages';
-import {resources} from '../resources';
+import {BUNDLED_LOCALE_LANGUAGES, hasBundledLocale} from '../resources';
 
-/** Scripts each bundled UI font covers. */
+const ALL_SCRIPTS: Script[] = [
+  'Latn',
+  'Arab',
+  'Beng',
+  'Deva',
+  'Taml',
+  'Mlym',
+  'Cyrl',
+  'Ethi',
+  'Hans',
+  'Thai',
+  'Thaa',
+];
+
+/** Scripts each UI font strategy covers. */
 const FONT_SCRIPTS: Record<UiFont, Script[]> = {
   manrope: ['Latn'],
   plexSansArabic: ['Arab', 'Latn'],
+  // System font fallback delegates to OS fonts covering the device script + Latin.
+  system: ALL_SCRIPTS,
 };
-
-/** Scripts whose letters join, where letter spacing breaks words apart. */
-const CURSIVE_SCRIPTS: Script[] = ['Arab'];
 
 function cldrDirection(code: string): string | undefined {
   const locale: unknown = new Intl.Locale(code);
@@ -66,11 +80,15 @@ describe.each(SUPPORTED_LANGUAGES)('language "%s"', code => {
   });
 
   it('is named in its own language and script', () => {
-    // CLDR gives mid-sentence forms ("français"); the picker capitalizes.
+    // CLDR gives mid-sentence forms ("français") and omits "Bahasa" for
+    // Indonesian/Malay ("Indonesia", "Melayu"); pickers show capitalized /
+    // idiomatic forms ("Français", "Bahasa Indonesia", "Bahasa Melayu").
     const displayNames = new Intl.DisplayNames([code], {type: 'language'});
-    expect(config.endonym.toLocaleLowerCase(code)).toBe(
-      displayNames.of(code)?.toLocaleLowerCase(code),
-    );
+    const cldrName = displayNames.of(code)?.toLocaleLowerCase(code);
+    const normalizedEndonym = config.endonym
+      .toLocaleLowerCase(code)
+      .replace(/^bahasa\s+/, '');
+    expect(normalizedEndonym).toBe(cldrName);
   });
 
   it('has the CLDR separators for its digits', () => {
@@ -82,25 +100,41 @@ describe.each(SUPPORTED_LANGUAGES)('language "%s"', code => {
     expect(config.decimalSeparator).toBe(part('decimal'));
   });
 
+  it('has the CLDR secondary grouping size', () => {
+    const grouped = new Intl.NumberFormat(`${code}-u-nu-latn`, {
+      useGrouping: true,
+    }).format(12345678);
+    const groups = grouped.split(/[^0-9]/).filter(Boolean);
+    expect(config.secondaryGroupSize).toBe(groups[1]?.length ?? 3);
+  });
+
   it('uses a UI font that covers its script', () => {
     expect(FONT_SCRIPTS[config.uiFont]).toContain(config.script);
   });
 
-  it('covers Latin too when it shows English names', () => {
-    if (config.bilingualContent === 'en') {
+  it('matches fontStrategy to uiFont', () => {
+    expect(config.fontStrategy).toBe(
+      config.uiFont === 'system' ? 'systemFallback' : 'bundled',
+    );
+  });
+
+  it('covers Latin too when it shows English content or Latin names', () => {
+    if (config.bilingualContent === 'en' || config.scriptNameContent === 'en') {
       expect(FONT_SCRIPTS[config.uiFont]).toContain('Latn');
     }
   });
 
-  it('turns letter spacing off for cursive scripts', () => {
+  it('turns letter spacing off for cursive and Indic scripts', () => {
     expect(config.allowsLetterSpacing).toBe(
-      !CURSIVE_SCRIPTS.includes(config.script),
+      !NO_LETTER_SPACING_SCRIPTS.includes(config.script),
     );
   });
 
-  it('has locale files', () => {
-    expect(Object.keys(resources)).toContain(code);
-  });
+  if (config.status === 'shipped') {
+    it('has bundled locale files (shipped languages must be bundled)', () => {
+      expect(hasBundledLocale(code)).toBe(true);
+    });
+  }
 });
 
 it.each(Object.entries(DIGIT_ZERO))(
@@ -116,28 +150,54 @@ it('ships the source language', () => {
   expect(SHIPPED_LANGUAGES).toContain(SOURCE_LANGUAGE);
 });
 
-it('lists the same languages in resources.ts as in the registry', () => {
-  expect(Object.keys(resources).sort()).toEqual(
-    [...SUPPORTED_LANGUAGES].sort(),
-  );
+it('only bundles locale loaders for registered languages', () => {
+  for (const lang of BUNDLED_LOCALE_LANGUAGES) {
+    expect(SUPPORTED_LANGUAGES).toContain(lang);
+  }
+  for (const lang of SHIPPED_LANGUAGES) {
+    expect(BUNDLED_LOCALE_LANGUAGES).toContain(lang);
+  }
 });
 
-it('declares every shipped language to iOS in app.config.js', () => {
-  // Read as text: evaluating app.config.js runs the version script.
-  const appConfig = readFileSync(
-    join(__dirname, '../../app.config.js'),
+it.each(['ios', 'android'])(
+  'declares every shipped language to %s in app.config.js',
+  platform => {
+    // Read as text: evaluating app.config.js runs the version script.
+    const appConfig = readFileSync(
+      join(__dirname, '../../app.config.js'),
+      'utf8',
+    );
+    const match = new RegExp(
+      `supportedLocales:\\s*{[^}]*\\b${platform}:\\s*\\[([^\\]]*)\\]`,
+    ).exec(appConfig);
+    expect(match).not.toBeNull();
+    const declared = (match?.[1] ?? '')
+      .split(',')
+      .map(entry => entry.trim().replace(/^['"]|['"]$/g, ''))
+      .filter(Boolean);
+    expect([...declared].sort()).toEqual([...SHIPPED_LANGUAGES].sort());
+  },
+);
+
+it('restricts Android resourceConfigurations in build.gradle to shipped locales', () => {
+  const buildGradle = readFileSync(
+    join(__dirname, '../../android/app/build.gradle'),
     'utf8',
   );
-  const match = /supportedLocales:\s*{\s*ios:\s*\[([^\]]*)\]/.exec(appConfig);
+  const match = /resourceConfigurations\s*\+=\s*\[([^\]]*)\]/.exec(buildGradle);
   expect(match).not.toBeNull();
-  const declared = (match?.[1] ?? '')
+  const rawEntries = (match?.[1] ?? '')
     .split(',')
     .map(entry => entry.trim().replace(/^['"]|['"]$/g, ''))
     .filter(Boolean);
-  for (const language of SHIPPED_LANGUAGES) {
-    expect(declared).toContain(language);
+  // Normalize BCP-47 qualifiers (`b+en` -> `en`, `b+in` -> `in`) so both
+  // manual entries and `expo prebuild` output are accepted.
+  const normalized = rawEntries.map(entry => entry.replace(/^b\+/, ''));
+
+  const expected = new Set<string>(SHIPPED_LANGUAGES);
+  if (SHIPPED_LANGUAGES.includes('id')) {
+    // Android legacy Locale compatibility requires `in` alongside `id`.
+    expected.add('in');
   }
-  for (const language of declared) {
-    expect(SUPPORTED_LANGUAGES).toContain(language);
-  }
+  expect([...new Set(normalized)].sort()).toEqual([...expected].sort());
 });

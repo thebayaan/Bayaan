@@ -18,6 +18,7 @@ import {ThemePicker} from '@/components/settings/ThemePicker';
 import branding from '@/config/branding';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {toLocaleUpper} from '@/i18n/format';
 import {useTranslation} from 'react-i18next';
 import {useResponsive} from '@/hooks/useResponsive';
 import {
@@ -148,7 +149,7 @@ function PhoneSettingsScreen() {
         {settingsSections.map(section => (
           <View key={section.section} style={styles.section}>
             <Text style={styles.sectionHeader}>
-              {section.section.toUpperCase()}
+              {toLocaleUpper(section.section)}
             </Text>
             {renderCard(
               section.items.map((item, itemIndex) => (

@@ -19,6 +19,7 @@ import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 import Color from 'color';
 // @ai-start
 import {useTranslation} from 'react-i18next';
+import {latinLetterSpacing} from '@/utils/rtl';
 import {
   localizeDigits,
   getReciterDisplayName,
@@ -433,7 +434,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: moderateScale(28),
     fontFamily: 'Manrope-Bold',
-    letterSpacing: -0.5,
+    letterSpacing: latinLetterSpacing(-0.5),
   },
   headerCount: {
     marginTop: moderateScale(2),
@@ -451,7 +452,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: moderateScale(12),
     fontFamily: 'Manrope-Bold',
-    letterSpacing: 0.8,
+    letterSpacing: latinLetterSpacing(0.8),
     textTransform: 'uppercase',
   },
   sectionCount: {

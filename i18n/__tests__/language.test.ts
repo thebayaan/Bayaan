@@ -73,10 +73,17 @@ it.each(['ar', 'en'])('sets reading-aid defaults for %s', language => {
 
 it('falls back to English for a device language the app does not ship', () => {
   mockDeviceLocales.mockReturnValue([
-    {languageCode: 'fr'},
+    {languageCode: 'de'},
     {languageCode: null},
   ]);
   expect(loadLanguage().currentLanguage).toBe('en');
+});
+
+it('does not offer inProgress languages until their locale bundle is present', () => {
+  mockDeviceLocales.mockReturnValue([{languageCode: 'fr'}]);
+  const loaded = loadLanguage();
+  expect(loaded.AVAILABLE_LANGUAGES).not.toContain('fr');
+  expect(loaded.currentLanguage).toBe('en');
 });
 
 it('treats an unknown stored preference as System', () => {

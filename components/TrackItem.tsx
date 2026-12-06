@@ -186,9 +186,9 @@ export const TrackItem: React.FC<TrackItemProps> = React.memo(
     const rowMenu = rowMenuAvailable && !!optionsPayload;
     // @ai-end
 
-    // The Arabic surah name is already shown as text in Arabic mode.
+    // The Arabic surah name is already shown as text in Arabic-script modes.
     const surahGlyph =
-      currentLanguageConfig.bilingualContent === 'ar' // @ai
+      currentLanguageConfig.scriptNameContent === 'ar' // @ai
         ? undefined
         : surahGlyphMap[surah.id];
     const surahTitle = `${localizeDigits(surah.id)}. ${getSurahDisplayName(

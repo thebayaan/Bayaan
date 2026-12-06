@@ -11,17 +11,25 @@ import {
   isAppLanguage,
   type AppLanguage,
 } from './languages';
+import {hasBundledLocale} from './resources';
 
 export {SUPPORTED_LANGUAGES, type AppLanguage};
 export type LanguagePreference = 'system' | AppLanguage;
 
 /**
  * Languages offered in the picker and matched against the device language.
- * In-progress languages are development-only so a half-translated language
- * never reaches release users.
+ * Shipped and beta languages are available in release builds; in-progress
+ * languages are development-only (and require bundled locale resources) so an
+ * unfinished or unbundled language never reaches release users.
  */
 export const AVAILABLE_LANGUAGES: AppLanguage[] = SUPPORTED_LANGUAGES.filter(
-  language => __DEV__ || LANGUAGES[language].status === 'shipped',
+  language => {
+    const {status} = LANGUAGES[language];
+    if (status === 'shipped' || status === 'beta') {
+      return hasBundledLocale(language);
+    }
+    return __DEV__ && hasBundledLocale(language);
+  },
 );
 
 function isAvailableLanguage(value: unknown): value is AppLanguage {

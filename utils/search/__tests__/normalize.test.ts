@@ -13,6 +13,11 @@ import {
 describe('normalizeSearchText (unchanged contract)', () => {
   it.each([
     ['٢:٢٥٥', '2:255'],
+    ['۲:۲۵۵', '2:255'],
+    ['২:২৫৫', '2:255'],
+    ['পৃষ্ঠা ২২', 'পৃষ্ঠা 22'],
+    ['পারা ৩০', 'পারা 30'],
+    ['پارہ ۳۰', 'پاره 30'],
     ['صَفْحَة ٢٢', 'صفحه 22'],
     ['جُزْء ٣٠', 'جزء 30'],
     ['الأَجْزَاء', 'الاجزاء'],
@@ -38,6 +43,10 @@ describe('toSearchKey', () => {
     ["'abd", 'abd'],
     ['!x', 'x'],
     ['   ', ''],
+    ['Fatıha', 'fatiha'],
+    ['YASİN', 'yasin'],
+    ['Işık', 'isik'],
+    ['সূরা ৩৬', 'সূরা 36'],
   ])('%s -> %s', (input, expected) => {
     expect(toSearchKey(input)).toBe(expected);
   });
