@@ -1,0 +1,744 @@
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/jni/JniSkiaManager.cpp b/node_modules/@shopify/react-native-skia/android/cpp/jni/JniSkiaManager.cpp
+index 69d0846..7ad93a5 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/jni/JniSkiaManager.cpp
++++ b/node_modules/@shopify/react-native-skia/android/cpp/jni/JniSkiaManager.cpp
+@@ -7,6 +7,11 @@
+ 
+ #include "RNSkManager.h"
+ 
++#if !defined(SK_GRAPHITE)
++#include "OpenGLContext.h"
++#endif
++#include "include/core/SkGraphics.h"
++
+ namespace RNSkia {
+ 
+ namespace jsi = facebook::jsi;
+@@ -17,6 +22,7 @@ void JniSkiaManager::registerNatives() {
+       makeNativeMethod("initHybrid", JniSkiaManager::initHybrid),
+       makeNativeMethod("initializeRuntime", JniSkiaManager::initializeRuntime),
+       makeNativeMethod("invalidate", JniSkiaManager::invalidate),
++      makeNativeMethod("purgeMemory", JniSkiaManager::purgeMemory),
+   });
+ }
+ 
+@@ -40,4 +46,16 @@ void JniSkiaManager::initializeRuntime() {
+       std::make_shared<RNSkManager>(_jsRuntime, _jsCallInvoker, _context);
+ }
+ 
++void JniSkiaManager::purgeMemory(jni::alias_ref<jclass>, bool purgeAll) {
++#if !defined(SK_GRAPHITE)
++  if (auto *ctx = OpenGLContext::getInstanceIfInitialized()) {
++    ctx->purgeMemory(purgeAll);
++    return;
++  }
++#endif
++  if (purgeAll) {
++    SkGraphics::PurgeAllCaches();
++  }
++}
++
+ } // namespace RNSkia
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaManager.h b/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaManager.h
+index eb5f25b..b3df102 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaManager.h
++++ b/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaManager.h
+@@ -33,6 +33,8 @@ public:
+ 
+   static void registerNatives();
+ 
++  static void purgeMemory(jni::alias_ref<jclass>, bool purgeAll);
++
+   JniSkiaManager() {}
+   ~JniSkiaManager() { RNSkLogger::logToConsole("JniSkiaManager dtor"); }
+ 
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaPictureView.h b/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaPictureView.h
+index 729ed1f..a937cd8 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaPictureView.h
++++ b/node_modules/@shopify/react-native-skia/android/cpp/jni/include/JniSkiaPictureView.h
+@@ -86,13 +86,14 @@ protected:
+   void unregisterView() override {
+     JniSkiaBaseView::unregisterView();
+     // React drops the Java view here, but the native view behind it (and the
+-    // recording it owns) is only destroyed when the Java object is finalized.
+-    // Release the content now so it does not wait for the Java garbage
+-    // collector.
++    // recording + EGL surface it owns) is only destroyed when the Java object
++    // is finalized. Release both the content and the surface now so they do
++    // not wait for the Java garbage collector.
+     if (_skiaAndroidView != nullptr) {
+       auto renderer = std::static_pointer_cast<RNSkia::RNSkPictureRenderer>(
+           _skiaAndroidView->getSkiaView()->getRenderer());
+       renderer->clear();
++      _skiaAndroidView->surfaceDestroyed();
+     }
+   }
+ 
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLContext.h b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLContext.h
+index 5aabe0a..6db4248 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLContext.h
++++ b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLContext.h
+@@ -1,11 +1,17 @@
+ #pragma once
+ 
++#include <algorithm>
++#include <cstdint>
++#include <mutex>
++#include <unistd.h>
++
+ #include "GrAHardwareBufferUtils.h"
+ #include "OpenGLWindowContext.h"
+ #include "gl/Display.h"
+ 
+ #include "include/core/SkCanvas.h"
+ #include "include/core/SkColorSpace.h"
++#include "include/core/SkGraphics.h"
+ #include "include/core/SkSurface.h"
+ #include "include/gpu/ganesh/GrDirectContext.h"
+ #include "include/gpu/ganesh/SkImageGanesh.h"
+@@ -60,9 +66,14 @@ public:
+ 
+   static OpenGLContext &getInstance() {
+     static thread_local OpenGLContext instance;
++    threadInstanceSlot() = &instance;
+     return instance;
+   }
+ 
++  static OpenGLContext *getInstanceIfInitialized() {
++    return threadInstanceSlot();
++  }
++
+   sk_sp<SkSurface> MakeOffscreen(int width, int height,
+                                  bool useP3ColorSpace = false) {
+     if (_directContext == nullptr) {
+@@ -208,8 +219,8 @@ public:
+           "to the 8-bit format (the Graphite backend supports it)");
+     }
+     return std::make_unique<OpenGLWindowContext>(
+-        _directContext.get(), display, _glContext.get(), window,
+-        OpenGLSharedContext::getInstance().getConfig());
++        _directContext.get(), display, _glContext.get(), _glSurface.get(),
++        window, OpenGLSharedContext::getInstance().getConfig());
+   }
+ 
+   GrDirectContext *getDirectContext() { return _directContext.get(); }
+@@ -219,7 +230,40 @@ public:
+     }
+   }
+ 
++  void purgeMemory(bool purgeAll) {
++    if (_directContext != nullptr && _glContext != nullptr &&
++        _glSurface != nullptr && _glContext->makeCurrent(_glSurface.get())) {
++      _directContext->purgeUnlockedResources(
++          purgeAll ? GrPurgeResourceOptions::kAllResources
++                   : GrPurgeResourceOptions::kScratchResourcesOnly);
++    }
++    if (purgeAll) {
++      SkGraphics::PurgeAllCaches();
++    }
++  }
++
+ private:
++  static OpenGLContext *&threadInstanceSlot() {
++    static thread_local OpenGLContext *slot = nullptr;
++    return slot;
++  }
++
++  static size_t computeGpuResourceCacheLimit() {
++    // Ganesh defaults to a 256 MB GPU resource cache, which causes RSS growth
++    // and OOMs on 2-3 GB Android phones. Cap modestly based on device RAM.
++    long pages = sysconf(_SC_PHYS_PAGES);
++    long pageSize = sysconf(_SC_PAGESIZE);
++    if (pages > 0 && pageSize > 0) {
++      uint64_t totalBytes =
++          static_cast<uint64_t>(pages) * static_cast<uint64_t>(pageSize);
++      constexpr uint64_t kThreeGiB = 3ULL * 1024 * 1024 * 1024;
++      if (totalBytes <= kThreeGiB) {
++        return 32 * 1024 * 1024;
++      }
++    }
++    return 64 * 1024 * 1024;
++  }
++
+   std::unique_ptr<gl::Context> _glContext;
+   std::unique_ptr<gl::Surface> _glSurface;
+   sk_sp<GrDirectContext> _directContext;
+@@ -241,6 +285,17 @@ private:
+ 
+     if (_directContext == nullptr) {
+       RNSkLogger::logToConsole("GrDirectContexts::MakeGL failed");
++    } else {
++      _directContext->setResourceCacheLimit(
++          std::min(_directContext->getResourceCacheLimit(),
++                   computeGpuResourceCacheLimit()));
++      static std::once_flag sSkGraphicsConfigOnce;
++      std::call_once(sSkGraphicsConfigOnce, []() {
++        SkGraphics::SetFontCacheLimit(
++            std::min(SkGraphics::GetFontCacheLimit(), size_t{4 * 1024 * 1024}));
++        SkGraphics::SetFontCacheCountLimit(
++            std::min(SkGraphics::GetFontCacheCountLimit(), 256));
++      });
+     }
+   }
+ };
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLWindowContext.h b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLWindowContext.h
+index 14b228a..fb5fd97 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLWindowContext.h
++++ b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/OpenGLWindowContext.h
+@@ -34,15 +34,24 @@ namespace RNSkia {
+ class OpenGLWindowContext : public WindowContext {
+ public:
+   OpenGLWindowContext(GrDirectContext *directContext, gl::Display *display,
+-                      gl::Context *glContext, ANativeWindow *window,
+-                      EGLConfig config)
+-      : _directContext(directContext), _glContext(glContext), _window(window) {
++                      gl::Context *glContext, gl::Surface *fallbackSurface,
++                      ANativeWindow *window, EGLConfig config)
++      : _directContext(directContext), _glContext(glContext),
++        _fallbackSurface(fallbackSurface), _window(window) {
+     ANativeWindow_acquire(_window);
+     _glSurface = display->makeWindowSurface(config, _window);
+   }
+ 
+   ~OpenGLWindowContext() override {
+     _skSurface = nullptr;
++    if (_glSurface != nullptr && _glSurface->isValid() &&
++        _glContext != nullptr && _fallbackSurface != nullptr &&
++        eglGetCurrentSurface(EGL_DRAW) == _glSurface->getHandle()) {
++      // Unbind the window surface before eglDestroySurface so the driver can
++      // reclaim its buffers immediately instead of deferring destruction until
++      // another surface becomes current.
++      _glContext->makeCurrent(_fallbackSurface);
++    }
+     _glSurface = nullptr;
+     ANativeWindow_release(_window);
+   }
+@@ -67,6 +76,7 @@ public:
+ private:
+   GrDirectContext *_directContext;
+   gl::Context *_glContext = nullptr;
++  gl::Surface *_fallbackSurface = nullptr;
+   ANativeWindow *_window;
+   sk_sp<SkSurface> _skSurface = nullptr;
+   std::unique_ptr<gl::Surface> _glSurface = nullptr;
+diff --git a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
+index afce519..5f448ff 100644
+--- a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
++++ b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
+@@ -29,7 +29,16 @@ RNSkOpenGLCanvasProvider::RNSkOpenGLCanvasProvider(
+     : RNSkCanvasProvider(std::move(requestRedraw)),
+       _platformContext(std::move(platformContext)) {}
+ 
+-RNSkOpenGLCanvasProvider::~RNSkOpenGLCanvasProvider() = default;
++RNSkOpenGLCanvasProvider::~RNSkOpenGLCanvasProvider() {
++  _surfaceHolder = nullptr;
++  if (_jSurfaceTexture != nullptr) {
++    JNIEnv *env = facebook::jni::Environment::current();
++    if (env != nullptr) {
++      env->DeleteGlobalRef(_jSurfaceTexture);
++    }
++    _jSurfaceTexture = nullptr;
++  }
++}
+ 
+ int RNSkOpenGLCanvasProvider::getWidth() {
+   if (_surfaceHolder) {
+@@ -80,8 +89,8 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+                                                 int width, int height,
+                                                 bool isSurface,
+                                                 bool highBitDepth) {
+-  // Release the old surface
+-  _surfaceHolder = nullptr;
++  // Release any previously attached surface and SurfaceTexture global ref.
++  surfaceDestroyed();
+ 
+   // Create renderer!
+   ANativeWindow *window = nullptr;
+@@ -91,16 +100,25 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+     jclass surfaceClass = env->FindClass("android/view/Surface");
+     jmethodID surfaceConstructor = env->GetMethodID(
+         surfaceClass, "<init>", "(Landroid/graphics/SurfaceTexture;)V");
++    jmethodID surfaceRelease =
++        env->GetMethodID(surfaceClass, "release", "()V");
+     // Create a new Surface instance
+     auto jSurface =
+         env->NewObject(surfaceClass, surfaceConstructor, jSurfaceTexture);
+     window = ANativeWindow_fromSurface(env, jSurface);
++    // Release the transient Java Surface immediately so it does not linger
++    // until FinalizerDaemon; ANativeWindow_fromSurface holds its own ref.
++    if (surfaceRelease != nullptr) {
++      env->CallVoidMethod(jSurface, surfaceRelease);
++      if (env->ExceptionCheck()) {
++        env->ExceptionClear();
++      }
++    }
+ 
+     jclass surfaceTextureClass = env->GetObjectClass(_jSurfaceTexture);
+     _updateTexImageMethod =
+         env->GetMethodID(surfaceTextureClass, "updateTexImage", "()V");
+ 
+-    // Acquire the native window from the Surface
+     // Clean up local references
+     env->DeleteLocalRef(jSurface);
+     env->DeleteLocalRef(surfaceClass);
+@@ -108,26 +126,47 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+   } else {
+     window = ANativeWindow_fromSurface(env, jSurfaceTexture);
+   }
++  if (window == nullptr) {
++    surfaceDestroyed();
++    return;
++  }
+ #if defined(SK_GRAPHITE)
+   _surfaceHolder = DawnContext::getInstance().MakeWindow(window, width, height,
+                                                          highBitDepth);
+ #else
+   _surfaceHolder =
+       OpenGLContext::getInstance().MakeWindow(window, highBitDepth);
++  // ANativeWindow_fromSurface returned an owned ref (1), and
++  // OpenGLWindowContext::OpenGLWindowContext called ANativeWindow_acquire (2).
++  // Drop the local ref now so ~OpenGLWindowContext releases 1 -> 0 and frees
++  // the BufferQueue.
++  ANativeWindow_release(window);
+ #endif
+ 
+   // Post redraw request to ensure we paint in the next draw cycle.
+   _requestRedraw();
+ }
+ void RNSkOpenGLCanvasProvider::surfaceDestroyed() {
++#if !defined(SK_GRAPHITE)
++  bool hadSurface = _surfaceHolder != nullptr;
++#endif
+   // destroy the renderer (a unique pointer so the dtor will be called
+   // immediately.)
+   _surfaceHolder = nullptr;
+-  if (_jSurfaceTexture) {
++  if (_jSurfaceTexture != nullptr) {
+     JNIEnv *env = facebook::jni::Environment::current();
+-    env->DeleteGlobalRef(_jSurfaceTexture);
++    if (env != nullptr) {
++      env->DeleteGlobalRef(_jSurfaceTexture);
++    }
+     _jSurfaceTexture = nullptr;
+   }
++#if !defined(SK_GRAPHITE)
++  if (hadSurface) {
++    if (auto *ctx = OpenGLContext::getInstanceIfInitialized()) {
++      ctx->purgeMemory(false);
++    }
++  }
++#endif
+ }
+ 
+ void RNSkOpenGLCanvasProvider::surfaceSizeChanged(jobject jSurface, int width,
+diff --git a/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/RNSkiaModule.java b/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/RNSkiaModule.java
+index 4f2d8a1..a508894 100644
+--- a/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/RNSkiaModule.java
++++ b/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/RNSkiaModule.java
+@@ -2,6 +2,11 @@
+ 
+ package com.reactnative.skia;
+ 
++import android.content.ComponentCallbacks2;
++import android.content.Context;
++import android.content.res.Configuration;
++import android.os.Handler;
++import android.os.Looper;
+ import android.util.Log;
+ 
+ import com.facebook.react.bridge.LifecycleEventListener;
+@@ -16,16 +21,78 @@ public class RNSkiaModule extends NativeSkiaModuleSpec {
+     public static final String NAME = "RNSkiaModule";
+ 
+     private final WeakReference<ReactApplicationContext> weakReactContext;
+-    private SkiaManager skiaManager;
++    private final Handler mainHandler = new Handler(Looper.getMainLooper());
++    private volatile SkiaManager skiaManager;
++    private ComponentCallbacks2 memoryCallbacks;
++    private Context registeredAppContext;
+ 
+     public RNSkiaModule(ReactApplicationContext reactContext) {
+         super(reactContext);
+         this.weakReactContext = new WeakReference<>(reactContext);
+     }
+ 
++    private void registerMemoryCallbacks(ReactApplicationContext context) {
++        if (this.memoryCallbacks != null) {
++            return;
++        }
++        Context appContext = context.getApplicationContext();
++        if (appContext == null) {
++            return;
++        }
++        ComponentCallbacks2 callbacks = new ComponentCallbacks2() {
++            @Override
++            public void onTrimMemory(int level) {
++                if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
++                    dispatchPurgeMemory(true);
++                } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE) {
++                    dispatchPurgeMemory(false);
++                }
++            }
++
++            @Override
++            public void onConfigurationChanged(Configuration newConfig) {}
++
++            @Override
++            public void onLowMemory() {
++                dispatchPurgeMemory(true);
++            }
++        };
++        appContext.registerComponentCallbacks(callbacks);
++        this.registeredAppContext = appContext;
++        this.memoryCallbacks = callbacks;
++    }
++
++    private void unregisterMemoryCallbacks() {
++        if (this.registeredAppContext != null && this.memoryCallbacks != null) {
++            this.registeredAppContext.unregisterComponentCallbacks(this.memoryCallbacks);
++        }
++        this.registeredAppContext = null;
++        this.memoryCallbacks = null;
++    }
++
++    private void dispatchPurgeMemory(final boolean purgeAll) {
++        if (this.skiaManager == null) {
++            return;
++        }
++        Runnable task = new Runnable() {
++            @Override
++            public void run() {
++                if (skiaManager != null) {
++                    SkiaManager.purgeMemory(purgeAll);
++                }
++            }
++        };
++        if (Looper.myLooper() == Looper.getMainLooper()) {
++            task.run();
++        } else {
++            mainHandler.post(task);
++        }
++    }
++
+     @Override
+     public void invalidate() {
+         super.invalidate();
++        unregisterMemoryCallbacks();
+ 
+         if (this.skiaManager != null) {
+             this.skiaManager.invalidate();
+@@ -58,6 +125,7 @@ public class RNSkiaModule extends NativeSkiaModuleSpec {
+                 return false;
+             }
+             skiaManager = new SkiaManager(context);
++            registerMemoryCallbacks(context);
+             return true;
+         } catch (Exception exception) {
+             Log.e(NAME, "Failed to initialize Skia Manager!", exception);
+diff --git a/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/SkiaManager.java b/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/SkiaManager.java
+index b451fdb..b6c5ec2 100644
+--- a/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/SkiaManager.java
++++ b/node_modules/@shopify/react-native-skia/android/src/main/java/com/reactnative/skia/SkiaManager.java
+@@ -54,5 +54,6 @@ public class SkiaManager {
+ 
+     private native void initializeRuntime();
+     public native void invalidate();
++    public static native void purgeMemory(boolean purgeAll);
+ 
+ }
+diff --git a/node_modules/@shopify/react-native-skia/apple/MetalContext.h b/node_modules/@shopify/react-native-skia/apple/MetalContext.h
+index 7915af1..c60ed02 100644
+--- a/node_modules/@shopify/react-native-skia/apple/MetalContext.h
++++ b/node_modules/@shopify/react-native-skia/apple/MetalContext.h
+@@ -42,9 +42,14 @@ public:
+ 
+   static MetalContext &getInstance() {
+     static thread_local MetalContext instance;
++    threadInstanceSlot() = &instance;
+     return instance;
+   }
+ 
++  static MetalContext *getInstanceIfInitialized() {
++    return threadInstanceSlot();
++  }
++
+   sk_sp<SkSurface> MakeOffscreen(int width, int height,
+                                  bool useP3ColorSpace = false) {
+     auto device = _device;
+@@ -107,7 +112,14 @@ public:
+ 
+   GrDirectContext *getDirectContext() { return _directContext.get(); }
+ 
++  void purgeMemory(bool purgeAll);
++
+ private:
++  static MetalContext *&threadInstanceSlot() {
++    static thread_local MetalContext *slot = nullptr;
++    return slot;
++  }
++
+   id<MTLDevice> _device = nullptr;
+   id<MTLCommandQueue> _commandQueue = nullptr;
+   sk_sp<GrDirectContext> _directContext = nullptr;
+diff --git a/node_modules/@shopify/react-native-skia/apple/MetalContext.mm b/node_modules/@shopify/react-native-skia/apple/MetalContext.mm
+index b3e5265..b338a6b 100644
+--- a/node_modules/@shopify/react-native-skia/apple/MetalContext.mm
++++ b/node_modules/@shopify/react-native-skia/apple/MetalContext.mm
+@@ -1,12 +1,19 @@
+ #include "MetalContext.h"
+ 
++#include <algorithm>
++#include <mutex>
++
+ #include "RNSkLog.h"
+ 
+ #import <MetalKit/MetalKit.h>
++#if !TARGET_OS_OSX
++#import <UIKit/UIKit.h>
++#endif
+ 
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdocumentation"
+ 
++#import <include/core/SkGraphics.h>
+ #import <include/gpu/ganesh/GrBackendSurface.h>
+ #import <include/gpu/ganesh/SkImageGanesh.h>
+ #import <include/gpu/ganesh/mtl/GrMtlBackendContext.h>
+@@ -34,5 +41,49 @@
+   _directContext = GrDirectContexts::MakeMetal(backendContext, grContextOptions);
+   if (_directContext == nullptr) {
+     RNSkia::RNSkLogger::logToConsole("Couldn't create a Skia Metal Context");
++  } else {
++    uint64_t totalBytes = [NSProcessInfo processInfo].physicalMemory;
++    constexpr uint64_t kThreeGiB = 3ULL * 1024 * 1024 * 1024;
++    size_t targetLimit =
++        totalBytes <= kThreeGiB ? (48 * 1024 * 1024) : (96 * 1024 * 1024);
++    _directContext->setResourceCacheLimit(
++        std::min(_directContext->getResourceCacheLimit(), targetLimit));
++    static std::once_flag sSkGraphicsConfigOnce;
++    std::call_once(sSkGraphicsConfigOnce, []() {
++      SkGraphics::SetFontCacheLimit(
++          std::min(SkGraphics::GetFontCacheLimit(), size_t{4 * 1024 * 1024}));
++      SkGraphics::SetFontCacheCountLimit(
++          std::min(SkGraphics::GetFontCacheCountLimit(), 256));
++    });
++  }
++
++#if !TARGET_OS_OSX
++  if ([[NSThread currentThread] isMainThread]) {
++    static std::once_flag sMemoryWarningObserverOnce;
++    std::call_once(sMemoryWarningObserverOnce, []() {
++      [[NSNotificationCenter defaultCenter]
++          addObserverForName:UIApplicationDidReceiveMemoryWarningNotification
++                      object:nil
++                       queue:[NSOperationQueue mainQueue]
++                  usingBlock:^(__unused NSNotification *note) {
++                    if (auto *ctx = MetalContext::getInstanceIfInitialized()) {
++                      ctx->purgeMemory(true);
++                    } else {
++                      SkGraphics::PurgeAllCaches();
++                    }
++                  }];
++    });
++  }
++#endif
++}
++
++void MetalContext::purgeMemory(bool purgeAll) {
++  if (_directContext != nullptr) {
++    _directContext->purgeUnlockedResources(
++        purgeAll ? GrPurgeResourceOptions::kAllResources
++                 : GrPurgeResourceOptions::kScratchResourcesOnly);
++  }
++  if (purgeAll) {
++    SkGraphics::PurgeAllCaches();
+   }
+ }
+diff --git a/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.h b/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.h
+index 4fa3fd2..337b68e 100644
+--- a/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.h
++++ b/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.h
+@@ -26,7 +26,10 @@ public:
+     return _layer.frame.size.height * _layer.contentsScale;
+   };
+ 
+-  void resize(int width, int height) override { _skSurface = nullptr; }
++  void resize(int width, int height) override {
++    _skSurface = nullptr;
++    _currentDrawable = nil;
++  }
+ 
+ private:
+   GrDirectContext *_directContext;
+diff --git a/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.mm b/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.mm
+index b93d4c3..3e45d84 100644
+--- a/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.mm
++++ b/node_modules/@shopify/react-native-skia/apple/MetalWindowContext.mm
+@@ -84,12 +84,19 @@
+ }
+ 
+ void MetalWindowContext::present() {
+-  if (auto dContext = GrAsDirectContext(_skSurface->recordingContext())) {
+-    dContext->flushAndSubmit();
++  if (_skSurface) {
++    if (auto dContext = GrAsDirectContext(_skSurface->recordingContext())) {
++      dContext->flushAndSubmit();
++    }
+   }
+ 
+-  id<MTLCommandBuffer> commandBuffer([_commandQueue commandBuffer]);
+-  [commandBuffer presentDrawable:_currentDrawable];
+-  [commandBuffer commit];
++  if (_currentDrawable != nil) {
++    id<MTLCommandBuffer> commandBuffer([_commandQueue commandBuffer]);
++    [commandBuffer presentDrawable:_currentDrawable];
++    [commandBuffer commit];
++  }
+   _skSurface = nullptr;
++  // Release the drawable immediately after committing so the CAMetalLayer does
++  // not keep a full-screen IOSurface pinned while the canvas is idle.
++  _currentDrawable = nil;
+ }
+diff --git a/node_modules/@shopify/react-native-skia/apple/RNSkMetalCanvasProvider.mm b/node_modules/@shopify/react-native-skia/apple/RNSkMetalCanvasProvider.mm
+index 90ad9e6..42a93cd 100644
+--- a/node_modules/@shopify/react-native-skia/apple/RNSkMetalCanvasProvider.mm
++++ b/node_modules/@shopify/react-native-skia/apple/RNSkMetalCanvasProvider.mm
+@@ -32,7 +32,19 @@
+ #pragma clang diagnostic pop
+ }
+ 
+-RNSkMetalCanvasProvider::~RNSkMetalCanvasProvider() {}
++RNSkMetalCanvasProvider::~RNSkMetalCanvasProvider() {
++#if !defined(SK_GRAPHITE)
++  bool hadCtx = _ctx != nullptr;
++#endif
++  _ctx = nullptr;
++#if !defined(SK_GRAPHITE)
++  if (hadCtx && [[NSThread currentThread] isMainThread]) {
++    if (auto *ctx = MetalContext::getInstanceIfInitialized()) {
++      ctx->purgeMemory(false);
++    }
++  }
++#endif
++}
+ 
+ /**
+  Returns the scaled width of the view
+diff --git a/node_modules/@shopify/react-native-skia/cpp/api/JsiSkParagraphBuilder.h b/node_modules/@shopify/react-native-skia/cpp/api/JsiSkParagraphBuilder.h
+index 93b3cd6..d81b2fe 100644
+--- a/node_modules/@shopify/react-native-skia/cpp/api/JsiSkParagraphBuilder.h
++++ b/node_modules/@shopify/react-native-skia/cpp/api/JsiSkParagraphBuilder.h
+@@ -38,17 +38,19 @@ namespace para = skia::textlayout;
+ /**
+  Implementation of the ParagraphBuilder object in JSI
+  */
+-class JsiSkParagraphBuilder : public JsiSkNativeObject<JsiSkParagraphBuilder> {
++class JsiSkParagraphBuilder
++    : public JsiSkWrappingSharedPtrNativeObject<JsiSkParagraphBuilder,
++                                                para::ParagraphBuilder> {
+ public:
+   static constexpr const char *CLASS_NAME = "ParagraphBuilder";
+ 
+   std::shared_ptr<JsiSkParagraph> build() {
+-    return std::make_shared<JsiSkParagraph>(getContext(), _builder.get());
++    return std::make_shared<JsiSkParagraph>(getContext(), getObject().get());
+   }
+ 
+-  void reset() { _builder->Reset(); }
++  void reset() { getObject()->Reset(); }
+ 
+-  void addText(std::string text) { _builder->addText(text.c_str()); }
++  void addText(std::string text) { getObject()->addText(text.c_str()); }
+ 
+   void addPlaceholder(JsiOptional<double> width, JsiOptional<double> height,
+                       JsiOptional<double> alignmentParam,
+@@ -63,7 +65,7 @@ public:
+                         : para::TextBaseline::kAlphabetic;
+     para::PlaceholderStyle style(width.value_or(0), height.value_or(0),
+                                  alignment, baseline, offset.value_or(0));
+-    _builder->addPlaceholder(style);
++    getObject()->addPlaceholder(style);
+   }
+ 
+   void pushStyle(para::TextStyle textStyle,
+@@ -75,12 +77,13 @@ public:
+     if (background.has_value()) {
+       textStyle.setBackgroundPaint(**background);
+     }
+-    _builder->pushStyle(textStyle);
++    getObject()->pushStyle(textStyle);
+   }
+ 
+-  void pop() { _builder->pop(); }
++  void pop() { getObject()->pop(); }
+ 
+   static void definePrototype(jsi::Runtime &runtime, jsi::Object &prototype) {
++    installCommon(runtime, prototype);
+     installMethod(runtime, prototype, "build", &JsiSkParagraphBuilder::build);
+     installMethod(runtime, prototype, "reset", &JsiSkParagraphBuilder::reset);
+     installChainableMethod(runtime, prototype, "addText",
+@@ -93,31 +96,55 @@ public:
+                            &JsiSkParagraphBuilder::pop);
+   }
+ 
+-  size_t getMemoryPressure() override { return kMinMemoryPressure; }
++  // ParagraphBuilder owns a FontCollection, style stack, and shaping state.
++  size_t getMemoryPressure() override { return 64 * 1024; }
+ 
+   explicit JsiSkParagraphBuilder(std::shared_ptr<RNSkPlatformContext> context,
+                                  para::ParagraphStyle paragraphStyle,
+                                  sk_sp<SkFontMgr> fontManager)
+-      : JsiSkNativeObject<JsiSkParagraphBuilder>(std::move(context)) {
++      : JsiSkWrappingSharedPtrNativeObject<JsiSkParagraphBuilder,
++                                           para::ParagraphBuilder>(
++            std::move(context), nullptr) {
+     _fontCollection = sk_make_sp<para::FontCollection>();
++    // Each JsiSkParagraphBuilder owns a private FontCollection, so its
++    // 128-entry ParagraphCache can never be hit by another builder and would
++    // otherwise only duplicate every laid-out paragraph in memory.
++    _fontCollection->getParagraphCache()->turnOn(false);
+     auto fontMgr = JsiSkFontMgrFactory::getFontMgr(getContext());
+     _fontCollection->setDefaultFontManager(fontMgr);
+     if (fontManager != nullptr) {
+       _fontCollection->setAssetFontManager(fontManager);
+     }
+     _fontCollection->enableFontFallback();
+-    sk_sp<SkUnicode> unicode;
++    setObject(std::shared_ptr<para::ParagraphBuilder>(
++        para::ParagraphBuilder::make(paragraphStyle, _fontCollection,
++                                     getSharedUnicode())));
++  }
++
++protected:
++  void releaseResources() override {
++    JsiSkWrappingSharedPtrNativeObject<
++        JsiSkParagraphBuilder, para::ParagraphBuilder>::releaseResources();
++    if (_fontCollection != nullptr) {
++      _fontCollection->clearCaches();
++      _fontCollection.reset();
++    }
++  }
++
++private:
++  static sk_sp<SkUnicode> getSharedUnicode() {
++    // Share one immutable SkUnicode singleton across builders rather than
++    // constructing a fresh ICU/libgrapheme instance on every paragraph build.
++    static SkUnicode *shared = []() {
+ #ifdef __APPLE__
+-    unicode = SkUnicodes::Libgrapheme::Make();
++      return SkUnicodes::Libgrapheme::Make().release();
+ #else
+-    unicode = SkUnicodes::ICU::Make();
++      return SkUnicodes::ICU::Make().release();
+ #endif
+-    _builder =
+-        para::ParagraphBuilder::make(paragraphStyle, _fontCollection, unicode);
++    }();
++    return sk_ref_sp(shared);
+   }
+ 
+-private:
+-  std::unique_ptr<para::ParagraphBuilder> _builder;
+   sk_sp<para::FontCollection> _fontCollection;
+ };
+ } // namespace RNSkia
