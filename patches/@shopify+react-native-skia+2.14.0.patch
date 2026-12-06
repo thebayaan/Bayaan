@@ -222,10 +222,10 @@ index 14b228a..fb5fd97 100644
    sk_sp<SkSurface> _skSurface = nullptr;
    std::unique_ptr<gl::Surface> _glSurface = nullptr;
 diff --git a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
-index afce519..5f448ff 100644
+index afce519..53a6fb5 100644
 --- a/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
 +++ b/node_modules/@shopify/react-native-skia/android/cpp/rnskia-android/RNSkOpenGLCanvasProvider.cpp
-@@ -29,7 +29,16 @@ RNSkOpenGLCanvasProvider::RNSkOpenGLCanvasProvider(
+@@ -29,7 +29,21 @@ RNSkOpenGLCanvasProvider::RNSkOpenGLCanvasProvider(
      : RNSkCanvasProvider(std::move(requestRedraw)),
        _platformContext(std::move(platformContext)) {}
  
@@ -233,9 +233,14 @@ index afce519..5f448ff 100644
 +RNSkOpenGLCanvasProvider::~RNSkOpenGLCanvasProvider() {
 +  _surfaceHolder = nullptr;
 +  if (_jSurfaceTexture != nullptr) {
-+    JNIEnv *env = facebook::jni::Environment::current();
-+    if (env != nullptr) {
-+      env->DeleteGlobalRef(_jSurfaceTexture);
++    try {
++      JNIEnv *env = facebook::jni::Environment::current();
++      if (env != nullptr) {
++        env->DeleteGlobalRef(_jSurfaceTexture);
++      }
++    } catch (...) {
++      // Destructor may run on a thread not attached to the JVM; never let a
++      // JNI lookup exception escape a noexcept destructor.
 +    }
 +    _jSurfaceTexture = nullptr;
 +  }
@@ -243,7 +248,7 @@ index afce519..5f448ff 100644
  
  int RNSkOpenGLCanvasProvider::getWidth() {
    if (_surfaceHolder) {
-@@ -80,8 +89,8 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+@@ -80,8 +94,8 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
                                                  int width, int height,
                                                  bool isSurface,
                                                  bool highBitDepth) {
@@ -254,23 +259,39 @@ index afce519..5f448ff 100644
  
    // Create renderer!
    ANativeWindow *window = nullptr;
-@@ -91,16 +100,25 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+@@ -91,22 +105,53 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
      jclass surfaceClass = env->FindClass("android/view/Surface");
      jmethodID surfaceConstructor = env->GetMethodID(
          surfaceClass, "<init>", "(Landroid/graphics/SurfaceTexture;)V");
 +    jmethodID surfaceRelease =
 +        env->GetMethodID(surfaceClass, "release", "()V");
++    if (env->ExceptionCheck()) {
++      env->ExceptionClear();
++      surfaceRelease = nullptr;
++    }
      // Create a new Surface instance
      auto jSurface =
          env->NewObject(surfaceClass, surfaceConstructor, jSurfaceTexture);
-     window = ANativeWindow_fromSurface(env, jSurface);
-+    // Release the transient Java Surface immediately so it does not linger
-+    // until FinalizerDaemon; ANativeWindow_fromSurface holds its own ref.
-+    if (surfaceRelease != nullptr) {
-+      env->CallVoidMethod(jSurface, surfaceRelease);
+-    window = ANativeWindow_fromSurface(env, jSurface);
++    if (env->ExceptionCheck()) {
++      env->ExceptionClear();
++      jSurface = nullptr;
++    }
++    if (jSurface != nullptr) {
++      window = ANativeWindow_fromSurface(env, jSurface);
 +      if (env->ExceptionCheck()) {
 +        env->ExceptionClear();
++        window = nullptr;
 +      }
++      // Release the transient Java Surface immediately so it does not linger
++      // until FinalizerDaemon; ANativeWindow_fromSurface holds its own ref.
++      if (surfaceRelease != nullptr) {
++        env->CallVoidMethod(jSurface, surfaceRelease);
++        if (env->ExceptionCheck()) {
++          env->ExceptionClear();
++        }
++      }
++      env->DeleteLocalRef(jSurface);
 +    }
  
      jclass surfaceTextureClass = env->GetObjectClass(_jSurfaceTexture);
@@ -279,19 +300,23 @@ index afce519..5f448ff 100644
  
 -    // Acquire the native window from the Surface
      // Clean up local references
-     env->DeleteLocalRef(jSurface);
+-    env->DeleteLocalRef(jSurface);
      env->DeleteLocalRef(surfaceClass);
-@@ -108,26 +126,47 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
+     env->DeleteLocalRef(surfaceTextureClass);
    } else {
      window = ANativeWindow_fromSurface(env, jSurfaceTexture);
-   }
++    if (env->ExceptionCheck()) {
++      env->ExceptionClear();
++      window = nullptr;
++    }
++  }
 +  if (window == nullptr) {
 +    surfaceDestroyed();
 +    return;
-+  }
+   }
  #if defined(SK_GRAPHITE)
    _surfaceHolder = DawnContext::getInstance().MakeWindow(window, width, height,
-                                                          highBitDepth);
+@@ -114,20 +159,37 @@ void RNSkOpenGLCanvasProvider::surfaceAvailable(jobject jSurfaceTexture,
  #else
    _surfaceHolder =
        OpenGLContext::getInstance().MakeWindow(window, highBitDepth);
