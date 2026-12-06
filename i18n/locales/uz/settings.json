@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Xotira",
+    "about": "{{appName}} haqida",
+    "credits": "Minnatdorchilik",
+    "mushafSettings": "Mushaf sozlamalari",
+    "defaultReciter": "Asosiy qori",
+    "reciterChoice": "Qori tanlash",
+    "account": "Hisob",
+    "translations": "Tarjimalar va tafsirlar",
+    "readingTheme": "Oʻqish mavzusi",
+    "whatsNew": "Yangiliklar"
+  },
+  "index": {
+    "appearance": "Koʻrinish",
+    "sections": {
+      "quran": "Qurʼon",
+      "audio": "Audio va ijro",
+      "appData": "Ilova va maʼlumotlar",
+      "feedback": "Fikr-mulohaza",
+      "about": "{{appName}} haqida"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Mushaf sozlamalari",
+        "description": "Qurʼon koʻrinishini sozlash"
+      },
+      "translations": {
+        "title": "Tarjimalar va tafsirlar",
+        "description": "Qurʼon tarjimalari va tafsirlarini boshqarish"
+      },
+      "defaultReciter": {
+        "title": "Asosiy qori",
+        "description": "Sevimli qoringizni tanlang"
+      },
+      "reciterChoice": {
+        "title": "Qori tanlash",
+        "description": "Qori tanlash usulini sozlash"
+      },
+      "storage": {
+        "title": "Xotira",
+        "description": "Xotira sarfini koʻrish va boshqarish"
+      },
+      "rateApp": {
+        "title": "Sharh qoldirish",
+        "description": "Tajribangizni boshqalar bilan ulashing"
+      },
+      "featureRequest": {
+        "title": "Yangi imkoniyat taklif qilish",
+        "description": "Takomillashtirish va yangi gʻoyalar taklif eting"
+      },
+      "support": {
+        "title": "Yordam va qoʻllab-quvvatlash",
+        "description": "{{appName}} dan foydalanish boʻyicha yordam oling"
+      },
+      "whatsNew": {
+        "title": "Yangiliklar",
+        "description": "Ushbu versiyadagi yangiliklarni koʻring"
+      },
+      "about": {
+        "title": "{{appName}} haqida",
+        "description": "Maqsadimiz haqida koʻproq biling"
+      },
+      "credits": {
+        "title": "Minnatdorchilik",
+        "description": "Hissa qoʻshuvchilar va manbalarni koʻrish"
+      },
+      "github": {
+        "title": "GitHub da hissa qoʻshing",
+        "description": "{{appName}} endi ochiq kodli. Yulduzcha bosing, xato haqida xabar bering yoki PR yuboring"
+      },
+      "terms": {
+        "title": "Foydalanish shartlari",
+        "description": "Foydalanish shartlarimizni oʻqing"
+      },
+      "privacy": {
+        "title": "Maxfiylik siyosati",
+        "description": "Maxfiylik siyosatimizni koʻring"
+      }
+    },
+    "analytics": {
+      "section": "MAXFIYLIK",
+      "title": "Anonim foydalanish maʼlumotlarini ulashish",
+      "description": "Anonim va shaxsiy boʻlmagan tahlillar orqali {{appName}} ni yaxshilashga yordam bering. Ismingiz va hisobingiz hech qachon ulashilmaydi."
+    }
+  },
+  "themePicker": {
+    "light": "Yorugʻ",
+    "dark": "Tungi",
+    "system": "Avto"
+  },
+  "about": {
+    "tagline": "Qurʼon tilovatidagi hamrohingiz",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Bizga Oʻz Kitobiga va ummatga xizmat qilish baxti nasib etgani uchun Allohga hamdu sanolar boʻlsin. Insonlarni Qurʼoni Karimning goʻzal tilovati bilan bogʻlaydigan ushbu platformani yaratishga tanlanganimiz uchun cheksiz shukronalar aytamiz.",
+    "missionHeading": "Bizning maqsadimiz",
+    "missionBody": "{{appName}} Qurʼoni Karimning goʻzal tilovatini barcha uchun qulay va ochiq qilishga bagʻishlangan. Biz dunyoning eng mashhur qorilari hamda bir nechta {{appName}} eksklyuziv tilovatlari bilan Qurʼon tinglashning osoyishta va qulay tajribasini taqdim etishga intilamiz.",
+    "featuresHeader": "Imkoniyatlar",
+    "features": {
+      "offlineDownloads": {
+        "title": "Oflayn yuklanmalar",
+        "description": "Internet ulanishisiz istalgan vaqtda va joyda tinglash uchun suralarni yuklab oling"
+      },
+      "customPlaylists": {
+        "title": "Shaxsiy pleylistlar",
+        "description": "Sevimli tilovatlaringizdan shaxsiy pleylistlar yarating va boshqaring"
+      },
+      "browseByJuz": {
+        "title": "Juz boʻyicha koʻrish",
+        "description": "Juzlarga ajratilgan tartib va guruhlash orqali Qurʼon boʻylab osongina harakatlaning"
+      },
+      "audioControls": {
+        "title": "Kengaytirilgan audio boshqaruvi",
+        "description": "Uzluksiz ijro va sozlanadigan tilovat tezligi bilan aniq boshqaruv"
+      },
+      "highQualityAudio": {
+        "title": "Yuqori sifatli audio",
+        "description": "Optimallashtirilgan uzatish bilan dunyoning eng yaxshi qorilaridan tiniq tilovatlar"
+      },
+      "curatedCollections": {
+        "title": "Saralangan toʻplamlar",
+        "description": "Turli vaziyat va mavzular uchun puxta tartiblangan suralar"
+      },
+      "personalization": {
+        "title": "Shaxsiylashtirish",
+        "description": "Mavzular, urgʻu ranglari va audio sozlamalarini didingizga moslang"
+      }
+    },
+    "comingSoonHeader": "Tez kunda",
+    "comingSoonIntro": "Qurʼoniy safaringizni yanada boyitish uchun yangi imkoniyatlar ustida astoydil ishlamoqdamiz, jumladan:",
+    "comingSoon": {
+      "translations": {
+        "title": "Koʻplab tarjimalar",
+        "description": "Maʼnolarni chuqurroq anglash uchun turli tillardagi Qurʼon tarjimalariga kirish"
+      },
+      "wordByWord": {
+        "title": "Soʻzma-soʻz kuzatib borish",
+        "description": "Kuzatish va oʻrganishga yordam berish uchun tilovat bilan hamohang soʻzlarni real vaqtda ajratish"
+      },
+      "bookmarking": {
+        "title": "Aqlli xatchoʻplar",
+        "description": "Sevimli oyatlaringizni saqlang va suralar boʻyicha oʻsishingizni kuzatib boring"
+      },
+      "learningTools": {
+        "title": "Oʻrganish vositalari",
+        "description": "Qurʼonni yodlash va yaxshiroq tushunishga yordam beruvchi interaktiv imkoniyatlar"
+      },
+      "community": {
+        "title": "Jamoa imkoniyatlari",
+        "description": "Boshqalar bilan bogʻlaning, tajribangizni ulashing va Qurʼoniy yoʻlingizda birga yuksalish"
+      }
+    },
+    "commitmentHeading": "Bizning masʼuliyatimiz",
+    "commitmentBody": "Biz doimiy takomillashtirish va eng yuqori sifat standartlarini saqlab qolishga sodiqmiz. Jamoamiz {{appName}} Qurʼon tilovati uchun ishonchli va hurmatga loyiq platforma boʻlib qolishi uchun tinmay mehnat qiladi. Inshaalloh, Allohning yordami bilan ummatga yanada yaxshiroq xizmat qilish uchun ushbu imkoniyatlarni rivojlantirib boramiz. Ushbu muborak yoʻlda qoʻllab-quvvatlashingiz va fikr-mulohazalaringiz uchun minnatdormiz."
+  },
+  "credits": {
+    "intro": "{{appName}} ushbu loyihalar, tashkilotlar va insonlarning ulkan mehnatisiz amalga oshmas edi. Musulmon jamoasi va texnologiya olamiga qoʻshgan hissalari uchun ulardan chuqur minnatdormiz.",
+    "footer": "{{appName}} jamoasi tomonidan ❤️ bilan yaratilgan",
+    "sections": {
+      "quranData": "Qurʼon maʼlumotlari",
+      "audioSources": "Audio manbalari",
+      "adhkarSources": "Azkor manbalari",
+      "designResources": "Dizayn resurslari",
+      "openSource": "Ochiq kodli kutubxonalar",
+      "specialThanks": "Alohida minnatdorchilik"
+    },
+    "items": {
+      "qul": "Tarteel tomonidan taqdim etilgan ilgʻor Qurʼon maʼlumotlari va soʻz darajasidagi tafsilotlar",
+      "quranicTreebank": "NoorBayan tomonidan butun Qurʼonning soʻzma-soʻz eʼrobi (sintaktik tahlili) (MIT). Morfologiyasi Quranic Arabic Corpus (GNU GPL) asosida",
+      "quranicCorpus": "Eʼrob (sintaktik tahlil) hamda Qurʼonda soʻz va oʻzak qidiruvi asosidagi morfologiya (soʻz turkumi, oʻzak, asosiy shakl, kelishik va mayl), doktor Qays Dyuks, Lids universiteti (GNU GPL, korpus foydalanish shartlari bilan)",
+      "masaq": "Har bir soʻzni oʻzaro tekshirish uchun foydalanilgan mustaqil eʼrob (sintaktik tahlil) izohi, Savalha va hamkorlari, Iordaniya universiteti (CC BY 4.0)",
+      "quranpedia": "Ukbariy va Nahhosning mumtoz eʼrob (sintaktik tahlil) kitoblari hamda soʻzlarning arabcha maʼnolari uchun Ibn Hoimning at-Tibyon asari",
+      "tanzilText": "Qurʼonning standart (imloiy) yozuvi, Simple 1.1 versiyasi — har bir soʻzning rasmini koʻrsatish uchun Mushaf bilan harfma-harf solishtirilgan (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Quran.com tomonidan keng qamrovli Qurʼon API xizmatlari",
+      "kfgqpcTitle": "Qirol Fahd nomidagi Qurʼoni Karim bosma majmuasi",
+      "kfgqpc": "Mushafda va Soʻz tadqiqidagi Qiroatlar boʻlimida koʻrsatiladigan Varsh, Qolun, Bazziy, Qunbul, Duriy, Susiy va Shuʼba rivoyatlarining rasmiy matnlari",
+      "mp3quran": "Qorilarning keng qamrovli toʻplami",
+      "alafasyTitle": "Mishariy Roshid Alafasiy",
+      "alafasy": "Tonggi va kechki azkor, Qurʼoniy duolar va Hisnul Muslimning boshqa azkorlari",
+      "duraihimTitle": "Hamad ad-Durayhim, IslamHouse.com",
+      "duraihim": "Hisnul Muslim azkorlari audiosi",
+      "removalTitle": "Kontentni olib tashlash",
+      "removal": "Huquq egalari {{supportUrl}} orqali istalgan kontentni olib tashlashni soʻrashlari mumkin.",
+      "hisnmuslim": "Azkor matni, tarjimalari va transkripsiyalari",
+      "tanzil": "Qurʼon transkripsiyasi",
+      "wikipediaNames": "Allohning 99 ismining maʼnolari — Vikipediya mualliflari, CC BY-SA 4.0",
+      "fitrahive": "Uchta tonggi va kechki zikr transkripsiyasi, MIT litsenziyasi",
+      "svgrepo": "Chiroyli ochiq kodli ikonkalar va tasvirlar",
+      "manropeTitle": "Manrope shrifti",
+      "manrope": "Zamonaviy geometrik sans-serif shrift oilasi",
+      "uthmaniTitle": "Usmoniy shrift",
+      "uthmani": "Qirol Fahd Qurʼon bosma majmuasining Usmoniy Hafs Qurʼon shrifti",
+      "quranComTitle": "Quran.com resurslari",
+      "quranCom": "Sura nomlari SVG tasvirlari va ikonkalari",
+      "reactNative": "Asosiy freymvork",
+      "expo": "Ishlab chiqish platformasi",
+      "reanimated": "Animatsiya kutubxonasi",
+      "contributorsTitle": "Hissa qoʻshuvchilarimiz",
+      "contributors": "{{appName}} ni yanada yaxshilashga yordam bergan barchaga",
+      "betaTestersTitle": "Beta-sinovchilar",
+      "betaTesters": "Qimmatli fikr-mulohaza va takliflari uchun",
+      "communityTitle": "Musulmon jamoasi",
+      "community": "Doimiy qoʻllab-quvvatlash va yoʻl-yoʻriqlari uchun"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Asosiy qorini oʻzgartirish",
+    "searchPlaceholder": "Qorilarni qidirish…",
+    "completeOnly": "Faqat toʻliq Qurʼonga ega qorilar koʻrsatilmoqda",
+    "noResults": "Qorilar topilmadi"
+  },
+  "reciterChoice": {
+    "subtitle": "Suralarni ijro etishda qorini qanday tanlashni belgilang",
+    "preferenceHeader": "Tanlash afzalligi",
+    "askEveryTime": "Har safar soʻrash",
+    "askEveryTimeDescription": "Har gal ijro etishda qori tanlang",
+    "methodHeader": "Asosiy tanlash usuli",
+    "browseAll": "Barcha qorilarni koʻrish",
+    "browseAllDescription": "Qorilarning toʻliq toʻplamidan qidiring",
+    "useDefault": "Asosiy qoridan foydalanish",
+    "useDefaultDescription": "Har doim tanlangan asosiy qoridan foydalanish",
+    "random": "Tasodifiy qori",
+    "randomDescription": "Har bir surani tasodifiy tanlangan qori ijrosida tinglash"
+  },
+  "storage": {
+    "loading": "Xotira maʼlumotlari yuklanmoqda…",
+    "breakdownHeader": "Xotira taqsimoti",
+    "manageHeader": "Xotirani boshqarish",
+    "otherApps": "Boshqa ilovalar",
+    "downloads": "Yuklanmalar",
+    "cache": "Kesh",
+    "free": "Boʻsh",
+    "removeDownloadsTitle": "Barcha yuklanmalarni oʻchirish",
+    "removeDownloadsDescription": "Oflayn foydalanish uchun yuklab olingan barcha Qurʼon kontentini oʻchirish.",
+    "removeDownloadsConfirm": "Barcha yuklab olingan kontentni oʻchirishga ishonchingiz komilmi? Bu amalni bekor qilib boʻlmaydi.",
+    "removeDownloadsSuccess": "Barcha yuklanmalar oʻchirildi.",
+    "removeDownloadsError": "Yuklanmalarni oʻchirib boʻlmadi.",
+    "clearCacheTitle": "Keshni tozalash",
+    "clearCacheDescription": "Vaqtinchalik fayllarni tozalab joy boʻshating. Bu pleyer va «Tinglashni davom ettirish»ni ham tiklaydi. Yuklanmalaringiz oʻchirilmaydi.",
+    "clearCacheConfirm": "Bu vaqtinchalik fayllarni tozalaydi va pleyerni qayta tiklaydi: ijro toʻxtaydi, navbat, «Tinglashni davom ettirish» va ijro sozlamalari (tezlik, takrorlash, uyqu taymeri) tozalanadi. Yuklanmalaringiz oʻchirilmaydi.",
+    "clearCacheSuccess": "Kesh tozalandi.",
+    "clearCacheError": "Keshni tozalab boʻlmadi.",
+    "success": "Muvaffaqiyatli",
+    "error": "Xatolik"
+  },
+  "whatsNew": {
+    "empty": "Oʻzgarishlar roʻyxati mavjud emas",
+    "title": "<brand>{{appName}}</brand> dagi yangiliklar",
+    "version": "{{version}}-versiya",
+    "versionRange": "{{from}} – {{to}} versiyalar",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "{{version}}-versiya · {{date}}",
+    "features": "Yangi imkoniyatlar",
+    "improvements": "Yaxshilanishlar",
+    "fixes": "Xatolarni tuzatish"
+  },
+  "onboarding": {
+    "skip": "Oʻtkazib yuborish",
+    "getStarted": "Boshlash"
+  },
+  "version": {
+    "label": "{{version}}-versiya",
+    "withBuildType": "{{version}}-versiya - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Koʻrinish rejimini oʻzgartirish butun ilovaga tatbiq etiladi",
+    "system": "Tizim",
+    "light": "Yorugʻ",
+    "dark": "Tungi"
+  },
+  "mushafSettings": {
+    "title": "Mushaf sozlamalari",
+    "loadingSample": "Namuna yuklanmoqda…",
+    "translationError": "Tarjimani yuklashda xatolik",
+    "transliterationError": "Transkripsiyani yuklashda xatolik",
+    "on": "YOQIQ",
+    "off": "OʻCHIQ",
+    "viewTypeHeader": "Koʻrinish turi",
+    "viewMushaf": "Mushaf",
+    "viewList": "Roʻyxat",
+    "scrollDirectionHeader": "Varaqlash yoʻnalishi",
+    "horizontal": "Gorizontal",
+    "vertical": "Vertikal",
+    "pageDesignHeader": "Sahifa dizayni",
+    "fullscreen": "Toʻliq ekran",
+    "book": "Kitob",
+    "readingThemeHeader": "Oʻqish mavzusi",
+    "system": "Tizim",
+    "wordByWordHeader": "Soʻzma-soʻz",
+    "wordByWord": "Soʻzma-soʻz",
+    "englishMeanings": "Inglizcha maʼnolar",
+    "translation": "Tarjima",
+    "transliteration": "Transkripsiya",
+    "arabicFontSize": "Arabcha shrift oʻlchami",
+    "fontSize": "Shrift oʻlchami",
+    "translationSource": "Foydalanilmoqda: Saheeh International tarjimasi (izohlar bilan)",
+    "textThicknessHeader": "Matn qalinligi",
+    "divineNamesHeader": "Ilohiy ismlar",
+    "highlightAllah": "Alloh / Robb lafzini ajratish",
+    "highlightAllahHelper": "Mushafda Alloh ismi hamda Robb kabi ilohiy sifat shakllarini rang bilan ajratadi.",
+    "thematicHighlighting": "Mavzuviy ajratish",
+    "thematicHelper": "Mavzuviy qismlar boʻyicha almashinuvchi rangli ajratish",
+    "fontHeader": "Shrift",
+    "tajweedColoring": "Tajvid ranglari",
+    "tajweedDescription": "Tajvid qoidalarini ranglar bilan ajratish",
+    "rewayahHeader": "Rivoyat",
+    "nowReading": "Hozir oʻqilmoqda",
+    "currentlyReading": "Joriy rivoyat",
+    "rewayahExpandLabel": "Rivoyat: {{name}}. Oʻzgartirish uchun yoying.",
+    "rewayahCollapseLabel": "Rivoyat: {{name}}. Oʻzgartirish uchun yigʻing.",
+    "previewUnavailableHeader": "Matn koʻrinishi hali mavjud emas",
+    "previewUnavailableLabel": "{{name}}, matn koʻrinishi hali mavjud emas",
+    "showDifferences": "Farqlarni koʻrsatish",
+    "colorLegend": "Ranglar izohi",
+    "fonts": {
+      "dkV1": {
+        "label": "Madaniy 1405",
+        "description": "Mumtoz Qirol Fahd majmuasi"
+      },
+      "dkV2": {
+        "label": "Madaniy 1421",
+        "description": "Zamonaviy Qirol Fahd majmuasi"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Hind-Pokiston nastaʼliq uslubi"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "1441-hijriy Madina nashri, harfma-harf"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Oddiy",
+        "description": "Asl Mushaf qalinligi"
+      },
+      "medium": {
+        "label": "Oʻrtacha",
+        "description": "Biroz boʻrtib koʻrinadi"
+      },
+      "bold": {
+        "label": "Qalin",
+        "description": "Maksimal yaqqollik"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Hafs rivoyatidan farq qiluvchi soʻzlarni belgilaydi. Ushbu rivoyatda harf darajasidagi tajvid qoidalari ajratilmaydi.",
+      "ibnKathir": "Hafs rivoyatidan farq qiluvchi soʻzlarni belgilaydi va Ibn Kasirdagi sila (olmoshni choʻzish) belgisini ajratadi. Harf darajasidagi tajvid qoidalari ajratilmaydi.",
+      "nafi": "Qirol Fahd majmuasi bosma mushafidagi qoidalarni ajratadi: tashil, ibdol, maddi badal, tagʻlizi lom, sila va asl soʻz farqlari. Taqlil, tarqiqi ro va naql hali qoʻllab-quvvatlanmaydi.",
+      "abuAmr": "Hafs rivoyatidan faqat harf darajasidagi asl soʻz farqlarini belgilaydi. Abu Amrga xos tajvid qoidalari (idgʻomi kabir, imola) hali ajratilmaydi."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Soʻz farqi",
+        "description": "Hafs rivoyatidan harf darajasidagi farq"
+      },
+      "genuineWordVariant": {
+        "label": "Soʻz farqi",
+        "description": "Hafs rivoyatidan harf darajasidagi asl farq"
+      },
+      "vowelShift": {
+        "label": "Harakat / eʼrob farqi",
+        "description": "Faqat oxirgi harakat yoki mayl oʻzgarishi"
+      },
+      "silah": {
+        "label": "Sila",
+        "description": "Olmoshni choʻzish belgisi (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Maddi badal",
+        "description": "Hamzadan keyingi choʻziq unli"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhala",
+        "description": "Hamzaning yumshatilgan talaffuzi"
+      },
+      "ibdal": {
+        "label": "Ibdol",
+        "description": "Hamzaning choʻziq unli bilan almashtirilishi"
+      },
+      "taghliz": {
+        "label": "Tagʻlizi lom",
+        "description": "Yoʻgʻon harflardan keyin Alloh lafzidagi lomni yoʻgʻon oʻqish"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Soʻz farqi",
+        "silah": "Sila"
+      },
+      "descriptions": {
+        "wordVariant": "Hafs rivoyatidan boshqacha oʻqiladigan soʻz",
+        "silah": "Olmoshni choʻzish belgisi (ۥ / ۦ)",
+        "silahDifference": "Hafs rivoyatidan farq qiluvchi olmoshni choʻzish belgisi (ۥ / ۦ)"
+      },
+      "summary": {
+        "words": "Hafs rivoyatidan boshqacha oʻqiladigan soʻzlarni ranglaydi. Tashil, imola va taqlil kabi talaffuz qoidalari ajratilmaydi.",
+        "wordsAndSilah": "Hafs rivoyatidan boshqacha oʻqiladigan soʻzlarni va sila belgilarini ranglaydi. Tashil, imola va taqlil kabi talaffuz qoidalari ajratilmaydi."
+      }
+    },
+    "hafsOnlyFont": "Faqat Hafs uchun. Ushbu shriftda {{rewayah}} rivoyatida qoʻllaniladigan belgilar mavjud emas.",
+    "hafsOnlyTajweed": "Faqat Hafs uchun. {{rewayah}} rivoyati uchun koʻrsatilmaydi.",
+    "fallback": {
+      "title": "{{rewayah}} yuklanmadi",
+      "body": "Oʻrniga Hafs koʻrsatilmoqda. {{rewayah}} tanlangan rivoyatingiz sifatida saqlanib qoladi va ilova keyingi ochilganda qayta yuklashga uriniladi.",
+      "retryLabel": "{{rewayah}} rivoyatini qayta yuklashga urinish",
+      "retry": "Qayta urinish",
+      "keepLabel": "Hafs rivoyatida oʻqishni davom ettirish",
+      "keep": "Hafsni qoldirish"
+    },
+    "rewayahNotice": {
+      "nowReading": "Hozir oʻqilmoqda",
+      "stillShowing": "Hali ham {{rewayah}} koʻrsatilmoqda.",
+      "showingInstead": "Oʻrniga {{rewayah}} koʻrsatilmoqda.",
+      "tryAgain": "Iltimos, qayta urinib koʻring."
+    },
+    "communityReflections": "Jamoa mulohazalari",
+    "communityReflectionsHelper": "Roʻyxat koʻrinishida har bir oyat ostida jamoa mulohazalarini koʻrsatish",
+    "indopakHafsOnly": "IndoPak faqat Hafs rivoyatini koʻrsatadi. Boshqa rivoyat tanlansa, shrift {{font}} ga oʻtadi.",
+    "qcfOtherRewayat": "Mushaf 1440 bosma belgilari faqat Hafs uchundir. Boshqa rivoyatlar {{font}} shriftida koʻrsatiladi.",
+    "recitation": {
+      "checkLabel": "Tilovatimni tekshirish",
+      "checkHelper": "Tashlab ketgan yoki boshqacha oʻqigan soʻzingizni qizil rang bilan belgilaydi. Tajvid va harakatlar tekshirilmaydi.",
+      "hapticsLabel": "Xatoda tebranish",
+      "historyLabel": "Tilovat tarixi",
+      "historyHelper": "Qaysi oyatlarni tilovat qilganingiz faqat shu telefonda saqlanadi. Audio hech qachon saqlanmaydi.",
+      "historyConfirmTitle": "Tilovat tarixi tozalansinmi?",
+      "historyConfirmMessage": "Ushbu telefonda saqlangan tilovatlaringizdagi oyatlar, qisqa qarashlar va pauzalarni oʻchiradi.",
+      "modelLabel": "Tanib olish modeli",
+      "modelHelper": "Tilovatingizni kuzatish uchun mushaf panelidagi mikrofon tomonidan ishlatiladi. Qurilmangizda ishlaydi; audio hech qachon telefondan tashqariga chiqmaydi. Faqat Hafs uchun.",
+      "modelDownloading": "Yuklab olinmoqda {{percent}}%",
+      "modelDownloaded": "Yuklab olingan, {{size}} MB",
+      "modelNotDownloaded": "Yuklab olinmagan, {{size}} MB",
+      "removeModel": "Tanib olish modelini oʻchirish",
+      "removeTitle": "Tanib olish modeli oʻchirilsinmi?",
+      "removeMessage": "{{size}} MB joy boʻshaydi. Keyingi safar mikrofonga bosganingizda qayta yuklab olinadi."
+    },
+    "recitationHeader": "Tilovat"
+  }
+}

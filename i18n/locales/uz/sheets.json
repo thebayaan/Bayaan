@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "Kuzatib borish",
+    "description": "Joriy qori oyatma-oyat ijroni qoʻllab-quvvatlamaydi. Oʻrniga quyidagi qorilardan birini sinab koʻring:"
+  },
+  "playbackSpeed": {
+    "title": "Ijro tezligi",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Uyqu taymeri",
+    "secondsRemaining_one": "{{count}} soniya qoldi",
+    "secondsRemaining_other": "{{count}} soniya qoldi",
+    "minutesRemaining_one": "{{count}} daqiqa qoldi",
+    "minutesRemaining_other": "{{count}} daqiqa qoldi",
+    "minutesOption_one": "{{count}} daq",
+    "minutesOption_other": "{{count}} daq",
+    "turnOff": "Taymerni oʻchirish"
+  },
+  "mushafLayout": {
+    "readingTheme": "Oʻqish mavzusi"
+  },
+  "themeContent": {
+    "empty": "Ushbu oyat uchun mavzuviy maʼlumot yoʻq.",
+    "passage": "Qism",
+    "verses": "Oyatlar"
+  },
+  "note": {
+    "title": "{{ref}} uchun eslatma",
+    "editTitle": "{{ref}} eslatmasini tahrirlash",
+    "placeholder": "Eslatmangizni bu yerga yozing…",
+    "save": "Eslatmani saqlash",
+    "update": "Eslatmani yangilash",
+    "delete": "Eslatmani oʻchirish",
+    "titleWithoutRef": "Eslatma",
+    "editTitleWithoutRef": "Eslatmani tahrirlash"
+  },
+  "highlight": {
+    "title": "Ajratish rangi",
+    "chooseColor": "RANG TANLANG",
+    "remove": "Ajratishni olib tashlash"
+  },
+  "rewayatInfo": {
+    "title": "Rivoyatlar haqida",
+    "readMore": "batafsil",
+    "showLess": "kamroq koʻrsatish",
+    "available": "Mavjud rivoyatlar",
+    "explanation": "Rivoyat (arabcha: رواية, koʻpligi: rivoyatlar رِوَايَات) — kengroq qiroat (قِرَاءَة, koʻpligi: qiroatlar قِرَاءَات) maktabi doirasidagi muayyan naql yoʻlini ifodalovchi Qurʼon tilovati uslubidir.\n\nQiroatlar mashhur imom qorilarga nisbat berilgan yirik tilovat maktablari boʻlsa, rivoyatlar ushbu qiroatlarning Paygʻambarimiz Muhammad ﷺ gacha yetib boradigan ishonchli roviylar zanjiri orqali yetkazilgan aniq shakllaridir.\n\n«Albatta, bu Qurʼon yetti harfda nozil qilingandir. Undan oʻzingizga oson boʻlganini oʻqinglar.»\n- Sahih al-Buxoriy 2419, Sahih Muslim 818\n\nBugungi kunda eng keng tarqalgan rivoyat Hafs an Osim (حَفْص عَن عَاصِم) boʻlib, aksariyat bosma mushaflarda asosiy nusxa sifatida qoʻllaniladi va butun dunyo musulmonlari orasida keng tanilgan.\n\nHar bir rivoyatda talaffuz, mad miqdori yoki harflar maxrajida kichik farqlar boʻlishi mumkin. Bu farqlar faqat tovushiy xususiyatga ega boʻlib, Qurʼon matnining maʼnosini aslo oʻzgartirmaydi — ularning barchasi katta ehtiyotkorlik bilan saqlangan sahih tilovat yoʻllaridir."
+  },
+  "wordReadings": {
+    "title": "Qiroatlar",
+    "alike": "Barcha 8 rivoyatda bir xil oʻqiladi",
+    "alikeWithSilah": "Barcha 8 rivoyatda bir xil oʻqiladi; {{names}} da sila bilan",
+    "differs": "Rivoyatlar oʻrtasida turlicha oʻqiladi",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Hafsdan farq qiladi",
+    "notRead": "Oʻqilmaydi",
+    "current": "Joriy",
+    "readTogetherNext": "Keyingi soʻz bilan qoʻshib oʻqiladi",
+    "readTogetherPrevious": "Oldingi soʻz bilan qoʻshib oʻqiladi",
+    "writtenJoined": "{{names}} da bitta soʻz qilib yoziladi",
+    "writtenApart": "{{names}} da ikki soʻz qilib yoziladi",
+    "verseEndHere": "{{names}} da {{verse}}-oyat ushbu soʻzdan keyin tugaydi",
+    "noVerseEndHere": "{{names}} da ushbu soʻzdan keyin oyat tugamaydi",
+    "basmalaUnnumbered": "{{names}} da Bismilloh Fotiha surasining oyati sifatida sanalmaydi",
+    "contextNotCovered": "{{rewayah}} qamrab olingan 8 rivoyat qatoriga kirmaydi",
+    "scope": "10 imom qoridan 4 nafarining 8 rivoyatini qamrab oladi. Mad miqdori va tashil kabi talaffuz qoidalaridagi aksariyat farqlar koʻrsatilmagan.",
+    "source": "Har bir rivoyat matni Qirol Fahd Qurʼon bosma majmuasi nashrlaridan olingan.",
+    "loadFailed": "Qiroatlarni yuklab boʻlmadi.",
+    "groupA11y": "{{text}}, {{narrators}} qiroati",
+    "groupA11yCurrent": "{{text}}, {{narrators}} qiroati, joriy rivoyatni oʻz ichiga oladi",
+    "notReadA11y": "{{narrators}} da oʻqilmaydi",
+    "notReadA11yCurrent": "{{narrators}} da oʻqilmaydi, joriy rivoyatni oʻz ichiga oladi",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Toʻplamga qoʻshish",
+    "uploadRecitation": "Tilovat yuklash",
+    "createPlaylist": "Yangi pleylist yaratish",
+    "addFavoriteReciter": "Sevimli qori qoʻshish"
+  },
+  "selectReciter": {
+    "title": "Qorini tanlang",
+    "useDefault": "Asosiy qoridan foydalanish",
+    "random": "Tasodifiy qori",
+    "browseAll": "Barcha qorilarni koʻrish",
+    "askEveryTime": "Har safar soʻrash",
+    "surahUnavailable": "{{reciter}} {{surah}} surasini yozib olmagan",
+    "surahUnavailableHint": "Uning uchun boshqa qorini tanlang."
+  },
+  "copy": {
+    "optionsTitle": "Nusxalash parametrlari",
+    "optionsSubtitle": "Nimani nusxalashni tanlang",
+    "selectContent": "KONTENTNI TANLANG",
+    "arabic": "Arabcha",
+    "transliteration": "Transkripsiya",
+    "verseReference": "Oyat havolasi",
+    "copyToClipboard": "Buferga nusxalash",
+    "quranReference": "Qurʼon {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Yangi pleylist",
+    "editTitle": "Pleylistni tahrirlash",
+    "previewName": "Pleylistingiz",
+    "nameLabel": "Pleylist nomi",
+    "namePlaceholder": "masalan, Tonggi tilovatlar"
+  },
+  "favoriteReciters": {
+    "title": "Sevimli qorilar",
+    "selected_one": "{{count}} ta tanlandi",
+    "selected_other": "{{count}} ta tanlandi",
+    "rewayatCount_one": "{{count}} rivoyat",
+    "rewayatCount_other": "{{count}} rivoyat"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Qorilarni qidirish…",
+    "empty": "Qorilar topilmadi"
+  },
+  "adhkarLayout": {
+    "title": "Azkor koʻrinishi",
+    "arabicText": "Arabcha matn",
+    "fontSize": "Shrift oʻlchami",
+    "showTranslation": "Tarjimani koʻrsatish",
+    "showTransliteration": "Transkripsiyani koʻrsatish"
+  },
+  "share": {
+    "title": "Oyatni ulashish",
+    "showBasmallah": "Bismillohni koʻrsatish",
+    "showWatermark": "Suv belgisini koʻrsatish",
+    "asImage": "Rasm sifatida ulashish",
+    "asText": "Matn sifatida ulashish",
+    "link": "Havolani ulashish",
+    "reference": "Qurʼon {{ref}}",
+    "referenceWithRewayah": "Qurʼon {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Xatolik",
+    "addFailed": "Surani pleylistga qoʻshib boʻlmadi",
+    "createFailed": "Pleylist yaratib boʻlmadi",
+    "loved": "Yoqtirilganlar",
+    "creating": "Yaratilmoqda…",
+    "yourPlaylists": "Pleylistlaringiz",
+    "empty": "Hali pleylistlar yoʻq. Yuqoridan ilk pleylistingizni yarating!"
+  },
+  "options": {
+    "playNow": "Hozir ijro etish",
+    "addToQueue": "Navbatga qoʻshish",
+    "addToLoved": "Yoqtirilganlarga qoʻshish",
+    "removeFromLoved": "Yoqtirilganlardan olib tashlash",
+    "addToCollection": "Toʻplamga qoʻshish",
+    "learnAboutSurah": "Sura haqida maʼlumot",
+    "aboutSurah": "{{surah}} haqida",
+    "editDetails": "Tafsilotlarni tahrirlash",
+    "goToReciter": "Qori sahifasiga oʻtish",
+    "downloading": "Yuklab olinmoqda {{percent}}%",
+    "downloaded": "Yuklab olingan",
+    "shareListen": "{{appName}} ilovasida {{surah}}-surani tinglang",
+    "shareListenSurah": "{{appName}} ilovasida {{surah}} surasini tinglang",
+    "removeFromPlaylist": "Pleylistdan olib tashlash",
+    "downloadFailedTitle": "{{surah}} yuklab olinmadi",
+    "downloadFailedHint": "Internet ulanishingizni tekshiring va qayta urinib koʻring.",
+    "downloadOfflineHint": "Siz oflaynsiz. Internetga ulaning va qayta urinib koʻring."
+  },
+  "uploads": {
+    "untagged": "Teglarsiz",
+    "categories": {
+      "dua": "Duo",
+      "lecture": "Maʼruza",
+      "tafsir": "Tafsir",
+      "other": "Boshqa"
+    },
+    "versesRange": "{{from}}-{{to}}-oyatlar",
+    "verse": "{{verse}}-oyat",
+    "salah": "Namoz",
+    "studio": "Studiya",
+    "deleteTitle": "Tilovatni oʻchirish",
+    "deleteMessage": "«{{title}}»ni oʻchirishga ishonchingiz komilmi?",
+    "uploadedAudio": "Yuklangan audio",
+    "upload": "Yuklash"
+  },
+  "organize": {
+    "categoryDua": "Duo",
+    "unknownDuration": "Nomaʼlum davomiylik",
+    "type": "Turi",
+    "surah": "Sura",
+    "searchSurahs": "Suralarni qidirish…",
+    "verseRangeOptional": "Oyatlar oraligʻi (ixtiyoriy)",
+    "ofVerses_one": "{{count}} oyatdan",
+    "ofVerses_other": "{{count}} oyatdan",
+    "title": "Sarlavha",
+    "titlePlaceholder": "masalan, Tonggi azkor",
+    "category": "Toifa",
+    "searchReciters": "Qorilarni qidirish…",
+    "createReciter": "«{{name}}» yaratish",
+    "customReciter": "Maxsus qori",
+    "moreOptions": "Qoʻshimcha parametrlar",
+    "rewayah": "Rivoyat",
+    "style": "Uslub",
+    "recording": "Yozuv"
+  },
+  "verseActions": {
+    "highlight": "Ajratish",
+    "addNote": "Eslatma qoʻshish",
+    "similarVerses": "Oʻxshash oyatlar",
+    "sharedPhrases": "Umumiy iboralar",
+    "translation": "Tarjima",
+    "tafseer": "Tafsir",
+    "contentSettings": "Tarjima va tafsir sozlamalari",
+    "theme": "Mavzu",
+    "wordByWord": "Soʻzma-soʻz",
+    "playSelection": "Tanlanganni ijro etish",
+    "playFromHere": "Shu yerdan ijro etish",
+    "repeat": "Takrorlash",
+    "bookmark": "Xatchoʻp",
+    "removeBookmark": "Xatchoʻpni olib tashlash",
+    "communityReflections": "Jamoa mulohazalari",
+    "unnumbered": "{{rewayah}} rivoyatida raqamlangan oyat emas.",
+    "loadFailed": "{{rewayah}} matnini yuklab boʻlmadi.",
+    "loadingText": "{{rewayah}} matni yuklanmoqda",
+    "irab": "Eʼrob",
+    "wordStudy": "Soʻz tadqiqi",
+    "rootSearch": "Oʻzak qidiruvi"
+  },
+  "mushafPlayer": {
+    "title": "Ijro sozlamalari",
+    "selectRange": "Oraliqni tanlash",
+    "startingVerse": "Boshlangʻich oyat",
+    "endingVerse": "Yakuniy oyat",
+    "reciter": "Qori",
+    "play": "Ijro etish",
+    "reciterPickerSubtitle": "Oyatma-oyat audiosi bor qorilar"
+  },
+  "playlistContext": {
+    "edit": "Pleylistni tahrirlash",
+    "download": "Pleylistni yuklab olish",
+    "delete": "Pleylistni oʻchirish",
+    "deleteTitle": "Pleylistni oʻchirish",
+    "deleteMessage": "«{{name}}»ni oʻchirishga ishonchingiz komilmi? Bu amalni bekor qilib boʻlmaydi.",
+    "emptyTitle": "Boʻsh pleylist",
+    "emptyMessage": "Bu pleylist boʻsh.",
+    "alreadyDownloadedTitle": "Allaqachon yuklab olingan",
+    "alreadyDownloadedMessage": "Ushbu pleylistdagi barcha elementlar allaqachon yuklab olingan.",
+    "completeTitle": "Yuklab olish yakunlandi",
+    "completeMessage_one": "«{{name}}» pleylistidan {{count}} ta element muvaffaqiyatli yuklab olindi.",
+    "completeMessage_other": "«{{name}}» pleylistidan {{count}} ta element muvaffaqiyatli yuklab olindi.",
+    "failedTitle": "Yuklab olib boʻlmadi",
+    "failedMessage": "Pleylistni yuklab olishda xatolik yuz berdi. Iltimos, qayta urinib koʻring.",
+    "partialTitle": "Yuklab olish yakunlanmadi",
+    "partialMessage": "«{{name}}» pleylistidan {{total}} tadan {{downloaded}} tasi yuklab olindi. Qolganini yuklab olish uchun qayta urinib koʻring.",
+    "downloadingPlaylist": "Pleylist yuklab olinmoqda…",
+    "itemsProgress_one": "{{count}} elementdan {{current}}",
+    "itemsProgress_other": "{{count}} elementdan {{current}}"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Ijroni davom ettirish",
+    "addToQueue": "Navbatga qoʻshish",
+    "goToReciter": "Qori sahifasiga oʻtish",
+    "addReciterToFavorites": "Qorini sevimlilarga qoʻshish",
+    "removeReciterFromFavorites": "Qorini sevimlilardan olib tashlash",
+    "addToLoved": "Yoqtirilganlarga qoʻshish",
+    "removeFromLoved": "Yoqtirilganlardan olib tashlash",
+    "addToCollection": "Toʻplamga qoʻshish",
+    "removeFromRecents": "Yaqindagilardan olib tashlash",
+    "shareRecitation": "{{appName}} ilovasida {{reciter}} ijrosidagi {{surah}} tilovatini tinglang",
+    "shareReciter": "{{appName}} ilovasida {{reciter}} tilovatini tinglang"
+  },
+  "downloadOptions": {
+    "removeTitle": "Yuklanmani oʻchirish",
+    "removeMessage": "Ushbu yuklanmani oʻchirishga ishonchingiz komilmi?"
+  },
+  "translationContent": {
+    "notAvailable": "Tarjima mavjud emas",
+    "switch": "Almashtirish",
+    "prev": "Oldingi",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Takrorlash sozlamalari",
+    "verseRange": "Oyatlar oraligʻi",
+    "from": "Dan",
+    "to": "Gacha",
+    "playSpeed": "Ijro tezligi",
+    "eachVerse": "Har bir oyatni ijro etish",
+    "range": "Oraliqni ijro etish",
+    "start": "Boshlash",
+    "loop": "Uzluksiz",
+    "times_one": "{{count}} marta",
+    "times_other": "{{count}} marta"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Tabiat tovushlari",
+    "none": "Yoʻq",
+    "volume": "Ovoz balandligi",
+    "sounds": {
+      "rain": "Yomgʻir",
+      "forest": "Oʻrmon",
+      "ocean": "Okean",
+      "stream": "Jilgʻa",
+      "thunder": "Momaqaldiroq",
+      "fireplace": "Kamin",
+      "wind": "Shamol"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "UMUMIY IBORALAR",
+    "sharedPhrasesTitle": "Umumiy iboralar",
+    "similarWording": "OʻXSHASH IBORALAR",
+    "similarWordingTitle": "Oʻxshash iboralar",
+    "foundIn_one": "{{count}} oyatda uchraydi",
+    "foundIn_other": "{{count}} oyatda uchraydi",
+    "goToVerse": "Oyatga oʻtish",
+    "more_one": "+{{count}} ta yana",
+    "more_other": "+{{count}} ta yana",
+    "empty": "Ushbu oyat uchun oʻxshash oyatlar topilmadi."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Tafsirlar yuklab olinmagan",
+    "emptyMessage": "Tafsir yuklab olish va sharhni koʻrish uchun shu yerga bosing.",
+    "select": "Tafsirni tanlang",
+    "versesRange": "{{range}}-OYATLAR",
+    "notAvailable": "Ushbu oyat uchun tafsir mavjud emas"
+  },
+  "communityReflections": {
+    "loadFailed": "Mulohazalarni yuklab boʻlmadi. Keyinroq qayta urinib koʻring.",
+    "empty": "Hali mulohazalar yoʻq",
+    "count_one": "{{count}} mulohaza",
+    "count_other": "{{count}} mulohaza",
+    "openLabel": "{{author}} mulohazasini ochish"
+  },
+  "selectionFailure": {
+    "unnumbered": "{{rewayah}} rivoyatida raqamlangan oyat emas",
+    "loadFailed": "{{rewayah}} matnini yuklab boʻlmadi",
+    "nothingDone": {
+      "copied": "Hech narsa nusxalanmadi.",
+      "shared": "Hech narsa ulashilmadi.",
+      "saved": "Hech narsa saqlanmadi.",
+      "played": "Hech narsa ijro etilmadi."
+    },
+    "nothingDoneRetry": {
+      "copied": "Hech narsa nusxalanmadi. Iltimos, qayta urinib koʻring.",
+      "shared": "Hech narsa ulashilmadi. Iltimos, qayta urinib koʻring.",
+      "saved": "Hech narsa saqlanmadi. Iltimos, qayta urinib koʻring.",
+      "played": "Hech narsa ijro etilmadi. Iltimos, qayta urinib koʻring."
+    },
+    "nothingToCopy": "Nusxalash uchun hech narsa yoʻq",
+    "nothingToShare": "Ulashish uchun hech narsa yoʻq",
+    "noOwnText": "{{rewayah}} rivoyatida ushbu tanlov qoʻshni oyatning qismi sifatida oʻqiladi."
+  },
+  "whichAyah": {
+    "title": "Qaysi oyat?",
+    "intro": {
+      "onDevice": "Tanib olish telefoningizda ishlaydi. Audio hech qachon yuklanmaydi va oflayn ishlaydi.",
+      "download": "Mikrofon hamda bir martalik {{size}} MB yuklab olish talab qilinadi.",
+      "hafs": "Hafs tilovatini taniydi. Oyatni aniqlaydi, lekin tajvidni tekshirmaydi.",
+      "start": "Mikrofonga ruxsat berish va yuklab olish",
+      "notNow": "Hozir emas"
+    },
+    "downloading": "Tanib olish modeli yuklab olinmoqda… {{percent}}%",
+    "loading": "Tayyorlanmoqda…",
+    "listening": "Tinglanmoqda…",
+    "listeningHint": "Tilovat qiling yoki telefonni qoriga yaqin tuting.",
+    "paused": "Qoʻngʻiroq yoki audio tugaguncha toʻxtatildi…",
+    "following": "Tilovat kuzatilmoqda",
+    "ayahHeading": "{{surah}} · {{ayah}}-oyat",
+    "twinsTitle": "Ayni soʻzlar bu yerda ham bor",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Mushafda ochish",
+    "listenAgain": "Qayta tinglash",
+    "notFound": "Ushbu tilovat oʻrnini aniqlab boʻlmadi.",
+    "notFoundHint": "Shovqin kamroq joyda qoriga yaqinroq boʻlib sinab koʻring.",
+    "openSettings": "Sozlamalarni ochish",
+    "errors": {
+      "permission": "Sozlamalarda Bayaan ilovasiga mikrofon ruxsatini bering.",
+      "download": "Tanib olish modeli yuklab olinmadi. Ulanishingizni tekshiring va qayta urinib koʻring.",
+      "mic": "Mikrofon toʻxtadi.",
+      "interrupted": "Boshqa ilova audiodan foydalangani uchun tinglash toʻxtatildi.",
+      "other": "Tinglashni boshlashda xatolik yuz berdi."
+    },
+    "stopped": "Tinglash toʻxtatildi."
+  },
+  "recitationIntro": {
+    "title": "Tilovatimni kuzatib borish",
+    "follows": "Tilovat qiling, sahifa esa oyatma-oyat va soʻzma-soʻz ortingizdan borib, kerakli paytda sahifalarni oʻzi varaqlaydi.",
+    "private": "Tanib olish telefoningizda ishlaydi. Ovozingiz hech qachon yuklanmaydi va oflayn ishlaydi.",
+    "download": "Mikrofon hamda bir martalik {{size}} MB yuklab olish talab qilinadi.",
+    "hafs": "Hafs tilovatini kuzatadi. Oʻrningizni topadi, lekin tajvidni tekshirmaydi.",
+    "start": "Mikrofonga ruxsat berish va yuklab olish",
+    "notNow": "Hozir emas"
+  },
+  "recitationSummary": {
+    "title": "Tilovatingizdan soʻng",
+    "rangeOneSurah": "{{surah}} · {{from}}–{{to}}-oyatlar",
+    "rangeOneAyah": "{{surah}} · {{ayah}}-oyat",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Bu safar tekshirish uchun hech narsa yoʻq.",
+    "worthChecking": "Tekshirib koʻrishga arziydi",
+    "flagRef": "{{surah}} · {{ayah}}-oyat",
+    "kinds": {
+      "skippedAyah": "Bu oyatni oʻtkazib yuborgan boʻlishingiz mumkin.",
+      "skippedWord": "Bu yerda bir soʻz tushib qolgan boʻlishi mumkin.",
+      "similarAyah": "Bu oʻxshash oyatga oʻtib ketgan boʻlishi mumkin.",
+      "differentWord": "Bu yerda bir soʻz boshqacha oʻqilgan boʻlishi mumkin."
+    },
+    "addedRef": "{{surah}} · {{ayah}}-oyat · {{word}}-soʻzdan oldin",
+    "wordRef": "{{surah}} · {{ayah}}-oyat · {{word}}-soʻz",
+    "markKinds": {
+      "missed": "Ushbu soʻzni tashlab ketgan boʻlishingiz mumkin.",
+      "wrong": "Bu yerda boshqa soʻz aytgan boʻlishingiz mumkin.",
+      "added": "Bu yerda ortiqcha soʻz eshitilgan boʻlishi mumkin.",
+      "corrected": "Qaytib, uni toʻgʻri tilovat qildingiz."
+    },
+    "show": "Koʻrsatish",
+    "retry": "Qayta urinish",
+    "readCorrectly": "Toʻgʻri oʻqidim",
+    "footnote": "Bular telefon eshitgan ehtimoliy xatolardir. U tajvid yoki harakatlarni tekshirmaydi; buni ustoz tekshiradi."
+  },
+  "recitationMistake": {
+    "listen": "Ushbu oyatni tinglash",
+    "listenNote": "Tinglash ushbu tilovatni yakunlaydi. Qayta boshlash uchun mikrofonga bosing.",
+    "continue": "Davom etish"
+  },
+  "practice": {
+    "title": "Mashq",
+    "reciteFromMemory": "Yoddan tilovat qiling",
+    "showAyah": "Oyatni koʻrsatish",
+    "hideAyah": "Oyatni yashirish",
+    "verdict": {
+      "clean": "Bu safar xatosiz.",
+      "flagged": "Hali ham tekshirishga arziydi:",
+      "partial": "Oxirigacha yetmasdan toʻxtadingiz.",
+      "other": "Bu boshqa oyatga oʻxshadi.",
+      "nothing": "Bayaan oyatni eshitmadi."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Eʼrob kitoblari",
+    "showAll": "Butun oyat",
+    "showWord": "Bitta soʻz",
+    "wordOf": "{{total}} soʻzdan {{n}}-soʻz",
+    "wordN": "{{n}}-soʻz",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Muqaddar",
+    "agreed": "Ikki mustaqil tahlil bilan tasdiqlangan",
+    "loadFailed": "Eʼrobni yuklab boʻlmadi.",
+    "sources": "Soʻzlar eʼrobi (sintaktik tahlili) The Quranic Treebank (Lids universitetining Quranic Arabic Corpus asosida) dan olingan va MASAQ (Iordaniya universiteti) bilan soʻzma-soʻz solishtirilgan. Ikki tahlil farq qilganda, boshqa qiroat «وجه آخر» sifatida koʻrsatiladi. Sarf (oʻzak, vazn, feʼl bobi, son va jins) oʻsha korpusdan olingan; uchrash soni butun Qurʼon boʻyicha hisoblangan. Hafs matni uchun koʻrsatiladi.",
+    "booksNote": "Har bir parcha ushbu oyat muhokama qilingan kitob sahifasidir, shuning uchun qoʻshni oyatlarni ham qamrab olishi mumkin.",
+    "noBooks": "Ushbu kitoblarda bu oyat uchun parcha mavjud emas.",
+    "passageRef": "{{part}}-jild, {{page}}-bet",
+    "readMore": "Batafsil oʻqish",
+    "readLess": "Kamroq koʻrsatish",
+    "booksSources": "Matn Quranpedia (quranpedia.net) dan olingan.",
+    "morphology": "Sarf (morfologiya)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Arabcha maʼnosi",
+      "sources": "Matn {{source}} dan olingan."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushaf",
+      "imlaei": "Standart",
+      "kind": {
+        "hadhf": "Hazf (tushirish)",
+        "ziyada": "Ziyoda (qoʻshish)",
+        "badal": "Badal (almashtirish)",
+        "hamz": "Hamz (hamza)",
+        "wasl": "Vasl (qoʻshib yozish)",
+        "fasl": "Fasl (ajratib yozish)"
+      },
+      "note": {
+        "hadhf": "{{letter}} mushafda yozilmaydi.",
+        "ziyada": "Mushafda qoʻshimcha {{letter}} yoziladi.",
+        "badal": "{{standard}} mushafda {{mushaf}} shaklida yoziladi.",
+        "hamz": "Hamza mushafda {{mushaf}}, standart imloda esa {{standard}} shaklida yoziladi.",
+        "wasl": "Mushafda bir soʻz sifatida yoziladi; standart imloda ajratiladi.",
+        "fasl": "Mushafda alohida yoziladi; standart imloda soʻzlar qoʻshiladi."
+      },
+      "sources": "Standart imlo {{source}} dan olingan. Farqlar uni mushaf imlosi bilan harfma-harf solishtirish orqali aniqlangan; faqat mushafning oʻz belgilari, maʼlum imlo qoidasi yoki tekshiruv tasdiqlagan farqlar koʻrsatiladi. Hafs matni uchun koʻrsatiladi."
+    }
+  },
+  "wordView": {
+    "tabWords": "Soʻzlar",
+    "tapWord": "Oʻrganish uchun soʻzga bosing",
+    "previous": "Oldingi",
+    "next": "Keyingi",
+    "previousWord": "Oldingi soʻz",
+    "nextWord": "Keyingi soʻz",
+    "announce": "{{word}}, {{total}} soʻzdan {{n}}-soʻz",
+    "gridLabel": "{{verse}} soʻzlari",
+    "gridHint": "Soʻzlar orasida harakatlanish uchun Oldingi va Keyingi tugmalaridan foydalaning",
+    "loadFailed": "Soʻzlarni yuklab boʻlmadi.",
+    "noWords": "Ushbu oyat uchun soʻz maʼlumotlari mavjud emas.",
+    "wordRef": "{{verse}} · {{n}}-soʻz",
+    "hafsNote": "Maʼnolar, audio, eʼrob, sarf va rasm Hafs rivoyati uchundir.",
+    "hafsNoteReadings": "Maʼnolar, audio, eʼrob, sarf va rasm Hafs rivoyati uchundir. Qiroatlar boʻlimi uni {{rewayah}} rivoyatida qanday oʻqilishini koʻrsatadi.",
+    "playWord": "Soʻzni tinglash",
+    "audioFailed": "Ijro etib boʻlmadi",
+    "studyWord": "{{word}} soʻzini oʻrganish",
+    "morphology": {
+      "searchRoot": "{{root}} oʻzagini qidirish"
+    }
+  }
+}
