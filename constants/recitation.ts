@@ -8,10 +8,10 @@ export const RECITATION_DOWNLOAD_MB = SECOND_LOOK_ENABLED
   ? 111
   : RECITATION_FOLLOWER_MB;
 
-/** Tilawa 1.0's model and reference, as the UI states them (v1/assets V1_DOWNLOAD_MB). */
-export const RECITATION_V1_FOLLOWER_MB = 72;
+/** Tilawa 2.1's model and reference, as the UI states them (v1/assets V1_DOWNLOAD_MB). */
+export const RECITATION_V1_FOLLOWER_MB = 76;
 
-/** Those and the second look's model, which Tilawa 1.0 cannot do without. */
+/** Those and the second look's model, which the follower checks every mark with. */
 export const RECITATION_V1_DOWNLOAD_MB =
   RECITATION_V1_FOLLOWER_MB + (RECITATION_DOWNLOAD_MB - RECITATION_FOLLOWER_MB);
 

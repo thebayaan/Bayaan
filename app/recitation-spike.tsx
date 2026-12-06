@@ -326,10 +326,10 @@ function RecitationSpikeScreen(): React.JSX.Element {
       {renderCancelChoice('skipped marks only', 'skipped')}
 
       <Text style={[styles.body, {color: theme.colors.text}]}>
-        The follower, from the next take in the mushaf (1.0 downloads about{' '}
+        The follower, from the next take in the mushaf (2.1 downloads about{' '}
         {V1_DOWNLOAD_MB} MB the first time):
       </Text>
-      {renderEngineChoice('Tilawa 1.0, every mark checked (default)', 'v1')}
+      {renderEngineChoice('Tilawa 2.1, every mark checked (default)', 'v1')}
       {renderEngineChoice('Tilawa 0.4 (before)', 'v0')}
 
       {phase === 'needs-download' &&
