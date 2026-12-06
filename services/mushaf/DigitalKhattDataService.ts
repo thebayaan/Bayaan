@@ -23,6 +23,17 @@ import {WordStores} from './wordStores'; // @ai
 import {joinSlotTexts, layoutLineSlots, visibleWords} from './lineWordSpans';
 // @ai-start
 import {layoutLineKey, rewayahBasmalaService} from './RewayahBasmalaService';
+import {
+  contentAddressedDbName,
+  DB_EXTENSION,
+  dbBaseName,
+  deleteDatabaseQuietly,
+  importBundledDbAsset,
+  selectStaleDbFiles,
+  SHA8_LENGTH,
+  sqliteDirectoryUri,
+  verifyBundledDbMd5,
+} from '@/services/sqlite/bundledDb';
 // @ai-end
 
 // @ai: what the surah getters give before the data is loaded.
@@ -183,69 +194,11 @@ export interface DKWordInfo {
 
 // ── Content-addressed on-device copies ──────────────────────────────────────
 //
-// expo-sqlite's importDatabaseFromAssetAsync is a no-op when the target file
-// already exists, and the files live in <Documents|filesDir>/SQLite, which
-// survives app updates. Copying every bundled DB to `<base>.<sha8>.db`
-// (sha8 = first 8 hex chars of the asset's sha256, from the generated
-// manifest) makes a corrected asset land under a new name, so it is imported
-// instead of being shadowed by the copy an older release left behind. Old
-// copies (unversioned names and other hashes) are deleted after a successful
-// open; a DB that is open or being imported is never deleted.
-// @ai-start
-// They are also deleted before any import, so a nearly full device has room
-// for the current copy, and a copy that fails part-way is never kept.
-// @ai-end
-
-const DB_EXTENSION = '.db';
-const SHA8_LENGTH = 8;
-const SQLITE_SIDECAR_SUFFIXES = ['-journal', '-wal', '-shm'] as const;
-
-/** `dk_words_warsh.db` → `dk_words_warsh` */
-export function dbBaseName(dbName: string): string {
-  return dbName.endsWith(DB_EXTENSION)
-    ? dbName.slice(0, -DB_EXTENSION.length)
-    : dbName;
-}
-
-/** `dk_words_warsh.db` + sha256 → `dk_words_warsh.1a2b3c4d.db` */
-export function contentAddressedDbName(dbName: string, sha256: string): string {
-  const sha8 = sha256.slice(0, SHA8_LENGTH).toLowerCase();
-  if (!/^[0-9a-f]{8}$/.test(sha8)) {
-    throw new Error(`[DigitalKhatt] Invalid sha256 for ${dbName}: "${sha256}"`);
-  }
-  return `${dbBaseName(dbName)}.${sha8}${DB_EXTENSION}`;
-}
-
-/**
- * Picks the on-device files to delete from a directory listing: for every
- * base in `currentNameByBase`, its unversioned legacy copy (`<base>.db`), any
- * other content-addressed copy (`<base>.<8 hex>.db`) and the SQLite sidecar
- * files (-journal, -wal, -shm) of those copies. Never selects the current
- * copy of a base, anything whose DB name is in `keep` (open or busy), or files
- * of other bases: base `dk_words` does not match `dk_words_warsh.<hash>.db`.
- */
-export function selectStaleDbFiles(
-  fileNames: readonly string[],
-  currentNameByBase: ReadonlyMap<string, string>,
-  keep: ReadonlySet<string> = new Set(),
-): string[] {
-  const stale: string[] = [];
-  for (const fileName of fileNames) {
-    const sidecar = SQLITE_SIDECAR_SUFFIXES.find(suffix =>
-      fileName.endsWith(suffix),
-    );
-    const dbFile = sidecar ? fileName.slice(0, -sidecar.length) : fileName;
-    if (!dbFile.endsWith(DB_EXTENSION)) continue;
-    const stem = dbFile.slice(0, -DB_EXTENSION.length);
-    const match = /^(.+?)(?:\.[0-9a-f]{8})?$/.exec(stem);
-    if (!match) continue;
-    const current = currentNameByBase.get(match[1]);
-    if (current === undefined) continue;
-    if (dbFile === current || keep.has(dbFile)) continue;
-    stale.push(fileName);
-  }
-  return stale;
-}
+// Shared primitives live in services/sqlite/bundledDb.ts so other bundled
+// databases (IrabDataService) reuse the same content-addressed naming,
+// stale-copy selection, pre-import cleanup, and MD5 verification.
+// Re-exported here so existing imports and tests stay unchanged. @ai
+export {contentAddressedDbName, dbBaseName, selectStaleDbFiles};
 
 /** The asset hashes a main cache was built from. */
 export interface DKDataIdentity {
@@ -414,29 +367,6 @@ function bundledDbSpec(
     sha8: sha256.slice(0, SHA8_LENGTH),
     table, // @ai
   };
-}
-
-// File URI of expo-sqlite's default database directory (expo-file-system
-// wants a file:// URI; expo-sqlite reports a plain path). Both point at
-// <Documents>/SQLite on iOS and <filesDir>/SQLite on Android.
-function sqliteDirectoryUri(): string | null {
-  const dir: unknown = SQLite.defaultDatabaseDirectory;
-  if (typeof dir === 'string' && dir.length > 0) {
-    const uri = dir.startsWith('file://')
-      ? dir
-      : `file://${dir.split('/').map(encodeURIComponent).join('/')}`;
-    return uri.endsWith('/') ? uri : `${uri}/`;
-  }
-  const documents = FileSystem.documentDirectory;
-  return documents ? `${documents}SQLite/` : null;
-}
-
-async function deleteDatabaseQuietly(name: string): Promise<void> {
-  try {
-    await SQLite.deleteDatabaseAsync(name);
-  } catch {
-    // Missing (nothing to delete) or still open (SQLite refuses; leave it).
-  }
 }
 
 function errorMessage(error: unknown): string {
@@ -1220,23 +1150,12 @@ export class DigitalKhattDataService {
         // existing files.
         await this.closeDb(spec.name, db);
         db = null;
-        await deleteDatabaseQuietly(spec.name);
         // @ai-start
-        // Make room first: copies this build never opens (an older release's
-        // unversioned files, other data versions) go before the import, not
-        // only after a successful load, so a nearly full device can still
-        // take the current copy.
-        await this.sweepStaleCopies('all');
-        try {
-          await SQLite.importDatabaseFromAssetAsync(spec.name, {
-            assetId: spec.assetId,
-          });
-        } catch (error) {
-          // A copy that ran out of space leaves a partial file behind; it
-          // must not fill the disk until the next launch.
-          await deleteDatabaseQuietly(spec.name);
-          throw error;
-        }
+        // Make room first: stale copies go before the import, and any partial
+        // file left by a failed import (ENOSPC) is deleted before rethrowing.
+        await importBundledDbAsset(spec.name, spec.assetId, () =>
+          this.sweepStaleCopies('all'),
+        );
         // @ai-end
         db = await this.openDb(spec.name);
         // @ai-start
@@ -1256,49 +1175,20 @@ export class DigitalKhattDataService {
   }
 
   // @ai-start
-  // Checks a copy's bytes against the bundled asset once per session. The
-  // native import is a plain file copy (not atomic on Android), so an app
-  // killed in the middle of it leaves a copy that still opens: SQLite fills
-  // the missing end of the last page with zeros and the last words lose
-  // marks without any error. A copy left by an earlier launch that does not
-  // match throws, and readBundledDbLocked deletes and re-imports it. A copy
-  // made from the bundled asset by this call cannot be cut short (a copy that
-  // runs out of space throws), so a mismatch there points at the platform's
-  // md5 instead and never blocks reading. Skipped when no md5 is reported.
+  // Checks a copy's bytes against the bundled asset once per session via the
+  // shared bundled-DB helper.
   private async verifyCopy(
     spec: BundledDbSpec,
     freshImport: boolean,
   ): Promise<void> {
-    if (this.verifiedCopies.has(spec.name)) return;
-    const expected = REWAYAH_DATA_MD5[spec.assetFile];
-    const dir = sqliteDirectoryUri();
-    if (!expected || !dir) return;
-    let md5: string | undefined;
-    try {
-      const info = await FileSystem.getInfoAsync(
-        `${dir}${encodeURIComponent(spec.name)}`,
-        {md5: true},
-      );
-      md5 = info.exists ? info.md5?.toLowerCase() : undefined;
-    } catch (error) {
-      console.warn(
-        `[DigitalKhattDataService] Could not check ${spec.name}:`,
-        error,
-      );
-      return;
-    }
-    if (!md5) return;
-    if (md5 !== expected && !freshImport) {
-      throw new Error(
-        `${spec.name} does not match ${spec.assetFile} (md5 ${md5})`,
-      );
-    }
-    if (md5 !== expected) {
-      console.warn(
-        `[DigitalKhattDataService] ${spec.name} was just imported but its md5 ${md5} is not ${expected}; reading it anyway`,
-      );
-    }
-    this.verifiedCopies.add(spec.name);
+    await verifyBundledDbMd5({
+      name: spec.name,
+      assetLabel: spec.assetFile,
+      expectedMd5: REWAYAH_DATA_MD5[spec.assetFile],
+      freshImport,
+      verifiedCopies: this.verifiedCopies,
+      logTag: 'DigitalKhattDataService',
+    });
   }
   // @ai-end
 
