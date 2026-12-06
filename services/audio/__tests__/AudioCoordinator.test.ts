@@ -232,6 +232,43 @@ describe('AudioCoordinator - adhkar', () => {
     expect(c.getActiveSource()).toBe('main');
   });
 
+  it('mushafWillPlay() sets activeSource to "mushaf" before pausing adhkar so listeners see mushaf taking over', () => {
+    const {useAdhkarSessionStore} = require('@/store/adhkarSessionStore');
+    useAdhkarSessionStore.getState().dispatch({
+      type: 'pressPlayAll',
+      source: {
+        listId: 'morning-adhkar',
+        listTitle: 'Morning',
+        items: [
+          {dhikrId: 'a', audioFile: 'a.mp3', playable: true, preview: 'a'},
+        ],
+      },
+    });
+    const token = useAdhkarSessionStore.getState().session.trackToken;
+    useAdhkarSessionStore.getState().dispatch({type: 'playStarted', token});
+
+    const c = freshCoordinator();
+    c.adhkarWillPlay();
+    const seenOnAdhkarPause: string[] = [];
+    const seenSources: string[] = [];
+    const unsubAdhkar = useAdhkarSessionStore.subscribe(() => {
+      seenOnAdhkarPause.push(c.getActiveSource());
+    });
+    const unsubCoord = c.subscribe(() => {
+      seenSources.push(c.getActiveSource());
+    });
+    try {
+      c.mushafWillPlay();
+    } finally {
+      unsubAdhkar();
+      unsubCoord();
+    }
+
+    expect(useAdhkarSessionStore.getState().session.status).toBe('paused');
+    expect(seenOnAdhkarPause).toEqual(['mushaf']);
+    expect(seenSources).toEqual(['mushaf']);
+  });
+
   it('wordWillPlay() after adhkarWillPlay() pauses the adhkar session', () => {
     const {useAdhkarSessionStore} = require('@/store/adhkarSessionStore');
     useAdhkarSessionStore.getState().dispatch({
