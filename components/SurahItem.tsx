@@ -18,6 +18,7 @@ import Color from 'color';
 import {MakkahIcon, MadinahIcon} from '@/components/Icons';
 import * as Haptics from 'expo-haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {isCurrentSurahTrack} from '@/utils/currentSurahTrack'; // @ai
 
 import {NowPlayingIndicator} from './NowPlayingIndicator';
 import {
@@ -44,6 +45,7 @@ import {
   type SurahOptionsContextValue,
 } from '@/components/sheets/options/SurahOptionsContext';
 import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
+import {listRowContextMenusEnabled} from '@/components/native/nativeMenus'; // @ai
 // @ai-end
 // @ai-end
 
@@ -125,53 +127,24 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     // Get download progress
     const downloadProgress = useDownloadProgress(downloadId);
 
-    // Get necessary state slices from player store
-    const playbackStatus = usePlayerStore(state => state.playback.state);
-    const currentIndex = usePlayerStore(state => state.queue.currentIndex);
-    const tracks = usePlayerStore(state => state.queue.tracks);
-
-    // Determine if this specific item is currently playing
-    const isCurrentlyPlaying = React.useMemo(() => {
-      // Check if playback is active
-      const isActive =
-        playbackStatus === 'playing' || playbackStatus === 'buffering';
-
-      // Ensure valid index and track exists
-      const currentTrack =
-        tracks && currentIndex >= 0 && currentIndex < tracks.length
-          ? tracks[currentIndex]
-          : null;
-
-      if (!reciterId || !currentTrack || !isActive) return false;
-
-      // Check if the current track matches this item
-      const isCorrectTrack =
-        currentTrack.reciterId === reciterId &&
-        currentTrack.surahId === item.id.toString();
-
-      return isCorrectTrack; // No need to check isActive again, already done
-    }, [reciterId, item.id, playbackStatus, currentIndex, tracks]);
+    // Narrow selectors: each one returns a boolean, so a row re-renders only
+    // when its own playing/current state flips. A subscription to the whole
+    // `queue.tracks` array re-renders every row on each play, because
+    // `updateQueue` assigns a new tracks array. The play state is read inside
+    // the selector, so a pause re-renders only the current row.
+    const isCurrentlyPlaying = usePlayerStore(state => {
+      const status = state.playback.state;
+      const active = status === 'playing' || status === 'buffering';
+      return (
+        active &&
+        isCurrentSurahTrack(state.queue, reciterId, item.id, rewayatId)
+      );
+    });
 
     // Check if this is the current track (regardless of play state)
-    const isCurrentTrack = React.useMemo(() => {
-      const currentTrack =
-        tracks && currentIndex >= 0 && currentIndex < tracks.length
-          ? tracks[currentIndex]
-          : null;
-
-      if (!reciterId || !currentTrack) return false;
-
-      const rewayatMatches =
-        rewayatId && currentTrack.rewayatId
-          ? rewayatId === currentTrack.rewayatId
-          : true;
-
-      return (
-        currentTrack.reciterId === reciterId &&
-        currentTrack.surahId === item.id.toString() &&
-        rewayatMatches
-      );
-    }, [reciterId, item.id, rewayatId, currentIndex, tracks]);
+    const isCurrentTrack = usePlayerStore(state =>
+      isCurrentSurahTrack(state.queue, reciterId, item.id, rewayatId),
+    );
 
     const handlePress = React.useCallback(() => {
       if (enableHaptics) {
@@ -213,7 +186,10 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
         : null;
     const tapMenu = useNativeOptionsMenu('tap') && !!optionsPayload;
     const rowMenu =
-      useNativeOptionsMenu('longPress') && !!optionsPayload && !onLongPress;
+      useNativeOptionsMenu('longPress') &&
+      listRowContextMenusEnabled &&
+      !!optionsPayload &&
+      !onLongPress;
     // @ai-end
 
     // @ai-start
@@ -386,9 +362,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
             accessibilityHint={t('surahItem.moreOptionsHint')}>
             {isCurrentTrack ? (
               <NowPlayingIndicator
-                isPlaying={
-                  playbackStatus === 'playing' || playbackStatus === 'buffering'
-                }
+                isPlaying={isCurrentlyPlaying}
                 barCount={3}
                 surahId={Number(item.id)}
               />
