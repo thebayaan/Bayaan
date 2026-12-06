@@ -171,7 +171,10 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 
 import Database from 'better-sqlite3';
-import {IRAB_DB_NAME} from '@/constants/bundledDatabases';
+import {
+  IRAB_DB_NAME,
+  IRAB_ON_DEVICE_DB_NAME,
+} from '@/constants/bundledDatabases'; // @ai
 import {
   selectVerses,
   unitSelection,
@@ -200,7 +203,7 @@ jest.setTimeout(30000);
 // The services open these names; a copy of each bundled file is there.
 const BUNDLED: Record<string, string> = {
   'wbw-en.db': 'data/wbw/wbw-en.db',
-  [IRAB_DB_NAME]: `assets/data/${IRAB_DB_NAME}`,
+  [IRAB_ON_DEVICE_DB_NAME]: `assets/data/${IRAB_DB_NAME}`, // @ai
   'gharib-v1.db': 'assets/data/gharib-v1.db',
   'rasm-v1.db': 'assets/data/rasm-v1.db',
 };

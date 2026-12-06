@@ -7,7 +7,10 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import Database from 'better-sqlite3';
-import {IRAB_DB_NAME} from '@/constants/bundledDatabases';
+import {
+  IRAB_DB_NAME,
+  IRAB_ON_DEVICE_DB_NAME,
+} from '@/constants/bundledDatabases'; // @ai
 import {resetDatabases, useDatabaseDir} from '@/test-utils/mockExpoSqlite';
 import {irabDataService} from '../IrabDataService';
 
@@ -23,7 +26,7 @@ let dir = '';
 
 beforeAll(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'irab-books-'));
-  fs.copyFileSync(BUNDLED, path.join(dir, IRAB_DB_NAME));
+  fs.copyFileSync(BUNDLED, path.join(dir, IRAB_ON_DEVICE_DB_NAME)); // @ai
   useDatabaseDir(dir);
 });
 
@@ -66,4 +69,11 @@ it('gives each passage its id, the same for every verse it discusses', async () 
   expect(ids[0]).toEqual(linked('100:1'));
   expect(ids[0].flat()).toHaveLength(2);
   for (const other of ids.slice(1)) expect(other).toEqual(ids[0]);
+  // @ai-start
+  // Passages are stored compressed per row and inflated transparently.
+  const fatihaBooks = await irabDataService.getBooks('1:1');
+  expect(fatihaBooks.length).toBe(2);
+  expect(fatihaBooks[0].passages[0].text.length).toBeGreaterThan(50);
+  expect(fatihaBooks[1].passages[0].text).toContain('أبو جعفر');
+  // @ai-end
 });
