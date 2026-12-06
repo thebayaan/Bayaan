@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "Fassarori da Tafsirai",
+    "downloadFailedTitle": "Saukowa ta Gaza",
+    "translationDownloadFailed": "Ba a iya sauke wannan fassara ba. Da fatan a duba haɗin intanet sannan a sake gwadawa.",
+    "tafseerDownloadFailed": "Ba a iya sauke wannan tafsiri ba. Da fatan a duba haɗin intanet sannan a sake gwadawa.",
+    "deleteTranslationTitle": "Goge Fassara",
+    "deleteTafseerTitle": "Goge Tafsiri",
+    "deleteMessage": "A cire \"{{name}}\"? Za ka iya sake sauke shi daga baya.",
+    "available": "DA KE SAMUWA",
+    "activeTranslation": "FASSARAR DA AKE AMFANI DA ITA",
+    "activeTafseer": "TAFSIRIN DA AKE AMFANI DA SHI",
+    "active": "Mai aiki",
+    "noTranslations": "Ba a sami fassarori ba",
+    "noTafaseer": "Ba a sami tafsirai ba",
+    "downloadInProgress": "Ana Kan Saukowa",
+    "waitForDownload": "Da fatan a jira har saukowar yanzu ta kammala kafin a fara wata."
+  },
+  "browse": {
+    "browseAll": "Bincika Duka",
+    "allSurahs": "Duk Surori",
+    "browseRecitersForSurah": "Bincika Maƙaranta - {{surah}}",
+    "chooseReciterForSurah": "Zaɓi maƙaranci · {{surah}}",
+    "allChip": "Duka",
+    "rewayahSeparator": "daga",
+    "searchReciters": "Bincika maƙaranta...",
+    "hasPhoto": "Yana da hoto",
+    "recitersFound_one": "An sami maƙaranci {{count}} da tacewar yanzu",
+    "recitersFound_other": "An sami maƙaranta {{count}} da tacewar yanzu",
+    "clearAll": "Tsabtace Duka",
+    "reciterCount_one": "Maƙaranci {{count}}",
+    "reciterCount_other": "Maƙaranta {{count}}",
+    "searchSurahs": "Bincika surori..."
+  },
+  "search": {
+    "placeholder": "Bincika surori, maƙaranta ko ayoyi",
+    "recentSearches": "Binciken baya-bayan nan",
+    "noRecent": "Babu binciken baya-bayan nan",
+    "noRecentHint": "Tarihin bincikenka zai bayyana a nan",
+    "noResultsHint": "Gwada wasu kalmomi ko duba rubutun",
+    "all": "Duka",
+    "topResult": "Sakamako mafi dacewa",
+    "reciteToSearch": "Karanta don bincike",
+    "reciteToSearchHint": "Karanta wasu kalmomi kuma Bayaan za ta nemo ayar."
+  },
+  "systemPlaylist": {
+    "invalidId": "Lambar jerin kunnawa ba daidai take ba",
+    "notFound": "Ba a sami jerin kunnawa ba"
+  },
+  "adhkar": {
+    "saved": "Waɗanda Aka Ajiye",
+    "count_one": "Zikiri {{count}}",
+    "count_other": "Azkar {{count}}",
+    "noSavedYet": "Babu azkar da aka ajiye tukuna",
+    "noSavedHint": "Danna alamar shafi a kan kowane zikiri don ajiye shi a nan",
+    "noSaved": "Babu azkar da aka ajiye",
+    "noneFound": "Ba a sami azkar ba",
+    "play": "Kunna azkar",
+    "pause": "Dakatar da azkar",
+    "stopSession": "Tsayar da azkar",
+    "openPlaying": "Buɗe zikirin da ke kunnawa",
+    "jumpToPlaying": "Ana kunnawa yanzu",
+    "position": "{{current}} cikin {{total}}",
+    "dhikrPosition": "Zikiri na {{current}} cikin {{total}}",
+    "remaining_one": "Saura {{count}}",
+    "remaining_other": "Saura {{count}}",
+    "dhikr": "Zikiri",
+    "shareCategory": "Duba {{title}} a {{appName}}",
+    "shareDhikr": "Duba wannan zikiri a {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SURAR YAU",
+    "continueReading": "CI GABA DA KARATU",
+    "continueListening": "CI GABA DA SAURARO",
+    "browseAllSurahs": "Bincika duk surori {{total}}",
+    "verses": "Ayoyi",
+    "number": "Lamba"
+  },
+  "randomHero": {
+    "findFailed": "An kasa samo tilawoyi bazuwar. Da fatan a sake gwadawa.",
+    "playing": "Ana kunna {{surah}} ta {{reciter}}",
+    "playFailed": "An kasa kunna tilawa bazuwar. Da fatan a sake gwadawa.",
+    "shuffleListen": "Cakuɗa ka Saurara",
+    "letQuranSurprise": "Bari Alƙur'ani ya ba ka mamaki",
+    "discover": "Gano",
+    "hearSomethingNew": "Saurari sabon abu",
+    "explore": "Binciko",
+    "discoverNewVoice": "Gano sabuwar murya",
+    "randomRecitation": "Tilawa Bazuwar",
+    "surpriseMe": "Ba ni mamaki",
+    "exploreUnexpected": "Gano abin da ba ka zata ba",
+    "randomMix": "Cakuɗaɗɗen Zaɓi",
+    "chosenForMoment": "Tilawar da aka zaɓa musamman don wannan lokaci"
+  },
+  "adhkarHero": {
+    "title_one": "ZIKIRIN DA AKA AJIYE",
+    "title_other": "AZKAR DA AKA AJIYE",
+    "yourCollection": "Tarin ajiyarka"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Bincika Cikakken Tari",
+      "everyReciter": "Gano Kowane Maƙaranci",
+      "everyVoice": "Kowace Murya, Wuri Ɗaya",
+      "worldOfRecitations": "Duniyar Tilawoyi",
+      "allRecitersAwait": "Duk Maƙaranta Suna Jira",
+      "oneTap": "Kowane Maƙaranci, Danna Ɗaya"
+    },
+    "labels": {
+      "allReciters": "Duk Maƙaranta",
+      "browseVoices": "Bincika Muryoyi",
+      "discover": "Gano",
+      "fullLibrary": "Cikakken Ɗakin Karatu",
+      "explore": "Binciko",
+      "browse": "Bincika"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "Riwaya {{count}} tana samuwa",
+    "rewayatAvailable_other": "Riwayoyi {{count}} suna samuwa"
+  },
+  "filters": {
+    "title": "Tace Maƙaranta",
+    "recitationStyles": "Salon Tilawa",
+    "rewayatTypes": "Nau'ikan Riwaya"
+  },
+  "surahItem": {
+    "a11yName": "Sura {{name}}",
+    "a11yPlaying": "tana kunnawa yanzu",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Yana kunna surar",
+    "makkah": "Makkiyya",
+    "madinah": "Madaniyya",
+    "moreOptions": "Ƙarin zaɓuɓɓuka",
+    "moreOptionsHint": "Yana buɗe jerin ƙarin ayyuka na wannan Sura",
+    "verses_one": "Aya {{count}}",
+    "verses_other": "Ayoyi {{count}}",
+    "a11yReadHint": "Yana buɗe surar a cikin mushafi",
+    "a11yPlayAction": "Kunna",
+    "a11yMoreAction": "Ƙarin zaɓuɓɓuka",
+    "columnSurah": "Sura",
+    "columnRevelation": "Wahayi",
+    "columnVerses": "Ayoyi"
+  },
+  "sort": {
+    "asc": "Hawa",
+    "desc": "Sauka",
+    "revelation": "Wahayi"
+  },
+  "juz": {
+    "amma": "Juzu'in 'Amma"
+  },
+  "home": {
+    "myRecitations": "Tilawoyina",
+    "upload": "Ɗorawa",
+    "continueListening": "Ci gaba da Sauraro",
+    "newToQuran": "Sabo ga Alƙur'ani? Fara Daga Nan",
+    "yourFavorites": "Waɗanda Ka Fi So",
+    "featuredReciters": "Zaɓaɓɓun Maƙaranta",
+    "seeMore": "Duba Ƙari",
+    "followAlong": "Bi Karatu",
+    "yourPlaylists": "Jerukan Kunnawarka",
+    "exclusives": "Na Musamman",
+    "bestForTajweed": "Mafi Kyau don Tajwidi",
+    "bestForMemorization": "Mafi Kyau don Hadda",
+    "exploreByRewayah": "Bincika ta Riwaya",
+    "fromYourCollection": "Daga Tarin Ajiyarka"
+  },
+  "reciterBrowse": {
+    "title": "Bincika Maƙaranta",
+    "noneFound": "Ba a sami maƙaranta ba"
+  },
+  "network": {
+    "offline": "Babu haɗin intanet",
+    "restored": "Haɗin intanet ya dawo",
+    "showingCached": "Ana nuna bayanan da aka adana",
+    "backendUnreachable": "Ba a iya tuntuɓar uwar garken ba"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} ta fuskanci kuskuren da ba a zata ba a wannan shafi. Saukowa da abubuwan da ka ajiye suna cikin aminci.",
+    "repeat": "{{appName}} tana ci gaba da samun kuskure. Da fatan a rufe manhajar gaba ɗaya sannan a sake buɗe ta."
+  },
+  "input": {
+    "characterCount": "Haruffa {{current}}/{{max}}"
+  },
+  "cards": {
+    "lovedSurahs": "Surorin da Aka So",
+    "recitations_one": "Tilawa {{count}}",
+    "recitations_other": "Tilawoyi {{count}}",
+    "downloadedCount_one": "An sauke • Sura {{count}}",
+    "downloadedCount_other": "An sauke • Surori {{count}}"
+  },
+  "duration": {
+    "seconds": "{{value}}dƙ",
+    "minutes": "{{value}}m",
+    "hours": "{{value}}a"
+  },
+  "languages": {
+    "en": "Turanci",
+    "ar": "Larabci",
+    "fr": "Faransanci",
+    "de": "Jamusanci",
+    "es": "Sifaniyanci",
+    "pt": "Harshen Fotugis",
+    "ru": "Rashanci",
+    "tr": "Harshen Turkiyya",
+    "ur": "Urdanci",
+    "id": "Harshen Indunusiya",
+    "ms": "Harshen Malay",
+    "bn": "Bengali",
+    "hi": "Harshen Hindi",
+    "fa": "Farisanci",
+    "zh": "Sinanci",
+    "ja": "Japananci",
+    "ko": "Harshen Koriya",
+    "it": "Italiyanci",
+    "nl": "Holanci",
+    "pl": "Harshen Polan",
+    "sv": "Harshen Suwedan",
+    "th": "Thai",
+    "vi": "Harshen Biyetinam",
+    "ha": "Hausa",
+    "so": "Somaliyanci",
+    "sw": "Swahili",
+    "am": "Amharik",
+    "az": "Azerbaijanci",
+    "bs": "Bosniyanci",
+    "cs": "Cek",
+    "dv": "Divehi",
+    "ku": "Kurdanci",
+    "ml": "Malayalamci",
+    "no": "Harshen Norway",
+    "ro": "Romaniyanci",
+    "sq": "Albaniyanci",
+    "ta": "Tamil",
+    "tt": "Tatar",
+    "ug": "Ugiranci",
+    "uz": "Uzbek"
+  },
+  "tafseerNames": {
+    "169": "Tafsirin Ibn Kathir (Taƙaitacce)",
+    "381": "Tafsirin Fathul Majid",
+    "16": "Tafsirin al-Muyassar",
+    "165": "Tafsirin Ahsanul Bayan",
+    "166": "Tafsirin Abu Bakr Zakaria",
+    "93": "Al-Tafsir al-Wasit (Tantawi)",
+    "14": "Tafsirin Ibn Kathir",
+    "15": "Tafsirin al-Tabari",
+    "164": "Tafsirin Ibn Kathir",
+    "90": "Tafsirin al-Qurtubi",
+    "168": "Ma'arif al-Quran",
+    "91": "Tafsirin al-Sa'di",
+    "170": "Tafsirin al-Sa'di",
+    "94": "Tafsirin al-Baghawi",
+    "157": "Fi Zilal al-Quran",
+    "804": "Tafsirin Rebar (Kurdanci)",
+    "817": "Tazkirul Quran (Maulana Wahiduddin Khan)",
+    "160": "Tafsirin Ibn Kathir",
+    "818": "Tazkirul Quran",
+    "159": "Bayanul Quran"
+  }
+}

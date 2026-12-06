@@ -1,0 +1,151 @@
+{
+  "queue": {
+    "empty": "Layi babu komai",
+    "verseShort": "Aya {{verse}}",
+    "nowPlaying": "Ana Kunnawa Yanzu",
+    "upNext": "Na Gaba",
+    "played": "An Kunna",
+    "remove": "Cire {{title}} daga layi",
+    "playNext": "Kunna Na Gaba",
+    "repeatAll": "Maimaita Duka",
+    "repeatOne": "Maimaita Ɗaya",
+    "moveUp": "Matsar sama",
+    "moveDown": "Matsar ƙasa",
+    "reorder": "Sake tsara {{title}}",
+    "reorderHint": "Ja don matsar da shi a cikin layi",
+    "moreFor": "Ƙarin zaɓuɓɓuka don {{title}}",
+    "clearUpNext": "Tsabtace Na Gaba",
+    "nothingNext": "Babu komai a gaba"
+  },
+  "panes": {
+    "text": "Rubutu",
+    "queue": "Layi",
+    "reciters": "Maƙaranta"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Sallah",
+      "studio": "Sitidiyo"
+    },
+    "untagged": "Babu alama",
+    "addRecitation": "Ƙara Tilawa",
+    "emptyTitle": "Babu abin da aka ɗora tukuna",
+    "emptySubtitle": "Ɗora tilawoyi don ganin su a nan"
+  },
+  "uploadPlaceholder": {
+    "hint": "Saka alama a wannan tilawa don ganin rubutun sura da bayanai",
+    "editDetails": "Gyara Bayanai"
+  },
+  "verse": {
+    "footnote": "Bayanin ƙasa",
+    "footnoteContentUnavailable": "Bayanin ƙasa ba ya samuwa",
+    "footnoteDataUnavailable": "Bayanan ƙasa ba su samuwa",
+    "wbwHafsNotice": "Ana nuna kalma bayan kalma a riwayar Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Saurari karatun {{name}} a {{appName}}",
+    "thisReciter": "wannan maƙaranci",
+    "notFound": "Ba a sami maƙaranci ba",
+    "notFoundHint": "Wannan maƙaranci ba ya samuwa a manhajar a yanzu.",
+    "myUploads": "Ɗorawata",
+    "sort": {
+      "asc": "Hawa",
+      "desc": "Sauka",
+      "revelation": "Wahayi"
+    },
+    "searchPlaceholder": "Bincika surori",
+    "noSurahsAvailable": "Babu surori da ke samuwa",
+    "noSurahsFound": "Ba a sami surori ba",
+    "juzAmma": "Juzu'in 'Amma",
+    "playAll": "Kunna duka",
+    "favorite": "Abin so",
+    "favorited": "Cikin waɗanda aka fi so",
+    "downloaded": "An sauke",
+    "surahCount_one": "Sura {{count}}",
+    "surahCount_other": "Surori {{count}}",
+    "rewayatCount_one": "Riwaya {{count}}",
+    "rewayatCount_other": "Riwayoyi {{count}}",
+    "downloadAll": {
+      "alreadyTitle": "An Riga An Sauke",
+      "alreadyMessage": "Duk surorin da aka nuna an riga an sauke su don wannan riwaya.",
+      "stoppedTitle": "An Tsayar da Saukowa",
+      "stoppedMessage_one": "An sauke sura {{count}} kafin a tsayar.",
+      "stoppedMessage_other": "An sauke surori {{count}} kafin a tsayar.",
+      "finishedTitle": "An Kammala Saukowa",
+      "finishedMessage": "An sauke {{downloaded}}, {{failed}} sun gaza. Sake dannawa don gwada sauran.",
+      "completeTitle": "Saukowa ta Kammala",
+      "completeMessage": "Duk surorin {{reciter}} yanzu suna samuwa ba tare da intanet ba.",
+      "errorTitle": "Kuskuren Saukowa",
+      "errorMessage": "Wasu saukowa na iya gaza.",
+      "stoppedOnLeave": "An tsayar da sauke duka",
+      "stoppedOnLeaveHint": "Sake buɗe shafin maƙaranci don ci gaba."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Sauran",
+    "playAll": "Kunna Duka",
+    "resume": "Ci gaba",
+    "hideInfo": "Ɓoye Bayani",
+    "showInfo": "Nuna Bayani",
+    "reciteTimes_one": "Karanta sau {{count}}",
+    "reciteTimes_other": "Karanta sau {{count}}",
+    "repeatTimes": "Maimaita ×{{times}}",
+    "dhikrCount_one": "Zikiri {{count}}",
+    "dhikrCount_other": "Azkar {{count}}",
+    "tasbeeh": {
+      "a11yLabel": "Mai ƙirga tasbihi, {{current}} cikin {{target}}",
+      "a11yHint": "Danna don ƙara ƙidaya",
+      "complete": "An kammala",
+      "tapToCount": "Danna don ƙidayawa",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Sake saita mai ƙirgawa",
+      "resetA11yHint": "Yana mayar da ƙidaya zuwa sifili"
+    },
+    "a11y": {
+      "copyArabic": "Kwafa rubutun Larabci",
+      "addBookmark": "Ƙara alamar shafi",
+      "removeBookmark": "Cire alamar shafi",
+      "shareDhikr": "Raba zikiri",
+      "layoutSettings": "Saitunan tsarin nuni",
+      "playAudio": "Kunna sauti",
+      "pauseAudio": "Dakatar da sauti",
+      "enableRepeat": "Kunna maimaitawa",
+      "disableRepeat": "Kashe maimaitawa",
+      "showInstruction": "Nuna umarni",
+      "hideInstruction": "Ɓoye umarni",
+      "playAll": "Kunna duka",
+      "pauseAll": "Dakatar da duka",
+      "resumeAll": "Ci gaba da duka"
+    }
+  },
+  "playback": {
+    "failedTitle": "An kasa kunna wannan tilawa",
+    "failedHint": "Duba haɗin intanet ɗinka sannan ka sake gwadawa."
+  },
+  "car": {
+    "ayahOf": "Aya ta {{ayah}} cikin {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Yana buɗe cikakken na'urar kunnawa",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Yana buɗe shafin maƙaranci",
+    "skipBack": "Koma baya daƙiƙa {{seconds}}",
+    "skipForward": "Matsa gaba daƙiƙa {{seconds}}",
+    "previous": "Na baya",
+    "next": "Na gaba",
+    "love": "So",
+    "displayOptions": "Zaɓuɓɓukan nuni",
+    "speed": "Saurin kunnawa",
+    "repeat": "Maimaita",
+    "repeatOff": "A kashe",
+    "repeatAll": "Duka",
+    "repeatOne": "Ɗaya",
+    "sleepTimer": "Mai saita lokacin barci",
+    "ambient": "Sautunan yanayi",
+    "followAlong": "Bi karatu",
+    "queue": "Layi",
+    "moreOptions": "Ƙarin zaɓuɓɓuka",
+    "closePlayer": "Rufe na'urar kunnawa",
+    "openFullProfile": "Buɗe cikakken bayani"
+  }
+}

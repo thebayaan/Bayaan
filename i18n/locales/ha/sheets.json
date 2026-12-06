@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "Bi Karatu",
+    "description": "Maƙarancin yanzu ba ya goyon bayan kunna aya bayan aya. Gwada ɗaya daga cikin waɗannan maƙaranta a madadinsa:"
+  },
+  "playbackSpeed": {
+    "title": "Saurin Kunnawa",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Lokacin Barci",
+    "secondsRemaining_one": "Saura daƙiƙa {{count}}",
+    "secondsRemaining_other": "Saura daƙiƙu {{count}}",
+    "minutesRemaining_one": "Saura minti {{count}}",
+    "minutesRemaining_other": "Saura mintuna {{count}}",
+    "minutesOption_one": "Minti {{count}}",
+    "minutesOption_other": "Minti {{count}}",
+    "turnOff": "Kashe Mai Saita Lokaci"
+  },
+  "mushafLayout": {
+    "readingTheme": "Jigon Karatu"
+  },
+  "themeContent": {
+    "empty": "Babu bayanan maudu'i ga wannan aya.",
+    "passage": "Sashe",
+    "verses": "Ayoyi"
+  },
+  "note": {
+    "title": "Bayanin kula don {{ref}}",
+    "editTitle": "Gyara Bayanin Kula don {{ref}}",
+    "placeholder": "Rubuta bayaninka a nan...",
+    "save": "Ajiye Bayani",
+    "update": "Sabunta Bayani",
+    "delete": "Goge Bayani",
+    "titleWithoutRef": "Bayanin kula",
+    "editTitleWithoutRef": "Gyara Bayani"
+  },
+  "highlight": {
+    "title": "Launin Haskakawa",
+    "chooseColor": "ZAƁI LAUNI",
+    "remove": "Cire Haskakawa"
+  },
+  "rewayatInfo": {
+    "title": "Game da Riwayoyi",
+    "readMore": "karanta ƙari",
+    "showLess": "nuna kaɗan",
+    "available": "Riwayoyi da Ke Samuwa",
+    "explanation": "Riwaya (رواية, jam'i: رِوَايَات) ita ce wata takamaiman hanyar karatun Alƙur'ani da ke wakiltar wata hanyar ruwaitowa ta musamman a cikin babbar al'adar Ƙira'o'i (قِرَاءَة, jam'i: قِرَاءَات).\n\nYayin da Ƙira'o'i su ne manyan makarantun karatun Alƙur'ani da ake danganta su ga shahararrun malamai maƙaranta, Riwayoyi su ne takamaiman hanyoyin da aka ruwaito waɗannan karatuttuka ta hanyar sarkar maruwaita har zuwa ga Annabi Muhammad ﷺ.\n\n\"Lallai an saukar da wannan Alƙur'ani a kan haruffa bakwai. Don haka ku karanta abin da ya sauƙaƙa muku daga gare shi.\"\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nRiwayar da aka fi amfani da ita a yau ita ce Hafs 'an Asim (حَفْص عَن عَاصِم), wadda ita ce ta gama-gari a yawancin mushafan da aka buga kuma yawancin Musulmi a faɗin duniya sun saba da ita.\n\nKowace Riwaya na iya samun ɗan bambanci a furuci, tsawon mad ko maharajar haruffa. Waɗannan bambance-bambance na sauti ne kawai kuma ba su taɓa canja ma'anar rubutun Alƙur'ani ba, domin dukkaninsu sahihan hanyoyin karatun Alƙur'ani ne da aka kiyaye su da matuƙar kulawa."
+  },
+  "wordReadings": {
+    "title": "Ƙira'o'i",
+    "alike": "Ana karanta ta iri ɗaya a dukkan riwayoyi 8",
+    "alikeWithSilah": "Ana karanta ta iri ɗaya a dukkan riwayoyi 8; tare da silah ga {{names}}",
+    "differs": "Ana karanta ta daban-daban a cikin riwayoyi",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Ta bambanta da Hafs",
+    "notRead": "Ba a karanta ta",
+    "current": "Ta yanzu",
+    "readTogetherNext": "Ana karanta ta tare da kalma ta gaba",
+    "readTogetherPrevious": "Ana karanta ta tare da kalma ta baya",
+    "writtenJoined": "An rubuta ta a matsayin kalma ɗaya a {{names}}",
+    "writtenApart": "An rubuta ta a matsayin kalmomi biyu a {{names}}",
+    "verseEndHere": "Aya ta {{verse}} tana ƙarewa bayan wannan kalma a {{names}}",
+    "noVerseEndHere": "Babu ƙarshen aya bayan wannan kalma a {{names}}",
+    "basmalaUnnumbered": "Ba a ƙirga Bismillah a matsayin aya ta al-Fatihah a {{names}} ba",
+    "contextNotCovered": "{{rewayah}} ba ta cikin riwayoyi 8 da aka rufe ba",
+    "scope": "Ya ƙunshi riwayoyi 8 daga maƙaranta 4 cikin 10. Yawancin bambance-bambancen ƙa'idojin furuci kamar tsawon mad da tashil ba a jera su ba.",
+    "source": "Rubutun kowace riwaya daga bugun riwayoyin KFGQPC.",
+    "loadFailed": "An kasa loda ƙira'o'i.",
+    "groupA11y": "{{text}}, karatun {{narrators}}",
+    "groupA11yCurrent": "{{text}}, karatun {{narrators}}, har da riwayar yanzu",
+    "notReadA11y": "{{narrators}} ba sa karanta ta",
+    "notReadA11yCurrent": "{{narrators}} ba sa karanta ta, har da riwayar yanzu",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Ƙara zuwa Tarin Ajiya",
+    "uploadRecitation": "Ɗora Tilawa",
+    "createPlaylist": "Ƙirƙiri Sabon Jerin Kunnawa",
+    "addFavoriteReciter": "Ƙara Maƙaranci da Aka Fi So"
+  },
+  "selectReciter": {
+    "title": "Zaɓi Maƙaranci",
+    "useDefault": "Yi Amfani da Tsohon Maƙaranci",
+    "random": "Maƙaranci Bazuwar",
+    "browseAll": "Bincika Duk Maƙaranta",
+    "askEveryTime": "Tambaya kowane lokaci",
+    "surahUnavailable": "{{reciter}} bai yi rikodin {{surah}} ba",
+    "surahUnavailableHint": "Zaɓi wani maƙaranci don wannan surar."
+  },
+  "copy": {
+    "optionsTitle": "Zaɓuɓɓukan Kwafa",
+    "optionsSubtitle": "Zaɓi abin da za a kwafa",
+    "selectContent": "ZAƁI ABUN CIKI",
+    "arabic": "Larabci",
+    "transliteration": "Furuci",
+    "verseReference": "Tushen Aya",
+    "copyToClipboard": "Kwafa zuwa Allon Ajiya",
+    "quranReference": "Alƙur'ani {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Sabon Jerin Kunnawa",
+    "editTitle": "Gyara Jerin Kunnawa",
+    "previewName": "Jerin Kunnawarka",
+    "nameLabel": "Sunan Jerin Kunnawa",
+    "namePlaceholder": "misali, Tilawar Safe"
+  },
+  "favoriteReciters": {
+    "title": "Maƙaranta da Aka Fi So",
+    "selected_one": "An zaɓi {{count}}",
+    "selected_other": "An zaɓi {{count}}",
+    "rewayatCount_one": "Riwaya {{count}}",
+    "rewayatCount_other": "Riwayoyi {{count}}"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Bincika maƙaranta...",
+    "empty": "Ba a sami maƙaranta ba"
+  },
+  "adhkarLayout": {
+    "title": "Tsarin Nunin Azkar",
+    "arabicText": "Rubutun Larabci",
+    "fontSize": "Girman Rubutu",
+    "showTranslation": "Nuna Fassara",
+    "showTransliteration": "Nuna Furuci"
+  },
+  "share": {
+    "title": "Raba Aya",
+    "showBasmallah": "Nuna Basmala",
+    "showWatermark": "Nuna Alamar Ruwa",
+    "asImage": "Raba a Matsayin Hoto",
+    "asText": "Raba a Matsayin Rubutu",
+    "link": "Raba Mahada",
+    "reference": "Alƙur'ani {{ref}}",
+    "referenceWithRewayah": "Alƙur'ani {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Kuskure",
+    "addFailed": "An kasa ƙara sura zuwa jerin kunnawa",
+    "createFailed": "An kasa ƙirƙirar jerin kunnawa",
+    "loved": "Waɗanda Aka So",
+    "creating": "Ana ƙirƙira...",
+    "yourPlaylists": "Jerukan Kunnawarka",
+    "empty": "Babu jerin kunnawa tukuna. Ƙirƙiri jerinka na farko a sama!"
+  },
+  "options": {
+    "playNow": "Kunna Yanzu",
+    "addToQueue": "Ƙara zuwa Layi",
+    "addToLoved": "Ƙara zuwa Waɗanda Aka So",
+    "removeFromLoved": "Cire daga Waɗanda Aka So",
+    "addToCollection": "Ƙara zuwa Tarin Ajiya",
+    "learnAboutSurah": "Koyi Game da Sura",
+    "aboutSurah": "Game da {{surah}}",
+    "editDetails": "Gyara Bayanai",
+    "goToReciter": "Je zuwa Maƙaranci",
+    "downloading": "Ana saukewa {{percent}}%",
+    "downloaded": "An sauke",
+    "shareListen": "Saurari Sura {{surah}} a {{appName}}",
+    "shareListenSurah": "Saurari {{surah}} a {{appName}}",
+    "removeFromPlaylist": "Cire daga Jerin Kunnawa",
+    "downloadFailedTitle": "An kasa sauke {{surah}}",
+    "downloadFailedHint": "Duba haɗin intanet ɗinka sannan ka sake gwadawa.",
+    "downloadOfflineHint": "Ba ka kan intanet. Haɗa da intanet sannan ka sake gwadawa."
+  },
+  "uploads": {
+    "untagged": "Babu alama",
+    "categories": {
+      "dua": "Addu'a",
+      "lecture": "Wa'azi",
+      "tafsir": "Tafsiri",
+      "other": "Sauran"
+    },
+    "versesRange": "Ayoyi {{from}}-{{to}}",
+    "verse": "Aya ta {{verse}}",
+    "salah": "Sallah",
+    "studio": "Sitidiyo",
+    "deleteTitle": "Goge Tilawa",
+    "deleteMessage": "Ka tabbata kana son goge \"{{title}}\"?",
+    "uploadedAudio": "Sautin da Aka Ɗora",
+    "upload": "Ɗora"
+  },
+  "organize": {
+    "categoryDua": "Addu'a",
+    "unknownDuration": "Ba a san tsawon lokaci ba",
+    "type": "Nau'i",
+    "surah": "Sura",
+    "searchSurahs": "Bincika surori...",
+    "verseRangeOptional": "Iyakan ayoyi (zaɓi ne)",
+    "ofVerses_one": "cikin aya {{count}}",
+    "ofVerses_other": "cikin ayoyi {{count}}",
+    "title": "Take",
+    "titlePlaceholder": "misali, Azkar na Safe",
+    "category": "Rukuni",
+    "searchReciters": "Bincika maƙaranta...",
+    "createReciter": "Ƙirƙiri \"{{name}}\"",
+    "customReciter": "Maƙaranci na musamman",
+    "moreOptions": "Ƙarin Zaɓuɓɓuka",
+    "rewayah": "Riwaya",
+    "style": "Salo",
+    "recording": "Rikodi"
+  },
+  "verseActions": {
+    "highlight": "Haskaka",
+    "addNote": "Ƙara Bayani",
+    "similarVerses": "Ayoyi Masu Kama",
+    "sharedPhrases": "Jumloli Masu Kama",
+    "translation": "Fassara",
+    "tafseer": "Tafsiri",
+    "contentSettings": "Saitunan fassara da tafsiri",
+    "theme": "Maudu'i",
+    "wordByWord": "Kalma Bayan Kalma",
+    "playSelection": "Kunna Zaɓi",
+    "playFromHere": "Kunna Daga Nan",
+    "repeat": "Maimaita",
+    "bookmark": "Alamar Shafi",
+    "removeBookmark": "Cire Alamar Shafi",
+    "communityReflections": "Tadabburin Al'umma",
+    "unnumbered": "Ba aya mai lamba ba ce a riwayar {{rewayah}}.",
+    "loadFailed": "An kasa loda rubutun riwayar {{rewayah}}.",
+    "loadingText": "Ana loda rubutun riwayar {{rewayah}}",
+    "irab": "I'rab",
+    "wordStudy": "Nazarin Kalma",
+    "rootSearch": "Binciken tushen kalma"
+  },
+  "mushafPlayer": {
+    "title": "Saitunan Kunnawa",
+    "selectRange": "Zaɓi Iyaka",
+    "startingVerse": "Ayar Farawa",
+    "endingVerse": "Ayar Ƙarshe",
+    "reciter": "Maƙaranci",
+    "play": "Kunna",
+    "reciterPickerSubtitle": "Maƙaranta masu sautin aya bayan aya"
+  },
+  "playlistContext": {
+    "edit": "Gyara Jerin Kunnawa",
+    "download": "Sauke Jerin Kunnawa",
+    "delete": "Goge Jerin Kunnawa",
+    "deleteTitle": "Goge Jerin Kunnawa",
+    "deleteMessage": "Ka tabbata kana son goge \"{{name}}\"? Ba za a iya dawo da wannan mataki ba.",
+    "emptyTitle": "Jerin Kunnawa Babu Komai",
+    "emptyMessage": "Wannan jerin kunnawa babu komai a ciki.",
+    "alreadyDownloadedTitle": "An Riga An Sauke",
+    "alreadyDownloadedMessage": "Duk abubuwan wannan jerin kunnawa an riga an sauke su.",
+    "completeTitle": "Saukowa ta Kammala",
+    "completeMessage_one": "An yi nasarar sauke abu {{count}} daga \"{{name}}\".",
+    "completeMessage_other": "An yi nasarar sauke abubuwa {{count}} daga \"{{name}}\".",
+    "failedTitle": "Saukowa ta Gaza",
+    "failedMessage": "An sami kuskure yayin sauke jerin kunnawa. Da fatan a sake gwadawa.",
+    "partialTitle": "Saukowa Ba ta Cika Ba",
+    "partialMessage": "An sauke {{downloaded}} cikin {{total}} daga \"{{name}}\". Sake gwadawa don sauke sauran.",
+    "downloadingPlaylist": "Ana sauke jerin kunnawa...",
+    "itemsProgress_one": "{{current}} cikin abu {{count}}",
+    "itemsProgress_other": "{{current}} cikin abubuwa {{count}}"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Ci gaba da kunnawa",
+    "addToQueue": "Ƙara zuwa layi",
+    "goToReciter": "Je zuwa maƙaranci",
+    "addReciterToFavorites": "Ƙara maƙaranci zuwa waɗanda aka fi so",
+    "removeReciterFromFavorites": "Cire maƙaranci daga waɗanda aka fi so",
+    "addToLoved": "Ƙara zuwa waɗanda aka so",
+    "removeFromLoved": "Cire daga waɗanda aka so",
+    "addToCollection": "Ƙara zuwa tarin ajiya",
+    "removeFromRecents": "Cire daga na baya-bayan nan",
+    "shareRecitation": "Saurari {{reciter}} yana karanta {{surah}} a {{appName}}",
+    "shareReciter": "Saurari karatun {{reciter}} a {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Cire Saukowa",
+    "removeMessage": "Ka tabbata kana son cire wannan saukowa?"
+  },
+  "translationContent": {
+    "notAvailable": "Fassara ba ta samuwa",
+    "switch": "Canja",
+    "prev": "Baya",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Saitunan Maimaitawa",
+    "verseRange": "Iyakan ayoyi",
+    "from": "Daga",
+    "to": "Zuwa",
+    "playSpeed": "Saurin kunnawa",
+    "eachVerse": "Kunna kowace aya",
+    "range": "Kunna iyakan",
+    "start": "Fara",
+    "loop": "Ci gaba da maimaitawa",
+    "times_one": "Sau {{count}}",
+    "times_other": "Sau {{count}}"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Sautunan Yanayi",
+    "none": "Babu",
+    "volume": "Ƙarfin sauti",
+    "sounds": {
+      "rain": "Ruwan sama",
+      "forest": "Daji",
+      "ocean": "Teku",
+      "stream": "Koramar ruwa",
+      "thunder": "Tsawa",
+      "fireplace": "Wutar murhu",
+      "wind": "Iska"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "JUMLOLI MASU KAMA",
+    "sharedPhrasesTitle": "Jumloli Masu Kama",
+    "similarWording": "LAFAZAI MASU KAMA",
+    "similarWordingTitle": "Lafazai Masu Kama",
+    "foundIn_one": "An same shi a aya {{count}}",
+    "foundIn_other": "An same shi a ayoyi {{count}}",
+    "goToVerse": "Je zuwa aya",
+    "more_one": "+{{count}} ƙari",
+    "more_other": "+{{count}} ƙari",
+    "empty": "Ba a sami ayoyi masu kama da wannan aya ba."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Babu Tafsirin da Aka Sauke",
+    "emptyMessage": "Danna nan don sauke tafsiri da duba sharhi.",
+    "select": "Zaɓi Tafsiri",
+    "versesRange": "AYOYI {{range}}",
+    "notAvailable": "Tafsiri ba ya samuwa ga wannan aya"
+  },
+  "communityReflections": {
+    "loadFailed": "An kasa loda tadabburai. Sake gwadawa daga baya.",
+    "empty": "Babu tadabburai tukuna",
+    "count_one": "Tadabburi {{count}}",
+    "count_other": "Tadabburai {{count}}",
+    "openLabel": "Buɗe tadabburin {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Ba aya mai lamba ba ce a riwayar {{rewayah}}",
+    "loadFailed": "An kasa loda rubutun riwayar {{rewayah}}",
+    "nothingDone": {
+      "copied": "Ba a kwafa komai ba.",
+      "shared": "Ba a raba komai ba.",
+      "saved": "Ba a ajiye komai ba.",
+      "played": "Ba a kunna komai ba."
+    },
+    "nothingDoneRetry": {
+      "copied": "Ba a kwafa komai ba. Da fatan a sake gwadawa.",
+      "shared": "Ba a raba komai ba. Da fatan a sake gwadawa.",
+      "saved": "Ba a ajiye komai ba. Da fatan a sake gwadawa.",
+      "played": "Ba a kunna komai ba. Da fatan a sake gwadawa."
+    },
+    "nothingToCopy": "Babu abin kwafa",
+    "nothingToShare": "Babu abin rabawa",
+    "noOwnText": "A riwayar {{rewayah}}, ana karanta wannan zaɓin a matsayin wani ɓangare na aya mai makwabtaka."
+  },
+  "whichAyah": {
+    "title": "Wace aya ce?",
+    "intro": {
+      "onDevice": "Ganewa tana gudana a wayarka. Ba a taɓa ɗora sauti ba, kuma tana aiki ba tare da intanet ba.",
+      "download": "Tana buƙatar makirufo da saukowa ta lokaci ɗaya mai girman MB {{size}}.",
+      "hafs": "Tana gane karatun riwayar Hafs. Tana faɗin ayar; ba ta duba tajwidi.",
+      "start": "Ba da izinin makirufo kuma sauke",
+      "notNow": "Ba yanzu ba"
+    },
+    "downloading": "Ana sauke samfurin ganewa… {{percent}}%",
+    "loading": "Ana shiryawa…",
+    "listening": "Ana sauraro…",
+    "listeningHint": "Karanta, ko riƙe wayarka kusa da maƙaranci.",
+    "paused": "An dakatar har sai kira ko wani sauti ya ƙare…",
+    "following": "Ana bin tilawa",
+    "ayahHeading": "{{surah}} · Aya ta {{ayah}}",
+    "twinsTitle": "Waɗannan kalmomi kuma suna nan a",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Buɗe a mushafi",
+    "listenAgain": "Sake sauraro",
+    "notFound": "An kasa gano inda wannan karatun yake.",
+    "notFoundHint": "Gwada matsa kusa da maƙaranci, inda babu hayaniya.",
+    "openSettings": "Buɗe Saituna",
+    "errors": {
+      "permission": "Ba Bayaan izinin makirufo a cikin Saituna.",
+      "download": "Samfurin ganewa bai sauka ba. Duba haɗin intanet ɗinka sannan ka sake gwadawa.",
+      "mic": "Makirufo ya tsaya.",
+      "interrupted": "Sauraro ya tsaya saboda wata manhaja ta yi amfani da sauti.",
+      "other": "Wata matsala ta faru yayin fara sauraro."
+    },
+    "stopped": "An tsayar da sauraro."
+  },
+  "recitationIntro": {
+    "title": "Bi karatuna",
+    "follows": "Karanta kuma shafin zai riƙa bin ka, aya bayan aya da kalma bayan kalma, yana juya shafuka yayin da kake karatu.",
+    "private": "Ganewa tana gudana a wayarka. Ba a taɓa ɗora muryarka ba, kuma tana aiki ba tare da intanet ba.",
+    "download": "Tana buƙatar makirufo da saukowa ta lokaci ɗaya mai girman MB {{size}}.",
+    "hafs": "Yana bin karatun riwayar Hafs. Yana gano inda kake; ba ya duba tajwidi.",
+    "start": "Ba da izinin makirufo kuma sauke",
+    "notNow": "Ba yanzu ba"
+  },
+  "recitationSummary": {
+    "title": "Bayan karatunka",
+    "rangeOneSurah": "{{surah}} · ayoyi {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · aya ta {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Babu abin dubawa a wannan karon.",
+    "worthChecking": "Ya dace a duba",
+    "flagRef": "{{surah}} · aya ta {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Mai yiwuwa ka tsallake wannan aya.",
+      "skippedWord": "Mai yiwuwa an tsallake kalma ɗaya a nan.",
+      "similarAyah": "Mai yiwuwa wannan ya koma zuwa aya mai kama da ita.",
+      "differentWord": "Mai yiwuwa wata kalma a nan ta bambanta."
+    },
+    "addedRef": "{{surah}} · aya ta {{ayah}} · kafin kalma ta {{word}}",
+    "wordRef": "{{surah}} · aya ta {{ayah}} · kalma ta {{word}}",
+    "markKinds": {
+      "missed": "Mai yiwuwa ka rasa wannan kalma.",
+      "wrong": "Mai yiwuwa ka faɗi wata kalma daban a nan.",
+      "added": "Mai yiwuwa an ji ƙarin wata kalma a nan.",
+      "corrected": "Ka koma baya kuma ka karanta ta daidai."
+    },
+    "show": "Nuna",
+    "retry": "Sake gwadawa",
+    "readCorrectly": "Na karanta ta daidai",
+    "footnote": "Waɗannan kurakurai ne masu yiwuwa da waya ta ji. Ba ta duba tajwidi ko wasulla; malami ne ke duba su."
+  },
+  "recitationMistake": {
+    "listen": "Saurari wannan aya",
+    "listenNote": "Sauraro yana kawo ƙarshen wannan tilawa. Danna makirufo don sake farawa.",
+    "continue": "Ci gaba"
+  },
+  "practice": {
+    "title": "Atisaye",
+    "reciteFromMemory": "Karanta daga hadda",
+    "showAyah": "Nuna ayar",
+    "hideAyah": "Ɓoye ayar",
+    "verdict": {
+      "clean": "Daidai a wannan karon.",
+      "flagged": "Har yanzu ya dace a duba:",
+      "partial": "Ka tsaya kafin ƙarshe.",
+      "other": "Wannan ya yi kama da wata aya daban.",
+      "nothing": "Bayaan ba ta ji ayar ba."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Littattafan I'rab",
+    "showAll": "Duk ayar",
+    "showWord": "Kalma ɗaya",
+    "wordOf": "Kalma ta {{n}} cikin {{total}}",
+    "wordN": "kalma ta {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Ƙaddararre (Muqaddar)",
+    "agreed": "Bincike guda biyu masu zaman kansu sun tabbatar",
+    "loadFailed": "An kasa loda i'rab.",
+    "sources": "An samar da i'rab na kalmomi daga The Quranic Treebank (da aka gina a kan Quranic Arabic Corpus, Jami'ar Leeds) kuma an tantance kalma bayan kalma da MASAQ (Jami'ar Jordan). Inda biyun suka bambanta a kan kalma, ana nuna ɗayan ra'ayin a matsayin «وجه آخر». Sarfi (tushe, mizani, nau'in fi'ili, adadi da jinsi) daga korpus ɗaya ne; adadin fitowa ya shafi Alƙur'ani gaba ɗaya. Ana nunawa don rubutun riwayar Hafs.",
+    "booksNote": "Kowane sashe shi ne shafin littafin da ya tattauna wannan aya, don haka zai iya ƙunsar ayoyin da ke kewaye da ita.",
+    "noBooks": "Waɗannan littattafai ba su da sashe ga wannan aya.",
+    "passageRef": "Juzu'i {{part}}, sh. {{page}}",
+    "readMore": "Karanta ƙari",
+    "readLess": "Nuna kaɗan",
+    "booksSources": "Rubutu daga Quranpedia (quranpedia.net).",
+    "morphology": "Sarfi (Tsarin Kalma)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Ma'ana a Larabci",
+      "sources": "Rubutu daga {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushafi",
+      "imlaei": "Imla'i",
+      "kind": {
+        "hadhf": "Gogewa (Hadhf)",
+        "ziyada": "Ƙari (Ziyada)",
+        "badal": "Musanya (Badal)",
+        "hamz": "Hamza (Hamz)",
+        "wasl": "Haɗewa (Wasl)",
+        "fasl": "Rabuwa (Fasl)"
+      },
+      "note": {
+        "hadhf": "Ba a rubuta harafin {{letter}} a cikin mushafi ba.",
+        "ziyada": "Mushafi ya rubuta ƙarin harafin {{letter}}.",
+        "badal": "An rubuta {{standard}} a matsayin {{mushaf}} a cikin mushafi.",
+        "hamz": "An rubuta hamza {{mushaf}} a mushafi kuma {{standard}} a rubutun imla'i.",
+        "wasl": "An rubuta a matsayin kalma ɗaya a mushafi; rubutun imla'i yana raba ta.",
+        "fasl": "An rubuta a rabe a mushafi; rubutun imla'i yana haɗa kalmomin."
+      },
+      "sources": "Rubutun imla'i daga {{source}}. Bambance-bambancen sun fito ne daga kwatanta shi harafi bayan harafi da rubutun mushafi; waɗanda alamomin mushafi, sananniyar ƙa'idar rasm ko bita suka tabbatar kaɗai ake nunawa. Ana nunawa don rubutun riwayar Hafs."
+    }
+  },
+  "wordView": {
+    "tabWords": "Kalmomi",
+    "tapWord": "Danna kalma don yin nazarinta",
+    "previous": "Na baya",
+    "next": "Na gaba",
+    "previousWord": "Kalma ta baya",
+    "nextWord": "Kalma ta gaba",
+    "announce": "{{word}}, kalma ta {{n}} cikin {{total}}",
+    "gridLabel": "Kalmomin {{verse}}",
+    "gridHint": "Yi amfani da Na baya da Na gaba don matsawa tsakanin kalmomi",
+    "loadFailed": "An kasa loda kalmomi.",
+    "noWords": "Bayanan kalmomi ba su samuwa ga wannan aya.",
+    "wordRef": "{{verse}} · kalma ta {{n}}",
+    "hafsNote": "Ma'anoni, sauti, i'rab, sarfi da rasm na riwayar Hafs ne.",
+    "hafsNoteReadings": "Ma'anoni, sauti, i'rab, sarfi da rasm na riwayar Hafs ne. Ƙira'o'i na nuna yadda riwayar {{rewayah}} take karanta ta.",
+    "playWord": "Kunna kalmar",
+    "audioFailed": "An kasa kunnawa",
+    "studyWord": "Yi nazarin {{word}}",
+    "morphology": {
+      "searchRoot": "Bincika tushen kalma {{root}}"
+    }
+  }
+}

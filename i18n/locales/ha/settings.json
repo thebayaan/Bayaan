@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Ajiyar Na'ura",
+    "about": "Game da {{appName}}",
+    "credits": "Godiya",
+    "mushafSettings": "Saitunan Mushafi",
+    "defaultReciter": "Tsohon Maƙaranci",
+    "reciterChoice": "Zaɓin Maƙaranci",
+    "account": "Asusu",
+    "translations": "Fassarori da Tafsirai",
+    "readingTheme": "Jigon Karatu",
+    "whatsNew": "Sabbin Abubuwa"
+  },
+  "index": {
+    "appearance": "Kamanni",
+    "sections": {
+      "quran": "Alƙur'ani",
+      "audio": "Sauti da Kunnawa",
+      "appData": "Manhaja da Bayanai",
+      "feedback": "Ra'ayoyi",
+      "about": "Game da {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Saitunan Mushafi",
+        "description": "Keɓance zaɓuɓɓukan nunin Alƙur'ani"
+      },
+      "translations": {
+        "title": "Fassarori da Tafsirai",
+        "description": "Sarrafa fassarori da tafsirin Alƙur'ani"
+      },
+      "defaultReciter": {
+        "title": "Tsohon Maƙaranci",
+        "description": "Zaɓi maƙarancin da ka fi so"
+      },
+      "reciterChoice": {
+        "title": "Zaɓin Maƙaranci",
+        "description": "Keɓance yadda ake zaɓar maƙaranci"
+      },
+      "storage": {
+        "title": "Ajiyar Na'ura",
+        "description": "Duba da sarrafa amfani da ajiya"
+      },
+      "rateApp": {
+        "title": "Rubuta Sharhi",
+        "description": "Raba kwarewarka da wasu"
+      },
+      "featureRequest": {
+        "title": "Buƙatar Sabbin Fasali",
+        "description": "Ba da shawarar ingantawa da sabbin fasaloli"
+      },
+      "support": {
+        "title": "Taimako da Tallafi",
+        "description": "Sami taimako wajen amfani da {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Sabbin Abubuwa",
+        "description": "Duba sabbin abubuwa a wannan sigar"
+      },
+      "about": {
+        "title": "Game da {{appName}}",
+        "description": "Ƙara sani game da manufarmu"
+      },
+      "credits": {
+        "title": "Godiya",
+        "description": "Duba masu ba da gudummawa da waɗanda aka yaba musu"
+      },
+      "github": {
+        "title": "Ba da Gudummawa a GitHub",
+        "description": "{{appName}} yanzu buɗaɗɗiyar manhaja ce. Ba da tauraro, ba da rahoton matsala ko aika PR"
+      },
+      "terms": {
+        "title": "Sharuɗɗan Aiki",
+        "description": "Karanta sharuɗɗan aikinmu"
+      },
+      "privacy": {
+        "title": "Manufar Sirri",
+        "description": "Duba manufar sirrinmu"
+      }
+    },
+    "analytics": {
+      "section": "SIRRI",
+      "title": "Raba bayanan amfani ba tare da suna ba",
+      "description": "Taimaka wajen inganta {{appName}} ta hanyar ƙididdigar amfani maras suna da ba ta sirri ba. Ba a taɓa raba sunanka ko asusunka ba."
+    }
+  },
+  "themePicker": {
+    "light": "Haske",
+    "dark": "Duhu",
+    "system": "Atomatik"
+  },
+  "about": {
+    "tagline": "Abokin Tafiyarka a Tilawar Alƙur'ani",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Dukkan godiya ta tabbata ga Allah da ya azurta mu da damar yi wa Littafinsa da Al'umma hidima. Muna matuƙar godiya da aka zaɓe mu don gina wannan dandali da ke haɗa mutane da kyakkyawar tilawar Alƙur'ani Mai Girma.",
+    "missionHeading": "Manufarmu",
+    "missionBody": "{{appName}} ta himmatu wajen sauƙaƙa samun kyakkyawar tilawar Alƙur'ani Mai Girma ga kowa. Muna ƙoƙarin samar da kwarewar sauraro mai natsuwa da sauƙin amfani, tare da shahararrun maƙaranta na duniya da wasu karatuttuka na musamman na {{appName}}.",
+    "featuresHeader": "Fasaloli",
+    "features": {
+      "offlineDownloads": {
+        "title": "Saukowa don Amfani ba Intanet",
+        "description": "Sauke surori don sauraro a kowane lokaci, a ko'ina ba tare da haɗin intanet ba"
+      },
+      "customPlaylists": {
+        "title": "Jerukan Kunnawa na Musamman",
+        "description": "Ƙirƙira da sarrafa jerukan kunnawa na kanka na tilawoyin da ka fi so"
+      },
+      "browseByJuz": {
+        "title": "Bincika ta Juzu'i",
+        "description": "Shiga cikin Alƙur'ani cikin sauƙi ta hanyar tsarin Juzu'i"
+      },
+      "audioControls": {
+        "title": "Sarrafa Sauti na Zamani",
+        "description": "Cikakken ikon sarrafa kunnawa tare da ci gaba da sauti da daidaita saurin tilawa"
+      },
+      "highQualityAudio": {
+        "title": "Sauti Mai Inganci",
+        "description": "Tilawoyi masu tsabta daga mafi kyawun Qari'ai na duniya tare da kyakkyawan yaɗawa"
+      },
+      "curatedCollections": {
+        "title": "Zaɓaɓɓun Taruka",
+        "description": "Surorin da aka tsara da hankali don lokuta da maudu'ai daban-daban"
+      },
+      "personalization": {
+        "title": "Keɓancewa",
+        "description": "Keɓance jigogi, launukan ado da saitunan sauti yadda kake so"
+      }
+    },
+    "comingSoonHeader": "Yana Tafe Nan Ba Da Jimawa Ba",
+    "comingSoonIntro": "Muna aiki tuƙuru don kawo maka ƙarin fasaloli da za su ƙawata tafiyarka da Alƙur'ani, ciki har da:",
+    "comingSoon": {
+      "translations": {
+        "title": "Fassarori Masu Yawa",
+        "description": "Sami fassarorin Alƙur'ani a harsuna daban-daban don ƙara fahimtar ma'anoninsa"
+      },
+      "wordByWord": {
+        "title": "Bi Kalma Bayan Kalma",
+        "description": "Haskaka kalmomi kai tsaye daidai da tilawa don taimaka maka bi da koyo"
+      },
+      "bookmarking": {
+        "title": "Alamomin Shafi Masu Wayo",
+        "description": "Ajiye ayoyin da ka fi so kuma bi diddigin ci gabanka a cikin surori"
+      },
+      "learningTools": {
+        "title": "Kayan Aikin Koyo",
+        "description": "Fasaloli masu hulɗa don taimaka maka haddacewa da fahimtar Alƙur'ani sosai"
+      },
+      "community": {
+        "title": "Fasalolin Al'umma",
+        "description": "Haɗu da wasu, raba tafiyarka kuma ku ƙaru tare a kwarewar Alƙur'ani"
+      }
+    },
+    "commitmentHeading": "Alƙawarinmu",
+    "commitmentBody": "Mun himmatu wajen ci gaba da ingantawa da kiyaye mafi girman ma'aunin inganci. Ƙungiyarmu tana aiki tuƙuru don tabbatar da cewa {{appName}} ta ci gaba da zama dandali abin dogaro da girmamawa ga tilawar Alƙur'ani. InshaAllah, da taimakon Allah, za mu ci gaba da bunƙasa da inganta waɗannan fasaloli don yi wa Al'umma hidima mafi kyau. Muna godiya da goyon bayanku da ra'ayoyinku yayin da muke ci gaba da wannan tafiya mai albarka tare."
+  },
+  "credits": {
+    "intro": "{{appName}} ba za ta yiwu ba ba tare da kyakkyawan aikin waɗannan ayyuka, ƙungiyoyi da mutane ba. Muna matuƙar godiya ga gudummawarsu ga al'ummar Musulmi da duniyar fasaha.",
+    "footer": "An yi da ❤️ daga ƙungiyar {{appName}}",
+    "sections": {
+      "quranData": "Bayanan Alƙur'ani",
+      "audioSources": "Tushen Sauti",
+      "adhkarSources": "Tushen Azkar",
+      "designResources": "Kayan Ƙira",
+      "openSource": "Ɗakunan Karatu Masu Buɗaɗɗiyar Lamba",
+      "specialThanks": "Godiya ta Musamman"
+    },
+    "items": {
+      "qul": "Bayanan Alƙur'ani masu zurfi da bayanan kowace kalma daga Tarteel",
+      "quranicTreebank": "I'rab (nahawu) kalma bayan kalma na Alƙur'ani gaba ɗaya, daga NoorBayan (MIT). Sarfinsa daga Quranic Arabic Corpus (GNU GPL)",
+      "quranicCorpus": "Sarfi da ke bayan i'rab da binciken kalma da tushen kalma a Alƙur'ani (nau'in kalma, tushe, asalin kalma, i'rab da siga), daga Dr. Kais Dukes, Jami'ar Leeds (GNU GPL, tare da sharuɗɗan amfani na korpus)",
+      "masaq": "Bayanin i'rab mai zaman kansa da aka yi amfani da shi wajen tantance kowace kalma, daga Sawalha da abokan aiki, Jami'ar Jordan (CC BY 4.0)",
+      "quranpedia": "Littattafan i'rab na gargajiya na al-Ukbari da al-Nahhas, da al-Tibyan na Ibn al-Ha'im don ma'anonin kalmomin Larabci",
+      "tanzilText": "Rubutun imla'i na Alƙur'ani, sigar Simple 1.1, wanda aka kwatanta harafi bayan harafi da mushafi don nuna rasm na kowace kalma (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Cikakkun ayyukan API na Alƙur'ani daga Quran.com",
+      "kfgqpcTitle": "Masana'antar Bugun Alƙur'ani ta Sarki Fahd",
+      "kfgqpc": "Rubutun hukuma na riwayoyin Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi da Shu'bah da ake nunawa a mushafi da sashen Ƙira'o'i na Nazarin Kalma",
+      "mp3quran": "Cikakken tarin maƙaranta",
+      "alafasyTitle": "Mishary Rashid Alafasy",
+      "alafasy": "Azkar na safe da yamma, addu'o'in Alƙur'ani da sauran azkar na Hisn al-Muslim",
+      "duraihimTitle": "Hamad al-Duraihim, IslamHouse.com",
+      "duraihim": "Sautin azkar na Hisn al-Muslim",
+      "removalTitle": "Cire abun ciki",
+      "removal": "Masu haƙƙin mallaka za su iya neman a cire duk wani abun ciki ta {{supportUrl}}.",
+      "hisnmuslim": "Rubutun azkar, fassarori da furuci da haruffan Latin",
+      "tanzil": "Furuci na Alƙur'ani da haruffan Latin",
+      "wikipediaNames": "Ma'anonin Sunaye 99 na Allah daga masu ba da gudummawa a Wikipedia, CC BY-SA 4.0",
+      "fitrahive": "Furuci da haruffan Latin na azkar uku na safe da yamma, Lasisin MIT",
+      "svgrepo": "Kyawawan gumaka da zane-zane masu buɗaɗɗiyar lamba",
+      "manropeTitle": "Rubutun Manrope",
+      "manrope": "Nau'in rubutun zamani na sans-serif mai siffar lissafi",
+      "uthmaniTitle": "Rubutun Uthmani",
+      "uthmani": "Rubutun Alƙur'ani na Uthmani a riwayar Hafs daga Masana'antar Bugun Alƙur'ani ta Sarki Fahd",
+      "quranComTitle": "Kayan Aikin Quran.com",
+      "quranCom": "Zane-zanen SVG da gumakan sunayen surori",
+      "reactNative": "Babban tsarin gini",
+      "expo": "Dandalin haɓaka manhaja",
+      "reanimated": "Ɗakin karatun motsi da zane",
+      "contributorsTitle": "Masu Ba da Gudummawarmu",
+      "contributors": "Duk wanda ya taimaka wajen kyautata {{appName}}",
+      "betaTestersTitle": "Masu Gwajin Beta",
+      "betaTesters": "Saboda ra'ayoyinsu da shawarwarinsu masu matuƙar daraja",
+      "communityTitle": "Al'ummar Musulmi",
+      "community": "Saboda goyon bayansu da jagorancinsu na kullum"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Canja Tsohon Maƙaranci",
+    "searchPlaceholder": "Bincika maƙaranta...",
+    "completeOnly": "Maƙaranta masu cikakken Alƙur'ani kaɗai ake nunawa",
+    "noResults": "Ba a sami maƙaranta ba"
+  },
+  "reciterChoice": {
+    "subtitle": "Zaɓi yadda kake son zaɓar maƙaranta yayin kunna Surori",
+    "preferenceHeader": "Zaɓin Fifiko",
+    "askEveryTime": "Tambaya Kowane Lokaci",
+    "askEveryTimeDescription": "Zaɓi maƙaranci duk lokacin da za ka kunna",
+    "methodHeader": "Tsohuwar Hanyar Zaɓe",
+    "browseAll": "Bincika Duk Maƙaranta",
+    "browseAllDescription": "Bincika cikin cikakken tarin maƙarantanmu",
+    "useDefault": "Yi Amfani da Tsohon Maƙaranci",
+    "useDefaultDescription": "Kullum yi amfani da tsohon maƙarancin da ka zaɓa",
+    "random": "Maƙaranci Bazuwar",
+    "randomDescription": "Kunna kowace sura da maƙarancin da aka zaɓa bazuwar"
+  },
+  "storage": {
+    "loading": "Ana loda bayanan ajiya...",
+    "breakdownHeader": "Rarrabawar Ajiya",
+    "manageHeader": "Sarrafa Ajiya",
+    "otherApps": "Sauran manhajoji",
+    "downloads": "Saukowa",
+    "cache": "Ajiyar wucin gadi",
+    "free": "Sarari",
+    "removeDownloadsTitle": "Cire duk saukowa",
+    "removeDownloadsDescription": "Cire duk bayanan Alƙur'ani da ka sauke don amfani ba tare da intanet ba.",
+    "removeDownloadsConfirm": "Ka tabbata kana son cire duk abubuwan da aka sauke? Ba za a iya dawo da wannan mataki ba.",
+    "removeDownloadsSuccess": "An cire duk saukowa.",
+    "removeDownloadsError": "An kasa cire saukowa.",
+    "clearCacheTitle": "Tsabtace ajiyar wucin gadi",
+    "clearCacheDescription": "Buɗe sararin ajiya ta goge fayilolin wucin gadi. Wannan yana sake saita na'urar kunnawa da Ci gaba da Sauraro. Ba za a cire saukowarka ba.",
+    "clearCacheConfirm": "Wannan yana goge fayilolin wucin gadi kuma ya sake saita na'urar kunnawa: sauti zai tsaya, kuma layinka, Ci gaba da Sauraro da saitunan kunnawa (sauri, maimaitawa, lokacin barci) za su goge. Ba za a cire saukowarka ba.",
+    "clearCacheSuccess": "An tsabtace ajiyar wucin gadi.",
+    "clearCacheError": "An kasa tsabtace ajiyar wucin gadi.",
+    "success": "An yi nasara",
+    "error": "Kuskure"
+  },
+  "whatsNew": {
+    "empty": "Babu jerin canje-canje da ke samuwa",
+    "title": "Sabbin abubuwa a <brand>{{appName}}</brand>",
+    "version": "Siga {{version}}",
+    "versionRange": "Sigogi {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Siga {{version}} · {{date}}",
+    "features": "Sabbin Fasaloli",
+    "improvements": "Ingantawa",
+    "fixes": "Gyaran Kurakurai"
+  },
+  "onboarding": {
+    "skip": "Tsallake",
+    "getStarted": "Fara"
+  },
+  "version": {
+    "label": "Siga {{version}}",
+    "withBuildType": "Siga {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Canja yanayin kamanni yana shafar manhajar gaba ɗaya",
+    "system": "Tsari",
+    "light": "Haske",
+    "dark": "Duhu"
+  },
+  "mushafSettings": {
+    "title": "Saitunan Mushafi",
+    "loadingSample": "Ana loda samfuri...",
+    "translationError": "Kuskure wajen loda fassara",
+    "transliterationError": "Kuskure wajen loda furuci",
+    "on": "A KUNNE",
+    "off": "A KASHE",
+    "viewTypeHeader": "Nau'in Nuni",
+    "viewMushaf": "Mushafi",
+    "viewList": "Jeri",
+    "scrollDirectionHeader": "Hanyar Gungurawa",
+    "horizontal": "A kwance",
+    "vertical": "A tsaye",
+    "pageDesignHeader": "Tsarin Shafi",
+    "fullscreen": "Cikakken Allo",
+    "book": "Littafi",
+    "readingThemeHeader": "Jigon Karatu",
+    "system": "Tsari",
+    "wordByWordHeader": "Kalma Bayan Kalma",
+    "wordByWord": "Kalma Bayan Kalma",
+    "englishMeanings": "Ma'anoni a Turanci",
+    "translation": "Fassara",
+    "transliteration": "Furuci",
+    "arabicFontSize": "Girman Rubutun Larabci",
+    "fontSize": "Girman Rubutu",
+    "translationSource": "Ana amfani da: Fassarar Saheeh International tare da bayanan ƙasa",
+    "textThicknessHeader": "Kaurin Rubutu",
+    "divineNamesHeader": "Sunayen Allah",
+    "highlightAllah": "Haskaka Allah / Rabb",
+    "highlightAllahHelper": "Yana haskaka sunan Allah da siffofin Ubangiji kamar Rabb a cikin mushafi.",
+    "thematicHighlighting": "Haskaka Maudu'i",
+    "thematicHelper": "Haskaka sassa daban-daban bisa ga maudu'in su",
+    "fontHeader": "Nau'in Rubutu",
+    "tajweedColoring": "Launukan Tajwidi",
+    "tajweedDescription": "Haskaka ƙa'idojin tajwidi da launuka",
+    "rewayahHeader": "Riwaya",
+    "nowReading": "Ana karatu yanzu",
+    "currentlyReading": "Riwayar yanzu",
+    "rewayahExpandLabel": "Riwaya: {{name}}. Faɗaɗa don canjawa.",
+    "rewayahCollapseLabel": "Riwaya: {{name}}. Rufe don canjawa.",
+    "previewUnavailableHeader": "Duba samfurin rubutu ba ya samuwa tukuna",
+    "previewUnavailableLabel": "{{name}}, duba samfurin rubutu ba ya samuwa tukuna",
+    "showDifferences": "Nuna Bambance-bambance",
+    "colorLegend": "Ma'anar launuka",
+    "fonts": {
+      "dkV1": {
+        "label": "Madani 1405",
+        "description": "Tsohon bugun Masana'antar Sarki Fahd"
+      },
+      "dkV2": {
+        "label": "Madani 1421",
+        "description": "Sabon bugun Masana'antar Sarki Fahd"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Salon Nastaliq na Kudancin Asiya"
+      },
+      "qcfV2": {
+        "label": "Mushafi 1440",
+        "description": "Bugun Madina 1441H, harafi bayan harafi"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Na al'ada",
+        "description": "Asalin kaurin mushafi"
+      },
+      "medium": {
+        "label": "Matsakaici",
+        "description": "Ya ɗan fi fitowa fili"
+      },
+      "bold": {
+        "label": "Mai kauri",
+        "description": "Mafi girman fitowa fili"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Yana nuna kalmomin da suka bambanta da Hafs. Ba a haskaka ƙa'idojin tajwidi na matakin harafi ga wannan riwaya ba.",
+      "ibnKathir": "Yana nuna kalmomin da suka bambanta da Hafs kuma yana haskaka silah (jawo lamiri) na Ibn Kathir. Ba a haskaka ƙa'idojin tajwidi na matakin harafi ba.",
+      "nafi": "Yana haskaka ƙa'idojin mushafin KFGQPC da aka buga: tashil, ibdal, madd al-badal, taghliz al-lam, silah da bambance-bambancen kalmomi na gaske. Taqlil, tarqiq al-ra da naql ba a tallafa musu tukuna ba.",
+      "abuAmr": "Yana nuna ainihin bambance-bambancen harafi a kalmomi daga Hafs kaɗai. Ƙa'idojin tajwidi na musamman na Abu Amr (idgham kabir, imalah) ba a haskaka su tukuna ba."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Bambancin kalma",
+        "description": "Bambanci a matakin harafi daga Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Bambancin kalma",
+        "description": "Ainihin bambanci a matakin harafi daga Hafs"
+      },
+      "vowelShift": {
+        "label": "Canjin wasali / i'rab",
+        "description": "Canjin wasalin ƙarshe ko i'rab kaɗai"
+      },
+      "silah": {
+        "label": "Silah",
+        "description": "Alamar tsawaita lamiri (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Madd al-Badal",
+        "description": "Tsawaita wasali bayan hamza"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhala",
+        "description": "Lausasa furucin hamza"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Sauya hamza da harafin mad"
+      },
+      "taghliz": {
+        "label": "Taghliz al-Lam",
+        "description": "Kaurin harafin lam a lafazin Allah bayan haruffan kauri"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Bambancin kalma",
+        "silah": "Silah"
+      },
+      "descriptions": {
+        "wordVariant": "Kalmar da ake karantawa daban da Hafs",
+        "silah": "Alamar tsawaita lamiri (ۥ / ۦ)",
+        "silahDifference": "Alamar tsawaita lamiri (ۥ / ۦ) da ta bambanta da Hafs"
+      },
+      "summary": {
+        "words": "Yana ba wa kalmomin da ake karantawa daban da Hafs launi. Ƙa'idojin furuci kamar tashil, imalah da taqlil ba a haskaka su.",
+        "wordsAndSilah": "Yana ba wa kalmomin da ake karantawa daban da Hafs launi tare da alamomin silah. Ƙa'idojin furuci kamar tashil, imalah da taqlil ba a haskaka su."
+      }
+    },
+    "hafsOnlyFont": "Na Hafs kaɗai. Wannan nau'in rubutu ba shi da alamomin da riwayar {{rewayah}} take amfani da su.",
+    "hafsOnlyTajweed": "Na Hafs kaɗai. Ba a nunawa ga riwayar {{rewayah}}.",
+    "fallback": {
+      "title": "An kasa loda riwayar {{rewayah}}",
+      "body": "Ana nuna Hafs a madadinta. {{rewayah}} za ta ci gaba da kasancewa zaɓin riwayarka kuma za a sake gwadawa lokaci na gaba da aka buɗe manhajar.",
+      "retryLabel": "Sake gwada loda riwayar {{rewayah}}",
+      "retry": "Sake gwadawa",
+      "keepLabel": "Ci gaba da karanta Hafs",
+      "keep": "Ci gaba da Hafs"
+    },
+    "rewayahNotice": {
+      "nowReading": "Ana karatu yanzu",
+      "stillShowing": "Har yanzu ana nuna riwayar {{rewayah}}.",
+      "showingInstead": "Ana nuna riwayar {{rewayah}} a madadinta.",
+      "tryAgain": "Da fatan a sake gwadawa."
+    },
+    "communityReflections": "Tadabburin Al'umma",
+    "communityReflectionsHelper": "Nuna tadabburin al'umma a ƙarƙashin kowace aya a yanayin jeri",
+    "indopakHafsOnly": "IndoPak tana nuna Hafs kaɗai. Zaɓar wata riwaya zai canja nau'in rubutu zuwa {{font}}.",
+    "qcfOtherRewayat": "Haruffan bugun Mushafi 1440 na Hafs ne. Sauran riwayoyi ana nuna su da {{font}}.",
+    "recitation": {
+      "checkLabel": "Duba karatuna",
+      "checkHelper": "Yana saka alamar ja a kan kalma idan mai yiwuwa ka tsallake ta ko ka faɗi wata kalma daban. Ba a duba tajwidi da wasulla.",
+      "hapticsLabel": "Girgiza kan kurakurai",
+      "historyLabel": "Tarihin tilawa",
+      "historyHelper": "Ayoyin da ka karanta, ana ajiye su a wannan waya kaɗai. Ba a taɓa ajiye sauti ba.",
+      "historyConfirmTitle": "A goge tarihin tilawa?",
+      "historyConfirmMessage": "Yana goge ayoyi, leƙen rubutu da tsayawa da aka ajiye daga tilawoyinka a wannan waya.",
+      "modelLabel": "Samfurin ganewa",
+      "modelHelper": "Makirufo a cikin mushafi yana amfani da shi don bin karatunka. Yana aiki a kan na'urarka; sauti ba ya taɓa fita daga wayarka. Na Hafs kaɗai.",
+      "modelDownloading": "Ana saukewa {{percent}}%",
+      "modelDownloaded": "An sauke, MB {{size}}",
+      "modelNotDownloaded": "Ba a sauke ba, MB {{size}}",
+      "removeModel": "Cire samfurin ganewa",
+      "removeTitle": "A cire samfurin ganewa?",
+      "removeMessage": "Yana buɗe sararin MB {{size}}. Zai sake saukowa lokaci na gaba da ka danna makirufo."
+    },
+    "recitationHeader": "Tilawa"
+  }
+}
