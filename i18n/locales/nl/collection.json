@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Toevoegen aan collectie",
+    "loved": "Favoriete soera's",
+    "notes": "Notities",
+    "itemsCount_one": "{{count}} item",
+    "itemsCount_other": "{{count}} items",
+    "empty": {
+      "playlists": "Maak je eerste afspeellijst",
+      "reciters": "Nog geen favorieten",
+      "downloads": "Nog geen downloads",
+      "loved": "Nog geen favoriete soera's",
+      "bookmarks": "Nog geen bladwijzers",
+      "notes": "Nog geen notities",
+      "uploads": "Nog geen imports"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} bladwijzer",
+    "count_other": "{{count}} bladwijzers",
+    "removeBookmark": "Bladwijzer verwijderen",
+    "openingIn": "Openen in",
+    "emptySubtitle": "Voeg bladwijzers toe aan verzen om ze hier te zien"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} notitie",
+    "count_other": "{{count}} notities",
+    "openVerse": "Vers openen",
+    "editNote": "Notitie bewerken",
+    "deleteNote": "Notitie verwijderen",
+    "emptySubtitle": "Voeg notities toe aan verzen om ze hier te zien"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} afspeellijst",
+    "count_other": "{{count}} afspeellijsten",
+    "emptyTitle": "Nog geen afspeellijsten",
+    "emptySubtitle": "Maak afspeellijsten om ze hier te zien",
+    "createNew": "Nieuwe afspeellijst maken"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Favoriete reciteerders",
+    "removeFromFavorites": "Verwijderen uit favorieten",
+    "emptyTitle": "Nog geen favoriete reciteerders",
+    "emptySubtitle": "Voeg reciteerders toe om ze hier te zien",
+    "addReciters": "Reciteerders toevoegen",
+    "searchPlaceholder": "Zoek favoriete reciteerders"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} soera gedownload",
+    "surahsDownloaded_other": "{{count}} soera's gedownload",
+    "removeAll": "Alle downloads verwijderen",
+    "removeAllTitle": "Alle downloads verwijderen?",
+    "removeAllConfirm": "Hiermee worden alle gedownloade soera's van dit apparaat verwijderd. Je kunt ze later opnieuw downloaden.",
+    "removeReciterConfirm": "Hiermee worden alle gedownloade soera's van {{reciter}} van dit apparaat verwijderd. Je kunt ze later opnieuw downloaden.",
+    "playAll": "Alles afspelen",
+    "emptySubtitle": "Download soera's om ze hier te zien"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Alles gedownload",
+    "downloadAll": "Alles downloaden",
+    "unloveAll": "Alle favoriete soera's verwijderen",
+    "unloveAllTitle": "Alle favoriete soera's verwijderen?",
+    "unloveAllConfirm": "Hiermee worden alle soera's uit je favorietenlijst verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "emptySubtitle": "Markeer soera's als favoriet om ze hier te zien",
+    "alreadyDownloadedTitle": "Al gedownload",
+    "alreadyDownloadedMessage": "Alle favoriete soera's zijn al gedownload.",
+    "downloadCompleteTitle": "Download voltooid",
+    "downloadCompleteMessage": "Alle favoriete soera's zijn gedownload.",
+    "downloadErrorTitle": "Downloadfout",
+    "downloadErrorMessage": "Sommige downloads zijn mogelijk mislukt.",
+    "downloadFailedMessage": "Geen enkele soera kon worden gedownload. Controleer je verbinding en probeer het opnieuw.",
+    "downloadPartialTitle": "Downloaden voltooid",
+    "downloadPartialMessage": "Gedownload: {{downloaded}}. Mislukt: {{failed}}. Kies opnieuw 'Alles downloaden' om de rest nogmaals te proberen."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} recitatie",
+    "recitationsCount_other": "{{count}} recitaties",
+    "removeAll": "Alle imports verwijderen",
+    "removeAllTitle": "Alle imports verwijderen?",
+    "removeAllConfirm": "Hiermee worden al je geïmporteerde recitaties definitief van dit apparaat verwijderd. Dit kan niet ongedaan worden gemaakt.",
+    "emptySubtitle": "Importeer recitaties om ze hier te zien",
+    "opening": "Openen…",
+    "addRecitation": "Recitatie toevoegen",
+    "untagged": "Zonder label",
+    "verseShort": "v. {{verse}}",
+    "recordingType": {
+      "salah": "Salaat",
+      "studio": "Studio"
+    },
+    "category": {
+      "dua": "Doea",
+      "lecture": "Lezing",
+      "tafsir": "Tafsier",
+      "other": "Overig"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Nieuwe afspeellijst",
+    "editTitle": "Afspeellijst bewerken",
+    "namePreview": "Jouw afspeellijst",
+    "nameLabel": "Naam van afspeellijst",
+    "namePlaceholder": "Naam"
+  },
+  "searchModal": {
+    "placeholder": "Zoek afspeellijsten, reciteerders, soera's, riwayat…",
+    "emptyTitle": "Zoek in je collectie",
+    "emptySubtitle": "Zoek in afspeellijsten, reciteerders, soera's, riwayat en downloads",
+    "searching": "Zoeken…",
+    "tryDifferent": "Probeer andere trefwoorden",
+    "resultsCount_one": "{{count}} resultaat",
+    "resultsCount_other": "{{count}} resultaten",
+    "unknownReciter": "Onbekende reciteerder",
+    "inPlaylist": "{{reciter}} • in afspeellijst '{{playlist}}'",
+    "lovedBy": "Favoriet • {{reciter}}",
+    "downloadedTitle": "Gedownload: {{surah}}",
+    "rewayatAvailable_one": "{{count}} riwaya beschikbaar",
+    "rewayatAvailable_other": "{{count}} riwayat beschikbaar",
+    "rewayahBy": "{{rewayah}} door {{reciter}}",
+    "typeLoved": "Favoriet",
+    "typeInPlaylist": "In afspeellijst"
+  },
+  "playlistDetail": {
+    "empty": "Geen soera's in deze afspeellijst",
+    "notFound": "Deze afspeellijst bestaat niet meer"
+  },
+  "reciterDownloads": {
+    "empty": "Geen downloads voor deze reciteerder"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "Selectie van {{appName}}",
+    "withReciter": "met {{reciter}}",
+    "durationHoursMinutes": "{{hours}} u {{minutes}} min",
+    "durationHours": "{{hours}} u",
+    "durationMinutes": "{{minutes}} min",
+    "noReciterTitle": "Geen reciteerder beschikbaar",
+    "noReciterMessage": "Er kon geen reciteerder worden gevonden met alle soera's in deze afspeellijst. Probeer een andere afspeellijst.",
+    "errorTitle": "Fout",
+    "playFailed": "Kan de afspeellijst niet afspelen. Probeer het opnieuw.",
+    "shuffleFailed": "Kan de afspeellijst niet in willekeurige volgorde afspelen. Probeer het opnieuw.",
+    "playTrackFailed": "Kan het nummer niet afspelen. Probeer het opnieuw."
+  },
+  "playlistItem": {
+    "subtitle": "Afspeellijst • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "Gedownload • {{surahs}}"
+  },
+  "followAlongBadge": "Meeluisteren"
+}

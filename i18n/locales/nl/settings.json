@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Opslag",
+    "about": "Over {{appName}}",
+    "credits": "Credits",
+    "mushafSettings": "Mushaf-instellingen",
+    "defaultReciter": "Standaardreciteerder",
+    "reciterChoice": "Reciteerderkeuze",
+    "account": "Account",
+    "translations": "Vertalingen & tafsirs",
+    "readingTheme": "Leesthema",
+    "whatsNew": "Wat is er nieuw"
+  },
+  "index": {
+    "appearance": "Weergave",
+    "sections": {
+      "quran": "Koran",
+      "audio": "Audio & afspelen",
+      "appData": "App & gegevens",
+      "feedback": "Feedback",
+      "about": "Over {{appName}}"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Mushaf-instellingen",
+        "description": "Pas weergave-opties voor de Koran aan"
+      },
+      "translations": {
+        "title": "Vertalingen & tafsirs",
+        "description": "Beheer Koranvertalingen en tafsirs"
+      },
+      "defaultReciter": {
+        "title": "Standaardreciteerder",
+        "description": "Kies je voorkeursreciteerder"
+      },
+      "reciterChoice": {
+        "title": "Reciteerderkeuze",
+        "description": "Pas de selectie van reciteerders aan"
+      },
+      "storage": {
+        "title": "Opslag",
+        "description": "Bekijk en beheer je opslaggebruik"
+      },
+      "rateApp": {
+        "title": "Beoordeling schrijven",
+        "description": "Deel je ervaring met anderen"
+      },
+      "featureRequest": {
+        "title": "Functieverzoeken",
+        "description": "Stel verbeteringen en nieuwe functies voor"
+      },
+      "support": {
+        "title": "Hulp & ondersteuning",
+        "description": "Krijg hulp bij het gebruik van {{appName}}"
+      },
+      "whatsNew": {
+        "title": "Wat is er nieuw",
+        "description": "Bekijk wat er nieuw is in deze versie"
+      },
+      "about": {
+        "title": "Over {{appName}}",
+        "description": "Lees meer over onze missie"
+      },
+      "credits": {
+        "title": "Credits",
+        "description": "Bekijk bijdragers en dankbetuigingen"
+      },
+      "github": {
+        "title": "Bijdragen op GitHub",
+        "description": "{{appName}} is nu open source. Geef een ster, meld problemen of dien een PR in"
+      },
+      "terms": {
+        "title": "Gebruiksvoorwaarden",
+        "description": "Lees onze gebruiksvoorwaarden"
+      },
+      "privacy": {
+        "title": "Privacybeleid",
+        "description": "Bekijk ons privacybeleid"
+      }
+    },
+    "analytics": {
+      "section": "PRIVACY",
+      "title": "Anonieme gebruiksgegevens delen",
+      "description": "Help {{appName}} te verbeteren met anonieme, niet-persoonlijke statistieken. Je naam en account worden nooit gedeeld."
+    }
+  },
+  "themePicker": {
+    "light": "Licht",
+    "dark": "Donker",
+    "system": "Auto"
+  },
+  "about": {
+    "tagline": "Jouw metgezel voor Koranrecitatie",
+    "alhamdulillahHeading": "Alhamdulillah",
+    "alhamdulillahBody": "Alle lof zij Allah voor de zegening om Zijn Boek en de Oemma te mogen dienen. We zijn diep dankbaar dat we dit platform mogen ontwikkelen dat mensen verbindt met de prachtige recitatie van de Heilige Koran.",
+    "missionHeading": "Onze missie",
+    "missionBody": "{{appName}} zet zich in om de prachtige recitatie van de Heilige Koran voor iedereen toegankelijk te maken. We streven naar een serene en intuïtieve luisterervaring, met 's werelds meest gerenommeerde reciteerders en enkele exclusives van {{appName}}.",
+    "featuresHeader": "Functies",
+    "features": {
+      "offlineDownloads": {
+        "title": "Offline downloads",
+        "description": "Download soera's om altijd en overal offline te luisteren, zonder internetverbinding"
+      },
+      "customPlaylists": {
+        "title": "Eigen afspeellijsten",
+        "description": "Maak en beheer je eigen gepersonaliseerde afspeellijsten met je favoriete recitaties"
+      },
+      "browseByJuz": {
+        "title": "Bladeren op djoez",
+        "description": "Navigeer eenvoudig door de Koran met een indeling en groepering per djoez"
+      },
+      "audioControls": {
+        "title": "Geavanceerde audiobediening",
+        "description": "Nauwkeurige afspeelbediening met doorlopend afspelen en instelbare recitatiesnelheid"
+      },
+      "highQualityAudio": {
+        "title": "Hoogwaardige audio",
+        "description": "Kristalheldere recitaties van 's werelds beste reciteerders met geoptimaliseerde streaming"
+      },
+      "curatedCollections": {
+        "title": "Samengestelde collecties",
+        "description": "Zorgvuldig geordende soera's voor verschillende gelegenheden en thema's"
+      },
+      "personalization": {
+        "title": "Personalisatie",
+        "description": "Pas thema's, accentkleuren en audio-instellingen naar wens aan"
+      }
+    },
+    "comingSoonHeader": "Binnenkort",
+    "comingSoonIntro": "We werken hard om nog meer functies te brengen die je reis met de Koran verrijken, waaronder:",
+    "comingSoon": {
+      "translations": {
+        "title": "Meerdere vertalingen",
+        "description": "Toegang tot Koranvertalingen in diverse talen om de betekenissen beter te begrijpen"
+      },
+      "wordByWord": {
+        "title": "Woord-voor-woord meeluisteren",
+        "description": "Realtime woordmarkering gesynchroniseerd met de recitatie om je te helpen volgen en leren"
+      },
+      "bookmarking": {
+        "title": "Slimme bladwijzers",
+        "description": "Sla je favoriete verzen op en volg je voortgang over verschillende soera's"
+      },
+      "learningTools": {
+        "title": "Leerhulpmiddelen",
+        "description": "Interactieve functies om je te helpen de Koran beter te memoriseren en te begrijpen"
+      },
+      "community": {
+        "title": "Communityfuncties",
+        "description": "Maak contact met anderen, deel je reis en groei samen in je ervaring met de Koran"
+      }
+    },
+    "commitmentHeading": "Onze toewijding",
+    "commitmentBody": "We zetten ons in voor voortdurende verbetering en het handhaven van de hoogste kwaliteitsnormen. Ons team werkt toegewijd om ervoor te zorgen dat {{appName}} een betrouwbaar en respectvol platform blijft voor Koranrecitatie. InshaAllah zullen we, met de hulp van Allah, deze functies blijven ontwikkelen en verbeteren om de Oemma nog beter te dienen. We zijn dankbaar voor je steun en feedback op deze gezegende reis samen."
+  },
+  "credits": {
+    "intro": "{{appName}} zou niet mogelijk zijn zonder het geweldige werk van deze projecten, organisaties en individuen. We zijn diep dankbaar voor hun bijdragen aan de moslimgemeenschap en de techwereld.",
+    "footer": "Gemaakt met ❤️ door het team van {{appName}}",
+    "sections": {
+      "quranData": "Korangegevens",
+      "audioSources": "Audiobronnen",
+      "adhkarSources": "Adhkar-bronnen",
+      "designResources": "Ontwerpbronnen",
+      "openSource": "Open-sourcebibliotheken",
+      "specialThanks": "Speciale dank"
+    },
+    "items": {
+      "qul": "Geavanceerde Korangegevens en woord-voor-woordinformatie door Tarteel",
+      "quranicTreebank": "Woord-voor-woord i'rab (grammaticale analyse) van de hele Koran, door NoorBayan (MIT). De morfologie is afkomstig van het Quranic Arabic Corpus (GNU GPL)",
+      "quranicCorpus": "Morfologie achter de i'rab en het zoeken op woord en wortel in de Koran (woordsoort, wortel, lemma, naamval en wijs), door dr. Kais Dukes, Universiteit van Leeds (GNU GPL, met de gebruiksvoorwaarden van het corpus)",
+      "masaq": "Onafhankelijke i'rab-annotatie gebruikt om elk woord te controleren, door Sawalha et al., Universiteit van Jordanië (CC BY 4.0)",
+      "quranpedia": "Klassieke i'rab-boeken van al-Ukbari en al-Nahhas, en al-Tibyan van Ibn al-Ha'im voor de Arabische betekenissen van woorden",
+      "tanzilText": "Standaard (imla'i) spelling van de Koran, Simple versie 1.1, letter voor letter vergeleken met de mushaf om de rasm van elk woord te tonen (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Uitgebreide Koran-API-diensten door Quran.com",
+      "kfgqpcTitle": "King Fahd Complex voor het Drukken van de Heilige Koran",
+      "kfgqpc": "Officiële teksten van de riwayat van Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi en Shu'bah, getoond in de mushaf en bij Lezingen in Woordstudie",
+      "mp3quran": "Uitgebreide verzameling reciteerders",
+      "alafasyTitle": "Mishary Rashid Alafasy",
+      "alafasy": "Ochtend- en avondadhkar, Koransmeekbeden en meer adhkar uit Hisn al-Muslim",
+      "duraihimTitle": "Hamad al-Duraihim, IslamHouse.com",
+      "duraihim": "Audio van de adhkar uit Hisn al-Muslim",
+      "removalTitle": "Verwijdering van inhoud",
+      "removal": "Rechthebbenden kunnen de verwijdering van inhoud aanvragen via {{supportUrl}}.",
+      "hisnmuslim": "Adhkar-teksten, vertalingen en transliteraties",
+      "tanzil": "Korantransliteratie",
+      "wikipediaNames": "Betekenissen van de 99 Namen door Wikipedia-bijdragers, CC BY-SA 4.0",
+      "fitrahive": "Transliteraties van drie ochtend- en avondadhkar, MIT-licentie",
+      "svgrepo": "Mooie open-source iconen en illustraties",
+      "manropeTitle": "Manrope-lettertype",
+      "manrope": "Moderne geometrische schreefloze lettertypefamilie",
+      "uthmaniTitle": "Uthmani-lettertype",
+      "uthmani": "Uthmanisch Hafs-Koranlettertype van het King Fahd Complex voor het Drukken van de Heilige Koran",
+      "quranComTitle": "Quran.com-bronnen",
+      "quranCom": "SVG's van soeranamen en iconen",
+      "reactNative": "Kernframework",
+      "expo": "Ontwikkelplatform",
+      "reanimated": "Animatiebibliotheek",
+      "contributorsTitle": "Onze bijdragers",
+      "contributors": "Iedereen die heeft geholpen {{appName}} beter te maken",
+      "betaTestersTitle": "Bètatesters",
+      "betaTesters": "Voor hun waardevolle feedback en suggesties",
+      "communityTitle": "Moslimgemeenschap",
+      "community": "Voor hun voortdurende steun en begeleiding"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Standaardreciteerder wijzigen",
+    "searchPlaceholder": "Zoek reciteerders…",
+    "completeOnly": "Alleen reciteerders met de volledige Koran worden getoond",
+    "noResults": "Geen reciteerders gevonden"
+  },
+  "reciterChoice": {
+    "subtitle": "Kies hoe je reciteerders wilt selecteren bij het afspelen van soera's",
+    "preferenceHeader": "Selectievoorkeur",
+    "askEveryTime": "Elke keer vragen",
+    "askEveryTimeDescription": "Kies elke keer een reciteerder wanneer je afspeelt",
+    "methodHeader": "Standaard selectiemethode",
+    "browseAll": "Alle reciteerders bekijken",
+    "browseAllDescription": "Zoek door onze volledige verzameling reciteerders",
+    "useDefault": "Standaardreciteerder gebruiken",
+    "useDefaultDescription": "Gebruik altijd je gekozen standaardreciteerder",
+    "random": "Willekeurige reciteerder",
+    "randomDescription": "Speel elke soera af met een willekeurig gekozen reciteerder"
+  },
+  "storage": {
+    "loading": "Opslaginformatie laden…",
+    "breakdownHeader": "Opslagoverzicht",
+    "manageHeader": "Opslag beheren",
+    "otherApps": "Andere apps",
+    "downloads": "Downloads",
+    "cache": "Cache",
+    "free": "Beschikbaar",
+    "removeDownloadsTitle": "Alle downloads verwijderen",
+    "removeDownloadsDescription": "Verwijder alle Koraninhoud die je voor offline gebruik hebt gedownload.",
+    "removeDownloadsConfirm": "Weet je zeker dat je alle gedownloade inhoud wilt verwijderen? Dit kan niet ongedaan worden gemaakt.",
+    "removeDownloadsSuccess": "Alle downloads zijn verwijderd.",
+    "removeDownloadsError": "Kan downloads niet verwijderen.",
+    "clearCacheTitle": "Cache wissen",
+    "clearCacheDescription": "Maak opslagruimte vrij door tijdelijke bestanden te wissen. Dit reset ook de speler en 'Verder luisteren'. Je downloads worden niet verwijderd.",
+    "clearCacheConfirm": "Hiermee worden tijdelijke bestanden gewist en wordt de speler gereset: het afspelen stopt en je wachtrij, 'Verder luisteren' en afspeelinstellingen (snelheid, herhalen, slaaptimer) worden gewist. Je downloads worden niet verwijderd.",
+    "clearCacheSuccess": "Cache is gewist.",
+    "clearCacheError": "Kan cache niet wissen.",
+    "success": "Gelukt",
+    "error": "Fout"
+  },
+  "whatsNew": {
+    "empty": "Geen wijzigingslogboek beschikbaar",
+    "title": "Wat is er nieuw in <brand>{{appName}}</brand>",
+    "version": "Versie {{version}}",
+    "versionRange": "Versies {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Versie {{version}} · {{date}}",
+    "features": "Nieuwe functies",
+    "improvements": "Verbeteringen",
+    "fixes": "Bugfixes"
+  },
+  "onboarding": {
+    "skip": "Overslaan",
+    "getStarted": "Aan de slag"
+  },
+  "version": {
+    "label": "Versie {{version}}",
+    "withBuildType": "Versie {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Het wijzigen van de weergavemodus geldt voor de hele app",
+    "system": "Systeem",
+    "light": "Licht",
+    "dark": "Donker"
+  },
+  "mushafSettings": {
+    "title": "Mushaf-instellingen",
+    "loadingSample": "Voorbeeld laden…",
+    "translationError": "Fout bij het laden van de vertaling",
+    "transliterationError": "Fout bij het laden van de transliteratie",
+    "on": "AAN",
+    "off": "UIT",
+    "viewTypeHeader": "Weergavetype",
+    "viewMushaf": "Mushaf",
+    "viewList": "Lijst",
+    "scrollDirectionHeader": "Bladerrichting",
+    "horizontal": "Horizontaal",
+    "vertical": "Verticaal",
+    "pageDesignHeader": "Pagina-indeling",
+    "fullscreen": "Volledig scherm",
+    "book": "Boek",
+    "readingThemeHeader": "Leesthema",
+    "system": "Systeem",
+    "wordByWordHeader": "Woord voor woord",
+    "wordByWord": "Woord voor woord",
+    "englishMeanings": "Engelse betekenissen",
+    "translation": "Vertaling",
+    "transliteration": "Transliteratie",
+    "arabicFontSize": "Arabische tekengrootte",
+    "fontSize": "Tekengrootte",
+    "translationSource": "Gebruikt: Saheeh International-vertaling met voetnoten",
+    "textThicknessHeader": "Tekstdikte",
+    "divineNamesHeader": "Goddelijke namen",
+    "highlightAllah": "Allah / Rabb markeren",
+    "highlightAllahHelper": "Markeert de naam van Allah en goddelijke titelvormen zoals Rabb in de mushaf.",
+    "thematicHighlighting": "Thematische markering",
+    "thematicHelper": "Afwisselende markeringen per thematische passage",
+    "fontHeader": "Lettertype",
+    "tajweedColoring": "Tadjwiedkleuring",
+    "tajweedDescription": "Markeer regels met kleuren",
+    "rewayahHeader": "Riwaya",
+    "nowReading": "Je leest nu",
+    "currentlyReading": "Huidige lezing",
+    "rewayahExpandLabel": "Riwaya: {{name}}. Uitvouwen om te wijzigen.",
+    "rewayahCollapseLabel": "Riwaya: {{name}}. Samenvouwen om te wijzigen.",
+    "previewUnavailableHeader": "Tekstvoorbeeld nog niet beschikbaar",
+    "previewUnavailableLabel": "{{name}}, tekstvoorbeeld nog niet beschikbaar",
+    "showDifferences": "Verschillen tonen",
+    "colorLegend": "Kleurlegenda",
+    "fonts": {
+      "dkV1": {
+        "label": "Madani 1405",
+        "description": "Klassieke editie van King Fahd Complex"
+      },
+      "dkV2": {
+        "label": "Madani 1421",
+        "description": "Moderne editie van King Fahd Complex"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Nastaliq-stijl van het subcontinent"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "De Medina-druk van 1441H, glyph voor glyph"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Normaal",
+        "description": "Oorspronkelijke dikte van de mushaf"
+      },
+      "medium": {
+        "label": "Medium",
+        "description": "Iets duidelijker"
+      },
+      "bold": {
+        "label": "Vet",
+        "description": "Maximale nadruk"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Markeert woorden die afwijken van Hafs. Tadjwiedregels op letterniveau worden voor deze riwaya niet gemarkeerd.",
+      "ibnKathir": "Markeert woorden die afwijken van Hafs en licht de silah van Ibn Kathir uit (verlenging van het voornaamwoord). Tadjwiedregels op letterniveau worden niet gemarkeerd.",
+      "nafi": "Markeert de regels uit de gedrukte mushaf die door het KFGQPC zijn gecodeerd: tashil, ibdal, madd al-badal, taghliz al-lam, silah en echte woordvarianten. Taqlil, tarqiq ar-ra en naql worden nog niet ondersteund.",
+      "abuAmr": "Markeert alleen echte woordvarianten op letterniveau ten opzichte van Hafs. Specifieke tadjwiedregels van Abu Amr (idgham kabeer, imalah) worden nog niet gemarkeerd."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Woordvariant",
+        "description": "Verschil op letterniveau t.o.v. Hafs"
+      },
+      "genuineWordVariant": {
+        "label": "Woordvariant",
+        "description": "Echt verschil op letterniveau t.o.v. Hafs"
+      },
+      "vowelShift": {
+        "label": "Klinker- / wijsverschil",
+        "description": "Alleen verschil in eindklinker of wijs"
+      },
+      "silah": {
+        "label": "Silah",
+        "description": "Teken voor verlenging van het voornaamwoord (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Madd al-Badal",
+        "description": "Verlengde klinker na een hamza"
+      },
+      "tashil": {
+        "label": "Tashil / Musahhala",
+        "description": "Verzachte uitspraak van de hamza"
+      },
+      "ibdal": {
+        "label": "Ibdal",
+        "description": "Hamza vervangen door een lange klinker"
+      },
+      "taghliz": {
+        "label": "Taghliz al-Lam",
+        "description": "Zware lam in Allah na emfatische letters"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Woordvariant",
+        "silah": "Silah"
+      },
+      "descriptions": {
+        "wordVariant": "Woord dat anders wordt gelezen dan in Hafs",
+        "silah": "Teken voor verlenging van het voornaamwoord (ۥ / ۦ)",
+        "silahDifference": "Teken voor verlenging van het voornaamwoord (ۥ / ۦ) dat afwijkt van Hafs"
+      },
+      "summary": {
+        "words": "Kleurt woorden die anders worden gelezen dan in Hafs. Uitspraakregels zoals tashil, imalah en taqlil worden niet gemarkeerd.",
+        "wordsAndSilah": "Kleurt woorden die anders worden gelezen dan in Hafs en kleurt silah-tekens. Uitspraakregels zoals tashil, imalah en taqlil worden niet gemarkeerd."
+      }
+    },
+    "hafsOnlyFont": "Alleen Hafs. Dit lettertype mist tekens die door {{rewayah}} worden gebruikt.",
+    "hafsOnlyTajweed": "Alleen Hafs. Niet weergegeven voor {{rewayah}}.",
+    "fallback": {
+      "title": "Kan {{rewayah}} niet laden",
+      "body": "Hafs wordt in plaats daarvan getoond. {{rewayah}} blijft je gekozen riwaya en wordt opnieuw geprobeerd zodra de app de volgende keer opent.",
+      "retryLabel": "Probeer {{rewayah}} opnieuw te laden",
+      "retry": "Opnieuw proberen",
+      "keepLabel": "Blijf Hafs lezen",
+      "keep": "Hafs behouden"
+    },
+    "rewayahNotice": {
+      "nowReading": "Je leest nu",
+      "stillShowing": "Nog steeds {{rewayah}} weergegeven.",
+      "showingInstead": "{{rewayah}} wordt in plaats daarvan getoond.",
+      "tryAgain": "Probeer het opnieuw."
+    },
+    "communityReflections": "Reflecties uit de community",
+    "communityReflectionsHelper": "Toon reflecties uit de community onder elk vers in de lijstweergave",
+    "indopakHafsOnly": "IndoPak toont alleen Hafs. Bij het kiezen van een andere riwaya schakelt het lettertype over naar {{font}}.",
+    "qcfOtherRewayat": "De gedrukte glyphs van Mushaf 1440 zijn voor Hafs. Andere riwayat worden getoond in {{font}}.",
+    "recitation": {
+      "checkLabel": "Mijn recitatie controleren",
+      "checkHelper": "Markeert een woord rood als je het mogelijk hebt overgeslagen of een ander woord hebt gezegd. Tadjwied en harakat worden niet gecontroleerd.",
+      "hapticsLabel": "Trillen bij fouten",
+      "historyLabel": "Recitatiegeschiedenis",
+      "historyHelper": "Welke verzen je hebt gereciteerd, alleen bewaard op deze telefoon. Audio wordt nooit opgeslagen.",
+      "historyConfirmTitle": "Recitatiegeschiedenis wissen?",
+      "historyConfirmMessage": "Verwijdert de verzen, spiekjes en pauzes die zijn opgeslagen van je recitaties op deze telefoon.",
+      "modelLabel": "Herkenningsmodel",
+      "modelHelper": "Gebruikt door de microfoon in de mushaf-balk om je recitatie te volgen. Werkt op je apparaat; audio verlaat nooit je telefoon. Alleen Hafs.",
+      "modelDownloading": "Downloaden {{percent}}%",
+      "modelDownloaded": "Gedownload, {{size}} MB",
+      "modelNotDownloaded": "Niet gedownload, {{size}} MB",
+      "removeModel": "Herkenningsmodel verwijderen",
+      "removeTitle": "Herkenningsmodel verwijderen?",
+      "removeMessage": "Maakt {{size}} MB vrij. Het wordt opnieuw gedownload zodra je de volgende keer op de microfoon tikt."
+    },
+    "recitationHeader": "Recitatie"
+  }
+}

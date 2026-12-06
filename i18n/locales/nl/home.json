@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "Vertalingen & tafsirs",
+    "downloadFailedTitle": "Download mislukt",
+    "translationDownloadFailed": "Kan deze vertaling niet downloaden. Controleer je internetverbinding en probeer het opnieuw.",
+    "tafseerDownloadFailed": "Kan deze tafsier niet downloaden. Controleer je internetverbinding en probeer het opnieuw.",
+    "deleteTranslationTitle": "Vertaling verwijderen",
+    "deleteTafseerTitle": "Tafsier verwijderen",
+    "deleteMessage": "'{{name}}' verwijderen? Je kunt het later opnieuw downloaden.",
+    "available": "BESCHIKBAAR",
+    "activeTranslation": "ACTIEVE VERTALING",
+    "activeTafseer": "ACTIEVE TAFSIER",
+    "active": "Actief",
+    "noTranslations": "Geen vertalingen gevonden",
+    "noTafaseer": "Geen tafsirs gevonden",
+    "downloadInProgress": "Download bezig",
+    "waitForDownload": "Wacht tot de huidige download is voltooid voordat je een nieuwe start."
+  },
+  "browse": {
+    "browseAll": "Alles bekijken",
+    "allSurahs": "Alle soera's",
+    "browseRecitersForSurah": "Reciteerders - {{surah}}",
+    "chooseReciterForSurah": "Kies een reciteerder · {{surah}}",
+    "allChip": "Alle",
+    "rewayahSeparator": "'an",
+    "searchReciters": "Zoek reciteerders…",
+    "hasPhoto": "Met foto",
+    "recitersFound_one": "{{count}} reciteerder gevonden met huidige filters",
+    "recitersFound_other": "{{count}} reciteerders gevonden met huidige filters",
+    "clearAll": "Alles wissen",
+    "reciterCount_one": "{{count}} reciteerder",
+    "reciterCount_other": "{{count}} reciteerders",
+    "searchSurahs": "Zoek soera's…"
+  },
+  "search": {
+    "placeholder": "Zoek soera's, reciteerders of verzen",
+    "recentSearches": "Recente zoekopdrachten",
+    "noRecent": "Geen recente zoekopdrachten",
+    "noRecentHint": "Je zoekgeschiedenis verschijnt hier",
+    "noResultsHint": "Probeer andere trefwoorden of controleer de spelling",
+    "all": "Alles",
+    "topResult": "Beste resultaat",
+    "reciteToSearch": "Reciteer om te zoeken",
+    "reciteToSearchHint": "Reciteer enkele woorden en Bayaan vindt het vers."
+  },
+  "systemPlaylist": {
+    "invalidId": "Ongeldige afspeellijst-ID",
+    "notFound": "Afspeellijst niet gevonden"
+  },
+  "adhkar": {
+    "saved": "Opgeslagen",
+    "count_one": "{{count}} dhikr",
+    "count_other": "{{count}} adhkar",
+    "noSavedYet": "Nog geen opgeslagen adhkar",
+    "noSavedHint": "Tik op het bladwijzericoon bij een dhikr om deze hier op te slaan",
+    "noSaved": "Geen opgeslagen adhkar",
+    "noneFound": "Geen adhkar gevonden",
+    "play": "Adhkar afspelen",
+    "pause": "Adhkar pauzeren",
+    "stopSession": "Adhkar stoppen",
+    "openPlaying": "Actieve dhikr openen",
+    "jumpToPlaying": "Nu aan het afspelen",
+    "position": "{{current}} van {{total}}",
+    "dhikrPosition": "Dhikr {{current}} van {{total}}",
+    "remaining_one": "Nog {{count}}",
+    "remaining_other": "Nog {{count}}",
+    "dhikr": "Dhikr",
+    "shareCategory": "Bekijk {{title}} op {{appName}}",
+    "shareDhikr": "Bekijk deze dhikr op {{appName}}"
+  },
+  "hero": {
+    "surahOfTheDay": "SOERA VAN DE DAG",
+    "continueReading": "VERDER LEZEN",
+    "continueListening": "VERDER LUISTEREN",
+    "browseAllSurahs": "Bekijk alle {{total}} soera's",
+    "verses": "Verzen",
+    "number": "Nummer"
+  },
+  "randomHero": {
+    "findFailed": "Kan geen willekeurige recitaties vinden. Probeer het opnieuw.",
+    "playing": "{{surah}} door {{reciter}} wordt afgespeeld",
+    "playFailed": "Kan willekeurige recitatie niet afspelen. Probeer het opnieuw.",
+    "shuffleListen": "Willekeurig luisteren",
+    "letQuranSurprise": "Laat de Koran je verrassen",
+    "discover": "Ontdekken",
+    "hearSomethingNew": "Hoor iets nieuws",
+    "explore": "Verkennen",
+    "discoverNewVoice": "Ontdek een nieuwe stem",
+    "randomRecitation": "Willekeurige recitatie",
+    "surpriseMe": "Verras me",
+    "exploreUnexpected": "Ontdek het onverwachte",
+    "randomMix": "Willekeurige mix",
+    "chosenForMoment": "Een recitatie speciaal gekozen voor dit moment"
+  },
+  "adhkarHero": {
+    "title_one": "OPGESLAGEN DHIKR",
+    "title_other": "OPGESLAGEN ADHKAR",
+    "yourCollection": "Jouw collectie"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Bekijk de volledige collectie",
+      "everyReciter": "Ontdek elke reciteerder",
+      "everyVoice": "Elke stem op één plek",
+      "worldOfRecitations": "Een wereld aan recitaties",
+      "allRecitersAwait": "Alle reciteerders wachten op je",
+      "oneTap": "Elke reciteerder met één tik"
+    },
+    "labels": {
+      "allReciters": "Alle reciteerders",
+      "browseVoices": "Stemmen bekijken",
+      "discover": "Ontdekken",
+      "fullLibrary": "Volledige bibliotheek",
+      "explore": "Verkennen",
+      "browse": "Bekijken"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} riwaya beschikbaar",
+    "rewayatAvailable_other": "{{count}} riwayat beschikbaar"
+  },
+  "filters": {
+    "title": "Reciteerders filteren",
+    "recitationStyles": "Recitatiestijlen",
+    "rewayatTypes": "Typen riwayat"
+  },
+  "surahItem": {
+    "a11yName": "Soera {{name}}",
+    "a11yPlaying": "wordt nu afgespeeld",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Speelt de soera af",
+    "makkah": "Mekkaans",
+    "madinah": "Medinens",
+    "moreOptions": "Meer opties",
+    "moreOptionsHint": "Opent menu met extra acties voor deze soera",
+    "verses_one": "{{count}} vers",
+    "verses_other": "{{count}} verzen",
+    "a11yReadHint": "Opent de soera in de Mushaf",
+    "a11yPlayAction": "Afspelen",
+    "a11yMoreAction": "Meer opties",
+    "columnSurah": "Soera",
+    "columnRevelation": "Openbaring",
+    "columnVerses": "Verzen"
+  },
+  "sort": {
+    "asc": "Opl.",
+    "desc": "Afl.",
+    "revelation": "Openb."
+  },
+  "juz": {
+    "amma": "Djoez 'Amma"
+  },
+  "home": {
+    "myRecitations": "Mijn recitaties",
+    "upload": "Importeren",
+    "continueListening": "Verder luisteren",
+    "newToQuran": "Nieuw bij de Koran? Begin hier",
+    "yourFavorites": "Jouw favorieten",
+    "featuredReciters": "Uitgelichte reciteerders",
+    "seeMore": "Meer bekijken",
+    "followAlong": "Meeluisteren",
+    "yourPlaylists": "Jouw afspeellijsten",
+    "exclusives": "Exclusief",
+    "bestForTajweed": "Beste voor tadjwied",
+    "bestForMemorization": "Beste voor memorisatie",
+    "exploreByRewayah": "Verkennen op riwaya",
+    "fromYourCollection": "Uit jouw collectie"
+  },
+  "reciterBrowse": {
+    "title": "Reciteerders bekijken",
+    "noneFound": "Geen reciteerders gevonden"
+  },
+  "network": {
+    "offline": "Geen internetverbinding",
+    "restored": "Verbinding hersteld",
+    "showingCached": "Gecachte gegevens worden getoond",
+    "backendUnreachable": "Server niet bereikbaar"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} is een onverwachte fout tegengekomen op dit scherm. Je downloads en opgeslagen items zijn veilig.",
+    "repeat": "{{appName}} blijft fouten tegenkomen. Sluit de app volledig af en open deze opnieuw."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} tekens"
+  },
+  "cards": {
+    "lovedSurahs": "Favoriete soera's",
+    "recitations_one": "{{count}} recitatie",
+    "recitations_other": "{{count}} recitaties",
+    "downloadedCount_one": "Gedownload • {{count}} soera",
+    "downloadedCount_other": "Gedownload • {{count}} soera's"
+  },
+  "duration": {
+    "seconds": "{{value}} s",
+    "minutes": "{{value}} min",
+    "hours": "{{value}} u"
+  },
+  "languages": {
+    "en": "Engels",
+    "ar": "Arabisch",
+    "fr": "Frans",
+    "de": "Duits",
+    "es": "Spaans",
+    "pt": "Portugees",
+    "ru": "Russisch",
+    "tr": "Turks",
+    "ur": "Urdu",
+    "id": "Indonesisch",
+    "ms": "Maleis",
+    "bn": "Bengaals",
+    "hi": "Hindi",
+    "fa": "Perzisch",
+    "zh": "Chinees",
+    "ja": "Japans",
+    "ko": "Koreaans",
+    "it": "Italiaans",
+    "nl": "Nederlands",
+    "pl": "Pools",
+    "sv": "Zweeds",
+    "th": "Thais",
+    "vi": "Vietnamees",
+    "ha": "Hausa",
+    "so": "Somalisch",
+    "sw": "Swahili",
+    "am": "Amhaars",
+    "az": "Azerbeidzjaans",
+    "bs": "Bosnisch",
+    "cs": "Tsjechisch",
+    "dv": "Divehi",
+    "ku": "Koerdisch",
+    "ml": "Malayalam",
+    "no": "Noors",
+    "ro": "Roemeens",
+    "sq": "Albanees",
+    "ta": "Tamil",
+    "tt": "Tataars",
+    "ug": "Oeigoers",
+    "uz": "Oezbeeks"
+  },
+  "tafseerNames": {
+    "169": "Ibn Kathir (beknopt)",
+    "381": "Tafsier Fathul Majid",
+    "16": "Tafsier Muyassar",
+    "165": "Tafsier Ahsanul Bayaan",
+    "166": "Tafsier Abu Bakr Zakaria",
+    "93": "Al-Tafsir al-Wasit (Tantawi)",
+    "14": "Tafsier Ibn Kathir",
+    "15": "Tafsier al-Tabari",
+    "164": "Tafsier Ibn Kathir",
+    "90": "Al-Qurtubi",
+    "168": "Ma'arif al-Qur'an",
+    "91": "السعدي Al-Sa'di",
+    "170": "Al-Sa'di",
+    "94": "Tafsier Al-Baghawi",
+    "157": "Fi Zilal al-Quran",
+    "804": "Koerdische tafsier Rebar",
+    "817": "Tazkirul Quran (Maulana Wahiduddin Khan)",
+    "160": "Tafsier Ibn Kathir",
+    "818": "Tazkir ul Quran",
+    "159": "Bayan ul Quran"
+  }
+}
