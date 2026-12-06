@@ -723,4 +723,36 @@ describe('lock screen next / previous', () => {
     expect(useAdhkarSessionStore.getState().session?.index).toBe(0);
     stop = () => {};
   });
+
+  it('updates lock screen to the new dhikr after next/previous on Android', () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      dispatch({type: 'pressPlayAll', source: src});
+      player.emit({playing: true});
+      expect(lockScreen.activate).toHaveBeenLastCalledWith(
+        player,
+        expect.objectContaining({index: 0, status: 'playing'}),
+      );
+
+      player.pressTrack('next');
+      expect(useAdhkarSessionStore.getState().session).toMatchObject({
+        index: 1,
+        status: 'loading',
+      });
+      player.emit({playing: true});
+      expect(lockScreen.activate).toHaveBeenLastCalledWith(
+        player,
+        expect.objectContaining({index: 1, status: 'playing'}),
+      );
+
+      player.pressTrack('previous');
+      player.emit({playing: true});
+      expect(lockScreen.activate).toHaveBeenLastCalledWith(
+        player,
+        expect.objectContaining({index: 0, status: 'playing'}),
+      );
+    } finally {
+      os.restore();
+    }
+  });
 });
