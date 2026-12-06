@@ -1,0 +1,262 @@
+{
+  "translations": {
+    "title": "Mealler ve Tefsirler",
+    "downloadFailedTitle": "İndirme Başarısız",
+    "translationDownloadFailed": "Bu meal indirilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.",
+    "tafseerDownloadFailed": "Bu tefsir indirilemedi. Lütfen internet bağlantınızı kontrol edip tekrar deneyin.",
+    "deleteTranslationTitle": "Meali Sil",
+    "deleteTafseerTitle": "Tefsiri Sil",
+    "deleteMessage": "\"{{name}}\" kaldırılsın mı? Daha sonra tekrar indirebilirsiniz.",
+    "available": "MEVCUT",
+    "activeTranslation": "ETKİN MEAL",
+    "activeTafseer": "ETKİN TEFSİR",
+    "active": "Etkin",
+    "noTranslations": "Meal bulunamadı",
+    "noTafaseer": "Tefsir bulunamadı",
+    "downloadInProgress": "İndirme Sürüyor",
+    "waitForDownload": "Lütfen yeni bir indirme başlatmadan önce mevcut indirmenin tamamlanmasını bekleyin."
+  },
+  "browse": {
+    "browseAll": "Tümüne Göz At",
+    "allSurahs": "Tüm Sureler",
+    "browseRecitersForSurah": "Kârilere Göz At - {{surah}}",
+    "chooseReciterForSurah": "Kâri seçin · {{surah}}",
+    "allChip": "Tümü",
+    "rewayahSeparator": "an",
+    "searchReciters": "Kâri ara…",
+    "hasPhoto": "Fotoğraflı",
+    "recitersFound_one": "Mevcut filtrelerle {{count}} kâri bulundu",
+    "recitersFound_other": "Mevcut filtrelerle {{count}} kâri bulundu",
+    "clearAll": "Tümünü Temizle",
+    "reciterCount_one": "{{count}} kâri",
+    "reciterCount_other": "{{count}} kâri",
+    "searchSurahs": "Sure ara…"
+  },
+  "search": {
+    "placeholder": "Sure, kâri veya ayet ara",
+    "recentSearches": "Son aramalar",
+    "noRecent": "Son arama yok",
+    "noRecentHint": "Arama geçmişiniz burada görünür",
+    "noResultsHint": "Farklı anahtar kelimeler deneyin veya yazımı kontrol edin",
+    "all": "Tümü",
+    "topResult": "En iyi sonuç",
+    "reciteToSearch": "Tilavet ederek ara",
+    "reciteToSearchHint": "Birkaç kelime okuyun, Bayaan ayeti bulsun."
+  },
+  "systemPlaylist": {
+    "invalidId": "Geçersiz oynatma listesi kimliği",
+    "notFound": "Oynatma listesi bulunamadı"
+  },
+  "adhkar": {
+    "saved": "Kayıtlı",
+    "count_one": "{{count}} zikir",
+    "count_other": "{{count}} zikir",
+    "noSavedYet": "Henüz kayıtlı zikir yok",
+    "noSavedHint": "Buraya kaydetmek için herhangi bir zikirde yer imi simgesine dokunun",
+    "noSaved": "Kayıtlı zikir yok",
+    "noneFound": "Zikir bulunamadı",
+    "play": "Zikirleri oynat",
+    "pause": "Zikirleri duraklat",
+    "stopSession": "Zikirleri durdur",
+    "openPlaying": "Oynatılan zikri aç",
+    "jumpToPlaying": "Şimdi oynatılıyor",
+    "position": "{{current}} / {{total}}",
+    "dhikrPosition": "{{total}} içinden {{current}}. zikir",
+    "remaining_one": "{{count}} kaldı",
+    "remaining_other": "{{count}} kaldı",
+    "dhikr": "Zikir",
+    "shareCategory": "{{appName}} uygulamasında {{title}} bölümüne göz at",
+    "shareDhikr": "{{appName}} uygulamasında bu zikre göz at"
+  },
+  "hero": {
+    "surahOfTheDay": "GÜNÜN SURESİ",
+    "continueReading": "OKUMAYA DEVAM ET",
+    "continueListening": "DİNLEMEYE DEVAM ET",
+    "browseAllSurahs": "Tüm {{total}} sureye göz at",
+    "verses": "Ayet",
+    "number": "Numara"
+  },
+  "randomHero": {
+    "findFailed": "Rastgele tilavet bulunamadı. Lütfen tekrar deneyin.",
+    "playing": "{{reciter}} sesinden {{surah}} oynatılıyor",
+    "playFailed": "Rastgele tilavet oynatılamadı. Lütfen tekrar deneyin.",
+    "shuffleListen": "Karıştır ve Dinle",
+    "letQuranSurprise": "Kur'an sizi şaşırtsın",
+    "discover": "Keşfet",
+    "hearSomethingNew": "Yeni bir tilavet dinleyin",
+    "explore": "Göz At",
+    "discoverNewVoice": "Yeni bir ses keşfedin",
+    "randomRecitation": "Rastgele Tilavet",
+    "surpriseMe": "Beni şaşırt",
+    "exploreUnexpected": "Beklenmedik olanı keşfedin",
+    "randomMix": "Rastgele Seçki",
+    "chosenForMoment": "Tam bu an için seçilmiş bir tilavet"
+  },
+  "adhkarHero": {
+    "title_one": "KAYITLI ZİKİR",
+    "title_other": "KAYITLI ZİKİRLER",
+    "yourCollection": "Koleksiyonunuz"
+  },
+  "browseAllHero": {
+    "titles": {
+      "fullCollection": "Tüm Koleksiyona Göz Atın",
+      "everyReciter": "Tüm Kârileri Keşfedin",
+      "everyVoice": "Her Ses, Tek Yerde",
+      "worldOfRecitations": "Tilavetler Dünyası",
+      "allRecitersAwait": "Tüm Kâriler Sizi Bekliyor",
+      "oneTap": "Her Kâri, Tek Dokunuşta"
+    },
+    "labels": {
+      "allReciters": "Tüm Kâriler",
+      "browseVoices": "Seslere Göz At",
+      "discover": "Keşfet",
+      "fullLibrary": "Tüm Arşiv",
+      "explore": "Göz At",
+      "browse": "İncele"
+    }
+  },
+  "reciterCard": {
+    "rewayatAvailable_one": "{{count}} rivayet mevcut",
+    "rewayatAvailable_other": "{{count}} rivayet mevcut"
+  },
+  "filters": {
+    "title": "Kârileri Filtrele",
+    "recitationStyles": "Tilavet Üslupları",
+    "rewayatTypes": "Rivayet Türleri"
+  },
+  "surahItem": {
+    "a11yName": "{{name}} Suresi",
+    "a11yPlaying": "şu an oynatılıyor",
+    "a11ySeparator": ", ",
+    "a11yPlayHint": "Sureyi oynatır",
+    "makkah": "Mekkî",
+    "madinah": "Medenî",
+    "moreOptions": "Diğer seçenekler",
+    "moreOptionsHint": "Bu sure için ek işlemler menüsünü açar",
+    "verses_one": "{{count}} ayet",
+    "verses_other": "{{count}} ayet",
+    "a11yReadHint": "Sureyi Mushaf'ta açar",
+    "a11yPlayAction": "Oynat",
+    "a11yMoreAction": "Diğer seçenekler",
+    "columnSurah": "Sure",
+    "columnRevelation": "Nüzul",
+    "columnVerses": "Ayet"
+  },
+  "sort": {
+    "asc": "Artan",
+    "desc": "Azalan",
+    "revelation": "Nüzul"
+  },
+  "juz": {
+    "amma": "Amme Cüzü"
+  },
+  "home": {
+    "myRecitations": "Tilavetlerim",
+    "upload": "Yüklenen Kayıt",
+    "continueListening": "Dinlemeye Devam Et",
+    "newToQuran": "Kur'an'a Yeni misiniz? Buradan Başlayın",
+    "yourFavorites": "Favorileriniz",
+    "featuredReciters": "Öne Çıkan Kâriler",
+    "seeMore": "Daha Fazla",
+    "followAlong": "Tilavet Takibi",
+    "yourPlaylists": "Oynatma Listeleriniz",
+    "exclusives": "Özel Kayıtlar",
+    "bestForTajweed": "Tecvid İçin En İyiler",
+    "bestForMemorization": "Ezber İçin En İyiler",
+    "exploreByRewayah": "Rivayete Göre Keşfet",
+    "fromYourCollection": "Koleksiyonunuzdan"
+  },
+  "reciterBrowse": {
+    "title": "Kârilere Göz At",
+    "noneFound": "Kâri bulunamadı"
+  },
+  "network": {
+    "offline": "İnternet bağlantısı yok",
+    "restored": "Bağlantı yeniden kuruldu",
+    "showingCached": "Önbellekteki veriler gösteriliyor",
+    "backendUnreachable": "Sunucuya ulaşılamıyor"
+  },
+  "errorBoundary": {
+    "message": "{{appName}} bu ekranda beklenmeyen bir hatayla karşılaştı. İndirmeleriniz ve kayıtlı ögeleriniz güvende.",
+    "repeat": "{{appName}} tekrarlayan hatalarla karşılaşıyor. Lütfen uygulamayı tamamen kapatıp yeniden açın."
+  },
+  "input": {
+    "characterCount": "{{current}}/{{max}} karakter"
+  },
+  "cards": {
+    "lovedSurahs": "Beğenilen Sureler",
+    "recitations_one": "{{count}} tilavet",
+    "recitations_other": "{{count}} tilavet",
+    "downloadedCount_one": "İndirilen • {{count}} sure",
+    "downloadedCount_other": "İndirilen • {{count}} sure"
+  },
+  "duration": {
+    "seconds": "{{value}} sn",
+    "minutes": "{{value}} dk",
+    "hours": "{{value}} sa"
+  },
+  "languages": {
+    "en": "İngilizce",
+    "ar": "Arapça",
+    "fr": "Fransızca",
+    "de": "Almanca",
+    "es": "İspanyolca",
+    "pt": "Portekizce",
+    "ru": "Rusça",
+    "tr": "Türkçe",
+    "ur": "Urduca",
+    "id": "Endonezce",
+    "ms": "Malayca",
+    "bn": "Bengalce",
+    "hi": "Hintçe",
+    "fa": "Farsça",
+    "zh": "Çince",
+    "ja": "Japonca",
+    "ko": "Korece",
+    "it": "İtalyanca",
+    "nl": "Felemenkçe",
+    "pl": "Lehçe",
+    "sv": "İsveççe",
+    "th": "Tayca",
+    "vi": "Vietnamca",
+    "ha": "Hausaca",
+    "so": "Somalice",
+    "sw": "Svahilice",
+    "am": "Amharca",
+    "az": "Azerbaycanca",
+    "bs": "Boşnakça",
+    "cs": "Çekçe",
+    "dv": "Divehi",
+    "ku": "Kürtçe",
+    "ml": "Malayalamca",
+    "no": "Norveççe",
+    "ro": "Rumence",
+    "sq": "Arnavutça",
+    "ta": "Tamilce",
+    "tt": "Tatarca",
+    "ug": "Uygurca",
+    "uz": "Özbekçe"
+  },
+  "tafseerNames": {
+    "169": "İbn Kesir Tefsiri (Muhtasar)",
+    "381": "Fethü'l-Mecîd Tefsiri",
+    "16": "et-Tefsîrü'l-Müyesser",
+    "165": "Ahsenü'l-Beyân Tefsiri",
+    "166": "Ebû Bekir Zekeriyya Tefsiri",
+    "93": "et-Tefsîrü'l-Vasît (Tantâvî)",
+    "14": "İbn Kesir Tefsiri",
+    "15": "Taberî Tefsiri",
+    "164": "İbn Kesir Tefsiri",
+    "90": "Kurtubî Tefsiri",
+    "168": "Meârifü'l-Kur'ân",
+    "91": "Sa'dî Tefsiri",
+    "170": "Sa'dî Tefsiri",
+    "94": "Begavî Tefsiri",
+    "157": "Fî Zılâli'l-Kur'ân",
+    "804": "Rêber Kürtçe Tefsir",
+    "817": "Tezkîrü'l-Kur'ân (Mevlânâ Vahîdüddîn Han)",
+    "160": "İbn Kesir Tefsiri",
+    "818": "Tezkîrü'l-Kur'ân",
+    "159": "Beyânü'l-Kur'ân"
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "queue": {
+    "empty": "Oynatma sırası boş",
+    "verseShort": "Ayet {{verse}}",
+    "nowPlaying": "Şimdi Oynatılıyor",
+    "upNext": "Sıradakiler",
+    "played": "Oynatılanlar",
+    "remove": "{{title}} ögesini sıradan kaldır",
+    "playNext": "Sırada Oynat",
+    "repeatAll": "Tümünü Tekrarla",
+    "repeatOne": "Tek Tekrar",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
+    "reorder": "{{title}} ögesini yeniden sırala",
+    "reorderHint": "Sırada taşımak için sürükleyin",
+    "moreFor": "{{title}} için diğer seçenekler",
+    "clearUpNext": "Sıradakileri Temizle",
+    "nothingNext": "Sırada başka kayıt yok"
+  },
+  "panes": {
+    "text": "Metin",
+    "queue": "Sıra",
+    "reciters": "Kâriler"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Namaz",
+      "studio": "Stüdyo"
+    },
+    "untagged": "Etiketsiz",
+    "addRecitation": "Tilavet Ekle",
+    "emptyTitle": "Henüz yükleme yok",
+    "emptySubtitle": "Burada görmek için tilavet yükleyin"
+  },
+  "uploadPlaceholder": {
+    "hint": "Sure metnini ve ayrıntılarını görmek için bu tilaveti etiketleyin",
+    "editDetails": "Ayrıntıları Düzenle"
+  },
+  "verse": {
+    "footnote": "Dipnot",
+    "footnoteContentUnavailable": "Dipnot içeriği mevcut değil",
+    "footnoteDataUnavailable": "Dipnot verisi mevcut değil",
+    "wbwHafsNotice": "Kelime kelime görünüm Hafs rivayetiyle sunulur"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}} uygulamasında {{name}} tilavetini dinle",
+    "thisReciter": "bu kâri",
+    "notFound": "Kâri bulunamadı",
+    "notFoundHint": "Bu kâri şu anda uygulamada mevcut değil.",
+    "myUploads": "Yüklemelerim",
+    "sort": {
+      "asc": "Artan",
+      "desc": "Azalan",
+      "revelation": "Nüzul"
+    },
+    "searchPlaceholder": "Surelerde ara",
+    "noSurahsAvailable": "Mevcut sure yok",
+    "noSurahsFound": "Sure bulunamadı",
+    "juzAmma": "Amme Cüzü",
+    "playAll": "Tümünü oynat",
+    "favorite": "Favori",
+    "favorited": "Favorilerde",
+    "downloaded": "İndirildi",
+    "surahCount_one": "{{count}} sure",
+    "surahCount_other": "{{count}} sure",
+    "rewayatCount_one": "{{count}} rivayet",
+    "rewayatCount_other": "{{count}} rivayet",
+    "downloadAll": {
+      "alreadyTitle": "Zaten İndirildi",
+      "alreadyMessage": "Listelenen tüm sureler bu rivayet için zaten indirilmiş.",
+      "stoppedTitle": "İndirme Durduruldu",
+      "stoppedMessage_one": "Durdurulmadan önce {{count}} sure indirildi.",
+      "stoppedMessage_other": "Durdurulmadan önce {{count}} sure indirildi.",
+      "finishedTitle": "İndirme Bitti",
+      "finishedMessage": "{{downloaded}} indirildi, {{failed}} başarısız. Kalanları denemek için tekrar dokunun.",
+      "completeTitle": "İndirme Tamamlandı",
+      "completeMessage": "{{reciter}} tarafından okunan tüm sureler artık çevrimdışı dinlenebilir.",
+      "errorTitle": "İndirme Hatası",
+      "errorMessage": "Bazı indirmeler başarısız olmuş olabilir.",
+      "stoppedOnLeave": "Toplu indirme durduruldu",
+      "stoppedOnLeaveHint": "Devam etmek için kâri sayfasını tekrar açın."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Diğer",
+    "playAll": "Tümünü Oynat",
+    "resume": "Devam Et",
+    "hideInfo": "Bilgiyi Gizle",
+    "showInfo": "Bilgiyi Göster",
+    "reciteTimes_one": "{{count}} kez okuyun",
+    "reciteTimes_other": "{{count}} kez okuyun",
+    "repeatTimes": "{{times}}× Tekrar",
+    "dhikrCount_one": "{{count}} zikir",
+    "dhikrCount_other": "{{count}} zikir",
+    "tasbeeh": {
+      "a11yLabel": "Tesbih sayacı, {{target}} içinden {{current}}",
+      "a11yHint": "Sayacı artırmak için dokunun",
+      "complete": "Tamamlandı",
+      "tapToCount": "Saymak için dokunun",
+      "percent": "%{{value}}",
+      "resetA11yLabel": "Sayacı sıfırla",
+      "resetA11yHint": "Sayacı sıfıra döndürür"
+    },
+    "a11y": {
+      "copyArabic": "Arapça metni kopyala",
+      "addBookmark": "Yer imi ekle",
+      "removeBookmark": "Yer imini kaldır",
+      "shareDhikr": "Zikri paylaş",
+      "layoutSettings": "Görünüm ayarları",
+      "playAudio": "Sesi oynat",
+      "pauseAudio": "Sesi duraklat",
+      "enableRepeat": "Tekrarı aç",
+      "disableRepeat": "Tekrarı kapat",
+      "showInstruction": "Açıklamayı göster",
+      "hideInstruction": "Açıklamayı gizle",
+      "playAll": "Tümünü oynat",
+      "pauseAll": "Tümünü duraklat",
+      "resumeAll": "Tümüne devam et"
+    }
+  },
+  "playback": {
+    "failedTitle": "Bu tilavet oynatılamadı",
+    "failedHint": "İnternet bağlantınızı kontrol edip tekrar deneyin."
+  },
+  "car": {
+    "ayahOf": "{{total}} ayetten {{ayah}}. ayet"
+  },
+  "a11y": {
+    "openPlayer": "Tam oynatıcıyı açar",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Kâri profilini açar",
+    "skipBack": "{{seconds}} saniye geri",
+    "skipForward": "{{seconds}} saniye ileri",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "love": "Beğen",
+    "displayOptions": "Görünüm seçenekleri",
+    "speed": "Oynatma hızı",
+    "repeat": "Tekrar",
+    "repeatOff": "Kapalı",
+    "repeatAll": "Tümü",
+    "repeatOne": "Tek",
+    "sleepTimer": "Uyku zamanlayıcısı",
+    "ambient": "Ortam sesleri",
+    "followAlong": "Tilavet takibi",
+    "queue": "Oynatma sırası",
+    "moreOptions": "Diğer seçenekler",
+    "closePlayer": "Oynatıcıyı kapat",
+    "openFullProfile": "Tam profili aç"
+  }
+}

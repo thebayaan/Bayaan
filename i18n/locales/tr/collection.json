@@ -1,0 +1,149 @@
+{
+  "collectionScreen": {
+    "addToCollection": "Koleksiyona Ekle",
+    "loved": "Beğenilenler",
+    "notes": "Notlar",
+    "itemsCount_one": "{{count}} öge",
+    "itemsCount_other": "{{count}} öge",
+    "empty": {
+      "playlists": "İlk oynatma listenizi oluşturun",
+      "reciters": "Henüz favori yok",
+      "downloads": "Henüz indirilen yok",
+      "loved": "Henüz beğenilen sure yok",
+      "bookmarks": "Henüz yer imi yok",
+      "notes": "Henüz not yok",
+      "uploads": "Henüz yükleme yok"
+    }
+  },
+  "bookmarksScreen": {
+    "count_one": "{{count}} yer imi",
+    "count_other": "{{count}} yer imi",
+    "removeBookmark": "Yer İmini Kaldır",
+    "openingIn": "Açılan rivayet",
+    "emptySubtitle": "Ayetleri burada görmek için yer imi ekleyin"
+  },
+  "notesScreen": {
+    "count_one": "{{count}} not",
+    "count_other": "{{count}} not",
+    "openVerse": "Ayeti Aç",
+    "editNote": "Notu Düzenle",
+    "deleteNote": "Notu Sil",
+    "emptySubtitle": "Ayetlere not ekleyerek burada görün"
+  },
+  "playlistsScreen": {
+    "count_one": "{{count}} oynatma listesi",
+    "count_other": "{{count}} oynatma listesi",
+    "emptyTitle": "Henüz oynatma listesi yok",
+    "emptySubtitle": "Burada görmek için oynatma listesi oluşturun",
+    "createNew": "Yeni Oynatma Listesi Oluştur"
+  },
+  "favoriteRecitersScreen": {
+    "title": "Favori Kâriler",
+    "removeFromFavorites": "Favorilerden Kaldır",
+    "emptyTitle": "Henüz favori kâri yok",
+    "emptySubtitle": "Burada görmek için kâri ekleyin",
+    "addReciters": "Kâri Ekle",
+    "searchPlaceholder": "Favori kârilerde ara"
+  },
+  "downloadsScreen": {
+    "surahsDownloaded_one": "{{count}} sure indirildi",
+    "surahsDownloaded_other": "{{count}} sure indirildi",
+    "removeAll": "Tüm İndirilenleri Kaldır",
+    "removeAllTitle": "Tüm İndirilenler Kaldırılsın mı?",
+    "removeAllConfirm": "Bu işlem, bu cihaza indirdiğiniz tüm sureleri siler. Daha sonra tekrar indirebilirsiniz.",
+    "removeReciterConfirm": "Bu işlem, {{reciter}} sesinden indirdiğiniz tüm sureleri bu cihazdan siler. Daha sonra tekrar indirebilirsiniz.",
+    "playAll": "Tümünü Oynat",
+    "emptySubtitle": "Burada görmek için sure indirin"
+  },
+  "lovedScreen": {
+    "allDownloaded": "Tümü İndirildi",
+    "downloadAll": "Tümünü İndir",
+    "unloveAll": "Tüm Beğenilenleri Kaldır",
+    "unloveAllTitle": "Tüm Beğenilen Sureler Kaldırılsın mı?",
+    "unloveAllConfirm": "Bu işlem, Beğenilenler listenizdeki tüm sureleri kaldırır. Bu işlem geri alınamaz.",
+    "emptySubtitle": "Burada görmek için sureleri beğenin",
+    "alreadyDownloadedTitle": "Zaten İndirildi",
+    "alreadyDownloadedMessage": "Beğenilen tüm sureler zaten indirilmiş.",
+    "downloadCompleteTitle": "İndirme Tamamlandı",
+    "downloadCompleteMessage": "Beğenilen tüm sureler indirildi.",
+    "downloadErrorTitle": "İndirme Hatası",
+    "downloadErrorMessage": "Bazı indirmeler başarısız olmuş olabilir.",
+    "downloadFailedMessage": "Hiçbir sure indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin.",
+    "downloadPartialTitle": "İndirme Bitti",
+    "downloadPartialMessage": "İndirilen: {{downloaded}}. Başarısız: {{failed}}. Kalanları yeniden denemek için Tümünü İndir'i tekrar seçin."
+  },
+  "uploadsScreen": {
+    "recitationsCount_one": "{{count}} tilavet",
+    "recitationsCount_other": "{{count}} tilavet",
+    "removeAll": "Tüm Yüklemeleri Kaldır",
+    "removeAllTitle": "Tüm Yüklemeler Kaldırılsın mı?",
+    "removeAllConfirm": "Bu işlem, içe aktardığınız tüm tilavetleri bu cihazdan kalıcı olarak siler. Bu işlem geri alınamaz.",
+    "emptySubtitle": "Burada görmek için tilavet yükleyin",
+    "opening": "Açılıyor…",
+    "addRecitation": "Tilavet Ekle",
+    "untagged": "Etiketsiz",
+    "verseShort": "Ayet {{verse}}",
+    "recordingType": {
+      "salah": "Namaz",
+      "studio": "Stüdyo"
+    },
+    "category": {
+      "dua": "Dua",
+      "lecture": "Sohbet",
+      "tafsir": "Tefsir",
+      "other": "Diğer"
+    }
+  },
+  "playlistModal": {
+    "newTitle": "Yeni Oynatma Listesi",
+    "editTitle": "Oynatma Listesini Düzenle",
+    "namePreview": "Oynatma Listeniz",
+    "nameLabel": "Oynatma Listesi Adı",
+    "namePlaceholder": "Ad"
+  },
+  "searchModal": {
+    "placeholder": "Oynatma listeleri, kâriler, sureler, rivayetlerde ara…",
+    "emptyTitle": "Koleksiyonunuzda Arayın",
+    "emptySubtitle": "Oynatma listeleri, kâriler, sureler, rivayetler ve indirilenlerde arayın",
+    "searching": "Aranıyor…",
+    "tryDifferent": "Farklı anahtar kelimeler deneyin",
+    "resultsCount_one": "{{count}} sonuç",
+    "resultsCount_other": "{{count}} sonuç",
+    "unknownReciter": "Bilinmeyen Kâri",
+    "inPlaylist": "{{reciter}} • \"{{playlist}}\" listesinde",
+    "lovedBy": "Beğenilen • {{reciter}}",
+    "downloadedTitle": "İndirilen: {{surah}}",
+    "rewayatAvailable_one": "{{count}} rivayet mevcut",
+    "rewayatAvailable_other": "{{count}} rivayet mevcut",
+    "rewayahBy": "{{reciter}} · {{rewayah}}",
+    "typeLoved": "Beğenilen",
+    "typeInPlaylist": "Oynatma Listesinde"
+  },
+  "playlistDetail": {
+    "empty": "Bu oynatma listesinde sure yok",
+    "notFound": "Bu oynatma listesi artık mevcut değil"
+  },
+  "reciterDownloads": {
+    "empty": "Bu kâri için indirilen kayıt yok"
+  },
+  "systemPlaylist": {
+    "curatedBadge": "{{appName}} Seçkisi",
+    "withReciter": "Kâri: {{reciter}}",
+    "durationHoursMinutes": "{{hours}} sa {{minutes}} dk",
+    "durationHours": "{{hours}} sa",
+    "durationMinutes": "{{minutes}} dk",
+    "noReciterTitle": "Uygun Kâri Bulunamadı",
+    "noReciterMessage": "Bu oynatma listesindeki tüm sureleri okuyan bir kâri bulunamadı. Lütfen başka bir liste deneyin.",
+    "errorTitle": "Hata",
+    "playFailed": "Oynatma listesi oynatılamadı. Lütfen tekrar deneyin.",
+    "shuffleFailed": "Oynatma listesi karıştırılamadı. Lütfen tekrar deneyin.",
+    "playTrackFailed": "Kayıt oynatılamadı. Lütfen tekrar deneyin."
+  },
+  "playlistItem": {
+    "subtitle": "Oynatma Listesi • {{surahs}}"
+  },
+  "reciterDownloadsItem": {
+    "subtitle": "İndirilen • {{surahs}}"
+  },
+  "followAlongBadge": "Tilavet Takibi"
+}

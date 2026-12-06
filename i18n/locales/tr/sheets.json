@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "Tilavet Takibi",
+    "description": "Mevcut kâri ayet ayet oynatmayı desteklemiyor. Bunun yerine şu kârilerden birini deneyin:"
+  },
+  "playbackSpeed": {
+    "title": "Oynatma Hızı",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Uyku Zamanlayıcısı",
+    "secondsRemaining_one": "{{count}} saniye kaldı",
+    "secondsRemaining_other": "{{count}} saniye kaldı",
+    "minutesRemaining_one": "{{count}} dakika kaldı",
+    "minutesRemaining_other": "{{count}} dakika kaldı",
+    "minutesOption_one": "{{count}} dk",
+    "minutesOption_other": "{{count}} dk",
+    "turnOff": "Zamanlayıcıyı Kapat"
+  },
+  "mushafLayout": {
+    "readingTheme": "Okuma Teması"
+  },
+  "themeContent": {
+    "empty": "Bu ayet için konusal veri bulunmuyor.",
+    "passage": "Bölüm",
+    "verses": "Ayetler"
+  },
+  "note": {
+    "title": "{{ref}} için Not",
+    "editTitle": "{{ref}} Notunu Düzenle",
+    "placeholder": "Notunuzu buraya yazın…",
+    "save": "Notu Kaydet",
+    "update": "Notu Güncelle",
+    "delete": "Notu Sil",
+    "titleWithoutRef": "Not",
+    "editTitleWithoutRef": "Notu Düzenle"
+  },
+  "highlight": {
+    "title": "Vurgu Rengi",
+    "chooseColor": "RENK SEÇİN",
+    "remove": "Vurguyu Kaldır"
+  },
+  "rewayatInfo": {
+    "title": "Rivayetler Hakkında",
+    "readMore": "devamını oku",
+    "showLess": "daha az göster",
+    "available": "Mevcut Rivayetler",
+    "explanation": "Rivayet (رواية, çoğulu: رِوَايَات), daha geniş bir kıraat (قِرَاءَة, çoğulu: قِرَاءَات) ekolü içindeki belirli bir nakil yolunu temsil eden Kur'an okuma biçimidir.\n\nKıraatler, meşhur kıraat imamlarına nispet edilen başlıca Kur'an okuma ekolleriyken; rivayetler bu kıraatlerin Hz. Muhammed ﷺ Efendimiz'e ulaşan sened zincirleriyle aktarılan özel okunuş yollarıdır.\n\n\"Kur'an yedi harf üzere indirilmiştir; ondan kolayınıza geleni okuyunuz.\"\n- Sahîh-i Buhârî 2419, Sahîh-i Müslim 818\n\nGünümüzde en yaygın kullanılan rivayet Hafs an Âsım'dır (حَفْص عَن عَاصِم); basılı mushafların büyük çoğunluğunda esas alınır ve dünya genelindeki Müslümanların çoğu tarafından hemen tanınır.\n\nHer rivayette telaffuz, med veya mahreçlerde küçük farklılıklar bulunabilir. Bu farklar tamamen sesletim düzeyindedir ve Kur'an metninin manasını asla değiştirmez; zira tamamı titizlikle muhafaza edilmiş sahih kıraat vecihleridir."
+  },
+  "wordReadings": {
+    "title": "Kıraatler",
+    "alike": "8 rivayetin tamamında aynı şekilde okunur",
+    "alikeWithSilah": "8 rivayetin tamamında aynı şekilde okunur; {{names}} rivayetinde sıla vardır",
+    "differs": "Rivayetler arasında farklı okunur",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Hafs'tan farklı",
+    "notRead": "Okunmaz",
+    "current": "Mevcut",
+    "readTogetherNext": "Sonraki kelimeyle birlikte okunur",
+    "readTogetherPrevious": "Önceki kelimeyle birlikte okunur",
+    "writtenJoined": "{{names}} rivayetinde tek kelime olarak yazılır",
+    "writtenApart": "{{names}} rivayetinde iki kelime olarak yazılır",
+    "verseEndHere": "{{names}} rivayetinde {{verse}}. ayet bu kelimeden sonra biter",
+    "noVerseEndHere": "{{names}} rivayetinde bu kelimeden sonra ayet sonu yoktur",
+    "basmalaUnnumbered": "{{names}} rivayetinde Besmele Fatiha'dan bir ayet sayılmaz",
+    "contextNotCovered": "{{rewayah}}, kapsanan 8 rivayet arasında değildir",
+    "scope": "On kıraat imamının dördünden 8 rivayeti kapsar. Med miktarı ve teshîl gibi çoğu eda kuralı farkı listelenmez.",
+    "source": "Her rivayetin metni, Kral Fehd Kur'an-ı Kerim Basım Kompleksi rivayet baskılarından alınmıştır.",
+    "loadFailed": "Kıraatler yüklenemedi.",
+    "groupA11y": "{{text}}, okuyanlar: {{narrators}}",
+    "groupA11yCurrent": "{{text}}, okuyanlar: {{narrators}}, mevcut rivayet dâhil",
+    "notReadA11y": "{{narrators}} tarafından okunmaz",
+    "notReadA11yCurrent": "{{narrators}} tarafından okunmaz, mevcut rivayet dâhil",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Koleksiyona Ekle",
+    "uploadRecitation": "Tilavet Yükle",
+    "createPlaylist": "Yeni Oynatma Listesi Oluştur",
+    "addFavoriteReciter": "Favori Kâri Ekle"
+  },
+  "selectReciter": {
+    "title": "Kâri Seç",
+    "useDefault": "Varsayılan Kâriyi Kullan",
+    "random": "Rastgele Kâri",
+    "browseAll": "Tüm Kârilere Göz At",
+    "askEveryTime": "Her seferinde sor",
+    "surahUnavailable": "{{reciter}} için {{surah}} kaydı bulunmuyor",
+    "surahUnavailableHint": "Bunun için başka bir kâri seçin."
+  },
+  "copy": {
+    "optionsTitle": "Kopyalama Seçenekleri",
+    "optionsSubtitle": "Ne kopyalanacağını seçin",
+    "selectContent": "İÇERİK SEÇİN",
+    "arabic": "Arapça",
+    "transliteration": "Okunuş",
+    "verseReference": "Ayet Kaynağı",
+    "copyToClipboard": "Panoya Kopyala",
+    "quranReference": "Kur'an {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Yeni Oynatma Listesi",
+    "editTitle": "Oynatma Listesini Düzenle",
+    "previewName": "Oynatma Listeniz",
+    "nameLabel": "Oynatma Listesi Adı",
+    "namePlaceholder": "örn. Sabah Tilavetleri"
+  },
+  "favoriteReciters": {
+    "title": "Favori Kâriler",
+    "selected_one": "{{count}} seçildi",
+    "selected_other": "{{count}} seçildi",
+    "rewayatCount_one": "{{count}} rivayet",
+    "rewayatCount_other": "{{count}} rivayet"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Kâri ara…",
+    "empty": "Kâri bulunamadı"
+  },
+  "adhkarLayout": {
+    "title": "Zikir Görünümü",
+    "arabicText": "Arapça Metin",
+    "fontSize": "Yazı Boyutu",
+    "showTranslation": "Çeviriyi Göster",
+    "showTransliteration": "Okunuşu Göster"
+  },
+  "share": {
+    "title": "Ayeti Paylaş",
+    "showBasmallah": "Besmeleyi Göster",
+    "showWatermark": "Filigranı Göster",
+    "asImage": "Görsel Olarak Paylaş",
+    "asText": "Metin Olarak Paylaş",
+    "link": "Bağlantı Paylaş",
+    "reference": "Kur'an {{ref}}",
+    "referenceWithRewayah": "Kur'an {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Hata",
+    "addFailed": "Sure oynatma listesine eklenemedi",
+    "createFailed": "Oynatma listesi oluşturulamadı",
+    "loved": "Beğenilenler",
+    "creating": "Oluşturuluyor…",
+    "yourPlaylists": "Oynatma Listeleriniz",
+    "empty": "Henüz oynatma listesi yok. Yukarıdan ilk listenizi oluşturun!"
+  },
+  "options": {
+    "playNow": "Şimdi Oynat",
+    "addToQueue": "Sıraya Ekle",
+    "addToLoved": "Beğenilenlere Ekle",
+    "removeFromLoved": "Beğenilenlerden Kaldır",
+    "addToCollection": "Koleksiyona Ekle",
+    "learnAboutSurah": "Sure Hakkında Bilgi",
+    "aboutSurah": "{{surah}} Hakkında",
+    "editDetails": "Ayrıntıları Düzenle",
+    "goToReciter": "Kâriye Git",
+    "downloading": "İndiriliyor %{{percent}}",
+    "downloaded": "İndirildi",
+    "shareListen": "{{appName}} uygulamasında {{surah}}. sureyi dinle",
+    "shareListenSurah": "{{appName}} uygulamasında {{surah}} tilavetini dinle",
+    "removeFromPlaylist": "Oynatma Listesinden Kaldır",
+    "downloadFailedTitle": "{{surah}} indirilemedi",
+    "downloadFailedHint": "İnternet bağlantınızı kontrol edip tekrar deneyin.",
+    "downloadOfflineHint": "Çevrimdışısınız. İnternete bağlanıp tekrar deneyin."
+  },
+  "uploads": {
+    "untagged": "Etiketsiz",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Sohbet",
+      "tafsir": "Tefsir",
+      "other": "Diğer"
+    },
+    "versesRange": "Ayetler {{from}}-{{to}}",
+    "verse": "Ayet {{verse}}",
+    "salah": "Namaz",
+    "studio": "Stüdyo",
+    "deleteTitle": "Tilaveti Sil",
+    "deleteMessage": "\"{{title}}\" silinsin mi?",
+    "uploadedAudio": "Yüklenen Ses",
+    "upload": "Yükleme"
+  },
+  "organize": {
+    "categoryDua": "Dua",
+    "unknownDuration": "Bilinmeyen süre",
+    "type": "Tür",
+    "surah": "Sure",
+    "searchSurahs": "Sure ara…",
+    "verseRangeOptional": "Ayet aralığı (isteğe bağlı)",
+    "ofVerses_one": "/ {{count}} ayet",
+    "ofVerses_other": "/ {{count}} ayet",
+    "title": "Başlık",
+    "titlePlaceholder": "örn. Sabah Zikirleri",
+    "category": "Kategori",
+    "searchReciters": "Kâri ara…",
+    "createReciter": "\"{{name}}\" oluştur",
+    "customReciter": "Özel kâri",
+    "moreOptions": "Diğer Seçenekler",
+    "rewayah": "Rivayet",
+    "style": "Üslup",
+    "recording": "Kayıt"
+  },
+  "verseActions": {
+    "highlight": "Vurgula",
+    "addNote": "Not Ekle",
+    "similarVerses": "Benzer Ayetler",
+    "sharedPhrases": "Ortak İfadeler",
+    "translation": "Meal",
+    "tafseer": "Tefsir",
+    "contentSettings": "Meal ve tefsir ayarları",
+    "theme": "Konu",
+    "wordByWord": "Kelime Kelime",
+    "playSelection": "Seçimi Oynat",
+    "playFromHere": "Buradan Oynat",
+    "repeat": "Tekrar",
+    "bookmark": "Yer İmi Ekle",
+    "removeBookmark": "Yer İmini Kaldır",
+    "communityReflections": "Topluluk Tefekkürleri",
+    "unnumbered": "{{rewayah}} rivayetinde numaralı bir ayet değildir.",
+    "loadFailed": "{{rewayah}} rivayeti metni yüklenemedi.",
+    "loadingText": "{{rewayah}} rivayeti metni yükleniyor",
+    "irab": "İrab",
+    "wordStudy": "Kelime İncelemesi",
+    "rootSearch": "Kök araması"
+  },
+  "mushafPlayer": {
+    "title": "Oynatma Ayarları",
+    "selectRange": "Aralık Seç",
+    "startingVerse": "Başlangıç Ayeti",
+    "endingVerse": "Bitiş Ayeti",
+    "reciter": "Kâri",
+    "play": "Oynat",
+    "reciterPickerSubtitle": "Ayet ayet ses desteği olan kâriler"
+  },
+  "playlistContext": {
+    "edit": "Oynatma Listesini Düzenle",
+    "download": "Oynatma Listesini İndir",
+    "delete": "Oynatma Listesini Sil",
+    "deleteTitle": "Oynatma Listesini Sil",
+    "deleteMessage": "\"{{name}}\" silinsin mi? Bu işlem geri alınamaz.",
+    "emptyTitle": "Boş Oynatma Listesi",
+    "emptyMessage": "Bu oynatma listesi boş.",
+    "alreadyDownloadedTitle": "Zaten İndirildi",
+    "alreadyDownloadedMessage": "Bu oynatma listesindeki tüm ögeler zaten indirilmiş.",
+    "completeTitle": "İndirme Tamamlandı",
+    "completeMessage_one": "\"{{name}}\" listesinden {{count}} öge başarıyla indirildi.",
+    "completeMessage_other": "\"{{name}}\" listesinden {{count}} öge başarıyla indirildi.",
+    "failedTitle": "İndirme Başarısız",
+    "failedMessage": "Oynatma listesi indirilirken bir hata oluştu. Lütfen tekrar deneyin.",
+    "partialTitle": "İndirme Eksik Kaldı",
+    "partialMessage": "\"{{name}}\" listesinden {{total}} ögeden {{downloaded}} tanesi indirildi. Kalanları indirmek için tekrar deneyin.",
+    "downloadingPlaylist": "Oynatma listesi indiriliyor…",
+    "itemsProgress_one": "{{current}} / {{count}} öge",
+    "itemsProgress_other": "{{current}} / {{count}} öge"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Oynatmaya devam et",
+    "addToQueue": "Sıraya ekle",
+    "goToReciter": "Kâriye git",
+    "addReciterToFavorites": "Kâriyi favorilere ekle",
+    "removeReciterFromFavorites": "Kâriyi favorilerden kaldır",
+    "addToLoved": "Beğenilenlere ekle",
+    "removeFromLoved": "Beğenilenlerden kaldır",
+    "addToCollection": "Koleksiyona ekle",
+    "removeFromRecents": "Son dinlenenlerden kaldır",
+    "shareRecitation": "{{appName}} uygulamasında {{reciter}} sesinden {{surah}} tilavetini dinle",
+    "shareReciter": "{{appName}} uygulamasında {{reciter}} tilavetini dinle"
+  },
+  "downloadOptions": {
+    "removeTitle": "İndirileni Kaldır",
+    "removeMessage": "Bu indirilen kaydı kaldırmak istediğinizden emin misiniz?"
+  },
+  "translationContent": {
+    "notAvailable": "Meal mevcut değil",
+    "switch": "Değiştir",
+    "prev": "Önceki",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Tekrar Ayarları",
+    "verseRange": "Ayet aralığı",
+    "from": "Başlangıç",
+    "to": "Bitiş",
+    "playSpeed": "Oynatma hızı",
+    "eachVerse": "Her ayeti tekrarla",
+    "range": "Aralığı tekrarla",
+    "start": "Başlat",
+    "loop": "Sürekli",
+    "times_one": "{{count}} kez",
+    "times_other": "{{count}} kez"
+  },
+  "percent": "%{{value}}",
+  "ambient": {
+    "title": "Ortam Sesleri",
+    "none": "Yok",
+    "volume": "Ses Düzeyi",
+    "sounds": {
+      "rain": "Yağmur",
+      "forest": "Orman",
+      "ocean": "Okyanus",
+      "stream": "Dere",
+      "thunder": "Gök Gürültüsü",
+      "fireplace": "Şömine",
+      "wind": "Rüzgâr"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "ORTAK İFADELER",
+    "sharedPhrasesTitle": "Ortak İfadeler",
+    "similarWording": "BENZER LAFIZLAR",
+    "similarWordingTitle": "Benzer Lafızlar",
+    "foundIn_one": "{{count}} ayette geçiyor",
+    "foundIn_other": "{{count}} ayette geçiyor",
+    "goToVerse": "Ayete git",
+    "more_one": "+{{count}} daha",
+    "more_other": "+{{count}} daha",
+    "empty": "Bu ayet için benzer ayet bulunamadı."
+  },
+  "tafseerContent": {
+    "emptyTitle": "İndirilmiş Tefsir Yok",
+    "emptyMessage": "Bir tefsir indirip açıklamaları görüntülemek için buraya dokunun.",
+    "select": "Tefsir Seç",
+    "versesRange": "AYETLER {{range}}",
+    "notAvailable": "Bu ayet için tefsir mevcut değil"
+  },
+  "communityReflections": {
+    "loadFailed": "Tefekkürler yüklenemedi. Daha sonra tekrar deneyin.",
+    "empty": "Henüz tefekkür yok",
+    "count_one": "{{count}} tefekkür",
+    "count_other": "{{count}} tefekkür",
+    "openLabel": "{{author}} tarafından paylaşılan tefekkürü aç"
+  },
+  "selectionFailure": {
+    "unnumbered": "{{rewayah}} rivayetinde numaralı bir ayet değildir",
+    "loadFailed": "{{rewayah}} rivayeti metni yüklenemedi",
+    "nothingDone": {
+      "copied": "Hiçbir şey kopyalanmadı.",
+      "shared": "Hiçbir şey paylaşılmadı.",
+      "saved": "Hiçbir şey kaydedilmedi.",
+      "played": "Hiçbir şey oynatılmadı."
+    },
+    "nothingDoneRetry": {
+      "copied": "Hiçbir şey kopyalanmadı. Lütfen tekrar deneyin.",
+      "shared": "Hiçbir şey paylaşılmadı. Lütfen tekrar deneyin.",
+      "saved": "Hiçbir şey kaydedilmedi. Lütfen tekrar deneyin.",
+      "played": "Hiçbir şey oynatılmadı. Lütfen tekrar deneyin."
+    },
+    "nothingToCopy": "Kopyalanacak içerik yok",
+    "nothingToShare": "Paylaşılacak içerik yok",
+    "noOwnText": "{{rewayah}} rivayetinde bu seçim komşu bir ayetin parçası olarak okunur."
+  },
+  "whichAyah": {
+    "title": "Hangi ayet?",
+    "intro": {
+      "onDevice": "Tanıma işlemi telefonunuzda çalışır. Ses asla yüklenmez ve çevrimdışı çalışır.",
+      "download": "Mikrofon izni ve tek seferlik {{size}} MB indirme gerekir.",
+      "hafs": "Hafs tilavetini tanır. Ayeti bulur; tecvid kontrolü yapmaz.",
+      "start": "Mikrofona izin ver ve indir",
+      "notNow": "Şimdi değil"
+    },
+    "downloading": "Tanıma modeli indiriliyor… %{{percent}}",
+    "loading": "Hazırlanıyor…",
+    "listening": "Dinleniyor…",
+    "listeningHint": "Tilavet edin veya telefonunuzu kâriye yaklaştırın.",
+    "paused": "Arama veya ses bitene kadar duraklatıldı…",
+    "following": "Tilavet takip ediliyor",
+    "ayahHeading": "{{surah}} · Ayet {{ayah}}",
+    "twinsTitle": "Aynı ifadeler şurada da geçiyor",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Mushaf'ta aç",
+    "listenAgain": "Tekrar dinle",
+    "notFound": "Bu tilavetin yeri bulunamadı.",
+    "notFoundHint": "Daha az gürültülü bir ortamda kâriye daha yakın deneyin.",
+    "openSettings": "Ayarları Aç",
+    "errors": {
+      "permission": "Ayarlar'dan Bayaan uygulamasına mikrofon izni verin.",
+      "download": "Tanıma modeli indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
+      "mic": "Mikrofon durdu.",
+      "interrupted": "Başka bir uygulama sesi kullandığı için dinleme durduruldu.",
+      "other": "Dinleme başlatılırken bir sorun oluştu."
+    },
+    "stopped": "Dinleme durduruldu."
+  },
+  "recitationIntro": {
+    "title": "Tilavetimi takip et",
+    "follows": "Siz okudukça sayfa sizi ayet ayet ve kelime kelime takip eder, ilerledikçe sayfaları çevirir.",
+    "private": "Tanıma işlemi telefonunuzda çalışır. Sesiniz asla yüklenmez ve çevrimdışı çalışır.",
+    "download": "Mikrofon izni ve tek seferlik {{size}} MB indirme gerekir.",
+    "hafs": "Hafs tilavetini takip eder. Yerinizi bulur; tecvid kontrolü yapmaz.",
+    "start": "Mikrofona izin ver ve indir",
+    "notNow": "Şimdi değil"
+  },
+  "recitationSummary": {
+    "title": "Tilavetinizden sonra",
+    "rangeOneSurah": "{{surah}} · ayetler {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · ayet {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Bu kez kontrol edilecek bir şey yok.",
+    "worthChecking": "Kontrol etmeye değer",
+    "flagRef": "{{surah}} · ayet {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Bu ayeti atlamış olabilirsiniz.",
+      "skippedWord": "Burada bir kelime atlanmış olabilir.",
+      "similarAyah": "Burada benzer bir ayete geçilmiş olabilir.",
+      "differentWord": "Burada bir kelime farklı okunmuş olabilir."
+    },
+    "addedRef": "{{surah}} · ayet {{ayah}} · {{word}}. kelimeden önce",
+    "wordRef": "{{surah}} · ayet {{ayah}} · {{word}}. kelime",
+    "markKinds": {
+      "missed": "Bu kelimeyi atlamış olabilirsiniz.",
+      "wrong": "Burada farklı bir kelime söylemiş olabilirsiniz.",
+      "added": "Burada fazladan bir kelime duyulmuş olabilir.",
+      "corrected": "Geri dönüp doğru okudunuz."
+    },
+    "show": "Göster",
+    "retry": "Tekrar Dene",
+    "readCorrectly": "Doğru okudum",
+    "footnote": "Bunlar telefonun duyduğu olası sapmalardır. Tecvid veya hareke kontrolü yapmaz; bunu bir hoca değerlendirir."
+  },
+  "recitationMistake": {
+    "listen": "Bu ayeti dinle",
+    "listenNote": "Dinlemek bu tilaveti sonlandırır. Yeniden başlamak için mikrofona dokunun.",
+    "continue": "Devam Et"
+  },
+  "practice": {
+    "title": "Alıştırma",
+    "reciteFromMemory": "Ezberden oku",
+    "showAyah": "Ayeti göster",
+    "hideAyah": "Ayeti gizle",
+    "verdict": {
+      "clean": "Bu kez hatasız.",
+      "flagged": "Yine de kontrol etmeye değer:",
+      "partial": "Sonuna gelmeden durdunuz.",
+      "other": "Farklı bir ayet gibi duyuldu.",
+      "nothing": "Bayaan ayeti duyamadı."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "İrab kitapları",
+    "showAll": "Tüm ayet",
+    "showWord": "Tek kelime",
+    "wordOf": "{{total}} kelimeden {{n}}. kelime",
+    "wordN": "{{n}}. kelime",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Mukadder",
+    "agreed": "İki bağımsız analiz tarafından doğrulandı",
+    "loadFailed": "İrab yüklenemedi.",
+    "sources": "Kelime irabları The Quranic Treebank'ten (Quranic Arabic Corpus, Leeds Üniversitesi tabanlı) üretilmiş ve MASAQ (Ürdün Üniversitesi) ile kelime kelime karşılaştırılarak doğrulanmıştır. İki kaynağın bir kelimeyi farklı yorumladığı yerlerde diğer görüş «وجه آخر» başlığıyla gösterilir. Sarf verileri (kök, vezin, fiil babı, sayı ve cinsiyet) aynı derlemden alınmıştır; geçiş sayıları tüm Kur'an içindir. Hafs metnine göre gösterilir.",
+    "booksNote": "Her bölüm bu ayeti ele alan kitap sayfasıdır; bu nedenle komşu ayetleri de kapsayabilir.",
+    "noBooks": "Bu kitaplarda bu ayet için bir bölüm bulunmuyor.",
+    "passageRef": "Cilt {{part}}, s. {{page}}",
+    "readMore": "Devamını oku",
+    "readLess": "Daha az göster",
+    "booksSources": "Metin kaynağı: Quranpedia (quranpedia.net).",
+    "morphology": "Sarf (Morfoloji)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Arapça anlamı",
+      "sources": "Metin kaynağı: {{source}}."
+    },
+    "rasm": {
+      "title": "Resm (Yazım)",
+      "uthmani": "Mushaf",
+      "imlaei": "Standart",
+      "kind": {
+        "hadhf": "Hazif (Eksiltme)",
+        "ziyada": "Ziyade (Ekleme)",
+        "badal": "Bedel (Değiştirme)",
+        "hamz": "Hemze",
+        "wasl": "Vasıl (Bitiştirme)",
+        "fasl": "Fasıl (Ayırma)"
+      },
+      "note": {
+        "hadhf": "{{letter}} harfi mushaf yazımında yer almaz.",
+        "ziyada": "Mushaf yazımında fazladan {{letter}} harfi bulunur.",
+        "badal": "Standart yazımdaki {{standard}} harfi mushafta {{mushaf}} olarak yazılır.",
+        "hamz": "Hemze, mushafta {{mushaf}}, standart yazımda {{standard}} biçiminde yazılır.",
+        "wasl": "Mushafta tek kelime olarak yazılır; standart yazımda ayrı yazılır.",
+        "fasl": "Mushafta ayrı yazılır; standart yazımda bitişik yazılır."
+      },
+      "sources": "Standart yazım kaynağı: {{source}}. Farklar mushaf yazımıyla harf harf karşılaştırılarak çıkarılmıştır; yalnızca mushafın kendi işaretleri, bilinen bir yazım kuralı veya manuel incelemeyle doğrulananlar gösterilir. Hafs metnine göre sunulur."
+    }
+  },
+  "wordView": {
+    "tabWords": "Kelimeler",
+    "tapWord": "İncelemek için bir kelimeye dokunun",
+    "previous": "Önceki",
+    "next": "Sonraki",
+    "previousWord": "Önceki kelime",
+    "nextWord": "Sonraki kelime",
+    "announce": "{{word}}, {{total}} kelimeden {{n}}. kelime",
+    "gridLabel": "{{verse}} kelimeleri",
+    "gridHint": "Kelimeler arasında gezinmek için Önceki ve Sonraki düğmelerini kullanın",
+    "loadFailed": "Kelimeler yüklenemedi.",
+    "noWords": "Bu ayet için kelime verisi mevcut değil.",
+    "wordRef": "{{verse}} · {{n}}. kelime",
+    "hafsNote": "Anlamlar, ses, irab, sarf ve resm bilgileri Hafs rivayeti içindir.",
+    "hafsNoteReadings": "Anlamlar, ses, irab, sarf ve resm bilgileri Hafs rivayeti içindir. Kıraatler bölümü {{rewayah}} rivayetinin okunuşunu gösterir.",
+    "playWord": "Kelimeyi dinle",
+    "audioFailed": "Oynatılamadı",
+    "studyWord": "{{word}} kelimesini incele",
+    "morphology": {
+      "searchRoot": "{{root}} kökünü ara"
+    }
+  }
+}

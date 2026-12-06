@@ -1,0 +1,443 @@
+{
+  "layout": {
+    "storage": "Depolama",
+    "about": "{{appName}} Hakkında",
+    "credits": "Emeği Geçenler",
+    "mushafSettings": "Mushaf Ayarları",
+    "defaultReciter": "Varsayılan Kâri",
+    "reciterChoice": "Kâri Seçimi",
+    "account": "Hesap",
+    "translations": "Mealler ve Tefsirler",
+    "readingTheme": "Okuma Teması",
+    "whatsNew": "Yenilikler"
+  },
+  "index": {
+    "appearance": "Görünüm",
+    "sections": {
+      "quran": "Kur'an",
+      "audio": "Ses ve Oynatma",
+      "appData": "Uygulama ve Veriler",
+      "feedback": "Geri Bildirim",
+      "about": "{{appName}} Hakkında"
+    },
+    "items": {
+      "mushafSettings": {
+        "title": "Mushaf Ayarları",
+        "description": "Kur'an görünüm seçeneklerini özelleştirin"
+      },
+      "translations": {
+        "title": "Mealler ve Tefsirler",
+        "description": "Kur'an meallerini ve tefsirlerini yönetin"
+      },
+      "defaultReciter": {
+        "title": "Varsayılan Kâri",
+        "description": "Tercih ettiğiniz kâriyi seçin"
+      },
+      "reciterChoice": {
+        "title": "Kâri Seçimi",
+        "description": "Kâri seçme yöntemini özelleştirin"
+      },
+      "storage": {
+        "title": "Depolama",
+        "description": "Depolama kullanımını görüntüleyin ve yönetin"
+      },
+      "rateApp": {
+        "title": "Değerlendirme Yaz",
+        "description": "Deneyiminizi başkalarıyla paylaşın"
+      },
+      "featureRequest": {
+        "title": "Özellik Önerileri",
+        "description": "İyileştirmeler ve yeni özellikler önerin"
+      },
+      "support": {
+        "title": "Yardım ve Destek",
+        "description": "{{appName}} kullanımında destek alın"
+      },
+      "whatsNew": {
+        "title": "Yenilikler",
+        "description": "Bu sürümdeki yeniliklere göz atın"
+      },
+      "about": {
+        "title": "{{appName}} Hakkında",
+        "description": "Misyonumuz hakkında daha fazla bilgi edinin"
+      },
+      "credits": {
+        "title": "Emeği Geçenler",
+        "description": "Katkıda bulunanları ve teşekkürleri görün"
+      },
+      "github": {
+        "title": "GitHub'da Katkıda Bulun",
+        "description": "{{appName}} artık açık kaynaklı. Yıldız verin, hata bildirin veya PR gönderin"
+      },
+      "terms": {
+        "title": "Kullanım Koşulları",
+        "description": "Kullanım koşullarımızı okuyun"
+      },
+      "privacy": {
+        "title": "Gizlilik Politikası",
+        "description": "Gizlilik politikamızı inceleyin"
+      }
+    },
+    "analytics": {
+      "section": "GİZLİLİK",
+      "title": "Anonim kullanım verilerini paylaş",
+      "description": "Anonim, kişisel olmayan kullanım istatistikleriyle {{appName}} uygulamasını geliştirmemize yardımcı olun. Adınız ve hesabınız asla paylaşılmaz."
+    }
+  },
+  "themePicker": {
+    "light": "Açık",
+    "dark": "Koyu",
+    "system": "Otomatik"
+  },
+  "about": {
+    "tagline": "Kur'an Tilavetinde Yol Arkadaşınız",
+    "alhamdulillahHeading": "Elhamdülillah",
+    "alhamdulillahBody": "Kitabına ve ümmete hizmet etme fırsatını bize nasip ettiği için Allah'a hamdolsun. İnsanları Kur'an-ı Kerim'in eşsiz tilavetiyle buluşturan bu platformu geliştirmekle şereflendirildiğimiz için derin bir şükran duyuyoruz.",
+    "missionHeading": "Misyonumuz",
+    "missionBody": "{{appName}}, Kur'an-ı Kerim'in güzel tilavetini herkes için erişilebilir kılmayı amaçlar. Dünyanın en seçkin kârileri ve {{appName}} Özel Kayıtları ile huzurlu ve sezgisel bir Kur'an dinleme deneyimi sunmak için çalışıyoruz.",
+    "featuresHeader": "Özellikler",
+    "features": {
+      "offlineDownloads": {
+        "title": "Çevrimdışı İndirmeler",
+        "description": "İnternet bağlantısı olmadan her zaman, her yerde dinlemek için sureleri indirin"
+      },
+      "customPlaylists": {
+        "title": "Özel Oynatma Listeleri",
+        "description": "Sevdiğiniz tilavetlerden oluşan kişisel oynatma listelerinizi oluşturun ve yönetin"
+      },
+      "browseByJuz": {
+        "title": "Cüze Göre Göz Atma",
+        "description": "Cüz bazlı düzenleme ve gruplandırmayla Kur'an'da kolayca gezinin"
+      },
+      "audioControls": {
+        "title": "Gelişmiş Ses Kontrolleri",
+        "description": "Kesintisiz oynatma ve ayarlanabilir tilavet hızıyla hassas oynatma kontrolü"
+      },
+      "highQualityAudio": {
+        "title": "Yüksek Kaliteli Ses",
+        "description": "Optimize edilmiş yayınla dünyanın en iyi kârilerinden berrak tilavetler"
+      },
+      "curatedCollections": {
+        "title": "Özel Seçkiler",
+        "description": "Farklı vakit ve konular için özenle hazırlanmış sure seçkileri"
+      },
+      "personalization": {
+        "title": "Kişiselleştirme",
+        "description": "Temaları, vurgu renklerini ve ses ayarlarını zevkinize göre özelleştirin"
+      }
+    },
+    "comingSoonHeader": "Yakında",
+    "comingSoonIntro": "Kur'an yolculuğunuzu zenginleştirecek daha fazla özellik sunmak için var gücümüzle çalışıyoruz; bunlardan bazıları:",
+    "comingSoon": {
+      "translations": {
+        "title": "Çoklu Mealler",
+        "description": "Manaları daha iyi anlamak için farklı dillerdeki Kur'an meallerine erişin"
+      },
+      "wordByWord": {
+        "title": "Kelime Kelime Takip",
+        "description": "Takip etmenizi ve öğrenmenizi kolaylaştırmak için tilavetle eş zamanlı gerçek zamanlı kelime vurgulaması"
+      },
+      "bookmarking": {
+        "title": "Akıllı Yer İmleri",
+        "description": "Sevdiğiniz ayetleri kaydedin ve sureler boyunca ilerlemenizi takip edin"
+      },
+      "learningTools": {
+        "title": "Öğrenme Araçları",
+        "description": "Kur'an'ı daha iyi ezberlemenize ve anlamanıza yardımcı olan etkileşimli özellikler"
+      },
+      "community": {
+        "title": "Topluluk Özellikleri",
+        "description": "Başkalarıyla bağlantı kurun, yolculuğunuzu paylaşın ve Kur'an deneyiminizi birlikte büyütün"
+      }
+    },
+    "commitmentHeading": "Taahhüdümüz",
+    "commitmentBody": "Sürekli gelişmeye ve en yüksek kalite standartlarını korumaya kararlıyız. Ekibimiz, {{appName}} uygulamasının Kur'an tilaveti için güvenilir ve hürmetli bir platform olarak kalması için özenle çalışmaktadır. İnşallah, Allah'ın yardımıyla ümmete daha iyi hizmet etmek için bu özellikleri geliştirip iyileştirmeye devam edeceğiz. Bu mübarek yolculukta desteğiniz ve geri bildirimleriniz için müteşekkiriz."
+  },
+  "credits": {
+    "intro": "{{appName}}, bu projelerin, kurumların ve kişilerin olağanüstü katkıları olmadan mümkün olmazdı. Müslüman topluluğa ve teknoloji dünyasına sundukları emekler için derin şükranlarımızı sunarız.",
+    "footer": "{{appName}} ekibi tarafından ❤️ ile yapıldı",
+    "sections": {
+      "quranData": "Kur'an Verileri",
+      "audioSources": "Ses Kaynakları",
+      "adhkarSources": "Zikir Kaynakları",
+      "designResources": "Tasarım Kaynakları",
+      "openSource": "Açık Kaynak Kütüphaneler",
+      "specialThanks": "Özel Teşekkürler"
+    },
+    "items": {
+      "qul": "Tarteel tarafından sunulan gelişmiş Kur'an verileri ve kelime düzeyinde bilgiler",
+      "quranicTreebank": "NoorBayan tarafından hazırlanan tüm Kur'an'ın kelime kelime irab (sözdizimi) analizi (MIT). Sarf/morfoloji verileri Quranic Arabic Corpus kaynaklıdır (GNU GPL)",
+      "quranicCorpus": "İrab ile Kur'an kelime ve kök aramasının dayandığı morfoloji verileri (kelime türü, kök, sözlük maddesi, irab hâli ve kip), Dr. Kais Dukes, Leeds Üniversitesi (GNU GPL, derlem kullanım koşullarına tabidir)",
+      "masaq": "Her kelimeyi karşılaştırmalı olarak doğrulamak için kullanılan bağımsız irab verileri, Sawalha ve ark., Ürdün Üniversitesi (CC BY 4.0)",
+      "quranpedia": "Ukberî ve Nehhâs'ın klasik irab kitapları ile kelimelerin Arapça anlamları için İbnü'l-Hâim'in et-Tibyân eseri",
+      "tanzilText": "Kur'an'ın standart (imlâî) yazımı, Basit sürüm 1.1; her kelimenin resmini göstermek için mushaf yazımıyla harf harf karşılaştırılır (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/)",
+      "quranFoundation": "Quran.com tarafından sağlanan kapsamlı Kur'an API hizmetleri",
+      "kfgqpcTitle": "Kral Fehd Kur'an-ı Kerim Basım Kompleksi",
+      "kfgqpc": "Mushaf'ta ve Kelime İncelemesi'nin Kıraatler bölümünde gösterilen Verş, Kâlûn, Bezzî, Kunbül, Dûrî, Sûsî ve Şu'be rivayetlerinin resmî metinleri",
+      "mp3quran": "Kapsamlı kâri arşivi",
+      "alafasyTitle": "Mişârî Râşid el-Afâsî",
+      "alafasy": "Sabah ve akşam zikirleri, Kur'an duaları ve diğer Hısnü'l-Müslim zikirleri",
+      "duraihimTitle": "Hamed ed-Düreyhim, IslamHouse.com",
+      "duraihim": "Hısnü'l-Müslim zikir ses kayıtları",
+      "removalTitle": "İçerik kaldırma",
+      "removal": "Hak sahipleri herhangi bir içeriğin kaldırılmasını {{supportUrl}} üzerinden talep edebilir.",
+      "hisnmuslim": "Zikir metinleri, çevirileri ve okunuşları",
+      "tanzil": "Kur'an Latin harfli okunuşu",
+      "wikipediaNames": "Esmaül Hüsna anlamları, Vikipedi katkıda bulunanları, CC BY-SA 4.0",
+      "fitrahive": "Üç sabah ve akşam zikrinin okunuşları, MIT Lisansı",
+      "svgrepo": "Güzel açık kaynak simgeler ve illüstrasyonlar",
+      "manropeTitle": "Manrope Yazı Tipi",
+      "manrope": "Modern geometrik sans-serif yazı tipi ailesi",
+      "uthmaniTitle": "Osmanî Yazı Tipi",
+      "uthmani": "Kral Fehd Kur'an-ı Kerim Basım Kompleksi'nin Osmanî Hafs Kur'an yazı tipi",
+      "quranComTitle": "Quran.com Kaynakları",
+      "quranCom": "Sure adı SVG'leri ve simgeleri",
+      "reactNative": "Temel uygulama çerçevesi",
+      "expo": "Geliştirme platformu",
+      "reanimated": "Animasyon kütüphanesi",
+      "contributorsTitle": "Katkıda Bulunanlar",
+      "contributors": "{{appName}} uygulamasını daha iyi hâle getirmeye yardımcı olan herkes",
+      "betaTestersTitle": "Beta Test Kullanıcıları",
+      "betaTesters": "Değerli geri bildirimleri ve önerileri için",
+      "communityTitle": "Müslüman Topluluğu",
+      "community": "Sürekli destekleri ve rehberlikleri için"
+    }
+  },
+  "defaultReciter": {
+    "changeHeader": "Varsayılan Kâriyi Değiştir",
+    "searchPlaceholder": "Kâri ara…",
+    "completeOnly": "Yalnızca tüm Kur'an'ı okuyan kâriler gösterilir",
+    "noResults": "Kâri bulunamadı"
+  },
+  "reciterChoice": {
+    "subtitle": "Sure oynatırken kâri seçiminin nasıl yapılacağını belirleyin",
+    "preferenceHeader": "Seçim Tercihi",
+    "askEveryTime": "Her Seferinde Sor",
+    "askEveryTimeDescription": "Her oynattığınızda kâri seçin",
+    "methodHeader": "Varsayılan Seçim Yöntemi",
+    "browseAll": "Tüm Kârilere Göz At",
+    "browseAllDescription": "Tüm kâri arşivimizde arama yapın",
+    "useDefault": "Varsayılan Kâriyi Kullan",
+    "useDefaultDescription": "Her zaman seçtiğiniz varsayılan kâriyi kullanın",
+    "random": "Rastgele Kâri",
+    "randomDescription": "Her sureyi rastgele seçilen bir kâriyle oynatın"
+  },
+  "storage": {
+    "loading": "Depolama bilgileri yükleniyor…",
+    "breakdownHeader": "Depolama Dağılımı",
+    "manageHeader": "Depolamayı Yönet",
+    "otherApps": "Diğer uygulamalar",
+    "downloads": "İndirilenler",
+    "cache": "Önbellek",
+    "free": "Boş",
+    "removeDownloadsTitle": "Tüm indirilenleri kaldır",
+    "removeDownloadsDescription": "Çevrimdışı kullanım için indirdiğiniz tüm Kur'an içeriklerini kaldırın.",
+    "removeDownloadsConfirm": "İndirilen tüm içerikleri kaldırmak istediğinizden emin misiniz? Bu işlem geri alınamaz.",
+    "removeDownloadsSuccess": "Tüm indirilenler kaldırıldı.",
+    "removeDownloadsError": "İndirilenler kaldırılamadı.",
+    "clearCacheTitle": "Önbelleği temizle",
+    "clearCacheDescription": "Geçici dosyaları temizleyerek depolama alanı açın. Bu işlem oynatıcıyı ve Dinlemeye Devam Et bölümünü de sıfırlar. İndirilenleriniz silinmez.",
+    "clearCacheConfirm": "Bu işlem geçici dosyaları temizler ve oynatıcıyı sıfırlar: oynatma durur; sıranız, Dinlemeye Devam Et geçmişiniz ve oynatma ayarlarınız (hız, tekrar, uyku zamanlayıcısı) temizlenir. İndirilenleriniz silinmez.",
+    "clearCacheSuccess": "Önbellek temizlendi.",
+    "clearCacheError": "Önbellek temizlenemedi.",
+    "success": "Başarılı",
+    "error": "Hata"
+  },
+  "whatsNew": {
+    "empty": "Değişiklik günlüğü mevcut değil",
+    "title": "<brand>{{appName}}</brand> Yenilikleri",
+    "version": "Sürüm {{version}}",
+    "versionRange": "Sürümler {{from}} - {{to}}",
+    "versionShort": "v{{version}}"
+  },
+  "changelog": {
+    "versionDate": "Sürüm {{version}} · {{date}}",
+    "features": "Yeni Özellikler",
+    "improvements": "İyileştirmeler",
+    "fixes": "Hata Düzeltmeleri"
+  },
+  "onboarding": {
+    "skip": "Atla",
+    "getStarted": "Başla"
+  },
+  "version": {
+    "label": "Sürüm {{version}}",
+    "withBuildType": "Sürüm {{version}} - {{buildType}}"
+  },
+  "readingTheme": {
+    "disclosure": "Görünüm modunu değiştirmek tüm uygulamaya uygulanır",
+    "system": "Sistem",
+    "light": "Açık",
+    "dark": "Koyu"
+  },
+  "mushafSettings": {
+    "title": "Mushaf Ayarları",
+    "loadingSample": "Örnek yükleniyor…",
+    "translationError": "Meal yüklenirken hata oluştu",
+    "transliterationError": "Okunuş yüklenirken hata oluştu",
+    "on": "AÇIK",
+    "off": "KAPALI",
+    "viewTypeHeader": "Görünüm Türü",
+    "viewMushaf": "Mushaf",
+    "viewList": "Liste",
+    "scrollDirectionHeader": "Kaydırma Yönü",
+    "horizontal": "Yatay",
+    "vertical": "Dikey",
+    "pageDesignHeader": "Sayfa Tasarımı",
+    "fullscreen": "Tam Ekran",
+    "book": "Kitap",
+    "readingThemeHeader": "Okuma Teması",
+    "system": "Sistem",
+    "wordByWordHeader": "Kelime Kelime",
+    "wordByWord": "Kelime Kelime",
+    "englishMeanings": "İngilizce Anlamlar",
+    "translation": "Meal",
+    "transliteration": "Okunuş",
+    "arabicFontSize": "Arapça Yazı Boyutu",
+    "fontSize": "Yazı Boyutu",
+    "translationSource": "Kullanılan: Dipnotlu Saheeh International Meali",
+    "textThicknessHeader": "Metin Kalınlığı",
+    "divineNamesHeader": "Lafzatullah",
+    "highlightAllah": "Allah / Rab Lafzını Vurgula",
+    "highlightAllahHelper": "Mushaf'ta Allah lafzını ve Rab gibi ilahi hitapları vurgular.",
+    "thematicHighlighting": "Konusal Vurgulama",
+    "thematicHelper": "Konusal bölümlere göre dönüşümlü vurgulama",
+    "fontHeader": "Yazı Tipi",
+    "tajweedColoring": "Tecvid Renklendirmesi",
+    "tajweedDescription": "Tecvid kurallarını renklerle vurgula",
+    "rewayahHeader": "Rivayet",
+    "nowReading": "Şu an okunan",
+    "currentlyReading": "Etkin rivayet",
+    "rewayahExpandLabel": "Rivayet: {{name}}. Değiştirmek için genişletin.",
+    "rewayahCollapseLabel": "Rivayet: {{name}}. Değiştirmek için daraltın.",
+    "previewUnavailableHeader": "Metin önizlemesi henüz mevcut değil",
+    "previewUnavailableLabel": "{{name}}, metin önizlemesi henüz mevcut değil",
+    "showDifferences": "Farkları Göster",
+    "colorLegend": "Renk açıklaması",
+    "fonts": {
+      "dkV1": {
+        "label": "Medine 1405",
+        "description": "Klasik Kral Fehd Kompleksi baskısı"
+      },
+      "dkV2": {
+        "label": "Medine 1421",
+        "description": "Modern Kral Fehd Kompleksi baskısı"
+      },
+      "indopak": {
+        "label": "IndoPak",
+        "description": "Güney Asya Nestalik üslubu"
+      },
+      "qcfV2": {
+        "label": "Mushaf 1440",
+        "description": "Hicri 1441 Medine baskısı, harfi harfine"
+      }
+    },
+    "weights": {
+      "normal": {
+        "label": "Normal",
+        "description": "Özgün mushaf kalınlığı"
+      },
+      "medium": {
+        "label": "Orta",
+        "description": "Biraz daha belirgin"
+      },
+      "bold": {
+        "label": "Kalın",
+        "description": "En yüksek belirginlik"
+      }
+    },
+    "legendSummary": {
+      "shubah": "Hafs rivayetinden farklılaşan kelimeleri işaretler. Bu rivayette harf düzeyindeki tecvid kuralları vurgulanmaz.",
+      "ibnKathir": "Hafs rivayetinden farklılaşan kelimeleri işaretler ve İbn Kesir'in sıla (zamir uzatma) kurallarını vurgular. Harf düzeyindeki tecvid kuralları vurgulanmaz.",
+      "nafi": "Kral Fehd Kompleksi basılı mushafının kodladığı kuralları vurgular: teshîl, ibdâl, medd-i bedel, tağlîzü'l-lâm, sıla ve gerçek kelime farkları. Taklîl, terkîku'r-râ ve nakil henüz desteklenmemektedir.",
+      "abuAmr": "Yalnızca Hafs rivayetinden harf düzeyindeki gerçek kelime farklarını işaretler. Ebû Amr'a özgü tecvid kuralları (idgâm-ı kebîr, imâle) henüz vurgulanmamaktadır."
+    },
+    "legend": {
+      "wordVariant": {
+        "label": "Kelime farkı",
+        "description": "Hafs rivayetinden harf düzeyinde fark"
+      },
+      "genuineWordVariant": {
+        "label": "Kelime farkı",
+        "description": "Hafs rivayetinden harf düzeyinde gerçek fark"
+      },
+      "vowelShift": {
+        "label": "Hareke / irab farkı",
+        "description": "Yalnızca son hareke veya irab değişikliği"
+      },
+      "silah": {
+        "label": "Sıla",
+        "description": "Zamir uzatma işareti (ۥ / ۦ)"
+      },
+      "maddBadal": {
+        "label": "Medd-i Bedel",
+        "description": "Hemzeden sonra uzatılan ünlü"
+      },
+      "tashil": {
+        "label": "Teshîl / Müsehhele",
+        "description": "Yumuşatılmış hemze telaffuzu"
+      },
+      "ibdal": {
+        "label": "İbdâl",
+        "description": "Hemzenin med harfine dönüştürülmesi"
+      },
+      "taghliz": {
+        "label": "Tağlîzü'l-Lâm",
+        "description": "Kalın harflerden sonra Lafzatullah'taki lâmın kalın okunması"
+      }
+    },
+    "legendV2": {
+      "labels": {
+        "wordVariant": "Kelime farkı",
+        "silah": "Sıla"
+      },
+      "descriptions": {
+        "wordVariant": "Hafs rivayetinden farklı okunan kelime",
+        "silah": "Zamir uzatma işareti (ۥ / ۦ)",
+        "silahDifference": "Hafs rivayetinden farklı zamir uzatma işareti (ۥ / ۦ)"
+      },
+      "summary": {
+        "words": "Hafs rivayetinden farklı okunan kelimeleri renklendirir. Teshîl, imâle ve taklîl gibi eda kuralları vurgulanmaz.",
+        "wordsAndSilah": "Hafs rivayetinden farklı okunan kelimeleri ve sıla işaretlerini renklendirir. Teshîl, imâle ve taklîl gibi eda kuralları vurgulanmaz."
+      }
+    },
+    "hafsOnlyFont": "Yalnızca Hafs. Bu yazı tipinde {{rewayah}} rivayetinin işaretleri bulunmaz.",
+    "hafsOnlyTajweed": "Yalnızca Hafs. {{rewayah}} rivayeti için gösterilmez.",
+    "fallback": {
+      "title": "{{rewayah}} yüklenemedi",
+      "body": "Bunun yerine Hafs gösteriliyor. Seçili rivayetiniz {{rewayah}} olarak kalır ve uygulama bir sonraki açılışında yeniden denenir.",
+      "retryLabel": "{{rewayah}} rivayetini yeniden yüklemeyi dene",
+      "retry": "Tekrar dene",
+      "keepLabel": "Hafs okumaya devam et",
+      "keep": "Hafs'ta Kal"
+    },
+    "rewayahNotice": {
+      "nowReading": "Şu an okunan",
+      "stillShowing": "Hâlâ {{rewayah}} rivayeti gösteriliyor.",
+      "showingInstead": "Bunun yerine {{rewayah}} rivayeti gösteriliyor.",
+      "tryAgain": "Lütfen tekrar deneyin."
+    },
+    "communityReflections": "Topluluk Tefekkürleri",
+    "communityReflectionsHelper": "Liste görünümünde her ayetin altında topluluk tefekkürlerini göster",
+    "indopakHafsOnly": "IndoPak yalnızca Hafs rivayetini gösterir. Başka bir rivayet seçildiğinde yazı tipi {{font}} olur.",
+    "qcfOtherRewayat": "Mushaf 1440'ın basılı harfleri Hafs içindir. Diğer rivayetler {{font}} yazı tipiyle gösterilir.",
+    "recitation": {
+      "checkLabel": "Tilavetimi kontrol et",
+      "checkHelper": "Atladığınız veya farklı söylediğiniz düşünülen kelimeleri kırmızıyla işaretler. Tecvid ve harekeler kontrol edilmez.",
+      "hapticsLabel": "Hatalarda titreşim",
+      "historyLabel": "Tilavet geçmişi",
+      "historyHelper": "Okuduğunuz ayetler yalnızca bu telefonda saklanır. Ses kaydı asla tutulmaz.",
+      "historyConfirmTitle": "Tilavet geçmişi temizlensin mi?",
+      "historyConfirmMessage": "Bu telefonda tilavetlerinizden kaydedilen ayetleri, metin açmalarını ve duraklamaları siler.",
+      "modelLabel": "Tanıma modeli",
+      "modelHelper": "Mushaf çubuğundaki mikrofon tarafından tilavetinizi takip etmek için kullanılır. Cihazınızda çalışır; sesiniz telefonunuzdan asla çıkmaz. Yalnızca Hafs.",
+      "modelDownloading": "İndiriliyor %{{percent}}",
+      "modelDownloaded": "İndirildi, {{size}} MB",
+      "modelNotDownloaded": "İndirilmedi, {{size}} MB",
+      "removeModel": "Tanıma modelini kaldır",
+      "removeTitle": "Tanıma modeli kaldırılsın mı?",
+      "removeMessage": "{{size}} MB alan açar. Mikrofona bir sonraki dokunuşunuzda yeniden indirilir."
+    },
+    "recitationHeader": "Tilavet"
+  }
+}
