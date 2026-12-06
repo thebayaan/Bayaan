@@ -1,0 +1,149 @@
+{
+  "actions": {
+    "cancel": "Batal",
+    "save": "Simpan",
+    "delete": "Padam",
+    "remove": "Alih keluar",
+    "edit": "Sunting",
+    "done": "Selesai",
+    "ok": "OK",
+    "close": "Tutup",
+    "confirm": "Sahkan",
+    "retry": "Cuba semula",
+    "share": "Kongsi",
+    "play": "Main",
+    "pause": "Jeda",
+    "shuffle": "Rawak",
+    "download": "Muat turun",
+    "add": "Tambah",
+    "create": "Cipta",
+    "rename": "Namakan semula",
+    "seeAll": "Lihat Semua",
+    "showMore": "Tunjukkan lagi",
+    "showLess": "Tunjukkan kurang",
+    "back": "Kembali",
+    "next": "Seterusnya",
+    "continue": "Teruskan",
+    "search": "Cari",
+    "clear": "Kosongkan",
+    "reset": "Tetapkan semula",
+    "copy": "Salin",
+    "select": "Pilih",
+    "apply": "Gunakan",
+    "tryAgain": "Cuba lagi",
+    "hideSidebar": "Sembunyikan bar sisi",
+    "showSidebar": "Tunjukkan bar sisi"
+  },
+  "tabs": {
+    "home": "Utama",
+    "surahs": "Surah",
+    "search": "Cari",
+    "collection": "Koleksi",
+    "settings": "Tetapan"
+  },
+  "terms": {
+    "surah": "Surah",
+    "surahs": "Surah",
+    "ayah": "Ayat",
+    "ayahs": "Ayat",
+    "juz": "Juzuk",
+    "page": "Halaman",
+    "hizb": "Hizb",
+    "reciter": "Qari",
+    "reciters": "Qari",
+    "rewayah": "Riwayat",
+    "rewayat": "Riwayat",
+    "mushaf": "Mushaf",
+    "quran": "Al-Quran",
+    "translation": "Terjemahan",
+    "translations": "Terjemahan",
+    "tafseer": "Tafsir",
+    "tafaseer": "Tafsir",
+    "adhkar": "Zikir",
+    "playlist": "Senarai main",
+    "playlists": "Senarai main",
+    "bookmark": "Penanda buku",
+    "bookmarks": "Penanda buku",
+    "favorites": "Kegemaran",
+    "downloads": "Muat turun",
+    "uploads": "Muat naik",
+    "queue": "Baris gilir",
+    "bismillah": "Bismillah"
+  },
+  "revelation": {
+    "Makkah": "Makkiyah",
+    "Madinah": "Madaniyah"
+  },
+  "styles": {
+    "murattal": "Murattal",
+    "mojawwad": "Mujawwad",
+    "molim": "Mu'allim"
+  },
+  "counts": {
+    "surahs_other": "{{count}} surah",
+    "ayahs_other": "{{count}} ayat",
+    "reciters_other": "{{count}} qari",
+    "tracks_other": "{{count}} trek",
+    "pages_other": "{{count}} halaman"
+  },
+  "labels": {
+    "surahNumber": "Surah {{number}}",
+    "juzNumber": "Juzuk {{number}}",
+    "pageNumber": "Halaman {{number}}",
+    "ayahNumber": "Ayat {{number}}",
+    "verseKey": "{{surah}}:{{ayah}}"
+  },
+  "status": {
+    "loading": "Memuatkan…",
+    "error": "Berlaku ralat",
+    "offline": "Anda berada di luar talian",
+    "noResults": "Tiada hasil ditemui",
+    "empty": "Belum ada apa-apa di sini",
+    "downloading": "Memuat turun…",
+    "downloaded": "Dimuat turun"
+  },
+  "app": {
+    "sharedAudio": "Audio Dikongsi",
+    "fileImported": "Fail diimport",
+    "filesImported_other": "{{count}} fail diimport",
+    "fontError": "Ralat memuatkan fon",
+    "initError": "Ralat memulakan pemain: {{message}}"
+  },
+  "language": {
+    "title": "Bahasa",
+    "description": "Pilih bahasa aplikasi",
+    "system": "Lalai sistem",
+    "systemDescription": "Ikut bahasa peranti",
+    "restartNote": "Bahasa baharu akan berkuat kuasa selepas aplikasi dimulakan semula.",
+    "iosNote": "iOS menyimpan tetapan bahasa Bayaan di dalam Tetapan. Apabila anda menukarnya di sana, aplikasi akan dibuka semula dalam bahasa baharu.",
+    "iosSettingsTitle": "Tukar bahasa dalam Tetapan",
+    "iosSettingsMessage": "Ketik Bahasa dalam Tetapan Bayaan dan pilih bahasa. Aplikasi akan dibuka semula dalam bahasa tersebut.",
+    "openSettings": "Buka Tetapan"
+  },
+  "languageRestart": {
+    "title": "Perlu dimulakan semula",
+    "message": "Tutup dan buka semula aplikasi untuk menggunakan bahasa baharu.",
+    "confirmTitle": "Mulakan semula aplikasi?",
+    "confirmMessage": "Aplikasi akan ditutup dan dibuka semula dalam bahasa baharu.",
+    "restart": "Mulakan semula"
+  },
+  "keyboard": {
+    "menus": {
+      "playback": "Main balik",
+      "go": "Pergi",
+      "reader": "Mushaf"
+    },
+    "playPause": "Main/Jeda",
+    "skipBack": "Undur {{seconds}} Saat",
+    "skipForward": "Maju {{seconds}} Saat",
+    "previousTrack": "Trek Sebelumnya",
+    "nextTrack": "Trek Seterusnya",
+    "followAlong": "Ikuti Bacaan",
+    "search": "Cari",
+    "findSurahOrReciter": "Cari Surah atau Qari",
+    "close": "Tutup",
+    "nextPage": "Halaman Seterusnya",
+    "previousPage": "Halaman Sebelumnya",
+    "playPauseRecitation": "Main/Jeda Tilawah"
+  }
+}

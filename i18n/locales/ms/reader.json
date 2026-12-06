@@ -1,0 +1,122 @@
+{
+  "verseLabel": "{{surah}} {{surahNumber}}:{{ayah}}",
+  "mushaf": {
+    "headerMeta": "Halaman {{page}} · Juzuk {{juz}} · {{rewayah}}",
+    "searchSurahs": "Cari surah",
+    "settings": "Tetapan mushaf",
+    "sharePage": "Kongsi halaman",
+    "shareMessage": "Lihat halaman {{page}} al-Quran di {{appName}}",
+    "loadFailedTitle": "Tidak dapat memuatkan mushaf",
+    "loadFailedBody": "Pastikan peranti anda mempunyai ruang storan yang mencukupi, kemudian cuba lagi.",
+    "pageLoadFailed": "Tidak dapat memuatkan halaman ini."
+  },
+  "toolbar": {
+    "options": "Pilihan",
+    "stop": "Henti"
+  },
+  "playerBar": {
+    "changeReciter": "Tukar qari",
+    "changeReciterButton": "Tukar Qari",
+    "playbackOptions": "Pilihan main balik",
+    "previousAyah": "Ayat sebelumnya",
+    "nextAyah": "Ayat seterusnya"
+  },
+  "search": {
+    "placeholder": "Cari surah, ayat, halaman atau juzuk…",
+    "recentReads": "Bacaan terkini",
+    "recentSearches": "Carian terkini",
+    "emptyTitle": "Cari dalam Mushaf",
+    "emptySubtitle": "Cari perkataan al-Quran, surah, halaman atau juzuk",
+    "sortAsc": "Menaik",
+    "sortDesc": "Menurun",
+    "sortRevelation": "Nuzul",
+    "juzAmma": "Juzuk 'Amma",
+    "juzTabarak": "Juzuk Tabarak",
+    "pageWithSurah": "Halaman {{page}} · {{surah}}",
+    "surahWithMeaning": "Surah {{number}} · {{meaning}}",
+    "verse": "Ayat {{number}}"
+  },
+  "quranSearch": {
+    "ayahCount_other": "{{count}} ayat",
+    "matchCount_other": "{{count}} padanan",
+    "summary": "{{ayahs}} · {{matches}}",
+    "hafsNote": "Carian dalam teks riwayat Hafs",
+    "allWordsNote": "Tiada ayat yang mengandungi perkataan ini dalam susunan tersebut. Ayat-ayat berikut mengandungi kesemuanya:",
+    "searching": "Mencari dalam al-Quran…",
+    "loadFailed": "Tidak dapat mencari teks al-Quran.",
+    "noAyahs": "Tiada ayat mengandungi “{{query}}”",
+    "noAyahsHint": "Cuba kurang perkataan atau ejaan lain",
+    "hitLabel": "{{verse}}: {{text}}",
+    "hitHint": "Membuka ayat dalam Mushaf",
+    "showMore_other": "Tunjukkan {{count}} lagi",
+    "ellipsis": "…",
+    "rootKeyword": "akar",
+    "rootSuggestion": "Akar kata {{root}}",
+    "rootSuggestionHint": "Semua perkataan daripada akar kata ini",
+    "rootTitle": "Akar kata {{root}}",
+    "wordCount_other": "{{count}} perkataan",
+    "inAyahCount_other": "{{count}} ayat",
+    "rootSummary": "{{words}} dalam {{ayahs}}",
+    "allForms": "Semua bentuk",
+    "otherForms": "Bentuk lain",
+    "noRoot": "Tiada akar kata “{{root}}” dalam al-Quran",
+    "lemmaChip": "{{lemma}}, {{words}}"
+  },
+  "shareCard": {
+    "madeWith": "dihasilkan dengan {{appName}}"
+  },
+  "playback": {
+    "trackingUnavailable": "Penjejakan ayat tidak tersedia",
+    "unavailable": "Main balik tidak tersedia",
+    "surah": "Surah ini",
+    "fromBeginning": "{{surah}} dimainkan dari awal tanpa penjejakan ayat untuk qari ini.",
+    "untracked": "{{surah}} dimainkan tanpa penyerlahan ayat untuk qari ini.",
+    "timestampsUnavailable": "Penanda masa ayat tidak tersedia untuk qari ini bagi surah ini. Cuba qari lain.",
+    "timestampsLoadFailed": "Tidak dapat memuatkan pemasaan ayat. Semak sambungan internet anda dan cuba lagi.",
+    "audioLoadFailed": "Tidak dapat memainkan audio untuk surah ini. Semak sambungan internet anda dan cuba lagi.",
+    "verseTimingUnavailable": "Main balik ayat demi ayat tidak tersedia untuk qari ini bagi surah ini. Cuba qari lain.",
+    "rangeUnplayable": "Pilihan ini tiada ayat untuk dimainkan bagi qari ini. Cuba qari atau julat lain."
+  },
+  "verseUnits": {
+    "loading": "Memuatkan ayat riwayat {{rewayah}}",
+    "loadFailed": "Tidak dapat memuatkan ayat riwayat {{rewayah}}.",
+    "retryLabel": "Cuba muatkan ayat riwayat {{rewayah}} semula",
+    "preparing": "Menyediakan ayat",
+    "tryAgainShortly": "Cuba lagi sebentar lagi."
+  },
+  "savedRewayah": {
+    "unavailable": "Teks riwayat {{rewayah}} tidak tersedia",
+    "openingInstead": "Dibuka dalam riwayat {{rewayah}}.",
+    "switchFailed": "Tidak dapat dibuka dalam riwayat {{rewayah}}",
+    "showingInstead": "Memaparkan riwayat {{rewayah}} sebagai ganti.",
+    "opening": "Dibuka dalam riwayat {{rewayah}}",
+    "fontChanged": "IndoPak hanya memaparkan riwayat Hafs, maka fon kini ditukar kepada {{font}}.",
+    "openingIn": "Dibuka dalam"
+  },
+  "recitation": {
+    "recite": "Tilawah",
+    "stop": "Henti",
+    "listening": "Mendengar",
+    "listeningLabel": "Mendengar. {{status}}",
+    "nextAyah": "Ayat seterusnya",
+    "nextWord": "Perkataan seterusnya",
+    "showText": "Tunjukkan teks",
+    "hideText": "Sembunyikan teks",
+    "showTheText": "Tunjukkan teks",
+    "hideTheText": "Sembunyikan teks",
+    "stopFollowing": "Hentikan ikutan bacaan saya",
+    "stopFollowAlong": "Hentikan ikuti bacaan",
+    "followMine": "Ikuti bacaan saya",
+    "gettingReady": "Menyediakan…",
+    "findingPlace": "Mencari tempat bacaan anda…",
+    "paused": "Dijeda sehingga panggilan atau audio tamat…",
+    "barLabel": "{{surah}} {{verseKey}}",
+    "micOffTitle": "Mikrofon dimatikan",
+    "micPermission": "Benarkan akses mikrofon untuk Bayaan dalam Tetapan bagi memulakan bacaan.",
+    "notNow": "Bukan sekarang",
+    "openSettings": "Buka Tetapan",
+    "stoppedTitle": "Bacaan dihentikan",
+    "errorInterruption": "Bacaan dihentikan kerana aplikasi lain menggunakan audio.",
+    "errorMicSilent": "Mikrofon terhenti. Ketik mikrofon untuk bermula semula."
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "queue": {
+    "empty": "Baris gilir kosong",
+    "verseShort": "Ayat {{verse}}",
+    "nowPlaying": "Sedang Dimainkan",
+    "upNext": "Seterusnya",
+    "played": "Telah Dimainkan",
+    "remove": "Alih keluar {{title}} daripada baris gilir",
+    "playNext": "Main Seterusnya",
+    "repeatAll": "Ulang Semua",
+    "repeatOne": "Ulang Satu",
+    "moveUp": "Alih ke atas",
+    "moveDown": "Alih ke bawah",
+    "reorder": "Susun semula {{title}}",
+    "reorderHint": "Seret untuk mengalihkannya dalam baris gilir",
+    "moreFor": "Pilihan lanjut untuk {{title}}",
+    "clearUpNext": "Kosongkan Seterusnya",
+    "nothingNext": "Tiada apa-apa seterusnya"
+  },
+  "panes": {
+    "text": "Teks",
+    "queue": "Baris gilir",
+    "reciters": "Qari"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Solat",
+      "studio": "Studio"
+    },
+    "untagged": "Tidak bertag",
+    "addRecitation": "Tambah Tilawah",
+    "emptyTitle": "Belum ada muat naik",
+    "emptySubtitle": "Muat naik tilawah untuk melihatnya di sini"
+  },
+  "uploadPlaceholder": {
+    "hint": "Tag tilawah ini untuk melihat teks surah dan butirannya",
+    "editDetails": "Sunting Butiran"
+  },
+  "verse": {
+    "footnote": "Nota kaki",
+    "footnoteContentUnavailable": "Kandungan nota kaki tidak tersedia",
+    "footnoteDataUnavailable": "Data nota kaki tidak tersedia",
+    "wbwHafsNotice": "Kata demi kata dipaparkan dalam riwayat Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Dengarkan bacaan {{name}} di {{appName}}",
+    "thisReciter": "qari ini",
+    "notFound": "Qari tidak ditemui",
+    "notFoundHint": "Qari ini tidak tersedia dalam aplikasi buat masa ini.",
+    "myUploads": "Muat Naik Saya",
+    "sort": {
+      "asc": "Menaik",
+      "desc": "Menurun",
+      "revelation": "Nuzul"
+    },
+    "searchPlaceholder": "Cari surah",
+    "noSurahsAvailable": "Tiada surah tersedia",
+    "noSurahsFound": "Tiada surah ditemui",
+    "juzAmma": "Juzuk 'Amma",
+    "playAll": "Main semua",
+    "favorite": "Kegemaran",
+    "favorited": "Dalam Kegemaran",
+    "downloaded": "Dimuat turun",
+    "surahCount_other": "{{count}} surah",
+    "rewayatCount_other": "{{count}} riwayat",
+    "downloadAll": {
+      "alreadyTitle": "Sudah Dimuat Turun",
+      "alreadyMessage": "Semua surah yang dipaparkan sudah dimuat turun untuk riwayat ini.",
+      "stoppedTitle": "Muat Turun Dihentikan",
+      "stoppedMessage_other": "{{count}} surah telah dimuat turun sebelum dihentikan.",
+      "finishedTitle": "Muat Turun Selesai",
+      "finishedMessage": "{{downloaded}} dimuat turun, {{failed}} gagal. Ketik lagi untuk mencuba semula selebihnya.",
+      "completeTitle": "Muat Turun Lengkap",
+      "completeMessage": "Semua surah bacaan {{reciter}} kini tersedia di luar talian.",
+      "errorTitle": "Ralat Muat Turun",
+      "errorMessage": "Sesetengah muat turun mungkin gagal.",
+      "stoppedOnLeave": "Muat turun semua dihentikan",
+      "stoppedOnLeaveHint": "Buka halaman qari ini semula untuk meneruskan."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Lain-lain",
+    "playAll": "Main Semua",
+    "resume": "Sambung",
+    "hideInfo": "Sembunyikan Info",
+    "showInfo": "Tunjukkan Info",
+    "reciteTimes_other": "Baca {{count}} kali",
+    "repeatTimes": "Ulang {{times}}×",
+    "dhikrCount_other": "{{count}} zikir",
+    "tasbeeh": {
+      "a11yLabel": "Pembilang tasbih, {{current}} daripada {{target}}",
+      "a11yHint": "Ketik untuk menambah bilangan",
+      "complete": "Selesai",
+      "tapToCount": "Ketik untuk membilang",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Tetapkan semula pembilang",
+      "resetA11yHint": "Menetapkan semula bilangan kepada sifar"
+    },
+    "a11y": {
+      "copyArabic": "Salin teks Arab",
+      "addBookmark": "Tambah penanda buku",
+      "removeBookmark": "Alih keluar penanda buku",
+      "shareDhikr": "Kongsi zikir",
+      "layoutSettings": "Tetapan susun atur",
+      "playAudio": "Main audio",
+      "pauseAudio": "Jeda audio",
+      "enableRepeat": "Aktifkan ulangan",
+      "disableRepeat": "Nyahaktifkan ulangan",
+      "showInstruction": "Tunjukkan panduan",
+      "hideInstruction": "Sembunyikan panduan",
+      "playAll": "Main semua",
+      "pauseAll": "Jeda semua",
+      "resumeAll": "Sambung semua"
+    }
+  },
+  "playback": {
+    "failedTitle": "Tidak dapat memainkan tilawah ini",
+    "failedHint": "Semak sambungan internet anda dan cuba lagi."
+  },
+  "car": {
+    "ayahOf": "Ayat {{ayah}} daripada {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Membuka pemain penuh",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Membuka profil qari",
+    "skipBack": "Undur {{seconds}} saat",
+    "skipForward": "Maju {{seconds}} saat",
+    "previous": "Sebelumnya",
+    "next": "Seterusnya",
+    "love": "Suka",
+    "displayOptions": "Pilihan paparan",
+    "speed": "Kelajuan main balik",
+    "repeat": "Ulang",
+    "repeatOff": "Dimatikan",
+    "repeatAll": "Semua",
+    "repeatOne": "Satu",
+    "sleepTimer": "Pemasa tidur",
+    "ambient": "Bunyi latar",
+    "followAlong": "Ikuti bacaan",
+    "queue": "Baris gilir",
+    "moreOptions": "Pilihan lanjut",
+    "closePlayer": "Tutup pemain",
+    "openFullProfile": "Buka profil penuh"
+  }
+}

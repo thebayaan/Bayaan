@@ -1,0 +1,500 @@
+{
+  "followAlong": {
+    "title": "Ikuti Bacaan",
+    "description": "Main balik ayat demi ayat tidak disokong oleh qari semasa. Cuba salah seorang qari berikut sebagai ganti:"
+  },
+  "playbackSpeed": {
+    "title": "Kelajuan Main Balik",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Pemasa Tidur",
+    "secondsRemaining_other": "{{count}} saat berbaki",
+    "minutesRemaining_other": "{{count}} minit berbaki",
+    "minutesOption_other": "{{count}} min",
+    "turnOff": "Matikan Pemasa"
+  },
+  "mushafLayout": {
+    "readingTheme": "Tema Bacaan"
+  },
+  "themeContent": {
+    "empty": "Tiada data tema untuk ayat ini.",
+    "passage": "Bahagian",
+    "verses": "Ayat"
+  },
+  "note": {
+    "title": "Nota untuk {{ref}}",
+    "editTitle": "Sunting Nota untuk {{ref}}",
+    "placeholder": "Tulis nota anda di sini...",
+    "save": "Simpan Nota",
+    "update": "Kemas Kini Nota",
+    "delete": "Padam Nota",
+    "titleWithoutRef": "Nota",
+    "editTitleWithoutRef": "Sunting Nota"
+  },
+  "highlight": {
+    "title": "Warna Serlahan",
+    "chooseColor": "PILIH WARNA",
+    "remove": "Alih Keluar Serlahan"
+  },
+  "rewayatInfo": {
+    "title": "Perihal Riwayat",
+    "readMore": "baca lagi",
+    "showLess": "tunjukkan kurang",
+    "available": "Riwayat Tersedia",
+    "explanation": "Riwayat (رواية, jamak: رِوَايَات) ialah kaedah khusus dalam membaca al-Quran yang mewakili jalur periwayatan tertentu dalam tradisi Qiraat (قِرَاءَة, jamak: قِرَاءَات) yang lebih luas.\n\nManakala Qiraat ialah aliran utama bacaan al-Quran yang dinisbahkan kepada para imam qiraat yang masyhur, Riwayat pula ialah cara khusus bacaan tersebut diriwayatkan melalui rangkaian sanad para perawi hingga bersambung kepada Nabi Muhammad ﷺ.\n\n\"Sesungguhnya al-Quran ini diturunkan dengan tujuh huruf. Maka bacalah mana-mana yang mudah bagimu daripadanya.\"\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nRiwayat yang paling meluas digunakan hari ini ialah Hafs 'an Asim (حَفْص عَن عَاصِم), yang menjadi bacaan piawai dalam kebanyakan mushaf bercetak serta dikenali oleh sebahagian besar umat Islam di seluruh dunia.\n\nSetiap Riwayat mungkin mempunyai sedikit perbezaan pada sebutan, kadar mad atau makhraj huruf. Perbezaan ini bersifat fonetik dan tidak sekali-kali mengubah makna teks al-Quran, kerana kesemuanya merupakan cara bacaan al-Quran yang sahih dan dipelihara dengan amat teliti."
+  },
+  "wordReadings": {
+    "title": "Qiraat",
+    "alike": "Dibaca dengan cara yang sama dalam kesemua 8 riwayat",
+    "alikeWithSilah": "Dibaca dengan cara yang sama dalam kesemua 8 riwayat; berserta silah bagi {{names}}",
+    "differs": "Dibaca berbeza mengikut riwayat",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Berbeza daripada Hafs",
+    "notRead": "Tidak dibaca",
+    "current": "Semasa",
+    "readTogetherNext": "Dibaca bersambung dengan perkataan berikutnya",
+    "readTogetherPrevious": "Dibaca bersambung dengan perkataan sebelumnya",
+    "writtenJoined": "Ditulis sebagai satu perkataan dalam {{names}}",
+    "writtenApart": "Ditulis sebagai dua perkataan dalam {{names}}",
+    "verseEndHere": "Ayat {{verse}} berakhir selepas perkataan ini dalam {{names}}",
+    "noVerseEndHere": "Tiada pengakhiran ayat selepas perkataan ini dalam {{names}}",
+    "basmalaUnnumbered": "Bismillah tidak dikira sebagai satu ayat dalam surah al-Fatihah bagi {{names}}",
+    "contextNotCovered": "{{rewayah}} bukan antara 8 riwayat yang dirangkumi",
+    "scope": "Merangkumi 8 riwayat daripada 4 daripada 10 Imam Qiraat. Kebanyakan perbezaan hukum sebutan seperti kadar mad dan tashil tidak disenaraikan.",
+    "source": "Teks setiap riwayat daripada edisi riwayat KFGQPC.",
+    "loadFailed": "Tidak dapat memuatkan qiraat.",
+    "groupA11y": "{{text}}, dibaca oleh {{narrators}}",
+    "groupA11yCurrent": "{{text}}, dibaca oleh {{narrators}}, termasuk riwayat semasa",
+    "notReadA11y": "Tidak dibaca oleh {{narrators}}",
+    "notReadA11yCurrent": "Tidak dibaca oleh {{narrators}}, termasuk riwayat semasa",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Tambah ke Koleksi",
+    "uploadRecitation": "Muat Naik Tilawah",
+    "createPlaylist": "Cipta Senarai Main Baharu",
+    "addFavoriteReciter": "Tambah Qari Kegemaran"
+  },
+  "selectReciter": {
+    "title": "Pilih Qari",
+    "useDefault": "Gunakan Qari Lalai",
+    "random": "Qari Rawak",
+    "browseAll": "Layari Semua Qari",
+    "askEveryTime": "Tanya setiap kali",
+    "surahUnavailable": "{{reciter}} tidak mempunyai rakaman {{surah}}",
+    "surahUnavailableHint": "Pilih qari lain untuk surah ini."
+  },
+  "copy": {
+    "optionsTitle": "Pilihan Salin",
+    "optionsSubtitle": "Pilih kandungan untuk disalin",
+    "selectContent": "PILIH KANDUNGAN",
+    "arabic": "Teks Arab",
+    "transliteration": "Transliterasi",
+    "verseReference": "Rujukan Ayat",
+    "copyToClipboard": "Salin ke Papan Keratan",
+    "quranReference": "Al-Quran {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "Senarai Main Baharu",
+    "editTitle": "Sunting Senarai Main",
+    "previewName": "Senarai Main Anda",
+    "nameLabel": "Nama Senarai Main",
+    "namePlaceholder": "cth., Tilawah Pagi"
+  },
+  "favoriteReciters": {
+    "title": "Qari Kegemaran",
+    "selected_other": "{{count}} dipilih",
+    "rewayatCount_other": "{{count}} riwayat"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Cari qari...",
+    "empty": "Tiada qari ditemui"
+  },
+  "adhkarLayout": {
+    "title": "Susun Atur Zikir",
+    "arabicText": "Teks Arab",
+    "fontSize": "Saiz Fon",
+    "showTranslation": "Tunjukkan Terjemahan",
+    "showTransliteration": "Tunjukkan Transliterasi"
+  },
+  "share": {
+    "title": "Kongsi Ayat",
+    "showBasmallah": "Tunjukkan Basmalah",
+    "showWatermark": "Tunjukkan Tera Air",
+    "asImage": "Kongsi sebagai Imej",
+    "asText": "Kongsi sebagai Teks",
+    "link": "Kongsi Pautan",
+    "reference": "Al-Quran {{ref}}",
+    "referenceWithRewayah": "Al-Quran {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Ralat",
+    "addFailed": "Gagal menambah surah ke senarai main",
+    "createFailed": "Gagal mencipta senarai main",
+    "loved": "Disukai",
+    "creating": "Mencipta...",
+    "yourPlaylists": "Senarai Main Anda",
+    "empty": "Belum ada senarai main. Cipta senarai main pertama anda di atas!"
+  },
+  "options": {
+    "playNow": "Main Sekarang",
+    "addToQueue": "Tambah ke Baris Gilir",
+    "addToLoved": "Tambah ke Disukai",
+    "removeFromLoved": "Alih Keluar daripada Disukai",
+    "addToCollection": "Tambah ke Koleksi",
+    "learnAboutSurah": "Ketahui Perihal Surah",
+    "aboutSurah": "Perihal {{surah}}",
+    "editDetails": "Sunting Butiran",
+    "goToReciter": "Pergi ke Qari",
+    "downloading": "Memuat turun {{percent}}%",
+    "downloaded": "Dimuat turun",
+    "shareListen": "Dengarkan Surah {{surah}} di {{appName}}",
+    "shareListenSurah": "Dengarkan {{surah}} di {{appName}}",
+    "removeFromPlaylist": "Alih Keluar daripada Senarai Main",
+    "downloadFailedTitle": "Tidak dapat memuat turun {{surah}}",
+    "downloadFailedHint": "Semak sambungan internet anda dan cuba lagi.",
+    "downloadOfflineHint": "Anda berada di luar talian. Sambung ke internet dan cuba lagi."
+  },
+  "uploads": {
+    "untagged": "Tidak bertag",
+    "categories": {
+      "dua": "Doa",
+      "lecture": "Kuliah",
+      "tafsir": "Tafsir",
+      "other": "Lain-lain"
+    },
+    "versesRange": "Ayat {{from}}-{{to}}",
+    "verse": "Ayat {{verse}}",
+    "salah": "Solat",
+    "studio": "Studio",
+    "deleteTitle": "Padam Tilawah",
+    "deleteMessage": "Adakah anda pasti mahu memadamkan \"{{title}}\"?",
+    "uploadedAudio": "Audio Dimuat Naik",
+    "upload": "Muat naik"
+  },
+  "organize": {
+    "categoryDua": "Doa",
+    "unknownDuration": "Tempoh tidak diketahui",
+    "type": "Jenis",
+    "surah": "Surah",
+    "searchSurahs": "Cari surah...",
+    "verseRangeOptional": "Julat ayat (pilihan)",
+    "ofVerses_other": "daripada {{count}} ayat",
+    "title": "Tajuk",
+    "titlePlaceholder": "cth., Zikir Pagi",
+    "category": "Kategori",
+    "searchReciters": "Cari qari...",
+    "createReciter": "Cipta \"{{name}}\"",
+    "customReciter": "Qari tersuai",
+    "moreOptions": "Pilihan Lanjut",
+    "rewayah": "Riwayat",
+    "style": "Gaya",
+    "recording": "Rakaman"
+  },
+  "verseActions": {
+    "highlight": "Serlah",
+    "addNote": "Tambah Nota",
+    "similarVerses": "Ayat Serupa",
+    "sharedPhrases": "Ungkapan Sepunya",
+    "translation": "Terjemahan",
+    "tafseer": "Tafsir",
+    "contentSettings": "Tetapan terjemahan dan tafsir",
+    "theme": "Tema",
+    "wordByWord": "Kata demi Kata",
+    "playSelection": "Main Pilihan",
+    "playFromHere": "Main dari Sini",
+    "repeat": "Ulang",
+    "bookmark": "Penanda Buku",
+    "removeBookmark": "Alih Keluar Penanda Buku",
+    "communityReflections": "Tadabbur Komuniti",
+    "unnumbered": "Bukan ayat bernombor dalam riwayat {{rewayah}}.",
+    "loadFailed": "Tidak dapat memuatkan teks riwayat {{rewayah}}.",
+    "loadingText": "Memuatkan teks riwayat {{rewayah}}",
+    "irab": "I'rab",
+    "wordStudy": "Kajian Kata",
+    "rootSearch": "Carian akar kata"
+  },
+  "mushafPlayer": {
+    "title": "Tetapan Main Balik",
+    "selectRange": "Pilih Julat",
+    "startingVerse": "Ayat Permulaan",
+    "endingVerse": "Ayat Pengakhiran",
+    "reciter": "Qari",
+    "play": "Main",
+    "reciterPickerSubtitle": "Qari dengan audio ayat demi ayat"
+  },
+  "playlistContext": {
+    "edit": "Sunting Senarai Main",
+    "download": "Muat Turun Senarai Main",
+    "delete": "Padam Senarai Main",
+    "deleteTitle": "Padam Senarai Main",
+    "deleteMessage": "Adakah anda pasti mahu memadamkan \"{{name}}\"? Tindakan ini tidak boleh dibuat asal.",
+    "emptyTitle": "Senarai Main Kosong",
+    "emptyMessage": "Senarai main ini kosong.",
+    "alreadyDownloadedTitle": "Sudah Dimuat Turun",
+    "alreadyDownloadedMessage": "Semua item dalam senarai main ini sudah dimuat turun.",
+    "completeTitle": "Muat Turun Lengkap",
+    "completeMessage_other": "Berjaya memuat turun {{count}} item daripada \"{{name}}\".",
+    "failedTitle": "Muat Turun Gagal",
+    "failedMessage": "Ralat berlaku semasa memuat turun senarai main. Sila cuba lagi.",
+    "partialTitle": "Muat Turun Tidak Lengkap",
+    "partialMessage": "{{downloaded}} daripada {{total}} telah dimuat turun daripada \"{{name}}\". Cuba lagi untuk memuat turun selebihnya.",
+    "downloadingPlaylist": "Memuat turun senarai main...",
+    "itemsProgress_other": "{{current}} daripada {{count}} item"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Teruskan bermain",
+    "addToQueue": "Tambah ke baris gilir",
+    "goToReciter": "Pergi ke qari",
+    "addReciterToFavorites": "Tambah qari ke kegemaran",
+    "removeReciterFromFavorites": "Alih keluar qari daripada kegemaran",
+    "addToLoved": "Tambah ke disukai",
+    "removeFromLoved": "Alih keluar daripada disukai",
+    "addToCollection": "Tambah ke koleksi",
+    "removeFromRecents": "Alih keluar daripada terkini",
+    "shareRecitation": "Dengarkan {{reciter}} membaca {{surah}} di {{appName}}",
+    "shareReciter": "Dengarkan bacaan {{reciter}} di {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Alih Keluar Muat Turun",
+    "removeMessage": "Adakah anda pasti mahu mengalih keluar muat turun ini?"
+  },
+  "translationContent": {
+    "notAvailable": "Terjemahan tidak tersedia",
+    "switch": "Tukar",
+    "prev": "Sebelum",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Tetapan Ulangan",
+    "verseRange": "Julat ayat",
+    "from": "Dari",
+    "to": "Hingga",
+    "playSpeed": "Kelajuan main",
+    "eachVerse": "Main setiap ayat",
+    "range": "Main julat ayat",
+    "start": "Mula",
+    "loop": "Berterusan",
+    "times_other": "{{count}} kali"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Bunyi Latar",
+    "none": "Tiada",
+    "volume": "Kelantangan",
+    "sounds": {
+      "rain": "Hujan",
+      "forest": "Hutan",
+      "ocean": "Lautan",
+      "stream": "Anak Sungai",
+      "thunder": "Guruh",
+      "fireplace": "Pendiang Api",
+      "wind": "Angin"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "UNGKAPAN SEPUNYA",
+    "sharedPhrasesTitle": "Ungkapan Sepunya",
+    "similarWording": "LAFAZ SERUPA",
+    "similarWordingTitle": "Lafaz Serupa",
+    "foundIn_other": "Ditemui dalam {{count}} ayat",
+    "goToVerse": "Pergi ke ayat",
+    "more_other": "+{{count}} lagi",
+    "empty": "Tiada ayat serupa ditemui untuk ayat ini."
+  },
+  "tafseerContent": {
+    "emptyTitle": "Tiada Tafsir Dimuat Turun",
+    "emptyMessage": "Ketik di sini untuk memuat turun tafsir dan melihat huraiannya.",
+    "select": "Pilih Tafsir",
+    "versesRange": "AYAT {{range}}",
+    "notAvailable": "Tafsir tidak tersedia untuk ayat ini"
+  },
+  "communityReflections": {
+    "loadFailed": "Tidak dapat memuatkan tadabbur. Cuba lagi kemudian.",
+    "empty": "Belum ada tadabbur",
+    "count_other": "{{count}} tadabbur",
+    "openLabel": "Buka tadabbur {{author}}"
+  },
+  "selectionFailure": {
+    "unnumbered": "Bukan ayat bernombor dalam riwayat {{rewayah}}",
+    "loadFailed": "Tidak dapat memuatkan teks riwayat {{rewayah}}",
+    "nothingDone": {
+      "copied": "Tiada apa-apa yang disalin.",
+      "shared": "Tiada apa-apa yang dikongsi.",
+      "saved": "Tiada apa-apa yang disimpan.",
+      "played": "Tiada apa-apa yang dimainkan."
+    },
+    "nothingDoneRetry": {
+      "copied": "Tiada apa-apa yang disalin. Sila cuba lagi.",
+      "shared": "Tiada apa-apa yang dikongsi. Sila cuba lagi.",
+      "saved": "Tiada apa-apa yang disimpan. Sila cuba lagi.",
+      "played": "Tiada apa-apa yang dimainkan. Sila cuba lagi."
+    },
+    "nothingToCopy": "Tiada apa-apa untuk disalin",
+    "nothingToShare": "Tiada apa-apa untuk dikongsi",
+    "noOwnText": "Dalam riwayat {{rewayah}}, pilihan ini dibaca sebagai sebahagian daripada ayat bersebelahan."
+  },
+  "whichAyah": {
+    "title": "Ayat yang mana?",
+    "intro": {
+      "onDevice": "Pengecaman dijalankan pada telefon anda. Audio tidak pernah dimuat naik, dan ia berfungsi di luar talian.",
+      "download": "Memerlukan mikrofon dan muat turun sekali sahaja bersaiz {{size}} MB.",
+      "hafs": "Mengecam bacaan riwayat Hafs. Ia mengenal pasti ayat; ia tidak menyemak tajwid.",
+      "start": "Benarkan mikrofon dan muat turun",
+      "notNow": "Bukan sekarang"
+    },
+    "downloading": "Memuat turun model pengecaman… {{percent}}%",
+    "loading": "Menyediakan…",
+    "listening": "Mendengar…",
+    "listeningHint": "Bacalah, atau dekatkan telefon anda dengan qari.",
+    "paused": "Dijeda sehingga panggilan atau audio tamat…",
+    "following": "Mengikuti bacaan",
+    "ayahHeading": "{{surah}} · Ayat {{ayah}}",
+    "twinsTitle": "Lafaz yang sama juga terdapat pada",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Buka dalam mushaf",
+    "listenAgain": "Dengar lagi",
+    "notFound": "Tidak dapat menentukan kedudukan bacaan tersebut.",
+    "notFoundHint": "Cuba dekatkan lagi dengan qari, dengan kurang bunyi bising di sekeliling.",
+    "openSettings": "Buka Tetapan",
+    "errors": {
+      "permission": "Benarkan akses mikrofon untuk Bayaan dalam Tetapan.",
+      "download": "Model pengecaman gagal dimuat turun. Semak sambungan anda dan cuba lagi.",
+      "mic": "Mikrofon terhenti.",
+      "interrupted": "Pendengaran terhenti kerana aplikasi lain menggunakan audio.",
+      "other": "Berlaku ralat semasa mula mendengar."
+    },
+    "stopped": "Pendengaran dihentikan."
+  },
+  "recitationIntro": {
+    "title": "Ikuti bacaan saya",
+    "follows": "Bacalah dan halaman akan mengikuti anda, ayat demi ayat dan perkataan demi perkataan, menyelak halaman sambil anda membaca.",
+    "private": "Pengecaman dijalankan pada telefon anda. Suara anda tidak pernah dimuat naik, dan ia berfungsi di luar talian.",
+    "download": "Memerlukan mikrofon dan muat turun sekali sahaja bersaiz {{size}} MB.",
+    "hafs": "Mengikuti bacaan riwayat Hafs. Ia mencari kedudukan anda; ia tidak menyemak tajwid.",
+    "start": "Benarkan mikrofon dan muat turun",
+    "notNow": "Bukan sekarang"
+  },
+  "recitationSummary": {
+    "title": "Selepas bacaan anda",
+    "rangeOneSurah": "{{surah}} · ayat {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · ayat {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Tiada apa-apa untuk disemak kali ini.",
+    "worthChecking": "Wajar disemak",
+    "flagRef": "{{surah}} · ayat {{ayah}}",
+    "kinds": {
+      "skippedAyah": "Anda mungkin melangkau ayat ini.",
+      "skippedWord": "Satu perkataan di sini mungkin terlangkau.",
+      "similarAyah": "Bacaan ini mungkin beralih kepada ayat yang serupa.",
+      "differentWord": "Satu perkataan di sini mungkin berbeza."
+    },
+    "addedRef": "{{surah}} · ayat {{ayah}} · sebelum perkataan {{word}}",
+    "wordRef": "{{surah}} · ayat {{ayah}} · perkataan {{word}}",
+    "markKinds": {
+      "missed": "Anda mungkin tertinggal perkataan ini.",
+      "wrong": "Anda mungkin menyebut perkataan lain di sini.",
+      "added": "Satu perkataan tambahan mungkin kedengaran di sini.",
+      "corrected": "Anda telah mengulang dan membacanya dengan betul."
+    },
+    "show": "Tunjukkan",
+    "retry": "Cuba semula",
+    "readCorrectly": "Saya membacanya dengan betul",
+    "footnote": "Ini ialah kemungkinan kesilapan yang didengari oleh telefon. Ia tidak menyemak tajwid atau baris harakat; guru yang menyemaknya."
+  },
+  "recitationMistake": {
+    "listen": "Dengar ayat ini",
+    "listenNote": "Mendengar akan menamatkan sesi bacaan ini. Ketik mikrofon untuk bermula semula.",
+    "continue": "Teruskan"
+  },
+  "practice": {
+    "title": "Latihan",
+    "reciteFromMemory": "Baca daripada hafazan",
+    "showAyah": "Tunjukkan ayat",
+    "hideAyah": "Sembunyikan ayat",
+    "verdict": {
+      "clean": "Lancar kali ini.",
+      "flagged": "Masih wajar disemak:",
+      "partial": "Anda berhenti sebelum penghujung ayat.",
+      "other": "Bacaan itu kedengaran seperti ayat yang lain.",
+      "nothing": "Bayaan tidak mendengar ayat tersebut."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "Kitab I'rab",
+    "showAll": "Keseluruhan ayat",
+    "showWord": "Satu perkataan",
+    "wordOf": "Perkataan {{n}} daripada {{total}}",
+    "wordN": "perkataan {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Tersirat (Muqaddar)",
+    "agreed": "Disahkan oleh dua analisis bebas",
+    "loadFailed": "Tidak dapat memuatkan i'rab.",
+    "sources": "I'rab perkataan dijana daripada The Quranic Treebank (dibina berasaskan Quranic Arabic Corpus, University of Leeds) dan disemak silang perkataan demi perkataan dengan MASAQ (University of Jordan). Apabila kedua-duanya mentafsir sesuatu perkataan secara berbeza, pandangan lain dipaparkan sebagai «وجه آخر». Morfologi (akar kata, wazan, bentuk kata kerja, bilangan dan jantina) daripada korpus yang sama; bilangan kekerapan dikira merangkumi keseluruhan al-Quran. Dipaparkan untuk teks riwayat Hafs.",
+    "booksNote": "Setiap petikan ialah halaman kitab yang membahaskan ayat ini, justeru ia mungkin turut merangkumi ayat-ayat di sekitarnya.",
+    "noBooks": "Kitab-kitab ini tiada petikan bagi ayat ini.",
+    "passageRef": "Jil. {{part}}, hlm. {{page}}",
+    "readMore": "Baca lagi",
+    "readLess": "Tunjukkan kurang",
+    "booksSources": "Teks daripada Quranpedia (quranpedia.net).",
+    "morphology": "Morfologi (Sarf)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Makna Arab",
+      "sources": "Teks daripada {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushaf",
+      "imlaei": "Piawai",
+      "kind": {
+        "hadhf": "Pengguguran (Hadhf)",
+        "ziyada": "Penambahan (Ziyadah)",
+        "badal": "Penggantian (Badal)",
+        "hamz": "Hamzah (Hamz)",
+        "wasl": "Bersambung (Wasl)",
+        "fasl": "Terpisah (Fasl)"
+      },
+      "note": {
+        "hadhf": "Huruf {{letter}} tidak ditulis dalam mushaf.",
+        "ziyada": "Mushaf menulis huruf {{letter}} tambahan.",
+        "badal": "{{standard}} ditulis sebagai {{mushaf}} dalam mushaf.",
+        "hamz": "Hamzah ditulis {{mushaf}} dalam mushaf dan {{standard}} dalam ejaan piawai.",
+        "wasl": "Ditulis sebagai satu perkataan dalam mushaf; ejaan piawai memisahkannya.",
+        "fasl": "Ditulis secara terpisah dalam mushaf; ejaan piawai menyambungkan perkataan tersebut."
+      },
+      "sources": "Ejaan piawai daripada {{source}}. Perbezaan diperoleh dengan membandingkannya huruf demi huruf dengan ejaan mushaf; hanya yang disahkan oleh tanda mushaf sendiri, kaedah rasm yang diketahui atau semakan dipaparkan. Dipaparkan untuk teks riwayat Hafs."
+    }
+  },
+  "wordView": {
+    "tabWords": "Perkataan",
+    "tapWord": "Ketik perkataan untuk mengkajinya",
+    "previous": "Sebelum",
+    "next": "Seterusnya",
+    "previousWord": "Perkataan sebelumnya",
+    "nextWord": "Perkataan seterusnya",
+    "announce": "{{word}}, perkataan {{n}} daripada {{total}}",
+    "gridLabel": "Perkataan bagi {{verse}}",
+    "gridHint": "Gunakan Sebelum dan Seterusnya untuk bergerak antara perkataan",
+    "loadFailed": "Tidak dapat memuatkan perkataan.",
+    "noWords": "Data perkataan tidak tersedia untuk ayat ini.",
+    "wordRef": "{{verse}} · perkataan {{n}}",
+    "hafsNote": "Makna, audio, i'rab, morfologi dan rasm adalah bagi riwayat Hafs.",
+    "hafsNoteReadings": "Makna, audio, i'rab, morfologi dan rasm adalah bagi riwayat Hafs. Qiraat menunjukkan cara riwayat {{rewayah}} membacanya.",
+    "playWord": "Mainkan perkataan",
+    "audioFailed": "Tidak dapat memainkan",
+    "studyWord": "Kaji {{word}}",
+    "morphology": {
+      "searchRoot": "Cari akar kata {{root}}"
+    }
+  }
+}
