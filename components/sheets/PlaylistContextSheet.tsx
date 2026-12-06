@@ -7,23 +7,30 @@ import {
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
+import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
-import ActionSheet, {
-  SheetProps,
-  SheetManager,
-} from 'react-native-actions-sheet';
+import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlaylistsStore} from '@/store/playlistsStore';
-import {downloadSurah} from '@/services/downloadService';
+// @ai-start
+import {downloadFailureReason, downloadSurah} from '@/services/downloadService';
+import {useNetworkStore} from '@/store/networkStore';
+// @ai-end
 import {useDownloadStore} from '@/services/player/store/downloadStore';
 import {CheckIcon} from '@/components/Icons';
 import {Ionicons} from '@expo/vector-icons';
 import {useCollectionDownloadState} from '@/hooks/useCollectionDownloadState';
 import Color from 'color';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
+// @ai-start
 export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
   const {theme} = useTheme();
+  const {t} = useTranslation(['sheets', 'common']);
   const payload = props.payload;
   const playlistId = payload?.playlistId ?? '';
   const playlistName = payload?.playlistName ?? '';
@@ -82,6 +89,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
         reciterId: string;
         surahId: string;
         rewayatId?: string;
+        userRecitationId?: string;
       };
     }>
   >([]);
@@ -97,6 +105,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
           reciterId: item.reciterId,
           surahId: item.surahId,
           rewayatId: item.rewayatId,
+          userRecitationId: item.userRecitationId,
         },
       }));
       setPlaylistData(transformedData);
@@ -121,27 +130,19 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
   }, [onEdit, handleClose]);
 
   const handleDelete = useCallback(() => {
-    Alert.alert(
-      'Delete Playlist',
-      `Are you sure you want to delete "${playlistName}"? This action cannot be undone.`,
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            if (onDelete) {
-              onDelete();
-            }
-            handleClose();
-          },
-        },
-      ],
-    );
-  }, [playlistName, onDelete, handleClose]);
+    confirmDestructive({
+      title: t('playlistContext.deleteTitle'),
+      message: t('playlistContext.deleteMessage', {name: playlistName}),
+      confirmText: t('common:actions.delete'),
+      cancelText: t('common:actions.cancel'),
+      onConfirm: () => {
+        if (onDelete) {
+          onDelete();
+        }
+        handleClose();
+      },
+    });
+  }, [playlistName, onDelete, handleClose, t]);
 
   const handleDownloadPlaylist = useCallback(async () => {
     if (isDownloadingPlaylist || !playlistId) return;
@@ -163,12 +164,19 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
       if (playlistItems.length === 0) {
         setPlaylistDownloadProgress(playlistId, null);
         if (isMountedRef.current) {
-          Alert.alert('Empty Playlist', 'This playlist is empty.');
+          Alert.alert(
+            t('playlistContext.emptyTitle'),
+            t('playlistContext.emptyMessage'),
+          );
         }
         return;
       }
 
       const itemsToDownload = playlistItems.filter(item => {
+        // The user's own uploads are already on the device. Downloading
+        // "their" surah fetched the tagged reciter's catalogue recording
+        // instead, a file the playlist never plays.
+        if (item.userRecitationId) return false;
         if (item.rewayatId) {
           return !isDownloadedWithRewayat(
             item.reciterId,
@@ -183,8 +191,8 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
         setPlaylistDownloadProgress(playlistId, null);
         if (isMountedRef.current) {
           Alert.alert(
-            'Already Downloaded',
-            'All items in this playlist are already downloaded.',
+            t('playlistContext.alreadyDownloadedTitle'),
+            t('playlistContext.alreadyDownloadedMessage'),
           );
         }
         return;
@@ -199,6 +207,10 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
       if (isMountedRef.current) {
         setDownloadProgressState(progress);
       }
+
+      let downloadedCount = 0;
+      let failedCount = 0;
+      let lastFailure: unknown;
 
       const downloadItem = async (
         item: (typeof itemsToDownload)[0],
@@ -218,6 +230,19 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
           : isDownloading(item.reciterId, item.surahId);
 
         if (isCurrentlyDownloading) {
+          return;
+        }
+
+        // A playlist can hold the same recitation twice. Its first copy has
+        // just been downloaded; do not fetch the file again for the second.
+        const alreadyDownloaded = item.rewayatId
+          ? isDownloadedWithRewayat(
+              item.reciterId,
+              item.surahId,
+              item.rewayatId,
+            )
+          : isDownloaded(item.reciterId, item.surahId);
+        if (alreadyDownloaded) {
           return;
         }
 
@@ -270,6 +295,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
             downloadDate: Date.now(),
             status: 'completed',
           });
+          downloadedCount += 1;
 
           clearDownloading(downloadId);
 
@@ -285,6 +311,8 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
         } catch (error) {
           console.error(`Failed to download surah ${surahId}:`, error);
           clearDownloading(downloadId);
+          failedCount += 1;
+          lastFailure = error;
         }
       };
 
@@ -316,12 +344,39 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
               total: 0,
               percentage: 0,
             });
-            Alert.alert(
-              'Download Complete',
-              `Successfully downloaded ${itemsToDownload.length} item${
-                itemsToDownload.length === 1 ? '' : 's'
-              } from "${playlistName}".`,
-            );
+            // Say what really happened. This used to announce "Successfully
+            // downloaded N items" whatever the outcome, also when every
+            // item had failed (for instance offline).
+            if (failedCount === 0) {
+              if (downloadedCount > 0) {
+                Alert.alert(
+                  t('playlistContext.completeTitle'),
+                  t('playlistContext.completeMessage', {
+                    count: downloadedCount,
+                    name: playlistName,
+                  }),
+                );
+              }
+            } else if (downloadedCount > 0) {
+              Alert.alert(
+                t('playlistContext.partialTitle'),
+                t('playlistContext.partialMessage', {
+                  downloaded: downloadedCount,
+                  total: downloadedCount + failedCount,
+                  name: playlistName,
+                }),
+              );
+            } else {
+              const offline =
+                downloadFailureReason(lastFailure) === 'offline' ||
+                !useNetworkStore.getState().isOnline;
+              Alert.alert(
+                t('playlistContext.failedTitle'),
+                offline
+                  ? t('options.downloadOfflineHint')
+                  : t('playlistContext.failedMessage'),
+              );
+            }
           }
         }, 500);
       } else {
@@ -337,12 +392,13 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
           percentage: 0,
         });
         Alert.alert(
-          'Download Failed',
-          'An error occurred while downloading the playlist. Please try again.',
+          t('playlistContext.failedTitle'),
+          t('playlistContext.failedMessage'),
         );
       }
     }
   }, [
+    t,
     playlistId,
     playlistName,
     isDownloadingPlaylist,
@@ -358,20 +414,33 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
     isDownloadingWithRewayat,
   ]);
 
+  // @ai-start
+  // "Download" in a tablet's native menu opens this sheet to show progress.
+  const startDownload = !!payload?.startDownload;
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (!startDownload || startedRef.current) return;
+    startedRef.current = true;
+    handleDownloadPlaylist();
+  }, [startDownload, handleDownloadPlaylist]);
+  // @ai-end
+
   if (!playlistId) {
     return null;
   }
 
   const options = [
     {
-      label: 'Edit Playlist',
+      label: t('playlistContext.edit'),
       icon: 'edit-2',
       onPress: handleEdit,
       destructive: false,
       disabled: false,
     },
     {
-      label: downloadState.allDownloaded ? 'Downloaded' : 'Download Playlist',
+      label: downloadState.allDownloaded
+        ? t('options.downloaded')
+        : t('playlistContext.download'),
       icon: 'download',
       onPress: handleDownloadPlaylist,
       destructive: false,
@@ -382,7 +451,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
       isDownloadOption: true,
     },
     {
-      label: 'Delete Playlist',
+      label: t('playlistContext.delete'),
       icon: 'minus-circle',
       onPress: handleDelete,
       destructive: true,
@@ -393,6 +462,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
   return (
     <ActionSheet
       id={props.sheetId}
+      tabletPresentation="menu"
       containerStyle={[
         styles.sheetContainer,
         {
@@ -425,11 +495,11 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
             ]}>
             <View style={styles.progressHeader}>
               <Text style={[styles.progressText, {color: theme.colors.text}]}>
-                Downloading playlist...
+                {t('playlistContext.downloadingPlaylist')}
               </Text>
               <Text
                 style={[styles.progressPercentage, {color: theme.colors.text}]}>
-                {Math.round(downloadProgress.percentage)}%
+                {t('percent', {value: Math.round(downloadProgress.percentage)})}
               </Text>
             </View>
             <View
@@ -456,7 +526,10 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
                 styles.progressSubtext,
                 {color: theme.colors.textSecondary},
               ]}>
-              {downloadProgress.current} of {downloadProgress.total} items
+              {t('playlistContext.itemsProgress', {
+                count: downloadProgress.total,
+                current: downloadProgress.current,
+              })}
             </Text>
           </View>
         )}
@@ -556,6 +629,7 @@ export const PlaylistContextSheet = (props: SheetProps<'playlist-context'>) => {
     </ActionSheet>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   sheetContainer: {

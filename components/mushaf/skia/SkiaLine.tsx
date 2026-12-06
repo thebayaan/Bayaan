@@ -1,8 +1,12 @@
 import React, {useMemo, useEffect} from 'react';
+import type {LineHighlight} from './verseHighlightLayers';
 import {
+  DashPathEffect,
+  Line,
   Paragraph,
   Group,
   RoundedRect,
+  vec,
   Skia,
   TextHeightBehavior,
   TextDirection,
@@ -11,24 +15,51 @@ import {
   type SkParagraph,
   type SkColor,
 } from '@shopify/react-native-skia';
+// @ai-start
 import {
   quranTextService,
-  FONTSIZE,
   SPACEWIDTH,
   SpaceType,
 } from '@/services/mushaf/QuranTextService';
+// @ai-end
 import type {JustResultByLine} from '@/services/mushaf/JustificationService';
+// @ai-start
+import {
+  clampBandToSlot,
+  clampRectToBand,
+  fitWordSize,
+  isNaturalWidthLine,
+  justifiedLineStrut,
+  justifiedSpaceFontSize,
+  mergeTouchingRects,
+  naturalJustification,
+  rectsBand,
+  shortestRectBand,
+  spaceFitExtra,
+  type LineBand,
+} from './justifiedSpace';
+import {
+  getLineFit,
+  lineFitKey,
+  setLineFit,
+} from '@/services/mushaf/lineFitCache';
+// @ai-end
 import {tajweedColors} from '@/constants/tajweedColors';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
 import {
   createTextStrokePaint,
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
+import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 
 const lineParStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
   textDirection: TextDirection.RTL,
 };
+
+// The caret of an added mark, as shares of the font size.
+const CARET_HALF_WIDTH = 0.1;
+const CARET_HEIGHT = 0.28;
 
 interface SkiaLineProps {
   pageNumber: number;
@@ -56,7 +87,7 @@ interface SkiaLineProps {
     xPos: number,
   ) => void;
   onParagraphDisposed?: (lineIndex: number) => void;
-  backgroundHighlights?: Array<{start: number; end: number; color: string}>;
+  backgroundHighlights?: readonly LineHighlight[];
 }
 
 const SkiaLine: React.FC<SkiaLineProps> = ({
@@ -80,19 +111,22 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
   backgroundHighlights,
 }) => {
   const paragraphs = useMemo(() => {
-    const scale = (fontSize * justResult.fontSizeRatio) / FONTSIZE;
     const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
     const lineText = quranTextService.getLineText(pageNumber, lineIndex);
     const lineTextInfo = quranTextService.analyzeText(pageNumber, lineIndex);
 
     if (!lineText) return null;
 
+    // @ai-start
+    // A line the layout centres without a width of its own (the last line of
+    // a surah, e.g. 586:1) is drawn at its natural width, never stretched.
+    const lineJust = isNaturalWidthLine(lineInfo)
+      ? naturalJustification(justResult)
+      : justResult;
+    // @ai-end
+
     const color = Skia.Color(textColor);
-    const effectiveFontSize = justResult.fontSizeRatio * fontSize;
-    const strokeWidth = getArabicTextWeightStrokeWidth(
-      arabicTextWeight,
-      effectiveFontSize,
-    );
+    const effectiveFontSize = lineJust.fontSizeRatio * fontSize; // @ai
 
     const textStyle: SkTextStyle = {
       color,
@@ -105,15 +139,30 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       textStyle.fontFeatures = [{name: 'basm', value: 1}];
     }
 
-    const buildParagraph = (withStroke: boolean) => {
+    // @ai-start
+    // `wordSize`: the words' font size; `spaceExtra`: px added to every space
+    // (both set by the fit pass below). The strut pins the line box and
+    // baseline to the words' size: justified spaces are set at larger sizes
+    // (justifiedSpace.ts).
+    const buildParagraph = (
+      withStroke: boolean,
+      wordSize: number,
+      spaceExtra: number,
+    ) => {
+      const lineStyle: SkTextStyle = {...textStyle, fontSize: wordSize};
+      const lineStroke = getArabicTextWeightStrokeWidth(
+        arabicTextWeight,
+        wordSize,
+      );
       const paragraphBuilder = Skia.ParagraphBuilder.Make(
-        lineParStyle,
+        {...lineParStyle, strutStyle: justifiedLineStrut(fontFamily, wordSize)},
         fontMgr,
       );
+      // @ai-end
 
       const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
         const strokePaint = withStroke
-          ? createTextStrokePaint(styleColor, strokeWidth)
+          ? createTextStrokePaint(styleColor, lineStroke) // @ai
           : undefined;
         if (strokePaint) {
           paragraphBuilder.pushStyle(style, strokePaint);
@@ -122,7 +171,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
         }
       };
 
-      pushStyle(textStyle, color);
+      pushStyle(lineStyle, color); // @ai
 
       for (
         let wordIndex = 0;
@@ -134,7 +183,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
         // Render each character with optional font features and tajweed colors
         for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
           const char = lineText.charAt(i);
-          const justInfo = justResult.fontFeatures.get(i);
+          const justInfo = lineJust.fontFeatures.get(i);
           const tajweedRule = charToRule?.get(i);
           const customColor = charToColor?.get(i);
 
@@ -142,7 +191,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
 
           if (needsCustomStyle) {
             const charStyle: SkTextStyle = {
-              ...textStyle,
+              ...lineStyle, // @ai
             };
             let charColor = color;
             if (justInfo) {
@@ -163,20 +212,21 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
           }
         }
 
-        // Add space between words with appropriate letter spacing
+        // @ai-start
+        // Add the space between words at its justified width. SkParagraph
+        // ignores letterSpacing on Arabic, so the width comes from the space's
+        // font size (justifiedSpace.ts).
         const spaceType = lineTextInfo.spaces.get(wordInfo.endIndex + 1);
         if (spaceType !== undefined) {
+          const spacing =
+            spaceType === SpaceType.Aya
+              ? lineJust.ayaSpacing
+              : lineJust.simpleSpacing;
           const newtextStyle: SkTextStyle = {
-            ...textStyle,
+            ...lineStyle,
+            fontSize: justifiedSpaceFontSize(wordSize, spacing, spaceExtra),
           };
-
-          if (spaceType === SpaceType.Aya) {
-            newtextStyle.letterSpacing =
-              (justResult.ayaSpacing - SPACEWIDTH) * scale;
-          } else {
-            newtextStyle.letterSpacing =
-              (justResult.simpleSpacing - SPACEWIDTH) * scale;
-          }
+          // @ai-end
 
           pushStyle(newtextStyle, color);
           paragraphBuilder.addText(' ');
@@ -191,10 +241,61 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       return p;
     };
 
+    // @ai-start
+    // Fit pass. The drawn width of a justified line can miss the width
+    // JustService fitted: a widened line's spaces are shaped apart from their
+    // words (justifiedSpace.ts), and a shrunk line's size can round. Measure
+    // it, then spread a widened line's residue over its spaces, or scale a
+    // line at the words' spacing (its spaces stay in the words' runs), so the
+    // line ends exactly on the margin. Centered lines are left as built. The
+    // fit is kept per line, for the session and across launches
+    // (services/mushaf/lineFitCache.ts), so a later build of the same line
+    // (colours, highlights, a revisit, the next launch) builds once. Change
+    // LINE_FIT_FORMAT there when this pass changes a drawn width.
+    const isJustifiedLine = !(
+      lineInfo.lineType === 1 ||
+      (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2) ||
+      isNaturalWidthLine(lineInfo)
+    );
+    const isWidened =
+      lineJust.simpleSpacing > SPACEWIDTH || lineJust.ayaSpacing > SPACEWIDTH;
+    const targetWidth = pageWidth - 2 * margin;
+    const fitKey = isJustifiedLine
+      ? lineFitKey(lineText, fontFamily, fontSize, targetWidth, lineJust)
+      : null;
+    const knownFit = fitKey ? getLineFit(fitKey) : undefined;
+    let wordSize = knownFit?.wordSize ?? effectiveFontSize;
+    let spaceExtra = knownFit?.spaceExtra ?? 0;
+    let paragraph = buildParagraph(false, wordSize, spaceExtra);
+    if (fitKey && !knownFit) {
+      const drawnWidth = paragraph.getLongestLine();
+      if (isWidened) {
+        spaceExtra = spaceFitExtra(
+          targetWidth,
+          drawnWidth,
+          lineTextInfo.spaces.size,
+        );
+      } else {
+        wordSize = fitWordSize(effectiveFontSize, targetWidth, drawnWidth);
+      }
+      const changedLine = spaceExtra !== 0 || wordSize !== effectiveFontSize;
+      if (changedLine) {
+        paragraph.dispose();
+        paragraph = buildParagraph(false, wordSize, spaceExtra);
+      }
+      setLineFit(fitKey, {wordSize, spaceExtra}, changedLine);
+    }
+
+    const strokeWidth = getArabicTextWeightStrokeWidth(
+      arabicTextWeight,
+      wordSize,
+    );
     return {
-      paragraph: buildParagraph(false),
-      strokeParagraph: strokeWidth > 0 ? buildParagraph(true) : null,
+      paragraph,
+      strokeParagraph:
+        strokeWidth > 0 ? buildParagraph(true, wordSize, spaceExtra) : null,
     };
+    // @ai-end
     // textIdentity: the line text (read from quranTextService) follows the
     // words cache; char indices of charToRule/charToColor index into it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,19 +323,27 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
   // runs with the prior `paragraphs` value, so the set being rendered this
   // frame is never disposed early.
   //
+  // The dispose is DEFERRED behind a worklets UI-queue barrier. A direct
+  // dispose frees a paragraph that a queued Skia draw still holds, and the UI
+  // thread then aborts the app. See `utils/skiaDeferredDispose.ts`.
+  //
   // Evict the parent's hit-test map entry in the SAME synchronous cleanup,
-  // BEFORE disposing, so the map never points at freed native memory. The
-  // recompute-to-new-paragraph path re-registers via `onParagraphReady`
-  // immediately after this cleanup; the recompute-to-null and unmount paths
-  // leave the entry evicted (the cases the parent's pageNumber-only clear
-  // misses).
+  // BEFORE the dispose is scheduled, so the map never points at freed native
+  // memory. The recompute-to-new-paragraph path re-registers via
+  // `onParagraphReady` immediately after this cleanup; the recompute-to-null
+  // and unmount paths leave the entry evicted (the cases the parent's
+  // pageNumber-only clear misses).
   useEffect(() => {
     return () => {
       if (paragraphs) {
         onParagraphDisposed?.(lineIndex);
       }
-      paragraphs?.paragraph?.dispose();
-      paragraphs?.strokeParagraph?.dispose();
+      // @ai-start
+      disposeAfterPendingDraws([
+        paragraphs?.paragraph,
+        paragraphs?.strokeParagraph,
+      ]);
+      // @ai-end
     };
   }, [paragraphs, lineIndex, onParagraphDisposed]);
 
@@ -245,9 +354,11 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
   let xPos: number;
   if (
     lineInfo.lineType === 1 ||
-    (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2)
+    (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2) ||
+    isNaturalWidthLine(lineInfo) // @ai
   ) {
-    // Centered lines: surah names and basmallah (except pages 1-2)
+    // Centered lines: surah names, basmallah (except pages 1-2) and lines
+    // the layout centres at their natural width
     const centeredMargin = (pageWidth - currLineWidth) / 2;
     xPos = -(maxWidth - pageWidth + centeredMargin);
   } else {
@@ -289,44 +400,114 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       width: number;
       height: number;
       color: string;
+      style: LineHighlight['style'];
     }> = [];
+
+    // @ai-start
+    // The words' band, from the line's first word. Its whole range is asked
+    // for: SkParagraph returns no rect for part of a grapheme cluster, so a
+    // first letter carrying a mark gives nothing on its own. A justified
+    // space's rect spans its larger size's ascent and descent, so every rect
+    // is clamped to this band; without one, a highlight is clamped to its own
+    // shortest rect (a word's, never taller than a space's).
+    const firstWord = quranTextService.analyzeText(pageNumber, lineIndex)
+      .wordInfos[0];
+    let band: LineBand | null = null;
+    if (firstWord) {
+      try {
+        band = rectsBand(
+          paragraph.getRectsForRange(
+            firstWord.startIndex,
+            firstWord.endIndex + 1,
+          ),
+        );
+      } catch {
+        band = null;
+      }
+    }
+    // @ai-end
 
     for (const hl of backgroundHighlights) {
       try {
         const skRects = paragraph.getRectsForRange(hl.start, hl.end + 1);
-        for (const rect of skRects) {
+        // @ai-start
+        // Clamp each rect to the band, then merge the ones that touch so the
+        // highlight draws as one band per run of words, not one rounded rect
+        // per word and space.
+        // Within the line's own slot: rects are relative to adjustedYPos.
+        const hlBand = clampBandToSlot(
+          band ?? shortestRectBand(skRects),
+          yPos - adjustedYPos,
+          lineHeight,
+        );
+        const clamped = skRects.map(rect =>
+          clampRectToBand(
+            {x: rect.x, y: rect.y, width: rect.width, height: rect.height},
+            hlBand,
+          ),
+        );
+        if (hl.style === 'caret') {
+          if (clamped.length === 0) continue;
+          // The middle of the space before the word. A word that starts its line
+          // has none: just past its start. The line reads right to left, so a
+          // word starts at its right edge.
+          const start = Math.max(...clamped.map(r => r.x + r.width));
+          const [space] =
+            hl.start > 0
+              ? paragraph.getRectsForRange(hl.start - 1, hl.start)
+              : [];
           rects.push({
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
+            x: space
+              ? space.x + space.width / 2
+              : start + fontSize * CARET_HALF_WIDTH * 1.5,
+            y: clamped[0].y,
+            width: 0,
+            height: clamped[0].height,
             color: hl.color,
+            style: 'caret',
           });
+          continue;
         }
+        for (const rect of mergeTouchingRects(clamped)) {
+          rects.push({...rect, color: hl.color, style: hl.style});
+        }
+        // @ai-end
       } catch {
         // Ignore rect computation failures
       }
     }
 
     return rects.length > 0 ? rects : null;
-  }, [paragraph, backgroundHighlights]);
+  }, [
+    paragraph,
+    backgroundHighlights,
+    pageNumber,
+    lineIndex,
+    yPos,
+    adjustedYPos,
+    lineHeight,
+    fontSize,
+  ]); // @ai
 
   if (!paragraph) return null;
 
   if (bgRects) {
+    const dotWidth = Math.max(1.5, fontSize * 0.07);
     return (
       <Group>
-        {bgRects.map((rect, i) => (
-          <RoundedRect
-            key={i}
-            x={xPos + rect.x}
-            y={adjustedYPos + rect.y}
-            width={rect.width}
-            height={rect.height}
-            r={4}
-            color={rect.color}
-          />
-        ))}
+        {bgRects.map((rect, i) =>
+          rect.style === 'underline' || rect.style === 'caret' ? null : (
+            <RoundedRect
+              key={i}
+              x={xPos + rect.x}
+              y={adjustedYPos + rect.y}
+              width={rect.width}
+              height={rect.height}
+              r={4}
+              color={rect.color}
+            />
+          ),
+        )}
         {strokeParagraph && (
           <Paragraph
             paragraph={strokeParagraph}
@@ -341,6 +522,41 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
           y={adjustedYPos}
           width={maxWidth}
         />
+        {bgRects.map((rect, i) => {
+          if (rect.style === 'caret') {
+            // A small caret on the bottom of the words' band, in the gap.
+            const half = fontSize * CARET_HALF_WIDTH;
+            const x = Math.min(xPos + rect.x, pageWidth - half);
+            const bottom = adjustedYPos + rect.y + rect.height;
+            const top = vec(x, bottom - fontSize * CARET_HEIGHT);
+            return [-half, half].map(side => (
+              <Line
+                key={`c${i}${side}`}
+                p1={top}
+                p2={vec(x + side, bottom)}
+                color={rect.color}
+                style="stroke"
+                strokeWidth={dotWidth}
+                strokeCap="round"
+              />
+            ));
+          }
+          if (rect.style !== 'underline') return null;
+          // A dotted line along the bottom of the words' band.
+          const y = adjustedYPos + rect.y + rect.height - dotWidth / 2;
+          return (
+            <Line
+              key={`u${i}`}
+              p1={vec(xPos + rect.x + dotWidth, y)}
+              p2={vec(xPos + rect.x + rect.width - dotWidth, y)}
+              color={rect.color}
+              style="stroke"
+              strokeWidth={dotWidth}
+              strokeCap="round">
+              <DashPathEffect intervals={[0.01, dotWidth * 2.2]} />
+            </Line>
+          );
+        })}
       </Group>
     );
   }

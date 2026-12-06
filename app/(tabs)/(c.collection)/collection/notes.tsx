@@ -12,7 +12,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {useFocusEffect} from 'expo-router';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
 import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
@@ -25,8 +25,20 @@ import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
 // @ai-start
+import {useTranslation} from 'react-i18next';
+import i18n from '@/i18n';
+import {getSurahDisplayName} from '@/i18n/format';
+import {flipX} from '@/utils/rtl';
 import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
 import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
+import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
+import {
+  CollectionOptionsMenu,
+  type CollectionOptionsPayload,
+} from '@/components/sheets/options/collectionOptions';
+import {savedVerseRouteParams} from '@/services/verse-annotations/unitAnnotations'; // @ai
+import {useLibraryListBottomPadding} from '@/hooks/useBottomInset'; // @ai
+import {useIsStackRoot} from '@/components/tablet/useIsStackRoot'; // @ai
 // @ai-end
 
 interface NoteData {
@@ -34,30 +46,43 @@ interface NoteData {
   surahName: string;
 }
 
+// @ai-start
 const NotesScreen = () => {
   const {theme} = useTheme();
+  const listBottomPadding = useLibraryListBottomPadding(); // @ai
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  // The iPad sidebar opens this as the first screen of the Collection stack.
+  // Back then has nothing to pop and used to switch to the Home tab, so the
+  // arrow is left out there, as the system header does on iPadOS 26. @ai
+  const isStackRoot = useIsStackRoot(); // @ai
+  const {t} = useTranslation(['collection', 'common']);
+  const nativeMenus = useNativeOptionsMenu(); // @ai
 
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
+  const openingRef = useRef(false); // @ai
 
   useCollectionNativeHeader({
-    title: 'Notes',
+    title: t('collectionScreen.notes'),
     scrollY,
     hasContent: notes.length > 0 && !loading,
   });
 
   const loadNotes = useCallback(async () => {
     try {
-      setLoading(true);
+      // @ai `loading` starts true and is not raised again: a refresh (coming
+      // back to the screen, closing the note sheet) keeps the list and its
+      // scroll position instead of blanking to "Loading…".
       const allNotes = await verseAnnotationService.getAllNotes();
       const enriched = allNotes.map(note => {
         const surah = getSurahById(note.surahNumber);
         return {
           note,
-          surahName: surah?.name ?? `Surah ${note.surahNumber}`,
+          surahName: surah
+            ? getSurahDisplayName(surah)
+            : i18n.t('common:labels.surahNumber', {number: note.surahNumber}),
         };
       });
       setNotes(enriched);
@@ -70,6 +95,7 @@ const NotesScreen = () => {
 
   useFocusEffect(
     useCallback(() => {
+      openingRef.current = false; // @ai: ignores taps after one opened the reader
       loadNotes();
     }, [loadNotes]),
   );
@@ -85,50 +111,86 @@ const NotesScreen = () => {
     setNotes(prev => prev.filter(n => n.note.id !== note.id));
   }, []);
 
-  const handleNotePress = useCallback((item: NoteData) => {
-    SheetManager.show('verse-note', {
-      payload: {
-        verseKey: item.note.verseKey,
-        surahNumber: item.note.surahNumber,
-        ayahNumber: item.note.ayahNumber,
-        noteId: item.note.id,
-        // The note's own rewayah names its verses (decision 3): the sheet
-        // labels them at once instead of after loading the note. A legacy
-        // note without one is a Hafs note (verse-units contract section 3),
-        // labelled from the first render as before Release 1. @ai
-        rewayah: item.note.rewayahId ?? 'hafs',
-      },
-    });
-  }, []);
+  // @ai-start
+  const handleNotePress = useCallback(
+    async (item: NoteData) => {
+      // show() resolves when the sheet has closed. The sheet saves or deletes
+      // straight in the database and a sheet does not change screen focus, so
+      // without this reload the row kept its old text, and a deleted note
+      // stayed listed and reopened as an empty "Add note" form.
+      await SheetManager.show('verse-note', {
+        payload: {
+          verseKey: item.note.verseKey,
+          surahNumber: item.note.surahNumber,
+          ayahNumber: item.note.ayahNumber,
+          verseKeys: item.note.verseKeys, // a range note keeps its range title
+          noteId: item.note.id,
+          // The note's own rewayah names its verses (decision 3): the sheet
+          // labels them at once instead of after loading the note. A legacy
+          // note without one is a Hafs note (verse-units contract section 3),
+          // labelled from the first render as before Release 1.
+          rewayah: item.note.rewayahId ?? 'hafs',
+        },
+      });
+      await loadNotes();
+    },
+    [loadNotes],
+  );
+  // @ai-end
+
+  // @ai-start
+  const handleOpenVerse = useCallback(
+    (note: VerseNote) => {
+      if (openingRef.current) return;
+      openingRef.current = true;
+      router.push({
+        pathname: '/mushaf',
+        params: savedVerseRouteParams(note),
+      });
+    },
+    [router],
+  );
+  // @ai-end
+
+  // @ai-start
+  const buildOptions = useCallback(
+    (item: NoteData): CollectionOptionsPayload => ({
+      title: item.surahName,
+      // @ai: the ayah in the numbering of the rewayah it was saved in
+      subtitle: savedVerseSubtitle(
+        describeSavedVerseNow(item.note),
+        item.note.ayahNumber,
+        number => t('common:labels.ayahNumber', {number}),
+      ),
+      options: [
+        {
+          label: t('notesScreen.openVerse'),
+          icon: 'book-open',
+          onPress: () => handleOpenVerse(item.note),
+        },
+        {
+          label: t('notesScreen.editNote'),
+          icon: 'edit-2',
+          onPress: () => handleNotePress(item),
+        },
+        {
+          label: t('notesScreen.deleteNote'),
+          icon: 'minus-circle',
+          destructive: true,
+          onPress: () => handleDeleteNote(item.note),
+        },
+      ],
+    }),
+    [handleDeleteNote, handleNotePress, handleOpenVerse, t],
+  );
 
   const handleOptionsPress = useCallback(
     (item: NoteData) => {
-      SheetManager.show('collection-options', {
-        payload: {
-          title: item.surahName,
-          // @ai: the ayah in the numbering of the rewayah it was saved in
-          subtitle: savedVerseSubtitle(
-            describeSavedVerseNow(item.note),
-            item.note.ayahNumber,
-          ),
-          options: [
-            {
-              label: 'Edit Note',
-              icon: 'edit-2',
-              onPress: () => handleNotePress(item),
-            },
-            {
-              label: 'Delete Note',
-              icon: 'minus-circle',
-              destructive: true,
-              onPress: () => handleDeleteNote(item.note),
-            },
-          ],
-        },
-      });
+      SheetManager.show('collection-options', {payload: buildOptions(item)});
     },
-    [handleDeleteNote, handleNotePress],
+    [buildOptions],
   );
+  // @ai-end
 
   const heroOuterBg = Color(theme.colors.textSecondary).alpha(0.1).toString();
   const heroInnerBg = Color(theme.colors.textSecondary).alpha(0.08).toString();
@@ -150,19 +212,19 @@ const NotesScreen = () => {
             </View>
           </View>
           <Text style={[styles.headerTitle, {color: theme.colors.text}]}>
-            Notes
+            {t('collectionScreen.notes')}
           </Text>
           <Text
             style={[
               styles.headerSubtitle,
               {color: theme.colors.textSecondary},
             ]}>
-            {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+            {t('notesScreen.count', {count: notes.length})}
           </Text>
         </View>
       </View>
     );
-  }, [notes.length, insets.top, theme, heroOuterBg, heroInnerBg]);
+  }, [notes.length, insets.top, theme, heroOuterBg, heroInnerBg, t]);
 
   const renderItem: ListRenderItem<NoteData> = ({item}) => (
     <NoteItem
@@ -175,6 +237,14 @@ const NotesScreen = () => {
       rewayahId={item.note.rewayahId}
       onPress={() => handleNotePress(item)}
       onOptionsPress={() => handleOptionsPress(item)}
+      optionsMenu={
+        nativeMenus ? (
+          <CollectionOptionsMenu
+            payload={buildOptions(item)}
+            layout="overlay"
+          />
+        ) : undefined
+      }
     />
   );
 
@@ -186,18 +256,25 @@ const NotesScreen = () => {
         style={[styles.container, {backgroundColor: theme.colors.background}]}>
         {!USE_GLASS && (
           <View style={[styles.emptyHeader, {paddingTop: insets.top}]}>
-            <Pressable
-              style={styles.emptyHeaderBack}
-              onPress={() => router.back()}
-              hitSlop={8}>
-              <Feather
-                name="arrow-left"
-                size={moderateScale(22)}
-                color={theme.colors.text}
-              />
-            </Pressable>
+            {/* @ai-start */}
+            {isStackRoot ? (
+              <View style={styles.emptyHeaderBack} />
+            ) : (
+              <Pressable
+                style={styles.emptyHeaderBack}
+                onPress={() => router.back()}
+                hitSlop={8}>
+                <Feather
+                  name="arrow-left"
+                  size={moderateScale(22)}
+                  color={theme.colors.text}
+                  style={flipX}
+                />
+              </Pressable>
+            )}
+            {/* @ai-end */}
             <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              Notes
+              {t('collectionScreen.notes')}
             </Text>
             <View style={styles.emptyHeaderBack} />
           </View>
@@ -205,7 +282,7 @@ const NotesScreen = () => {
         <View style={styles.emptyContent}>
           <Text
             style={[styles.loadingText, {color: theme.colors.textSecondary}]}>
-            Loading...
+            {t('common:status.loading')}
           </Text>
         </View>
       </View>
@@ -218,18 +295,25 @@ const NotesScreen = () => {
         style={[styles.container, {backgroundColor: theme.colors.background}]}>
         {!USE_GLASS && (
           <View style={[styles.emptyHeader, {paddingTop: insets.top}]}>
-            <Pressable
-              style={styles.emptyHeaderBack}
-              onPress={() => router.back()}
-              hitSlop={8}>
-              <Feather
-                name="arrow-left"
-                size={moderateScale(22)}
-                color={theme.colors.text}
-              />
-            </Pressable>
+            {/* @ai-start */}
+            {isStackRoot ? (
+              <View style={styles.emptyHeaderBack} />
+            ) : (
+              <Pressable
+                style={styles.emptyHeaderBack}
+                onPress={() => router.back()}
+                hitSlop={8}>
+                <Feather
+                  name="arrow-left"
+                  size={moderateScale(22)}
+                  color={theme.colors.text}
+                  style={flipX}
+                />
+              </Pressable>
+            )}
+            {/* @ai-end */}
             <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              Notes
+              {t('collectionScreen.notes')}
             </Text>
             <View style={styles.emptyHeaderBack} />
           </View>
@@ -243,11 +327,11 @@ const NotesScreen = () => {
             />
           </View>
           <Text style={[styles.emptyTitle, {color: theme.colors.text}]}>
-            No notes yet
+            {t('collectionScreen.empty.notes')}
           </Text>
           <Text
             style={[styles.emptySubtitle, {color: theme.colors.textSecondary}]}>
-            Add notes to verses to see them here
+            {t('notesScreen.emptySubtitle')}
           </Text>
         </View>
       </View>
@@ -259,7 +343,8 @@ const NotesScreen = () => {
       style={[styles.container, {backgroundColor: theme.colors.background}]}>
       <StatusBar barStyle="default" />
 
-      {!USE_GLASS && (
+      {/* Not at the stack root: nothing to go back to. @ai */}
+      {!USE_GLASS && !isStackRoot && (
         <RNAnimated.View
           style={[
             styles.fixedBackButton,
@@ -277,6 +362,7 @@ const NotesScreen = () => {
               name="arrow-left"
               size={moderateScale(24)}
               color={theme.colors.text}
+              style={flipX}
             />
           </Pressable>
         </RNAnimated.View>
@@ -287,7 +373,10 @@ const NotesScreen = () => {
         renderItem={renderItem}
         keyExtractor={getItemKey}
         ListHeaderComponent={ListHeaderComponent}
-        contentContainerStyle={styles.listContentContainer}
+        contentContainerStyle={[
+          styles.listContentContainer,
+          {paddingBottom: listBottomPadding}, // @ai
+        ]}
         onScroll={RNAnimated.event(
           [{nativeEvent: {contentOffset: {y: scrollY}}}],
           {useNativeDriver: true},
@@ -296,10 +385,16 @@ const NotesScreen = () => {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && <CollectionStickyHeader title="Notes" scrollY={scrollY} />}
+      {!USE_GLASS && (
+        <CollectionStickyHeader
+          title={t('collectionScreen.notes')}
+          scrollY={scrollY}
+        />
+      )}
     </View>
   );
 };
+// @ai-end
 
 export default NotesScreen;
 
@@ -340,7 +435,6 @@ const styles = StyleSheet.create({
   },
   listContentContainer: {
     flexGrow: 1,
-    paddingBottom: moderateScale(65),
   },
   fixedBackButton: {
     position: 'absolute',

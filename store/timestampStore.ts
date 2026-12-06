@@ -1,8 +1,12 @@
 import {create} from 'zustand';
+import {persist} from 'zustand/middleware'; // @ai
+import {persistStorage} from '@/utils/storage'; // @ai
+import {AppState} from 'react-native'; // @ai
+import {useNetworkStore} from '@/store/networkStore'; // @ai
+import {useReciterStore} from '@/store/reciterStore'; // @ai
 import type {AyahTimestamp, AyahTrackingState} from '@/types/timestamps';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {timestampFetchService} from '@/services/timestamps/TimestampFetchService'; // @ai
-import {RECITERS} from '@/data/reciterData';
 // @ai-start
 import {
   getPlayFromHereTarget,
@@ -42,6 +46,13 @@ interface TimestampState {
    * timings ('disabled': they cannot be followed). Null while unknown.
    */
   trackingNumberingMode: TimingNumberingMode | null;
+  /**
+   * Surah whose basmala is being recited: the audio is in the intro before
+   * that surah's first timing entry (isInBasmalaIntro), so the follow-along
+   * highlights its basmala instead of a verse. Null otherwise (also for
+   * al-Fatihah and at-Tawbah). Written by the follow-along tracker.
+   */
+  basmalaIntroSurah: number | null;
   // @ai-end
   isLocked: boolean;
 
@@ -63,9 +74,32 @@ interface TimestampState {
   retryTimestamps: () => Promise<void>;
   /** Written by the follow-along tracker (useAyahTracker). @ai */
   setTrackingNumberingMode: (mode: TimingNumberingMode | null) => void;
+  /** Written by the follow-along tracker (useAyahTracker). @ai */
+  setBasmalaIntroSurah: (surah: number | null) => void;
   loadFollowAlongRegistry: () => void;
   toggleFollowAlong: () => void;
 }
+
+// @ai-start
+interface FollowAlongChoice {
+  followAlongEnabled: boolean;
+}
+
+/**
+ * Whether the user has Follow Along on, and the only timestamp state that is
+ * saved. It was not saved at all, so switching it off lasted until the app
+ * was closed. Kept apart from useTimestampStore, which changes with every
+ * verse recited and would be written to storage each time.
+ * Exported for the foreground retry (services/persistedStores); the app
+ * reads the choice through useTimestampStore.
+ */
+export const useFollowAlongChoice = create<FollowAlongChoice>()(
+  persist((): FollowAlongChoice => ({followAlongEnabled: true}), {
+    name: 'follow-along-store',
+    storage: persistStorage(),
+  }),
+);
+// @ai-end
 
 export const useTimestampStore = create<TimestampState>()((set, get) => ({
   currentAyah: null,
@@ -74,13 +108,14 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
   timestampRequest: null, // @ai
   timestampLoadStatus: 'idle', // @ai
   trackingNumberingMode: null, // @ai
+  basmalaIntroSurah: null, // @ai
   isLocked: true,
 
   // Follow Along registry defaults
   supportedRewayatIds: new Set<string>(),
   supportedReciterIds: new Set<string>(),
   registryLoaded: false,
-  followAlongEnabled: true,
+  followAlongEnabled: useFollowAlongChoice.getState().followAlongEnabled, // @ai
 
   setIsLocked: isLocked => set({isLocked}),
 
@@ -137,6 +172,7 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
           ? 'failed'
           : 'not-covered',
       trackingNumberingMode: null, // the tracker resolves the new timings
+      basmalaIntroSurah: null,
       // @ai-end
     });
   },
@@ -149,6 +185,7 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
       timestampRequest: null, // @ai
       timestampLoadStatus: 'idle', // @ai
       trackingNumberingMode: null, // @ai
+      basmalaIntroSurah: null, // @ai
     }),
 
   // @ai-start
@@ -162,20 +199,17 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
   },
 
   setTrackingNumberingMode: mode => set({trackingNumberingMode: mode}),
+
+  setBasmalaIntroSurah: surah => set({basmalaIntroSurah: surah}),
   // @ai-end
 
   loadFollowAlongRegistry: () => {
-    const rewayatIds = new Set<string>();
-    const reciterIds = new Set<string>();
-
-    for (const reciter of RECITERS) {
-      for (const rewayat of reciter.rewayat) {
-        if (rewayat.has_timestamps) {
-          rewayatIds.add(rewayat.id);
-          reciterIds.add(reciter.id);
-        }
-      }
-    }
+    // @ai-start
+    // The same rewayat as mushafPlayerStore.computeAvailableReciters.
+    const timed = timestampFetchService.rewayatWithSource();
+    const rewayatIds = new Set(timed.map(t => t.rewayat.id));
+    const reciterIds = new Set(timed.map(t => t.reciter.id));
+    // @ai-end
 
     console.log(
       `[FollowAlong] Registry loaded: ${rewayatIds.size} rewayat, ${reciterIds.size} reciters`,
@@ -188,9 +222,67 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
     });
   },
 
-  toggleFollowAlong: () =>
-    set(state => ({followAlongEnabled: !state.followAlongEnabled})),
+  // @ai-start
+  toggleFollowAlong: () => {
+    const followAlongEnabled = !get().followAlongEnabled;
+    set({followAlongEnabled});
+    useFollowAlongChoice.setState({followAlongEnabled}); // saved
+  },
+  // @ai-end
 }));
+
+// @ai-start
+// The saved choice arriving from storage, at launch or on a later retry of a
+// read that failed. Only a change counts: storage with nothing saved also
+// reports back, and must not undo what the store holds.
+useFollowAlongChoice.subscribe(({followAlongEnabled}, previous) => {
+  if (followAlongEnabled === previous.followAlongEnabled) return;
+  if (useTimestampStore.getState().followAlongEnabled !== followAlongEnabled) {
+    useTimestampStore.setState({followAlongEnabled});
+  }
+});
+// @ai-end
+
+// @ai-start
+// The current track's timings failed to load (no connection): they were only
+// tried again on "Play from here" or a track change, so a long surah stayed
+// "Verse tracking unavailable" long after a brief drop. Try again when the
+// connection comes back and when the app returns to the foreground
+// (retryTimestamps does nothing unless the last load failed).
+function retryFailedTimestamps(): void {
+  useTimestampStore
+    .getState()
+    .retryTimestamps()
+    .catch(error => {
+      console.warn('[Timestamps] Retrying the verse timing failed:', error);
+    });
+}
+
+useNetworkStore.subscribe(({isOnline}, previous) => {
+  if (isOnline && !previous.isOnline) retryFailedTimestamps();
+});
+
+// Who has follow-along is worked out from the catalogue at launch, before
+// the catalogue's refresh: reciters whose timings were added since showed no
+// follow-along until the next launch. Work it out again whenever the
+// catalogue is refilled (dataService then tells the reciter store). Guarded:
+// a stand-in reciter store (tests) may only offer getState.
+if (typeof useReciterStore?.subscribe === 'function') {
+  useReciterStore.subscribe(() => {
+    const {registryLoaded, loadFollowAlongRegistry} =
+      useTimestampStore.getState();
+    if (registryLoaded) loadFollowAlongRegistry();
+  });
+}
+
+// Not while known to be offline: it would only fail again, hiding the
+// notice for the moment it takes.
+AppState.addEventListener('change', state => {
+  if (state === 'active' && useNetworkStore.getState().isOnline) {
+    retryFailedTimestamps();
+  }
+});
+// @ai-end
 
 // @ai-start
 /**

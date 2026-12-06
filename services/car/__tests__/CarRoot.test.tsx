@@ -1,12 +1,17 @@
 import React from 'react';
 import {act, create, ReactTestRenderer} from 'react-test-renderer';
 
-const mockPlayer = {id: 'shared-player'};
+// @ai The provider listens to the player for track ends.
+const mockPlayer = {
+  id: 'shared-player',
+  addListener: jest.fn(() => ({remove: jest.fn()})),
+};
 const mockCreateAudioPlayer = jest.fn(() => mockPlayer);
 const mockSetPlayer = jest.fn();
 const mockStartSync = jest.fn(() => Promise.resolve());
 const mockStopSync = jest.fn();
 const mockBootApp = jest.fn(() => Promise.resolve());
+const mockStopWidgetSync = jest.fn(); // @ai
 
 jest.mock('expo-audio', () => ({
   createAudioPlayer: () => mockCreateAudioPlayer(),
@@ -70,9 +75,21 @@ jest.mock('@/store/mushafPlayerStore', () => ({
 jest.mock('@/services/appBoot', () => ({
   bootApp: () => mockBootApp(),
 }));
+jest.mock('@/services/mushaf/MushafPreloadService', () => ({
+  mushafPreloadService: {startIfIdle: jest.fn()},
+}));
 jest.mock('@/services/widgets/syncWidgets', () => ({
   markPlayerReadyForWidgets: jest.fn(),
+  startWidgetSync: () => mockStopWidgetSync, // @ai
 }));
+// @ai-start
+jest.mock('@/services/widgets/syncConfiguredWidgets', () => ({
+  startConfiguredWidgetSync: () => mockStopWidgetSync,
+}));
+jest.mock('@/services/widgets/syncContentWidgets', () => ({
+  startContentWidgetSync: () => mockStopWidgetSync,
+}));
+// @ai-end
 
 import {ExpoAudioProvider} from '@/services/audio/ExpoAudioProvider';
 import {CarRoot} from '@/services/car/CarRoot';

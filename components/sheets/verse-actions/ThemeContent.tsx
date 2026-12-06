@@ -1,18 +1,17 @@
 import React, {useMemo} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-import {ScrollView} from 'react-native-actions-sheet';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
+import {currentLanguageConfig} from '@/i18n/language';
 // @ai-start
+import {useTranslation} from 'react-i18next';
+import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {rewayahThemePassage, type UnitStart} from './verseUnitScreens';
 // @ai-end
+import {SheetScrollView} from './sheetGestures';
 
 const surahData = require('@/data/surahData.json');
 
@@ -30,6 +29,7 @@ interface ThemeContentProps {
   onBack: () => void;
 }
 
+// @ai-start
 export const ThemeContent: React.FC<ThemeContentProps> = ({
   surahNumber,
   ayahNumber,
@@ -38,6 +38,7 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation(['sheets', 'common']);
 
   // Themes are keyed by Hafs verses. @ai
   const verseKey = unitStart
@@ -48,21 +49,30 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
   if (!themeInfo) {
     return (
       <View style={styles.container}>
-        <ScrollView
+        <SheetScrollView
           style={styles.scrollContent}
           contentContainerStyle={styles.scrollInner}
-          showsVerticalScrollIndicator={false}
-          bounces={true}>
-          <Text style={styles.emptyText}>No thematic data for this verse.</Text>
-        </ScrollView>
+          showsVerticalScrollIndicator={false}>
+          <Text style={styles.emptyText}>{t('themeContent.empty')}</Text>
+        </SheetScrollView>
       </View>
     );
   }
 
+  // The Arabic title where the language shows Arabic content; the English one
+  // otherwise, and for a passage with no Arabic title.
+  const themeTitle =
+    currentLanguageConfig.bilingualContent === 'ar' && themeInfo.themeAr
+      ? themeInfo.themeAr
+      : themeInfo.theme;
+
   const surah = surahData.find(
-    (s: {id: number; name: string}) => s.id === themeInfo.surah,
+    (s: {id: number; name: string; name_arabic: string}) =>
+      s.id === themeInfo.surah,
   );
-  const surahName = surah?.name ?? `Surah ${themeInfo.surah}`;
+  const surahName = surah
+    ? getSurahDisplayName(surah)
+    : t('common:labels.surahNumber', {number: themeInfo.surah});
   // @ai-start
   // Another rewayah: the rewayah verses holding the passage's words (never
   // Hafs numbers under the rewayah's name).
@@ -74,9 +84,11 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
         themeInfo.ayahTo,
       )
     : null;
-  const passageRange = unitStart
-    ? (rewayahPassage?.range ?? '')
-    : `${themeInfo.surah}:${themeInfo.ayahFrom} \u2013 ${themeInfo.surah}:${themeInfo.ayahTo}`;
+  const passageRange = localizeDigits(
+    unitStart
+      ? (rewayahPassage?.range ?? '')
+      : `${themeInfo.surah}:${themeInfo.ayahFrom} \u2013 ${themeInfo.surah}:${themeInfo.ayahTo}`,
+  );
   const verseCount = unitStart
     ? (rewayahPassage?.count ?? 0)
     : themeInfo.ayahTo - themeInfo.ayahFrom + 1;
@@ -84,19 +96,18 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
 
   return (
     <View style={styles.container}>
-      <ScrollView
+      <SheetScrollView
         style={styles.scrollContent}
         contentContainerStyle={styles.scrollInner}
-        showsVerticalScrollIndicator={false}
-        bounces={true}>
+        showsVerticalScrollIndicator={false}>
         {/* Theme name */}
-        <Text style={styles.themeName}>{themeInfo.theme}</Text>
+        <Text style={styles.themeName}>{themeTitle}</Text>
 
         {/* Info card */}
         <View style={styles.card}>
           {/* Surah name row */}
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Surah</Text>
+            <Text style={styles.infoLabel}>{t('common:terms.surah')}</Text>
             <Text style={styles.infoValue}>{surahName}</Text>
           </View>
 
@@ -104,7 +115,7 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
 
           {/* Passage range row */}
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Passage</Text>
+            <Text style={styles.infoLabel}>{t('themeContent.passage')}</Text>
             <Text style={styles.infoValue}>{passageRange}</Text>
           </View>
 
@@ -112,14 +123,15 @@ export const ThemeContent: React.FC<ThemeContentProps> = ({
 
           {/* Verse count row */}
           <View style={styles.infoRow}>
-            <Text style={styles.infoLabel}>Verses</Text>
-            <Text style={styles.infoValue}>{verseCount}</Text>
+            <Text style={styles.infoLabel}>{t('themeContent.verses')}</Text>
+            <Text style={styles.infoValue}>{localizeDigits(verseCount)}</Text>
           </View>
         </View>
-      </ScrollView>
+      </SheetScrollView>
     </View>
   );
 };
+// @ai-end
 
 // ─── Styles ───────────────────────────────────────────────────────────────
 
@@ -138,7 +150,7 @@ const createStyles = (theme: Theme) =>
     emptyText: {
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       paddingVertical: verticalScale(24),
     },
@@ -165,7 +177,7 @@ const createStyles = (theme: Theme) =>
     infoLabel: {
       fontSize: moderateScale(13.5),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
     },
     infoValue: {
       fontSize: moderateScale(13.5),

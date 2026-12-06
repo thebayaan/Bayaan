@@ -54,6 +54,24 @@ jest.mock('@/services/mushaf/QulDataService', () => ({
 jest.mock('@/services/translation/TranslationDbService', () => ({
   translationDbService: {initialize: mockStep('translationDb.initialize')},
 }));
+// @ai-start
+jest.mock('@/store/translationStore', () => ({
+  useTranslationStore: mockStore({
+    loadDownloadedMeta: mockStep('translationStore.loadDownloadedMeta'),
+  }),
+}));
+jest.mock('@/services/translation/selectedTranslation', () => ({
+  followSelectedTranslation: mockSyncStep(
+    'selectedTranslation.followSelectedTranslation',
+  ),
+}));
+// @ai-end
+// The splash, which the root layout hides once the boot is done.
+let mockHideSplash: () => void = () => undefined;
+let mockSplashHidden: Promise<void> = Promise.resolve();
+jest.mock('@/utils/splashHidden', () => ({
+  whenSplashHidden: () => mockSplashHidden,
+}));
 jest.mock('@/services/tafseer/TafseerDbService', () => ({
   tafseerDbService: {
     initialize: mockStep('tafseerDb.initialize'),
@@ -123,6 +141,9 @@ jest.mock('@/services/player/store/favoriteRecitersStore', () => ({
 }));
 jest.mock('expo-font', () => ({loadAsync: mockStep('fonts.loadAsync')}));
 jest.mock('@/services/car', () => ({startCarIntegration: jest.fn()}));
+jest.mock('@/services/reciterMergeMigration', () => ({
+  applyReciterMergesToSavedData: mockStep('reciterMerges.apply'),
+}));
 
 type Initializer = typeof import('../AppInitializer').appInitializer;
 
@@ -141,6 +162,13 @@ function indexOf(step: string): number {
   return i;
 }
 
+/** The root layout hides the splash; what waited for it runs. */
+async function hideSplash(): Promise<void> {
+  mockHideSplash();
+  await mockSplashHidden;
+  await Promise.resolve();
+}
+
 // Develop's registrations after the priority sort (stable for equal
 // priorities, so registration order breaks ties).
 const REGISTRATIONS = [
@@ -150,7 +178,6 @@ const REGISTRATIONS = [
   {name: 'Playlists Data', priority: 3, critical: false},
   {name: 'Store Hydration', priority: 3, critical: false},
   {name: 'Adhkar Service', priority: 4, critical: false},
-  {name: 'Mushaf Preload', priority: 5, critical: false},
   {name: 'Adhkar Store Data', priority: 6, critical: false},
   {name: 'Uploads Service', priority: 6, critical: false},
   {name: 'Verse Annotations', priority: 7, critical: false},
@@ -166,9 +193,8 @@ const REGISTRATIONS = [
 // The first step each non-critical service runs, in registration order.
 const NON_CRITICAL_FIRST_STEPS = [
   'analytics.initialize',
-  'playlistsStore.loadPlaylists',
+  'reciterMerges.apply',
   'adhkar.initialize',
-  'mushafPreload.initialize',
   'adhkarStore.loadCategories',
   'uploads.initialize',
   'annotations.initialize',
@@ -184,6 +210,9 @@ const NON_CRITICAL_FIRST_STEPS = [
 beforeEach(() => {
   mockCalls.length = 0;
   mockFailing.clear();
+  mockSplashHidden = new Promise<void>(resolve => {
+    mockHideSplash = resolve;
+  });
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -229,10 +258,46 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
     expect(bundled).toBeLessThan(meta);
   });
 
+  // @ai-start
+  // The downloaded translations (and their names) and the selected
+  // translation used to be loaded only by the Translations screen and the
+  // audio player. After a restart a downloaded translation showed as its raw
+  // id, and the Mushaf list view showed Saheeh under the selected name.
+  it('runs the Translation DB steps in order: open, store meta, follow the selection', async () => {
+    await freshInitializer().initialize();
+    await hideSplash();
+    const open = indexOf('translationDb.initialize');
+    const meta = indexOf('translationStore.loadDownloadedMeta');
+    const follow = indexOf('selectedTranslation.followSelectedTranslation');
+    expect(open).toBeLessThan(meta);
+    expect(meta).toBeLessThan(follow);
+  });
+  // @ai-end
+
+  // Following the selection builds the verse data (the Quran and
+  // transliteration JSON, 6,236 verse objects) on the JS thread. Inside
+  // initialize(), which the splash waits for, it held the splash on every
+  // launch, also the ones that never show a verse.
+  it('follows the selected translation only once the splash is hidden', async () => {
+    await freshInitializer().initialize();
+    expect(mockCalls).not.toContain(
+      'selectedTranslation.followSelectedTranslation',
+    );
+    await hideSplash();
+    expect(
+      mockCalls.filter(
+        c => c === 'selectedTranslation.followSelectedTranslation',
+      ),
+    ).toHaveLength(1);
+  });
+
   it('runs every content-touching step exactly once', async () => {
     await freshInitializer().initialize();
+    await hideSplash();
     for (const step of [
       'translationDb.initialize',
+      'translationStore.loadDownloadedMeta', // @ai
+      'selectedTranslation.followSelectedTranslation', // @ai
       'tafseerDb.initialize',
       'tafseerDb.importBundledIbnKathir',
       'tafseerStore.loadDownloadedMeta',
@@ -269,12 +334,37 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
     expect(mockCalls).not.toContain('tafseerStore.loadDownloadedMeta');
   });
 
+  it('moves saved data off merged reciters before loading playlists, and still loads them if that fails', async () => {
+    await freshInitializer().initialize();
+    expect(indexOf('reciterMerges.apply')).toBeLessThan(
+      indexOf('playlistsStore.loadPlaylists'),
+    );
+
+    mockCalls.length = 0;
+    mockFailing.add('reciterMerges.apply');
+    await freshInitializer().initialize();
+    expect(mockCalls).toContain('playlistsStore.loadPlaylists');
+  });
+
   it('completes startup when the Translation DB fails to open', async () => {
     mockFailing.add('translationDb.initialize');
     const initializer = freshInitializer();
     await initializer.initialize();
+    await hideSplash();
     expect(initializer.isInitialized()).toBe(true);
     expect(mockCalls).toContain('tafseerStore.loadDownloadedMeta');
+    // @ai-start
+    // Nothing downloaded can be listed, but a bundled translation (Clear
+    // Quran) needs no database and is still applied.
+    expect(mockCalls).not.toContain('translationStore.loadDownloadedMeta');
+    expect(mockCalls).toContain(
+      'selectedTranslation.followSelectedTranslation',
+    );
+    expect(console.warn).toHaveBeenCalledWith(
+      '[AppInitializer] Non-critical service Translation DB failed, continuing...',
+      expect.any(Error),
+    );
+    // @ai-end
   });
 
   it('aborts startup when a critical service fails, before any non-critical service runs', async () => {

@@ -119,6 +119,7 @@ jest.mock('@/utils/playbackVerseUnits', () => ({
 import {
   useMushafPlayerStore,
   isVerseKeyPlaying,
+  selectPlaybackBasmalaSurah, // @ai
   selectPlaybackVerseKeys,
   VERSE_TIMING_UNAVAILABLE_ERROR,
   // @ai-start
@@ -575,9 +576,150 @@ describe('playback requests', () => {
       _entryAyah: 0,
     });
   });
+
+  // @ai-start
+  it('stop keeps the page on screen for the next Play', async () => {
+    await play('hafs-clean', 2);
+    // the viewer mirrors the page the reader turned to
+    useMushafPlayerStore.setState({currentPage: 300});
+    st().stop();
+    expect(st().currentPage).toBe(300);
+  });
+  // @ai-end
 });
 
 // @ai-start
+describe('Play after the previous playback ended by itself', () => {
+  it('a verse played to the end of its surah: Play starts at the page on screen', async () => {
+    // the verse sheet's Play: from the verse to the end of its surah
+    st().setRange({surah: 112, ayah: 3}, {surah: 112, ayah: 4});
+    await play('hafs-clean', 604, '112:3');
+    await listen('hafs-clean', 112);
+    expect(st()).toMatchObject({
+      playbackState: 'idle',
+      rangeStart: null,
+      rangeEnd: null,
+      rangeUnits: null,
+    });
+    // the bar's Play on al-Baqarah's first page: it used to replay 112:3
+    await st().startPlayback(2);
+    expect(st().currentSurah).toBe(2);
+    expect(st().currentVerseKey).toBe('2:1');
+  });
+
+  it('a range that reached its end mid-surah is forgotten too', async () => {
+    st().setRange({surah: 2, ayah: 30}, {surah: 2, ayah: 31});
+    await play('hafs-clean', 2, '2:30');
+    at(entry('hafs-clean', 2, 31).timestampFrom + 50);
+    at(entry('hafs-clean', 2, 32).timestampFrom + 50);
+    expect(st()).toMatchObject({
+      playbackState: 'idle',
+      rangeStart: null,
+      rangeEnd: null,
+    });
+    await st().startPlayback(604);
+    expect(st().currentVerseKey).toBe('112:1');
+  });
+
+  it('a range is kept while its playback is only paused', async () => {
+    st().setRange({surah: 2, ayah: 30}, {surah: 2, ayah: 31});
+    await play('hafs-clean', 2, '2:30');
+    mushafAudioService.pause();
+    st().setPlaybackState('paused');
+    expect(st().rangeStart).toEqual({surah: 2, ayah: 30});
+    expect(st().rangeEnd).toEqual({surah: 2, ayah: 31});
+  });
+});
+
+describe('Next / Previous verse while each verse repeats', () => {
+  const range = () => st().setRange({surah: 2, ayah: 30}, {surah: 2, ayah: 37});
+
+  it('each verse 2x: Next goes to the next verse at the first tap', async () => {
+    range();
+    st().setVerseRepeatCount(2);
+    await play('hafs-clean', 2, '2:30');
+    at(entry('hafs-clean', 2, 30).timestampFrom + 50);
+    const seeks = player().seeks.length;
+    st().nextVerse();
+    expect(st().currentVerseKey).toBe('2:31');
+    // one seek, to 2:31: no jump back to 2:30
+    expect(player().seeks.slice(seeks)).toEqual([
+      entry('hafs-clean', 2, 31).timestampFrom / 1000,
+    ]);
+    st().nextVerse();
+    expect(st().currentVerseKey).toBe('2:32');
+  });
+
+  it('each verse Loop: Next and Previous leave the verse', async () => {
+    range();
+    st().setVerseRepeatCount(0);
+    await play('hafs-clean', 2, '2:30');
+    at(entry('hafs-clean', 2, 30).timestampFrom + 50);
+    st().nextVerse();
+    st().nextVerse();
+    expect(st().currentVerseKey).toBe('2:32');
+    st().previousVerse();
+    expect(st().currentVerseKey).toBe('2:31');
+    // and the verse reached loops, as asked
+    at(entry('hafs-clean', 2, 32).timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('2:31');
+  });
+
+  it('each verse 3x: Previous goes back at the first tap', async () => {
+    range();
+    st().setVerseRepeatCount(3);
+    await play('hafs-clean', 2, '2:32');
+    at(entry('hafs-clean', 2, 32).timestampFrom + 50);
+    st().previousVerse();
+    expect(st().currentVerseKey).toBe('2:31');
+  });
+
+  it('the verse reached is played its full number of times', async () => {
+    range();
+    st().setVerseRepeatCount(2);
+    await play('hafs-clean', 2, '2:30');
+    // 2:30 is on its second play when Next is tapped
+    at(entry('hafs-clean', 2, 31).timestampFrom + 50);
+    expect(st()).toMatchObject({currentVerseKey: '2:30', _versePlayCount: 2});
+    st().nextVerse();
+    expect(st()).toMatchObject({currentVerseKey: '2:31', _versePlayCount: 1});
+    // 2:31 plays twice before 2:32
+    at(entry('hafs-clean', 2, 32).timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('2:31');
+    at(entry('hafs-clean', 2, 32).timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('2:32');
+  });
+
+  it('Previous on the first verse does nothing and loses no repeat', async () => {
+    st().setVerseRepeatCount(2);
+    await play('hafs-clean', 604, '112:1');
+    at(entry('hafs-clean', 112, 1).timestampFrom + 50);
+    at(entry('hafs-clean', 112, 2).timestampFrom + 50); // second play of 112:1
+    expect(st()).toMatchObject({currentVerseKey: '112:1', _versePlayCount: 2});
+    const seeks = player().seeks.length;
+    st().previousVerse();
+    expect(player().seeks).toHaveLength(seeks);
+    expect(st()).toMatchObject({
+      currentVerseKey: '112:1',
+      _entryAyah: 1,
+      _versePlayCount: 2,
+    });
+    // so the reciter reaching 112:2 now moves on instead of repeating again
+    at(entry('hafs-clean', 112, 2).timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('112:2');
+  });
+
+  it('without verse tracking they do nothing', async () => {
+    await play('doori-269', 562, '67:1');
+    expect(st().numberingMode).toBe('disabled');
+    const seeks = player().seeks.length;
+    st().nextVerse();
+    st().previousVerse();
+    expect(player().seeks).toHaveLength(seeks);
+    expect(st().playbackState).toBe('playing');
+  });
+});
+
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -886,12 +1028,15 @@ describe('player info text and notices', () => {
       numberingMode: 'disabled',
       currentSurah: 67,
     });
-    // the bar's Play on a later page of the same surah
+    // @ai-start
+    // The range ended with the playback: the bar's Play on a later page of
+    // the same surah starts at that page without anything clearing it first.
+    expect(st()).toMatchObject({rangeStart: null, rangeEnd: null});
     mockPageKeys[563] = ['67:13', '67:14'];
     const {messages, barMessages} = await noticesDuring(async () => {
-      st().clearRange();
       await st().startPlayback(563);
     });
+    // @ai-end
     expect(st().ignoredStartVerseKey).toBe('67:13');
     const expected =
       'Al-Mulk plays from the beginning without verse tracking for this reciter.';
@@ -1140,3 +1285,224 @@ describe('a set-level vote that gets no answer', () => {
   });
 });
 // @ai-end
+
+// @ai-start
+describe('the intro before verse 1 (basmala highlight)', () => {
+  const basmala = () => selectPlaybackBasmalaSurah(st());
+
+  it('playback starts at verse 1: no basmala, no flash while the seek lands', async () => {
+    await play('hafs-clean', 2);
+    const v1 = entry('hafs-clean', 2, 1).timestampFrom;
+    expect(player().seeks).toEqual([v1 / 1000]);
+    expect(basmala()).toBeNull();
+    // the native position still reports the start for a tick
+    at(0);
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('2:1');
+    at(v1 + 50);
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('2:1');
+  });
+
+  it('a seek that has not landed is not taken for the intro', async () => {
+    await play('hafs-clean', 2, '2:5');
+    at(100); // still the old position
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('2:5');
+  });
+
+  it('back in the intro (lock-screen scrub): the basmala, then verse 1 again', async () => {
+    await play('hafs-clean', 2, '2:5');
+    const t = T('hafs-clean', 2);
+    at(t[5].timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('2:6');
+    at(t[0].timestampFrom - 1000);
+    expect(basmala()).toBe(2);
+    expect(st().currentVerseKey).toBeNull();
+    expect(st().currentVerseKeys).toEqual([]);
+    expect(selectPlaybackVerseKeys(st())).toEqual([]);
+    at(t[0].timestampFrom + 50);
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('2:1');
+  });
+
+  it('next ayah from the intro goes to verse 1', async () => {
+    await play('hafs-clean', 2, '2:5');
+    at(entry('hafs-clean', 2, 5).timestampFrom + 50); // the seek landed
+    at(100);
+    expect(basmala()).toBe(2);
+    mushafAudioService.seekToNextAyah();
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('2:1');
+  });
+
+  it('an ayah-0 pre-roll entry: the basmala while it plays', async () => {
+    await play('hafs-preroll', 604, '112:1');
+    const v1 = entry('hafs-preroll', 112, 1).timestampFrom;
+    at(v1 + 50); // the seek landed
+    expect(st().currentVerseKey).toBe('112:1');
+    at(50); // scrubbed back into the pre-roll
+    expect(basmala()).toBe(112);
+    expect(st().currentVerseKey).toBe('112:0'); // as before: no such verse
+    at(v1 + 50);
+    expect(basmala()).toBeNull();
+    expect(st().currentVerseKey).toBe('112:1');
+  });
+
+  it('al-Fatihah and a surah without verse tracking: never', async () => {
+    await play('hafs-clean', 1);
+    at(0);
+    expect(basmala()).toBeNull();
+    reset();
+    await play('doori-269', 562, '67:5');
+    at(0);
+    expect(basmala()).toBeNull();
+  });
+
+  it('stop clears it', async () => {
+    await play('hafs-clean', 2, '2:5');
+    at(entry('hafs-clean', 2, 5).timestampFrom + 50);
+    at(100);
+    expect(st().basmalaIntroSurah).toBe(2);
+    st().stop();
+    expect(st().basmalaIntroSurah).toBeNull();
+    expect(basmala()).toBeNull();
+  });
+});
+// @ai-end
+
+// @ai-start
+describe('Next on the last verse of a surah', () => {
+  /** Hold back `set`'s timings of `surah`; the returned function sends them. */
+  function holdTimings(set: string, surah: number): () => void {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    getTimestampsForSurah.mockImplementation(async (s: string, n: number) => {
+      if (s === set && n === surah) await gate;
+      return fixtureTimings(s, n);
+    });
+    return () => release();
+  }
+
+  it('tapped again while the next surah loads, starts it once', async () => {
+    await play('hafs-clean', 1, '1:7');
+    const players = mockPlayers.length;
+    const sendTimings = holdTimings('hafs-clean', 2);
+    st().nextVerse();
+    expect(st().playbackState).toBe('loading');
+    st().nextVerse();
+    st().nextVerse();
+    sendTimings();
+    await flush();
+    expect(st()).toMatchObject({
+      playbackState: 'playing',
+      currentSurah: 2,
+      currentVerseKey: '2:1',
+    });
+    // one player for al-Baqarah, not one per tap
+    expect(mockPlayers.length).toBe(players + 1);
+    expect(player().seeks).toEqual([
+      entry('hafs-clean', 2, 1).timestampFrom / 1000,
+    ]);
+  });
+
+  it('while paused, cues the next surah and stays paused', async () => {
+    await play('hafs-clean', 1, '1:7');
+    mushafAudioService.pause();
+    st().setPlaybackState('paused');
+    st().nextVerse();
+    await flush();
+    expect(st()).toMatchObject({
+      playbackState: 'paused',
+      currentSurah: 2,
+      currentVerseKey: '2:1',
+    });
+    expect(player().playing).toBe(false);
+    expect(mushafAudioService.getIsPlaying()).toBe(false);
+    expect(player().seeks).toEqual([
+      entry('hafs-clean', 2, 1).timestampFrom / 1000,
+    ]);
+    // Play resumes from there
+    mushafAudioService.play();
+    st().setPlaybackState('playing');
+    expect(player().playing).toBe(true);
+    at(entry('hafs-clean', 2, 2).timestampFrom + 50);
+    expect(st().currentVerseKey).toBe('2:2');
+  });
+
+  it('while paused at the end of a looping range, goes back to its start and stays paused', async () => {
+    st().setRange({surah: 112, ayah: 3}, {surah: 112, ayah: 4});
+    st().setRangeRepeatCount(0);
+    await play('hafs-clean', 604, '112:3');
+    at(entry('hafs-clean', 112, 4).timestampFrom + 50);
+    mushafAudioService.pause();
+    st().setPlaybackState('paused');
+    st().nextVerse();
+    await flush();
+    expect(st()).toMatchObject({
+      playbackState: 'paused',
+      currentVerseKey: '112:3',
+    });
+    expect(player().playing).toBe(false);
+  });
+
+  it('while playing, the next surah plays', async () => {
+    await play('hafs-clean', 1, '1:7');
+    st().nextVerse();
+    await flush();
+    expect(st()).toMatchObject({playbackState: 'playing', currentSurah: 2});
+    expect(player().playing).toBe(true);
+  });
+});
+// @ai-end
+
+describe('Next on the last verse of a looping range', () => {
+  it('while paused, a range that starts in the surah before goes back to its start there and stays paused', async () => {
+    st().setRange({surah: 1, ayah: 6}, {surah: 2, ayah: 2});
+    st().setRangeRepeatCount(0);
+    await play('hafs-clean', 1, '1:6');
+    st().nextVerse();
+    st().nextVerse();
+    await flush();
+    st().nextVerse();
+    expect(st()).toMatchObject({
+      playbackState: 'playing',
+      currentSurah: 2,
+      currentVerseKey: '2:2',
+    });
+    mushafAudioService.pause();
+    st().setPlaybackState('paused');
+    st().nextVerse();
+    await flush();
+    expect(st()).toMatchObject({
+      playbackState: 'paused',
+      currentSurah: 1,
+      currentVerseKey: '1:6',
+    });
+    expect(player().playing).toBe(false);
+    expect(mushafAudioService.getIsPlaying()).toBe(false);
+    expect(player().seeks).toEqual([
+      entry('hafs-clean', 1, 6).timestampFrom / 1000,
+    ]);
+  });
+
+  it('while playing, a range that starts in the surah before plays on from its start', async () => {
+    st().setRange({surah: 1, ayah: 6}, {surah: 2, ayah: 2});
+    st().setRangeRepeatCount(0);
+    await play('hafs-clean', 1, '1:6');
+    st().nextVerse();
+    st().nextVerse();
+    await flush();
+    st().nextVerse();
+    at(entry('hafs-clean', 2, 3).timestampFrom + 50);
+    await flush();
+    expect(st()).toMatchObject({
+      playbackState: 'playing',
+      currentSurah: 1,
+      currentVerseKey: '1:6',
+    });
+    expect(player().playing).toBe(true);
+  });
+});

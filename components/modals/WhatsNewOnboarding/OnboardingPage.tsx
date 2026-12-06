@@ -1,6 +1,6 @@
 import React from 'react';
-import {View, Text, StyleSheet, Image} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {View, Text, StyleSheet, Image, ScrollView} from 'react-native'; // @ai
+import {moderateScale} from '@/utils/scale';
 import {LinearGradient} from 'expo-linear-gradient';
 import {Ionicons} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
@@ -15,6 +15,8 @@ import {
   StackedVolumesIcon,
   GroupedLinesIcon,
   TasbihIcon,
+  MushafiIcon,
+  DualPagesIcon,
 } from '@/components/Icons';
 
 const CUSTOM_ICONS: Record<
@@ -30,6 +32,8 @@ const CUSTOM_ICONS: Record<
   adhkar: {component: TasbihIcon, size: moderateScale(56)},
   translations: {component: StackedVolumesIcon, size: moderateScale(56)},
   themes: {component: GroupedLinesIcon, size: moderateScale(56)},
+  'mushaf-1440': {component: MushafiIcon, size: moderateScale(52)},
+  ipad: {component: DualPagesIcon, size: moderateScale(56)},
 };
 
 function renderIcon(page: OnboardingPageType) {
@@ -51,17 +55,30 @@ interface OnboardingPageProps {
   page: OnboardingPageType;
   width: number;
   isIntroPage: boolean;
+  /** @ai The height of the page's content, which can be more than its view. */
+  onContentHeight: (id: string, height: number) => void;
 }
 
 function OnboardingPageComponent({
   page,
   width,
   isIntroPage,
+  onContentHeight, // @ai
 }: OnboardingPageProps) {
   const {theme} = useTheme();
 
   return (
-    <View style={[styles.container, {width}]}>
+    // @ai-start
+    // The page scrolls vertically on its own: on a short window the pager is
+    // shorter than a long page, and its last lines would be cut off.
+    <ScrollView
+      style={{width}}
+      contentContainerStyle={styles.container}
+      bounces={false}
+      onContentSizeChange={(_contentWidth, contentHeight) =>
+        onContentHeight(page.id, contentHeight)
+      }>
+      {/* @ai-end */}
       {/* Fixed-position header: icon + title stay at the same Y across all pages */}
       <View style={styles.header}>
         {isIntroPage ? (
@@ -94,7 +111,7 @@ function OnboardingPageComponent({
       <Text style={[styles.description, {color: theme.colors.textSecondary}]}>
         {page.description}
       </Text>
-    </View>
+    </ScrollView> // @ai
   );
 }
 

@@ -1,4 +1,4 @@
-import React, {useState, useEffect, useCallback, useRef} from 'react';
+import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react'; // @ai
 import {
   View,
   Text,
@@ -15,38 +15,133 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getAllReciters, getAllSurahs} from '@/services/dataService';
 import {Surah} from '@/data/surahData';
 import {Reciter} from '@/data/reciterData';
-import Fuse from 'fuse.js';
+// @ai-start
+import {
+  createCatalogSearch,
+  type CatalogSearchResult,
+} from '@/utils/search/catalog';
+// @ai-end
 import {Feather} from '@expo/vector-icons';
 import {ReciterItem} from '@/components/ReciterItem';
 import {SurahItem} from '@/components/SurahItem';
+import {ReciteToSearchRow} from '@/components/search/ReciteToSearchRow';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {useSettings} from '@/hooks/useSettings';
 import {useReciterStore} from '@/store/reciterStore';
+import {useReciterSelection} from '@/hooks/useReciterSelection'; // @ai
+import {resolveSurahPlaybackAction} from '@/utils/surahPlaybackChoice'; // @ai
 import {StyleSheet} from 'react-native';
 import Color from 'color';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {SheetManager} from 'react-native-actions-sheet';
 import {ExploreView} from '@/components/search/ExploreView';
 import {useBottomInset} from '@/hooks/useBottomInset';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
+import {useHeaderHeight} from 'expo-router/react-navigation'; // @ai
+import {USE_GLASS} from '@/hooks/useGlassProps'; // @ai
+import {usePlayerActions} from '@/hooks/usePlayerActions'; // @ai
+import {createTracksForReciter} from '@/utils/track'; // @ai
+import {TabletSearchResults} from '@/components/search/TabletSearchResults'; // @ai
+// @ai-start
+import {SurahOptionsProvider} from '@/components/sheets/options/surahOptions';
+import type {SurahOptionsBuilder} from '@/components/sheets/options/SurahOptionsContext';
+// @ai-end
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {useOpenQuranHit} from '@/hooks/useOpenQuranHit';
+// @ai-start
+import {latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
+// @ai-end
+// @ai-start
+import {
+  isQuranQuery,
+  mayBeRootQuery,
+  prefetchQuranSearch,
+  useQuranSearch,
+} from '@/hooks/useQuranSearch';
+import {
+  isRootOutcome,
+  QURAN_PAGE_SIZE,
+  quranResultRows,
+  showsOwnRows,
+  type QuranResultRow,
+} from '@/components/search/quran/quranResultRows';
+import {
+  QuranResultRowView,
+  type QuranResultRowViewProps,
+} from '@/components/search/quran/QuranResultRowView';
+import {RecentVerseRow} from '@/components/search/quran/RecentVerseRow';
+import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {swapKeyboardLayout} from '@/utils/search/keyboardLayout';
+import {matchedPositions} from '@/utils/search/quranSearch';
+import {rootQuery} from '@/utils/search/quranText';
+// @ai-end
 
 const RECENT_SEARCHES_KEY = 'recentSearches';
 const MAX_RECENT_SEARCHES = 10;
 const SEARCH_DEBOUNCE_MS = 300;
 
-interface RecentSearchItem {
-  type: 'surah' | 'reciter';
-  item: Surah | Reciter;
-  timestamp: number;
+// @ai-start
+// A surah or reciter opened from the results, or an ayah opened from the
+// Quran search (its Hafs key and the matched Digital Khatt slots).
+type RecentSearchItem =
+  | {type: 'surah' | 'reciter'; item: Surah | Reciter; timestamp: number}
+  | {type: 'verse'; verseKey: string; positions: number[]; timestamp: number};
+
+/** Drops verse items a later format could store differently. */
+function isUsableRecent(item: RecentSearchItem): boolean {
+  return (
+    item.type !== 'verse' ||
+    (typeof item.verseKey === 'string' && Array.isArray(item.positions))
+  );
 }
 
-interface SearchResult {
-  type: 'surah' | 'reciter';
-  item: Surah | Reciter;
-  score: number;
+function recentId(item: RecentSearchItem): string | number {
+  if (item.type === 'verse') return item.verseKey;
+  return item.type === 'surah'
+    ? (item.item as Surah).id
+    : (item.item as Reciter).id;
 }
+// @ai-end
+
+/**
+ * The recent searches stored on the device. The old format (plain query
+ * strings) is cleared.
+ */
+async function readStoredRecents(): Promise<RecentSearchItem[]> {
+  const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
+  if (!stored) return [];
+  const parsed: unknown = JSON.parse(stored);
+  if (!Array.isArray(parsed)) return [];
+  if (parsed.length > 0 && typeof parsed[0] === 'string') {
+    await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([]));
+    return [];
+  }
+  return (parsed as RecentSearchItem[]).filter(isUsableRecent);
+}
+
+// @ai-start
+type SearchResult = CatalogSearchResult;
+// Catalogue rows, then the Quran results ("Ayahs") section.
+type SearchListItem = SearchResult | QuranResultRow;
+const NO_CATALOGUE_RESULTS: SearchResult[] = [];
+
+function isCatalogResult(item: SearchListItem): item is SearchResult {
+  return item.type === 'surah' || item.type === 'reciter';
+}
+
+/**
+ * The Quran query of a Latin query the catalogue cannot match: the same
+ * keys on the Arabic layout, when they read as Arabic words ('' if not).
+ */
+function swappedQuranQuery(query: string, catalogueHits: number): string {
+  if (catalogueHits > 0 || isQuranQuery(query)) return '';
+  const swapped = swapKeyboardLayout(query);
+  return swapped && isQuranQuery(swapped) ? swapped : '';
+}
+// @ai-end
 
 interface SearchViewProps {
   onClose: () => void;
@@ -57,34 +152,73 @@ interface SearchViewProps {
   isSearchActive: boolean;
   /** Skip the built-in safe-area top padding (when the parent already handles it) */
   skipTopInset?: boolean;
+  // @ai-start
+  /**
+   * Dismisses the keyboard of a field this view does not own: the native
+   * search bar on iOS 26, which Keyboard.dismiss() cannot reach.
+   */
+  onDismissKeyboard?: () => void;
+  // @ai-end
+  // @ai-start
+  /** Replaces the query (a root suggestion opens `root:ر ح م`). */
+  onQueryChange?: (query: string) => void;
+  // @ai-end
 }
 
+// @ai-start
 export function SearchView({
   onClose,
   visible,
   query,
   isSearchActive,
   skipTopInset,
+  onDismissKeyboard, // @ai
+  onQueryChange,
 }: SearchViewProps) {
   const bottomInset = useBottomInset();
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [, setLoading] = useState(true);
+  // The query `searchResults` were computed for.
+  const [searchedQuery, setSearchedQuery] = useState('');
+  const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
+  // False until the stored list has been read (or failed to be): an empty
+  // list before then is not "none".
+  const [recentsLoaded, setRecentsLoaded] = useState(false);
+  // The list as last set, for the writes below, and the read of the stored
+  // list, which every write waits for: a search remembered before the list
+  // was read joins it instead of replacing it.
+  const recentsRef = useRef<RecentSearchItem[]>([]);
+  const recentsRead = useRef<Promise<void> | null>(null);
   const router = useRouter();
-  const [reciterFuse, setReciterFuse] = useState<Fuse<Reciter> | null>(null);
-  const [surahFuse, setSurahFuse] = useState<Fuse<Surah> | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState<ReturnType<
+    typeof createCatalogSearch
+  > | null>(null);
 
   // Fade animation — both views always mounted
   const browseOpacity = useRef(new RNAnimated.Value(1)).current;
   const searchOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common', 'reader']);
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
+  const {playWithReciter, playWithRandomReciter} = useReciterSelection();
+  const {addToQueue} = usePlayerActions();
   const insets = useSafeAreaInsets();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Explore and the results fill the iPad pane, but recent searches and the
+  // loading and empty states stay in the 720pt reading column
+  // (ipad-standards §5.3).
+  const {isTablet} = useResponsive();
+  const listStyle = isTablet
+    ? [styles.flexFill, styles.tabletColumn]
+    : styles.flexFill;
+  // On iPad the native search field floats in the navigation bar, so results
+  // start below the whole bar instead of just the status bar.
+  const headerHeight = useHeaderHeight();
+  const topInset = isTablet && USE_GLASS ? headerHeight : insets.top;
 
   useEffect(() => {
     const showEvent =
@@ -154,11 +288,107 @@ export function SearchView({
     return () => clearTimeout(handler);
   }, [query]);
 
+  // The Quran text search runs beside the catalogue on the same debounced
+  // query; a Latin query the catalogue cannot match runs on the Arabic
+  // layout's letters. What a Quran query is comes from the search's outcome
+  // (the data service parses it once, with its root list): a root query
+  // ('root:ر ح م', or ر ح م) lists the root's words without the catalogue.
+  const typedQuranQuery = isQuranQuery(debouncedQuery);
+  // Set by the catalogue search, for the query it searched.
+  const [swapped, setSwapped] = useState({from: '', query: ''});
+  let quranQuery = debouncedQuery;
+  if (!typedQuranQuery) {
+    quranQuery = swapped.from === debouncedQuery ? swapped.query : '';
+  }
+  const quranState = useQuranSearch(quranQuery, {
+    enabled: visible && quranQuery.length > 0,
+  });
+  // The rows on screen (the last outcome's while the next search runs) are
+  // a root's: on iPad they keep the list.
+  const rootRows = isRootOutcome(quranState);
+  // The catalogue shows at once, except for a query whose answer may be a
+  // root (ر ح م), which waits for it; a root answer hides it.
+  const catalogueShown = showsOwnRows(
+    quranState,
+    mayBeRootQuery(debouncedQuery),
+  );
+  // Rows shown and the lemma chosen, both reset when the query changes.
+  const [quranPaging, setQuranPaging] = useState({
+    query: '',
+    shown: QURAN_PAGE_SIZE,
+    lemma: null as number | null,
+  });
+  const paging =
+    quranPaging.query === quranQuery
+      ? quranPaging
+      : {query: quranQuery, shown: QURAN_PAGE_SIZE, lemma: null};
+  const hafsNote = useMushafSettingsStore(s => s.rewayah) !== 'hafs';
+  const quranRows = useMemo(
+    () =>
+      quranResultRows(quranState, {
+        shown: paging.shown,
+        selectedLemma: paging.lemma,
+        hafsNote,
+        query: quranQuery,
+        includeEmpty: false,
+      }),
+    [quranState, paging.shown, paging.lemma, hafsNote, quranQuery],
+  );
+  const listData = useMemo<SearchListItem[]>(
+    () => [...searchResults, ...quranRows],
+    [searchResults, quranRows],
+  );
+  // A new query starts its results at the top, where the best matches are,
+  // not at the offset the last query was scrolled to.
+  const resultsListRef = useRef<FlatList<SearchListItem>>(null);
+  useEffect(() => {
+    resultsListRef.current?.scrollToOffset({offset: 0, animated: false});
+  }, [debouncedQuery]);
+
+  // The stored recent searches, read once. Not after the catalogue: its
+  // reciters can wait seconds on the network, and the Ayahs rows can be
+  // tapped before they arrive.
+  const readRecents = useCallback(() => {
+    recentsRead.current ??= readStoredRecents().then(
+      stored => {
+        recentsRef.current = stored;
+        setRecentSearches(stored);
+        setRecentsLoaded(true);
+      },
+      error => {
+        console.error('Error loading recent searches:', error);
+        setRecentsLoaded(true);
+      },
+    );
+    return recentsRead.current;
+  }, []);
+
+  // Puts `item` first in the recent searches, once (an older entry for the
+  // same surah, reciter or ayah goes), on top of the stored list.
+  const rememberSearch = useCallback(
+    async (item: RecentSearchItem) => {
+      await readRecents();
+      const id = recentId(item);
+      const updated = [
+        item,
+        ...recentsRef.current.filter(
+          search => search.type !== item.type || recentId(search) !== id,
+        ),
+      ].slice(0, MAX_RECENT_SEARCHES);
+      recentsRef.current = updated;
+      setRecentSearches(updated);
+      await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+    },
+    [readRecents],
+  );
+
   // Lazy-init Fuse.js when user first activates search
   const fuseInitialized = useRef(false);
   useEffect(() => {
     if (!visible || !isSearchMode || fuseInitialized.current) return;
     fuseInitialized.current = true;
+    prefetchQuranSearch(); // The first Arabic query skips the DB import.
+    readRecents();
 
     const fetchData = async () => {
       try {
@@ -167,58 +397,7 @@ export function SearchView({
           getAllSurahs(),
         ]);
 
-        setReciterFuse(
-          new Fuse(reciterData, {
-            keys: [
-              {name: 'name', weight: 2},
-              {name: 'translated_name', weight: 1.5},
-              {name: 'arabic_name', weight: 2},
-              {name: 'description', weight: 0.7},
-              {name: 'style', weight: 0.5},
-            ],
-            threshold: 0.4,
-            distance: 200,
-            minMatchCharLength: 2,
-            useExtendedSearch: true,
-            ignoreLocation: true,
-            findAllMatches: true,
-            includeScore: true,
-          }),
-        );
-
-        setSurahFuse(
-          new Fuse(surahData, {
-            keys: [
-              {name: 'name', weight: 2},
-              {name: 'name_arabic', weight: 2},
-              {name: 'translated_name_english', weight: 1.5},
-              {name: 'id', weight: 1},
-              {name: 'revelation_type', weight: 0.5},
-            ],
-            threshold: 0.4,
-            distance: 200,
-            minMatchCharLength: 2,
-            useExtendedSearch: true,
-            ignoreLocation: true,
-            findAllMatches: true,
-            includeScore: true,
-          }),
-        );
-
-        const storedSearches = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
-        if (storedSearches) {
-          const parsed = JSON.parse(storedSearches);
-          if (
-            Array.isArray(parsed) &&
-            parsed.length > 0 &&
-            typeof parsed[0] === 'string'
-          ) {
-            await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([]));
-            setRecentSearches([]);
-          } else {
-            setRecentSearches(parsed);
-          }
-        }
+        setCatalogSearch(createCatalogSearch(reciterData, surahData)); // @ai
 
         setLoading(false);
       } catch (error) {
@@ -227,35 +406,26 @@ export function SearchView({
       }
     };
     fetchData();
-  }, [visible, isSearchMode]);
+  }, [visible, isSearchMode, readRecents]);
 
   const performSearch = useCallback(() => {
-    if (!reciterFuse || !surahFuse || !debouncedQuery.trim()) {
+    if (!catalogSearch || !debouncedQuery.trim()) {
       setSearchResults([]);
       setSearching(false);
+      if (catalogSearch) setSearchedQuery(debouncedQuery);
       return;
     }
 
     setSearching(true);
 
     try {
-      const surahResults = surahFuse.search(debouncedQuery).map(result => ({
-        type: 'surah' as const,
-        item: result.item,
-        score: result.score || 1,
-      }));
-
-      const reciterResults = reciterFuse.search(debouncedQuery).map(result => ({
-        type: 'reciter' as const,
-        item: result.item,
-        score: result.score || 1,
-      }));
-
-      const combinedResults = [...surahResults, ...reciterResults].sort(
-        (a, b) => a.score - b.score,
-      );
+      const combinedResults = catalogSearch.search(debouncedQuery);
 
       setSearchResults(combinedResults);
+      setSwapped({
+        from: debouncedQuery,
+        query: swappedQuranQuery(debouncedQuery, combinedResults.length),
+      });
 
       // Fire analytics after search completes (already debounced via debouncedQuery)
       if (debouncedQuery.trim().length > 0) {
@@ -269,47 +439,57 @@ export function SearchView({
       setSearchResults([]);
     }
 
+    setSearchedQuery(debouncedQuery);
     setSearching(false);
-  }, [debouncedQuery, reciterFuse, surahFuse]);
+  }, [debouncedQuery, catalogSearch]);
 
   useEffect(() => {
-    performSearch();
-  }, [performSearch]);
+    if (catalogueShown) {
+      performSearch();
+    } else {
+      // A root lists its words only, and while the answer is pending no
+      // rows of the last query stay under this one. The cleared list is no
+      // query's answer: typing the last query again is pending, not
+      // "No results", until it is searched again.
+      setSearchResults(NO_CATALOGUE_RESULTS);
+      setSearchedQuery('');
+      setSearching(false);
+    }
+  }, [performSearch, catalogueShown]);
+
+  // Until the results are for what is typed (the query is debounced), and
+  // while the index is still being built on first use, an empty list means
+  // "not searched yet", not "nothing found". The first keystroke used to
+  // show "No results" until the results came in. If the index failed to
+  // load there is nothing to wait for. While the catalogue sits a query out
+  // (a root lists its words only) it searches nothing, so only the debounce
+  // is pending for it; the Ayahs are pending while the Quran search runs.
+  let cataloguePending = query !== debouncedQuery;
+  if (catalogueShown) {
+    cataloguePending = catalogSearch ? query !== searchedQuery : loading;
+  }
+  const resultsPending = cataloguePending || quranState.status === 'searching';
 
   const addToRecentSearches = useCallback(
-    async (result: SearchResult) => {
-      const newItem: RecentSearchItem = {
+    (result: SearchResult) =>
+      rememberSearch({
         type: result.type,
         item: result.item,
         timestamp: Date.now(),
-      };
-
-      const filteredSearches = recentSearches.filter(search => {
-        if (search.type !== result.type) return true;
-        if (search.type === 'surah') {
-          return (search.item as Surah).id !== (result.item as Surah).id;
-        } else {
-          return (search.item as Reciter).id !== (result.item as Reciter).id;
-        }
-      });
-
-      const updatedSearches = [newItem, ...filteredSearches].slice(
-        0,
-        MAX_RECENT_SEARCHES,
-      );
-
-      setRecentSearches(updatedSearches);
-      await AsyncStorage.setItem(
-        RECENT_SEARCHES_KEY,
-        JSON.stringify(updatedSearches),
-      );
-    },
-    [recentSearches],
+      }),
+    [rememberSearch],
   );
+
+  // @ai-start
+  const dismissKeyboard = useCallback(() => {
+    Keyboard.dismiss();
+    onDismissKeyboard?.();
+  }, [onDismissKeyboard]);
+  // @ai-end
 
   const handleResultPress = useCallback(
     async (result: SearchResult) => {
-      Keyboard.dismiss();
+      dismissKeyboard(); // @ai
       await addToRecentSearches(result);
 
       if (result.type === 'reciter') {
@@ -326,52 +506,89 @@ export function SearchView({
         });
       }
     },
-    [router, addToRecentSearches],
+    [router, addToRecentSearches, dismissKeyboard], // @ai
+  );
+
+  // An ayah from the Quran search opens in the Mushaf on the page of its
+  // first matched word, with the matched words flashed, and is remembered.
+  const openQuranHit = useOpenQuranHit();
+  const openVerse = useCallback(
+    (verseKey: string, positions: readonly number[]) => {
+      dismissKeyboard();
+      rememberSearch({
+        type: 'verse',
+        verseKey,
+        positions: [...positions],
+        timestamp: Date.now(),
+      }).catch(error => {
+        console.error('Error saving recent searches:', error);
+      });
+      openQuranHit(verseKey, positions);
+    },
+    [dismissKeyboard, openQuranHit, rememberSearch],
+  );
+
+  const quranRowAction = useMemo<Omit<QuranResultRowViewProps, 'row'>>(
+    () => ({
+      onVersePress: hit => openVerse(hit.verseKey, matchedPositions(hit)),
+      onRootPress: root => {
+        onQueryChange?.(
+          rootQuery(root.root, t('reader:quranSearch.rootKeyword')),
+        );
+      },
+      onLemmaPress: lemma =>
+        setQuranPaging({query: quranQuery, shown: QURAN_PAGE_SIZE, lemma}),
+      onShowMore: () =>
+        setQuranPaging({
+          query: quranQuery,
+          shown: paging.shown + QURAN_PAGE_SIZE,
+          lemma: paging.lemma,
+        }),
+    }),
+    [openVerse, onQueryChange, t, quranQuery, paging.shown, paging.lemma],
   );
 
   const handleSurahLongPress = useCallback(
     async (result: SearchResult) => {
-      Keyboard.dismiss();
+      dismissKeyboard(); // @ai
       await addToRecentSearches(result);
 
       const surah = result.item as Surah;
-      if (askEveryTime) {
-        SheetManager.show('select-reciter', {
-          payload: {surahId: surah.id.toString(), source: 'search'},
-        });
-        return;
-      }
+      // @ai-start
+      const surahId = surah.id.toString();
+      const action = resolveSurahPlaybackAction({
+        askEveryTime,
+        defaultReciterSelection,
+        hasDefaultReciter: !!defaultReciter,
+      });
 
-      switch (defaultReciterSelection) {
+      switch (action) {
         case 'browseAll':
+        case 'browseFavorites':
           router.push({
             pathname: '/(tabs)/(b.search)/reciter/browse',
-            params: {view: 'all', surahId: surah.id},
+            params: {
+              view: action === 'browseAll' ? 'all' : 'favorites',
+              surahId: surah.id,
+            },
           });
           break;
-        case 'searchFavorites':
-          router.push({
-            pathname: '/(tabs)/(b.search)/reciter/browse',
-            params: {view: 'favorites', surahId: surah.id},
-          });
-          break;
-        case 'useDefault':
+        case 'playDefault':
           if (defaultReciter) {
-            router.push({
-              pathname: '/player',
-              params: {reciterImageUrl: defaultReciter.image_url},
-            });
-          } else {
-            SheetManager.show('select-reciter', {
-              payload: {surahId: surah.id.toString(), source: 'search'},
+            playWithReciter(defaultReciter, surahId).catch(error => {
+              console.error('Error playing with default reciter:', error);
             });
           }
           break;
-        default:
-          SheetManager.show('select-reciter', {
-            payload: {surahId: surah.id.toString(), source: 'search'},
+        case 'playRandom':
+          playWithRandomReciter(surahId).catch(error => {
+            console.error('Error playing with random reciter:', error);
           });
+          break;
+        default:
+          SheetManager.show('select-reciter', {payload: {surahId}});
       }
+      // @ai-end
     },
     [
       router,
@@ -379,14 +596,54 @@ export function SearchView({
       askEveryTime,
       defaultReciterSelection,
       defaultReciter,
+      playWithReciter,
+      playWithRandomReciter,
+      dismissKeyboard, // @ai
     ],
   );
 
+  // The iPad results' options button. The menu acts on the default reciter
+  // and the rewayah its play button uses, and names the reciter in its
+  // header.
+  // @ai-start
+  const buildSurahOptions = useCallback<SurahOptionsBuilder>(
+    surah => {
+      const rewayatId = defaultReciter?.rewayat[0]?.id;
+      return {
+        surah,
+        reciterId: defaultReciter?.id,
+        rewayatId,
+        onAddToQueue: defaultReciter
+          ? async (s: Surah) => {
+              const tracks = await createTracksForReciter(
+                defaultReciter,
+                [s],
+                rewayatId,
+              );
+              await addToQueue(tracks);
+            }
+          : undefined,
+      };
+    },
+    [defaultReciter, addToQueue],
+  );
+
+  const handleSurahOptions = useCallback(
+    (result: SearchResult) => {
+      dismissKeyboard();
+      const payload = buildSurahOptions(result.item as Surah);
+      if (payload) SheetManager.show('surah-options', {payload});
+    },
+    [buildSurahOptions, dismissKeyboard],
+  );
+  // @ai-end
+
   const renderSearchResult = useCallback(
-    ({item}: ListRenderItemInfo<SearchResult>) => {
+    ({item}: {item: SearchResult}) => {
       if (item.type === 'surah') {
         return (
           <SurahItem
+            pressAction="read" // @ai
             item={item.item as Surah}
             onPress={() => handleResultPress(item)}
             onLongPress={() => handleSurahLongPress(item)}
@@ -404,8 +661,27 @@ export function SearchView({
     [handleResultPress, handleSurahLongPress],
   );
 
+  const renderListItem = useCallback(
+    ({item}: ListRenderItemInfo<SearchListItem>) =>
+      isCatalogResult(item) ? (
+        renderSearchResult({item})
+      ) : (
+        <QuranResultRowView row={item} {...quranRowAction} />
+      ),
+    [renderSearchResult, quranRowAction],
+  );
+
   const renderRecentSearch = useCallback(
     ({item: recentItem}: ListRenderItemInfo<RecentSearchItem>) => {
+      if (recentItem.type === 'verse') {
+        return (
+          <RecentVerseRow
+            verseKey={recentItem.verseKey}
+            positions={recentItem.positions}
+            onPress={() => openVerse(recentItem.verseKey, recentItem.positions)}
+          />
+        );
+      }
       const handlePress = () => {
         handleResultPress({
           type: recentItem.type,
@@ -416,7 +692,11 @@ export function SearchView({
 
       if (recentItem.type === 'surah') {
         return (
-          <SurahItem item={recentItem.item as Surah} onPress={handlePress} />
+          <SurahItem
+            pressAction="read" // @ai
+            item={recentItem.item as Surah}
+            onPress={handlePress}
+          />
         );
       } else {
         return (
@@ -427,13 +707,15 @@ export function SearchView({
         );
       }
     },
-    [handleResultPress],
+    [handleResultPress, openVerse],
   );
 
   const clearRecentSearches = useCallback(async () => {
+    await readRecents();
+    recentsRef.current = [];
     setRecentSearches([]);
     await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([]));
-  }, []);
+  }, [readRecents]);
 
   if (!visible) return null;
 
@@ -451,22 +733,24 @@ export function SearchView({
         style={[
           styles.modeContainer,
           styles.modeOverlay,
+          isTablet && styles.tabletOverlay,
           {
             opacity: searchOpacity,
             backgroundColor: theme.colors.background,
-            paddingTop: skipTopInset ? 0 : insets.top,
+            paddingTop: skipTopInset ? 0 : topInset,
           },
         ]}
         pointerEvents={isSearchMode ? 'auto' : 'none'}>
         {query.length === 0 ? (
           <ScrollView
-            style={styles.flexFill}
+            style={listStyle}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.scrollContent,
               {paddingBottom: Math.max(keyboardHeight, bottomInset)},
             ]}
             keyboardShouldPersistTaps="handled">
+            {!Platform.isTV && <ReciteToSearchRow />}
             {recentSearches.length > 0 ? (
               <View>
                 <View style={styles.sectionHeader}>
@@ -479,7 +763,7 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    Recent searches
+                    {t('search.recentSearches')}
                   </Text>
                   <Pressable onPress={clearRecentSearches}>
                     <Text
@@ -491,7 +775,7 @@ export function SearchView({
                             .toString(),
                         },
                       ]}>
-                      Clear
+                      {t('common:actions.clear')}
                     </Text>
                   </Pressable>
                 </View>
@@ -499,18 +783,14 @@ export function SearchView({
                   data={recentSearches}
                   renderItem={renderRecentSearch}
                   keyExtractor={(item, index) =>
-                    `${item.type}-${
-                      item.type === 'surah'
-                        ? (item.item as Surah).id
-                        : (item.item as Reciter).id
-                    }-${index}`
+                    `${item.type}-${recentId(item)}-${index}`
                   }
                   scrollEnabled={false}
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 />
               </View>
-            ) : (
+            ) : !recentsLoaded ? null : ( // not "none" while they are being read
               <View style={styles.emptyState}>
                 <Feather
                   name="search"
@@ -528,7 +808,7 @@ export function SearchView({
                         .toString(),
                     },
                   ]}>
-                  No recent searches
+                  {t('search.noRecent')}
                 </Text>
                 <Text
                   style={[
@@ -539,30 +819,54 @@ export function SearchView({
                         .toString(),
                     },
                   ]}>
-                  Your search history will appear here
+                  {t('search.noRecentHint')}
                 </Text>
               </View>
             )}
           </ScrollView>
+        ) : isTablet &&
+          !searching &&
+          !rootRows &&
+          catalogueShown &&
+          (searchResults.length > 0 || quranRows.length > 0) ? (
+          <SurahOptionsProvider build={buildSurahOptions}>
+            <TabletSearchResults
+              query={debouncedQuery}
+              results={searchResults}
+              onResultPress={handleResultPress}
+              onSurahPlay={handleSurahLongPress}
+              onSurahOptions={handleSurahOptions}
+              onScrollBeginDrag={dismissKeyboard} // @ai
+              quranRows={quranRows}
+              onQuranRowAction={quranRowAction}
+              bottomPadding={Math.max(keyboardHeight, bottomInset)}
+              style={styles.tabletFullWidth}
+            />
+          </SurahOptionsProvider>
         ) : (
-          <FlatList
-            style={styles.flexFill}
-            data={searchResults}
-            renderItem={renderSearchResult}
-            keyExtractor={(item, index) => `${item.type}-${index}`}
+          <FlatList<SearchListItem>
+            ref={resultsListRef}
+            style={listStyle}
+            data={listData}
+            renderItem={renderListItem}
+            keyExtractor={(item, index) =>
+              isCatalogResult(item) ? `${item.type}-${index}` : item.key
+            }
             contentContainerStyle={[
               styles.resultsContent,
               {paddingBottom: Math.max(keyboardHeight, bottomInset)},
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={() => Keyboard.dismiss()}
+            onScrollBeginDrag={dismissKeyboard} // @ai
             ListHeaderComponent={
-              searching ? (
+              resultsPending &&
+              searchResults.length === 0 &&
+              quranRows.length === 0 ? (
                 <View style={styles.loadingContainer}>
                   <LoadingIndicator size={24} />
                 </View>
-              ) : searchResults.length === 0 ? (
+              ) : searchResults.length === 0 && quranRows.length === 0 ? (
                 <View style={styles.emptyState}>
                   <Feather
                     name="search"
@@ -580,7 +884,7 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    No results found
+                    {t('common:status.noResults')}
                   </Text>
                   <Text
                     style={[
@@ -591,10 +895,12 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    Try different keywords or check the spelling
+                    {typedQuranQuery
+                      ? t('reader:quranSearch.noAyahsHint')
+                      : t('search.noResultsHint')}
                   </Text>
                 </View>
-              ) : null
+              ) : undefined
             }
             ListFooterComponent={<View style={styles.footer} />}
           />
@@ -603,7 +909,9 @@ export function SearchView({
     </View>
   );
 }
+// @ai-end
 
+// @ai-start
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -618,6 +926,16 @@ const styles = StyleSheet.create({
   flexFill: {
     flex: 1,
   },
+  tabletOverlay: {
+    alignItems: 'center',
+  },
+  tabletColumn: {
+    width: '100%',
+    maxWidth: 720,
+  },
+  tabletFullWidth: {
+    alignSelf: 'stretch',
+  },
   scrollContent: {},
   sectionHeader: {
     flexDirection: 'row',
@@ -629,7 +947,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: moderateScale(10.5),
     fontFamily: 'Manrope-SemiBold',
-    letterSpacing: 1.0,
+    letterSpacing: latinLetterSpacing(1.0),
     textTransform: 'uppercase',
   },
   clearButton: {
@@ -662,3 +980,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Medium',
   },
 });
+// @ai-end

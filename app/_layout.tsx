@@ -1,4 +1,18 @@
-import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
+// @ai-start
+import i18n from '@/i18n';
+import {uiFontFiles} from '@/i18n/fonts';
+import {bootstrapDirection} from '@/i18n/language';
+import {restartIfDirectionMismatched} from '@/i18n/restart';
+import {appDirection, appLayoutDirection, isRTL} from '@/utils/rtl';
+// @ai-end
+import React, {
+  useEffect,
+  useState,
+  useRef,
+  useCallback,
+  useMemo,
+  useReducer, // @ai
+} from 'react';
 import {Stack, useRouter} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
@@ -6,27 +20,31 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import ErrorBoundary from '@/components/ErrorBoundary';
+// @ai-start
+import AppErrorScreen from '@/components/AppErrorScreen';
+import {ROOT_COLORS} from '@/constants/rootColors';
+// @ai-end
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {
-  AppState,
-  View,
-  Text,
-  Platform,
-  StatusBar as RNStatusBar,
-  Appearance,
-  InteractionManager,
-  Linking,
-  type AppStateStatus,
-} from 'react-native';
+import {AppState, Platform, Appearance, Linking} from 'react-native';
+import {runAfterInteractions} from '@/utils/afterInteractions';
+import {hideSplash, whenSplashHidden} from '@/utils/splashHidden'; // @ai
 import {useTheme} from '@/hooks/useTheme';
-import {ThemeProvider} from 'expo-router';
-import {PlayerSheet} from '@/components/player/v2/PlayerSheet';
+// @ai-start
+import {LocaleDirContext, ThemeProvider} from 'expo-router/react-navigation';
+// @ai-end
+import {PlayerHost} from '@/components/player/v2/PlayerHost';
 import {
   WhatsNewModal,
   WhatsNewModalRef,
 } from '@/components/modals/WhatsNewOnboarding';
 import {DevMenu} from '@/components/DevMenu';
 import {SheetProvider} from 'react-native-actions-sheet';
+import {recordTouch} from '@/utils/lastTouch'; // @ai
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
+// @ai-start
+import {AppKeyCommands} from '@/components/keyboard/AppKeyCommands';
+import {keyCommandsSupported} from '@/services/keyboard/keyCommands';
+// @ai-end
 import '@/components/sheets/sheets'; // Register action sheets
 import {
   configureReanimatedLogger,
@@ -35,6 +53,7 @@ import {
 import {preloadTajweedData} from '@/utils/tajweedLoader';
 import {bootApp} from '@/services/appBoot';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
+import {PlaybackFailureNotice} from '@/components/PlaybackFailureNotice'; // @ai
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {PostHogProvider, usePostHog} from 'posthog-react-native';
 import {startWidgetSync} from '@/services/widgets/syncWidgets';
@@ -48,10 +67,25 @@ import {useUploadsStore} from '@/store/uploadsStore';
 import {SheetManager} from 'react-native-actions-sheet';
 import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
+import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
+import {sweepOrphanedDownloads} from '@/services/downloadService'; // @ai
+// @ai-start
+import {
+  HomeHeldContext,
+  PHASE_TIMERS,
+  ReaderRestoreContext,
+  holdsHome,
+  holdsSplash,
+  readerRestoreReducer,
+  type ReaderRestorePhase,
+} from '@/hooks/readerRestoreState';
+// @ai-end
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
-import * as ScreenOrientation from 'expo-screen-orientation';
+import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
+import {ConfirmationDialogHost} from '@/components/native/ConfirmationDialogHost'; // @ai
+import {readVersionInfo} from '@/utils/appVersion'; // @ai
 
 // Configure Reanimated logger
 configureReanimatedLogger({
@@ -60,7 +94,9 @@ configureReanimatedLogger({
 });
 
 // Cache for expo-navigation-bar module (Android only)
-let NavigationBarModule: any = null;
+let NavigationBarModule:
+  | typeof import('expo-navigation-bar').NavigationBar
+  | null = null;
 
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -69,23 +105,20 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 // Set native root view background immediately (before any component renders)
 // This prevents the white flash between splash screen and first frame
+// @ai-start
+// On Android the call rejects with "The current activity is no longer
+// available" when the OS destroyed the Activity. The color does not matter
+// then, so drop the rejection instead of an unhandled promise error.
 SystemUI.setBackgroundColorAsync(
-  Appearance.getColorScheme() === 'dark' ? '#07121a' : '#f4f3ec',
-);
+  Appearance.getColorScheme() === 'dark'
+    ? ROOT_COLORS.dark.background
+    : ROOT_COLORS.light.background,
+).catch(() => {
+  /* the Activity is gone; nothing to color */
+});
+// @ai-end
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
-
-// Narrows the `any`-typed expoConfig.extra.version without an `as` cast.
-function isVersionInfo(
-  value: unknown,
-): value is {semanticVersion: string; buildNumber: string | number} {
-  if (value == null || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.semanticVersion === 'string' &&
-    (typeof v.buildNumber === 'string' || typeof v.buildNumber === 'number')
-  );
-}
 
 if (analyticsEnabled) {
   // Explicit release + dist tagging. Android events were landing with no
@@ -95,8 +128,7 @@ if (analyticsEnabled) {
   // platforms, unlike Sentry's native auto-detection. `undefined` is a safe
   // no-op (Sentry falls back to auto-detect), so a missing manifest can't
   // regress the current behavior.
-  const rawVersion: unknown = Constants.expoConfig?.extra?.version;
-  const versionInfo = isVersionInfo(rawVersion) ? rawVersion : undefined;
+  const versionInfo = readVersionInfo(); // @ai
   const appId =
     Constants.expoConfig?.ios?.bundleIdentifier ??
     Constants.expoConfig?.android?.package;
@@ -129,38 +161,82 @@ function AnalyticsConnector(): null {
   useEffect(() => {
     if (posthog) {
       analyticsService.setPostHogInstance(posthog);
-      analyticsService.trackAppOpened();
+      analyticsService.trackAppOpenedOnMount(); // @ai
     }
   }, [posthog]);
 
   // Track app foreground/background transitions
   useEffect(() => {
-    function handleAppStateChange(nextState: AppStateStatus): void {
-      if (nextState === 'background' || nextState === 'inactive') {
-        analyticsService.trackAppBackgrounded();
-      } else if (nextState === 'active') {
-        analyticsService.trackAppOpened();
-      }
-    }
-    const subscription = AppState.addEventListener(
-      'change',
-      handleAppStateChange,
-    );
+    const subscription = AppState.addEventListener('change', state =>
+      analyticsService.handleAppStateChange(state),
+    ); // @ai
     return () => subscription.remove();
   }, []);
 
   return null;
 }
 
+// How long a launch that has asked Android to relaunch it waits for the kill
+// before it boots after all. ProcessPhoenix kills the old process from a
+// process of its own, usually within a second or two.
+const RELAUNCH_WAIT_MS = 5000;
+
+// @ai-start
 function RootLayout() {
+  // Set while Android relaunches this process (below). Nothing boots in it
+  // meanwhile (audio session, catalogue, databases, session restore), and the
+  // splash stays up. If the kill has not come in time, the launch goes on.
+  const relaunchingRef = useRef(false);
+  // Start reloads after the root has mounted, when native reload listeners are
+  // ready, rather than as a side effect of importing translation resources.
+  useEffect(() => {
+    bootstrapDirection();
+    // @ai-start
+    // Android: a launch whose native direction disagrees with its language
+    // runs half mirrored, so restart once into the right one. This runs
+    // before anything below has mounted. Not while audio is going: the car
+    // or a widget may have started this process and be playing already.
+    const {state} = usePlayerStore.getState().playback;
+    const audioGoing =
+      state === 'playing' || state === 'buffering' || state === 'loading';
+    if (audioGoing || !restartIfDirectionMismatched()) return;
+    relaunchingRef.current = true;
+    const timer = setTimeout(() => {
+      relaunchingRef.current = false;
+      // Runs the boot effect below again, this time to the end.
+      setBootAttempt(attempt => attempt + 1);
+    }, RELAUNCH_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      relaunchingRef.current = false;
+    };
+    // @ai-end
+  }, []);
   const [appIsReady, setAppIsReady] = useState(false);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
-  const [mushafRestoreHandled, setMushafRestoreHandled] = useState(false);
+  // @ai-start
+  // The restore of this launch (hooks/readerRestoreState.ts). It
+  // reads the reader's flag once, before any route mounts: the reader writes
+  // it. Each phase has at most one timer.
+  const [restorePhase, dispatchRestore] = useReducer(
+    readerRestoreReducer,
+    null,
+    (): ReaderRestorePhase =>
+      mushafSessionStore.getLastScreenWasMushaf() ? 'pushing' : 'none',
+  );
+  useEffect(() => {
+    const timer = PHASE_TIMERS[restorePhase];
+    if (!timer) return;
+    const id = setTimeout(() => dispatchRestore(timer.event), timer.ms);
+    return () => clearTimeout(id);
+  }, [restorePhase]);
+  // @ai-end
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
   const {theme, isDarkMode} = useTheme();
+  const {isTablet} = useResponsive(); // @ai
   useNetworkMonitor();
 
   // Build React Navigation theme so card/background colors match during transitions
@@ -187,13 +263,7 @@ function RootLayout() {
 
   // Critical fonts — block splash screen on these only
   const [fontsLoaded, fontError] = useFonts({
-    'Manrope-Regular': require('@/assets/fonts/Manrope-Regular.ttf'),
-    'Manrope-Bold': require('@/assets/fonts/Manrope-Bold.ttf'),
-    'Manrope-Medium': require('@/assets/fonts/Manrope-Medium.ttf'),
-    'Manrope-SemiBold': require('@/assets/fonts/Manrope-SemiBold.ttf'),
-    'Manrope-Light': require('@/assets/fonts/Manrope-Light.ttf'),
-    'Manrope-ExtraLight': require('@/assets/fonts/Manrope-ExtraLight.ttf'),
-    'Manrope-ExtraBold': require('@/assets/fonts/Manrope-ExtraBold.ttf'),
+    ...uiFontFiles,
     SurahNames: require('@/assets/fonts/surah_names.ttf'),
     SurahNames2: require('@/assets/fonts/surah_names_2.ttf'),
   });
@@ -204,10 +274,9 @@ function RootLayout() {
     resetOnBackground: true,
   });
 
-  // Lock to portrait by default; mushaf.tsx unlocks when that screen is active.
-  useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-  }, []);
+  // Phones are portrait (mushaf.tsx allows landscape there); iPads turn
+  // freely. @ai
+  usePhoneOrientation('portrait'); // @ai
 
   // Start after init so the first snapshot sees the restored session and
   // stores instead of overwriting the widgets with an empty state.
@@ -225,41 +294,45 @@ function RootLayout() {
     };
   }, [appIsReady]);
 
+  // @ai-start
+  // The Mushaf load does not hold the splash. A screen that needs it sooner (a
+  // restored reader, a link) starts it itself.
+  useEffect(() => {
+    whenSplashHidden().then(() => mushafPreloadService.startIfIdle());
+  }, []);
+  // iOS: free the files of downloads that a killed launch left behind (see
+  // downloadService). A download that starts sooner waits for this sweep.
+  useEffect(() => {
+    whenSplashHidden().then(() => sweepOrphanedDownloads());
+  }, []);
+  // @ai-end
+
   // Tajweed data — defer until after first frame + interactions complete
   useEffect(() => {
-    InteractionManager.runAfterInteractions(() => {
+    runAfterInteractions(() => {
       if (__DEV__) console.log('[App] Preloading tajweed data...');
       preloadTajweedData();
     });
   }, []);
 
-  const onLayoutRootView = useCallback(async () => {
-    try {
-      if (
-        appIsReady &&
-        fontsLoaded &&
-        isPlayerReady &&
-        !hasShareIntent &&
-        mushafRestoreHandled
-      ) {
-        await SplashScreen.hideAsync();
-      }
-    } catch (e) {
-      if (__DEV__) console.warn('Error hiding splash screen:', e);
-    }
-  }, [
-    appIsReady,
-    fontsLoaded,
-    isPlayerReady,
-    hasShareIntent,
-    mushafRestoreHandled,
-  ]);
+  // @ai-start
+  // "Try again" on the setup error screen. bootApp() starts over after a
+  // failure, so running the effect below once more is a full retry.
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const retryBoot = useCallback(() => {
+    setSetupError(null);
+    usePlayerStore.getState().setError('system', null);
+    setBootAttempt(attempt => attempt + 1);
+  }, []);
+  // @ai-end
 
   // Initialize app with expo-audio
   useEffect(() => {
     if (initializationRef.current) {
       return;
     }
+    // This process is being relaunched (see the direction check above).
+    if (relaunchingRef.current) return;
 
     async function prepare() {
       try {
@@ -290,30 +363,27 @@ function RootLayout() {
     }
 
     prepare();
-  }, []);
+  }, [bootAttempt]); // @ai
 
   // Set native root view background + configure Android navigation bar to match theme
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(theme.colors.background);
+    // @ai-start
+    // The Activity can be gone (see the module-scope call above).
+    SystemUI.setBackgroundColorAsync(theme.colors.background).catch(() => {
+      /* the Activity is gone; nothing to color */
+    });
+    // @ai-end
 
+    // Edge-to-edge: the app draws behind the navigation bar, so only the
+    // button style follows the theme.
     async function setupNavigationBar() {
       if (Platform.OS === 'android') {
         try {
           if (!NavigationBarModule) {
-            NavigationBarModule = await import('expo-navigation-bar').then(
-              module => module.default,
-            );
-            RNStatusBar.setTranslucent(true);
+            NavigationBarModule = (await import('expo-navigation-bar'))
+              .NavigationBar;
           }
-
-          if (NavigationBarModule) {
-            await NavigationBarModule.setBackgroundColorAsync(
-              theme.colors.background,
-            );
-            await NavigationBarModule.setButtonStyleAsync(
-              isDarkMode ? 'light' : 'dark',
-            );
-          }
+          NavigationBarModule?.setStyle(isDarkMode ? 'dark' : 'light');
         } catch (error) {
           if (__DEV__)
             console.warn(
@@ -328,15 +398,26 @@ function RootLayout() {
   }, [theme.colors.background, isDarkMode]);
 
   // Handle share intent (uploads from other apps)
+  // @ai-start
+  // One import per share. This effect re-runs on every render while a share
+  // is pending (resetShareIntent is a new function each render, and iOS
+  // re-sends the share when the app becomes active), and each run started
+  // another import of the same file: two uploads and two toasts.
+  const shareImportRunningRef = useRef(false);
+  // @ai-end
   useEffect(() => {
     if (!hasShareIntent || !appIsReady || !isPlayerReady) return;
+    // @ai-start
+    if (shareImportRunningRef.current) return;
+    shareImportRunningRef.current = true;
+    // @ai-end
 
     const handleShareIntent = async () => {
       try {
         const files = shareIntent.files;
         if (!files || files.length === 0) {
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           return;
         }
 
@@ -344,7 +425,7 @@ function RootLayout() {
 
         if (audioFiles.length === 0) {
           resetShareIntent();
-          await SplashScreen.hideAsync();
+          await hideSplash();
           return;
         }
 
@@ -354,29 +435,34 @@ function RootLayout() {
           const file = audioFiles[0];
           const recitation = await importFile(
             file.path,
-            file.fileName || 'Shared Audio',
+            file.fileName || i18n.t('app.sharedAudio'),
           );
           resetShareIntent();
-          await SplashScreen.hideAsync();
-          showToast('File imported');
+          await hideSplash();
+          showToast(i18n.t('app.fileImported'));
           SheetManager.show('organize-recitation', {
             payload: {recitation},
           });
         } else {
           const mapped = audioFiles.map(f => ({
             uri: f.path,
-            name: f.fileName || 'Shared Audio',
+            name: f.fileName || i18n.t('app.sharedAudio'),
           }));
           await importFiles(mapped);
           resetShareIntent();
-          await SplashScreen.hideAsync();
-          showToast(`${audioFiles.length} files imported`);
-          router.push('/collection/uploads');
+          await hideSplash();
+          showToast(i18n.t('app.filesImported', {count: audioFiles.length}));
+          // With the anchor, a Collection tab not opened yet (phone tabs are
+          // lazy) gets its home under Uploads. Without it Uploads was the
+          // first screen of that stack and showed no back arrow.
+          router.push('/collection/uploads', {withAnchor: true});
         }
       } catch (error) {
         console.error('[ShareIntent] Import failed:', error);
         resetShareIntent();
-        await SplashScreen.hideAsync();
+        await hideSplash();
+      } finally {
+        shareImportRunningRef.current = false; // @ai
       }
     };
 
@@ -393,6 +479,7 @@ function RootLayout() {
   // MMKV reads are synchronous — no hydration wait needed.
   useEffect(() => {
     if (!appIsReady || !isPlayerReady || hasShareIntent) return;
+    if (restorePhase !== 'pushing') return; // @ai
 
     let cancelled = false;
     // A launch from a deep link (widget tap, notification) already routed
@@ -401,64 +488,55 @@ function RootLayout() {
       .catch(() => null)
       .then(initialUrl => {
         if (cancelled) return;
-        const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
-        const lastReadPage = mushafSessionStore.getLastReadPage();
-
-        if (!lastScreenWasMushaf || initialUrl) {
-          setMushafRestoreHandled(true);
+        // @ai-start
+        if (initialUrl) {
+          dispatchRestore('linkOpened');
           return;
         }
+        // @ai-end
+        const lastReadPage = mushafSessionStore.getLastReadPage();
         router.push({
           pathname: '/mushaf',
           params: lastReadPage ? {page: String(lastReadPage)} : undefined,
         });
-        // Let the navigation animation finish behind the splash before revealing
-        InteractionManager.runAfterInteractions(() => {
-          setMushafRestoreHandled(true);
-        });
+        dispatchRestore('pushed'); // @ai
       });
     return () => {
       cancelled = true;
     };
-  }, [appIsReady, isPlayerReady, hasShareIntent]);
+  }, [appIsReady, isPlayerReady, hasShareIntent, restorePhase]);
 
-  // Hide splash once mushaf restore (if any) has settled.
-  // onLayout only fires once, so this effect covers the case where
-  // mushafRestoreHandled flips after the initial layout.
+  // @ai-start
+  // The one hide of the splash: the boot, the fonts and a share have ended,
+  // and the restore lets it go (at the reader's first content or at the
+  // deadline). The report comes from a layout effect, so React runs this
+  // render and this effect in the same task as the commit of the content.
+  const splashCanHide =
+    appIsReady &&
+    fontsLoaded &&
+    isPlayerReady &&
+    !hasShareIntent &&
+    !holdsSplash(restorePhase);
   useEffect(() => {
-    if (
-      appIsReady &&
-      fontsLoaded &&
-      isPlayerReady &&
-      !hasShareIntent &&
-      mushafRestoreHandled
-    ) {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [
-    appIsReady,
-    fontsLoaded,
-    isPlayerReady,
-    hasShareIntent,
-    mushafRestoreHandled,
-  ]);
+    if (splashCanHide) hideSplash().catch(() => undefined);
+  }, [splashCanHide]);
+  // @ai-end
 
   if (fontError) {
-    SplashScreen.hideAsync();
-    return (
-      <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-        <Text>Error loading fonts</Text>
-      </View>
-    );
+    hideSplash();
+    return <AppErrorScreen message={i18n.t('app.fontError')} />; // @ai
   }
 
   if (setupError) {
-    SplashScreen.hideAsync();
+    hideSplash();
+    // @ai-start
     return (
-      <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-        <Text>Error initializing player: {setupError.message}</Text>
-      </View>
+      <AppErrorScreen
+        message={i18n.t('app.initError', {message: setupError.message})}
+        onRetry={retryBoot}
+      />
     );
+    // @ai-end
   }
 
   if (!fontsLoaded || !isPlayerReady || !appIsReady) {
@@ -481,55 +559,131 @@ function RootLayout() {
           captureScreens: true,
         }}>
         <AnalyticsConnector />
-        <ThemeProvider value={navigationTheme}>
-          <SafeAreaProvider>
-            <ExpoAudioProvider>
-              <GestureHandlerRootView
-                style={{flex: 1, backgroundColor: theme.colors.background}}
-                // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
-                overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
-                onLayout={onLayoutRootView}>
-                <NetworkStatusMonitor />
-                <SheetProvider>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: {
-                        paddingTop: 0,
-                        backgroundColor: theme.colors.background,
-                      },
-                      animation: 'fade',
-                    }}>
-                    <Stack.Screen
-                      name="(tabs)"
-                      options={{headerShown: false}}
-                    />
-                    <Stack.Screen
-                      name="mushaf"
-                      options={{
-                        headerShown: USE_GLASS,
-                        headerTransparent: true,
-                        headerStyle: {backgroundColor: 'transparent'},
-                        headerShadowVisible: false,
-                        headerTitle: '',
-                        headerTitleAlign: 'center',
-                        headerBackButtonDisplayMode: 'minimal',
-                        animation: 'slide_from_right',
-                        fullScreenGestureEnabled: false,
-                      }}
-                    />
-                  </Stack>
-                  <PlayerSheet />
-                  <WhatsNewModal ref={whatsNewModalRef} />
-                  <DevMenu whatsNewModalRef={whatsNewModalRef} />
-                </SheetProvider>
-              </GestureHandlerRootView>
-            </ExpoAudioProvider>
-          </SafeAreaProvider>
-        </ThemeProvider>
+        <LocaleDirContext.Provider value={appDirection}>
+          <ThemeProvider value={navigationTheme}>
+            <SafeAreaProvider>
+              <ExpoAudioProvider>
+                <GestureHandlerRootView
+                  style={[
+                    {flex: 1, backgroundColor: theme.colors.background},
+                    appLayoutDirection,
+                  ]}
+                  // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                  overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
+                  onTouchStart={recordTouch} // @ai
+                >
+                  <NetworkStatusMonitor />
+                  <PlaybackFailureNotice />
+                  <ConfirmationDialogHost /* @ai: iPad confirmations */ />
+                  <SheetProvider>
+                    {/* @ai-start */}
+                    <ReaderRestoreContext.Provider value={dispatchRestore}>
+                      <HomeHeldContext.Provider value={holdsHome(restorePhase)}>
+                        {/* @ai-end */}
+                        <Stack
+                          screenOptions={{
+                            headerShown: false,
+                            contentStyle: {
+                              direction: appDirection,
+                              paddingTop: 0,
+                              backgroundColor: theme.colors.background,
+                            },
+                            animation: 'fade',
+                          }}>
+                          <Stack.Screen
+                            name="(tabs)"
+                            options={{headerShown: false}}
+                          />
+                          <Stack.Screen
+                            name="adhkar-playing"
+                            options={{headerShown: false, animation: 'none'}}
+                          />
+                          <Stack.Screen
+                            name="mushaf"
+                            options={{
+                              headerShown: USE_GLASS,
+                              headerTransparent: true,
+                              headerStyle: {backgroundColor: 'transparent'},
+                              headerShadowVisible: false,
+                              headerTitle: '',
+                              headerTitleAlign: 'center',
+                              headerBackButtonDisplayMode: 'minimal',
+                              // @ai-start
+                              // iOS mirrors the push by itself in a
+                              // right-to-left app, so asking for
+                              // slide_from_left there mirrored it twice: the
+                              // Mushaf came in from the right, as in English.
+                              // Android has no mirrored variant.
+                              animation:
+                                isRTL && Platform.OS === 'android'
+                                  ? 'slide_from_left'
+                                  : 'slide_from_right',
+                              // @ai-end
+                              fullScreenGestureEnabled: false,
+                            }}
+                          />
+                          {/* @ai-start */}
+                          <Stack.Screen
+                            name="translations"
+                            options={
+                              isTablet
+                                ? {
+                                    // iPad: a centered card over the reader
+                                    // (TabletDialog), not a full page.
+                                    presentation: 'transparentModal',
+                                    animation: 'fade',
+                                    headerShown: false,
+                                    contentStyle: {
+                                      direction: appDirection,
+                                      backgroundColor: 'transparent',
+                                    },
+                                  }
+                                : {
+                                    title: i18n.t('home:translations.title'),
+                                    headerShown: true,
+                                    headerTintColor: theme.colors.text,
+                                    ...(USE_GLASS
+                                      ? {
+                                          headerTransparent: true,
+                                          headerStyle: {
+                                            backgroundColor: 'transparent',
+                                          },
+                                        }
+                                      : {
+                                          headerStyle: {
+                                            backgroundColor:
+                                              theme.colors.background,
+                                          },
+                                        }),
+                                    headerShadowVisible: false,
+                                    headerBackButtonDisplayMode: 'minimal',
+                                  }
+                            }
+                          />
+                          {/* @ai-end */}
+                        </Stack>
+                        {/* @ai-start */}
+                      </HomeHeldContext.Provider>
+                    </ReaderRestoreContext.Provider>
+                    {/* @ai-end */}
+                    <PlayerHost />
+                    {keyCommandsSupported() && <AppKeyCommands />}
+                    <WhatsNewModal ref={whatsNewModalRef} />
+                    <DevMenu whatsNewModalRef={whatsNewModalRef} />
+                  </SheetProvider>
+                </GestureHandlerRootView>
+              </ExpoAudioProvider>
+            </SafeAreaProvider>
+          </ThemeProvider>
+        </LocaleDirContext.Provider>
       </PostHogProvider>
     </ErrorBoundary>
   );
 }
+// @ai-end
+
+// A deep link (widget, Live Activity, App Link) that opens a screen in this
+// stack lands on top of its first screen, so back always has a target.
+export const unstable_settings = {initialRouteName: '(tabs)'};
 
 export default Sentry.wrap(RootLayout);

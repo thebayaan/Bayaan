@@ -1,6 +1,6 @@
 import React, {useCallback, useState} from 'react';
 import {View, Pressable, Text, StyleSheet} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -12,21 +12,37 @@ import {
   SeekForwardIcon,
   SeekBackwardIcon,
 } from '@/components/Icons';
+// @ai-start
+import {localizeDigits} from '@/i18n/format';
+import {forceLTR} from '@/utils/rtl';
+import {usePlayerA11y} from '@/hooks/usePlayerA11y'; // @ai
+import {isActivelyPlaying} from '@/services/player/utils/isActivelyPlaying';
+import {seekBy} from '@/components/player/v2/seekBy';
+// @ai-end
 
 const SEEK_INTERVAL = 15; // seconds
 
+// @ai-start
 export const Controls = () => {
   const {theme} = useTheme();
-  const {play, pause, skipToNext, skipToPrevious, seekTo} = usePlayerActions();
+  const a11y = usePlayerA11y(); // @ai
+  const {play, pause, skipToNext, skipToPrevious} = usePlayerActions();
   const playbackState = usePlayerStore(s => s.playback.state);
-  const playbackPosition = usePlayerStore(s => s.playback.position);
   const currentIndex = usePlayerStore(s => s.queue.currentIndex);
   const tracksLength = usePlayerStore(s => s.queue.tracks.length);
   const trackLoading = usePlayerStore(s => s.loading.trackLoading);
+  const repeatMode = usePlayerStore(s => s.settings.repeatMode);
+  // Next has nowhere to go from the last track, unless Repeat All takes it
+  // round to the first one, as the end of a track and Previous already do.
+  // It used to be greyed out on the last track with Repeat All on.
+  const nextDisabled =
+    trackLoading ||
+    (currentIndex === tracksLength - 1 && repeatMode !== 'queue');
 
-  // Optimistic state for play/pause
-  const [optimisticIsPlaying, setOptimisticIsPlaying] = useState(
-    () => playbackState === 'playing',
+  // Optimistic state for play/pause. A stalled stream ('buffering') still
+  // counts as playing, so the button shows Pause and the first tap pauses.
+  const [optimisticIsPlaying, setOptimisticIsPlaying] = useState(() =>
+    isActivelyPlaying(playbackState),
   );
 
   const handlePlayPause = useCallback(async () => {
@@ -52,7 +68,7 @@ export const Controls = () => {
 
   // Update optimistic state when actual state changes
   React.useEffect(() => {
-    setOptimisticIsPlaying(playbackState === 'playing');
+    setOptimisticIsPlaying(isActivelyPlaying(playbackState));
   }, [playbackState]);
 
   const handlePrevious = useCallback(async () => {
@@ -61,26 +77,30 @@ export const Controls = () => {
   }, [trackLoading, skipToPrevious]);
 
   const handleNext = useCallback(async () => {
-    if (trackLoading || currentIndex === tracksLength - 1) return;
+    if (nextDisabled) return;
     await skipToNext();
-  }, [trackLoading, currentIndex, tracksLength, skipToNext]);
+  }, [nextDisabled, skipToNext]);
 
+  // @ai-start
+  // seekBy() jumps from where the audio really is; the store's position can
+  // be two seconds old. The position is read at the press, so the controls
+  // do not render on every position tick.
   const handleSeekBackward = useCallback(async () => {
     if (trackLoading) return;
-    await seekTo(Math.max(0, playbackPosition - SEEK_INTERVAL));
-  }, [trackLoading, playbackPosition, seekTo]);
+    await seekBy(-SEEK_INTERVAL);
+  }, [trackLoading]);
 
   const handleSeekForward = useCallback(async () => {
     if (trackLoading) return;
-    await seekTo(playbackPosition + SEEK_INTERVAL);
-  }, [trackLoading, playbackPosition, seekTo]);
-
-  const isLastTrack = currentIndex === tracksLength - 1;
+    await seekBy(SEEK_INTERVAL);
+  }, [trackLoading]);
+  // @ai-end
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, forceLTR]}>
       <Pressable
         onPress={handleSeekBackward}
+        {...a11y.skipBack(SEEK_INTERVAL, trackLoading)}
         disabled={trackLoading}
         style={trackLoading && styles.disabledButton}>
         <View style={styles.seekBackwardContainer}>
@@ -99,13 +119,14 @@ export const Controls = () => {
                   : theme.colors.text,
               },
             ]}>
-            {SEEK_INTERVAL}
+            {localizeDigits(SEEK_INTERVAL)}
           </Text>
         </View>
       </Pressable>
       <View style={styles.centerControls}>
         <Pressable
           onPress={handlePrevious}
+          {...a11y.previous(trackLoading)}
           style={[styles.sideButton, trackLoading && styles.disabledButton]}
           disabled={trackLoading}>
           <PreviousIcon
@@ -118,6 +139,7 @@ export const Controls = () => {
         <View style={styles.playPauseContainer}>
           <Pressable
             onPress={handlePlayPause}
+            {...a11y.playPause(optimisticIsPlaying, trackLoading)}
             disabled={trackLoading}
             style={styles.playPauseButton}>
             {optimisticIsPlaying ? (
@@ -129,16 +151,20 @@ export const Controls = () => {
         </View>
         <Pressable
           onPress={handleNext}
-          style={[styles.sideButton, isLastTrack && styles.disabledButton]}
-          disabled={isLastTrack || trackLoading}>
+          {...a11y.next(nextDisabled)}
+          style={[styles.sideButton, nextDisabled && styles.disabledButton]}
+          disabled={nextDisabled}>
           <NextIcon
-            color={isLastTrack ? theme.colors.textSecondary : theme.colors.text}
+            color={
+              nextDisabled ? theme.colors.textSecondary : theme.colors.text
+            }
             size={moderateScale(16)}
           />
         </Pressable>
       </View>
       <Pressable
         onPress={handleSeekForward}
+        {...a11y.skipForward(SEEK_INTERVAL, trackLoading)}
         disabled={trackLoading}
         style={trackLoading && styles.disabledButton}>
         <View style={styles.seekForwardContainer}>
@@ -157,13 +183,14 @@ export const Controls = () => {
                   : theme.colors.text,
               },
             ]}>
-            {SEEK_INTERVAL}
+            {localizeDigits(SEEK_INTERVAL)}
           </Text>
         </View>
       </Pressable>
     </View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   container: {

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   type LayoutChangeEvent,
+  type ScrollViewInstance,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
@@ -14,6 +15,7 @@ import {
 } from '@/store/mushafSettingsStore';
 import {
   useMushafPlayerStore,
+  usePlaybackBasmalaSurah, // @ai
   usePlaybackVerseKeys, // @ai
 } from '@/store/mushafPlayerStore';
 import {useTajweedStore} from '@/store/tajweedStore';
@@ -25,6 +27,7 @@ import {
   getReadingPageItems,
   type ReadingPageItem,
 } from '@/utils/mushafPageVerses';
+import {useEnhancedVersesVersion} from '@/utils/enhancedVersesVersion'; // @ai
 import {VerseItem} from '@/components/player/v2/PlayerContent/QuranView/VerseItem';
 import SurahDivider from '@/components/player/v2/PlayerContent/QuranView/SurahDivider';
 import BasmalaHeader from '@/components/player/v2/PlayerContent/QuranView/BasmalaHeader';
@@ -36,23 +39,28 @@ import PageEdgeDecoration, {
   EDGE_BORDER_RADIUS,
   EDGE_HORIZONTAL_INSET,
 } from '../PageEdgeDecoration';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {
-  SCREEN_WIDTH,
-  SCREEN_HEIGHT,
   PAGE_PADDING_HORIZONTAL,
   PAGE_PADDING_TOP,
   PAGE_PADDING_BOTTOM,
+  READING_COLUMN_MAX_WIDTH, // @ai
   getPageEdgeLayout,
+  readingColumnPadding, // @ai
 } from '../constants';
 // @ai-start
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import {shownVerseUnitsOf} from '@/services/mushaf/MushafVerseMapService';
 import {isVerseUnitRow} from '@/components/player/v2/PlayerContent/QuranView/verseUnitRows';
+import {useFirstContent} from '@/hooks/useFirstContent';
 import {playbackBandUnitKeys} from '../skia/verseHighlightLayers';
 import {usePlaybackBand} from '../skia/playbackBand';
 import {readingPageUnitItems, themeHafsKeyOfRow} from './mushafVerseUnitRows';
 import {VerseUnitsPending} from './VerseUnitsPending';
+import {useRecitedVerseKey} from '@/store/recitationTrackingStore';
+import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
+import {selectedRowKeys} from './selectedRowKeys';
+import {appLayoutDirection} from '@/utils/rtl';
 
 const NO_KEYS: readonly string[] = Object.freeze([]);
 // @ai-end
@@ -72,8 +80,17 @@ interface ReadingPageViewProps {
   bgColor: string;
   isBookLayout: boolean;
   onTap?: () => void;
+  // @ai-start
+  /**
+   * The pager item's live size. Where it is wider than the reading column
+   * (iPad, a phone in landscape) the text sits in a centred column.
+   */
+  pageSize: {width: number; height: number};
+  onFirstContent?: () => void;
+  // @ai-end
 }
 
+// @ai-start
 const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   pageNumber,
   textColor,
@@ -86,10 +103,12 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   bgColor,
   isBookLayout,
   onTap,
+  pageSize,
+  onFirstContent,
 }) => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const verseOffsetsRef = useRef<Map<string, number>>(new Map());
 
   // Settings subscriptions
@@ -138,10 +157,10 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   const mushafRewayah = useMushafSettingsStore(s => s.rewayah);
   const dkFontFamily = getDkFontFamily(mushafRenderer, mushafRewayah);
   // @ai-end
+  // Mushaf 1440 keeps its Hafs text on the QPC path; another rewayah's
+  // text is drawn from its DigitalKhatt words (as on the mushaf pages). @ai
   const isDK =
-    (mushafRenderer === 'dk_v1' ||
-      mushafRenderer === 'dk_v2' ||
-      mushafRenderer === 'dk_indopak') &&
+    (mushafRenderer !== 'qcf_v2' || mushafRewayah !== 'hafs') &&
     mushafPreloadService.initialized &&
     digitalKhattDataService.initialized;
   const subscribedFontMgr = useMushafFontMgr();
@@ -151,10 +170,21 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
 
   // Active ayah highlighting. currentVerseKey (the first Hafs verse being
   // recited) drives the auto-scroll; every recited Hafs verse is highlighted.
-  const currentVerseKey = useMushafPlayerStore(s => s.currentVerseKey);
-  const playbackVerseKeys = usePlaybackVerseKeys(); // @ai
+  // While the reader's own recitation is followed (Hafs only), that ayah
+  // takes the player's place.
+  const recitedVerseKey = useRecitedVerseKey();
+  const playerVerseKey = useMushafPlayerStore(s => s.currentVerseKey);
+  const currentVerseKey = recitedVerseKey ?? playerVerseKey;
+  const playerVerseKeys = usePlaybackVerseKeys(); // @ai
+  const playbackVerseKeys = useMemo(
+    () => (recitedVerseKey ? [recitedVerseKey] : playerVerseKeys),
+    [recitedVerseKey, playerVerseKeys],
+  );
   const playbackState = useMushafPlayerStore(s => s.playbackState);
-  const isPlaying = playbackState === 'playing';
+  const isPlaying = playbackState === 'playing' || recitedVerseKey !== null;
+  // @ai — the surah whose basmala is being recited (the intro before its
+  // first verse): its header's basmala is lit as a recited verse is.
+  const basmalaSurah = usePlaybackBasmalaSurah();
 
   // @ai-start
   // Decision 3 (Release 1): a non-Hafs text lists the page's verses as its
@@ -179,6 +209,10 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   );
   // @ai-end
 
+  // Counts rebuilds of the verse data: the page's rows are taken again when
+  // another translation has been applied. Before, a page already visited
+  // kept the previous translation's text under the new one's name.
+  const versesVersion = useEnhancedVersesVersion();
   const items = useMemo<ReadingPageItem[]>(
     () =>
       // @ai — a rewayah's page: its verse rows (none until they are ready)
@@ -187,25 +221,54 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
           ? readingPageUnitItems(pageUnits, pageNumber)
           : []
         : getReadingPageItems(pageNumber),
-    [pageNumber, unitsRewayah, pageUnits],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pageNumber, unitsRewayah, pageUnits, versesVersion],
   );
+
+  // @ai-start
+  // The page's rows, or the message of a rewayah whose verse units failed. A
+  // spinner is no content: the restore deadline covers a long wait.
+  useFirstContent(
+    !unitsRewayah ||
+      pageUnits !== null ||
+      verseUnitsStatus === 'error' ||
+      verseUnitsStatus === 'unavailable',
+    onFirstContent,
+  );
+  // @ai-end
 
   const {isRightPage} = useMemo(
     () => getPageEdgeLayout(pageNumber),
     [pageNumber],
   );
 
-  // Content area horizontal padding for the ScrollView
+  // Always the size the pager gives its items. The screen size the app
+  // launched with (portrait) was used on phones, which broke the pager in
+  // landscape: its items were narrower and taller than the pages it turned.
+  const pageWidth = pageSize.width;
+  const pageHeight = pageSize.height;
+
+  // Content area horizontal padding for the ScrollView. A phone in portrait
+  // is narrower than the reading column, so it keeps its edge padding.
   const bookContentPadding = moderateScale(12);
   const contentHorizontalPadding = isBookLayout
     ? bookContentPadding
-    : PAGE_PADDING_HORIZONTAL + 8;
+    : readingColumnPadding(pageWidth, PAGE_PADDING_HORIZONTAL + 8);
+
+  // Book layout in a wide item: the card holds the reading column and is
+  // centred with all four corners rounded, like a single mushaf page.
+  const sheetWidth = Math.min(
+    pageWidth,
+    READING_COLUMN_MAX_WIDTH + (bookContentPadding + EDGE_HORIZONTAL_INSET) * 2,
+  );
+  const symmetricEdges = sheetWidth < pageWidth;
 
   // Width available for SurahDivider / content items
-  const cardWidth = SCREEN_WIDTH - EDGE_HORIZONTAL_INSET;
+  const cardWidth =
+    sheetWidth - EDGE_HORIZONTAL_INSET * (symmetricEdges ? 2 : 1);
   const contentItemWidth = isBookLayout
     ? cardWidth - bookContentPadding * 2
-    : SCREEN_WIDTH - contentHorizontalPadding * 2;
+    : pageWidth - contentHorizontalPadding * 2;
 
   // Load annotations for the first surah on this page so
   // bookmark icons and highlights render correctly
@@ -232,6 +295,75 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
       scrollViewRef.current?.scrollTo({y, animated: true});
     }
   }, [isPlaying, activeRowKey]);
+
+  // @ai-start
+  // The verse a jump took the reader to (a search result, a bookmark, a
+  // link, a similar verse) is selected in the mushaf's selection store, for
+  // the page it is on. The rows here only read the verse list's own store,
+  // so the page opened at its top with nothing lit and the verse often
+  // below the fold. Its rows are lit as on the mushaf pages, and the page
+  // scrolls to the first of them.
+  const selectedVerseKeys = useMushafVerseSelectionStore(
+    s => s.selectedVerseKeys,
+  );
+  const selectedRewayah = useMushafVerseSelectionStore(s => s.selectedRewayah);
+  const selectedPageNumber = useMushafVerseSelectionStore(
+    s => s.selectedPageNumber,
+  );
+  const selectedKeys = useMemo(
+    () =>
+      selectedPageNumber === pageNumber && (!unitsRewayah || pageUnits)
+        ? selectedRowKeys(
+            pageUnits ? shownVerseUnitsOf(pageUnits) : null,
+            selectedRewayah,
+            selectedVerseKeys,
+          )
+        : NO_KEYS,
+    [
+      selectedPageNumber,
+      pageNumber,
+      unitsRewayah,
+      pageUnits,
+      selectedRewayah,
+      selectedVerseKeys,
+    ],
+  );
+
+  // Where the content's first row sits on screen at scroll 0: just below
+  // the header panel. A row scrolled to its own y would sit under the panel.
+  // (The book card starts insets.top down, its content as much higher.)
+  const firstRowInset = PAGE_PADDING_TOP - (isBookLayout ? insets.top : 0);
+  const firstRowInsetRef = useRef(firstRowInset);
+  useEffect(() => {
+    firstRowInsetRef.current = firstRowInset;
+  }, [firstRowInset]);
+  const scrollToRowAt = useCallback((y: number, animated: boolean) => {
+    scrollViewRef.current?.scrollTo({
+      y: Math.max(0, y - firstRowInsetRef.current),
+      animated,
+    });
+  }, []);
+
+  // The row being scrolled to. The page is usually mounted only as the
+  // pager reaches it, and a row's y moves while the rows above it measure
+  // (the verse text is drawn once its width is known): the row scrolls
+  // again from its own onLayout until the reader drags the page.
+  // Every jump writes a new selectedVerseKeys array, so the effect also runs
+  // for a second jump to the verse still lit: after the reader dragged away,
+  // that jump scrolls back to it instead of lighting it off screen.
+  const jumpRowKey = selectedKeys[0] ?? null;
+  const jumpRowKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    jumpRowKeyRef.current = jumpRowKey;
+    if (!jumpRowKey) return;
+    // A page already laid out (a jump within the page being read).
+    const y = verseOffsetsRef.current.get(jumpRowKey);
+    if (y != null) scrollToRowAt(y, true);
+  }, [jumpRowKey, selectedVerseKeys, scrollToRowAt]);
+  const handleScrollBeginDrag = useCallback(() => {
+    jumpRowKeyRef.current = null;
+  }, []);
+  // @ai-end
 
   // Tap on verse → toggle immersive mode (matches DKPageView tap behavior)
   const handleVersePress = useCallback(() => {
@@ -261,6 +393,11 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
               arabicTextWeight={arabicTextWeight}
               showAllahNameHighlight={showAllahNameHighlight}
               allahNameHighlightColor={allahNameHighlightColor}
+              // @ai — lit while its basmala is recited; unset otherwise, so the
+              // header's props stay exactly as before (readingViews.hafsGolden)
+              isActive={
+                (isPlaying && basmalaSurah === item.surahNumber) || undefined
+              }
             />
           </View>
         );
@@ -289,6 +426,10 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
               item.verse.verse_key,
               e.nativeEvent.layout.y,
             );
+            // @ai — the row a jump is scrolling to: follow its new place
+            if (jumpRowKeyRef.current === item.verse.verse_key) {
+              scrollToRowAt(e.nativeEvent.layout.y, false); // @ai
+            }
           }}
           style={
             themeBg ? {backgroundColor: themeBg, borderRadius: 6} : undefined
@@ -322,6 +463,9 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             wbwShowTranslation={wbwShowTranslation}
             wbwShowTransliteration={wbwShowTransliteration}
             unitRow={unitRow} // @ai — the row is this rewayah verse
+            // @ai — the verse a jump took the reader to; unset otherwise, so
+            // the row's props stay exactly as before (readingViews.hafsGolden)
+            selected={selectedKeys.includes(item.verse.verse_key) || undefined}
           />
         </View>
       );
@@ -343,7 +487,10 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
       indexedTajweedData,
       handleVersePress,
       playbackVerseKeys, // @ai
+      basmalaSurah, // @ai
       bandKeys, // @ai
+      selectedKeys, // @ai
+      scrollToRowAt, // @ai
       isPlaying,
       translationName,
       selectedTranslationId,
@@ -392,12 +539,18 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
 
   return (
     <View
-      style={[
-        styles.page,
-        {backgroundColor: isBookLayout ? bgColor : cardColor},
-      ]}>
+      style={{
+        width: pageWidth,
+        height: pageHeight,
+        // @ai — the page card, its edges and rounded corners are drawn in
+        // physical book coordinates (as DKPageView): inherited RTL swapped
+        // them to the wrong side in Arabic. The text re-takes the app's
+        // direction in the scroll content below.
+        direction: 'ltr',
+        backgroundColor: isBookLayout ? bgColor : cardColor,
+      }}>
       {isBookLayout ? (
-        <>
+        <View style={[styles.sheet, {width: sheetWidth}]}>
           <View
             style={[
               styles.bookCard,
@@ -406,28 +559,36 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
                 bottom: insets.top,
                 backgroundColor: cardColor,
               },
-              isRightPage
+              symmetricEdges
                 ? {
-                    left: 0,
-                    right: EDGE_HORIZONTAL_INSET,
-                    borderTopRightRadius: EDGE_BORDER_RADIUS,
-                    borderBottomRightRadius: EDGE_BORDER_RADIUS,
-                  }
-                : {
                     left: EDGE_HORIZONTAL_INSET,
-                    right: 0,
-                    borderTopLeftRadius: EDGE_BORDER_RADIUS,
-                    borderBottomLeftRadius: EDGE_BORDER_RADIUS,
-                  },
+                    right: EDGE_HORIZONTAL_INSET,
+                    borderRadius: EDGE_BORDER_RADIUS,
+                  }
+                : isRightPage
+                  ? {
+                      left: 0,
+                      right: EDGE_HORIZONTAL_INSET,
+                      borderTopRightRadius: EDGE_BORDER_RADIUS,
+                      borderBottomRightRadius: EDGE_BORDER_RADIUS,
+                    }
+                  : {
+                      left: EDGE_HORIZONTAL_INSET,
+                      right: 0,
+                      borderTopLeftRadius: EDGE_BORDER_RADIUS,
+                      borderBottomLeftRadius: EDGE_BORDER_RADIUS,
+                    },
             ]}>
             <ScrollView
               ref={scrollViewRef}
               style={styles.scrollView}
               contentContainerStyle={{
+                ...appLayoutDirection, // @ai — the text: see the root
                 paddingHorizontal: bookContentPadding,
                 paddingTop: PAGE_PADDING_TOP - METADATA_OFFSET - insets.top,
                 paddingBottom: PAGE_PADDING_BOTTOM - insets.top,
               }}
+              onScrollBeginDrag={handleScrollBeginDrag} // @ai
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled>
               {scrollContent}
@@ -437,17 +598,20 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             isRightPage={isRightPage}
             borderColor={borderColor}
             pageColor={cardColor}
+            symmetric={symmetricEdges}
           />
-        </>
+        </View>
       ) : (
         <ScrollView
           ref={scrollViewRef}
           style={styles.scrollView}
           contentContainerStyle={{
+            ...appLayoutDirection, // @ai — the text: see the root
             paddingTop: PAGE_PADDING_TOP - METADATA_OFFSET,
             paddingBottom: PAGE_PADDING_BOTTOM,
             paddingHorizontal: contentHorizontalPadding,
           }}
+          onScrollBeginDrag={handleScrollBeginDrag} // @ai
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled>
           {scrollContent}
@@ -456,11 +620,12 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
     </View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
-  page: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
+  sheet: {
+    height: '100%',
+    alignSelf: 'center',
   },
   bookCard: {
     position: 'absolute',

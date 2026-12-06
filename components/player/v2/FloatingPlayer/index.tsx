@@ -1,11 +1,13 @@
-import React, {useCallback, useMemo, useRef} from 'react';
+import React, {useCallback, useMemo} from 'react'; // @ai
 import {View, Text, Pressable, StyleSheet} from 'react-native';
+import {GestureDetector} from 'react-native-gesture-handler';
 import {usePathname} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {expandPlayerSheet} from '@/services/player/sheetRef';
+import {useMiniPlayerAnchor} from '@/components/player/v2/useMiniPlayerAnchor';
 import {PlayIcon, PauseIcon} from '@/components/Icons';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {ReciterImage} from '@/components/ReciterImage';
@@ -19,50 +21,68 @@ import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
 import {useResponsive} from '@/hooks/useResponsive';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getTrackDisplayTitle, getTrackArtistDisplay} from '@/i18n/format';
+import {isActivelyPlaying} from '@/services/player/utils/isActivelyPlaying';
+// @ai-end
 
+const capsuleRadius = (height: number) => height / 2;
+
+// @ai-start
 export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const {theme} = useTheme();
+  const {t} = useTranslation(['player', 'common']);
   const glassColorScheme = useGlassColorScheme();
   const {play, pause} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
   const currentIndex = usePlayerStore(state => state.queue.currentIndex);
-  const trackLoading = usePlayerStore(state => state.loading.trackLoading);
   const stateRestoring = usePlayerStore(state => state.loading.stateRestoring);
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const isMushafActive = pathname === '/mushaf';
   const {isTablet} = useResponsive();
-  const prevTrackIdRef = useRef<string | null>(null);
 
   const currentTrack = useMemo(
     () => queueTracks?.[currentIndex],
     [queueTracks, currentIndex],
   );
 
-  const isLoadingNewTrack = useMemo(() => {
-    const isTrackChanging = currentTrack?.id !== prevTrackIdRef.current;
-    if (currentTrack?.id) {
-      prevTrackIdRef.current = currentTrack.id;
-    }
-    return (trackLoading && isTrackChanging) || playbackState === 'buffering';
-  }, [trackLoading, playbackState, currentTrack?.id]);
+  // The spinner follows the store: 'loading' for the whole of a load, and
+  // 'buffering' while a stalled stream catches up. It used to compare track
+  // ids kept in a ref, which held for one render only, so loading the same
+  // track again (a replay after it ended, the same surah in another rewayah)
+  // showed a play button and no spinner.
+  const isLoadingTrack = playbackState === 'loading';
+  const showSpinner = isLoadingTrack || playbackState === 'buffering';
+  // A stalled stream ('buffering') still counts as playing: a tap pauses.
+  const isPlaying = isActivelyPlaying(playbackState);
 
   // iPad uses TabletDockedPlayer inside the sidebar instead of this pill.
   const shouldShow =
     !stateRestoring && !!currentTrack && !isMushafActive && !isTablet;
+
+  // The pill is a capsule; the player surface grows out of it.
+  const {anchorRef, openGesture} = useMiniPlayerAnchor({
+    radius: capsuleRadius,
+  });
 
   const handlePress = useCallback(() => {
     expandPlayerSheet();
   }, []);
 
   const handlePlayPause = useCallback(async () => {
-    if (playbackState === 'playing') {
+    // A load starts playing by itself when it is done. A play() during it
+    // marked the track as playing, and unlocked the full player's controls,
+    // before there was any audio.
+    if (isLoadingTrack) return;
+    if (isPlaying) {
       await pause();
     } else {
       await play();
     }
-  }, [playbackState, pause, play]);
+  }, [isLoadingTrack, isPlaying, pause, play]);
 
   const containerStyle = useMemo(
     () => ({
@@ -104,51 +124,64 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
           play/pause control is INDIVIDUALLY focusable by TalkBack / VoiceOver
           (a wrapping `accessible` Pressable would collapse the whole row into
           one node). The expand action lives on the inner body only. */}
-      <View style={styles.content}>
-        <Pressable
-          onPress={handlePress}
-          style={styles.body}
-          android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}
-          accessibilityRole="button"
-          accessibilityLabel={`${currentTrack.title}, ${currentTrack.artist}`}
-          accessibilityHint="Opens the full player">
-          <ReciterImage
-            reciterName={currentTrack.reciterName}
-            style={styles.artwork}
-          />
-          <View style={styles.trackInfo}>
-            <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
-              {currentTrack.title}
-            </Text>
-            <Text
-              style={[styles.subtitle, {color: subtitleColor}]}
-              numberOfLines={1}>
-              {currentTrack.artist}
-            </Text>
-          </View>
-        </Pressable>
-        <Pressable
-          onPress={handlePlayPause}
-          style={styles.playButton}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={playbackState === 'playing' ? 'Pause' : 'Play'}>
-          {isLoadingNewTrack ? (
-            <LoadingIndicator color={theme.colors.text} />
-          ) : playbackState === 'playing' ? (
-            <PauseIcon
-              color={theme.colors.text}
-              size={moderateScale(20, 0.2)}
+      <GestureDetector gesture={openGesture}>
+        <View ref={anchorRef} style={styles.content}>
+          <Pressable
+            onPress={handlePress}
+            style={styles.body}
+            android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}
+            accessibilityRole="button"
+            accessibilityLabel={`${getTrackDisplayTitle(currentTrack)}, ${getTrackArtistDisplay(currentTrack)}`}
+            accessibilityHint={t('a11y.openPlayer')}>
+            <ReciterImage
+              reciterName={currentTrack.reciterName}
+              style={styles.artwork}
             />
-          ) : (
-            <PlayIcon color={theme.colors.text} size={moderateScale(20, 0.2)} />
-          )}
-        </Pressable>
-      </View>
+            <View style={styles.trackInfo}>
+              <Text
+                style={[styles.title, {color: textColor}]}
+                numberOfLines={1}>
+                {getTrackDisplayTitle(currentTrack)}
+              </Text>
+              <Text
+                style={[styles.subtitle, {color: subtitleColor}]}
+                numberOfLines={1}>
+                {getTrackArtistDisplay(currentTrack)}
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={handlePlayPause}
+            style={styles.playButton}
+            hitSlop={10}
+            accessibilityRole="button"
+            // @ai Busy while the spinner shows, so a screen reader says so.
+            accessibilityState={{disabled: isLoadingTrack, busy: showSpinner}}
+            accessibilityLabel={t(
+              isPlaying ? 'common:actions.pause' : 'common:actions.play',
+            )}>
+            {showSpinner ? (
+              <LoadingIndicator color={theme.colors.text} />
+            ) : isPlaying ? (
+              <PauseIcon
+                color={theme.colors.text}
+                size={moderateScale(20, 0.2)}
+              />
+            ) : (
+              <PlayIcon
+                color={theme.colors.text}
+                size={moderateScale(20, 0.2)}
+              />
+            )}
+          </Pressable>
+        </View>
+      </GestureDetector>
     </Container>
   );
 });
+// @ai-end
 
+// @ai-start
 const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
@@ -180,10 +213,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
+    textAlign: 'left',
     fontSize: moderateScale(13, 0.2),
     fontFamily: 'Manrope-SemiBold',
   },
   subtitle: {
+    textAlign: 'left',
     fontSize: moderateScale(11, 0.2),
     fontFamily: 'Manrope-Medium',
   },
@@ -195,3 +230,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 });
+// @ai-end

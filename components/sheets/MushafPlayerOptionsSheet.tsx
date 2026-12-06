@@ -5,7 +5,7 @@
  * quick-select shortcuts, and a "Play Audio" CTA into a single sheet.
  */
 
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
 import {
   View,
   Text,
@@ -13,8 +13,8 @@ import {
   ScrollView as RNScrollView,
   StyleSheet,
 } from 'react-native';
-import {ScaledSheet, moderateScale as ms} from 'react-native-size-matters';
-import {Feather, Ionicons} from '@expo/vector-icons';
+import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
+import {Ionicons} from '@expo/vector-icons';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -23,11 +23,9 @@ import Animated, {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import ActionSheet, {
-  SheetProps,
-  SheetManager,
-  ScrollView,
-} from 'react-native-actions-sheet';
+import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
+import {SheetFooter, SheetNoDrag, SheetScrollView} from './SheetGestures';
 import {
   useMushafPlayerStore,
   AvailableReciter,
@@ -36,6 +34,14 @@ import {SURAHS} from '@/data/surahData';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import Color from 'color';
 // @ai-start
+import {useTranslation} from 'react-i18next';
+import i18n from '@/i18n';
+import {
+  getReciterDisplayName,
+  getSurahDisplayName,
+  localizeDigits,
+} from '@/i18n/format';
+import {flipX} from '@/utils/rtl';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import {
@@ -54,21 +60,19 @@ import {
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
-const VERSE_REPEAT_OPTIONS = [
-  {label: '1 time', value: 1},
-  {label: '2 times', value: 2},
-  {label: '3 times', value: 3},
-  {label: 'Loop', value: 0},
-];
+// @ai-start
+const REPEAT_VALUES = [1, 2, 3, 0];
+// @ai-end
 
-const RANGE_REPEAT_OPTIONS = [
-  {label: '1 time', value: 1},
-  {label: '2 times', value: 2},
-  {label: '3 times', value: 3},
-  {label: 'Loop', value: 0},
-];
+// @ai-start
+function getRepeatLabel(value: number): string {
+  return value === 0
+    ? i18n.t('sheets:repeat.loop')
+    : i18n.t('sheets:repeat.times', {count: value});
+}
+// @ai-end
 
-type AccordionSection = 'startVerse' | 'endVerse' | 'reciter' | null;
+type AccordionSection = 'startVerse' | 'endVerse' | null; // @ai
 type VersePick = 'surahList' | 'ayahGrid';
 
 // ---------------------------------------------------------------------------
@@ -112,27 +116,33 @@ const AnimatedChevron: React.FC<{expanded: boolean; color: string}> = ({
 // ---------------------------------------------------------------------------
 const ACCORDION_MAX_HEIGHT = ms(240);
 
+// A list that scrolls inside the sheet's own scroll view. Its touches never
+// drag the sheet, so it scrolls in either direction.
 const AccordionScrollList: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => (
-  <RNScrollView
-    style={{maxHeight: ACCORDION_MAX_HEIGHT}}
-    nestedScrollEnabled
-    showsVerticalScrollIndicator={false}
-    bounces={false}>
-    {children}
-  </RNScrollView>
+  <SheetNoDrag>
+    <RNScrollView
+      style={{maxHeight: ACCORDION_MAX_HEIGHT}}
+      nestedScrollEnabled
+      showsVerticalScrollIndicator={false}
+      bounces={false}>
+      {children}
+    </RNScrollView>
+  </SheetNoDrag>
 );
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
+// @ai-start
 export const MushafPlayerOptionsSheet = (
   props: SheetProps<'mushaf-player-options'>,
 ) => {
   const {theme} = useTheme();
   const styles = createStyles(theme);
+  const {t} = useTranslation('sheets');
   const insets = useSafeAreaInsets();
 
   const currentPage = props.payload?.currentPage ?? 1;
@@ -141,8 +151,13 @@ export const MushafPlayerOptionsSheet = (
   const storeRewayatId = useMushafPlayerStore(s => s.rewayatId);
   const storeReciterName = useMushafPlayerStore(s => s.reciterName);
   const storeRate = useMushafPlayerStore(s => s.rate);
-  const storeVerseRepeat = useMushafPlayerStore(s => s.verseRepeatCount);
-  const storeRangeRepeat = useMushafPlayerStore(s => s.rangeRepeatCount);
+  // @ai-start
+  // The counts last chosen here, not those of the playback going on: a
+  // verse's one-off Repeat used to leave "Loop" selected for every later
+  // Play.
+  const storeVerseRepeat = useMushafPlayerStore(s => s.savedVerseRepeatCount);
+  const storeRangeRepeat = useMushafPlayerStore(s => s.savedRangeRepeatCount);
+  // @ai-end
   const availableReciters = useMushafPlayerStore(s => s.availableReciters);
 
   // Compute defaults for this page, falling back to store range if available
@@ -313,14 +328,45 @@ export const MushafPlayerOptionsSheet = (
   );
 
   // Reciter selection
-  const handleReciterSelect = useCallback((reciter: AvailableReciter) => {
+  // @ai-start
+  const handleOpenReciterPicker = useCallback(async () => {
+    setExpandedSection(null);
+    const reciter: AvailableReciter | undefined = await SheetManager.show(
+      'mushaf-reciter-picker',
+      {payload: {selectedRewayatId}},
+    );
+    if (!reciter) return;
     setSelectedRewayatId(reciter.rewayatId);
     setSelectedReciterName(reciter.reciterName);
-    setExpandedSection(null);
-  }, []);
+  }, [selectedRewayatId]);
+
+  const selectedReciter = availableReciters.find(
+    r => r.rewayatId === selectedRewayatId,
+  );
+  const selectedReciterLabel = selectedReciter
+    ? getReciterDisplayName({
+        id: selectedReciter.reciterId,
+        name: selectedReciter.reciterName,
+      })
+    : selectedReciterName;
+  // @ai-end
 
   // Play Audio
   const canPlay = !!selectedRewayatId;
+
+  // @ai-start
+  // Closed without Play: forget the verse the sheet was opened for (Play on a
+  // verse before a reciter was chosen). Left in the store, it became the
+  // start of the next Play on any page. A range still set while nothing
+  // plays belongs to a start that failed and is given up here too.
+  const startedRef = useRef(false);
+  const handleBeforeClose = useCallback(() => {
+    if (startedRef.current) return;
+    const store = useMushafPlayerStore.getState();
+    store.setPendingStart(null);
+    if (store.playbackState === 'idle') store.clearRange();
+  }, []);
+  // @ai-end
 
   const handlePlayAudio = useCallback(() => {
     if (!selectedRewayatId || !selectedReciterName) return;
@@ -329,6 +375,7 @@ export const MushafPlayerOptionsSheet = (
     const selection = pickerSelection(numbering, startVerseKey, endVerseKey);
     if (!selection) return;
 
+    startedRef.current = true; // @ai
     const store = useMushafPlayerStore.getState();
     store.stop();
 
@@ -347,6 +394,8 @@ export const MushafPlayerOptionsSheet = (
     // commit it here (and committing a stale local copy was the bug).
     store.setVerseRepeatCount(verseRepeat);
     store.setRangeRepeatCount(rangeRepeat);
+    // ...and they are what the sheet opens on next time. @ai
+    store.saveRepeatCounts(verseRepeat, rangeRepeat); // @ai
 
     store.startPlayback(
       currentPage,
@@ -378,12 +427,13 @@ export const MushafPlayerOptionsSheet = (
             pressed && styles.pickerRowPressed,
           ]}
           onPress={() => onSelect(item.id)}>
-          <Text style={styles.pickerRowNumber}>{item.id}</Text>
-          <Text style={styles.pickerRowText}>{item.name}</Text>
+          <Text style={styles.pickerRowNumber}>{localizeDigits(item.id)}</Text>
+          <Text style={styles.pickerRowText}>{getSurahDisplayName(item)}</Text>
           <Ionicons
             name="chevron-forward"
             size={ms(14)}
             color={theme.colors.textSecondary}
+            style={flipX}
           />
         </Pressable>
       ))}
@@ -404,8 +454,11 @@ export const MushafPlayerOptionsSheet = (
             name="chevron-back"
             size={ms(16)}
             color={theme.colors.text}
+            style={flipX}
           />
-          <Text style={styles.pickerBackText}>{SURAHS[surahId - 1].name}</Text>
+          <Text style={styles.pickerBackText}>
+            {getSurahDisplayName(SURAHS[surahId - 1])}
+          </Text>
         </Pressable>
         <View style={styles.ayahGrid}>
           {ayahs.map(a => (
@@ -416,7 +469,7 @@ export const MushafPlayerOptionsSheet = (
                 pressed && styles.ayahChipPressed,
               ]}
               onPress={() => onSelect(a)}>
-              <Text style={styles.ayahChipText}>{a}</Text>
+              <Text style={styles.ayahChipText}>{localizeDigits(a)}</Text>
             </Pressable>
           ))}
         </View>
@@ -433,20 +486,22 @@ export const MushafPlayerOptionsSheet = (
       // so vertical scrolling inside the accordion's inner ScrollView isn't
       // intercepted by the sheet's gesture handler. Re-enable when nothing
       // is expanded so the user can still swipe the sheet away.
-      gestureEnabled={expandedSection === null}>
-      <ScrollView
+      gestureEnabled={expandedSection === null}
+      onBeforeClose={handleBeforeClose /* @ai */}>
+      <SheetScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
-        bounces={true}>
+        showsVerticalScrollIndicator={false}>
         {/* Title */}
-        <Text style={styles.title}>Playback Settings</Text>
+        <Text style={styles.title}>{t('mushafPlayer.title')}</Text>
 
         {/* ============================================================== */}
         {/* Select Range                                                   */}
         {/* ============================================================== */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Select Range</Text>
+          <Text style={styles.sectionLabel}>
+            {t('mushafPlayer.selectRange')}
+          </Text>
 
           {/* Starting Verse */}
           <Pressable
@@ -455,9 +510,20 @@ export const MushafPlayerOptionsSheet = (
               pressed && styles.dropdownRowPressed,
             ]}
             onPress={() => toggleSection('startVerse')}>
-            <Text style={styles.dropdownLabel}>Starting Verse</Text>
+            <Text style={styles.dropdownLabel}>
+              {t('mushafPlayer.startingVerse')}
+            </Text>
             <Text style={styles.dropdownValue} numberOfLines={1}>
-              {pickerVerseLabel(numbering, startVerseKey) /* @ai */}
+              {
+                localizeDigits(
+                  pickerVerseLabel(
+                    numbering,
+                    startVerseKey,
+                    getSurahDisplayName,
+                    i18n.t('content:rewayah.short.hafs'),
+                  ),
+                ) /* @ai */
+              }
             </Text>
             <AnimatedChevron
               expanded={expandedSection === 'startVerse'}
@@ -485,9 +551,20 @@ export const MushafPlayerOptionsSheet = (
               pressed && styles.dropdownRowPressed,
             ]}
             onPress={() => toggleSection('endVerse')}>
-            <Text style={styles.dropdownLabel}>Ending Verse</Text>
+            <Text style={styles.dropdownLabel}>
+              {t('mushafPlayer.endingVerse')}
+            </Text>
             <Text style={styles.dropdownValue} numberOfLines={1}>
-              {pickerVerseLabel(numbering, endVerseKey) /* @ai */}
+              {
+                localizeDigits(
+                  pickerVerseLabel(
+                    numbering,
+                    endVerseKey,
+                    getSurahDisplayName,
+                    i18n.t('content:rewayah.short.hafs'),
+                  ),
+                ) /* @ai */
+              }
             </Text>
             <AnimatedChevron
               expanded={expandedSection === 'endVerse'}
@@ -513,67 +590,34 @@ export const MushafPlayerOptionsSheet = (
         {/* Reciter                                                        */}
         {/* ============================================================== */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Reciter</Text>
+          <Text style={styles.sectionLabel}>{t('mushafPlayer.reciter')}</Text>
           <Pressable
             style={({pressed}) => [
               styles.dropdownRow,
               pressed && styles.dropdownRowPressed,
             ]}
-            onPress={() => toggleSection('reciter')}>
+            onPress={handleOpenReciterPicker}>
+            {/* @ai-start */}
             <Text
               style={[styles.dropdownValue, {textAlign: 'left'}]}
               numberOfLines={1}>
-              {selectedReciterName || 'Select Reciter'}
+              {selectedReciterLabel || t('selectReciter.title')}
             </Text>
-            <AnimatedChevron
-              expanded={expandedSection === 'reciter'}
+            <Ionicons
+              name="chevron-forward"
+              size={ms(16)}
               color={theme.colors.textSecondary}
+              style={flipX}
             />
+            {/* @ai-end */}
           </Pressable>
-          {expandedSection === 'reciter' && (
-            <View style={styles.accordionContent}>
-              <AccordionScrollList>
-                <View>
-                  {availableReciters.map(item => {
-                    const isSelected = item.rewayatId === selectedRewayatId;
-                    return (
-                      <Pressable
-                        key={item.rewayatId}
-                        style={({pressed}) => [
-                          styles.reciterRow,
-                          isSelected && styles.reciterRowSelected,
-                          pressed && styles.pickerRowPressed,
-                        ]}
-                        onPress={() => handleReciterSelect(item)}>
-                        <View style={styles.reciterInfo}>
-                          <Text style={styles.reciterName} numberOfLines={1}>
-                            {item.reciterName}
-                          </Text>
-                          <Text style={styles.reciterStyle} numberOfLines={1}>
-                            {item.style}
-                          </Text>
-                        </View>
-                        {isSelected && (
-                          <Feather
-                            name="check"
-                            size={ms(16)}
-                            color={theme.colors.text}
-                          />
-                        )}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </AccordionScrollList>
-            </View>
-          )}
         </View>
 
         {/* ============================================================== */}
         {/* Play speed                                                     */}
         {/* ============================================================== */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Play speed</Text>
+          <Text style={styles.sectionLabel}>{t('repeat.playSpeed')}</Text>
           <View style={styles.chipRowFlex}>
             {SPEEDS.map(speed => {
               const isActive = storeRate === speed;
@@ -587,7 +631,7 @@ export const MushafPlayerOptionsSheet = (
                       styles.chipText,
                       isActive && styles.chipTextActive,
                     ]}>
-                    {speed}x
+                    {t('playbackSpeed.speed', {speed})}
                   </Text>
                 </Pressable>
               );
@@ -599,21 +643,21 @@ export const MushafPlayerOptionsSheet = (
         {/* Play each verse                                                */}
         {/* ============================================================== */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Play each verse</Text>
+          <Text style={styles.sectionLabel}>{t('repeat.eachVerse')}</Text>
           <View style={styles.chipRowFlex}>
-            {VERSE_REPEAT_OPTIONS.map(opt => {
-              const isActive = verseRepeat === opt.value;
+            {REPEAT_VALUES.map(value => {
+              const isActive = verseRepeat === value;
               return (
                 <Pressable
-                  key={opt.value}
+                  key={value}
                   style={[styles.chipFlex, isActive && styles.chipActive]}
-                  onPress={() => setVerseRepeat(opt.value)}>
+                  onPress={() => setVerseRepeat(value)}>
                   <Text
                     style={[
                       styles.chipText,
                       isActive && styles.chipTextActive,
                     ]}>
-                    {opt.label}
+                    {getRepeatLabel(value)}
                   </Text>
                 </Pressable>
               );
@@ -625,31 +669,32 @@ export const MushafPlayerOptionsSheet = (
         {/* Play the range                                                 */}
         {/* ============================================================== */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Play the range</Text>
+          <Text style={styles.sectionLabel}>{t('repeat.range')}</Text>
           <View style={styles.chipRowFlex}>
-            {RANGE_REPEAT_OPTIONS.map(opt => {
-              const isActive = rangeRepeat === opt.value;
+            {REPEAT_VALUES.map(value => {
+              const isActive = rangeRepeat === value;
               return (
                 <Pressable
-                  key={opt.value}
+                  key={value}
                   style={[styles.chipFlex, isActive && styles.chipActive]}
-                  onPress={() => setRangeRepeat(opt.value)}>
+                  onPress={() => setRangeRepeat(value)}>
                   <Text
                     style={[
                       styles.chipText,
                       isActive && styles.chipTextActive,
                     ]}>
-                    {opt.label}
+                    {getRepeatLabel(value)}
                   </Text>
                 </Pressable>
               );
             })}
           </View>
         </View>
-      </ScrollView>
+      </SheetScrollView>
 
-      {/* Sticky Play Audio CTA — pinned outside scroll */}
-      <View
+      {/* Sticky Play Audio CTA — pinned outside scroll. A tap on it never
+          drags the sheet. */}
+      <SheetFooter
         style={[styles.stickyFooter, {paddingBottom: insets.bottom + ms(4)}]}>
         <Pressable
           style={[styles.playButton, !canPlay && styles.playButtonDisabled]}
@@ -669,13 +714,14 @@ export const MushafPlayerOptionsSheet = (
               styles.playButtonText,
               !canPlay && styles.playButtonTextDisabled,
             ]}>
-            Play
+            {t('mushafPlayer.play')}
           </Text>
         </Pressable>
-      </View>
+      </SheetFooter>
     </ActionSheet>
   );
 };
+// @ai-end
 
 // ---------------------------------------------------------------------------
 // Styles
@@ -822,33 +868,6 @@ const createStyles = (theme: Theme) =>
       color: theme.colors.text,
     },
 
-    // Reciter picker rows
-    reciterRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: ms(12),
-      paddingHorizontal: ms(16),
-      borderRadius: ms(8),
-    },
-    reciterRowSelected: {
-      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
-    },
-    reciterInfo: {
-      flex: 1,
-      gap: ms(2),
-    },
-    reciterName: {
-      fontSize: ms(14),
-      fontFamily: 'Manrope-SemiBold',
-      color: theme.colors.text,
-    },
-    reciterStyle: {
-      fontSize: ms(12),
-      fontFamily: 'Manrope-Regular',
-      color: theme.colors.textSecondary,
-      textTransform: 'capitalize',
-    },
-
     // Chips (wrap)
     chipRow: {
       flexDirection: 'row',
@@ -867,7 +886,7 @@ const createStyles = (theme: Theme) =>
     chipText: {
       fontSize: ms(13),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.text).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
     },
     chipTextActive: {
       color: theme.colors.text,

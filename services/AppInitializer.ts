@@ -4,9 +4,11 @@ import {adhkarService} from '@/services/adhkar/AdhkarService';
 import {playlistService} from '@/services/playlist/PlaylistService';
 import {uploadsService} from '@/services/uploads/UploadsService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
-import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {qulDataService} from '@/services/mushaf/QulDataService';
 import {translationDbService} from '@/services/translation/TranslationDbService';
+import {followSelectedTranslation} from '@/services/translation/selectedTranslation'; // @ai
+import {useTranslationStore} from '@/store/translationStore'; // @ai
+import {whenSplashHidden} from '@/utils/splashHidden';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useTafseerStore} from '@/store/tafseerStore';
 import {wbwDataService} from '@/services/wbw/WBWDataService';
@@ -27,6 +29,7 @@ import {useLovedStore} from '@/services/player/store/lovedStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
 import {startCarIntegration} from '@/services/car';
+import {applyReciterMergesToSavedData} from '@/services/reciterMergeMigration'; // @ai
 import * as Font from 'expo-font';
 
 interface ServiceInitializer {
@@ -239,7 +242,9 @@ appInitializer.registerService({
 
 /**
  * Playlists Data (Priority 3)
- * Loads playlist data from database into Zustand store
+ * Moves saved data off merged reciters first (see utils/reciterMerges), so
+ * playlists load with the kept reciter ids, then loads playlist data from
+ * database into Zustand store
  * Non-critical - can be loaded later if fails
  */
 appInitializer.registerService({
@@ -247,6 +252,13 @@ appInitializer.registerService({
   priority: 3,
   critical: false,
   initialize: async () => {
+    // @ai-start
+    try {
+      await applyReciterMergesToSavedData();
+    } catch (error) {
+      console.warn('[AppInitializer] Reciter merge migration failed:', error);
+    }
+    // @ai-end
     await usePlaylistsStore.getState().loadPlaylists();
   },
 });
@@ -262,22 +274,6 @@ appInitializer.registerService({
   critical: false,
   initialize: async () => {
     await adhkarService.initialize();
-  },
-});
-
-/**
- * Mushaf Preload (Priority 5)
- * Loads DigitalKhatt data, Skia typefaces (V1+V2), and surah header font.
- * Eliminates loading screens in the Mushaf tab by having everything ready
- * before the user navigates there.
- * Non-critical - Mushaf tab will render empty frames until ready (rare race).
- */
-appInitializer.registerService({
-  name: 'Mushaf Preload',
-  priority: 5,
-  critical: false,
-  initialize: async () => {
-    await mushafPreloadService.initialize();
   },
 });
 
@@ -337,8 +333,15 @@ appInitializer.registerService({
   priority: 9,
   critical: false,
   initialize: async () => {
-    await timestampService.initialize();
-    useTimestampStore.getState().loadFollowAlongRegistry();
+    // @ai-start
+    // The registry of who has follow-along does not need the cache
+    // database: it loads even when the database could not be opened.
+    try {
+      await timestampService.initialize();
+    } finally {
+      useTimestampStore.getState().loadFollowAlongRegistry();
+    }
+    // @ai-end
   },
 });
 
@@ -405,7 +408,29 @@ appInitializer.registerService({
   priority: 10,
   critical: false,
   initialize: async () => {
-    await translationDbService.initialize();
+    // @ai-start
+    try {
+      await translationDbService.initialize();
+      // The downloaded translations and their names, as the Tafseer step
+      // does below. They were loaded only when Settings > Translations was
+      // opened, so after a restart a downloaded translation showed as its
+      // raw id ("ur.jalandhry") with "not available".
+      await useTranslationStore.getState().loadDownloadedMeta();
+    } finally {
+      // Apply the selected translation to the verse data, then on every
+      // change. Started also when the database failed to open: the bundled
+      // translations do not need it. Not before the splash has gone: the
+      // first build reads the Quran and transliteration data and makes 6,236
+      // verses on the JS thread, which held the splash on every launch. The
+      // player's verse list, mounted before the splash goes when a session
+      // is restored, still applies the selection itself.
+      whenSplashHidden()
+        .then(followSelectedTranslation)
+        .catch((error: unknown) => {
+          console.warn('[AppInitializer] Translation follower failed:', error);
+        });
+    }
+    // @ai-end
   },
 });
 

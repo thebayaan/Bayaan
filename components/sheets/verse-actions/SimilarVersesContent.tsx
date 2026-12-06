@@ -7,22 +7,17 @@ import {
   LayoutAnimation,
   type LayoutChangeEvent,
 } from 'react-native';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
-import {ScrollView, SheetManager} from 'react-native-actions-sheet';
+import {SheetScrollView} from './sheetGestures';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {qulDataService} from '@/services/mushaf/QulDataService';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {getSimilarPhraseText} from '@/components/sheets/similarVersePhrase'; // @ai
 import {similarVerseRef} from './verseUnitScreens'; // @ai
-import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 import {
   getDkFontFamily, // @ai
   useMushafSettingsStore,
@@ -36,6 +31,11 @@ import {useTajweedStore} from '@/store/tajweedStore';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import SkiaVerseText from '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText';
 import type {SimilarAyah, MutashabihatPhrase} from '@/types/qul';
+// @ai-start
+import {flipX, isRTL, latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
+import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+// @ai-end
 
 const surahData = require('@/data/surahData.json') as Array<{
   id: number;
@@ -43,9 +43,12 @@ const surahData = require('@/data/surahData.json') as Array<{
   name_arabic: string;
 }>;
 
+// @ai-start
 function getSurahName(surahNumber: number): string {
-  return surahData.find(s => s.id === surahNumber)?.name ?? '';
+  const surah = surahData.find(s => s.id === surahNumber);
+  return surah ? getSurahDisplayName(surah) : '';
 }
+// @ai-end
 
 function parseVerseKey(verseKey: string): {surah: number; ayah: number} {
   const [s, a] = verseKey.split(':');
@@ -71,9 +74,15 @@ interface SimilarVersesContentProps {
   /** The sheet shows another rewayah: results are Hafs verses (QUL data is
    *  per Hafs verse), so their references read "Hafs 2:255". */
   hafsReferences?: boolean;
+  /**
+   * Opens a tapped result (a Hafs verse on `page`) in the mushaf. The sheet
+   * does it: it has to close first, and it knows whether a reader is open.
+   */
+  onOpenVerse: (verseKey: string, page: number) => void;
   // @ai-end
 }
 
+// @ai-start
 export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
   verseKey,
   surahNumber,
@@ -82,9 +91,11 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
   rewayah, // @ai
   onDone,
   hafsReferences = false, // @ai
+  onOpenVerse, // @ai
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation(['sheets', 'common']);
 
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
@@ -184,8 +195,7 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
   const handleVersePress = (targetVerseKey: string) => {
     const page = digitalKhattDataService.getPageForVerse(targetVerseKey);
     if (!page) return;
-    useMushafNavigationStore.getState().navigateToVerse(targetVerseKey, page);
-    SheetManager.hideAll();
+    onOpenVerse(targetVerseKey, page); // @ai
   };
 
   if (loading) {
@@ -199,10 +209,9 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
   }
 
   return (
-    <ScrollView
+    <SheetScrollView
       style={styles.scrollContent}
       showsVerticalScrollIndicator={false}
-      bounces={true}
       onLayout={handleContentLayout}>
       {/* @ai-start */}
       {!textReady && (
@@ -214,13 +223,13 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                 color={theme.colors.textSecondary}
               />
               <Text style={styles.textNoticeText}>
-                Loading the {rewayahLabel} text
+                {t('verseActions.loadingText', {rewayah: rewayahLabel})}
               </Text>
             </>
           ) : (
             <>
               <Text style={styles.textNoticeText}>
-                Couldn&apos;t load the {rewayahLabel} text.
+                {t('verseActions.loadFailed', {rewayah: rewayahLabel})}
               </Text>
               <Pressable
                 onPress={rewayahText.retry}
@@ -230,7 +239,9 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                   styles.retryButton,
                   pressed && styles.retryButtonPressed,
                 ]}>
-                <Text style={styles.retryButtonText}>Try Again</Text>
+                <Text style={styles.retryButtonText}>
+                  {t('common:actions.tryAgain')}
+                </Text>
               </Pressable>
             </>
           )}
@@ -239,7 +250,7 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
       {/* @ai-end */}
       {mutashabihat.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>SHARED PHRASES</Text>
+          <Text style={styles.sectionLabel}>{t('similar.sharedPhrases')}</Text>
 
           {mutashabihat.map(phrase => {
             // @ai-start
@@ -276,7 +287,7 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                   </View>
                 ) : null}
                 <Text style={styles.phraseCount}>
-                  Found in {phrase.totalOccurrences} verses
+                  {t('similar.foundIn', {count: phrase.totalOccurrences})}
                 </Text>
                 {(expandedPhrases.has(phrase.phraseId)
                   ? otherMatches
@@ -299,7 +310,9 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                           color={theme.colors.textSecondary}
                         />
                         <Text style={styles.matchRef}>
-                          {similarVerseRef(match.verseKey, hafsReferences)}
+                          {localizeDigits(
+                            similarVerseRef(match.verseKey, hafsReferences),
+                          )}
                         </Text>
                         <Text style={styles.matchSurah}>{matchSurahName}</Text>
                       </Pressable>
@@ -332,12 +345,13 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                             ]}
                             onPress={() => handleVersePress(match.verseKey)}>
                             <Text style={styles.goToVerseText}>
-                              Go to verse
+                              {t('similar.goToVerse')}
                             </Text>
                             <Feather
                               name="arrow-right"
                               size={moderateScale(14)}
                               color={theme.colors.text}
+                              style={flipX}
                             />
                           </Pressable>
                         </View>
@@ -350,8 +364,10 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                     onPress={() => togglePhraseExpand(phrase.phraseId)}>
                     <Text style={styles.moreText}>
                       {expandedPhrases.has(phrase.phraseId)
-                        ? 'Show less'
-                        : `+${otherMatches.length - 10} more`}
+                        ? t('common:actions.showLess')
+                        : t('similar.more', {
+                            count: otherMatches.length - 10,
+                          })}
                     </Text>
                   </Pressable>
                 )}
@@ -363,7 +379,7 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
 
       {similarAyahs.length > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>SIMILAR WORDING</Text>
+          <Text style={styles.sectionLabel}>{t('similar.similarWording')}</Text>
 
           {(showAllSimilar ? similarAyahs : similarAyahs.slice(0, 20)).map(
             similar => {
@@ -387,7 +403,6 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
                       {/* @ai: Hafs references prefixed in another rewayah */}
                       {`${similarVerseRef(similar.matchedVerseKey, hafsReferences)} · ${matchSurahName}`}
                     </Text>
-                    <Text style={styles.similarScore}>{similar.score}%</Text>
                   </View>
                   {preview && skiaReady ? (
                     <SkiaVerseText
@@ -412,8 +427,8 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
             <Pressable onPress={toggleShowAllSimilar}>
               <Text style={styles.moreText}>
                 {showAllSimilar
-                  ? 'Show less'
-                  : `+${similarAyahs.length - 20} more`}
+                  ? t('common:actions.showLess')
+                  : t('similar.more', {count: similarAyahs.length - 20})}
               </Text>
             </Pressable>
           )}
@@ -421,14 +436,14 @@ export const SimilarVersesContent: React.FC<SimilarVersesContentProps> = ({
       )}
 
       {mutashabihat.length === 0 && similarAyahs.length === 0 && (
-        <Text style={styles.emptyText}>
-          No similar verses found for this ayah.
-        </Text>
+        <Text style={styles.emptyText}>{t('similar.empty')}</Text>
       )}
-    </ScrollView>
+    </SheetScrollView>
   );
 };
+// @ai-end
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     scrollContent: {
@@ -471,8 +486,8 @@ const createStyles = (theme: Theme) =>
     sectionLabel: {
       fontSize: moderateScale(10),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
-      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
+      letterSpacing: latinLetterSpacing(1.2),
       marginBottom: moderateScale(6),
       marginLeft: moderateScale(2),
     },
@@ -485,13 +500,13 @@ const createStyles = (theme: Theme) =>
       marginBottom: moderateScale(10),
     },
     skiaArabicWrap: {
-      alignItems: 'flex-end',
+      alignItems: isRTL ? 'flex-start' : 'flex-end',
       marginBottom: moderateScale(8),
     },
     phraseCount: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.6).toString(),
+      color: theme.colors.textTertiary,
       marginBottom: moderateScale(6),
     },
     matchRow: {
@@ -548,7 +563,7 @@ const createStyles = (theme: Theme) =>
     moreText: {
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.6).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       marginTop: moderateScale(4),
     },
@@ -584,8 +599,9 @@ const createStyles = (theme: Theme) =>
     emptyText: {
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       marginTop: verticalScale(30),
     },
   });
+// @ai-end

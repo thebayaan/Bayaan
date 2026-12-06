@@ -1,14 +1,24 @@
 import React, {useLayoutEffect} from 'react';
 import {useRouter, useLocalSearchParams, useNavigation} from 'expo-router';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+// @ai-end
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import BrowseReciters from '@/components/browse/BrowseReciters';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {SURAHS} from '@/data/surahData';
+// @ai-start
+import {getSurahDisplayName} from '@/i18n/format';
+// @ai-end
 
+// @ai-start
 export default function BrowseScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const {theme} = useTheme();
+  const {t} = useTranslation('home');
+  const {isTablet} = useResponsive(); // @ai
   const {surahId, teacher, student, rewayatName, hasPhoto} =
     useLocalSearchParams<{
       surahId: string;
@@ -24,12 +34,19 @@ export default function BrowseScreen() {
     router.back();
   };
 
-  // Get title based on context
+  // Get title based on context. On iPad a tap on a card plays the surah,
+  // so the title says so: "Choose a reciter · Ya-Sin". @ai
+  const surahTitleKey = isTablet
+    ? 'browse.chooseReciterForSurah'
+    : 'browse.browseRecitersForSurah';
+  // A surahId that is not 1–114 (a bad link) has no surah to name; reading
+  // its name used to throw. It opens the plain list instead. @ai
+  const surah = surahId ? SURAHS[parseInt(surahId, 10) - 1] : undefined; // @ai
   const title = rewayatName
     ? rewayatName
-    : surahId
-      ? `Browse Reciters - ${SURAHS[parseInt(surahId, 10) - 1].name}`
-      : 'Browse All';
+    : surah
+      ? t(surahTitleKey, {surah: getSurahDisplayName(surah)})
+      : t('browse.browseAll');
 
   // Set native header title on iOS
   useLayoutEffect(() => {
@@ -42,7 +59,7 @@ export default function BrowseScreen() {
     <BrowseReciters
       theme={theme}
       onBack={handleBack}
-      surahId={surahId ? parseInt(surahId, 10) : undefined}
+      surahId={surah?.id} // @ai
       title={title}
       initialTeacher={teacher}
       initialStudent={student}
@@ -50,3 +67,4 @@ export default function BrowseScreen() {
     />
   );
 }
+// @ai-end

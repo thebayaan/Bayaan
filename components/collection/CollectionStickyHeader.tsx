@@ -6,11 +6,15 @@ import {
   View,
   Pressable,
 } from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
+// @ai-start
+import {flipX} from '@/utils/rtl';
+import {useIsStackRoot} from '@/components/tablet/useIsStackRoot';
+// @ai-end
 
 interface CollectionStickyHeaderProps {
   title: string;
@@ -18,6 +22,7 @@ interface CollectionStickyHeaderProps {
   threshold?: number;
 }
 
+// @ai-start
 export const CollectionStickyHeader: React.FC<CollectionStickyHeaderProps> = ({
   title,
   scrollY,
@@ -26,6 +31,10 @@ export const CollectionStickyHeader: React.FC<CollectionStickyHeaderProps> = ({
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  // A section the iPad sidebar opened is the first screen of its stack: back
+  // has nothing to pop there and used to switch to the Home tab, so the arrow
+  // is left out and only the title shows. @ai
+  const isStackRoot = useIsStackRoot(); // @ai
 
   const headerOpacity = scrollY.interpolate({
     inputRange: [threshold - 40, threshold],
@@ -49,16 +58,23 @@ export const CollectionStickyHeader: React.FC<CollectionStickyHeaderProps> = ({
         ]}
       />
       <View style={styles.headerContent}>
-        <Pressable
-          style={styles.backButton}
-          onPress={() => router.back()}
-          hitSlop={8}>
-          <Feather
-            name="arrow-left"
-            size={moderateScale(22)}
-            color={theme.colors.text}
-          />
-        </Pressable>
+        {/* @ai-start */}
+        {isStackRoot ? (
+          <View style={styles.backButton} />
+        ) : (
+          <Pressable
+            style={styles.backButton}
+            onPress={() => router.back()}
+            hitSlop={8}>
+            <Feather
+              name="arrow-left"
+              size={moderateScale(22)}
+              color={theme.colors.text}
+              style={flipX}
+            />
+          </Pressable>
+        )}
+        {/* @ai-end */}
         <Text
           style={[styles.stickyHeaderTitle, {color: theme.colors.text}]}
           numberOfLines={1}>
@@ -69,6 +85,7 @@ export const CollectionStickyHeader: React.FC<CollectionStickyHeaderProps> = ({
     </RNAnimated.View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   stickyHeader: {

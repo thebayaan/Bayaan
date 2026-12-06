@@ -1,4 +1,7 @@
 import {create} from 'zustand';
+// @ai-start
+import i18n from '@/i18n';
+// @ai-end
 import {uploadsService} from '@/services/uploads/UploadsService';
 import {getReciterName} from '@/services/dataService';
 import type {UploadedRecitation, CustomReciter} from '@/types/uploads';
@@ -47,6 +50,28 @@ interface UploadsState {
   getRecitersWithUploads: () => ReciterWithUploads[];
 }
 
+// @ai-start
+/**
+ * After uploads are deleted: drop them from Loved, playlists and the play
+ * queue. Never throws, because the delete itself has already succeeded.
+ *
+ * Required when called rather than imported at the top, so that importing
+ * this store does not also load the player store and its audio modules:
+ * most importers only want the list of uploads.
+ */
+async function forgetDeleted(ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  try {
+    const {forgetDeletedUploads} =
+      require('@/services/uploads/forgetDeletedUploads') as typeof import('@/services/uploads/forgetDeletedUploads');
+    await forgetDeletedUploads(ids);
+  } catch (error) {
+    console.warn('[uploads] Could not clean up deleted uploads:', error);
+  }
+}
+// @ai-end
+
+// @ai-start
 export const useUploadsStore = create<UploadsState>((set, get) => ({
   // Initial state
   recitations: [],
@@ -148,6 +173,7 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
         recitations: state.recitations.filter(r => r.id !== id),
         totalCount: state.totalCount - 1,
       }));
+      await forgetDeleted([id]); // @ai
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to delete recitation';
@@ -157,11 +183,13 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
   },
 
   deleteAllRecitations: async () => {
+    const deletedIds: string[] = []; // @ai
     try {
       set({error: null});
       const {recitations} = get();
       for (const r of recitations) {
         await uploadsService.deleteRecitation(r.id);
+        deletedIds.push(r.id); // @ai
       }
       set({recitations: [], totalCount: 0});
     } catch (err) {
@@ -169,6 +197,9 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
         err instanceof Error ? err.message : 'Failed to delete all recitations';
       set({error: errorMessage});
       throw err;
+    } finally {
+      // @ai Also when a later file failed: the ones before it are gone.
+      await forgetDeleted(deletedIds);
     }
   },
 
@@ -247,7 +278,9 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
     recs.forEach(r => {
       if (r.reciterId) {
         if (!map.has(r.reciterId)) {
-          const name = getReciterName(r.reciterId) || 'Unknown';
+          const name =
+            getReciterName(r.reciterId) ||
+            i18n.t('content:uploads.unknownReciter');
           map.set(r.reciterId, {
             id: r.reciterId,
             name,
@@ -258,7 +291,9 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
         map.get(r.reciterId)!.count++;
       } else if (r.customReciterId) {
         if (!map.has(r.customReciterId)) {
-          const name = getCustomReciterName(r.customReciterId) || 'Unknown';
+          const name =
+            getCustomReciterName(r.customReciterId) ||
+            i18n.t('content:uploads.unknownReciter');
           map.set(r.customReciterId, {
             id: r.customReciterId,
             name,
@@ -272,6 +307,7 @@ export const useUploadsStore = create<UploadsState>((set, get) => ({
     return Array.from(map.values());
   },
 }));
+// @ai-end
 
 /** Lookup a custom reciter name by ID from the store's cached state */
 export function getCustomReciterName(id: string): string | null {

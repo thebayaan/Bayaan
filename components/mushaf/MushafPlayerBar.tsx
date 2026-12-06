@@ -21,23 +21,36 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {Feather, Ionicons} from '@expo/vector-icons';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
 import {
   formatPlaybackInfo, // @ai
   getPlayerBarNotice, // @ai
+  isRetryablePlaybackError, // @ai
   useMushafPlayerStore,
 } from '@/store/mushafPlayerStore';
 import {mushafAudioService} from '@/services/audio/MushafAudioService';
 import {SURAHS} from '@/data/surahData';
 import {PlayIcon, PauseIcon} from '@/components/Icons';
+// @ai-start
+import {playbackNoticeText, playbackErrorText} from '@/i18n/playback';
+import {useTranslation} from 'react-i18next';
+import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+import {forceLTR} from '@/utils/rtl';
 import {showToast} from '@/utils/toastUtils'; // @ai
+import {
+  peekOnPage,
+  RecitationMicButton,
+  useRecitationStatusText,
+} from './RecitationMicButton';
+import {stopRecitationTracking} from '@/services/recitation/RecitationTrackingService';
+import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 
 // @ai-start
 const surahNameOf = (surah: number): string =>
-  surah >= 1 && surah <= 114 ? SURAHS[surah - 1].name : '';
+  surah >= 1 && surah <= 114 ? getSurahDisplayName(SURAHS[surah - 1]) : '';
 // @ai-end
 
 interface MushafPlayerBarProps {
@@ -45,11 +58,13 @@ interface MushafPlayerBarProps {
   onSearch?: () => void;
 }
 
+// @ai-start
 export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
   currentPage,
   onSearch,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation(['reader', 'common']);
 
   const playbackState = useMushafPlayerStore(s => s.playbackState);
   const currentSurah = useMushafPlayerStore(s => s.currentSurah);
@@ -57,23 +72,34 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
   const numberingMode = useMushafPlayerStore(s => s.numberingMode); // @ai
   const verseTrackingUnavailable = numberingMode === 'disabled'; // @ai
   const timestampError = useMushafPlayerStore(s => s.timestampError);
+  const recitationText = useRecitationStatusText();
+  const hideText = useMushafSettingsStore(s => s.recitationHideText);
+  const toggleHideText = useMushafSettingsStore(
+    s => s.toggleRecitationHideText,
+  );
   const isIdle = playbackState === 'idle';
   const isLoading = playbackState === 'loading';
   const isPlaying = playbackState === 'playing';
 
   const surahName =
     currentSurah >= 1 && currentSurah <= 114
-      ? SURAHS[currentSurah - 1].name
+      ? getSurahDisplayName(SURAHS[currentSurah - 1])
       : '';
 
   // @ai-start
   // Refusals and "Verse tracking unavailable" are shown inline below; a
   // requested start verse that was skipped (the surah plays from its
-  // beginning without verse tracking) needs a notice.
+  // beginning without verse tracking) needs a notice, and so does an error
+  // that playing again may clear.
   useEffect(
     () =>
       useMushafPlayerStore.subscribe((state, prev) => {
-        const notice = getPlayerBarNotice(prev, state, surahNameOf);
+        const notice = getPlayerBarNotice(
+          prev,
+          state,
+          surahNameOf,
+          playbackNoticeText(),
+        );
         if (notice) showToast(notice.title, notice.message, notice.preset);
       }),
     [],
@@ -82,6 +108,14 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
 
   const handlePlayPress = useCallback(() => {
     const store = useMushafPlayerStore.getState();
+    // @ai-start
+    // Play means the page on screen. A range left by a start that failed, or
+    // a start verse left by a play options sheet that was closed, used to
+    // win over the page: playback began at that old verse and the reader was
+    // turned back to it.
+    store.clearRange();
+    store.setPendingStart(null);
+    // @ai-end
     if (store.rewayatId) {
       // Reset repeat settings so previous loop mode doesn't carry over
       store.setVerseRepeatCount(1);
@@ -111,11 +145,11 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
   }, []);
 
   const handlePrevAyah = useCallback(() => {
-    mushafAudioService.seekToPreviousAyah();
+    useMushafPlayerStore.getState().previousVerse(); // @ai
   }, []);
 
   const handleNextAyah = useCallback(() => {
-    mushafAudioService.seekToNextAyah();
+    useMushafPlayerStore.getState().nextVerse(); // @ai
   }, []);
 
   const handleOptions = useCallback(() => {
@@ -132,8 +166,91 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
     });
   }, [currentPage]);
 
+  // Hide and reveal: show the next hidden word or ayah.
+  // Icons point left: the next word or ayah in Arabic is to the left.
+  function renderPeekButton(
+    label: string,
+    kind: 'word' | 'ayah',
+  ): React.JSX.Element {
+    return (
+      <Pressable
+        style={[
+          styles.micButtonRect,
+          {backgroundColor: Color(theme.colors.text).alpha(0.1).toString()},
+        ]}
+        onPress={() => peekOnPage(kind, currentPage)}
+        accessibilityRole="button"
+        accessibilityLabel={label}>
+        <Feather
+          name={kind === 'word' ? 'chevron-left' : 'chevrons-left'}
+          size={moderateScale(20)}
+          color={theme.colors.text}
+        />
+      </Pressable>
+    );
+  }
+
+  // ── Reciting: [Stop], peek icons when hiding, live mic, [eye] ──
+  if (recitationText !== null) {
+    return (
+      <View style={styles.activeContainer}>
+        <View style={styles.activeRow}>
+          <Pressable
+            style={styles.edgeButton}
+            onPress={() => void stopRecitationTracking()}
+            accessibilityRole="button"
+            accessibilityLabel={t('recitation.stopFollowing')}>
+            <Ionicons
+              name="stop"
+              size={moderateScale(20)}
+              color={theme.colors.text}
+            />
+          </Pressable>
+          <View style={styles.controlsCenter}>
+            {hideText && renderPeekButton(t('recitation.nextAyah'), 'ayah')}
+            {hideText && renderPeekButton(t('recitation.nextWord'), 'word')}
+            <RecitationMicButton
+              currentPage={currentPage}
+              style={[
+                styles.micButtonRect,
+                {
+                  backgroundColor: Color(theme.colors.text)
+                    .alpha(0.1)
+                    .toString(),
+                },
+              ]}
+            />
+          </View>
+          <Pressable
+            style={styles.edgeButton}
+            onPress={toggleHideText}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hideText
+                ? t('recitation.showTheText')
+                : t('recitation.hideTheText')
+            }
+            accessibilityState={{selected: hideText}}>
+            <Feather
+              name={hideText ? 'eye-off' : 'eye'}
+              size={moderateScale(20)}
+              color={theme.colors.text}
+            />
+          </Pressable>
+        </View>
+        <Text
+          style={[styles.verseInfo, {color: theme.colors.textSecondary}]}
+          numberOfLines={1}>
+          {recitationText}
+        </Text>
+      </View>
+    );
+  }
+
   // ── Error state: show message + change reciter button ────
-  if (isIdle && timestampError) {
+  // @ai Not for an error that playing again may clear (no connection): that
+  // one is a notice, and the bar below keeps its Play button to retry with.
+  if (isIdle && timestampError && !isRetryablePlaybackError(timestampError)) {
     return (
       <View style={styles.errorContainer}>
         <Text
@@ -142,7 +259,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
             {color: Color(theme.colors.text).alpha(0.7).toString()},
           ]}
           numberOfLines={1}>
-          {timestampError}
+          {playbackErrorText(timestampError)}
         </Text>
         <Pressable
           style={[
@@ -151,9 +268,9 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           ]}
           onPress={handleChangeReciter}
           accessibilityRole="button"
-          accessibilityLabel="Change reciter">
+          accessibilityLabel={t('playerBar.changeReciter')}>
           <Text style={[styles.changeReciterText, {color: theme.colors.text}]}>
-            Change Reciter
+            {t('playerBar.changeReciterButton')}
           </Text>
         </Pressable>
       </View>
@@ -168,7 +285,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           style={styles.edgeButton}
           onPress={onSearch}
           accessibilityRole="button"
-          accessibilityLabel="Search">
+          accessibilityLabel={t('common:actions.search')}>
           <Feather
             name="search"
             size={moderateScale(20)}
@@ -184,16 +301,23 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
             ]}
             onPress={handlePlayPress}
             accessibilityRole="button"
-            accessibilityLabel="Play">
+            accessibilityLabel={t('common:actions.play')}>
             <PlayIcon color={theme.colors.text} size={moderateScale(16)} />
           </Pressable>
+          <RecitationMicButton
+            currentPage={currentPage}
+            style={[
+              styles.micButtonRect,
+              {backgroundColor: Color(theme.colors.text).alpha(0.1).toString()},
+            ]}
+          />
         </View>
 
         <Pressable
           style={styles.edgeButton}
           onPress={handleOptions}
           accessibilityRole="button"
-          accessibilityLabel="Playback options">
+          accessibilityLabel={t('playerBar.playbackOptions')}>
           <Ionicons
             name="ellipsis-horizontal"
             size={moderateScale(20)}
@@ -206,10 +330,16 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
 
   // ── Active state (playing / paused / loading) ───────────────────────
   // Same text as the iOS 26 toolbar (formatPlaybackInfo).
-  const infoText = formatPlaybackInfo(surahName, {
-    currentVerseLabel,
-    numberingMode,
-  }); // @ai
+  const infoText = localizeDigits(
+    formatPlaybackInfo(
+      surahName,
+      {
+        currentVerseLabel,
+        numberingMode,
+      },
+      t('playback.trackingUnavailable'),
+    ),
+  ); // @ai
   const verseNavDisabled = verseTrackingUnavailable;
   const chevronColor = verseNavDisabled
     ? Color(theme.colors.text).alpha(0.3).toString()
@@ -223,7 +353,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           style={styles.edgeButton}
           onPress={handleStop}
           accessibilityRole="button"
-          accessibilityLabel="Stop">
+          accessibilityLabel={t('toolbar.stop')}>
           <Ionicons
             name="stop"
             size={moderateScale(20)}
@@ -231,13 +361,13 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           />
         </Pressable>
 
-        <View style={styles.controlsCenter}>
+        <View style={[styles.controlsCenter, forceLTR]}>
           <Pressable
             style={styles.chevronButton}
             onPress={handlePrevAyah}
             disabled={verseNavDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Previous ayah"
+            accessibilityLabel={t('playerBar.previousAyah')}
             accessibilityState={{disabled: verseNavDisabled}}>
             <Feather
               name="chevrons-left"
@@ -251,7 +381,9 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
             onPress={handlePlayPause}
             disabled={isLoading}
             accessibilityRole="button"
-            accessibilityLabel={isPlaying ? 'Pause' : 'Play'}>
+            accessibilityLabel={
+              isPlaying ? t('common:actions.pause') : t('common:actions.play')
+            }>
             {isLoading ? (
               <ActivityIndicator size="small" color={theme.colors.text} />
             ) : isPlaying ? (
@@ -268,7 +400,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
             onPress={handleNextAyah}
             disabled={verseNavDisabled}
             accessibilityRole="button"
-            accessibilityLabel="Next ayah"
+            accessibilityLabel={t('playerBar.nextAyah')}
             accessibilityState={{disabled: verseNavDisabled}}>
             <Feather
               name="chevrons-right"
@@ -282,7 +414,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
           style={styles.edgeButton}
           onPress={handleOptions}
           accessibilityRole="button"
-          accessibilityLabel="Playback options">
+          accessibilityLabel={t('playerBar.playbackOptions')}>
           <Ionicons
             name="ellipsis-horizontal"
             size={moderateScale(20)}
@@ -300,6 +432,7 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
     </View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   errorContainer: {
@@ -336,6 +469,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: moderateScale(12),
     paddingLeft: moderateScale(3),
+  },
+  micButtonRect: {
+    width: moderateScale(42),
+    height: moderateScale(42),
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: moderateScale(12),
   },
   edgeButton: {
     width: moderateScale(36),

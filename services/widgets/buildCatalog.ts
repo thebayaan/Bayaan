@@ -15,6 +15,9 @@ export {tasbeehDisplayText, tasbeehTranslation} from './dhikrText';
 // سُبْحَانَ اللَّهِ وَبِحَمْدِهِ (100 times); the seed has no plain SubhanAllah with a count.
 export const DEFAULT_TASBEEH_DHIKR_ID = '91';
 const MAX_DHIKR_CHARS = 180;
+// Rows whose repeat count belongs to an instruction rather than a dhikr to
+// recite (114: "spit on your left three times" after a bad dream).
+const NOT_RECITED_IDS: ReadonlySet<string> = new Set(['114']);
 
 export interface SeedDhikr {
   id: string;
@@ -54,7 +57,7 @@ export function seedAdhkar(seed: unknown): SeedDhikr[] {
 export function tasbeehAdhkar(seed: SeedDhikr[]): WidgetCatalogDhikr[] {
   const out: WidgetCatalogDhikr[] = [];
   for (const d of seed) {
-    if (d.repeat_count <= 1) continue;
+    if (d.repeat_count <= 1 || NOT_RECITED_IDS.has(d.id)) continue;
     const arabic = tasbeehDisplayText(d.arabic);
     if (!arabic || arabic.length > MAX_DHIKR_CHARS) continue;
     out.push({
@@ -97,27 +100,17 @@ export function buildTasbeehEntries(
   return entries;
 }
 
-// The adhkar store resets counts lazily, so after midnight it can still hold
-// yesterday's numbers. Remembers the day each count was last seen to change
-// (or first seen) and hides counts that belong to an earlier day.
-export function createCountDayTracker(): (
+// @ai-start
+// The adhkar store holds the counts of one local day (`countsDay`). After
+// midnight that can still be yesterday, until the app is next opened and
+// reloads them; those are not today's counts. The day used to be guessed
+// from whether a number had changed since the last snapshot, which hid a
+// count that reached the same total as the day before.
+export function countsOfToday(
   counts: Record<string, number>,
+  countsDay: string | null,
   today: string,
-) => Record<string, number> {
-  let previous: Record<string, number> = {};
-  const days = new Map<string, string>();
-  return (counts, today) => {
-    for (const id of days.keys()) {
-      if (!(id in counts)) days.delete(id);
-    }
-    for (const [id, count] of Object.entries(counts)) {
-      if (!days.has(id) || previous[id] !== count) days.set(id, today);
-    }
-    previous = counts;
-    const fresh: Record<string, number> = {};
-    for (const [id, count] of Object.entries(counts)) {
-      if (days.get(id) === today) fresh[id] = count;
-    }
-    return fresh;
-  };
+): Record<string, number> {
+  return countsDay === today ? counts : {};
 }
+// @ai-end

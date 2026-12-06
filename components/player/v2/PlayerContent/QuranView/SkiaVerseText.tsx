@@ -7,6 +7,8 @@ import {
   Skia,
   TextHeightBehavior,
   TextDirection,
+  TextAlign, // @ai
+  type SkParagraphStyle, // @ai
   type SkTypefaceFontProvider,
   type SkTextStyle,
   type SkColor,
@@ -32,12 +34,30 @@ import {
   createTextStrokePaint,
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
+import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import {computeVerseCharRuleMap, computeVerseDiffRanges} from './verseOverlays';
 
-const paragraphStyle = {
+const paragraphStyle: SkParagraphStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
   textDirection: TextDirection.RTL,
 };
+
+// @ai-start
+// Optional paragraph alignment. Absent: the RTL default (right edge), the
+// same style object as before, so existing callers are unchanged.
+export type SkiaVerseTextAlign = 'left' | 'right' | 'center';
+
+function paragraphStyleFor(align?: SkiaVerseTextAlign): SkParagraphStyle {
+  if (!align) return paragraphStyle;
+  const textAlign =
+    align === 'center'
+      ? TextAlign.Center
+      : align === 'left'
+        ? TextAlign.Left
+        : TextAlign.Right;
+  return {...paragraphStyle, textAlign};
+}
+// @ai-end
 
 // Corner radius for the rewayah-diff background tint; matches SkiaLine's
 // 4px so list-mode and page-mode highlights look identical.
@@ -71,6 +91,14 @@ interface SkiaVerseTextProps {
    *  as usual. `verseKey` then only names the Hafs verse for Hafs tajweed
    *  (a Hafs verse row). Ignored if `text` is provided. */
   words?: readonly DKWordInfo[];
+  /** Paragraph alignment; omitted keeps the RTL default (right edge). */
+  textAlign?: SkiaVerseTextAlign;
+  // @ai-end
+  // @ai-start
+  /** Inclusive character ranges of the rendered text to tint (the words a
+   *  search matched), drawn under the text like the rewayah-diff tint. */
+  highlightRanges?: readonly {start: number; end: number}[];
+  highlightColor?: string;
   // @ai-end
 }
 
@@ -90,6 +118,9 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
   rewayah,
   renderPlaceholder, // @ai
   words: givenWords, // @ai
+  textAlign, // @ai
+  highlightRanges, // @ai
+  highlightColor, // @ai
 }) => {
   // When no explicit prop, follow the mushaf setting. This is the mushaf
   // list-mode / preview case; the player passes an explicit prop.
@@ -172,7 +203,10 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
     };
 
     const buildParagraph = (withStroke: boolean) => {
-      const builder = Skia.ParagraphBuilder.Make(paragraphStyle, fontMgr);
+      const builder = Skia.ParagraphBuilder.Make(
+        paragraphStyleFor(textAlign), // @ai
+        fontMgr,
+      );
 
       const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
         const strokePaint = withStroke
@@ -236,6 +270,7 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
     charToAllahHighlight,
     arabicTextWeight,
     allahNameHighlightColor,
+    textAlign, // @ai
   ]);
 
   const {paragraph, strokeParagraph, height, yOffset} = built;
@@ -244,10 +279,13 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
   // previous paragraphs when the memo recomputes (and on unmount). The cleanup
   // runs with the prior `built` value, so the paragraph being rendered this
   // frame is never disposed early.
+  //
+  // The dispose is DEFERRED behind a worklets UI-queue barrier. A direct
+  // dispose frees a paragraph that a queued Skia draw still holds, and the UI
+  // thread then aborts the app. See `utils/skiaDeferredDispose.ts`.
   useEffect(() => {
     return () => {
-      built.paragraph?.dispose();
-      built.strokeParagraph?.dispose();
+      disposeAfterPendingDraws([built.paragraph, built.strokeParagraph]); // @ai
     };
   }, [built]);
 
@@ -298,12 +336,56 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
     overlayWords,
   ]);
 
+  // @ai-start
+  // Search-hit tint: the given character ranges, under the text.
+  const highlightRects = useMemo(() => {
+    if (!paragraph || !highlightColor || !highlightRanges?.length) return null;
+    const rects: {x: number; y: number; width: number; height: number}[] = [];
+    for (const range of highlightRanges) {
+      try {
+        // getRectsForRange uses a half-open range [start, end).
+        for (const rect of paragraph.getRectsForRange(
+          range.start,
+          range.end + 1,
+        )) {
+          rects.push({
+            x: rect.x,
+            y: rect.y,
+            width: rect.width,
+            height: rect.height,
+          });
+        }
+      } catch {
+        // One bad range must not hide the others.
+      }
+    }
+    return rects.length > 0 ? rects : null;
+  }, [paragraph, highlightRanges, highlightColor]);
+  // @ai-end
+
   if (!paragraph || width <= 0) {
     return renderPlaceholder ? <>{renderPlaceholder(status)}</> : null; // @ai
   }
 
   return (
     <Canvas pointerEvents="none" style={{width, height, direction: 'rtl'}}>
+      {/* @ai-start */}
+      {highlightRects && highlightColor && (
+        <Group>
+          {highlightRects.map((rect, i) => (
+            <RoundedRect
+              key={i}
+              x={rect.x}
+              y={rect.y + yOffset}
+              width={rect.width}
+              height={rect.height}
+              r={DIFF_BG_RADIUS}
+              color={highlightColor}
+            />
+          ))}
+        </Group>
+      )}
+      {/* @ai-end */}
       {diffBgRects && (
         <Group>
           {diffBgRects.map((rect, i) => (

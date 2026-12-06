@@ -1,10 +1,6 @@
 import React, {useMemo, useCallback} from 'react';
 import {View, Text, Pressable} from 'react-native';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {Feather} from '@expo/vector-icons';
@@ -12,6 +8,8 @@ import Color from 'color';
 import {HIGHLIGHT_COLORS, HighlightColor} from '@/types/verse-annotations';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 // @ai-start
+import {latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
 import {
   selectionPreviewProps,
   type ReadyVerseSelection,
@@ -21,6 +19,7 @@ import {
   useSelectionHighlightColor,
 } from './selectionAnnotations';
 // @ai-end
+import {SheetFooter} from './sheetGestures';
 
 const COLORS = Object.entries(HIGHLIGHT_COLORS) as [HighlightColor, string][];
 
@@ -40,12 +39,14 @@ interface HighlightContentProps {
   onDone: () => void;
 }
 
+// @ai-start
 export const HighlightContent: React.FC<HighlightContentProps> = ({
   selection, // @ai
   onDone,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation('sheets');
 
   // @ai-start
   const {rewayah} = selection;
@@ -86,44 +87,54 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
         />
       </View>
 
-      <Text style={styles.sectionLabel}>CHOOSE COLOR</Text>
-      <View style={styles.card}>
-        <View style={styles.colorsGrid}>
-          {COLORS.map(([name, hex]) => {
-            const isActive = currentColor === name;
-            return (
-              <Pressable
-                key={name}
-                style={[
-                  styles.colorCircle,
-                  {backgroundColor: hex},
-                  isActive && styles.colorCircleActive,
-                ]}
-                onPress={() => handleSelectColor(name)}>
-                {isActive ? (
-                  <Feather name="check" size={moderateScale(20)} color="#333" />
-                ) : null}
-              </Pressable>
-            );
-          })}
+      <Text style={styles.sectionLabel}>{t('highlight.chooseColor')}</Text>
+      {/* The sheet never drags from the colours or Remove, so a tap on one
+          is always a tap. */}
+      <SheetFooter>
+        <View style={styles.card}>
+          <View style={styles.colorsGrid}>
+            {COLORS.map(([name, hex]) => {
+              const isActive = currentColor === name;
+              return (
+                <Pressable
+                  key={name}
+                  style={[
+                    styles.colorCircle,
+                    {backgroundColor: hex},
+                    isActive && styles.colorCircleActive,
+                  ]}
+                  onPress={() => handleSelectColor(name)}>
+                  {isActive ? (
+                    <Feather
+                      name="check"
+                      size={moderateScale(20)}
+                      color="#333"
+                    />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
 
-      {currentColor ? (
-        <Pressable
-          style={({pressed}) => [
-            styles.removeButton,
-            pressed && {opacity: 0.85},
-          ]}
-          onPress={handleRemove}>
-          <Feather name="x-circle" size={moderateScale(16)} color="#ff4444" />
-          <Text style={styles.removeButtonText}>Remove Highlight</Text>
-        </Pressable>
-      ) : null}
+        {currentColor ? (
+          <Pressable
+            style={({pressed}) => [
+              styles.removeButton,
+              pressed && {opacity: 0.85},
+            ]}
+            onPress={handleRemove}>
+            <Feather name="x-circle" size={moderateScale(16)} color="#ff4444" />
+            <Text style={styles.removeButtonText}>{t('highlight.remove')}</Text>
+          </Pressable>
+        ) : null}
+      </SheetFooter>
     </View>
   );
 };
+// @ai-end
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     previewCard: {
@@ -137,8 +148,8 @@ const createStyles = (theme: Theme) =>
     sectionLabel: {
       fontSize: moderateScale(10),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
-      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
+      letterSpacing: latinLetterSpacing(1.2),
       marginBottom: moderateScale(4),
       marginLeft: moderateScale(2),
     },
@@ -184,3 +195,4 @@ const createStyles = (theme: Theme) =>
       color: '#ff4444',
     },
   });
+// @ai-end

@@ -27,8 +27,15 @@ interface AdhkarState {
   // Saved adhkar (Set of dhikr IDs)
   savedIds: Set<string>;
 
-  // Tasbeeh counts
+  // Tasbeeh counts by count key (plain dhikr id, or `<superId>:<dhikrId>`
+  // for the morning and evening lists; see dhikrCountKey)
   dhikrCounts: Record<string, number>;
+  // @ai-start
+  // The local day dhikrCounts are for (Date#toDateString, the way the
+  // database tells days apart): the day they were loaded or last reloaded.
+  // null until they are loaded.
+  dhikrCountsDay: string | null;
+  // @ai-end
 
   // Loading states
   loading: boolean;
@@ -49,9 +56,15 @@ interface AdhkarState {
   loadSaved: () => Promise<void>;
 
   // Tasbeeh
-  incrementCount: (dhikrId: string) => Promise<number>;
-  resetCount: (dhikrId: string) => Promise<void>;
-  getCount: (dhikrId: string) => number;
+  // @ai-start
+  // Loads today's counts unless the ones held are already today's (the
+  // local day changed, or nothing was loaded yet). Resolves true when it
+  // loaded them.
+  refreshCountsForToday: (now?: Date) => Promise<boolean>;
+  // @ai-end
+  incrementCount: (countKey: string) => Promise<number>;
+  resetCount: (countKey: string) => Promise<void>;
+  getCount: (countKey: string) => number;
 
   // Direct adhkar list setter (for super category navigation)
   setAdhkarList: (
@@ -96,6 +109,7 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
   currentDhikrIndex: 0,
   savedIds: new Set<string>(),
   dhikrCounts: {},
+  dhikrCountsDay: null, // @ai
   categoryTitlesMap: {},
   loading: true, // Start as loading to indicate we haven't loaded yet
   categoriesLoaded: false,
@@ -123,6 +137,8 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
       const savedIds = new Set(saved.map((s: SavedDhikr) => s.dhikrId));
 
       // Load counts (this can be slow, so we do it after categories are loaded)
+      // @ai: the day is taken first, so a load across midnight reloads later
+      const countsDay = new Date().toDateString();
       const counts = await adhkarService.getAllCounts();
 
       set({
@@ -130,6 +146,7 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
         groupedCategories,
         savedIds,
         dhikrCounts: counts,
+        dhikrCountsDay: countsDay, // @ai
         loading: false,
         categoriesLoaded: true,
         isLoading: false,
@@ -274,18 +291,33 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
     }
   },
 
+  // @ai-start
+  // The counts are loaded once, at launch, and the app can stay in memory
+  // over midnight. Yesterday's numbers must go before today's are added to
+  // them or shown as today's (the Tasbeeh widget showed 0 after syncing a
+  // day that ended on the same total as the day before).
+  refreshCountsForToday: async (now: Date = new Date()) => {
+    const today = now.toDateString();
+    if (get().dhikrCountsDay === today) return false;
+    const counts = await adhkarService.getAllCounts();
+    set({dhikrCounts: counts, dhikrCountsDay: today});
+    return true;
+  },
+  // @ai-end
+
   // Increment tasbeeh count for a dhikr
-  incrementCount: async (dhikrId: string) => {
+  incrementCount: async (countKey: string) => {
     try {
       set({error: null});
 
-      const newCount = await adhkarService.incrementDhikrCount(dhikrId);
+      await get().refreshCountsForToday(); // @ai
+      const newCount = await adhkarService.incrementDhikrCount(countKey);
 
       // Update counts immutably
       set(state => ({
         dhikrCounts: {
           ...state.dhikrCounts,
-          [dhikrId]: newCount,
+          [countKey]: newCount,
         },
       }));
 
@@ -294,21 +326,22 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to increment count';
       set({error: errorMessage});
-      return get().dhikrCounts[dhikrId] ?? 0;
+      return get().dhikrCounts[countKey] ?? 0;
     }
   },
 
   // Reset tasbeeh count for a dhikr
-  resetCount: async (dhikrId: string) => {
+  resetCount: async (countKey: string) => {
     try {
       set({error: null});
 
-      await adhkarService.resetDhikrCount(dhikrId);
+      await get().refreshCountsForToday(); // @ai
+      await adhkarService.resetDhikrCount(countKey);
 
       // Update counts immutably
       set(state => {
         const newCounts = {...state.dhikrCounts};
-        delete newCounts[dhikrId];
+        delete newCounts[countKey];
         return {dhikrCounts: newCounts};
       });
     } catch (err) {
@@ -319,8 +352,8 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
   },
 
   // Get the current count for a dhikr (synchronous, from cached state)
-  getCount: (dhikrId: string) => {
-    return get().dhikrCounts[dhikrId] ?? 0;
+  getCount: (countKey: string) => {
+    return get().dhikrCounts[countKey] ?? 0;
   },
 
   // Set adhkar list directly (used for super category navigation)
@@ -359,6 +392,7 @@ export const useAdhkarStore = create<AdhkarState>((set, get) => ({
       currentDhikrIndex: 0,
       savedIds: new Set<string>(),
       dhikrCounts: {},
+      dhikrCountsDay: null, // @ai
       categoryTitlesMap: {},
       loading: true,
       categoriesLoaded: false,

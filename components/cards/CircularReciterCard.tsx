@@ -8,17 +8,28 @@ import {
   TextStyle,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale, verticalScale} from 'react-native-size-matters';
+import {moderateScale, verticalScale} from '@/utils/scale';
 import {ReciterImage} from '@/components/ReciterImage';
 import {FollowAlongBadge} from '@/components/badges/FollowAlongBadge';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {Link} from 'expo-router';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
 interface CircularReciterCardProps {
   imageUrl?: string;
   name: string;
+  // @ai-start
+  /**
+   * The reciter's catalogue name, which the bundled photos are keyed by.
+   * `name` is what is shown and may be localised; an Arabic name finds no
+   * photo. Falls back to `name`.
+   */
+  imageName?: string;
+  // @ai-end
   reciterId?: string;
   onPress: () => void;
   onLongPress?: () => void;
@@ -31,9 +42,11 @@ interface CircularReciterCardProps {
   showFollowAlong?: boolean;
 }
 
+// @ai-start
 export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
   imageUrl,
   name,
+  imageName,
   reciterId,
   onPress,
   onLongPress,
@@ -46,6 +59,7 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
   showFollowAlong,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common']);
 
   const sizeMap = {
     small: 50,
@@ -94,7 +108,7 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
         subtitle: {
           fontSize: moderateScale(8.5),
           fontFamily: 'Manrope-Regular',
-          color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+          color: theme.colors.textTertiary,
           textAlign: 'center',
           width: imageSize,
           marginTop: moderateScale(1),
@@ -138,7 +152,7 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
           <>
             <ReciterImage
               imageUrl={imageUrl}
-              reciterName={name}
+              reciterName={imageName ?? name}
               style={styles.reciterImage}
             />
             {isSelected && <View style={styles.selectedOverlay} />}
@@ -166,7 +180,7 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
             </View>
           ) : (
             <Text style={styles.subtitle} numberOfLines={1}>
-              Reciter
+              {t('common:terms.reciter')}
             </Text>
           )}
         </>
@@ -206,3 +220,4 @@ export const CircularReciterCard: React.FC<CircularReciterCardProps> = ({
     </Pressable>
   );
 };
+// @ai-end

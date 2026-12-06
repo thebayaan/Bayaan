@@ -22,6 +22,7 @@ const ASSOCIATED_DOMAIN = process.env.EXPO_PUBLIC_ASSOCIATED_DOMAIN;
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? 'https://thebayaan.com/privacy';
 
+// @ai-start
 module.exports = {
   expo: {
     name: 'Bayaan',
@@ -49,12 +50,17 @@ module.exports = {
         BayaanAppGroup: `group.${IOS_BUNDLE_ID}`,
         NSSupportsLiveActivities: true,
         NSMicrophoneUsageDescription:
-          'This app uses the microphone to play audio.',
+          'Bayaan uses the microphone to follow along as you recite. Audio stays on your device.',
         NSAppleMusicUsageDescription:
           'This app uses Apple Music to play audio.',
         UILaunchStoryboardName: 'SplashScreen',
         LSRequiresIPhoneOS: true,
-        UIRequiresFullScreen: true,
+        // Show Settings › Apps › Bayaan › Language even when the device has a
+        // single preferred language. The language screen sends users there.
+        UIPrefersShowingLanguageSettings: true,
+        // Matches ios/Bayaan/Info.plist: iPad multitasking (Split View, Stage
+        // Manager) is on, so iPad windows can be any size. @ai
+        UIRequiresFullScreen: false,
         ITSAppUsesNonExemptEncryption: false,
         NSCameraUsageDescription: 'This app does not use the camera.',
         BGTaskSchedulerPermittedIdentifiers: ['com.bayaan.app.audio'],
@@ -170,9 +176,51 @@ module.exports = {
       : {enabled: false},
     plugins: [
       'expo-router',
+      [
+        'expo-build-properties',
+        {
+          // SDK 58 turns R8 on for release builds. Keep it off until a
+          // minified release (Android Auto, widgets, MMKV/Nitro, Sentry) has
+          // been tested and any keep rules are in android/app/proguard-rules.pro.
+          android: {enableMinifyInReleaseBuilds: false},
+        },
+      ],
+      [
+        'expo-localization',
+        // Direction is controlled by the in-app language preference. Static
+        // supportsRTL/forcesRTL resets I18nManager to the device locale on iOS.
+        {supportedLocales: {ios: ['en', 'ar']}},
+      ],
       '@bacons/apple-targets',
-      ['expo-audio', {enableBackgroundPlayback: true}],
+      // Playback only here: the mic belongs to react-native-audio-api, for
+      // recitation. No microphonePermission: false would remove the iOS usage
+      // string in infoPlist above, which recitation needs. recordAudioAndroid:
+      // false leaves out RECORD_AUDIO while recitation is hidden on Android.
+      [
+        'expo-audio',
+        {
+          enableBackgroundPlayback: true,
+          recordAudioAndroid: false,
+        },
+      ],
       'expo-sqlite',
+      'expo-asset',
+      'expo-font',
+      'expo-image',
+      'expo-sharing',
+      'expo-status-bar',
+      'expo-web-browser',
+      [
+        'react-native-audio-api',
+        {
+          iosBackgroundMode: false,
+          androidForegroundService: false,
+          // RECORD_AUDIO comes back with recitation on Android, after a device
+          // pass (services/recitation/recitationAvailability.ts).
+          androidPermissions: [],
+          disableFFmpeg: true,
+        },
+      ],
       [
         'expo-splash-screen',
         {
@@ -233,6 +281,9 @@ module.exports = {
       './plugins/withBayaanCar.js',
       './plugins/withAppShortcuts.js',
       './plugins/withBayaanWidgets.js',
+      './plugins/withBayaanKeyboard.js',
+      './plugins/withOkHttpFloor.js',
     ],
   },
 };
+// @ai-end

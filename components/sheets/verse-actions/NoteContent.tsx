@@ -1,17 +1,14 @@
-import React, {useState, useMemo, useCallback} from 'react';
+import React, {useState, useMemo, useCallback, useRef} from 'react'; // @ai
 import {View, TextInput, Pressable, Text} from 'react-native';
-import {ScrollView} from 'react-native-actions-sheet';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {SheetFooter, SheetScrollView} from './sheetGestures';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 // @ai-start
+import {useTranslation} from 'react-i18next';
 import {
   selectionPreviewProps,
   type ReadyVerseSelection,
@@ -33,32 +30,50 @@ interface NoteContentProps {
   onDone: () => void;
 }
 
+// @ai-start
 export const NoteContent: React.FC<NoteContentProps> = ({
   selection, // @ai
   onDone,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation('sheets');
   // @ai-start
   const {rewayah} = selection;
   const isRange = selection.anchors.length > 1;
   // @ai-end
   const [noteText, setNoteText] = useState('');
+  // @ai-start
+  // The sheet stays tappable while it hides, and each tap on Save added the
+  // note again. The ref stops a second tap before the button re-renders.
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  // @ai-end
 
   const handleSave = useCallback(async () => {
     if (!noteText.trim()) return;
 
     // @ai-start
     if (selection.anchors.length === 0) return;
-    await addSelectionNote(selection, noteText.trim());
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await addSelectionNote(selection, noteText.trim());
+    } catch (error) {
+      // Nothing was saved: let the reader try again.
+      savingRef.current = false;
+      setSaving(false);
+      throw error;
+    }
     // @ai-end
     onDone();
   }, [selection, noteText, onDone]); // @ai
 
-  const canSave = noteText.trim().length > 0;
+  const canSave = noteText.trim().length > 0 && !saving; // @ai
 
   return (
-    <ScrollView
+    <SheetScrollView
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}>
       <View style={styles.previewCard}>
@@ -74,7 +89,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
         style={styles.textInput}
         value={noteText}
         onChangeText={setNoteText}
-        placeholder="Write your note here..."
+        placeholder={t('note.placeholder')}
         placeholderTextColor={Color(theme.colors.textSecondary)
           .alpha(0.5)
           .toString()}
@@ -83,24 +98,28 @@ export const NoteContent: React.FC<NoteContentProps> = ({
         autoFocus
       />
 
-      <Pressable
-        style={({pressed}) => [
-          styles.saveButton,
-          !canSave && styles.saveButtonDisabled,
-          pressed && canSave && {opacity: 0.85},
-        ]}
-        onPress={handleSave}
-        disabled={!canSave}>
-        <Feather
-          name="save"
-          size={moderateScale(16)}
-          color={theme.colors.text}
-        />
-        <Text style={styles.saveButtonText}>Save Note</Text>
-      </Pressable>
-    </ScrollView>
+      {/* The sheet never drags from Save, so a tap on it is always a tap. */}
+      <SheetFooter>
+        <Pressable
+          style={({pressed}) => [
+            styles.saveButton,
+            !canSave && styles.saveButtonDisabled,
+            pressed && canSave && {opacity: 0.85},
+          ]}
+          onPress={handleSave}
+          disabled={!canSave}>
+          <Feather
+            name="save"
+            size={moderateScale(16)}
+            color={theme.colors.text}
+          />
+          <Text style={styles.saveButtonText}>{t('note.save')}</Text>
+        </Pressable>
+      </SheetFooter>
+    </SheetScrollView>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({

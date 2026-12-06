@@ -1,4 +1,5 @@
 import {PostHog} from 'posthog-react-native';
+import {AppState, AppStateStatus} from 'react-native'; // @ai
 import {getOrCreateDeviceId} from './deviceId';
 import {
   ANALYTICS_EVENTS,
@@ -28,9 +29,17 @@ import {
   SearchPerformedProps,
   TranslationViewedProps,
   AppBackgroundedProps,
+  RecitationTrackingStartedProps,
+  RecitationTrackingLockedProps,
+  RecitationTrackingStoppedProps,
+  RecitationModelDownloadedProps,
+  RecitationTrackingErrorProps,
+  RecitationIdentifyStartedProps,
+  RecitationIdentifyEndedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
+import {ListenSession} from './ListenSession'; // @ai
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 
 function isAnalyticsEnabled(): boolean {
@@ -56,8 +65,18 @@ class AnalyticsServiceImpl {
   private deviceId: string = '';
   private enabled: boolean = true;
   private meaningfulListenTracker: MeaningfulListenTracker;
+  /** The listening session of the current track. @ai */
+  readonly listenSession: ListenSession;
   private sessionStartTime: number = Date.now();
   private sessionListenMs: number = 0;
+  // @ai-start
+  /**
+   * True after a real background, until the next app_opened. A launch that
+   * starts in the background counts, so its first `active` sends app_opened.
+   */
+  private backgrounded = AppState.currentState === 'background';
+  // @ai-end
+  private readyListeners = new Set<() => void>();
 
   constructor() {
     this.meaningfulListenTracker = new MeaningfulListenTracker(
@@ -65,6 +84,24 @@ class AnalyticsServiceImpl {
         this.trackMeaningfulListen(props);
       },
     );
+    // @ai-start
+    this.listenSession = new ListenSession({
+      started: props => this.trackPlaybackStarted(props),
+      paused: props => this.trackPlaybackPaused(props),
+      resumed: props => this.trackPlaybackResumed(props),
+      completed: props => this.trackPlaybackCompleted(props),
+      skipped: props => this.trackPlaybackSkipped(props),
+      listened: (ms, track) => {
+        localAggregationStore.addListeningTime(
+          localAggregationStore.getToday(),
+          ms,
+          String(track.surahId),
+          track.reciterId,
+        );
+        this.sessionListenMs += ms;
+      },
+    });
+    // @ai-end
     // Keep the live PostHog instance in lock-step with the consent flag so a
     // caller can never desync the SDK from the store: any change to
     // `analyticsEnabled` (e.g. the Settings → Privacy toggle) pushes straight
@@ -72,11 +109,17 @@ class AnalyticsServiceImpl {
     useAnalyticsConsentStore.subscribe(state => {
       this.applyConsent(state.analyticsEnabled);
     });
+    useAnalyticsConsentStore.persist.onFinishHydration(() => {
+      this.notifyIfReady();
+    });
   }
 
   async initialize(): Promise<void> {
     this.enabled = isAnalyticsEnabled();
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      this.notifyIfReady();
+      return;
+    }
     this.deviceId = getOrCreateDeviceId();
     this.sessionStartTime = Date.now();
     this.sessionListenMs = 0;
@@ -93,12 +136,39 @@ class AnalyticsServiceImpl {
     const persist = useAnalyticsConsentStore.persist;
     if (persist.hasHydrated()) {
       this.applyConsent(useAnalyticsConsentStore.getState().analyticsEnabled);
+      this.notifyIfReady();
     } else {
       const unsub = persist.onFinishHydration(state => {
         unsub();
         this.applyConsent(state.analyticsEnabled);
       });
     }
+  }
+
+  /**
+   * Whether an event tracked now reaches its final destination: the saved
+   * consent choice is known and, when consent is granted, the PostHog instance
+   * is attached. With analytics off or consent declined the event is dropped
+   * from PostHog by design, so that also counts as ready. Queued events (widget
+   * completions) wait for this before they are drained.
+   */
+  isReadyToCapture(): boolean {
+    if (!useAnalyticsConsentStore.persist.hasHydrated()) return false;
+    if (!this.enabled || !isConsentGranted()) return true;
+    return this.posthog !== null;
+  }
+
+  /** Calls `listener` each time `isReadyToCapture()` may have become true. */
+  onReadyToCapture(listener: () => void): () => void {
+    this.readyListeners.add(listener);
+    return () => {
+      this.readyListeners.delete(listener);
+    };
+  }
+
+  private notifyIfReady(): void {
+    if (!this.isReadyToCapture()) return;
+    this.readyListeners.forEach(listener => listener());
   }
 
   /**
@@ -119,11 +189,16 @@ class AnalyticsServiceImpl {
   private capture(
     event: string,
     properties: Record<string, string | number | boolean | null>,
+    timestamp?: Date,
   ): void {
     // Respect the user's runtime opt-out (Settings → Privacy) in addition to
     // PostHog's own opt-out state — belt-and-suspenders. Fails closed until the
     // consent store has hydrated.
     if (!isConsentGranted()) return;
+    if (timestamp) {
+      this.posthog?.capture(event, properties, {timestamp});
+      return;
+    }
     this.posthog?.capture(event, properties);
   }
 
@@ -135,13 +210,6 @@ class AnalyticsServiceImpl {
 
   trackPlaybackPaused(props: PlaybackPausedProps): void {
     this.capture(ANALYTICS_EVENTS.PLAYBACK_PAUSED, {...props});
-    localAggregationStore.addListeningTime(
-      localAggregationStore.getToday(),
-      props.listened_ms,
-      String(props.surah_id),
-      props.reciter_id,
-    );
-    this.sessionListenMs += props.listened_ms;
   }
 
   trackPlaybackResumed(props: PlaybackResumedProps): void {
@@ -150,24 +218,10 @@ class AnalyticsServiceImpl {
 
   trackPlaybackCompleted(props: PlaybackCompletedProps): void {
     this.capture(ANALYTICS_EVENTS.PLAYBACK_COMPLETED, {...props});
-    localAggregationStore.addListeningTime(
-      localAggregationStore.getToday(),
-      props.listened_ms,
-      String(props.surah_id),
-      props.reciter_id,
-    );
-    this.sessionListenMs += props.listened_ms;
   }
 
   trackPlaybackSkipped(props: PlaybackSkippedProps): void {
     this.capture(ANALYTICS_EVENTS.PLAYBACK_SKIPPED, {...props});
-    localAggregationStore.addListeningTime(
-      localAggregationStore.getToday(),
-      props.listened_ms,
-      String(props.surah_id),
-      props.reciter_id,
-    );
-    this.sessionListenMs += props.listened_ms;
   }
 
   trackPlaybackSeeked(props: PlaybackSeekedProps): void {
@@ -215,10 +269,20 @@ class AnalyticsServiceImpl {
     this.capture(ANALYTICS_EVENTS.ADHKAR_SESSION_STARTED, {...props});
   }
 
-  trackAdhkarSessionCompleted(props: AdhkarSessionCompletedProps): void {
-    this.capture(ANALYTICS_EVENTS.ADHKAR_SESSION_COMPLETED, {...props});
+  /** `completedAt` dates a completion made earlier (a queued widget event). */
+  trackAdhkarSessionCompleted(
+    props: AdhkarSessionCompletedProps,
+    completedAt?: Date,
+  ): void {
+    this.capture(
+      ANALYTICS_EVENTS.ADHKAR_SESSION_COMPLETED,
+      {...props},
+      completedAt,
+    );
     localAggregationStore.incrementAdhkarSessions(
-      localAggregationStore.getToday(),
+      completedAt
+        ? localAggregationStore.dayKey(completedAt)
+        : localAggregationStore.getToday(),
     );
   }
 
@@ -275,10 +339,40 @@ class AnalyticsServiceImpl {
   // --- Lifecycle ---
 
   trackAppOpened(): void {
+    this.backgrounded = false; // @ai
     this.sessionStartTime = Date.now();
     this.sessionListenMs = 0;
     this.capture(ANALYTICS_EVENTS.APP_OPENED, {});
   }
+
+  // @ai-start
+  /**
+   * The mount's app_opened. While the app is in the background (a CarPlay
+   * launch), it sends nothing, and the first `active` sends app_opened.
+   */
+  trackAppOpenedOnMount(): void {
+    if (AppState.currentState === 'background') return;
+    this.trackAppOpened();
+  }
+
+  /**
+   * The AppState listener for app_backgrounded and app_opened. Only
+   * `background` is a background. iOS reports `inactive` while the app is
+   * still on screen (Control Center, the notification list, the app switcher,
+   * a system alert) and on the way to `background`, so `inactive` sends
+   * nothing. The mount sends the first app_opened, unless it comes while the
+   * app is in the background.
+   */
+  handleAppStateChange(state: AppStateStatus): void {
+    if (state === 'background') {
+      if (this.backgrounded) return;
+      this.backgrounded = true;
+      this.trackAppBackgrounded();
+    } else if (state === 'active' && this.backgrounded) {
+      this.trackAppOpened();
+    }
+  }
+  // @ai-end
 
   trackAppBackgrounded(): void {
     const props: AppBackgroundedProps = {
@@ -295,6 +389,38 @@ class AnalyticsServiceImpl {
     // generic event), so it must honor the same opt-out / hydration gate.
     if (!isConsentGranted()) return;
     this.posthog?.identify(userId);
+  }
+
+  // --- Recitation follow-along ---
+
+  trackRecitationTrackingStarted(props: RecitationTrackingStartedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_TRACKING_STARTED, {...props});
+  }
+
+  trackRecitationTrackingLocked(props: RecitationTrackingLockedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_TRACKING_LOCKED, {...props});
+  }
+
+  trackRecitationTrackingStopped(props: RecitationTrackingStoppedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_TRACKING_STOPPED, {...props});
+  }
+
+  trackRecitationModelDownloaded(props: RecitationModelDownloadedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_MODEL_DOWNLOADED, {...props});
+  }
+
+  trackRecitationTrackingError(props: RecitationTrackingErrorProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_TRACKING_ERROR, {...props});
+  }
+
+  // --- Which ayah? ---
+
+  trackRecitationIdentifyStarted(props: RecitationIdentifyStartedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_IDENTIFY_STARTED, {...props});
+  }
+
+  trackRecitationIdentifyEnded(props: RecitationIdentifyEndedProps): void {
+    this.capture(ANALYTICS_EVENTS.RECITATION_IDENTIFY_ENDED, {...props});
   }
 
   // --- Helpers ---

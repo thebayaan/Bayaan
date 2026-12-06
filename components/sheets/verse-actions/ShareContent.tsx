@@ -4,16 +4,12 @@ import {
   Text,
   Pressable,
   Share,
-  Switch,
   useWindowDimensions,
   ActivityIndicator,
   PixelRatio,
 } from 'react-native';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {NativeSwitch} from '@/components/native/NativeSwitch'; // @ai
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {Feather} from '@expo/vector-icons';
@@ -29,9 +25,9 @@ import {
   getDkFontFamily, // @ai
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
-import {ScrollView} from 'react-native-actions-sheet';
 import {SheetManager} from 'react-native-actions-sheet';
-import {getTranslationTextRaw} from '@/utils/translationLookup';
+import {SheetFooter, SheetScrollView} from './sheetGestures';
+import {loadPlainTranslations} from '@/services/translation/plainTranslations'; // @ai
 import {
   anchorShareUrl, // @ai
   verseShareUrl,
@@ -60,11 +56,18 @@ import {
 } from '@/components/share/useVerseSelection';
 // @ai-end
 import type {RewayahId} from '@/store/mushafSettingsStore';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getSurahDisplayName} from '@/i18n/format';
+// @ai-end
 
+// @ai-start
 const surahData = require('@/data/surahData.json') as Array<{
   id: number;
   name: string;
+  name_arabic: string;
 }>;
+// @ai-end
 
 const NO_KEYS: readonly string[] = []; // @ai
 
@@ -87,6 +90,7 @@ interface ShareContentProps {
   onDone: () => void;
 }
 
+// @ai-start
 export const ShareContent: React.FC<ShareContentProps> = ({
   verseKey,
   surahNumber,
@@ -98,6 +102,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
 }) => {
   const {theme, isDarkMode} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation(['sheets', 'common']); // @ai
   const {width: screenWidth} = useWindowDimensions();
   const captureCanvasRef = useCanvasRef();
 
@@ -166,18 +171,27 @@ export const ShareContent: React.FC<ShareContentProps> = ({
   // verse link opens one verse (the URL scheme has no ranges), so the
   // message sent with it cites that verse (linkRefText), not the whole
   // selection.
-  const shareRefs = useCallback(
-    (ready: ReadyVerseSelection) => {
-      const surah = surahData.find(s => s.id === ready.surahNumber);
-      const surahName = surah?.name ?? '';
-      return {
-        translation: joinTranslationParts(
-          selectionTranslationParts(ready),
-          hafsKey => getTranslationTextRaw(hafsKey, selectedTranslationId),
+  const shareRefs = useCallback((ready: ReadyVerseSelection) => {
+    const surah = surahData.find(s => s.id === ready.surahNumber);
+    const surahName = surah ? getSurahDisplayName(surah) : '';
+    return {
+      verseRefText: `${surahName} ${ready.label}`,
+      linkRefText: `${surahName} ${ready.linkLabel}`,
+    };
+  }, []);
+  // Plain text, without the stored footnote markers. A downloaded
+  // translation that is not in memory yet (right after launch) is read from
+  // its database instead of being left out of the message.
+  const shareTranslation = useCallback(
+    async (ready: ReadyVerseSelection) => {
+      const parts = selectionTranslationParts(ready);
+      return joinTranslationParts(
+        parts,
+        await loadPlainTranslations(
+          parts.map(part => part.hafsKey),
+          selectedTranslationId,
         ),
-        verseRefText: `${surahName} ${ready.label}`,
-        linkRefText: `${surahName} ${ready.linkLabel}`,
-      };
+      );
     },
     [selectedTranslationId],
   );
@@ -216,19 +230,20 @@ export const ShareContent: React.FC<ShareContentProps> = ({
         ready === selection && verseTexts.status === 'ready'
           ? verseTexts
           : await resolveSelectionTexts(ready);
-      const {translation, verseRefText} = shareRefs(ready);
+      const {verseRefText} = shareRefs(ready);
+      const translation = await shareTranslation(ready);
       // @ai-end
       if (result.status !== 'ready') {
         showToast(
-          `Couldn't load the ${rewayahLabel} text`,
-          'Nothing was shared. Please try again.',
+          t('selectionFailure.loadFailed', {rewayah: rewayahLabel}), // @ai
+          t('selectionFailure.nothingDoneRetry.shared'), // @ai
           'error',
         );
         return;
       }
       if (hasNoOwnText(result.texts)) {
         showToast(
-          'Nothing to share',
+          t('selectionFailure.nothingToShare'), // @ai
           noOwnTextMessage(result.rewayah),
           'error',
         );
@@ -253,6 +268,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
     selection, // @ai
     verseTexts,
     shareRefs, // @ai
+    shareTranslation, // @ai
     rewayahLabel,
   ]);
 
@@ -290,7 +306,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
   if (!fontMgr) return null;
 
   return (
-    <ScrollView showsVerticalScrollIndicator={false} bounces={true}>
+    <SheetScrollView showsVerticalScrollIndicator={false}>
       {/* Visible preview */}
       <View style={styles.previewContent}>
         {/* @ai-start */}
@@ -316,7 +332,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
                   color={theme.colors.textSecondary}
                 />
                 <Text style={styles.previewPlaceholderText}>
-                  Loading the {rewayahLabel} text
+                  {t('verseActions.loadingText', {rewayah: rewayahLabel})}
                 </Text>
               </>
             ) : verseTexts.status === 'ready' ? (
@@ -326,7 +342,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
             ) : (
               <>
                 <Text style={styles.previewPlaceholderText}>
-                  Couldn&apos;t load the {rewayahLabel} text.
+                  {t('verseActions.loadFailed', {rewayah: rewayahLabel})}
                 </Text>
                 <Pressable
                   onPress={verseTexts.retry}
@@ -336,7 +352,9 @@ export const ShareContent: React.FC<ShareContentProps> = ({
                     styles.retryButton,
                     pressed && {opacity: 0.7},
                   ]}>
-                  <Text style={styles.retryButtonText}>Try Again</Text>
+                  <Text style={styles.retryButtonText}>
+                    {t('common:actions.tryAgain')}
+                  </Text>
                 </Pressable>
               </>
             )}
@@ -367,14 +385,8 @@ export const ShareContent: React.FC<ShareContentProps> = ({
       {/* @ai-end */}
 
       <View style={styles.toggleRow}>
-        <Text style={styles.toggleLabel}>Show Basmallah</Text>
-        <Switch
-          trackColor={{
-            false: Color(theme.colors.text).alpha(0.1).toString(),
-            true: Color(theme.colors.text).alpha(0.65).toString(),
-          }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={Color(theme.colors.text).alpha(0.1).toString()}
+        <Text style={styles.toggleLabel}>{t('share.showBasmallah')}</Text>
+        <NativeSwitch
           onValueChange={() => setShowBasmallah(!showBasmallah)}
           value={showBasmallah}
           style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
@@ -382,21 +394,17 @@ export const ShareContent: React.FC<ShareContentProps> = ({
       </View>
 
       <View style={styles.toggleRow}>
-        <Text style={styles.toggleLabel}>Show Watermark</Text>
-        <Switch
-          trackColor={{
-            false: Color(theme.colors.text).alpha(0.1).toString(),
-            true: Color(theme.colors.text).alpha(0.65).toString(),
-          }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={Color(theme.colors.text).alpha(0.1).toString()}
+        <Text style={styles.toggleLabel}>{t('share.showWatermark')}</Text>
+        <NativeSwitch
           onValueChange={() => setShowWatermark(!showWatermark)}
           value={showWatermark}
           style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
         />
       </View>
 
-      <View style={styles.buttonsContainer}>
+      {/* The sheet never drags from the share buttons, so a tap on one is
+          always a tap. */}
+      <SheetFooter style={styles.buttonsContainer}>
         <Pressable
           style={({pressed}) => [
             styles.primaryButton,
@@ -414,7 +422,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
               color={theme.colors.text}
             />
           )}
-          <Text style={styles.primaryButtonText}>Share as Image</Text>
+          <Text style={styles.primaryButtonText}>{t('share.asImage')}</Text>
         </Pressable>
 
         <Pressable
@@ -436,7 +444,7 @@ export const ShareContent: React.FC<ShareContentProps> = ({
             />
           )}
           {/* @ai-end */}
-          <Text style={styles.secondaryButtonText}>Share as Text</Text>
+          <Text style={styles.secondaryButtonText}>{t('share.asText')}</Text>
         </Pressable>
 
         <Pressable
@@ -450,12 +458,13 @@ export const ShareContent: React.FC<ShareContentProps> = ({
             size={moderateScale(16)}
             color={theme.colors.text}
           />
-          <Text style={styles.secondaryButtonText}>Share Link</Text>
+          <Text style={styles.secondaryButtonText}>{t('share.link')}</Text>
         </Pressable>
-      </View>
-    </ScrollView>
+      </SheetFooter>
+    </SheetScrollView>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({

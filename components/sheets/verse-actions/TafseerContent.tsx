@@ -1,16 +1,6 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {View, Text, Pressable, ActivityIndicator} from 'react-native';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
@@ -29,6 +19,14 @@ import {
 } from '@/services/tafseer/TafseerDbService';
 import {TafseerHtmlRenderer} from './TafseerHtmlRenderer';
 // @ai-start
+import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
+import {localizeDigits} from '@/i18n/format';
+import {
+  compareTafaseer,
+  getTafseerDisplayName,
+  getTafseerLanguageDisplayName,
+} from '@/i18n/tafseer';
 import {
   distinctTafseerResults,
   hafsPagerPage,
@@ -37,6 +35,7 @@ import {
   type UnitStart,
 } from './verseUnitScreens';
 // @ai-end
+import {SheetFooter, SheetScrollView} from './sheetGestures';
 
 // ─── Data loading (module scope, runs once) ───────────────────────────────
 const quranData = require('@/data/quran.json') as QuranData;
@@ -68,6 +67,9 @@ for (let i = 0; i < allVerses.length; i++) {
   verseKeyToIndex[allVerses[i].verseKey] = i;
 }
 
+/** The footer buttons' minimum height: the 44pt tap target. */
+const NAV_BUTTON_MIN_HEIGHT = 44;
+
 // ─── Component ────────────────────────────────────────────────────────────
 
 interface TafseerContentProps {
@@ -82,6 +84,7 @@ interface TafseerContentProps {
   onBack: () => void;
 }
 
+// @ai-start
 export const TafseerContent: React.FC<TafseerContentProps> = ({
   surahNumber,
   ayahNumber,
@@ -91,7 +94,12 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation(['sheets', 'common']);
   const downloadedMeta = useTafseerStore(s => s.downloadedMeta);
+  const sortedTafaseer = useMemo(
+    () => [...downloadedMeta].sort(compareTafaseer),
+    [downloadedMeta],
+  );
   const selectedTafseerId = useTafseerStore(s => s.selectedTafseerId);
   const setSelectedTafseerId = useTafseerStore(s => s.setSelectedTafseerId);
 
@@ -193,15 +201,16 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
   return (
     <View style={styles.container}>
       {/* Scrollable verse content */}
-      <ScrollView
+      <SheetScrollView
         key={`${page.key}-${selectedTafseerId}`} // @ai
         style={styles.scrollContent}
         contentContainerStyle={styles.scrollInner}
-        showsVerticalScrollIndicator={false}
-        bounces={true}>
+        showsVerticalScrollIndicator={false}>
         {/* Verse badge */}
         <View style={styles.verseBadge}>
-          <Text style={styles.verseBadgeText}>{page.label}</Text>
+          <Text style={styles.verseBadgeText}>
+            {localizeDigits(page.label)}
+          </Text>
         </View>
 
         {/* Arabic text */}
@@ -224,16 +233,18 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
               SheetManager.hideAll();
               usePlayerStore.getState().setSheetMode('hidden');
               setTimeout(() => {
-                router.push('/(tabs)/(a.home)/translations');
+                router.push('/translations'); // @ai
               }, 300);
             }}>
             <StackedVolumesIcon
               size={moderateScale(32)}
               color={Color(theme.colors.text).alpha(0.2).toString()}
             />
-            <Text style={styles.emptyStateTitle}>No Tafaseer Downloaded</Text>
+            <Text style={styles.emptyStateTitle}>
+              {t('tafseerContent.emptyTitle')}
+            </Text>
             <Text style={styles.emptyStateText}>
-              Tap here to download a tafseer and view commentary.
+              {t('tafseerContent.emptyMessage')}
             </Text>
           </Pressable>
         ) : (
@@ -244,7 +255,9 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
                 style={styles.selectorButton}
                 onPress={() => setShowSelector(!showSelector)}>
                 <Text style={styles.selectorButtonText} numberOfLines={1}>
-                  {activeTafseer?.englishName ?? 'Select Tafseer'}
+                  {activeTafseer
+                    ? getTafseerDisplayName(activeTafseer)
+                    : t('tafseerContent.select')}
                 </Text>
                 <Feather
                   name={showSelector ? 'chevron-up' : 'chevron-down'}
@@ -257,7 +270,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
             {/* Selector dropdown */}
             {showSelector && (
               <View style={styles.selectorDropdown}>
-                {downloadedMeta.map(meta => {
+                {sortedTafaseer.map(meta => {
                   const isActive = meta.identifier === selectedTafseerId;
                   return (
                     <Pressable
@@ -274,15 +287,13 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
                             isActive && styles.selectorOptionNameActive,
                           ]}
                           numberOfLines={1}>
-                          {meta.englishName}
+                          {getTafseerDisplayName(meta)}
                         </Text>
-                        {meta.name !== meta.englishName && (
-                          <Text
-                            style={styles.selectorOptionNative}
-                            numberOfLines={1}>
-                            {meta.name}
-                          </Text>
-                        )}
+                        <Text
+                          style={styles.selectorOptionNative}
+                          numberOfLines={1}>
+                          {getTafseerLanguageDisplayName(meta.language)}
+                        </Text>
                       </View>
                       {isActive && (
                         <Feather
@@ -300,7 +311,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
             {/* Tafseer label */}
             {activeTafseer && downloadedMeta.length === 1 && (
               <Text style={styles.tafseerLabel}>
-                {activeTafseer.englishName.toUpperCase()}
+                {getTafseerDisplayName(activeTafseer).toUpperCase()}
               </Text>
             )}
 
@@ -342,15 +353,15 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
             ) : (
               // @ai-end
               <Text style={styles.noTafseer}>
-                Tafseer not available for this verse
+                {t('tafseerContent.notAvailable')}
               </Text>
             )}
           </>
         )}
-      </ScrollView>
+      </SheetScrollView>
 
-      {/* Footer — Prev / Next */}
-      <View style={[styles.footer, {paddingBottom: verticalScale(16)}]}>
+      {/* Footer — Prev / Next; the sheet never drags from it */}
+      <SheetFooter style={styles.footer}>
         <Pressable
           onPress={goToPrevious}
           disabled={isFirst}
@@ -361,23 +372,24 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
           ]}>
           <Feather
             name="chevron-left"
-            size={moderateScale(16)}
+            size={moderateScale(18)}
             color={
               isFirst
                 ? Color(theme.colors.text).alpha(0.2).toString()
                 : theme.colors.text
             }
+            style={flipX}
           />
           <Text
             style={[
               styles.navButtonText,
               isFirst && styles.navButtonTextDisabled,
             ]}>
-            Prev
+            {t('translationContent.prev')}
           </Text>
         </Pressable>
 
-        <Text style={styles.footerCounter}>{page.label}</Text>
+        <Text style={styles.footerCounter}>{localizeDigits(page.label)}</Text>
 
         <Pressable
           onPress={goToNext}
@@ -392,25 +404,28 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
               styles.navButtonText,
               isLast && styles.navButtonTextDisabled,
             ]}>
-            Next
+            {t('common:actions.next')}
           </Text>
           <Feather
             name="chevron-right"
-            size={moderateScale(16)}
+            size={moderateScale(18)}
             color={
               isLast
                 ? Color(theme.colors.text).alpha(0.2).toString()
                 : theme.colors.text
             }
+            style={flipX}
           />
         </Pressable>
-      </View>
+      </SheetFooter>
     </View>
   );
 };
+// @ai-end
 
 // ─── Styles ───────────────────────────────────────────────────────────────
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     container: {
@@ -436,7 +451,7 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-SemiBold',
       color: Color(theme.colors.textSecondary).alpha(0.7).toString(),
-      letterSpacing: 0.3,
+      letterSpacing: latinLetterSpacing(0.3),
     },
     divider: {
       height: 1,
@@ -458,7 +473,7 @@ const createStyles = (theme: Theme) =>
     emptyStateText: {
       fontSize: moderateScale(12.5),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       lineHeight: moderateScale(18),
       paddingHorizontal: moderateScale(16),
@@ -516,35 +531,35 @@ const createStyles = (theme: Theme) =>
     selectorOptionNative: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: verticalScale(1),
     },
     // Tafseer label
     tafseerLabel: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
-      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
+      letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(6),
     },
     rangeBadge: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
-      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
+      letterSpacing: latinLetterSpacing(1.2),
       marginBottom: verticalScale(8),
     },
     noTafseer: {
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
     },
     // @ai-start
     sharedNote: {
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.6).toString(),
+      color: theme.colors.textTertiary,
       lineHeight: moderateScale(18),
       marginTop: verticalScale(8),
     },
@@ -553,32 +568,37 @@ const createStyles = (theme: Theme) =>
       paddingVertical: verticalScale(20),
       alignItems: 'center',
     },
-    // Footer
+    // Footer: 44pt buttons with room above and below, inside the sheet's own
+    // bottom padding (and the safe-area inset the sheet adds under it).
     footer: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      gap: moderateScale(8),
       paddingHorizontal: moderateScale(16),
-      paddingTop: verticalScale(10),
+      paddingTop: verticalScale(12),
+      paddingBottom: verticalScale(18),
       borderTopWidth: 1,
       borderTopColor: Color(theme.colors.text).alpha(0.06).toString(),
     },
     navButton: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingVertical: verticalScale(7),
-      paddingHorizontal: moderateScale(12),
-      borderRadius: moderateScale(10),
+      justifyContent: 'center',
+      minHeight: NAV_BUTTON_MIN_HEIGHT,
+      minWidth: NAV_BUTTON_MIN_HEIGHT,
+      paddingHorizontal: moderateScale(14),
+      borderRadius: moderateScale(12),
       backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
       borderWidth: 1,
       borderColor: Color(theme.colors.text).alpha(0.06).toString(),
-      gap: moderateScale(3),
+      gap: moderateScale(4),
     },
     navButtonDisabled: {
       opacity: 0.4,
     },
     navButtonText: {
-      fontSize: moderateScale(13),
+      fontSize: moderateScale(14),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.text,
     },
@@ -588,7 +608,8 @@ const createStyles = (theme: Theme) =>
     footerCounter: {
       fontSize: moderateScale(12.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.6).toString(),
-      letterSpacing: 0.3,
+      color: theme.colors.textTertiary,
+      letterSpacing: latinLetterSpacing(0.3),
     },
   });
+// @ai-end

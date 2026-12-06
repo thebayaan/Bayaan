@@ -88,12 +88,17 @@ const mockEnsureRewayahLoaded = jest.fn(async (_rewayah: string) => undefined);
 const mockGetVerseText = jest.fn(
   (_key: string, _rewayah?: string) => 'ayah text',
 );
+const mockCacheListeners = new Set<() => void>();
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     initialized: true,
     getVerseText: (key: string, rewayah?: string) =>
       mockGetVerseText(key, rewayah),
     ensureRewayahLoaded: (rewayah: string) => mockEnsureRewayahLoaded(rewayah),
+    subscribeCacheChanges: (listener: () => void) => {
+      mockCacheListeners.add(listener);
+      return () => mockCacheListeners.delete(listener);
+    },
   },
 }));
 // A Hafs-numbered set: entry N is Hafs ayah N.
@@ -147,11 +152,10 @@ describe('syncLiveActivity', () => {
     jest.restoreAllMocks();
   });
 
-  it('does nothing off iOS, when unsupported, or when the mode is off', async () => {
+  it('does nothing off iOS or when unsupported', async () => {
     for (const setup of [
       () => (mockPlatformOS = 'android'),
       () => (mockSupported = false),
-      () => (mockMode = 'off'),
     ]) {
       setup();
       const sync = loadModule();
@@ -160,9 +164,20 @@ describe('syncLiveActivity', () => {
       await sync.reconcileLiveActivity();
       mockPlatformOS = 'ios';
       mockSupported = true;
-      mockMode = 'surah';
     }
     expect(mockLog).toEqual([]);
+  });
+
+  it('with the mode off, ends a surviving activity and starts nothing', async () => {
+    mockMode = 'off';
+    mockSurvivor = survivorFor({});
+    const sync = loadModule();
+    sync.startLiveActivitySync();
+    await Promise.resolve();
+    sync.noteSnapshotForLiveActivity(nowPlayingSnapshot({}));
+    await sync.reconcileLiveActivity();
+    expect(mockLog).toEqual(['end']);
+    expect(mockStart).not.toHaveBeenCalled();
   });
 
   it('starts without ending anything when no activity survived', async () => {
@@ -361,5 +376,26 @@ describe('syncLiveActivity', () => {
     // The ayah line is Hafs text, whatever rewayah the mushaf shows.
     expect(mockEnsureRewayahLoaded).toHaveBeenCalledWith('hafs');
     expect(mockGetVerseText).toHaveBeenCalledWith('18:1', 'hafs');
+  });
+
+  // RFC-023 step 1: the Mushaf data loads after the splash, so an ayah can
+  // show before its text. The cache signal brings the text.
+  it('reads the verse text again when the Mushaf data changes', async () => {
+    mockMode = 'ayah';
+    mockCacheListeners.clear();
+    const sync = loadModule();
+    const stop = sync.startLiveActivitySync();
+    sync.noteSnapshotForLiveActivity(
+      nowPlayingSnapshot({positionSec: 10}, Date.now()),
+    );
+    for (let i = 0; i < 10; i += 1) await sync.reconcileLiveActivity();
+    mockGetVerseText.mockClear();
+
+    expect(mockCacheListeners.size).toBe(1);
+    mockCacheListeners.forEach(listener => listener());
+    expect(mockGetVerseText).toHaveBeenCalledWith('18:1', 'hafs');
+
+    stop();
+    expect(mockCacheListeners.size).toBe(0);
   });
 });

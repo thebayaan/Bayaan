@@ -3,12 +3,16 @@ import {SURAHS} from '@/data/surahData';
 import {Track} from '@/types/audio';
 import {Surah} from '@/data/surahData';
 import {generateSmartAudioUrl} from './audioUtils';
+import {defaultRewayatIdForSurah} from './rewayatForSurah'; // @ai
 import {getReciterArtwork} from '@/utils/artworkUtils';
 import {resolveFilePath} from '@/services/downloadService';
 import type {UploadedRecitation} from '@/types/uploads';
 import {resolveRecitationPath} from '@/services/uploads/UploadsService';
 import {getSurahById, getReciterName} from '@/services/dataService';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
+// @ai-start
+import i18n from '@/i18n';
+// @ai-end
 
 /**
  * Filters and returns available surahs for a given rewayat
@@ -40,7 +44,11 @@ export async function createTrack(
   surah: Surah,
   rewayatId?: string,
 ): Promise<Track> {
-  const url = generateSmartAudioUrl(reciter, String(surah.id), rewayatId);
+  // @ai With no rewayah asked for, take one that has this surah: the first
+  // rewayah need not have it, and its url would be a file that does not exist.
+  const trackRewayatId =
+    rewayatId || defaultRewayatIdForSurah(reciter, surah.id);
+  const url = generateSmartAudioUrl(reciter, String(surah.id), trackRewayatId);
   return {
     id: `${reciter.id}-${surah.id}`,
     url,
@@ -51,7 +59,7 @@ export async function createTrack(
     reciterId: reciter.id,
     reciterName: reciter.name,
     duration: 0, // Will be set by expo-audio
-    rewayatId: rewayatId || reciter.rewayat[0].id,
+    rewayatId: trackRewayatId, // @ai
   };
 }
 
@@ -136,7 +144,7 @@ export function createDownloadedTrack(
     surahId: String(surah.id),
     reciterId: reciter.id,
     reciterName: reciter.name,
-    rewayatId: rewayatId || reciter.rewayat[0].id,
+    rewayatId: rewayatId || defaultRewayatIdForSurah(reciter, surah.id), // @ai
     duration: 0, // Will be set by expo-audio
   };
 }
@@ -144,15 +152,16 @@ export function createDownloadedTrack(
 /**
  * Creates a Track object from an uploaded recitation
  */
+// @ai-start
 export function createUserUploadTrack(recitation: UploadedRecitation): Track {
   const url = resolveRecitationPath(recitation.filePath);
 
   // Map category to display label
   const categoryLabels: Record<string, string> = {
-    dua: 'Dua',
-    lecture: 'Lecture',
-    tafsir: 'Tafsir',
-    other: 'Recitation',
+    dua: i18n.t('content:uploads.categories.dua'),
+    lecture: i18n.t('content:uploads.categories.lecture'),
+    tafsir: i18n.t('content:uploads.categories.tafsir'),
+    other: i18n.t('content:uploads.categories.other'),
   };
   const uploadCategory =
     recitation.type === 'other' && recitation.category
@@ -208,16 +217,25 @@ export function createUserUploadTrack(recitation: UploadedRecitation): Track {
     rewayahName: recitation.rewayah || undefined,
   };
 }
+// @ai-end
 
 /**
  * Placeholder Reciter used for uploads that aren't tagged to a system reciter.
  * Uses the first system reciter as a shell — the card will show uploadArtist/uploadTitle instead.
  */
-const UPLOAD_PLACEHOLDER_RECITER: Reciter = {
-  ...RECITERS[0],
-  id: '__uploads__',
-  name: 'My Recitations',
-};
+// @ai-start
+// Built when it is needed, not when this module loads: the catalogue is still
+// empty at that point, which left the placeholder with an id and a name only.
+// Card code reads `rewayat` and the other reciter fields.
+function uploadPlaceholderReciter(): Reciter {
+  return {
+    ...RECITERS[0],
+    id: '__uploads__',
+    name: 'My Recitations',
+    rewayat: RECITERS[0]?.rewayat ?? [],
+  };
+}
+// @ai-end
 
 const UPLOAD_PLACEHOLDER_SURAH: Surah = {
   ...SURAHS[0],
@@ -234,8 +252,8 @@ export function addUploadToRecentlyPlayed(
 ): void {
   const reciter = recitation.reciterId
     ? RECITERS.find(r => r.id === recitation.reciterId) ||
-      UPLOAD_PLACEHOLDER_RECITER
-    : UPLOAD_PLACEHOLDER_RECITER;
+      uploadPlaceholderReciter() // @ai
+    : uploadPlaceholderReciter(); // @ai
 
   const surah = recitation.surahNumber
     ? getSurahById(recitation.surahNumber) || UPLOAD_PLACEHOLDER_SURAH
