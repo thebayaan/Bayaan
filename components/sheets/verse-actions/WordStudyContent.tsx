@@ -49,9 +49,7 @@ import {useReducedMotion} from 'react-native-reanimated';
 import {useTranslation} from 'react-i18next';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import {WBWVerseView} from '@/components/player/v2/PlayerContent/QuranView/WBWVerseView';
 import {formatVerseRange} from '@/components/share/rewayahVerseText';
-import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {useHover} from '@/hooks/useHover';
 import {useKeyCommands} from '@/hooks/useKeyCommands';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
@@ -66,13 +64,9 @@ import {
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {wordReadingsService} from '@/services/mushaf/WordReadingsService';
-import {
-  getDkFontFamily,
-  useMushafSettingsStore,
-} from '@/store/mushafSettingsStore';
-import {useTajweedStore} from '@/store/tajweedStore';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+import {HafsWordGrid} from './HafsWordGrid'; // @ai
 import {createIrabStyles, IrabBooksTab, ROW_FROM_RIGHT} from './IrabContent';
 import {SheetFooter, SheetScrollView} from './sheetGestures';
 import {
@@ -365,31 +359,11 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
   );
   useKeyCommands(keyBindings, keyCommandsSupported());
 
-  // --- The grid's Quran text settings (as the Word by Word screen) ---
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
-  const arabicFontSize = useMushafSettingsStore(s => s.arabicFontSize);
-  const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
-  const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-  const showAllahNameHighlight = useMushafSettingsStore(
-    s => s.showAllahNameHighlight,
-  );
-  const allahNameHighlightColorSetting = useMushafSettingsStore(
-    s => s.allahNameHighlightColor,
-  );
-  const allahNameHighlightColor = useMemo(
-    () =>
-      getAllahNameHighlightColorHex(
-        allahNameHighlightColorSetting,
-        theme.isDarkMode,
-      ),
-    [allahNameHighlightColorSetting, theme.isDarkMode],
-  );
-  const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
+  // Shared Skia font manager for the word header (WordCard) and word grid.
   const isDK =
     mushafPreloadService.initialized && digitalKhattDataService.initialized;
   const subscribedFontMgr = useMushafFontMgr();
   const fontMgr = isDK ? subscribedFontMgr : null;
-  const noop = useCallback(() => undefined, []);
 
   // The current word's own Hafs slots (two for بَعْدَ مَا), for its header.
   const currentSlots = useMemo(() => {
@@ -449,28 +423,15 @@ export const WordStudyContent: React.FC<WordStudyContentProps> = ({
               accessible
               accessibilityLabel={t('wordView.gridLabel', {verse: verseName})}
               accessibilityHint={showAll ? undefined : t('wordView.gridHint')}>
-              <WBWVerseView
-                key={`${part.verseKey}:${hafsWordsReady ? 'ready' : 'loading'}`}
+              <HafsWordGrid
                 verseKey={part.verseKey}
                 wordRange={part.wordRange}
-                rewayah={rewayah} // @ai
-                textColor={theme.colors.text}
-                arabicFontSize={arabicFontSize}
-                dkFontFamily={getDkFontFamily(mushafRenderer, 'hafs')}
-                fontMgr={fontMgr}
-                showTranslation={false}
-                showTransliteration={false}
+                rewayah={rewayah}
                 onWordPress={onGridWord}
                 selectedWordPosition={
                   !showAll && inPart && current ? current.position : null
                 }
-                showTajweed={showTajweed}
-                indexedTajweedData={indexedTajweedData}
-                arabicTextWeight={arabicTextWeight}
-                showAllahNameHighlight={showAllahNameHighlight}
-                allahNameHighlightColor={allahNameHighlightColor}
-                onTap={noop}
-                selectOnTap
+                fontMgr={fontMgr}
               />
             </View>
             <View style={styles.modeRow}>
