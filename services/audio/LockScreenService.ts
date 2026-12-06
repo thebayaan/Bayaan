@@ -724,43 +724,81 @@ class LockScreenService {
    * same player already active only gets new metadata.
    */
   activateAdhkar(player: AudioPlayer, session: AdhkarSession): void {
-    const artworkUrl = cachedAdhkarArtworkUri(session.listId);
-    const metadata = adhkarLockScreenMetadata(
-      session,
-      adhkarLabels(),
-      artworkUrl,
-    );
+    const cachedArtwork = cachedAdhkarArtworkUri(session.listId);
+    const artworkUrl =
+      cachedArtwork && LOADABLE_ARTWORK.test(cachedArtwork)
+        ? cachedArtwork
+        : undefined;
+    const labels = adhkarLabels();
+    const metadata = adhkarLockScreenMetadata(session, labels, artworkUrl);
+    const metadataWithoutArtwork = artworkUrl
+      ? adhkarLockScreenMetadata(session, labels)
+      : metadata;
     const trackControls = this.trackControlsFor(session);
 
-    try {
-      if (this.adhkarPlayer === player && this.adhkarActive) {
-        this.adhkarSession = session;
+    if (this.adhkarPlayer === player && this.adhkarActive) {
+      this.adhkarSession = session;
+      try {
         player.updateLockScreenMetadata(metadata);
-        this.applyAdhkarTrackControls(player, trackControls);
-      } else {
-        this.adhkarPlayer = player;
-        this.adhkarSession = session;
-        this.restoreMainAfterMushafLoad = false;
-        // adhkarWillPlay leaves the mushaf 'paused', not 'idle', so its
-        // override would otherwise outlive it and restore main on a later stop.
-        this.clearMushafState();
-        this.clearPlayer(expoAudioService.getPlayer());
-        this.clearPlayer(mushafAudioService.getPlayer());
-        player.setActiveForLockScreen(true, metadata, {
-          showSeekForward: false,
-          showSeekBackward: false,
-          ...(trackControls ? {trackControls} : {}),
-        });
-        this.adhkarActive = true;
-        this.adhkarTrackControls = trackControls;
+      } catch (error) {
+        console.warn(
+          '[LockScreenService] Failed to update adhkar metadata:',
+          error,
+        );
+        if (artworkUrl) {
+          try {
+            player.updateLockScreenMetadata(metadataWithoutArtwork);
+          } catch (retryError) {
+            console.warn(
+              '[LockScreenService] Failed to update adhkar metadata without artwork:',
+              retryError,
+            );
+          }
+        }
       }
-    } catch (error) {
-      if (__DEV__)
+      this.applyAdhkarTrackControls(player, trackControls);
+    } else {
+      this.adhkarPlayer = player;
+      this.adhkarSession = session;
+      this.restoreMainAfterMushafLoad = false;
+      // adhkarWillPlay leaves the mushaf 'paused', not 'idle', so its
+      // override would otherwise outlive it and restore main on a later stop.
+      this.clearMushafState();
+      this.clearPlayer(expoAudioService.getPlayer());
+      this.clearPlayer(mushafAudioService.getPlayer());
+      const options = {
+        showSeekForward: false,
+        showSeekBackward: false,
+        ...(trackControls ? {trackControls} : {}),
+      };
+      let activated = false;
+      try {
+        player.setActiveForLockScreen(true, metadata, options);
+        activated = true;
+      } catch (error) {
         console.warn(
           '[LockScreenService] Failed to activate adhkar player:',
           error,
         );
-      return;
+        if (artworkUrl) {
+          try {
+            player.setActiveForLockScreen(
+              true,
+              metadataWithoutArtwork,
+              options,
+            );
+            activated = true;
+          } catch (retryError) {
+            console.warn(
+              '[LockScreenService] Failed to activate adhkar player without artwork:',
+              retryError,
+            );
+          }
+        }
+      }
+      if (!activated) return;
+      this.adhkarActive = true;
+      this.adhkarTrackControls = trackControls;
     }
     if (!artworkUrl) this.loadAdhkarArtwork(player, session.listId);
   }
@@ -805,6 +843,7 @@ class LockScreenService {
         const session = this.adhkarSession;
         if (
           !uri ||
+          !LOADABLE_ARTWORK.test(uri) ||
           this.adhkarPlayer !== player ||
           !this.adhkarActive ||
           session?.listId !== listId
@@ -815,8 +854,7 @@ class LockScreenService {
         );
       })
       .catch(error => {
-        if (__DEV__)
-          console.warn('[LockScreenService] Adhkar artwork failed:', error);
+        console.warn('[LockScreenService] Adhkar artwork failed:', error);
       });
   }
 
