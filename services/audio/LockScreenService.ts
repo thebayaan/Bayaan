@@ -177,6 +177,7 @@ class LockScreenService {
   private lastTrackId: string | null = null;
   private isMushafActive = false;
   private lastMushafTitle: string | null = null; // @ai
+  private lastMushafArtist: string | null = null; // @ai
   // @ai The Mushaf player that holds the lock screen entry. A new one is
   // made for every surah.
   private lastMushafPlayer: AudioPlayer | null = null;
@@ -204,7 +205,9 @@ class LockScreenService {
   async startSync(): Promise<void> {
     this.subscribeToStore();
     this.subscribeToMushafStore();
-    this.syncCurrentState();
+    if (!this.syncInitialMushafState()) {
+      this.syncCurrentState();
+    }
 
     if (__DEV__) console.log('[LockScreenService] Sync started');
   }
@@ -234,9 +237,7 @@ class LockScreenService {
     }
 
     this.lastTrackId = null;
-    this.isMushafActive = false;
-    this.lastMushafTitle = null; // @ai
-    this.lastMushafPlayer = null; // @ai
+    this.clearMushafState();
 
     if (__DEV__) console.log('[LockScreenService] Sync stopped');
   }
@@ -325,12 +326,51 @@ class LockScreenService {
 
   // ========== PRIVATE ==========
 
+  private clearMushafState(): void {
+    this.isMushafActive = false;
+    this.lastMushafTitle = null;
+    this.lastMushafArtist = null;
+    this.lastMushafPlayer = null;
+  }
+
   private clearPlayer(player: AudioPlayer | null): void {
     try {
       player?.clearLockScreenControls();
     } catch {
       // Player may already be removed
     }
+  }
+
+  /**
+   * Restore the Mushaf lock screen entry if startSync() runs while verse audio
+   * is already active (for example after an ExpoAudioProvider handover), so the
+   * main player does not steal the entry.
+   */
+  private syncInitialMushafState(): boolean {
+    if (typeof useMushafPlayerStore.getState !== 'function') return false;
+    const mushaf = useMushafPlayerStore.getState();
+    if (!mushaf) return false;
+    const activeSource = audioCoordinator.getActiveSource?.();
+    const mushafOwnsPlayback =
+      (mushaf.playbackState === 'playing' &&
+        activeSource !== 'main' &&
+        activeSource !== 'adhkar') ||
+      (mushaf.playbackState === 'paused' && activeSource === 'mushaf');
+    if (!mushafOwnsPlayback) return false;
+
+    const mushafPlayer = mushafAudioService.getPlayer();
+    if (!mushafPlayer) return false;
+
+    this.isMushafActive = true;
+    const title = mushafLockScreenTitle(mushaf);
+    const artist = mushafArtist(mushaf.reciterName);
+    const initialTitle = title ?? surahNameOf(mushaf.currentSurah) ?? 'Quran';
+    if (this.activateMushafPlayer(initialTitle, artist)) {
+      this.lastMushafPlayer = mushafPlayer;
+      this.lastMushafTitle = title;
+      this.lastMushafArtist = artist;
+    }
+    return true;
   }
 
   private syncCurrentState(): void {
@@ -443,9 +483,9 @@ class LockScreenService {
     // @ai-end
   }
 
-  private activateMushafPlayer(title: string, artist: string): void {
+  private activateMushafPlayer(title: string, artist: string): boolean {
     const player = mushafAudioService.getPlayer();
-    if (!player) return;
+    if (!player) return false;
 
     // Deactivate main player first
     this.clearPlayer(expoAudioService.getPlayer());
@@ -461,12 +501,14 @@ class LockScreenService {
         showSeekForward: false,
         showSeekBackward: false,
       });
+      return true;
     } catch (error) {
       if (__DEV__)
         console.warn(
           '[LockScreenService] Failed to activate mushaf player:',
           error,
         );
+      return false;
     }
   }
 
@@ -516,12 +558,10 @@ class LockScreenService {
       if (this.isMushafActive) {
         if (
           state.playback?.state !== 'playing' ||
-          audioCoordinator.getActiveSource() !== 'main'
+          audioCoordinator.getActiveSource?.() !== 'main'
         )
           return;
-        this.isMushafActive = false;
-        this.lastMushafTitle = null;
-        this.lastMushafPlayer = null;
+        this.clearMushafState();
         this.clearPlayer(mushafAudioService.getPlayer());
         this.lastTrackId = null;
       }
@@ -533,7 +573,7 @@ class LockScreenService {
       if (this.adhkarPlayer) {
         if (
           state.playback?.state !== 'playing' ||
-          audioCoordinator.getActiveSource() === 'adhkar'
+          audioCoordinator.getActiveSource?.() === 'adhkar'
         )
           return;
         this.dropAdhkarEntry();
@@ -550,27 +590,53 @@ class LockScreenService {
   private subscribeToMushafStore(): void {
     this.mushafStoreUnsubscribe = useMushafPlayerStore.subscribe(state => {
       const {playbackState, reciterName} = state; // @ai
+      const activeSource = audioCoordinator.getActiveSource?.();
 
-      // Detect mushaf becoming active
-      if (playbackState === 'playing' || playbackState === 'loading') {
+      // A held adhkar entry blocks mushaf updates until verse audio actually
+      // plays and has taken the coordinator (same rule as subscribeToStore).
+      if (this.adhkarPlayer) {
+        if (playbackState !== 'playing' || activeSource === 'adhkar') return;
+        this.dropAdhkarEntry();
+      }
+
+      // Detect mushaf becoming active. Only 'playing' claims the lock screen
+      // when the Mushaf does not already hold it: 'loading' alone (e.g. Next on
+      // the last verse while paused, or a start awaiting timings while another
+      // player plays) must not flip isMushafActive or steal lock screen controls.
+      if (
+        playbackState === 'playing' &&
+        activeSource !== 'main' &&
+        activeSource !== 'adhkar'
+      ) {
         if (!this.isMushafActive) {
           this.isMushafActive = true;
           if (__DEV__)
             console.log('[LockScreenService] Mushaf override activated');
         }
-        // Also on a paused to playing resume, which keeps isMushafActive.
-        if (
-          this.adhkarPlayer &&
-          audioCoordinator.getActiveSource() !== 'adhkar'
-        )
-          this.dropAdhkarEntry();
+      }
+
+      if (!this.isMushafActive) return;
+
+      // Detect mushaf becoming idle — revert to main player
+      if (playbackState === 'idle') {
+        this.clearMushafState();
+
+        // Clear mushaf lock screen and restore main player, unless adhkar
+        // holds the lock screen.
+        this.clearPlayer(mushafAudioService.getPlayer());
+        this.lastTrackId = null;
+        if (!this.adhkarPlayer) this.syncCurrentState();
+
+        if (__DEV__) console.log('[LockScreenService] Mushaf override cleared');
+        return;
       }
 
       // @ai-start
-      // Update metadata when the title changes: a new verse, or a new surah
-      // even when it has no verse tracking (it must not keep the previous
-      // surah's title).
-      const title = this.isMushafActive ? mushafLockScreenTitle(state) : null;
+      // Update metadata when the title or artist changes: a new verse, a new
+      // surah even when it has no verse tracking (it must not keep the previous
+      // surah's title), or a reciter/language change.
+      const title = mushafLockScreenTitle(state);
+      const artist = mushafArtist(reciterName);
       // Verse audio that is playing takes the lock screen. Before this the
       // Mushaf player only ever had its metadata updated, which does nothing
       // on a player that does not hold the entry: the lock screen kept
@@ -583,28 +649,42 @@ class LockScreenService {
       // headphone buttons did nothing until Play was tapped in the app.
       const mushafPlayer = mushafAudioService.getPlayer();
       if (
-        this.isMushafActive &&
         (playbackState === 'playing' || playbackState === 'paused') &&
+        activeSource !== 'main' &&
+        activeSource !== 'adhkar' &&
         mushafPlayer &&
         mushafPlayer !== this.lastMushafPlayer
       ) {
-        this.lastMushafPlayer = mushafPlayer;
-        this.activateMushafPlayer(
-          title ??
-            this.lastMushafTitle ??
-            surahNameOf(state.currentSurah) ??
-            'Quran',
-          mushafArtist(reciterName),
-        );
+        const initialTitle =
+          title ?? surahNameOf(state.currentSurah) ?? 'Quran';
+        if (this.activateMushafPlayer(initialTitle, artist)) {
+          this.lastMushafPlayer = mushafPlayer;
+          this.lastMushafTitle = title;
+          this.lastMushafArtist = artist;
+          return;
+        }
+        this.lastMushafPlayer = null;
       }
-      if (title && title !== this.lastMushafTitle) {
+      // Wait until a newly created surah player claims the lock screen before
+      // pushing metadata updates to it (updateLockScreenMetadata is a no-op
+      // while a player does not hold the entry).
+      if (
+        this.lastMushafPlayer !== null &&
+        mushafPlayer !== this.lastMushafPlayer
+      ) {
+        return;
+      }
+      if (
+        title &&
+        (title !== this.lastMushafTitle || artist !== this.lastMushafArtist)
+      ) {
         this.lastMushafTitle = title;
+        this.lastMushafArtist = artist;
         try {
-          const player = mushafAudioService.getPlayer();
-          if (player) {
-            player.updateLockScreenMetadata({
+          if (mushafPlayer) {
+            mushafPlayer.updateLockScreenMetadata({
               title,
-              artist: mushafArtist(reciterName),
+              artist,
             });
           }
         } catch {
@@ -612,21 +692,6 @@ class LockScreenService {
         }
       }
       // @ai-end
-
-      // Detect mushaf becoming idle — revert to main player
-      if (this.isMushafActive && playbackState === 'idle') {
-        this.isMushafActive = false;
-        this.lastMushafTitle = null; // @ai
-        this.lastMushafPlayer = null; // @ai
-
-        // Clear mushaf lock screen and restore main player, unless adhkar
-        // holds the lock screen.
-        this.clearPlayer(mushafAudioService.getPlayer());
-        this.lastTrackId = null;
-        if (!this.adhkarPlayer) this.syncCurrentState();
-
-        if (__DEV__) console.log('[LockScreenService] Mushaf override cleared');
-      }
     });
   }
 
@@ -653,9 +718,7 @@ class LockScreenService {
         this.adhkarSession = session;
         // adhkarWillPlay leaves the mushaf 'paused', not 'idle', so its
         // override would otherwise outlive it and restore main on a later stop.
-        this.isMushafActive = false;
-        this.lastMushafTitle = null; // @ai
-        this.lastMushafPlayer = null; // @ai
+        this.clearMushafState();
         this.clearPlayer(expoAudioService.getPlayer());
         this.clearPlayer(mushafAudioService.getPlayer());
         player.setActiveForLockScreen(true, metadata, {
@@ -732,6 +795,15 @@ class LockScreenService {
       });
   }
 
+  private isMushafTakingOver(): boolean {
+    if (audioCoordinator.getActiveSource?.() === 'mushaf') return true;
+    const playbackState =
+      typeof useMushafPlayerStore.getState === 'function'
+        ? useMushafPlayerStore.getState()?.playbackState
+        : undefined;
+    return playbackState === 'playing' || playbackState === 'loading';
+  }
+
   /**
    * Remove the adhkar entry and restore the main player's. A no-op when the
    * entry already went to another source, and main is not restored over a
@@ -745,7 +817,9 @@ class LockScreenService {
     this.adhkarTrackControls = null;
     this.adhkarActive = false;
     this.lastTrackId = null;
-    if (!this.isMushafActive) this.syncCurrentState();
+    if (!this.isMushafActive && !this.isMushafTakingOver()) {
+      this.syncCurrentState();
+    }
   }
 }
 
