@@ -188,6 +188,10 @@ class LockScreenService {
   private adhkarSession: AdhkarSession | null = null;
   // The next / previous last given to the adhkar entry; null when off.
   private adhkarTrackControls: AdhkarTrackControls | null = null;
+  // Set when clearAdhkar() skips restoring main because the Mushaf is taking
+  // over (e.g. 'loading'). Flushed if the Mushaf settles into 'idle'/'paused'
+  // without claiming the lock screen.
+  private restoreMainAfterMushafLoad = false;
 
   private constructor() {}
 
@@ -237,6 +241,7 @@ class LockScreenService {
     }
 
     this.lastTrackId = null;
+    this.restoreMainAfterMushafLoad = false;
     this.clearMushafState();
 
     if (__DEV__) console.log('[LockScreenService] Sync stopped');
@@ -434,6 +439,7 @@ class LockScreenService {
   }): void {
     const player = expoAudioService.getPlayer();
     if (!player) return;
+    this.restoreMainAfterMushafLoad = false;
 
     const metadata = this.mainMetadata(track);
     const options = {
@@ -486,6 +492,7 @@ class LockScreenService {
   private activateMushafPlayer(title: string, artist: string): boolean {
     const player = mushafAudioService.getPlayer();
     if (!player) return false;
+    this.restoreMainAfterMushafLoad = false;
 
     // Deactivate main player first
     this.clearPlayer(expoAudioService.getPlayer());
@@ -571,9 +578,11 @@ class LockScreenService {
       // The coordinator decides who plays: right after adhkarWillPlay paused
       // the main player, its store can still read 'playing' for a moment.
       if (this.adhkarPlayer) {
+        const activeSource = audioCoordinator.getActiveSource?.();
         if (
           state.playback?.state !== 'playing' ||
-          audioCoordinator.getActiveSource?.() === 'adhkar'
+          activeSource === 'adhkar' ||
+          activeSource === 'mushaf'
         )
           return;
         this.dropAdhkarEntry();
@@ -595,7 +604,12 @@ class LockScreenService {
       // A held adhkar entry blocks mushaf updates until verse audio actually
       // plays and has taken the coordinator (same rule as subscribeToStore).
       if (this.adhkarPlayer) {
-        if (playbackState !== 'playing' || activeSource === 'adhkar') return;
+        if (
+          playbackState !== 'playing' ||
+          activeSource === 'adhkar' ||
+          activeSource === 'main'
+        )
+          return;
         this.dropAdhkarEntry();
       }
 
@@ -608,6 +622,7 @@ class LockScreenService {
         activeSource !== 'main' &&
         activeSource !== 'adhkar'
       ) {
+        this.restoreMainAfterMushafLoad = false;
         if (!this.isMushafActive) {
           this.isMushafActive = true;
           if (__DEV__)
@@ -615,7 +630,16 @@ class LockScreenService {
         }
       }
 
-      if (!this.isMushafActive) return;
+      if (!this.isMushafActive) {
+        if (
+          this.restoreMainAfterMushafLoad &&
+          (playbackState === 'idle' || playbackState === 'paused')
+        ) {
+          this.restoreMainAfterMushafLoad = false;
+          if (!this.adhkarPlayer) this.syncCurrentState();
+        }
+        return;
+      }
 
       // Detect mushaf becoming idle — revert to main player
       if (playbackState === 'idle') {
@@ -716,6 +740,7 @@ class LockScreenService {
       } else {
         this.adhkarPlayer = player;
         this.adhkarSession = session;
+        this.restoreMainAfterMushafLoad = false;
         // adhkarWillPlay leaves the mushaf 'paused', not 'idle', so its
         // override would otherwise outlive it and restore main on a later stop.
         this.clearMushafState();
@@ -817,8 +842,12 @@ class LockScreenService {
     this.adhkarTrackControls = null;
     this.adhkarActive = false;
     this.lastTrackId = null;
-    if (!this.isMushafActive && !this.isMushafTakingOver()) {
-      this.syncCurrentState();
+    if (!this.isMushafActive) {
+      if (this.isMushafTakingOver()) {
+        this.restoreMainAfterMushafLoad = true;
+      } else {
+        this.syncCurrentState();
+      }
     }
   }
 }
