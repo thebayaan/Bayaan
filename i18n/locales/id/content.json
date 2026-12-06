@@ -1,0 +1,611 @@
+{
+  "errors": {
+    "title": "Kesalahan",
+    "unexpected": "Terjadi kesalahan tak terduga. Silakan coba lagi.",
+    "storageLoadFailed": "Gagal memuat informasi penyimpanan",
+    "timestampsUnavailable": "Penanda waktu tidak tersedia untuk qari ini pada surah ini. Coba qari lain."
+  },
+  "toasts": {
+    "showingInHafs": "Ditampilkan dalam riwayat Hafs",
+    "nowReading": "Sedang dibaca"
+  },
+  "importAudio": {
+    "fileImported": "File Diimpor",
+    "editDetails": "Edit Detail"
+  },
+  "uploads": {
+    "unknownReciter": "Tidak Diketahui",
+    "categories": {
+      "dua": "Doa",
+      "lecture": "Ceramah",
+      "tafsir": "Tafsir",
+      "other": "Tilawah"
+    }
+  },
+  "units": {
+    "bytes": "{{value}} Byte",
+    "kb": "{{value}} KB",
+    "mb": "{{value}} MB",
+    "gb": "{{value}} GB"
+  },
+  "duration": {
+    "hoursMinutes": "{{hours}} jam {{minutes}} mnt",
+    "hours": "{{hours}} jam",
+    "minutes": "{{minutes}} mnt"
+  },
+  "systemPlaylists": {
+    "readyToPlay": "Siap diputar",
+    "selectReciters": "Pilih qari untuk diputar",
+    "morningReflections": {
+      "title": "Renungan Pagi",
+      "description": "Awali hari Anda dengan surah-surah yang menenangkan serta menumbuhkan syukur dan harapan"
+    },
+    "quickListen": {
+      "title": "Dengar Singkat",
+      "subtitle": "5–15 menit",
+      "description": "Ideal untuk sesi mendengarkan singkat saat perjalanan atau waktu istirahat"
+    },
+    "heartSofteners": {
+      "title": "Pelembut Hati",
+      "description": "Tilawah yang menyentuh dan syahdu untuk menggugah jiwa"
+    },
+    "storiesProphets": {
+      "title": "Kisah Para Nabi",
+      "description": "Surah-surah yang memuat kisah para utusan Allah"
+    },
+    "protectionHealing": {
+      "title": "Perlindungan & Kesembuhan",
+      "description": "Surah-surah untuk ruqyah dan memohon perlindungan kepada Allah"
+    },
+    "mostLoved": {
+      "title": "Paling Disukai",
+      "description": "Pilihan favorit komunitas yang dekat di hati pendengar di seluruh dunia"
+    },
+    "eveningSerenity": {
+      "title": "Ketenangan Petang",
+      "description": "Surah-surah yang damai dan menenteramkan untuk renungan di waktu petang"
+    },
+    "fridayEssentials": {
+      "title": "Amalan Jumat",
+      "description": "Surah Al-Kahfi dan tilawah sunah lainnya untuk hari Jumat"
+    },
+    "focusStudy": {
+      "title": "Fokus & Belajar",
+      "description": "Tilawah yang tenang dan jelas, ideal didengarkan sambil beraktivitas atau belajar"
+    },
+    "juzAmma": {
+      "title": "Juz 'Amma",
+      "subtitle": "Juz ke-30",
+      "description": "Kumpulan lengkap surah-surah pendek dari juz terakhir"
+    },
+    "memorizationStation": {
+      "title": "Pojok Hafalan",
+      "description": "Surah-surah pendek yang ideal bagi pemula dalam menghafal Al-Qur'an"
+    },
+    "appEssentials": {
+      "title": "Pilihan Utama {{appName}}",
+      "description": "Rekomendasi terbaik kami untuk setiap pendengar"
+    }
+  },
+  "onboarding": {
+    "welcome": {
+      "title": "Selamat Datang di {{appName}}",
+      "subtitle": "Babak Baru",
+      "description": "Mushaf yang indah, sorotan ayat, terjemahan kata demi kata, dzikir, suara sekitar, dan banyak lagi."
+    },
+    "mushaf": {
+      "title": "Mushaf",
+      "description": "Layar baca khusus dengan Rasm Utsmani lengkap, pewarnaan tajwid yang indah, dan mode baca yang khusyuk."
+    },
+    "highlighting": {
+      "title": "Ikuti Bacaan",
+      "description": "Setiap ayat disorot selaras dengan tilawah agar Anda tidak kehilangan posisi bacaan. Tersedia untuk sebagian besar qari favorit Anda, dan segera hadir untuk semua qari."
+    },
+    "memorize": {
+      "title": "Dengar untuk Menghafal",
+      "description": "Ulangi satu ayat, putar rentang ayat, atau ulangi satu halaman penuh. Sempurna untuk tahfidz dan murajaah."
+    },
+    "uploads": {
+      "title": "Tilawah Pribadi",
+      "description": "Impor rekaman audio Anda sendiri, lengkapi label surah dan qari, lalu kelola koleksi pribadi Anda."
+    },
+    "ambient": {
+      "title": "Suara Sekitar",
+      "description": "Padukan suara alam yang menenangkan seperti hujan, laut, hutan, dan lainnya bersama tilawah untuk pengalaman yang lebih fokus."
+    },
+    "verseInteractions": {
+      "title": "Interaksi Ayat",
+      "description": "Tandai, sorot, catat, salin, dan bagikan ayat mana saja. Semua anotasi Anda tersinkronisasi di seluruh aplikasi."
+    },
+    "adhkar": {
+      "title": "Dzikir",
+      "description": "Koleksi lengkap Hisnul Muslim dengan pemutaran audio, mode Putar Semua, dan daftar favorit tersimpan."
+    },
+    "wbw": {
+      "title": "Kata demi Kata",
+      "description": "Ketuk kata mana pun untuk melihat arti, transliterasi, dan tata bahasanya — langsung di mushaf atau pemutar."
+    },
+    "translations": {
+      "title": "Terjemahan & Tafsir",
+      "description": "Jelajahi puluhan terjemahan dan tafsir ulama dalam berbagai bahasa, semuanya dapat diunduh untuk dibaca offline."
+    },
+    "themes": {
+      "title": "Sorotan Tematik",
+      "description": "Ayat diberi warna berdasarkan tema sehingga Anda dapat melihat struktur dan pokok bahasan tiap surah secara sekilas."
+    },
+    "indopak": {
+      "title": "Khat IndoPak",
+      "description": "Beralih ke khat Nasta'liq IndoPak di mushaf untuk gaya penulisan yang digunakan di Asia Selatan."
+    },
+    "widgets": {
+      "title": "Widget",
+      "description": "Lanjutkan Mendengarkan, Ayat Hari Ini, Tasbih, sesi dzikir interaktif, dan lainnya di Layar Utama Anda. Di iPhone juga tersedia widget Layar Kunci, kontrol, dan Siri."
+    },
+    "carplay": {
+      "title": "CarPlay & Android Auto",
+      "description": "Putar qari, surah, daftar putar, dan unduhan dari layar mobil Anda, atau cukup minta dengan suara Anda."
+    },
+    "arabic": {
+      "title": "Kini dalam Bahasa Arab",
+      "description": "Aplikasi kini tersedia dalam bahasa Arab dengan tata letak kanan-ke-kiri. Mengikuti bahasa perangkat Anda dan dapat diubah kapan saja di Pengaturan › Bahasa."
+    },
+    "adhkarPlayback": {
+      "title": "Dzikir di Mana Saja",
+      "description": "Putar Semua tetap berjalan di seluruh aplikasi dan Layar Kunci, dengan Aktivitas Langsung di iPhone. Dzikir pagi, petang, dan doa Al-Qur'an kini dilantunkan oleh Misyari Rasyid Al-Afasy."
+    },
+    "mushaf1440": {
+      "title": "Mushaf 1440",
+      "description": "Cetakan Madinah 1441H, huruf demi huruf, lengkap dengan pewarnaan tajwid dan pelacakan tilawah. Anda juga dapat menebalkan teks dan menyorot lafaz Allah."
+    },
+    "search": {
+      "title": "Pencarian Lebih Cerdas",
+      "description": "Setiap bilah pencarian kini menampilkan hasil terbaik di urutan teratas, memaklumi salah ketik, mengabaikan harakat, serta mengenali nomor surah dan julukan seperti “tabarak”."
+    },
+    "ipad": {
+      "title": "Desain Ulang untuk iPad",
+      "description": "Bilah samping menggantikan bilah tab, pemutar tampil dalam tampilan terbagi, dan mode lanskap menampilkan dua halaman mushaf berhadapan seperti mushaf cetak."
+    },
+    "downloads": {
+      "title": "Unduhan Offline",
+      "description": "Unduh surah satuan atau seluruh daftar putar agar Anda dapat mendengarkan tanpa koneksi internet."
+    },
+    "playlists": {
+      "title": "Daftar Putar",
+      "description": "Buat daftar putar kustom, atur ulang urutan trek, dan bangun rutinitas mendengarkan Anda sendiri."
+    }
+  },
+  "categories": {
+    "juzAmma": {
+      "title": "Juz 'Amma",
+      "description": "37 surah terakhir dalam Al-Qur'an"
+    },
+    "sevenLong": {
+      "title": "Tujuh Surah Panjang",
+      "description": "As-Sab' Ath-Thiwal"
+    },
+    "heartOfQuran": {
+      "title": "Jantung Al-Qur'an",
+      "description": "Surah-surah paling menggugah"
+    },
+    "dailyAdhkar": {
+      "title": "Dzikir Harian",
+      "description": "Surah yang lazim dibaca setiap hari"
+    },
+    "prophets": {
+      "title": "Kisah Para Nabi"
+    },
+    "mercy": {
+      "title": "Rahmat dan Ampunan"
+    },
+    "faith": {
+      "title": "Iman dan Akidah"
+    },
+    "short": {
+      "title": "Surah Pendek",
+      "description": "Kurang dari 20 ayat"
+    },
+    "medium": {
+      "title": "Surah Sedang",
+      "description": "20–100 ayat"
+    },
+    "long": {
+      "title": "Surah Panjang",
+      "description": "Lebih dari 100 ayat"
+    },
+    "meccan": {
+      "title": "Surah Makkiyah Pilihan"
+    },
+    "medinan": {
+      "title": "Surah Madaniyah Pilihan"
+    },
+    "mostRecited": {
+      "title": "Paling Sering Dibaca"
+    },
+    "mostLoved": {
+      "title": "Paling Disukai Komunitas"
+    },
+    "browse": {
+      "juzAmma": "Juz 'Amma",
+      "dailyAdhkar": "Dzikir Harian",
+      "prophets": "Kisah Para Nabi",
+      "heartOfQuran": "Jantung Al-Qur'an",
+      "mostRecited": "Paling Sering Dibaca",
+      "short": "Surah Pendek",
+      "meccan": "Surah Makkiyah",
+      "medinan": "Surah Madaniyah"
+    }
+  },
+  "juz": {
+    "amma": "Juz 'Amma"
+  },
+  "recitation": {
+    "styles": {
+      "murattal": "Murattal",
+      "mojawwad": "Mujawwad",
+      "molim": "Mu'allim",
+      "hadr": "Hadr"
+    },
+    "recordingTypes": {
+      "studio": "Studio",
+      "salah": "Salat"
+    }
+  },
+  "allahHighlight": {
+    "gold": "Emas",
+    "emerald": "Zamrud",
+    "blue": "Biru",
+    "rose": "Mawar"
+  },
+  "readingThemes": {
+    "default": "Krem",
+    "parchment": "Perkamen",
+    "white": "Putih",
+    "sage": "Hijau Sage",
+    "rose": "Mawar",
+    "cool": "Abu-abu Sejuk",
+    "sand": "Pasir",
+    "darkDefault": "Biru Tua",
+    "darkSepia": "Sepia Gelap",
+    "oled": "Hitam Pekat",
+    "darkSage": "Sage Gelap",
+    "charcoal": "Arang",
+    "indigo": "Nila",
+    "darkAmber": "Amber Gelap"
+  },
+  "adhkarTags": {
+    "daily": "Dzikir Harian",
+    "prayer": "Salat",
+    "protection": "Perlindungan",
+    "health": "Kesehatan & Kesembuhan",
+    "travel": "Perjalanan",
+    "food": "Makanan & Minuman",
+    "social": "Sosial",
+    "nature": "Alam",
+    "spiritual": "Spiritual",
+    "home": "Rumah & Keluarga",
+    "clothing": "Pakaian",
+    "general": "Umum"
+  },
+  "rewayah": {
+    "short": {
+      "hafs": "Hafs",
+      "shubah": "Syu'bah",
+      "al-bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "warsh": "Warsy",
+      "qalun": "Qalun",
+      "al-duri-abi-amr": "Ad-Duri (Abu 'Amr)",
+      "al-susi": "As-Susi",
+      "hisham": "Hisyam",
+      "ibn-dhakwan": "Ibnu Dzakwan",
+      "khalaf-an-hamzah": "Khalaf (Hamzah)",
+      "khallad": "Khallad",
+      "al-duri-al-kisai": "Ad-Duri (Al-Kisa'i)",
+      "abu-al-harith": "Abu Al-Harits",
+      "ibn-jammaz": "Ibnu Jammaz",
+      "ibn-wardan": "Ibnu Wardan",
+      "rawh": "Rauh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    },
+    "long": {
+      "hafs": "Hafs 'an 'Ashim",
+      "shubah": "Syu'bah 'an 'Ashim",
+      "al-bazzi": "Al-Bazzi 'an Ibnu Katsir",
+      "qunbul": "Qunbul 'an Ibnu Katsir",
+      "warsh": "Warsy 'an Nafi'",
+      "qalun": "Qalun 'an Nafi'",
+      "al-duri-abi-amr": "Ad-Duri 'an Abu 'Amr",
+      "al-susi": "As-Susi 'an Abu 'Amr",
+      "hisham": "Hisyam 'an Ibnu 'Amir",
+      "ibn-dhakwan": "Ibnu Dzakwan 'an Ibnu 'Amir",
+      "khalaf-an-hamzah": "Khalaf 'an Hamzah",
+      "khallad": "Khallad 'an Hamzah",
+      "al-duri-al-kisai": "Ad-Duri 'an Al-Kisa'i",
+      "abu-al-harith": "Abu Al-Harits 'an Al-Kisa'i",
+      "ibn-jammaz": "Ibnu Jammaz 'an Abu Ja'far",
+      "ibn-wardan": "Ibnu Wardan 'an Abu Ja'far",
+      "rawh": "Rauh 'an Ya'qub",
+      "ruwais": "Ruwais 'an Ya'qub",
+      "idris": "Idris 'an Khalaf Al-Bazzar",
+      "ishaq": "Ishaq 'an Khalaf Al-Bazzar"
+    },
+    "description": {
+      "hafs": "Bacaan standar yang digunakan oleh sebagian besar dunia Islam",
+      "shubah": "Riwayat Kufah kedua dari 'Ashim",
+      "al-bazzi": "Riwayat Makkah dari Ibnu Katsir, dibaca di Makkah dan Yaman",
+      "qunbul": "Riwayat Makkah kedua dari Ibnu Katsir",
+      "warsh": "Riwayat Madinah dari Nafi' — dominan di seluruh Afrika Utara",
+      "qalun": "Riwayat Madinah kedua dari Nafi' — dibaca di Libya dan sebagian Tunisia",
+      "al-duri-abi-amr": "Riwayat Basrah dari Abu 'Amr — umum di Sudan dan sebagian Afrika Barat",
+      "al-susi": "Riwayat Basrah kedua dari Abu 'Amr",
+      "hisham": "Riwayat Damaskus dari Ibnu 'Amir",
+      "ibn-dhakwan": "Riwayat Damaskus kedua dari Ibnu 'Amir",
+      "khalaf-an-hamzah": "Riwayat Kufah dari Hamzah",
+      "khallad": "Riwayat Kufah kedua dari Hamzah",
+      "al-duri-al-kisai": "Riwayat Kufah dari Al-Kisa'i (berbeda dari Ad-Duri 'an Abu 'Amr)",
+      "abu-al-harith": "Riwayat Kufah kedua dari Al-Kisa'i",
+      "ibn-jammaz": "Riwayat Madinah dari Abu Ja'far (Qira'at Sepuluh)",
+      "ibn-wardan": "Riwayat Madinah kedua dari Abu Ja'far (Qira'at Sepuluh)",
+      "rawh": "Riwayat Basrah dari Ya'qub (Qira'at Sepuluh)",
+      "ruwais": "Riwayat Basrah kedua dari Ya'qub (Qira'at Sepuluh)",
+      "idris": "Riwayat dari Khalaf Al-Bazzar (Qira'at Sepuluh)",
+      "ishaq": "Riwayat kedua dari Khalaf Al-Bazzar (Qira'at Sepuluh)"
+    }
+  },
+  "rewayat": {
+    "entries": {
+      "warsh-an-nafi": {
+        "displayName": "Warsy",
+        "description": "Riwayat Warsy dari Imam Nafi'"
+      },
+      "qalon-an-nafi": {
+        "displayName": "Qalun",
+        "description": "Riwayat Qalun dari Imam Nafi'"
+      },
+      "albizi-an-ibn-katheer": {
+        "displayName": "Al-Bazzi",
+        "description": "Riwayat Al-Bazzi dari Ibnu Katsir"
+      },
+      "qunbol-an-ibn-katheer": {
+        "displayName": "Qunbul",
+        "description": "Riwayat Qunbul dari Ibnu Katsir"
+      },
+      "aldori-an-abi-amr": {
+        "displayName": "Ad-Duri (Abu 'Amr)",
+        "description": "Riwayat Ad-Duri dari Abu 'Amr"
+      },
+      "assosi-an-abi-amr": {
+        "displayName": "As-Susi",
+        "description": "Riwayat As-Susi dari Abu 'Amr"
+      },
+      "ibn-thakwan-an-ibn-amer": {
+        "displayName": "Ibnu Dzakwan",
+        "description": "Riwayat Ibnu Dzakwan dari Ibnu 'Amir"
+      },
+      "hesham-an-ibn-amer": {
+        "displayName": "Hisyam",
+        "description": "Riwayat Hisyam dari Ibnu 'Amir"
+      },
+      "hafs-an-assem": {
+        "displayName": "Hafs",
+        "description": "Riwayat Hafs dari Imam 'Ashim"
+      },
+      "shubah-an-assem": {
+        "displayName": "Syu'bah",
+        "description": "Riwayat Syu'bah dari Imam 'Ashim"
+      },
+      "khalaf-an-hamzah": {
+        "displayName": "Khalaf (Hamzah)",
+        "description": "Riwayat Khalaf dari Hamzah"
+      },
+      "khallad-an-hamzah": {
+        "displayName": "Khallad",
+        "description": "Riwayat Khallad dari Hamzah"
+      },
+      "aldorai-an-alkisaai": {
+        "displayName": "Ad-Duri (Al-Kisa'i)",
+        "description": "Riwayat Ad-Duri dari Al-Kisa'i"
+      },
+      "abu-al-harith-an-alkisai": {
+        "displayName": "Abu Al-Harits",
+        "description": "Riwayat Abu Al-Harits dari Al-Kisa'i"
+      },
+      "ibn-jammaz-an-abi-jafar": {
+        "displayName": "Ibnu Jammaz",
+        "description": "Riwayat Ibnu Jammaz dari Abu Ja'far"
+      },
+      "ibn-wardan-an-abi-jafar": {
+        "displayName": "Ibnu Wardan",
+        "description": "Riwayat Ibnu Wardan dari Abu Ja'far"
+      },
+      "rowis-rawh-an-yakoob": {
+        "displayName": "Ruwais & Rauh",
+        "description": "Riwayat Ruwais dan Rauh dari Ya'qub Al-Hadhrami"
+      },
+      "rawh-an-yaqub": {
+        "displayName": "Rauh",
+        "description": "Riwayat Rauh dari Ya'qub Al-Hadhrami"
+      },
+      "ruwais-an-yaqub": {
+        "displayName": "Ruwais",
+        "description": "Riwayat Ruwais dari Ya'qub Al-Hadhrami"
+      },
+      "idris-an-khalaf": {
+        "displayName": "Idris",
+        "description": "Riwayat Idris dari Khalaf Al-Bazzar"
+      },
+      "ishaq-an-khalaf": {
+        "displayName": "Ishaq",
+        "description": "Riwayat Ishaq dari Khalaf Al-Bazzar"
+      }
+    },
+    "people": {
+      "nafi": "Nafi'",
+      "ibnKathir": "Ibnu Katsir",
+      "abuAmr": "Abu 'Amr",
+      "ibnAmir": "Ibnu 'Amir",
+      "asim": "'Ashim",
+      "hamzah": "Hamzah",
+      "kisai": "Al-Kisa'i",
+      "abuJafar": "Abu Ja'far",
+      "yaqub": "Ya'qub",
+      "khalafAlBazzar": "Khalaf Al-Bazzar",
+      "warsh": "Warsy",
+      "qalun": "Qalun",
+      "bazzi": "Al-Bazzi",
+      "qunbul": "Qunbul",
+      "duri": "Ad-Duri",
+      "susi": "As-Susi",
+      "ibnDhakwan": "Ibnu Dzakwan",
+      "hisham": "Hisyam",
+      "hafs": "Hafs",
+      "shubah": "Syu'bah",
+      "khalaf": "Khalaf",
+      "khallad": "Khallad",
+      "abuAlHarith": "Abu Al-Harits",
+      "ibnJammaz": "Ibnu Jammaz",
+      "ibnWardan": "Ibnu Wardan",
+      "ruwaisAndRawh": "Ruwais dan Rauh",
+      "rawh": "Rauh",
+      "ruwais": "Ruwais",
+      "idris": "Idris",
+      "ishaq": "Ishaq"
+    }
+  },
+  "adhkarShortTitles": {
+    "morningAndEvening": "Pagi & Petang",
+    "beforeSleep": "Sebelum Tidur",
+    "wakingUp": "Bangun Tidur",
+    "badDreams": "Mimpi Buruk",
+    "fearOfSleep": "Terkejut Saat Tidur",
+    "stirringAtNight": "Terbangun di Malam Hari",
+    "enteringRestroom": "Masuk Kamar Mandi",
+    "leavingRestroom": "Keluar Kamar Mandi",
+    "beforeWudu": "Sebelum Wudu",
+    "afterWudu": "Setelah Wudu",
+    "leavingHome": "Keluar Rumah",
+    "enteringHome": "Masuk Rumah",
+    "goingToMosque": "Menuju Masjid",
+    "enteringMosque": "Masuk Masjid",
+    "leavingMosque": "Keluar Masjid",
+    "hearingAdhan": "Mendengar Azan",
+    "openingPrayer": "Doa Iftitah",
+    "duringRuku": "Saat Ruku'",
+    "risingFromRuku": "Bangkit dari Ruku'",
+    "duringSujood": "Saat Sujud",
+    "betweenProstrations": "Duduk di Antara Dua Sujud",
+    "tashahhud": "Tasyahud",
+    "salawatInPrayer": "Shalawat dalam Salat",
+    "beforeSalam": "Sebelum Salam",
+    "afterPrayer": "Setelah Salat",
+    "sujoodTilawah": "Sujud Tilawah",
+    "qunut": "Qunut",
+    "afterWitr": "Setelah Witir",
+    "againstDistraction": "Waswas dalam Salat",
+    "gettingDressed": "Memakai Pakaian",
+    "newClothes": "Pakaian Baru",
+    "complimentingClothes": "Doa untuk Pakaian Baru",
+    "undressing": "Melepas Pakaian",
+    "beforeEating": "Sebelum Makan",
+    "afterEating": "Setelah Makan",
+    "breakingFast": "Berbuka Puasa",
+    "iftarInvitation": "Doa untuk Pemberi Buka",
+    "forHost": "Doa untuk Tuan Rumah",
+    "offeredDrink": "Doa untuk Pemberi Minum",
+    "decliningFood": "Saat Berpuasa Ditawari Makan",
+    "startingTravel": "Memulai Perjalanan",
+    "ridingVehicle": "Naik Kendaraan",
+    "duringJourney": "Selama Perjalanan",
+    "travelerAtDawn": "Musafir Menjelang Subuh",
+    "travelStop": "Singgah dalam Perjalanan",
+    "enteringTown": "Memasuki Kota",
+    "returningHome": "Pulang dari Perjalanan",
+    "forTraveler": "Doa untuk Musafir",
+    "leavingBehind": "Doa Musafir untuk yang Ditinggal",
+    "vehicleTrouble": "Saat Kendaraan Tergelincir",
+    "windBlowing": "Saat Angin Bertiup",
+    "whenRaining": "Saat Hujan Turun",
+    "afterRain": "Setelah Hujan",
+    "seekingRain": "Memohon Hujan (Istisqa)",
+    "drought": "Saat Kemarau",
+    "thunder": "Mendengar Petir",
+    "newMoon": "Melihat Hilal",
+    "firstFruits": "Melihat Buah Pertama",
+    "givingSalam": "Menyebarkan Salam",
+    "respondingToSalam": "Menjawab Salam",
+    "sneezing": "Saat Bersin",
+    "othersSneezing": "Saat Orang Lain Bersin",
+    "thankingOthers": "Berterima Kasih",
+    "loveForAllah": "Mencintai Karena Allah",
+    "receivingBlessing": "Menjawab Doa Keberkahan",
+    "receivingForgiveness": "Menjawab Doa Ampunan",
+    "afterBackbiting": "Doa untuk yang Dicela",
+    "offeredWealth": "Saat Ditawari Harta",
+    "praisingOthers": "Memuji Sesama Muslim",
+    "beingPraised": "Saat Dipuji",
+    "seeingMisfortune": "Melihat Orang Tertimpa Musibah",
+    "avoidingEvilEye": "Menghindari Penyakit 'Ain",
+    "leavingGathering": "Penutup Majelis",
+    "inGatherings": "Dalam Majelis",
+    "communityEtiquette": "Adab Bermasyarakat",
+    "worryAndGrief": "Gundah & Sedih",
+    "anguish": "Kesusahan Berat",
+    "anger": "Saat Marah",
+    "tragedy": "Saat Tertimpa Musibah",
+    "goodOrBadNews": "Kabar Baik atau Buruk",
+    "goodNews": "Kabar Gembira",
+    "surprise": "Saat Takjub",
+    "fear": "Saat Takut",
+    "disappointment": "Saat Kecewa",
+    "difficulty": "Menghadapi Kesulitan",
+    "pain": "Saat Merasa Sakit",
+    "rudenessWhileFasting": "Dicela Saat Berpuasa",
+    "fearOfHarm": "Takut dari Gangguan Orang",
+    "againstShaytan": "Berlindung dari Setan",
+    "foilingShaytan": "Menolak Tipu Daya Setan",
+    "fearOfShirk": "Takut Terjatuh pada Syirik",
+    "doubtInFaith": "Keraguan dalam Iman",
+    "againstDajjal": "Berlindung dari Dajjal",
+    "againstBadOmens": "Menolak Firasat Buruk",
+    "againstEnemy": "Doa Menghadapi Musuh",
+    "againstOppression": "Menghadapi Kezaliman",
+    "meetingAdversary": "Bertemu Musuh atau Penguasa",
+    "dogBarking": "Mendengar Gonggongan Anjing",
+    "animalsCalling": "Suara Ayam & Keledai",
+    "protectingChildren": "Doa Perlindungan Anak",
+    "excellenceOfDhikr": "Keutamaan Dzikir",
+    "excellenceOfSalawat": "Keutamaan Shalawat",
+    "glorifyingAllah": "Bertasbih kepada Allah",
+    "istighfar": "Istighfar",
+    "istikharah": "Istikharah",
+    "enteringMarket": "Masuk Pasar",
+    "settlingDebt": "Melunasi Utang",
+    "receivingLoan": "Doa untuk Pemberi Pinjaman",
+    "forGroom": "Doa untuk Pengantin",
+    "weddingNight": "Malam Pernikahan",
+    "newParents": "Ucapan Selamat Kelahiran",
+    "beforeIntimacy": "Sebelum Berhubungan Suami Istri",
+    "visitingSick": "Menjenguk Orang Sakit",
+    "rewardOfVisiting": "Keutamaan Menjenguk Orang Sakit",
+    "terminalIllness": "Orang Sakit Parah",
+    "forDyingPerson": "Talqin Menjelang Wafat",
+    "closingEyes": "Memejamkan Mata Jenazah",
+    "janazahPrayer": "Salat Jenazah",
+    "childJanazah": "Salat Jenazah Anak",
+    "condolences": "Takziah",
+    "placingInGrave": "Meletakkan Jenazah di Kubur",
+    "afterBurial": "Setelah Pemakaman",
+    "visitingGraves": "Ziarah Kubur",
+    "afterSinning": "Setelah Berbuat Dosa",
+    "talbiyah": "Talbiyah",
+    "atBlackStone": "Di Hajar Aswad",
+    "betweenCorners": "Di Antara Dua Rukun",
+    "safaAndMarwah": "Safa & Marwah",
+    "atMuzdalifah": "Di Muzdalifah",
+    "dayOfArafat": "Hari Arafah",
+    "stoningJamarat": "Melontar Jumrah",
+    "slaughtering": "Menyembelih Kurban"
+  }
+}
