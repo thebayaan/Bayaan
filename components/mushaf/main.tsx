@@ -641,7 +641,12 @@ export default function MushafViewer({
   initialVerseKey,
   onFirstContent, // @ai
 }: MushafViewerProps) {
-  useKeepAwake();
+  // @ai-start
+  // On Android the unmount-time deactivate rejects when the OS destroyed the
+  // Activity first ("The current activity is no longer available"). The
+  // library option catches that rejection; the screen lock is gone anyway.
+  useKeepAwake(undefined, {suppressDeactivateWarnings: true});
+  // @ai-end
   const {t} = useTranslation(['reader', 'common']);
   const [currentPage, setCurrentPage] = useState(initialPage);
   // @ai-start
@@ -885,7 +890,8 @@ export default function MushafViewer({
   // @ai — load verse annotations for every surah on the current page.
   // Nothing in the horizontal paged pipeline loaded the store before, so
   // bookmark tints never painted and the long-press sheet showed stale
-  // bookmark state on cold entry (tapping it then INSERTed a duplicate row).
+  // bookmark state on cold entry (tapping it then threw on the UNIQUE
+  // verse_key, before the insert became INSERT OR IGNORE).
   // Multi-surah aware because Juz-'Amma pages hold several surahs; the
   // continuous views' own per-surah loads become subset no-ops against this.
   const loadAnnotationsForSurahs = useVerseAnnotationsStore(
