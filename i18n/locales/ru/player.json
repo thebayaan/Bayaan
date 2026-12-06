@@ -1,0 +1,161 @@
+{
+  "queue": {
+    "empty": "Очередь пуста",
+    "verseShort": "Аят {{verse}}",
+    "nowPlaying": "Сейчас играет",
+    "upNext": "Далее",
+    "played": "Прослушано",
+    "remove": "Убрать «{{title}}» из очереди",
+    "playNext": "Воспроизвести следующим",
+    "repeatAll": "Повтор всех",
+    "repeatOne": "Повтор одного",
+    "moveUp": "Переместить вверх",
+    "moveDown": "Переместить вниз",
+    "reorder": "Изменить порядок: {{title}}",
+    "reorderHint": "Перетащите для перемещения в очереди",
+    "moreFor": "Ещё для «{{title}}»",
+    "clearUpNext": "Очистить «Далее»",
+    "nothingNext": "Дальше ничего нет"
+  },
+  "panes": {
+    "text": "Текст",
+    "queue": "Очередь",
+    "reciters": "Чтецы"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Намаз",
+      "studio": "Студия"
+    },
+    "untagged": "Без тегов",
+    "addRecitation": "Добавить запись",
+    "emptyTitle": "Записей пока нет",
+    "emptySubtitle": "Загружайте свои записи, чтобы видеть их здесь"
+  },
+  "uploadPlaceholder": {
+    "hint": "Добавьте теги к этой записи, чтобы видеть текст суры и сведения",
+    "editDetails": "Изменить сведения"
+  },
+  "verse": {
+    "footnote": "Примечание",
+    "footnoteContentUnavailable": "Текст примечания недоступен",
+    "footnoteDataUnavailable": "Данные примечания недоступны",
+    "wbwHafsNotice": "Пословный разбор показан по риваяту Хафс"
+  },
+  "reciterProfile": {
+    "shareMessage": "Слушайте {{name}} в {{appName}}",
+    "thisReciter": "этого чтеца",
+    "notFound": "Чтец не найден",
+    "notFoundHint": "Этот чтец сейчас недоступен в приложении.",
+    "myUploads": "Мои записи",
+    "sort": {
+      "asc": "Возр.",
+      "desc": "Убыв.",
+      "revelation": "Ниспосл."
+    },
+    "searchPlaceholder": "Поиск сур",
+    "noSurahsAvailable": "Нет доступных сур",
+    "noSurahsFound": "Суры не найдены",
+    "juzAmma": "Джуз Амма",
+    "playAll": "Слушать все",
+    "favorite": "В избранное",
+    "favorited": "В избранном",
+    "downloaded": "Загружено",
+    "surahCount_one": "{{count}} сура",
+    "surahCount_few": "{{count}} суры",
+    "surahCount_many": "{{count}} сур",
+    "surahCount_other": "{{count}} суры",
+    "rewayatCount_one": "{{count}} риваят",
+    "rewayatCount_few": "{{count}} риваята",
+    "rewayatCount_many": "{{count}} риваятов",
+    "rewayatCount_other": "{{count}} риваята",
+    "downloadAll": {
+      "alreadyTitle": "Уже загружены",
+      "alreadyMessage": "Все показанные суры уже загружены для этого риваята.",
+      "stoppedTitle": "Загрузка остановлена",
+      "stoppedMessage_one": "До остановки загружена {{count}} сура.",
+      "stoppedMessage_few": "До остановки загружено {{count}} суры.",
+      "stoppedMessage_many": "До остановки загружено {{count}} сур.",
+      "stoppedMessage_other": "До остановки загружено {{count}} суры.",
+      "finishedTitle": "Загрузка завершена",
+      "finishedMessage": "Загружено: {{downloaded}}, ошибок: {{failed}}. Нажмите снова, чтобы повторить загрузку оставшихся.",
+      "completeTitle": "Загрузка завершена",
+      "completeMessage": "Все суры чтеца {{reciter}} теперь доступны офлайн.",
+      "errorTitle": "Ошибка загрузки",
+      "errorMessage": "Некоторые файлы не удалось загрузить.",
+      "stoppedOnLeave": "Массовая загрузка остановлена",
+      "stoppedOnLeaveHint": "Откройте профиль чтеца снова, чтобы продолжить."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Другое",
+    "playAll": "Слушать все",
+    "resume": "Продолжить",
+    "hideInfo": "Скрыть детали",
+    "showInfo": "Показать детали",
+    "reciteTimes_one": "Читать {{count}} раз",
+    "reciteTimes_few": "Читать {{count}} раза",
+    "reciteTimes_many": "Читать {{count}} раз",
+    "reciteTimes_other": "Читать {{count}} раза",
+    "repeatTimes": "Повторить {{times}}×",
+    "dhikrCount_one": "{{count}} зикр",
+    "dhikrCount_few": "{{count}} зикра",
+    "dhikrCount_many": "{{count}} зикров",
+    "dhikrCount_other": "{{count}} зикра",
+    "tasbeeh": {
+      "a11yLabel": "Счётчик тасбиха, {{current}} из {{target}}",
+      "a11yHint": "Нажмите, чтобы увеличить счёт",
+      "complete": "Выполнено",
+      "tapToCount": "Нажимайте для счёта",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "Сбросить счётчик",
+      "resetA11yHint": "Сбрасывает счёт на ноль"
+    },
+    "a11y": {
+      "copyArabic": "Копировать арабский текст",
+      "addBookmark": "Добавить закладку",
+      "removeBookmark": "Удалить закладку",
+      "shareDhikr": "Поделиться зикром",
+      "layoutSettings": "Настройки отображения",
+      "playAudio": "Воспроизвести аудио",
+      "pauseAudio": "Приостановить аудио",
+      "enableRepeat": "Включить повтор",
+      "disableRepeat": "Отключить повтор",
+      "showInstruction": "Показать пояснение",
+      "hideInstruction": "Скрыть пояснение",
+      "playAll": "Слушать все",
+      "pauseAll": "Приостановить все",
+      "resumeAll": "Продолжить все"
+    }
+  },
+  "playback": {
+    "failedTitle": "Не удалось воспроизвести это чтение",
+    "failedHint": "Проверьте подключение к интернету и попробуйте снова."
+  },
+  "car": {
+    "ayahOf": "Аят {{ayah}} из {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Открывает полноэкранный плеер",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Открывает профиль чтеца",
+    "skipBack": "Назад на {{seconds}} секунд",
+    "skipForward": "Вперёд на {{seconds}} секунд",
+    "previous": "Предыдущий",
+    "next": "Следующий",
+    "love": "Нравится",
+    "displayOptions": "Параметры отображения",
+    "speed": "Скорость воспроизведения",
+    "repeat": "Повтор",
+    "repeatOff": "Выкл.",
+    "repeatAll": "Все",
+    "repeatOne": "Один",
+    "sleepTimer": "Таймер сна",
+    "ambient": "Фоновые звуки",
+    "followAlong": "Следовать за чтением",
+    "queue": "Очередь",
+    "moreOptions": "Ещё",
+    "closePlayer": "Закрыть плеер",
+    "openFullProfile": "Открыть полный профиль"
+  }
+}
