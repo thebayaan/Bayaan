@@ -11,7 +11,6 @@ interface MockFont {
 }
 
 const createdFonts: MockFont[] = [];
-const deferredDisposed: unknown[] = [];
 
 jest.mock('@shopify/react-native-skia', () => ({
   Skia: {
@@ -33,14 +32,6 @@ jest.mock('@shopify/react-native-skia', () => ({
   },
 }));
 
-jest.mock('../skiaDeferredDispose', () => ({
-  disposeAfterPendingDraws: (objects: ReadonlyArray<unknown>) => {
-    for (const obj of objects) {
-      if (obj != null) deferredDisposed.push(obj);
-    }
-  },
-}));
-
 import {
   clearSharedSurahDividerFontCache,
   getSharedSurahDividerFont,
@@ -51,7 +42,6 @@ describe('skiaDividerFontCache', () => {
   beforeEach(() => {
     clearSharedSurahDividerFontCache();
     createdFonts.length = 0;
-    deferredDisposed.length = 0;
   });
 
   it('reuses one cached SkFont across page turns and immediately disposes the measurement font', () => {
@@ -82,14 +72,16 @@ describe('skiaDividerFontCache', () => {
     expect(getSharedSurahDividerFontCacheSize()).toBe(1);
   });
 
-  it('evicts and defer-disposes oldest fonts when distinct widths exceed the cache bound', () => {
+  it('bounds cache size without disposing evicted SkFonts that mounted surfaces may still reference', () => {
     const typeface = {id: 'qc-2'} as unknown as SkTypeface;
-    const allocatedCachedFonts: unknown[] = [];
+    const allocatedCachedFonts: MockFont[] = [];
 
     for (let i = 0; i < 12; i++) {
       const entry = getSharedSurahDividerFont(typeface, 200 + i * 20, 0.4);
       expect(entry).not.toBeNull();
-      if (entry) allocatedCachedFonts.push(entry.dividerFont);
+      if (entry) {
+        allocatedCachedFonts.push(entry.dividerFont as unknown as MockFont);
+      }
     }
 
     expect(getSharedSurahDividerFontCacheSize()).toBe(6);
@@ -98,8 +90,9 @@ describe('skiaDividerFontCache', () => {
     expect(refFonts).toHaveLength(12);
     expect(refFonts.every(f => f.disposed)).toBe(true);
 
-    // The 6 oldest cached fonts were defer-disposed on eviction
-    expect(deferredDisposed).toEqual(allocatedCachedFonts.slice(0, 6));
+    // Evicted cached fonts are NOT eagerly disposed (avoids use-after-dispose
+    // when another mounted surface still holds a reference from useMemo).
+    expect(allocatedCachedFonts.every(f => !f.disposed)).toBe(true);
   });
 
   it('separates entries for distinct typeface instances at the same width', () => {

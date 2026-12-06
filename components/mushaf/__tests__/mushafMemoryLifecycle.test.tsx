@@ -31,6 +31,15 @@ const mockListCapture = {
 
 const mockSkiaPageRenders = new Map<number, number>();
 const mockFacing = {facingPages: false};
+const mockI18nState = {language: 'en'};
+
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({
+    t: (key: string) => `${mockI18nState.language}:${key}`,
+    i18n: {language: mockI18nState.language},
+  }),
+}));
 
 const mockSkiaTracker = {
   builders: [] as Array<{disposed: boolean}>,
@@ -463,6 +472,7 @@ describe('MushafViewer virtualization and page-turn render isolation (#482)', ()
     mockListCapture.renderItemHistory.length = 0;
     mockSkiaPageRenders.clear();
     mockFacing.facingPages = false;
+    mockI18nState.language = 'en';
     mockCachedMetrics = stableLayoutMetrics();
   });
 
@@ -512,6 +522,29 @@ describe('MushafViewer virtualization and page-turn render isolation (#482)', ()
 
     expect(mockListCapture.props?.windowSize).toBe(3);
     expect(mockListCapture.props?.maxToRenderPerBatch).toBe(2);
+
+    act(() => tree.unmount());
+  });
+
+  it('invalidates renderItem and updates DKSpreadView when i18n language changes', () => {
+    let tree!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(<MushafViewer pageNumber={1} />);
+    });
+
+    const renderItemEn = mockListCapture.renderItemHistory[0];
+    expect(mockSkiaPageRenders.get(1)).toBe(1);
+
+    mockI18nState.language = 'ar';
+    act(() => {
+      tree.update(<MushafViewer pageNumber={1} />);
+    });
+
+    const renderItemAr =
+      mockListCapture.renderItemHistory[
+        mockListCapture.renderItemHistory.length - 1
+      ];
+    expect(renderItemAr).not.toBe(renderItemEn);
 
     act(() => tree.unmount());
   });

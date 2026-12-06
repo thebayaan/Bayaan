@@ -466,6 +466,9 @@ const DKSpreadViewImpl: React.FC<{
   onTap,
   onFirstContent,
 }) => {
+  // Subscribe to i18n language changes so React.memo does not freeze
+  // localized surah/juz/page labels when the user switches language.
+  useTranslation('common');
   const spreadBg = isBookLayout ? edgeBg : cardColor;
   // Two facing pages report once, when both have content: half a spread is not
   // the page the user asked for. A page can report again (a remount of
@@ -658,7 +661,8 @@ export default function MushafViewer({
   // library option catches that rejection; the screen lock is gone anyway.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
   // @ai-end
-  const {t} = useTranslation(['reader', 'common']);
+  const {t, i18n: i18nInstance} = useTranslation(['reader', 'common']);
+  const language = i18nInstance?.language ?? i18n.language;
   const [currentPage, setCurrentPage] = useState(initialPage);
   // @ai-start
   // Read by the viewability handler, which must not change identity. A spread
@@ -962,6 +966,9 @@ export default function MushafViewer({
       pageBg,
       edgeBg,
       isBookLayout,
+      // language: recompute imperative i18n labels for ReadingPageView on switch
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      language,
       toggleImmersive,
       readingPageSize,
       firstContentOf,

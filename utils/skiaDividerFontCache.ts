@@ -1,7 +1,6 @@
 import {Skia, type SkFont, type SkTypeface} from '@shopify/react-native-skia';
 import {SURAH_DIVIDER_CHAR} from '@/constants/surahNameGlyphs';
 import {LruMap} from './lruMap';
-import {disposeAfterPendingDraws} from './skiaDeferredDispose';
 
 const REFERENCE_SIZE = 100;
 const MAX_DIVIDER_FONT_ENTRIES = 6;
@@ -31,18 +30,21 @@ function getTypefaceId(typeface: SkTypeface): number {
   return id;
 }
 
+// Intentionally does NOT explicitly `.dispose()` evicted `SkFont` entries:
+// callers retain `dividerFont` inside React `useMemo` across mounted surfaces
+// (e.g. Player SurahDivider behind Mushaf, or iPad Split View resize ticks),
+// so disposing on cache eviction during render would risk use-after-dispose.
+// `SkFont` is a tiny (~64 B) wrapper referencing the immortal
+// `quranCommonTypeface` and is safely finalized by JS GC once unreferenced.
 const dividerFontCache = new LruMap<string, CachedDividerFont>(
   MAX_DIVIDER_FONT_ENTRIES,
-  evicted => {
-    disposeAfterPendingDraws([evicted.dividerFont]);
-  },
 );
 
 /**
  * Returns a shared, bounded-cache `SkFont` sized so the surah ornament glyph
- * (`\uE000`) fits `width`. Disposes the temporary reference font immediately
- * after measurement and defer-disposes evicted entries so mounted pages do not
- * allocate or leak a new `SkFont` per page turn.
+ * (`\uE000`) fits `width`. Disposes the temporary measurement `refFont`
+ * immediately so mounted pages do not allocate or leak a new `SkFont` per page
+ * turn.
  */
 export function getSharedSurahDividerFont(
   qcTypeface: SkTypeface | null,
@@ -83,15 +85,10 @@ export function getSharedSurahDividerFont(
 }
 
 /**
- * Clears the shared divider font cache (disposing cached fonts after pending
- * draws). Intended for tests and typeface teardown.
+ * Clears the shared divider font cache. Intended for tests.
  */
 export function clearSharedSurahDividerFontCache(): void {
-  const entries = Array.from(dividerFontCache.values());
   dividerFontCache.clear();
-  if (entries.length > 0) {
-    disposeAfterPendingDraws(entries.map(entry => entry.dividerFont));
-  }
 }
 
 export function getSharedSurahDividerFontCacheSize(): number {
