@@ -13,7 +13,7 @@ import React, {
   useMemo,
   useReducer, // @ai
 } from 'react';
-import {Stack, useRouter} from 'expo-router';
+import {Stack, useNavigationContainerRef, useRouter} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -33,6 +33,14 @@ import {useTheme} from '@/hooks/useTheme';
 import {LocaleDirContext, ThemeProvider} from 'expo-router/react-navigation';
 // @ai-end
 import {PlayerHost} from '@/components/player/v2/PlayerHost';
+// @ai-start
+import {
+  openFromTabs,
+  registerNavigationContainer,
+  unregisterNavigationContainer,
+  type NavContainer,
+} from '@/services/navigation/openFromTabs';
+// @ai-end
 import {
   WhatsNewModal,
   WhatsNewModalRef,
@@ -227,6 +235,17 @@ function RootLayout() {
   // @ai-end
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
+  // @ai-start
+  // Lets sheets, the player and link handlers leave the Mushaf (or another
+  // root screen) before opening a tab route. Declared before the effects
+  // below that navigate.
+  const navigationContainer = useNavigationContainerRef();
+  useEffect(() => {
+    const container = navigationContainer as NavContainer;
+    registerNavigationContainer(container);
+    return () => unregisterNavigationContainer(container);
+  }, [navigationContainer]);
+  // @ai-end
   const initializationRef = useRef(false);
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
   const {theme, isDarkMode} = useTheme();
@@ -436,10 +455,11 @@ function RootLayout() {
           resetShareIntent();
           await hideSplash();
           showToast(i18n.t('app.filesImported', {count: audioFiles.length}));
-          // With the anchor, a Collection tab not opened yet (phone tabs are
-          // lazy) gets its home under Uploads. Without it Uploads was the
-          // first screen of that stack and showed no back arrow.
-          router.push('/collection/uploads', {withAnchor: true});
+          // The Mushaf may be open: pushed over it, Uploads would land in a
+          // second copy of the tabs with no way back. openFromTabs also
+          // passes withAnchor so a lazy Collection tab gets its home under
+          // Uploads and shows its back arrow. @ai
+          openFromTabs('/collection/uploads');
         }
       } catch (error) {
         console.error('[ShareIntent] Import failed:', error);

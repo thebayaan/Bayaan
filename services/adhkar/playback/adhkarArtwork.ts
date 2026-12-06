@@ -26,25 +26,33 @@ export function adhkarArtworkAsset(
   return assetId(images[listId]?.dark) ?? assetId(fallback);
 }
 
-const uris = new Map<string, string>();
+// An artwork URL the native now-playing layers can parse and load. On Android
+// release builds, expo-asset sets Asset.localUri to the bare drawable name
+// (no scheme) for bundled images; Kotlin reads artworkUrl as java.net.URL and
+// rejects bare names, data: URLs, and '', aborting lock screen updates.
+const LOADABLE_ARTWORK = /^(https?|file):\/\//i;
+
+const uris = new Map<string, string | null>();
 
 /** The artwork URL already resolved for this list, if any. */
 export function cachedAdhkarArtworkUri(listId: string): string | undefined {
-  return uris.get(listId);
+  return uris.get(listId) ?? undefined;
 }
 
 /** Resolves (once per list) a file URL the native layers can load. */
 export async function loadAdhkarArtworkUri(
   listId: string,
 ): Promise<string | null> {
-  const cached = uris.get(listId);
-  if (cached) return cached;
+  if (uris.has(listId)) return uris.get(listId) ?? null;
   const id = adhkarArtworkAsset(listId);
   if (id === null) return null;
   const asset = Asset.fromModule(id);
   await asset.downloadAsync();
   const uri = asset.localUri ?? asset.uri;
-  if (!uri) return null;
+  if (!uri || !LOADABLE_ARTWORK.test(uri)) {
+    uris.set(listId, null);
+    return null;
+  }
   uris.set(listId, uri);
   return uri;
 }

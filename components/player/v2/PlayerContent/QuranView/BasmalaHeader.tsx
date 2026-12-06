@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useEffect, useMemo} from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import Color from 'color'; // @ai
 import {moderateScale, verticalScale} from '@/utils/scale';
@@ -31,15 +31,14 @@ import {
   createTextStrokePaint,
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
+import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 
 const paragraphStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
   textDirection: TextDirection.RTL,
 };
 
-// Module-scope cache for basmala paragraph + layout metrics
-interface BasmalaCacheEntry {
-  key: string;
+interface BuiltBasmala {
   paragraph: ReturnType<ReturnType<typeof Skia.ParagraphBuilder.Make>['build']>;
   strokeParagraph: ReturnType<
     ReturnType<typeof Skia.ParagraphBuilder.Make>['build']
@@ -48,9 +47,8 @@ interface BasmalaCacheEntry {
   xPos: number;
   maxWidth: number;
 }
-let basmalaCache: BasmalaCacheEntry | null = null;
 
-function getOrBuildBasmala(
+function buildBasmala(
   fontMgr: SkTypefaceFontProvider,
   text: string, // @ai
   width: number,
@@ -58,16 +56,10 @@ function getOrBuildBasmala(
   dkFontFamily: string,
   fontSize: number,
   charToRule: Map<number, string> | null,
-  showTajweed: boolean,
   arabicTextWeight: MushafArabicTextWeight,
   showAllahNameHighlight: boolean,
   allahNameHighlightColor?: string,
-): BasmalaCacheEntry {
-  // The text is part of the key: each rewayah (and surah) may draw its own
-  // basmala. @ai
-  const cacheKey = `${text}:${width}:${textColor}:${dkFontFamily}:${fontSize}:${showTajweed}:${arabicTextWeight}:${showAllahNameHighlight}:${allahNameHighlightColor ?? ''}`; // @ai
-  if (basmalaCache?.key === cacheKey) return basmalaCache;
-
+): BuiltBasmala {
   const color = Skia.Color(textColor);
   const strokeWidth = getArabicTextWeightStrokeWidth(
     arabicTextWeight,
@@ -84,67 +76,70 @@ function getOrBuildBasmala(
       ? getTextAllahNameCharMap(text) // @ai
       : null;
 
+  const maxWidth = width * 2;
   const buildParagraph = (withStroke: boolean) => {
     const builder = Skia.ParagraphBuilder.Make(paragraphStyle, fontMgr);
-    const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
-      const strokePaint = withStroke
-        ? createTextStrokePaint(styleColor, strokeWidth)
-        : undefined;
-      if (strokePaint) {
-        builder.pushStyle(style, strokePaint);
-      } else {
-        builder.pushStyle(style);
+    const strokePaint = withStroke
+      ? createTextStrokePaint(color, strokeWidth)
+      : undefined;
+    try {
+      const pushStyle = (style: SkTextStyle, styleColor: SkColor) => {
+        if (strokePaint) {
+          strokePaint.setColor?.(styleColor);
+          builder.pushStyle(style, strokePaint);
+        } else {
+          builder.pushStyle(style);
+        }
+      };
+
+      pushStyle(baseStyle, color);
+
+      for (let i = 0; i < text.length; i++) {
+        // @ai
+        const char = text.charAt(i); // @ai
+        const allahHighlight = charToAllahHighlight?.has(i);
+        const rule = charToRule?.get(i);
+        const resolvedColor = allahHighlight
+          ? allahNameHighlightColor
+          : rule && tajweedColors[rule]
+            ? tajweedColors[rule]
+            : null;
+
+        if (resolvedColor) {
+          const charColor = Skia.Color(resolvedColor);
+          const charStyle: SkTextStyle = {
+            ...baseStyle,
+            color: charColor,
+          };
+          pushStyle(charStyle, charColor);
+          builder.addText(char);
+          builder.pop();
+        } else {
+          builder.addText(char);
+        }
       }
-    };
 
-    pushStyle(baseStyle, color);
-
-    for (let i = 0; i < text.length; i++) {
-      // @ai
-      const char = text.charAt(i); // @ai
-      const allahHighlight = charToAllahHighlight?.has(i);
-      const rule = charToRule?.get(i);
-      const resolvedColor = allahHighlight
-        ? allahNameHighlightColor
-        : rule && tajweedColors[rule]
-          ? tajweedColors[rule]
-          : null;
-
-      if (resolvedColor) {
-        const charColor = Skia.Color(resolvedColor);
-        const charStyle: SkTextStyle = {
-          ...baseStyle,
-          color: charColor,
-        };
-        pushStyle(charStyle, charColor);
-        builder.addText(char);
-        builder.pop();
-      } else {
-        builder.addText(char);
-      }
+      builder.pop();
+      const p = builder.build();
+      p.layout(maxWidth);
+      return p;
+    } finally {
+      strokePaint?.dispose?.();
+      builder?.dispose?.();
     }
-
-    builder.pop();
-    const p = builder.build();
-    return p;
   };
 
   const p = buildParagraph(false);
   const strokeP = strokeWidth > 0 ? buildParagraph(true) : null;
-  const maxWidth = width * 2;
-  p.layout(maxWidth);
-  strokeP?.layout(maxWidth);
   const lineWidth = p.getLongestLine();
 
-  basmalaCache = {
-    key: cacheKey,
+  return {
     paragraph: p,
     strokeParagraph: strokeP,
     height: p.getHeight(),
     xPos: -(maxWidth - width + (width - lineWidth) / 2),
     maxWidth,
   };
-  return basmalaCache;
 }
 
 // Fixed size for basmallah — always renders at the default (level 5) size,
@@ -211,6 +206,43 @@ const BasmalaHeader: React.FC<BasmalaHeaderProps> = ({
 
   const fontSize = moderateScale(BASMALA_FONT_SIZE);
 
+  // Per-instance Skia paragraphs owned by this mounted BasmalaHeader so
+  // multiple mounted instances (e.g. Player tab behind Mushaf reading views,
+  // or surahs with distinct basmala spelling) never dispose each other's live
+  // SkParagraph objects.
+  const built = useMemo(() => {
+    if (!basmalaText || !fontMgr || width <= 0) return null;
+    return buildBasmala(
+      fontMgr,
+      basmalaText,
+      width,
+      textColor,
+      dkFontFamily,
+      fontSize,
+      charToRule,
+      arabicTextWeight,
+      showAllahNameHighlight,
+      allahNameHighlightColor,
+    );
+  }, [
+    basmalaText,
+    fontMgr,
+    width,
+    textColor,
+    dkFontFamily,
+    fontSize,
+    charToRule,
+    arabicTextWeight,
+    showAllahNameHighlight,
+    allahNameHighlightColor,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      disposeAfterPendingDraws([built?.paragraph, built?.strokeParagraph]);
+    };
+  }, [built]);
+
   // @ai-start
   // The follow-along band of an active verse (VerseItem: the text colour at
   // 12%, rounded), so the basmala reads as the verse being recited.
@@ -227,22 +259,9 @@ const BasmalaHeader: React.FC<BasmalaHeaderProps> = ({
   if (!basmalaText) return <View style={containerStyle} />;
   // @ai-end
 
-  // Skia rendering path — width is known synchronously, cache returns instantly on surah change
-  if (fontMgr && width > 0) {
-    const {paragraph, strokeParagraph, height, xPos, maxWidth} =
-      getOrBuildBasmala(
-        fontMgr,
-        basmalaText, // @ai
-        width,
-        textColor,
-        dkFontFamily,
-        fontSize,
-        charToRule,
-        showTajweed,
-        arabicTextWeight,
-        showAllahNameHighlight,
-        allahNameHighlightColor,
-      );
+  // Skia rendering path — width is known synchronously
+  if (built) {
+    const {paragraph, strokeParagraph, height, xPos, maxWidth} = built;
     // Extra horizontal room so the basm glyph isn't clipped at canvas edges.
     // V2 font renders a wider basm glyph — scale padding with width for larger devices.
     const hPad = Math.max(moderateScale(16), width * 0.06);

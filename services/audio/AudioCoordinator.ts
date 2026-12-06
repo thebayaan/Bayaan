@@ -52,7 +52,7 @@ class AudioCoordinator {
    */
   mushafWillPlay(): void {
     this.stopRecitation();
-    this.pauseAdhkarIfActive();
+    this.pauseAdhkarIfActive('mushaf');
     if (this.activeSource === 'main') {
       const store = usePlayerStore.getState();
       // @ai 'loading' too: a track that is still loading would start
@@ -73,7 +73,7 @@ class AudioCoordinator {
    */
   mainWillPlay(): void {
     this.stopRecitation();
-    this.pauseAdhkarIfActive();
+    this.pauseAdhkarIfActive('main');
     if (this.activeSource === 'mushaf') {
       // Lazy import to avoid circular dependency
       const {mushafAudioService} = require('./MushafAudioService');
@@ -141,11 +141,12 @@ class AudioCoordinator {
     this.pauseMushaf();
   }
 
-  private pauseAdhkarIfActive(): void {
+  private pauseAdhkarIfActive(nextSource: AudioSource = 'none'): void {
     if (this.activeSource !== 'adhkar') return;
-    // The caller sets the new source right after; the engine reads this to
-    // know another source took over.
-    this.setActiveSource('none');
+    // Set the incoming source before dispatching so listeners (such as the
+    // adhkar engine and LockScreenService.clearAdhkar) know which source took
+    // over instead of transiently restoring the main player.
+    this.setActiveSource(nextSource);
     const {useAdhkarSessionStore} = require('@/store/adhkarSessionStore');
     useAdhkarSessionStore.getState().dispatch({type: 'otherAudioStarted'});
   }

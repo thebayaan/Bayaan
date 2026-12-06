@@ -1,4 +1,10 @@
 import {digitalKhattDataService, DKLine} from './DigitalKhattDataService';
+import {LruMap} from '@/utils/lruMap';
+
+// Bounded per-line text/analysis caches (~20 pages × 15 lines). Covers mounted
+// pages plus recent back-swipes without growing monotonically across a reading
+// session; misses recompute synchronously from WordStore in microseconds.
+export const MAX_QURAN_TEXT_CACHE_ENTRIES = 300;
 
 export const enum SpaceType {
   Simple = 1,
@@ -39,8 +45,12 @@ const rightNoJoinLetters = 'ادذرزوؤأٱإءة';
 
 class QuranTextService {
   private bases = new Set<number>();
-  private lineTextCache: Map<string, string> = new Map();
-  private lineTextInfoCache: Map<string, LineTextInfo> = new Map();
+  private lineTextCache: LruMap<string, string> = new LruMap(
+    MAX_QURAN_TEXT_CACHE_ENTRIES,
+  );
+  private lineTextInfoCache: LruMap<string, LineTextInfo> = new LruMap(
+    MAX_QURAN_TEXT_CACHE_ENTRIES,
+  );
 
   // Line width ratios for special pages (pages with shorter lines)
   private madinaLineWidths = new Map<string, number>();

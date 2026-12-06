@@ -11,8 +11,12 @@ import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {useSettings} from '@/hooks/useSettings';
 import {useReciterSelection} from '@/hooks/useReciterSelection';
 import Color from 'color';
-import {useRouter, useSegments} from 'expo-router'; // @ai
+import {useSegments} from 'expo-router'; // @ai
 import {reciterBrowsePathname} from '@/hooks/useTabReciterPath'; // @ai
+import {
+  currentTabGroup,
+  openFromTabs,
+} from '@/services/navigation/openFromTabs'; // @ai
 import {Ionicons} from '@expo/vector-icons';
 import {DiscoverIcon} from '@/components/Icons';
 // @ai-start
@@ -33,7 +37,6 @@ export const SelectReciterSheet = (props: SheetProps<'select-reciter'>) => {
 
   const {askEveryTime, setAskEveryTime, setDefaultReciterSelection} =
     useSettings();
-  const router = useRouter();
   const segments = useSegments();
 
   React.useEffect(() => {
@@ -75,17 +78,21 @@ export const SelectReciterSheet = (props: SheetProps<'select-reciter'>) => {
     if (!surahId) return;
 
     handleClose();
-    router.push({
+    const tab = currentTabGroup();
+    const tabSegments = tab ? ['(tabs)', tab] : segments;
+    openFromTabs({
       // The tab the user is in. This used to come from a `source` the
       // caller passed, and callers in Search and Surahs passed "home": the
       // app jumped to the Home tab and left the user there after the pick.
-      pathname: reciterBrowsePathname(segments),
+      // openFromTabs keeps it inside the existing tabs if a root screen is
+      // open above them.
+      pathname: reciterBrowsePathname(tabSegments),
       params: {
         view: 'all',
         surahId,
       },
     });
-  }, [surahId, segments, handleClose, router]);
+  }, [surahId, segments, handleClose]);
 
   const handleReciterSelection = useCallback(
     (action: () => void, selection: string | null) => {

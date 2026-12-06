@@ -56,6 +56,20 @@ describe('usePhoneOrientation', () => {
       act(() => renderer.unmount());
       expect(mockLockAsync).toHaveBeenCalledWith('PORTRAIT_UP');
     });
+
+    it('keeps orientation unlocked when an outgoing free screen unmounts after a second mounts', () => {
+      const first = render('free');
+      const second = render('free');
+      expect(mockUnlockAsync).toHaveBeenCalledTimes(2);
+      expect(mockLockAsync).not.toHaveBeenCalled();
+
+      act(() => first.unmount());
+      expect(mockLockAsync).not.toHaveBeenCalled();
+
+      act(() => second.unmount());
+      expect(mockLockAsync).toHaveBeenCalledTimes(1);
+      expect(mockLockAsync).toHaveBeenCalledWith('PORTRAIT_UP');
+    });
   });
 
   describe('on tablets', () => {

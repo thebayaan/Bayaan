@@ -193,7 +193,7 @@ function getJuzLabelForPage(pageNumber: number): string {
 // Digital Khatt PageView (Skia-based with DK V1/V2 fonts)
 // ============================================================================
 // @ai-start
-const DKPageView: React.FC<{
+const DKPageViewImpl: React.FC<{
   pageNumber: number;
   textColor: string;
   surahLabel: string;
@@ -223,6 +223,7 @@ const DKPageView: React.FC<{
   onFirstContent,
 }) => {
   const [pageReady, setPageReady] = useState(false);
+  const handlePageReady = useCallback(() => setPageReady(true), []);
   const insets = useSafeAreaInsets();
   // @ai — Mushaf 1440's glyphs (Hafs); another rewayah draws with the
   // Madani font on the same page.
@@ -349,7 +350,7 @@ const DKPageView: React.FC<{
           textColor={textColor}
           dividerColor={labelColor}
           frame={qcfFrame} // @ai
-          onReady={() => setPageReady(true)}
+          onReady={handlePageReady}
           onTap={onTap}
           onFirstContent={onFirstContent}
         />
@@ -359,7 +360,7 @@ const DKPageView: React.FC<{
           textColor={textColor}
           dividerColor={labelColor}
           contentMarginLeft={effectiveMarginLeft}
-          onReady={() => setPageReady(true)}
+          onReady={handlePageReady}
           onTap={onTap}
           screenWidth={metrics.pageWidth}
           screenHeight={metrics.screenHeight}
@@ -423,6 +424,8 @@ const DKPageView: React.FC<{
     </View>
   );
 };
+const DKPageView = React.memo(DKPageViewImpl);
+DKPageView.displayName = 'DKPageView';
 // @ai-end
 
 // ============================================================================
@@ -434,7 +437,7 @@ const DKPageView: React.FC<{
 // so RTL reading order (right → left) matches a physical mushaf.
 // ============================================================================
 // @ai-start
-const DKSpreadView: React.FC<{
+const DKSpreadViewImpl: React.FC<{
   /** Primary page (odd / right side in facing mode). */
   pageNumber: number;
   /** Facing left page (even). Only used when `metrics.facingPages` is true. */
@@ -463,19 +466,28 @@ const DKSpreadView: React.FC<{
   onTap,
   onFirstContent,
 }) => {
+  // Subscribe to i18n language changes so React.memo does not freeze
+  // localized surah/juz/page labels when the user switches language.
+  useTranslation('common');
   const spreadBg = isBookLayout ? edgeBg : cardColor;
   // Two facing pages report once, when both have content: half a spread is not
   // the page the user asked for. A page can report again (a remount of
   // QCFPage), so this counts pages, not reports.
   const pagesWithContentRef = useRef(new Set<number>());
-  const facingPageContent = (page: number) =>
-    onFirstContent &&
-    (() => {
-      const pages = pagesWithContentRef.current;
-      if (pages.has(page)) return;
-      pages.add(page);
-      if (pages.size === 2) onFirstContent();
-    });
+  const handleLeftFirstContent = useCallback(() => {
+    if (!onFirstContent || leftPageNumber == null) return;
+    const pages = pagesWithContentRef.current;
+    if (pages.has(leftPageNumber)) return;
+    pages.add(leftPageNumber);
+    if (pages.size === 2) onFirstContent();
+  }, [onFirstContent, leftPageNumber]);
+  const handleRightFirstContent = useCallback(() => {
+    if (!onFirstContent) return;
+    const pages = pagesWithContentRef.current;
+    if (pages.has(pageNumber)) return;
+    pages.add(pageNumber);
+    if (pages.size === 2) onFirstContent();
+  }, [onFirstContent, pageNumber]);
 
   // Phone landscape: scrollable page, offset past the cutout.
   // @ai pageOffsetX is the left cutout inset, and 0 where there is none. The
@@ -566,7 +578,7 @@ const DKSpreadView: React.FC<{
           isBookLayout={isBookLayout}
           metrics={metrics}
           onTap={onTap}
-          onFirstContent={facingPageContent(leftPageNumber)}
+          onFirstContent={onFirstContent ? handleLeftFirstContent : undefined}
         />
         <View style={{width: metrics.facingGap, height: '100%'}} />
         <DKPageView
@@ -582,7 +594,7 @@ const DKSpreadView: React.FC<{
           isBookLayout={isBookLayout}
           metrics={metrics}
           onTap={onTap}
-          onFirstContent={facingPageContent(pageNumber)}
+          onFirstContent={onFirstContent ? handleRightFirstContent : undefined}
         />
       </View>
     );
@@ -615,6 +627,8 @@ const DKSpreadView: React.FC<{
     </View>
   );
 };
+const DKSpreadView = React.memo(DKSpreadViewImpl);
+DKSpreadView.displayName = 'DKSpreadView';
 // @ai-end
 
 // ============================================================================
@@ -642,7 +656,8 @@ export default function MushafViewer({
   onFirstContent, // @ai
 }: MushafViewerProps) {
   useKeepAwake();
-  const {t} = useTranslation(['reader', 'common']);
+  const {t, i18n: i18nInstance} = useTranslation(['reader', 'common']);
+  const language = i18nInstance?.language ?? i18n.language;
   const [currentPage, setCurrentPage] = useState(initialPage);
   // @ai-start
   // Read by the viewability handler, which must not change identity. A spread
@@ -848,8 +863,113 @@ export default function MushafViewer({
   );
   // @ai — the report of the first content goes only to the item that shows
   // the page the viewer opens on.
-  const firstContentOf = (...shownPages: (number | null)[]) =>
-    shownPages.includes(initialPage) ? onFirstContent : undefined;
+  const firstContentOf = useCallback(
+    (...shownPages: (number | null)[]) =>
+      shownPages.includes(initialPage) ? onFirstContent : undefined,
+    [initialPage, onFirstContent],
+  );
+
+  // Memoize FlatList item renderers and layout callbacks so turning a page
+  // (which updates `currentPage` in MushafViewer) does not re-render every
+  // mounted Skia page and force redundant GPU redraws across the window.
+  const readingTextColor = readingColors.text;
+  const readingTextSecondaryColor = readingColors.textSecondary;
+  const getHorizontalItemLayout = useCallback(
+    (_: unknown, index: number) => ({
+      length: metrics.screenWidth,
+      offset: metrics.screenWidth * index,
+      index,
+    }),
+    [metrics.screenWidth],
+  );
+  const spreadKeyExtractor = useCallback(
+    (item: Spread) => `spread-${item.right}`,
+    [],
+  );
+  const pageKeyExtractor = useCallback((item: number) => item.toString(), []);
+  const renderSpreadItem = useCallback(
+    ({item}: {item: Spread}) => (
+      <DKSpreadView
+        pageNumber={item.right}
+        leftPageNumber={item.left}
+        textColor={readingTextColor}
+        labelColor={readingTextSecondaryColor}
+        borderColor={edgeBorderColor}
+        cardColor={pageBg}
+        bgColor={edgeBg}
+        edgeBg={edgeBg}
+        isBookLayout={isBookLayout}
+        metrics={metrics}
+        onTap={toggleImmersive}
+        onFirstContent={firstContentOf(item.right, item.left)} // @ai
+      />
+    ),
+    [
+      readingTextColor,
+      readingTextSecondaryColor,
+      edgeBorderColor,
+      pageBg,
+      edgeBg,
+      isBookLayout,
+      metrics,
+      toggleImmersive,
+      firstContentOf,
+    ],
+  );
+  const renderPageItem = useCallback(
+    ({item}: {item: number}) => {
+      if (viewMode === 'list') {
+        return (
+          <ReadingPageView
+            pageNumber={item}
+            textColor={readingTextColor}
+            surahLabel={getSurahNamesForPage(item)}
+            juzLabel={getJuzLabelForPage(item)}
+            pageLabel={localizeDigits(item)}
+            labelColor={readingTextSecondaryColor}
+            borderColor={edgeBorderColor}
+            cardColor={pageBg}
+            bgColor={edgeBg}
+            isBookLayout={isBookLayout}
+            onTap={toggleImmersive}
+            pageSize={readingPageSize} // @ai
+            onFirstContent={firstContentOf(item)} // @ai
+          />
+        );
+      }
+      return (
+        <DKSpreadView
+          pageNumber={item}
+          textColor={readingTextColor}
+          labelColor={readingTextSecondaryColor}
+          borderColor={edgeBorderColor}
+          cardColor={pageBg}
+          bgColor={edgeBg}
+          edgeBg={edgeBg}
+          isBookLayout={isBookLayout}
+          metrics={metrics}
+          onTap={toggleImmersive}
+          onFirstContent={firstContentOf(item)} // @ai
+        />
+      );
+    },
+    [
+      viewMode,
+      readingTextColor,
+      readingTextSecondaryColor,
+      edgeBorderColor,
+      pageBg,
+      edgeBg,
+      isBookLayout,
+      // language: recompute imperative i18n labels for ReadingPageView on switch
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      language,
+      toggleImmersive,
+      readingPageSize,
+      firstContentOf,
+      metrics,
+    ],
+  );
 
   // DK data is pre-initialized by MushafPreloadService (AppInitializer priority 5)
   // before this tab mounts, so the synchronous check is safe.
@@ -1551,23 +1671,8 @@ export default function MushafViewer({
           key={readerListKey('spreads', metrics.screenWidth)} // @ai
           ref={flatListRef}
           data={spreads}
-          renderItem={({item}) => (
-            <DKSpreadView
-              pageNumber={item.right}
-              leftPageNumber={item.left}
-              textColor={readingColors.text}
-              labelColor={readingColors.textSecondary}
-              borderColor={edgeBorderColor}
-              cardColor={pageBg}
-              bgColor={edgeBg}
-              edgeBg={edgeBg}
-              isBookLayout={isBookLayout}
-              metrics={metrics}
-              onTap={toggleImmersive}
-              onFirstContent={firstContentOf(item.right, item.left)} // @ai
-            />
-          )}
-          keyExtractor={item => `spread-${item.right}`}
+          renderItem={renderSpreadItem}
+          keyExtractor={spreadKeyExtractor}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
@@ -1575,17 +1680,13 @@ export default function MushafViewer({
             pageToSpreadIndex(currentPage),
             SPREAD_COUNT - 1,
           )}
-          getItemLayout={(_, index) => ({
-            length: metrics.screenWidth,
-            offset: metrics.screenWidth * index,
-            index,
-          })}
+          getItemLayout={getHorizontalItemLayout}
           inverted={!isRTL}
           style={appLayoutDirection}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
-          windowSize={7}
-          maxToRenderPerBatch={3}
+          windowSize={3}
+          maxToRenderPerBatch={2}
           initialNumToRender={1}
           decelerationRate="fast"
         />
@@ -1594,58 +1695,19 @@ export default function MushafViewer({
           key={readerListKey('pages', metrics.screenWidth)} // @ai
           ref={flatListRef}
           data={pages}
-          renderItem={({item}) => {
-            if (viewMode === 'list') {
-              return (
-                <ReadingPageView
-                  pageNumber={item}
-                  textColor={readingColors.text}
-                  surahLabel={getSurahNamesForPage(item)}
-                  juzLabel={getJuzLabelForPage(item)}
-                  pageLabel={localizeDigits(item)}
-                  labelColor={readingColors.textSecondary}
-                  borderColor={edgeBorderColor}
-                  cardColor={pageBg}
-                  bgColor={edgeBg}
-                  isBookLayout={isBookLayout}
-                  onTap={toggleImmersive}
-                  pageSize={readingPageSize} // @ai
-                  onFirstContent={firstContentOf(item)} // @ai
-                />
-              );
-            }
-            return (
-              <DKSpreadView
-                pageNumber={item}
-                textColor={readingColors.text}
-                labelColor={readingColors.textSecondary}
-                borderColor={edgeBorderColor}
-                cardColor={pageBg}
-                bgColor={edgeBg}
-                edgeBg={edgeBg}
-                isBookLayout={isBookLayout}
-                metrics={metrics}
-                onTap={toggleImmersive}
-                onFirstContent={firstContentOf(item)} // @ai
-              />
-            );
-          }}
-          keyExtractor={item => item.toString()}
+          renderItem={renderPageItem}
+          keyExtractor={pageKeyExtractor}
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
           initialScrollIndex={Math.min(currentPage - 1, TOTAL_PAGES - 1)}
-          getItemLayout={(_, index) => ({
-            length: metrics.screenWidth,
-            offset: metrics.screenWidth * index,
-            index,
-          })}
+          getItemLayout={getHorizontalItemLayout}
           inverted={!isRTL}
           style={appLayoutDirection}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
-          windowSize={7}
-          maxToRenderPerBatch={3}
+          windowSize={3}
+          maxToRenderPerBatch={2}
           initialNumToRender={1}
           decelerationRate="fast"
         />

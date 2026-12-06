@@ -7,7 +7,7 @@ const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useSegments: () => mockSegments,
   usePathname: () => '/' + mockSegments.join('/'),
-  useRouter: () => ({push: mockPush}),
+  router: {push: (...args: unknown[]) => mockPush(...args)},
 }));
 jest.mock('@/services/player/store/playerStore', () => ({
   usePlayerStore: (select: (s: {setSheetMode: jest.Mock}) => unknown) =>
@@ -22,6 +22,7 @@ import {
   reciterTabStack,
 } from '@/hooks/useTabReciterPath';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
+import {registerNavigationContainer} from '@/services/navigation/openFromTabs';
 
 describe('reciterTabStack', () => {
   it.each([
@@ -72,14 +73,27 @@ describe('reciterBrowsePathname', () => {
 });
 
 describe('useReciterNavigation', () => {
+  const dispatch = jest.fn();
+
   beforeEach(() => {
     jest.useFakeTimers();
     mockPush.mockClear();
+    dispatch.mockClear();
   });
   afterEach(() => jest.useRealTimers());
 
-  function openProfileFrom(segments: string[]): void {
-    mockSegments = segments;
+  // The root stack: the tabs on `tab`, with `above` (root screens such as
+  // the Mushaf) on top of them.
+  function openProfileFrom(tab: string, above: string[] = []): void {
+    mockSegments = above.length ? [above[above.length - 1]] : ['(tabs)', tab];
+    const routes = [
+      {name: '(tabs)', state: {index: 0, routes: [{name: tab}]}},
+      ...above.map(name => ({name})),
+    ];
+    registerNavigationContainer({
+      getRootState: () => ({key: 'root', index: routes.length - 1, routes}),
+      dispatch,
+    });
     let open: ((id: string) => void) | undefined;
     function Probe(): null {
       open = useReciterNavigation().navigateToReciterProfile;
@@ -95,18 +109,214 @@ describe('useReciterNavigation', () => {
   }
 
   it('opens the profile in the Library tab when the user is there', () => {
-    openProfileFrom(['(tabs)', '(c.collection)', 'collection', 'loved']);
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(tabs)/(c.collection)/reciter/[id]',
-      params: {id: 'r1'},
-    });
+    openProfileFrom('(c.collection)');
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(c.collection)/reciter/[id]', params: {id: 'r1'}},
+      {withAnchor: true},
+    );
   });
 
   it('falls back to Home from Settings', () => {
-    openProfileFrom(['(tabs)', '(d.settings)']);
-    expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/(tabs)/(a.home)/reciter/[id]',
-      params: {id: 'r1'},
+    openProfileFrom('(d.settings)');
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(a.home)/reciter/[id]', params: {id: 'r1'}},
+      {withAnchor: true},
+    );
+  });
+
+  // From the player or Follow along over the Mushaf: pushed from the
+  // Mushaf, the profile would land in a second copy of the tabs.
+  it('closes the Mushaf, then opens the profile in the tab under it', () => {
+    openProfileFrom('(b.search)', ['mushaf']);
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'POP_TO',
+        payload: expect.objectContaining({name: '(tabs)'}),
+        target: 'root',
+      }),
+    );
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(b.search)/reciter/[id]', params: {id: 'r1'}},
+      {withAnchor: true},
+    );
+  });
+
+  it('only closes the Mushaf when the tab underneath already shows this reciter', () => {
+    mockSegments = ['mushaf'];
+    registerNavigationContainer({
+      getRootState: () => ({
+        key: 'root',
+        index: 1,
+        routes: [
+          {
+            name: '(tabs)',
+            state: {
+              index: 0,
+              routes: [
+                {
+                  name: '(a.home)',
+                  state: {
+                    index: 1,
+                    routes: [
+                      {name: 'index'},
+                      {name: 'reciter/[id]', params: {id: 'r1'}},
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          {name: 'mushaf'},
+        ],
+      }),
+      dispatch,
     });
+    let open: ((id: string) => void) | undefined;
+    function Probe(): null {
+      open = useReciterNavigation().navigateToReciterProfile;
+      return null;
+    }
+    act(() => {
+      create(<Probe />);
+    });
+    act(() => {
+      open?.('r1');
+      jest.advanceTimersByTime(300);
+    });
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'POP_TO',
+        payload: expect.objectContaining({name: '(tabs)'}),
+        target: 'root',
+      }),
+    );
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('pushes the new reciter when the tab underneath shows a different reciter', () => {
+    mockSegments = ['mushaf'];
+    registerNavigationContainer({
+      getRootState: () => ({
+        key: 'root',
+        index: 1,
+        routes: [
+          {
+            name: '(tabs)',
+            state: {
+              index: 0,
+              routes: [
+                {
+                  name: '(b.search)',
+                  state: {
+                    index: 1,
+                    routes: [
+                      {name: 'index'},
+                      {name: 'reciter/[id]', params: {id: 'r2'}},
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          {name: 'mushaf'},
+        ],
+      }),
+      dispatch,
+    });
+    let open: ((id: string) => void) | undefined;
+    function Probe(): null {
+      open = useReciterNavigation().navigateToReciterProfile;
+      return null;
+    }
+    act(() => {
+      create(<Probe />);
+    });
+    act(() => {
+      open?.('r1');
+      jest.advanceTimersByTime(300);
+    });
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'POP_TO',
+        payload: expect.objectContaining({name: '(tabs)'}),
+        target: 'root',
+      }),
+    );
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(b.search)/reciter/[id]', params: {id: 'r1'}},
+      {withAnchor: true},
+    );
+  });
+
+  it('falls back to useSegments when the container is not ready', () => {
+    mockSegments = ['(tabs)', '(c.collection)', 'collection', 'loved'];
+    registerNavigationContainer({
+      isReady: () => false,
+      getRootState: () => ({key: 'root', index: 0, routes: []}),
+      dispatch,
+    });
+    let open: ((id: string) => void) | undefined;
+    function Probe(): null {
+      open = useReciterNavigation().navigateToReciterProfile;
+      return null;
+    }
+    act(() => {
+      create(<Probe />);
+    });
+    act(() => {
+      open?.('r1');
+      jest.advanceTimersByTime(300);
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(c.collection)/reciter/[id]', params: {id: 'r1'}},
+      {withAnchor: true},
+    );
+  });
+
+  it('does not treat a missing route param id as matching "undefined"', () => {
+    mockSegments = ['mushaf'];
+    registerNavigationContainer({
+      getRootState: () => ({
+        key: 'root',
+        index: 1,
+        routes: [
+          {
+            name: '(tabs)',
+            state: {
+              index: 0,
+              routes: [
+                {
+                  name: '(a.home)',
+                  state: {
+                    index: 1,
+                    routes: [{name: 'index'}, {name: 'reciter/[id]'}],
+                  },
+                },
+              ],
+            },
+          },
+          {name: 'mushaf'},
+        ],
+      }),
+      dispatch,
+    });
+    let open: ((id: string) => void) | undefined;
+    function Probe(): null {
+      open = useReciterNavigation().navigateToReciterProfile;
+      return null;
+    }
+    act(() => {
+      create(<Probe />);
+    });
+    act(() => {
+      open?.('undefined');
+      jest.advanceTimersByTime(300);
+    });
+    expect(mockPush).toHaveBeenCalledWith(
+      {pathname: '/(tabs)/(a.home)/reciter/[id]', params: {id: 'undefined'}},
+      {withAnchor: true},
+    );
   });
 });

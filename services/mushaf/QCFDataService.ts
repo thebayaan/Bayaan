@@ -9,6 +9,8 @@
 // DigitalKhatt (Hafs) word slot id of the same word, so overlays computed on
 // the DigitalKhatt line text map onto these words by id (qcfDkWordMap.ts).
 
+import {LruMap} from '@/utils/lruMap';
+
 export type QCFLineKind = 'surah_name' | 'basmallah' | 'ayah';
 
 export interface QCFWord {
@@ -71,10 +73,15 @@ function verseKeyOf(location: string): string {
   return location.slice(0, second);
 }
 
+export const MAX_QCF_CACHED_PAGES = 32;
+const MAX_QCF_CACHED_VERSE_KEY_PAGES = 64;
+
 class QCFDataService {
   private raw: RawData | null = null;
-  private pages = new Map<number, QCFPageModel>();
-  private verseKeys = new Map<number, string[]>();
+  private pages = new LruMap<number, QCFPageModel>(MAX_QCF_CACHED_PAGES);
+  private verseKeys = new LruMap<number, string[]>(
+    MAX_QCF_CACHED_VERSE_KEY_PAGES,
+  );
 
   private ensureLoaded(): RawData {
     if (this.raw) return this.raw;

@@ -49,7 +49,16 @@ jest.mock('expo-router', () => {
   Stack.Screen = function Screen() {
     return null;
   };
-  return {Stack, useRouter: () => ({push: jest.fn()})};
+  return {
+    Stack,
+    router: {push: jest.fn()},
+    useRouter: () => ({push: jest.fn()}),
+    useNavigationContainerRef: () => ({
+      isReady: () => true,
+      getRootState: () => ({key: 'root', index: 0, routes: [{name: '(tabs)'}]}),
+      dispatch: jest.fn(),
+    }),
+  };
 });
 jest.mock('expo-share-intent', () => ({
   useShareIntent: () => ({
@@ -101,9 +110,11 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('expo-router/react-navigation', () => {
   const ReactActual = jest.requireActual('react');
+  const navActual = jest.requireActual('expo-router/react-navigation');
   return {
     LocaleDirContext: ReactActual.createContext('ltr'),
     ThemeProvider: mockChildren,
+    StackActions: navActual.StackActions,
   };
 });
 jest.mock('@/components/player/v2/PlayerHost', () => ({

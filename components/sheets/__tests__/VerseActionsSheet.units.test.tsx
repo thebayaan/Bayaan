@@ -565,6 +565,34 @@ describe('Hafs (unchanged)', () => {
     });
   });
 
+  it('a player Repeat over an already-open Mushaf dismisses back to it instead of stacking a second reader', async () => {
+    const {
+      registerNavigationContainer,
+      unregisterNavigationContainer,
+    } = require('@/services/navigation/openFromTabs');
+    const navContainer = {
+      isReady: () => true,
+      getRootState: () => ({
+        key: 'root',
+        index: 2,
+        routes: [{name: '(tabs)'}, {name: 'mushaf'}, {name: 'translations'}],
+      }),
+      dispatch: jest.fn(),
+    };
+    registerNavigationContainer(navContainer);
+    try {
+      await openSheet({...payload, source: 'player'});
+      await press('Repeat');
+      expect(router.dismissTo).toHaveBeenCalledWith({
+        pathname: '/mushaf',
+        params: {surah: '2', ayah: '255', playerOptions: '1'},
+      });
+      expect(router.push).not.toHaveBeenCalled();
+    } finally {
+      unregisterNavigationContainer(navContainer);
+    }
+  });
+
   // RFC-023 step 1: the player can show this sheet before the Mushaf data
   // loads. The reader finds the page and shows the options (app/mushaf.tsx).
   it('a player Repeat looks up no page and leaves the options to the reader', async () => {

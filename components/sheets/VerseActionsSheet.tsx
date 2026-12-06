@@ -41,6 +41,13 @@ import {
 } from '@/components/Icons';
 import Color from 'color';
 import {router} from 'expo-router';
+// @ai-start
+import {
+  leaveRootScreens,
+  openMushaf,
+  revealRootScreen,
+} from '@/services/navigation/openFromTabs';
+// @ai-end
 import {usePlayerStore} from '@/services/player/store/playerStore';
 // @ai-start
 import {
@@ -827,14 +834,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // lookup here then gave an old page or page 1. Open the reader at once with
     // the verse and no page. The reader opens the page of the verse and shows
     // the options when the data is ready (app/mushaf.tsx).
-    router.push({
-      pathname: '/mushaf',
-      params: {
-        surah: String(sNum),
-        ayah: String(aNum),
-        ...(anchorKey !== null ? {anchor: anchorKey} : {}),
-        playerOptions: '1',
-      },
+    // When a Mushaf is already open under the player (or under Translations),
+    // openMushaf dismisses back to that one reader in place (useReaderLinkPage)
+    // instead of stacking or double-mounting a second reader.
+    openMushaf({
+      surah: String(sNum),
+      ayah: String(aNum),
+      ...(anchorKey !== null ? {anchor: anchorKey} : {}),
+      playerOptions: '1',
     });
     // @ai-end
   }, [readySelection, requireSelection, props.sheetId]); // @ai
@@ -944,10 +951,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       await SheetManager.hide(props.sheetId);
       if (isReaderOpen()) {
         // From the full player, the open reader is under it: close the player
-        // too, or the reader jumps and flashes the verse out of sight.
+        // too, or the reader jumps and flashes the verse out of sight. If
+        // another root screen (e.g. Translations) covers the reader, pop back
+        // to the reader as well.
         if (source === 'player') {
           usePlayerStore.getState().setSheetMode('hidden');
         }
+        revealRootScreen('mushaf');
         useMushafNavigationStore
           .getState()
           .navigateTo({page, verseKey: targetVerseKey});
@@ -959,6 +969,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       // Open the reader at the verse instead, as the other ways into it do.
       const [surah, ayah] = targetVerseKey.split(':');
       usePlayerStore.getState().setSheetMode('hidden');
+      leaveRootScreens();
       router.push({
         pathname: '/mushaf',
         params: {page: String(page), surah, ayah},

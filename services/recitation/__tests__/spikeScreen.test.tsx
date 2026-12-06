@@ -6,9 +6,13 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 
 // The screen lives in app/, so its test lives here.
 
+const mockNavigation = {
+  canGoBack: jest.fn(() => true),
+  goBack: jest.fn(),
+  dispatch: jest.fn(),
+};
 jest.mock('expo-router', () => ({
-  Redirect: () => null,
-  router: {back: jest.fn()},
+  useNavigation: () => mockNavigation,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({top: 0, bottom: 0}),
@@ -83,4 +87,27 @@ describe('the hidden spike screen', () => {
     },
     FIRST_RENDER_MS,
   );
+
+  it('in release builds, steps off the root stack instead of redirecting to "/"', async () => {
+    const g = globalThis as unknown as {__DEV__: boolean};
+    const prevDev = g.__DEV__;
+    jest.useFakeTimers();
+    mockNavigation.canGoBack.mockClear().mockReturnValue(true);
+    mockNavigation.goBack.mockClear();
+    mockNavigation.dispatch.mockClear();
+    g.__DEV__ = false;
+    try {
+      await act(async () => {
+        create(<RecitationSpikeRoute />);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(32);
+      });
+      expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+    } finally {
+      g.__DEV__ = prevDev;
+      jest.useRealTimers();
+    }
+  });
 });

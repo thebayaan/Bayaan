@@ -1,18 +1,16 @@
 import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
 import {verticalScale} from '@/utils/scale';
-import {Canvas, Skia} from '@shopify/react-native-skia';
-import {SURAH_DIVIDER_CHAR} from '@/constants/surahNameGlyphs';
+import {Canvas} from '@shopify/react-native-skia';
 import SkiaSurahHeader from '@/components/mushaf/skia/SkiaSurahHeader';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
-import type {SkFont} from '@shopify/react-native-skia';
+import {getSharedSurahDividerFont} from '@/utils/skiaDividerFontCache';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName} from '@/i18n/format';
 // @ai-end
 
-const REFERENCE_SIZE = 100;
 const NAME_SCALE = 0.32;
 const DIVIDER_PADDING_V = verticalScale(4);
 
@@ -29,39 +27,12 @@ const fallbackSurahNames: Record<number, string> = {};
 });
 // @ai-end
 
-// Module-scope font cache — recomputed only when width changes (device rotation)
-interface DividerFontCache {
-  width: number;
-  font: SkFont;
-  nameFontSize: number;
-  divHeight: number;
-}
-let dividerFontCache: DividerFontCache | null = null;
-
-function getOrBuildDividerFont(width: number): DividerFontCache | null {
-  if (width <= 0) return null;
-  if (dividerFontCache?.width === width) return dividerFontCache;
-
-  const qcTypeface = mushafPreloadService.quranCommonTypeface;
-  if (!qcTypeface) return null;
-
-  const refFont = Skia.Font(qcTypeface, REFERENCE_SIZE);
-  const ids = refFont.getGlyphIDs(SURAH_DIVIDER_CHAR);
-  const widths = refFont.getGlyphWidths(ids);
-  const measuredW = widths[0] || 1;
-  const scaledSize = (width / measuredW) * REFERENCE_SIZE;
-
-  const font = Skia.Font(qcTypeface, scaledSize);
-  const metrics = font.getMetrics();
-  const divHeight = Math.abs(metrics.ascent) + metrics.descent;
-
-  dividerFontCache = {
+function getOrBuildDividerFont(width: number) {
+  return getSharedSurahDividerFont(
+    mushafPreloadService.quranCommonTypeface,
     width,
-    font,
-    nameFontSize: scaledSize * NAME_SCALE,
-    divHeight,
-  };
-  return dividerFontCache;
+    NAME_SCALE,
+  );
 }
 
 export function computeDividerTotalHeight(width: number): number {
@@ -102,7 +73,7 @@ const SurahDivider: React.FC<SurahDividerProps> = ({
             height: scaledDividerFont.divHeight,
           }}>
           <SkiaSurahHeader
-            dividerFont={scaledDividerFont.font}
+            dividerFont={scaledDividerFont.dividerFont}
             fontMgr={nameFontMgr}
             nameFontSize={scaledDividerFont.nameFontSize}
             surahNumber={surahNumber}
