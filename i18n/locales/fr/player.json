@@ -1,0 +1,156 @@
+{
+  "queue": {
+    "empty": "La file d’attente est vide",
+    "verseShort": "v. {{verse}}",
+    "nowPlaying": "En cours de lecture",
+    "upNext": "À suivre",
+    "played": "Déjà lues",
+    "remove": "Retirer {{title}} de la file d’attente",
+    "playNext": "Lire ensuite",
+    "repeatAll": "Tout répéter",
+    "repeatOne": "Répéter la piste",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "reorder": "Réorganiser {{title}}",
+    "reorderHint": "Faites glisser pour déplacer dans la file d’attente",
+    "moreFor": "Plus d’options pour {{title}}",
+    "clearUpNext": "Vider la suite",
+    "nothingNext": "Rien à suivre"
+  },
+  "panes": {
+    "text": "Texte",
+    "queue": "File d’attente",
+    "reciters": "Récitateurs"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "Salat",
+      "studio": "Studio"
+    },
+    "untagged": "Sans catégorie",
+    "addRecitation": "Ajouter une récitation",
+    "emptyTitle": "Aucun import pour l’instant",
+    "emptySubtitle": "Importez des récitations pour les voir ici"
+  },
+  "uploadPlaceholder": {
+    "hint": "Identifiez cette récitation pour afficher le texte de la sourate et ses détails",
+    "editDetails": "Modifier les détails"
+  },
+  "verse": {
+    "footnote": "Note de bas de page",
+    "footnoteContentUnavailable": "Contenu de la note indisponible",
+    "footnoteDataUnavailable": "Données de la note indisponibles",
+    "wbwHafsNotice": "Mot à mot affiché selon Hafs"
+  },
+  "reciterProfile": {
+    "shareMessage": "Écoutez {{name}} sur {{appName}}",
+    "thisReciter": "ce récitateur",
+    "notFound": "Récitateur introuvable",
+    "notFoundHint": "Ce récitateur n’est pas disponible dans l’application pour le moment.",
+    "myUploads": "Mes imports",
+    "sort": {
+      "asc": "Crois.",
+      "desc": "Décrois.",
+      "revelation": "Révél."
+    },
+    "searchPlaceholder": "Rechercher des sourates",
+    "noSurahsAvailable": "Aucune sourate disponible",
+    "noSurahsFound": "Aucune sourate trouvée",
+    "juzAmma": "Juz 'Amma",
+    "playAll": "Tout lire",
+    "favorite": "Favori",
+    "favorited": "Dans les favoris",
+    "downloaded": "Téléchargé",
+    "surahCount_one": "{{count}} sourate",
+    "surahCount_many": "{{count}} de sourates",
+    "surahCount_other": "{{count}} sourates",
+    "rewayatCount_one": "{{count}} riwaya",
+    "rewayatCount_many": "{{count}} de riwayat",
+    "rewayatCount_other": "{{count}} riwayat",
+    "downloadAll": {
+      "alreadyTitle": "Déjà téléchargées",
+      "alreadyMessage": "Toutes les sourates affichées sont déjà téléchargées pour cette riwaya.",
+      "stoppedTitle": "Téléchargement arrêté",
+      "stoppedMessage_one": "{{count}} sourate téléchargée avant l’arrêt.",
+      "stoppedMessage_many": "{{count}} de sourates téléchargées avant l’arrêt.",
+      "stoppedMessage_other": "{{count}} sourates téléchargées avant l’arrêt.",
+      "finishedTitle": "Téléchargement terminé",
+      "finishedMessage": "{{downloaded}} téléchargées, {{failed}} échecs. Touchez à nouveau pour réessayer les restantes.",
+      "completeTitle": "Téléchargement terminé",
+      "completeMessage": "Toutes les sourates de {{reciter}} sont désormais disponibles hors ligne.",
+      "errorTitle": "Erreur de téléchargement",
+      "errorMessage": "Certains téléchargements ont peut-être échoué.",
+      "stoppedOnLeave": "Téléchargement global arrêté",
+      "stoppedOnLeaveHint": "Rouvrez la page du récitateur pour continuer."
+    }
+  },
+  "adhkar": {
+    "otherSection": "Autres",
+    "playAll": "Tout lire",
+    "resume": "Reprendre",
+    "hideInfo": "Masquer les infos",
+    "showInfo": "Afficher les infos",
+    "reciteTimes_one": "Réciter {{count}} fois",
+    "reciteTimes_many": "Réciter {{count}} de fois",
+    "reciteTimes_other": "Réciter {{count}} fois",
+    "repeatTimes": "Répéter {{times}}×",
+    "dhikrCount_one": "{{count}} dhikr",
+    "dhikrCount_many": "{{count}} d’adhkar",
+    "dhikrCount_other": "{{count}} adhkar",
+    "tasbeeh": {
+      "a11yLabel": "Compteur de tasbih, {{current}} sur {{target}}",
+      "a11yHint": "Touchez pour augmenter le compteur",
+      "complete": "Terminé",
+      "tapToCount": "Touchez pour compter",
+      "percent": "{{value}} %",
+      "resetA11yLabel": "Réinitialiser le compteur",
+      "resetA11yHint": "Remet le compteur à zéro"
+    },
+    "a11y": {
+      "copyArabic": "Copier le texte arabe",
+      "addBookmark": "Ajouter un signet",
+      "removeBookmark": "Retirer le signet",
+      "shareDhikr": "Partager le dhikr",
+      "layoutSettings": "Paramètres de mise en page",
+      "playAudio": "Lire l’audio",
+      "pauseAudio": "Mettre l’audio en pause",
+      "enableRepeat": "Activer la répétition",
+      "disableRepeat": "Désactiver la répétition",
+      "showInstruction": "Afficher la consigne",
+      "hideInstruction": "Masquer la consigne",
+      "playAll": "Tout lire",
+      "pauseAll": "Tout mettre en pause",
+      "resumeAll": "Tout reprendre"
+    }
+  },
+  "playback": {
+    "failedTitle": "Impossible de lire cette récitation",
+    "failedHint": "Vérifiez votre connexion Internet et réessayez."
+  },
+  "car": {
+    "ayahOf": "Verset {{ayah}} sur {{total}}"
+  },
+  "a11y": {
+    "openPlayer": "Ouvre le lecteur complet",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "Ouvre la page du récitateur",
+    "skipBack": "Reculer de {{seconds}} secondes",
+    "skipForward": "Avancer de {{seconds}} secondes",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "love": "Ajouter aux favoris",
+    "displayOptions": "Options d’affichage",
+    "speed": "Vitesse de lecture",
+    "repeat": "Répéter",
+    "repeatOff": "Désactivée",
+    "repeatAll": "Tout",
+    "repeatOne": "Une piste",
+    "sleepTimer": "Minuterie de sommeil",
+    "ambient": "Sons d’ambiance",
+    "followAlong": "Suivre la récitation",
+    "queue": "File d’attente",
+    "moreOptions": "Plus d’options",
+    "closePlayer": "Fermer le lecteur",
+    "openFullProfile": "Ouvrir le profil complet"
+  }
+}
