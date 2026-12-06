@@ -1,0 +1,151 @@
+{
+  "queue": {
+    "empty": "প্লে-সারি খালি",
+    "verseShort": "আয়াত {{verse}}",
+    "nowPlaying": "এখন চলছে",
+    "upNext": "পরবর্তী",
+    "played": "চালানো হয়েছে",
+    "remove": "প্লে-সারি থেকে {{title}} সরান",
+    "playNext": "পরবর্তী হিসেবে চালান",
+    "repeatAll": "সব পুনরাবৃত্তি",
+    "repeatOne": "একটি পুনরাবৃত্তি",
+    "moveUp": "উপরে নিন",
+    "moveDown": "নিচে নিন",
+    "reorder": "{{title}} পুনর্বিন্যাস করুন",
+    "reorderHint": "প্লে-সারিতে সরাতে টেনে আনুন",
+    "moreFor": "{{title}}-এর জন্য আরও বিকল্প",
+    "clearUpNext": "পরবর্তী তালিকা মুছুন",
+    "nothingNext": "পরবর্তীতে কিছু নেই"
+  },
+  "panes": {
+    "text": "পাঠ্য",
+    "queue": "প্লে-সারি",
+    "reciters": "ক্বারীগণ"
+  },
+  "uploads": {
+    "recordingType": {
+      "salah": "নামাজ",
+      "studio": "স্টুডিও"
+    },
+    "untagged": "ট্যাগবিহীন",
+    "addRecitation": "তিলাওয়াত যোগ করুন",
+    "emptyTitle": "এখনো কোনো আপলোড নেই",
+    "emptySubtitle": "তিলাওয়াত আপলোড করলে এখানে দেখা যাবে"
+  },
+  "uploadPlaceholder": {
+    "hint": "সূরার পাঠ্য ও বিবরণ দেখতে এই তিলাওয়াতে ট্যাগ যুক্ত করুন",
+    "editDetails": "বিবরণ সম্পাদনা করুন"
+  },
+  "verse": {
+    "footnote": "পাদটীকা",
+    "footnoteContentUnavailable": "পাদটীকার বিষয়বস্তু উপলব্ধ নয়",
+    "footnoteDataUnavailable": "পাদটীকার তথ্য উপলব্ধ নয়",
+    "wbwHafsNotice": "শব্দে-শব্দে অনুবাদ হাফস রিওয়ায়াতে প্রদর্শিত হচ্ছে"
+  },
+  "reciterProfile": {
+    "shareMessage": "{{appName}}-এ {{name}}-এর তিলাওয়াত শুনুন",
+    "thisReciter": "এই ক্বারী",
+    "notFound": "ক্বারী পাওয়া যায়নি",
+    "notFoundHint": "এই ক্বারী বর্তমানে অ্যাপে উপলব্ধ নন।",
+    "myUploads": "আমার আপলোড",
+    "sort": {
+      "asc": "ক্রম",
+      "desc": "বিপরীত",
+      "revelation": "নাযিল"
+    },
+    "searchPlaceholder": "সূরা খুঁজুন",
+    "noSurahsAvailable": "কোনো সূরা উপলব্ধ নেই",
+    "noSurahsFound": "কোনো সূরা পাওয়া যায়নি",
+    "juzAmma": "আম্মাপারা",
+    "playAll": "সব চালান",
+    "favorite": "প্রিয়",
+    "favorited": "প্রিয় তালিকাভুক্ত",
+    "downloaded": "ডাউনলোডকৃত",
+    "surahCount_one": "{{count}}টি সূরা",
+    "surahCount_other": "{{count}}টি সূরা",
+    "rewayatCount_one": "{{count}}টি রিওয়ায়াত",
+    "rewayatCount_other": "{{count}}টি রিওয়ায়াত",
+    "downloadAll": {
+      "alreadyTitle": "ইতিমধ্যে ডাউনলোড করা আছে",
+      "alreadyMessage": "এই রিওয়ায়াতের প্রদর্শিত প্রতিটি সূরা ইতিমধ্যে ডাউনলোড করা আছে।",
+      "stoppedTitle": "ডাউনলোড থামানো হয়েছে",
+      "stoppedMessage_one": "থামার আগে {{count}}টি সূরা ডাউনলোড হয়েছে।",
+      "stoppedMessage_other": "থামার আগে {{count}}টি সূরা ডাউনলোড হয়েছে।",
+      "finishedTitle": "ডাউনলোড শেষ হয়েছে",
+      "finishedMessage": "{{downloaded}}টি ডাউনলোড হয়েছে, {{failed}}টি ব্যর্থ হয়েছে। বাকিগুলো আবার চেষ্টা করতে পুনরায় ট্যাপ করুন।",
+      "completeTitle": "ডাউনলোড সম্পন্ন",
+      "completeMessage": "{{reciter}}-এর সব সূরা এখন অফলাইনে উপলব্ধ।",
+      "errorTitle": "ডাউনলোড ত্রুটি",
+      "errorMessage": "কিছু ডাউনলোড ব্যর্থ হয়ে থাকতে পারে।",
+      "stoppedOnLeave": "সব ডাউনলোড থামানো হয়েছে",
+      "stoppedOnLeaveHint": "চালিয়ে যেতে ক্বারীর পাতাটি আবার খুলুন।"
+    }
+  },
+  "adhkar": {
+    "otherSection": "অন্যান্য",
+    "playAll": "সব চালান",
+    "resume": "পুনরায় চালান",
+    "hideInfo": "বিবরণ লুকান",
+    "showInfo": "বিবরণ দেখান",
+    "reciteTimes_one": "{{count}} বার পাঠ করুন",
+    "reciteTimes_other": "{{count}} বার পাঠ করুন",
+    "repeatTimes": "{{times}}× পুনরাবৃত্তি",
+    "dhikrCount_one": "{{count}}টি যিকির",
+    "dhikrCount_other": "{{count}}টি আযকার",
+    "tasbeeh": {
+      "a11yLabel": "তাসবীহ গণনাকারী, {{target}}-এর মধ্যে {{current}}",
+      "a11yHint": "গণনা বাড়াতে ট্যাপ করুন",
+      "complete": "সম্পন্ন",
+      "tapToCount": "গণনা করতে ট্যাপ করুন",
+      "percent": "{{value}}%",
+      "resetA11yLabel": "গণনাকারী রিসেট করুন",
+      "resetA11yHint": "গণনা শূন্যে ফিরিয়ে আনে"
+    },
+    "a11y": {
+      "copyArabic": "আরবি পাঠ্য কপি করুন",
+      "addBookmark": "বুকমার্ক যোগ করুন",
+      "removeBookmark": "বুকমার্ক সরান",
+      "shareDhikr": "যিকির শেয়ার করুন",
+      "layoutSettings": "লেআউট সেটিংস",
+      "playAudio": "অডিও চালান",
+      "pauseAudio": "অডিও বিরতি দিন",
+      "enableRepeat": "পুনরাবৃত্তি চালু করুন",
+      "disableRepeat": "পুনরাবৃত্তি বন্ধ করুন",
+      "showInstruction": "নির্দেশনা দেখান",
+      "hideInstruction": "নির্দেশনা লুকান",
+      "playAll": "সব চালান",
+      "pauseAll": "সব বিরতি দিন",
+      "resumeAll": "সব পুনরায় চালান"
+    }
+  },
+  "playback": {
+    "failedTitle": "এই তিলাওয়াত চালানো যায়নি",
+    "failedHint": "আপনার ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।"
+  },
+  "car": {
+    "ayahOf": "{{total}}-এর মধ্যে আয়াত {{ayah}}"
+  },
+  "a11y": {
+    "openPlayer": "সম্পূর্ণ প্লেয়ার খোলে",
+    "nowPlaying": "{{title}}, {{artist}}",
+    "openReciter": "ক্বারীর প্রোফাইল খোলে",
+    "skipBack": "{{seconds}} সেকেন্ড পেছনে",
+    "skipForward": "{{seconds}} সেকেন্ড সামনে",
+    "previous": "পূর্ববর্তী",
+    "next": "পরবর্তী",
+    "love": "পছন্দ",
+    "displayOptions": "প্রদর্শন বিকল্প",
+    "speed": "প্লেব্যাক গতি",
+    "repeat": "পুনরাবৃত্তি",
+    "repeatOff": "বন্ধ",
+    "repeatAll": "সব",
+    "repeatOne": "একটি",
+    "sleepTimer": "স্লিপ টাইমার",
+    "ambient": "আবহ ধ্বনি",
+    "followAlong": "তিলাওয়াত অনুসরণ",
+    "queue": "প্লে-সারি",
+    "moreOptions": "আরও বিকল্প",
+    "closePlayer": "প্লেয়ার বন্ধ করুন",
+    "openFullProfile": "সম্পূর্ণ প্রোফাইল খুলুন"
+  }
+}
