@@ -17,7 +17,7 @@ index 6c81fce..690ec48 100644
          runOnMain {
            ref.clearLockScreenControls()
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
-index fb2d0b5..8e801f5 100644
+index fb2d0b5..88cd8b8 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 @@ -23,6 +23,8 @@ import java.lang.ref.WeakReference
@@ -29,7 +29,7 @@ index fb2d0b5..8e801f5 100644
  private const val SEEK_JUMP_INTERVAL_MS: Long = 10_000
  
  @UnstableApi
-@@ -69,6 +71,41 @@ class AudioPlayer(
+@@ -69,6 +71,53 @@ class AudioPlayer(
    override var mediaSession: MediaSession = buildBasicMediaSession(context, ref) { requestPlay() }
    override val serviceConnection = AudioPlaybackServiceConnection(WeakReference(this), appContext)
  
@@ -64,6 +64,18 @@ index fb2d0b5..8e801f5 100644
 +  fun setLockScreenTrackControls(controls: AudioLockScreenTrackControls?) {
 +    trackControls = controls
 +    if (isActiveForLockScreen) {
++      lockScreenOptions = lockScreenOptions?.let { options ->
++        AudioLockScreenOptions(
++          showSeekForward = options.showSeekForward,
++          showSeekBackward = options.showSeekBackward,
++          showNextTrack = options.showNextTrack,
++          showPreviousTrack = options.showPreviousTrack,
++          isLiveStream = options.isLiveStream,
++          seekForwardIntervalSeconds = options.seekForwardIntervalSeconds,
++          seekBackwardIntervalSeconds = options.seekBackwardIntervalSeconds,
++          trackControls = controls
++        )
++      } ?: controls?.let { AudioLockScreenOptions(trackControls = it) }
 +      serviceConnection.playbackServiceBinder?.service?.refreshTrackControls(this, controls)
 +    }
 +  }
@@ -71,11 +83,41 @@ index fb2d0b5..8e801f5 100644
    override val isLive: Boolean
      get() = ref.isCurrentMediaItemLive
  
+@@ -260,7 +309,7 @@ class AudioPlayer(
+   override fun releasePlayer() {
+     mediaSession.release()
+     if (isActiveForLockScreen) {
+-      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
++      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable(this)
+     }
+     serviceConnection.unbind()
+     visualizer?.release()
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+index bf3f9c5..7723d12 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioPlaylist.kt
+@@ -251,7 +251,7 @@ class AudioPlaylist(
+     serviceConnection.release()
+     mediaSession.release()
+     if (isActiveForLockScreen) {
+-      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
++      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable(this)
+     }
+     serviceConnection.unbind()
+     super.releasePlayer()
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
-index b6b3b73..d2b10f6 100644
+index b6b3b73..0e63dfb 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioRecords.kt
-@@ -116,7 +116,16 @@ class AudioLockScreenOptions(
+@@ -110,13 +110,22 @@ enum class AndroidAudioEncoder(val value: String) : Enumerable {
+ 
+ @OptimizedRecord
+ class AudioLockScreenOptions(
+-  @Field val showSeekForward: Boolean,
+-  @Field val showSeekBackward: Boolean,
++  @Field val showSeekForward: Boolean = false,
++  @Field val showSeekBackward: Boolean = false,
+   @Field val showNextTrack: Boolean = false,
    @Field val showPreviousTrack: Boolean = false,
    @Field val isLiveStream: Boolean? = null,
    @Field val seekForwardIntervalSeconds: Double = 10.0,
@@ -93,11 +135,52 @@ index b6b3b73..d2b10f6 100644
  ) : Record
  
  enum class InterruptionMode(val value: String) : Enumerable {
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/LockScreenPlayable.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/LockScreenPlayable.kt
+index 7ac4a57..0728eab 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/LockScreenPlayable.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/LockScreenPlayable.kt
+@@ -36,7 +36,9 @@ interface LockScreenPlayable : Playable {
+       this.lockScreenOptions = options
+       this.isActiveForLockScreen = true
+ 
+-      if (serviceConnection.bindingState == ServiceBindingState.UNBOUND) {
++      if (serviceConnection.bindingState == ServiceBindingState.UNBOUND ||
++        serviceConnection.bindingState == ServiceBindingState.FAILED
++      ) {
+         serviceConnection.bindWithService()
+       }
+ 
+@@ -50,7 +52,7 @@ interface LockScreenPlayable : Playable {
+       }
+     } else if (isActiveForLockScreen) {
+       this.isActiveForLockScreen = false
+-      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
++      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable(this)
+     }
+   }
+ 
+@@ -72,7 +74,7 @@ interface LockScreenPlayable : Playable {
+   fun clearLockScreenControls() {
+     if (isActiveForLockScreen) {
+       isActiveForLockScreen = false
+-      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable()
++      serviceConnection.playbackServiceBinder?.service?.unregisterPlayable(this)
+     }
+   }
+ }
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
-index 53c36f7..37dc566 100644
+index 53c36f7..bb8937e 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
-@@ -24,6 +24,7 @@ import androidx.media3.session.MediaSessionService
+@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory
+ import android.os.Build
+ import android.os.Bundle
+ import android.os.IBinder
++import android.os.Looper
+ import androidx.annotation.OptIn
+ import androidx.core.app.NotificationCompat
+ import androidx.media3.common.ForwardingPlayer
+@@ -24,6 +25,7 @@ import androidx.media3.session.MediaSessionService
  import androidx.media3.session.MediaStyleNotificationHelper
  import androidx.media3.session.SessionCommand
  import expo.modules.audio.AudioLockScreenOptions
@@ -105,16 +188,20 @@ index 53c36f7..37dc566 100644
  import expo.modules.audio.LockScreenPlayable
  import expo.modules.audio.Metadata
  import expo.modules.audio.PlayRequestingPlayer
-@@ -47,6 +48,8 @@ class AudioControlsService : MediaSessionService() {
+@@ -47,6 +49,12 @@ class AudioControlsService : MediaSessionService() {
    private var currentMetadata: Metadata? = null
    private var currentPlayable: LockScreenPlayable? = null
    private var currentOptions: AudioLockScreenOptions? = null
 +  // Bayaan patch: the session player's track commands, when the activation opted in.
 +  private var trackControlsPlayer: TrackControlsPlayer? = null
++  // Bayaan patch: monotonic IDs to avoid MediaSessionService duplicate-ID collisions
++  // and stale async launches after session rebuilds or clears.
++  private var nextSessionId = 0L
++  private var sessionGeneration = 0L
    private val scope = CoroutineScope(Dispatchers.IO)
    private var currentArtworkUrl: URL? = null
    private var currentArtwork: Bitmap? = null
-@@ -196,7 +199,7 @@ class AudioControlsService : MediaSessionService() {
+@@ -196,7 +204,7 @@ class AudioControlsService : MediaSessionService() {
        val compactViewIndices = mutableListOf<Int>()
        var currentIndex = 0
  
@@ -123,7 +210,7 @@ index 53c36f7..37dc566 100644
          builder.addAction(
            NotificationCompat.Action(
              androidx.media3.session.R.drawable.media3_icon_previous,
-@@ -242,7 +245,7 @@ class AudioControlsService : MediaSessionService() {
+@@ -242,7 +250,7 @@ class AudioControlsService : MediaSessionService() {
        compactViewIndices.add(currentIndex)
        currentIndex++
  
@@ -132,25 +219,117 @@ index 53c36f7..37dc566 100644
          builder.addAction(
            NotificationCompat.Action(
              androidx.media3.session.R.drawable.media3_icon_next,
-@@ -291,7 +294,7 @@ class AudioControlsService : MediaSessionService() {
+@@ -289,27 +297,33 @@ class AudioControlsService : MediaSessionService() {
+     val session = mediaSession ?: return
+     val mediaButtons = mutableListOf<CommandButton>()
  
-     val playable = currentPlayable
- 
+-    val playable = currentPlayable
+-
 -    if (currentOptions?.showPreviousTrack == true && playable?.supportsPreviousTrack == true) {
-+    if (showsPreviousTrack()) {
-       mediaButtons.add(
-         CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-           .setDisplayName("Previous Track")
-@@ -333,7 +336,7 @@ class AudioControlsService : MediaSessionService() {
+-      mediaButtons.add(
+-        CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+-          .setDisplayName("Previous Track")
+-          .setEnabled(true)
+-          .setSessionCommand(SessionCommand(ACTION_PREVIOUS_TRACK, Bundle.EMPTY))
+-          .setSlots(CommandButton.SLOT_BACK)
+-          .build()
+-      )
+-    } else if (currentOptions?.showSeekBackward == true) {
+-      val backwardSeconds = seekIntervalMs(currentOptions?.seekBackwardIntervalSeconds) / 1000.0
+-      mediaButtons.add(
+-        CommandButton.Builder(skipBackIcon(backwardSeconds))
+-          .setDisplayName("Seek Backward")
+-          .setEnabled(true)
+-          .setSessionCommand(SessionCommand(ACTION_SEEK_BACKWARD, Bundle.EMPTY))
+-          .setSlots(CommandButton.SLOT_BACK)
+-          .build()
+-      )
++    // Bayaan patch: when TrackControlsPlayer is active, standard
++    // COMMAND_SEEK_TO_PREVIOUS / COMMAND_SEEK_TO_NEXT already drive native
++    // ACTION_SKIP_TO_PREVIOUS / ACTION_SKIP_TO_NEXT (Android 13+ notification,
++    // Bluetooth, Wear OS, headsets). Putting custom SessionCommand buttons in
++    // SLOT_BACK / SLOT_FORWARD makes Media3's MediaSessionLegacyStub strip
++    // those standard skip actions from PlaybackStateCompat.
++    if (!hasTrackControls()) {
++      if (showsPreviousTrack()) {
++        mediaButtons.add(
++          CommandButton.Builder(CommandButton.ICON_PREVIOUS)
++            .setDisplayName("Previous Track")
++            .setEnabled(true)
++            .setSessionCommand(SessionCommand(ACTION_PREVIOUS_TRACK, Bundle.EMPTY))
++            .setSlots(CommandButton.SLOT_BACK)
++            .build()
++        )
++      } else if (currentOptions?.showSeekBackward == true) {
++        val backwardSeconds = seekIntervalMs(currentOptions?.seekBackwardIntervalSeconds) / 1000.0
++        mediaButtons.add(
++          CommandButton.Builder(skipBackIcon(backwardSeconds))
++            .setDisplayName("Seek Backward")
++            .setEnabled(true)
++            .setSessionCommand(SessionCommand(ACTION_SEEK_BACKWARD, Bundle.EMPTY))
++            .setSlots(CommandButton.SLOT_BACK)
++            .build()
++        )
++      }
+     }
+ 
+     mediaButtons.add(
+@@ -333,25 +347,27 @@ class AudioControlsService : MediaSessionService() {
          .build()
      )
  
 -    if (currentOptions?.showNextTrack == true && playable?.supportsNextTrack == true) {
-+    if (showsNextTrack()) {
-       mediaButtons.add(
-         CommandButton.Builder(CommandButton.ICON_NEXT)
-           .setDisplayName("Next Track")
-@@ -400,7 +403,18 @@ class AudioControlsService : MediaSessionService() {
+-      mediaButtons.add(
+-        CommandButton.Builder(CommandButton.ICON_NEXT)
+-          .setDisplayName("Next Track")
+-          .setEnabled(true)
+-          .setSessionCommand(SessionCommand(ACTION_NEXT_TRACK, Bundle.EMPTY))
+-          .setSlots(CommandButton.SLOT_FORWARD)
+-          .build()
+-      )
+-    } else if (currentOptions?.showSeekForward == true) {
+-      val forwardSeconds = seekIntervalMs(currentOptions?.seekForwardIntervalSeconds) / 1000.0
+-      mediaButtons.add(
+-        CommandButton.Builder(skipForwardIcon(forwardSeconds))
+-          .setDisplayName("Seek Forward")
+-          .setEnabled(true)
+-          .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD, Bundle.EMPTY))
+-          .setSlots(CommandButton.SLOT_FORWARD)
+-          .build()
+-      )
++    if (!hasTrackControls()) {
++      if (showsNextTrack()) {
++        mediaButtons.add(
++          CommandButton.Builder(CommandButton.ICON_NEXT)
++            .setDisplayName("Next Track")
++            .setEnabled(true)
++            .setSessionCommand(SessionCommand(ACTION_NEXT_TRACK, Bundle.EMPTY))
++            .setSlots(CommandButton.SLOT_FORWARD)
++            .build()
++        )
++      } else if (currentOptions?.showSeekForward == true) {
++        val forwardSeconds = seekIntervalMs(currentOptions?.seekForwardIntervalSeconds) / 1000.0
++        mediaButtons.add(
++          CommandButton.Builder(skipForwardIcon(forwardSeconds))
++            .setDisplayName("Seek Forward")
++            .setEnabled(true)
++            .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD, Bundle.EMPTY))
++            .setSlots(CommandButton.SLOT_FORWARD)
++            .build()
++        )
++      }
+     }
+ 
+     session.setCustomLayout(mediaButtons)
+@@ -390,6 +406,7 @@ class AudioControlsService : MediaSessionService() {
+           getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
+           e
+         )
++        notificationManager.notify(notificationId, notification)
+       }
+     } else {
+       notificationManager.notify(notificationId, notification)
+@@ -400,7 +417,18 @@ class AudioControlsService : MediaSessionService() {
      postOrStartForegroundNotification(startInForegroundRequired)
    }
  
@@ -169,18 +348,205 @@ index 53c36f7..37dc566 100644
      val player = PlayRequestingPlayer(playable.player) { playable.requestPlay() }
      val isLive = options?.isLiveStream ?: playable.isLive
      val forwardMs = seekIntervalMs(options?.seekForwardIntervalSeconds)
-@@ -494,6 +508,7 @@ class AudioControlsService : MediaSessionService() {
-   }
- 
-   private fun clearSessionInternal() {
-+    trackControlsPlayer = null
-     val playable = currentPlayable
-     playable?.isActiveForLockScreen = false
-     removePlayerListener()
-@@ -557,6 +572,49 @@ class AudioControlsService : MediaSessionService() {
+@@ -429,11 +457,85 @@ class AudioControlsService : MediaSessionService() {
      }
    }
  
++  // Bayaan patch: synchronously detach from MediaSessionService before releasing
++  // so an immediate rebuild never hits "Session ID should be unique" or has its
++  // new session removed by the old session's async controller disconnect.
++  private fun releaseMediaSession() {
++    val session = mediaSession
++    mediaSession = null
++    sessionMetadataPlayer = null
++    trackControlsPlayer = null
++    if (session != null) {
++      if (isSessionAdded(session)) {
++        removeSession(session)
++      }
++      session.release()
++    }
++  }
++
++  private fun sameLockScreenOptions(
++    a: AudioLockScreenOptions?,
++    b: AudioLockScreenOptions?
++  ): Boolean {
++    if (a === b) return true
++    if (a == null || b == null) return false
++    return a.showSeekForward == b.showSeekForward &&
++      a.showSeekBackward == b.showSeekBackward &&
++      a.showNextTrack == b.showNextTrack &&
++      a.showPreviousTrack == b.showPreviousTrack &&
++      a.isLiveStream == b.isLiveStream &&
++      a.seekForwardIntervalSeconds == b.seekForwardIntervalSeconds &&
++      a.seekBackwardIntervalSeconds == b.seekBackwardIntervalSeconds &&
++      (a.trackControls != null) == (b.trackControls != null)
++  }
++
++  private fun installMediaSession(playable: LockScreenPlayable) {
++    val generation = ++sessionGeneration
++    releaseMediaSession()
++    removePlayerListener()
++
++    appContext?.mainQueue?.launch {
++      if (generation != sessionGeneration || currentPlayable !== playable) {
++        return@launch
++      }
++      val context = appContext?.reactContext ?: return@launch
++      val activeMetadata = currentMetadata
++      val activeOptions = currentOptions
++      val sessionPlayer = MetadataInjectingPlayer(resolveSessionPlayer(playable, activeOptions)).apply {
++        updateMetadata(activeMetadata)
++      }
++      // Distinguish this lock-screen session from the basic session built in
++      // `buildBasicMediaSession` and from prior sessions for the same player.
++      val session = MediaSession.Builder(context, sessionPlayer)
++        .setId("ExpoAudioLockScreenSession_${playable.player.hashCode()}_${++nextSessionId}")
++        .setCallback(AudioMediaSessionCallback(this@AudioControlsService))
++        .build()
++
++      // Replace the basic media session with a session connected to our playback service.
++      playable.mediaSession.release()
++      playable.mediaSession = session
++
++      mediaSession = session
++      sessionMetadataPlayer = sessionPlayer
++      addSession(session)
++
++      updateSessionCustomLayout(playable.player.isPlaying)
++      addPlayerListener(playable)
++
++      postOrStartForegroundNotification(startInForeground = true)
++    }
++  }
++
+   private fun setActivePlayableInternal(
+     playable: LockScreenPlayable?,
+     metadata: Metadata? = null,
+     options: AudioLockScreenOptions? = null
+   ) {
++    if (playable == null) {
++      clearSessionInternal()
++      return
++    }
++
+     removePlayerListener()
+     currentPlayable?.isActiveForLockScreen = false
+     hideNotification()
+@@ -443,45 +545,9 @@ class AudioControlsService : MediaSessionService() {
+     currentOptions = options
+ 
+     updateArtwork(metadata, postUpdate = false)
+-    playable?.isActiveForLockScreen = true
+-
+-    if (playable != null) {
+-      mediaSession?.release()
+-      sessionMetadataPlayer = null
+-
+-      appContext?.mainQueue?.launch {
+-        val context = appContext?.reactContext ?: return@launch
+-        val sessionPlayer = MetadataInjectingPlayer(resolveSessionPlayer(playable, options)).apply {
+-          updateMetadata(metadata)
+-        }
+-        // Distinguish this lock-screen session from the basic session built in
+-        // `buildBasicMediaSession` (and from sessions for other players); two
+-        // MediaSession instances with the empty default ID throw on construction.
+-        val session = MediaSession.Builder(context, sessionPlayer)
+-          .setId("ExpoAudioLockScreenSession_${playable.player.hashCode()}")
+-          .setCallback(AudioMediaSessionCallback(this@AudioControlsService))
+-          .build()
+-
+-        // Replace the basic media session with a session connected to our playback service.
+-        playable.mediaSession.release()
+-        playable.mediaSession = session
+-
+-        addSession(session)
+-        mediaSession = session
+-        sessionMetadataPlayer = sessionPlayer
++    playable.isActiveForLockScreen = true
+ 
+-        updateSessionCustomLayout(playable.player.isPlaying)
+-
+-        postOrStartForegroundNotification(startInForeground = true)
+-
+-        addPlayerListener(playable)
+-
+-        // Initial update now that session exists
+-        postOrStartForegroundNotification(startInForeground = false)
+-      }
+-    } else {
+-      clearSessionInternal()
+-    }
++    installMediaSession(playable)
+   }
+ 
+   private fun updateMetadataInternal(playable: LockScreenPlayable, metadata: Metadata?) {
+@@ -494,13 +560,13 @@ class AudioControlsService : MediaSessionService() {
+   }
+ 
+   private fun clearSessionInternal() {
++    ++sessionGeneration
+     val playable = currentPlayable
+     playable?.isActiveForLockScreen = false
+     removePlayerListener()
+     currentMetadata = null
+-    mediaSession?.release()
+-    mediaSession = null
+-    sessionMetadataPlayer = null
++    currentOptions = null
++    releaseMediaSession()
+     clearArtwork()
+     playable?.assignBasicMediaSession()
+     currentPlayable = null
+@@ -526,38 +592,75 @@ class AudioControlsService : MediaSessionService() {
+     options: AudioLockScreenOptions?
+   ) {
+     if (playable == currentPlayable) {
++      val needsSessionRebuild = mediaSession == null || !sameLockScreenOptions(currentOptions, options)
+       currentMetadata = metadata
+       currentOptions = options
+-      updateArtwork(metadata, postUpdate = false)
+-
+-      mediaSession?.release()
+-      sessionMetadataPlayer = null
+-      appContext?.mainQueue?.launch {
+-        val context = appContext?.reactContext ?: return@launch
+-        val sessionPlayer = MetadataInjectingPlayer(resolveSessionPlayer(playable, options)).apply {
+-          updateMetadata(metadata)
+-        }
+-        val session = MediaSession.Builder(context, sessionPlayer)
+-          .setId("ExpoAudioLockScreenSession_${playable.player.hashCode()}")
+-          .setCallback(AudioMediaSessionCallback(this@AudioControlsService))
+-          .build()
+-
+-        playable.mediaSession.release()
+-        playable.mediaSession = session
+-
+-        addSession(session)
+-        mediaSession = session
+-        sessionMetadataPlayer = sessionPlayer
+ 
++      if (!needsSessionRebuild) {
++        sessionMetadataPlayer?.updateMetadata(metadata)
++        trackControlsPlayer?.notifyCommandsChanged()
+         updateSessionCustomLayout(playable.player.isPlaying)
+-        postOrStartForegroundNotification(startInForeground = false)
++        if (playbackListener == null) {
++          addPlayerListener(playable)
++        }
++        updateArtwork(metadata, postUpdate = true)
++        return
+       }
++
++      updateArtwork(metadata, postUpdate = false)
++      installMediaSession(playable)
+     } else {
+       setActivePlayableInternal(playable, metadata, options)
+     }
+   }
+ 
+-  fun unregisterPlayable() {
 +  // Bayaan patch: updates the enabled next/previous commands in place, or
 +  // rebuilds the session when the activation had not opted in.
 +  fun refreshTrackControls(playable: LockScreenPlayable, controls: AudioLockScreenTrackControls?) {
@@ -224,30 +590,98 @@ index 53c36f7..37dc566 100644
 +    (currentOptions?.showPreviousTrack == true || currentOptions?.trackControls != null) &&
 +      currentPlayable?.supportsPreviousTrack == true
 +
-   fun unregisterPlayable() {
++  fun unregisterPlayable(playable: LockScreenPlayable? = null) {
++    if (playable != null && playable !== currentPlayable) {
++      return
++    }
      clearSessionInternal()
    }
+ 
+@@ -624,6 +727,17 @@ class AudioControlsService : MediaSessionService() {
+       return
+     }
+ 
++    if (artworkUrl == currentArtworkUrl) {
++      if (postUpdate) {
++        postOrStartForegroundNotification(startInForeground = false)
++      }
++      return
++    }
++
++    currentArtwork = null
++    if (postUpdate) {
++      postOrStartForegroundNotification(startInForeground = false)
++    }
+     loadArtworkFromUrl(artworkUrl) { bitmap ->
+       currentArtwork = bitmap
+       postOrStartForegroundNotification(startInForeground = false)
+@@ -644,17 +758,16 @@ class AudioControlsService : MediaSessionService() {
+   }
+ 
+   override fun onDestroy() {
+-    super.onDestroy()
+-
++    ++sessionGeneration
+     removePlayerListener()
+     clearArtwork()
+     scope.cancel()
+-    mediaSession?.release()
+-    mediaSession = null
+-    sessionMetadataPlayer = null
++    releaseMediaSession()
+     currentPlayable = null
+     currentMetadata = null
+     currentOptions = null
++
++    super.onDestroy()
+   }
+ 
+   private fun addPlayerListener(playable: LockScreenPlayable) {
+@@ -678,8 +791,12 @@ class AudioControlsService : MediaSessionService() {
+     val listener = playbackListener ?: return
+     playbackListener = null
+ 
+-    appContext?.mainQueue?.launch {
++    if (Looper.myLooper() == Looper.getMainLooper()) {
+       playable?.player?.removeListener(listener)
++    } else {
++      appContext?.mainQueue?.launch {
++        playable?.player?.removeListener(listener)
++      }
+     }
+   }
+ 
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
-index ee83be1..b5fb0b7 100644
+index ee83be1..4909754 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/AudioMediaSessionCallback.kt
-@@ -24,11 +24,13 @@ class AudioMediaSessionCallback(
+@@ -24,13 +24,23 @@ class AudioMediaSessionCallback(
          .add(Player.COMMAND_SEEK_FORWARD)
          .add(Player.COMMAND_SEEK_BACK)
          .apply {
 -          if (service.supportsPreviousTrack()) {
 +          // Bayaan patch: a session with track controls offers both commands for
 +          // its whole life; TrackControlsPlayer reports which are enabled.
++          // Explicitly remove unsupported track commands because
++          // DEFAULT_PLAYER_COMMANDS includes them all.
 +          if (service.supportsPreviousTrack() || service.hasTrackControls()) {
              add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
              add(Player.COMMAND_SEEK_TO_PREVIOUS)
++          } else {
++            remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
++            remove(Player.COMMAND_SEEK_TO_PREVIOUS)
            }
 -          if (service.supportsNextTrack()) {
 +          if (service.supportsNextTrack() || service.hasTrackControls()) {
              add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
              add(Player.COMMAND_SEEK_TO_NEXT)
++          } else {
++            remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
++            remove(Player.COMMAND_SEEK_TO_NEXT)
            }
-@@ -39,10 +41,10 @@ class AudioMediaSessionCallback(
+         }
+         .build()
+@@ -39,10 +49,10 @@ class AudioMediaSessionCallback(
          .add(SessionCommand(AudioControlsService.ACTION_SEEK_BACKWARD, Bundle.EMPTY))
          .add(SessionCommand(AudioControlsService.ACTION_SEEK_FORWARD, Bundle.EMPTY))
          .apply {
@@ -260,6 +694,25 @@ index ee83be1..b5fb0b7 100644
              add(SessionCommand(AudioControlsService.ACTION_NEXT_TRACK, Bundle.EMPTY))
            }
          }
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/BaseServiceConnection.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/BaseServiceConnection.kt
+index d3802fb..fd282bb 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/BaseServiceConnection.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/BaseServiceConnection.kt
+@@ -125,7 +125,13 @@ abstract class BaseServiceConnection<T>(appContext: AppContext) : ServiceConnect
+         val intent = Intent(context, clazz)
+         intent.action = action
+ 
+-        startService(intent)
++        try {
++          startService(intent)
++        } catch (e: IllegalStateException) {
++          // On Android 12+ (API 31+), startService throws BackgroundServiceStartNotAllowedException
++          // when called from the background; bindService still starts and binds the service.
++          Log.w(TAG, "Unable to start service before binding: ${e.message}")
++        }
+ 
+         val flags = if (Build.VERSION.SDK_INT >= 29) {
+           BIND_AUTO_CREATE or BIND_INCLUDE_CAPABILITIES
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/TrackControlsPlayer.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/service/TrackControlsPlayer.kt
 new file mode 100644
 index 0000000..63c59d4

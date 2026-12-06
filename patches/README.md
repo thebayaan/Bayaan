@@ -32,6 +32,27 @@ registers failing targets and disables both commands on every activation,
 which would take next/previous away from the CarPlay Now Playing screen
 (`modules/bayaan-car/ios/CarNowPlaying.swift`).
 
+On Android the patch also fixes upstream `AudioControlsService` / binding
+defects that broke Quran media notifications and adhkar track navigation:
+- Detaches (`removeSession`) before releasing a `MediaSession`, assigns unique
+  session IDs, and guards async session creation with a generation counter so
+  re-activating the same player (e.g. surah changes or car-mode toggles) never
+  throws `Session ID should be unique` in `MediaSessionService.addSession`.
+- Updates metadata/artwork in place in `setPlayableOptions` when lock screen
+  options are unchanged, posts notification updates even when consecutive items
+  share the same `artworkUrl`, and falls back to `NotificationManager.notify`
+  if `startForeground` is rejected.
+- Leaves `SLOT_BACK` / `SLOT_FORWARD` unset in `updateSessionCustomLayout` when
+  `TrackControlsPlayer` is active so Media3 keeps native
+  `ACTION_SKIP_TO_PREVIOUS` / `ACTION_SKIP_TO_NEXT`, and explicitly removes
+  unsupported track commands in `AudioMediaSessionCallback`.
+- Adds default values to `AudioLockScreenOptions.showSeekForward`/`showSeekBackward`
+  so Kotlin generates a 0-arg constructor (preserving the 10 s seek defaults),
+  retries binding from `FAILED` in `LockScreenPlayable`, guards `startService`
+  against `BackgroundServiceStartNotAllowedException`, syncs `lockScreenOptions`
+  in `setLockScreenTrackControls`, and scopes `unregisterPlayable` to the
+  active playable.
+
 Expo ships expo-audio prebuilt (an xcframework on iOS, an AAR in
 `local-maven-repo` on Android), which would ignore the patch, so
 `package.json` sets `expo.autolinking.buildFromSource: ["expo-audio"]`.
