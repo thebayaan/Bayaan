@@ -78,6 +78,26 @@ For now that file is built into the app's JavaScript, with no licence file besid
 That is a known gap: before a public release it must be delivered with the model and
 its licence file, as the model is.
 
+## Recitation follow-along (Tilawa 2.1)
+
+Follow-along runs **Tilawa 2.1** by default (https://github.com/yazinsai/tilawa).
+
+- **SDK:** `@tilawa/core` 2.1.0, listed in `package.json` as `@tilawa/core-v1`. MIT.
+- **Model:** `tilawa-v2-full-c16-l128-int8-1.onnx`, from the Tilawa `models-v2` release.
+  It is not bundled: the app downloads it on first use. Licensed under **Creative Commons
+  Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/), © Tilawa
+  contributors.
+  - Its notice says it is not derived from Quran-Lab, so NPL-1.2 does not apply to it.
+  - Its teacher is w2v-BERT 2.0, trained on open recitation sets listed in the model
+    manifest: `tarteel-ai/tlog` (CC-BY-4.0), `Salama1429/tarteel-ai-everyayah-Quran`,
+    `azizbekphd/ikhlas_recitations`, `obadx/muaalem-annotated-v3`, `obadx/qdat` and
+    `sobolev210/quran-recitation-errors` (MIT), `fawazahmed0/quran-audio` (CC0-1.0),
+    `rabah2026/Quran-Ayah-Corpus` and `zaibihassan/Quranic-Recitation-Data` (Apache-2.0),
+    and consented tilawa.dev recordings.
+- **Reference:** `ref-v3.json`, downloaded from the `v2.1.0` tag. It holds the Tanzil
+  Quran text (Creative Commons Attribution 3.0) phonemized with `quran-transcript` (MIT).
+  The app uses it only to number words; it never shows that text.
+
 ## Recitation second look model (quran-asr-small)
 
 Before follow-along marks a word as a mistake, it checks the word with
