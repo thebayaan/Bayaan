@@ -1,3 +1,4 @@
+// @ai-generated
 import ExpoModulesCore
 
 /// Log-mel features for the recitation follower, off the JS interpreter.

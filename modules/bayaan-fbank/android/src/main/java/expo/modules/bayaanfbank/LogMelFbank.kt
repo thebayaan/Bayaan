@@ -1,3 +1,4 @@
+// @ai-generated
 package expo.modules.bayaanfbank
 
 import kotlin.math.PI

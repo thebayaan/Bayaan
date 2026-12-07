@@ -1,3 +1,4 @@
+// @ai-generated
 import {requireOptionalNativeModule} from 'expo';
 
 // Log-mel features for the recitation follower in native code: the same

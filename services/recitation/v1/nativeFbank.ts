@@ -1,3 +1,4 @@
+// @ai-generated
 import {Fbank, setFbankFactory} from '@tilawa/core-v1';
 import {hasNativeFbank, NativeFbank} from '@/modules/bayaan-fbank';
 

@@ -115,6 +115,7 @@ export interface SessionOptions {
   structural?: boolean;
   /** Which follower: 'v0' (Tilawa 0.4, the default) or 'v1' (the 1.0 preview). */
   engine?: EngineChoice;
+  // @ai-start
   /**
    * Keep listening when the phone locks or the reader leaves the app, once
    * listening has begun. iOS only: the mic keeps running under the audio
@@ -122,6 +123,7 @@ export interface SessionOptions {
    * comes with its device pass, so there the background still stops it.
    */
   background?: boolean;
+  // @ai-end
 }
 
 /** What configureSession can change on the running session. */
@@ -143,10 +145,12 @@ const MIC_SILENT_MS = 3000;
 export const INTERRUPTION_GIVE_UP_MS = 60 * 1000;
 // The longest a stop waits for the session's beforeStop.
 export const BEFORE_STOP_MS = 5000;
+// @ai-start
 // In the background, a session that has followed no word for this long stops,
 // so a phone left in a pocket does not keep the mic on. Long enough for the
 // pauses of a prayer (ruku, sujud) and between rak'at.
 export const BACKGROUND_IDLE_MS = 2 * 60 * 1000;
+// @ai-end
 
 interface ActiveSession {
   purpose: SessionPurpose;
@@ -262,6 +266,7 @@ function stopTimers(session: ActiveSession): void {
   session.giveUp = null;
 }
 
+// @ai-start
 /** (Re)starts the background idle timer. */
 function armBackgroundIdle(session: ActiveSession): void {
   if (session.backgroundIdle) clearTimeout(session.backgroundIdle);
@@ -298,6 +303,7 @@ function onAppState(session: ActiveSession, next: string): void {
     clearBackgroundIdle(session);
   }
 }
+// @ai-end
 
 function release(session: ActiveSession): void {
   if (active === session) {
@@ -429,7 +435,7 @@ export async function startSession(
   // with the chunk that raised it (recitationEngine).
   setEngineListener(msg => {
     if (active !== session || !session.listening) return;
-    // A followed word in the background keeps the session going.
+    // @ai A followed word in the background keeps the session going.
     if (session.inBackground && msg.type === 'word_progress') {
       armBackgroundIdle(session);
     }
@@ -583,7 +589,7 @@ async function stopRun(
         });
     });
   }
-  const stats = session.listening ? (session.engine?.getStats() ?? null) : null;
+  const stats = session.listening ? session.engine?.getStats() ?? null : null;
   release(session);
   session.handlers.onUpdate({
     status: 'off',
