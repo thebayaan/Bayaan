@@ -37,6 +37,15 @@ export interface NativeBayaanWidgetsModule {
   startRecitationActivity?(json: string, staleAtMs: number): Promise<string>;
   updateRecitationActivity?(json: string, staleAtMs: number): Promise<boolean>;
   endRecitationActivities?(dismissAtMs: number | null): Promise<void>;
+  // iOS only: the "Which Ayah?" card. The control's intent starts it.
+  updateWhichAyahActivity?(
+    json: string,
+    staleAtMs: number | null,
+  ): Promise<boolean>;
+  endWhichAyahActivities?(
+    finalJson: string | null,
+    dismissAtMs: number | null,
+  ): Promise<void>;
   // @ai-end
   addListener(
     event: 'onCommandQueued',

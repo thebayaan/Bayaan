@@ -1,3 +1,4 @@
+import {AppState} from 'react-native';
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
@@ -910,6 +911,30 @@ describe('sessionRunner with the phone locked', () => {
       expect.objectContaining({reason: 'background', listened: true}),
     );
   });
+
+  // @ai-start
+  it('a start made in the background (the Which Ayah? control) stops after the idle wait', async () => {
+    jest.useFakeTimers();
+    const state = AppState as {currentState: string};
+    const before = state.currentState;
+    state.currentState = 'background';
+    try {
+      const h = handlers();
+      await runner.startSession(
+        {purpose: 'identify', hint: null, background: true},
+        h,
+      );
+      expect(runner.activeSessionPurpose()).toBe('identify');
+      await listenFor(runner.BACKGROUND_IDLE_MS + 2000);
+      await flush();
+      expect(h.onFinish).toHaveBeenCalledWith(
+        expect.objectContaining({reason: 'background', listened: true}),
+      );
+    } finally {
+      state.currentState = before;
+    }
+  });
+  // @ai-end
 
   it('each followed word in the background starts the wait again', async () => {
     jest.useFakeTimers();

@@ -13,7 +13,7 @@ export default function WhichAyahLink(): null {
     useCallback(() => {
       if (router.canGoBack()) router.back();
       else router.replace('/');
-      openWhichAyah();
+      void openWhichAyah();
     }, [router]),
   );
   return null;

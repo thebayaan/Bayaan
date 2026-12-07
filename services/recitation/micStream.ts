@@ -34,6 +34,13 @@ export async function requestMicPermission(): Promise<boolean> {
   return status === 'Granted';
 }
 
+// @ai-start
+/** Whether the mic is allowed, without asking (nothing can ask from the background). */
+export async function micPermissionGranted(): Promise<boolean> {
+  return (await AudioManager.checkRecordingPermissions()) === 'Granted';
+}
+// @ai-end
+
 function configureRecordingSession(): void {
   AudioManager.setAudioSessionOptions({
     iosCategory: 'playAndRecord',

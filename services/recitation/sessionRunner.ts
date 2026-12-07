@@ -527,6 +527,15 @@ export async function startSession(
     session.mic = mic;
     startWatchdog(session);
     session.listening = true;
+    // @ai-start
+    // Started while the app was already in the background (the Which Ayah?
+    // control, which listens without opening the app): no change event
+    // will come, so the background idle stop starts now.
+    if (session.keepsInBackground && AppState.currentState === 'background') {
+      session.inBackground = true;
+      armBackgroundIdle(session);
+    }
+    // @ai-end
     handlers.onUpdate({status: 'listening', modelWasLoaded: wasLoaded});
     return true;
   } catch (error) {

@@ -15,5 +15,6 @@ struct LiveActivities: WidgetBundle {
     AdhkarSessionLiveActivity()
     #endif
     RecitationLiveActivity() // @ai
+    WhichAyahLiveActivity() // @ai
   }
 }

@@ -354,7 +354,9 @@ export async function handleWidgetCommand(
     case 'whichAyah': {
       const {openWhichAyah} =
         require('@/services/recitation/identify/openWhichAyah') as typeof import('@/services/recitation/identify/openWhichAyah');
-      openWhichAyah();
+      // In the background the control's intent waits for this, so it
+      // resolves once listening has begun (or could not).
+      await openWhichAyah({background: command.background === true});
       return;
     }
     // @ai-end

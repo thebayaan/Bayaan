@@ -1,0 +1,18 @@
+[
+  {
+    "phase": "listening",
+    "surahName": "",
+    "surah": 0,
+    "ayah": 0,
+    "preview": "",
+    "twins": 0
+  },
+  {
+    "phase": "found",
+    "surahName": "الملك",
+    "surah": 67,
+    "ayah": 1,
+    "preview": "Preview text",
+    "twins": 0
+  }
+]
