@@ -18,7 +18,10 @@
  */
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
-import {lineLayoutForRenderer} from '../mushafLineLayout';
+import {
+  lineLayoutForRenderer,
+  MADANI_1421_LINES_SHA8,
+} from '../mushafLineLayout';
 import {
   MUSHAF_TABLES_1441_SHA256,
   MUSHAF_TABLES_SHA256,
@@ -415,7 +418,8 @@ describe('choosing a font (selectMushafRenderer)', () => {
 //  I4 once everything settles, store and service agree and nothing loads;
 //  I5 the layout identity names the served rewayah;
 //  I6 and the tables of the lines the font in the store is set on (Madani
-//     1441 is set on the 1441H print's lines, every other font on the 1421H
+//     1441 is set on the 1441H print's lines, Madani 1421 on the 1421H
+//     print's with its one moved word, every other font on the 1421H
 //     print's).
 describe.each([
   ['with Mushaf 1440', ['dk_v1', 'dk_v2', 'qcf_v2']],
@@ -465,9 +469,13 @@ describe.each([
         violations.add(`I5 ${where}: ${key} while serving ${served}`);
       }
       const lines = lineLayoutForRenderer(settings.mushafRenderer);
-      const tables = (
-        lines === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256
-      ).slice(0, 8);
+      const tables =
+        lines === '1421r'
+          ? MADANI_1421_LINES_SHA8
+          : (lines === '1441'
+              ? MUSHAF_TABLES_1441_SHA256
+              : MUSHAF_TABLES_SHA256
+            ).slice(0, 8);
       if (key && key.split('@')[1].split('.')[1] !== tables) {
         violations.add(`I6 ${where}: ${key} on the ${lines}H lines`);
       }

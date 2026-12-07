@@ -139,18 +139,18 @@ What changes on the page:
 
 - `scripts/rewayah/gen-mushaf-tables-1441.mjs` writes `services/mushaf/mushafTables1441.generated.ts` (`PAGE_LINES_1441`) from `qcf-pages.json`, in the line code of `mushafTables.generated.ts`, whose verse index it shares. It checks the lines against the 1421H tables (every word once and in order, each page's line count and first and last word, the same 30 centred lines) and records the sha256 of `qcf-pages.json` and of the 1421H tables' data. `gen-manifest.mjs` fails while either changed since, and writes `MUSHAF_TABLES_1441_SHA256`, the sha256 of the module's data. `--check` fails when the module is not what the script would write now (`mushafTables1441.test.ts`).
 - `loadPageLineRows(layout)` and `buildMushafLayout(layout)` take `'1421'`, the default for every caller that names none, or `'1441'`.
-- `lineLayoutForRenderer(renderer)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441` only. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
+- `lineLayoutForRenderer(renderer)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441`, `'1421r'` for Madani 1421 (`dk_v2`, see [Madani 1421: page 254](#madani-1421-page-254)) and `'1421'` for every other font. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
 
 ### Switching
 
 `DigitalKhattDataService.servedLineLayout` is the line layout of the font in the settings store: read on first use, then kept in step by a store subscription (`setLineLayout`), so a launch with Madani 1441 saved serves the 1441H lines whether the saved settings arrive before the pages load or after. A change of line layout:
 
-1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256` or `MUSHAF_TABLES_1441_SHA256`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
+1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256`, `MUSHAF_TABLES_1441_SHA256` or `MADANI_1421_LINES_SHA8`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
 2. bumps the cache version;
 3. runs the `onLineLayoutChange` listeners: `MushafPreloadService` clears the line texts and the in-memory layouts (`quranTextService.clearCaches()`);
 4. wakes the cache subscribers, so a page on screen redraws on the new lines, with layouts keyed by the new identity.
 
-A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives either identity, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421, IndoPak and Mushaf 1440 keep their stored layouts and their keys.
+A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives either identity, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, IndoPak and Mushaf 1440 keep their stored layouts and their keys.
 
 ### Width tables
 
@@ -180,10 +180,18 @@ The 1441H print sets more words on some lines. On the stock layout, of the 8,820
 
 The 18 pages that take a surah title from the page before are the most condensed: their lines' mean `xScale` goes from 0.95 to 0.90, and 59 of their lines are under 0.85 (7 on the 1421H lines). In the other rewayat 2,632 to 2,991 lines are narrowed, the most again 507:7, by 29% in al-Bazzi and Qunbul. These numbers were measured with this justifier on CanvasKit.
 
+### Madani 1421: page 254
+
+The reference pages of Madani 1421 end line 6 of page 254 one word sooner than the 1421H tables: مَا, the second word of بَعْدَ مَا (13:37), opens line 7. The 1421H, 1405H and 1441H prints all keep بَعْدَ مَا together at the end of line 6, so this move is Madani 1421's alone.
+
+- `MADANI_1421_LINE_MOVES` (`mushafLineLayout.ts`) lists it: page 254, line 6. `pageLineCodes('1421r')` (`mushafTables.ts`) takes the 1421H codes and gives each listed line one word fewer and the line after it one more. Every other line, page and verse page is the same as on the 1421H lines.
+- The tables' identity is `MADANI_1421_LINES_SHA8`, the first 8 hex digits of the sha256 of `${MUSHAF_TABLES_SHA256}+254:6`. `mushafLineLayout.test.ts` checks it against the moves.
+- Changing to Madani 1421 or from it is a change of line layout, run as for Madani 1441 (below): Madani 1421's layouts are stored and kept in memory (`+1421r`) apart from those of Madani 1405, IndoPak and Mushaf 1440, which keep theirs.
+
 ### Caches of the two line layouts
 
-- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of the two line layouts are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of both identities of a rewayah (`MUSHAF_LINE_LAYOUTS`).
-- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines. The partitions of the 1421H lines keep their keys.
+- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of each line layout are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of every identity of a rewayah (`MUSHAF_LINE_LAYOUTS`: `'1421'`, `'1421r'`, `'1441'`).
+- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines and `+1421r` for Madani 1421's. The partitions of the 1421H lines keep their keys.
 - `QuranTextService`'s line texts are kept by page and line index, so they are cleared on every change of line layout (above).
 
 ### Review pages

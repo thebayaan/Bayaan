@@ -173,14 +173,16 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   let version = 0;
   let identity: string | null = null;
   let loaded: MockFixtureDb | null = null;
-  let lineLayout: '1421' | '1441' = '1421';
+  let lineLayout: '1421' | '1421r' | '1441' = '1421r';
   const identityOf = (db: MockFixtureDb) =>
-    `${base.rewayah}@fixture-${db}${lineLayout === '1441' ? '.1441' : ''}`;
+    `${base.rewayah}@fixture-${db}${lineLayout === '1421' ? '' : `.${lineLayout}`}`;
   // The 1441H print's lines of a page: here its first ayah line ends one word
-  // later, and the next begins one word later.
+  // later, and the next begins one word later. Madani 1421's own lines
+  // ('1421r') move one word on one page only, none of the fixture's, so here
+  // they are the 1421H lines under their own identity.
   const lines1441 = new Map<number, MockDKLine[]>();
   const linesOf = (page: number): MockDKLine[] => {
-    if (lineLayout === '1421') return base.getPageLines(page);
+    if (lineLayout !== '1441') return base.getPageLines(page);
     const kept = lines1441.get(page);
     if (kept) return kept;
     const lines = base.getPageLines(page).map(line => ({...line}));
@@ -237,7 +239,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
      * line-layout listeners run (MushafPreloadService clears the line-text
      * caches), then cache subscribers wake.
      */
-    setLineLayout(layout: '1421' | '1441') {
+    setLineLayout(layout: '1421' | '1421r' | '1441') {
       if (layout === lineLayout) return;
       lineLayout = layout;
       if (loaded) identity = identityOf(loaded);
@@ -597,7 +599,7 @@ beforeEach(() => {
   mockSkia.paragraphs.length = 0;
   mockSkia.canvasRenders = 0;
   mockSkia.canvasMounts = 0;
-  act(() => dk.setLineLayout('1421'));
+  act(() => dk.setLineLayout('1421r'));
   commit('hafs');
 });
 

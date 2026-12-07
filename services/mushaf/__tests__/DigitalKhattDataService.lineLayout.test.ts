@@ -8,6 +8,8 @@
  * - choosing Madani 1441 serves the 1441H lines at once, under a new cache
  *   version and a data identity that names their tables; leaving it serves
  *   the 1421H lines under the identity they had;
+ * - Madani 1421 (dk_v2) serves the 1421H lines with the one word the
+ *   reference pages move (page 254), under an identity of their own;
  * - every other font serves the 1421H lines under the identity of before
  *   (MUSHAF_TABLES_SHA256), Mushaf 1440 included: its word map is of those
  *   lines;
@@ -60,7 +62,10 @@ import {
 } from '../DigitalKhattDataService';
 import {hasNodeSqlite} from '../__fixtures__/bundledDkSqlite';
 import {buildMushafLayout} from '../mushafLayout';
-import type {MushafLineLayout} from '../mushafLineLayout';
+import {
+  MADANI_1421_LINES_SHA8,
+  type MushafLineLayout,
+} from '../mushafLineLayout';
 import {
   MUSHAF_TABLES_1441_SHA256,
   MUSHAF_TABLES_SHA256,
@@ -168,13 +173,13 @@ describeWithSqlite('the pages follow the font', () => {
   beforeAll(async () => {
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     useMushafSettingsStore.setState({rewayah: 'hafs'});
-    choose('dk_v2');
+    choose('dk_v1');
     service = new DigitalKhattDataService();
     await service.initialize();
     log.mockRestore();
   });
 
-  it('Madani 1421 serves the 1421H lines under the identity of before', () => {
+  it('Madani 1405 serves the 1421H lines under the identity of before', () => {
     expect(service.servedLineLayout).toBe('1421');
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('hafs'),
@@ -240,7 +245,7 @@ describeWithSqlite('the pages follow the font', () => {
 
   it('serves the 1441H text of a line that begins one word later', () => {
     const text1441 = service.getLineText(lineOf(service, 600, 10));
-    choose('dk_v2');
+    choose('dk_v1');
     const text1421 = service.getLineText(lineOf(service, 600, 10));
     choose('dk_1441');
 
@@ -260,7 +265,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(service.servedLineLayout).toBe('1441');
     const versionBefore = service.getCacheVersion();
 
-    choose('dk_v2');
+    choose('dk_v1');
 
     expect(service.getCacheVersion()).toBe(versionBefore + 1);
     expect(service.servedLineLayout).toBe('1421');
@@ -270,7 +275,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(servedPages(service)).toEqual(expectedPages('1421'));
   });
 
-  it.each(['dk_v1', 'dk_indopak', 'qcf_v2', 'dk_v2'] as MushafRenderer[])(
+  it.each(['dk_v1', 'dk_indopak', 'qcf_v2'] as MushafRenderer[])(
     '%s changes nothing: the 1421H lines, the same identity, no announcement',
     renderer => {
       expect(service.servedLineLayout).toBe('1421');
@@ -295,8 +300,71 @@ describeWithSqlite('the pages follow the font', () => {
   );
 });
 
+describeWithSqlite('Madani 1421 (dk_v2)', () => {
+  let service: DigitalKhattDataService;
+  beforeAll(async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    useMushafSettingsStore.setState({rewayah: 'hafs'});
+    choose('dk_v1');
+    service = new DigitalKhattDataService();
+    await service.initialize();
+    log.mockRestore();
+  });
+  afterAll(() => choose('dk_v1'));
+
+  it('serves the 1421H lines with the last word of 254:6 on 254:7, and announces it', () => {
+    const versionBefore = service.getCacheVersion();
+    const pagesBefore = servedPages(service);
+    const pagesOfVerses = VERSE_KEYS.map(key => service.getPageForVerse(key));
+    const line6 = service.getLineText(lineOf(service, 254, 6));
+    const line7 = service.getLineText(lineOf(service, 254, 7));
+    const announced = jest.fn();
+    const off = service.onLineLayoutChange(announced);
+
+    choose('dk_v2');
+
+    off();
+    expect(announced).toHaveBeenCalledWith('1421r');
+    expect(service.getCacheVersion()).toBe(versionBefore + 1);
+    expect(service.servedLineLayout).toBe('1421r');
+    expect(service.getLayoutIdentityKey()).toBe(
+      getRewayahDataIdentityKey('hafs', '1421r'),
+    );
+    expect(service.getDataIdentity()?.layoutSha8).toBe(MADANI_1421_LINES_SHA8);
+    expect(MADANI_1421_LINES_SHA8).not.toBe(SHA8_1421);
+
+    const pages = servedPages(service);
+    expect(pages).toEqual(expectedPages('1421r'));
+    // Only lines 6 and 7 of page 254 differ, by one word.
+    pages.forEach((lines, i) => {
+      if (i !== 253) expect(lines).toEqual(pagesBefore[i]);
+    });
+    const moved = line6.slice(line6.lastIndexOf(' ') + 1);
+    expect(moved).toBe('مَا');
+    expect(service.getLineText(lineOf(service, 254, 6))).toBe(
+      line6.slice(0, line6.lastIndexOf(' ')),
+    );
+    expect(service.getLineText(lineOf(service, 254, 7))).toBe(
+      `${moved} ${line7}`,
+    );
+    expect(VERSE_KEYS.map(key => service.getPageForVerse(key))).toEqual(
+      pagesOfVerses,
+    );
+  });
+
+  it('leaving it serves the 1421H lines under the identity of before', () => {
+    choose('dk_v2');
+    choose('dk_v1');
+    expect(service.servedLineLayout).toBe('1421');
+    expect(service.getLayoutIdentityKey()).toBe(
+      getRewayahDataIdentityKey('hafs'),
+    );
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
+  });
+});
+
 describeWithSqlite('another rewayah on the 1441H lines', () => {
-  it('loads and serves them, as under Madani 1421', async () => {
+  it('loads and serves them, as under Madani 1405', async () => {
     useMushafSettingsStore.setState({rewayah: 'warsh'});
     choose('dk_1441');
     const service = new DigitalKhattDataService();
@@ -313,7 +381,7 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
       expect(service.getLineText(line)).not.toBe('');
     }
 
-    choose('dk_v2');
+    choose('dk_v1');
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('warsh'),
     );
@@ -322,7 +390,7 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
 
   it('commits a rewayah under the identity of the lines the pages are on when the font changes as it loads', async () => {
     useMushafSettingsStore.setState({rewayah: 'hafs'});
-    choose('dk_v2');
+    choose('dk_v1');
     const service = new DigitalKhattDataService();
     await service.initialize();
     // Madani 1441 is chosen once Warsh's words are read, before they are
@@ -346,7 +414,7 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('warsh', '1441'),
     );
-    choose('dk_v2');
+    choose('dk_v1');
   });
 });
 

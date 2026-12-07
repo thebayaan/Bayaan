@@ -12,7 +12,11 @@ import {
   REWAYAH_DATA_MD5,
 } from './rewayahDataManifest';
 // @ai-start
-import {lineLayoutForRenderer, type MushafLineLayout} from './mushafLineLayout';
+import {
+  lineLayoutForRenderer,
+  MADANI_1421_LINES_SHA8,
+  type MushafLineLayout,
+} from './mushafLineLayout';
 // @ai-end
 import {
   checkWordsTable,
@@ -290,6 +294,7 @@ function makeDataIdentity(
 
 /** The sha8 that names the tables of a line layout in a data identity. */
 function layoutTablesSha8(layout: MushafLineLayout): string {
+  if (layout === '1421r') return MADANI_1421_LINES_SHA8;
   const sha256 =
     layout === '1441' ? MUSHAF_TABLES_1441_SHA256 : MUSHAF_TABLES_SHA256;
   return sha256.slice(0, SHA8_LENGTH);

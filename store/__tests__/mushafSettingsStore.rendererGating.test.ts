@@ -313,7 +313,9 @@ describe('Madani 1441 (dk_1441)', () => {
     ];
     expect(renderers.map(lineLayoutForRenderer)).toEqual([
       '1421',
-      '1421',
+      // Madani 1421: the 1421H lines with the one word its reference pages
+      // move (mushafLineLayout.ts).
+      '1421r',
       '1441',
       '1421',
       // Mushaf 1440 draws the print itself; its DigitalKhatt side (another

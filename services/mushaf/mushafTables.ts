@@ -4,7 +4,10 @@
 // They load with the Mushaf data (after the splash, RFC-023 step 1), not with
 // the bundle.
 import type {DKLine} from './DigitalKhattDataService';
-import type {MushafLineLayout} from './mushafLineLayout';
+import {
+  MADANI_1421_LINE_MOVES,
+  type MushafLineLayout,
+} from './mushafLineLayout';
 import {
   buildVerseIndex,
   type VerseIndex,
@@ -28,12 +31,30 @@ function generated(): GeneratedTables {
   return require('./mushafTables.generated') as GeneratedTables;
 }
 
+let codes1421r: readonly string[] | null = null;
+
+/** PAGE_LINES with MADANI_1421_LINE_MOVES applied. */
+function madani1421Codes(): readonly string[] {
+  if (codes1421r) return codes1421r;
+  const codes = [...generated().PAGE_LINES];
+  for (const {page, line} of MADANI_1421_LINE_MOVES) {
+    const chars = codes[page - 1].split('');
+    // Both lines are uncentred ayah lines of more than one word ('B'..'Z').
+    chars[line - 1] = String.fromCharCode(chars[line - 1].charCodeAt(0) - 1);
+    chars[line] = String.fromCharCode(chars[line].charCodeAt(0) + 1);
+    codes[page - 1] = chars.join('');
+  }
+  codes1421r = codes;
+  return codes;
+}
+
 /** The page line codes of a line layout (mushafLineLayout.ts). */
 function pageLineCodes(layout: MushafLineLayout): readonly string[] {
   if (layout === '1441') {
     return (require('./mushafTables1441.generated') as GeneratedTables1441)
       .PAGE_LINES_1441;
   }
+  if (layout === '1421r') return madani1421Codes();
   return generated().PAGE_LINES;
 }
 
@@ -60,7 +81,7 @@ export function loadVerseIndex(): VerseIndex {
  * Every page line, by page and line, as the layout database has them. The
  * order gives the rest: the line numbers, the word ids of the ayah lines (one
  * after the other from 1) and the surah of each surah name line. `layout`:
- * whose lines (mushafLineLayout.ts); both layouts share the verse index.
+ * whose lines (mushafLineLayout.ts); every layout shares the verse index.
  */
 export function loadPageLineRows(layout: MushafLineLayout = '1421'): DKLine[] {
   const rows: DKLine[] = [];
