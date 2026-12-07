@@ -598,6 +598,11 @@ function RootLayout() {
                             name="adhkar-playing"
                             options={{headerShown: false, animation: 'none'}}
                           />
+                          {/* @ai A link route that only opens a sheet. */}
+                          <Stack.Screen
+                            name="which-ayah"
+                            options={{headerShown: false, animation: 'none'}}
+                          />
                           <Stack.Screen
                             name="mushaf"
                             options={{

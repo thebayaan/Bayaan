@@ -17,6 +17,7 @@ import {
   type NowPlayingActivityState,
 } from './liveActivity';
 import type {AdhkarSessionActivityState} from './adhkarActivity';
+import type {RecitationActivityState} from './recitationActivity'; // @ai
 import {parsePendingTasbeeh, type PendingTasbeeh} from './tasbeeh';
 import {
   parsePendingWidgetEvents,
@@ -33,6 +34,7 @@ export * from './artworkRequests';
 export * from './dayMath';
 export * from './liveActivity';
 export * from './adhkarActivity';
+export * from './recitationActivity'; // @ai
 export * from './content';
 export * from './contentKinds';
 export * from './contextRules';
@@ -188,3 +190,35 @@ export async function endAdhkarSessionActivities(
   if (!native?.endAdhkarSessionActivities) return;
   await native.endAdhkarSessionActivities(dismissAtMs ?? null);
 }
+
+// @ai-start
+export async function startRecitationActivity(
+  state: RecitationActivityState,
+  staleAt: number,
+): Promise<ActivityStartResult> {
+  const native = NativeBayaanWidgets;
+  if (!native?.startRecitationActivity) return 'unavailable';
+  const result: unknown = await native.startRecitationActivity(
+    JSON.stringify(state),
+    staleAt,
+  );
+  return isActivityStartResult(result) ? result : 'error';
+}
+
+export async function updateRecitationActivity(
+  state: RecitationActivityState,
+  staleAt: number,
+): Promise<boolean> {
+  const native = NativeBayaanWidgets;
+  if (!native?.updateRecitationActivity) return false;
+  return native.updateRecitationActivity(JSON.stringify(state), staleAt);
+}
+
+export async function endRecitationActivities(
+  dismissAtMs?: number,
+): Promise<void> {
+  const native = NativeBayaanWidgets;
+  if (!native?.endRecitationActivities) return;
+  await native.endRecitationActivities(dismissAtMs ?? null);
+}
+// @ai-end
