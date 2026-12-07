@@ -207,8 +207,14 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
   return {onUpdate, onEvent, onFinish};
 }
 
-/** Starts listening, downloading and loading the model first if needed. */
-export async function startAyahIdentify(): Promise<void> {
+/**
+ * Starts listening, downloading and loading the model first if needed.
+ * `background`: started from the Which Ayah? control without opening the
+ * app (iOS), so the session must listen on in the background.
+ */
+export async function startAyahIdentify(
+  options: {background?: boolean} = {},
+): Promise<void> {
   if (activeSessionPurpose() === 'identify') return;
   const run: IdentifyRun = {
     timer: null,
@@ -218,7 +224,10 @@ export async function startAyahIdentify(): Promise<void> {
   };
   current = run;
   setState({...AYAH_IDENTIFY_IDLE, status: 'loading'});
-  await startSession({purpose: 'identify', hint: null}, handlersFor(run));
+  await startSession(
+    {purpose: 'identify', hint: null, background: options.background === true},
+    handlersFor(run),
+  );
 }
 
 /** Stops listening and clears the result. Safe to call when idle. */

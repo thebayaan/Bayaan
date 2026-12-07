@@ -4,15 +4,16 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Control Center, Lock Screen and Action button: open Bayaan straight into
-/// "Which ayah?". A control cannot run the model, so it opens the app.
+/// Control Center, Lock Screen and Action button: "Which ayah?" without
+/// opening Bayaan. ListenForAyahIntent listens in the app process, in the
+/// background, with a Live Activity; it opens the app only if iOS refuses.
 @available(iOS 18.0, *)
 struct WhichAyahControl: ControlWidget {
   static let kind = "WhichAyahControl"
 
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: Self.kind) {
-      ControlWidgetButton(action: WhichAyahIntent()) {
+      ControlWidgetButton(action: ListenForAyahIntent()) {
         Label("Which Ayah?", systemImage: "waveform.badge.magnifyingglass")
       }
     }

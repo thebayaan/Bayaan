@@ -1,4 +1,5 @@
 // @ai-generated
+import {AppState} from 'react-native';
 import {SheetManager} from 'react-native-actions-sheet';
 import {router} from 'expo-router';
 import {
@@ -35,6 +36,26 @@ jest.mock('@/services/hifz/quranIndex', () => ({
   quranIndex: () => ({pageOf: () => 562}),
 }));
 
+const mockEndActivities = jest.fn((..._args: unknown[]) => Promise.resolve());
+jest.mock('bayaan-widgets', () => ({
+  endWhichAyahActivities: (...args: unknown[]) => mockEndActivities(...args),
+}));
+
+let mockMicAllowed = true;
+jest.mock('../../micStream', () => ({
+  micPermissionGranted: async () => mockMicAllowed,
+}));
+
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
+  digitalKhattDataService: {tryGetVerseText: () => 'placeholder words'},
+}));
+
+let mockAppState = 'active';
+Object.defineProperty(AppState, 'currentState', {
+  get: () => mockAppState,
+  configurable: true,
+});
+
 import {
   FOUND_HOLD_MS,
   FOUND_LINGER_MS,
@@ -44,12 +65,19 @@ import {
   startQuickIdentify,
 } from '../quickIdentify';
 
+/** Lets the start's awaits run, so it is following the identify store. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+}
+
 describe('quick Which ayah?', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockAvailable = true;
     mockNeedsDownload = false;
+    mockMicAllowed = true;
+    mockAppState = 'active';
     resetQuickIdentifyForTests();
     useAyahIdentifyStore.setState(AYAH_IDENTIFY_IDLE);
   });
@@ -125,6 +153,81 @@ describe('quick Which ayah?', () => {
   it('does nothing where recitation is not available', async () => {
     mockAvailable = false;
     expect(await startQuickIdentify()).toBe(false);
+  });
+
+  describe('from the control, without opening the app', () => {
+    beforeEach(() => {
+      mockAppState = 'background';
+    });
+
+    it('listens in the background, then names the ayah in the Live Activity', async () => {
+      const started = startQuickIdentify({background: true});
+      await flush();
+      useAyahIdentifyStore.setState({status: 'listening'});
+      expect(await started).toBe(true);
+      expect(mockStart).toHaveBeenCalled();
+      useAyahIdentifyStore.setState({
+        status: 'found',
+        match: {surah: 67, ayah: 1},
+        twins: ['x:1'],
+      });
+      expect(mockEndActivities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          phase: 'found',
+          surah: 67,
+          ayah: 1,
+          twins: 1,
+          preview: 'placeholder words',
+        }),
+        expect.any(Number),
+      );
+      expect(mockStop).toHaveBeenCalled();
+      jest.advanceTimersByTime(FOUND_HOLD_MS + FOUND_LINGER_MS);
+      expect(router.push).not.toHaveBeenCalled();
+      expect(useQuickIdentifyStore.getState().phase).toBe('off');
+    });
+
+    it('opens the Mushaf when the reader came into the app meanwhile', async () => {
+      const started = startQuickIdentify({background: true});
+      await flush();
+      useAyahIdentifyStore.setState({status: 'listening'});
+      await started;
+      mockAppState = 'active';
+      useAyahIdentifyStore.setState({
+        status: 'found',
+        match: {surah: 67, ayah: 1},
+      });
+      expect(mockEndActivities).toHaveBeenCalledWith(undefined, undefined);
+      jest.advanceTimersByTime(FOUND_HOLD_MS);
+      expect(router.push).toHaveBeenCalled();
+    });
+
+    it('says so in the Live Activity when nothing was placed', async () => {
+      const started = startQuickIdentify({background: true});
+      await flush();
+      useAyahIdentifyStore.setState({status: 'notFound'});
+      await started;
+      expect(mockEndActivities).toHaveBeenCalledWith(
+        expect.objectContaining({phase: 'notFound'}),
+        expect.any(Number),
+      );
+      expect(useQuickIdentifyStore.getState().phase).toBe('off');
+    });
+
+    it('asks to open Bayaan when the model or the mic permission is missing', async () => {
+      mockNeedsDownload = true;
+      expect(await startQuickIdentify({background: true})).toBe(false);
+      mockNeedsDownload = false;
+      mockMicAllowed = false;
+      expect(await startQuickIdentify({background: true})).toBe(false);
+      expect(mockStart).not.toHaveBeenCalled();
+      expect(SheetManager.show).not.toHaveBeenCalled();
+      expect(mockEndActivities).toHaveBeenCalledTimes(2);
+      expect(mockEndActivities).toHaveBeenLastCalledWith(
+        expect.objectContaining({phase: 'openApp'}),
+        expect.any(Number),
+      );
+    });
   });
 
   it('maps an error to its reason', () => {

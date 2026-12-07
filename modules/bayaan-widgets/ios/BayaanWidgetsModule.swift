@@ -150,6 +150,16 @@ public class BayaanWidgetsModule: Module {
     AsyncFunction("endRecitationActivities") { (dismissAtMs: Double?) async in
       await RecitationActivityBridge.endAll(dismissAtMs: dismissAtMs)
     }
+
+    // The Which Ayah? card (WhichAyahActivityBridge): the control's intent
+    // starts it; JS updates and ends it.
+    AsyncFunction("updateWhichAyahActivity") { (json: String, staleAtMs: Double?) async -> Bool in
+      await WhichAyahActivityBridge.update(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("endWhichAyahActivities") { (finalJson: String?, dismissAtMs: Double?) async in
+      await WhichAyahActivityBridge.endAll(final: finalJson, dismissAtMs: dismissAtMs)
+    }
     // @ai-end
 
     Function("writeCatalog") { (json: String) in

@@ -22,10 +22,15 @@ cmp "$root/modules/bayaan-widgets/ios/RecitationActivityState.swift" \
     "$root/targets/widgets/LiveActivity/RecitationActivityState.swift"
 cmp "$root/modules/bayaan-widgets/ios/RecitationAttributes.swift" \
     "$root/targets/widgets/LiveActivity/RecitationAttributes.swift"
+cmp "$root/modules/bayaan-widgets/ios/WhichAyahActivityState.swift" \
+    "$root/targets/widgets/LiveActivity/WhichAyahActivityState.swift"
+cmp "$root/modules/bayaan-widgets/ios/WhichAyahAttributes.swift" \
+    "$root/targets/widgets/LiveActivity/WhichAyahAttributes.swift"
 
 cat "$root/targets/widgets/LiveActivity/NowPlayingActivityState.swift" \
     "$root/targets/widgets/LiveActivity/AdhkarSessionActivityState.swift" \
     "$root/targets/widgets/LiveActivity/RecitationActivityState.swift" \
+    "$root/targets/widgets/LiveActivity/WhichAyahActivityState.swift" \
     "$root/targets/widgets/_shared/WidgetSnapshot.swift" \
     "$root/targets/widgets/_shared/SurahCatalog.swift" \
     "$root/targets/widgets/_shared/SurahSynonyms.swift" \
@@ -53,6 +58,10 @@ let recitation = try! JSONDecoder().decode([RecitationActivityState].self, from:
 precondition(recitation.count == 2 && !recitation[0].isPaused && recitation[1].isPaused, "recitation state decode")
 precondition(recitation[0].verseLabel == "18:10" && abs(recitation[0].fraction - 10.0 / 110.0) < 1e-9, "recitation labels")
 precondition(recitation[1].fraction == 1 && recitation[1].surahName == "الكهف", "recitation Arabic decode")
+// Which Ayah? Live Activity content state (same vectors as whichAyahActivity.test.ts)
+let whichAyah = try! JSONDecoder().decode([WhichAyahActivityState].self, from: load("\(dir)/whichAyahActivity.states.json"))
+precondition(whichAyah.count == 2 && !whichAyah[0].isFound && whichAyah[0].verseLabel == "", "which ayah listening decode")
+precondition(whichAyah[1].isFound && whichAyah[1].verseLabel == "67:1" && whichAyah[1].surahName == "الملك", "which ayah found decode")
 // Surah catalog and Siri synonyms
 precondition(SurahCatalog.all.count == 114 && SurahCatalog.surah(18)?.name == "Al-Kahf", "surah catalog")
 precondition(SurahCatalog.surah(0) == nil && SurahCatalog.surah(115) == nil, "surah catalog bounds")
