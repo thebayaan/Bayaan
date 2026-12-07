@@ -59,6 +59,16 @@ function armTimer(run: IdentifyRun): void {
   }, IDENTIFY_TIMEOUT_MS);
 }
 
+// @ai-start
+/** Words of the running transcript the sheet shows while it listens. */
+export const HEARD_WORDS_SHOWN = 8;
+
+/** The last words of a transcript, for the sheet's live line. */
+export function lastHeardWords(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean).slice(-HEARD_WORDS_SHOWN);
+}
+// @ai-end
+
 function keyOf(ayah: IdentifiedAyah): string {
   return `${ayah.surah}:${ayah.ayah}`;
 }
@@ -177,6 +187,16 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
 
   function onEvent(msg: EngineMessage): void {
     if (!owns() || msg.type === 'word_verdicts') return;
+    // @ai-start
+    // The words as they are heard, until the ayah is placed.
+    if (msg.type === 'raw_transcript') {
+      if (run.match) return;
+      const words = lastHeardWords(msg.text);
+      const shown = useAyahIdentifyStore.getState().heardWords;
+      if (words.join(' ') !== shown.join(' ')) setState({heardWords: words});
+      return;
+    }
+    // @ai-end
     const ayah = placedAyah(msg);
     if (!ayah) return;
     if (!run.match) {

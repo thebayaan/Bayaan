@@ -287,6 +287,7 @@ function IdentifyBody({
   const status = useAyahIdentifyStore(s => s.status);
   const progress = useAyahIdentifyStore(s => s.downloadProgress);
   const error = useAyahIdentifyStore(s => s.error);
+  const heardWords = useAyahIdentifyStore(s => s.heardWords); // @ai
 
   switch (status) {
     case 'found':
@@ -320,9 +321,15 @@ function IdentifyBody({
               ? t('whichAyah.paused')
               : t('whichAyah.listening')}
           </Text>
-          {status === 'listening' && (
-            <Text style={styles.hintText}>{t('whichAyah.listeningHint')}</Text>
-          )}
+          {/* @ai: the words as they are heard, else the hint. */}
+          {status === 'listening' &&
+            (heardWords.length > 0 ? (
+              <LiveWords styles={styles} words={heardWords} />
+            ) : (
+              <Text style={styles.hintText}>
+                {t('whichAyah.listeningHint')}
+              </Text>
+            ))}
         </View>
       );
     case 'stopped':
@@ -553,6 +560,38 @@ function FoundAyah({
 
 // @ai-start
 /**
+ * The recitation as it is heard: the last few words in Arabic, right to
+ * left, the newest one full strength and the older ones fading out.
+ */
+function LiveWords({
+  styles,
+  words,
+}: {
+  styles: Styles;
+  words: readonly string[];
+}): React.JSX.Element {
+  const n = words.length;
+  return (
+    <Text
+      style={styles.liveWords}
+      numberOfLines={2}
+      accessibilityLiveRegion="polite">
+      {words.map((word, i) => (
+        <Text
+          key={`${i}-${word}`}
+          style={[
+            i === n - 1 && styles.liveWordNew,
+            {opacity: Math.max(0.3, 1 - (n - 1 - i) * 0.1)},
+          ]}>
+          {i > 0 ? ' ' : ''}
+          {word}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
+/**
  * The Recite orb: the Search tab's violet, with a ring that breathes out
  * while the microphone listens and rests while paused.
  */
@@ -734,6 +773,17 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateScale(42),
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    liveWords: {
+      writingDirection: 'rtl',
+      textAlign: 'center',
+      fontSize: moderateScale(22),
+      lineHeight: moderateScale(36),
+      color: theme.colors.text,
+      paddingHorizontal: moderateScale(8),
+    },
+    liveWordNew: {
+      color: RECITE_COLORS[0],
     },
     notPlacedIcon: {
       width: moderateScale(64),

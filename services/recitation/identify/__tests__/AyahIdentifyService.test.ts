@@ -110,6 +110,28 @@ describe('AyahIdentifyService', () => {
     });
   });
 
+  // @ai-start
+  it('shows the last words heard until the ayah is placed', async () => {
+    await service.startAyahIdentify();
+    engineControl.sendEvent?.({
+      type: 'raw_transcript',
+      text: 'تبارك الذي بيده الملك وهو على كل شيء قدير الذي خلق',
+      confidence: 1,
+    });
+    // The last eight words.
+    expect(state().heardWords.join(' ')).toBe(
+      'الملك وهو على كل شيء قدير الذي خلق',
+    );
+    engineControl.sendEvent?.(verseCandidate(67, 1));
+    engineControl.sendEvent?.({
+      type: 'raw_transcript',
+      text: 'later words',
+      confidence: 1,
+    });
+    expect(state().heardWords).not.toContain('later');
+  });
+  // @ai-end
+
   it('later word_progress moves current, not match', async () => {
     await service.startAyahIdentify();
     engineControl.sendEvent?.(verseCandidate(18, 10));

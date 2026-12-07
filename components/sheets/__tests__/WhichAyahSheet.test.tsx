@@ -281,6 +281,21 @@ describe('WhichAyahSheet', () => {
     act(() => r.unmount());
   });
 
+  it('shows the words as they are heard while it listens', async () => {
+    useAyahIdentifyStore.setState({
+      ...AYAH_IDENTIFY_IDLE,
+      status: 'listening',
+      micOn: true,
+      heardWords: ['تبارك', 'الذي'],
+    });
+    const r = await render();
+    expect(texts(r).join(' ')).toContain('تبارك');
+    expect(texts(r)).not.toContain(
+      'Recite, or hold your phone near the reciter.',
+    );
+    act(() => r.unmount());
+  });
+
   it('not placed: listen again, or go back to type', async () => {
     useAyahIdentifyStore.setState({...AYAH_IDENTIFY_IDLE, status: 'notFound'});
     const r = await render();

@@ -39,6 +39,11 @@ export interface AyahIdentifyState {
   current: IdentifiedAyah | null;
   /** Other ayat worded exactly like `current` (Hafs keys). */
   twins: readonly string[];
+  /**
+   * The last words heard, as the engine transcribes them (Arabic without
+   * marks), so the sheet can show the recitation as it comes in. @ai
+   */
+  heardWords: readonly string[];
   error: {code: IdentifyErrorCode; detail: string} | null;
 }
 
@@ -49,6 +54,7 @@ export const AYAH_IDENTIFY_IDLE: AyahIdentifyState = {
   match: null,
   current: null,
   twins: [],
+  heardWords: [], // @ai
   error: null,
 };
 
