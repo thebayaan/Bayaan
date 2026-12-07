@@ -2,7 +2,9 @@ import {digitalKhattDataService, DKLine} from './DigitalKhattDataService';
 // @ai-start
 import {
   followsRubElHizb,
+  isInnerWordSpace,
   stockLineText,
+  stockSpaceKern,
   stockLineWidthRatio,
   usesStockLayout,
   type StockLineText,
@@ -33,6 +35,11 @@ export interface LineTextInfo {
   simpleSpaceIndexes: number[];
   spaces: Map<number, SpaceType>;
   wordInfos: WordInfo[];
+  // @ai-start
+  /** Stock lines only: font units a space is narrower than its spacing, by
+   *  its index (dkStockLayout.ts stockSpaceKern). Absent: none is. */
+  spaceKerns?: Map<number, number>;
+  // @ai-end
 }
 
 // @ai-start
@@ -247,6 +254,14 @@ class QuranTextService {
 
     for (let i = 0; i < lineText.length; i++) {
       const char = lineText.charAt(i);
+      // @ai-start
+      if (stock && char === ' ' && isInnerWordSpace(lineText, i)) {
+        // A space inside one word: it stays in the word at the font's width.
+        currentWord.text += char;
+        currentWord.endIndex = i;
+        continue;
+      }
+      // @ai-end
       if (char === ' ') {
         // Classify space type
         // Aya space: before verse end marker ۝ (U+06DD) or after Arabic-Indic digit
@@ -261,6 +276,12 @@ class QuranTextService {
         ) {
           lineTextInfo.ayaSpaceIndexes.push(i);
           lineTextInfo.spaces.set(i, SpaceType.Aya);
+          // @ai-start
+          const kern = stock ? stockSpaceKern(lineText, i) : 0;
+          if (kern > 0) {
+            (lineTextInfo.spaceKerns ??= new Map()).set(i, kern);
+          }
+          // @ai-end
         } else {
           lineTextInfo.simpleSpaceIndexes.push(i);
           lineTextInfo.spaces.set(i, SpaceType.Simple);
@@ -282,9 +303,16 @@ class QuranTextService {
           const posInWord = i - currentWord.startIndex;
           currentWord.baseIndexes.push(posInWord);
 
-          // Subword decomposition: hamza starts a new subword before itself
+          // Subword decomposition: hamza starts a new subword before itself.
+          // @ai-start
+          // A stock line keeps a standalone hamza in the subword before it
+          // and ends that subword after it, like any letter that does not
+          // join the next one, so the letter before the hamza is not the end
+          // of a subword: a final yeh or feh before it (شَيْءٍ, دِفْءࣱ) is not
+          // lengthened as a word's last letter.
           let isHamza = false;
-          if (char === 'ء') {
+          if (char === 'ء' && !stock) {
+            // @ai-end
             currentWord.subwords.push({baseText: '', baseIndexes: []});
             isHamza = true;
           }

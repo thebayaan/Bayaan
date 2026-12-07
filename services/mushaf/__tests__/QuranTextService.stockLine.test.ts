@@ -285,12 +285,68 @@ describe('stockLineOf', () => {
   });
 
   it('is the line text and its usual analysis on a line without the mark', () => {
-    const source = 'وَبَشِّرِ ٱلَّذِينَ ءَامَنُوا۟ ۝٢٥ وَعَمِلُوا۟';
+    const source = 'وَبَشِّرِ ٱلَّذِينَ ا\u034fٔ\u034fَمَنُوا۟ ۝٢٥ وَعَمِلُوا۟';
     setPage(5, [{text: source}]);
     const line = quranTextService.stockLineOf(source);
     expect(line.text).toBe(source);
     expect(line.insertedSpaces).toEqual([]);
     expect(line.info).toEqual(quranTextService.analyzeText(5, 0));
+  });
+
+  it('keeps a standalone hamza in the subword before it, where the older analysis starts one at it', () => {
+    const source = 'ٱلَّذِينَ ءَامَنُوا۟';
+    setPage(5, [{text: source}]);
+    const subwordsOf = (info: {
+      wordInfos: {subwords: {baseText: string}[]}[];
+    }) => info.wordInfos[1].subwords.map(subword => subword.baseText);
+    expect(subwordsOf(quranTextService.stockLineOf(source).info)).toEqual([
+      'ء',
+      'ا',
+      'منو',
+      'ا',
+      '',
+    ]);
+    expect(subwordsOf(quranTextService.analyzeText(5, 0))).toEqual([
+      '',
+      'ءا',
+      'منو',
+      'ا',
+      '',
+    ]);
+  });
+
+  it('keeps the space inside the word of 37:130 in its word, and counts no space there', () => {
+    const source =
+      'سَلَٰمٌ عَلَىٰٓ \u0627\u0655\u034f\u0650\u0644\u0652 يَاسِينَ ۝١٣٠';
+    const {info} = quranTextService.stockLineOf(source);
+    const inner = source.lastIndexOf(' ', source.indexOf('يَاسِينَ'));
+    expect(info.wordInfos.map(word => word.text)).toEqual([
+      'سَلَٰمٌ',
+      'عَلَىٰٓ',
+      '\u0627\u0655\u034f\u0650\u0644\u0652 يَاسِينَ',
+      '۝١٣٠',
+    ]);
+    expect(info.spaces.has(inner)).toBe(false);
+    expect(info.spaces.size).toBe(3);
+  });
+
+  it('names the narrower space before a verse number after a teh marbuta standing alone', () => {
+    const source = 'وَرَحْمَةࣱ ۝٥٧ غَبَرَةࣱ ۝٤٠';
+    const {info} = quranTextService.stockLineOf(source);
+    const alone = source.lastIndexOf(' ', source.lastIndexOf('۝'));
+    const joined = source.indexOf(' ');
+    expect(info.spaceKerns).toEqual(new Map([[alone, 70]]));
+    // Still a verse-number kind of space, which the justifier grows.
+    expect(info.spaces.get(alone)).toBe(SpaceType.Aya);
+    // The meem joins the teh marbuta of the first word: its space is as wide
+    // as any other.
+    expect(info.spaces.get(joined)).toBe(SpaceType.Aya);
+  });
+
+  it('names no narrower space on the line text of the older layout', () => {
+    const source = 'غَبَرَةࣱ ۝٤٠';
+    setPage(5, [{text: source}]);
+    expect(quranTextService.analyzeText(5, 0).spaceKerns).toBeUndefined();
   });
 
   it('gives an empty text no words and no spaces', () => {

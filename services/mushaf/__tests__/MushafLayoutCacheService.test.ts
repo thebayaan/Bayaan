@@ -6,7 +6,7 @@
  * pruned when a data update retires their identity. Schema v10+ drops every
  * v9 entry.
  * @ai A family set the stock way (dkStockLayout.ts) has its layouts under a
- * key of its own (schema v12), and their `xScale` is validated with the rest.
+ * key of its own (schema v12, its later rules v13), and their `xScale` is validated with the rest.
  */
 type MockGlobals = typeof globalThis & {
   __mmkvStores?: Map<string, Map<string, unknown>>;
@@ -271,14 +271,24 @@ describe('MushafLayoutCacheService', () => {
   });
 
   // @ai-start
-  // The schema is 12 now: a newer DigitalKhattV2 font file, and that family's
-  // stock layout. This expected 11 before.
-  it('clears every pre-v12 entry on the schema bump', () => {
+  // The schema is 13 now: v12 brought a newer DigitalKhattV2 font file and
+  // that family's stock layout, v13 the stock layout's later rules.
+  it('clears every pre-v13 entry on the schema bump', () => {
     store().set('dk_schema_version', 9);
     store().set('dk:DigitalKhattV2:warsh:5', serialize(layout()));
     store().set('dk:DigitalKhattV2:hafs:1', serialize(layout()));
     loadModule();
-    expect([...store().entries()]).toEqual([['dk_schema_version', 12]]);
+    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
+  });
+
+  it('clears the layouts of schema 12, set by the earlier stock rules', () => {
+    store().set('dk_schema_version', 12);
+    store().set(`dk:DigitalKhattV2+stock:${ID_A}:5`, serialize(stockLayout()));
+    const {mushafLayoutCacheService} = loadModule();
+    dk().identity = ID_A;
+
+    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
+    expect(mushafLayoutCacheService.getPageLayout(5, V2)).toBeUndefined();
   });
 
   it('clears the layouts of schema 11, justified with the older font file', () => {
@@ -289,22 +299,22 @@ describe('MushafLayoutCacheService', () => {
     const {mushafLayoutCacheService} = loadModule();
     dk().identity = ID_A;
 
-    expect([...store().entries()]).toEqual([['dk_schema_version', 12]]);
+    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
     expect(mushafLayoutCacheService.getPageLayout(5, V2)).toBeUndefined();
   });
 
-  it('keeps the layouts of schema 12 across a launch', () => {
+  it('keeps the layouts of schema 13 across a launch', () => {
     dk().identity = ID_A;
     loadModule().mushafLayoutCacheService.setPageLayout(5, V2, layout());
 
     const next = loadModule();
-    expect(store().get('dk_schema_version')).toBe(12);
+    expect(store().get('dk_schema_version')).toBe(13);
     expect(next.mushafLayoutCacheService.getPageLayout(5, V2)).toHaveLength(3);
   });
   // @ai-end
 
   it('prunes layouts whose data identity this build no longer ships', () => {
-    store().set('dk_schema_version', 12); // @ai the schema now (was 11)
+    store().set('dk_schema_version', 13); // @ai the schema now (was 11)
     const keep = `dk:F:${ID_A}:5`;
     store().set(keep, serialize(layout()));
     store().set(`dk:F:${ID_B}:5`, 'x'); // older Warsh data version
@@ -423,7 +433,7 @@ describe('the layouts of a family set the stock way', () => {
   });
 
   it('prunes stock layouts by their data identity like any other', () => {
-    store().set('dk_schema_version', 12);
+    store().set('dk_schema_version', 13);
     const keep = `dk:DigitalKhattV2+stock:${ID_A}:5`;
     store().set(keep, serialize(stockLayout()));
     store().set(`dk:DigitalKhattV2+stock:${ID_B}:5`, 'x'); // older Warsh data

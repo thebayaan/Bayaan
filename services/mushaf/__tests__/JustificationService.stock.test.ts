@@ -387,6 +387,38 @@ describe('a line of the stock layout', () => {
     );
   });
 
+  it('lengthens a tah after a dagger alef on a line narrowed by 5% or more, and keeps its xScale', () => {
+    // 30 letters and 4 spaces, a space, then four characters of 500 each
+    // on the ruler (the dagger alef among them): 17,500 units.
+    const text = `${words(6, 6, 6, 6, 6)} بَٰطِلِ`;
+    const result = justify(text);
+
+    expect(result.xScale).toBeCloseTo(16400 / 17500, 12);
+    expect(result.fontFeatures).toEqual(
+      new Map([[text.indexOf('ط'), [{name: 'cv02', value: 1}]]]),
+    );
+    expect(result.simpleSpacing).toBe(SPACEWIDTH);
+  });
+
+  it('lengthens no tah on a line narrowed by less than 5%', () => {
+    // 17,000 units: narrowed to 0.965.
+    const text = `${words(6, 6, 6, 6, 5)} بَٰطِلِ`;
+    const result = justify(text);
+
+    expect(result.xScale).toBeCloseTo(16400 / 17000, 12);
+    expect(result.fontFeatures.size).toBe(0);
+  });
+
+  it('counts the narrower space before a verse number in the width of the line', () => {
+    // A teh marbuta standing alone under an open dammatan, then a verse
+    // number: that space is 70 units narrower, so the line is 70 shorter.
+    const text = `${words(6, 6, 6, 6, 6)} رة\u08f1 ${MARKER}`;
+    const plain = `${words(6, 6, 6, 6, 6)} رب\u08f1 ${MARKER}`;
+    const width = (line: string) => 16400 / (justify(line).xScale ?? 1);
+    expect(width(plain)).toBeGreaterThan(16400);
+    expect(width(text)).toBeCloseTo(width(plain) - 70, 6);
+  });
+
   it('holds 16,400 units whatever ratio the caller draws at', () => {
     const texts = [
       [words(5, 5, 5), MARKER, words(5, 5, 3)].join(' '),

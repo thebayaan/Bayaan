@@ -71,6 +71,12 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 
 `JustResultByLine.fontFeatures` of a stock line is keyed by index in the **stock text**.
 
+`getLineInfo` reads a stock line's words with three differences from the older layout, each measured on the reference pages:
+
+- A standalone hamza (`ء`) stays in the subword before it and ends that subword, like any letter that does not join the next one. The letter before it (`شَيْءٍ`, `دِفْءࣱ`) is then not lengthened as a word's last letter.
+- The space of `إِلْ يَاسِينَ` (37:130), one word written in two parts, stays inside its word at the font's width (`isInnerWordSpace`). The rewayat that read `ءَالِ يَاسِينَ` there have two words.
+- The space before a verse number that follows a teh marbuta or hamza standing alone under an open dammatan (`غَبَرَةࣱ ۝`) is `STOCK_DAMMATAN_GAP_KERN` (70 font units) narrower than its spacing (`stockSpaceKern`, kept in `LineTextInfo.spaceKerns`). All 15 such gaps on the 604 Hafs pages are drawn narrower, and no other ending before a verse number is.
+
 ## Justification
 
 `JustService.justifyLine()` hands a stock family to `justifyStockLine()`, which follows digitalkhatt.org's reference justifier:
@@ -79,7 +85,9 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 2. If the line is short, every space grows by up to its own width, and the space beside a verse number by up to twice that.
 3. If it is still short, the same lookups as the older layout lengthen letters (`applyExperimentalJust`). A step is taken only while the sum stays under the line's width.
 4. What is left goes to the spaces evenly.
-5. If the line is long, nothing is lengthened and `xScale = desiredWidth / lineWidth` narrows it where it is drawn.
+5. If the line is long, nothing is lengthened and `xScale = desiredWidth / lineWidth` narrows it where it is drawn. Then `stockNarrowedLengthenings` lengthens the letter after a joining letter that carries a dagger alef, as the reference pages do on a narrowed line: a tah or zah by one step of `cv02` for each full 5% of narrowing, a sad or dad by one step of `cv01` below 0.92, and the alef of `يَٰٓـٔ͏َادَمُ` by one step of `cv02` below 0.93. The line keeps its `xScale` and is drawn that much wider, centred on the column.
+
+The line's width counts each space's `spaceKerns` off before steps 2 to 5.
 
 `simpleSpacing` and `ayaSpacing` are in font units. `fontSizeRatio` is always 1. A basmala line and a surah header get a neutral result.
 
@@ -89,6 +97,7 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 
 - A lengthening step's gain is measured on its word alone. Where the font sets two words closer than a space apart, the line gains a little more or less than was counted. 55 of the 8,820 Hafs text lines end 100 to 350 font units off their width (page 330 line 12 is 350 wider, about 2%). The reference renderer has the same property. `stockLineX` centres such a line on the column. Do not "fix" this without deciding that the layout should differ from the reference.
 - 2,590 of the 8,820 text lines are narrowed sideways, half of them by under 5%, the most by 22% (page 566 line 15). The older layout shrinks 662 lines instead.
+- The reference pages appear to lengthen a letter after a dagger alef by any amount, and the font's lengthenings come in steps (about 60 font units for a tah's `cv02`). A narrowed line with such a letter can be up to 4 px wider or narrower at one word than the reference at 52 px a line's font size. A sad before a reh (456:8, 502:3) and a tatweel before a waw (527:6) have no lengthening in the font, and those lines keep the difference.
 - `STOCK_LINE_WIDTHS` was measured, to a hundredth of the line, on an existing rendering of this layout in the same typeface. digitalkhatt.org's own table differs on most of these lines.
 
 ## Drawing
@@ -106,14 +115,14 @@ A basmala line takes `stockLineSetting(2, fontSize)`: the `basm` feature on the 
 
 ## Caches
 
-- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 12, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts.
+- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 13, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts.
 - `JustService`'s in-memory layouts are kept apart the same way (`getPageLayoutCache`).
 - `lineFitCache`: `LINE_FIT_FORMAT` is 2, because the newer font file draws other widths.
 - `quranTextService.clearCaches()` clears the stock lines with the rest.
 
 ## Changing it safely
 
-1. Keep `justifyStockLine()` identical to the reference justifier unless the difference is the point of the change. The Jest suites under `services/mushaf/__tests__/` and `components/mushaf/skia/__tests__/` (`dkStockLayout`, `dkPageGeometry`, `JustificationService.stock`, `QuranTextService.stockLine`, `stockLine`, `stockDrawingProbe`, `stockSkiaLine`) pin the rules above.
+1. Keep `justifyStockLine()` identical to the reference justifier unless the difference is the point of the change. The differences now are the narrower spaces, the inner-word space, the hamza subwords and the lengthenings on a narrowed line, above. The Jest suites under `services/mushaf/__tests__/` and `components/mushaf/skia/__tests__/` (`dkStockLayout`, `dkPageGeometry`, `JustificationService.stock`, `QuranTextService.stockLine`, `stockLine`, `stockDrawingProbe`, `stockSkiaLine`) pin the rules above.
 2. If you change how a line is built in `buildStockParagraph()`, make the probe check the same construction, or a Skia that mishandles it will not be caught.
 3. After a change to the justifier, the geometry or the font file, bump `SCHEMA_VERSION` (and `LINE_FIT_FORMAT` for a font change).
 4. Look at pages 1, 2, 50, 255, 566, 600, 602, 603 and 604, in the paged and the vertical view, on a small phone and on an iPad mini in landscape. They hold the centred lines, the most narrowed line, and the screens where the column narrows.
