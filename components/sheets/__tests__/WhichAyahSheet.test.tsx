@@ -5,6 +5,13 @@ import type {SheetProps} from 'react-native-actions-sheet';
 
 // Strings come from the app's English resources (test-utils/setupI18n.ts).
 
+// @ai-start
+const mockRemember = jest.fn(async (_key: string) => undefined);
+jest.mock('@/components/search/recentSearchStore', () => ({
+  rememberRecitedAyah: (key: string) => mockRemember(key),
+}));
+// @ai-end
+
 jest.mock('@/components/sheets/AdaptiveActionSheet', () => {
   const {View: MockView} = jest.requireActual('react-native');
   return {
@@ -241,6 +248,50 @@ describe('WhichAyahSheet', () => {
     });
     expect(mockIdentify.stopAyahIdentify).toHaveBeenCalled();
   });
+
+  // @ai-start
+  it('puts each placed ayah into the recent searches, once', async () => {
+    showFound();
+    const r = await render();
+    expect(mockRemember).toHaveBeenCalledWith('55:13');
+    act(() => {
+      useAyahIdentifyStore.setState({twins: []});
+    });
+    expect(mockRemember).toHaveBeenCalledTimes(1);
+    act(() => r.unmount());
+  });
+
+  it('lists the ayat heard earlier while it follows the recitation', async () => {
+    showFound();
+    const r = await render();
+    expect(texts(r)).not.toContain('Heard this session');
+    act(() => {
+      useAyahIdentifyStore.setState({current: {surah: 55, ayah: 14}});
+    });
+    expect(texts(r)).toContain('Heard this session');
+    expect(mockRemember).toHaveBeenLastCalledWith('55:14');
+    await act(async () => {
+      button(r, 'Ar-Rahman · Ayah 13').props.onPress();
+    });
+    expect(mockRouter.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({surah: '55', ayah: '13'}),
+      }),
+    );
+    act(() => r.unmount());
+  });
+
+  it('not placed: listen again, or go back to type', async () => {
+    useAyahIdentifyStore.setState({...AYAH_IDENTIFY_IDLE, status: 'notFound'});
+    const r = await render();
+    expect(texts(r)).toContain("Couldn't place that recitation.");
+    await act(async () => {
+      button(r, 'Type a few words instead').props.onPress();
+    });
+    expect(mockIdentify.stopAyahIdentify).toHaveBeenCalled();
+    act(() => r.unmount());
+  });
+  // @ai-end
 
   it('listening that stopped by itself offers to listen again', async () => {
     useAyahIdentifyStore.setState({...AYAH_IDENTIFY_IDLE, status: 'stopped'});

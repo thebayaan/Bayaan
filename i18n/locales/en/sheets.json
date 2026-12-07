@@ -448,7 +448,10 @@
       "interrupted": "Listening stopped because another app used audio.",
       "other": "Something went wrong while starting to listen."
     },
-    "stopped": "Listening stopped."
+    "stopped": "Listening stopped.",
+    "found": "Found",
+    "typeInstead": "Type a few words instead",
+    "heardTitle": "Heard this session"
   },
   "recitationIntro": {
     "title": "Follow my recitation",
