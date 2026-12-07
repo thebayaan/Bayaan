@@ -17,7 +17,14 @@ import {
   type WordInfo,
   type SubWordInfo,
 } from './QuranTextService';
-import {RLO, STOCK_LINE_UNITS, usesStockLayout} from './dkStockLayout'; // @ai
+// @ai-start
+import {
+  RLO,
+  STOCK_LINE_UNITS,
+  stockNarrowedLengthenings,
+  usesStockLayout,
+} from './dkStockLayout';
+// @ai-end
 
 const lineParStyle = {
   textAlign: TextAlign.Left,
@@ -315,7 +322,12 @@ export class JustService {
       }),
     );
 
+    // A space set narrower than its spacing (stockSpaceKern) leaves the line
+    // that much shorter before it is stretched or narrowed.
     let currentLineWidth = this.measureStockText(this.lineText);
+    lineTextInfo.spaceKerns?.forEach(kern => {
+      currentLineWidth -= kern;
+    });
 
     let xScale = 1;
     let simpleSpacing = SPACEWIDTH;
@@ -352,6 +364,13 @@ export class JustService {
       }
     } else if (currentLineWidth > 0) {
       xScale = desiredWidth / currentLineWidth;
+      // Joins the reference lengthens on a narrowed line; the line keeps
+      // its xScale and is drawn wider, centred (stockLineX).
+      stockNarrowedLengthenings(this.lineText, xScale).forEach(
+        (lengthening, index) => {
+          fontFeatures.set(index, [lengthening]);
+        },
+      );
     }
 
     return {fontFeatures, simpleSpacing, ayaSpacing, fontSizeRatio: 1, xScale};

@@ -3,20 +3,25 @@
  * The numbers and text rules of the stock DigitalKhatt layout
  * (dkStockLayout.ts): the switch that turns it on for a font family, the
  * widths of the lines the layout centres, the space the stock text has after
- * a rub' el hizb mark, and the index maps between a line text and its stock
- * text.
+ * a rub' el hizb mark, the index maps between a line text and its stock
+ * text, and the spacing and lengthening rules measured on the reference
+ * pages.
  */
 
 import {
   RLO,
   STOCK_BASMALA_SIZE,
   STOCK_LINE_UNITS,
+  STOCK_DAMMATAN_GAP_KERN,
   STOCK_MIN_LINE_PITCH,
   followsRubElHizb,
+  isInnerWordSpace,
   setStockDrawingSupported,
   stockFamilies,
   stockLineText,
   stockLineWidthRatio,
+  stockNarrowedLengthenings,
+  stockSpaceKern,
   toSourceIndex,
   toStockIndex,
   usesStockLayout,
@@ -406,5 +411,154 @@ describe('the index maps between a line text and its stock text', () => {
     expect(
       [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => toSourceIndex(insertedSpaces, i)),
     ).toEqual([0, 0, 1, 2, 3, 4, 4, 5, 6]);
+  });
+});
+
+describe('stockSpaceKern', () => {
+  /** ARABIC END OF AYAH. */
+  const END = '\u06dd';
+  /** ARABIC OPEN DAMMATAN. */
+  const OPEN_DAMMATAN = '\u08f1';
+  const spaceOf = (text: string) => text.indexOf(' ');
+
+  it('narrows the space before a verse number after a teh marbuta standing alone under an open dammatan', () => {
+    // 80:40, page 585: the reh before the teh marbuta does not join it.
+    const text = `غَبَرَة${OPEN_DAMMATAN} ${END}٤٠`;
+    expect(stockSpaceKern(text, spaceOf(text))).toBe(STOCK_DAMMATAN_GAP_KERN);
+    expect(STOCK_DAMMATAN_GAP_KERN).toBe(70);
+  });
+
+  it('narrows it after a hamza standing alone, and under a damma with a small high meem', () => {
+    const hamza = `سَوَا\u034f\u0653ء${OPEN_DAMMATAN} ${END}٦`;
+    const meem = `غَبَرَةُ\u06e2 ${END}٤٠`;
+    expect(stockSpaceKern(hamza, spaceOf(hamza))).toBe(70);
+    expect(stockSpaceKern(meem, spaceOf(meem))).toBe(70);
+  });
+
+  it('leaves it where the letter before joins the teh marbuta', () => {
+    const text = `رَحْمَة${OPEN_DAMMATAN} ${END}٧`;
+    expect(stockSpaceKern(text, spaceOf(text))).toBe(0);
+  });
+
+  it('leaves it under another mark, or before anything but a verse number', () => {
+    const damma = `غَبَرَةُ ${END}٤٠`;
+    const word = `غَبَرَة${OPEN_DAMMATAN} تَرْهَقُهَا`;
+    expect(stockSpaceKern(damma, spaceOf(damma))).toBe(0);
+    expect(stockSpaceKern(word, spaceOf(word))).toBe(0);
+  });
+
+  it('is 0 for a character that is not a space', () => {
+    const text = `غَبَرَة${OPEN_DAMMATAN} ${END}٤٠`;
+    expect(stockSpaceKern(text, 0)).toBe(0);
+    expect(stockSpaceKern(text, text.indexOf(END))).toBe(0);
+  });
+});
+
+describe('isInnerWordSpace', () => {
+  // 37:130 as the Hafs text writes it, page 451.
+  const ILYASIN =
+    'سَلَٰمٌ عَلَىٰٓ \u0627\u0655\u034f\u0650\u0644\u0652 يَاسِينَ';
+  const inner = ILYASIN.lastIndexOf(' ');
+
+  it('is true for the space inside the word of 37:130', () => {
+    expect(isInnerWordSpace(ILYASIN, inner)).toBe(true);
+    // The form with a hamza below written as one letter too.
+    const precomposed = '\u0625\u0650\u0644\u0652 يَاسِينَ';
+    expect(isInnerWordSpace(precomposed, 4)).toBe(true);
+  });
+
+  it('is false for every other space of the line', () => {
+    const others = [...ILYASIN].flatMap((char, index) =>
+      char === ' ' && index !== inner ? [index] : [],
+    );
+    expect(others).toHaveLength(2);
+    for (const index of others) {
+      expect(isInnerWordSpace(ILYASIN, index)).toBe(false);
+    }
+  });
+
+  it('is false where the rewayah reads two words', () => {
+    const text = 'ءَالِ يَاسِينَ';
+    expect(isInnerWordSpace(text, text.indexOf(' '))).toBe(false);
+  });
+
+  it('is false before any word but the second part', () => {
+    const text = '\u0627\u0655\u034f\u0650\u0644\u0652 مُوسَىٰ';
+    expect(isInnerWordSpace(text, text.indexOf(' '))).toBe(false);
+  });
+});
+
+describe('stockNarrowedLengthenings', () => {
+  const at = (text: string, char: string) => text.indexOf(char);
+
+  it('lengthens a tah after a joining letter with a dagger alef, one cv02 step per full 5% of narrowing', () => {
+    const text = 'بِٱلْبَٰطِلِ';
+    const tah = at(text, 'ط');
+    expect(stockNarrowedLengthenings(text, 0.924)).toEqual(
+      new Map([[tah, {name: 'cv02', value: 1}]]),
+    );
+    expect(stockNarrowedLengthenings(text, 0.879)).toEqual(
+      new Map([[tah, {name: 'cv02', value: 2}]]),
+    );
+  });
+
+  it('lengthens a zah the same way', () => {
+    const text = 'ٱلْمَظَٰظِ';
+    expect(
+      stockNarrowedLengthenings(text, 0.9).get(text.lastIndexOf('ظ')),
+    ).toEqual({name: 'cv02', value: 2});
+  });
+
+  it('lengthens nothing on a line narrowed by less than 5%, or not narrowed', () => {
+    for (const xScale of [0.965, 0.99, 1, 1.2]) {
+      expect(stockNarrowedLengthenings('بِٱلْبَٰطِلِ', xScale).size).toBe(0);
+    }
+  });
+
+  it('lengthens a sad or dad after one by one cv01 step, below 0.92 only', () => {
+    const sad = 'ٱلنَّٰصِحِينَ';
+    const dad = 'خَٰضِعِينَ';
+    expect(stockNarrowedLengthenings(sad, 0.889)).toEqual(
+      new Map([[at(sad, 'ص'), {name: 'cv01', value: 1}]]),
+    );
+    expect(stockNarrowedLengthenings(dad, 0.909)).toEqual(
+      new Map([[at(dad, 'ض'), {name: 'cv01', value: 1}]]),
+    );
+    expect(stockNarrowedLengthenings(sad, 0.936).size).toBe(0);
+  });
+
+  it('lengthens the alef after a hamza on a tatweel that follows the dagger alef and maddah, below 0.93 only', () => {
+    const adam = 'يَٰٓـٔ\u034fَادَمُ';
+    expect(stockNarrowedLengthenings(adam, 0.899)).toEqual(
+      new Map([[adam.indexOf('ا'), {name: 'cv02', value: 1}]]),
+    );
+    expect(stockNarrowedLengthenings(adam, 0.946).size).toBe(0);
+    // Without the dagger alef the tatweel is an ordinary one.
+    expect(stockNarrowedLengthenings('بِـٔ\u034fَايَٰتِنَا', 0.85).size).toBe(
+      0,
+    );
+  });
+
+  it('lengthens nothing after a letter that does not join, or across a space', () => {
+    // The reh does not reach the letter after it.
+    expect(stockNarrowedLengthenings('صِرَٰطَ', 0.88).size).toBe(0);
+    expect(stockNarrowedLengthenings('ٱلْخَرَّٰصُونَ', 0.88).size).toBe(0);
+    expect(stockNarrowedLengthenings('بَٰ طِلِ', 0.88).size).toBe(0);
+  });
+
+  it('lengthens no other letter after a dagger alef', () => {
+    expect(stockNarrowedLengthenings('خَٰلِدِينَ ٱلْإِنسَٰنُ', 0.8).size).toBe(
+      0,
+    );
+  });
+
+  it('lengthens each such letter of the line', () => {
+    const text = 'بَٰطِلࣰا لِّلشَّيَٰطِينِ ٱلنَّٰصِحِينَ';
+    const result = stockNarrowedLengthenings(text, 0.9);
+    expect([...result.keys()]).toEqual([
+      text.indexOf('ط'),
+      text.lastIndexOf('ط'),
+      text.indexOf('ص'),
+    ]);
   });
 });

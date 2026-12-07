@@ -27,7 +27,10 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 // v12: a newer build of the DigitalKhattV2 font file, and that family's
 // stock layout (dkStockLayout.ts), whose layouts are stored under a key of
 // their own (layoutFontKey).
-const SCHEMA_VERSION = 12;
+// v13: the stock layout sets more lines as the reference pages do (narrower
+// verse gaps, the space inside 37:130's word, hamza subwords, lengthening on
+// narrowed lines), so its stored layouts are dropped.
+const SCHEMA_VERSION = 13;
 // @ai-end
 const SCHEMA_VERSION_KEY = 'dk_schema_version';
 const KEY_PREFIX = 'dk';
