@@ -1,11 +1,4 @@
-import React, {
-  useState,
-  useEffect,
-  useCallback,
-  useMemo,
-  useRef,
-  useLayoutEffect,
-} from 'react';
+import React, {useState, useEffect, useCallback, useMemo, useRef} from 'react';
 import {
   View,
   Text,
@@ -13,8 +6,6 @@ import {
   StyleSheet,
   Animated as RNAnimated,
   Alert,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
@@ -33,47 +24,41 @@ import {queueFromIndex} from '@/utils/queueFromIndex'; // @ai
 import {shuffleArray} from '@/utils/arrayUtils'; // @ai
 import {moderateScale} from '@/utils/scale';
 import {CollectionScreenHeader} from '@/components/collection/CollectionScreenHeader'; // @ai
+import {
+  PANEL_ART_RADIUS,
+  PANEL_ART_SIZE,
+  PanelRow,
+} from '@/components/collection/CollectionPanel'; // @ai
+import {SurahCover} from '@/components/collection/CollectionArt'; // @ai
+import {NativeMenu} from '@/components/native/NativeMenu'; // @ai
+import {nativeMenusAvailable} from '@/components/native/nativeMenus'; // @ai
+import type {NativeMenuEntry} from '@/components/native/menuTypes'; // @ai
+import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader'; // @ai
+import {useCollectionDownloadState} from '@/hooks/useCollectionDownloadState'; // @ai
+import {usePlaylists} from '@/hooks/usePlaylists'; // @ai
+import {PLAYLIST_COLORS} from '@/components/sheets/CreatePlaylistSheet'; // @ai
+import {bulkDownloadSurahs} from '@/services/player/bulkDownloadSurahs'; // @ai
+import {downloadSurah} from '@/services/downloadService'; // @ai
+import {
+  useDownloadActions,
+  useDownloadQueries,
+} from '@/services/player/store/downloadSelectors'; // @ai
+import {showToast} from '@/utils/toastUtils'; // @ai
 import {ActionGlyph} from '@/components/ActionRow'; // @ai
-import branding from '@/config/branding'; // @ai
 import {SystemPlaylist} from '@/data/systemPlaylists';
 // @ai-start
-import {getSystemPlaylistEstimatedDuration} from '@/utils/systemPlaylistHelpers';
 // @ai-end
-import Color from 'color';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {getFeaturedReciters} from '@/data/featuredReciters';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
-import {useNavigation, useRouter} from 'expo-router';
+import {useRouter} from 'expo-router';
+import {Feather} from '@expo/vector-icons'; // @ai
 import {BackIcon} from '@/components/ActionIcons'; // @ai
 import {flipX} from '@/utils/rtl'; // @ai
 import {useGlassHeaderHeight} from '@/hooks/useGlassHeaderHeight'; // @ai
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
 // @ai-start
 import {useTranslation} from 'react-i18next';
-import i18n from '@/i18n';
-import {
-  getReciterDisplayName,
-  getSurahDisplayName,
-  getSurahMeaning,
-  localizeDigits,
-} from '@/i18n/format';
-// @ai-end
-
-// @ai-start
-function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-
-  if (hours > 0) {
-    return minutes > 0
-      ? i18n.t('collection:systemPlaylist.durationHoursMinutes', {
-          hours,
-          minutes,
-        })
-      : i18n.t('collection:systemPlaylist.durationHours', {hours});
-  }
-  return i18n.t('collection:systemPlaylist.durationMinutes', {minutes});
-}
 // @ai-end
 
 interface PlaylistTrack {
@@ -170,19 +155,11 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
   const router = useRouter(); // @ai
   const {updateQueue, addToQueue, play} = usePlayerActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
-  const navigation = useNavigation();
   const iosHeaderHeight = useGlassHeaderHeight(isGlass); // @ai
 
   const scrollY = useRef(new RNAnimated.Value(0)).current;
 
-  // iOS: reveal playlist title in native header on scroll
-  const headerTitleShownRef = useRef(false);
-  useLayoutEffect(() => {
-    if (!isGlass) return;
-    navigation.setOptions({
-      headerTitle: '',
-    });
-  }, [navigation]);
+  // The bar's title fades in on scroll (useCollectionNativeHeader). @ai
 
   const [playlistData, setPlaylistData] = useState<PlaylistDataItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -198,6 +175,12 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
           flex: 1,
           backgroundColor: theme.colors.background,
         },
+        headerActions: {
+          flex: 1,
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        },
         listContentContainer: {
           paddingBottom: moderateScale(100),
         },
@@ -208,49 +191,6 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
           fontFamily: theme.fonts.regular,
           marginTop: moderateScale(40),
           paddingHorizontal: moderateScale(20),
-        },
-        trackItemWrapper: {
-          marginBottom: moderateScale(0),
-        },
-        surahOnlyItem: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: moderateScale(16),
-          paddingVertical: moderateScale(14),
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: Color(theme.colors.border).alpha(0.1).toString(),
-        },
-        surahOnlyContent: {
-          flex: 1,
-        },
-        surahOnlyTitle: {
-          fontSize: moderateScale(15),
-          fontFamily: theme.fonts.semiBold,
-          color: theme.colors.text,
-          marginBottom: moderateScale(4),
-        },
-        surahOnlySubtitle: {
-          fontSize: moderateScale(13),
-          fontFamily: theme.fonts.regular,
-          color: theme.colors.textSecondary,
-        },
-        playButton: {
-          paddingHorizontal: moderateScale(14),
-          paddingVertical: moderateScale(8),
-          borderRadius: moderateScale(8),
-          backgroundColor: Color(theme.colors.text).alpha(0.1).toString(),
-        },
-        playButtonText: {
-          fontSize: moderateScale(12),
-          fontFamily: theme.fonts.medium,
-          color: theme.colors.text,
-        },
-        reciterInfo: {
-          marginTop: moderateScale(2),
-          fontSize: moderateScale(11),
-          fontFamily: theme.fonts.regular,
-          color: theme.colors.textSecondary,
-          opacity: 0.8,
         },
       }),
     [theme],
@@ -603,140 +543,337 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
   );
   // @ai-end
 
+  // @ai-start
+  // Rows as on a playlist of your own: cover art in a grouped panel. A
+  // surah-only playlist's rows play in the reciter picked for it.
   const renderItem = useCallback(
     ({item, index}: {item: PlaylistDataItem; index: number}) => {
-      const {track, reciter, surah} = item;
-
-      if (!surah) {
-        return null;
-      }
-
-      // For surah-only playlists, show a custom item
-      if (playlist.type === 'surah-only') {
-        return (
-          <Pressable
-            style={styles.surahOnlyItem}
-            onPress={() => handleSurahPress(track, index)}>
-            <View style={styles.surahOnlyContent}>
-              <Text style={styles.surahOnlyTitle}>
-                {localizeDigits(surah.id)}. {getSurahDisplayName(surah)}
-              </Text>
-              {getSurahMeaning(surah) && (
-                <Text style={styles.surahOnlySubtitle}>
-                  {getSurahMeaning(surah)}
-                </Text>
-              )}
-              {selectedReciter && (
-                <Text style={styles.reciterInfo}>
-                  {t('systemPlaylist.withReciter', {
-                    reciter: getReciterDisplayName(selectedReciter),
-                  })}
-                </Text>
-              )}
-            </View>
-            <View style={styles.playButton}>
-              <Text style={styles.playButtonText}>
-                {t('common:actions.play')}
-              </Text>
-            </View>
-          </Pressable>
-        );
-      }
-
-      // For fully-curated playlists, use TrackItem
-      if (!reciter || !track.reciterId) {
-        return null;
-      }
-
+      const {track, surah} = item;
+      const reciter = item.reciter ?? selectedReciter;
+      const reciterId = track.reciterId ?? selectedReciter?.id;
+      if (!surah || !reciter || !reciterId) return null;
+      const rewayatId = track.rewayatId ?? selectedRewayatId;
+      const rowTrack = {...track, reciterId, rewayatId};
       return (
-        <View style={styles.trackItemWrapper}>
-          <SurahOptionsRow payload={buildTrackOptions(track, reciter, surah)}>
+        <PanelRow first={index === 0} last={index === playlistData.length - 1}>
+          <SurahOptionsRow
+            payload={buildTrackOptions(rowTrack, reciter, surah)}>
             <TrackItem
-              reciterId={track.reciterId}
-              surahId={String(track.surahId)}
-              rewayatId={track.rewayatId}
+              transparent
+              showSurahNumber={false}
+              art={
+                <SurahCover
+                  surahId={surah.id}
+                  size={PANEL_ART_SIZE}
+                  radius={PANEL_ART_RADIUS}
+                />
+              }
+              reciterId={reciterId}
+              surahId={String(surah.id)}
+              rewayatId={rewayatId}
               onPress={() => handleSurahPress(track, index, reciter, surah)}
               onPlayPress={() => handleSurahPress(track, index, reciter, surah)}
               onOptionsPress={() =>
-                handleShowTrackOptions(track, reciter, surah)
+                handleShowTrackOptions(rowTrack, reciter, surah)
+              }
+              onLongPress={() =>
+                handleShowTrackOptions(rowTrack, reciter, surah)
               }
             />
           </SurahOptionsRow>
-        </View>
+        </PanelRow>
       );
     },
     [
-      playlist.type,
-      styles,
+      playlistData.length,
       selectedReciter,
+      selectedRewayatId,
       handleSurahPress,
       handleShowTrackOptions,
       buildTrackOptions,
-      t,
     ],
   );
-
-  const estimatedDuration = useMemo(
-    () => getSystemPlaylistEstimatedDuration(playlist),
-    [playlist],
-  );
+  // @ai-end
 
   const canPlay = useMemo(
     () => playlist.type === 'fully-curated' || selectedReciter !== null,
     [playlist.type, selectedReciter],
   );
 
-  const listHeaderComponent = useMemo(
-    () => (
-      // @ai: the Collection screens' header: cover mosaic with the stats
-      // line, large title, blurb, then Apple Music's Shuffle · Play row.
-      <CollectionScreenHeader
-        category="playlists"
-        preview={{
-          kind: 'mosaic',
-          surahIds: playlist.items.slice(0, 4).map(item => item.surahId),
-        }}
-        title={playlist.title}
-        meta={[
-          t('systemPlaylist.curatedBadge', {appName: branding.appName}),
-          t('common:counts.surahs', {count: playlist.items.length}),
-          estimatedDuration ? formatDuration(estimatedDuration) : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        description={playlist.description}
-        primary={{
-          label: t('collectionScreen.actions.playAll'),
-          shortLabel: t('common:actions.play'),
+  // @ai-start
+  // Each surah with the reciter and rewayah it plays in: the playlist's own
+  // for curated ones, the picked reciter's for surah-only ones.
+  const resolvedItems = useMemo(
+    () =>
+      playlistData.flatMap(item => {
+        const reciterId = item.track.reciterId ?? selectedReciter?.id;
+        if (!item.surah || !reciterId) return [];
+        return [
+          {
+            reciter: {id: reciterId},
+            surah: {id: item.surah.id},
+            track: {
+              reciterId,
+              surahId: String(item.surah.id),
+              rewayatId: item.track.rewayatId ?? selectedRewayatId,
+            },
+          },
+        ];
+      }),
+    [playlistData, selectedReciter, selectedRewayatId],
+  );
+  const downloadState = useCollectionDownloadState(resolvedItems);
+  const downloadInFlightRef = useRef(false);
+  const {
+    isDownloaded,
+    isDownloadedForPlayback,
+    isDownloading,
+    isDownloadingWithRewayat,
+    setDownloading,
+    clearDownloading,
+    addDownload,
+    setDownloadProgress,
+  } = {...useDownloadQueries(), ...useDownloadActions()};
+
+  const handleDownloadAll = useCallback(async () => {
+    if (downloadInFlightRef.current || resolvedItems.length === 0) return;
+    downloadInFlightRef.current = true;
+    showToast(t('systemPlaylist.downloadStarted'), playlist.title, 'none');
+    try {
+      const summary = await bulkDownloadSurahs(
+        resolvedItems.map(item => ({
+          surahId: item.surah.id,
+          reciterId: item.track.reciterId,
+          rewayatId: item.track.rewayatId,
+        })),
+        {
+          downloadSurah,
+          isDownloaded,
+          isDownloadedWithRewayat: isDownloadedForPlayback,
+          isDownloading,
+          isDownloadingWithRewayat,
+          setDownloading,
+          clearDownloading,
+          addDownload,
+          setDownloadProgress,
+        },
+      );
+      if (summary.failed > 0) {
+        showToast(
+          t('systemPlaylist.downloadFailedTitle'),
+          t('systemPlaylist.downloadFailedMessage', {
+            downloaded: summary.downloaded,
+            failed: summary.failed,
+          }),
+          'error',
+        );
+      } else if (summary.downloaded > 0) {
+        showToast(t('systemPlaylist.downloadDone'), playlist.title);
+      }
+    } catch (error) {
+      console.error('System playlist download failed:', error);
+      showToast(t('systemPlaylist.downloadFailedTitle'), undefined, 'error');
+    } finally {
+      downloadInFlightRef.current = false;
+    }
+  }, [
+    resolvedItems,
+    playlist.title,
+    t,
+    isDownloaded,
+    isDownloadedForPlayback,
+    isDownloading,
+    isDownloadingWithRewayat,
+    setDownloading,
+    clearDownloading,
+    addDownload,
+    setDownloadProgress,
+  ]);
+
+  // "Add to Collection": a copy in the person's own playlists, with the
+  // reciters this page plays. Once there (same name), it says so instead.
+  const {
+    playlists: userPlaylists,
+    createPlaylist,
+    addToPlaylist,
+  } = usePlaylists();
+  const alreadyAdded = userPlaylists.some(p => p.name === playlist.title);
+  const addingRef = useRef(false);
+  const handleAddToCollection = useCallback(async () => {
+    if (addingRef.current) return;
+    if (alreadyAdded) {
+      showToast(t('systemPlaylist.alreadyAdded'), playlist.title, 'none');
+      return;
+    }
+    if (resolvedItems.length === 0) return;
+    addingRef.current = true;
+    try {
+      const used = new Set(userPlaylists.map(p => p.color));
+      const color =
+        PLAYLIST_COLORS.find(c => !used.has(c)) ?? PLAYLIST_COLORS[0];
+      const created = await createPlaylist(
+        playlist.title,
+        color,
+        playlist.description,
+      );
+      for (const item of resolvedItems) {
+        await addToPlaylist(
+          created.id,
+          item.track.surahId,
+          item.track.reciterId,
+          item.track.rewayatId,
+        );
+      }
+      showToast(t('systemPlaylist.added'), playlist.title);
+    } catch (error) {
+      console.error('Add system playlist to collection failed:', error);
+      showToast(t('systemPlaylist.addFailed'), undefined, 'error');
+    } finally {
+      addingRef.current = false;
+    }
+  }, [
+    alreadyAdded,
+    resolvedItems,
+    userPlaylists,
+    createPlaylist,
+    addToPlaylist,
+    playlist.title,
+    playlist.description,
+    t,
+  ]);
+
+  const menuEntries = useMemo<NativeMenuEntry[]>(
+    () => [
+      {
+        id: 'add',
+        title: alreadyAdded
+          ? t('systemPlaylist.inCollection')
+          : t('systemPlaylist.addToCollection'),
+        systemImage: alreadyAdded ? 'checkmark.circle' : 'plus.circle',
+        disabled: alreadyAdded,
+      },
+      {
+        id: 'download',
+        title: downloadState.allDownloaded
+          ? t('lovedScreen.allDownloaded')
+          : t('lovedScreen.downloadAll'),
+        systemImage: downloadState.allDownloaded
+          ? 'checkmark.circle'
+          : 'arrow.down.circle',
+        disabled: downloadState.allDownloaded || downloadState.hasNoTracks,
+      },
+    ],
+    [alreadyAdded, downloadState, t],
+  );
+  const onMenuSelect = useCallback(
+    (id: string) => {
+      if (id === 'add') handleAddToCollection();
+      else if (id === 'download') handleDownloadAll();
+    },
+    [handleAddToCollection, handleDownloadAll],
+  );
+
+  // The ••• at the top right, as on a playlist of your own. Without native
+  // menus (web) it adds to the collection straight away.
+  const renderHeaderRight = useCallback(
+    () =>
+      nativeMenusAvailable ? (
+        <NativeMenu
+          entries={menuEntries}
+          onSelect={onMenuSelect}
+          accessibilityLabel={t('collectionScreen.actions.moreOptions')}>
+          <Feather
+            name="more-horizontal"
+            size={moderateScale(20)}
+            color={theme.colors.text}
+          />
+        </NativeMenu>
+      ) : (
+        <Pressable
+          onPress={handleAddToCollection}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('systemPlaylist.addToCollection')}>
+          <Feather
+            name="plus"
+            size={moderateScale(20)}
+            color={theme.colors.text}
+          />
+        </Pressable>
+      ),
+    [menuEntries, onMenuSelect, handleAddToCollection, theme.colors.text, t],
+  );
+
+  useCollectionNativeHeader({
+    title: playlist.title,
+    scrollY,
+    hasContent: !loading && playlistData.length > 0,
+    headerRight: renderHeaderRight,
+  });
+
+  const listHeaderComponent = (
+    // The same header as a playlist of your own: cover mosaic with the
+    // count and blurb, large title, then Shuffle · Play · Download.
+    <CollectionScreenHeader
+      category="playlists"
+      preview={{
+        kind: 'mosaic',
+        surahIds: playlist.items.slice(0, 4).map(item => item.surahId),
+      }}
+      title={playlist.title}
+      meta={t('collectionScreen.meta.pair', {
+        a: t('common:counts.surahs', {count: playlist.items.length}),
+        b: playlist.description,
+      })}
+      primary={{
+        label: t('collectionScreen.actions.playAll'),
+        shortLabel: t('common:actions.play'),
+        icon: (
+          <ActionGlyph
+            symbol="play.fill"
+            fallback="play"
+            size={17}
+            color={theme.colors.background}
+          />
+        ),
+        onPress: handlePlayAll,
+        disabled: !canPlay,
+      }}
+      secondary={[
+        {
+          label: t('common:actions.shuffle'),
           icon: (
             <ActionGlyph
-              symbol="play.fill"
-              fallback="play"
-              size={17}
-              color={theme.colors.background}
+              symbol="shuffle"
+              fallback="shuffle"
+              color={theme.colors.text}
             />
           ),
-          onPress: handlePlayAll,
-        }}
-        secondary={[
-          {
-            label: t('common:actions.shuffle'),
-            icon: (
-              <ActionGlyph
-                symbol="shuffle"
-                fallback="shuffle"
-                color={theme.colors.text}
-              />
-            ),
-            onPress: handleShufflePlay,
-            disabled: !canPlay,
-          },
-        ]}
-        actions={
+          onPress: handleShufflePlay,
+          disabled: !canPlay,
+        },
+        {
+          label: downloadState.allDownloaded
+            ? t('lovedScreen.allDownloaded')
+            : t('lovedScreen.downloadAll'),
+          icon: (
+            <ActionGlyph
+              symbol={downloadState.allDownloaded ? 'checkmark' : 'arrow.down'}
+              fallback={
+                downloadState.allDownloaded ? 'checkmark' : 'arrow-down'
+              }
+              color={theme.colors.text}
+            />
+          ),
+          onPress: handleDownloadAll,
+          disabled: downloadState.allDownloaded || downloadState.hasNoTracks,
+        },
+      ]}
+      actions={
+        <View style={styles.headerActions}>
           <Pressable
             onPress={() => router.back()}
             hitSlop={8}
-            style={{marginEnd: 'auto'}}
             accessibilityRole="button"
             accessibilityLabel={t('common:actions.back')}>
             <BackIcon
@@ -745,20 +882,12 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
               style={flipX}
             />
           </Pressable>
-        }
-      />
-    ),
-    [
-      playlist,
-      estimatedDuration,
-      canPlay,
-      handlePlayAll,
-      handleShufflePlay,
-      theme,
-      t,
-      router,
-    ],
+          {renderHeaderRight()}
+        </View>
+      }
+    />
   );
+  // @ai-end
 
   const keyExtractor = useCallback(
     (item: PlaylistDataItem, index: number) => `${item.track.surahId}-${index}`,
@@ -792,22 +921,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
         ListEmptyComponent={listEmptyComponent}
         onScroll={RNAnimated.event(
           [{nativeEvent: {contentOffset: {y: scrollY}}}],
-          {
-            useNativeDriver: true,
-            listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-              if (!isGlass) return;
-              const y = e.nativeEvent.contentOffset.y;
-              // Show title after scrolling past the header area
-              const threshold = moderateScale(120);
-              const shouldShow = y >= threshold;
-              if (shouldShow !== headerTitleShownRef.current) {
-                headerTitleShownRef.current = shouldShow;
-                navigation.setOptions({
-                  headerTitle: shouldShow ? playlist.title : '',
-                });
-              }
-            },
-          },
+          {useNativeDriver: true},
         )}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}

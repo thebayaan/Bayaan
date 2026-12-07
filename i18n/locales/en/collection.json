@@ -243,7 +243,16 @@
     "errorTitle": "Error",
     "playFailed": "Failed to play playlist. Please try again.",
     "shuffleFailed": "Failed to shuffle playlist. Please try again.",
-    "playTrackFailed": "Failed to play track. Please try again."
+    "playTrackFailed": "Failed to play track. Please try again.",
+    "addToCollection": "Add to Collection",
+    "inCollection": "In Your Collection",
+    "added": "Added to Your Playlists",
+    "alreadyAdded": "Already in Your Playlists",
+    "addFailed": "Couldn't add this playlist",
+    "downloadStarted": "Downloading playlist",
+    "downloadDone": "Playlist downloaded",
+    "downloadFailedTitle": "Some downloads failed",
+    "downloadFailedMessage": "{{downloaded}} downloaded, {{failed}} failed. Tap Download again to retry."
   },
   "playlistItem": {
     "subtitle": "Playlist • {{surahs}}"

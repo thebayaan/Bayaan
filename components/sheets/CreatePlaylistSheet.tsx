@@ -30,7 +30,7 @@ import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
 // Predefined color options
-const PLAYLIST_COLORS = [
+export const PLAYLIST_COLORS = [
   '#6366F1', // Indigo
   '#8B5CF6', // Purple
   '#EC4899', // Pink

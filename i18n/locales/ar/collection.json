@@ -291,7 +291,16 @@
     "errorTitle": "خطأ",
     "playFailed": "تعذّر تشغيل قائمة التشغيل. يُرجى المحاولة مرة أخرى.",
     "shuffleFailed": "تعذّر التشغيل العشوائي لقائمة التشغيل. يُرجى المحاولة مرة أخرى.",
-    "playTrackFailed": "تعذّر تشغيل المقطع. يُرجى المحاولة مرة أخرى."
+    "playTrackFailed": "تعذّر تشغيل المقطع. يُرجى المحاولة مرة أخرى.",
+    "addToCollection": "إضافة إلى المجموعة",
+    "inCollection": "في مجموعتك",
+    "added": "أُضيفت إلى قوائمك",
+    "alreadyAdded": "موجودة في قوائمك",
+    "addFailed": "تعذّرت إضافة القائمة",
+    "downloadStarted": "جارٍ تنزيل القائمة",
+    "downloadDone": "تم تنزيل القائمة",
+    "downloadFailedTitle": "فشل تنزيل بعض السور",
+    "downloadFailedMessage": "تم تنزيل {{downloaded}}، وفشل {{failed}}. اضغط تنزيل مرة أخرى لإعادة المحاولة."
   },
   "playlistItem": {
     "subtitle": "قائمة تشغيل • {{surahs}}"
