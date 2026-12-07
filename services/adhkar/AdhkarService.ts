@@ -289,6 +289,12 @@ class AdhkarService {
     return await adhkarDatabaseService.getAdhkarInCategory(categoryId);
   }
 
+  // @ai Every dhikr, for the app-wide search.
+  async getAllAdhkar(): Promise<Dhikr[]> {
+    await this.initialize();
+    return await adhkarDatabaseService.getAllAdhkar();
+  }
+
   // Get a single dhikr by ID
   async getDhikr(id: string): Promise<Dhikr | null> {
     await this.initialize();

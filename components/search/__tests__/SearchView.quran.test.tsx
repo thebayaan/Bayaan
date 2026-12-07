@@ -8,7 +8,7 @@
  * both searches empty.
  */
 import React from 'react';
-import {FlatList, Text} from 'react-native';
+import {ScrollView, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {QuranSearchState} from '@/hooks/useQuranSearch';
@@ -109,6 +109,46 @@ jest.mock('@/components/search/quran/QuranResultRowView', () => {
 });
 // Each recent ayah as drawn: its key, and the slots it is named by.
 const mockRecentVerses: {verseKey: string; positions: readonly number[]}[] = [];
+// The phone draws recent searches as a grid of cards.
+jest.mock('@/components/search/RecentSearchGrid', () => {
+  const {Text: MockText} = jest.requireActual('react-native');
+  return {
+    RecentSearchGrid: ({
+      items,
+      onPress,
+    }: {
+      items: (
+        | {type: 'verse'; verseKey: string; positions: readonly number[]}
+        | {type: 'surah' | 'reciter'; item: {name: string}}
+      )[];
+      onPress: (item: unknown) => void;
+    }) =>
+      items.map(item => {
+        if (item.type === 'verse') {
+          mockRecentVerses.push({
+            verseKey: item.verseKey,
+            positions: item.positions,
+          });
+          return (
+            <MockText
+              key={item.verseKey}
+              testID="recent-verse"
+              onPress={() => onPress(item)}>
+              {item.verseKey}
+            </MockText>
+          );
+        }
+        return (
+          <MockText
+            key={item.item.name}
+            testID="catalog-row"
+            onPress={() => onPress(item)}>
+            {item.item.name}
+          </MockText>
+        );
+      }),
+  };
+});
 jest.mock('@/components/search/quran/RecentVerseRow', () => {
   const {Text: MockText} = jest.requireActual('react-native');
   return {
@@ -684,14 +724,14 @@ describe('SearchView: Quran results', () => {
 
   it('a new query starts its results at the top', async () => {
     // The ayahs are ranked: the best matches are at the top of the list.
-    const scrollToOffset = jest.spyOn(FlatList.prototype, 'scrollToOffset');
+    const scrollToOffset = jest.spyOn(ScrollView.prototype, 'scrollTo');
     try {
       mockQuranStates.set('الله', textDone([hit('1:1', 2), hit('2:255', 1)]));
       await open('الله');
       scrollToOffset.mockClear();
       mockQuranStates.set('الرحمن', textDone([hit('1:1', 3)]));
       await retype('الرحمن');
-      expect(scrollToOffset).toHaveBeenCalledWith({offset: 0, animated: false});
+      expect(scrollToOffset).toHaveBeenCalledWith({y: 0, animated: false});
       // The same query again leaves the list where it is.
       scrollToOffset.mockClear();
       await retype('الرحمن');
@@ -740,18 +780,16 @@ describe('SearchView: Quran results', () => {
     ]);
     mockQuranStates.set('الرحمن', textDone([]));
     await open('الرحمن');
-    expect(screenText()).not.toContain('No results');
+    expect(screenText()).not.toContain('Nothing matches');
 
     mockQuranStates.set('ابرهيمز', textDone([]));
     await retype('ابرهيمز');
     expect(rows()).toEqual([]);
-    expect(screenText()).toContain('No results');
+    expect(screenText()).toContain('Nothing matches');
     expect(screenText()).toContain('Try fewer words or another spelling');
 
     await retype('zzzz');
-    expect(screenText()).toContain('No results');
-    expect(screenText()).toContain(
-      'Try different keywords or check the spelling',
-    );
+    expect(screenText()).toContain('Nothing matches');
+    expect(screenText()).toContain('Try a surah, reciter, dua or 2:255');
   });
 });

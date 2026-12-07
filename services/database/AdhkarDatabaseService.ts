@@ -379,6 +379,27 @@ class AdhkarDatabaseService {
     }));
   }
 
+  // @ai-start
+  // Every dhikr, for the app-wide search.
+  async getAllAdhkar(): Promise<Dhikr[]> {
+    if (!this.db) throw new Error('Database not initialized');
+    const adhkar = (await this.db.getAllAsync(
+      `SELECT * FROM adhkar ORDER BY category_id, sort_order`,
+    )) as DhikrRow[];
+    return adhkar.map(dhikr => ({
+      id: dhikr.id,
+      categoryId: dhikr.category_id,
+      arabic: dhikr.arabic,
+      translation: dhikr.translation,
+      transliteration: dhikr.transliteration,
+      instruction: dhikr.instruction,
+      repeatCount: dhikr.repeat_count,
+      audioFile: dhikr.audio_file,
+      sortOrder: dhikr.sort_order,
+    }));
+  }
+  // @ai-end
+
   // Get all adhkar for multiple category IDs (for super category view)
   async getAdhkarByCategoryIds(categoryIds: string[]): Promise<Dhikr[]> {
     if (!this.db) throw new Error('Database not initialized');
