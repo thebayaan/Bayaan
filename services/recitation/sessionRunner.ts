@@ -589,7 +589,7 @@ async function stopRun(
         });
     });
   }
-  const stats = session.listening ? session.engine?.getStats() ?? null : null;
+  const stats = session.listening ? (session.engine?.getStats() ?? null) : null;
   release(session);
   session.handlers.onUpdate({
     status: 'off',

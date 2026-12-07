@@ -138,6 +138,20 @@ public class BayaanWidgetsModule: Module {
       await AdhkarSessionActivityBridge.endAll(dismissAtMs: dismissAtMs)
     }
 
+    // @ai-start
+    AsyncFunction("startRecitationActivity") { (json: String, staleAtMs: Double) async -> String in
+      await RecitationActivityBridge.start(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("updateRecitationActivity") { (json: String, staleAtMs: Double) async -> Bool in
+      await RecitationActivityBridge.update(json, staleAtMs: staleAtMs)
+    }
+
+    AsyncFunction("endRecitationActivities") { (dismissAtMs: Double?) async in
+      await RecitationActivityBridge.endAll(dismissAtMs: dismissAtMs)
+    }
+    // @ai-end
+
     Function("writeCatalog") { (json: String) in
       guard let dir = widgetsDir() else { return }
       try? json.data(using: .utf8)?.write(

@@ -14,5 +14,6 @@ struct LiveActivities: WidgetBundle {
     #if !BAYAAN_NO_FEATURE_ADHKAR
     AdhkarSessionLiveActivity()
     #endif
+    RecitationLiveActivity() // @ai
   }
 }
