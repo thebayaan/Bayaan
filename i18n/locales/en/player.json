@@ -90,6 +90,9 @@
       "a11yDone": "All surahs downloaded"
     },
     "menu": {
+      "downloadAll": "Download all",
+      "stopDownload": "Stop download",
+      "allDownloaded": "All downloaded",
       "label": "View and sort",
       "grid": "Grid",
       "list": "List",

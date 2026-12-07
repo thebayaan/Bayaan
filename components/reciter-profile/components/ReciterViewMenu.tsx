@@ -58,10 +58,10 @@ export function ReciterViewMenu({
                 {
                   id: 'download',
                   title: download.isDownloading
-                    ? `${t('reciterProfile.downloadAll.a11yCancel')} (${Math.round(download.progress * 100)}%)`
+                    ? `${t('reciterProfile.menu.stopDownload')} (${Math.round(download.progress * 100)}%)`
                     : download.allDownloaded
-                      ? t('reciterProfile.downloadAll.a11yDone')
-                      : t('reciterProfile.downloadAll.a11yStart'),
+                      ? t('reciterProfile.menu.allDownloaded')
+                      : t('reciterProfile.menu.downloadAll'),
                   systemImage: download.isDownloading
                     ? ('stop.circle' as const)
                     : download.allDownloaded

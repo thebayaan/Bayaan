@@ -16,7 +16,7 @@ import {ActionButtonsProps} from '@/components/reciter-profile/types';
  * pill, 14pt apart, all on one centred line. Colour roles follow it too:
  * the pill is the solid, inverted button (text colour fill, background
  * colour label) and the circles are a quiet tint of the text colour with
- * no border.
+ * no border. Raw points, not moderateScale, so they match Apple exactly.
  */
 const CIRCLE = 48;
 const PILL_WIDTH = 160;
@@ -148,21 +148,21 @@ const createStyles = (theme: Theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: moderateScale(GAP),
+      gap: GAP,
       paddingTop: moderateScale(8),
     },
     circle: {
-      width: moderateScale(CIRCLE),
-      height: moderateScale(CIRCLE),
-      borderRadius: moderateScale(CIRCLE / 2),
+      width: CIRCLE,
+      height: CIRCLE,
+      borderRadius: CIRCLE / 2,
       backgroundColor: Color(theme.colors.text).alpha(0.1).toString(),
       alignItems: 'center',
       justifyContent: 'center',
     },
     pill: {
-      width: moderateScale(PILL_WIDTH),
-      height: moderateScale(CIRCLE),
-      borderRadius: moderateScale(CIRCLE / 2),
+      width: PILL_WIDTH,
+      height: CIRCLE,
+      borderRadius: CIRCLE / 2,
       backgroundColor: theme.colors.text,
       flexDirection: 'row',
       alignItems: 'center',
