@@ -1,4 +1,5 @@
 import React, {useRef, useState, useCallback, useMemo} from 'react';
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Pressable,
@@ -350,9 +351,10 @@ export default function FavoriteRecitersScreen() {
         primary={{
           label: t('favoriteRecitersScreen.addReciters'),
           icon: (
-            <Feather
-              name="plus"
-              size={moderateScale(16)}
+            <ActionGlyph
+              symbol="plus"
+              fallback="add"
+              size={17}
               color={theme.colors.background}
             />
           ),
@@ -400,9 +402,10 @@ export default function FavoriteRecitersScreen() {
         primary={{
           label: t('favoriteRecitersScreen.addReciters'),
           icon: (
-            <Feather
-              name="plus"
-              size={moderateScale(16)}
+            <ActionGlyph
+              symbol="plus"
+              fallback="add"
+              size={17}
               color={theme.colors.background}
             />
           ),

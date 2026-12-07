@@ -1,4 +1,5 @@
 import React, {useRef, useCallback, useMemo, useState} from 'react'; // @ai
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Pressable,
@@ -468,9 +469,10 @@ export default function PlaylistsScreen() {
       primary={{
         label: t('playlistsScreen.createNew'),
         icon: (
-          <Feather
-            name="plus"
-            size={moderateScale(16)}
+          <ActionGlyph
+            symbol="plus"
+            fallback="add"
+            size={17}
             color={theme.colors.background}
           />
         ),

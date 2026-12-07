@@ -1,4 +1,5 @@
 import React, {useCallback, useRef, useMemo, useState} from 'react'; // @ai
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Pressable,
@@ -77,7 +78,6 @@ import {
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {matchesQuery} from '@/utils/collectionSearch';
-import {PlayIcon, ShuffleIcon, DownloadIcon} from '@/components/Icons';
 // @ai-end
 
 interface LovedTrack {
@@ -759,10 +759,13 @@ const LovedScreen = () => {
         })}
         primary={{
           label: t('collectionScreen.actions.playAll'),
+          shortLabel: t('common:actions.play'),
           icon: (
-            <PlayIcon
+            <ActionGlyph
+              symbol="play.fill"
+              fallback="play"
+              size={17}
               color={theme.colors.background}
-              size={moderateScale(15)}
             />
           ),
           onPress: handlePlayAll,
@@ -771,7 +774,11 @@ const LovedScreen = () => {
           {
             label: t('common:actions.shuffle'),
             icon: (
-              <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
+              <ActionGlyph
+                symbol="shuffle"
+                fallback="shuffle"
+                color={theme.colors.text}
+              />
             ),
             onPress: handleShuffle,
           },
@@ -780,11 +787,16 @@ const LovedScreen = () => {
               ? t('lovedScreen.allDownloaded')
               : t('lovedScreen.downloadAll'),
             icon: downloadState.allDownloaded ? (
-              <CheckIcon color={theme.colors.text} size={moderateScale(15)} />
-            ) : (
-              <DownloadIcon
+              <ActionGlyph
+                symbol="checkmark"
+                fallback="checkmark"
                 color={theme.colors.text}
-                size={moderateScale(15)}
+              />
+            ) : (
+              <ActionGlyph
+                symbol="arrow.down"
+                fallback="arrow-down"
+                color={theme.colors.text}
               />
             ),
             onPress: handleBulkDownload,

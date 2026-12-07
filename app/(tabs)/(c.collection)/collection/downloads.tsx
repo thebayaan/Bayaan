@@ -1,4 +1,5 @@
 import React, {useCallback, useRef, useMemo, useState} from 'react'; // @ai
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Text,
@@ -25,7 +26,7 @@ import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createDownloadedTrack} from '@/utils/track';
 import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
-import {PlayIcon, ShuffleIcon} from '@/components/Icons';
+import {PlayIcon} from '@/components/Icons';
 import {SheetManager} from 'react-native-actions-sheet';
 // @ai-start
 import {confirmDestructive} from '@/utils/confirmDestructive';
@@ -780,8 +781,14 @@ export default function DownloadsScreen() {
       })}
       primary={{
         label: t('collectionScreen.actions.playAll'),
+        shortLabel: t('common:actions.play'),
         icon: (
-          <PlayIcon color={theme.colors.background} size={moderateScale(15)} />
+          <ActionGlyph
+            symbol="play.fill"
+            fallback="play"
+            size={17}
+            color={theme.colors.background}
+          />
         ),
         onPress: handlePlayAll,
         disabled: !hasDownloads,
@@ -790,7 +797,11 @@ export default function DownloadsScreen() {
         {
           label: t('common:actions.shuffle'),
           icon: (
-            <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
+            <ActionGlyph
+              symbol="shuffle"
+              fallback="shuffle"
+              color={theme.colors.text}
+            />
           ),
           onPress: handleShuffle,
           disabled: !hasDownloads,
