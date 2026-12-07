@@ -1,6 +1,7 @@
 // @ai-generated
 import React, {useRef} from 'react';
-import {I18nManager, Platform, Pressable, ScrollView, Text} from 'react-native';
+import {Pressable, ScrollView, Text} from 'react-native';
+import {isRTL} from '@/utils/rtl';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet} from '@/utils/scale';
@@ -31,13 +32,12 @@ export function SearchScopePills<Id extends string>({
   const {theme} = useTheme();
   const styles = createStyles(theme);
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  // In Arabic the row starts at the right. When the pills change width
-  // (new counts) iOS keeps the old offset, which cut off All; go back to
-  // the start. iOS lays an RTL row out unflipped, so its start is the end.
+  // In Arabic the row starts at the right. The app lays Arabic out with a
+  // `direction: 'rtl'` style, so offset 0 is still the left edge and the
+  // row's start is its end; when the pills change width the old offset
+  // cut off All. A row that fits fills the width so it hugs the right.
   const backToStart = () => {
-    if (!I18nManager.isRTL) return;
-    if (Platform.OS === 'ios') scroller.current?.scrollToEnd({animated: false});
-    else scroller.current?.scrollTo({x: 0, animated: false});
+    if (isRTL) scroller.current?.scrollToEnd({animated: false});
   };
   // Pills with nothing in them are left out (All and the chosen one stay).
   const shown = scopes.filter(
@@ -80,7 +80,12 @@ export function SearchScopePills<Id extends string>({
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     scroller: {flexGrow: 0},
-    row: {flexDirection: 'row', gap: '6@ms', paddingHorizontal: '16@ms'},
+    row: {
+      flexGrow: 1,
+      flexDirection: 'row',
+      gap: '6@ms',
+      paddingHorizontal: '16@ms',
+    },
     pill: {
       paddingHorizontal: '12@ms',
       paddingVertical: '6@ms',

@@ -22,4 +22,17 @@ describe('dhikrTitle', () => {
       'أَعُوذُ',
     );
   });
+
+  it('drops an English lead-in that ends with a colon', () => {
+    expect(
+      dhikrTitle(
+        {
+          ...dhikr,
+          translation:
+            'It is also from the Sunnah to recite Aayat ul-Kursee after each prayer: Allah! There is no god but He',
+        },
+        'en',
+      ),
+    ).toBe('Allah! There is no god but He');
+  });
 });
