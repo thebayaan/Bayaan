@@ -1234,8 +1234,7 @@ export default function MushafViewer({
         showsSpreads && sameSpread(page, currentPageRef.current);
       if (onShownSpread && page !== currentPageRef.current) {
         // The spread on screen is unchanged: keep crediting both its pages.
-        const right = page % 2 === 1 ? page : page - 1;
-        showPage(page, isMushafPage(right + 1) ? [right, right + 1] : [right]);
+        showPage(page, spreadPages(spreads[pageToSpreadIndex(page)]));
       }
       // Kept until its spread reports. The spread shown reports nothing more,
       // unless an earlier jump that has not reported yet sent the list away.
@@ -1251,7 +1250,7 @@ export default function MushafViewer({
         animated: false,
       });
     },
-    [showsSpreads, showPage, pageToFlatListIndex],
+    [showsSpreads, showPage, pageToFlatListIndex, spreads],
   );
   // @ai-end
 

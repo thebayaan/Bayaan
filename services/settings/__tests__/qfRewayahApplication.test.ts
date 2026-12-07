@@ -189,10 +189,22 @@ test('Mushaf 1440 from the cloud keeps the rewayah being read', async () => {
   expect(mockOpen).not.toHaveBeenCalled();
 });
 
-test('IndoPak from the cloud with another rewayah falls back to Madani', async () => {
+test('IndoPak from the cloud with another rewayah keeps a renderer that draws it', async () => {
   await applySettingsDocuments({
     mushaf: {mushafRenderer: 'dk_indopak', rewayah: 'warsh'},
   });
+  // The rewayah wins, as in the reader's settings: IndoPak is refused and the
+  // renderer already on the device stays.
+  expect(mushaf.getState()).toMatchObject({
+    rewayah: 'warsh',
+    mushafRenderer: 'dk_v1',
+  });
+  expect(cache.rewayah).toBe('warsh');
+});
+
+test('another rewayah from the cloud moves a device on IndoPak to Madani', async () => {
+  mushaf.setState({mushafRenderer: 'dk_indopak', rewayah: 'hafs'});
+  await applySettingsDocuments({mushaf: {rewayah: 'warsh'}});
   expect(mushaf.getState()).toMatchObject({
     rewayah: 'warsh',
     mushafRenderer: 'dk_v2',

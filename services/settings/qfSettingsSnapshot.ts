@@ -19,9 +19,7 @@ import {
   getActualFontSize,
   getDisplayValue,
   isRendererCompatibleWithRewayah,
-  REWAYAH_FALLBACK_RENDERER,
   useMushafSettingsStore,
-  type MushafRenderer,
 } from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {useTafseerStore} from '@/store/tafseerStore';
@@ -373,28 +371,26 @@ export async function applySettingsDocuments(
   checkCurrent();
   if (mushafPatch) {
     const state = useMushafSettingsStore.getState();
-    // Every rewayah reads under every renderer except IndoPak, which draws
-    // Hafs only. There the rewayah wins, as in the reader's own settings: the
-    // renderer moves to the Madani fallback.
     const rewayah = (mushafPatch.rewayah ?? state.rewayah) as RewayahId;
-    const renderer = (mushafPatch.mushafRenderer ??
-      state.mushafRenderer) as MushafRenderer;
-    if (!isRendererCompatibleWithRewayah(renderer, rewayah)) {
-      mushafPatch.mushafRenderer = REWAYAH_FALLBACK_RENDERER;
-    }
     if (
       rewayah !== state.rewayah ||
       rewayah !== digitalKhattDataService.rewayah ||
       !digitalKhattDataService.initialized
     ) {
       const original = state.rewayah;
-      // The cache commit itself moves the store to the rewayah it serves;
-      // that step is expected, any other change is a manual edit.
+      // The cache commit itself moves the store to the rewayah it serves
+      // (setRewayah), and a renderer that can't draw it to the Madani
+      // fallback. Those steps are expected; any other change is a manual edit.
+      const committed: Record<string, unknown> = {rewayah: original};
+      if (!isRendererCompatibleWithRewayah(state.mushafRenderer, rewayah)) {
+        committed.mushafRenderer = state.mushafRenderer;
+        committed.uthmaniFont = state.uthmaniFont;
+      }
       const snapshot = () => {
         const docs = captureSettingsDocuments();
         const mushaf =
           docs.mushaf.rewayah === rewayah
-            ? {...docs.mushaf, rewayah: original}
+            ? {...docs.mushaf, ...committed}
             : docs.mushaf;
         return JSON.stringify([
           {...docs, mushaf},
@@ -436,9 +432,11 @@ export async function applySettingsDocuments(
   }
   if (documents.mushaf) {
     const patch = mushafPatch!;
-    // The rewayah first: the renderer setter keeps IndoPak to Hafs.
+    // The store's own setters keep the pair valid, as in the reader's
+    // settings: the rewayah wins, and a renderer that can't draw it (IndoPak
+    // draws Hafs only) moves to the Madani fallback.
     if (typeof patch.rewayah === 'string') {
-      useMushafSettingsStore.setState({rewayah: patch.rewayah as RewayahId});
+      useMushafSettingsStore.getState().setRewayah(patch.rewayah as RewayahId);
     }
     if (typeof patch.mushafRenderer === 'string') {
       useMushafSettingsStore
