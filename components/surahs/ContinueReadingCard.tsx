@@ -1,7 +1,7 @@
 // @ai-generated
 import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {Link} from 'expo-router';
+import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
@@ -39,6 +39,7 @@ export function ContinueReadingCard({
   const {t} = useTranslation(['home', 'common']);
   const panel = usePanelColor();
   const {surah, page, resumed} = useContinueReading();
+  const router = useRouter();
 
   const label = resumed ? t('hero.continueReading') : t('hero.surahOfTheDay');
   const name = getSurahDisplayName(surah);
@@ -51,70 +52,71 @@ export function ContinueReadingCard({
     : t('common:counts.ayahs', {count: surah.verses_count});
 
   return (
-    <Link
-      href={{
-        pathname: '/mushaf',
-        params: page ? {page: page.toString()} : {surah: surah.id.toString()},
-      }}
-      asChild>
-      <Pressable
-        onLongPress={onLongPress ? () => onLongPress(surah) : undefined}
-        delayLongPress={500}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}, ${name}, ${detail}`}
-        style={({pressed}) => [
-          styles.card,
-          {backgroundColor: panel},
-          pressed && styles.pressed,
-        ]}>
-        <SurahCover
-          surahId={surah.id}
-          size={PANEL_ART_SIZE}
-          radius={PANEL_ART_RADIUS}
+    // A plain Pressable, not <Link asChild>: Link's slot drops a function
+    // style, which left the card with no background or margins.
+    <Pressable
+      onPress={() =>
+        router.push({
+          pathname: '/mushaf',
+          params: page ? {page: page.toString()} : {surah: surah.id.toString()},
+        })
+      }
+      onLongPress={onLongPress ? () => onLongPress(surah) : undefined}
+      delayLongPress={500}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${name}, ${detail}`}
+      style={({pressed}) => [
+        styles.card,
+        {backgroundColor: panel},
+        pressed && styles.pressed,
+      ]}>
+      <SurahCover
+        surahId={surah.id}
+        size={PANEL_ART_SIZE}
+        radius={PANEL_ART_RADIUS}
+      />
+      <View style={styles.text} accessibilityElementsHidden>
+        <Text
+          style={[
+            styles.label,
+            {
+              color: theme.colors.textSecondary,
+              fontFamily: theme.fonts.bold,
+            },
+          ]}
+          numberOfLines={1}>
+          {label}
+        </Text>
+        <Text
+          style={[
+            styles.name,
+            {color: theme.colors.text, fontFamily: theme.fonts.bold},
+          ]}
+          numberOfLines={1}>
+          {name}
+        </Text>
+        <Text
+          style={[
+            styles.detail,
+            {
+              color: theme.colors.textSecondary,
+              fontFamily: theme.fonts.medium,
+            },
+          ]}
+          numberOfLines={1}>
+          {detail}
+        </Text>
+      </View>
+      <View
+        style={[styles.readButton, {backgroundColor: theme.colors.text}]}
+        accessibilityElementsHidden>
+        <Feather
+          name="book-open"
+          size={moderateScale(17)}
+          color={theme.colors.background}
         />
-        <View style={styles.text} accessibilityElementsHidden>
-          <Text
-            style={[
-              styles.label,
-              {
-                color: theme.colors.textSecondary,
-                fontFamily: theme.fonts.bold,
-              },
-            ]}
-            numberOfLines={1}>
-            {label}
-          </Text>
-          <Text
-            style={[
-              styles.name,
-              {color: theme.colors.text, fontFamily: theme.fonts.bold},
-            ]}
-            numberOfLines={1}>
-            {name}
-          </Text>
-          <Text
-            style={[
-              styles.detail,
-              {
-                color: theme.colors.textSecondary,
-                fontFamily: theme.fonts.medium,
-              },
-            ]}
-            numberOfLines={1}>
-            {detail}
-          </Text>
-        </View>
-        <View
-          style={[styles.readButton, {backgroundColor: theme.colors.text}]}
-          accessibilityElementsHidden>
-          <Feather
-            name="book-open"
-            size={moderateScale(17)}
-            color={theme.colors.background}
-          />
-        </View>
-      </Pressable>
-    </Link>
+      </View>
+    </Pressable>
   );
 }
 

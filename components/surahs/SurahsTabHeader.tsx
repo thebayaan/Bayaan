@@ -60,7 +60,8 @@ export function SurahsTabHeader({
   const searchButton = (
     <Pressable
       onPress={onStartSearch}
-      hitSlop={8}
+      hitSlop={6}
+      style={styles.iconButton}
       accessibilityRole="button"
       accessibilityLabel={t('common:actions.search')}>
       <Feather
@@ -81,7 +82,8 @@ export function SurahsTabHeader({
   ) : (
     <Pressable
       onPress={() => onViewModeChange(viewMode === 'card' ? 'list' : 'card')}
-      hitSlop={8}
+      hitSlop={6}
+      style={styles.iconButton}
       accessibilityRole="button"
       accessibilityLabel={t(
         viewMode === 'card'
@@ -191,12 +193,20 @@ const styles = StyleSheet.create({
   buttons: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: moderateScale(18),
+    gap: moderateScale(2),
+  },
+  // A full-height square per button, so a tap anywhere on its half of the
+  // pill lands (the bare 20pt icon missed taps at its centre).
+  iconButton: {
+    width: moderateScale(34),
+    height: HEADER_ITEM_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   plainPill: {
     height: HEADER_ITEM_SIZE,
     borderRadius: HEADER_ITEM_SIZE / 2,
-    paddingHorizontal: moderateScale(12),
+    paddingHorizontal: moderateScale(2),
     justifyContent: 'center',
   },
   search: {flex: 1},

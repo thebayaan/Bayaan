@@ -55,9 +55,22 @@ public class BayaanVariableBlurView: ExpoView {
 /// filter, masked by a vertical gradient. The effect's own tint and
 /// highlight layers are hidden, so only the blur remains.
 final class VariableBlurEffectView: UIVisualEffectView {
-  init(maxBlurRadius: CGFloat, startOffset: CGFloat) {
-    super.init(effect: UIBlurEffect(style: .regular))
+  private let maxBlurRadius: CGFloat
+  private let maskImage: CGImage?
 
+  init(maxBlurRadius: CGFloat, startOffset: CGFloat) {
+    self.maxBlurRadius = maxBlurRadius
+    self.maskImage = Self.mask(startOffset: startOffset)
+    super.init(effect: UIBlurEffect(style: .regular))
+    applyVariableBlur()
+  }
+
+  /// UIVisualEffectView rebuilds its backdrop filters (back to a plain,
+  /// edge-to-edge gaussian blur) and shows its tint layers again whenever the
+  /// appearance changes or it re-lays out, which left a frosted rectangle with
+  /// a hard bottom edge in dark mode. Re-apply the masked variable blur each
+  /// time.
+  private func applyVariableBlur() {
     // CAFilter and its filterWithType: factory, spelled at runtime.
     let filterClassName = String("retliFAC".reversed())
     let factoryName = String(":epyThtiWretlif".reversed())
@@ -71,12 +84,15 @@ final class VariableBlurEffectView: UIVisualEffectView {
     }
 
     filter.setValue(maxBlurRadius, forKey: "inputRadius")
-    filter.setValue(Self.mask(startOffset: startOffset), forKey: "inputMaskImage")
+    filter.setValue(maskImage, forKey: "inputMaskImage")
     filter.setValue(true, forKey: "inputNormalizeEdges")
 
     subviews.first?.layer.filters = [filter]
     for view in subviews.dropFirst() {
       view.alpha = 0
+    }
+    if let window, let backdrop = subviews.first?.layer {
+      backdrop.setValue(window.traitCollection.displayScale, forKey: "scale")
     }
   }
 
@@ -87,15 +103,20 @@ final class VariableBlurEffectView: UIVisualEffectView {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    guard let window, let backdrop = subviews.first?.layer else { return }
-    backdrop.setValue(window.traitCollection.displayScale, forKey: "scale")
+    applyVariableBlur()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    applyVariableBlur()
   }
 
   override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-    // Keep the effect from resetting its tint layers on a theme change.
     super.traitCollectionDidChange(previous)
-    for view in subviews.dropFirst() {
-      view.alpha = 0
+    applyVariableBlur()
+    // The effect may rebuild its layers after this call returns.
+    DispatchQueue.main.async { [weak self] in
+      self?.applyVariableBlur()
     }
   }
 

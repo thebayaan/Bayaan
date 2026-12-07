@@ -206,7 +206,8 @@ export function SurahsPhoneView({
   );
 
   const listHeader = (
-    <View style={styles.listHeader}>
+    // Results start below the blur's fade, so the first row isn't softened.
+    <View style={[styles.listHeader, searching && styles.searchHeader]}>
       {searching ? null : (
         <>
           <ContinueReadingCard onLongPress={onSurahLongPress} />
@@ -290,6 +291,7 @@ export function SurahsPhoneView({
 const styles = StyleSheet.create({
   container: {flex: 1},
   listHeader: {paddingTop: moderateScale(8)},
+  searchHeader: {paddingTop: moderateScale(24)},
   headerGap: {height: moderateScale(4)},
   panelHeader: {
     paddingHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,

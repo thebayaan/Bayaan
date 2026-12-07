@@ -34,6 +34,9 @@ export function ProgressiveBlur({
   if (Platform.OS === 'ios' && VariableBlurView) {
     return (
       <VariableBlurView
+        // A fresh native view on a theme change: the system effect resets
+        // its filters and tint when the appearance flips.
+        key={theme.isDarkMode ? 'dark' : 'light'}
         pointerEvents="none"
         style={style}
         maxBlurRadius={maxBlurRadius}
