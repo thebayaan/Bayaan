@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react';
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Text,
@@ -33,7 +34,6 @@ import {
   PANEL_ART_SIZE,
   PanelRow,
 } from '@/components/collection/CollectionPanel';
-import {PlayIcon, ShuffleIcon} from '@/components/Icons';
 import {flipX} from '@/utils/rtl';
 // @ai-end
 import {useRouter} from 'expo-router';
@@ -518,10 +518,13 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
         }
         primary={{
           label: t('collectionScreen.actions.playAll'),
+          shortLabel: t('common:actions.play'),
           icon: (
-            <PlayIcon
+            <ActionGlyph
+              symbol="play.fill"
+              fallback="play"
+              size={17}
               color={theme.colors.background}
-              size={moderateScale(15)}
             />
           ),
           onPress: handlePlayAll,
@@ -531,7 +534,11 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
           {
             label: t('common:actions.shuffle'),
             icon: (
-              <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
+              <ActionGlyph
+                symbol="shuffle"
+                fallback="shuffle"
+                color={theme.colors.text}
+              />
             ),
             onPress: handleShuffle,
             disabled: !hasItems,

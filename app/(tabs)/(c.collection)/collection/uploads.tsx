@@ -1,4 +1,5 @@
 import React, {useState, useCallback, useMemo, useEffect, useRef} from 'react';
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Text,
@@ -15,7 +16,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
-import {PlayIcon, ShuffleIcon} from '@/components/Icons';
 import {BackIcon} from '@/components/ActionIcons'; // @ai
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useUploadsStore, getCustomReciterName} from '@/store/uploadsStore';
@@ -631,8 +631,14 @@ export default function UploadsScreen() {
       meta={t('uploadsScreen.recitationsCount', {count: totalCount})}
       primary={{
         label: t('collectionScreen.actions.playAll'),
+        shortLabel: t('common:actions.play'),
         icon: (
-          <PlayIcon color={theme.colors.background} size={moderateScale(15)} />
+          <ActionGlyph
+            symbol="play.fill"
+            fallback="play"
+            size={17}
+            color={theme.colors.background}
+          />
         ),
         onPress: handlePlayAll,
       }}
@@ -640,7 +646,11 @@ export default function UploadsScreen() {
         {
           label: t('common:actions.shuffle'),
           icon: (
-            <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
+            <ActionGlyph
+              symbol="shuffle"
+              fallback="shuffle"
+              color={theme.colors.text}
+            />
           ),
           onPress: handleShuffle,
         },
@@ -651,9 +661,9 @@ export default function UploadsScreen() {
           icon: isImporting ? (
             <ActivityIndicator size="small" color={theme.colors.text} />
           ) : (
-            <Feather
-              name="plus"
-              size={moderateScale(15)}
+            <ActionGlyph
+              symbol="plus"
+              fallback="add"
               color={theme.colors.text}
             />
           ),

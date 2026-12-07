@@ -1,8 +1,7 @@
 // @ai-generated
 import React from 'react';
-import {View, Pressable, Text, Platform} from 'react-native';
-import {SymbolView, type SFSymbol} from 'expo-symbols';
-import {Ionicons} from '@expo/vector-icons';
+import {View, Pressable, Text} from 'react-native';
+import {ACTION_ROW, ActionGlyph} from '@/components/ActionRow';
 import {useTranslation} from 'react-i18next';
 import Color from 'color';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
@@ -11,36 +10,11 @@ import {useTheme} from '@/hooks/useTheme';
 import {CircularProgress} from '@/components/CircularProgress';
 import {ActionButtonsProps} from '@/components/reciter-profile/types';
 
-/**
- * Sizes from Apple Music's album header: 48pt circles, a 160 by 48pt Play
- * pill, 14pt apart, all on one centred line. Colour roles follow it too:
- * the pill is the solid, inverted button (text colour fill, background
- * colour label) and the circles are a quiet tint of the text colour with
- * no border. Raw points, not moderateScale, so they match Apple exactly.
- */
-const CIRCLE = 48;
-const PILL_WIDTH = 160;
-const GAP = 14;
-const GLYPH = 20;
-
-function Glyph({
-  symbol,
-  fallback,
-  color,
-  size = GLYPH,
-}: {
-  symbol: SFSymbol;
-  fallback: React.ComponentProps<typeof Ionicons>['name'];
-  color: string;
-  size?: number;
-}) {
-  const s = moderateScale(size);
-  return Platform.OS === 'ios' ? (
-    <SymbolView name={symbol} size={s} tintColor={color} weight="semibold" />
-  ) : (
-    <Ionicons name={fallback} size={s} color={color} />
-  );
-}
+const CIRCLE = ACTION_ROW.circle;
+const PILL_WIDTH = ACTION_ROW.pillWidth;
+const GAP = ACTION_ROW.gap;
+const GLYPH = ACTION_ROW.glyph;
+const Glyph = ActionGlyph;
 
 /**
  * The reciter page's action row: Shuffle, Play, and a "+" that adds the
