@@ -54,6 +54,7 @@ import {preloadTajweedData} from '@/utils/tajweedLoader';
 import {bootApp} from '@/services/appBoot';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {PlaybackFailureNotice} from '@/components/PlaybackFailureNotice'; // @ai
+import {QuickIdentifyCard} from '@/components/recitation/QuickIdentifyCard'; // @ai
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {PostHogProvider, usePostHog} from 'posthog-react-native';
 import {startWidgetSync} from '@/services/widgets/syncWidgets';
@@ -683,6 +684,7 @@ function RootLayout() {
                     </ReaderRestoreContext.Provider>
                     {/* @ai-end */}
                     <PlayerHost />
+                    <QuickIdentifyCard /* @ai: quick Which ayah? */ />
                     {keyCommandsSupported() && <AppKeyCommands />}
                     <WhatsNewModal ref={whatsNewModalRef} />
                     <DevMenu whatsNewModalRef={whatsNewModalRef} />

@@ -1,18 +1,13 @@
 // @ai-generated
-import {SheetManager} from 'react-native-actions-sheet';
-import {RECITATION_AVAILABLE} from '../recitationAvailability';
-import {useAyahIdentifyStore} from '@/store/ayahIdentifyStore';
+import {startQuickIdentify} from './quickIdentify';
 
 /**
  * Opens "Which ayah?" from outside the app: the iOS control, the Siri phrase
- * and the bayaan://which-ayah link. The sheet starts listening as it opens.
- * Nothing happens where recitation is not available, or when the sheet is
- * already open and listening (a second press of the control).
- * @returns whether the sheet was asked to open
+ * and the bayaan://which-ayah link. It listens with a card at the top and
+ * opens the ayah in the Mushaf as soon as it is placed (quickIdentify.ts).
+ * Nothing happens where recitation is not available, or when Which ayah? is
+ * already listening (a second press of the control).
  */
-export function openWhichAyah(): boolean {
-  if (!RECITATION_AVAILABLE) return false;
-  if (useAyahIdentifyStore.getState().status !== 'idle') return false;
-  void SheetManager.show('which-ayah');
-  return true;
+export function openWhichAyah(): void {
+  void startQuickIdentify();
 }
