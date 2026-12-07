@@ -40,6 +40,24 @@ function findReciterByName(name: string): Reciter | undefined {
   );
 }
 
+/**
+ * Every featured reciter in a fixed order, rotated by `seed` so different
+ * callers (e.g. each curated playlist) start from different reciters but the
+ * same caller always gets the same one. @ai
+ */
+export function getFeaturedRecitersStable(seed: string): Reciter[] {
+  const list = FEATURED_RECITER_NAMES.map(findReciterByName).filter(
+    (r): r is Reciter => r !== undefined,
+  );
+  if (list.length === 0) return list;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const start = hash % list.length;
+  return [...list.slice(start), ...list.slice(0, start)];
+}
+
 export function getFeaturedReciters(count = 10): Reciter[] {
   const featuredReciters = FEATURED_RECITER_NAMES.map(findReciterByName).filter(
     (r): r is Reciter => r !== undefined,

@@ -49,7 +49,7 @@ import {SystemPlaylist} from '@/data/systemPlaylists';
 // @ai-start
 // @ai-end
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {getFeaturedReciters} from '@/data/featuredReciters';
+import {getFeaturedRecitersStable} from '@/data/featuredReciters';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons'; // @ai
@@ -84,9 +84,12 @@ interface SystemPlaylistDetailProps {
  */
 async function findSuitableReciter(
   surahIds: number[],
+  seed: string,
 ): Promise<Reciter | null> {
-  // First try featured reciters (they usually have complete collections)
-  const featuredReciters = getFeaturedReciters(10);
+  // First try featured reciters (they usually have complete collections),
+  // in an order fixed per playlist so it plays the same reciter each visit
+  // and a saved copy matches what was shown. @ai
+  const featuredReciters = getFeaturedRecitersStable(seed);
 
   for (const reciter of featuredReciters) {
     const hasAllSurahs = reciter.rewayat.some(rewayat => {
@@ -205,7 +208,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
 
         // For surah-only playlists, find a suitable reciter
         if (playlist.type === 'surah-only') {
-          const reciter = await findSuitableReciter(surahIds);
+          const reciter = await findSuitableReciter(surahIds, playlist.id);
           if (reciter) {
             setSelectedReciter(reciter);
             const rewayatId = findBestRewayat(reciter, surahIds);
