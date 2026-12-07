@@ -69,15 +69,19 @@ export default function FavoriteRecitersScreen() {
 
   // @ai-start
   const {sort} = useCollectionViewPref('reciters');
+  // The top bar's + runs the screen's add action, defined further down.
+  const addRef = useRef<() => void>(() => {});
   const renderHeaderRight = useCallback(
     () =>
       showSearch ? null : (
         <CollectionHeaderActions
           screen="reciters"
           onSearch={() => setShowSearch(true)}
+          onAdd={() => addRef.current()}
+          addLabel={t('favoriteRecitersScreen.addReciters')}
         />
       ),
-    [showSearch],
+    [showSearch, t],
   );
   // @ai-end
 
@@ -297,6 +301,7 @@ export default function FavoriteRecitersScreen() {
     }),
     [removeFavorite, t],
   );
+  addRef.current = handleOpenSelectReciters;
 
   const handleReciterOptions = useCallback(
     (reciter: Reciter) => {
@@ -400,18 +405,6 @@ export default function FavoriteRecitersScreen() {
         preview={null}
         title={t('favoriteRecitersScreen.title')}
         meta={t('common:counts.reciters', {count: favoriteReciters.length})}
-        primary={{
-          label: t('favoriteRecitersScreen.addReciters'),
-          icon: (
-            <ActionGlyph
-              symbol="plus"
-              fallback="add"
-              size={17}
-              color={theme.colors.background}
-            />
-          ),
-          onPress: handleOpenSelectReciters,
-        }}
         actions={renderHeaderRight()}
       />
     );
