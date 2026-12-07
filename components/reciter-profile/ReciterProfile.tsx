@@ -955,25 +955,16 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     },
     [setReciterViewModeSetting],
   );
-  // Download all moves into this menu on phones, where the action row is
-  // only Shuffle, Play and +. Tablets keep their own download circle.
+  // Download all moves into this menu, where the action row is only
+  // Shuffle, Play and + (phones and iPad alike).
   const menuDownload = useMemo(
-    () =>
-      isTablet
-        ? undefined
-        : {
-            onPress: handleDownloadAll,
-            isDownloading: isDownloadingAll,
-            progress: downloadAllProgress,
-            allDownloaded,
-          },
-    [
-      isTablet,
-      handleDownloadAll,
-      isDownloadingAll,
-      downloadAllProgress,
+    () => ({
+      onPress: handleDownloadAll,
+      isDownloading: isDownloadingAll,
+      progress: downloadAllProgress,
       allDownloaded,
-    ],
+    }),
+    [handleDownloadAll, isDownloadingAll, downloadAllProgress, allDownloaded],
   );
   const viewMenu =
     nativeMenusAvailable && activeTab !== 'uploads' ? (

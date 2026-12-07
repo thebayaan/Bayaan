@@ -32,6 +32,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   downloadAllProgress = 0,
   allDownloaded = false,
   showDownload = true,
+  align = 'center',
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['player', 'common']);
@@ -45,7 +46,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
       : t('player:reciterProfile.downloadAll.a11yStart');
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, align === 'start' && styles.rowStart]}>
       <Pressable
         style={({pressed}) => [styles.circle, pressed && styles.pressed]}
         onPress={onShufflePress}
@@ -148,6 +149,10 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(17),
       fontFamily: 'Manrope-Bold',
       color: theme.colors.background,
+    },
+    rowStart: {
+      justifyContent: 'flex-start',
+      paddingTop: 0,
     },
     pressed: {
       opacity: 0.7,

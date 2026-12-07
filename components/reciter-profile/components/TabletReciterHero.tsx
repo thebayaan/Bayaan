@@ -1,16 +1,14 @@
 // @ai-generated
 import React, {useMemo} from 'react';
-import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {Ionicons} from '@expo/vector-icons';
+import {View, Text, StyleSheet} from 'react-native';
 import {Link} from 'expo-router';
-import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {useResponsive} from '@/hooks/useResponsive';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {ReciterImage} from '@/components/ReciterImage';
-import {DownloadIcon, PlayIcon, ShuffleIcon} from '@/components/Icons';
-import {CircularProgress} from '@/components/CircularProgress';
+import {nativeMenusAvailable} from '@/components/native/nativeMenus';
+import {ActionButtons} from './ActionButtons';
 import {getReciterDisplayName} from '@/i18n/format';
 import {latinLetterSpacing} from '@/utils/rtl';
 import type {Reciter} from '@/data/reciterData';
@@ -36,7 +34,7 @@ interface TabletReciterHeroProps extends ActionButtonsProps {
 
 /**
  * The reciter page header on iPad (mockup L9): a large round photo beside
- * the name, then Play all, Shuffle, and round Favorite and Download buttons.
+ * the name, then the Apple Music row: Shuffle, Play and + (Favorite).
  * It replaces ReciterHeader and ActionButtons on tablets; phones keep those.
  * From the `large` class the profile pins it as a leading column, with the
  * photo above the name (`layout="column"`).
@@ -87,10 +85,6 @@ export function TabletReciterHero({
     </View>
   );
 
-  const downloadLabel = allDownloaded
-    ? t('player:reciterProfile.downloaded')
-    : t('common:actions.download');
-
   return (
     <View
       style={[
@@ -111,79 +105,20 @@ export function TabletReciterHero({
           </Text>
         )}
         <View style={styles.actions}>
-          <Pressable
-            style={({pressed}) => [
-              styles.pill,
-              styles.playPill,
-              pressed && styles.pressed,
-            ]}
-            onPress={onPlayPress}
-            accessibilityRole="button">
-            <PlayIcon color={theme.colors.background} size={15} />
-            <Text style={[styles.pillText, styles.playText]}>
-              {t('player:reciterProfile.playAll')}
-            </Text>
-          </Pressable>
-          <Pressable
-            style={({pressed}) => [
-              styles.pill,
-              styles.outlinePill,
-              pressed && styles.pressed,
-            ]}
-            onPress={onShufflePress}
-            accessibilityRole="button">
-            <ShuffleIcon color={theme.colors.text} size={15} />
-            <Text style={styles.pillText}>{t('common:actions.shuffle')}</Text>
-          </Pressable>
-          <Pressable
-            style={({pressed}) => [styles.circle, pressed && styles.pressed]}
-            onPress={onFavoritePress}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isFavoriteReciter
-                ? t('player:reciterProfile.removeFromFavorites')
-                : t('player:reciterProfile.addToFavorites')
-            }
-            accessibilityState={{selected: isFavoriteReciter}}>
-            <Ionicons
-              name={isFavoriteReciter ? 'checkmark' : 'add'}
-              size={22}
-              color={theme.colors.text}
-            />
-          </Pressable>
-          {onDownloadAllPress && (
-            <Pressable
-              style={({pressed}) => [styles.circle, pressed && styles.pressed]}
-              onPress={onDownloadAllPress}
-              accessibilityRole="button"
-              accessibilityLabel={downloadLabel}
-              accessibilityValue={
-                isDownloadingAll
-                  ? {
-                      min: 0,
-                      max: 100,
-                      now: Math.round(downloadAllProgress * 100),
-                    }
-                  : undefined
-              }>
-              {isDownloadingAll ? (
-                <CircularProgress
-                  progress={downloadAllProgress}
-                  size={20}
-                  strokeWidth={2}
-                  color={theme.colors.text}
-                />
-              ) : allDownloaded ? (
-                <Ionicons
-                  name="arrow-down-circle"
-                  size={21}
-                  color={theme.colors.text}
-                />
-              ) : (
-                <DownloadIcon color={theme.colors.text} size={19} />
-              )}
-            </Pressable>
-          )}
+          {/* @ai: the same Apple Music row as phones; Download all is in
+              the header menu where native menus exist. */}
+          <ActionButtons
+            align="start"
+            onPlayPress={onPlayPress}
+            onShufflePress={onShufflePress}
+            onFavoritePress={onFavoritePress}
+            isFavoriteReciter={isFavoriteReciter}
+            onDownloadAllPress={onDownloadAllPress}
+            isDownloadingAll={isDownloadingAll}
+            downloadAllProgress={downloadAllProgress}
+            allDownloaded={allDownloaded}
+            showDownload={!nativeMenusAvailable}
+          />
         </View>
       </View>
     </View>
@@ -191,7 +126,6 @@ export function TabletReciterHero({
 }
 
 const createStyles = (theme: Theme) => {
-  const faint = Color(theme.colors.text).alpha(0.06).toString();
   return StyleSheet.create({
     container: {
       flexDirection: 'row',
@@ -234,47 +168,7 @@ const createStyles = (theme: Theme) => {
       color: theme.colors.textSecondary,
     },
     actions: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      alignItems: 'center',
-      gap: 10,
       marginTop: 12,
-    },
-    pill: {
-      height: 44,
-      paddingHorizontal: 20,
-      borderRadius: 22,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 8,
-    },
-    playPill: {
-      minWidth: 140,
-      backgroundColor: theme.colors.text,
-    },
-    outlinePill: {
-      borderWidth: 1.5,
-      borderColor: Color(theme.colors.text).alpha(0.16).toString(),
-    },
-    pillText: {
-      fontSize: 15,
-      fontFamily: 'Manrope-Bold',
-      color: theme.colors.text,
-    },
-    playText: {
-      color: theme.colors.background,
-    },
-    circle: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: faint,
-    },
-    pressed: {
-      opacity: 0.7,
     },
   });
 };
