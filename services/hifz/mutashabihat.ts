@@ -3,10 +3,10 @@ import type {AyahRef, HifzProfile} from './types';
 import {isMemorizedAyah} from './types';
 
 // The mutashabihat trainer drills the point where two look-alike ayat part
-// ways. Pairs come from the app's own similar-ayat data (QUL), kept only when
+// ways. Pairs come from the app's own similar-ayat data (QUL, scores 0 to 100), kept only when
 // both ayat are memorised. Missed pairs come back first.
 
-export const MIN_PAIR_SCORE = 0.6;
+export const MIN_PAIR_SCORE = 60;
 
 export interface SimilarEntry {
   verseKey: string;
