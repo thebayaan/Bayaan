@@ -1106,6 +1106,8 @@ export async function startRecitationTracking(
       purpose: 'follow',
       hint,
       engine: useMushafSettingsStore.getState().recitationEngine ?? 'v1',
+      // Locking the phone mid-take keeps following (iOS).
+      background: true,
     },
     handlers,
   );

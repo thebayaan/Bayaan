@@ -20,6 +20,7 @@ import type {
   RecitationStats,
 } from '../recitationEngine';
 import type {V1AssetPaths} from './assets';
+import {installNativeFbank} from './nativeFbank';
 import type {V1MarkClass, V1MarkMessage, V1Timeline, WordTime} from './types';
 
 // Tilawa 2.1 behind the app's engine interface. Its position events become the
@@ -100,7 +101,11 @@ export const defaultV1Sdk: V1Sdk = {
       | ReferenceAsset
       | ReferenceAssetV3;
   },
-  create: (model, reference) => createTilawa({model, reference, tier: 'full'}),
+  create: (model, reference) => {
+    // Before the session's listener asks for its fbank.
+    installNativeFbank();
+    return createTilawa({model, reference, tier: 'full'});
+  },
 };
 
 const wordKey = (w: {surah: number; ayah: number; word: number}) =>

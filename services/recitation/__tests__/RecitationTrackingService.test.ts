@@ -2,6 +2,7 @@
 // the engine and the analytics. Mocks sit at the edges (engine, mic, model
 // files, players), so the service's own wiring is what is under test.
 
+import {Platform} from 'react-native';
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
@@ -306,15 +307,34 @@ describe('RecitationTrackingService', () => {
     );
   });
 
-  it('going to the background stops the take', async () => {
+  it('locking the phone keeps following on iOS', async () => {
     await service.startRecitationTracking(null);
     appState.fire('background');
     await flush();
-    expect(state().status).toBe('off');
-    expect(mockMic.stop).toHaveBeenCalledTimes(1);
-    expect(mockAnalytics.trackRecitationTrackingStopped).toHaveBeenCalledWith(
-      expect.objectContaining({stop_reason: 'background'}),
-    );
+    expect(state().status).toBe('listening');
+    expect(mockMic.stop).not.toHaveBeenCalled();
+    engineControl.sendEvent?.(wordProgress(36, 1, 0, 2));
+    expect(state().verseKey).toBe('36:1');
+  });
+
+  it('going to the background stops the take on Android', async () => {
+    const os = Platform.OS;
+    Object.defineProperty(Platform, 'OS', {
+      value: 'android',
+      configurable: true,
+    });
+    try {
+      await service.startRecitationTracking(null);
+      appState.fire('background');
+      await flush();
+      expect(state().status).toBe('off');
+      expect(mockMic.stop).toHaveBeenCalledTimes(1);
+      expect(mockAnalytics.trackRecitationTrackingStopped).toHaveBeenCalledWith(
+        expect.objectContaining({stop_reason: 'background'}),
+      );
+    } finally {
+      Object.defineProperty(Platform, 'OS', {value: os, configurable: true});
+    }
   });
 
   it('stop during loading cancels the start', async () => {
