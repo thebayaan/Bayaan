@@ -6,7 +6,10 @@
  * pruned when a data update retires their identity. Schema v10+ drops every
  * v9 entry.
  * @ai A family set the stock way (dkStockLayout.ts) has its layouts under a
- * key of its own (schema v12, its later rules v13), and their `xScale` is validated with the rest.
+ * key of its own (schema v12), and their `xScale` is validated with the rest.
+ * @ai The layouts of the IndoPak text are kept under its own identity, beside
+ * Hafs's (schema v13).
+ * @ai The stock layout's later rules are schema v14.
  */
 type MockGlobals = typeof globalThis & {
   __mmkvStores?: Map<string, Map<string, unknown>>;
@@ -14,6 +17,7 @@ type MockGlobals = typeof globalThis & {
     identity: string | null;
     lineCount: number;
     current: Map<string, string>;
+    indopak?: string; // @ai
   };
 };
 const globals = globalThis as MockGlobals;
@@ -73,6 +77,10 @@ jest.mock('../DigitalKhattDataService', () => {
     getRewayahDataIdentityKey: (rewayah: string, lineLayout = '1421') =>
       state.current.get(lineLayout === '1441' ? `${rewayah}+1441` : rewayah) ??
       null,
+    getIndoPakTextIdentityKey: () => {
+      if (!state.indopak) throw new Error('No Hafs data bundled');
+      return state.indopak;
+    },
     // @ai-end
   };
 });
@@ -194,6 +202,7 @@ beforeEach(() => {
   dk().identity = null;
   dk().lineCount = 3;
   dk().current = new Map([['warsh', ID_A]]);
+  dk().indopak = undefined; // @ai
   warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
 });
@@ -276,50 +285,80 @@ describe('MushafLayoutCacheService', () => {
   });
 
   // @ai-start
-  // The schema is 13 now: v12 brought a newer DigitalKhattV2 font file and
-  // that family's stock layout, v13 the stock layout's later rules.
-  it('clears every pre-v13 entry on the schema bump', () => {
+  // The schema is 14 now: v13 brought the IndoPak text, set the stock way
+  // with its own rules, v14 the stock layout's later rules. This expected 13
+  // before (12 and 11 before that).
+  it('clears every pre-v14 entry on the schema bump', () => {
     store().set('dk_schema_version', 9);
     store().set('dk:DigitalKhattV2:warsh:5', serialize(layout()));
     store().set('dk:DigitalKhattV2:hafs:1', serialize(layout()));
     loadModule();
-    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
+    expect([...store().entries()]).toEqual([['dk_schema_version', 14]]);
   });
 
-  it('clears the layouts of schema 12, set by the earlier stock rules', () => {
-    store().set('dk_schema_version', 12);
+  it('clears the layouts of schema 13, set by the earlier stock rules', () => {
+    store().set('dk_schema_version', 13);
     store().set(`dk:DigitalKhattV2+stock:${ID_A}:5`, serialize(stockLayout()));
     const {mushafLayoutCacheService} = loadModule();
     dk().identity = ID_A;
 
-    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
+    expect([...store().entries()]).toEqual([['dk_schema_version', 14]]);
     expect(mushafLayoutCacheService.getPageLayout(5, V2)).toBeUndefined();
   });
 
-  it('clears the layouts of schema 11, justified with the older font file', () => {
-    store().set('dk_schema_version', 11);
+  it('clears the layouts of schema 12, whose IndoPak layouts are of the Uthmani text', () => {
+    store().set('dk_schema_version', 12);
     // Current identity, a key this build still reads: only the schema is old.
     store().set(`dk:DigitalKhattV2:${ID_A}:5`, serialize(layout()));
-    store().set(`dk:DigitalKhattV1:${ID_A}:5`, serialize(layout()));
+    store().set(`dk:DigitalKhattIndoPak:${ID_A}:5`, serialize(layout()));
     const {mushafLayoutCacheService} = loadModule();
     dk().identity = ID_A;
 
-    expect([...store().entries()]).toEqual([['dk_schema_version', 13]]);
+    expect([...store().entries()]).toEqual([['dk_schema_version', 14]]);
     expect(mushafLayoutCacheService.getPageLayout(5, V2)).toBeUndefined();
   });
 
-  it('keeps the layouts of schema 13 across a launch', () => {
+  it('keeps the layouts of schema 14 across a launch', () => {
     dk().identity = ID_A;
     loadModule().mushafLayoutCacheService.setPageLayout(5, V2, layout());
 
     const next = loadModule();
-    expect(store().get('dk_schema_version')).toBe(13);
+    expect(store().get('dk_schema_version')).toBe(14);
     expect(next.mushafLayoutCacheService.getPageLayout(5, V2)).toHaveLength(3);
+  });
+
+  it('keeps the layouts of the IndoPak text under its own identity, beside the Uthmani ones', () => {
+    store().set('dk_schema_version', 14);
+    const hafs = 'hafs@aaaaaaaa.bbbbbbbb';
+    dk().current.set('hafs', hafs);
+    dk().indopak = `${hafs}.indopak-dddddddd`;
+    const uthmani = `dk:DigitalKhattV2+stock:${hafs}:5`;
+    const indopak = `dk:DigitalKhattIndoPak+stock:${hafs}.indopak-dddddddd:5`;
+    store().set(uthmani, serialize(layout()));
+    store().set(indopak, serialize(layout()));
+    // An older IndoPak text, and an older Hafs one.
+    store().set(`dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`, 'x');
+    store().set('dk:DigitalKhattV2+stock:hafs@cccccccc.bbbbbbbb:5', 'x');
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(2);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', uthmani, indopak].sort(),
+    );
+  });
+
+  it('prunes the layouts of the IndoPak text where this build has no Hafs data', () => {
+    store().set('dk_schema_version', 14);
+    const indopak =
+      'dk:DigitalKhattIndoPak+stock:hafs@aaaaaaaa.bbbbbbbb.indopak-dddddddd:5';
+    store().set(indopak, 'x');
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
+    expect([...store().keys()]).toEqual(['dk_schema_version']);
   });
   // @ai-end
 
   it('prunes layouts whose data identity this build no longer ships', () => {
-    store().set('dk_schema_version', 13); // @ai the schema now (was 11)
+    store().set('dk_schema_version', 14); // @ai the schema now (was 13)
     const keep = `dk:F:${ID_A}:5`;
     store().set(keep, serialize(layout()));
     store().set(`dk:F:${ID_B}:5`, 'x'); // older Warsh data version
@@ -338,7 +377,7 @@ describe('MushafLayoutCacheService', () => {
 
   // @ai-start
   it('keeps the layouts of both line layouts of a rewayah, Madani 1441 and the rest', () => {
-    store().set('dk_schema_version', 13);
+    store().set('dk_schema_version', 14);
     const ID_A_1441 = 'warsh@aaaaaaaa.dddddddd';
     dk().current.set('warsh+1441', ID_A_1441);
     const keep1421 = `dk:F:${ID_A}:5`;
@@ -359,6 +398,32 @@ describe('MushafLayoutCacheService', () => {
     dk().identity = ID_A;
     expect(mushafLayoutCacheService.getPageLayout(5, 'F')).toHaveLength(3);
     expect(mushafLayoutCacheService.pruneStaleEntries()).toBe(0);
+  });
+
+  it('keeps the layouts of Hafs on both line layouts and of the IndoPak text', () => {
+    store().set('dk_schema_version', 14);
+    const hafs = 'hafs@aaaaaaaa.bbbbbbbb';
+    const hafs1441 = 'hafs@aaaaaaaa.dddddddd';
+    dk().current.set('hafs', hafs);
+    dk().current.set('hafs+1441', hafs1441);
+    dk().indopak = `${hafs}.indopak-eeeeeeee`;
+    const keep = [
+      `dk:DigitalKhattV2+stock:${hafs}:5`,
+      `dk:DigitalKhattV2+stock:${hafs1441}:5`,
+      `dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`,
+    ];
+    for (const key of keep) store().set(key, serialize(layout()));
+    // The IndoPak text is set on the 1421H lines only: its text on the 1441H
+    // lines is no identity of this build.
+    store().set(
+      `dk:DigitalKhattIndoPak+stock:${hafs1441}.indopak-eeeeeeee:5`,
+      'x',
+    );
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', ...keep].sort(),
+    );
   });
   // @ai-end
 
@@ -388,8 +453,10 @@ describe('the layouts of a family set the stock way', () => {
     stock.setStockDrawingSupported(true);
     expect(layoutFontKey(V2)).toBe('DigitalKhattV2+stock');
     // Only a family of the stock layout.
+    expect(layoutFontKey('DigitalKhattIndoPak')).toBe(
+      'DigitalKhattIndoPak+stock',
+    );
     expect(layoutFontKey('DigitalKhattV1')).toBe('DigitalKhattV1');
-    expect(layoutFontKey('DigitalKhattIndoPak')).toBe('DigitalKhattIndoPak');
     expect(layoutFontKey('F')).toBe('F');
 
     stock.setStockDrawingSupported(false);
@@ -464,7 +531,7 @@ describe('the layouts of a family set the stock way', () => {
   });
 
   it('prunes stock layouts by their data identity like any other', () => {
-    store().set('dk_schema_version', 13);
+    store().set('dk_schema_version', 14);
     const keep = `dk:DigitalKhattV2+stock:${ID_A}:5`;
     store().set(keep, serialize(stockLayout()));
     store().set(`dk:DigitalKhattV2+stock:${ID_B}:5`, 'x'); // older Warsh data

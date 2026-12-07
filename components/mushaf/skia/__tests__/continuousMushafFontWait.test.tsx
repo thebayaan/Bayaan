@@ -8,7 +8,7 @@
  *
  * Whether a family is set the stock way (dkStockLayout.ts) is settled when
  * the fonts load, so the pages of that list are drawn with the text geometry
- * of the layout in force then.
+ * of the layout in force then, and of the family the pages draw.
  */
 
 import React, {act} from 'react';
@@ -31,6 +31,8 @@ const mockFonts = {
   listeners: new Set<() => void>(),
 };
 const mockList = {mounts: [] as MockListProps[]};
+/** The text the pages are served (getPageText): their face follows it. */
+const mockPageText = {current: 'uthmani' as 'uthmani' | 'indopak'};
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -81,7 +83,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     getPageToSurah: () => ({}),
     getPageLines: () => [],
   },
-  getRewayahFontFamily: () => 'DigitalKhattV2',
+  // Hafs has no family of its own: the pages' comes from the renderer and
+  // the text served.
+  getRewayahFontFamily: () => null,
 }));
 
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
@@ -139,7 +143,10 @@ jest.mock('../SkiaSurahHeader', () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock('../pageOverlays', () => ({getPageTextIdentity: () => 'hafs@test'}));
+jest.mock('../pageOverlays', () => ({
+  getPageText: () => mockPageText.current,
+  getPageTextIdentity: () => 'hafs@test',
+}));
 jest.mock('../verseHighlightLayers', () => ({}));
 jest.mock('../playbackBand', () => ({usePlaybackBand: () => null}));
 jest.mock('../verseUnitDragSelect', () => ({}));
@@ -151,6 +158,7 @@ import {
   type RenderConstants,
 } from '../continuousRenderConstants';
 import {
+  INDOPAK_MIN_LINE_PITCH,
   STOCK_LINE_UNITS,
   setStockDrawingSupported,
 } from '@/services/mushaf/dkStockLayout';
@@ -173,6 +181,7 @@ describe('ContinuousMushafView while the fonts load', () => {
 
   beforeEach(() => {
     mockFonts.current = null;
+    mockPageText.current = 'uthmani';
     mockList.mounts = [];
     onFirstContent.mockClear();
     act(() => {
@@ -251,5 +260,43 @@ describe('ContinuousMushafView while the fonts load', () => {
     // A line of 16,400 units (the em is 100 units in this file).
     expect(render.fontSizeLineWidthRatio).toBe(100 / STOCK_LINE_UNITS);
     expect(render).not.toEqual(buildRenderConstants(METRICS));
+  });
+
+  // Its marks reach further below a line than the Madani text's
+  // (INDOPAK_MIN_LINE_PITCH).
+  it('sizes the IndoPak face for 1.8 em between lines', () => {
+    // The reference page and em, as QuranTextService has them: at this
+    // file's, no line pitch ever limits the letters.
+    const text = jest.requireMock<{
+      PAGE_WIDTH: number;
+      MARGIN: number;
+      FONTSIZE: number;
+    }>('@/services/mushaf/QuranTextService');
+    const replaced = [
+      jest.replaceProperty(text, 'PAGE_WIDTH', 17000),
+      jest.replaceProperty(text, 'MARGIN', 400),
+      jest.replaceProperty(text, 'FONTSIZE', 1000),
+    ];
+    try {
+      mockPageText.current = 'indopak';
+      setStockDrawingSupported(true);
+      fontsArrive();
+
+      const {fontFamily, render} = pageOf(68);
+      expect(fontFamily).toBe('DigitalKhattIndoPak');
+      expect(render).toEqual(
+        buildRenderConstants(METRICS, true, INDOPAK_MIN_LINE_PITCH),
+      );
+      expect(render.skiaFontSize).toBeCloseTo(
+        render.baseLineHeight / INDOPAK_MIN_LINE_PITCH,
+        9,
+      );
+      // Lines this far apart (1.72 em) leave the Madani text its full size.
+      expect(render.skiaFontSize).toBeLessThan(
+        buildRenderConstants(METRICS, true).skiaFontSize,
+      );
+    } finally {
+      for (const each of replaced) each.restore();
+    }
   });
 });

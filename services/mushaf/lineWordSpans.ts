@@ -31,7 +31,20 @@ const SEPARATOR = ' ';
 
 // A verse-end marker token at the very end of a slot: ' ۝' + digits, or a slot
 // that is only a marker (Hafs marker slots holding the rewayah's marker text).
-const TRAILING_VERSE_MARKER = /(?:^| )\u06DD[\u0660-\u0669\u06F0-\u06F9]+$/;
+// @ai-start
+// DigitalKhatt's IndoPak text (renderer dk_indopak) ends a marker with pause
+// marks after its number ('\u06DD\u0661\u06D9') and writes the Fatiha's basmala
+// with no number (a lone '\u06DD'): the digits are optional, and those marks
+// may follow them. It also numbers the Fatiha's verse 6, which ends inside
+// Hafs 1:7, with a disputed-end-of-ayah sign joined to the word before it:
+// slot 1:7:4 ends in '\u0666\u08E2\u06D9' (digits, U+08E2, pause marks), which
+// is kept out of the word like any verse number. Its unnumbered signs (U+08E2
+// with no digits, 117 slots) stay part of their word, like the pause marks
+// joined to every other word. Every slot of the other words DBs matches as it
+// did without these (lineWordSpans.markers.alldbs.test.ts).
+const TRAILING_VERSE_MARKER =
+  /(?:^| )\u06DD[\u0660-\u0669\u06F0-\u06F9]*[\u0614\u0615\u0617\u06D6-\u06DB\u08D5-\u08DF]*$|[\u0660-\u0669\u06F0-\u06F9]+\u08E2[\u0614\u0615\u0617\u06D6-\u06DB\u08D5-\u08DF]*$/;
+// @ai-end
 
 /** A blank slot renders nothing and takes no separator. */
 export function isBlankSlot(text: string | null | undefined): boolean {

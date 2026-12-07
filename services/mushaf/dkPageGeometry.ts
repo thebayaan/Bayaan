@@ -33,15 +33,17 @@ export interface DkPageGeometry {
  * The stock layout (dkStockLayout.ts): the same column, holding
  * STOCK_LINE_UNITS, so the letters are about a tenth larger. `linePitch` (px
  * from one line to the next) keeps them from outgrowing the page's lines:
- * where the pitch is under STOCK_MIN_LINE_PITCH em at that size, the letters
- * are sized down to it, though never under the older layout's size, and the
- * column narrows with them. A line always holds STOCK_LINE_UNITS, whatever the
- * screen, so one justification of a page serves every screen.
+ * where the pitch is under `minLinePitch` em at that size (the family's
+ * `stockMinLinePitch`: STOCK_MIN_LINE_PITCH, or more for IndoPak), the
+ * letters are sized down to it, though never under the older layout's size,
+ * and the column narrows with them. A line always holds STOCK_LINE_UNITS,
+ * whatever the screen, so one justification of a page serves every screen.
  */
 export function dkPageGeometry(
   contentWidth: number,
   stockLayout: boolean,
   linePitch?: number,
+  minLinePitch: number = STOCK_MIN_LINE_PITCH,
 ): DkPageGeometry {
   const scale = contentWidth / PAGE_WIDTH;
   const margin = MARGIN * scale;
@@ -61,7 +63,7 @@ export function dkPageGeometry(
   const fullSize = lineWidth * fontSizeLineWidthRatio;
   const pitchSize =
     linePitch !== undefined && linePitch > 0
-      ? Math.max(fontSize, linePitch / STOCK_MIN_LINE_PITCH)
+      ? Math.max(fontSize, linePitch / minLinePitch)
       : fullSize;
   if (pitchSize >= fullSize) {
     return {

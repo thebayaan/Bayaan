@@ -142,7 +142,7 @@ describe('getLineInfo', () => {
     },
   );
 
-  it.each(['DigitalKhattV1', 'DigitalKhattIndoPak', 'DigitalKhatt'])(
+  it.each(['DigitalKhattV1', 'DigitalKhatt'])(
     'the family %s keeps the older widths while the stock layout is on',
     family => {
       setStockDrawingSupported(true);
@@ -154,11 +154,13 @@ describe('getLineInfo', () => {
     },
   );
 
-  it('the Madani 1421 family keeps the older widths while the switch is off', () => {
-    for (const [page, lineIndex, ratio] of older) {
-      expect(
-        quranTextService.getLineInfo(page, lineIndex, V2).lineWidthRatio,
-      ).toBe(ratio);
+  it('the Madani 1421 and IndoPak families keep the older widths while the switch is off', () => {
+    for (const family of [V2, 'DigitalKhattIndoPak']) {
+      for (const [page, lineIndex, ratio] of older) {
+        expect(
+          quranTextService.getLineInfo(page, lineIndex, family).lineWidthRatio,
+        ).toBe(ratio);
+      }
     }
   });
 
@@ -174,12 +176,15 @@ describe('getLineInfo', () => {
     [2, 2, 0.84],
     [2, 7, 0.45],
   ])(
-    'the Madani 1421 family set the stock way: page %i line index %i is %f',
+    'the Madani 1421 and IndoPak families set the stock way: page %i line index %i is %f',
     (page, lineIndex, ratio) => {
       setStockDrawingSupported(true);
-      expect(
-        quranTextService.getLineInfo(page, lineIndex, V2).lineWidthRatio,
-      ).toBe(ratio);
+      // The IndoPak text is set on the same lines, at the same widths.
+      for (const family of [V2, 'DigitalKhattIndoPak']) {
+        expect(
+          quranTextService.getLineInfo(page, lineIndex, family).lineWidthRatio,
+        ).toBe(ratio);
+      }
     },
   );
 

@@ -2,7 +2,12 @@ import type {RewayahId} from '@/store/mushafSettingsStore';
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
 import {getLineAllahNameCharMap} from '@/services/mushaf/AllahNameHighlightService';
 import {getLineTajweedMap} from '@/services/mushaf/TajweedMappingService';
-import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService'; // @ai
+// @ai-start
+import {
+  digitalKhattDataService,
+  type DkPageText,
+} from '@/services/mushaf/DigitalKhattDataService';
+// @ai-end
 import {
   rewayahDiffService,
   type PageDiffHighlight,
@@ -38,14 +43,32 @@ export type LineMaps = (Map<number, string> | null)[];
 export function getPageTextIdentity(): string | null {
   return digitalKhattDataService.getLayoutIdentityKey();
 }
+
+/**
+ * The text the page lines draw (DigitalKhattDataService.pageText), read like
+ * getPageTextIdentity. The renderers draw it in the IndoPak face while it is
+ * 'indopak', and the rewayah's words in a Madani one otherwise: under
+ * renderer dk_indopak, until the IndoPak text has loaded, or where it fails.
+ */
+export function getPageText(): DkPageText {
+  return digitalKhattDataService.pageText;
+}
 // @ai-end
 
-/** Hafs (QPC) tajweed is only ever painted on Hafs text. */
+/** Hafs (QPC) tajweed is only ever painted on Hafs text.
+ *  @ai Never on DigitalKhatt's IndoPak text (renderer dk_indopak), whose
+ *  words are not the Uthmani words the QPC rules are mapped onto. */
 export function isTajweedEnabled(
   showTajweed: boolean,
   textRewayah: RewayahId,
 ): boolean {
-  return showTajweed && textRewayah === 'hafs';
+  // @ai-start
+  return (
+    showTajweed &&
+    textRewayah === 'hafs' &&
+    digitalKhattDataService.pageText !== 'indopak'
+  );
+  // @ai-end
 }
 
 /**

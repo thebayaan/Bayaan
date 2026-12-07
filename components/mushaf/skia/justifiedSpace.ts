@@ -4,10 +4,11 @@
  *
  * JustService gives every space of a line its justified width
  * (JustResultByLine.simpleSpacing / ayaSpacing, in font units at FONTSIZE,
- * where the font's own space is SPACEWIDTH units). SkParagraph ignores
- * letterSpacing and wordSpacing on Arabic runs, so a space widened with
- * letterSpacing keeps its natural width and the line ends short at its left
- * (RTL) end by every unit the spaces were meant to add.
+ * where SPACEWIDTH stands for the font's own space: SPACEWIDTH units wide in
+ * the Madani faces, twice that in the IndoPak face, fontSpaceWidth).
+ * SkParagraph ignores letterSpacing and wordSpacing on Arabic runs, so a
+ * space widened with letterSpacing keeps its natural width and the line ends
+ * short at its left (RTL) end by every unit the spaces were meant to add.
  *
  * A space's width is set through its font size instead: the space's advance
  * scales with the size. A forced strut keeps the larger size from moving the
@@ -26,10 +27,19 @@
 import type {SkStrutStyle} from '@shopify/react-native-skia';
 import type {JustResultByLine} from '@/services/mushaf/JustificationService';
 import {FONTSIZE, SPACEWIDTH} from '@/services/mushaf/QuranTextService';
+import {INDOPAK_FAMILY} from '@/services/mushaf/dkStockLayout';
 
-/** Narrowest spacing drawn (font units at FONTSIZE): a font size must stay
+/** Narrowest gap drawn (font units at FONTSIZE): a font size must stay
  *  positive, so an overshoot never takes a space to or below zero. */
 const MIN_SPACING = 1;
+
+/** Font units of the IndoPak face's own space, at FONTSIZE. */
+const INDOPAK_SPACE_WIDTH = 200;
+
+/** Font units of the own space of `fontFamily`'s face, at FONTSIZE. */
+export function fontSpaceWidth(fontFamily: string): number {
+  return fontFamily === INDOPAK_FAMILY ? INDOPAK_SPACE_WIDTH : SPACEWIDTH;
+}
 
 /**
  * Whether a line is drawn at its natural width, centred: an ayah line the
@@ -67,16 +77,23 @@ export function naturalJustification(
 /** Residue (px) under which a drawn line counts as fitted. */
 export const LINE_FIT_TOLERANCE = 0.25;
 
-/** Font size at which a space is `spacing` wide (font units at FONTSIZE)
- *  plus `extraWidth` px, on a line whose words are set at `fontSize`. */
+/**
+ * Font size at which a space is as wide as `spacing` gives (font units at
+ * FONTSIZE) plus `extraWidth` px, on a line whose words are set at
+ * `fontSize`, in a face whose own space is `spaceWidth` units
+ * (fontSpaceWidth): a spacing of SPACEWIDTH is that space, and a wider one
+ * adds what it is over SPACEWIDTH.
+ */
 export function justifiedSpaceFontSize(
   fontSize: number,
   spacing: number,
   extraWidth = 0,
+  spaceWidth = SPACEWIDTH,
 ): number {
+  const gap = spacing + (spaceWidth - SPACEWIDTH);
   const size =
-    (fontSize * spacing) / SPACEWIDTH + (extraWidth * FONTSIZE) / SPACEWIDTH;
-  return Math.max(size, (fontSize * MIN_SPACING) / SPACEWIDTH);
+    (fontSize * gap) / spaceWidth + (extraWidth * FONTSIZE) / spaceWidth;
+  return Math.max(size, (fontSize * MIN_SPACING) / spaceWidth);
 }
 
 /**

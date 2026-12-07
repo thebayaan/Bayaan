@@ -9,6 +9,8 @@
  */
 
 import {
+  INDOPAK_FAMILY,
+  INDOPAK_MIN_LINE_PITCH,
   RLO,
   STOCK_BASMALA_SIZE,
   STOCK_LINE_UNITS,
@@ -20,6 +22,7 @@ import {
   stockFamilies,
   stockLineText,
   stockLineWidthRatio,
+  stockMinLinePitch,
   stockNarrowedLengthenings,
   stockSpaceKern,
   toSourceIndex,
@@ -50,6 +53,31 @@ describe('the constants', () => {
   });
 });
 
+describe('the least line distance of a family', () => {
+  it('is 1.8 em for the IndoPak family, whose marks reach further below a line', () => {
+    expect(INDOPAK_MIN_LINE_PITCH).toBe(1.8);
+    expect(stockMinLinePitch(INDOPAK_FAMILY)).toBe(INDOPAK_MIN_LINE_PITCH);
+  });
+
+  it('is 1.683 em for every other family', () => {
+    for (const family of [
+      'DigitalKhattV2',
+      'DigitalKhattV1',
+      'digitalkhattindopak',
+      '',
+      undefined,
+    ]) {
+      expect(stockMinLinePitch(family)).toBe(STOCK_MIN_LINE_PITCH);
+    }
+  });
+
+  it('does not depend on the switch', () => {
+    setStockDrawingSupported(true);
+    expect(stockMinLinePitch(INDOPAK_FAMILY)).toBe(1.8);
+    expect(stockMinLinePitch('DigitalKhattV2')).toBe(1.683);
+  });
+});
+
 describe('the switch', () => {
   it('is off in a module that was just loaded, for every family', () => {
     let fresh: StockLayoutModule | undefined;
@@ -58,16 +86,18 @@ describe('the switch', () => {
     });
     expect(fresh?.usesStockLayout('DigitalKhattV2')).toBe(false);
     expect(fresh?.usesStockLayout('DigitalKhattV1')).toBe(false);
+    expect(fresh?.usesStockLayout('DigitalKhattIndoPak')).toBe(false);
   });
 
-  it('turns the stock layout on for the Madani 1421 family only', () => {
+  it('turns the stock layout on for the Madani 1421 and IndoPak families only', () => {
     setStockDrawingSupported(true);
     expect(usesStockLayout('DigitalKhattV2')).toBe(true);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(true);
     for (const family of [
       'DigitalKhattV1',
-      'DigitalKhattIndoPak',
       'DigitalKhatt',
       'digitalkhattv2',
+      'digitalkhattindopak',
       '',
       undefined,
     ]) {
@@ -79,12 +109,28 @@ describe('the switch', () => {
     setStockDrawingSupported(true);
     setStockDrawingSupported(false);
     expect(usesStockLayout('DigitalKhattV2')).toBe(false);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(false);
+  });
+
+  it('turns it on for the families named, of its own only', () => {
+    setStockDrawingSupported(['DigitalKhattIndoPak', 'DigitalKhattV1']);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(true);
+    expect(usesStockLayout('DigitalKhattV2')).toBe(false);
+    expect(usesStockLayout('DigitalKhattV1')).toBe(false);
+
+    setStockDrawingSupported(['DigitalKhattV2']);
+    expect(usesStockLayout('DigitalKhattV2')).toBe(true);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(false);
+
+    setStockDrawingSupported([]);
+    expect(usesStockLayout('DigitalKhattV2')).toBe(false);
   });
 
   it('names its families whether it is on or off', () => {
-    expect(stockFamilies()).toEqual(['DigitalKhattV2']);
+    expect(stockFamilies()).toEqual(['DigitalKhattV2', 'DigitalKhattIndoPak']);
     setStockDrawingSupported(true);
-    expect(stockFamilies()).toEqual(['DigitalKhattV2']);
+    expect(stockFamilies()).toEqual(['DigitalKhattV2', 'DigitalKhattIndoPak']);
+    expect(INDOPAK_FAMILY).toBe('DigitalKhattIndoPak');
   });
 });
 

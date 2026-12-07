@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useSyncExternalStore} from 'react'; // @ai
 import {View, StyleSheet} from 'react-native';
 import {
   Canvas,
@@ -37,7 +37,10 @@ import Color from 'color';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
 import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
-import {usesStockLayout} from '@/services/mushaf/dkStockLayout';
+import {
+  stockMinLinePitch,
+  usesStockLayout,
+} from '@/services/mushaf/dkStockLayout';
 import {
   buildStockParagraph,
   stockLayoutWidth,
@@ -48,6 +51,11 @@ import {
 
 const ICON_PAGE = 604;
 const LINES_PER_PAGE = 15;
+
+// @ai-start
+// The text the page lines draw (DigitalKhattDataService.pageText).
+const readPageText = () => digitalKhattDataService.pageText;
+// @ai-end
 
 interface MushafPageIconProps {
   size: number;
@@ -63,9 +71,13 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
 }) => {
   const fontMgr = useMushafFontMgr();
   const uthmaniFont = useMushafSettingsStore(s => s.uthmaniFont);
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
+  // The IndoPak face draws the IndoPak text, and only that.
+  const pageText = useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    readPageText,
+  );
   const fontFamily =
-    mushafRenderer === 'dk_indopak'
+    pageText === 'indopak'
       ? 'DigitalKhattIndoPak'
       : uthmaniFont === 'v1'
         ? 'DigitalKhattV1'
@@ -86,6 +98,7 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
     contentWidth,
     stockLayout,
     lineHeight,
+    stockMinLinePitch(fontFamily),
   );
 
   const pageLines = useMemo<DKLine[]>(
@@ -268,7 +281,11 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
             // (stockLine.ts).
             const layoutWidth = stockLayoutWidth(contentWidth);
             const stockParagraph = buildStockParagraph({
-              line: quranTextService.getStockLine(ICON_PAGE, lineIndex),
+              line: quranTextService.getStockLine(
+                ICON_PAGE,
+                lineIndex,
+                fontFamily,
+              ),
               justification: justResult,
               fontMgr,
               fontFamily,
