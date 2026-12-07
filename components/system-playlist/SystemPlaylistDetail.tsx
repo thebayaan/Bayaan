@@ -821,10 +821,9 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
         surahIds: playlist.items.slice(0, 4).map(item => item.surahId),
       }}
       title={playlist.title}
-      meta={t('collectionScreen.meta.pair', {
-        a: t('common:counts.surahs', {count: playlist.items.length}),
-        b: playlist.description,
-      })}
+      // The blurb is a sentence, too long for the line beside the cover.
+      meta={t('common:counts.surahs', {count: playlist.items.length})}
+      description={playlist.description}
       primary={{
         label: t('collectionScreen.actions.playAll'),
         shortLabel: t('common:actions.play'),
