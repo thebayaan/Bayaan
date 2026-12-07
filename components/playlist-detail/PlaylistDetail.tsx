@@ -556,7 +556,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
             ),
             onPress: () => {
               if (!playlistOptions) return;
-              SheetManager.show('playlist-context', {
+              showSheet('playlist-context', {
                 payload: {...playlistOptions, startDownload: true},
               });
             },
