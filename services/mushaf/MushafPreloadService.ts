@@ -11,6 +11,8 @@ import {
 } from './DigitalKhattDataService';
 // @ai-end
 import {openLineFitCache} from './lineFitCache'; // @ai
+import {setStockDrawingSupported} from './dkStockLayout'; // @ai
+import {probeStockDrawing} from '@/components/mushaf/skia/stockDrawingProbe'; // @ai
 import {quranTextService} from './QuranTextService';
 import {rewayahDiffService} from './RewayahDiffService';
 import {
@@ -351,6 +353,10 @@ class MushafPreloadService {
       }
       this._quranCommonTypeface = loaded.get('QuranCommon') ?? null;
       this._surahNameTypeface = loaded.get('SurahNameV4') ?? null;
+      // Before the provider is published, so no page draws before it: a
+      // family is set the stock way only where this Skia draws such a line
+      // right (dkStockLayout.ts).
+      setStockDrawingSupported(probeStockDrawing(fontMgr));
       this._fontMgr = fontMgr;
     } catch (error) {
       console.warn('[MushafPreload] Failed to load Skia fonts:', error);

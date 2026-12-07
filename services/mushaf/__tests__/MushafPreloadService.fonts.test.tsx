@@ -8,6 +8,10 @@
  * Each font asset is mocked to its family name, so a read knows its family.
  * `mockFonts.failures` holds how many more reads of a family fail
  * (Infinity: every read).
+ *
+ * The loader also settles, before it shows the fonts to any reader, whether a
+ * family of the stock layout is set the stock way (dkStockLayout.ts): by the
+ * check of stockDrawingProbe.ts on the fonts it loaded.
  */
 
 import React, {act} from 'react';
@@ -72,6 +76,25 @@ jest.mock('@shopify/react-native-skia', () => ({
   },
 }));
 
+// The stock drawing check builds paragraphs, which this Skia stand-in has
+// not (stockDrawingProbe.test.ts runs it). `result` is what it finds; each
+// call keeps the families of the provider it was given, and whether the
+// service showed its fonts to a reader by then.
+const mockProbe = {
+  result: true,
+  service: null as Service | null,
+  calls: [] as {families: string[]; fontsShown: boolean}[],
+};
+jest.mock('@/components/mushaf/skia/stockDrawingProbe', () => ({
+  probeStockDrawing: (fontMgr: Provider) => {
+    mockProbe.calls.push({
+      families: [...fontMgr.families],
+      fontsShown: mockProbe.service?.fontMgr != null,
+    });
+    return mockProbe.result;
+  },
+}));
+
 jest.mock(
   '@/data/mushaf/legacy/DigitalKhattQuranicV1.otf',
   () => 'DigitalKhattV1',
@@ -133,18 +156,28 @@ jest.mock('@/store/mushafSettingsStore', () => ({
   },
 }));
 
-// A new service and hook for each test. React and React Native stay the
+type Loaded = {
+  service: Service;
+  useMushafFontMgr: () => Provider | null;
+  /** dkStockLayout's, of the copy the service sets. */
+  usesStockLayout: (fontFamily: string | undefined) => boolean;
+};
+
+// A new service and hook for each test, and with them a new copy of
+// dkStockLayout, whose switch starts off. React and React Native stay the
 // instances that this file uses.
-function load(): {service: Service; useMushafFontMgr: () => Provider | null} {
-  let loaded!: {service: Service; useMushafFontMgr: () => Provider | null};
+function load(): Loaded {
+  let loaded!: Loaded;
   jest.isolateModules(() => {
     jest.doMock('react', () => React);
     jest.doMock('react-native', () => ReactNative);
     loaded = {
       service: require('../MushafPreloadService').mushafPreloadService,
       useMushafFontMgr: require('@/hooks/useMushafFontMgr').useMushafFontMgr,
+      usesStockLayout: require('../dkStockLayout').usesStockLayout,
     };
   });
+  mockProbe.service = loaded.service;
   return loaded;
 }
 
@@ -194,6 +227,9 @@ function readers(service: Service, probe: {current: Provider | null}) {
 beforeEach(() => {
   mockFonts.reads = [];
   mockFonts.failures.clear();
+  mockProbe.result = true;
+  mockProbe.service = null;
+  mockProbe.calls = [];
   mockData.initialized = false;
   mockData.failures = 0;
   mockData.gate = null;
@@ -366,4 +402,114 @@ it('a retry of the preload keeps the fonts, and does not read them again', async
   expect(service.state).toBe('ready');
   expect(probe.current).toBe(fonts);
   expect(mockFonts.reads).toHaveLength(readsBeforeRetry);
+});
+
+describe('the stock layout of a family, settled when the fonts load', () => {
+  const V2 = 'DigitalKhattV2';
+
+  it('is off until the fonts are loaded', () => {
+    const {service, usesStockLayout} = load();
+    expect(service.state).toBe('idle');
+    expect(usesStockLayout(V2)).toBe(false);
+    expect(mockProbe.calls).toEqual([]);
+  });
+
+  it('is on where the drawing check passes, before any reader sees the fonts', async () => {
+    const {service, useMushafFontMgr, usesStockLayout} = load();
+    // What a page sees at each render: the fonts, and how its family is set.
+    const renders: {fonts: boolean; stock: boolean}[] = [];
+    const usePage = () => {
+      const fontMgr = useMushafFontMgr();
+      renders.push({fonts: fontMgr !== null, stock: usesStockLayout(V2)});
+      return fontMgr;
+    };
+    const {probe} = mount(usePage);
+
+    await run(service.initialize());
+
+    // The check ran once, on the fonts of this load, which no reader had yet.
+    expect(mockProbe.calls).toEqual([
+      {families: ALL_FAMILIES, fontsShown: false},
+    ]);
+    expect(service.state).toBe('ready');
+    expect(usesStockLayout(V2)).toBe(true);
+    // No render had the fonts without the switch.
+    expect(probe.current).toBe(service.fontMgr);
+    expect(renders[0]).toEqual({fonts: false, stock: false});
+    expect(renders.filter(render => render.fonts).length).toBeGreaterThan(0);
+    for (const render of renders.filter(seen => seen.fonts)) {
+      expect(render.stock).toBe(true);
+    }
+    // Only the family the stock layout is meant for.
+    expect(usesStockLayout('DigitalKhattV1')).toBe(false);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(false);
+  });
+
+  it('stays off where the check fails, and the fonts are ready all the same', async () => {
+    const {service, useMushafFontMgr, usesStockLayout} = load();
+    mockProbe.result = false;
+
+    await run(service.initialize());
+    const {probe} = mount(useMushafFontMgr);
+
+    expect(mockProbe.calls).toHaveLength(1);
+    expect(usesStockLayout(V2)).toBe(false);
+    expect(service.state).toBe('ready');
+    expect(probe.current).toBe(service.fontMgr);
+    expect(probe.current?.families).toEqual(ALL_FAMILIES);
+    expect(service.quranCommonTypeface).not.toBeNull();
+  });
+
+  it('is checked without a surah name font, which is optional', async () => {
+    const {service, usesStockLayout} = load();
+    mockFonts.failures.set('SurahNameV4', Infinity);
+
+    await run(service.initialize());
+
+    expect(mockProbe.calls).toEqual([
+      {
+        families: ALL_FAMILIES.filter(family => family !== 'SurahNameV4'),
+        fontsShown: false,
+      },
+    ]);
+    expect(usesStockLayout(V2)).toBe(true);
+  });
+
+  it('is not checked on a load that misses a required font; the retry checks its own fonts', async () => {
+    const {service, usesStockLayout} = load();
+    // The reads fail during the first load only.
+    mockFonts.failures.set('DigitalKhattV2', 2);
+
+    await run(service.initialize());
+
+    expect(service.state).toBe('failed');
+    expect(service.fontMgr).toBeNull();
+    expect(mockProbe.calls).toEqual([]);
+    expect(usesStockLayout(V2)).toBe(false);
+
+    await run(service.initialize());
+
+    expect(service.state).toBe('ready');
+    expect(mockProbe.calls).toEqual([
+      {families: ALL_FAMILIES, fontsShown: false},
+    ]);
+    expect(usesStockLayout(V2)).toBe(true);
+  });
+
+  it('is not checked again by a retry that keeps the fonts', async () => {
+    const {service, usesStockLayout} = load();
+    mockData.failures = 1;
+    await run(service.initialize());
+    expect(service.state).toBe('failed');
+    expect(mockProbe.calls).toHaveLength(1);
+    expect(usesStockLayout(V2)).toBe(true);
+
+    // A check now would find otherwise: it is not asked.
+    mockProbe.result = false;
+    await run(service.initialize());
+
+    expect(service.state).toBe('ready');
+    expect(mockProbe.calls).toHaveLength(1);
+    expect(usesStockLayout(V2)).toBe(true);
+  });
 });
