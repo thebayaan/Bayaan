@@ -1,59 +1,53 @@
+// @ai-generated
 import React from 'react';
-import {View, Pressable, Text, type TextStyle} from 'react-native';
-import {moderateScale, ScaledSheet} from '@/utils/scale';
+import {View, Pressable, Text, Platform} from 'react-native';
+import {SymbolView, type SFSymbol} from 'expo-symbols';
+import {Ionicons} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
+import Color from 'color';
+import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import {useTheme} from '@/hooks/useTheme';
-import {DownloadIcon, PlayIcon, ShuffleIcon} from '@/components/Icons';
 import {CircularProgress} from '@/components/CircularProgress';
 import {ActionButtonsProps} from '@/components/reciter-profile/types';
-import Color from 'color';
-import {Ionicons} from '@expo/vector-icons';
 
-const GOLD_COLOR = '#FFD700';
+/**
+ * Sizes from Apple Music's album header: 48pt circles, a 160 by 48pt Play
+ * pill, 14pt apart, all on one centred line. Colour roles follow it too:
+ * the pill is the solid, inverted button (text colour fill, background
+ * colour label) and the circles are a quiet tint of the text colour with
+ * no border.
+ */
+const CIRCLE = 48;
+const PILL_WIDTH = 160;
+const GAP = 14;
+const GLYPH = 20;
 
-interface StableLabelProps {
-  labels: string[];
-  active: string;
-  textStyle: TextStyle;
+function Glyph({
+  symbol,
+  fallback,
+  color,
+  size = GLYPH,
+}: {
+  symbol: SFSymbol;
+  fallback: React.ComponentProps<typeof Ionicons>['name'];
+  color: string;
+  size?: number;
+}) {
+  const s = moderateScale(size);
+  return Platform.OS === 'ios' ? (
+    <SymbolView name={symbol} size={s} tintColor={color} weight="semibold" />
+  ) : (
+    <Ionicons name={fallback} size={s} color={color} />
+  );
 }
 
 /**
- * Renders every label variant stacked so the slot is always as wide as the
- * longest one. Only the active label is visible, so toggling state never
- * shifts the button's content.
+ * The reciter page's action row: Shuffle, Play, and a "+" that adds the
+ * reciter to favorites (a checkmark once added). Download all lives in the
+ * header menu where native menus exist; elsewhere it gets a fourth circle
+ * (`showDownload`).
  */
-const StableLabel: React.FC<StableLabelProps> = ({
-  labels,
-  active,
-  textStyle,
-}) => (
-  <View style={stableLabelStyles.container}>
-    {labels.map(label => (
-      <Text
-        key={label}
-        style={[textStyle, label !== active && stableLabelStyles.hidden]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        importantForAccessibility={label === active ? 'auto' : 'no'}>
-        {label}
-      </Text>
-    ))}
-  </View>
-);
-
-const stableLabelStyles = ScaledSheet.create({
-  container: {
-    flexShrink: 1,
-    alignItems: 'center',
-  },
-  hidden: {
-    height: 0,
-    opacity: 0,
-  },
-});
-
 export const ActionButtons: React.FC<ActionButtonsProps> = ({
   onFavoritePress,
   onShufflePress,
@@ -63,171 +57,123 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   isDownloadingAll = false,
   downloadAllProgress = 0,
   allDownloaded = false,
+  showDownload = true,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['player', 'common']);
   const styles = createStyles(theme);
+  const ink = theme.colors.text;
 
-  const getDownloadAllLabel = () => {
-    // @ai: spoken labels follow the app language.
-    if (isDownloadingAll)
-      return t('player:reciterProfile.downloadAll.a11yCancel');
-    if (allDownloaded) return t('player:reciterProfile.downloadAll.a11yDone');
-    return t('player:reciterProfile.downloadAll.a11yStart');
-  };
-
-  const favoriteLabel = t('player:reciterProfile.favorite');
-  const favoritedLabel = t('player:reciterProfile.favorited');
-  const downloadLabel = t('common:actions.download');
-  const downloadedLabel = t('player:reciterProfile.downloaded');
-  const progressLabel = `${Math.round(downloadAllProgress * 100)}%`;
-
-  const getDownloadText = () => {
-    if (isDownloadingAll) return progressLabel;
-    if (allDownloaded) return downloadedLabel;
-    return downloadLabel;
-  };
-
-  const renderDownloadIcon = () => {
-    if (isDownloadingAll) {
-      return (
-        <CircularProgress
-          progress={downloadAllProgress}
-          size={moderateScale(15)}
-          strokeWidth={moderateScale(1.8)}
-          color={theme.colors.text}
-        />
-      );
-    }
-    if (allDownloaded) {
-      return (
-        <Ionicons
-          name="arrow-down-circle"
-          size={moderateScale(16)}
-          color={theme.colors.text}
-        />
-      );
-    }
-    return <DownloadIcon color={theme.colors.text} size={moderateScale(16)} />;
-  };
+  const downloadLabel = isDownloadingAll
+    ? t('player:reciterProfile.downloadAll.a11yCancel')
+    : allDownloaded
+      ? t('player:reciterProfile.downloadAll.a11yDone')
+      : t('player:reciterProfile.downloadAll.a11yStart');
 
   return (
-    <View style={styles.container}>
+    <View style={styles.row}>
       <Pressable
-        style={({pressed}) => [styles.playButton, pressed && styles.pressed]}
+        style={({pressed}) => [styles.circle, pressed && styles.pressed]}
+        onPress={onShufflePress}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={t('player:reciterProfile.shuffle')}>
+        <Glyph symbol="shuffle" fallback="shuffle" color={ink} />
+      </Pressable>
+
+      <Pressable
+        style={({pressed}) => [styles.pill, pressed && styles.pressed]}
         onPress={onPlayPress}
-        accessibilityRole="button">
-        <PlayIcon color={theme.colors.background} size={moderateScale(15)} />
-        <Text style={styles.playText}>
-          {t('player:reciterProfile.playAll')}
+        accessibilityRole="button"
+        accessibilityLabel={t('player:reciterProfile.playAll')}>
+        <Glyph
+          symbol="play.fill"
+          fallback="play"
+          color={theme.colors.background}
+          size={17}
+        />
+        <Text style={styles.pillText} numberOfLines={1}>
+          {t('common:actions.play')}
         </Text>
       </Pressable>
-      <View style={styles.row}>
+
+      <Pressable
+        style={({pressed}) => [styles.circle, pressed && styles.pressed]}
+        onPress={onFavoritePress}
+        hitSlop={4}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isFavoriteReciter
+            ? t('player:reciterProfile.removeFromFavorites')
+            : t('player:reciterProfile.addToFavorites')
+        }
+        accessibilityState={{selected: isFavoriteReciter}}>
+        <Glyph
+          symbol={isFavoriteReciter ? 'checkmark' : 'plus'}
+          fallback={isFavoriteReciter ? 'checkmark' : 'add'}
+          color={ink}
+        />
+      </Pressable>
+
+      {showDownload && onDownloadAllPress ? (
         <Pressable
-          style={({pressed}) => [
-            styles.secondaryButton,
-            pressed && styles.pressed,
-          ]}
-          onPress={onShufflePress}
-          accessibilityRole="button">
-          <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
-          <Text style={styles.secondaryText} numberOfLines={1}>
-            {
-              t(
-                'player:reciterProfile.shuffle',
-              ) /* @ai: short, fits in Arabic */
-            }
-          </Text>
-        </Pressable>
-        <Pressable
-          style={({pressed}) => [
-            styles.secondaryButton,
-            pressed && styles.pressed,
-          ]}
-          onPress={onFavoritePress}
+          style={({pressed}) => [styles.circle, pressed && styles.pressed]}
+          onPress={onDownloadAllPress}
+          hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel={t('player:reciterProfile.favorite')}
-          accessibilityState={{selected: isFavoriteReciter}}>
-          <Ionicons
-            name={isFavoriteReciter ? 'star' : 'star-outline'}
-            size={moderateScale(15)}
-            color={isFavoriteReciter ? GOLD_COLOR : theme.colors.text}
-          />
-          <StableLabel
-            labels={[favoriteLabel, favoritedLabel]}
-            active={isFavoriteReciter ? favoritedLabel : favoriteLabel}
-            textStyle={styles.secondaryText}
-          />
-        </Pressable>
-        {/* @ai-start */}
-        {onDownloadAllPress ? (
-          <Pressable
-            style={({pressed}) => [
-              styles.secondaryButton,
-              pressed && styles.pressed,
-            ]}
-            onPress={onDownloadAllPress}
-            accessibilityRole="button"
-            accessibilityLabel={getDownloadAllLabel()}>
-            {renderDownloadIcon()}
-            <StableLabel
-              labels={
-                isDownloadingAll
-                  ? [downloadLabel, downloadedLabel, progressLabel]
-                  : [downloadLabel, downloadedLabel]
-              }
-              active={getDownloadText()}
-              textStyle={styles.secondaryText}
+          accessibilityLabel={downloadLabel}>
+          {isDownloadingAll ? (
+            <CircularProgress
+              progress={downloadAllProgress}
+              size={moderateScale(GLYPH)}
+              strokeWidth={moderateScale(2)}
+              color={ink}
             />
-          </Pressable>
-        ) : null}
-        {/* @ai-end */}
-      </View>
+          ) : (
+            <Glyph
+              symbol={allDownloaded ? 'arrow.down.circle.fill' : 'arrow.down'}
+              fallback={allDownloaded ? 'arrow-down-circle' : 'arrow-down'}
+              color={ink}
+            />
+          )}
+        </Pressable>
+      ) : null}
     </View>
   );
 };
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
-    container: {
-      paddingTop: moderateScale(6),
-      gap: moderateScale(8),
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: moderateScale(GAP),
+      paddingTop: moderateScale(8),
     },
-    playButton: {
-      height: moderateScale(50),
-      borderRadius: moderateScale(12),
+    circle: {
+      width: moderateScale(CIRCLE),
+      height: moderateScale(CIRCLE),
+      borderRadius: moderateScale(CIRCLE / 2),
+      backgroundColor: Color(theme.colors.text).alpha(0.1).toString(),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pill: {
+      width: moderateScale(PILL_WIDTH),
+      height: moderateScale(CIRCLE),
+      borderRadius: moderateScale(CIRCLE / 2),
       backgroundColor: theme.colors.text,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: moderateScale(8),
+      gap: moderateScale(6),
+      paddingHorizontal: moderateScale(16),
     },
-    playText: {
-      fontSize: moderateScale(15),
-      fontFamily: 'Manrope-ExtraBold',
-      color: theme.colors.background,
-    },
-    row: {
-      flexDirection: 'row',
-      gap: moderateScale(8),
-    },
-    secondaryButton: {
-      flex: 1,
-      height: moderateScale(44),
-      borderRadius: moderateScale(12),
-      borderWidth: 1,
-      borderColor: Color(theme.colors.text).alpha(0.16).toString(),
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: moderateScale(5),
-      paddingHorizontal: moderateScale(8),
-    },
-    secondaryText: {
-      flexShrink: 1,
-      fontSize: moderateScale(13),
+    pillText: {
+      fontSize: moderateScale(17),
       fontFamily: 'Manrope-Bold',
-      color: theme.colors.text,
+      color: theme.colors.background,
     },
     pressed: {
       opacity: 0.7,

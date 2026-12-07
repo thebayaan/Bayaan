@@ -18,7 +18,6 @@ import type {Theme} from '@/utils/themeUtils';
 import type {ActionButtonsProps} from '@/components/reciter-profile/types';
 import {countUniqueSurahs} from './ReciterHeader';
 
-const GOLD_COLOR = '#FFD700';
 /** Windows this wide use the `expanded` hero (ipad-standards §2, §10.2). */
 const EXPANDED_MIN_WIDTH = 900;
 
@@ -140,12 +139,16 @@ export function TabletReciterHero({
             style={({pressed}) => [styles.circle, pressed && styles.pressed]}
             onPress={onFavoritePress}
             accessibilityRole="button"
-            accessibilityLabel={t('player:reciterProfile.favorite')}
+            accessibilityLabel={
+              isFavoriteReciter
+                ? t('player:reciterProfile.removeFromFavorites')
+                : t('player:reciterProfile.addToFavorites')
+            }
             accessibilityState={{selected: isFavoriteReciter}}>
             <Ionicons
-              name={isFavoriteReciter ? 'star' : 'star-outline'}
-              size={20}
-              color={isFavoriteReciter ? GOLD_COLOR : theme.colors.text}
+              name={isFavoriteReciter ? 'checkmark' : 'add'}
+              size={22}
+              color={theme.colors.text}
             />
           </Pressable>
           {onDownloadAllPress && (
