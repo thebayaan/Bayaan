@@ -102,6 +102,9 @@
       "a11yDone": "تم تنزيل كل السور"
     },
     "menu": {
+      "downloadAll": "تنزيل الكل",
+      "stopDownload": "إيقاف التنزيل",
+      "allDownloaded": "تم تنزيل الكل",
       "label": "العرض والترتيب",
       "grid": "شبكة",
       "list": "قائمة",
