@@ -40,6 +40,7 @@ jest.mock('@/components/sheets/options/surahOptions', () => ({
 }));
 jest.mock('react-native-actions-sheet', () => ({SheetManager: {}}));
 jest.mock('expo-router', () => ({
+  useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: jest.fn()}),
   useNavigationContainerRef: () => ({isReady: () => false}),
 }));

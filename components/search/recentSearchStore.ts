@@ -8,9 +8,9 @@ export const RECENT_SEARCHES_KEY = 'recentSearches';
 export const MAX_RECENT_SEARCHES = 10;
 
 /**
- * A recent search: a surah or reciter opened from the results, or an ayah
+ * A recent search: a surah or reciter opened from the results, an ayah
  * opened from the Quran search or placed by Recite to search (its Hafs key
- * and the matched Digital Khatt slots).
+ * and the matched Digital Khatt slots), or adhkar.
  */
 export type RecentSearchItem =
   | {type: 'surah' | 'reciter'; item: Surah | Reciter; timestamp: number}
@@ -19,6 +19,16 @@ export type RecentSearchItem =
       verseKey: string;
       positions: number[];
       recited?: boolean;
+      timestamp: number;
+    }
+  | {
+      /** An adhkar collection, or one dhikr in it, opened from the results. */
+      type: 'adhkar';
+      superId: string;
+      dhikrId?: string;
+      /** As shown when it was opened, in the app's language then. */
+      title: string;
+      subtitle?: string;
       timestamp: number;
     };
 

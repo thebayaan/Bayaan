@@ -26,6 +26,8 @@ const ART = moderateScale(52);
 /** Card corner 24 minus its 16pt inset. */
 const ART_RADIUS = PANEL_RADIUS - PANEL_ROW_PADDING;
 const RECITE_COLOR = '#5645a1';
+/** As the Adhkar & duas tile and rows. */
+const ADHKAR_COLOR = '#10AC84';
 
 /**
  * Recent searches as a two-column grid of cards (Mosaic): surah covers,
@@ -66,6 +68,18 @@ export function RecentSearchGrid({
           );
           title = '';
           subtitle = item.recited ? t('search.recited') : undefined;
+        } else if (item.type === 'adhkar') {
+          art = (
+            <View style={[styles.adhkarArt, {width: ART, height: ART}]}>
+              <Feather
+                name={item.dhikrId ? 'sun' : 'book-open'}
+                size={moderateScale(22)}
+                color="#fff"
+              />
+            </View>
+          );
+          title = item.title;
+          subtitle = item.subtitle;
         } else if (item.type === 'surah') {
           const surah = item.item as Surah;
           art = (
@@ -87,7 +101,9 @@ export function RecentSearchGrid({
         const key =
           item.type === 'verse'
             ? `v-${item.verseKey}`
-            : `${item.type}-${(item.item as Surah | Reciter).id}`;
+            : item.type === 'adhkar'
+              ? `a-${item.superId}-${item.dhikrId ?? ''}`
+              : `${item.type}-${(item.item as Surah | Reciter).id}`;
         return (
           <Pressable
             key={key}
@@ -116,7 +132,9 @@ export function RecentSearchGrid({
                 </Text>
               )}
               {subtitle ? (
-                <Text style={styles.subtitle}>{subtitle}</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>
+                  {subtitle}
+                </Text>
               ) : null}
             </View>
           </Pressable>
@@ -145,6 +163,12 @@ function VerseTitle({
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
+    adhkarArt: {
+      borderRadius: ART_RADIUS,
+      backgroundColor: ADHKAR_COLOR,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',

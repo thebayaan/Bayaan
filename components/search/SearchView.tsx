@@ -52,6 +52,8 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {useOpenQuranHit} from '@/hooks/useOpenQuranHit';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
+import {getSuperCategoryDisplayTitle} from '@/utils/adhkarUtils'; // @ai
 import {useTranslation} from 'react-i18next';
 // @ai-end
 // @ai-start
@@ -84,6 +86,7 @@ import {
   type RecentSearchItem,
 } from '@/components/search/recentSearchStore';
 import {SearchResultsPhone} from '@/components/search/SearchResultsPhone';
+import {dhikrTitle} from '@/utils/search/dhikrTitle'; // @ai
 import {RecentSearchGrid} from '@/components/search/RecentSearchGrid';
 import {openReciteToSearch, ReciteTile} from '@/components/search/SearchMosaic';
 import {CollectionEmptyPanel} from '@/components/collection/CollectionEmptyState';
@@ -107,6 +110,9 @@ const SEARCH_DEBOUNCE_MS = 250;
 
 /** Drops verse items a later format could store differently. */
 function isUsableRecent(item: RecentSearchItem): boolean {
+  if (item.type === 'adhkar') {
+    return typeof item.superId === 'string' && typeof item.title === 'string';
+  }
   return (
     item.type !== 'verse' ||
     (typeof item.verseKey === 'string' && Array.isArray(item.positions))
@@ -115,6 +121,7 @@ function isUsableRecent(item: RecentSearchItem): boolean {
 
 function recentId(item: RecentSearchItem): string | number {
   if (item.type === 'verse') return item.verseKey;
+  if (item.type === 'adhkar') return `${item.superId}/${item.dhikrId ?? ''}`;
   return item.type === 'surah'
     ? (item.item as Surah).id
     : (item.item as Reciter).id;
@@ -216,7 +223,7 @@ export function SearchView({
   const searchOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common', 'reader']);
+  const {t, i18n} = useTranslation(['home', 'common', 'reader']);
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const {playWithReciter, playWithRandomReciter} = useReciterSelection();
@@ -584,22 +591,53 @@ export function SearchView({
   );
 
   // @ai-start
-  const handleAdhkarPress = useCallback(
-    (hit: AdhkarHit) => {
+  // Adhkar open in this tab's stack, so back returns to the results.
+  const adhkarRoot = useAdhkarRoot();
+  const openAdhkar = useCallback(
+    (superId: string, dhikrId?: string) => {
       dismissKeyboard();
-      if (hit.kind === 'collection') {
+      if (dhikrId) {
         router.push({
-          pathname: '/(tabs)/(a.home)/adhkar/[superId]',
-          params: {superId: hit.collection.id},
+          pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
+          params: {superId, dhikrId},
         });
       } else {
         router.push({
-          pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
-          params: {superId: hit.collection.id, dhikrId: hit.dhikr.id},
+          pathname: `${adhkarRoot}/[superId]` as const,
+          params: {superId},
         });
       }
     },
-    [router, dismissKeyboard],
+    [router, dismissKeyboard, adhkarRoot],
+  );
+  const handleAdhkarPress = useCallback(
+    (hit: AdhkarHit) => {
+      const collection = getSuperCategoryDisplayTitle(hit.collection);
+      rememberSearch(
+        hit.kind === 'collection'
+          ? {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              title: collection,
+              timestamp: Date.now(),
+            }
+          : {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              dhikrId: hit.dhikr.id,
+              title: dhikrTitle(hit.dhikr, i18n.language),
+              subtitle: collection,
+              timestamp: Date.now(),
+            },
+      ).catch(error => {
+        console.error('Error saving recent searches:', error);
+      });
+      openAdhkar(
+        hit.collection.id,
+        hit.kind === 'dhikr' ? hit.dhikr.id : undefined,
+      );
+    },
+    [openAdhkar, rememberSearch, i18n.language],
   );
 
   const handleUploadPress = useCallback(
@@ -624,13 +662,17 @@ export function SearchView({
         openVerse(recentItem.verseKey, recentItem.positions);
         return;
       }
+      if (recentItem.type === 'adhkar') {
+        openAdhkar(recentItem.superId, recentItem.dhikrId);
+        return;
+      }
       handleResultPress({
         type: recentItem.type,
         item: recentItem.item,
         score: 0,
       });
     },
-    [openVerse, handleResultPress],
+    [openVerse, handleResultPress, openAdhkar],
   );
   // @ai-end
 
@@ -759,6 +801,8 @@ export function SearchView({
 
   const renderRecentSearch = useCallback(
     ({item: recentItem}: ListRenderItemInfo<RecentSearchItem>) => {
+      // The iPad list keeps its surah, reciter and ayah rows. @ai
+      if (recentItem.type === 'adhkar') return null;
       if (recentItem.type === 'verse') {
         return (
           <RecentVerseRow

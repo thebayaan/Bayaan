@@ -27,6 +27,7 @@ const mockPush = jest.fn();
 // The Search tab is in the tabs, the root stack's first route: no reader
 // is open while it shows, so a hit pushes one.
 jest.mock('expo-router', () => ({
+  useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: mockPush}),
   useNavigationContainerRef: () => ({
     isReady: () => true,

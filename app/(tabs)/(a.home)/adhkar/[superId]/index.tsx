@@ -22,6 +22,7 @@ import {
   useFocusEffect,
   Link,
 } from 'expo-router';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
 import {BackIcon, ShareIcon} from '@/components/ActionIcons'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {USE_GLASS} from '@/hooks/useGlassProps';
@@ -106,6 +107,7 @@ const SuperCategoryListScreen: React.FC = () => {
     dhikr?: string;
   }>();
   const router = useRouter();
+  const adhkarRoot = useAdhkarRoot(); // @ai: stays in the tab it opened from
   const navigation = useNavigation();
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
@@ -489,7 +491,7 @@ const SuperCategoryListScreen: React.FC = () => {
       group.adhkar.some(d => d.id === first.id),
     );
     router.push({
-      pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
+      pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
       params: {
         superId,
         dhikrId: first.id,
@@ -615,7 +617,7 @@ const SuperCategoryListScreen: React.FC = () => {
       <Link
         key={item.dhikr.id}
         href={{
-          pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
+          pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
           params: {
             superId: superId,
             dhikrId: item.dhikr.id,

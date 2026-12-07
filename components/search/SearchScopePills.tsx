@@ -1,6 +1,6 @@
 // @ai-generated
-import React from 'react';
-import {Pressable, ScrollView, Text} from 'react-native';
+import React, {useRef} from 'react';
+import {I18nManager, Platform, Pressable, ScrollView, Text} from 'react-native';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet} from '@/utils/scale';
@@ -30,14 +30,29 @@ export function SearchScopePills<Id extends string>({
 }) {
   const {theme} = useTheme();
   const styles = createStyles(theme);
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // In Arabic the row starts at the right. When the pills change width
+  // (new counts) iOS keeps the old offset, which cut off All; go back to
+  // the start. iOS lays an RTL row out unflipped, so its start is the end.
+  const backToStart = () => {
+    if (!I18nManager.isRTL) return;
+    if (Platform.OS === 'ios') scroller.current?.scrollToEnd({animated: false});
+    else scroller.current?.scrollTo({x: 0, animated: false});
+  };
+  // Pills with nothing in them are left out (All and the chosen one stay).
+  const shown = scopes.filter(
+    s => s.id === selected || s.count === undefined || s.count > 0,
+  );
   return (
     <ScrollView
+      ref={scroller}
+      onContentSizeChange={backToStart}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       style={styles.scroller}
       contentContainerStyle={styles.row}>
-      {scopes.map(scope => {
+      {shown.map(scope => {
         const on = scope.id === selected;
         return (
           <Pressable

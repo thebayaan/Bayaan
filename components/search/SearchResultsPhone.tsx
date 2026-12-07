@@ -47,6 +47,8 @@ import type {AdhkarHit, UploadHit} from '@/hooks/useAppWideSearch';
 import {uploadTitle} from '@/hooks/useAppWideSearch';
 import type {VerseReference} from '@/utils/search/verseReference';
 import {SURAHS} from '@/data/surahData';
+import {normalizeSearchText} from '@/utils/search/normalize';
+import {dhikrTitle} from '@/utils/search/dhikrTitle';
 
 export type SearchScopeId =
   | 'all'
@@ -110,7 +112,7 @@ export function SearchResultsPhone(props: Props) {
     pending,
   } = props;
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common', 'reader']);
+  const {t, i18n} = useTranslation(['home', 'common', 'reader']);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const panel = usePanelColor();
   const [scope, setScope] = useState<SearchScopeId>('all');
@@ -121,6 +123,7 @@ export function SearchResultsPhone(props: Props) {
     if (lastQuery.current === query) return;
     lastQuery.current = query;
     scrollRef.current?.scrollTo({y: 0, animated: false});
+    setScope('all');
   }, [query]);
 
   const surahs = useMemo(
@@ -168,7 +171,26 @@ export function SearchResultsPhone(props: Props) {
   const all = scope === 'all';
   // Under All the three best catalogue matches lead as cards; the panels
   // below list the rest.
-  const top = all ? catalogue.slice(0, 3) : [];
+  // A collection of adhkar named by the query ("Morning", "الصباح") leads
+  // over catalogue matches whose names don't contain it (a fuzzy reciter
+  // name, a surah matched by its meaning).
+  const q = normalizeSearchText(query);
+  const named = (r: CatalogSearchResult) => {
+    const names =
+      r.type === 'surah'
+        ? [
+            (r.item as Surah).name,
+            (r.item as Surah).name_arabic,
+            getSurahDisplayName(r.item as Surah),
+          ]
+        : [(r.item as Reciter).name, getReciterDisplayName(r.item as Reciter)];
+    return names.some(n => !!n && normalizeSearchText(n).includes(q));
+  };
+  const leadAdhkar =
+    all && q && !(catalogue[0] && named(catalogue[0]))
+      ? adhkar.find(h => h.kind === 'collection')
+      : undefined;
+  const top = all ? catalogue.slice(0, leadAdhkar ? 2 : 3) : [];
   const inTop = (r: CatalogSearchResult) => top.includes(r);
   const shownSurahs = surahs.filter(r => !inTop(r));
   const shownReciters = reciters.filter(r => !inTop(r));
@@ -387,6 +409,31 @@ export function SearchResultsPhone(props: Props) {
     );
   };
 
+  // The leading card for an adhkar collection the query names.
+  const adhkarTopCard = (hit: AdhkarHit) => (
+    <Pressable
+      key={`top-${hit.key}`}
+      onPress={() => props.onAdhkarPress(hit)}
+      accessibilityRole="button"
+      accessibilityLabel={getSuperCategoryDisplayTitle(hit.collection)}
+      style={[styles.card, {backgroundColor: panel}, styles.cardBig]}>
+      <View
+        style={[
+          styles.iconArt,
+          styles.topIconArt,
+          {backgroundColor: ADHKAR_COLOR},
+        ]}>
+        <Feather name="sun" size={moderateScale(40)} color="#fff" />
+      </View>
+      <View>
+        <Text style={styles.eyebrow}>{t('search.topResult')}</Text>
+        <Text style={styles.title} numberOfLines={1}>
+          {getSuperCategoryDisplayTitle(hit.collection)}
+        </Text>
+      </View>
+    </Pressable>
+  );
+
   const adhkarRow = (hit: AdhkarHit, first: boolean, last: boolean) => {
     const collection = getSuperCategoryDisplayTitle(hit.collection);
     if (hit.kind === 'collection') {
@@ -401,9 +448,9 @@ export function SearchResultsPhone(props: Props) {
       );
     }
     const d = hit.dhikr;
-    const title = (
-      d.transliteration && !/[؀-ۿ]/.test(query) ? d.transliteration : d.arabic
-    ).replace(/\s+/g, ' ');
+    // Arabic in Arabic, else the English meaning; the stored
+    // transliteration has source spellings ("aAAoothu") unfit for a title.
+    const title = dhikrTitle(d, i18n.language);
     return row(
       hit.key,
       first,
@@ -508,6 +555,18 @@ export function SearchResultsPhone(props: Props) {
     );
   };
 
+  // Adhkar & duas comes first when one of its collections leads.
+  const shownAdhkar = leadAdhkar
+    ? adhkar.filter(h => h !== leadAdhkar)
+    : adhkar;
+  const adhkarGroup = group(
+    'adhkar',
+    t('search.adhkarAndDuas'),
+    all ? shownAdhkar : adhkar,
+    all ? shownAdhkar.length : adhkar.length,
+    adhkarRow,
+  );
+
   const ref = verseRef;
   const refLabel = ref
     ? `${localizeDigits(ref.surah)}:${localizeDigits(ref.ayah)}`
@@ -550,7 +609,16 @@ export function SearchResultsPhone(props: Props) {
         </View>
       ) : null}
 
-      {top.length > 0 ? (
+      {leadAdhkar ? (
+        <View style={styles.cards}>
+          {adhkarTopCard(leadAdhkar)}
+          {top.length > 0 ? (
+            <View style={styles.cardColumn}>
+              {top.map(r => topCard(r, false))}
+            </View>
+          ) : null}
+        </View>
+      ) : top.length > 0 ? (
         <View style={styles.cards}>
           {topCard(top[0], true)}
           {top.length > 1 ? (
@@ -561,6 +629,7 @@ export function SearchResultsPhone(props: Props) {
         </View>
       ) : null}
 
+      {leadAdhkar ? adhkarGroup : null}
       {group(
         'surahs',
         t('common:terms.surahs'),
@@ -576,13 +645,7 @@ export function SearchResultsPhone(props: Props) {
         (r, f, l) => catalogueRow(r, f, l),
       )}
       {ayahsSection()}
-      {group(
-        'adhkar',
-        t('search.adhkarAndDuas'),
-        adhkar,
-        adhkar.length,
-        adhkarRow,
-      )}
+      {leadAdhkar ? null : adhkarGroup}
       {group(
         'uploads',
         t('search.yourUploads'),
@@ -615,6 +678,7 @@ export function SearchResultsPhone(props: Props) {
 }
 
 const TOP_ART = moderateScale(112);
+
 const SMALL_ART = moderateScale(40);
 
 const createStyles = (theme: Theme) =>
@@ -704,6 +768,11 @@ const createStyles = (theme: Theme) =>
       padding: PANEL_ROW_PADDING,
     },
     cardBig: {flex: 1, gap: '10@ms'},
+    topIconArt: {
+      width: TOP_ART,
+      height: TOP_ART,
+      borderRadius: PANEL_ART_RADIUS,
+    },
     cardSmall: {
       flex: 1,
       flexDirection: 'row',

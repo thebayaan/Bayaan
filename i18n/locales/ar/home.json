@@ -74,7 +74,7 @@
     "adhkarCollection": "مجموعة",
     "uploadedRecitation": "من ملفاتك",
     "goTo": "انتقل إلى {{ref}}",
-    "nothingMatches": "لا نتائج لـ ”{{query}}“",
+    "nothingMatches": "لا نتائج لـ «{{query}}»",
     "nothingHint": "جرّب سورة أو قارئًا أو دعاءً أو ٢:٢٥٥",
     "tryRecite": "أو ابحث بالتلاوة",
     "recited": "بالتلاوة",

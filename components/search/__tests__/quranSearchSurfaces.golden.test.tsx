@@ -53,6 +53,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('expo-router', () => ({
+  useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: jest.fn()}),
   useNavigationContainerRef: () => ({isReady: () => false}),
 }));

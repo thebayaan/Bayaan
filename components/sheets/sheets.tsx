@@ -155,7 +155,10 @@ registerNativeSheet('reciter-filters', ReciterFiltersSheet, {
 });
 // Recitation tracking: short prompts and results, sized to their content.
 registerNativeSheet('recitation-intro', RecitationIntroSheet, {detents: 'fit'});
-registerNativeSheet('which-ayah', WhichAyahSheet, {detents: 'fit'});
+registerNativeSheet('which-ayah', WhichAyahSheet, {
+  detents: 'fit',
+  opaque: true, // @ai: not see-through over the Search tab's search bar
+});
 registerNativeSheet('recitation-summary', RecitationSummarySheet, {
   detents: 'fit',
 });

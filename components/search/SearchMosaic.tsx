@@ -11,6 +11,7 @@ import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
 import {LinearGradient} from 'expo-linear-gradient';
 import Color from 'color';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
@@ -163,6 +164,7 @@ const darker = (c: string) => Color(c).mix(Color('#000'), 0.5).hex();
  * its own artwork.
  */
 export function SearchMosaic() {
+  const adhkarRoot = useAdhkarRoot(); // Stays in the Search tab.
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -267,7 +269,7 @@ export function SearchMosaic() {
               : undefined
           }
           colors={[ADHKAR_COLOR, darker(ADHKAR_COLOR)]}
-          onPress={() => router.push('/(tabs)/(a.home)/adhkar')}>
+          onPress={() => router.push(adhkarRoot)}>
           <Feather
             name="sun"
             size={moderateScale(20)}
