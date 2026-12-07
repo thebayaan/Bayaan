@@ -116,7 +116,7 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       ];
       useMushafSettingsStore.setState({
         rewayah: 'hafs',
-        mushafRenderer: 'dk_v2',
+        mushafRenderer: 'dk_v1',
       });
       await dk.initialize();
     });
@@ -124,7 +124,7 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       for (const spy of spies) spy.mockRestore();
     });
 
-    it('draws the Uthmani words under dk_v2, then the IndoPak words under dk_indopak, and back', async () => {
+    it('draws the Uthmani words under dk_v1, then the IndoPak words under dk_indopak, and back', async () => {
       const uthmaniKey = getRewayahDataIdentityKey('hafs');
       expect(dk.pageText).toBe('uthmani');
       expect(dk.getLayoutIdentityKey()).toBe(uthmaniKey);
@@ -143,14 +143,14 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       const indopakVersion = dk.getCacheVersion();
       expect(indopakVersion).toBeGreaterThan(firstVersion);
 
-      setRenderer('dk_v2');
+      setRenderer('dk_v1');
       expect(dk.pageText).toBe('uthmani');
       expect(dk.getLayoutIdentityKey()).toBe(uthmaniKey);
       expect(dk.getCacheVersion()).toBeGreaterThan(indopakVersion);
       expect(changes).toEqual(['indopak', 'uthmani']);
 
-      // The other renderers draw the Uthmani words too.
-      for (const renderer of ['dk_v1', 'qcf_v2'] as const) {
+      // The other renderer on the 1421H lines draws the Uthmani words too.
+      for (const renderer of ['qcf_v2'] as const) {
         setRenderer(renderer);
         expect(dk.pageText).toBe('uthmani');
         expect(dk.getLayoutIdentityKey()).toBe(uthmaniKey);
@@ -256,6 +256,47 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       setRenderer('dk_v2');
       expect(isTajweedEnabled(true, 'hafs')).toBe(true);
       expect(getLineTajweedMap(2, 2, data)?.size).toBeGreaterThan(0);
+    });
+
+    it('sets Madani 1421 lines and the Uthmani words in one update when IndoPak gives way to Madani 1421, and back', async () => {
+      setRenderer('dk_indopak');
+      await until(() => dk.pageText === 'indopak', 'the IndoPak words');
+      const indopakKey = getIndoPakTextIdentityKey();
+      const linesKey = getRewayahDataIdentityKey('hafs', '1421');
+      const madani1421Key = getRewayahDataIdentityKey('hafs', '1421r');
+      expect(dk.getLayoutIdentityKey()).toBe(indopakKey);
+      const events: string[] = [];
+      const offs = [
+        dk.onLineLayoutChange(layout => events.push(`lines ${layout}`)),
+        dk.onRewayahChange(rewayah => events.push(`text of ${rewayah}`)),
+        dk.subscribeCacheChanges(() =>
+          events.push(
+            `${dk.pageText} on ${dk.servedLineLayout}: ${dk.getLayoutIdentityKey()}`,
+          ),
+        ),
+      ];
+      try {
+        // IndoPak's fallback font: its own lines, set with the Uthmani words.
+        setRenderer('dk_v2');
+        expect(events).toEqual([
+          'lines 1421r',
+          'text of hafs',
+          `uthmani on 1421r: ${madani1421Key}`,
+        ]);
+
+        events.length = 0;
+        setRenderer('dk_indopak');
+        await until(() => dk.pageText === 'indopak', 'the IndoPak words again');
+        expect(events).toEqual([
+          'lines 1421',
+          `uthmani on 1421: ${linesKey}`,
+          'text of hafs',
+          `indopak on 1421: ${indopakKey}`,
+        ]);
+      } finally {
+        for (const off of offs) off();
+        setRenderer('dk_v1');
+      }
     });
 
     it('sets the 1441H lines and the Uthmani words in one update when IndoPak gives way to Madani 1441, and back', async () => {

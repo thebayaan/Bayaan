@@ -8,7 +8,11 @@
  * verse, byte for byte. BASELINE holds what this file found at 262616e1, run
  * there with BASELINE_PRINT=1 (the lines and the verses as SHA-256 of their
  * JSON). dk_1441 (Madani 1441) came after, on lines of its own:
- * DigitalKhattDataService.lineLayout.test.ts covers it.
+ * DigitalKhattDataService.lineLayout.test.ts covers it. dk_v2 (Madani 1421)
+ * later took lines of its own too, the 1421H lines with one word moved on
+ * page 254 ('1421r'): its rows below are those lines and their identity
+ * (MADANI_1421_LINES_SHA8), the same verses; the lineLayout test checks that
+ * only 254:6 and 254:7 differ.
  */
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -53,12 +57,23 @@ const WARSH: Served = {
   lines: '1cd27daae00bb82f351d56a36c36831a61a39f673f5aae8796cfff7160a94d91',
   verses: '3117c4fd24830123f41e7865d1b1e052a14794e9f537e2a2964a24a3f89dc6e6',
 };
+/** dk_v2 on Madani 1421's own lines ('1421r'). */
+const HAFS_1421R: Served = {
+  ...HAFS,
+  identity: 'hafs@d6f5ffbd.b9ea832a',
+  lines: '6a2edf65e7bf851ab96e34ce6398ceeb01147bc4e21cce11583ee372953f7632',
+};
+const WARSH_1421R: Served = {
+  ...WARSH,
+  identity: 'warsh@de226764.b9ea832a.0971c088',
+  lines: 'a18757a45a7ec2c4bd676113945bb28cc7f2e2eec1ed8f2dbd6af879fdf1726d',
+};
 const BASELINE: Record<string, Served> = {
   'hafs dk_v1': HAFS,
-  'hafs dk_v2': HAFS,
+  'hafs dk_v2': HAFS_1421R,
   'hafs qcf_v2': HAFS,
   'warsh dk_v1': WARSH,
-  'warsh dk_v2': WARSH,
+  'warsh dk_v2': WARSH_1421R,
   'warsh qcf_v2': WARSH,
 };
 

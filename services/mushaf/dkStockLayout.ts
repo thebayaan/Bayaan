@@ -233,6 +233,161 @@ export function followsRubElHizb(text: string, index: number): boolean {
   return index > 0 && text.charAt(index - 1) === RUB_EL_HIZB;
 }
 
+/** ARABIC END OF AYAH: opens a verse number. */
+const END_OF_AYAH = '\u06dd';
+
+/** Letters that do not join the letter after them. */
+const NON_JOINING = 'اأإآٱدذرزوؤةءى';
+
+/** Whether a character is a letter (not a mark or a joiner). */
+function isLetter(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return (code >= 0x0621 && code <= 0x064a) || code === 0x0671;
+}
+
+/** How much narrower such a space is (stockSpaceKern below), in font units. Tried
+ *  from 45 to 85 on the 12 lines: 65 to 75 match them best. */
+export const STOCK_DAMMATAN_GAP_KERN = 70;
+
+/**
+ * Font units the space at `index` of a stock text is narrower than its
+ * spacing: STOCK_DAMMATAN_GAP_KERN before a verse number that follows a teh
+ * marbuta or hamza standing alone (the letter before it does not join it)
+ * under an open dammatan (U+08F1, or a damma with a small high meem), as in
+ * `غَبَرَةࣱ ۝`; 0 for any other space. Measured on the reference pages: all
+ * 15 such gaps on the 604 Hafs pages are 2.5 to 3.3 px (about 55 font units)
+ * narrower than the font's spacing gives, and no other ending before a verse
+ * number differs (stock-layout.md). The justifier counts the narrower space
+ * in the line's width, so the line still fills its width.
+ */
+export function stockSpaceKern(text: string, index: number): number {
+  if (text.charAt(index) !== ' ' || text.charAt(index + 1) !== END_OF_AYAH) {
+    return 0;
+  }
+  let last = index - 1;
+  while (last >= 0 && !isLetter(text.charAt(last))) last--;
+  if (last < 0) return 0;
+  const letter = text.charAt(last);
+  if (letter !== 'ة' && letter !== 'ء') return 0;
+  const marks = text.slice(last + 1, index);
+  if (!marks.includes('\u08f1') && !marks.includes('\u064f\u06e2')) return 0;
+  let before = last - 1;
+  while (before >= 0 && !isLetter(text.charAt(before))) {
+    if (text.charAt(before) === ' ') break;
+    before--;
+  }
+  const standsAlone =
+    before < 0 ||
+    text.charAt(before) === ' ' ||
+    NON_JOINING.includes(text.charAt(before));
+  return standsAlone ? STOCK_DAMMATAN_GAP_KERN : 0;
+}
+
+/** ARABIC LETTER SUPERSCRIPT ALEF (the dagger alef). */
+const DAGGER_ALEF = '\u0670';
+
+/** Letters a connection reaches from the letter before (dual-joining). */
+const DUAL_JOINING = 'بتثجحخسشصضطظعغفقكلمنهيئ\u0640';
+
+/** A lengthening the reference pages add on a narrowed stock line. */
+export interface StockLengthening {
+  name: 'cv01' | 'cv02';
+  value: number;
+}
+
+/**
+ * Whether the letter before `index`, within its word, carries a dagger alef
+ * and joins forward (dual-joining).
+ */
+function followsDaggerJoin(text: string, index: number): boolean {
+  let before = index - 1;
+  let hasDagger = false;
+  while (before >= 0 && !isLetter(text.charAt(before))) {
+    if (text.charAt(before) === DAGGER_ALEF) hasDagger = true;
+    if (text.charAt(before) === ' ') return false;
+    before--;
+  }
+  return hasDagger && before >= 0 && DUAL_JOINING.includes(text.charAt(before));
+}
+
+/** Index of the letter before `index` within its word, or -1. */
+function previousLetter(text: string, index: number): number {
+  let before = index - 1;
+  while (before >= 0 && !isLetter(text.charAt(before))) {
+    if (text.charAt(before) === ' ') return -1;
+    before--;
+  }
+  return before;
+}
+
+/**
+ * On a narrowed line (`xScale` below 1), the reference pages lengthen the
+ * letter that follows a joining letter carrying a dagger alef, where the
+ * dagger alef would otherwise crowd it. Measured on the 604 Hafs pages:
+ *
+ * - tah or zah (`بَٰطِل`, `شَيَٰطِين`): one step of its `cv02` for each full
+ *   5% the line is narrowed; none at 0.965 and above, one step from 0.923
+ *   to 0.944, two from 0.858 to 0.898.
+ * - sad or dad (`ٱلنَّٰصِحِينَ`, `خَٰضِعِينَ`): one step of its `cv01` below
+ *   0.92 (lines at 0.887 to 0.909 have it, 0.936 and above do not).
+ * - an alef after a hamza on a tatweel that follows the dagger alef and
+ *   maddah (`يَٰٓـٔ͏َادَمُ`): one step of its `cv02` below 0.93 (0.899 and
+ *   0.922).
+ *
+ * The line keeps its `xScale` and is drawn that much wider, centred on the
+ * column, as the reference draws it. Returns the lengthening by index in
+ * `text`.
+ */
+export function stockNarrowedLengthenings(
+  text: string,
+  xScale: number,
+): Map<number, StockLengthening> {
+  const lengthenings = new Map<number, StockLengthening>();
+  const steps = Math.floor((1 - xScale) * 20 + 1e-9);
+  if (steps <= 0 || !text.includes(DAGGER_ALEF)) return lengthenings;
+  for (let i = 1; i < text.length; i++) {
+    const char = text.charAt(i);
+    if (char === 'ط' || char === 'ظ') {
+      if (followsDaggerJoin(text, i)) {
+        lengthenings.set(i, {name: 'cv02', value: steps});
+      }
+    } else if (char === 'ص' || char === 'ض') {
+      if (xScale < 0.92 && followsDaggerJoin(text, i)) {
+        lengthenings.set(i, {name: 'cv01', value: 1});
+      }
+    } else if (char === 'ا' && xScale < 0.93) {
+      const tatweel = previousLetter(text, i);
+      if (
+        tatweel > 0 &&
+        text.charAt(tatweel) === '\u0640' &&
+        text.slice(tatweel + 1, i).includes('\u0654') &&
+        text.charAt(tatweel - 1) === '\u0653' &&
+        followsDaggerJoin(text, tatweel)
+      ) {
+        lengthenings.set(i, {name: 'cv02', value: 1});
+      }
+    }
+  }
+  return lengthenings;
+}
+
+/**
+ * Whether the space at `index` of a stock text is inside a word: the space
+ * of `إِلْ يَاسِينَ` (37:130), one word of the text written in two parts. The
+ * reference pages keep it at the font's width, and the justifier neither
+ * stretches it nor ends a word at it. The rewayat that read `ءَالِ يَاسِينَ`
+ * there have two words, and their space stretches as any other.
+ */
+export function isInnerWordSpace(text: string, index: number): boolean {
+  if (text.charAt(index) !== ' ' || text.charAt(index + 1) !== 'ي') {
+    return false;
+  }
+  const start = text.lastIndexOf(' ', index - 1) + 1;
+  return /^(?:\u0627\u0655|\u0625)\u034f?\u0650\u0644\u0652$/.test(
+    text.slice(start, index),
+  );
+}
+
 /**
  * Index in the stock text of the character at `sourceIndex` of the line text
  * it was made from. The j-th added space follows the mark that sits at source

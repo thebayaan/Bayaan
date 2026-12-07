@@ -160,7 +160,7 @@ export function checkStockDrawing(
   };
   const scale = DRAW_SIZE / FONTSIZE;
   const probeText = probeTextOf(fontFamily);
-  const line = quranTextService.stockLineOf(probeText.line);
+  const line = quranTextService.stockLineOf(probeText.line, fontFamily);
 
   // 1. The override takes no room.
   const word = textWidth(fontMgr, fontFamily, probeText.word, DRAW_SIZE);

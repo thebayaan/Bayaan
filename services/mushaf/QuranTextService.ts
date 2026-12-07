@@ -2,7 +2,10 @@ import {digitalKhattDataService, DKLine} from './DigitalKhattDataService';
 // @ai-start
 import {
   followsRubElHizb,
+  INDOPAK_FAMILY,
+  isInnerWordSpace,
   stockLineText,
+  stockSpaceKern,
   stockLineWidthRatio,
   usesStockLayout,
   type StockLineText,
@@ -33,6 +36,11 @@ export interface LineTextInfo {
   simpleSpaceIndexes: number[];
   spaces: Map<number, SpaceType>;
   wordInfos: WordInfo[];
+  // @ai-start
+  /** Stock lines only: font units a space is narrower than its spacing, by
+   *  its index (dkStockLayout.ts stockSpaceKern). Absent: none is. */
+  spaceKerns?: Map<number, number>;
+  // @ai-end
 }
 
 // @ai-start
@@ -220,20 +228,34 @@ class QuranTextService {
    * draws it; `toStockIndex` / `toSourceIndex` map between it and the line
    * text every overlay indexes into.
    */
-  getStockLine(pageNumber: number, lineIndex: number): StockLine {
-    const key = `${pageNumber}:${lineIndex}`;
+  getStockLine(
+    pageNumber: number,
+    lineIndex: number,
+    fontFamily?: string,
+  ): StockLine {
+    const madina = fontFamily !== INDOPAK_FAMILY;
+    const key = `${pageNumber}:${lineIndex}${madina ? '' : ':indopak'}`;
     const cached = this.stockLineCache.get(key);
     if (cached) return cached;
 
-    const line = this.stockLineOf(this.getLineText(pageNumber, lineIndex));
+    const line = this.stockLineOf(
+      this.getLineText(pageNumber, lineIndex),
+      fontFamily,
+    );
     this.stockLineCache.set(key, line);
     return line;
   }
 
-  /** A line text as the stock layout sets it (getStockLine, not cached). */
-  stockLineOf(lineText: string): StockLine {
+  /**
+   * A line text as the stock layout sets it (getStockLine, not cached).
+   * `fontFamily`: the New Madina rules (the space inside a word, the
+   * narrower verse gaps, a standalone hamza kept in its subword) are set for
+   * every family but the IndoPak one, which keeps the reference's.
+   */
+  stockLineOf(lineText: string, fontFamily?: string): StockLine {
     const {text, insertedSpaces} = stockLineText(lineText);
-    return {text, insertedSpaces, info: this.analyzeLine(text, true)};
+    const madina = fontFamily !== INDOPAK_FAMILY;
+    return {text, insertedSpaces, info: this.analyzeLine(text, true, madina)};
   }
 
   /**
@@ -241,7 +263,11 @@ class QuranTextService {
    * hizb mark is of the verse-number kind (it stretches like the one beside
    * a verse number), as the stock layout sets it.
    */
-  private analyzeLine(lineText: string, stock: boolean): LineTextInfo {
+  private analyzeLine(
+    lineText: string,
+    stock: boolean,
+    madina = stock,
+  ): LineTextInfo {
     // @ai-end
     const lineTextInfo: LineTextInfo = {
       ayaSpaceIndexes: [],
@@ -266,6 +292,14 @@ class QuranTextService {
 
     for (let i = 0; i < lineText.length; i++) {
       const char = lineText.charAt(i);
+      // @ai-start
+      if (madina && char === ' ' && isInnerWordSpace(lineText, i)) {
+        // A space inside one word: it stays in the word at the font's width.
+        currentWord.text += char;
+        currentWord.endIndex = i;
+        continue;
+      }
+      // @ai-end
       if (char === ' ') {
         // Classify space type
         // Aya space: before verse end marker ۝ (U+06DD) or after Arabic-Indic digit
@@ -280,6 +314,12 @@ class QuranTextService {
         ) {
           lineTextInfo.ayaSpaceIndexes.push(i);
           lineTextInfo.spaces.set(i, SpaceType.Aya);
+          // @ai-start
+          const kern = madina ? stockSpaceKern(lineText, i) : 0;
+          if (kern > 0) {
+            (lineTextInfo.spaceKerns ??= new Map()).set(i, kern);
+          }
+          // @ai-end
         } else {
           lineTextInfo.simpleSpaceIndexes.push(i);
           lineTextInfo.spaces.set(i, SpaceType.Simple);
@@ -301,9 +341,16 @@ class QuranTextService {
           const posInWord = i - currentWord.startIndex;
           currentWord.baseIndexes.push(posInWord);
 
-          // Subword decomposition: hamza starts a new subword before itself
+          // Subword decomposition: hamza starts a new subword before itself.
+          // @ai-start
+          // A stock line keeps a standalone hamza in the subword before it
+          // and ends that subword after it, like any letter that does not
+          // join the next one, so the letter before the hamza is not the end
+          // of a subword: a final yeh or feh before it (شَيْءٍ, دِفْءࣱ) is not
+          // lengthened as a word's last letter.
           let isHamza = false;
-          if (char === 'ء') {
+          if (char === 'ء' && !madina) {
+            // @ai-end
             currentWord.subwords.push({baseText: '', baseIndexes: []});
             isHamza = true;
           }

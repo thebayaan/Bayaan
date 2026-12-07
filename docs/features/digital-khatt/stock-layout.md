@@ -76,6 +76,12 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 
 `JustResultByLine.fontFeatures` of a stock line is keyed by index in the **stock text**.
 
+`getStockLine` reads a stock line's words with three differences from the older layout, each measured on the reference pages of the New Madina typeface. They are not set for the IndoPak family (`getStockLine(page, line, fontFamily)`), which keeps the reference justifier's reading:
+
+- A standalone hamza (`ء`) stays in the subword before it and ends that subword, like any letter that does not join the next one. The letter before it (`شَيْءٍ`, `دِفْءࣱ`) is then not lengthened as a word's last letter.
+- The space of `إِلْ يَاسِينَ` (37:130), one word written in two parts, stays inside its word at the font's width (`isInnerWordSpace`). The rewayat that read `ءَالِ يَاسِينَ` there have two words.
+- The space before a verse number that follows a teh marbuta or hamza standing alone under an open dammatan (`غَبَرَةࣱ ۝`) is `STOCK_DAMMATAN_GAP_KERN` (70 font units) narrower than its spacing (`stockSpaceKern`, kept in `LineTextInfo.spaceKerns`). All 15 such gaps on the 604 Hafs pages are drawn narrower, and no other ending before a verse number is.
+
 ## Justification
 
 `JustService.justifyLine()` hands a stock family to `justifyStockLine()`, which follows digitalkhatt.org's reference justifier:
@@ -84,7 +90,9 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 2. If the line is short, every space grows by up to its own width, and the space beside a verse number by up to twice that.
 3. If it is still short, letters are lengthened: in `DigitalKhattV2` by the same lookups as the older layout (`applyExperimentalJust`), in `DigitalKhattIndoPak` by the reference's IndoPak rules (`applySimpleJust`, see [IndoPak](#indopak)). A step is taken only while the sum stays under the line's width.
 4. What is left goes to the spaces evenly.
-5. If the line is long, nothing is lengthened and `xScale = desiredWidth / lineWidth` narrows it where it is drawn.
+5. If the line is long, nothing is lengthened and `xScale = desiredWidth / lineWidth` narrows it where it is drawn. Then `stockNarrowedLengthenings` lengthens the letter after a joining letter that carries a dagger alef, as the reference pages do on a narrowed line: a tah or zah by one step of `cv02` for each full 5% of narrowing, a sad or dad by one step of `cv01` below 0.92, and the alef of `يَٰٓـٔ͏َادَمُ` by one step of `cv02` below 0.93. The line keeps its `xScale` and is drawn that much wider, centred on the column. IndoPak lines are narrowed as the reference justifier narrows them, with no lengthening.
+
+The line's width counts each space's `spaceKerns` off before steps 2 to 5.
 
 `simpleSpacing` and `ayaSpacing` are in font units. `fontSizeRatio` is always 1. A basmala line and a surah header get a neutral result.
 
@@ -94,6 +102,7 @@ Every overlay (highlights, tajweed colours, selection, hit testing) still indexe
 
 - A lengthening step's gain is measured on its word alone. Where the font sets two words closer than a space apart, the line gains a little more or less than was counted. 55 of the 8,820 Hafs text lines end 100 to 350 font units off their width (page 330 line 12 is 350 wider, about 2%). The reference renderer has the same property. `stockLineX` centres such a line on the column. Do not "fix" this without deciding that the layout should differ from the reference.
 - In Madani 1421, 2,590 of the 8,820 Hafs text lines are narrowed sideways, half of them by under 5%, the most by 22% (page 566 line 15). The older layout shrinks 602 lines instead. On the 1441H print's lines (Madani 1441) 2,632 are, the most by 28%: see [How much is narrowed](#how-much-is-narrowed). Of the IndoPak text's 8,820 lines 4,288 are, the most by 29%: see [Numbers](#numbers).
+- The reference pages appear to lengthen a letter after a dagger alef by any amount, and the font's lengthenings come in steps (about 60 font units for a tah's `cv02`). A narrowed line with such a letter can be up to 4 px wider or narrower at one word than the reference at 52 px a line's font size. A sad before a reh (456:8, 502:3) and a tatweel before a waw (527:6) have no lengthening in the font, and those lines keep the difference.
 - `STOCK_LINE_WIDTHS` was measured, to a hundredth of the line, on an existing rendering of this layout in the same typeface. digitalkhatt.org's own table differs on most of these lines. Three widths of `STOCK_LINE_WIDTHS_1441` could not be measured and are derived (see [Width tables](#width-tables)).
 
 ## Drawing
@@ -111,7 +120,7 @@ A basmala line takes `stockLineSetting(2, fontSize)`: the `basm` feature on the 
 
 ## Caches
 
-- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 13, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts. The layouts of the IndoPak text are kept under its own data identity (`getIndoPakTextIdentityKey`), which the prune keeps beside Hafs's two, one for each line layout (see [Caches of the two line layouts](#caches-of-the-two-line-layouts)).
+- `MushafLayoutCacheService`: `SCHEMA_VERSION` is 14, and `layoutFontKey(fontFamily)` adds `+stock` to the family when it is set the stock way. A stock layout and an older one of the same family are stored apart, so a launch whose probe fails never reads the other's layouts. The layouts of the IndoPak text are kept under its own data identity (`getIndoPakTextIdentityKey`), which the prune keeps beside Hafs's three, one for each line layout (see [Caches of the two line layouts](#caches-of-the-two-line-layouts)).
 - `JustService`'s in-memory layouts are kept apart the same way (`getPageLayoutCache`).
 - `lineFitCache`: `LINE_FIT_FORMAT` is 2, because the newer font file draws other widths. The IndoPak text did not change it: a fit is keyed by its text and its family, and the IndoPak face now draws only the IndoPak text.
 - `quranTextService.clearCaches()` clears the stock lines with the rest.
@@ -132,18 +141,18 @@ What changes on the page:
 
 - `scripts/rewayah/gen-mushaf-tables-1441.mjs` writes `services/mushaf/mushafTables1441.generated.ts` (`PAGE_LINES_1441`) from `qcf-pages.json`, in the line code of `mushafTables.generated.ts`, whose verse index it shares. It checks the lines against the 1421H tables (every word once and in order, each page's line count and first and last word, the same 30 centred lines) and records the sha256 of `qcf-pages.json` and of the 1421H tables' data. `gen-manifest.mjs` fails while either changed since, and writes `MUSHAF_TABLES_1441_SHA256`, the sha256 of the module's data. `--check` fails when the module is not what the script would write now (`mushafTables1441.test.ts`).
 - `loadPageLineRows(layout)` and `buildMushafLayout(layout)` take `'1421'`, the default for every caller that names none, or `'1441'`.
-- `lineLayoutForRenderer(renderer)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441` only. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
+- `lineLayoutForRenderer(renderer)` (`mushafLineLayout.ts`) is `'1441'` for `dk_1441`, `'1421r'` for Madani 1421 (`dk_v2`, see [Madani 1421: page 254](#madani-1421-page-254)) and `'1421'` for every other font. Mushaf 1440 keeps the 1421H lines on its DigitalKhatt side: its word map (`qcfDkWordMap`) is of those lines.
 
 ### Switching
 
 `DigitalKhattDataService.servedLineLayout` is the line layout of the font in the settings store: read on first use, then kept in step by a store subscription (`setLineLayout`), so a launch with Madani 1441 saved serves the 1441H lines whether the saved settings arrive before the pages load or after. A change of line layout:
 
-1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256` or `MUSHAF_TABLES_1441_SHA256`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
+1. restamps the data identity, whose `layoutSha8` names the tables of the lines served (`MUSHAF_TABLES_SHA256`, `MUSHAF_TABLES_1441_SHA256` or `MADANI_1421_LINES_SHA8`): `hafs@d6f5ffbd.b332b2c8` becomes `hafs@d6f5ffbd.9774529d`;
 2. bumps the cache version;
 3. runs the `onLineLayoutChange` listeners: `MushafPreloadService` clears the line texts and the in-memory layouts (`quranTextService.clearCaches()`);
 4. wakes the cache subscribers, so a page on screen redraws on the new lines, with layouts keyed by the new identity.
 
-A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives either identity, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405, Madani 1421 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
+A rewayah committed while the line layout changed is stamped with the lines served at the commit. `getRewayahDataIdentity(rewayah, layout)` gives either identity, served or not. The identity of the 1421H lines is the one every font had before Madani 1441, so Madani 1405 and Mushaf 1440 keep their keys, and IndoPak's adds `.indopak-<sha8>` to it (see [The text](#the-text)).
 
 A change between IndoPak and Madani 1441 changes the page text as well. The store subscription that sets the line layout runs before the one that makes the page text follow the renderer, so `setLineLayout` settles the page text too, before step 2, and runs the `onRewayahChange` listeners after step 3 when it changed. From IndoPak to Madani 1441, the cache subscribers are woken once, on the Uthmani words on the 1441H lines: none sees the IndoPak text on those lines, which no font draws. From Madani 1441 to IndoPak, they are woken on the Uthmani words on the 1421H lines, and again once the IndoPak words have loaded (`DigitalKhattDataService.indopak.test.ts`).
 
@@ -175,10 +184,18 @@ The 1441H print sets more words on some lines. On the stock layout, of the 8,820
 
 The 18 pages that take a surah title from the page before are the most condensed: their lines' mean `xScale` goes from 0.95 to 0.90, and 59 of their lines are under 0.85 (7 on the 1421H lines). In the other rewayat 2,632 to 2,991 lines are narrowed, the most again 507:7, by 29% in al-Bazzi and Qunbul. These numbers were measured with this justifier on CanvasKit.
 
+### Madani 1421: page 254
+
+The reference pages of Madani 1421 end line 6 of page 254 one word sooner than the 1421H tables: مَا, the second word of بَعْدَ مَا (13:37), opens line 7. The 1421H, 1405H and 1441H prints all keep بَعْدَ مَا together at the end of line 6, so this move is Madani 1421's alone.
+
+- `MADANI_1421_LINE_MOVES` (`mushafLineLayout.ts`) lists it: page 254, line 6. `pageLineCodes('1421r')` (`mushafTables.ts`) takes the 1421H codes and gives each listed line one word fewer and the line after it one more. Every other line, page and verse page is the same as on the 1421H lines.
+- The tables' identity is `MADANI_1421_LINES_SHA8`, the first 8 hex digits of the sha256 of `${MUSHAF_TABLES_SHA256}+254:6`. `mushafLineLayout.test.ts` checks it against the moves.
+- Changing to Madani 1421 or from it is a change of line layout, run as for Madani 1441 (below): Madani 1421's layouts are stored and kept in memory (`+1421r`) apart from those of Madani 1405, IndoPak and Mushaf 1440, which keep theirs.
+
 ### Caches of the two line layouts
 
-- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of the two line layouts are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of both identities of a rewayah (`MUSHAF_LINE_LAYOUTS`), and for Hafs those of the IndoPak text, on the 1421H lines (`getIndoPakTextIdentityKey`).
-- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines. The partitions of the 1421H lines keep their keys.
+- `MushafLayoutCacheService` files a layout under the data identity (`dk:<font>:<rewayah>@<words>.<tables>:<page>`), so the layouts of each line layout are stored apart under the same `SCHEMA_VERSION`. `pruneStaleEntries` keeps those of every identity of a rewayah (`MUSHAF_LINE_LAYOUTS`: `'1421'`, `'1421r'`, `'1441'`), and for Hafs those of the IndoPak text, on the 1421H lines (`getIndoPakTextIdentityKey`).
+- `JustService`'s in-memory partitions add `+1441` for pages on the 1441H lines and `+1421r` for Madani 1421's. The partitions of the 1421H lines keep their keys.
 - `QuranTextService`'s line texts are kept by page and line index, so they are cleared on every change of line layout (above).
 
 ### Review pages
@@ -228,7 +245,7 @@ Nothing here stands in its way: the words DB keeps the Hafs slots, and the rules
 
 ## Changing it safely
 
-1. Keep `justifyStockLine()` identical to the reference justifier unless the difference is the point of the change. The Jest suites under `services/mushaf/__tests__/` and `components/mushaf/skia/__tests__/` (`dkStockLayout`, `dkPageGeometry`, `JustificationService.stock`, `JustificationService.indopak.golden`, `QuranTextService.stockLine`, `stockLine`, `stockDrawingProbe`, `stockDrawingProbe.canvaskit`, `stockSkiaLine`) pin the rules above.
+1. Keep `justifyStockLine()` identical to the reference justifier unless the difference is the point of the change. The differences now are the narrower spaces, the inner-word space, the hamza subwords and the lengthenings on a narrowed line, above. The Jest suites under `services/mushaf/__tests__/` and `components/mushaf/skia/__tests__/` (`dkStockLayout`, `dkPageGeometry`, `JustificationService.stock`, `JustificationService.indopak.golden`, `QuranTextService.stockLine`, `stockLine`, `stockDrawingProbe`, `stockDrawingProbe.canvaskit`, `stockSkiaLine`) pin the rules above.
 2. If you change how a line is built in `buildStockParagraph()`, make the probe check the same construction, or a Skia that mishandles it will not be caught.
 3. After a change to the justifier, the geometry or the font file, bump `SCHEMA_VERSION` (and `LINE_FIT_FORMAT` for a font change).
 4. Look at pages 1, 2, 50, 255, 566, 600, 602, 603 and 604, in the paged and the vertical view, on a small phone and on an iPad mini in landscape. They hold the centred lines, the most narrowed line, and the screens where the column narrows. Look at Madani 1441's [review pages](#review-pages) too.

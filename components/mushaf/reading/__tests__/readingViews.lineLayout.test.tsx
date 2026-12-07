@@ -204,7 +204,7 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
 
   it("Hafs: Madani 1441 gives the page an-Nisa's header, Madani 1421 takes it back", () => {
     renderPage(PAGE);
-    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
     expect(headers()).toEqual([]);
     const rows = rowCount();
     expect(rows).toBeGreaterThan(0);
@@ -216,7 +216,7 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
     expect(rowCount()).toBe(rows);
 
     choose('dk_v2');
-    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
     expect(headers()).toEqual([]);
     expect(rowCount()).toBe(rows);
   });
