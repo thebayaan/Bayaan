@@ -16,6 +16,14 @@ export type ReciterSortOption = 'asc' | 'desc' | 'revelation';
 
 const SORTS: ReciterSortOption[] = ['asc', 'desc', 'revelation'];
 
+/** Download all, shown first in the menu when the action row leaves it out. */
+export interface ReciterMenuDownload {
+  onPress: () => void;
+  isDownloading: boolean;
+  progress: number;
+  allDownloaded: boolean;
+}
+
 /**
  * The reciter page's view-and-sort button, next to search in the header,
  * as on the Collection screens: Grid or List, the surah order, and Loved
@@ -29,6 +37,7 @@ export function ReciterViewMenu({
   onViewModeChange,
   onSortChange,
   onToggleLovedOnly,
+  download,
 }: {
   viewMode: ReciterViewMode;
   sortOption: ReciterSortOption;
@@ -37,12 +46,35 @@ export function ReciterViewMenu({
   onSortChange: (sort: ReciterSortOption) => void;
   /** Left out (the Surahs tab), the menu has no Loved only filter. @ai */
   onToggleLovedOnly?: () => void;
+  download?: ReciterMenuDownload;
 }) {
   const {theme} = useTheme();
   const {t} = useTranslation('player');
 
   const entries = useMemo<NativeMenuEntry[]>(
     () => [
+      ...(download
+        ? [
+            {
+              id: 'download',
+              items: [
+                {
+                  id: 'download',
+                  title: download.isDownloading
+                    ? `${t('reciterProfile.downloadAll.a11yCancel')} (${Math.round(download.progress * 100)}%)`
+                    : download.allDownloaded
+                      ? t('reciterProfile.downloadAll.a11yDone')
+                      : t('reciterProfile.downloadAll.a11yStart'),
+                  systemImage: download.isDownloading
+                    ? ('stop.circle' as const)
+                    : download.allDownloaded
+                      ? ('checkmark.circle' as const)
+                      : ('arrow.down.circle' as const),
+                },
+              ],
+            },
+          ]
+        : []),
       {
         id: 'view',
         items: [
@@ -85,7 +117,7 @@ export function ReciterViewMenu({
           ] as NativeMenuEntry[])
         : NO_ENTRIES),
     ],
-    [viewMode, sortOption, lovedOnly, onToggleLovedOnly, t],
+    [viewMode, sortOption, lovedOnly, onToggleLovedOnly, download, t],
   );
 
   const onSelect = (id: string) => {
@@ -96,6 +128,8 @@ export function ReciterViewMenu({
       onSortChange(value as ReciterSortOption);
     } else if (kind === 'loved') {
       onToggleLovedOnly?.();
+    } else if (kind === 'download') {
+      download?.onPress();
     }
   };
 

@@ -110,7 +110,9 @@ describe('TabletReciterHero', () => {
     expect(props.onFavoritePress).toHaveBeenCalledTimes(1);
     expect(props.onDownloadAllPress).toHaveBeenCalledTimes(1);
     const favorite = buttons.find(
-      b => b.props.accessibilityLabel === 'player:reciterProfile.favorite',
+      b =>
+        b.props.accessibilityLabel ===
+        'player:reciterProfile.removeFromFavorites', // @ai: the + / check button
     );
     expect(favorite?.props.accessibilityState).toEqual({selected: true});
   });
