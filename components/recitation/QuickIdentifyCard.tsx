@@ -9,11 +9,16 @@ import {surahName} from '@/components/hifz/labels';
 import {useTheme} from '@/hooks/useTheme';
 import {localizeDigits} from '@/i18n/format';
 import {
-  cancelQuickIdentify,
-  retryQuickIdentify,
-} from '@/services/recitation/identify/quickIdentify';
-import {useQuickIdentifyStore} from '@/store/quickIdentifyStore';
+  useQuickIdentifyStore,
+  type QuickIdentifyCard as Card,
+} from '@/store/quickIdentifyStore';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
+
+// The flow pulls in the recognition engine, so it loads on first tap, not
+// with the root layout.
+function quickIdentify(): typeof import('@/services/recitation/identify/quickIdentify') {
+  return require('@/services/recitation/identify/quickIdentify');
+}
 
 const FAILED_KEYS = {
   notFound: 'whichAyah.notFound',
@@ -31,10 +36,17 @@ const FAILED_KEYS = {
  */
 export function QuickIdentifyCard(): React.JSX.Element | null {
   const card = useQuickIdentifyStore();
+  return card.phase === 'off' ? null : <ShownCard card={card} />;
+}
+
+function ShownCard({
+  card,
+}: {
+  card: Exclude<Card, {phase: 'off'}>;
+}): React.JSX.Element {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const {t} = useTranslation(['sheets', 'common']);
-  if (card.phase === 'off') return null;
 
   const tint = Color(theme.colors.text).alpha(0.08).toString();
   let title: string;
@@ -98,7 +110,7 @@ export function QuickIdentifyCard(): React.JSX.Element | null {
         </View>
         {card.phase === 'failed' ? (
           <Pressable
-            onPress={() => void retryQuickIdentify()}
+            onPress={() => void quickIdentify().retryQuickIdentify()}
             accessibilityRole="button"
             hitSlop={8}>
             <Text style={[styles.action, {color: theme.colors.text}]}>
@@ -108,7 +120,7 @@ export function QuickIdentifyCard(): React.JSX.Element | null {
         ) : null}
         {card.phase !== 'found' ? (
           <Pressable
-            onPress={cancelQuickIdentify}
+            onPress={() => quickIdentify().cancelQuickIdentify()}
             accessibilityRole="button"
             accessibilityLabel={t('common:actions.close')}
             hitSlop={8}>
