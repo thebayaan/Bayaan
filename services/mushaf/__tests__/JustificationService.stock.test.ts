@@ -40,7 +40,11 @@ const mockRuler = {
   /** Px added to every width: what a text stack leaves in the last decimals. */
   noise: 0,
 };
-const mockData = {pages: new Map<number, MockLine[]>()};
+const mockData = {
+  pages: new Map<number, MockLine[]>(),
+  /** The print whose lines the pages are set on: 1441 for Madani 1441. */
+  lineLayout: '1421' as '1421' | '1441',
+};
 
 /** Font units of a character on the ruler. `overridden`: its paragraph starts
  *  with the override. */
@@ -145,6 +149,9 @@ jest.mock('../DigitalKhattDataService', () => ({
         text: line.text,
       })),
     getLineText: (line: {text: string}) => line.text,
+    get servedLineLayout() {
+      return mockData.lineLayout;
+    },
   },
 }));
 
@@ -245,6 +252,7 @@ function drawnUnits(lineText: string, just: JustResultByLine): number {
 
 beforeEach(() => {
   mockData.pages.clear();
+  mockData.lineLayout = '1421';
   quranTextService.clearCaches();
   mockRuler.made = [];
   mockRuler.built = [];
@@ -509,6 +517,21 @@ describe('a line of the stock layout', () => {
     expect(drawnUnits(short, filled)).toBeCloseTo(0.6 * STOCK_LINE_UNITS, 6);
   });
 
+  it("sets it on the width of the 1441H print's line where the pages are set on those lines", () => {
+    // Madani 1441. 600:10 is 0.64 of the line there: 10,496 units.
+    mockData.lineLayout = '1441';
+    setPage(600, {text: words(6, 6, 6, 6, 6), number: 10});
+    // 602:5 has the same words on both prints' lines, and the same width.
+    const short = words(5, 5, 5, 4);
+    setPage(602, {text: short, number: 5});
+
+    const [narrowed] = layoutOf(600);
+    expect(narrowed.xScale).toBeCloseTo(10496 / 15400, 12);
+
+    const [filled] = layoutOf(602);
+    expect(drawnUnits(short, filled)).toBeCloseTo(0.6 * STOCK_LINE_UNITS, 6);
+  });
+
   it('measures a line whole, however far it is over its own width', () => {
     // 604:15 is 0.45 of the line: 7,380 units. 23 letters and 3 spaces are
     // 11,800, more than one and a half times that.
@@ -639,6 +662,19 @@ describe.each([
   },
 );
 
+describe("the older layout on the 1441H print's lines (Madani 1441, the switch off)", () => {
+  it('sets 600:10 on the width of its own line', () => {
+    mockData.lineLayout = '1441';
+    // 600:10 is 0.77 of the line there: 13,860 units. 30 letters and 4
+    // spaces are 15,400.
+    setPage(600, {text: words(6, 6, 6, 6, 6), number: 10});
+
+    const [result] = layoutOf(600, V2, OLDER_RATIO);
+    expect(result.fontSizeRatio).toBeCloseTo(13860 / 15400, 9);
+    expect(result).not.toHaveProperty('xScale');
+  });
+});
+
 describe('the layouts kept in memory', () => {
   it('keeps a stock layout and an older one of one family and ratio apart', () => {
     // 34 letters and 5 spaces: 17,500 units. Wider than a stock line, and
@@ -664,5 +700,24 @@ describe('the layouts kept in memory', () => {
     // Neither took the other's place.
     setStockDrawingSupported(true);
     expect(layoutOf(9, V2, OLDER_RATIO)).toBe(stock);
+  });
+
+  it("keeps a page's layouts on the two prints' lines apart", () => {
+    setStockDrawingSupported(true);
+    setPage(9, words(6, 6, 6, 6, 5, 5));
+    const on1421 = layoutOf(9);
+
+    // The pages are set on the 1441H print's lines (Madani 1441): the layout
+    // of the 1421H print's lines is not theirs, though nothing cleared it.
+    mockData.lineLayout = '1441';
+    const measured = mockRuler.built.length;
+    const on1441 = layoutOf(9);
+    expect(on1441).not.toBe(on1421);
+    expect(mockRuler.built.length).toBeGreaterThan(measured);
+    expect(layoutOf(9)).toBe(on1441);
+
+    // And back: the layout of the 1421H print's lines was kept.
+    mockData.lineLayout = '1421';
+    expect(layoutOf(9)).toBe(on1421);
   });
 });

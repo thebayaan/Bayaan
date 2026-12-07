@@ -10,7 +10,9 @@
  *   rebuilds its lines.
  *
  * The same holds for a font change: a line is never built with the layout of
- * another font.
+ * another font. Nor, when the font sets the pages on other lines (Madani
+ * 1441 on the 1441H print's, in the same face as Madani 1421), with the
+ * layout of the other lines.
  *
  * Both renderers also band the words a Quran search matched (the word flash,
  * chained after the recitation highlights in SkiaPage and in
@@ -170,12 +172,40 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   const listeners = new Set<() => void>();
   let version = 0;
   let identity: string | null = null;
+  let loaded: MockFixtureDb | null = null;
+  let lineLayout: '1421' | '1421r' | '1441' = '1421r';
+  const identityOf = (db: MockFixtureDb) =>
+    `${base.rewayah}@fixture-${db}${lineLayout === '1421' ? '' : `.${lineLayout}`}`;
+  // The 1441H print's lines of a page: here its first ayah line ends one word
+  // later, and the next begins one word later. Madani 1421's own lines
+  // ('1421r') move one word on one page only, none of the fixture's, so here
+  // they are the 1421H lines under their own identity.
+  const lines1441 = new Map<number, MockDKLine[]>();
+  const linesOf = (page: number): MockDKLine[] => {
+    if (lineLayout !== '1441') return base.getPageLines(page);
+    const kept = lines1441.get(page);
+    if (kept) return kept;
+    const lines = base.getPageLines(page).map(line => ({...line}));
+    const ayah = lines.filter(line => line.line_type === 'ayah');
+    const next = ayah.findIndex(
+      (line, i) => i > 0 && line.last_word_id > line.first_word_id,
+    );
+    if (next > 0) {
+      ayah[next - 1].last_word_id += 1;
+      ayah[next].first_word_id += 1;
+    }
+    lines1441.set(page, lines);
+    return lines;
+  };
   const service = {
     get rewayah() {
       return base.rewayah;
     },
     get initialized() {
       return identity !== null;
+    },
+    get servedLineLayout() {
+      return lineLayout;
     },
     getCacheVersion: () => version,
     subscribeCacheChanges: (listener: () => void) => {
@@ -185,7 +215,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
       };
     },
     getLayoutIdentityKey: () => identity,
-    getPageLines: (page: number) => base.getPageLines(page),
+    getPageLines: (page: number) => linesOf(page),
     getWordText: (wordId: number) => base.getWordText(wordId),
     getWordInfo: (wordId: number) => base.getWordInfo(wordId),
     getLineText: (line: MockDKLine) => base.getLineText(line),
@@ -198,8 +228,25 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
     /** swapMain: words, identity (content-addressed) and version flip together. */
     swapMain(db: MockFixtureDb) {
       base.load(db);
-      identity = `${base.rewayah}@fixture-${db}`;
+      lines1441.clear();
+      loaded = db;
+      identity = identityOf(db);
       version += 1;
+    },
+    /**
+     * setLineLayout, run as the font in the settings store changes: the
+     * identity names the other lines and the version is bumped, the
+     * line-layout listeners run (MushafPreloadService clears the line-text
+     * caches), then cache subscribers wake.
+     */
+    setLineLayout(layout: '1421' | '1421r' | '1441') {
+      if (layout === lineLayout) return;
+      lineLayout = layout;
+      if (loaded) identity = identityOf(loaded);
+      version += 1;
+      const {quranTextService} = require('@/services/mushaf/QuranTextService');
+      quranTextService.clearCaches();
+      service.notify();
     },
     /** A side-cache load or failed load: a cache event, same main text. */
     sideCacheEvent() {
@@ -424,8 +471,15 @@ import SkiaPage from '../SkiaPage';
 import ContinuousMushafView from '../ContinuousMushafView';
 import {getMushafLayout} from '../../constants';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {
+  lineLayoutForRenderer,
+  type MushafLineLayout,
+} from '@/services/mushaf/mushafLineLayout';
 import {quranTextService} from '@/services/mushaf/QuranTextService';
-import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {
+  useMushafSettingsStore,
+  type MushafRenderer,
+} from '@/store/mushafSettingsStore';
 import {useMushafWordFlashStore} from '@/store/mushafWordFlashStore';
 import type {LineHighlight} from '../verseHighlightLayers';
 
@@ -435,6 +489,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 interface TestDKService {
   readonly rewayah: RewayahId;
   swapMain(db: FixtureDb): void;
+  setLineLayout(layout: MushafLineLayout): void;
   sideCacheEvent(): void;
   notify(): void;
 }
@@ -476,6 +531,21 @@ function commit(db: FixtureDb): void {
     useMushafSettingsStore.getState().setRewayah(dk.rewayah);
     quranTextService.clearCaches();
     dk.notify();
+  });
+}
+
+/**
+ * The reader picks a font. DigitalKhattDataService follows the store (its
+ * subscription runs first) onto the lines the font is set on; the pages see
+ * the new font in the same update.
+ */
+function chooseFont(renderer: MushafRenderer): void {
+  act(() => {
+    useMushafSettingsStore.setState({
+      mushafRenderer: renderer,
+      uthmaniFont: renderer === 'dk_v1' ? 'v1' : 'v2',
+    });
+    dk.setLineLayout(lineLayoutForRenderer(renderer));
   });
 }
 
@@ -529,6 +599,7 @@ beforeEach(() => {
   mockSkia.paragraphs.length = 0;
   mockSkia.canvasRenders = 0;
   mockSkia.canvasMounts = 0;
+  act(() => dk.setLineLayout('1421r'));
   commit('hafs');
 });
 
@@ -589,6 +660,50 @@ describe.each([
     expect(mockSkia.canvasMounts).toBe(1);
     commit('warsh');
     commit('hafs');
+    expect(mockSkia.canvasMounts).toBe(1);
+  });
+});
+
+describe.each([
+  ['SkiaPage', skiaPage],
+  ['ContinuousMushafView', continuousView],
+])("%s across a switch of the print's lines", (_name, view) => {
+  it('never builds a line of the 1441H lines with the layout of the 1421H lines, nor the reverse', () => {
+    mount(view());
+    const lines1421 = lineTexts();
+    const computed = mockLayouts.computed;
+    mockSkia.paragraphs.length = 0;
+
+    chooseFont('dk_1441');
+    const lines1441 = lineTexts();
+    // The page's lines really change, so a stale layout would show.
+    expect(lines1441).not.toEqual(lines1421);
+    expect(lines1441).toHaveLength(lines1421.length);
+    expect(mockLayouts.computed - computed).toBe(1);
+    expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
+    expect(
+      mockSkia.paragraphs.slice(-lines1441.length).map(p => p.text),
+    ).toEqual(lines1441);
+    // Madani 1441 is drawn in the face of Madani 1421.
+    expect(mockSkia.paragraphs.every(p => p.font === 'DigitalKhattV2')).toBe(
+      true,
+    );
+
+    // Back on Madani 1421: its lines, with their layout, found again.
+    mockSkia.paragraphs.length = 0;
+    chooseFont('dk_v2');
+    expect(lineTexts()).toEqual(lines1421);
+    expect(mockLayouts.computed - computed).toBe(1);
+    expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
+    expect(
+      mockSkia.paragraphs.slice(-lines1421.length).map(p => p.text),
+    ).toEqual(lines1421);
+  });
+
+  it('keeps the page drawn while it takes the other lines (no blank frame)', () => {
+    mount(view());
+    chooseFont('dk_1441');
+    chooseFont('dk_v2');
     expect(mockSkia.canvasMounts).toBe(1);
   });
 });
