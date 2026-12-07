@@ -2,7 +2,13 @@
 import {useCallback, useRef} from 'react';
 import {useFocusEffect, useRouter} from 'expo-router';
 
-export type ReaderLinkParams = {page?: string; surah?: string; ayah?: string};
+export type ReaderLinkParams = {
+  page?: string;
+  surah?: string;
+  ayah?: string;
+  /** The page edition of `page`; none for a Madani page. */
+  edition?: string;
+};
 
 /**
  * The hand-off of a link route (app/mushaf/[page].tsx, app/quran/[surah].tsx)

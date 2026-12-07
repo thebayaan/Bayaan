@@ -7,7 +7,7 @@ import React, {
   useSyncExternalStore,
   forwardRef,
 } from 'react';
-import {FlatList} from 'react-native'; // @ai
+import {FlatList, View} from 'react-native'; // @ai
 import {Skia} from '@shopify/react-native-skia';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {useFirstContent} from '@/hooks/useFirstContent'; // @ai
@@ -23,8 +23,11 @@ import {
   getRewayahFontFamily,
 } from '@/services/mushaf/DigitalKhattDataService';
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits'; // @ai
+import {isPage, pageCount} from '@/services/mushaf/pageEditions'; // @ai
+import {useServedPageEdition} from '@/hooks/useServedPageEdition'; // @ai
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {getPageText, getPageTextIdentity} from './pageOverlays'; // @ai
+import {usePageTextPending} from './usePageTextPending'; // @ai
 // @ai-start
 import {
   type MushafLayoutMetrics,
@@ -43,9 +46,6 @@ import {
   usesStockLayout,
 } from '@/services/mushaf/dkStockLayout';
 // @ai-end
-
-const TOTAL_PAGES = 604;
-const pages = Array.from({length: TOTAL_PAGES}, (_, i) => i + 1);
 
 // Public handle (same interface as ContinuousListView)
 export interface ContinuousMushafViewHandle {
@@ -89,6 +89,17 @@ const ContinuousMushafView = forwardRef<
     const {theme} = useTheme();
     const listRef = useRef<FlatList<number>>(null); // @ai
     // @ai-start
+    // The pages of the edition served (604, or IndoPak's own 610). The reader
+    // re-keys this view when the edition changes (readerListKey), so it
+    // mounts with the new count.
+    const servedEdition = useServedPageEdition();
+    const totalPages = pageCount(servedEdition);
+    const pages = useMemo(
+      () => Array.from({length: totalPages}, (_, i) => i + 1),
+      [totalPages],
+    );
+    // @ai-end
+    // @ai-start
     // The font family comes first: the text geometry of the render constants
     // depends on it (dkPageGeometry.ts).
     const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
@@ -98,6 +109,9 @@ const ContinuousMushafView = forwardRef<
       digitalKhattDataService.subscribeCacheChanges,
       getPageText,
     );
+    // While IndoPak's own lines wait for the IndoPak words, each page is a
+    // blank item of its height.
+    const pending = usePageTextPending(); // @ai
     const fontFamily =
       getRewayahFontFamily(
         rewayah as Parameters<typeof getRewayahFontFamily>[0],
@@ -184,7 +198,7 @@ const ContinuousMushafView = forwardRef<
     const pageOffsets = useMemo(
       () =>
         buildPageOffsets(
-          TOTAL_PAGES,
+          totalPages, // @ai
           page =>
             drawsQCF
               ? qcfDataService.getLineCount(page)
@@ -193,7 +207,7 @@ const ContinuousMushafView = forwardRef<
           contentTop,
         ),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [drawsQCF, render.baseLineHeight, contentTop, textIdentity],
+      [totalPages, drawsQCF, render.baseLineHeight, contentTop, textIdentity], // @ai
     );
     const getItemLayout = useCallback(
       (_: ArrayLike<number> | null | undefined, index: number) =>
@@ -216,17 +230,23 @@ const ContinuousMushafView = forwardRef<
       ? digitalKhattDataService.getSurahStartPages()
       : {};
 
+    // @ai-start
+    // scrollToIndex throws for an index past the data: only a page of the
+    // list is scrolled to.
+    const scrollToListPage = (page: number, animated: boolean) => {
+      if (!isPage(page, servedEdition)) return;
+      listRef.current?.scrollToIndex({index: page - 1, animated});
+    };
+    // @ai-end
+
     useImperativeHandle(ref, () => ({
       scrollToPage: (page: number, animated = false) => {
-        listRef.current?.scrollToIndex({index: page - 1, animated});
+        scrollToListPage(page, animated); // @ai
       },
       scrollToSurah: (surahId: number, animated = false) => {
         const targetPage = surahStartPages[surahId];
         if (targetPage) {
-          listRef.current?.scrollToIndex({
-            index: targetPage - 1,
-            animated,
-          });
+          scrollToListPage(targetPage, animated); // @ai
         }
       },
       scrollToVerse: (verseKey: string, animated = false) => {
@@ -240,7 +260,7 @@ const ContinuousMushafView = forwardRef<
           loc ? `${loc.surah}:${loc.ayah}` : verseKey,
         );
         if (page) {
-          listRef.current?.scrollToIndex({index: page - 1, animated});
+          scrollToListPage(page, animated); // @ai
         }
       },
     }));
@@ -283,6 +303,8 @@ const ContinuousMushafView = forwardRef<
             />
           );
         }
+        // The blank item keeps the list mounted and its offsets right.
+        if (pending) return <View style={{height: pageHeight}} />; // @ai
         // @ai-end
         return (
           <MushafPageContent
@@ -321,6 +343,7 @@ const ContinuousMushafView = forwardRef<
         rewayah,
         showRewayahDiffs,
         textIdentity, // @ai
+        pending, // @ai
         surahHeaderFonts,
         onTap,
         render,
@@ -343,9 +366,9 @@ const ContinuousMushafView = forwardRef<
         ref={listRef} // @ai
         data={pages}
         renderItem={renderItem}
-        extraData={`${drawsQCF}-${showTajweed}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${rewayah}-${showRewayahDiffs}-${textIdentity}`} // @ai
+        extraData={`${drawsQCF}-${showTajweed}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${rewayah}-${showRewayahDiffs}-${textIdentity}-${pending}`} // @ai
         keyExtractor={keyExtractor}
-        initialScrollIndex={initialPage - 1}
+        initialScrollIndex={Math.min(Math.max(initialPage, 1), totalPages) - 1} // @ai
         // @ai-start
         getItemLayout={getItemLayout}
         initialNumToRender={2}

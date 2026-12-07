@@ -10,6 +10,9 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {HeroSection} from './HeroSection';
 import {SurahHeroSection} from './SurahsHero';
 // @ai-start
+import {getServedPageEdition} from '@/hooks/useServedPageEdition';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {headerSurahOfPage} from '@/services/mushaf/pageEditions';
 import {useResponsive} from '@/hooks/useResponsive';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {
@@ -23,6 +26,30 @@ interface ContinueReadingHeroProps {
 }
 
 const SECTION_HEIGHT = moderateScale(150);
+
+// @ai-start
+/**
+ * The page → surah map that names the surah of a last-read page of
+ * `edition`: the reader's own, when the Mushaf data has loaded and serves
+ * that edition. Otherwise a Madani page gets none, and getLastReadSurah reads
+ * the bundled surah list, which numbers Madani pages; an IndoPak page gets
+ * the surah the reader's header names on that IndoPak page.
+ */
+function pageToSurahFor(
+  page: number,
+  edition: PageEdition,
+): Record<number, number> {
+  if (
+    digitalKhattDataService.initialized &&
+    getServedPageEdition() === edition
+  ) {
+    return digitalKhattDataService.getPageToSurah();
+  }
+  if (edition === 'madani') return {};
+  const header = headerSurahOfPage(page, edition);
+  return header === undefined ? {} : {[page]: header};
+}
+// @ai-end
 
 /**
  * Hero section for the Surahs tab.
@@ -46,14 +73,21 @@ export function ContinueReadingHero({
   const [lastReadPage, setLastReadPage] = useState<number | null>(() =>
     mushafSessionStore.getLastReadPage(),
   );
+  // The page edition of that page: an IndoPak page and a Madani page can
+  // have the same number.
+  const [lastReadEdition, setLastReadEdition] = useState<PageEdition>(() =>
+    mushafSessionStore.getLastReadEdition(),
+  );
   // The surah the reader's header showed on that page, saved with it.
   const [lastReadSurahId, setLastReadSurahId] = useState<number | null>(() =>
-    mushafSessionStore.getLastReadSurahId(),
+    mushafSessionStore.getLastReadSurahId(lastReadEdition),
   );
   useFocusEffect(
     useCallback(() => {
+      const edition = mushafSessionStore.getLastReadEdition();
       setLastReadPage(mushafSessionStore.getLastReadPage());
-      setLastReadSurahId(mushafSessionStore.getLastReadSurahId());
+      setLastReadEdition(edition);
+      setLastReadSurahId(mushafSessionStore.getLastReadSurahId(edition));
     }, []),
   );
 
@@ -65,9 +99,8 @@ export function ContinueReadingHero({
     ? getLastReadSurah(
         lastReadPage,
         lastReadSurahId,
-        digitalKhattDataService.initialized
-          ? digitalKhattDataService.getPageToSurah()
-          : {},
+        pageToSurahFor(lastReadPage, lastReadEdition),
+        lastReadEdition,
       )
     : undefined;
 
@@ -91,6 +124,7 @@ export function ContinueReadingHero({
       // reading history; otherwise the hero falls back to
       // Surah of the Day and should open at page 1.
       resumePage={lastReadPage ?? undefined}
+      resumeEdition={lastReadEdition}
     />
   );
 

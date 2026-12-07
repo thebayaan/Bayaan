@@ -50,6 +50,14 @@ describe('readerListKey', () => {
   it('ignores sub-point differences', () => {
     expect(readerListKey('pages', 1032.2)).toBe(readerListKey('pages', 1032));
   });
+
+  it('keeps the Madani key and gives IndoPak its own', () => {
+    expect(readerListKey('pages', 1032, 'madani')).toBe(
+      readerListKey('pages', 1032),
+    );
+    expect(readerListKey('pages', 1032, 'madani')).toBe('pages-1032');
+    expect(readerListKey('pages', 1032, 'indopak')).toBe('pages-1032-indopak');
+  });
 });
 
 describe('readingColumnPadding', () => {

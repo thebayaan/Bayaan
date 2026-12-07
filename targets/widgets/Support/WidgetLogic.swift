@@ -131,3 +131,33 @@ enum PinnedReciterResolver {
     return .ready(id: id, name: name, artworkFile: file, rows: rows)
   }
 }
+
+// @ai-start
+/// The page the Continue Reading widget shows and opens. Mirrors
+/// ContinueReadingLogic.kt.
+///
+/// A snapshot's `page` is a Madani page. A page of another edition comes with
+/// its own number and its edition's page count, and is shown and opened as
+/// such.
+enum ContinueReadingLogic {
+  /// The Madani page count: the fallback for a snapshot without pageCount.
+  static let mushafPages = 604
+
+  static func shownPage(_ lastRead: WidgetLastRead?) -> Int {
+    lastRead?.editionPage ?? lastRead?.page ?? 1
+  }
+
+  static func pageCount(_ lastRead: WidgetLastRead?) -> Int {
+    lastRead?.pageCount ?? mushafPages
+  }
+
+  /// The app path the widget opens: the Madani `page` with the edition would
+  /// open another page.
+  static func link(_ lastRead: WidgetLastRead?) -> String {
+    if let edition = lastRead?.edition, let editionPage = lastRead?.editionPage {
+      return "mushaf/\(editionPage)?edition=\(edition)"
+    }
+    return "mushaf/\(lastRead?.page ?? 1)"
+  }
+}
+// @ai-end

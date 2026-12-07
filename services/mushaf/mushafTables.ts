@@ -24,6 +24,9 @@ type GeneratedTables = typeof import('./mushafTables.generated');
 // The 1441H print's page lines, in the same code
 // (scripts/rewayah/gen-mushaf-tables-1441.mjs). Loaded only for Madani 1441.
 type GeneratedTables1441 = typeof import('./mushafTables1441.generated');
+// IndoPak's own 610 pages, in the same code
+// (scripts/rewayah/gen-mushaf-tables-indopak.mjs).
+type GeneratedTablesIndoPak = typeof import('./mushafTablesIndoPak.generated');
 
 let verseIndex: VerseIndex | null = null;
 
@@ -48,14 +51,23 @@ function madani1421Codes(): readonly string[] {
   return codes;
 }
 
+const PAGE_LINE_CODES: Readonly<
+  Record<MushafLineLayout, () => readonly string[]>
+> = {
+  '1421': () => generated().PAGE_LINES,
+  '1421r': madani1421Codes,
+  '1441': () =>
+    (require('./mushafTables1441.generated') as GeneratedTables1441)
+      .PAGE_LINES_1441,
+  // IndoPak's own pages (renderer dk_indopak with Hafs): loaded only for them.
+  indopak: () =>
+    (require('./mushafTablesIndoPak.generated') as GeneratedTablesIndoPak)
+      .PAGE_LINES_INDOPAK,
+};
+
 /** The page line codes of a line layout (mushafLineLayout.ts). */
 function pageLineCodes(layout: MushafLineLayout): readonly string[] {
-  if (layout === '1441') {
-    return (require('./mushafTables1441.generated') as GeneratedTables1441)
-      .PAGE_LINES_1441;
-  }
-  if (layout === '1421r') return madani1421Codes();
-  return generated().PAGE_LINES;
+  return PAGE_LINE_CODES[layout]();
 }
 
 /** The verse index, built on first use. All 8 words DBs share it. */

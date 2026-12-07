@@ -73,10 +73,14 @@ jest.mock('../DigitalKhattDataService', () => {
     },
     // @ai-start
     // The identity of a rewayah on the 1441H print's lines (Madani 1441) is
-    // filed as `<rewayah>+1441`.
+    // filed as `<rewayah>+1441`, and on IndoPak's own as `<rewayah>+indopak`.
     getRewayahDataIdentityKey: (rewayah: string, lineLayout = '1421') =>
-      state.current.get(lineLayout === '1441' ? `${rewayah}+1441` : rewayah) ??
-      null,
+      state.current.get(
+        rewayah +
+          {'1421': '', '1441': '+1441', indopak: '+indopak'}[
+            lineLayout as '1421' | '1441' | 'indopak'
+          ],
+      ) ?? null,
     getIndoPakTextIdentityKey: () => {
       if (!state.indopak) throw new Error('No Hafs data bundled');
       return state.indopak;
@@ -413,8 +417,8 @@ describe('MushafLayoutCacheService', () => {
       `dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`,
     ];
     for (const key of keep) store().set(key, serialize(layout()));
-    // The IndoPak text is set on the 1421H lines only: its text on the 1441H
-    // lines is no identity of this build.
+    // With INDOPAK_OWN_PAGES false, the IndoPak text is set on the 1421H
+    // lines: its text on the 1441H lines is no identity of that build.
     store().set(
       `dk:DigitalKhattIndoPak+stock:${hafs1441}.indopak-eeeeeeee:5`,
       'x',
@@ -423,6 +427,45 @@ describe('MushafLayoutCacheService', () => {
     expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
     expect([...store().keys()].sort()).toEqual(
       ['dk_schema_version', ...keep].sort(),
+    );
+  });
+
+  it("keeps the layouts of Hafs on IndoPak's own lines, in the Uthmani text and in the IndoPak one", () => {
+    store().set('dk_schema_version', 14);
+    const hafs = 'hafs@aaaaaaaa.bbbbbbbb';
+    const hafsIndoPak = 'hafs@aaaaaaaa.ffffffff';
+    dk().current.set('hafs', hafs);
+    dk().current.set('hafs+indopak', hafsIndoPak);
+    // IndoPak's own pages are served: the IndoPak text is set on them.
+    dk().indopak = `${hafsIndoPak}.indopak-eeeeeeee`;
+    const keep = [
+      `dk:DigitalKhattV2+stock:${hafs}:5`,
+      `dk:DigitalKhattV2+stock:${hafsIndoPak}:5`,
+      `dk:DigitalKhattIndoPak+stock:${hafsIndoPak}.indopak-eeeeeeee:5`,
+    ];
+    for (const key of keep) store().set(key, serialize(layout()));
+    // The IndoPak text on the 1421H lines, filed before its own pages were
+    // served: no identity of this build then.
+    store().set(`dk:DigitalKhattIndoPak+stock:${hafs}.indopak-eeeeeeee:5`, 'x');
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', ...keep].sort(),
+    );
+  });
+
+  it("drops the layouts of another rewayah on IndoPak's own lines: none of its pages is set on them", () => {
+    store().set('dk_schema_version', 14);
+    // An identity the data service would give Warsh on those lines, if asked.
+    const warshIndoPak = 'warsh@aaaaaaaa.ffffffff';
+    dk().current.set('warsh+indopak', warshIndoPak);
+    const keep = `dk:F:${ID_A}:5`;
+    store().set(keep, serialize(layout()));
+    store().set(`dk:F:${warshIndoPak}:5`, serialize(layout()));
+
+    expect(loadModule().mushafLayoutCacheService.pruneStaleEntries()).toBe(1);
+    expect([...store().keys()].sort()).toEqual(
+      ['dk_schema_version', keep].sort(),
     );
   });
   // @ai-end

@@ -29,7 +29,7 @@ App `RewayahId` → file id: `warsh`→`warsh`, `qalun`→`qaloon`, `al-bazzi`�
 
 Every rewayah ships as a Hafs-layout sibling:
 
-- **Shared layout** (`digital-khatt-15-lines.db`): the 604-page Madinah Hafs geometry, by Hafs word id.
+- **Shared layout** (`digital-khatt-15-lines.db`): the 604-page Madinah Hafs geometry, by Hafs word id. Every rewayah's pages are set on it, or on the 1441H lines under Madani 1441; IndoPak's own 610 pages are for Hafs only.
 - **Per-rewayah words DB** (`dk_words_<id>.db`): the same schema and the same 83,668 rows as `digital-khatt-v2.db` (id, location, surah, ayah, word unchanged). Only `words.text` differs:
   - `''`: a blank slot, renders nothing and adds no separator (a Hafs-only word, the second half of a merged word, or a Hafs verse end the rewayah does not have);
   - one token, or several tokens joined by single spaces: one word unit for layout, taps and highlights (e.g. 37:130 `إِلْ يَاسِينَ`, Ibn Kathir 9:100 `تَجْرِي مِن`);

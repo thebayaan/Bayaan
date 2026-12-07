@@ -11,6 +11,10 @@
  * lines of the 1441H print (Madani 1441): it fails when qcf-pages.json or the
  * data of mushafTables.generated.ts changed since that module was generated:
  * then run gen-mushaf-tables-1441.mjs first.
+ * @ai And for services/mushaf/mushafTablesIndoPak.generated.ts, IndoPak's own
+ * pages and their line widths: it fails when the IndoPak layout DB, the
+ * vendored widths or the data of mushafTables.generated.ts changed since that
+ * module was generated: then run gen-mushaf-tables-indopak.mjs first.
  *
  * Why: the app copies each bundled DB to an on-device file named
  * `<base>.<first 8 hex chars of sha256>.db`. A changed asset therefore gets a
@@ -60,6 +64,16 @@ const TABLES_SOURCE_RE = /^\/\/ {3}([0-9a-f]{64}) (\S+)$/gm;
 // have the form of TABLES_FILE's.
 const TABLES_1441_FILE = 'services/mushaf/mushafTables1441.generated.ts';
 const QCF_PAGES_FILE = 'data/mushaf/qcf/qcf-pages.json';
+// @ai-end
+// @ai-start
+// IndoPak's own pages and their line widths (gen-mushaf-tables-indopak.mjs),
+// made from the IndoPak layout DB and the vendored widths, and checked
+// against TABLES_FILE. Its source lines have the form of TABLES_FILE's.
+const TABLES_INDOPAK_FILE = 'services/mushaf/mushafTablesIndoPak.generated.ts';
+const INDOPAK_LAYOUT_DB_FILE =
+  'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
+const INDOPAK_WIDTHS_FILE =
+  'scripts/indopak/sources/indopak_15_line_widths.json';
 // @ai-end
 // @ai-start
 // Bundled DBs the tables are not made from: the auxiliary DBs, which
@@ -145,36 +159,79 @@ function checkTablesSources(tablesSource, entries) {
 
 // @ai-start
 /**
+ * Fails when `file`, a generated module whose header (`source`) records the
+ * files it was generated from, was generated from other files than
+ * `current` (file name to sha256), or from another version of one of them.
+ * `rerun` says how to generate it again.
+ */
+function checkRecordedSources(file, source, current, rerun) {
+  const recorded = new Map(
+    [...source.matchAll(TABLES_SOURCE_RE)].map(m => [m[2], m[1]]),
+  );
+  if (
+    [...recorded.keys()].sort().join() !== [...current.keys()].sort().join()
+  ) {
+    fail(`${file} was generated from other files. ${rerun}`);
+  }
+  for (const [name, sha256] of current) {
+    if (recorded.get(name) !== sha256) {
+      fail(`${file} is stale: ${name} changed. ${rerun}`);
+    }
+  }
+}
+
+/**
  * Fails when TABLES_1441_FILE was generated from another qcf-pages.json, or
  * checked against other data of TABLES_FILE, than the files here now.
  */
 function check1441Sources(tables1441Source, tablesSource) {
-  const recorded = new Map(
-    [...tables1441Source.matchAll(TABLES_SOURCE_RE)].map(m => [m[2], m[1]]),
-  );
   const qcfPagesPath = path.join(REPO_ROOT, QCF_PAGES_FILE);
   if (!existsSync(qcfPagesPath)) fail(`${QCF_PAGES_FILE} not found`);
-  const current = new Map([
-    [path.basename(QCF_PAGES_FILE), hashOfFile(qcfPagesPath, 'sha256')],
-    [path.basename(TABLES_FILE), tablesDataSha256(tablesSource)],
-  ]);
-  const rerun =
-    'Run: node scripts/rewayah/gen-mushaf-tables-1441.mjs, then this script.';
-  if (
-    [...recorded.keys()].sort().join() !== [...current.keys()].sort().join()
-  ) {
-    fail(`${TABLES_1441_FILE} was generated from other files. ${rerun}`);
-  }
-  for (const [file, sha256] of current) {
-    if (recorded.get(file) !== sha256) {
-      fail(`${TABLES_1441_FILE} is stale: ${file} changed. ${rerun}`);
-    }
-  }
+  checkRecordedSources(
+    TABLES_1441_FILE,
+    tables1441Source,
+    new Map([
+      [path.basename(QCF_PAGES_FILE), hashOfFile(qcfPagesPath, 'sha256')],
+      [path.basename(TABLES_FILE), tablesDataSha256(tablesSource)],
+    ]),
+    'Run: node scripts/rewayah/gen-mushaf-tables-1441.mjs, then this script.',
+  );
 }
 // @ai-end
 
-// @ai: tables1441Sha256 is written as MUSHAF_TABLES_1441_SHA256.
-function renderManifest(entries, tablesSha256, tables1441Sha256) {
+// @ai-start
+/**
+ * Fails when TABLES_INDOPAK_FILE was generated from another IndoPak layout DB
+ * or other widths, or checked against other data of TABLES_FILE, than the
+ * files here now.
+ */
+function checkIndoPakSources(tablesIndoPakSource, tablesSource) {
+  const current = new Map();
+  for (const file of [INDOPAK_LAYOUT_DB_FILE, INDOPAK_WIDTHS_FILE]) {
+    const absPath = path.join(REPO_ROOT, file);
+    if (!existsSync(absPath)) fail(`${file} not found`);
+    current.set(path.basename(file), hashOfFile(absPath, 'sha256'));
+  }
+  current.set(path.basename(TABLES_FILE), tablesDataSha256(tablesSource));
+  checkRecordedSources(
+    TABLES_INDOPAK_FILE,
+    tablesIndoPakSource,
+    current,
+    'Run: node scripts/rewayah/gen-mushaf-tables-indopak.mjs (Node >= 22.13), then this script.',
+  );
+}
+// @ai-end
+
+// @ai-start
+// tables1441Sha256 and tablesIndoPakSha256 are written as
+// MUSHAF_TABLES_1441_SHA256 and MUSHAF_TABLES_INDOPAK_SHA256.
+function renderManifest(
+  entries,
+  tablesSha256,
+  tables1441Sha256,
+  tablesIndoPakSha256,
+) {
+  // @ai-end
   const lines = [
     '// AUTO-GENERATED by scripts/rewayah/gen-manifest.mjs. Do not edit by hand.',
     '//',
@@ -218,6 +275,14 @@ function renderManifest(entries, tablesSha256, tables1441Sha256) {
     `  '${tables1441Sha256}';`,
     '',
     // @ai-end
+    // @ai-start
+    '// sha256 of the data of mushafTablesIndoPak.generated.ts (the file',
+    "// without its header): IndoPak's own 610 pages and their line widths. It",
+    '// names that layout in the data identity keys in the same way.',
+    'export const MUSHAF_TABLES_INDOPAK_SHA256 =',
+    `  '${tablesIndoPakSha256}';`,
+    '',
+    // @ai-end
   );
   return lines.join('\n');
 }
@@ -253,10 +318,15 @@ function main() {
   if (!existsSync(tables1441Path)) fail(`${TABLES_1441_FILE} not found`);
   const tables1441Source = readFileSync(tables1441Path, 'utf8');
   check1441Sources(tables1441Source, tablesSource);
+  const tablesIndoPakPath = path.join(REPO_ROOT, TABLES_INDOPAK_FILE);
+  if (!existsSync(tablesIndoPakPath)) fail(`${TABLES_INDOPAK_FILE} not found`);
+  const tablesIndoPakSource = readFileSync(tablesIndoPakPath, 'utf8');
+  checkIndoPakSources(tablesIndoPakSource, tablesSource);
   const rendered = renderManifest(
     entries,
     tablesDataSha256(tablesSource),
     tablesDataSha256(tables1441Source),
+    tablesDataSha256(tablesIndoPakSource),
   );
   // @ai-end
   const manifestPath = path.join(REPO_ROOT, MANIFEST_FILE);

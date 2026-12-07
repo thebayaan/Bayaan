@@ -121,4 +121,28 @@ describe('getLastReadSurah', () => {
     expect(getLastReadSurah(604, 999, {604: 113})?.id).toBe(113);
   });
 });
+
+describe('getLastReadSurah on an IndoPak page', () => {
+  // Al-Ikhlas is the last surah to start on IndoPak page 609, and Al-Falaq
+  // starts on 610. The bundled surah list numbers Madani pages, which end
+  // at 604.
+  const AL_IKHLAS = 112;
+  const AL_FALAQ = 113;
+
+  it('names no surah from the bundled list, which numbers Madani pages', () => {
+    expect(getLastReadSurah(609, null, {}, 'indopak')).toBeUndefined();
+    expect(getLastReadSurah(440, null, {}, 'indopak')).toBeUndefined();
+  });
+
+  it('names the surah of the IndoPak page map, or the one saved', () => {
+    expect(getLastReadSurah(609, null, {609: AL_IKHLAS}, 'indopak')?.id).toBe(
+      AL_IKHLAS,
+    );
+    expect(getLastReadSurah(609, AL_FALAQ, {}, 'indopak')?.id).toBe(AL_FALAQ);
+  });
+
+  it('keeps the bundled list for a Madani page', () => {
+    expect(getLastReadSurah(440, null, {}, 'madani')?.id).toBe(36);
+  });
+});
 // @ai-end

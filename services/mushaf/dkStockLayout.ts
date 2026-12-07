@@ -1,6 +1,6 @@
 // @ai-generated
 /**
- * The stock DigitalKhatt layout of a 15-line Madani page.
+ * The stock DigitalKhatt layout of a 15-line page (Madani, and IndoPak's own).
  *
  * DigitalKhatt's reference renderer (digitalkhatt.org) sets a full line of
  * the New Madina typeface on 16,400 font units, shapes it as one
@@ -12,7 +12,9 @@
  * been seen to draw such a line right in that family
  * (setStockDrawingSupported). What that changes:
  *  - the line holds STOCK_LINE_UNITS (dkPageGeometry.ts);
- *  - short centred lines take the widths of STOCK_LINE_WIDTHS;
+ *  - a line the width table of its line layout names takes that width
+ *    (stockLineWidthRatio: STOCK_LINE_WIDTHS, STOCK_LINE_WIDTHS_1441 or
+ *    INDOPAK_LINE_WIDTHS);
  *  - a rub' el hizb mark is followed by a space (stockLineText);
  *  - JustificationService follows the reference justifier (space limits, an
  *    overfull line narrowed through `xScale`, no `bism` form on 1:1, and
@@ -74,7 +76,7 @@ export function stockMinLinePitch(fontFamily: string | undefined): number {
  * family on the 1441H print's lines; no rewayah has a family of its own) and
  * the pages Mushaf 1440 draws in this family: those of a rewayah other than
  * Hafs (getDkFontFamily); and IndoPak, the pages of renderer dk_indopak, set
- * on the 1421H print's lines.
+ * on the lines lineLayoutFor gives dk_indopak.
  */
 const STOCK_FAMILIES: readonly string[] = ['DigitalKhattV2', INDOPAK_FAMILY];
 
@@ -119,8 +121,9 @@ export function usesStockLayout(fontFamily: string | undefined): boolean {
  * own table differs on most of them, and no rule from the lines' natural
  * widths gives these. That rendering is of the Hafs text: another rewayah's
  * text on such a line can be a little wider than its width, and is then
- * narrowed like any overfull line. The IndoPak text takes the same widths:
- * it is set on the same lines, the 1421H print's.
+ * narrowed like any overfull line. A page takes the widths of the lines it
+ * is set on: the IndoPak text on these lines takes these, and IndoPak's own
+ * lines take their own table (INDOPAK_LINE_WIDTHS), in either family.
  */
 const STOCK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '1:2': 0.61,
@@ -180,6 +183,25 @@ const STOCK_LINE_WIDTHS_1441: Readonly<Record<string, number>> = {
   '602:11': 0.79,
 };
 
+type LineWidths = Readonly<Record<string, number>>;
+
+/** IndoPak's widths (gen-mushaf-tables-indopak.mjs), loaded on first use. */
+export function indopakLineWidths(): LineWidths {
+  return (
+    require('./mushafTablesIndoPak.generated') as typeof import('./mushafTablesIndoPak.generated')
+  ).INDOPAK_LINE_WIDTHS;
+}
+
+const STOCK_WIDTHS: Readonly<Record<MushafLineLayout, () => LineWidths>> = {
+  '1421': () => STOCK_LINE_WIDTHS,
+  // Madani 1421's lines differ only in where page 254 breaks lines 6 and 7,
+  // both full: the 1421H print's widths.
+  '1421r': () => STOCK_LINE_WIDTHS,
+  '1441': () => STOCK_LINE_WIDTHS_1441,
+  // IndoPak's lines have one table, the reference's, in any family.
+  indopak: indopakLineWidths,
+};
+
 /** A stock line's width as a share of the full line: 1 unless the table of
  *  its line layout names it. `lineNumber` is the layout's own, 1-indexed. */
 export function stockLineWidthRatio(
@@ -187,8 +209,7 @@ export function stockLineWidthRatio(
   lineNumber: number,
   layout: MushafLineLayout = '1421',
 ): number {
-  const widths = layout === '1441' ? STOCK_LINE_WIDTHS_1441 : STOCK_LINE_WIDTHS;
-  return widths[`${pageNumber}:${lineNumber}`] ?? 1;
+  return STOCK_WIDTHS[layout]()[`${pageNumber}:${lineNumber}`] ?? 1;
 }
 
 /** A line's text as the stock layout sets it. */

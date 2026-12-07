@@ -112,7 +112,7 @@ offsets. `buildQCFDkPageMap` relates the two layouts of a page by word id:
   selection and the mistake sheet use the same code as Digital Khatt.
 
 The Digital Khatt side of these pages stays on the 1421H lines, which this
-map is built on (`lineLayoutForRenderer('qcf_v2')` is `'1421'`). Only Madani
+map is built on (`lineLayoutFor('qcf_v2', rewayah)` is `'1421'`). Only Madani
 1441 has the data service serve the 1441H lines.
 
 A word drawn in its own colour (a mistake, Allah's name) uses the `v4-mono`

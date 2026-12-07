@@ -2,12 +2,14 @@
 /**
  * A mounted mushaf page whose text changes under it (renderer dk_v2 to
  * dk_indopak and back: the Uthmani words, then DigitalKhatt's IndoPak text,
- * on the same lines) puts every recitation overlay on the words of the text
- * it draws now: the letters of a word marked as a mistake and its underline,
- * hidden text, and the word flash of a Quran search. So does a rewayah switch.
- * getPageLines returns the same layout array for every text, so the pages
- * (SkiaPage, and MushafPageContent in ContinuousMushafView) hand the overlay
- * hooks a fresh array per text: the hooks memo on it.
+ * on the lines each renderer's pages are set on: the 1421H lines under
+ * dk_v2, IndoPak's own under dk_indopak) puts every recitation overlay on
+ * the words of the text it draws now: the letters of a word marked as a
+ * mistake and its underline, hidden text, and the word flash of a Quran
+ * search. So does a rewayah switch. getPageLines returns the same layout
+ * array for every text on the same lines, so the pages (SkiaPage, and
+ * MushafPageContent in ContinuousMushafView) hand the overlay hooks a fresh
+ * array per text: the hooks memo on it.
  *
  * Real DigitalKhattDataService over the bundled DBs (bundledDkSqlite:
  * node:sqlite, Node >= 22.13; skipped without it), and the real pages,

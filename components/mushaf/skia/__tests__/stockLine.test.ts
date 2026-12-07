@@ -315,6 +315,14 @@ describe('stockLineSetting', () => {
       expect(setting).not.toHaveProperty('lineFeatures');
     },
   );
+
+  it('sets a basmala the layout gives a width of its own (IndoPak 2:2, 0.56) as plain text at the text size', () => {
+    const setting = stockLineSetting(2, 40, 0.56);
+    expect(setting).toEqual({fontSize: 40, lineBoxSize: 40});
+    expect(setting).not.toHaveProperty('lineFeatures');
+    // A width of 1 is no width of its own: the font's form of the basmala.
+    expect(stockLineSetting(2, 40, 1)).toEqual(stockLineSetting(2, 40));
+  });
 });
 
 describe('stockLayoutWidth', () => {

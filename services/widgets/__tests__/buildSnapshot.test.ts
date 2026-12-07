@@ -10,6 +10,29 @@ import type {Track} from '@/types/audio';
 import type {Reciter} from '@/data/reciterData';
 import type {RecentlyPlayedTrack} from '@/services/player/store/recentlyPlayedStore';
 import {SURAHS} from '@/data/surahData';
+// @ai-start
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {
+  convertPage,
+  headerSurahOfPage,
+  juzOfPage,
+  pageCount,
+} from '@/services/mushaf/pageEditions';
+
+// Calls through, so that a test can tell whether a page edition was asked.
+jest.mock('@/services/mushaf/pageEditions', () => {
+  const actual = jest.requireActual<
+    typeof import('@/services/mushaf/pageEditions')
+  >('@/services/mushaf/pageEditions');
+  return {
+    ...actual,
+    convertPage: jest.fn(actual.convertPage),
+    headerSurahOfPage: jest.fn(actual.headerSurahOfPage),
+    juzOfPage: jest.fn(actual.juzOfPage),
+    pageCount: jest.fn(actual.pageCount),
+  };
+});
+// @ai-end
 
 const reciter: Reciter = {
   id: 'r1',
@@ -202,3 +225,180 @@ describe('buildSnapshot', () => {
     expect(snap.lastRead?.surahId).toBe(17);
   });
 });
+
+// @ai-start
+describe('buildSnapshot: the page edition of the last read', () => {
+  const asked = [convertPage, headerSurahOfPage, juzOfPage, pageCount].map(
+    fn => fn as jest.Mock,
+  );
+  beforeEach(() => asked.forEach(fn => fn.mockClear()));
+
+  it('writes a Madani page as before, key order included, asking no edition', () => {
+    // The three Madani cases above (page-edition decision 7, stock-layout.md).
+    const cases: Array<[Partial<SnapshotInput>, string]> = [
+      [
+        {lastReadPage: 295},
+        '{"page":295,"surahId":18,"surahName":"Al-Kahf","juz":15,"openingText":"opening"}',
+      ],
+      [
+        {lastReadPage: 293, surahIdForPage: page => (page === 293 ? 18 : null)},
+        '{"page":293,"surahId":18,"surahName":"Al-Kahf","juz":15,"openingText":"opening"}',
+      ],
+      [
+        {lastReadPage: 293, surahIdForPage: () => null},
+        '{"page":293,"surahId":17,"surahName":"Al-Isra","juz":15,"openingText":"opening"}',
+      ],
+    ];
+    for (const [overrides, json] of cases) {
+      const snap = buildSnapshot(input(overrides));
+      expect(JSON.stringify(snap.lastRead)).toBe(json);
+      // No edition is Madani (page-edition decision 1, stock-layout.md).
+      const named = buildSnapshot(
+        input({
+          ...overrides,
+          lastReadEdition: 'madani',
+          shownEdition: 'madani',
+        }),
+      );
+      expect(JSON.stringify(named)).toBe(JSON.stringify(snap));
+    }
+    asked.forEach(fn => expect(fn).not.toHaveBeenCalled());
+  });
+
+  it('shows an IndoPak page, with the Madani page that holds most of it', () => {
+    const openingTextForPage = jest.fn<string, [number, PageEdition]>(
+      () => 'opening',
+    );
+    const surahIdForPage = jest.fn<number | null, [number, PageEdition]>(
+      () => null,
+    );
+    const snap = buildSnapshot(
+      input({
+        lastReadPage: 609,
+        lastReadEdition: 'indopak',
+        shownEdition: 'indopak',
+        openingTextForPage,
+        surahIdForPage,
+      }),
+    );
+    // `page` stays a Madani page for builds that read only it (page-edition
+    // decision 5, stock-layout.md); the surah is the one IndoPak's header names
+    // on its page 609.
+    expect(JSON.stringify(snap.lastRead)).toBe(
+      '{"page":603,"surahId":112,"surahName":"Al-Ikhlas","juz":30,"openingText":"opening","edition":"indopak","editionPage":609,"pageCount":610}',
+    );
+    expect(openingTextForPage).toHaveBeenCalledWith(609, 'indopak');
+    expect(surahIdForPage).toHaveBeenCalledWith(609, 'indopak');
+    expect(isWidgetSnapshot(snap)).toBe(true);
+  });
+
+  it('labels an IndoPak page with the surah the reader named on it', () => {
+    const snap = buildSnapshot(
+      input({
+        lastReadPage: 609,
+        lastReadEdition: 'indopak',
+        shownEdition: 'indopak',
+        surahIdForPage: (page, edition) =>
+          page === 609 && edition === 'indopak' ? 109 : null,
+      }),
+    );
+    expect(snap.lastRead).toMatchObject({
+      page: 603,
+      surahId: 109,
+      surahName: SURAHS[108].name,
+      editionPage: 609,
+    });
+  });
+
+  it('shows an IndoPak page on the Madani page that holds most of it when Madani is served', () => {
+    const openingTextForPage = jest.fn<string, [number, PageEdition]>(
+      () => 'opening',
+    );
+    const surahIdForPage = jest.fn<number | null, [number, PageEdition]>(
+      () => null,
+    );
+    const snap = buildSnapshot(
+      input({
+        lastReadPage: 609,
+        lastReadEdition: 'indopak',
+        shownEdition: 'madani',
+        openingTextForPage,
+        surahIdForPage,
+      }),
+    );
+    // With no served map (before the data loads) the surah is the one Madani
+    // 603's header names, Al-Masad, the last of the three to start on it, as
+    // the served map does once loaded; not the bundled list's first one on
+    // the page, Al-Kafirun.
+    expect(JSON.stringify(snap.lastRead)).toBe(
+      '{"page":603,"surahId":111,"surahName":"Al-Masad","juz":30,"openingText":"opening"}',
+    );
+    // Both are asked for the page shown, not the page read.
+    expect(openingTextForPage).toHaveBeenCalledWith(603, 'madani');
+    expect(surahIdForPage).toHaveBeenCalledWith(603, 'madani');
+  });
+
+  it('shows a Madani page on its IndoPak page when IndoPak is served', () => {
+    const snap = buildSnapshot(
+      input({
+        lastReadPage: 293,
+        lastReadEdition: 'madani',
+        shownEdition: 'indopak',
+      }),
+    );
+    // IndoPak 292 holds most of Madani 293, and Madani 293 most of it.
+    expect(JSON.stringify(snap.lastRead)).toBe(
+      '{"page":293,"surahId":17,"surahName":"Al-Isra","juz":15,"openingText":"opening","edition":"indopak","editionPage":292,"pageCount":610}',
+    );
+  });
+
+  it('keeps the Madani page read as the page of a Madani page shown as IndoPak', () => {
+    // IndoPak 500 holds most of Madani 500, but Madani 501 holds most of
+    // IndoPak 500, and an older build would open IndoPak 501 from it. IndoPak
+    // 27 holds most of Madani 28, and Madani 27 most of IndoPak 27.
+    const shown = [500, 28].map(
+      lastReadPage =>
+        buildSnapshot(
+          input({
+            lastReadPage,
+            lastReadEdition: 'madani',
+            shownEdition: 'indopak',
+          }),
+        ).lastRead,
+    );
+    expect(shown).toMatchObject([
+      {page: 500, editionPage: 500},
+      {page: 28, editionPage: 27},
+    ]);
+  });
+
+  it('gives an IndoPak page its juz in IndoPak, not in the Madani table', () => {
+    // IndoPak starts juz 7, 11 and 30 on its pages 122, 202 and 586; the
+    // Madani table starts them on 121, 201 and 582.
+    const juz = [121, 201, 582, 585].map(
+      lastReadPage =>
+        buildSnapshot(
+          input({
+            lastReadPage,
+            lastReadEdition: 'indopak',
+            shownEdition: 'indopak',
+          }),
+        ).lastRead?.juz,
+    );
+    expect(juz).toEqual([6, 10, 29, 29]);
+  });
+
+  it('writes no last read for a number that is not an IndoPak page', () => {
+    for (const lastReadPage of [0, 611]) {
+      const snap = buildSnapshot(
+        input({
+          lastReadPage,
+          lastReadEdition: 'indopak',
+          shownEdition: 'indopak',
+        }),
+      );
+      expect(snap.lastRead).toBeNull();
+    }
+  });
+});
+// @ai-end

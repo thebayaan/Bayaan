@@ -61,3 +61,9 @@ export const MUSHAF_TABLES_SHA256 =
 // draws. It names that layout in the data identity keys in the same way.
 export const MUSHAF_TABLES_1441_SHA256 =
   '9774529dde458394463a0358f1d83aed65079f7f951039deeb3f3334cddda203';
+
+// sha256 of the data of mushafTablesIndoPak.generated.ts (the file
+// without its header): IndoPak's own 610 pages and their line widths. It
+// names that layout in the data identity keys in the same way.
+export const MUSHAF_TABLES_INDOPAK_SHA256 =
+  '3ff81c3a21df7cd1c274107183fc069916931deb448fd6808fe829a05ecfa1af';

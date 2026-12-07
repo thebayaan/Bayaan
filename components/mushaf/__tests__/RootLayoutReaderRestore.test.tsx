@@ -20,6 +20,7 @@ const mockRouter = {push: jest.fn()};
 const mockSession = {
   lastScreenWasMushaf: false,
   lastReadPage: null as null | number,
+  lastReadEdition: 'madani' as 'madani' | 'indopak',
 };
 const mockSplash = {hideAsync: jest.fn(() => Promise.resolve(true))};
 const mockShare = {
@@ -37,6 +38,7 @@ jest.mock('@/services/mushaf/MushafSessionStore', () => ({
   mushafSessionStore: {
     getLastScreenWasMushaf: () => mockSession.lastScreenWasMushaf,
     getLastReadPage: () => mockSession.lastReadPage,
+    getLastReadEdition: () => mockSession.lastReadEdition,
   },
 }));
 // The routes read the restore of the launch from two contexts. This stand-in
@@ -275,6 +277,7 @@ beforeEach(() => {
   mockSplash.hideAsync.mockClear();
   mockSession.lastScreenWasMushaf = false;
   mockSession.lastReadPage = null;
+  mockSession.lastReadEdition = 'madani';
   mockShare.hasShareIntent = false;
   mockShare.shareIntent.files = [];
   mockFonts.loaded = true;
@@ -332,6 +335,27 @@ describe('a launch that restores the reader', () => {
       params: {page: '42'},
     });
     expect(mockRoutes.homeHeld).toBe(true);
+  });
+
+  it('pushes a page of IndoPak with its edition', async () => {
+    lastScreenWasReader(609);
+    mockSession.lastReadEdition = 'indopak';
+    await launch();
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/mushaf',
+      params: {page: '609', edition: 'indopak'},
+    });
+  });
+
+  it('pushes a Madani page with no edition, as before', async () => {
+    lastScreenWasReader(30);
+    await launch();
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    // toEqual passes an `edition: undefined` too: the keys do not.
+    const [{params}] = mockRouter.push.mock.calls[0];
+    expect(params).toEqual({page: '30'});
+    expect(Object.keys(params)).toEqual(['page']);
   });
 
   it('pushes with no page when none was saved', async () => {

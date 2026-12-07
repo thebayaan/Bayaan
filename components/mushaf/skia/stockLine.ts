@@ -112,16 +112,20 @@ export interface StockLineSetting {
 /**
  * How a stock line is set on a page whose text is `fontSize` px per em: a
  * basmala line is the font's own form of the basmala, smaller than the text,
- * on every page; any other line is plain text at the text size. Every line
- * keeps the text's line box, so a basmala stands on the same baseline as a
- * line of text in its place.
- * `lineType`: QuranTextService.getLineInfo's (2 is a basmala line).
+ * unless the layout gives it a width of its own; any other line is plain text
+ * at the text size. Every line keeps the text's line box, so a basmala stands
+ * on the same baseline as a line of text in its place.
+ * `lineType` and `lineWidthRatio`: QuranTextService.getLineInfo's (2 is a
+ * basmala line).
  */
 export function stockLineSetting(
   lineType: number,
   fontSize: number,
+  lineWidthRatio = 1,
 ): StockLineSetting {
-  return lineType === 2
+  // A basmala the layout sets on a width of its own (IndoPak 2:2) is set as
+  // text, like the reference on pages 1-2; any other is the font's form of it.
+  return lineType === 2 && lineWidthRatio === 1
     ? {
         fontSize: fontSize * STOCK_BASMALA_SIZE,
         lineBoxSize: fontSize,

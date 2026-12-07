@@ -5,7 +5,8 @@
  * with (justifier-golden.mjs, compare-justifier.mjs).
  *
  * It loads, from a checkout of digitalkhatt.org (MIT, see
- * sources/SOURCES.md; commit 4213fab9 when this was written), the files
+ * sources/SOURCES.md) clean at REFERENCE_COMMIT (checkReferenceCheckout:
+ * justifier-golden.mjs and compare-justifier.mjs refuse any other), the files
  * ClientApp/src/app/components/hbmedina/just.service.ts and harfbuzz.ts,
  * compiled with this repo's TypeScript (the types dropped, nothing else
  * changed), with the checkout's hb.wasm and the loader of the harfbuzzjs
@@ -16,6 +17,8 @@
  *    and a `console` that drops what the HarfBuzz loader logs;
  *  - a line to justify is that line of a one-line page, never page 1 or 2
  *    (the reference sets the basmala of those with a feature of its own);
+ *    the IndoPak font has no such feature (`bism`), so 1:2 and 2:2 are
+ *    justified here as on their own pages;
  *  - the width a line is given reaches justifyLine as it is: the one line
  *    `const desiredWidth = FONTSIZE / fontSizeLineWidthRatio` takes it from
  *    an object in place of the ratio (no ratio gives every whole width back
@@ -26,11 +29,46 @@
  *
  * Plain Node (>= 18) and this repo's typescript; no other dependency.
  */
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
+
+/** The digitalkhatt.org commit the reference is read from. */
+export const REFERENCE_COMMIT = '4213fab9892774f74f7164c70a70dd84a14f0215';
+
+/**
+ * Throws unless `checkout` is a digitalkhatt.org checkout at
+ * REFERENCE_COMMIT with no local change: a checkout at another commit, or
+ * with edits, would change the reference without a word.
+ */
+export function checkReferenceCheckout(checkout) {
+  const git = (...args) =>
+    execFileSync('git', ['-C', checkout, ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  let head;
+  let status;
+  try {
+    head = git('rev-parse', 'HEAD').trim();
+    status = git('status', '--porcelain');
+  } catch {
+    throw new Error(
+      `[reference-justifier] ${checkout} is not a git checkout of digitalkhatt.org`,
+    );
+  }
+  if (head !== REFERENCE_COMMIT) {
+    throw new Error(
+      `[reference-justifier] ${checkout} is at ${head}, not at ${REFERENCE_COMMIT}`,
+    );
+  }
+  if (status.trim() !== '') {
+    throw new Error(`[reference-justifier] ${checkout} has local changes`);
+  }
+}
 
 const HBMEDINA = 'ClientApp/src/app/components/hbmedina';
 const QURANTEXT_SERVICE = 'ClientApp/src/app/services/qurantext.service.ts';

@@ -7,7 +7,7 @@ import {
 } from './DigitalKhattDataService';
 import {type JustResultByLine, replacer, reviver} from './JustificationService';
 import {usesStockLayout} from './dkStockLayout'; // @ai
-import {MUSHAF_LINE_LAYOUTS} from './mushafLineLayout'; // @ai
+import {lineLayoutsOf} from './mushafLineLayout'; // @ai
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 
@@ -208,9 +208,9 @@ class MushafLayoutCacheService {
    * Removes layouts whose data identity is no longer what this build loads
    * for their rewayah (left behind by a data update), and malformed `dk:`
    * keys. Returns the number of removed entries.
-   * @ai A rewayah has an identity for each line layout of the pages
-   * (mushafLineLayout.ts), and Hafs one more, that of the IndoPak text on the
-   * 1421H lines (getIndoPakTextIdentityKey): the layouts filed under any of
+   * @ai A rewayah has an identity for each line layout its pages can be set
+   * on (lineLayoutsOf, mushafLineLayout.ts), and Hafs one more, that of the
+   * IndoPak text (getIndoPakTextIdentityKey): the layouts filed under any of
    * them are kept.
    */
   pruneStaleEntries(): number {
@@ -225,7 +225,7 @@ class MushafLayoutCacheService {
       if (!currentByRewayah.has(rewayah)) {
         // @ai-start
         const current = new Set<string>();
-        for (const layout of MUSHAF_LINE_LAYOUTS) {
+        for (const layout of lineLayoutsOf(rewayah as RewayahId)) {
           try {
             const identityKey = getRewayahDataIdentityKey(
               rewayah as RewayahId,

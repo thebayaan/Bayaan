@@ -150,13 +150,17 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       // The stock text, at one size: no space is set at a size of its own and
       // no fit pass follows. A line narrower than its text is narrowed where
       // it is drawn (`xScale`); a basmala is the font's own form of it, set
-      // smaller.
+      // smaller, unless the layout gives it a width (stockLineSetting).
       const stockLine = quranTextService.getStockLine(
         pageNumber,
         lineIndex,
         fontFamily,
       );
-      const setting = stockLineSetting(lineInfo.lineType, fontSize);
+      const setting = stockLineSetting(
+        lineInfo.lineType,
+        fontSize,
+        lineInfo.lineWidthRatio,
+      );
       const strokeWidth = getArabicTextWeightStrokeWidth(
         arabicTextWeight,
         setting.fontSize,
