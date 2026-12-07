@@ -1,5 +1,4 @@
 import React, {useRef, useCallback, useMemo, useState} from 'react'; // @ai
-import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Pressable,
@@ -98,15 +97,19 @@ export default function PlaylistsScreen() {
     [sortedPlaylists, searching, query],
   );
   const totalItems = playlists.reduce((sum, p) => sum + p.itemCount, 0);
+  // The top bar's + runs the screen's add action, defined further down.
+  const addRef = useRef<() => void>(() => {});
   const renderHeaderRight = useCallback(
     () =>
       searching ? null : (
         <CollectionHeaderActions
           screen="playlists"
           onSearch={() => setSearching(true)}
+          onAdd={() => addRef.current()}
+          addLabel={t('playlistsScreen.createNew')}
         />
       ),
-    [searching],
+    [searching, t],
   );
 
   useCollectionNativeHeader({
@@ -406,6 +409,7 @@ export default function PlaylistsScreen() {
       visiblePlaylists.length, // @ai
     ],
   );
+  addRef.current = handleCreatePlaylist;
 
   if (playlists.length === 0) {
     // @ai The empty screen keeps the full screen's frame.
@@ -466,18 +470,6 @@ export default function PlaylistsScreen() {
         a: t('playlistsScreen.count', {count: playlists.length}),
         b: t('common:counts.surahs', {count: totalItems}),
       })}
-      primary={{
-        label: t('playlistsScreen.createNew'),
-        icon: (
-          <ActionGlyph
-            symbol="plus"
-            fallback="add"
-            size={17}
-            color={theme.colors.background}
-          />
-        ),
-        onPress: handleCreatePlaylist,
-      }}
       actions={renderHeaderRight()}
     />
   );

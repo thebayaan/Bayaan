@@ -199,10 +199,15 @@ export function CollectionHeaderActions({
   screen,
   onSearch,
   extra,
+  onAdd,
+  addLabel,
 }: {
   screen: CollectionScreenKey;
   onSearch?: () => void;
   extra?: React.ReactNode;
+  /** A + at the end of the bar, for screens whose one action is "add". */
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
   const {theme} = useTheme();
   const {t} = useTranslation(['collection', 'common']);
@@ -295,6 +300,24 @@ export function CollectionHeaderActions({
         </NativeMenu>
       ) : null}
       {extra}
+      {onAdd ? (
+        <Pressable
+          onPress={onAdd}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={addLabel}>
+          {Platform.OS === 'ios' ? (
+            <SymbolView
+              name="plus"
+              size={iconSize}
+              tintColor={theme.colors.text}
+              weight="medium"
+            />
+          ) : (
+            <Feather name="plus" size={iconSize} color={theme.colors.text} />
+          )}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
