@@ -147,3 +147,50 @@ it('persists canonical last-read time through the default sync cache boundary', 
   expect(mushafSessionStore.getLastReadPage()).toBe(293);
   expect(mushafSessionStore.getLastReadPageUpdatedAt('account-a')).toBe(5_000);
 });
+
+// Last-read is a page and the surah the reader header named on it.
+describe('mushafSessionStore last-read', () => {
+  it('has no surah for a page saved alone (installs from before it was saved)', () => {
+    mushafSessionStore.setLastReadPage(440);
+    expect(mushafSessionStore.getLastReadPage()).toBe(440);
+    expect(mushafSessionStore.getLastReadSurahId()).toBeNull();
+  });
+
+  it('returns the surah saved with the page', () => {
+    mushafSessionStore.setLastRead(440, 36);
+    expect(mushafSessionStore.getLastReadPage()).toBe(440);
+    expect(mushafSessionStore.getLastReadSurahId()).toBe(36);
+  });
+
+  it('follows the latest save', () => {
+    mushafSessionStore.setLastRead(440, 36);
+    mushafSessionStore.setLastRead(604, 112);
+    expect(mushafSessionStore.getLastReadPage()).toBe(604);
+    expect(mushafSessionStore.getLastReadSurahId()).toBe(112);
+  });
+
+  it('never pairs a page saved alone with an earlier page surah', () => {
+    mushafSessionStore.setLastRead(440, 36);
+    mushafSessionStore.setLastReadPage(30);
+    expect(mushafSessionStore.getLastReadPage()).toBe(30);
+    expect(mushafSessionStore.getLastReadSurahId()).toBeNull();
+  });
+
+  it('never pairs a page from another device with this device surah', () => {
+    useQfSyncStore.setState({activeAccountId: 'account-a'});
+    mushafSessionStore.setLastRead(440, 36);
+    mushafSessionStore.setLastReadPageFromSync('account-a', 30);
+    expect(mushafSessionStore.getLastReadPage()).toBe(30);
+    expect(mushafSessionStore.getLastReadSurahId()).toBeNull();
+  });
+
+  it('keeps each account surah apart from the signed-out one', () => {
+    mushafSessionStore.setLastRead(440, 36);
+    useQfSyncStore.setState({activeAccountId: 'account-a'});
+    mushafSessionStore.setLastRead(604, 112);
+    expect(mushafSessionStore.getLastReadSurahId()).toBe(112);
+    useQfSyncStore.setState({activeAccountId: null});
+    expect(mushafSessionStore.getLastReadPage()).toBe(440);
+    expect(mushafSessionStore.getLastReadSurahId()).toBe(36);
+  });
+});

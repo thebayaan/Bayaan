@@ -18,7 +18,10 @@ import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {
   getActualFontSize,
   getDisplayValue,
+  isRendererCompatibleWithRewayah,
+  REWAYAH_FALLBACK_RENDERER,
   useMushafSettingsStore,
+  type MushafRenderer,
 } from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {useTafseerStore} from '@/store/tafseerStore';
@@ -132,8 +135,10 @@ export function captureSettingsDocuments(): SettingsDocuments {
       reciterPreferences: settings.reciterPreferences,
       mushafRewayatId: mushafPlayer.rewayatId,
       mushafReciterName: mushafPlayer.reciterName,
-      verseRepeatCount: mushafPlayer.verseRepeatCount,
-      rangeRepeatCount: mushafPlayer.rangeRepeatCount,
+      // The repeat choice saved in the play options, not the counts of the
+      // playback running now (which a verse's one-off Repeat also sets).
+      verseRepeatCount: mushafPlayer.savedVerseRepeatCount,
+      rangeRepeatCount: mushafPlayer.savedRangeRepeatCount,
       repeatMode: player.settings.repeatMode,
       shuffle: player.settings.shuffle,
       skipSilence: player.settings.skipSilence,
@@ -218,10 +223,8 @@ export function applyRemotePreferences(
     );
   }
   if (typeof styles.showTajweedRules === 'boolean') {
-    mushafPatch.showTajweed =
-      useMushafSettingsStore.getState().mushafRenderer === 'qcf_v2'
-        ? false
-        : styles.showTajweedRules;
+    // Mushaf 1440 draws Tajweed too, so the preference applies as it is.
+    mushafPatch.showTajweed = styles.showTajweedRules;
   }
 
   if (Object.keys(mushafPatch).length > 0) {
@@ -370,10 +373,15 @@ export async function applySettingsDocuments(
   checkCurrent();
   if (mushafPatch) {
     const state = useMushafSettingsStore.getState();
-    const renderer = mushafPatch.mushafRenderer ?? state.mushafRenderer;
-    const rewayah = (
-      renderer === 'qcf_v2' ? 'hafs' : (mushafPatch.rewayah ?? state.rewayah)
-    ) as RewayahId;
+    // Every rewayah reads under every renderer except IndoPak, which draws
+    // Hafs only. There the rewayah wins, as in the reader's own settings: the
+    // renderer moves to the Madani fallback.
+    const rewayah = (mushafPatch.rewayah ?? state.rewayah) as RewayahId;
+    const renderer = (mushafPatch.mushafRenderer ??
+      state.mushafRenderer) as MushafRenderer;
+    if (!isRendererCompatibleWithRewayah(renderer, rewayah)) {
+      mushafPatch.mushafRenderer = REWAYAH_FALLBACK_RENDERER;
+    }
     if (
       rewayah !== state.rewayah ||
       rewayah !== digitalKhattDataService.rewayah ||
@@ -428,6 +436,10 @@ export async function applySettingsDocuments(
   }
   if (documents.mushaf) {
     const patch = mushafPatch!;
+    // The rewayah first: the renderer setter keeps IndoPak to Hafs.
+    if (typeof patch.rewayah === 'string') {
+      useMushafSettingsStore.setState({rewayah: patch.rewayah as RewayahId});
+    }
     if (typeof patch.mushafRenderer === 'string') {
       useMushafSettingsStore
         .getState()
@@ -448,14 +460,6 @@ export async function applySettingsDocuments(
       delete patch.selectedTranslationId;
     }
     useMushafSettingsStore.setState(patch);
-    const state = useMushafSettingsStore.getState();
-    if (state.mushafRenderer === 'qcf_v2') {
-      useMushafSettingsStore.setState({
-        showTajweed: false,
-        rewayah: 'hafs',
-        showRewayahDiffs: false,
-      });
-    }
   }
   if (documents.audio) {
     const patch = sanitizeRemoteDocument('audio', documents.audio);
@@ -488,10 +492,10 @@ export async function applySettingsDocuments(
         ? {reciterName: patch.mushafReciterName}
         : {}),
       ...(typeof patch.verseRepeatCount === 'number'
-        ? {verseRepeatCount: patch.verseRepeatCount}
+        ? {savedVerseRepeatCount: patch.verseRepeatCount}
         : {}),
       ...(typeof patch.rangeRepeatCount === 'number'
-        ? {rangeRepeatCount: patch.rangeRepeatCount}
+        ? {savedRangeRepeatCount: patch.rangeRepeatCount}
         : {}),
     });
     const currentPlayer = usePlayerStore.getState();

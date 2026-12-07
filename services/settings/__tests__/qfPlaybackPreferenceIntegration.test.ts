@@ -89,9 +89,10 @@ test('cloud quarter-speed survives real store application, persistence, playback
   await applySettingsDocuments({
     audio: {verseRepeatCount: 0, rangeRepeatCount: 0},
   });
+  // The saved play-options choice, not the counts of a running playback.
   expect(useMushafPlayerStore.getState()).toMatchObject({
-    verseRepeatCount: 0,
-    rangeRepeatCount: 0,
+    savedVerseRepeatCount: 0,
+    savedRangeRepeatCount: 0,
   });
   expect(captureSettingsDocuments().audio).toMatchObject({
     verseRepeatCount: 0,

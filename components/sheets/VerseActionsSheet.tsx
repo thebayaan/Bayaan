@@ -1,11 +1,10 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react'; // @ai
 import {
   View,
   Text,
   Pressable,
   StyleSheet,
   useWindowDimensions, // @ai
-  BackHandler,
   Platform,
   LayoutAnimation,
   UIManager,
@@ -15,10 +14,14 @@ import {
 } from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {useAnnotationSheetScope} from '@/hooks/useAnnotationSheetScope';
 import {Theme} from '@/utils/themeUtils';
-import {SheetProps, SheetManager, ScrollView} from 'react-native-actions-sheet';
-import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
+import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import ActionSheet, {
+  CARD_BOTTOM_PADDING, // @ai
+  type AdaptiveActionSheetProps, // @ai
+} from '@/components/sheets/AdaptiveActionSheet';
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
@@ -42,12 +45,18 @@ import {
 import Color from 'color';
 import {router} from 'expo-router';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+// @ai-start
+import {
+  isReaderOpen,
+  useMushafNavigationStore,
+} from '@/store/mushafNavigationStore';
+// @ai-end
 import {
   resolvePlayFromHere, // @ai
   useTimestampStore,
 } from '@/store/timestampStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
-import {getTranslationPlainText} from '@/utils/translationLookup';
+import {loadPlainTranslations} from '@/services/translation/plainTranslations'; // @ai
 import {translationPlainText} from '@/utils/translationText';
 import * as Clipboard from 'expo-clipboard';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
@@ -63,6 +72,7 @@ import {
   formatVerseCopyText,
   joinTranslationParts,
   qulVerseKey,
+  requestHafsKeys, // @ai
   resolveSelectionTexts,
   selectionPlaybackKeys,
   selectionTranslationParts,
@@ -88,16 +98,36 @@ import {NoteContent} from './verse-actions/NoteContent';
 import {ShareContent} from './verse-actions/ShareContent';
 import {SimilarVersesContent} from './verse-actions/SimilarVersesContent';
 import {TranslationContent} from './verse-actions/TranslationContent';
+import {TranslationsDialog} from './verse-actions/TranslationsDialog'; // @ai
 import {TafseerContent} from './verse-actions/TafseerContent';
 import {ThemeContent} from './verse-actions/ThemeContent';
 import {WBWContent} from './verse-actions/WBWContent';
+// @ai-start
+import {WordStudyContent} from './verse-actions/WordStudyContent';
+// @ai-start
+import {RootSearchContent} from './verse-actions/RootSearchContent';
+// @ai-end
+import type {WordRef} from './verse-actions/wordStudy';
+import {
+  hafsVerseWordParts,
+  selectionWordParts,
+  type WordStudySubject,
+} from './verse-actions/verseUnitScreens';
+// @ai-end
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
 // @ai-end
+import {useKeyCommands} from '@/hooks/useKeyCommands';
+import {
+  keyCommandsSupported,
+  type KeyBinding,
+  type KeyId,
+} from '@/services/keyboard/keyCommands';
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
+import {SheetScrollView} from './verse-actions/sheetGestures';
 
 const surahData = require('@/data/surahData.json');
 
@@ -111,6 +141,8 @@ type ActiveScreen =
   | 'tafseer'
   | 'theme'
   | 'wbw'
+  | 'words' // @ai: Word Study (was the I'rab screen)
+  | 'root' // @ai: root search from Word Study
   | 'community-reflections'
   | null;
 
@@ -125,6 +157,8 @@ const SCREEN_TITLE_KEYS = {
   tafseer: 'verseActions.tafseer',
   theme: 'verseActions.theme',
   wbw: 'verseActions.wordByWord',
+  words: 'verseActions.wordStudy',
+  root: 'verseActions.rootSearch',
   'community-reflections': 'verseActions.communityReflections',
 } as const;
 // @ai-end
@@ -134,7 +168,29 @@ const SCREEN_TITLE_KEYS = {
 // Read from useWindowDimensions at render, not once at import: the Mushaf
 // rotates, and a portrait height overflows the screen in landscape.
 const SHEET_HEIGHT_FRACTION = 0.85;
+
+// Why the sheet is asked to close (the library's CloseRequestType, which its
+// package entry does not export): a swipe, a backdrop tap, or BACK_PRESS:
+// Android's back button, its back gesture or a hardware keyboard's Escape.
+type CloseRequest = Parameters<
+  NonNullable<AdaptiveActionSheetProps['onRequestClose']>
+>[0];
+const BACK_PRESS = 1 as CloseRequest;
 // @ai-end
+
+// iPad keys that act on the screen under the sheet: the reader's page turns
+// (Space, Shift-Space, the arrows) and the full player's seeks (the arrows).
+// The sheet covers them while it shows; Word Study binds the arrows itself.
+// A cover never takes an app-wide key, so over the full player, where Space
+// is the app-wide play / pause, Space still plays and pauses.
+const NO_KEY_BINDINGS: readonly KeyBinding[] = [];
+const COVERED_KEYS: readonly KeyId[] = [
+  'space',
+  'shift-space',
+  'left',
+  'right',
+];
+const COVERED_KEYS_WORD_STUDY: readonly KeyId[] = ['space', 'shift-space'];
 
 // Enable LayoutAnimation on Android
 if (
@@ -204,9 +260,37 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {isScopeCurrent, scopeIsCurrent} =
     useAnnotationSheetScope('verse-actions');
   const {height: windowHeight} = useWindowDimensions(); // @ai
+  const {isTablet} = useResponsive(); // @ai
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
-  const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(null);
+  // @ai-start
+  // Word Study only (payload.wordStudyOnly): the words of something that is
+  // no verse of the sheet's rewayah (the unnumbered Fatiha basmala of the
+  // Madani and Basri counts). The sheet shows Word Study and root search
+  // alone: no verse is selected or waited for, the verse menu (whose
+  // actions act on verses) is never shown, and back from Word Study closes
+  // the sheet.
+  const wordStudyOnly = props.payload?.wordStudyOnly === true;
+  // A word long-press opens the sheet on Word Study at that word. The sheet
+  // unmounts when hidden, so this runs on every show.
+  const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(
+    props.payload?.initialScreen === 'words' || wordStudyOnly ? 'words' : null,
+  );
+  // iPad: the translations picker open over the card (the gear on the
+  // Translation and Tafsir screens). @ai
+  const [translationsOpen, setTranslationsOpen] = useState(false);
+  // The word Word Study opens on (Hafs verse + word-by-word position).
+  const [wordTarget, setWordTarget] = useState<WordRef | undefined>(
+    props.payload?.word,
+  );
+  // The root (and lemma) the root screen shows.
+  const [rootTarget, setRootTarget] = useState<{
+    root: string;
+    lemma: string | null;
+  } | null>(null);
+  // @ai-end
+  // Word Study opened by a long-press in Word by Word goes back there.
+  const [wordStudyFromWbw, setWordStudyFromWbw] = useState(false);
 
   const setActiveScreen = useCallback((screen: ActiveScreen) => {
     LayoutAnimation.configureNext(
@@ -253,6 +337,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     }),
     [resolvedRewayah, verseKey, surahNumber, ayahNumber, verseKeys, unitKeys],
   );
+  // Word Study only selects nothing: in that mode this selection and the
+  // texts below are never read (for the basmala, which is no verse, they
+  // never become ready). The hooks still run, as hooks do; what they load
+  // is the rewayah's verse units and words, which the basmala row was drawn
+  // from.
   const selection = useVerseSelection(selectionRequest);
   const readySelection = selection.status === 'ready' ? selection : null;
   const isRange = readySelection
@@ -273,17 +362,27 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // Hafs verse; any other selection uses the selected translation for every
   // Hafs verse, so one copy never mixes two translations.
   const translationFor = useCallback(
-    (ready: ReadyVerseSelection) => {
+    async (ready: ReadyVerseSelection) => {
       const parts = selectionTranslationParts(ready);
       const callerTranslation =
         parts.length === 1 && parts[0].hafsKey === verseKey
           ? payload?.translation
           : undefined;
-      // Copied text is plain: QF markup and footnote markers never reach it.
-      return joinTranslationParts(parts, hafsKey =>
-        callerTranslation
-          ? translationPlainText(callerTranslation)
-          : getTranslationPlainText(hafsKey, selectedTranslationId),
+      // Plain text: the stored text carries footnote markers, which pasted
+      // as `<sup foot_note="…">1</sup>` in the middle of the verse.
+      if (callerTranslation) {
+        return joinTranslationParts(parts, () =>
+          translationPlainText(callerTranslation),
+        );
+      }
+      // Also reads a downloaded translation from its database when it is
+      // not in memory yet (right after launch), instead of copying none.
+      return joinTranslationParts(
+        parts,
+        await loadPlainTranslations(
+          parts.map(part => part.hafsKey),
+          selectedTranslationId,
+        ),
       );
     },
     [verseKey, payload?.translation, selectedTranslationId],
@@ -327,6 +426,28 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
         : undefined,
     [readySelection],
   );
+
+  // What Word Study studies: the selected verses' words (another rewayah's
+  // cut to its own words), or in Word Study only mode the payload's Hafs
+  // verses (the basmala: Hafs 1:1), from the payload alone and captioned
+  // as another rewayah's are ("Hafs 1:1"): no selection can name them.
+  const wordStudy = useMemo<WordStudySubject | null>(() => {
+    if (wordStudyOnly) {
+      return {
+        rewayah: resolvedRewayah,
+        parts: hafsVerseWordParts(
+          requestHafsKeys(selectionRequest),
+          resolvedRewayah,
+        ),
+      };
+    }
+    return readySelection
+      ? {
+          rewayah: readySelection.rewayah,
+          parts: selectionWordParts(readySelection),
+        }
+      : null;
+  }, [wordStudyOnly, resolvedRewayah, selectionRequest, readySelection]);
   // @ai-end
 
   const handleToggleBookmark = useCallback(async () => {
@@ -423,7 +544,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       await Clipboard.setStringAsync(
         formatVerseCopyText(
           joinVerseTexts(result.texts),
-          translationFor(ready),
+          await translationFor(ready),
           formatQuranCitation(ready.label, result.rewayah),
         ),
       );
@@ -464,6 +585,26 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('wbw');
   }, []);
 
+  // @ai-start
+  // The row opens Word Study on the selection's first word.
+  const handleWordStudy = useCallback(() => {
+    setWordTarget(undefined);
+    setWordStudyFromWbw(false);
+    setActiveScreen('words');
+  }, [setActiveScreen]);
+
+  // A long-press in the Word by Word screen studies that word (Word Study
+  // opens on the selection's first word when it is not one of its words).
+  const handleOpenWord = useCallback(
+    (word: WordRef) => {
+      setWordTarget(word);
+      setWordStudyFromWbw(true);
+      setActiveScreen('words');
+    },
+    [setActiveScreen],
+  );
+  // @ai-end
+
   // RFC-018 — open the community-reflections popup. Only reachable when a
   // fork wires branding.communityReflectionsProvider (the row is gated).
   const handleCommunityReflections = useCallback(() => {
@@ -476,8 +617,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
   // @ai-start
   // QUL data is per Hafs verse: offered for a single verse that is exactly
-  // one whole Hafs verse (Hafs: the payload's verse, as before).
-  const qulKey = qulVerseKey(selection, {surahNumber, ayahNumber});
+  // one whole Hafs verse (Hafs: the payload's verse, as before). Word Study
+  // only has no verse, so nothing to look up.
+  const qulKey = wordStudyOnly
+    ? null
+    : qulVerseKey(selection, {surahNumber, ayahNumber});
 
   useEffect(() => {
     if (!qulKey) return;
@@ -676,16 +820,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     const trackRewayatId = currentTrack?.rewayatId;
     const trackReciterName = currentTrack?.reciterName;
 
-    const page =
-      digitalKhattDataService.getPageForVerse(firstKey) ||
-      useMushafPlayerStore.getState().currentPage ||
-      1;
-
     const mushafStore = useMushafPlayerStore.getState();
     if (trackRewayatId && trackReciterName) {
       mushafStore.setReciter(trackRewayatId, trackReciterName);
     }
-    useMushafPlayerStore.setState({currentPage: page});
 
     if (playerState.playback.state === 'playing') {
       playerState.pause();
@@ -694,50 +832,155 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     await SheetManager.hide(props.sheetId);
     playerState.setSheetMode('hidden');
 
-    useMushafPlayerStore.setState({
-      currentPage: page,
-      pendingStartVerseKey: firstKey,
-    });
+    useMushafPlayerStore.setState({pendingStartVerseKey: firstKey});
     // Start at the selected verse itself, in its own rewayah. @ai
     if (ready.units) mushafStore.setPendingStart(ready.units[0]);
 
+    // @ai-start
+    // The player can show this sheet before the Mushaf data loads, and a page
+    // lookup here then gave an old page or page 1. Open the reader at once with
+    // the verse and no page. The reader opens the page of the verse and shows
+    // the options when the data is ready (app/mushaf.tsx).
     router.push({
       pathname: '/mushaf',
       params: {
-        page: String(page),
         surah: String(sNum),
         ayah: String(aNum),
-        ...(anchorKey !== null ? {anchor: anchorKey} : {}), // @ai
+        ...(anchorKey !== null ? {anchor: anchorKey} : {}),
+        playerOptions: '1',
       },
     });
-
-    SheetManager.show('mushaf-player-options', {
-      payload: {currentPage: page},
-    });
+    // @ai-end
   }, [readySelection, requireSelection, props.sheetId]); // @ai
 
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !activeScreen) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+  // @ai-start
+  // Root search from Word Study: the root's ayahs in the sheet. Back returns
+  // to the word whose root was pressed.
+  const handleRootPress = useCallback(
+    (root: string, lemma: string | null, word: WordRef) => {
+      setWordTarget(word);
+      setRootTarget({root, lemma});
+      setActiveScreen('root');
+    },
+    [setActiveScreen],
+  );
+
+  // @ai-end
+
+  // @ai-start
+  // Back from a screen (the back row and Android's back button): root
+  // search returns to Word Study, and Word Study opened by a long-press in
+  // Word by Word to Word by Word; any other screen to the verse menu, or,
+  // in Word Study only mode (no verse, so no menu), closes the sheet.
+  const handleBack = useCallback(() => {
+    if (activeScreen === 'root') {
+      setActiveScreen('words');
+    } else if (activeScreen === 'words' && wordStudyFromWbw) {
+      setWordStudyFromWbw(false);
+      setActiveScreen('wbw');
+    } else if (wordStudyOnly) {
+      hideCurrentSheet();
+    } else {
       setActiveScreen(null);
-      return true;
-    });
-    return () => sub.remove();
-  }, [activeScreen]);
+    }
+  }, [
+    activeScreen,
+    wordStudyFromWbw,
+    wordStudyOnly,
+    setActiveScreen,
+    hideCurrentSheet,
+  ]);
+  // Back closes the sheet from the verse menu, and from Word Study in Word
+  // Study only mode; anywhere else it steps back a screen.
+  const backCloses =
+    !activeScreen || (wordStudyOnly && activeScreen === 'words');
+
+  // Android's back button and back gesture. The sheet is a Modal, which
+  // takes the back press itself (BackHandler never hears it while the sheet
+  // is up) and asks onRequestClose whether to close: a screen steps back
+  // instead (false). A swipe or a backdrop tap still closes the sheet from
+  // any screen. The library memoizes its back handler without
+  // onRequestClose among its dependencies, so it can call an older one:
+  // this one never changes and reads the latest render.
+  const backRef = useRef({backCloses, handleBack});
+  backRef.current = {backCloses, handleBack};
+  const handleRequestClose = useCallback((type: CloseRequest) => {
+    const {backCloses: closes, handleBack: back} = backRef.current;
+    if (type !== BACK_PRESS || closes) return true;
+    back();
+    return false;
+  }, []);
+  // @ai-end
+
+  // A hardware keyboard (iPad): the keys that would turn the reader's page
+  // or seek the player behind the sheet do nothing while it shows. Word
+  // Study, when it is on screen (not while it waits for the selection),
+  // binds the arrows itself; its layer may be added before this one.
+  const wordStudyShown =
+    activeScreen === 'words' &&
+    wordStudy !== null &&
+    (wordStudyOnly || pendingSelection === null);
+  useKeyCommands(NO_KEY_BINDINGS, keyCommandsSupported(), {
+    covers: wordStudyShown ? COVERED_KEYS_WORD_STUDY : COVERED_KEYS,
+  });
 
   const handleOnClose = useCallback(() => {
-    setActiveScreen(null);
+    // @ai-start
+    // Word Study only selected no verse and has no menu to return to: the
+    // screen stays as it is while the sheet leaves, and a selection another
+    // surface made is left alone.
+    if (wordStudyOnly) return;
+    // @ai-end
+    // @ai No LayoutAnimation on close. The sheet library calls onClose in the
+    // task that unmounts the sheet's React Native Modal, so an animation
+    // configured here also covers that unmount. On iOS (React Native 0.88.1),
+    // when "Play from Here" started playback at the same time, the animation
+    // lost the removal of the Modal host: UIKit kept the Modal's empty
+    // full-screen view on top, and the Mushaf ignored every touch until a
+    // restart. Screen changes inside the open sheet still animate.
+    setActiveScreenRaw(null);
     useVerseSelectionStore.getState().clearSelection();
     useMushafVerseSelectionStore.getState().clearSelection();
-  }, []);
+  }, [wordStudyOnly]); // @ai
 
   const handleDismiss = useCallback(() => {
     hideCurrentSheet();
   }, [hideCurrentSheet]);
 
-  const handleBack = useCallback(() => {
-    setActiveScreen(null);
-  }, []);
+  // @ai-start
+  // A result tapped in Similar Verses / Shared Phrases opens that verse in
+  // the mushaf.
+  const handleOpenVerseInReader = useCallback(
+    async (targetVerseKey: string, page: number) => {
+      // Close first and wait for it. Closing clears the mushaf selection
+      // (handleOnClose), about 200 ms later: asked for before that, the
+      // reader jumped to the page but the verse it had just lit went dark.
+      await SheetManager.hide(props.sheetId);
+      if (isReaderOpen()) {
+        // From the full player, the open reader is under it: close the player
+        // too, or the reader jumps and flashes the verse out of sight.
+        if (source === 'player') {
+          usePlayerStore.getState().setSheetMode('hidden');
+        }
+        useMushafNavigationStore
+          .getState()
+          .navigateTo({page, verseKey: targetVerseKey});
+        return;
+      }
+      // No reader is open: the sheet was opened from the audio player. The
+      // request went to a store only the reader reads, so the tap did
+      // nothing, and the request replayed the next time the reader opened.
+      // Open the reader at the verse instead, as the other ways into it do.
+      const [surah, ayah] = targetVerseKey.split(':');
+      usePlayerStore.getState().setSheetMode('hidden');
+      router.push({
+        pathname: '/mushaf',
+        params: {page: String(page), surah, ayah},
+      });
+    },
+    [props.sheetId, source],
+  );
+  // @ai-end
 
   if (!payload) return null;
 
@@ -747,6 +990,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     activeScreen === 'tafseer' ||
     activeScreen === 'theme' ||
     activeScreen === 'wbw' ||
+    activeScreen === 'words' || // @ai
+    activeScreen === 'root' || // @ai
     activeScreen === 'community-reflections';
 
   return (
@@ -758,10 +1003,18 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       ]}
       indicatorStyle={activeScreen ? {height: 0} : styles.indicator}
       gestureEnabled={true}
+      onRequestClose={handleRequestClose} // @ai
       onClose={handleOnClose}>
       {scopeIsCurrent && (
-        <View style={[styles.container, activeScreen && {flex: 1}]}>
-          {!activeScreen && (
+        <View
+          style={[
+            styles.container,
+            isTablet &&
+              (activeScreen ? styles.tabletScreen : styles.tabletMenu), // @ai
+            activeScreen && {flex: 1},
+          ]}>
+          {/* @ai-start: Word Study only names no verse: no header, no menu */}
+          {!activeScreen && !wordStudyOnly && (
             <View style={styles.header}>
               <Text style={styles.surahName}>{surahName}</Text>
               <Text style={styles.verseRef}>
@@ -769,6 +1022,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               </Text>
             </View>
           )}
+          {/* @ai-end */}
 
           {activeScreen ? (
             <>
@@ -776,6 +1030,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 <Pressable
                   onPress={handleBack}
                   accessibilityRole="button" // @ai
+                  // @ai-start: named by its screen; says so when it closes the sheet
+                  accessibilityHint={
+                    backCloses ? t('common:actions.close') : undefined
+                  }
+                  // @ai-end
                   style={({pressed}) => [
                     styles.backRow,
                     pressed && {opacity: 0.6},
@@ -798,6 +1057,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   <Pressable
                     onPress={() => {
                       lightHaptics();
+                      // @ai-start
+                      // iPad: the picker opens over this card, which stays
+                      // on this screen for when it closes.
+                      if (isTablet) {
+                        setTranslationsOpen(true);
+                        return;
+                      }
+                      // @ai-end
                       hideCurrentSheet();
                       usePlayerStore.getState().setSheetMode('hidden');
                       setTimeout(() => {
@@ -824,10 +1091,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               </View>
               {/* @ai-start */}
               {/* Every screen acts on the selected verses; until another
-                  rewayah's verses can be named, a screen shows why instead
-                  (never Hafs numbers under that rewayah's name). Hafs is
-                  always ready. */}
-              {pendingSelection ? (
+                rewayah's verses can be named, a screen shows why instead
+                (never Hafs numbers under that rewayah's name). Hafs is
+                always ready. Word Study only studies words no verse holds:
+                it never waits for a selection. */}
+              {pendingSelection && !wordStudyOnly ? (
                 <SelectionPendingView
                   selection={pendingSelection}
                   theme={theme}
@@ -867,9 +1135,30 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       ayahNumber={ayahNumber}
                       rewayah={resolvedRewayah}
                       unitStart={unitStart}
+                      onOpenWord={handleOpenWord} // @ai
                       onBack={handleBack}
                     />
                   )}
+                  {/* @ai-start */}
+                  {/* The selected verses' words, in the sheet's rewayah
+                    (another rewayah steps through its Hafs words), or Word
+                    Study only's words. A root opens root search below. */}
+                  {activeScreen === 'words' && wordStudy && (
+                    <WordStudyContent
+                      study={wordStudy}
+                      initialWord={wordTarget}
+                      onRootPress={handleRootPress}
+                    />
+                  )}
+                  {activeScreen === 'root' && rootTarget && (
+                    <RootSearchContent
+                      sheetId={props.sheetId}
+                      root={rootTarget.root}
+                      initialLemma={rootTarget.lemma ?? undefined}
+                      rewayah={resolvedRewayah}
+                    />
+                  )}
+                  {/* @ai-end */}
                   {activeScreen === 'community-reflections' &&
                     readySelection && (
                       // Reflections are per Hafs verse: the one holding the
@@ -925,17 +1214,22 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       rewayah={resolvedRewayah} // @ai
                       onDone={handleDismiss}
                       hafsReferences={resolvedRewayah !== 'hafs'}
+                      onOpenVerse={handleOpenVerseInReader}
                     />
                   )}
                 </>
               ) : null}
               {/* @ai-end */}
             </>
-          ) : (
-            <ScrollView
+          ) : wordStudyOnly ? null /* @ai — never the verse menu */ : (
+            <SheetScrollView
               showsVerticalScrollIndicator={false}
-              bounces={false}
-              contentContainerStyle={{paddingBottom: moderateScale(10)}}>
+              contentContainerStyle={{
+                // On iPad the menu scrolls into the card's bottom padding, so
+                // its end keeps that padding once scrolled to. @ai
+                paddingBottom:
+                  moderateScale(10) + (isTablet ? CARD_BOTTOM_PADDING : 0),
+              }}>
               {/* LISTEN */}
               <View style={styles.card}>
                 <Pressable
@@ -1127,10 +1421,31 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     </Pressable>
                   </>
                 ) : null}
+                {/* @ai-start */}
+                {/* Word Study (was I'rab): one verse or several. After Word by
+                  Word for one verse; second, after Translation, for a range. */}
+                <View style={styles.divider} />
+                <Pressable
+                  accessibilityRole="button"
+                  style={({pressed}) => [
+                    styles.option,
+                    pressed && styles.optionPressed,
+                  ]}
+                  onPress={handleWordStudy}>
+                  <MaterialCommunityIcons
+                    name="file-tree-outline"
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.optionText}>
+                    {t('verseActions.wordStudy')}
+                  </Text>
+                </Pressable>
+                {/* @ai-end */}
                 {/* RFC-018 — Community Reflections row. Gated on a fork wiring
-                    branding.communityReflectionsProvider (so Bayaan never shows
-                    it) and single-ayah selection. Same predicate as the inline
-                    slot + settings toggle; no new seam. */}
+                  branding.communityReflectionsProvider (so Bayaan never shows
+                  it) and single-ayah selection. Same predicate as the inline
+                  slot + settings toggle; no new seam. */}
                 {branding.communityReflectionsProvider && !isRange ? (
                   <>
                     <View style={styles.divider} />
@@ -1240,9 +1555,16 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Text>
                 </Pressable>
               </View>
-            </ScrollView>
+            </SheetScrollView>
           )}
         </View>
+      )}
+      {/* @ai */}
+      {isTablet && scopeIsCurrent && (
+        <TranslationsDialog
+          visible={translationsOpen}
+          onClose={() => setTranslationsOpen(false)}
+        />
       )}
     </ActionSheet>
   );
@@ -1270,6 +1592,29 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(20),
       paddingBottom: moderateScale(30),
     },
+    // @ai-start
+    // On iPad the card has a max height; shrink to it so the menu scrolls
+    // instead of running off the card. The menu drops the phone sheet's
+    // bottom padding and runs to the card's bottom edge, so rows that fit
+    // before still show at rest; the scroll content adds the card's padding
+    // back at its end.
+    tabletMenu: {
+      flexShrink: 1,
+      paddingBottom: 0,
+      marginBottom: -CARD_BOTTOM_PADDING,
+    },
+    // A screen fills the card's fixed height, and may also shrink to it:
+    // switching from the menu, the container keeps the height it measured
+    // for the menu as its flex basis (seen on the iPad simulator, Fabric),
+    // which without shrinking ran the screens' Prev / Next footers past the
+    // card's bottom edge. Like the menu it drops the phone sheet's bottom
+    // padding, so a footer ends on its own padding plus the card's.
+    tabletScreen: {
+      flexShrink: 1,
+      paddingBottom: 0,
+      marginBottom: 0,
+    },
+    // @ai-end
     header: {
       alignItems: 'center',
       marginTop: moderateScale(4),
@@ -1285,7 +1630,7 @@ const createStyles = (theme: Theme) =>
     verseRef: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
     },
     card: {

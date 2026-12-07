@@ -1,10 +1,54 @@
 name: Test
 
+# @ai-start
+# Skip Jest on pure documentation changes, while keeping docs that tests
+# assert against (THIRD_PARTY_LICENSES.md, docs/research/*, scripts/*/SOURCES.md).
 on:
   push:
     branches: [main, develop, feature/qf-integration]
+    paths-ignore:
+      - 'docs/rfcs/**'
+      - 'docs/design/**'
+      - 'docs/plans/**'
+      - 'docs/features/**'
+      - 'docs/development/**'
+      - 'docs/deployment/**'
+      - 'docs/contributing/**'
+      - 'docs/architecture/**'
+      - 'docs/testing/**'
+      - 'docs/i18n/**'
+      - 'docs/catalog/**'
+      - 'docs/android-perf/**'
+      - 'docs/superpowers/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE*'
   pull_request:
     branches: [main, develop, feature/qf-integration]
+    paths-ignore:
+      - 'docs/rfcs/**'
+      - 'docs/design/**'
+      - 'docs/plans/**'
+      - 'docs/features/**'
+      - 'docs/development/**'
+      - 'docs/deployment/**'
+      - 'docs/contributing/**'
+      - 'docs/architecture/**'
+      - 'docs/testing/**'
+      - 'docs/i18n/**'
+      - 'docs/catalog/**'
+      - 'docs/android-perf/**'
+      - 'docs/superpowers/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'CHANGELOG.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE*'
+# @ai-end
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -118,18 +118,16 @@ const mockOpenDatabaseAsync = jest.fn(
   async (databaseName: string) => new ExpoSqliteWasmDatabase(databaseName),
 );
 
-import type {ReactTestRenderer} from 'react-test-renderer';
+import type {HighlightColor} from '@/types/verse-annotations';
 import type {QfSyncLifecycleContext} from '@/services/sync/qfSyncLifecycle';
 import {loadWaSqlite} from '@/test-utils/waSqlite';
 
-let React: typeof import('react');
 let renderer: typeof import('react-test-renderer');
 let act: typeof import('react-test-renderer').act;
 let verseAnnotationDatabase: typeof import('@/services/database/VerseAnnotationDatabase').verseAnnotationDatabase;
 let qfSyncDatabaseService: typeof import('@/services/sync/qfSyncDatabaseService').qfSyncDatabaseService;
 let QfSyncLifecycle: typeof import('@/services/sync/qfSyncLifecycle').QfSyncLifecycle;
 let verseAnnotationService: typeof import('@/services/verse-annotations/VerseAnnotationService').verseAnnotationService;
-let useVerseActions: typeof import('@/hooks/useVerseActions').useVerseActions;
 let useQfSyncStore: typeof import('@/store/qfSyncStore').useQfSyncStore;
 let useVerseAnnotationsStore: typeof import('@/store/verseAnnotationsStore').useVerseAnnotationsStore;
 
@@ -211,7 +209,6 @@ beforeAll(async () => {
   jest.doMock('@react-native-async-storage/async-storage', () =>
     require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
   );
-  React = require('react');
   renderer = require('react-test-renderer');
   act = renderer.act;
   ({
@@ -222,7 +219,6 @@ beforeAll(async () => {
   ({
     verseAnnotationService,
   } = require('@/services/verse-annotations/VerseAnnotationService'));
-  ({useVerseActions} = require('@/hooks/useVerseActions'));
   ({useQfSyncStore} = require('@/store/qfSyncStore'));
   ({useVerseAnnotationsStore} = require('@/store/verseAnnotationsStore'));
   await verseAnnotationDatabase.initialize();
@@ -673,22 +669,25 @@ it('keeps a paused local highlight visible after a same-account pull refresh', a
   await lifecycle.waitForIdle();
   await useVerseAnnotationsStore.getState().loadAnnotationsForSurah(2);
 
-  let actions: ReturnType<typeof useVerseActions> | null = null;
-  function ActionsHarness() {
-    actions = useVerseActions();
-    return null;
-  }
-  let screen: ReactTestRenderer | null = null;
-  await act(async () => {
-    screen = renderer.create(React.createElement(ActionsHarness) as never);
-  });
-  const capturedActions = actions as ReturnType<typeof useVerseActions> | null;
-  if (!capturedActions) throw new Error('verse actions hook did not render');
+  // What the highlight screen does: write in the account's scope, and update
+  // the store only if that scope is still current.
+  const setHighlight = (
+    verseKey: string,
+    surahNumber: number,
+    ayahNumber: number,
+    color: HighlightColor,
+  ) =>
+    verseAnnotationService.runInScope(async operation => {
+      await operation.upsertHighlight(verseKey, surahNumber, ayahNumber, color);
+      if (operation.isCurrent()) {
+        useVerseAnnotationsStore.getState().setHighlight(verseKey, color);
+      }
+    });
 
   const pausedWrite = await pauseNextWrite('INSERT INTO highlights');
   let write: Promise<void> = Promise.resolve();
   await act(async () => {
-    write = capturedActions.setHighlight('2:255', 2, 255, 'purple');
+    write = setHighlight('2:255', 2, 255, 'purple');
     await pausedWrite.entered;
   });
 
@@ -713,8 +712,4 @@ it('keeps a paused local highlight visible after a same-account pull refresh', a
       color: 'purple',
     }),
   ]);
-
-  await act(async () => {
-    screen?.unmount();
-  });
 });

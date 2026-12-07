@@ -16,6 +16,8 @@ import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 import {TextInput} from 'react-native';
 
+// The sheet's lists and footers as plain views: no sheet here.
+jest.mock('../sheetGestures');
 jest.mock('@/components/share/SkiaVersePreview', () => ({
   __esModule: true,
   default: () => null,
@@ -80,6 +82,7 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
 
 import {HighlightContent} from '../HighlightContent';
 import {NoteContent} from '../NoteContent';
+import {SheetFooter} from '../sheetGestures';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {HIGHLIGHT_COLORS, type HighlightColor} from '@/types/verse-annotations';
 import {setStoredRows} from '../__fixtures__/storedRows';
@@ -175,6 +178,24 @@ async function pressNode(node: TestRenderer.ReactTestInstance) {
   await act(async () => {
     await node.props.onPress();
   });
+}
+
+/**
+ * The screen's buttons outside every sheet footer: the sheet's drag, which
+ * starts after 5pt and cancels the press, can turn a tap on them into a drag.
+ */
+function pressablesOutsideFooters(): TestRenderer.ReactTestInstance[] {
+  const root = renderer!.root;
+  const inFooters = new Set(
+    root
+      .findAllByType(SheetFooter)
+      .flatMap(footer =>
+        footer.findAll(n => typeof n.props.onPress === 'function'),
+      ),
+  );
+  return root.findAll(
+    n => typeof n.props.onPress === 'function' && !inFooters.has(n),
+  );
 }
 
 async function pressText(text: string) {
@@ -288,6 +309,27 @@ describe('Highlight screen', () => {
       ['2:255', 2, 255, 'purple', 'hafs'],
     ]);
   });
+
+  it('keeps the sheet drag off the colours and Remove', async () => {
+    setStoredRows([], {'2:255': 'blue'}, 'hafs');
+    await render(
+      <HighlightContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
+    );
+    const footers = renderer!.root.findAllByType(SheetFooter);
+    expect(footers).toHaveLength(1);
+    for (const color of Object.keys(HIGHLIGHT_COLORS) as HighlightColor[]) {
+      const node = swatch(color);
+      expect(footers[0].findAll(n => n === node)).toHaveLength(1);
+    }
+    expect(
+      footers[0].findAll(n => n.props.children === 'Remove Highlight').length,
+    ).toBeGreaterThan(0);
+    expect(pressablesOutsideFooters()).toEqual([]);
+  });
 });
 
 describe('Account scope', () => {
@@ -343,6 +385,61 @@ describe('Add Note screen', () => {
     expect(onDone).toHaveBeenCalled();
   });
 
+  // @ai-start
+  it('a second tap on Save while the first is saving adds no second note', async () => {
+    let finish: () => void = () => undefined;
+    service.addNote.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = () => resolve(undefined as never);
+        }),
+    );
+    await render(
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
+    );
+    const input = renderer!.root.find(n => (n.type as unknown) === TextInput);
+    act(() => input.props.onChangeText('my note'));
+    const save = renderer!.root
+      .findAll(
+        n =>
+          typeof n.props.onPress === 'function' &&
+          n.findAll(c => c.props.children === 'Save Note').length > 0,
+      )
+      .pop()!;
+    let first: Promise<void> = Promise.resolve();
+    await act(async () => {
+      first = save.props.onPress();
+      await save.props.onPress();
+    });
+    await act(async () => {
+      finish();
+      await first;
+    });
+    expect(service.addNote).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('a save that fails can be tried again', async () => {
+    service.addNote.mockRejectedValueOnce(new Error('disk'));
+    await render(
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
+    );
+    await expect(saveNote('my note')).rejects.toThrow('disk');
+    expect(onDone).not.toHaveBeenCalled();
+    await pressText('Save Note');
+    expect(service.addNote).toHaveBeenCalledTimes(2);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+  // @ai-end
+
   it('Hafs: the Hafs key, as before', async () => {
     await render(
       <NoteContent
@@ -355,5 +452,25 @@ describe('Add Note screen', () => {
     expect(service.addNote.mock.calls).toEqual([
       ['2:255', 2, 255, 'my note', undefined, 'hafs'],
     ]);
+  });
+
+  // The note field is a native view: a footer would keep the touch from it.
+  it('keeps the sheet drag off Save, not off the note field', async () => {
+    await render(
+      <NoteContent
+        isScopeCurrent={() => true}
+        selection={hafsSelection('2:255')}
+        onDone={onDone}
+      />,
+    );
+    const footers = renderer!.root.findAllByType(SheetFooter);
+    expect(footers).toHaveLength(1);
+    expect(
+      footers[0].findAll(n => n.props.children === 'Save Note').length,
+    ).toBeGreaterThan(0);
+    expect(footers[0].findAll(n => (n.type as unknown) === TextInput)).toEqual(
+      [],
+    );
+    expect(pressablesOutsideFooters()).toEqual([]);
   });
 });

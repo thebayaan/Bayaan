@@ -35,10 +35,21 @@ and conflict rules.
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
-| `store/mushafPlayerStore.ts` | `settings/audio`, Preferences | Mushaf reciter and repeat counts. Playback rate goes to Preferences. |
+| `store/mushafPlayerStore.ts` | `settings/audio`, Preferences | Mushaf reciter and the repeat choice saved in the play options (`savedVerseRepeatCount` and `savedRangeRepeatCount`, sent as `verseRepeatCount` and `rangeRepeatCount`). The counts of a playback in progress stay on the device. Playback rate goes to Preferences. |
 | `services/player/store/playerStore.ts` | `settings/audio` | Only `repeatMode`, `shuffle` and `skipSilence`. The queue, position and sleep timer stay on the device. |
 | `store/ambientStore.ts` | `settings/audio` | Ambient sound and volume |
 | `store/adhkarSettingsStore.ts` | `settings/adhkar` | Adhkar display and font sizes |
+
+The reading aids (translation and transliteration in the reader, word by
+word and the adhkar) are saved per UI language
+(`store/readingAidsByLanguage.ts`). Sync carries this session's language's
+values only: the document has one value per aid, so a device in Arabic and
+one in English write the same field. A per-language shape is a follow-up
+(see Not synced yet).
+
+Mushaf 1440 (`qcf_v2`) no longer pins Hafs: a synced renderer leaves the
+rewayah alone, and only IndoPak with another rewayah moves to the Madani
+fallback renderer, as the reader's settings do.
 
 BFF allowlist: `src/routes/v1/qfSettings.ts` in bayaan-backend.
 
@@ -93,6 +104,21 @@ Code: `services/sync/qfSyncCoordinator.ts` and
 
 Code: `services/sync/qfHighlightSync.ts`. BFF: `src/routes/v1/qfSettings.ts`.
 
+## Not synced yet
+
+These are user choices that should follow the user, so each needs the BFF
+allowlist (`src/routes/v1/qfSettings.ts`) and then the app snapshot. Until
+then they stay on the device.
+
+| Local source | Field | Belongs in |
+| --- | --- | --- |
+| `store/timestampStore.ts` | `followAlongEnabled` (Follow Along on or off, `follow-along-store`) | `settings/audio` |
+| `store/mushafSettingsStore.ts` | `recitationCheckMistakes`, `recitationMistakeHaptics`, `recitationHideText` | `settings/mushaf` |
+| `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts` | Reading aids per UI language (`readingAidsInOtherLanguages`) | A per-language field in `settings/mushaf` and `settings/adhkar` |
+
+`recitationEngine` and `recitationCancelMayCancel` are engine and
+calibration state, so they stay on the device.
+
 ## Device-only
 
 | Local source | Why it stays on the device |
@@ -103,6 +129,7 @@ Code: `services/sync/qfHighlightSync.ts`. BFF: `src/routes/v1/qfSettings.ts`.
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
+| `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`). Settings promises it stays on this phone. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |

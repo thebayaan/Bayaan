@@ -1,4 +1,5 @@
 // Icon fonts can't load in Jest (SDK 58's expo-font has no asset registry here).
+jest.mock('../sheetGestures');
 jest.mock(
   '@expo/vector-icons',
   () =>
