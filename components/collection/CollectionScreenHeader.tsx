@@ -55,6 +55,8 @@ interface CollectionScreenHeaderProps {
   preview: CollectionPreviewData;
   title: string;
   meta?: string;
+  /** A line or two under the title, e.g. a curated playlist's blurb. */
+  description?: string;
   primary?: CollectionHeaderButton;
   secondary?: CollectionHeaderButton[];
   /** Search, sort and ••• on Android, where there's no native header. */
@@ -73,6 +75,7 @@ export function CollectionScreenHeader({
   preview,
   title,
   meta,
+  description,
   primary,
   secondary,
   actions,
@@ -125,6 +128,9 @@ export function CollectionScreenHeader({
       <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
         {title}
       </Text>
+      {description ? (
+        <Text style={styles.description}>{description}</Text>
+      ) : null}
       {primary || (secondary && secondary.length > 0) ? (
         // Apple Music's row: the first secondary as a circle before the
         // pill, the rest as circles after it, all on one centred line.
@@ -438,6 +444,13 @@ const createStyles = (theme: Theme) =>
       lineHeight: '38@ms',
       letterSpacing: -0.5,
       marginTop: '14@ms',
+    },
+    description: {
+      fontSize: '14@ms',
+      lineHeight: '20@ms',
+      fontFamily: theme.fonts.regular,
+      color: theme.colors.textSecondary,
+      marginTop: '6@ms',
     },
     buttons: {
       flexDirection: 'row',

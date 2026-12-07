@@ -32,7 +32,9 @@ import {createTrack} from '@/utils/track';
 import {queueFromIndex} from '@/utils/queueFromIndex'; // @ai
 import {shuffleArray} from '@/utils/arrayUtils'; // @ai
 import {moderateScale} from '@/utils/scale';
-import {SystemPlaylistHeader} from './SystemPlaylistHeader';
+import {CollectionScreenHeader} from '@/components/collection/CollectionScreenHeader'; // @ai
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
+import branding from '@/config/branding'; // @ai
 import {SystemPlaylist} from '@/data/systemPlaylists';
 // @ai-start
 import {getSystemPlaylistEstimatedDuration} from '@/utils/systemPlaylistHelpers';
@@ -41,7 +43,9 @@ import Color from 'color';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {getFeaturedReciters} from '@/data/featuredReciters';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
-import {useNavigation} from 'expo-router';
+import {useNavigation, useRouter} from 'expo-router';
+import {BackIcon} from '@/components/ActionIcons'; // @ai
+import {flipX} from '@/utils/rtl'; // @ai
 import {useGlassHeaderHeight} from '@/hooks/useGlassHeaderHeight'; // @ai
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
 // @ai-start
@@ -163,6 +167,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['collection', 'common']);
+  const router = useRouter(); // @ai
   const {updateQueue, addToQueue, play} = usePlayerActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const navigation = useNavigation();
@@ -683,17 +688,64 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
 
   const listHeaderComponent = useMemo(
     () => (
-      <SystemPlaylistHeader
+      // @ai: the Collection screens' header: cover mosaic with the stats
+      // line, large title, blurb, then Apple Music's Shuffle · Play row.
+      <CollectionScreenHeader
+        category="playlists"
+        preview={{
+          kind: 'mosaic',
+          surahIds: playlist.items.slice(0, 4).map(item => item.surahId),
+        }}
         title={playlist.title}
+        meta={[
+          t('systemPlaylist.curatedBadge', {appName: branding.appName}),
+          t('common:counts.surahs', {count: playlist.items.length}),
+          estimatedDuration ? formatDuration(estimatedDuration) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         description={playlist.description}
-        itemCount={playlist.items.length}
-        estimatedDuration={
-          estimatedDuration ? formatDuration(estimatedDuration) : null
+        primary={{
+          label: t('collectionScreen.actions.playAll'),
+          shortLabel: t('common:actions.play'),
+          icon: (
+            <ActionGlyph
+              symbol="play.fill"
+              fallback="play"
+              size={17}
+              color={theme.colors.background}
+            />
+          ),
+          onPress: handlePlayAll,
+        }}
+        secondary={[
+          {
+            label: t('common:actions.shuffle'),
+            icon: (
+              <ActionGlyph
+                symbol="shuffle"
+                fallback="shuffle"
+                color={theme.colors.text}
+              />
+            ),
+            onPress: handleShufflePlay,
+            disabled: !canPlay,
+          },
+        ]}
+        actions={
+          <Pressable
+            onPress={() => router.back()}
+            hitSlop={8}
+            style={{marginEnd: 'auto'}}
+            accessibilityRole="button"
+            accessibilityLabel={t('common:actions.back')}>
+            <BackIcon
+              size={moderateScale(24)}
+              color={theme.colors.text}
+              style={flipX}
+            />
+          </Pressable>
         }
-        onPlayPress={handlePlayAll}
-        onShufflePress={canPlay ? handleShufflePlay : undefined}
-        canPlayImmediately={canPlay}
-        theme={theme}
       />
     ),
     [
@@ -703,6 +755,8 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
       handlePlayAll,
       handleShufflePlay,
       theme,
+      t,
+      router,
     ],
   );
 
