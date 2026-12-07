@@ -18,6 +18,7 @@ import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {
   getActualFontSize,
   getDisplayValue,
+  isRendererCompatibleWithRewayah,
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore';
@@ -132,8 +133,10 @@ export function captureSettingsDocuments(): SettingsDocuments {
       reciterPreferences: settings.reciterPreferences,
       mushafRewayatId: mushafPlayer.rewayatId,
       mushafReciterName: mushafPlayer.reciterName,
-      verseRepeatCount: mushafPlayer.verseRepeatCount,
-      rangeRepeatCount: mushafPlayer.rangeRepeatCount,
+      // The repeat choice saved in the play options, not the counts of the
+      // playback running now (which a verse's one-off Repeat also sets).
+      verseRepeatCount: mushafPlayer.savedVerseRepeatCount,
+      rangeRepeatCount: mushafPlayer.savedRangeRepeatCount,
       repeatMode: player.settings.repeatMode,
       shuffle: player.settings.shuffle,
       skipSilence: player.settings.skipSilence,
@@ -218,10 +221,8 @@ export function applyRemotePreferences(
     );
   }
   if (typeof styles.showTajweedRules === 'boolean') {
-    mushafPatch.showTajweed =
-      useMushafSettingsStore.getState().mushafRenderer === 'qcf_v2'
-        ? false
-        : styles.showTajweedRules;
+    // Mushaf 1440 draws Tajweed too, so the preference applies as it is.
+    mushafPatch.showTajweed = styles.showTajweedRules;
   }
 
   if (Object.keys(mushafPatch).length > 0) {
@@ -370,23 +371,26 @@ export async function applySettingsDocuments(
   checkCurrent();
   if (mushafPatch) {
     const state = useMushafSettingsStore.getState();
-    const renderer = mushafPatch.mushafRenderer ?? state.mushafRenderer;
-    const rewayah = (
-      renderer === 'qcf_v2' ? 'hafs' : (mushafPatch.rewayah ?? state.rewayah)
-    ) as RewayahId;
+    const rewayah = (mushafPatch.rewayah ?? state.rewayah) as RewayahId;
     if (
       rewayah !== state.rewayah ||
       rewayah !== digitalKhattDataService.rewayah ||
       !digitalKhattDataService.initialized
     ) {
       const original = state.rewayah;
-      // The cache commit itself moves the store to the rewayah it serves;
-      // that step is expected, any other change is a manual edit.
+      // The cache commit itself moves the store to the rewayah it serves
+      // (setRewayah), and a renderer that can't draw it to the Madani
+      // fallback. Those steps are expected; any other change is a manual edit.
+      const committed: Record<string, unknown> = {rewayah: original};
+      if (!isRendererCompatibleWithRewayah(state.mushafRenderer, rewayah)) {
+        committed.mushafRenderer = state.mushafRenderer;
+        committed.uthmaniFont = state.uthmaniFont;
+      }
       const snapshot = () => {
         const docs = captureSettingsDocuments();
         const mushaf =
           docs.mushaf.rewayah === rewayah
-            ? {...docs.mushaf, rewayah: original}
+            ? {...docs.mushaf, ...committed}
             : docs.mushaf;
         return JSON.stringify([
           {...docs, mushaf},
@@ -428,6 +432,12 @@ export async function applySettingsDocuments(
   }
   if (documents.mushaf) {
     const patch = mushafPatch!;
+    // The store's own setters keep the pair valid, as in the reader's
+    // settings: the rewayah wins, and a renderer that can't draw it (IndoPak
+    // draws Hafs only) moves to the Madani fallback.
+    if (typeof patch.rewayah === 'string') {
+      useMushafSettingsStore.getState().setRewayah(patch.rewayah as RewayahId);
+    }
     if (typeof patch.mushafRenderer === 'string') {
       useMushafSettingsStore
         .getState()
@@ -448,14 +458,6 @@ export async function applySettingsDocuments(
       delete patch.selectedTranslationId;
     }
     useMushafSettingsStore.setState(patch);
-    const state = useMushafSettingsStore.getState();
-    if (state.mushafRenderer === 'qcf_v2') {
-      useMushafSettingsStore.setState({
-        showTajweed: false,
-        rewayah: 'hafs',
-        showRewayahDiffs: false,
-      });
-    }
   }
   if (documents.audio) {
     const patch = sanitizeRemoteDocument('audio', documents.audio);
@@ -488,10 +490,10 @@ export async function applySettingsDocuments(
         ? {reciterName: patch.mushafReciterName}
         : {}),
       ...(typeof patch.verseRepeatCount === 'number'
-        ? {verseRepeatCount: patch.verseRepeatCount}
+        ? {savedVerseRepeatCount: patch.verseRepeatCount}
         : {}),
       ...(typeof patch.rangeRepeatCount === 'number'
-        ? {rangeRepeatCount: patch.rangeRepeatCount}
+        ? {savedRangeRepeatCount: patch.rangeRepeatCount}
         : {}),
     });
     const currentPlayer = usePlayerStore.getState();

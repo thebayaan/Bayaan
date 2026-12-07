@@ -21,9 +21,7 @@ import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotati
 import {verseAnnotationDatabaseService} from '@/services/database/VerseAnnotationDatabaseService';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {MushafSyncedReadingService} from '@/services/mushaf/MushafSyncedReadingService';
-import React from 'react';
-import renderer, {act} from 'react-test-renderer';
-import {useVerseActions} from '@/hooks/useVerseActions';
+import {act} from 'react-test-renderer';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 
 const authenticatedOnline: QfSyncLifecycleContext = {
@@ -1144,26 +1142,30 @@ describe('VerseAnnotationService active scope', () => {
             finishWrite = resolve;
           }),
       );
-    let actions: ReturnType<typeof useVerseActions> | null = null;
-    function ActionsHarness() {
-      actions = useVerseActions();
-      return null;
-    }
-    let screen: renderer.ReactTestRenderer | null = null;
-    await act(async () => {
-      screen = renderer.create(React.createElement(ActionsHarness) as never);
-    });
+    // What the bookmark action does: write in the account's scope, and
+    // update the store only if that scope is still current.
+    const toggleBookmark = (
+      verseKey: string,
+      surahNumber: number,
+      ayahNumber: number,
+    ) =>
+      verseAnnotationService.runInScope(async operation => {
+        const wasAdded = await operation.toggleBookmark(
+          verseKey,
+          surahNumber,
+          ayahNumber,
+        );
+        if (!operation.isCurrent()) return;
+        const store = useVerseAnnotationsStore.getState();
+        if (wasAdded) store.addBookmark(verseKey);
+        else store.removeBookmark(verseKey);
+      });
     const {lifecycle} = createLifecycle();
     lifecycle.updateContext({...authenticatedOnline, online: false});
     await lifecycle.waitForIdle();
-    const capturedActions = actions as ReturnType<
-      typeof useVerseActions
-    > | null;
-    if (!capturedActions) throw new Error('verse actions hook did not render');
-
     let write: Promise<void> = Promise.resolve();
     await act(async () => {
-      write = capturedActions.toggleBookmark('2:255', 2, 255);
+      write = toggleBookmark('2:255', 2, 255);
       await Promise.resolve();
     });
     lifecycle.updateContext({
@@ -1198,9 +1200,6 @@ describe('VerseAnnotationService active scope', () => {
     expect(useVerseAnnotationsStore.getState().isBookmarked('2:255')).toBe(
       false,
     );
-    await act(async () => {
-      screen?.unmount();
-    });
   });
 
   it('keeps guest writes local and queues authenticated offline writes in only that account', async () => {

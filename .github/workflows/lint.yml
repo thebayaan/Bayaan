@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, develop, feature/qf-integration]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -15,16 +19,49 @@ jobs:
     name: Prettier, ESLint, TypeScript
     runs-on: ubuntu-latest
     steps:
+      # @ai-start
+      # Required status check on `develop`: never skip via `paths-ignore` on
+      # `on.pull_request` (GitHub would wait forever for the check). Instead,
+      # short-circuit docs-only PRs inside the job so they pass in ~5 seconds.
+      - name: Check changed files
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] || [ -z "$PR_NUMBER" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[].filename' 2>/dev/null || true)
+          if [ -z "$files" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          non_docs=$(printf '%s\n' "$files" | grep -Ev '^(docs/|.*\.md$|LICENSE|\.github/(ISSUE_TEMPLATE/|PULL_REQUEST_TEMPLATE))' || true)
+          if [ -z "$non_docs" ]; then
+            echo "Docs-only PR — skipping npm ci, lint, and typecheck."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      # @ai-end
+
       - name: Checkout
+        if: steps.scope.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node.js
+        if: steps.scope.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
 
       - name: Install dependencies
+        if: steps.scope.outputs.skip != 'true'
         run: npm ci --no-audit --no-fund
 
       # Prettier and ESLint are non-blocking while we work down pre-existing
@@ -35,17 +72,17 @@ jobs:
       # local runs even with matched node/prettier versions — root cause
       # unknown, tracked separately from the OSS-readiness work.
       - name: Prettier
-        if: success() || failure()
+        if: steps.scope.outputs.skip != 'true' && (success() || failure())
         continue-on-error: true
         run: npx prettier --check .
 
       - name: ESLint
-        if: success() || failure()
+        if: steps.scope.outputs.skip != 'true' && (success() || failure())
         continue-on-error: true
         run: npm run lint
 
       - name: TypeScript
-        if: success() || failure()
+        if: steps.scope.outputs.skip != 'true' && (success() || failure())
         # The full-project typecheck needs >2GB heap; bump from the default
         # ~1.7GB to avoid OOM on GitHub-hosted runners (4GB stopped being enough once CarPlay landed).
         env:

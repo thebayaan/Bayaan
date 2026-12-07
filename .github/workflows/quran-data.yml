@@ -5,11 +5,29 @@ name: Quran Data
 # words DB / highlight map / verse map must match the normalized official text
 # exactly and render with the DigitalKhatt font.
 
+# @ai-start
 on:
   push:
     branches: [main, develop]
+    paths:
+      - 'scripts/rewayah/**'
+      - 'data/mushaf/digitalkhatt/**'
+      - 'assets/data/**'
+      - 'services/rewayah/**'
+      - 'services/mushaf/rewayahDataManifest.ts'
+      - 'services/mushaf/mushafTables*.ts'
+      - '.github/workflows/quran-data.yml'
   pull_request:
     branches: [main, develop]
+    paths:
+      - 'scripts/rewayah/**'
+      - 'data/mushaf/digitalkhatt/**'
+      - 'assets/data/**'
+      - 'services/rewayah/**'
+      - 'services/mushaf/rewayahDataManifest.ts'
+      - 'services/mushaf/mushafTables*.ts'
+      - '.github/workflows/quran-data.yml'
+# @ai-end
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -45,3 +63,8 @@ jobs:
           out="$(mktemp -d)"
           python -B scripts/rewayah/build_sibling_rewayah.py --out-dir "$out"
           python -B scripts/rewayah/compare_outputs.py "$out" data/mushaf/digitalkhatt
+
+      # @ai-start
+      - name: Per-word readings index matches the words DBs, highlight maps and reviewed cases
+        run: python -B scripts/rewayah/build_readings_index.py --check
+      # @ai-end

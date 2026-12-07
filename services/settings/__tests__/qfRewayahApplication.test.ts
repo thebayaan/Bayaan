@@ -29,26 +29,43 @@ let mockRead: ((database: string) => Promise<void>) | undefined;
 // logical name.
 const logicalName = (database: string) =>
   database.replace(/\.[0-9a-f]{6,}\.db$/, '.db');
-const mockOpen = jest.fn(async (database: string) => ({
-  getFirstAsync: async () => ({name: 'words'}),
-  getAllAsync: async () => {
-    await mockRead?.(logicalName(database));
-    return logicalName(database) === 'dk_layout.db'
-      ? [
-          {
-            page_number: 1,
-            line_number: 1,
-            line_type: 'ayah',
-            first_word_id: 1,
-            last_word_id: 1,
-          },
-        ]
-      : [{id: 1, text: logicalName(database), location: '1:1:1'}];
-  },
-  closeAsync: async () => undefined,
-}));
+const mockOpen = jest.fn(async (database: string) =>
+  jest
+    .requireActual('@/services/mushaf/__fixtures__/wordStoreQueries')
+    .withWordStoreQueries({
+      getFirstAsync: async () => {
+        await mockRead?.(logicalName(database));
+        return {name: 'words'};
+      },
+      getAllAsync: async () => {
+        await mockRead?.(logicalName(database));
+        return [{id: 1, text: logicalName(database), location: '1:1:1'}];
+      },
+      closeAsync: async () => undefined,
+    }),
+);
+// The page layout and verse index are generated tables, not a database.
+jest.mock('@/services/mushaf/mushafTables', () =>
+  jest
+    .requireActual('@/services/mushaf/__fixtures__/wordStoreQueries')
+    .fakeMushafTables(
+      ['1:1:1'],
+      [
+        {
+          page_number: 1,
+          line_number: 1,
+          line_type: 'ayah',
+          is_centered: 0,
+          first_word_id: 1,
+          last_word_id: 1,
+          surah_number: 1,
+        },
+      ],
+    ),
+);
 jest.mock('expo-sqlite', () => ({
   openDatabaseAsync: (database: string) => mockOpen(database),
+  importDatabaseFromAssetAsync: async () => undefined,
   deleteDatabaseAsync: async () => undefined,
 }));
 jest.mock('@/services/player/store/playerStore', () => ({
@@ -101,6 +118,9 @@ beforeEach(async () => {
     showRewayahDiffs: true,
     showTranslation: true,
   });
+  // Drop every rewayah kept in memory (the side caches too), so each test
+  // starts from Hafs alone and a cloud rewayah is read from SQLite again.
+  await cache.resetDatabases();
   await cache.switchRewayah('hafs');
   mockOpen.mockClear();
 });
@@ -140,7 +160,7 @@ test('cache failure leaves the old words, label and renderer intact and can retr
     applySettingsDocuments({
       mushaf: {rewayah: 'warsh', mushafRenderer: 'dk_v2'},
     }),
-  ).rejects.toThrow('cache unavailable');
+  ).rejects.toThrow('Could not load rewayah "warsh"');
   expect(mushaf.getState()).toMatchObject({
     rewayah: 'hafs',
     mushafRenderer: 'dk_v1',
@@ -152,23 +172,44 @@ test('cache failure leaves the old words, label and renderer intact and can retr
   expect(mushaf.getState().rewayah).toBe('warsh');
 });
 
-test('QCF cache failure cannot force a Hafs label or publish the renderer', async () => {
+// Mushaf 1440 no longer pins Hafs: another rewayah reads under it in the
+// Madani font, so the cloud renderer leaves the device's rewayah alone.
+test('Mushaf 1440 from the cloud keeps the rewayah being read', async () => {
   await cache.switchRewayah('warsh');
   mushaf.getState().setRewayah('warsh');
-  mockRead = async name => {
-    if (name === 'dk_words.db') throw new Error('Hafs unavailable');
-  };
-  await expect(
-    applySettingsDocuments({mushaf: {mushafRenderer: 'qcf_v2'}}),
-  ).rejects.toThrow('Hafs unavailable');
+  mockOpen.mockClear();
+  await applySettingsDocuments({mushaf: {mushafRenderer: 'qcf_v2'}});
   expect(mushaf.getState()).toMatchObject({
     rewayah: 'warsh',
-    mushafRenderer: 'dk_v1',
+    mushafRenderer: 'qcf_v2',
     showTajweed: true,
     showRewayahDiffs: true,
   });
   expect(cache.rewayah).toBe('warsh');
-  expect(cache.getVerseWords('1:1')[0].text).toBe('dk_words_warsh.db');
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+test('IndoPak from the cloud with another rewayah keeps a renderer that draws it', async () => {
+  await applySettingsDocuments({
+    mushaf: {mushafRenderer: 'dk_indopak', rewayah: 'warsh'},
+  });
+  // The rewayah wins, as in the reader's settings: IndoPak is refused and the
+  // renderer already on the device stays.
+  expect(mushaf.getState()).toMatchObject({
+    rewayah: 'warsh',
+    mushafRenderer: 'dk_v1',
+  });
+  expect(cache.rewayah).toBe('warsh');
+});
+
+test('another rewayah from the cloud moves a device on IndoPak to Madani', async () => {
+  mushaf.setState({mushafRenderer: 'dk_indopak', rewayah: 'hafs'});
+  await applySettingsDocuments({mushaf: {rewayah: 'warsh'}});
+  expect(mushaf.getState()).toMatchObject({
+    rewayah: 'warsh',
+    mushafRenderer: 'dk_v2',
+  });
+  expect(cache.rewayah).toBe('warsh');
 });
 
 test('an unloaded same reading must finish initialization before publication', async () => {
@@ -225,10 +266,8 @@ test.each([
   },
 );
 
-test('QCF forces loaded Hafs before renderer publication, even with remote Warsh', async () => {
-  await cache.switchRewayah('warsh');
-  mushaf.getState().setRewayah('warsh');
-  const block = await blockWords('dk_words.db');
+test('Mushaf 1440 with a remote Warsh loads Warsh before publishing', async () => {
+  const block = await blockWords('dk_words_warsh.db');
   const pending = applySettingsDocuments({
     mushaf: {
       mushafRenderer: 'qcf_v2',
@@ -238,18 +277,17 @@ test('QCF forces loaded Hafs before renderer publication, even with remote Warsh
   });
   await block.started;
   expect(mushaf.getState()).toMatchObject({
-    rewayah: 'warsh',
+    rewayah: 'hafs',
     mushafRenderer: 'dk_v1',
   });
   block.release();
   await pending;
   expect(mushaf.getState()).toMatchObject({
-    rewayah: 'hafs',
+    rewayah: 'warsh',
     mushafRenderer: 'qcf_v2',
-    showTajweed: false,
-    showRewayahDiffs: false,
+    showRewayahDiffs: true,
   });
-  expect(cache.getVerseWords('1:1')[0].text).toBe('dk_words.db');
+  expect(cache.getVerseWords('1:1')[0].text).toBe('dk_words_warsh.db');
 });
 
 test('an obsolete account cannot commit a delayed cloud cache or document', async () => {

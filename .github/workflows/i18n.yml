@@ -1,11 +1,29 @@
 # @ai-generated
 name: i18n
 
+# @ai-start
 on:
   push:
     branches: [main, develop, feature/qf-integration]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE*'
+      - 'scripts/rewayah/**'
+      - 'data/mushaf/**'
   pull_request:
     branches: [main, develop, feature/qf-integration]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE*'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE*'
+      - 'scripts/rewayah/**'
+      - 'data/mushaf/**'
+# @ai-end
 
 permissions:
   contents: read

@@ -8,6 +8,7 @@ import {
 import type {BundledTranslationId} from '@/types/translation';
 import {translationDbService} from '@/services/translation/TranslationDbService';
 import {DEFAULT_TRANSLATION_ID} from '@/services/translation/translationRemap';
+import {notifyEnhancedVersesRebuilt} from '@/utils/enhancedVersesVersion'; // @ai
 
 // Import data with type safety - loaded once at module scope
 const quranData = require('@/data/quran.json') as QuranData;
@@ -108,17 +109,88 @@ async function loadFootnotes(
   }
 }
 
+// @ai-start
+// The rebuild is asked for from more than one place (startup, a settings
+// change, the player, content sync replacing an edition's rows), and a
+// downloaded translation is read from SQLite before it can be applied. The
+// latest request wins, so a slow read that finishes late cannot put an older
+// choice back, and a second request for the same read shares it.
+let latestRequest = 0;
+let pendingRemote: {
+  id: string;
+  revision: number | undefined;
+  request: number;
+  promise: Promise<boolean>;
+} | null = null;
+
+/** Every rebuild ends here: the screens showing verses follow the count. */
+function rebuilt(): true {
+  notifyEnhancedVersesRebuilt();
+  return true;
+}
+
+function rebuildFromFallback(): true {
+  clearActiveRemoteTranslationCache();
+  buildBundledEnhancedVerses(FALLBACK_TRANSLATION_ID);
+  return rebuilt();
+}
+
+async function rebuildFromRemote(
+  translationId: string,
+  request: number,
+): Promise<boolean> {
+  // Remote translation — load all verses from SQLite into memory
+  try {
+    const [translationMap, footnotes, revision] = await Promise.all([
+      translationDbService.getAllVerses(translationId),
+      loadFootnotes(translationId),
+      loadRevision(translationId),
+    ]);
+    if (request !== latestRequest) return false;
+    if (Object.keys(translationMap).length === 0) {
+      console.warn(
+        `[enhancedVerseData] No verses found for ${translationId}, falling back to ${FALLBACK_TRANSLATION_ID}`,
+      );
+      return rebuildFromFallback();
+    }
+    currentRevision = revision;
+    buildEnhancedVersesFromMap(translationId, translationMap);
+    // Populate the sync cache so sheets can look up verses without async
+    setActiveRemoteTranslationCache(translationId, translationMap, footnotes);
+    return rebuilt();
+  } catch (error) {
+    if (request !== latestRequest) return false;
+    console.warn(
+      `[enhancedVerseData] Failed to load remote translation ${translationId}:`,
+      error,
+    );
+    return rebuildFromFallback();
+  }
+}
+
 /**
  * Rebuild the enhanced verse arrays with a different translation.
  * For bundled translations this is synchronous; for remote ones it loads from SQLite.
  * `revision` (the download time of the edition) rebuilds the same edition
  * after content sync replaced its rows.
  * Returns true if the data was actually rebuilt.
+ *
+ * Called for the selected translation by
+ * services/translation/selectedTranslation (startup and every change), so
+ * the data is right on every screen, also when the player is not mounted.
  */
 export async function rebuildEnhancedVerses(
   translationId: string,
   revision?: number,
 ): Promise<boolean> {
+  if (
+    pendingRemote?.id === translationId &&
+    pendingRemote.revision === revision &&
+    pendingRemote.request === latestRequest
+  ) {
+    return pendingRemote.promise;
+  }
+  const request = ++latestRequest;
   if (
     translationId === currentTranslationId &&
     (revision === undefined || revision === currentRevision)
@@ -129,35 +201,15 @@ export async function rebuildEnhancedVerses(
   if (isBundledTranslation(translationId)) {
     clearActiveRemoteTranslationCache();
     buildBundledEnhancedVerses(translationId);
-    return true;
+    return rebuilt();
   }
 
-  // Remote translation — load all verses from SQLite into memory
+  const promise = rebuildFromRemote(translationId, request);
+  pendingRemote = {id: translationId, revision, request, promise};
   try {
-    const [translationMap, footnotes] = await Promise.all([
-      translationDbService.getAllVerses(translationId),
-      loadFootnotes(translationId),
-    ]);
-    if (Object.keys(translationMap).length === 0) {
-      console.warn(
-        `[enhancedVerseData] No verses found for ${translationId}, falling back to ${FALLBACK_TRANSLATION_ID}`,
-      );
-      clearActiveRemoteTranslationCache();
-      buildBundledEnhancedVerses(FALLBACK_TRANSLATION_ID);
-      return true;
-    }
-    currentRevision = await loadRevision(translationId);
-    buildEnhancedVersesFromMap(translationId, translationMap);
-    // Populate the sync cache so sheets can look up verses without async
-    setActiveRemoteTranslationCache(translationId, translationMap, footnotes);
-    return true;
-  } catch (error) {
-    console.warn(
-      `[enhancedVerseData] Failed to load remote translation ${translationId}:`,
-      error,
-    );
-    clearActiveRemoteTranslationCache();
-    buildBundledEnhancedVerses(FALLBACK_TRANSLATION_ID);
-    return true;
+    return await promise;
+  } finally {
+    if (pendingRemote?.promise === promise) pendingRemote = null;
   }
 }
+// @ai-end

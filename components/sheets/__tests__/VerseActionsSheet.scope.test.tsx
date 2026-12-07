@@ -1,6 +1,23 @@
 const mockSheetHide = jest.fn(async (..._args: unknown[]) => undefined);
 const mockSheetShow = jest.fn((..._args: unknown[]) => undefined);
 
+jest.mock('../verse-actions/sheetGestures');
+jest.mock('../verse-actions/TranslationsDialog', () => ({
+  TranslationsDialog: () => null,
+}));
+jest.mock('../verse-actions/WordStudyContent', () => ({
+  WordStudyContent: () => null,
+}));
+jest.mock('../verse-actions/RootSearchContent', () => ({
+  RootSearchContent: () => null,
+}));
+jest.mock('@/components/search/quran/RootResults', () => ({
+  RootResults: () => null,
+}));
+jest.mock('../verse-actions/CommunityReflectionsContent', () => ({
+  CommunityReflectionsContent: () => null,
+}));
+jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
