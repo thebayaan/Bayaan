@@ -15,6 +15,7 @@ import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
@@ -83,6 +84,7 @@ export function CollectionScreenHeader({
 }: CollectionScreenHeaderProps) {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {isTablet} = useResponsive();
   const insets = useSafeAreaInsets();
   const renderCircle = (button: CollectionHeaderButton) => (
     <Pressable
@@ -134,7 +136,13 @@ export function CollectionScreenHeader({
       {primary || (secondary && secondary.length > 0) ? (
         // Apple Music's row: the first secondary as a circle before the
         // pill, the rest as circles after it, all on one centred line.
-        <View style={styles.buttons}>
+        <View
+          style={[
+            styles.buttons,
+            // On iPad the wide header keeps the row under the title's
+            // start edge, as the reciter page does. @ai
+            isTablet && {justifyContent: 'flex-start'},
+          ]}>
           {secondary?.slice(0, 1).map(renderCircle)}
           {primary ? (
             <Pressable
