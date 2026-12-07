@@ -1,4 +1,5 @@
 // @ai-generated
+/* eslint-disable no-bitwise -- a seeded PRNG is bit arithmetic */
 /** A small seeded random source (mulberry32), so a seed gives one question. */
 export function seededRandom(seed: number): () => number {
   let a = seed >>> 0;

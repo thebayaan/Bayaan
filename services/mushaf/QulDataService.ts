@@ -60,7 +60,9 @@ class QulDataService {
     const check = await db
       .getFirstAsync<{
         name: string;
-      }>("SELECT name FROM sqlite_master WHERE type='table' AND name='similar_ayahs';")
+      }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='similar_ayahs';",
+      )
       .catch(() => null);
     if (!check) {
       await db.closeAsync();
@@ -79,7 +81,9 @@ class QulDataService {
     const check = await db
       .getFirstAsync<{
         name: string;
-      }>("SELECT name FROM sqlite_master WHERE type='table' AND name='phrases';")
+      }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='phrases';",
+      )
       .catch(() => null);
     if (!check) {
       await db.closeAsync();
@@ -139,6 +143,38 @@ class QulDataService {
       matchWordsRange: JSON.parse(r.match_words_range) as number[][],
     }));
   }
+
+  // @ai-start
+  /**
+   * Every similar-ayah row at or above `minScore` (0 to 100), grouped by
+   * verse: the mutashabihat trainer builds its pairs from all of them at once.
+   */
+  async getAllSimilarAyahs(
+    minScore: number,
+  ): Promise<
+    {verseKey: string; similar: {matchedVerseKey: string; score: number}[]}[]
+  > {
+    if (!this.similarDb) return [];
+    const rows = await this.similarDb.getAllAsync<{
+      verse_key: string;
+      matched_ayah_key: string;
+      score: number;
+    }>(
+      'SELECT verse_key, matched_ayah_key, score FROM similar_ayahs WHERE score >= ?',
+      [minScore],
+    );
+    const byVerse = new Map<
+      string,
+      {matchedVerseKey: string; score: number}[]
+    >();
+    for (const r of rows) {
+      const list = byVerse.get(r.verse_key) ?? [];
+      list.push({matchedVerseKey: r.matched_ayah_key, score: r.score});
+      byVerse.set(r.verse_key, list);
+    }
+    return [...byVerse].map(([verseKey, similar]) => ({verseKey, similar}));
+  }
+  // @ai-end
 
   async getMutashabihatForVerse(
     verseKey: string,

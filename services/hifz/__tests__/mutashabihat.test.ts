@@ -17,18 +17,16 @@ describe('lookAlikePairs', () => {
         {
           verseKey: '7:10',
           similar: [
-            {matchedVerseKey: '2:35', score: 0.8},
-            {matchedVerseKey: '3:5', score: 0.9},
-            {matchedVerseKey: '2:40', score: 0.3},
+            {matchedVerseKey: '2:35', score: 80},
+            {matchedVerseKey: '3:5', score: 90},
+            {matchedVerseKey: '2:40', score: 30},
           ],
         },
-        {verseKey: '2:35', similar: [{matchedVerseKey: '7:10', score: 0.8}]},
+        {verseKey: '2:35', similar: [{matchedVerseKey: '7:10', score: 80}]},
       ],
       profile,
     );
-    expect(pairs).toEqual([
-      {id: '2:35|7:10', a: '2:35', b: '7:10', score: 0.8},
-    ]);
+    expect(pairs).toEqual([{id: '2:35|7:10', a: '2:35', b: '7:10', score: 80}]);
   });
 });
 

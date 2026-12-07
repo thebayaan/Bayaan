@@ -603,6 +603,17 @@ function RootLayout() {
                             name="which-ayah"
                             options={{headerShown: false, animation: 'none'}}
                           />
+                          {/* @ai The hifz coach: its own stack, with headers. */}
+                          <Stack.Screen
+                            name="hifz"
+                            options={{
+                              headerShown: false,
+                              animation:
+                                isRTL && Platform.OS === 'android'
+                                  ? 'slide_from_left'
+                                  : 'slide_from_right',
+                            }}
+                          />
                           <Stack.Screen
                             name="mushaf"
                             options={{
