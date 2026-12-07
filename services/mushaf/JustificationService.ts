@@ -22,6 +22,7 @@ import {
   INDOPAK_FAMILY,
   RLO,
   STOCK_LINE_UNITS,
+  stockNarrowedLengthenings,
   usesStockLayout,
 } from './dkStockLayout';
 import type {MushafLineLayout} from './mushafLineLayout';
@@ -276,7 +277,11 @@ export class JustService {
       // reference justifier compares. Its text is the stock text.
       this.lineWidth = STOCK_LINE_UNITS;
       this.desiredWidth = Math.round(lineWidthRatio * this.lineWidth);
-      this.lineText = quranTextService.getStockLine(pageNumber, lineIndex).text;
+      this.lineText = quranTextService.getStockLine(
+        pageNumber,
+        lineIndex,
+        fontFamily,
+      ).text;
       this.parInfiniteWidth = 2 * this.lineWidth;
       this.fontSize = FONTSIZE;
     }
@@ -440,7 +445,12 @@ export class JustService {
       }),
     );
 
+    // A space set narrower than its spacing (stockSpaceKern) leaves the line
+    // that much shorter before it is stretched or narrowed.
     let currentLineWidth = this.measureStockText(this.lineText);
+    lineTextInfo.spaceKerns?.forEach(kern => {
+      currentLineWidth -= kern;
+    });
 
     let xScale = 1;
     let simpleSpacing = SPACEWIDTH;
@@ -477,6 +487,23 @@ export class JustService {
       }
     } else if (currentLineWidth > 0) {
       xScale = desiredWidth / currentLineWidth;
+      // Joins the reference pages of the New Madina typeface lengthen on a
+      // narrowed line; the line keeps its xScale and is drawn wider, centred
+      // (stockLineX). IndoPak keeps the reference justifier's narrowing.
+      if (this.fontFamily === INDOPAK_FAMILY) {
+        return {
+          fontFeatures,
+          simpleSpacing,
+          ayaSpacing,
+          fontSizeRatio: 1,
+          xScale,
+        };
+      }
+      stockNarrowedLengthenings(this.lineText, xScale).forEach(
+        (lengthening, index) => {
+          fontFeatures.set(index, [lengthening]);
+        },
+      );
     }
 
     return {fontFeatures, simpleSpacing, ayaSpacing, fontSizeRatio: 1, xScale};
@@ -1235,7 +1262,7 @@ export class JustService {
         fontFamily,
       );
       const lineTextInfo = stock
-        ? quranTextService.getStockLine(pageNumber, lineIndex).info
+        ? quranTextService.getStockLine(pageNumber, lineIndex, fontFamily).info
         : quranTextService.analyzeText(pageNumber, lineIndex);
 
       // A basmala the layout gives a width of its own (IndoPak 2:2) is
@@ -1377,6 +1404,7 @@ export function reviver(key: string, value: unknown): unknown {
 // (mushafLineLayout.ts).
 const LINE_LAYOUT_PARTITION: Readonly<Record<MushafLineLayout, string>> = {
   '1421': '',
+  '1421r': '+1421r',
   '1441': '+1441',
   indopak: '+indopak',
 };
@@ -1398,8 +1426,8 @@ function getPageLayoutCache(
   // the older way, at any ratio: the two are kept apart here as they are
   // where they are stored (MushafLayoutCacheService's layoutFontKey).
   const layoutKind = usesStockLayout(fontFamily) ? '+stock' : '';
-  // So are pages set on the 1441H print's lines (Madani 1441) and on
-  // IndoPak's own, as the data identity that names their stored layouts
+  // So are pages set on the 1441H print's lines (Madani 1441), on Madani
+  // 1421's (mushafLineLayout.ts) and on IndoPak's own, as the data identity that names their stored layouts
   // does; the pages on the 1421H print's lines keep their keys. A stand-in
   // service without servedLineLayout (tests) reads as those lines. Required
   // lazily, as in getPageLayout.

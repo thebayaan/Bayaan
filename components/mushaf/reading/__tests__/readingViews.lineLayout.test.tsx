@@ -232,7 +232,7 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
 
   it("Hafs: Madani 1441 gives the page an-Nisa's header, Madani 1421 takes it back", () => {
     renderPage(PAGE);
-    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
     expect(headers()).toEqual([]);
     const rows = rowCount();
     expect(rows).toBeGreaterThan(0);
@@ -244,7 +244,7 @@ describeWithSqlite('a page on screen while the reader changes font', () => {
     expect(rowCount()).toBe(rows);
 
     choose('dk_v2');
-    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
     expect(headers()).toEqual([]);
     expect(rowCount()).toBe(rows);
   });
@@ -307,7 +307,8 @@ describeWithSqlite("a page on IndoPak's own lines", () => {
     expect(rowCount()).toBeGreaterThan(0);
 
     // Warsh, with IndoPak left in the store: the commit moves the pages to
-    // the 1421H lines (IndoPak's own pages serve Hafs only).
+    // Madani 1421's lines, the fallback font's (IndoPak's own pages serve
+    // Hafs only).
     await act(async () => {
       useMushafSettingsStore.setState({rewayah: 'warsh'});
       await digitalKhattDataService.switchRewayah('warsh');
@@ -315,7 +316,7 @@ describeWithSqlite("a page on IndoPak's own lines", () => {
 
     expect(useMushafSettingsStore.getState().mushafRenderer).toBe('dk_indopak');
     expect(digitalKhattDataService.rewayah).toBe('warsh');
-    expect(digitalKhattDataService.servedLineLayout).toBe('1421');
+    expect(digitalKhattDataService.servedLineLayout).toBe('1421r');
     expect(headers()).toEqual([]);
     expect(rowCount()).toBeGreaterThan(0);
   });

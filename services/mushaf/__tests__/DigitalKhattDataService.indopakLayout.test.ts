@@ -129,8 +129,8 @@ async function launch(
     if (!saved) {
       store.setState({
         rewayah: 'hafs',
-        mushafRenderer: 'dk_v2',
-        uthmaniFont: 'v2',
+        mushafRenderer: 'dk_v1',
+        uthmaniFont: 'v1',
       });
     }
   }
@@ -317,22 +317,22 @@ describeWithSqlite("IndoPak's own lines", () => {
     offStore();
     watcher.off();
     // The store follows the commit (Warsh under Madani 1421): at its write
-    // inside the commit, its subscribers see Warsh's words on the 1421H
+    // inside the commit, its subscribers see Warsh's words on Madani 1421's
     // lines, before any notification. (The selection writes the same values
     // again once the switch is done.)
     const warsh = [
       'dk_v2',
-      '1421',
+      '1421r',
       'uthmani',
-      app.service.getRewayahDataIdentityKey('warsh', '1421'),
+      app.service.getRewayahDataIdentityKey('warsh', '1421r'),
     ];
     expect(seen[0]).toEqual([...warsh, 0]);
     for (const entry of seen) expect(entry.slice(0, 4)).toEqual(warsh);
     expect(watcher.notifications()).toBe(1);
     expect(watcher.events).toEqual([
-      'lines 1421',
+      'lines 1421r',
       'text of warsh',
-      'notify: uthmani on 1421',
+      'notify: uthmani on 1421r',
     ]);
     expect(app.store.getState()).toMatchObject({
       rewayah: 'warsh',
@@ -368,13 +368,13 @@ describeWithSqlite("IndoPak's own lines", () => {
     await app.dk.switchRewayah('warsh');
 
     // One store change, the commit's own (Warsh under Madani 1421). Before
-    // it, the commit had set Warsh's words on the 1421H lines (swapMain).
+    // it, the commit had set Warsh's words on Madani 1421's lines (swapMain).
     expect(seen).toEqual([
       [
         'dk_v2',
-        '1421',
+        '1421r',
         'uthmani',
-        app.service.getRewayahDataIdentityKey('warsh', '1421'),
+        app.service.getRewayahDataIdentityKey('warsh', '1421r'),
       ],
     ]);
     // With no other store change, the commit itself closed the IndoPak
@@ -470,12 +470,14 @@ describeWithSqlite("IndoPak's own lines", () => {
     watcher.off();
   });
 
-  it.each(['dk_v1', 'qcf_v2', 'dk_v2'] as MushafRenderer[])(
-    '%s, among the Madani fonts, changes nothing',
+  // Madani 1421 (dk_v2) has lines of its own: a switch to it or from it is a
+  // change of line layout (DigitalKhattDataService.lineLayout.test.ts).
+  it.each(['dk_v1', 'qcf_v2'] as MushafRenderer[])(
+    '%s, among the fonts on the 1421H lines, changes nothing',
     async renderer => {
       const app = await launch();
       await app.dk.initialize();
-      choose(app, renderer === 'dk_v2' ? 'dk_v1' : 'dk_v2');
+      choose(app, renderer === 'dk_v1' ? 'qcf_v2' : 'dk_v1');
       const version = app.dk.getCacheVersion();
       const watcher = watch(app.dk);
 

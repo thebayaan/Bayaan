@@ -259,7 +259,8 @@ export function buildStockParagraph({
         spaceType === SpaceType.Aya
           ? justification.ayaSpacing
           : justification.simpleSpacing;
-      gapExtra = ((spacing - SPACEWIDTH) * fontSize) / FONTSIZE;
+      const kern = info.spaceKerns?.get(wordInfo.endIndex + 1) ?? 0;
+      gapExtra = ((spacing - kern - SPACEWIDTH) * fontSize) / FONTSIZE;
     }
     const wordStyle: SkTextStyle =
       gapExtra !== 0 ? {...lineStyle, wordSpacing: gapExtra} : lineStyle;
@@ -282,6 +283,14 @@ export function buildStockParagraph({
     for (let i = wordInfo.startIndex; i <= wordInfo.endIndex; i++) {
       const features = justification.fontFeatures.get(i);
       const charColor = colorAt?.(toSourceIndex(insertedSpaces, i));
+      if (text.charAt(i) === ' ') {
+        // A space inside a word (QuranTextService.analyzeLine) keeps the
+        // font's width: the word's style would widen it by the gap's extra.
+        addRun();
+        runColor = undefined;
+        addBlock(' ', lineStyle, color);
+        continue;
+      }
       if (features) {
         addRun();
         const charStyle: SkTextStyle = {

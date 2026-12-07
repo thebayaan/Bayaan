@@ -147,7 +147,7 @@ function justify(index: number): JustResultByLine {
   const service = new JustService(
     page,
     0,
-    quranTextService.getStockLine(page, 0).info,
+    quranTextService.getStockLine(page, 0, FAMILY).info,
     fontMgr,
     1,
     golden.lines[index].desiredWidth / STOCK_LINE_UNITS,

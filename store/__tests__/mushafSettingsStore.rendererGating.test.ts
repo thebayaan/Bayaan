@@ -305,7 +305,7 @@ describe('Madani 1441 (dk_1441)', () => {
     expect(REWAYAH_FALLBACK_RENDERER).toBe('dk_v2');
   });
 
-  it("sets the pages on the 1441H print's lines for Madani 1441, on IndoPak's own for IndoPak with Hafs, and on the 1421H lines otherwise", () => {
+  it("sets the pages on the 1441H print's lines for Madani 1441, on IndoPak's own for IndoPak with Hafs, on Madani 1421's for Madani 1421 and for IndoPak with another rewayah, and on the 1421H lines otherwise", () => {
     const renderers: MushafRenderer[] = [
       'dk_v1',
       'dk_v2',
@@ -315,7 +315,9 @@ describe('Madani 1441 (dk_1441)', () => {
     ];
     expect(renderers.map(renderer => lineLayoutFor(renderer, 'hafs'))).toEqual([
       '1421',
-      '1421',
+      // Madani 1421: the 1421H lines with the one word its reference pages
+      // move (mushafLineLayout.ts).
+      '1421r',
       '1441',
       // IndoPak's own 610 pages, for Hafs only.
       'indopak',
@@ -323,7 +325,8 @@ describe('Madani 1441 (dk_1441)', () => {
       // rewayah's text, the word map) stays on the 1421H lines.
       '1421',
     ]);
-    expect(lineLayoutFor('dk_indopak', 'warsh')).toBe('1421');
+    // IndoPak with another rewayah: the store moves to Madani 1421.
+    expect(lineLayoutFor('dk_indopak', 'warsh')).toBe('1421r');
     expect(lineLayoutFor(undefined, 'hafs')).toBe('1421');
   });
 

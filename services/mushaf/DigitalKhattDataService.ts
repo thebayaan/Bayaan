@@ -16,6 +16,7 @@ import {
 import {
   EDITION_OF_LAYOUT,
   lineLayoutFor,
+  MADANI_1421_LINES_SHA8,
   PAGE_COUNT,
   type MushafLineLayout,
   type PageEdition,
@@ -330,8 +331,11 @@ function makeDataIdentity(
   return identity;
 }
 
-/** The tables of each line layout (rewayahDataManifest.ts). */
-const TABLES_SHA256: Readonly<Record<MushafLineLayout, string>> = {
+/** The tables of each line layout (rewayahDataManifest.ts); '1421r' is
+ *  named by MADANI_1421_LINES_SHA8. */
+const TABLES_SHA256: Readonly<
+  Record<Exclude<MushafLineLayout, '1421r'>, string>
+> = {
   '1421': MUSHAF_TABLES_SHA256,
   '1441': MUSHAF_TABLES_1441_SHA256,
   indopak: MUSHAF_TABLES_INDOPAK_SHA256,
@@ -339,6 +343,7 @@ const TABLES_SHA256: Readonly<Record<MushafLineLayout, string>> = {
 
 /** The sha8 that names the tables of a line layout in a data identity. */
 function layoutTablesSha8(layout: MushafLineLayout): string {
+  if (layout === '1421r') return MADANI_1421_LINES_SHA8;
   return TABLES_SHA256[layout].slice(0, SHA8_LENGTH);
 }
 

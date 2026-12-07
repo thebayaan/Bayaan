@@ -562,6 +562,39 @@ describe('buildStockParagraph', () => {
     ]);
   });
 
+  it('takes the narrower space of stockSpaceKern off its gap', () => {
+    // 80:40: the teh marbuta stands alone, so the space before the number is
+    // 70 units narrower. 262.25 - 70 is 92.25 over the font's space: 3.69 px.
+    const {blocks} = build('غَبَرَةࣱ ۝٤٠', {
+      justification: {...PLAIN, simpleSpacing: 187.5, ayaSpacing: 262.25},
+    });
+    expect(textOf(blocks)).toEqual([RLO, 'غَبَرَةࣱ', ' ', '۝٤٠']);
+    expect(spacingOf(blocks)[1]).toBeCloseTo(3.69, 9);
+    expect(spacingOf(blocks)[2]).toBeCloseTo(3.69, 9);
+  });
+
+  it('sets the space inside the word of 37:130 at the width of the font', () => {
+    const word = '\u0627\u0655\u034f\u0650\u0644\u0652 يَاسِينَ';
+    const {blocks} = build(`${word} ۝١٣٠`, {
+      justification: {...PLAIN, simpleSpacing: 187.5, ayaSpacing: 262.25},
+    });
+    expect(textOf(blocks)).toEqual([
+      RLO,
+      '\u0627\u0655\u034f\u0650\u0644\u0652',
+      ' ',
+      'يَاسِينَ',
+      ' ',
+      '۝١٣٠',
+    ]);
+    // The word's parts and the gap after it grow as a gap beside a number;
+    // the space inside the word keeps the font's width.
+    const spacing = spacingOf(blocks);
+    for (const index of [1, 3, 4]) {
+      expect(spacing[index]).toBeCloseTo(6.49, 9);
+    }
+    expect(blocks[2].style).not.toHaveProperty('wordSpacing');
+  });
+
   it('counts the extra of a gap at the size of the characters', () => {
     const {blocks} = build(LINE, {
       fontSize: 20,

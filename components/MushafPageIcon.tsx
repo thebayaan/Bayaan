@@ -281,7 +281,11 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
             // (stockLine.ts).
             const layoutWidth = stockLayoutWidth(contentWidth);
             const stockParagraph = buildStockParagraph({
-              line: quranTextService.getStockLine(ICON_PAGE, lineIndex),
+              line: quranTextService.getStockLine(
+                ICON_PAGE,
+                lineIndex,
+                fontFamily,
+              ),
               justification: justResult,
               fontMgr,
               fontFamily,

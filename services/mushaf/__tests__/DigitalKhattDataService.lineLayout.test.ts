@@ -13,6 +13,8 @@
  *   their data identity names their tables, with IndoPak's own words added
  *   to it once they load (DigitalKhattDataService.indopak.test.ts); leaving
  *   it serves the 1421H lines under the identity they had;
+ * - Madani 1421 (dk_v2) serves the 1421H lines with the one word the
+ *   reference pages move (page 254), under an identity of their own;
  * - every other font serves the 1421H lines under the identity of before
  *   (MUSHAF_TABLES_SHA256), Mushaf 1440 included: its word map is of those
  *   lines;
@@ -24,7 +26,7 @@
  * - on IndoPak's own pages (lineLayoutWithIndoPakPages, what lineLayoutFor
  *   gives while INDOPAK_OWN_PAGES is true, switched on per case by
  *   mockLayouts.indopakPages), the pages served are numbered as IndoPak's,
- *   and as Madani's again after dk_v2; a commit that changes the lines
+ *   and as Madani's again after dk_v1; a commit that changes the lines
  *   (Hafs to Warsh under IndoPak) runs the layout listeners once, before
  *   the rewayah listeners.
  */
@@ -63,7 +65,7 @@ jest.mock('expo-localization', () => ({
   getLocales: () => [{languageCode: 'en'}],
 }));
 // IndoPak's own pages, for the cases that set the flag (before their first
-// store change; cleared after dk_v2 in their afterEach). The other cases get
+// store change; cleared after dk_v1 in their afterEach). The other cases get
 // the real lineLayoutFor.
 const mockLayouts = {indopakPages: false};
 jest.mock('../mushafLineLayout', () => {
@@ -88,6 +90,7 @@ import {hasNodeSqlite} from '../__fixtures__/bundledDkSqlite';
 import {buildMushafLayout} from '../mushafLayout';
 import {
   EDITION_OF_LAYOUT,
+  MADANI_1421_LINES_SHA8,
   PAGE_COUNT,
   type MushafLineLayout,
 } from '../mushafLineLayout';
@@ -230,13 +233,13 @@ describeWithSqlite('the pages follow the font', () => {
   beforeAll(async () => {
     const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
     useMushafSettingsStore.setState({rewayah: 'hafs'});
-    choose('dk_v2');
+    choose('dk_v1');
     service = new DigitalKhattDataService();
     await service.initialize();
     log.mockRestore();
   });
 
-  it('Madani 1421 serves the 1421H lines under the identity of before', () => {
+  it('Madani 1405 serves the 1421H lines under the identity of before', () => {
     expect(service.servedLineLayout).toBe('1421');
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('hafs'),
@@ -302,7 +305,7 @@ describeWithSqlite('the pages follow the font', () => {
 
   it('serves the 1441H text of a line that begins one word later', () => {
     const text1441 = service.getLineText(lineOf(service, 600, 10));
-    choose('dk_v2');
+    choose('dk_v1');
     const text1421 = service.getLineText(lineOf(service, 600, 10));
     choose('dk_1441');
 
@@ -322,7 +325,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(service.servedLineLayout).toBe('1441');
     const versionBefore = service.getCacheVersion();
 
-    choose('dk_v2');
+    choose('dk_v1');
 
     expect(service.getCacheVersion()).toBe(versionBefore + 1);
     expect(service.servedLineLayout).toBe('1421');
@@ -332,7 +335,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(servedPages(service)).toEqual(expectedPages('1421'));
   });
 
-  it.each(['dk_v1', 'qcf_v2', 'dk_v2'] as MushafRenderer[])(
+  it.each(['dk_v1', 'qcf_v2'] as MushafRenderer[])(
     '%s changes nothing: the 1421H lines, the same identity, no announcement',
     renderer => {
       expect(service.servedLineLayout).toBe('1421');
@@ -379,7 +382,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(service.getPageCount()).toBe(610);
     expect(servedPages(service)).toEqual(expectedPages('indopak'));
 
-    choose('dk_v2');
+    choose('dk_v1');
     off();
     expect(announced.mock.calls).toEqual([['indopak'], ['1421']]);
     expect(service.pageText).toBe('uthmani');
@@ -388,8 +391,71 @@ describeWithSqlite('the pages follow the font', () => {
   });
 });
 
+describeWithSqlite('Madani 1421 (dk_v2)', () => {
+  let service: DigitalKhattDataService;
+  beforeAll(async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    useMushafSettingsStore.setState({rewayah: 'hafs'});
+    choose('dk_v1');
+    service = new DigitalKhattDataService();
+    await service.initialize();
+    log.mockRestore();
+  });
+  afterAll(() => choose('dk_v1'));
+
+  it('serves the 1421H lines with the last word of 254:6 on 254:7, and announces it', () => {
+    const versionBefore = service.getCacheVersion();
+    const pagesBefore = servedPages(service);
+    const pagesOfVerses = VERSE_KEYS.map(key => service.getPageForVerse(key));
+    const line6 = service.getLineText(lineOf(service, 254, 6));
+    const line7 = service.getLineText(lineOf(service, 254, 7));
+    const announced = jest.fn();
+    const off = service.onLineLayoutChange(announced);
+
+    choose('dk_v2');
+
+    off();
+    expect(announced).toHaveBeenCalledWith('1421r');
+    expect(service.getCacheVersion()).toBe(versionBefore + 1);
+    expect(service.servedLineLayout).toBe('1421r');
+    expect(service.getLayoutIdentityKey()).toBe(
+      getRewayahDataIdentityKey('hafs', '1421r'),
+    );
+    expect(service.getDataIdentity()?.layoutSha8).toBe(MADANI_1421_LINES_SHA8);
+    expect(MADANI_1421_LINES_SHA8).not.toBe(SHA8_1421);
+
+    const pages = servedPages(service);
+    expect(pages).toEqual(expectedPages('1421r'));
+    // Only lines 6 and 7 of page 254 differ, by one word.
+    pages.forEach((lines, i) => {
+      if (i !== 253) expect(lines).toEqual(pagesBefore[i]);
+    });
+    const moved = line6.slice(line6.lastIndexOf(' ') + 1);
+    expect(moved).toBe('مَا');
+    expect(service.getLineText(lineOf(service, 254, 6))).toBe(
+      line6.slice(0, line6.lastIndexOf(' ')),
+    );
+    expect(service.getLineText(lineOf(service, 254, 7))).toBe(
+      `${moved} ${line7}`,
+    );
+    expect(VERSE_KEYS.map(key => service.getPageForVerse(key))).toEqual(
+      pagesOfVerses,
+    );
+  });
+
+  it('leaving it serves the 1421H lines under the identity of before', () => {
+    choose('dk_v2');
+    choose('dk_v1');
+    expect(service.servedLineLayout).toBe('1421');
+    expect(service.getLayoutIdentityKey()).toBe(
+      getRewayahDataIdentityKey('hafs'),
+    );
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
+  });
+});
+
 describeWithSqlite('another rewayah on the 1441H lines', () => {
-  it('loads and serves them, as under Madani 1421', async () => {
+  it('loads and serves them, as under Madani 1405', async () => {
     useMushafSettingsStore.setState({rewayah: 'warsh'});
     choose('dk_1441');
     const service = new DigitalKhattDataService();
@@ -406,7 +472,7 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
       expect(service.getLineText(line)).not.toBe('');
     }
 
-    choose('dk_v2');
+    choose('dk_v1');
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('warsh'),
     );
@@ -415,7 +481,7 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
 
   it('commits a rewayah under the identity of the lines the pages are on when the font changes as it loads', async () => {
     useMushafSettingsStore.setState({rewayah: 'hafs'});
-    choose('dk_v2');
+    choose('dk_v1');
     const service = new DigitalKhattDataService();
     await service.initialize();
     // Madani 1441 is chosen once Warsh's words are read, before they are
@@ -439,24 +505,24 @@ describeWithSqlite('another rewayah on the 1441H lines', () => {
     expect(service.getLayoutIdentityKey()).toBe(
       getRewayahDataIdentityKey('warsh', '1441'),
     );
-    choose('dk_v2');
+    choose('dk_v1');
   });
 });
 
 describeWithSqlite("on IndoPak's own pages", () => {
-  /** A service on Hafs under Madani 1421, with IndoPak's own pages on. */
+  /** A service on Hafs under Madani 1405, with IndoPak's own pages on. */
   async function hafsService(): Promise<DigitalKhattDataService> {
     mockLayouts.indopakPages = true;
     useMushafSettingsStore.setState({rewayah: 'hafs'});
-    choose('dk_v2');
+    choose('dk_v1');
     const service = new DigitalKhattDataService();
     await service.initialize();
     return service;
   }
 
   afterEach(() => {
-    // dk_v2 first: every service settles back on the 1421H lines.
-    choose('dk_v2');
+    // dk_v1 first: every service settles back on the 1421H lines.
+    choose('dk_v1');
     mockLayouts.indopakPages = false;
     useMushafSettingsStore.setState({rewayah: 'hafs'});
   });
@@ -474,7 +540,7 @@ describeWithSqlite("on IndoPak's own pages", () => {
     expect(servedPages(service)).toEqual(expectedPages('indopak'));
     await until(() => service.pageText === 'indopak', 'the IndoPak words');
 
-    choose('dk_v2');
+    choose('dk_v1');
 
     expect(service.servedLineLayout).toBe('1421');
     expect(service.servedPageEdition).toBe('madani');
@@ -502,7 +568,8 @@ describeWithSqlite("on IndoPak's own pages", () => {
     );
 
     // Warsh is chosen with the font unchanged: the commit alone moves the
-    // pages to the 1421H lines (IndoPak's own pages serve Hafs only).
+    // pages to the lines of the font the store falls back to, Madani
+    // 1421's (IndoPak's own pages serve Hafs only).
     useMushafSettingsStore.setState({rewayah: 'warsh'});
     await service.switchRewayah('warsh');
 
@@ -511,15 +578,15 @@ describeWithSqlite("on IndoPak's own pages", () => {
     offCache();
     expect(useMushafSettingsStore.getState().mushafRenderer).toBe('dk_indopak');
     expect(events).toEqual([
-      `lines 1421 at version ${versionBefore + 1}`,
-      `text of warsh at version ${versionBefore + 1}, ${getRewayahDataIdentityKey('warsh')}`,
+      `lines 1421r at version ${versionBefore + 1}`,
+      `text of warsh at version ${versionBefore + 1}, ${getRewayahDataIdentityKey('warsh', '1421r')}`,
       `cache at version ${versionBefore + 1}`,
     ]);
     expect(service.rewayah).toBe('warsh');
-    expect(service.servedLineLayout).toBe('1421');
+    expect(service.servedLineLayout).toBe('1421r');
     expect(service.pageText).toBe('uthmani');
     expect(service.getPageCount()).toBe(604);
-    expect(servedPages(service)).toEqual(expectedPages('1421'));
+    expect(servedPages(service)).toEqual(expectedPages('1421r'));
   });
 });
 

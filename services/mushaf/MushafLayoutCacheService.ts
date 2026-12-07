@@ -32,7 +32,10 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 // kept under the identity of that text), set the stock way with DigitalKhatt's
 // IndoPak justification rules. The bump drops the IndoPak layouts of the
 // Uthmani text, which were kept under the Hafs identity.
-const SCHEMA_VERSION = 13;
+// v14: the stock layout sets more lines as the reference pages do (narrower
+// verse gaps, the space inside 37:130's word, hamza subwords, lengthening on
+// narrowed lines), so its stored layouts are dropped.
+const SCHEMA_VERSION = 14;
 // @ai-end
 const SCHEMA_VERSION_KEY = 'dk_schema_version';
 const KEY_PREFIX = 'dk';

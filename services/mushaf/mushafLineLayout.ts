@@ -1,12 +1,15 @@
 // @ai-generated
 /**
  * The line layouts a DigitalKhatt page is set on, and how their pages are
- * numbered. There are three line layouts:
+ * numbered. There are four line layouts:
  *
  *  - '1421': the 1421H print's lines (mushafTables.generated.ts), for every
- *    font but Madani 1441 and IndoPak with Hafs; Mushaf 1440's DigitalKhatt
- *    side included: its word map (qcfDkWordMap.ts) maps these lines onto the
- *    print's.
+ *    font but Madani 1421, Madani 1441 and IndoPak with Hafs; Mushaf 1440's
+ *    DigitalKhatt side included: its word map (qcfDkWordMap.ts) maps these
+ *    lines onto the print's.
+ *  - '1421r': the same lines with the breaks of the reference pages of Madani
+ *    1421 where they differ (MADANI_1421_LINE_MOVES below: one word on page
+ *    254), for Madani 1421.
  *  - '1441': the 1441H print's lines (mushafTables1441.generated.ts), the
  *    lines Mushaf 1440 draws, for Madani 1441.
  *  - 'indopak': IndoPak's own pages (mushafTablesIndoPak.generated.ts), for
@@ -29,14 +32,32 @@
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import type {MushafRenderer} from '@/store/mushafSettingsStore';
 
-export type MushafLineLayout = '1421' | '1441' | 'indopak';
+export type MushafLineLayout = '1421' | '1421r' | '1441' | 'indopak';
 
 /** Every line layout. */
 export const MUSHAF_LINE_LAYOUTS: readonly MushafLineLayout[] = [
   '1421',
+  '1421r',
   '1441',
   'indopak',
 ];
+
+/**
+ * Where the reference pages of Madani 1421 break a line otherwise than the
+ * 1421H print: the last word of `line` of `page` starts the next line. On
+ * page 254 the 1421H, the 1405H and the 1441H prints all end line 6 with
+ * `بَعْدَ مَا` (13:37); the reference pages start line 7 with `مَا`.
+ */
+export const MADANI_1421_LINE_MOVES: readonly {page: number; line: number}[] = [
+  {page: 254, line: 6},
+];
+
+/**
+ * First eight hex digits of the sha256 of `${MUSHAF_TABLES_SHA256}+254:6`
+ * (the 1421H tables and MADANI_1421_LINE_MOVES as page:line, joined by
+ * commas): names the '1421r' lines in the data identity keys. mushafLineLayout.test.ts checks it.
+ */
+export const MADANI_1421_LINES_SHA8 = 'b9ea832a';
 
 /** How the pages are numbered: 'madani' (604; the 1421H and 1441H prints put
  *  every verse and every surah on the same page) or 'indopak' (610). */
@@ -44,7 +65,7 @@ export type PageEdition = 'madani' | 'indopak';
 
 export const EDITION_OF_LAYOUT: Readonly<
   Record<MushafLineLayout, PageEdition>
-> = {'1421': 'madani', '1441': 'madani', indopak: 'indopak'};
+> = {'1421': 'madani', '1421r': 'madani', '1441': 'madani', indopak: 'indopak'};
 
 export const PAGE_COUNT: Readonly<Record<PageEdition, number>> = {
   madani: 604,
@@ -65,7 +86,10 @@ export function lineLayoutWithIndoPakPages(
 ): MushafLineLayout {
   if (renderer === 'dk_1441') return '1441';
   if (renderer === 'dk_indopak' && rewayah === 'hafs') return 'indopak';
-  return '1421';
+  // IndoPak with another rewayah is a commit the store follows by moving to
+  // Madani 1421 (REWAYAH_FALLBACK_RENDERER): its lines from the commit on.
+  if (renderer === 'dk_indopak') return '1421r';
+  return renderer === 'dk_v2' ? '1421r' : '1421';
 }
 
 /** The lines the pages are set on under `renderer` while `rewayah` is the

@@ -254,7 +254,7 @@ jest.mock('@/store/mushafSettingsStore', () => {
   // one names Hafs in the same update.
   const state = {
     rewayah: 'hafs',
-    mushafRenderer: 'dk_v2',
+    mushafRenderer: 'dk_v1',
     rewayahFallbackFrom: null as string | null,
     setRewayah: jest.fn((rewayah: string) => {
       if (state.mushafRenderer === 'qcf_v2') return;
@@ -499,7 +499,7 @@ beforeEach(() => {
   fake.closeGates.clear();
   // @ai-end
   store.rewayah = 'hafs';
-  store.mushafRenderer = 'dk_v2';
+  store.mushafRenderer = 'dk_v1';
   store.setRewayah.mockClear();
   // @ai-start
   store.rewayahFallbackFrom = null;

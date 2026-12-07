@@ -4,7 +4,10 @@
 // They load with the Mushaf data (after the splash, RFC-023 step 1), not with
 // the bundle.
 import type {DKLine} from './DigitalKhattDataService';
-import type {MushafLineLayout} from './mushafLineLayout';
+import {
+  MADANI_1421_LINE_MOVES,
+  type MushafLineLayout,
+} from './mushafLineLayout';
 import {
   buildVerseIndex,
   type VerseIndex,
@@ -31,10 +34,28 @@ function generated(): GeneratedTables {
   return require('./mushafTables.generated') as GeneratedTables;
 }
 
+let codes1421r: readonly string[] | null = null;
+
+/** PAGE_LINES with MADANI_1421_LINE_MOVES applied. */
+function madani1421Codes(): readonly string[] {
+  if (codes1421r) return codes1421r;
+  const codes = [...generated().PAGE_LINES];
+  for (const {page, line} of MADANI_1421_LINE_MOVES) {
+    const chars = codes[page - 1].split('');
+    // Both lines are uncentred ayah lines of more than one word ('B'..'Z').
+    chars[line - 1] = String.fromCharCode(chars[line - 1].charCodeAt(0) - 1);
+    chars[line] = String.fromCharCode(chars[line].charCodeAt(0) + 1);
+    codes[page - 1] = chars.join('');
+  }
+  codes1421r = codes;
+  return codes;
+}
+
 const PAGE_LINE_CODES: Readonly<
   Record<MushafLineLayout, () => readonly string[]>
 > = {
   '1421': () => generated().PAGE_LINES,
+  '1421r': madani1421Codes,
   '1441': () =>
     (require('./mushafTables1441.generated') as GeneratedTables1441)
       .PAGE_LINES_1441,
