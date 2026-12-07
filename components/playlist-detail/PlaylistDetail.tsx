@@ -74,7 +74,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
   const {theme} = useTheme();
   const listBottomPadding = useLibraryListBottomPadding(); // @ai
   const router = useRouter();
-  const {t} = useTranslation(['collection', 'common']);
+  const {t} = useTranslation(['collection', 'common', 'sheets']);
   const nativeMenus = useNativeOptionsMenu(); // @ai
   const {
     getPlaylist,
@@ -542,6 +542,25 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
             ),
             onPress: handleShuffle,
             disabled: !hasItems,
+          },
+          // @ai: Download on the right, as on Loved. The sheet opens and
+          // starts at once so it shows the progress.
+          {
+            label: t('sheets:playlistContext.download'),
+            icon: (
+              <ActionGlyph
+                symbol="arrow.down"
+                fallback="arrow-down"
+                color={theme.colors.text}
+              />
+            ),
+            onPress: () => {
+              if (!playlistOptions) return;
+              SheetManager.show('playlist-context', {
+                payload: {...playlistOptions, startDownload: true},
+              });
+            },
+            disabled: !hasItems || !playlistOptions,
           },
         ]}
         actions={
