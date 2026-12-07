@@ -1,3 +1,4 @@
+// @ai-generated
 // The native fbank's JS side: the leftover samples between pushes, the check
 // against Tilawa's own frames, and the listener picking up the factory. The
 // native compute is faked with Tilawa's JS Fbank run on each call's samples, so

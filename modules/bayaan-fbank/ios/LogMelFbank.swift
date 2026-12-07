@@ -1,3 +1,4 @@
+// @ai-generated
 import Foundation
 
 /// The follower's 80-bin log-mel features, as Tilawa's JS Fbank computes them
