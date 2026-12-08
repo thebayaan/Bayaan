@@ -7,6 +7,7 @@ import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {moderateScale} from '@/utils/scale';
+import {isRTL} from '@/utils/rtl';
 import type {
   ReciterSortOption,
   ReciterViewMode,
@@ -60,15 +61,17 @@ export function SurahsNativeHeader({
   const options = {
     headerShown: true,
     title: t('common:tabs.surahs'),
-    headerLargeTitle: Platform.OS === 'ios',
+    // The native bar doesn't follow the app's RTL direction, so in Arabic a
+    // large title sat on the left with its letters unjoined. Arabic keeps
+    // the standard centred title in the system font instead.
+    headerLargeTitle: Platform.OS === 'ios' && !isRTL,
     headerLargeTitleShadowVisible: false,
     headerShadowVisible: false,
     headerBlurEffect: undefined,
     headerTintColor: theme.colors.text,
-    headerTitleStyle: {
-      color: theme.colors.text,
-      fontFamily: theme.fonts.bold,
-    },
+    headerTitleStyle: isRTL
+      ? {color: theme.colors.text}
+      : {color: theme.colors.text, fontFamily: theme.fonts.bold},
     headerLargeTitleStyle: {
       color: theme.colors.text,
       fontFamily: theme.fonts.extraBold,

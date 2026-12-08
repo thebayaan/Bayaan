@@ -1,7 +1,17 @@
 // @ai-generated
-import React, {useCallback, useDeferredValue, useMemo, useState} from 'react';
+import React, {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
-import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
+import {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+} from '@shopify/flash-list';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
@@ -62,9 +72,30 @@ export function SurahsPhoneView({
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const isQuery = deferredQuery.trim().length > 0;
+  // Search swaps the list's rows, so remember where the list was and go
+  // back there on Cancel instead of staying where the last result was.
+  const listRef = useRef<FlashListRef<SurahListItem>>(null);
+  const scrollY = useRef(0);
+  const scrollBeforeSearch = useRef<number | null>(null);
+  const startSearching = useCallback(() => {
+    if (scrollBeforeSearch.current === null) {
+      scrollBeforeSearch.current = scrollY.current;
+    }
+    setSearching(true);
+  }, []);
   const stopSearching = useCallback(() => {
     setSearching(false);
     setQuery('');
+    const offset = scrollBeforeSearch.current;
+    scrollBeforeSearch.current = null;
+    if (offset !== null) {
+      // After the full list has rendered again.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          listRef.current?.scrollToOffset({offset, animated: false}),
+        ),
+      );
+    }
   }, []);
 
   const surahs = useMemo(() => {
@@ -270,16 +301,23 @@ export function SurahsPhoneView({
     <View style={styles.container}>
       <SurahsNativeHeader
         onQueryChange={setQuery}
-        onSearchFocus={() => setSearching(true)}
+        onSearchFocus={startSearching}
         onSearchCancel={stopSearching}
-        onAndroidSearchPress={() => setSearching(true)}
+        onAndroidSearchPress={startSearching}
         viewMode={viewMode}
         sortOption={sortOption}
         onViewModeChange={setViewMode}
         onSortChange={setSortOption}
       />
       <FlashList
+        ref={listRef}
         data={data}
+        onScroll={event => {
+          if (scrollBeforeSearch.current === null) {
+            scrollY.current = event.nativeEvent.contentOffset.y;
+          }
+        }}
+        scrollEventThrottle={32}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={empty}
