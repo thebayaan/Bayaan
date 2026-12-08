@@ -104,13 +104,24 @@ export function useAppWideSearch(
     const collections: AdhkarHit[] = index.collections
       .filter(c => matchesQuery(q, [c.title, c.arabicTitle]))
       .map(c => ({kind: 'collection', key: `c-${c.id}`, collection: c}));
-    const single: AdhkarHit[] = [];
+    // Adhkar from a collection the query names come first ("morning"
+    // lists the morning adhkar before a salah dhikr that says morning).
+    const named = new Set(
+      collections.map(h => (h.kind === 'collection' ? h.collection.id : '')),
+    );
+    const inNamed: AdhkarHit[] = [];
+    const elsewhere: AdhkarHit[] = [];
     for (const d of index.adhkar) {
-      if (single.length >= MAX_DHIKR_HITS) break;
+      if (inNamed.length >= MAX_DHIKR_HITS) break;
       const home = index.home.get(d.id);
       if (!home) continue;
-      if (matchesQuery(q, [d.arabic, d.transliteration, d.translation])) {
-        single.push({
+      const inCollection = named.has(home.id);
+      if (
+        inCollection ||
+        matchesQuery(q, [d.arabic, d.transliteration, d.translation])
+      ) {
+        if (!inCollection && elsewhere.length >= MAX_DHIKR_HITS) continue;
+        (inCollection ? inNamed : elsewhere).push({
           kind: 'dhikr',
           key: `d-${d.id}`,
           dhikr: d,
@@ -118,6 +129,7 @@ export function useAppWideSearch(
         });
       }
     }
+    const single = [...inNamed, ...elsewhere].slice(0, MAX_DHIKR_HITS);
     return [...collections, ...single];
   }, [index, q]);
 

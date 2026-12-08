@@ -666,7 +666,13 @@ function ListeningOrb({
   const ring = {
     opacity: pulse.interpolate({inputRange: [0, 1], outputRange: [0.45, 0]}),
     transform: [
-      {scale: pulse.interpolate({inputRange: [0, 1], outputRange: [1, 1.7]})},
+      {
+        scale: pulse.interpolate({
+          inputRange: [0, 1],
+          // A small orb breathes less, so its halo stays inside the sheet.
+          outputRange: [1, size < moderateScale(60) ? 1.3 : 1.7],
+        }),
+      },
     ],
   };
   return (

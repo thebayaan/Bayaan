@@ -189,7 +189,9 @@ export function SearchResultsPhone(props: Props) {
     all && q && !(catalogue[0] && named(catalogue[0]))
       ? adhkar.find(h => h.kind === 'collection')
       : undefined;
-  const top = all ? catalogue.slice(0, leadAdhkar ? 2 : 3) : [];
+  // An adhkar lead card stands alone, full width; the surahs and reciters
+  // follow in their groups. @ai
+  const top = all && !leadAdhkar ? catalogue.slice(0, 3) : [];
   const inTop = (r: CatalogSearchResult) => top.includes(r);
   const shownSurahs = surahs.filter(r => !inTop(r));
   const shownReciters = reciters.filter(r => !inTop(r));
