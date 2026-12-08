@@ -392,10 +392,9 @@ internal final class BayaanMushafCanvasView: UIView {
         var slots: [LineSlot] = []
         slots.reserveCapacity(lines.count)
         for (idx, line) in lines.enumerated() {
-            let slotIndex = (isShortCentered || state.disableShortPageCentering)
-                ? idx
-                : max(0, Int(line.lineNumber) - 1)
-            let yTop = startY + CGFloat(slotIndex) * baseLineH
+            // Exact parity with `calculateLineYPositions` in components/mushaf/constants.ts:
+            // every line gets uniform `baseLineHeight` indexed sequentially by `idx`.
+            let yTop = startY + CGFloat(idx) * baseLineH
             slots.append(LineSlot(lineIndex: idx, line: line, yTop: yTop, slotHeight: baseLineH, xShift: xShift))
         }
         lastLineSlots = slots
@@ -653,7 +652,7 @@ internal final class BayaanMushafCanvasView: UIView {
                 var adv = CGSize.zero
                 CTFontGetAdvancesForGlyphs(probeFont, .horizontal, &gid, &adv, 1)
                 if adv.width > 0 {
-                    scaledDividerSize = min(lineHeight * 1.45, 100.0 * (pageWidth / adv.width))
+                    scaledDividerSize = 100.0 * (pageWidth / adv.width)
                 }
                 if let dividerFont = host.ctFont(filename: "quran-common.ttf", size: scaledDividerSize) {
                     let bbox = CTFontGetBoundingRectsForGlyphs(dividerFont, .horizontal, &gid, nil, 1)
@@ -671,7 +670,7 @@ internal final class BayaanMushafCanvasView: UIView {
             }
         }
 
-        let nameSize = min(max(16, scaledDividerSize * 0.40), contentH * 0.58)
+        let nameSize = scaledDividerSize * 0.40
         if let scalar = BayaanSurahGlyphTable.qcfScalar(for: surahNumber),
            let qcfFont = host.ctFont(filename: "surah-name-qcf.ttf", size: nameSize) {
             var ch = UniChar(scalar.value)
@@ -733,7 +732,20 @@ internal final class BayaanMushafCanvasView: UIView {
 
         let ascent = CTFontGetAscent(ctFont)
         let descent = CTFontGetDescent(ctFont)
-        let baselineY = slot.yTop + (slot.slotHeight + ascent - descent) * 0.5
+        // Exact parity with SkiaLine.tsx (TextHeightBehavior.DisableAll + justifiedLineStrut):
+        // SkParagraph rounds the strut alphabetic baseline to integer logical points (`round(ascent)`).
+        // Ayah lines (and Basmallah on pages 1-2) are top-aligned inside their slot (`yTop + round(ascent)`);
+        // decorative Basmallah lines on pages > 2 are vertically centered inside their slot.
+        let pageNum = state.shapedPage?.pageNumber ?? 3
+        let roundedAscent = ascent.rounded()
+        let baselineY: CGFloat
+        if line.lineType == .basmallah && pageNum != 1 && pageNum != 2 {
+            let pHeight = (ascent + descent).rounded()
+            let adjustedYTop = slot.yTop + max(0, (slot.slotHeight - pHeight) * 0.5)
+            baselineY = adjustedYTop + roundedAscent
+        } else {
+            baselineY = slot.yTop + roundedAscent
+        }
 
         var clusterColorMap: [UInt32: CGColor] = [:]
         // Base layer: 26-rule QPC Tajweed spans
@@ -762,6 +774,15 @@ internal final class BayaanMushafCanvasView: UIView {
         }
 
         ctx.saveGState()
+        // Match Skia grayscale antialiasing + subpixel glyph positioning (no LCD font-smoothing thickening).
+        ctx.setShouldAntialias(true)
+        ctx.setAllowsAntialiasing(true)
+        ctx.setShouldSmoothFonts(false)
+        ctx.setAllowsFontSmoothing(false)
+        ctx.setAllowsFontSubpixelPositioning(true)
+        ctx.setShouldSubpixelPositionFonts(true)
+        ctx.setAllowsFontSubpixelQuantization(false)
+        ctx.setShouldSubpixelQuantizeFonts(false)
         ctx.translateBy(x: slot.xShift, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
 

@@ -99,6 +99,10 @@ import RustMushafPager, {
 } from './native/RustMushafPager';
 import {isRustMushafEnabled} from '@/services/mushaf/rustMushafWarmup';
 import {isBayaanNativePagerAvailable} from '@/modules/bayaan-core';
+import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeMushafSearch,
+} from '@/services/mushaf/nativeMushafBridge';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
 import {qcfDataService} from '@/services/mushaf/QCFDataService'; // @ai
@@ -1098,8 +1102,8 @@ export default function MushafViewer({
   useEffect(() => {
     if (!USE_GLASS) return;
 
-    if (isImmersive || isSearchMode) {
-      // Hide native header — search overlay renders its own UI
+    if (isImmersive || (isSearchMode && !isNativeSwiftUISheetsEnabled())) {
+      // Hide native header — RN search overlay renders its own UI
       navigation.setOptions({
         headerShown: false,
         headerSearchBarOptions: undefined,
@@ -1605,6 +1609,33 @@ export default function MushafViewer({
     [],
   );
 
+  // Present Pure Native SwiftUI Mushaf Search on iOS when `isSearchMode` opens
+  const useNativeSwiftUISearch = isNativeSwiftUISheetsEnabled();
+  useEffect(() => {
+    if (!useNativeSwiftUISearch || !isSearchMode) return;
+    void showNativeMushafSearch({
+      autoFocus: autoFocusSearch,
+      surahStartPages,
+      callbacks: {
+        onNavigateToPage: navigateToPage,
+        onResumeChain: resumeChain,
+        onNavigateToSurah: navigateToSurah,
+        onNavigateToVerse: navigateToVerse,
+        onClose: () => setIsSearchMode(false),
+      },
+    });
+  }, [
+    useNativeSwiftUISearch,
+    isSearchMode,
+    autoFocusSearch,
+    surahStartPages,
+    navigateToPage,
+    resumeChain,
+    navigateToSurah,
+    navigateToVerse,
+    setIsSearchMode,
+  ]);
+
   // Vertical mode callbacks — update the same state as horizontal FlatList
   const handleContinuousPageChange = useCallback(
     (page: number) => {
@@ -1990,11 +2021,11 @@ export default function MushafViewer({
       )}
 
       {/* ================================================================ */}
-      {/* Search mode overlay                                               */}
+      {/* Search mode overlay (RN fallback when native SwiftUI Search is off) */}
       {/* ================================================================ */}
       {/* @ai-start */}
       {/* iPad: a centered card over the dimmed page, not a full screen */}
-      {isSearchMode && isTablet && (
+      {!useNativeSwiftUISearch && isSearchMode && isTablet && (
         <View style={styles.searchCardLayer}>
           <TabletDialog
             onClose={() => setIsSearchMode(false)}
@@ -2014,7 +2045,7 @@ export default function MushafViewer({
         </View>
       )}
       {/* @ai-end */}
-      {isSearchMode && !isTablet /* @ai */ && (
+      {!useNativeSwiftUISearch && isSearchMode && !isTablet /* @ai */ && (
         <MushafSearchView
           onNavigateToPage={navigateToPage}
           onResumeChain={resumeChain}

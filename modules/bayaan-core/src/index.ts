@@ -274,6 +274,41 @@ export interface BayaanMushafPagerViewProps extends ViewProps {
   onPageReady?: (event: PageReadyEvent) => void;
 }
 
+export interface NativeVerseActionEvent {
+  type:
+    | 'playSelection'
+    | 'toggleBookmark'
+    | 'setHighlight'
+    | 'saveNote'
+    | 'deleteNote'
+    | 'navigateToVerse'
+    | 'openTranslationsSettings'
+    | 'dismissed';
+  verseKey?: string;
+  verseKeys?: string[];
+  loop?: boolean;
+  bookmarked?: boolean;
+  color?: string;
+  content?: string;
+  page?: number;
+  flashPositions?: number[];
+}
+
+export interface NativeMushafSearchActionEvent {
+  type:
+    | 'navigateToPage'
+    | 'resumeChain'
+    | 'navigateToSurah'
+    | 'navigateToVerse'
+    | 'clearRecentReads'
+    | 'closed';
+  page?: number;
+  index?: number;
+  surahId?: number;
+  verseKey?: string;
+  flashPositions?: number[];
+}
+
 export interface BayaanMushafPageViewProps extends ViewProps {
   pageNumber: number;
   script?: BayaanMushafScript;
@@ -376,6 +411,10 @@ interface BayaanCoreNativeModule {
   tilawaFeedNativeV1PcmBase64(pcmBase64: string): Promise<NativeV1FeedResult>;
   tilawaFinishNativeV1Range(): Promise<NativeV1WordUpdate[]>;
   tilawaUnloadNativeV1(): Promise<void>;
+  presentNativeVerseActions(payload: Record<string, any>): void;
+  dismissNativeVerseActions(): void;
+  presentNativeMushafSearch(payload: Record<string, any>): void;
+  dismissNativeMushafSearch(): void;
   addListener(
     eventName: string,
     listener: (...args: any[]) => void,
@@ -616,6 +655,36 @@ export const BayaanCore = {
   ): EventSubscription | null {
     if (!NativeBayaanCore) return null;
     return NativeBayaanCore.addListener('onTilawaDownloadProgress', listener);
+  },
+
+  presentNativeVerseActions(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativeVerseActions(payload);
+  },
+
+  dismissNativeVerseActions(): void {
+    NativeBayaanCore?.dismissNativeVerseActions();
+  },
+
+  addNativeVerseActionListener(
+    listener: (event: NativeVerseActionEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativeVerseAction', listener);
+  },
+
+  presentNativeMushafSearch(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativeMushafSearch(payload);
+  },
+
+  dismissNativeMushafSearch(): void {
+    NativeBayaanCore?.dismissNativeMushafSearch();
+  },
+
+  addNativeMushafSearchListener(
+    listener: (event: NativeMushafSearchActionEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativeMushafSearchAction', listener);
   },
 };
 

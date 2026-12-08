@@ -73,10 +73,13 @@ done
 cp "${DATA_SRC}/databases/quran-search-v1.db" "${DATA_DST}/databases/"
 [[ -s "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" ]] && cp "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" "${DATA_DST}/databases/quran-search-v1.db"
 
-# 4. QPC 26-rule Tajweed + Arabic/English verse snippets for rich search results
+# 4. QPC 26-rule Tajweed + Arabic/English verse snippets + bundled footnote translations
 cp "${DATA_SRC}/data/qpc-hafs-tajweed.json" "${DATA_DST}/data/"
 cp "${DATA_SRC}/data/quran.json" "${DATA_DST}/data/"
 cp "${DATA_SRC}/data/saheeh.json" "${DATA_DST}/data/"
+mkdir -p "${DATA_DST}/translations"
+[[ -s "${BAYAAN_ROOT}/data/SaheehInternational.translation-with-footnote-tags.json" ]] && cp "${BAYAAN_ROOT}/data/SaheehInternational.translation-with-footnote-tags.json" "${DATA_DST}/translations/saheeh.json"
+[[ -s "${BAYAAN_ROOT}/data/clear-quran-translation.json" ]] && cp "${BAYAAN_ROOT}/data/clear-quran-translation.json" "${DATA_DST}/translations/clear-quran.json"
 
 # 5. Digital Khatt OpenType fonts + King Fahd Surah headers + ornamental divider
 #    Prefer Bayaan's bundled DigitalKhattFont.otf / quran-common.ttf / surah-name-qcf.ttf

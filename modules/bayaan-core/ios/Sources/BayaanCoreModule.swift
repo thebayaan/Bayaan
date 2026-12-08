@@ -8,7 +8,9 @@ public final class BayaanCoreModule: Module {
         Events(
             "onTilawaStateChange",
             "onTilawaWordUpdates",
-            "onTilawaDownloadProgress"
+            "onTilawaDownloadProgress",
+            "onNativeVerseAction",
+            "onNativeMushafSearchAction"
         )
 
         OnCreate {
@@ -22,6 +24,71 @@ public final class BayaanCoreModule: Module {
             tilawa.onDownloadProgressEvent = { [weak self] payload in
                 self?.sendEvent("onTilawaDownloadProgress", payload)
             }
+            Task { @MainActor [weak self] in
+                BayaanVerseActionsHost.shared.onActionEvent = { [weak self] payload in
+                    self?.sendEvent("onNativeVerseAction", payload)
+                }
+                BayaanMushafSearchHost.shared.onSearchAction = { [weak self] payload in
+                    self?.sendEvent("onNativeMushafSearchAction", payload)
+                }
+            }
+#if targetEnvironment(simulator)
+            if let demoMode = ProcessInfo.processInfo.environment["BAYAAN_SIM_OPEN_DEMO"], !demoMode.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) {
+                    Task { @MainActor in
+                        switch demoMode {
+                        case "verse_actions":
+                            BayaanVerseActionsHost.shared.present(raw: [
+                                "verseKey": "2:44",
+                                "surahNumber": 2,
+                                "ayahNumber": 44,
+                                "verseKeys": ["2:44"],
+                                "surahName": "Al-Baqarah",
+                                "verseRefText": "2:44",
+                                "rewayah": "hafs",
+                                "isDarkMode": false,
+                                "textColor": "#1A1A1A",
+                                "textSecondary": "#666666",
+                                "accentColor": "#2E7D32",
+                            ])
+                        case "word_study":
+                            BayaanVerseActionsHost.shared.present(raw: [
+                                "verseKey": "1:4",
+                                "surahNumber": 1,
+                                "ayahNumber": 4,
+                                "verseKeys": ["1:4"],
+                                "surahName": "Al-Fatihah",
+                                "verseRefText": "1:4",
+                                "rewayah": "hafs",
+                                "initialScreen": "words",
+                                "isDarkMode": false,
+                                "textColor": "#1A1A1A",
+                                "textSecondary": "#666666",
+                                "accentColor": "#2E7D32",
+                            ])
+                        case "search":
+                            BayaanMushafSearchHost.shared.present(raw: [
+                                "autoFocus": false,
+                                "rewayah": "hafs",
+                                "isDarkMode": false,
+                                "textColor": "#1A1A1A",
+                                "textSecondary": "#666666",
+                                "accentColor": "#2E7D32",
+                                "recentReads": [
+                                    ["surahId": 1, "surahName": "Al-Fatihah", "page": 1],
+                                    ["surahId": 2, "surahName": "Al-Baqarah", "page": 4],
+                                ],
+                                "bookmarks": [
+                                    ["verseKey": "2:255", "surahName": "Al-Baqarah", "page": 42],
+                                ],
+                            ])
+                        default:
+                            break
+                        }
+                    }
+                }
+            }
+#endif
 #if targetEnvironment(simulator)
             if ProcessInfo.processInfo.environment["BAYAAN_SIM_SELF_TEST"] == "1" {
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -92,10 +159,19 @@ public final class BayaanCoreModule: Module {
             tilawa.onStateEvent = nil
             tilawa.onWordUpdatesEvent = nil
             tilawa.onDownloadProgressEvent = nil
+            Task { @MainActor in
+                BayaanVerseActionsHost.shared.onActionEvent = nil
+                BayaanMushafSearchHost.shared.onSearchAction = nil
+            }
         }
 
         Function("isAvailable") { () -> Bool in
-            BayaanCoreEngineHost.shared.isDataBundlePresent
+#if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["BAYAAN_FORCE_PURE_RN"] == "1" {
+                return false
+            }
+#endif
+            return BayaanCoreEngineHost.shared.isDataBundlePresent
         }
 
         AsyncFunction("warmup") { (promise: Promise) in
@@ -246,6 +322,32 @@ public final class BayaanCoreModule: Module {
 
         AsyncFunction("tilawaUnloadNativeV1") { () async in
             await BayaanTilawaSessionHost.shared.unloadNativeV1Engine()
+        }
+
+        // MARK: - Pure Native SwiftUI Verse Actions, Word Study & Search Sheets
+
+        Function("presentNativeVerseActions") { (payload: [String: Any]) -> Void in
+            Task { @MainActor in
+                BayaanVerseActionsHost.shared.present(raw: payload)
+            }
+        }
+
+        Function("dismissNativeVerseActions") { () -> Void in
+            Task { @MainActor in
+                BayaanVerseActionsHost.shared.dismiss()
+            }
+        }
+
+        Function("presentNativeMushafSearch") { (payload: [String: Any]) -> Void in
+            Task { @MainActor in
+                BayaanMushafSearchHost.shared.present(raw: payload)
+            }
+        }
+
+        Function("dismissNativeMushafSearch") { () -> Void in
+            Task { @MainActor in
+                BayaanMushafSearchHost.shared.dismiss()
+            }
         }
 
         // MARK: - Native HarfBuzz CoreGraphics Mushaf View
