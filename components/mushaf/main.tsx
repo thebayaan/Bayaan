@@ -93,6 +93,8 @@ import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
 import SkiaPage from './skia/SkiaPage';
+import RustMushafPage from './native/RustMushafPage';
+import {isRustMushafEnabled} from '@/services/mushaf/rustMushafWarmup';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
 import {qcfDataService} from '@/services/mushaf/QCFDataService'; // @ai
@@ -262,6 +264,7 @@ const DKPageView: React.FC<{
   // @ai — Mushaf 1440's glyphs (Hafs); another rewayah draws with the
   // Madani font on the same page.
   const isQCF = useDrawsQCF();
+  const useRustNative = !isQCF && isRustMushafEnabled();
   const shownSurahLabel = isQCF
     ? getSurahNamesForPage(pageNumber, true)
     : surahLabel;
@@ -337,9 +340,9 @@ const DKPageView: React.FC<{
         direction: 'ltr',
         height: metrics.screenHeight,
         backgroundColor: isBookLayout ? bgColor : cardColor,
-        // QCF fonts load async — keep page visible so the background color
-        // shows immediately after navigation instead of a blank white screen
-        opacity: isQCF ? 1 : pageReady ? 1 : 0,
+        // QCF fonts load async and Rust native draws synchronously from its
+        // pre-warmed LRU cache — keep visible immediately with zero blank flash.
+        opacity: isQCF || useRustNative ? 1 : pageReady ? 1 : 0,
       }}>
       {isBookLayout && (
         <>
@@ -387,6 +390,24 @@ const DKPageView: React.FC<{
           onReady={() => setPageReady(true)}
           onTap={onTap}
           onFirstContent={onFirstContent}
+        />
+      ) : useRustNative ? (
+        <RustMushafPage
+          pageNumber={pageNumber}
+          textColor={textColor}
+          dividerColor={labelColor}
+          contentMarginLeft={effectiveMarginLeft}
+          onReady={() => setPageReady(true)}
+          onTap={onTap}
+          screenWidth={metrics.pageWidth}
+          screenHeight={metrics.screenHeight}
+          contentWidth={metrics.contentWidth}
+          contentHeight={metrics.contentHeight}
+          baseLineHeight={metrics.baseLineHeight}
+          paddingHorizontal={metrics.paddingHorizontal}
+          paddingTop={metrics.paddingTop}
+          centerShortPages={metrics.centerShortPages}
+          enableThemes={true}
         />
       ) : (
         <SkiaPage

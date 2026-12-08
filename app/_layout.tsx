@@ -68,6 +68,7 @@ import {useUploadsStore} from '@/store/uploadsStore';
 import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
+import {warmupRustMushafEngine} from '@/services/mushaf/rustMushafWarmup';
 import {sweepOrphanedDownloads} from '@/services/downloadService'; // @ai
 // @ai-start
 import {
@@ -297,6 +298,14 @@ function RootLayout() {
   }, [appIsReady]);
 
   // @ai-start
+  // Pre-warm Rust Mushaf engine + Page 1 (Al-Fatihah) + lastReadPage on a
+  // native background thread as soon as app boot finishes (zero splash hold,
+  // zero JS blocking) so opening Surah Al-Fatihah renders synchronously on Frame 0.
+  useEffect(() => {
+    if (!appIsReady) return;
+    void warmupRustMushafEngine();
+  }, [appIsReady]);
+
   // The Mushaf load does not hold the splash. A screen that needs it sooner (a
   // restored reader, a link) starts it itself.
   useEffect(() => {

@@ -192,3 +192,8 @@ modules/bayaan-widgets/android/src/main/assets/fonts/ScheherazadeNew-Regular.ttf
 
 # migrate-reciter-images dry-run output
 .reciter-photos-out/
+
+# BayaanCore native module synced binary artifacts (generated via scripts/sync-bayaan-core.sh)
+modules/bayaan-core/ios/Frameworks/
+modules/bayaan-core/ios/Resources/
+modules/bayaan-core/ios/Sources/Generated/

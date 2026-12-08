@@ -1,6 +1,9 @@
 PODS:
   - BayaanCar (1.0.0):
     - ExpoModulesCore
+  - BayaanCore (1.0.0):
+    - ExpoModulesCore
+    - onnxruntime-c (= 1.24.3)
   - BayaanKeyboard (1.0.0):
     - ExpoModulesCore
     - React-Core
@@ -2807,6 +2810,7 @@ PODS:
 
 DEPENDENCIES:
   - BayaanCar (from `../modules/bayaan-car/ios`)
+  - BayaanCore (from `../modules/bayaan-core/ios`)
   - BayaanKeyboard (from `../modules/bayaan-keyboard/ios`)
   - BayaanWidgets (from `../modules/bayaan-widgets/ios`)
   - boost (from `build/rndeps-facades/boost`)
@@ -2978,6 +2982,8 @@ SPEC REPOS:
 EXTERNAL SOURCES:
   BayaanCar:
     :path: "../modules/bayaan-car/ios"
+  BayaanCore:
+    :path: "../modules/bayaan-core/ios"
   BayaanKeyboard:
     :path: "../modules/bayaan-keyboard/ios"
   BayaanWidgets:
@@ -3298,6 +3304,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   BayaanCar: 61579859b861a8460d5edaf3a962d43efdba4e13
+  BayaanCore: 42cb51d8ae9c808603d088f190fb78219b96f88f
   BayaanKeyboard: 4f8a866e2d0c920709d3eabe7be01ccd155a4d8c
   BayaanWidgets: 393454ec6630b0903957462f90e8bd6e42df19f6
   boost: 8502bfdc46e2804408af2e163049ece181009af4
@@ -3331,7 +3338,7 @@ SPEC CHECKSUMS:
   ExpoLinking: c4c98c2c889e183ab2cdd95c5d0739a3e187e6c0
   ExpoLocalization: ed930f5d68e7b3c2073a04787358839e1a8e1680
   ExpoLogBox: 624d64042d73abe0dc230a24b1a9f835adb2cec9
-  ExpoModulesCore: 55bad878a1243b56834e199703f9fa5ba338e57b
+  ExpoModulesCore: c9cd360727598fac17542d88c57283d2538e7743
   ExpoModulesJSI: 0c41d2327b3002cc736e81465a3e5e55b6d93b94
   ExpoModulesWorklets: e010ffcda2ad799980848396501c9cd2bea18ef5
   ExpoModulesWorkletsAdapter: a6e39a91d3e3b043a42872ad410e4f4b488dc68a

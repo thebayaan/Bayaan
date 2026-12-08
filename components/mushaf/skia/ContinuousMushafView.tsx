@@ -34,6 +34,8 @@ import {
 // @ai-start
 import MushafPageContent from './MushafPageContent';
 import ContinuousQCFPage from './ContinuousQCFPage';
+import RustMushafPage from '../native/RustMushafPage';
+import {isRustMushafEnabled} from '@/services/mushaf/rustMushafWarmup';
 import {useDrawsQCF} from '../qcf/useDrawsQCF';
 import {qcfDataService} from '@/services/mushaf/QCFDataService';
 import {buildPageOffsets, pageItemLayout} from './continuousPageOffsets';
@@ -123,6 +125,7 @@ const ContinuousMushafView = forwardRef<
 
     // Settings subscriptions
     const drawsQCF = useDrawsQCF(); // @ai — Mushaf 1440's glyphs (Hafs)
+    const useRustNative = !drawsQCF && isRustMushafEnabled();
     const showTajweed = useMushafSettingsStore(s => s.showTajweed);
     const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
     const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
@@ -246,11 +249,31 @@ const ContinuousMushafView = forwardRef<
 
     const renderItem = useCallback(
       ({item}: {item: number}) => {
-        if (!fontMgr) return null;
         // @ai-start
         // The page is as tall as its layout entry says: the list and the
         // page read the one value.
         const pageHeight = pageItemLayout(pageOffsets, item - 1).length;
+        if (useRustNative) {
+          return (
+            <RustMushafPage
+              pageNumber={item}
+              textColor={textColor}
+              dividerColor={dividerColor}
+              contentMarginLeft={render.canvasMarginX}
+              onTap={onTap}
+              screenWidth={render.screenWidth}
+              screenHeight={pageHeight}
+              contentWidth={render.contentWidth}
+              contentHeight={pageHeight}
+              baseLineHeight={render.baseLineHeight}
+              paddingHorizontal={0}
+              paddingTop={0}
+              centerShortPages={false}
+              enableThemes={false}
+            />
+          );
+        }
+        if (!fontMgr) return null;
         if (drawsQCF) {
           return (
             <ContinuousQCFPage
@@ -290,6 +313,7 @@ const ContinuousMushafView = forwardRef<
       [
         fontMgr,
         drawsQCF, // @ai
+        useRustNative,
         textColor,
         dividerColor,
         showTajweed,
@@ -312,10 +336,9 @@ const ContinuousMushafView = forwardRef<
 
     // @ai-start
     // The one font wait: the reader can open before the fonts (they finish
-    // after the data), and the list mounts once they are there. Its first
-    // layout then has the text of the page it opens on, and no page is drawn
-    // blank first.
-    if (!fontMgr) return null;
+    // after the data), and the list mounts once they are there. Rust native
+    // renders via CoreText and does not wait on Skia's FreeType fontMgr.
+    if (!useRustNative && !fontMgr) return null;
     // @ai-end
 
     return (

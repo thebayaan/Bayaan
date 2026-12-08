@@ -18,6 +18,10 @@ import {
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
+import {
+  isRustMushafEnabled,
+  warmupRustMushafEngine,
+} from './rustMushafWarmup';
 
 // @ai-start
 const FONT_ASSETS = {
@@ -171,6 +175,12 @@ class MushafPreloadService {
 
   private async _doInit(): Promise<void> {
     let failed = false;
+    const rustNative = isRustMushafEnabled();
+    if (rustNative) {
+      // Warm up Rust engine + CoreText fonts + Page 1 (Al-Fatihah) & lastReadPage
+      // in parallel on a native background thread (never blocks JS thread).
+      void warmupRustMushafEngine();
+    }
     // @ai-start
     // The fonts need no Mushaf data, so they load while the data loads, and a
     // failed data step still loads them for the readers that draw without it.
@@ -231,14 +241,22 @@ class MushafPreloadService {
       console.warn('[MushafPreload] Initialization failed:', error);
     }
     try {
-      // @ai The run ends after its fonts: a font load that outlived a failed
-      // run would race the font load of its retry.
-      await fonts;
+      if (rustNative) {
+        // Rust + CoreText renders immediately without Skia's 9 sequential FreeType
+        // font loads; let Skia fonts finish silently in the background for QCF/previews
+        // and re-notify subscribers once ready.
+        void fonts?.then(() => this._notify());
+      } else {
+        // @ai The run ends after its fonts: a font load that outlived a failed
+        // run would race the font load of its retry.
+        await fonts;
+      }
     } finally {
       // Always transition to a terminal state and always notify. Without the
       // `finally` block a mid-pipeline rejection would leave `_state` at
       // 'loading' forever and never wake subscribed components.
-      this._state = failed || !this._fontMgr ? 'failed' : 'ready'; // @ai
+      this._state =
+        failed || (!rustNative && !this._fontMgr) ? 'failed' : 'ready'; // @ai
       this._notify();
       console.log(`[MushafPreload] Initialization ${this._state}`);
     }

@@ -1,0 +1,9 @@
+{
+  "name": "bayaan-core",
+  "version": "1.0.0",
+  "description": "Native Rust HarfBuzz Mushaf renderer, 0.2ms Quran search, and on-device Tilawa 2.1 recitation follow-along module for Bayaan.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}
