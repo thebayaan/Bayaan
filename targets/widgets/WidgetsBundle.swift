@@ -42,6 +42,9 @@ struct BayaanWidgetsBundle: WidgetBundle {
       #if !BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL
       PlaySurahControl()
       #endif
+      #if !BAYAAN_NO_WIDGET_WHICH_AYAH_CONTROL
+      WhichAyahControl() // @ai
+      #endif
     }
     ContentWidgets().body
   }

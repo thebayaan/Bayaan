@@ -258,5 +258,113 @@
     "160": "Tafsir Ibn Kathir",
     "818": "Tazkir ul Quran",
     "159": "Bayan ul Quran"
+  },
+  "hifz": {
+    "title": "Hifz coach",
+    "page": "Page {{page}}",
+    "range": "{{surah}} {{from}}–{{to}}",
+    "rangeOne": "{{surah}} {{ayah}}",
+    "teacherNote": "Bayaan follows which ayah you recite and may notice a skipped part. It can't judge tajweed or pronunciation, so keep reciting to a teacher.",
+    "startReciting": "Start reciting",
+    "stopListening": "Stop listening",
+    "home": {
+      "title": "Hifz coach",
+      "body": "A little revision each day, planned from what you recite."
+    },
+    "intro": {
+      "title": "Your hifz",
+      "body": "Tell Bayaan which surahs you have memorised and what you are learning now. Each day it suggests a new lesson, recent pages and older pages to revise, based on what you recite from memory. Everything stays on this phone.",
+      "setUp": "Set up"
+    },
+    "today": {
+      "goal": "Ayat today: {{done}} of {{goal}}",
+      "streak": "Days in a row: {{days}}",
+      "sabaq": "New lesson (sabaq)",
+      "openLesson": "Open the lesson",
+      "learnt": "I've learnt it",
+      "noSabaq": "No new lesson set. Choose one in Setup.",
+      "sabqi": "Recent pages (sabqi)",
+      "noSabqi": "Nothing here yet.",
+      "manzil": "Older pages due (manzil)",
+      "noManzil": "Nothing due today.",
+      "how": "A page opens with the text hidden. Tap the mic and recite from memory. A page recited with nothing to check comes back later each time; a page with something to check comes back tomorrow."
+    },
+    "setup": {
+      "title": "Setup",
+      "intro": "You can change these at any time.",
+      "amounts": "Each day",
+      "newAyat": "New ayat",
+      "manzilPages": "Older pages to revise",
+      "goal": "Ayat goal",
+      "less": "Less",
+      "more": "More",
+      "learning": "Learning now",
+      "surah": "Surah",
+      "fromAyah": "From ayah",
+      "learningNote": "The ayat before this point count as memorised.",
+      "stopLearning": "Not learning anything new",
+      "notLearning": "You are only revising for now.",
+      "startLearning": "Choose a new lesson",
+      "memorised": "Memorised surahs",
+      "memorisedNote": "Tick the surahs you can recite from memory.",
+      "markAmma": "Tick all of Juz' 'Amma",
+      "clearAmma": "Untick Juz' 'Amma"
+    },
+    "heatmap": {
+      "title": "Page map",
+      "intro": "Every page of the Mushaf, shaded by how recently and how smoothly you recited it from memory. Tap a page to recite it.",
+      "juz": "Juz' {{juz}}",
+      "cellLabel": "Page {{page}}: {{level}}"
+    },
+    "levels": {
+      "notMemorised": "Not memorised",
+      "unseen": "Not recited yet",
+      "weak": "Due for revision",
+      "fair": "Settling",
+      "strong": "Held well"
+    },
+    "quiz": {
+      "title": "Quizzes",
+      "empty": "Mark some surahs as memorised in Setup to get questions.",
+      "kinds": {
+        "next": "Next ayah",
+        "continue": "Continue",
+        "whichSurah": "Which surah?",
+        "bridge": "Next page"
+      },
+      "ask": {
+        "next": "Recite the ayah that comes after this one.",
+        "continue": "Carry on from these words for three ayat.",
+        "whichSurah": "Which surah is this from? Recite its opening.",
+        "bridge": "This ayah ends a page. Recite the first ayah of the next page."
+      },
+      "answer": "The answer",
+      "answerSurah": "From {{surah}}",
+      "showAnswer": "Show the answer",
+      "next": "Next question"
+    },
+    "trainer": {
+      "title": "Look-alike ayat",
+      "empty": "No look-alike pairs among the surahs you have memorised yet.",
+      "intro": "Some ayat open the same way and part later. Recite the one asked for without sliding into its twin.",
+      "recite": "Recite {{ref}} from memory.",
+      "reciteOpening": "Recite the opening ayah of {{surah}} from memory.",
+      "comesAfter": "It comes after:",
+      "held": "You stayed on the right ayah.",
+      "slipped": "That may have gone into the look-alike ayah. Compare the two below.",
+      "compare": "The two ayat",
+      "next": "Next pair"
+    },
+    "history": {
+      "title": "History",
+      "practice": "Practice",
+      "fromMemory": "From memory",
+      "reading": "Reading along",
+      "streakNote": "A day counts when you recite at least one ayah. One missed day in a week is forgiven.",
+      "empty": "Your recitations will appear here.",
+      "ayat": "Ayat: {{ayat}}",
+      "ayatAndChecks": "Ayat: {{ayat}} · to check: {{checks}}",
+      "privacy": "Only what happened is kept, never your voice, and only on this phone."
+    }
   }
 }

@@ -1,3 +1,4 @@
+import {AppState} from 'react-native';
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
@@ -844,6 +845,128 @@ describe('beforeStop', () => {
     expect(h.onFinish).toHaveBeenCalledTimes(1);
     expect(h.onFinish).toHaveBeenCalledWith(
       expect.objectContaining({reason: 'user'}),
+    );
+  });
+});
+
+describe('sessionRunner with the phone locked', () => {
+  const follow = {purpose: 'follow' as const, hint: null, background: true};
+
+  /** Chunks every 480 ms, so the mic watchdog stays quiet. */
+  async function listenFor(ms: number): Promise<void> {
+    for (let t = 0; t < ms; t += 480) {
+      micControl.chunk?.(new Float32Array(8), 16000);
+      await jest.advanceTimersByTimeAsync(480);
+    }
+  }
+
+  it('a session that may keeps listening in the background', async () => {
+    const h = handlers();
+    await runner.startSession(follow, h);
+    appState.fire('background');
+    await flush();
+    expect(runner.activeSessionPurpose()).toBe('follow');
+    expect(mockMic.stop).not.toHaveBeenCalled();
+    engineControl.sendEvent?.(wordProgress(36, 1, 0, 2));
+    expect(h.onEvent).toHaveBeenCalledWith(wordProgress(36, 1, 0, 2));
+  });
+
+  it('a session that may not still stops', async () => {
+    const h = handlers();
+    await runner.startSession({purpose: 'follow', hint: null}, h);
+    appState.fire('background');
+    await flush();
+    expect(h.onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({reason: 'background'}),
+    );
+  });
+
+  it('a start still loading stops in the background even if it may listen there', async () => {
+    let release: () => void = () => undefined;
+    engineControl.gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const h = handlers();
+    const starting = runner.startSession(follow, h);
+    await flush();
+    appState.fire('background');
+    await flush();
+    release();
+    await expect(starting).resolves.toBe(false);
+    expect(h.onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({reason: 'background', listened: false}),
+    );
+  });
+
+  it('no followed word for a while in the background stops it', async () => {
+    jest.useFakeTimers();
+    const h = handlers();
+    await runner.startSession(follow, h);
+    appState.fire('background');
+    await listenFor(runner.BACKGROUND_IDLE_MS - 1000);
+    expect(h.onFinish).not.toHaveBeenCalled();
+    await listenFor(2000);
+    await flush();
+    expect(h.onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({reason: 'background', listened: true}),
+    );
+  });
+
+  // @ai-start
+  it('a start made in the background (the Which Ayah? control) stops after the idle wait', async () => {
+    jest.useFakeTimers();
+    const state = AppState as {currentState: string};
+    const before = state.currentState;
+    state.currentState = 'background';
+    try {
+      const h = handlers();
+      await runner.startSession(
+        {purpose: 'identify', hint: null, background: true},
+        h,
+      );
+      expect(runner.activeSessionPurpose()).toBe('identify');
+      await listenFor(runner.BACKGROUND_IDLE_MS + 2000);
+      await flush();
+      expect(h.onFinish).toHaveBeenCalledWith(
+        expect.objectContaining({reason: 'background', listened: true}),
+      );
+    } finally {
+      state.currentState = before;
+    }
+  });
+  // @ai-end
+
+  it('each followed word in the background starts the wait again', async () => {
+    jest.useFakeTimers();
+    const h = handlers();
+    await runner.startSession(follow, h);
+    appState.fire('background');
+    for (let i = 0; i < 4; i++) {
+      await listenFor(runner.BACKGROUND_IDLE_MS - 5000);
+      engineControl.sendEvent?.(wordProgress(36, 1, i % 2, 2));
+    }
+    expect(h.onFinish).not.toHaveBeenCalled();
+  });
+
+  it('coming back to the app ends the wait', async () => {
+    jest.useFakeTimers();
+    const h = handlers();
+    await runner.startSession(follow, h);
+    appState.fire('background');
+    await listenFor(10_000);
+    appState.fire('active');
+    await listenFor(runner.BACKGROUND_IDLE_MS + 5000);
+    expect(h.onFinish).not.toHaveBeenCalled();
+    expect(runner.activeSessionPurpose()).toBe('follow');
+  });
+
+  it('identify still stops in the background', async () => {
+    const h = handlers();
+    await runner.startSession({purpose: 'identify', hint: null}, h);
+    appState.fire('background');
+    await flush();
+    expect(h.onFinish).toHaveBeenCalledWith(
+      expect.objectContaining({reason: 'background'}),
     );
   });
 });

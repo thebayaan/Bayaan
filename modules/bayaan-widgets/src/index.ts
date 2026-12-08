@@ -17,6 +17,8 @@ import {
   type NowPlayingActivityState,
 } from './liveActivity';
 import type {AdhkarSessionActivityState} from './adhkarActivity';
+import type {RecitationActivityState} from './recitationActivity'; // @ai
+import type {WhichAyahActivityState} from './whichAyahActivity'; // @ai
 import {parsePendingTasbeeh, type PendingTasbeeh} from './tasbeeh';
 import {
   parsePendingWidgetEvents,
@@ -33,6 +35,8 @@ export * from './artworkRequests';
 export * from './dayMath';
 export * from './liveActivity';
 export * from './adhkarActivity';
+export * from './recitationActivity'; // @ai
+export * from './whichAyahActivity'; // @ai
 export * from './content';
 export * from './contentKinds';
 export * from './contextRules';
@@ -188,3 +192,61 @@ export async function endAdhkarSessionActivities(
   if (!native?.endAdhkarSessionActivities) return;
   await native.endAdhkarSessionActivities(dismissAtMs ?? null);
 }
+
+// @ai-start
+export async function startRecitationActivity(
+  state: RecitationActivityState,
+  staleAt: number,
+): Promise<ActivityStartResult> {
+  const native = NativeBayaanWidgets;
+  if (!native?.startRecitationActivity) return 'unavailable';
+  const result: unknown = await native.startRecitationActivity(
+    JSON.stringify(state),
+    staleAt,
+  );
+  return isActivityStartResult(result) ? result : 'error';
+}
+
+export async function updateRecitationActivity(
+  state: RecitationActivityState,
+  staleAt: number,
+): Promise<boolean> {
+  const native = NativeBayaanWidgets;
+  if (!native?.updateRecitationActivity) return false;
+  return native.updateRecitationActivity(JSON.stringify(state), staleAt);
+}
+
+export async function endRecitationActivities(
+  dismissAtMs?: number,
+): Promise<void> {
+  const native = NativeBayaanWidgets;
+  if (!native?.endRecitationActivities) return;
+  await native.endRecitationActivities(dismissAtMs ?? null);
+}
+
+/** False when no Which Ayah? card is on screen. */
+export async function updateWhichAyahActivity(
+  state: WhichAyahActivityState,
+  staleAt?: number,
+): Promise<boolean> {
+  const native = NativeBayaanWidgets;
+  if (!native?.updateWhichAyahActivity) return false;
+  return native.updateWhichAyahActivity(JSON.stringify(state), staleAt ?? null);
+}
+
+/**
+ * Ends the Which Ayah? card. With `final` it shows that state until
+ * dismissAt; without, it goes at once.
+ */
+export async function endWhichAyahActivities(
+  final?: WhichAyahActivityState,
+  dismissAt?: number,
+): Promise<void> {
+  const native = NativeBayaanWidgets;
+  if (!native?.endWhichAyahActivities) return;
+  await native.endWhichAyahActivities(
+    final ? JSON.stringify(final) : null,
+    dismissAt ?? null,
+  );
+}
+// @ai-end

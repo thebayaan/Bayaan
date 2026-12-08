@@ -31,6 +31,7 @@ export type HomeRowId =
   | 'exclusives'
   | 'tajweed'
   | 'memorization'
+  | 'hifz'
   | 'rewayat'
   | 'collection';
 

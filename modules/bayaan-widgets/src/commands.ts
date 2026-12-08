@@ -42,7 +42,10 @@ export type WidgetCommand =
   // Play an adhkar list's audio from dhikrId (null: the first with audio). // @ai
   | {type: 'playAdhkar'; superId: string; dhikrId: string | null} // @ai
   // Absolute target state for the adhkar player, like setPlayback. // @ai
-  | {type: 'setAdhkarPlayback'; playing: boolean}; // @ai
+  | {type: 'setAdhkarPlayback'; playing: boolean} // @ai
+  // Open the app into Which ayah? (iOS control and Siri phrase). // @ai
+  // background: from the control, listening without opening the app (iOS 18). // @ai
+  | {type: 'whichAyah'; background?: boolean}; // @ai
 
 export interface QueuedWidgetCommand {
   command: WidgetCommand;
@@ -99,6 +102,10 @@ export function isWidgetCommand(value: unknown): value is WidgetCommand {
       );
     case 'setAdhkarPlayback':
       return typeof value.playing === 'boolean';
+    case 'whichAyah':
+      return (
+        value.background === undefined || typeof value.background === 'boolean'
+      );
     // @ai-end
     default:
       return false;

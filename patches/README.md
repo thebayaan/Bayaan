@@ -133,3 +133,17 @@ view waits for. Scrolling inside a sheet is linked to the drag through
 `components/sheets/SheetGestures.tsx`; this patch only changes when the drag
 starts. When upgrading the library, re-check that both offsets are still
 ±5 upstream and regenerate the patch.
+
+# Tilawa 2.1 fbank hook
+
+`@tilawa+core-v1+2.1.0.patch` also lets the app swap the streaming listener's
+log-mel fbank. `runtime/fbank.js` gains `setFbankFactory` and `createFbank`,
+the listener asks `createFbank()` for its fbank, and the package index exports
+`Fbank` and `setFbankFactory`. With no factory set, Tilawa runs exactly as
+upstream.
+
+The app sets the factory to the native fbank in `modules/bayaan-fbank` once a
+2.1 model loads (`services/recitation/v1/nativeFbank.ts`), after checking that
+it gives Tilawa's own frames on a fixed signal. When upgrading Tilawa, port
+any change to `runtime/fbank.js` into `LogMelFbank.swift` and `LogMelFbank.kt`;
+the check falls back to the JS fbank if they drift.
