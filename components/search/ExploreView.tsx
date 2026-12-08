@@ -22,13 +22,10 @@ import {GlassView} from 'expo-glass-effect';
 import {latinLetterSpacing} from '@/utils/rtl';
 import i18n from '@/i18n';
 import {computeGridLayout} from '@/utils/gridLayout';
+import {SearchMosaic} from './SearchMosaic';
+import {useHeaderHeight} from 'expo-router/react-navigation';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 // @ai-end
-
-// CONFIGURABLE ROW HEIGHT MULTIPLIER - This is the 'x' variable you can adjust
-const ROW_HEIGHT_UNIT = 80; // Base unit 'x' in points - adjust this value to change all card heights proportionally
-
-// Gap between cards (must match marginBottom on tiles)
-const CARD_GAP = moderateScale(8);
 
 // @ai-start
 // iPad grid (mockup L6).
@@ -101,33 +98,8 @@ function systemPlaylistToTile(playlist: SystemPlaylist): BentoTile {
   };
 }
 
-// Get all tiles (browse + system playlists)
-function getAllTiles(): BentoTile[] {
-  const systemPlaylists = getAllSystemPlaylists();
-  const systemPlaylistTiles = systemPlaylists.map(systemPlaylistToTile);
-  return [...BROWSE_TILES, ...systemPlaylistTiles];
-}
-
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 interface ExploreViewProps {}
-
-interface ColumnLayout {
-  leftColumn: BentoTile[];
-  rightColumn: BentoTile[];
-}
-
-// Simple function to organize tiles by their assigned columns and order
-function createExplicitLayout(): ColumnLayout {
-  const allTiles = getAllTiles();
-  const leftColumn = allTiles
-    .filter(tile => tile.column === 'left')
-    .sort((a, b) => a.order - b.order);
-  const rightColumn = allTiles
-    .filter(tile => tile.column === 'right')
-    .sort((a, b) => a.order - b.order);
-
-  return {leftColumn, rightColumn};
-}
 
 // @ai-start
 /**
@@ -327,6 +299,15 @@ export const ExploreView = React.memo(
     const {width: windowWidth} = useWindowDimensions();
     const bottomInset = useBottomInset();
     const {isTablet} = useResponsive();
+    // @ai-start
+    // iOS 26 phones: the Search tab keeps an empty, see-through nav bar for
+    // its search bar, and automatic insets put the Mosaic under it as well
+    // as under the clock. Home starts right under the clock; so does this.
+    const headerHeight = useHeaderHeight();
+    const safeTop = useSafeAreaInsets().top;
+    const emptyNavBar =
+      USE_GLASS && !isTablet ? Math.max(0, headerHeight - safeTop) : 0;
+    // @ai-end
 
     // Tablet-only guard: on iPad the window width is not the same as the
     // available content width (the sidebar steals space). Measure the real
@@ -348,59 +329,11 @@ export const ExploreView = React.memo(
     const width =
       isTablet && measuredWidth != null ? measuredWidth : windowWidth;
 
-    // Calculate tile dimensions based on screen width - strict two-column grid
-    const tileDimensions = useMemo(() => {
-      const horizontalPadding = scale(width < 375 ? 12 : 16);
-      const gap = moderateScale(8);
-      const availableWidth = width - horizontalPadding * 2;
-
-      // Column width - exactly half the available width minus half the gap
-      const columnWidth = (availableWidth - gap) / 2;
-
-      return {
-        columnWidth,
-        baseHeight: moderateScale(ROW_HEIGHT_UNIT),
-      };
-    }, [width]);
-
     // Calculate responsive horizontal padding
     const horizontalPadding = scale(width < 375 ? 12 : 16);
 
-    // Create balanced layout
-    const layout = useMemo(() => createExplicitLayout(), []);
-
     // Memoize theme-dependent styles
     const styles = useMemo(() => createStyles(theme), [theme]);
-
-    // Render a column of tiles - memoized with useCallback
-    const renderColumn = useCallback(
-      (tiles: BentoTile[], columnKey: string) => {
-        return (
-          <View key={columnKey} style={styles.column}>
-            {tiles.map(tile => {
-              // Account for the gap between stacked 1x cards
-              // A 2x card = two 1x cards + the gap between them
-              const gapAdjustment = CARD_GAP * (tile.heightMultiplier - 1);
-              const cardHeight =
-                tileDimensions.baseHeight * tile.heightMultiplier +
-                gapAdjustment;
-
-              return (
-                <BentoTileComponent
-                  key={tile.id}
-                  tile={tile}
-                  dimensions={{
-                    width: tileDimensions.columnWidth,
-                    height: cardHeight,
-                  }}
-                />
-              );
-            })}
-          </View>
-        );
-      },
-      [styles.column, tileDimensions.columnWidth, tileDimensions.baseHeight],
-    );
 
     // On tablet, wait for the first onLayout measurement before rendering the
     // tiles so we never flash the wrong (windowWidth-based) sizes. The View
@@ -441,7 +374,9 @@ export const ExploreView = React.memo(
           contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
           contentContainerStyle={[
             styles.scrollContent,
-            {paddingHorizontal: horizontalPadding},
+            // The phone Mosaic pads itself. @ai
+            isTablet ? {paddingHorizontal: horizontalPadding} : undefined,
+            emptyNavBar ? {marginTop: -emptyNavBar + moderateScale(8)} : null, // @ai
             // Glass: the system already pads for the search bar + tab bar
             // via automatic insets; any manual top/bottom would double-pad.
             // Non-glass: parent container handles top inset for the search
@@ -475,12 +410,10 @@ export const ExploreView = React.memo(
               ))}
             </View>
           ) : (
-            tilesReady && (
-              <View style={styles.masonryContainer}>
-                {renderColumn(layout.leftColumn, 'left')}
-                {renderColumn(layout.rightColumn, 'right')}
-              </View>
-            )
+            // @ai-start
+            // Phones: the Mosaic (Search redesign, direction E).
+            !isTablet && <SearchMosaic />
+            // @ai-end
           )}
         </ScrollView>
       </View>

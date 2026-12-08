@@ -35,20 +35,21 @@ export interface RecentVerseRowProps {
  * ("Quraysh 106:4 · Hafs"). The mushaf search and root search name their
  * ayahs the same way (hitLabel).
  */
-export const RecentVerseRow: React.FC<RecentVerseRowProps> = ({
-  verseKey,
-  positions,
-  onPress,
-}) => {
-  const {theme} = useTheme();
-  const {t} = useTranslation('reader');
-  const {hovered, hoverProps} = useHover();
-  const styles = useMemo(() => createStyles(theme), [theme]);
+// @ai-start
+/**
+ * The name of a recent ayah, as RecentVerseRow explains: the verse of the
+ * mushaf's rewayah holding the first matched slot, or the Hafs verse.
+ * Shared with the phone's recent-search cards.
+ */
+export function useRecentVerseLabel(
+  verseKey: string,
+  positions: readonly number[],
+): string {
   const hafsLabel = useQuranVerseLabel();
   const rewayah = useMushafSettingsStore(s => s.rewayah);
   const {units} = useRewayahVerseUnits(rewayah === 'hafs' ? null : rewayah);
   const surah = SURAHS[Number(verseKey.split(':')[0]) - 1];
-  const label = localizeDigits(
+  return localizeDigits(
     rewayah === 'hafs' || !surah
       ? hafsLabel(verseKey)
       : hitLabel(
@@ -58,6 +59,19 @@ export const RecentVerseRow: React.FC<RecentVerseRowProps> = ({
           getSurahDisplayName(surah),
         ),
   );
+}
+// @ai-end
+
+export const RecentVerseRow: React.FC<RecentVerseRowProps> = ({
+  verseKey,
+  positions,
+  onPress,
+}) => {
+  const {theme} = useTheme();
+  const {t} = useTranslation('reader');
+  const {hovered, hoverProps} = useHover();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const label = useRecentVerseLabel(verseKey, positions); // @ai
 
   return (
     <Pressable

@@ -52,6 +52,8 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {useOpenQuranHit} from '@/hooks/useOpenQuranHit';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
+import {getSuperCategoryDisplayTitle} from '@/utils/adhkarUtils'; // @ai
 import {useTranslation} from 'react-i18next';
 // @ai-end
 // @ai-start
@@ -77,21 +79,40 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {swapKeyboardLayout} from '@/utils/search/keyboardLayout';
 import {matchedPositions} from '@/utils/search/quranSearch';
 import {rootQuery} from '@/utils/search/quranText';
+import {
+  MAX_RECENT_SEARCHES,
+  RECENT_SEARCHES_KEY,
+  subscribeRecentSearches,
+  type RecentSearchItem,
+} from '@/components/search/recentSearchStore';
+import {SearchResultsPhone} from '@/components/search/SearchResultsPhone';
+import {dhikrTitle} from '@/utils/search/dhikrTitle'; // @ai
+import {RecentSearchGrid} from '@/components/search/RecentSearchGrid';
+import {openReciteToSearch, ReciteTile} from '@/components/search/SearchMosaic';
+import {CollectionEmptyPanel} from '@/components/collection/CollectionEmptyState';
+import {groupedHeaderStyle} from '@/components/settings/SettingsList';
+import {
+  PANEL_MARGIN,
+  PANEL_ROW_PADDING,
+} from '@/components/collection/CollectionPanel';
+import {
+  useAppWideSearch,
+  type AdhkarHit,
+  type UploadHit,
+} from '@/hooks/useAppWideSearch';
+import {parseVerseReference} from '@/utils/search/verseReference';
 // @ai-end
 
-const RECENT_SEARCHES_KEY = 'recentSearches';
-const MAX_RECENT_SEARCHES = 10;
-const SEARCH_DEBOUNCE_MS = 300;
+// @ai One debounce for every search screen (search guidelines).
+const SEARCH_DEBOUNCE_MS = 250;
 
 // @ai-start
-// A surah or reciter opened from the results, or an ayah opened from the
-// Quran search (its Hafs key and the matched Digital Khatt slots).
-type RecentSearchItem =
-  | {type: 'surah' | 'reciter'; item: Surah | Reciter; timestamp: number}
-  | {type: 'verse'; verseKey: string; positions: number[]; timestamp: number};
 
 /** Drops verse items a later format could store differently. */
 function isUsableRecent(item: RecentSearchItem): boolean {
+  if (item.type === 'adhkar') {
+    return typeof item.superId === 'string' && typeof item.title === 'string';
+  }
   return (
     item.type !== 'verse' ||
     (typeof item.verseKey === 'string' && Array.isArray(item.positions))
@@ -100,6 +121,7 @@ function isUsableRecent(item: RecentSearchItem): boolean {
 
 function recentId(item: RecentSearchItem): string | number {
   if (item.type === 'verse') return item.verseKey;
+  if (item.type === 'adhkar') return `${item.superId}/${item.dhikrId ?? ''}`;
   return item.type === 'surah'
     ? (item.item as Surah).id
     : (item.item as Reciter).id;
@@ -201,7 +223,7 @@ export function SearchView({
   const searchOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common', 'reader']);
+  const {t, i18n} = useTranslation(['home', 'common', 'reader']);
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const {playWithReciter, playWithRandomReciter} = useReciterSelection();
@@ -363,6 +385,16 @@ export function SearchView({
     return recentsRead.current;
   }, []);
 
+  // Recite to search adds the ayahs it places; read the list again then.
+  useEffect(
+    () =>
+      subscribeRecentSearches(() => {
+        recentsRead.current = null;
+        readRecents();
+      }),
+    [readRecents],
+  );
+
   // Puts `item` first in the recent searches, once (an older entry for the
   // same surah, reciter or ayah goes), on top of the stored list.
   const rememberSearch = useCallback(
@@ -470,6 +502,16 @@ export function SearchView({
   }
   const resultsPending = cataloguePending || quranState.status === 'searching';
 
+  // Adhkar and duas, and the person's uploads, beside the catalogue.
+  const appWide = useAppWideSearch(
+    catalogueShown ? debouncedQuery : '',
+    visible && isSearchMode,
+  );
+  const verseRef = useMemo(
+    () => parseVerseReference(debouncedQuery),
+    [debouncedQuery],
+  );
+
   const addToRecentSearches = useCallback(
     (result: SearchResult) =>
       rememberSearch({
@@ -547,6 +589,92 @@ export function SearchView({
     }),
     [openVerse, onQueryChange, t, quranQuery, paging.shown, paging.lemma],
   );
+
+  // @ai-start
+  // Adhkar open in this tab's stack, so back returns to the results.
+  const adhkarRoot = useAdhkarRoot();
+  const openAdhkar = useCallback(
+    (superId: string, dhikrId?: string) => {
+      dismissKeyboard();
+      if (dhikrId) {
+        router.push({
+          pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
+          params: {superId, dhikrId},
+        });
+      } else {
+        router.push({
+          pathname: `${adhkarRoot}/[superId]` as const,
+          params: {superId},
+        });
+      }
+    },
+    [router, dismissKeyboard, adhkarRoot],
+  );
+  const handleAdhkarPress = useCallback(
+    (hit: AdhkarHit) => {
+      const collection = getSuperCategoryDisplayTitle(hit.collection);
+      rememberSearch(
+        hit.kind === 'collection'
+          ? {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              title: collection,
+              timestamp: Date.now(),
+            }
+          : {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              dhikrId: hit.dhikr.id,
+              title: dhikrTitle(hit.dhikr, i18n.language),
+              subtitle: collection,
+              timestamp: Date.now(),
+            },
+      ).catch(error => {
+        console.error('Error saving recent searches:', error);
+      });
+      openAdhkar(
+        hit.collection.id,
+        hit.kind === 'dhikr' ? hit.dhikr.id : undefined,
+      );
+    },
+    [openAdhkar, rememberSearch, i18n.language],
+  );
+
+  const handleUploadPress = useCallback(
+    (hit: UploadHit) => {
+      dismissKeyboard();
+      router.push({
+        pathname: '/(tabs)/(c.collection)/collection/uploads',
+        params: {
+          q:
+            hit.kind === 'reciter'
+              ? hit.reciter.name
+              : (hit.recitation.title ?? debouncedQuery.trim()),
+        },
+      });
+    },
+    [router, dismissKeyboard, debouncedQuery],
+  );
+
+  const handleRecentPress = useCallback(
+    (recentItem: RecentSearchItem) => {
+      if (recentItem.type === 'verse') {
+        openVerse(recentItem.verseKey, recentItem.positions);
+        return;
+      }
+      if (recentItem.type === 'adhkar') {
+        openAdhkar(recentItem.superId, recentItem.dhikrId);
+        return;
+      }
+      handleResultPress({
+        type: recentItem.type,
+        item: recentItem.item,
+        score: 0,
+      });
+    },
+    [openVerse, handleResultPress, openAdhkar],
+  );
+  // @ai-end
 
   const handleSurahLongPress = useCallback(
     async (result: SearchResult) => {
@@ -673,6 +801,8 @@ export function SearchView({
 
   const renderRecentSearch = useCallback(
     ({item: recentItem}: ListRenderItemInfo<RecentSearchItem>) => {
+      // The iPad list keeps its surah, reciter and ayah rows. @ai
+      if (recentItem.type === 'adhkar') return null;
       if (recentItem.type === 'verse') {
         return (
           <RecentVerseRow
@@ -750,8 +880,47 @@ export function SearchView({
               {paddingBottom: Math.max(keyboardHeight, bottomInset)},
             ]}
             keyboardShouldPersistTaps="handled">
-            {!Platform.isTV && <ReciteToSearchRow />}
-            {recentSearches.length > 0 ? (
+            {!isTablet ? (
+              // @ai-start: Mosaic (phone)
+              <View style={styles.phoneRecents}>
+                {!Platform.isTV ? (
+                  <View style={styles.reciteWrap}>
+                    <ReciteTile compact />
+                  </View>
+                ) : null}
+                {recentSearches.length > 0 ? (
+                  <>
+                    <View style={styles.recentHeader}>
+                      <Text style={groupedHeaderStyle(theme)}>
+                        {t('search.recentSearches')}
+                      </Text>
+                      <Pressable onPress={clearRecentSearches} hitSlop={8}>
+                        <Text
+                          style={[
+                            styles.recentClear,
+                            {color: theme.colors.text},
+                          ]}>
+                          {t('common:actions.clear')}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <RecentSearchGrid
+                      items={recentSearches}
+                      onPress={handleRecentPress}
+                    />
+                  </>
+                ) : recentsLoaded ? (
+                  <CollectionEmptyPanel
+                    category="playlists"
+                    heading={t('search.noRecent')}
+                    message={t('search.noRecentHint')}
+                  />
+                ) : null}
+              </View>
+            ) : // @ai-end
+            null}
+            {isTablet && !Platform.isTV && <ReciteToSearchRow />}
+            {!isTablet ? null : recentSearches.length > 0 ? (
               <View>
                 <View style={styles.sectionHeader}>
                   <Text
@@ -823,6 +992,28 @@ export function SearchView({
               </View>
             )}
           </ScrollView>
+        ) : !isTablet ? (
+          // @ai Mosaic results (phone).
+          <SearchResultsPhone
+            query={debouncedQuery}
+            catalogue={searchResults}
+            quranRows={quranRows}
+            quranRowAction={quranRowAction}
+            rootRows={rootRows}
+            adhkar={appWide.adhkar}
+            uploads={appWide.uploads}
+            verseRef={verseRef}
+            pending={resultsPending}
+            quranQuery={typedQuranQuery}
+            onResultPress={handleResultPress}
+            onSurahLongPress={handleSurahLongPress}
+            onGoTo={ref => openVerse(`${ref.surah}:${ref.ayah}`, [])}
+            onAdhkarPress={handleAdhkarPress}
+            onUploadPress={handleUploadPress}
+            onRecite={openReciteToSearch}
+            onScrollBeginDrag={dismissKeyboard}
+            bottomPadding={Math.max(keyboardHeight, bottomInset)}
+          />
         ) : isTablet &&
           !searching &&
           !rootRows &&
@@ -935,6 +1126,18 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   scrollContent: {},
+  // @ai-start
+  phoneRecents: {gap: moderateScale(14), paddingTop: moderateScale(8)},
+  reciteWrap: {marginHorizontal: PANEL_MARGIN},
+  recentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,
+    marginTop: moderateScale(8),
+  },
+  recentClear: {fontSize: moderateScale(12.5), fontFamily: 'Manrope-SemiBold'},
+  // @ai-end
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -40,6 +40,7 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => ({push: jest.fn()}),
     useNavigation: () => ({setOptions: jest.fn()}),
+    useSegments: () => ['(tabs)', '(a.home)'],
     useFocusEffect: () => undefined,
     Link,
   };

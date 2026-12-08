@@ -1,7 +1,7 @@
 // app/(tabs)/_layout.tsx
 
 import React from 'react';
-import {View} from 'react-native';
+import {Platform, View} from 'react-native';
 import {Tabs, type BottomTabBarProps} from 'expo-router/js-tabs';
 import {StatusBar} from 'expo-status-bar';
 import {useTheme} from '@/hooks/useTheme';
@@ -14,6 +14,18 @@ import {FloatingPlayer} from '@/components/player/v2/FloatingPlayer';
 import {TabletSidebar} from '@/components/tablet/TabletSidebar';
 import {useResponsive} from '@/hooks/useResponsive';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+
+// @ai-start
+/**
+ * iOS 27 only detaches the search tab into its own pill while UIKit is let
+ * activate the search on selection (the Search screen then delays its bar so
+ * nothing is activated). Before iOS 27 that delay was not enough: on 26.2
+ * the tab opened straight into the keyboard, so the Mosaic never showed and
+ * the X left for Home. There, nothing needs the activation; it is off.
+ */
+const SEARCH_ACTIVATES_ITSELF =
+  Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 27;
+// @ai-end
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {appDirection, appLayoutDirection, forceLTR, isRTL} from '@/utils/rtl';
@@ -103,6 +115,7 @@ function IOSTabs() {
         <NativeTabs.Trigger
           name="(b.search)"
           role="search"
+          disableAutomaticSearchActivation={!SEARCH_ACTIVATES_ITSELF} // @ai
           contentStyle={{
             ...appLayoutDirection,
             backgroundColor: theme.colors.background,

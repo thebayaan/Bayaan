@@ -34,6 +34,21 @@ interface Pending {
   waiters: (() => void)[];
 }
 
+// @ai-start
+/**
+ * Sheets drawn on the app's background colour instead of the system's
+ * see-through glass: the Recite to search sheet, whose short text sat over
+ * the Search tab's bright search bar behind it.
+ */
+const opaqueSheets = new Set<string>();
+export function setNativeSheetOpaque(id: string): void {
+  opaqueSheets.add(id);
+}
+export function isNativeSheetOpaque(id: string): boolean {
+  return opaqueSheets.has(id);
+}
+// @ai-end
+
 let levels: NativeSheetLevel[] = [];
 const pending = new Map<number, Pending>();
 const listeners = new Set<() => void>();
