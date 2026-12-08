@@ -94,7 +94,11 @@ import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
 import SkiaPage from './skia/SkiaPage';
 import RustMushafPage from './native/RustMushafPage';
+import RustMushafPager, {
+  type RustMushafPagerHandle,
+} from './native/RustMushafPager';
 import {isRustMushafEnabled} from '@/services/mushaf/rustMushafWarmup';
+import {isBayaanNativePagerAvailable} from '@/modules/bayaan-core';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
 import {qcfDataService} from '@/services/mushaf/QCFDataService'; // @ai
@@ -793,7 +797,9 @@ export default function MushafViewer({
       NativeStackNavigationProp<Record<string, object | undefined>>
     >();
   const flatListRef = useRef<FlatList>(null);
+  const rustPagerRef = useRef<RustMushafPagerHandle>(null);
   const continuousListRef = useRef<ContinuousListViewHandle>(null);
+  const isQCF = useDrawsQCF();
   const insets = useSafeAreaInsets();
   // @ai — the iOS 26 Stack header is transparent and drawn over the content
   const rawHeaderHeight = useHeaderHeight(); // @ai
@@ -1328,6 +1334,23 @@ export default function MushafViewer({
   // (spread index when facing-pages is active, page index otherwise).
   // The List view pages singly even where the Mushaf shows spreads. @ai
   const showsSpreads = metrics.facingPages && viewMode === 'mushaf'; // @ai
+  const useNativeRustPager =
+    !isVertical &&
+    viewMode === 'mushaf' &&
+    !metrics.facingPages &&
+    !isQCF &&
+    !metrics.scrollContainerHeight &&
+    isRustMushafEnabled() &&
+    isBayaanNativePagerAvailable();
+
+  const handleNativePagerPageChanged = useCallback(
+    (page: number) => {
+      jumpTargetRef.current = null;
+      showPage(page);
+    },
+    [showPage],
+  );
+
   const pageToFlatListIndex = useCallback(
     (page: number) => (showsSpreads ? pageToSpreadIndex(page) : page - 1), // @ai
     [showsSpreads], // @ai
@@ -1340,6 +1363,11 @@ export default function MushafViewer({
   // reports nothing, so that page is made current here.
   const jumpPagerTo = useCallback(
     (page: number) => {
+      if (useNativeRustPager) {
+        jumpTargetRef.current = null;
+        rustPagerRef.current?.scrollToPage(page, false);
+        return;
+      }
       const onShownSpread =
         showsSpreads && sameSpread(page, currentPageRef.current);
       if (onShownSpread && page !== currentPageRef.current) showPage(page);
@@ -1357,7 +1385,7 @@ export default function MushafViewer({
         animated: false,
       });
     },
-    [showsSpreads, showPage, pageToFlatListIndex],
+    [useNativeRustPager, showsSpreads, showPage, pageToFlatListIndex],
   );
   // @ai-end
 
@@ -1404,6 +1432,8 @@ export default function MushafViewer({
       if (!isMushafPage(targetPage)) return; // @ai
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage, true);
+      } else if (useNativeRustPager) {
+        rustPagerRef.current?.scrollToPage(targetPage, true);
       } else {
         flatListRef.current?.scrollToIndex({
           index: pageToFlatListIndex(targetPage),
@@ -1411,7 +1441,7 @@ export default function MushafViewer({
         });
       }
     },
-    [isVertical, pageToFlatListIndex],
+    [isVertical, useNativeRustPager, pageToFlatListIndex],
   );
 
   // In vertical mode, scroll to the exact verse during playback
@@ -1727,6 +1757,23 @@ export default function MushafViewer({
             maxToRenderPerBatch={3}
             initialNumToRender={1}
             decelerationRate="fast"
+          />
+        ) : useNativeRustPager ? (
+          <RustMushafPager
+            key={readerListKey('rust-pager', metrics.screenWidth)}
+            ref={rustPagerRef}
+            initialPage={currentPage}
+            currentPage={currentPage}
+            textColor={readingColors.text}
+            labelColor={readingColors.textSecondary}
+            borderColor={edgeBorderColor}
+            cardColor={pageBg}
+            bgColor={edgeBg}
+            isBookLayout={isBookLayout}
+            metrics={metrics}
+            onPageChanged={handleNativePagerPageChanged}
+            onTap={toggleImmersive}
+            onFirstContent={onFirstContent}
           />
         ) : (
           <FlatList

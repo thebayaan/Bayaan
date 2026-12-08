@@ -734,6 +734,252 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
         }
     }
 
+    // MARK: - Native V1Engine Bridge (for Bayaan RecitationTrackingService)
+
+    /// Loads Rust `FfiHifzEngine` + ObjC++ `BayaanOrtSessionManager` (CoreML EP) using the
+    /// exact model/reference files already managed by `services/recitation/v1/assets.ts`.
+    func loadNativeV1Engine(
+        modelPath: String,
+        refPath: String,
+        judgePath: String?
+    ) async -> [String: Any] {
+        let cleanModel = modelPath.hasPrefix("file://") ? String(modelPath.dropFirst(7)) : modelPath
+        let cleanRef = refPath.hasPrefix("file://") ? String(refPath.dropFirst(7)) : refPath
+        let cleanJudge = judgePath.map { $0.hasPrefix("file://") ? String($0.dropFirst(7)) : $0 }
+
+        return await withCheckedContinuation { cont in
+            inferenceQueue.async { [weak self] in
+                guard let self else {
+                    cont.resume(returning: ["loaded": false, "error": "host_deallocated"])
+                    return
+                }
+                let t0 = CFAbsoluteTimeGetCurrent()
+                do {
+                    self.hifzEngine = try FfiHifzEngine.newFromRefJson(path: cleanRef)
+                    let ok = self.ortManager.loadTilawa(
+                        atPath: cleanModel,
+                        intraOpThreads: 2,
+                        useCoreML: true
+                    )
+                    guard ok else {
+                        throw NSError(
+                            domain: "BayaanTilawa",
+                            code: -10,
+                            userInfo: [NSLocalizedDescriptionKey: "Failed to load native Tilawa ONNX session."]
+                        )
+                    }
+                    var judgeLoaded = false
+                    if let jPath = cleanJudge, !jPath.isEmpty, FileManager.default.fileExists(atPath: jPath) {
+                        judgeLoaded = self.ortManager.loadJudge(atPath: jPath, intraOpThreads: 1, useCoreML: true)
+                    }
+
+                    // Parse ayah word counts from ref-v3.json off the JS thread so Hermes never parses 8.5 MB JSON
+                    var wordCounts: [String: Int] = [:]
+                    if let data = try? Data(contentsOf: URL(fileURLWithPath: cleanRef)),
+                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let ayahs = obj["ayahs"] as? [[String: Any]] {
+                        wordCounts.reserveCapacity(ayahs.count)
+                        for a in ayahs {
+                            if let s = a["s"] as? Int,
+                               let ay = a["a"] as? Int,
+                               let words = a["w"] as? [Any] {
+                                wordCounts["\(s):\(ay)"] = words.count
+                            }
+                        }
+                    }
+
+                    let elapsedMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+                    NSLog(
+                        "[BayaanCorePerf] Native Rust+ORT Tilawa v2.1 loaded in %.1fms (coreML=true, judge=%@, ayahs=%d)",
+                        elapsedMs,
+                        judgeLoaded ? "true" : "false",
+                        wordCounts.count
+                    )
+                    cont.resume(returning: [
+                        "loaded": true,
+                        "loadMs": elapsedMs,
+                        "judgeLoaded": judgeLoaded,
+                        "wordCounts": wordCounts,
+                    ])
+                } catch {
+                    cont.resume(returning: [
+                        "loaded": false,
+                        "error": error.localizedDescription,
+                    ])
+                }
+            }
+        }
+    }
+
+    /// Starts (or resets) a Rust `FfiHifzEngine` tracking range for Follow-Along.
+    func startNativeV1Range(
+        fromSurah: Int,
+        fromAyah: Int,
+        toSurah: Int,
+        toAyah: Int
+    ) async -> [String: Any] {
+        await withCheckedContinuation { cont in
+            inferenceQueue.async { [weak self] in
+                guard let self, let engine = self.hifzEngine else {
+                    cont.resume(returning: ["started": false, "totalWords": 0])
+                    return
+                }
+                self.ortManager.resetTilawaStates()
+                let cfg = FfiHifzPipelineConfig(
+                    mode: .progressiveReveal,
+                    enableSecondLook: self.ortManager.isJudgeLoaded,
+                    hintAfterMs: 4000
+                )
+                do {
+                    let words = try engine.startSessionRange(
+                        fromSurah: UInt16(max(1, min(114, fromSurah))),
+                        fromAyah: UInt16(max(1, fromAyah)),
+                        toSurah: UInt16(max(1, min(114, toSurah))),
+                        toAyah: UInt16(max(1, toAyah)),
+                        config: cfg
+                    )
+                    cont.resume(returning: [
+                        "started": true,
+                        "totalWords": words.count,
+                    ])
+                } catch {
+                    cont.resume(returning: [
+                        "started": false,
+                        "totalWords": 0,
+                        "error": error.localizedDescription,
+                    ])
+                }
+            }
+        }
+    }
+
+    /// Feeds a 16 kHz mono Int16 PCM chunk (base64 encoded) through Rust fbank + ObjC++ ORT
+    /// + Rust CTC aligner + optional second-look judge, returning word updates off the JS thread.
+    func feedNativeV1PcmBase64(_ pcmBase64: String) async -> [String: Any] {
+        guard let data = Data(base64Encoded: pcmBase64), data.count >= 2 else {
+            return ["updates": [], "ortMs": 0.0]
+        }
+        let sampleCount = data.count / MemoryLayout<Int16>.size
+        let samples: [Int16] = data.withUnsafeBytes { raw in
+            Array(raw.bindMemory(to: Int16.self).prefix(sampleCount))
+        }
+        return await withCheckedContinuation { cont in
+            inferenceQueue.async { [weak self] in
+                guard let self, let engine = self.hifzEngine else {
+                    cont.resume(returning: ["updates": [], "ortMs": 0.0])
+                    return
+                }
+                var allUpdates: [FfiHifzWordState] = []
+                var ortMs: Double = 0.0
+
+                if let step = try? engine.feedPcmChunk(pcmI16: samples) {
+                    if !step.wordUpdates.isEmpty {
+                        allUpdates.append(contentsOf: step.wordUpdates)
+                    }
+                    if step.windowCount > 0, self.ortManager.isTilawaLoaded {
+                        let ortT0 = CFAbsoluteTimeGetCurrent()
+                        let winCount = Int(step.windowCount)
+                        let ortResult: BayaanOrtTilawaResult? = step.fbankWindows.withUnsafeBufferPointer { buf in
+                            guard let base = buf.baseAddress else { return nil }
+                            return self.ortManager.runTilawaWindows(base, windowCount: winCount)
+                        }
+                        ortMs += (CFAbsoluteTimeGetCurrent() - ortT0) * 1000.0
+                        if let ortResult {
+                            let floatCount = ortResult.logProbsData.count / MemoryLayout<Float>.size
+                            let logits: [Float] = ortResult.logProbsData.withUnsafeBytes { raw in
+                                Array(raw.bindMemory(to: Float.self).prefix(floatCount))
+                            }
+                            let frames = UInt32(max(1, ortResult.frames))
+                            if let diff = try? engine.feedCtcLogits(logits: logits, frames: frames, vocab: 38) {
+                                if !diff.wordUpdates.isEmpty {
+                                    allUpdates.append(contentsOf: diff.wordUpdates)
+                                }
+                                for req in diff.judgeRequests {
+                                    allUpdates.append(contentsOf: self.runJudgeForV1(req, engine: engine))
+                                }
+                            }
+                        }
+                    }
+                    for req in step.judgeRequests {
+                        allUpdates.append(contentsOf: self.runJudgeForV1(req, engine: engine))
+                    }
+                }
+
+                let mapped: [[String: Any]] = allUpdates.map { w in
+                    [
+                        "surah": Int(w.surah),
+                        "ayah": Int(w.ayah),
+                        "wordInAyah": Int(w.wordInAyah),
+                        "status": Self.statusString(w.status),
+                    ]
+                }
+                cont.resume(returning: [
+                    "updates": mapped,
+                    "ortMs": ortMs,
+                ])
+            }
+        }
+    }
+
+    private func runJudgeForV1(_ req: FfiHifzJudgeRequest, engine: FfiHifzEngine) -> [FfiHifzWordState] {
+        if ortManager.isJudgeLoaded && req.fbankFrames > 0 {
+            let data: Data? = req.fbankFeatures.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return nil }
+                return ortManager.runJudgeFeatures(base, frames: Int(req.fbankFrames))
+            }
+            if let data {
+                let count = data.count / MemoryLayout<Float>.size
+                let logProbs: [Float] = data.withUnsafeBytes { raw in
+                    Array(raw.bindMemory(to: Float.self).prefix(count))
+                }
+                let outFrames = UInt32(max(1, count / 31))
+                if let diff = try? engine.submitJudgeLogits(wordIndex: req.wordIndex, logProbs: logProbs, frames: outFrames) {
+                    return diff.wordUpdates
+                }
+            }
+        }
+        return (try? engine.judgeFailOpen(wordIndex: req.wordIndex))?.wordUpdates ?? []
+    }
+
+    /// Flushes the tail of the current Rust `FfiHifzEngine` session.
+    func finishNativeV1Range() async -> [[String: Any]] {
+        await withCheckedContinuation { cont in
+            inferenceQueue.async { [weak self] in
+                guard let self else {
+                    cont.resume(returning: [])
+                    return
+                }
+                let finalWords = (try? self.hifzEngine?.finishSession())?.wordUpdates ?? []
+                self.ortManager.resetTilawaStates()
+                let mapped: [[String: Any]] = finalWords.map { w in
+                    [
+                        "surah": Int(w.surah),
+                        "ayah": Int(w.ayah),
+                        "wordInAyah": Int(w.wordInAyah),
+                        "status": Self.statusString(w.status),
+                    ]
+                }
+                cont.resume(returning: mapped)
+            }
+        }
+    }
+
+    /// Releases the native Rust `FfiHifzEngine` and resets ORT states on unload/memory warning.
+    func unloadNativeV1Engine() async {
+        await withCheckedContinuation { cont in
+            inferenceQueue.async { [weak self] in
+                guard let self else {
+                    cont.resume()
+                    return
+                }
+                _ = try? self.hifzEngine?.finishSession()
+                self.hifzEngine = nil
+                self.ortManager.resetTilawaStates()
+                cont.resume()
+            }
+        }
+    }
+
     // MARK: - 16 kHz Mono Int16 PCM Capture & Inference Loop
 
     private func startAudioTap() throws {

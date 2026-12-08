@@ -1,4 +1,5 @@
-import {AppState, type NativeEventSubscription} from 'react-native';
+import {AppState, Platform, type NativeEventSubscription} from 'react-native';
+import {isBayaanCoreAvailable} from '@/modules/bayaan-core';
 import type {EngineMessage} from './recitationEngine';
 import {
   RECITATION_DOWNLOAD_MB,
@@ -177,10 +178,21 @@ async function loadV1Engine(): Promise<RecitationEngine> {
   }
   let created: RecitationEngine;
   try {
-    // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
-    const {createTilawaV1Engine} =
-      require('./v1/engine') as typeof import('./v1/engine');
-    created = await createTilawaV1Engine(assets, msg => listener?.(msg));
+    if (Platform.OS === 'ios' && isBayaanCoreAvailable()) {
+      const {createRustNativeTilawaEngine} =
+        require('./v1/rustNativeEngine') as typeof import('./v1/rustNativeEngine');
+      const judgePath = await secondLookModelPath().catch(() => null);
+      created = await createRustNativeTilawaEngine(
+        assets,
+        msg => listener?.(msg),
+        judgePath,
+      );
+    } else {
+      // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
+      const {createTilawaV1Engine} =
+        require('./v1/engine') as typeof import('./v1/engine');
+      created = await createTilawaV1Engine(assets, msg => listener?.(msg));
+    }
   } catch (error) {
     throw new EngineAcquireError('model_load', error);
   }

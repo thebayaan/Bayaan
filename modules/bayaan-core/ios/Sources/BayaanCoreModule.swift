@@ -39,6 +39,28 @@ public final class BayaanCoreModule: Module {
                         NSLog("[BayaanCoreSelfTest] SEARCH_AR(الرحمن) %.2fms hits=%d first=%@ page=%d", ms, hits.count, first, firstPage)
                     }
 
+                    let t1b = CFAbsoluteTimeGetCurrent()
+                    host.searchQuranTextStructuredAsync(query: "الرحمن", limit: 6236) { res in
+                        let ms = (CFAbsoluteTimeGetCurrent() - t1b) * 1000.0
+                        let ayahs = res["ayahCount"] as? Int ?? 0
+                        let occs = res["occurrenceCount"] as? Int ?? 0
+                        let kind = res["kind"] as? String ?? "?"
+                        NSLog("[BayaanCoreSelfTest] SEARCH_STRUCTURED(الرحمن) %.2fms kind=%@ ayahs=%d occs=%d", ms, kind, ayahs, occs)
+                    }
+
+                    let t1c = CFAbsoluteTimeGetCurrent()
+                    host.getQuranRootsAsync { roots in
+                        let ms = (CFAbsoluteTimeGetCurrent() - t1c) * 1000.0
+                        NSLog("[BayaanCoreSelfTest] QURAN_ROOTS %.2fms count=%d", ms, roots.count)
+                        if let firstId = roots.first?["id"] as? Int {
+                            let t1d = CFAbsoluteTimeGetCurrent()
+                            host.searchQuranRootLemmasAsync(rootId: firstId) { lemmas in
+                                let lms = (CFAbsoluteTimeGetCurrent() - t1d) * 1000.0
+                                NSLog("[BayaanCoreSelfTest] ROOT_LEMMAS(id=%d) %.2fms count=%d", firstId, lms, lemmas.count)
+                            }
+                        }
+                    }
+
                     let t2 = CFAbsoluteTimeGetCurrent()
                     host.searchQuranAsync(query: "mercy", limit: 20, offset: 0) { hits in
                         let ms = (CFAbsoluteTimeGetCurrent() - t2) * 1000.0
@@ -141,6 +163,24 @@ public final class BayaanCoreModule: Module {
             }
         }
 
+        AsyncFunction("getQuranRoots") { (promise: Promise) in
+            BayaanCoreEngineHost.shared.getQuranRootsAsync { roots in
+                promise.resolve(roots)
+            }
+        }
+
+        AsyncFunction("searchQuranRootLemmas") { (rootId: Int, promise: Promise) in
+            BayaanCoreEngineHost.shared.searchQuranRootLemmasAsync(rootId: rootId) { lemmas in
+                promise.resolve(lemmas)
+            }
+        }
+
+        AsyncFunction("searchQuranTextStructured") { (query: String, limit: Int, promise: Promise) in
+            BayaanCoreEngineHost.shared.searchQuranTextStructuredAsync(query: query, limit: limit) { result in
+                promise.resolve(result)
+            }
+        }
+
         AsyncFunction("parseNavigation") { (input: String, script: String, promise: Promise) in
             BayaanCoreEngineHost.shared.parseNavigationAsync(input: input, scriptRaw: script) { result in
                 promise.resolve(result)
@@ -175,6 +215,37 @@ public final class BayaanCoreModule: Module {
 
         AsyncFunction("tilawaStopSession") { () in
             BayaanTilawaSessionHost.shared.stopSession()
+        }
+
+        // MARK: - Native Rust+ORT V1Engine Bridge (for RecitationTrackingService)
+
+        AsyncFunction("tilawaLoadNativeV1") { (modelPath: String, refPath: String, judgePath: String?) async -> [String: Any] in
+            await BayaanTilawaSessionHost.shared.loadNativeV1Engine(
+                modelPath: modelPath,
+                refPath: refPath,
+                judgePath: judgePath
+            )
+        }
+
+        AsyncFunction("tilawaStartNativeV1Range") { (fromSurah: Int, fromAyah: Int, toSurah: Int, toAyah: Int) async -> [String: Any] in
+            await BayaanTilawaSessionHost.shared.startNativeV1Range(
+                fromSurah: fromSurah,
+                fromAyah: fromAyah,
+                toSurah: toSurah,
+                toAyah: toAyah
+            )
+        }
+
+        AsyncFunction("tilawaFeedNativeV1PcmBase64") { (pcmBase64: String) async -> [String: Any] in
+            await BayaanTilawaSessionHost.shared.feedNativeV1PcmBase64(pcmBase64)
+        }
+
+        AsyncFunction("tilawaFinishNativeV1Range") { () async -> [[String: Any]] in
+            await BayaanTilawaSessionHost.shared.finishNativeV1Range()
+        }
+
+        AsyncFunction("tilawaUnloadNativeV1") { () async in
+            await BayaanTilawaSessionHost.shared.unloadNativeV1Engine()
         }
 
         // MARK: - Native HarfBuzz CoreGraphics Mushaf View
@@ -262,6 +333,122 @@ public final class BayaanCoreModule: Module {
             }
 
             OnViewDidUpdateProps { (view: BayaanMushafPageExpoView) in
+                view.didFinishUpdatingProps()
+            }
+        }
+
+        // MARK: - 120Hz Native UIKit Horizontal Mushaf Pager
+
+        View(BayaanMushafPagerExpoView.self) {
+            ViewName("BayaanMushafPager")
+
+            Events(
+                "onPageChanged",
+                "onTapEmpty",
+                "onVerseDragStart",
+                "onVerseDragUpdate",
+                "onVerseDragEnd",
+                "onPageReady"
+            )
+
+            Prop("initialPage") { (view: BayaanMushafPagerExpoView, value: Int) in
+                view.setInitialPage(value)
+            }
+            Prop("targetPage") { (view: BayaanMushafPagerExpoView, value: Int) in
+                view.setTargetPage(value)
+            }
+            Prop("scrollNonce") { (view: BayaanMushafPagerExpoView, value: Int) in
+                view.setScrollNonce(value)
+            }
+            Prop("scrollAnimated") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setScrollAnimated(value)
+            }
+            Prop("script") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setScript(value)
+            }
+            Prop("rewayah") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setRewayah(value)
+            }
+            Prop("darkMode") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setDarkMode(value)
+            }
+            Prop("tajweedEnabled") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setTajweedEnabled(value)
+            }
+            Prop("arabicTextWeight") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setArabicTextWeight(value)
+            }
+            Prop("isBookLayout") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setIsBookLayout(value)
+            }
+            Prop("symmetricEdges") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setSymmetricEdges(value)
+            }
+            Prop("centerShortPages") { (view: BayaanMushafPagerExpoView, value: Bool) in
+                view.setCenterShortPages(value)
+            }
+            Prop("textColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setTextColor(value)
+            }
+            Prop("dividerColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setDividerColor(value)
+            }
+            Prop("labelColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setLabelColor(value)
+            }
+            Prop("borderColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setBorderColor(value)
+            }
+            Prop("cardColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setCardColor(value)
+            }
+            Prop("bgColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setBgColor(value)
+            }
+            Prop("edgeStripOuterColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setEdgeStripOuterColor(value)
+            }
+            Prop("edgeStripInnerColor") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setEdgeStripInnerColor(value)
+            }
+            Prop("pageWidth") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setPageWidth(value)
+            }
+            Prop("pageOffsetX") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setPageOffsetX(value)
+            }
+            Prop("contentWidth") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setContentWidth(value)
+            }
+            Prop("contentHeight") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setContentHeight(value)
+            }
+            Prop("baseLineHeight") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setBaseLineHeight(value)
+            }
+            Prop("paddingHorizontal") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setPaddingHorizontal(value)
+            }
+            Prop("paddingTop") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setPaddingTop(value)
+            }
+            Prop("safeAreaTop") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setSafeAreaTop(value)
+            }
+            Prop("labelTop") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setLabelTop(value)
+            }
+            Prop("pageNumberBottom") { (view: BayaanMushafPagerExpoView, value: Double) in
+                view.setPageNumberBottom(value)
+            }
+            Prop("pageLabelsJson") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setPageLabelsJson(value)
+            }
+            Prop("pageOverlaysJson") { (view: BayaanMushafPagerExpoView, value: String?) in
+                view.setPageOverlaysJson(value)
+            }
+
+            OnViewDidUpdateProps { (view: BayaanMushafPagerExpoView) in
                 view.didFinishUpdatingProps()
             }
         }

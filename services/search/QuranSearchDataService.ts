@@ -14,7 +14,9 @@
  * fails when the bytes change under the same name). A copy whose meta lacks
  * complete='1' (an import cut short) is deleted and imported again.
  */
+import {Platform} from 'react-native';
 import * as SQLite from 'expo-sqlite';
+import {BayaanCore, isBayaanCoreAvailable} from '@/modules/bayaan-core';
 import {
   decodePostings,
   QURAN_SEARCH_DB_NAME,
@@ -364,8 +366,143 @@ export function createQuranSearchDataService(
   return service;
 }
 
-/** The app's instance: expo-sqlite, importing the bundled asset once. */
-export const quranSearchDataService = createQuranSearchDataService(
+/**
+ * Native Rust (`bayaan-db`) + bundled C `sqlite3` search service on iOS:
+ * - Zero `expo-sqlite` asset import copy on startup.
+ * - Arabic text/phrase/prefix queries execute in compiled Rust (~0.2ms) with
+ *   1-based Digital Khatt matched word spans for `QuranResultRowView` and
+ *   Mushaf matched-word flashing.
+ * - Root + lemma searches query the read-only bundled `quran-search-v1.db`
+ *   directly via C `sqlite3`.
+ */
+function createNativeRustQuranSearchService(
+  fallback: QuranSearchDataService,
+): QuranSearchDataService {
+  let initialized = false;
+  let initializing: Promise<void> | null = null;
+  const rootsById = new Map<number, QuranRoot>();
+  const rootsByName = new Map<string, QuranRoot>();
+  const rootResults = new LruCache<RootSearchResult>(ROOT_CACHE_SIZE);
+
+  async function loadRoots(): Promise<void> {
+    const roots = await BayaanCore.getQuranRoots();
+    if (roots.length === 0) {
+      throw new Error('Native quran-search-v1.db returned 0 roots');
+    }
+    rootsById.clear();
+    rootsByName.clear();
+    for (const root of roots) {
+      rootsById.set(root.id, root);
+      rootsByName.set(root.root, root);
+    }
+    initialized = true;
+  }
+
+  function initialize(): Promise<void> {
+    if (initialized) return Promise.resolve();
+    if (!initializing) {
+      initializing = loadRoots().catch(error => {
+        initializing = null;
+        throw error;
+      });
+    }
+    return initializing;
+  }
+
+  const isKnownRoot = (root: string) => rootsByName.has(root);
+
+  const service: QuranSearchDataService = {
+    initialize,
+
+    findRoot(root) {
+      return rootsByName.get(root) ?? null;
+    },
+
+    exact(forms) {
+      return fallback.exact(forms);
+    },
+
+    prefix(prefix, limit) {
+      return fallback.prefix(prefix, limit);
+    },
+
+    async rootSearch(rootId) {
+      const cached = rootResults.get(String(rootId));
+      if (cached) return cached;
+      await initialize();
+      const root = rootsById.get(rootId);
+      if (!root) throw new Error(`unknown root id ${rootId}`);
+      const rows = await BayaanCore.searchQuranRootLemmas(rootId);
+      const lemmas: QuranLemma[] = rows.map(row => ({
+        id: row.id,
+        rootId,
+        lemma: row.lemma,
+        words: row.words,
+        ayahs: row.ayahs,
+      }));
+      const codesByLemma = new Map(
+        rows.map(row => [row.id, decodePostings(row.postings)]),
+      );
+      const hitsByLemma = new Map<number | null, QuranVerseHit[]>();
+      const result: RootSearchResult = {
+        root,
+        lemmas,
+        hits(lemmaId) {
+          let hits = hitsByLemma.get(lemmaId);
+          if (!hits) {
+            let codes: readonly number[];
+            if (lemmaId === null) codes = [...codesByLemma.values()].flat();
+            else codes = codesByLemma.get(lemmaId) ?? [];
+            hits = hitsOfCodes(codes);
+            hitsByLemma.set(lemmaId, hits);
+          }
+          return hits;
+        },
+      };
+      rootResults.set(String(rootId), result);
+      return result;
+    },
+
+    async search(query) {
+      await initialize();
+      const parsed = parseQuranQuery(query, isKnownRoot);
+      const rootsOf = (letters: string) =>
+        rootCandidates(letters, isKnownRoot)
+          .map(name => rootsByName.get(name) as QuranRoot)
+          .sort((a, b) => b.words - a.words || a.id - b.id);
+      if (parsed.kind === 'none') return {kind: 'none'};
+      if (parsed.kind === 'root') {
+        const candidates = rootsOf(parsed.letters);
+        return {
+          kind: 'root',
+          letters: parsed.letters,
+          candidates,
+          result: candidates.length
+            ? await service.rootSearch(candidates[0].id)
+            : null,
+        };
+      }
+      const rustResult = await BayaanCore.searchQuranTextStructured(
+        query,
+        6236,
+      );
+      return {
+        kind: 'text',
+        result: {
+          kind: rustResult.kind,
+          hits: rustResult.hits,
+          ayahCount: rustResult.ayahCount,
+          occurrenceCount: rustResult.occurrenceCount,
+        },
+        rootSuggestions: parsed.rootLetters ? rootsOf(parsed.rootLetters) : [],
+      };
+    },
+  };
+
+  return service;
+}
+
+const sqliteQuranSearchDataService = createQuranSearchDataService(
   async reimport => {
     if (reimport) {
       await SQLite.deleteDatabaseAsync(QURAN_SEARCH_DB_NAME).catch(
@@ -378,3 +515,9 @@ export const quranSearchDataService = createQuranSearchDataService(
     return SQLite.openDatabaseAsync(QURAN_SEARCH_DB_NAME);
   },
 );
+
+/** The app's instance: compiled Rust (`bayaan-db`) on iOS, expo-sqlite fallback elsewhere. */
+export const quranSearchDataService: QuranSearchDataService =
+  Platform.OS === 'ios' && isBayaanCoreAvailable()
+    ? createNativeRustQuranSearchService(sqliteQuranSearchDataService)
+    : sqliteQuranSearchDataService;

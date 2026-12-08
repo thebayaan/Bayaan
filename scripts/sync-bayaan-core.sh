@@ -69,8 +69,9 @@ for db_name in \
   fi
 done
 
-# 3. 0.2ms Rust inverted index (forms, roots, lemmas)
+# 3. 0.2ms Rust inverted index (forms, roots, lemmas) — prefer Bayaan's canonical index
 cp "${DATA_SRC}/databases/quran-search-v1.db" "${DATA_DST}/databases/"
+[[ -s "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" ]] && cp "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" "${DATA_DST}/databases/quran-search-v1.db"
 
 # 4. QPC 26-rule Tajweed + Arabic/English verse snippets for rich search results
 cp "${DATA_SRC}/data/qpc-hafs-tajweed.json" "${DATA_DST}/data/"

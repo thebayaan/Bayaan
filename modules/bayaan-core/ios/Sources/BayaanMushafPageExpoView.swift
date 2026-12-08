@@ -37,7 +37,7 @@ private enum BayaanSurahGlyphTable {
 }
 
 /// Parses CSS hex (`#RRGGBB`, `#RRGGBBAA`, `#RGB`) and `rgba(r,g,b,a)` / `rgb(r,g,b)` color strings.
-private enum BayaanColorParser {
+internal enum BayaanColorParser {
     static func parse(_ raw: String?) -> UIColor? {
         guard let raw else { return nil }
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,7 +88,7 @@ private enum BayaanColorParser {
     }
 }
 
-private struct LineHighlightBand {
+internal struct LineHighlightBand {
     let startChar: UInt32
     let endChar: UInt32
     let color: UIColor
@@ -96,7 +96,72 @@ private struct LineHighlightBand {
     let style: String
 }
 
-private struct LineCharTouchHit {
+internal enum BayaanMushafOverlayParser {
+    static func parseLineCharColors(from rawLines: [String: [String: String]]) -> [Int: [UInt32: CGColor]] {
+        var parsed: [Int: [UInt32: CGColor]] = [:]
+        var colorCache: [String: CGColor] = [:]
+        parsed.reserveCapacity(rawLines.count)
+        for (lineStr, charMap) in rawLines {
+            guard let lineIdx = Int(lineStr) else { continue }
+            var perChar: [UInt32: CGColor] = [:]
+            perChar.reserveCapacity(charMap.count)
+            for (charStr, colorHex) in charMap {
+                guard let charIdx = UInt32(charStr) else { continue }
+                if let cached = colorCache[colorHex] {
+                    perChar[charIdx] = cached
+                } else if let parsedColor = BayaanColorParser.parse(colorHex)?.cgColor {
+                    colorCache[colorHex] = parsedColor
+                    perChar[charIdx] = parsedColor
+                }
+            }
+            if !perChar.isEmpty {
+                parsed[lineIdx] = perChar
+            }
+        }
+        return parsed
+    }
+
+    static func parseLineHighlights(from rawLines: [String: [[String: Any]]]) -> [Int: [LineHighlightBand]] {
+        var parsed: [Int: [LineHighlightBand]] = [:]
+        var colorCache: [String: UIColor] = [:]
+        parsed.reserveCapacity(rawLines.count)
+        for (lineStr, entries) in rawLines {
+            guard let lineIdx = Int(lineStr) else { continue }
+            var bands: [LineHighlightBand] = []
+            bands.reserveCapacity(entries.count)
+            for entry in entries {
+                guard let s = entry["start"] as? Int,
+                      let e = entry["end"] as? Int,
+                      let colorStr = entry["color"] as? String
+                else { continue }
+                let style = (entry["style"] as? String) ?? "band"
+                let color: UIColor?
+                if let cached = colorCache[colorStr] {
+                    color = cached
+                } else if let c = BayaanColorParser.parse(colorStr) {
+                    colorCache[colorStr] = c
+                    color = c
+                } else {
+                    color = nil
+                }
+                if let color, s >= 0, e >= s {
+                    bands.append(LineHighlightBand(
+                        startChar: UInt32(s),
+                        endChar: UInt32(e),
+                        color: color,
+                        style: style
+                    ))
+                }
+            }
+            if !bands.isEmpty {
+                parsed[lineIdx] = bands
+            }
+        }
+        return parsed
+    }
+}
+
+internal struct LineCharTouchHit {
     let lineIndex: Int
     let charIndex: Int
     let surah: UInt16
@@ -105,7 +170,7 @@ private struct LineCharTouchHit {
 }
 
 /// Pure CoreGraphics / CoreText Digital Khatt Mushaf canvas backed by Rust HarfBuzz (`rustybuzz`).
-private final class BayaanMushafCanvasView: UIView {
+internal final class BayaanMushafCanvasView: UIView {
     struct RenderState {
         var shapedPage: FfiShapedPage?
         var textColor: UIColor = .label
@@ -972,27 +1037,7 @@ public final class BayaanMushafPageExpoView: ExpoView {
             canvasView.state.lineCharColors = [:]
             return
         }
-        var parsed: [Int: [UInt32: CGColor]] = [:]
-        var colorCache: [String: CGColor] = [:]
-        parsed.reserveCapacity(rawLines.count)
-        for (lineStr, charMap) in rawLines {
-            guard let lineIdx = Int(lineStr) else { continue }
-            var perChar: [UInt32: CGColor] = [:]
-            perChar.reserveCapacity(charMap.count)
-            for (charStr, colorHex) in charMap {
-                guard let charIdx = UInt32(charStr) else { continue }
-                if let cached = colorCache[colorHex] {
-                    perChar[charIdx] = cached
-                } else if let parsedColor = BayaanColorParser.parse(colorHex)?.cgColor {
-                    colorCache[colorHex] = parsedColor
-                    perChar[charIdx] = parsedColor
-                }
-            }
-            if !perChar.isEmpty {
-                parsed[lineIdx] = perChar
-            }
-        }
-        canvasView.state.lineCharColors = parsed
+        canvasView.state.lineCharColors = BayaanMushafOverlayParser.parseLineCharColors(from: rawLines)
     }
 
     func setLineHighlightsJson(_ json: String?) {
@@ -1007,42 +1052,7 @@ public final class BayaanMushafPageExpoView: ExpoView {
             canvasView.state.lineHighlights = [:]
             return
         }
-        var parsed: [Int: [LineHighlightBand]] = [:]
-        var colorCache: [String: UIColor] = [:]
-        parsed.reserveCapacity(rawLines.count)
-        for (lineStr, entries) in rawLines {
-            guard let lineIdx = Int(lineStr) else { continue }
-            var bands: [LineHighlightBand] = []
-            bands.reserveCapacity(entries.count)
-            for entry in entries {
-                guard let s = entry["start"] as? Int,
-                      let e = entry["end"] as? Int,
-                      let colorStr = entry["color"] as? String
-                else { continue }
-                let style = (entry["style"] as? String) ?? "band"
-                let color: UIColor?
-                if let cached = colorCache[colorStr] {
-                    color = cached
-                } else if let c = BayaanColorParser.parse(colorStr) {
-                    colorCache[colorStr] = c
-                    color = c
-                } else {
-                    color = nil
-                }
-                if let color, s >= 0, e >= s {
-                    bands.append(LineHighlightBand(
-                        startChar: UInt32(s),
-                        endChar: UInt32(e),
-                        color: color,
-                        style: style
-                    ))
-                }
-            }
-            if !bands.isEmpty {
-                parsed[lineIdx] = bands
-            }
-        }
-        canvasView.state.lineHighlights = parsed
+        canvasView.state.lineHighlights = BayaanMushafOverlayParser.parseLineHighlights(from: rawLines)
     }
 
     func setWordBackgroundsJson(_ json: String?) {

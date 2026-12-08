@@ -57,6 +57,35 @@ export interface RustQuranSearchHit {
   matchType: 'arabic' | 'translation';
 }
 
+export interface RustQuranRoot {
+  id: number;
+  root: string;
+  words: number;
+  ayahs: number;
+}
+
+export interface RustQuranRootLemmaRow {
+  id: number;
+  rootId: number;
+  lemma: string | null;
+  words: number;
+  ayahs: number;
+  postings: string;
+}
+
+export interface RustQuranTextSearchResult {
+  kind: 'phrase' | 'allWords';
+  hits: Array<{
+    verseIndex: number;
+    verseKey: string;
+    score: number;
+    matches: Array<{position: number; length: number}>;
+  }>;
+  ayahCount: number;
+  occurrenceCount: number;
+  elapsedMs: number;
+}
+
 export interface RustNavigationResult {
   kind: 'verse' | 'page' | 'surah' | 'juz' | 'hizb';
   surah?: number;
@@ -100,6 +129,26 @@ export interface TilawaStartSessionResult {
   fromVerse?: string;
   toVerse?: string;
   error?: string;
+}
+
+export interface NativeV1LoadResult {
+  loaded: boolean;
+  loadMs?: number;
+  judgeLoaded?: boolean;
+  wordCounts?: Record<string, number>;
+  error?: string;
+}
+
+export interface NativeV1WordUpdate {
+  surah: number;
+  ayah: number;
+  wordInAyah: number;
+  status: TilawaWordStatus;
+}
+
+export interface NativeV1FeedResult {
+  updates: NativeV1WordUpdate[];
+  ortMs: number;
 }
 
 export interface TilawaStateEvent {
@@ -156,6 +205,73 @@ export interface PageReadyEvent {
     pageNumber: number;
     cacheHit?: boolean;
   };
+}
+
+export interface PageChangedEvent {
+  nativeEvent: {
+    pageNumber: number;
+  };
+}
+
+export interface PagerTapLineCharEvent {
+  nativeEvent?: {
+    pageNumber: number;
+    lineIndex: number;
+    charIndex: number;
+  };
+}
+
+export interface PagerWordGestureEvent {
+  nativeEvent: {
+    pageNumber: number;
+    verseKey: string;
+    surah: number;
+    ayah: number;
+    wordPosition: number;
+    lineIndex: number;
+    charIndex: number;
+  };
+}
+
+export interface BayaanMushafPagerViewProps extends ViewProps {
+  initialPage: number;
+  targetPage: number;
+  scrollNonce: number;
+  scrollAnimated: boolean;
+  script?: BayaanMushafScript;
+  rewayah?: string;
+  darkMode?: boolean;
+  tajweedEnabled?: boolean;
+  arabicTextWeight?: BayaanArabicTextWeight;
+  isBookLayout: boolean;
+  symmetricEdges: boolean;
+  centerShortPages: boolean;
+  textColor: string;
+  dividerColor: string;
+  labelColor: string;
+  borderColor: string;
+  cardColor: string;
+  bgColor: string;
+  edgeStripOuterColor: string;
+  edgeStripInnerColor: string;
+  pageWidth: number;
+  pageOffsetX: number;
+  contentWidth: number;
+  contentHeight: number;
+  baseLineHeight: number;
+  paddingHorizontal: number;
+  paddingTop: number;
+  safeAreaTop: number;
+  labelTop: number;
+  pageNumberBottom: number;
+  pageLabelsJson: string;
+  pageOverlaysJson: string;
+  onPageChanged?: (event: PageChangedEvent) => void;
+  onTapEmpty?: (event: PagerTapLineCharEvent) => void;
+  onVerseDragStart?: (event: PagerWordGestureEvent) => void;
+  onVerseDragUpdate?: (event: PagerWordGestureEvent) => void;
+  onVerseDragEnd?: (event: PagerWordGestureEvent) => void;
+  onPageReady?: (event: PageReadyEvent) => void;
 }
 
 export interface BayaanMushafPageViewProps extends ViewProps {
@@ -226,6 +342,12 @@ interface BayaanCoreNativeModule {
     limit: number,
     offset: number,
   ): Promise<RustQuranSearchHit[]>;
+  getQuranRoots(): Promise<RustQuranRoot[]>;
+  searchQuranRootLemmas(rootId: number): Promise<RustQuranRootLemmaRow[]>;
+  searchQuranTextStructured(
+    query: string,
+    limit: number,
+  ): Promise<RustQuranTextSearchResult>;
   parseNavigation(
     input: string,
     script: string,
@@ -240,6 +362,20 @@ interface BayaanCoreNativeModule {
     rewayah: string,
   ): Promise<TilawaStartSessionResult>;
   tilawaStopSession(): Promise<void>;
+  tilawaLoadNativeV1(
+    modelPath: string,
+    refPath: string,
+    judgePath: string | null,
+  ): Promise<NativeV1LoadResult>;
+  tilawaStartNativeV1Range(
+    fromSurah: number,
+    fromAyah: number,
+    toSurah: number,
+    toAyah: number,
+  ): Promise<{started: boolean; totalWords: number; error?: string}>;
+  tilawaFeedNativeV1PcmBase64(pcmBase64: string): Promise<NativeV1FeedResult>;
+  tilawaFinishNativeV1Range(): Promise<NativeV1WordUpdate[]>;
+  tilawaUnloadNativeV1(): Promise<void>;
   addListener(
     eventName: string,
     listener: (...args: any[]) => void,
@@ -253,6 +389,8 @@ const NativeBayaanCore: BayaanCoreNativeModule | null =
 
 let NativeMushafPageView: React.ComponentType<BayaanMushafPageViewProps> | null =
   null;
+let NativeMushafPagerView: React.ComponentType<BayaanMushafPagerViewProps> | null =
+  null;
 
 if (Platform.OS === 'ios' && NativeBayaanCore) {
   try {
@@ -262,12 +400,24 @@ if (Platform.OS === 'ios' && NativeBayaanCore) {
   } catch {
     NativeMushafPageView = null;
   }
+  try {
+    NativeMushafPagerView = requireNativeViewManager<BayaanMushafPagerViewProps>(
+      'BayaanCore',
+      'BayaanMushafPager',
+    );
+  } catch {
+    NativeMushafPagerView = null;
+  }
 }
 
 export const isBayaanCoreAvailable = (): boolean =>
   Boolean(NativeBayaanCore && NativeMushafPageView && NativeBayaanCore.isAvailable());
 
+export const isBayaanNativePagerAvailable = (): boolean =>
+  Boolean(isBayaanCoreAvailable() && NativeMushafPagerView);
+
 export const BayaanMushafPageView = NativeMushafPageView;
+export const BayaanMushafPagerView = NativeMushafPagerView;
 
 export const BayaanCore = {
   isAvailable: isBayaanCoreAvailable,
@@ -328,6 +478,32 @@ export const BayaanCore = {
     return NativeBayaanCore.searchQuran(query, limit, offset);
   },
 
+  async getQuranRoots(): Promise<RustQuranRoot[]> {
+    if (!NativeBayaanCore) return [];
+    return NativeBayaanCore.getQuranRoots();
+  },
+
+  async searchQuranRootLemmas(rootId: number): Promise<RustQuranRootLemmaRow[]> {
+    if (!NativeBayaanCore) return [];
+    return NativeBayaanCore.searchQuranRootLemmas(rootId);
+  },
+
+  async searchQuranTextStructured(
+    query: string,
+    limit = 6236,
+  ): Promise<RustQuranTextSearchResult> {
+    if (!NativeBayaanCore) {
+      return {
+        kind: 'phrase',
+        hits: [],
+        ayahCount: 0,
+        occurrenceCount: 0,
+        elapsedMs: 0,
+      };
+    }
+    return NativeBayaanCore.searchQuranTextStructured(query, limit);
+  },
+
   async parseNavigation(
     input: string,
     script: BayaanMushafScript = 'madani_1421',
@@ -376,6 +552,49 @@ export const BayaanCore = {
   async tilawaStopSession(): Promise<void> {
     if (!NativeBayaanCore) return;
     await NativeBayaanCore.tilawaStopSession();
+  },
+
+  async tilawaLoadNativeV1(
+    modelPath: string,
+    refPath: string,
+    judgePath: string | null = null,
+  ): Promise<NativeV1LoadResult> {
+    if (!NativeBayaanCore) {
+      return {loaded: false, error: 'Native BayaanCore unavailable'};
+    }
+    return NativeBayaanCore.tilawaLoadNativeV1(modelPath, refPath, judgePath);
+  },
+
+  async tilawaStartNativeV1Range(
+    fromSurah: number,
+    fromAyah: number,
+    toSurah: number,
+    toAyah: number,
+  ): Promise<{started: boolean; totalWords: number; error?: string}> {
+    if (!NativeBayaanCore) return {started: false, totalWords: 0};
+    return NativeBayaanCore.tilawaStartNativeV1Range(
+      fromSurah,
+      fromAyah,
+      toSurah,
+      toAyah,
+    );
+  },
+
+  async tilawaFeedNativeV1PcmBase64(
+    pcmBase64: string,
+  ): Promise<NativeV1FeedResult> {
+    if (!NativeBayaanCore) return {updates: [], ortMs: 0};
+    return NativeBayaanCore.tilawaFeedNativeV1PcmBase64(pcmBase64);
+  },
+
+  async tilawaFinishNativeV1Range(): Promise<NativeV1WordUpdate[]> {
+    if (!NativeBayaanCore) return [];
+    return NativeBayaanCore.tilawaFinishNativeV1Range();
+  },
+
+  async tilawaUnloadNativeV1(): Promise<void> {
+    if (!NativeBayaanCore) return;
+    await NativeBayaanCore.tilawaUnloadNativeV1();
   },
 
   addTilawaStateListener(

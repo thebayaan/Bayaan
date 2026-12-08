@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import SQLite3
 import UIKit
 
 /// Key identifying a shaped Digital Khatt Mushaf page in our bounded in-memory LRU cache.
@@ -66,6 +67,9 @@ final class BayaanCoreEngineHost: @unchecked Sendable {
         label: "com.bayaan.core.search",
         qos: .userInitiated
     )
+    private let searchDbLock = NSLock()
+    private var searchSqliteDb: OpaquePointer?
+    private var cachedRoots: [[String: Any]]?
 
     private init() {}
 
@@ -531,6 +535,194 @@ final class BayaanCoreEngineHost: @unchecked Sendable {
         }
         guard let f = first, let l = last else { return nil }
         return (f.surah, f.ayah, l.surah, l.ayah)
+    }
+
+    // MARK: - Structured Native Rust Quran Search + Zero-Copy Root/Lemma Index
+
+    private func openSearchSqliteLocked() -> OpaquePointer? {
+        if let db = searchSqliteDb { return db }
+        guard let assetsDir = assetsDirectoryURL() else { return nil }
+        let dbPath = assetsDir.appendingPathComponent("databases/quran-search-v1.db").path
+        var db: OpaquePointer?
+        if sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK {
+            searchSqliteDb = db
+            return db
+        }
+        if let db { sqlite3_close(db) }
+        return nil
+    }
+
+    /// Loads the full roots table directly from the bundled read-only `quran-search-v1.db`
+    /// via C `sqlite3` (zero `expo-sqlite` asset copy on iOS).
+    func getQuranRootsAsync(completion: @escaping ([[String: Any]]) -> Void) {
+        if let cached = searchDbLock.withLock({ cachedRoots }) {
+            completion(cached)
+            return
+        }
+        searchQueue.async { [weak self] in
+            guard let self else {
+                DispatchQueue.main.async { completion([]) }
+                return
+            }
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let rows: [[String: Any]] = self.searchDbLock.withLock {
+                if let cached = self.cachedRoots { return cached }
+                guard let db = self.openSearchSqliteLocked() else { return [] }
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(
+                    db,
+                    "SELECT id, root, words, ayahs FROM roots ORDER BY id",
+                    -1,
+                    &stmt,
+                    nil
+                ) == SQLITE_OK, let stmt else { return [] }
+                defer { sqlite3_finalize(stmt) }
+                var out: [[String: Any]] = []
+                out.reserveCapacity(1700)
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    let id = Int(sqlite3_column_int(stmt, 0))
+                    let root = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
+                    let words = Int(sqlite3_column_int(stmt, 2))
+                    let ayahs = Int(sqlite3_column_int(stmt, 3))
+                    out.append([
+                        "id": id,
+                        "root": root,
+                        "words": words,
+                        "ayahs": ayahs,
+                    ])
+                }
+                self.cachedRoots = out
+                return out
+            }
+            let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+            NSLog("[BayaanCorePerf] Native getQuranRoots loaded %d roots in %.2fms", rows.count, ms)
+            DispatchQueue.main.async { completion(rows) }
+        }
+    }
+
+    /// Queries lemmas + encoded postings for a root directly from bundled `quran-search-v1.db`.
+    func searchQuranRootLemmasAsync(
+        rootId: Int,
+        completion: @escaping ([[String: Any]]) -> Void
+    ) {
+        searchQueue.async { [weak self] in
+            guard let self else {
+                DispatchQueue.main.async { completion([]) }
+                return
+            }
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let rows: [[String: Any]] = self.searchDbLock.withLock {
+                guard let db = self.openSearchSqliteLocked() else { return [] }
+                var stmt: OpaquePointer?
+                guard sqlite3_prepare_v2(
+                    db,
+                    "SELECT id, lemma, words, ayahs, postings FROM lemmas WHERE root_id = ? ORDER BY words DESC, id",
+                    -1,
+                    &stmt,
+                    nil
+                ) == SQLITE_OK, let stmt else { return [] }
+                defer { sqlite3_finalize(stmt) }
+                sqlite3_bind_int(stmt, 1, Int32(rootId))
+                var out: [[String: Any]] = []
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    let id = Int(sqlite3_column_int(stmt, 0))
+                    let lemma: Any = sqlite3_column_type(stmt, 1) == SQLITE_NULL
+                        ? NSNull()
+                        : (sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? "")
+                    let words = Int(sqlite3_column_int(stmt, 2))
+                    let ayahs = Int(sqlite3_column_int(stmt, 3))
+                    let postings = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
+                    out.append([
+                        "id": id,
+                        "rootId": rootId,
+                        "lemma": lemma,
+                        "words": words,
+                        "ayahs": ayahs,
+                        "postings": postings,
+                    ])
+                }
+                return out
+            }
+            let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+            NSLog("[BayaanCorePerf] Native searchQuranRoot(id=%d) %.2fms lemmas=%d", rootId, ms, rows.count)
+            DispatchQueue.main.async { completion(rows) }
+        }
+    }
+
+    /// Executes full Arabic Quran text search in compiled Rust (`bayaan-db`) returning exact
+    /// `QuranTextResult`-compatible hits with 1-based Digital Khatt matched word spans.
+    func searchQuranTextStructuredAsync(
+        query: String,
+        limit: Int,
+        completion: @escaping ([String: Any]) -> Void
+    ) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            completion([
+                "kind": "phrase",
+                "hits": [],
+                "ayahCount": 0,
+                "occurrenceCount": 0,
+                "elapsedMs": 0.0,
+            ])
+            return
+        }
+        let clampedLimit = UInt32(max(1, min(limit, 6236)))
+        searchQueue.async { [weak self] in
+            guard let self, let engine = self.ensureEngine() else {
+                DispatchQueue.main.async {
+                    completion([
+                        "kind": "phrase",
+                        "hits": [],
+                        "ayahCount": 0,
+                        "occurrenceCount": 0,
+                        "elapsedMs": 0.0,
+                    ])
+                }
+                return
+            }
+            let t0 = CFAbsoluteTimeGetCurrent()
+            let rustHits = (try? engine.searchQuranText(text: trimmed, limit: clampedLimit, offset: 0)) ?? []
+            let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
+
+            let wordTokens = trimmed.split(whereSeparator: { $0.isWhitespace })
+            let isMultiToken = wordTokens.count >= 2
+            var maxMatchLen = 1
+            var occurrenceCount = 0
+            var jsHits: [[String: Any]] = []
+            jsHits.reserveCapacity(rustHits.count)
+
+            for hit in rustHits {
+                var spans: [[String: Int]] = []
+                spans.reserveCapacity(hit.matches.count)
+                for m in hit.matches {
+                    let len = max(1, Int(m.length))
+                    if len > maxMatchLen { maxMatchLen = len }
+                    spans.append([
+                        "position": Int(m.position),
+                        "length": len,
+                    ])
+                }
+                occurrenceCount += spans.count
+                jsHits.append([
+                    "verseIndex": Int(hit.verseIndex),
+                    "verseKey": "\(hit.verseKey.surah):\(hit.verseKey.ayah)",
+                    "score": Int(hit.score),
+                    "matches": spans,
+                ])
+            }
+
+            let kind = (isMultiToken && maxMatchLen == 1 && !jsHits.isEmpty) ? "allWords" : "phrase"
+            NSLog("[BayaanCorePerf] Rust QuranSearchText('%@') %.2fms hits=%d kind=%@", trimmed, ms, jsHits.count, kind)
+            let payload: [String: Any] = [
+                "kind": kind,
+                "hits": jsHits,
+                "ayahCount": jsHits.count,
+                "occurrenceCount": occurrenceCount,
+                "elapsedMs": ms,
+            ]
+            DispatchQueue.main.async { completion(payload) }
+        }
     }
 
     // MARK: - Hybrid 0.2ms Rust Arabic + Fast Native English Quran Search
