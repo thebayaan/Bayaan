@@ -1,7 +1,6 @@
 import AVFoundation
 import Foundation
 import MediaPlayer
-import SQLite3
 import SwiftUI
 import UIKit
 
@@ -117,7 +116,7 @@ enum BayaanSurahMetadata {
     }
 }
 
-// MARK: - Pure Native AVPlayer Verse-by-Verse Playback Engine (`MushafAudioService.ts` 1:1)
+// MARK: - Thin Native AVPlayer Sink Driven 100% by Rust `bayaan-audio::MushafPlaybackController`
 
 final class BayaanMushafAudioEngine: NSObject {
     static let shared = BayaanMushafAudioEngine()
@@ -128,24 +127,12 @@ final class BayaanMushafAudioEngine: NSObject {
     private var pollTimer: Timer?
     private var endObserver: NSObjectProtocol?
     private var sessionToken: UInt64 = 0
-
+    private var isActive: Bool = false
+    private var isPaused: Bool = false
     private var currentSurah: Int = 0
     private var currentAyah: Int = 0
-    private var currentRewayatId: String = ""
-    private var currentServerUrl: String = ""
     private var currentReciterName: String = ""
-    private var timestamps: [BayaanAyahTimestamp] = []
-    private var rate: Float = 1.0
-    private var verseRepeatCount: Int = 1
-    private var rangeRepeatCount: Int = 1
-    private var versePlayCount: Int = 1
-    private var rangePlayCount: Int = 1
-    private var rangeStart: BayaanVerseEndpoint? = nil
-    private var rangeEnd: BayaanVerseEndpoint? = nil
-    private var isPlaying: Bool = false
-    private var isPaused: Bool = false
-    private var inBasmalaIntro: Bool = false
-    private var seekSettleTicks: Int = 0
+    private var currentRate: Float = 1.0
 
     private override init() {
         super.init()
@@ -166,75 +153,79 @@ final class BayaanMushafAudioEngine: NSObject {
     ) {
         sessionToken &+= 1
         let token = sessionToken
-        stopInternal(emitIdle: false)
+        teardownPlayer()
+        currentReciterName = reciterName
+        currentRate = max(0.5, min(2.0, rate))
 
-        self.currentRewayatId = rewayatId
-        self.currentReciterName = reciterName
-        self.currentServerUrl = serverUrl
-        self.currentSurah = surah
-        self.currentAyah = startAyah
-        self.rangeStart = rangeStart
-        self.rangeEnd = rangeEnd
-        self.verseRepeatCount = verseRepeat
-        self.rangeRepeatCount = rangeRepeat
-        self.versePlayCount = 1
-        self.rangePlayCount = 1
-        self.rate = max(0.5, min(2.0, rate))
-
-        emit(["type": "state", "playbackState": "loading", "surah": surah, "ayah": startAyah])
-
-        loadSurahAndPlay(surah: surah, targetAyah: startAyah, token: token)
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine() else { return }
+        let req = FfiMushafPlaybackRequest(
+            rewayatId: rewayatId,
+            reciterName: reciterName,
+            serverUrl: serverUrl,
+            surah: UInt16(max(1, min(114, surah))),
+            startAyah: UInt16(max(1, startAyah)),
+            rangeStartSurah: rangeStart.map { UInt16(max(1, min(114, $0.surah))) },
+            rangeStartAyah: rangeStart.map { UInt16(max(1, $0.ayah)) },
+            rangeEndSurah: rangeEnd.map { UInt16(max(1, min(114, $0.surah))) },
+            rangeEndAyah: rangeEnd.map { UInt16(max(1, $0.ayah)) },
+            verseRepeat: UInt32(max(0, verseRepeat)),
+            rangeRepeat: UInt32(max(0, rangeRepeat)),
+            rate: currentRate
+        )
+        if let effects = try? engine.mushafPlayerStart(req: req) {
+            applyRustEffects(effects, token: token)
+        }
     }
 
     func setRate(_ newRate: Float) {
-        let clamped = max(0.5, min(2.0, newRate))
-        self.rate = clamped
-        if let player, isPlaying && !isPaused {
-            player.rate = clamped
-        }
+        currentRate = max(0.5, min(2.0, newRate))
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let effects = try? engine.mushafPlayerSetRate(rate: currentRate)
+        else { return }
+        applyRustEffects(effects, token: sessionToken)
     }
 
     func pause() {
-        guard let player, isPlaying else { return }
-        isPaused = true
-        player.pause()
-        emit(["type": "state", "playbackState": "paused", "surah": currentSurah, "ayah": currentAyah])
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let effects = try? engine.mushafPlayerPause()
+        else { return }
+        applyRustEffects(effects, token: sessionToken)
     }
 
     func resume() {
-        guard let player, isPlaying else { return }
-        isPaused = false
-        player.playImmediately(atRate: rate)
-        emit(["type": "state", "playbackState": "playing", "surah": currentSurah, "ayah": currentAyah])
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let effects = try? engine.mushafPlayerResume()
+        else { return }
+        applyRustEffects(effects, token: sessionToken)
     }
 
     func nextVerse() {
-        guard isPlaying, !timestamps.isEmpty else { return }
-        versePlayCount = 1
-        if let idx = timestamps.firstIndex(where: { $0.ayahNumber == currentAyah }), idx + 1 < timestamps.count {
-            seekToAyah(timestamps[idx + 1].ayahNumber)
-        } else {
-            handleSurahFinished(skipped: true)
-        }
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let effects = try? engine.mushafPlayerNextVerse()
+        else { return }
+        applyRustEffects(effects, token: sessionToken)
     }
 
     func previousVerse() {
-        guard isPlaying, !timestamps.isEmpty else { return }
-        versePlayCount = 1
-        if let idx = timestamps.firstIndex(where: { $0.ayahNumber == currentAyah }), idx > 0 {
-            seekToAyah(timestamps[idx - 1].ayahNumber)
-        } else if currentSurah > 1 {
-            let prev = currentSurah - 1
-            loadSurahAndPlay(surah: prev, targetAyah: BayaanSurahMetadata.ayahCount(forSurah: prev), token: sessionToken)
-        }
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let effects = try? engine.mushafPlayerPreviousVerse()
+        else { return }
+        applyRustEffects(effects, token: sessionToken)
     }
 
     func stop() {
         sessionToken &+= 1
-        stopInternal(emitIdle: true)
+        let tok = sessionToken
+        if let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+           let effects = try? engine.mushafPlayerStop() {
+            applyRustEffects(effects, token: tok)
+        } else {
+            teardownPlayer()
+            emit(["type": "state", "playbackState": "idle", "surah": 0, "ayah": 0])
+        }
     }
 
-    private func stopInternal(emitIdle: Bool) {
+    private func teardownPlayer() {
         pollTimer?.invalidate()
         pollTimer = nil
         if let obs = endObserver {
@@ -243,35 +234,44 @@ final class BayaanMushafAudioEngine: NSObject {
         }
         player?.pause()
         player = nil
-        isPlaying = false
+        isActive = false
         isPaused = false
-        inBasmalaIntro = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        if emitIdle {
-            emit(["type": "state", "playbackState": "idle", "surah": 0, "ayah": 0])
-        }
     }
 
-    private func loadSurahAndPlay(surah: Int, targetAyah: Int, token: UInt64) {
-        let rewayatId = currentRewayatId
-        let server = currentServerUrl
-
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let fetched = Self.fetchTimestamps(rewayatId: rewayatId, surah: surah)
-            DispatchQueue.main.async {
-                guard self.sessionToken == token else { return }
-                self.timestamps = fetched
-                self.currentSurah = surah
-                self.currentAyah = targetAyah
-
-                let padded = String(format: "%03d", surah)
-                let cleanServer = server.hasSuffix("/") ? String(server.dropLast()) : server
-                guard let url = URL(string: "\(cleanServer)/\(padded).mp3") else {
-                    self.emit(["type": "error", "message": "Invalid audio URL"])
-                    self.stopInternal(emitIdle: true)
-                    return
+    private func applyRustEffects(_ effects: [FfiMushafPlayerEffect], token: UInt64) {
+        guard token == sessionToken else { return }
+        for fx in effects {
+            switch fx {
+            case let .fetchTimestamps(rewayatId, surah, cdnUrl):
+                guard let url = URL(string: cdnUrl) else { continue }
+                let task = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+                    let json = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+                    DispatchQueue.main.async {
+                        guard let self, self.sessionToken == token,
+                              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+                              let nextFx = try? engine.mushafPlayerProvideTimestampsJson(
+                                  rewayatId: rewayatId,
+                                  surah: surah,
+                                  json: json
+                              )
+                        else { return }
+                        self.applyRustEffects(nextFx, token: token)
+                    }
                 }
+                task.resume()
+
+            case let .loadSurahAudio(urlStr, surah, ayah, seekMs, rate, reciterName):
+                guard let url = URL(string: urlStr) else {
+                    emit(["type": "error", "message": "Invalid audio URL"])
+                    teardownPlayer()
+                    continue
+                }
+                teardownPlayer()
+                currentSurah = Int(surah)
+                currentAyah = Int(ayah)
+                currentReciterName = reciterName
+                currentRate = rate
 
                 let session = AVAudioSession.sharedInstance()
                 try? session.setCategory(.playback, mode: .default, options: [])
@@ -280,167 +280,115 @@ final class BayaanMushafAudioEngine: NSObject {
                 let item = AVPlayerItem(url: url)
                 item.audioTimePitchAlgorithm = .timeDomain
                 let p = AVPlayer(playerItem: item)
-                self.player = p
-
-                if let obs = self.endObserver {
-                    NotificationCenter.default.removeObserver(obs)
-                }
-                self.endObserver = NotificationCenter.default.addObserver(
+                player = p
+                endObserver = NotificationCenter.default.addObserver(
                     forName: .AVPlayerItemDidPlayToEndTime,
                     object: item,
                     queue: .main
                 ) { [weak self] _ in
-                    self?.handleSurahFinished(skipped: false)
+                    guard let self, self.sessionToken == token,
+                          let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+                          let endFx = try? engine.mushafPlayerOnSurahEnded()
+                    else { return }
+                    self.applyRustEffects(endFx, token: token)
                 }
 
-                self.isPlaying = true
-                self.isPaused = false
-
-                if targetAyah > 1, let entry = fetched.first(where: { $0.ayahNumber == targetAyah }) {
-                    let t = CMTime(seconds: entry.timestampFromMs / 1000.0, preferredTimescale: 1000)
-                    self.seekSettleTicks = 6
+                isActive = true
+                isPaused = false
+                if seekMs > 0 {
+                    let t = CMTime(seconds: Double(seekMs) / 1000.0, preferredTimescale: 1000)
                     p.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
-                        p.playImmediately(atRate: self.rate)
+                        p.playImmediately(atRate: rate)
                     }
                 } else {
-                    p.playImmediately(atRate: self.rate)
+                    p.playImmediately(atRate: rate)
                 }
+                updateNowPlaying()
+                startPollTimer(token: token)
 
-                self.updateNowPlaying()
-                self.startPollTimer()
-                self.emit([
+            case let .seekToMs(positionMs, surah, ayah):
+                currentSurah = Int(surah)
+                currentAyah = Int(ayah)
+                let t = CMTime(seconds: Double(positionMs) / 1000.0, preferredTimescale: 1000)
+                player?.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+                updateNowPlaying()
+
+            case let .setRate(rate):
+                currentRate = rate
+                if isActive && !isPaused {
+                    player?.rate = rate
+                }
+                updateNowPlaying()
+
+            case .pausePlayer:
+                isPaused = true
+                player?.pause()
+                updateNowPlaying()
+
+            case .resumePlayer:
+                isPaused = false
+                player?.playImmediately(atRate: currentRate)
+                updateNowPlaying()
+
+            case .stopPlayer:
+                teardownPlayer()
+
+            case let .emitState(playbackState, surah, ayah):
+                if surah > 0 { currentSurah = Int(surah) }
+                if ayah > 0 { currentAyah = Int(ayah) }
+                var dict: [String: Any] = [
                     "type": "state",
-                    "playbackState": "playing",
-                    "surah": surah,
-                    "ayah": targetAyah,
-                    "verseKey": "\(surah):\(targetAyah)",
+                    "playbackState": playbackState,
+                    "surah": Int(surah),
+                    "ayah": Int(ayah),
+                ]
+                if surah > 0 && ayah > 0 {
+                    dict["verseKey"] = "\(surah):\(ayah)"
+                }
+                emit(dict)
+
+            case let .emitAyah(surah, ayah, verseKey):
+                currentSurah = Int(surah)
+                currentAyah = Int(ayah)
+                updateNowPlaying()
+                emit([
+                    "type": "verse",
+                    "surah": Int(surah),
+                    "ayah": Int(ayah),
+                    "verseKey": verseKey,
                 ])
+
+            case let .emitBasmalaIntro(surah):
+                emit(["type": "basmalaIntro", "surah": Int(surah)])
+
+            case let .emitError(message):
+                emit(["type": "error", "message": message])
             }
         }
     }
 
-    private func seekToAyah(_ ayah: Int) {
-        guard let player, let entry = timestamps.first(where: { $0.ayahNumber == ayah }) else { return }
-        currentAyah = ayah
-        seekSettleTicks = 6
-        let t = CMTime(seconds: entry.timestampFromMs / 1000.0, preferredTimescale: 1000)
-        player.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
-        emit([
-            "type": "verse",
-            "surah": currentSurah,
-            "ayah": ayah,
-            "verseKey": "\(currentSurah):\(ayah)",
-        ])
-        updateNowPlaying()
-    }
-
-    private func startPollTimer() {
+    private func startPollTimer(token: UInt64) {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.20, repeats: true) { [weak self] _ in
-            self?.pollTick()
-        }
-    }
-
-    private func pollTick() {
-        guard let player, isPlaying, !isPaused else { return }
-        if seekSettleTicks > 0 {
-            seekSettleTicks -= 1
-            return
-        }
-        let posMs = CMTimeGetSeconds(player.currentTime()) * 1000.0
-        guard posMs.isFinite, posMs >= 0 else { return }
-
-        // Check Basmala intro (surahs 2..114 excluding 9)
-        if currentSurah >= 2 && currentSurah != 9,
-           let first = timestamps.first(where: { $0.ayahNumber > 0 }) {
-            let introNow = posMs < first.timestampFromMs
-            if introNow != inBasmalaIntro {
-                inBasmalaIntro = introNow
-                emit(["type": "basmalaIntro", "surah": introNow ? currentSurah : 0])
-            }
-            if introNow { return }
-        }
-
-        guard let active = Self.binarySearchAyah(timestamps, posMs: posMs), active.ayahNumber > 0 else { return }
-        if active.ayahNumber != currentAyah {
-            handleAyahTransition(from: currentAyah, to: active.ayahNumber)
-        }
-    }
-
-    private func handleAyahTransition(from prev: Int, to next: Int) {
-        // 1. Check verse repeat
-        if verseRepeatCount != 1 && prev > 0 && next != prev {
-            if verseRepeatCount == 0 || versePlayCount < verseRepeatCount {
-                versePlayCount += 1
-                seekToAyah(prev)
-                return
-            }
-            versePlayCount = 1
-        }
-
-        // 2. Check range end
-        if let end = rangeEnd, currentSurah == end.surah && next > end.ayah {
-            if rangeRepeatCount == 0 || rangePlayCount < rangeRepeatCount {
-                rangePlayCount += 1
-                versePlayCount = 1
-                if let start = rangeStart {
-                    if start.surah == currentSurah {
-                        seekToAyah(start.ayah)
-                    } else {
-                        loadSurahAndPlay(surah: start.surah, targetAyah: start.ayah, token: sessionToken)
-                    }
-                    return
-                }
-            }
-            stop()
-            return
-        }
-
-        currentAyah = next
-        emit([
-            "type": "verse",
-            "surah": currentSurah,
-            "ayah": next,
-            "verseKey": "\(currentSurah):\(next)",
-        ])
-        updateNowPlaying()
-    }
-
-    private func handleSurahFinished(skipped: Bool) {
-        if !skipped && verseRepeatCount != 1 && currentAyah > 0 {
-            if verseRepeatCount == 0 || versePlayCount < verseRepeatCount {
-                versePlayCount += 1
-                seekToAyah(currentAyah)
-                player?.playImmediately(atRate: rate)
-                return
-            }
-            versePlayCount = 1
-        }
-        if let end = rangeEnd, end.surah <= currentSurah {
-            if rangeRepeatCount == 0 || rangePlayCount < rangeRepeatCount {
-                rangePlayCount += 1
-                versePlayCount = 1
-                if let start = rangeStart {
-                    loadSurahAndPlay(surah: start.surah, targetAyah: start.ayah, token: sessionToken)
-                    return
-                }
-            }
-            stop()
-            return
-        }
-        if currentSurah < 114 {
-            loadSurahAndPlay(surah: currentSurah + 1, targetAyah: 1, token: sessionToken)
-        } else {
-            stop()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] _ in
+            guard let self, self.sessionToken == token,
+                  let p = self.player, self.isActive, !self.isPaused
+            else { return }
+            let sec = CMTimeGetSeconds(p.currentTime())
+            guard sec.isFinite, sec >= 0 else { return }
+            guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+                  let fx = try? engine.mushafPlayerTick(positionMs: UInt64(sec * 1000.0)),
+                  !fx.isEmpty
+            else { return }
+            self.applyRustEffects(fx, token: token)
         }
     }
 
     private func updateNowPlaying() {
-        let surahName = BayaanStudyDatabaseHost.shared.surahNameEnglish(currentSurah)
+        let surahName = BayaanStudyDatabaseHost.shared.surahNameEnglish(max(1, currentSurah))
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: "\(surahName) \(currentSurah):\(max(1, currentAyah))",
             MPMediaItemPropertyArtist: currentReciterName,
-            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : Double(rate),
+            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : Double(currentRate),
         ]
         if let dur = player?.currentItem?.duration, dur.isNumeric {
             info[MPMediaItemPropertyPlaybackDuration] = CMTimeGetSeconds(dur)
@@ -454,22 +402,22 @@ final class BayaanMushafAudioEngine: NSObject {
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
-            guard let self, self.isPlaying else { return .commandFailed }
+            guard let self, self.isActive else { return .commandFailed }
             self.resume()
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            guard let self, self.isPlaying else { return .commandFailed }
+            guard let self, self.isActive else { return .commandFailed }
             self.pause()
             return .success
         }
         center.nextTrackCommand.addTarget { [weak self] _ in
-            guard let self, self.isPlaying else { return .commandFailed }
+            guard let self, self.isActive else { return .commandFailed }
             self.nextVerse()
             return .success
         }
         center.previousTrackCommand.addTarget { [weak self] _ in
-            guard let self, self.isPlaying else { return .commandFailed }
+            guard let self, self.isActive else { return .commandFailed }
             self.previousVerse()
             return .success
         }
@@ -479,80 +427,6 @@ final class BayaanMushafAudioEngine: NSObject {
         DispatchQueue.main.async { [weak self] in
             self?.onStateEvent?(payload)
         }
-    }
-
-    private static func binarySearchAyah(_ list: [BayaanAyahTimestamp], posMs: Double) -> BayaanAyahTimestamp? {
-        guard !list.isEmpty, posMs >= list[0].timestampFromMs else { return nil }
-        var lo = 0
-        var hi = list.count - 1
-        var best = 0
-        while lo <= hi {
-            let mid = (lo + hi) >> 1
-            if list[mid].timestampFromMs <= posMs {
-                best = mid
-                lo = mid + 1
-            } else {
-                hi = mid - 1
-            }
-        }
-        return list[best]
-    }
-
-    private static func fetchTimestamps(rewayatId: String, surah: Int) -> [BayaanAyahTimestamp] {
-        // 1. Check local SQLite timestamps_v5.db first (instant offline)
-        if let local = readLocalTimestamps(rewayatId: rewayatId, surah: surah), !local.isEmpty {
-            return local
-        }
-        // 2. Fetch from Bayaan CDN (`https://cdn.thebayaan.com/timestamps/{rewayatId}/{surah:03d}.json?v=2`)
-        let padded = String(format: "%03d", surah)
-        guard let url = URL(string: "https://cdn.thebayaan.com/timestamps/\(rewayatId)/\(padded).json?v=2") else {
-            return []
-        }
-        let sem = DispatchSemaphore(value: 0)
-        var parsed: [BayaanAyahTimestamp] = []
-        let task = URLSession.shared.dataTask(with: url) { data, _, _ in
-            defer { sem.signal() }
-            guard let data,
-                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-            else { return }
-            parsed = arr.compactMap { row in
-                let a = (row["ayahNumber"] as? Int) ?? (row["ayah_number"] as? Int) ?? 0
-                let f = (row["timestampFrom"] as? Double) ?? (row["timestamp_from"] as? Double) ?? 0
-                let t = (row["timestampTo"] as? Double) ?? (row["timestamp_to"] as? Double) ?? f
-                return BayaanAyahTimestamp(surahNumber: surah, ayahNumber: a, timestampFromMs: f, timestampToMs: t)
-            }.sorted { $0.timestampFromMs < $1.timestampFromMs }
-        }
-        task.resume()
-        _ = sem.wait(timeout: .now() + 8.0)
-        return parsed
-    }
-
-    private static func readLocalTimestamps(rewayatId: String, surah: Int) -> [BayaanAyahTimestamp]? {
-        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        let path = docs.appendingPathComponent("SQLite/timestamps_v5.db").path
-        guard FileManager.default.fileExists(atPath: path) else { return nil }
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let opened = db else {
-            if let db { sqlite3_close(db) }
-            return nil
-        }
-        defer { sqlite3_close(opened) }
-        let sql = "SELECT ayah_number, timestamp_from, timestamp_to FROM ayah_timestamps WHERE rewayat_id = ? AND surah_number = ? ORDER BY timestamp_from ASC"
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(opened, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (rewayatId as NSString).utf8String, -1, nil)
-        sqlite3_bind_int(stmt, 2, Int32(surah))
-        var out: [BayaanAyahTimestamp] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let a = Int(sqlite3_column_int(stmt, 0))
-            let f = sqlite3_column_double(stmt, 1)
-            let t = sqlite3_column_double(stmt, 2)
-            out.append(BayaanAyahTimestamp(surahNumber: surah, ayahNumber: a, timestampFromMs: f, timestampToMs: t))
-        }
-        return out
     }
 }
 

@@ -265,6 +265,15 @@ private struct PagerRenderConfig {
     var safeAreaTop: CGFloat = 0
     var labelTop: CGFloat = 100
     var pageNumberBottom: CGFloat = 65
+
+    // Direct native Swift overlay state (zero JS serialization when standalone native Mushaf is active)
+    var useNativeVerseOverlays: Bool = false
+    var selectedVerseKeys: Set<String> = []
+    var activePlayingVerseKey: String? = nil
+    var highlightsByVerse: [String: UIColor] = [:]
+    var recitationWordStatuses: [String: String] = [:]
+    var allahNameHighlightColor: CGColor? = nil
+    var recitationHideText: Bool = false
 }
 
 /// Reusable single-page container shared by single-page cells (`BayaanMushafPagerCell`)
@@ -446,7 +455,13 @@ private final class BayaanMushafSinglePageView: UIView {
         state.paddingTop = config.isVertical ? 0 : config.paddingTop
         state.paddingHorizontal = config.paddingHorizontal
         state.baseLineHeight = config.baseLineHeight
-        state.useUnifiedLineHighlights = true
+        state.useUnifiedLineHighlights = !config.useNativeVerseOverlays
+        state.selectedVerseKeys = config.selectedVerseKeys
+        state.activePlayingVerseKey = config.activePlayingVerseKey
+        state.highlightsByVerse = config.highlightsByVerse
+        state.recitationWordStatuses = config.recitationWordStatuses
+        state.allahNameHighlightColor = config.allahNameHighlightColor
+        state.recitationHideText = config.recitationHideText
         state.lineCharColors = overlay?.lineCharColors ?? [:]
         state.lineHighlights = overlay?.lineHighlights ?? [:]
         canvasView.state = state
@@ -455,9 +470,19 @@ private final class BayaanMushafSinglePageView: UIView {
         requestShapeIfNeeded(pageNumber: pageNumber, config: config)
     }
 
-    func applyOverlay(_ overlay: PagerPageOverlayData?) {
+    func applyOverlay(_ overlay: PagerPageOverlayData?, config: PagerRenderConfig? = nil) {
         var state = canvasView.state
-        state.useUnifiedLineHighlights = true
+        if let config {
+            state.useUnifiedLineHighlights = !config.useNativeVerseOverlays
+            state.selectedVerseKeys = config.selectedVerseKeys
+            state.activePlayingVerseKey = config.activePlayingVerseKey
+            state.highlightsByVerse = config.highlightsByVerse
+            state.recitationWordStatuses = config.recitationWordStatuses
+            state.allahNameHighlightColor = config.allahNameHighlightColor
+            state.recitationHideText = config.recitationHideText
+        } else {
+            state.useUnifiedLineHighlights = true
+        }
         state.lineCharColors = overlay?.lineCharColors ?? [:]
         state.lineHighlights = overlay?.lineHighlights ?? [:]
         canvasView.state = state
@@ -593,8 +618,8 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
         )
     }
 
-    func applyOverlay(_ overlay: PagerPageOverlayData?) {
-        pageView.applyOverlay(overlay)
+    func applyOverlay(_ overlay: PagerPageOverlayData?, config: PagerRenderConfig? = nil) {
+        pageView.applyOverlay(overlay, config: config)
     }
 }
 
@@ -677,12 +702,12 @@ private final class BayaanMushafSpreadCell: UICollectionViewCell {
         }
     }
 
-    func applyOverlays(overlayFor: (Int) -> PagerPageOverlayData?) {
+    func applyOverlays(config: PagerRenderConfig? = nil, overlayFor: (Int) -> PagerPageOverlayData?) {
         if rightPageView.boundPageNumber > 0 {
-            rightPageView.applyOverlay(overlayFor(rightPageView.boundPageNumber))
+            rightPageView.applyOverlay(overlayFor(rightPageView.boundPageNumber), config: config)
         }
         if hasLeftPage, leftPageView.boundPageNumber > 0 {
-            leftPageView.applyOverlay(overlayFor(leftPageView.boundPageNumber))
+            leftPageView.applyOverlay(overlayFor(leftPageView.boundPageNumber), config: config)
         }
     }
 }
@@ -696,6 +721,14 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
     let onVerseDragUpdate = EventDispatcher()
     let onVerseDragEnd = EventDispatcher()
     let onPageReady = EventDispatcher()
+
+    // Direct Swift callbacks (used by standalone native Mushaf screen — zero JS bridge!)
+    var nativeOnPageChanged: ((Int) -> Void)?
+    var nativeOnPageReady: ((Int, Bool) -> Void)?
+    var nativeOnTapEmpty: ((Int, Int, Int) -> Void)?
+    var nativeOnVerseDragStart: ((Int, String, Int, Int, Int) -> Void)?
+    var nativeOnVerseDragUpdate: ((Int, String, Int, Int, Int) -> Void)?
+    var nativeOnVerseDragEnd: ((Int, String, Int, Int, Int) -> Void)?
 
     private let layout: UICollectionViewFlowLayout
     private let collectionView: UICollectionView
@@ -927,7 +960,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         }
     }
 
-    private func scrollToPage(_ page: Int, animated: Bool) {
+    func scrollToPage(_ page: Int, animated: Bool) {
         let clamped = max(1, min(totalPages, page))
         guard bounds.width > 1 else {
             initialPage = clamped
@@ -947,6 +980,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             if currentReportedPage != clamped {
                 currentReportedPage = clamped
                 onPageChanged(["pageNumber": clamped])
+                nativeOnPageChanged?(clamped)
             }
             refreshVisibleCells(fullConfig: true)
         } else {
@@ -978,6 +1012,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
                 )
             }
             self.onPageReady(["pageNumber": readyPage, "cacheHit": cacheHit])
+            self.nativeOnPageReady?(readyPage, cacheHit)
         }
 
         pageView.canvasView.onTapLineChar = { [weak self, weak pageView] lineIndex, charIndex in
@@ -987,47 +1022,54 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
                 "lineIndex": lineIndex,
                 "charIndex": charIndex,
             ])
+            self.nativeOnTapEmpty?(pageView.boundPageNumber, lineIndex, charIndex)
         }
 
         pageView.canvasView.onVerseDragStart = { [weak self, weak pageView] hit in
             guard let self, let pageView else { return }
             self.collectionView.isScrollEnabled = false
+            let vk = "\(hit.surah):\(hit.ayah)"
             self.onVerseDragStart([
                 "pageNumber": pageView.boundPageNumber,
-                "verseKey": "\(hit.surah):\(hit.ayah)",
+                "verseKey": vk,
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
                 "wordPosition": Int(hit.position),
                 "lineIndex": hit.lineIndex,
                 "charIndex": hit.charIndex,
             ])
+            self.nativeOnVerseDragStart?(pageView.boundPageNumber, vk, Int(hit.surah), Int(hit.ayah), Int(hit.position))
         }
 
         pageView.canvasView.onVerseDragUpdate = { [weak self, weak pageView] hit in
             guard let self, let pageView else { return }
+            let vk = "\(hit.surah):\(hit.ayah)"
             self.onVerseDragUpdate([
                 "pageNumber": pageView.boundPageNumber,
-                "verseKey": "\(hit.surah):\(hit.ayah)",
+                "verseKey": vk,
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
                 "wordPosition": Int(hit.position),
                 "lineIndex": hit.lineIndex,
                 "charIndex": hit.charIndex,
             ])
+            self.nativeOnVerseDragUpdate?(pageView.boundPageNumber, vk, Int(hit.surah), Int(hit.ayah), Int(hit.position))
         }
 
         pageView.canvasView.onVerseDragEnd = { [weak self, weak pageView] hit in
             guard let self, let pageView else { return }
             self.collectionView.isScrollEnabled = true
+            let vk = "\(hit.surah):\(hit.ayah)"
             self.onVerseDragEnd([
                 "pageNumber": pageView.boundPageNumber,
-                "verseKey": "\(hit.surah):\(hit.ayah)",
+                "verseKey": vk,
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
                 "wordPosition": Int(hit.position),
                 "lineIndex": hit.lineIndex,
                 "charIndex": hit.charIndex,
             ])
+            self.nativeOnVerseDragEnd?(pageView.boundPageNumber, vk, Int(hit.surah), Int(hit.ayah), Int(hit.position))
         }
     }
 
@@ -1040,14 +1082,14 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
                 if fullConfig {
                     configureSpreadCell(spreadCell, rightPage: rightPage, leftPage: leftPage)
                 } else {
-                    spreadCell.applyOverlays { self.pageOverlays[$0] }
+                    spreadCell.applyOverlays(config: config) { self.pageOverlays[$0] }
                 }
             } else if let pagerCell = cell as? BayaanMushafPagerCell {
                 let page = pageNumber(forItem: indexPath.item)
                 if fullConfig {
                     configureCell(pagerCell, forPage: page)
                 } else {
-                    pagerCell.applyOverlay(pageOverlays[page])
+                    pagerCell.applyOverlay(pageOverlays[page], config: config)
                 }
             }
         }
@@ -1151,6 +1193,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             if currentReportedPage != target {
                 currentReportedPage = target
                 onPageChanged(["pageNumber": target])
+                nativeOnPageChanged?(target)
             }
         } else {
             reportPageFromCurrentOffset()
@@ -1186,6 +1229,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         if page != currentReportedPage {
             currentReportedPage = page
             onPageChanged(["pageNumber": page])
+            nativeOnPageChanged?(page)
         }
     }
 
@@ -1448,6 +1492,31 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         juzLabels = (dict["juzs"] as? [String]) ?? []
         pageLabels = (dict["pages"] as? [String]) ?? []
         visualConfigDirty = true
+    }
+
+    func setPageLabels(surahs: [String], juzs: [String], pages: [String]) {
+        surahLabels = surahs
+        juzLabels = juzs
+        pageLabels = pages
+        visualConfigDirty = true
+    }
+
+    func setNativeVerseOverlayState(
+        selectedVerseKeys: Set<String>,
+        activePlayingVerseKey: String?,
+        highlightsByVerse: [String: UIColor],
+        recitationWordStatuses: [String: String],
+        allahNameHighlightColor: CGColor?,
+        recitationHideText: Bool
+    ) {
+        config.useNativeVerseOverlays = true
+        config.selectedVerseKeys = selectedVerseKeys
+        config.activePlayingVerseKey = activePlayingVerseKey
+        config.highlightsByVerse = highlightsByVerse
+        config.recitationWordStatuses = recitationWordStatuses
+        config.allahNameHighlightColor = allahNameHighlightColor
+        config.recitationHideText = recitationHideText
+        overlaysDirty = true
     }
 
     func setPageOverlaysJson(_ json: String?) {

@@ -1,6 +1,5 @@
 import AVFoundation
 import Foundation
-import SQLite3
 import SwiftUI
 
 // MARK: - Study Models
@@ -394,18 +393,12 @@ final class BayaanWordAudioPlayer: ObservableObject {
     }
 }
 
-// MARK: - Native Read-Only C SQLite Study Database Host
+// MARK: - Rust-Backed Study Database Host (Zero Swift SQLite3)
 
 final class BayaanStudyDatabaseHost {
     static let shared = BayaanStudyDatabaseHost()
 
     private let lock = NSRecursiveLock()
-    private var openDbs: [String: OpaquePointer] = [:]
-
-    private var cachedIrabTexts: [String]?
-    private var cachedIrabBooks: [Int: (nameAr: String, authorAr: String)]?
-    private var cachedGharibSources: [Int: (nameAr: String, nameEn: String, authorAr: String, authorEn: String)]?
-    private var cachedRasmSource: (nameAr: String, nameEn: String)?
     private var cachedSaheeh: [String: (text: String, footnotes: [String: String])]?
     private var cachedClearQuran: [String]?
     private var cachedSurahOffsets: [Int]? // cumulative verse count before surah (1-based)
@@ -421,13 +414,43 @@ final class BayaanStudyDatabaseHost {
 
     private init() {}
 
-    deinit {
-        for (_, db) in openDbs {
-            sqlite3_close(db)
+    // MARK: - Rust Type Mapping Helpers
+
+    private func parseVerseKey(_ verseKey: String) -> VerseKey? {
+        let parts = verseKey.split(separator: ":")
+        guard parts.count == 2,
+              let s = UInt16(parts[0]),
+              let a = UInt16(parts[1]),
+              s >= 1, s <= 114, a >= 1
+        else { return nil }
+        return VerseKey(surah: s, ayah: a)
+    }
+
+    private func mapRewayah(_ id: String) -> RewayahId {
+        switch id.lowercased() {
+        case "warsh": return .warsh
+        case "qalun", "qaloon": return .qalun
+        case "shubah", "shouba": return .shubah
+        case "al-bazzi", "bazzi": return .bazzi
+        case "qunbul", "qumbul": return .qunbul
+        case "al-duri-abi-amr", "duri", "doori": return .duri
+        case "al-susi", "susi", "soosi": return .susi
+        default: return .hafs
         }
     }
 
-    // MARK: - Path Resolution & Lazy Open
+    private func rewayahString(_ id: RewayahId) -> String {
+        switch id {
+        case .hafs: return "hafs"
+        case .shubah: return "shubah"
+        case .bazzi: return "al-bazzi"
+        case .qunbul: return "qunbul"
+        case .warsh: return "warsh"
+        case .qalun: return "qalun"
+        case .duri: return "al-duri-abi-amr"
+        case .susi: return "al-susi"
+        }
+    }
 
     private func resolveBundledFile(candidates: [String]) -> String? {
         let fm = FileManager.default
@@ -449,34 +472,6 @@ final class BayaanStudyDatabaseHost {
                 if fm.fileExists(atPath: p) { return p }
             }
         }
-        return nil
-    }
-
-    private func openReadOnly(key: String, candidates: [String]) -> OpaquePointer? {
-        lock.lock()
-        defer { lock.unlock() }
-        if let existing = openDbs[key] { return existing }
-        guard let path = resolveBundledFile(candidates: candidates) else { return nil }
-        var db: OpaquePointer?
-        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX
-        if sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK, let opened = db {
-            openDbs[key] = opened
-            return opened
-        }
-        if let db { sqlite3_close(db) }
-        return nil
-    }
-
-    private func openDynamicDocDb(name: String) -> OpaquePointer? {
-        let fm = FileManager.default
-        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        let path = docs.appendingPathComponent("SQLite/\(name)").path
-        guard fm.fileExists(atPath: path) else { return nil }
-        var db: OpaquePointer?
-        if sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK {
-            return db
-        }
-        if let db { sqlite3_close(db) }
         return nil
     }
 
@@ -649,53 +644,17 @@ final class BayaanStudyDatabaseHost {
         }
         lock.unlock()
 
-        // Fast SQLite lookup via digital-khatt-15-lines.db + digital-khatt-v2.db word id
-        let parts = verseKey.split(separator: ":")
-        guard parts.count == 2, let s = Int(parts[0]), let a = Int(parts[1]) else { return 1 }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let page = try? engine.pageForVerse(script: .madani1421, verseKey: vk)
+        else { return 1 }
 
-        if let wordsDb = openReadOnly(
-            key: "dk_hafs",
-            candidates: [
-                "databases/mushaf/digitalkhatt/digital-khatt-v2.db",
-                "assets/data/mushaf/digitalkhatt/digital-khatt-v2.db",
-            ]
-        ),
-        let linesDb = openReadOnly(
-            key: "dk_15lines",
-            candidates: [
-                "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-                "assets/data/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-            ]
-        ) {
-            var wordId: Int32 = -1
-            var stmt: OpaquePointer?
-            if sqlite3_prepare_v2(wordsDb, "SELECT id FROM words WHERE surah = ? AND ayah = ? ORDER BY word ASC LIMIT 1", -1, &stmt, nil) == SQLITE_OK {
-                sqlite3_bind_int(stmt, 1, Int32(s))
-                sqlite3_bind_int(stmt, 2, Int32(a))
-                if sqlite3_step(stmt) == SQLITE_ROW {
-                    wordId = sqlite3_column_int(stmt, 0)
-                }
-                sqlite3_finalize(stmt)
-            }
-            if wordId > 0 {
-                var lStmt: OpaquePointer?
-                if sqlite3_prepare_v2(linesDb, "SELECT page_number FROM pages WHERE first_word_id <= ? AND last_word_id >= ? LIMIT 1", -1, &lStmt, nil) == SQLITE_OK {
-                    sqlite3_bind_int(lStmt, 1, wordId)
-                    sqlite3_bind_int(lStmt, 2, wordId)
-                    if sqlite3_step(lStmt) == SQLITE_ROW {
-                        let page = Int(sqlite3_column_int(lStmt, 0))
-                        sqlite3_finalize(lStmt)
-                        lock.lock()
-                        if cachedVerseToPage == nil { cachedVerseToPage = [:] }
-                        cachedVerseToPage?[verseKey] = page
-                        lock.unlock()
-                        return page
-                    }
-                    sqlite3_finalize(lStmt)
-                }
-            }
-        }
-        return 1
+        let result = Int(page)
+        lock.lock()
+        if cachedVerseToPage == nil { cachedVerseToPage = [:] }
+        cachedVerseToPage?[verseKey] = result
+        lock.unlock()
+        return result
     }
 
     func pageForVerse(verseKey: String) -> Int? {
@@ -708,45 +667,11 @@ final class BayaanStudyDatabaseHost {
     }
 
     func firstVerseOnPage(_ page: Int) -> String? {
-        let clamped = max(1, min(604, page))
-        guard let linesDb = openReadOnly(
-            key: "dk_15lines",
-            candidates: [
-                "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-                "assets/data/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-            ]
-        ),
-        let wordsDb = openReadOnly(
-            key: "dk_hafs",
-            candidates: [
-                "databases/mushaf/digitalkhatt/digital-khatt-v2.db",
-                "assets/data/mushaf/digitalkhatt/digital-khatt-v2.db",
-            ]
-        ) else { return nil }
-
-        var firstWordId: Int32 = -1
-        var lStmt: OpaquePointer?
-        if sqlite3_prepare_v2(linesDb, "SELECT first_word_id FROM pages WHERE page_number = ? AND first_word_id IS NOT NULL ORDER BY line_number ASC LIMIT 1", -1, &lStmt, nil) == SQLITE_OK {
-            sqlite3_bind_int(lStmt, 1, Int32(clamped))
-            if sqlite3_step(lStmt) == SQLITE_ROW {
-                firstWordId = sqlite3_column_int(lStmt, 0)
-            }
-            sqlite3_finalize(lStmt)
-        }
-        guard firstWordId > 0 else { return nil }
-
-        var wStmt: OpaquePointer?
-        if sqlite3_prepare_v2(wordsDb, "SELECT surah, ayah FROM words WHERE id = ? LIMIT 1", -1, &wStmt, nil) == SQLITE_OK {
-            sqlite3_bind_int(wStmt, 1, firstWordId)
-            if sqlite3_step(wStmt) == SQLITE_ROW {
-                let s = Int(sqlite3_column_int(wStmt, 0))
-                let a = Int(sqlite3_column_int(wStmt, 1))
-                sqlite3_finalize(wStmt)
-                return "\(s):\(a)"
-            }
-            sqlite3_finalize(wStmt)
-        }
-        return nil
+        let clamped = UInt16(max(1, min(604, page)))
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let vk = try? engine.mushafFirstVerseOnPage(script: .madani1421, pageNumber: clamped)
+        else { return nil }
+        return "\(vk.surah):\(vk.ayah)"
     }
 
     func firstSurahOnPage(_ page: Int) -> Int {
@@ -760,68 +685,50 @@ final class BayaanStudyDatabaseHost {
 
     func lineCountForPage(_ page: Int) -> Int {
         lock.lock()
-        if let cached = cachedPageLineCounts {
+        if let cached = cachedPageLineCounts?[page] {
             lock.unlock()
-            return cached[page] ?? (page <= 2 ? 8 : 15)
+            return cached
         }
         lock.unlock()
 
-        var counts: [Int: Int] = [:]
-        counts.reserveCapacity(610)
-        if let linesDb = openReadOnly(
-            key: "dk_15lines",
-            candidates: [
-                "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-                "assets/data/mushaf/digitalkhatt/digital-khatt-15-lines.db",
-            ]
-        ) {
-            var stmt: OpaquePointer?
-            if sqlite3_prepare_v2(linesDb, "SELECT page_number, COUNT(*) FROM pages GROUP BY page_number", -1, &stmt, nil) == SQLITE_OK {
-                while sqlite3_step(stmt) == SQLITE_ROW {
-                    let p = Int(sqlite3_column_int(stmt, 0))
-                    let c = Int(sqlite3_column_int(stmt, 1))
-                    if p >= 1 && c > 0 {
-                        counts[p] = c
-                    }
-                }
-                sqlite3_finalize(stmt)
-            }
+        let clamped = UInt16(max(1, min(604, page)))
+        let count: Int
+        if let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+           let c = try? engine.mushafPageLineCount(script: .madani1421, pageNumber: clamped),
+           c > 0 {
+            count = Int(c)
+        } else {
+            count = page <= 2 ? 8 : 15
         }
         lock.lock()
-        cachedPageLineCounts = counts
+        if cachedPageLineCounts == nil { cachedPageLineCounts = [:] }
+        cachedPageLineCounts?[page] = count
         lock.unlock()
-        return counts[page] ?? (page <= 2 ? 8 : 15)
+        return count
     }
 
-    // MARK: - Digital Khatt Words
+    // MARK: - Digital Khatt Words (Rust `MushafEngine::verse_words`)
 
     func getDKWords(verseKey: String, rewayah: String = "hafs") -> [BayaanDKWord] {
-        let parts = verseKey.split(separator: ":")
-        guard parts.count == 2, let s = Int(parts[0]), let a = Int(parts[1]) else { return [] }
-        let file = BayaanRewayahLabels.dbFilename(for: rewayah)
-        guard let db = openReadOnly(
-            key: "dk_\(rewayah)",
-            candidates: [
-                "databases/mushaf/digitalkhatt/\(file)",
-                "assets/data/mushaf/digitalkhatt/\(file)",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let words = try? engine.mushafVerseWords(
+                  script: .madani1421,
+                  rewayah: mapRewayah(rewayah),
+                  verseKey: vk
+              )
+        else { return [] }
 
-        var stmt: OpaquePointer?
-        let sql = "SELECT id, word, text FROM words WHERE surah = ? AND ayah = ? ORDER BY word ASC"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int(stmt, 1, Int32(s))
-        sqlite3_bind_int(stmt, 2, Int32(a))
-
-        var out: [BayaanDKWord] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let id = Int(sqlite3_column_int(stmt, 0))
-            let pos = Int(sqlite3_column_int(stmt, 1))
-            let text = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-            out.append(BayaanDKWord(id: id, verseKey: verseKey, surah: s, ayah: a, position: pos, text: text))
+        return words.map { w in
+            BayaanDKWord(
+                id: Int(w.id),
+                verseKey: "\(w.verseKey.surah):\(w.verseKey.ayah)",
+                surah: Int(w.verseKey.surah),
+                ayah: Int(w.verseKey.ayah),
+                position: Int(w.position),
+                text: w.text
+            )
         }
-        return out
     }
 
     func getVerseArabicText(verseKey: String, rewayah: String = "hafs") -> String {
@@ -841,206 +748,87 @@ final class BayaanStudyDatabaseHost {
         return joined.isEmpty ? nil : joined
     }
 
-    // MARK: - Word by Word (wbw-en.db)
+    // MARK: - Word by Word (Rust `WbwDb`)
 
     func getWBWWords(verseKey: String) -> [BayaanWBWWord] {
-        guard let db = openReadOnly(
-            key: "wbw_en",
-            candidates: [
-                "assets/data/wbw/wbw-en.db",
-                "databases/wbw-en.db",
-                "SQLite/wbw-en.db",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let words = try? engine.wbwForVerse(verseKey: vk, language: .en)
+        else { return [] }
 
-        var stmt: OpaquePointer?
-        let sql = "SELECT position, text_uthmani, text_indopak, translation, transliteration, audio_url FROM words WHERE verse_key = ? ORDER BY position ASC"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-
-        var out: [BayaanWBWWord] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let pos = Int(sqlite3_column_int(stmt, 0))
-            let uth = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
-            let indo = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-            let tr = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? ""
-            let tl = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
-            let au = sqlite3_column_text(stmt, 5).map { String(cString: $0) } ?? ""
-            out.append(BayaanWBWWord(
+        return words.map { w in
+            BayaanWBWWord(
                 verseKey: verseKey,
-                position: pos,
-                textUthmani: uth,
-                textIndopak: indo,
-                translation: tr.trimmingCharacters(in: .whitespacesAndNewlines),
-                transliteration: tl.trimmingCharacters(in: .whitespacesAndNewlines),
-                audioUrl: au
-            ))
+                position: Int(w.position),
+                textUthmani: w.textUthmani ?? "",
+                textIndopak: w.textIndopak ?? "",
+                translation: w.translation.trimmingCharacters(in: .whitespacesAndNewlines),
+                transliteration: (w.transliteration ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                audioUrl: w.audioUrl ?? ""
+            )
         }
-        return out
     }
 
-    // MARK: - I'rab & Morphology & Classical Books (irab-v2.db)
-
-    private func irabDb() -> OpaquePointer? {
-        openReadOnly(
-            key: "irab_v2",
-            candidates: [
-                "assets/assets/data/irab-v2.db",
-                "databases/irab-v2.db",
-            ]
-        )
-    }
-
-    private func loadIrabTextsIfNeeded(db: OpaquePointer) -> [String] {
-        lock.lock()
-        if let cached = cachedIrabTexts {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-
-        var maxId = 0
-        var pairs: [(Int, String)] = []
-        var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT id, text FROM texts", -1, &stmt, nil) == SQLITE_OK {
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                let id = Int(sqlite3_column_int(stmt, 0))
-                let text = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
-                if id > maxId { maxId = id }
-                pairs.append((id, text))
-            }
-            sqlite3_finalize(stmt)
-        }
-        var table = Array(repeating: "", count: maxId + 1)
-        for (id, text) in pairs where id >= 0 && id < table.count {
-            table[id] = text
-        }
-
-        lock.lock()
-        cachedIrabTexts = table
-        lock.unlock()
-        return table
-    }
+    // MARK: - I'rab & Morphology & Classical Books (Rust `IrabDb`)
 
     func getVerseIrab(verseKey: String) -> [Int: BayaanWordIrab] {
-        guard let db = irabDb() else { return [:] }
-        let texts = loadIrabTextsIfNeeded(db: db)
-
-        var stmt: OpaquePointer?
-        let sql = "SELECT position, entries, agreed, morph FROM word_irab WHERE verse_key = ? ORDER BY position ASC"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [:] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let words = try? engine.irabForVerse(verseKey: vk)
+        else { return [:] }
 
         var map: [Int: BayaanWordIrab] = [:]
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let pos = Int(sqlite3_column_int(stmt, 0))
-            let entriesJson = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? "[]"
-            let agreed = sqlite3_column_int(stmt, 2) != 0
-            let morphJson = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? "[]"
-
-            var entries: [BayaanIrabEntry] = []
-            if let data = entriesJson.data(using: .utf8),
-               let arr = try? JSONSerialization.jsonObject(with: data) as? [[Any]] {
-                for row in arr {
-                    guard row.count >= 3,
-                          let code = row[0] as? String,
-                          let kind = BayaanIrabKind(rawValue: code),
-                          let labelId = row[1] as? Int,
-                          let textId = row[2] as? Int,
-                          labelId >= 0, labelId < texts.count,
-                          textId >= 0, textId < texts.count
-                    else { continue }
-                    let sFrom = row.count >= 5 ? (row[3] as? String) : nil
-                    let sTo = row.count >= 5 ? (row[4] as? String) : nil
-                    entries.append(BayaanIrabEntry(
-                        kind: kind,
-                        label: texts[labelId],
-                        text: texts[textId],
-                        spanFrom: sFrom,
-                        spanTo: sTo
-                    ))
-                }
+        for w in words {
+            let entries: [BayaanIrabEntry] = w.entries.map { e in
+                let kind: BayaanIrabKind = {
+                    switch e.kind {
+                    case .prefix: return .prefix
+                    case .stem: return .stem
+                    case .suffix: return .suffix
+                    case .implied: return .implied
+                    case .phrase: return .phrase
+                    case .alt: return .alt
+                    }
+                }()
+                return BayaanIrabEntry(
+                    kind: kind,
+                    label: e.label,
+                    text: e.text,
+                    spanFrom: e.spanFrom,
+                    spanTo: e.spanTo
+                )
             }
-
-            var morph: [BayaanMorphFact] = []
-            if let data = morphJson.data(using: .utf8),
-               let arr = try? JSONSerialization.jsonObject(with: data) as? [[Int]] {
-                for row in arr {
-                    guard row.count >= 2,
-                          row[0] >= 0, row[0] < texts.count,
-                          row[1] >= 0, row[1] < texts.count
-                    else { continue }
-                    morph.append(BayaanMorphFact(label: texts[row[0]], value: texts[row[1]]))
-                }
-            }
-
-            map[pos] = BayaanWordIrab(position: pos, entries: entries, agreed: agreed, morph: morph)
+            let morph = w.morph.map { BayaanMorphFact(label: $0.label, value: $0.value) }
+            let pos = Int(w.position)
+            map[pos] = BayaanWordIrab(position: pos, entries: entries, agreed: w.agreed, morph: morph)
         }
         return map
     }
 
     func getIrabBooks(verseKeys: [String]) -> [BayaanIrabBookPassage] {
-        guard let db = irabDb(), !verseKeys.isEmpty else { return [] }
+        guard !verseKeys.isEmpty,
+              let engine = BayaanCoreEngineHost.shared.ensureEngine()
+        else { return [] }
 
-        lock.lock()
-        var books = cachedIrabBooks
-        lock.unlock()
-        if books == nil {
-            var loaded: [Int: (String, String)] = [:]
-            var bStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT id, name_ar, author_ar FROM books", -1, &bStmt, nil) == SQLITE_OK {
-                while sqlite3_step(bStmt) == SQLITE_ROW {
-                    let id = Int(sqlite3_column_int(bStmt, 0))
-                    let n = sqlite3_column_text(bStmt, 1).map { String(cString: $0) } ?? ""
-                    let a = sqlite3_column_text(bStmt, 2).map { String(cString: $0) } ?? ""
-                    loaded[id] = (n, a)
-                }
-                sqlite3_finalize(bStmt)
-            }
-            lock.lock()
-            cachedIrabBooks = loaded
-            lock.unlock()
-            books = loaded
-        }
-
-        let bookMap = books ?? [:]
-        var seenPassageIds = Set<Int>()
+        var seenPassageIds = Set<UInt32>()
         var results: [BayaanIrabBookPassage] = []
-
-        for vk in verseKeys {
-            var stmt: OpaquePointer?
-            let sql = """
-            SELECT vp.book_id, p.id, p.part, p.page, p.text
-            FROM verse_passages vp
-            JOIN passages p ON p.id = vp.passage_id
-            WHERE vp.verse_key = ?
-            ORDER BY vp.book_id ASC, vp.ord ASC
-            """
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { continue }
-            sqlite3_bind_text(stmt, 1, (vk as NSString).utf8String, -1, nil)
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                let bookId = Int(sqlite3_column_int(stmt, 0))
-                let pid = Int(sqlite3_column_int(stmt, 1))
-                if seenPassageIds.contains(pid) { continue }
-                seenPassageIds.insert(pid)
-                let part = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-                let page = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? ""
-                let text = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
-                let meta = bookMap[bookId] ?? ("", "")
+        for vkStr in verseKeys {
+            guard let vk = parseVerseKey(vkStr),
+                  let passages = try? engine.irabPassagesForVerse(verseKey: vk)
+            else { continue }
+            for p in passages {
+                if !seenPassageIds.insert(p.id).inserted { continue }
                 results.append(BayaanIrabBookPassage(
-                    id: "\(bookId):\(pid)",
-                    bookId: bookId,
-                    bookNameAr: meta.0,
-                    authorAr: meta.1,
-                    part: part,
-                    page: page,
-                    text: text,
-                    verseKey: vk
+                    id: "\(p.bookId):\(p.id)",
+                    bookId: Int(p.bookId),
+                    bookNameAr: p.bookNameAr,
+                    authorAr: p.authorAr,
+                    part: p.part ?? "",
+                    page: p.page ?? "",
+                    text: p.text,
+                    verseKey: vkStr
                 ))
             }
-            sqlite3_finalize(stmt)
         }
         return results
     }
@@ -1083,456 +871,268 @@ final class BayaanStudyDatabaseHost {
         return out
     }
 
-    // MARK: - Gharib (gharib-v1.db)
+    // MARK: - Gharib (Rust `WordStudyDb::gharib_for_verse`)
 
     func getGharib(verseKey: String) -> [BayaanGharibEntry] {
-        guard let db = openReadOnly(
-            key: "gharib_v1",
-            candidates: [
-                "assets/assets/data/gharib-v1.db",
-                "databases/gharib-v1.db",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let entries = try? engine.gharibForVerse(verseKey: vk)
+        else { return [] }
 
-        lock.lock()
-        var sources = cachedGharibSources
-        lock.unlock()
-        if sources == nil {
-            var loaded: [Int: (String, String, String, String)] = [:]
-            var sStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT id, name_ar, name_en, author_ar, author_en FROM sources", -1, &sStmt, nil) == SQLITE_OK {
-                while sqlite3_step(sStmt) == SQLITE_ROW {
-                    let id = Int(sqlite3_column_int(sStmt, 0))
-                    let nAr = sqlite3_column_text(sStmt, 1).map { String(cString: $0) } ?? ""
-                    let nEn = sqlite3_column_text(sStmt, 2).map { String(cString: $0) } ?? ""
-                    let aAr = sqlite3_column_text(sStmt, 3).map { String(cString: $0) } ?? ""
-                    let aEn = sqlite3_column_text(sStmt, 4).map { String(cString: $0) } ?? ""
-                    loaded[id] = (nAr, nEn, aAr, aEn)
-                }
-                sqlite3_finalize(sStmt)
-            }
-            lock.lock()
-            cachedGharibSources = loaded
-            lock.unlock()
-            sources = loaded
-        }
-        let sourceMap = sources ?? [:]
-
-        var stmt: OpaquePointer?
-        let sql = """
-        SELECT g.source_id, g.ord, g.word_from, g.word_to, t1.text, t2.text, COALESCE(t3.text, ''), g.part, g.page
-        FROM gharib g
-        JOIN texts t1 ON t1.id = g.headword_id
-        JOIN texts t2 ON t2.id = g.gloss_id
-        LEFT JOIN texts t3 ON t3.id = g.note_id
-        WHERE g.verse_key = ?
-        ORDER BY g.source_id ASC, g.ord ASC
-        """
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-
-        var out: [BayaanGharibEntry] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let sid = Int(sqlite3_column_int(stmt, 0))
-            let ord = Int(sqlite3_column_int(stmt, 1))
-            let wFrom: Int? = sqlite3_column_type(stmt, 2) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 2))
-            let wTo: Int? = sqlite3_column_type(stmt, 3) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 3))
-            let hw = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
-            let gl = sqlite3_column_text(stmt, 5).map { String(cString: $0) } ?? ""
-            let nt = sqlite3_column_text(stmt, 6).map { String(cString: $0) } ?? ""
-            let part = sqlite3_column_text(stmt, 7).map { String(cString: $0) } ?? ""
-            let page = sqlite3_column_text(stmt, 8).map { String(cString: $0) } ?? ""
-            let meta = sourceMap[sid] ?? ("", "", "", "")
-            out.append(BayaanGharibEntry(
-                id: "\(verseKey):\(sid):\(ord)",
+        return entries.map { e in
+            let meta: (String, String, String, String) = (e.sourceId == 327)
+                ? (
+                    "التبيان في تفسير غريب القرآن",
+                    "al-Tibyan fi Tafsir Gharib al-Qur'an",
+                    "ابن الهائم (ت ٨١٥هـ)",
+                    "Ibn al-Ha'im (d. 815 AH)"
+                )
+                : ("غريب القرآن", "Gharib al-Qur'an", "", "")
+            return BayaanGharibEntry(
+                id: "\(verseKey):\(e.sourceId):\(e.ord)",
                 verseKey: verseKey,
-                ord: ord,
-                wordFrom: wFrom,
-                wordTo: wTo,
-                headword: hw,
-                gloss: gl,
-                note: nt,
+                ord: Int(e.ord),
+                wordFrom: e.wordFrom.map { Int($0) },
+                wordTo: e.wordTo.map { Int($0) },
+                headword: e.headword,
+                gloss: e.gloss,
+                note: e.note,
                 sourceNameAr: meta.0,
                 sourceNameEn: meta.1,
                 authorAr: meta.2,
                 authorEn: meta.3,
-                part: part,
-                page: page
-            ))
+                part: e.part,
+                page: e.page
+            )
         }
-        return out
     }
 
-    // MARK: - Rasm (rasm-v1.db)
+    // MARK: - Rasm (Rust `WordStudyDb::rasm_for_verse`)
 
     func getRasm(verseKey: String) -> [BayaanWordRasm] {
-        guard let db = openReadOnly(
-            key: "rasm_v1",
-            candidates: [
-                "assets/assets/data/rasm-v1.db",
-                "databases/rasm-v1.db",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let notes = try? engine.rasmForVerse(verseKey: vk)
+        else { return [] }
 
-        lock.lock()
-        var src = cachedRasmSource
-        lock.unlock()
-        if src == nil {
-            var sStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT name_ar, name_en FROM sources LIMIT 1", -1, &sStmt, nil) == SQLITE_OK {
-                if sqlite3_step(sStmt) == SQLITE_ROW {
-                    let nAr = sqlite3_column_text(sStmt, 0).map { String(cString: $0) } ?? ""
-                    let nEn = sqlite3_column_text(sStmt, 1).map { String(cString: $0) } ?? ""
-                    src = (nAr, nEn)
-                }
-                sqlite3_finalize(sStmt)
+        var order: [String] = []
+        var grouped: [String: (wf: Int, wt: Int, imlaei: String, reviewed: Bool, items: [BayaanRasmNote])] = [:]
+
+        for n in notes {
+            let basis: String
+            switch n.basis {
+            case .sign: basis = "sign"
+            case .rule: basis = "rule"
+            case .reviewed: basis = "reviewed"
+            case .unconfirmed: continue
             }
-            lock.lock()
-            cachedRasmSource = src
-            lock.unlock()
-        }
-        let sMeta = src ?? ("", "Tanzil Quran Text")
-
-        let kindMap: [String: String] = [
-            "h": "hadhf", "z": "ziyada", "b": "badal",
-            "m": "hamz", "w": "wasl", "f": "fasl",
-        ]
-        let basisMap: [String: String] = [
-            "s": "sign", "r": "rule", "v": "reviewed", "u": "unconfirmed",
-        ]
-
-        var stmt: OpaquePointer?
-        let sql = "SELECT word_from, word_to, imlaei, notes, reviewed FROM rasm WHERE verse_key = ? ORDER BY word_from ASC"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-
-        var out: [BayaanWordRasm] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let wf = Int(sqlite3_column_int(stmt, 0))
-            let wt = Int(sqlite3_column_int(stmt, 1))
-            let imlaei = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-            let notesJson = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? "[]"
-            let reviewed = sqlite3_column_int(stmt, 4) != 0
-
-            var notes: [BayaanRasmNote] = []
-            if let data = notesJson.data(using: .utf8),
-               let arr = try? JSONSerialization.jsonObject(with: data) as? [[Any]] {
-                for row in arr {
-                    guard row.count >= 6,
-                          let code = row[0] as? String,
-                          let kind = kindMap[code],
-                          let standard = row[1] as? String,
-                          let mushaf = row[2] as? String,
-                          let basisCode = row[5] as? String
-                    else { continue }
-                    let basis = basisMap[basisCode] ?? "unconfirmed"
-                    // Only show confirmed notes (matches wordStudyFormat.ts)
-                    guard basis != "unconfirmed" else { continue }
-                    let mf = (row[3] as? Int).flatMap { $0 >= 0 ? $0 : nil }
-                    let mt = (row[4] as? Int).flatMap { $0 >= 0 ? $0 : nil }
-                    notes.append(BayaanRasmNote(
-                        kind: kind,
-                        standard: standard,
-                        mushaf: mushaf,
-                        markFrom: (mf != nil && mt != nil && mt! > mf!) ? mf : nil,
-                        markTo: (mf != nil && mt != nil && mt! > mf!) ? mt : nil,
-                        basis: basis
-                    ))
-                }
+            let kind: String
+            switch n.kind {
+            case .hadhf: kind = "hadhf"
+            case .ziyada: kind = "ziyada"
+            case .badal: kind = "badal"
+            case .hamz: kind = "hamz"
+            case .wasl: kind = "wasl"
+            case .fasl: kind = "fasl"
             }
-            if !notes.isEmpty {
-                out.append(BayaanWordRasm(
-                    verseKey: verseKey,
-                    wordFrom: wf,
-                    wordTo: wt,
-                    imlaei: imlaei,
-                    notes: notes,
-                    reviewed: reviewed,
-                    sourceNameEn: sMeta.1,
-                    sourceNameAr: sMeta.0
-                ))
+            let mf = n.markFrom.map { Int($0) }
+            let mt = n.markTo.map { Int($0) }
+            let validMarks = (mf != nil && mt != nil && mt! > mf!)
+            let item = BayaanRasmNote(
+                kind: kind,
+                standard: n.standard,
+                mushaf: n.mushaf,
+                markFrom: validMarks ? mf : nil,
+                markTo: validMarks ? mt : nil,
+                basis: basis
+            )
+            let key = "\(n.wordFrom)-\(n.wordTo)"
+            if grouped[key] == nil {
+                order.append(key)
+                grouped[key] = (Int(n.wordFrom), Int(n.wordTo), n.imlaei, n.reviewed, [item])
+            } else {
+                grouped[key]?.items.append(item)
             }
         }
-        return out
+
+        return order.compactMap { key -> BayaanWordRasm? in
+            guard let g = grouped[key], !g.items.isEmpty else { return nil }
+            return BayaanWordRasm(
+                verseKey: verseKey,
+                wordFrom: g.wf,
+                wordTo: g.wt,
+                imlaei: g.imlaei,
+                notes: g.items,
+                reviewed: g.reviewed,
+                sourceNameEn: "Tanzil Quran Text (Simple, version 1.1)",
+                sourceNameAr: "نص القرآن الإملائي من مشروع التنزيل (الإصدار ١٫١)"
+            )
+        }
     }
 
-    // MARK: - 8-Rewayat Word Readings (dk_readings.db)
+    // MARK: - 8-Rewayat Word Readings (Rust `MushafEngine::read_word_readings`)
 
     func getWordReadings(verseKey: String, wbwPosition: Int) -> BayaanWordReadings? {
-        guard let db = openReadOnly(
-            key: "dk_readings",
-            candidates: [
-                "databases/mushaf/digitalkhatt/dk_readings.db",
-                "assets/data/mushaf/digitalkhatt/dk_readings.db",
-            ]
-        ) else { return nil }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine()
+        else { return nil }
 
         let dkPositions = Self.dkPositions(forWbwPosition: wbwPosition, inVerse: verseKey)
         for pos in dkPositions {
-            var stmt: OpaquePointer?
-            let sql = "SELECT data FROM slots WHERE verse_key = ? AND position = ? LIMIT 1"
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { continue }
-            sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-            sqlite3_bind_int(stmt, 2, Int32(pos))
-            defer { sqlite3_finalize(stmt) }
-            if sqlite3_step(stmt) == SQLITE_ROW,
-               let jsonStr = sqlite3_column_text(stmt, 0).map({ String(cString: $0) }),
-               let parsed = decodeReadingsJson(verseKey: verseKey, positions: dkPositions, json: jsonStr) {
-                return parsed
+            guard let slot = try? engine.mushafWordReadings(verseKey: vk, position: UInt16(max(1, pos))) else {
+                continue
             }
+            var overrideByRewayah: [RewayahId: FfiMemberReadingOverride] = [:]
+            for ov in slot.memberOverrides {
+                overrideByRewayah[ov.rewayah] = ov
+            }
+            var hasSpecialNote = false
+            let groups: [BayaanReadingGroup] = slot.groups.map { g in
+                let kindStr: String = {
+                    switch g.kind {
+                    case .asHafs: return "asHafs"
+                    case .differs: return "differs"
+                    case .omitted: return "notRead"
+                    }
+                }()
+                let members: [BayaanReadingMember] = g.members.map { rid in
+                    let ridStr = rewayahString(rid)
+                    let ov = overrideByRewayah[rid]
+                    let silah = ov?.silahIndices.map { Int($0) } ?? []
+                    let vEnd = ov?.verseEndOverride.map { Int($0) }
+                    let wCnt = ov?.wordCountOverride.map { Int($0) }
+                    if ov?.ownText != nil || !silah.isEmpty || vEnd != nil || wCnt != nil {
+                        hasSpecialNote = true
+                    }
+                    let cat = kindStr == "differs" ? BayaanRewayahLabels.wholeWordCategory[ridStr] : nil
+                    return BayaanReadingMember(
+                        rewayahId: ridStr,
+                        ownText: ov?.ownText,
+                        category: cat,
+                        silahChars: silah,
+                        verseEnd: vEnd,
+                        wordCount: wCnt
+                    )
+                }
+                return BayaanReadingGroup(kind: kindStr, text: g.text, members: members)
+            }
+            let unnumbered = slot.unnumberedBasmalaMembers.map { rewayahString($0) }
+            let alike = groups.count <= 1 && !hasSpecialNote && unnumbered.isEmpty
+            return BayaanWordReadings(
+                verseKey: verseKey,
+                positions: dkPositions,
+                hafsText: slot.texts.first,
+                groups: groups,
+                alike: alike,
+                basmalaUnnumberedIn: unnumbered
+            )
         }
         return nil
     }
 
-    private func decodeReadingsJson(verseKey: String, positions: [Int], json: String) -> BayaanWordReadings? {
-        guard let data = json.data(using: .utf8),
-              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let texts = dict["t"] as? [String],
-              let rawGroups = dict["g"] as? [[Any]]
-        else { return nil }
-
-        let detailsMap = (dict["m"] as? [String: [String: Any]]) ?? [:]
-        let unnumberedIndices = (dict["u"] as? [Int]) ?? []
-        let unnumberedRewayat = unnumberedIndices.compactMap { idx -> String? in
-            idx >= 0 && idx < BayaanRewayahLabels.readingsOrder.count ? BayaanRewayahLabels.readingsOrder[idx] : nil
-        }
-
-        let kindMap: [String: String] = ["h": "asHafs", "d": "differs", "o": "notRead"]
-        var groups: [BayaanReadingGroup] = []
-        var hasSpecialNote = false
-
-        for g in rawGroups {
-            guard g.count >= 3,
-                  let kCode = g[0] as? String,
-                  let kind = kindMap[kCode],
-                  let textIdx = g[1] as? Int,
-                  textIdx >= 0, textIdx < texts.count,
-                  let memberIndices = g[2] as? [Int]
-            else { continue }
-
-            let groupText = texts[textIdx]
-            var members: [BayaanReadingMember] = []
-            for mIdx in memberIndices {
-                guard mIdx >= 0, mIdx < BayaanRewayahLabels.readingsOrder.count else { continue }
-                let rid = BayaanRewayahLabels.readingsOrder[mIdx]
-                let det = detailsMap[String(mIdx)]
-                let ownText: String?
-                if let xIdx = det?["x"] as? Int, xIdx >= 0, xIdx < texts.count {
-                    ownText = texts[xIdx]
-                } else {
-                    ownText = nil
-                }
-                let silah = (det?["s"] as? [Int]) ?? []
-                let vEnd = det?["v"] as? Int
-                let wCnt = det?["w"] as? Int
-                if ownText != nil || !silah.isEmpty || vEnd != nil || wCnt != nil {
-                    hasSpecialNote = true
-                }
-                let cat = kind == "differs" ? BayaanRewayahLabels.wholeWordCategory[rid] : nil
-                members.append(BayaanReadingMember(
-                    rewayahId: rid,
-                    ownText: ownText,
-                    category: cat,
-                    silahChars: silah,
-                    verseEnd: vEnd,
-                    wordCount: wCnt
-                ))
-            }
-            groups.append(BayaanReadingGroup(kind: kind, text: groupText, members: members))
-        }
-
-        let alike = groups.count <= 1 && !hasSpecialNote && unnumberedRewayat.isEmpty
-        return BayaanWordReadings(
-            verseKey: verseKey,
-            positions: positions,
-            hafsText: texts.first,
-            groups: groups,
-            alike: alike,
-            basmalaUnnumberedIn: unnumberedRewayat
-        )
-    }
-
-    // MARK: - Themes (ayah-themes.db)
+    // MARK: - Themes (Rust `WordStudyDb::themes_for_verse`)
 
     func getThemes(surah: Int, ayah: Int) -> [BayaanThemeInfo] {
-        guard let db = openReadOnly(
-            key: "ayah_themes",
-            candidates: [
-                "assets/assets/data/ayah-themes.db",
-                "databases/ayah-themes.db",
-            ]
-        ) else { return [] }
+        guard surah >= 1, surah <= 114, ayah >= 1,
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let list = try? engine.themesForVerse(verseKey: VerseKey(surah: UInt16(surah), ayah: UInt16(ayah)))
+        else { return [] }
 
-        var stmt: OpaquePointer?
-        let sql = "SELECT theme, surah_number, ayah_from, ayah_to, keywords, total_ayahs FROM themes WHERE surah_number = ? AND ayah_from <= ? AND ayah_to >= ?"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_int(stmt, 1, Int32(surah))
-        sqlite3_bind_int(stmt, 2, Int32(ayah))
-        sqlite3_bind_int(stmt, 3, Int32(ayah))
-
-        var out: [BayaanThemeInfo] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let th = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-            let s = Int(sqlite3_column_int(stmt, 1))
-            let f = Int(sqlite3_column_int(stmt, 2))
-            let t = Int(sqlite3_column_int(stmt, 3))
-            let kw = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? ""
-            let tot = Int(sqlite3_column_int(stmt, 5))
-            out.append(BayaanThemeInfo(theme: th, surah: s, ayahFrom: f, ayahTo: t, keywords: kw, totalAyahs: tot))
+        return list.map { t in
+            BayaanThemeInfo(
+                theme: t.theme,
+                surah: Int(t.surahNumber),
+                ayahFrom: Int(t.ayahFrom),
+                ayahTo: Int(t.ayahTo),
+                keywords: t.keywords.joined(separator: ", "),
+                totalAyahs: Int(t.totalAyahs)
+            )
         }
-        return out
     }
 
-    // MARK: - Similar Verses (matching-ayah.db) & Shared Phrases (mutashabihat.db)
+    // MARK: - Similar Verses & Shared Phrases (Rust `WordStudyDb`)
 
     func hasSimilarVerses(verseKey: String) -> Bool {
-        guard let db = openReadOnly(
-            key: "matching_ayah",
-            candidates: [
-                "assets/assets/data/matching-ayah.db",
-                "databases/matching-ayah.db",
-            ]
-        ) else { return false }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT 1 FROM similar_ayahs WHERE verse_key = ? LIMIT 1", -1, &stmt, nil) == SQLITE_OK else {
-            return false
-        }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-        return sqlite3_step(stmt) == SQLITE_ROW
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let matches = try? engine.studyMatchingAyahs(verseKey: vk, limit: 1)
+        else { return false }
+        return !matches.isEmpty
     }
 
     func getSimilarVerses(verseKey: String, rewayah: String = "hafs") -> [BayaanSimilarVerse] {
-        guard let db = openReadOnly(
-            key: "matching_ayah",
-            candidates: [
-                "assets/assets/data/matching-ayah.db",
-                "databases/matching-ayah.db",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let matches = try? engine.studyMatchingAyahs(verseKey: vk, limit: 60)
+        else { return [] }
 
-        var stmt: OpaquePointer?
-        let sql = "SELECT matched_ayah_key, matched_words_count, coverage, score FROM similar_ayahs WHERE verse_key = ? ORDER BY score DESC"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-
-        var out: [BayaanSimilarVerse] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            let mk = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-            let mwc = Int(sqlite3_column_int(stmt, 1))
-            let cov = Int(sqlite3_column_int(stmt, 2))
-            let sc = Int(sqlite3_column_int(stmt, 3))
-            let arabic = getVerseArabicText(verseKey: mk, rewayah: rewayah)
-            let page = pageForVerse(mk)
-            out.append(BayaanSimilarVerse(
+        return matches.map { m in
+            let mk = "\(m.matchedVerseKey.surah):\(m.matchedVerseKey.ayah)"
+            return BayaanSimilarVerse(
                 verseKey: verseKey,
                 matchedVerseKey: mk,
-                matchedWordsCount: mwc,
-                coverage: cov,
-                score: sc,
-                arabicText: arabic,
-                pageNumber: page
-            ))
+                matchedWordsCount: Int(m.matchedWordsCount),
+                coverage: Int(m.coverage),
+                score: Int(m.score),
+                arabicText: getVerseArabicText(verseKey: mk, rewayah: rewayah),
+                pageNumber: pageForVerse(mk)
+            )
         }
-        return out
     }
 
     func hasSharedPhrases(verseKey: String) -> Bool {
-        guard let db = openReadOnly(
-            key: "mutashabihat",
-            candidates: [
-                "assets/assets/data/mutashabihat.db",
-                "databases/mutashabihat.db",
-            ]
-        ) else { return false }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, "SELECT 1 FROM phrase_verses WHERE verse_key = ? LIMIT 1", -1, &stmt, nil) == SQLITE_OK else {
-            return false
-        }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (verseKey as NSString).utf8String, -1, nil)
-        return sqlite3_step(stmt) == SQLITE_ROW
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let groups = try? engine.studyMutashabihat(verseKey: vk)
+        else { return false }
+        return !groups.isEmpty
     }
 
     func getSharedPhrases(verseKey: String, rewayah: String = "hafs") -> [BayaanSharedPhraseGroup] {
-        guard let db = openReadOnly(
-            key: "mutashabihat",
-            candidates: [
-                "assets/assets/data/mutashabihat.db",
-                "databases/mutashabihat.db",
-            ]
-        ) else { return [] }
+        guard let vk = parseVerseKey(verseKey),
+              let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let groups = try? engine.studyMutashabihat(verseKey: vk)
+        else { return [] }
 
-        var phraseStmt: OpaquePointer?
-        let pSql = """
-        SELECT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs, p.count
-        FROM phrase_verses pv
-        JOIN phrases p ON p.id = pv.phrase_id
-        WHERE pv.verse_key = ?
-        ORDER BY p.count DESC
-        """
-        guard sqlite3_prepare_v2(db, pSql, -1, &phraseStmt, nil) == SQLITE_OK else { return [] }
-        defer { sqlite3_finalize(phraseStmt) }
-        sqlite3_bind_text(phraseStmt, 1, (verseKey as NSString).utf8String, -1, nil)
-
-        var groups: [BayaanSharedPhraseGroup] = []
-        while sqlite3_step(phraseStmt) == SQLITE_ROW {
-            let pid = Int(sqlite3_column_int(phraseStmt, 0))
-            let sv = sqlite3_column_text(phraseStmt, 1).map { String(cString: $0) } ?? ""
-            let sf = Int(sqlite3_column_int(phraseStmt, 2))
-            let st = Int(sqlite3_column_int(phraseStmt, 3))
-            let surahs = Int(sqlite3_column_int(phraseStmt, 4))
-            let ayahs = Int(sqlite3_column_int(phraseStmt, 5))
-            let cnt = Int(sqlite3_column_int(phraseStmt, 6))
-
+        return groups.map { g in
+            let pid = Int(g.phraseId ?? 0)
+            let sv = "\(g.sourceVerseKey.surah):\(g.sourceVerseKey.ayah)"
+            let sf = Int(g.sourceFrom ?? 1)
+            let st = Int(g.sourceTo ?? 1)
             let srcWords = getDKWords(verseKey: sv, rewayah: "hafs")
             let phraseText = srcWords
                 .filter { $0.position >= sf && $0.position <= st }
                 .map(\.text)
                 .joined(separator: " ")
 
-            var matches: [BayaanSharedPhraseMatch] = []
-            var mStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT verse_key, word_from, word_to FROM phrase_matches WHERE phrase_id = ? LIMIT 40", -1, &mStmt, nil) == SQLITE_OK {
-                sqlite3_bind_int(mStmt, 1, Int32(pid))
-                while sqlite3_step(mStmt) == SQLITE_ROW {
-                    let mvk = sqlite3_column_text(mStmt, 0).map { String(cString: $0) } ?? ""
-                    let wf = Int(sqlite3_column_int(mStmt, 1))
-                    let wt = Int(sqlite3_column_int(mStmt, 2))
-                    let arabic = getVerseArabicText(verseKey: mvk, rewayah: rewayah)
-                    let page = pageForVerse(mvk)
-                    matches.append(BayaanSharedPhraseMatch(
-                        phraseId: pid,
-                        verseKey: mvk,
-                        wordFrom: wf,
-                        wordTo: wt,
-                        arabicText: arabic,
-                        pageNumber: page
-                    ))
-                }
-                sqlite3_finalize(mStmt)
+            let matches: [BayaanSharedPhraseMatch] = g.matches.prefix(40).map { m in
+                let mvk = "\(m.matchedVerseKey.surah):\(m.matchedVerseKey.ayah)"
+                let wf = Int(m.wordRanges.first?.from ?? 1)
+                let wt = Int(m.wordRanges.first?.to ?? 1)
+                return BayaanSharedPhraseMatch(
+                    phraseId: pid,
+                    verseKey: mvk,
+                    wordFrom: wf,
+                    wordTo: wt,
+                    arabicText: getVerseArabicText(verseKey: mvk, rewayah: rewayah),
+                    pageNumber: pageForVerse(mvk)
+                )
             }
-
-            groups.append(BayaanSharedPhraseGroup(
+            return BayaanSharedPhraseGroup(
                 phraseId: pid,
                 sourceVerse: sv,
                 sourceFrom: sf,
                 sourceTo: st,
-                surahCount: surahs,
-                ayahCount: ayahs,
-                matchCount: cnt,
+                surahCount: Int(g.surahsCount),
+                ayahCount: Int(g.ayahsCount),
+                matchCount: matches.count,
                 phraseText: phraseText,
                 matches: matches
-            ))
+            )
         }
-        return groups
     }
 
-    // MARK: - Translations (translations.db + bundled Saheeh International & Clear Quran)
+    // MARK: - Translations (Rust `rnListDownloadedTranslations` / `rnGetDownloadedTranslation` + bundled fallbacks)
 
     private func loadSaheehIfNeeded() -> [String: (text: String, footnotes: [String: String])] {
         lock.lock()
@@ -1590,62 +1190,33 @@ final class BayaanStudyDatabaseHost {
             BayaanTranslationEdition(identifier: "saheeh", name: "Saheeh International", language: "English", isRTL: false),
             BayaanTranslationEdition(identifier: "clear-quran", name: "The Clear Quran", language: "English", isRTL: false),
         ]
-        if let db = openDynamicDocDb(name: "translations.db") {
-            defer { sqlite3_close(db) }
-            var stmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, "SELECT identifier, english_name, name, language, direction FROM translation_metadata", -1, &stmt, nil) == SQLITE_OK {
-                while sqlite3_step(stmt) == SQLITE_ROW {
-                    let id = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-                    let en = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
-                    let nm = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-                    let lang = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? ""
-                    let dir = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? "ltr"
-                    if !id.isEmpty && !list.contains(where: { $0.identifier == id }) {
-                        list.append(BayaanTranslationEdition(
-                            identifier: id,
-                            name: !en.isEmpty ? en : nm,
-                            language: lang,
-                            isRTL: dir.lowercased() == "rtl"
-                        ))
-                    }
+        if let engine = BayaanCoreEngineHost.shared.ensureEngine() {
+            for meta in engine.rnListDownloadedTranslations() {
+                if !meta.identifier.isEmpty && !list.contains(where: { $0.identifier == meta.identifier }) {
+                    list.append(BayaanTranslationEdition(
+                        identifier: meta.identifier,
+                        name: !meta.englishName.isEmpty ? meta.englishName : meta.name,
+                        language: meta.language,
+                        isRTL: meta.direction.lowercased() == "rtl"
+                    ))
                 }
-                sqlite3_finalize(stmt)
             }
         }
         return list
     }
 
     func getTranslation(verseKey: String, editionId: String) -> BayaanTranslationEntry {
-        // 1. Check dynamic SQLite translations.db for downloaded editions
+        // 1. Check downloaded editions via Rust (`Documents/SQLite/translations.db`)
         if editionId != "saheeh" && editionId != "clear-quran",
-           let db = openDynamicDocDb(name: "translations.db") {
-            defer { sqlite3_close(db) }
-            var stmt: OpaquePointer?
-            let sql = """
-            SELECT t.text, COALESCE(m.english_name, m.name, t.identifier), COALESCE(m.direction, 'ltr')
-            FROM translations t
-            LEFT JOIN translation_metadata m ON m.identifier = t.identifier
-            WHERE t.identifier = ? AND t.verse_key = ?
-            LIMIT 1
-            """
-            if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
-                sqlite3_bind_text(stmt, 1, (editionId as NSString).utf8String, -1, nil)
-                sqlite3_bind_text(stmt, 2, (verseKey as NSString).utf8String, -1, nil)
-                if sqlite3_step(stmt) == SQLITE_ROW {
-                    let raw = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-                    let name = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? editionId
-                    let dir = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? "ltr"
-                    sqlite3_finalize(stmt)
-                    return BayaanTranslationEntry(
-                        verseKey: verseKey,
-                        editionName: name,
-                        text: Self.stripHtmlTags(raw),
-                        footnotes: [:],
-                        isRTL: dir.lowercased() == "rtl"
-                    )
-                }
-                sqlite3_finalize(stmt)
-            }
+           let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+           let hit = engine.rnGetDownloadedTranslation(editionId: editionId, verseKey: verseKey) {
+            return BayaanTranslationEntry(
+                verseKey: verseKey,
+                editionName: hit.editionName,
+                text: Self.stripHtmlTags(hit.text),
+                footnotes: [:],
+                isRTL: hit.isRtl
+            )
         }
 
         // 2. Clear Quran bundled fallback
@@ -1683,64 +1254,34 @@ final class BayaanStudyDatabaseHost {
         )
     }
 
-    // MARK: - Tafaseer (Documents/SQLite/tafaseer.db)
+    // MARK: - Tafaseer (Rust `rnListDownloadedTafaseer` / `rnGetDownloadedTafseer`)
 
     func availableTafaseer() -> [BayaanTafseerEdition] {
-        guard let db = openDynamicDocDb(name: "tafaseer.db") else { return [] }
-        defer { sqlite3_close(db) }
-        var out: [BayaanTafseerEdition] = []
-        var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT identifier, name, english_name, language, direction FROM tafseer_metadata ORDER BY identifier ASC", -1, &stmt, nil) == SQLITE_OK {
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                let id = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-                let nm = sqlite3_column_text(stmt, 1).map { String(cString: $0) } ?? ""
-                let en = sqlite3_column_text(stmt, 2).map { String(cString: $0) } ?? ""
-                let lang = sqlite3_column_text(stmt, 3).map { String(cString: $0) } ?? ""
-                let dir = sqlite3_column_text(stmt, 4).map { String(cString: $0) } ?? "ltr"
-                out.append(BayaanTafseerEdition(
-                    identifier: id,
-                    name: !en.isEmpty ? en : nm,
-                    language: lang,
-                    isRTL: dir.lowercased() == "rtl" || lang.lowercased().contains("arab")
-                ))
-            }
-            sqlite3_finalize(stmt)
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine() else { return [] }
+        return engine.rnListDownloadedTafaseer().map { meta in
+            BayaanTafseerEdition(
+                identifier: meta.identifier,
+                name: !meta.englishName.isEmpty ? meta.englishName : meta.name,
+                language: meta.language,
+                isRTL: meta.direction.lowercased() == "rtl" || meta.language.lowercased().contains("arab")
+            )
         }
-        return out
     }
 
     func getTafseer(verseKey: String, editionId: String?) -> BayaanTafseerEntry? {
-        guard let db = openDynamicDocDb(name: "tafaseer.db") else { return nil }
-        defer { sqlite3_close(db) }
-
-        let editions = availableTafaseer()
-        let chosen = editions.first(where: { $0.identifier == editionId }) ?? editions.first
-        guard let edition = chosen else { return nil }
-
-        var stmt: OpaquePointer?
-        let sql = "SELECT text, group_verse_key, from_ayah, to_ayah FROM tafaseer WHERE identifier = ? AND verse_key = ? LIMIT 1"
-        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(stmt) }
-        sqlite3_bind_text(stmt, 1, (edition.identifier as NSString).utf8String, -1, nil)
-        sqlite3_bind_text(stmt, 2, (verseKey as NSString).utf8String, -1, nil)
-
-        if sqlite3_step(stmt) == SQLITE_ROW {
-            let html = sqlite3_column_text(stmt, 0).map { String(cString: $0) } ?? ""
-            let grp = sqlite3_column_text(stmt, 1).map { String(cString: $0) }
-            let fa: Int? = sqlite3_column_type(stmt, 2) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 2))
-            let ta: Int? = sqlite3_column_type(stmt, 3) == SQLITE_NULL ? nil : Int(sqlite3_column_int(stmt, 3))
-            return BayaanTafseerEntry(
-                verseKey: verseKey,
-                editionId: edition.identifier,
-                editionName: edition.name,
-                html: html,
-                groupVerseKey: grp,
-                fromAyah: fa,
-                toAyah: ta,
-                isRTL: edition.isRTL
-            )
-        }
-        return nil
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine(),
+              let hit = engine.rnGetDownloadedTafseer(editionId: editionId, verseKey: verseKey)
+        else { return nil }
+        return BayaanTafseerEntry(
+            verseKey: verseKey,
+            editionId: hit.editionId,
+            editionName: hit.editionName,
+            html: hit.html,
+            groupVerseKey: hit.groupVerseKey,
+            fromAyah: hit.fromAyah.map { Int($0) },
+            toAyah: hit.toAyah.map { Int($0) },
+            isRTL: hit.isRtl
+        )
     }
 
     // MARK: - Lightweight HTML / Footnote Formatting

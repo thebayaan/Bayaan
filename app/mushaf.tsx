@@ -10,7 +10,9 @@ import {
   Pressable, // @ai
   Text, // @ai
 } from 'react-native';
-import {Stack, useLocalSearchParams} from 'expo-router';
+import {Stack, useLocalSearchParams, useRouter} from 'expo-router';
+import BayaanCore from '@/modules/bayaan-core';
+import {useThemeStore} from '@/store/themeStore';
 import {usePhoneOrientation} from '@/hooks/usePhoneOrientation'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {
@@ -96,6 +98,97 @@ export type MushafScreenParams = {
 
 export default function MushafScreen() {
   const params = useLocalSearchParams<MushafScreenParams>(); // @ai
+  if (isNativeSwiftUISheetsEnabled()) {
+    return <StandaloneNativeMushafHost params={params} />;
+  }
+  return <PureRNMushafScreen params={params} />;
+}
+
+/**
+ * Zero-RN Standalone Native Mushaf Launcher:
+ * Hands control directly to the compiled SwiftUI/UIKit + Rust mini-app (`BayaanMushafScreenHost`).
+ * Zero React Native Mushaf components, zero Expo view props, and zero JS round-trips run while reading.
+ */
+function StandaloneNativeMushafHost({params}: {params: MushafScreenParams}) {
+  const {theme} = useTheme();
+  const router = useRouter();
+  const reportRestore = useContext(ReaderRestoreContext);
+
+  useEffect(() => {
+    mushafSessionStore.setLastScreenWasMushaf(true);
+
+    const parsedPage = params.page ? Number(params.page) : undefined;
+    const parsedSurah = params.surah ? Number(params.surah) : undefined;
+    const parsedAyah = params.ayah ? Number(params.ayah) : undefined;
+    const verseKey =
+      parsedSurah && parsedAyah
+        ? `${parsedSurah}:${parsedAyah}`
+        : params.anchor && params.anchor.includes(':')
+          ? params.anchor.split(':').slice(0, 2).join(':')
+          : undefined;
+
+    const lastPage = mushafSessionStore.getLastReadPage();
+    const lastSurahId = mushafSessionStore.getLastReadSurahId();
+    const themeState = useThemeStore.getState();
+
+    const payload: Record<string, any> = {
+      themeMode: themeState.themeMode,
+      accentColor: theme.colors.primary,
+      playerOptions: params.playerOptions === '1',
+    };
+    if (verseKey) {
+      payload.verseKey = verseKey;
+    } else if (parsedPage && Number.isFinite(parsedPage) && parsedPage >= 1) {
+      payload.page = parsedPage;
+      if (parsedSurah && Number.isFinite(parsedSurah)) {
+        payload.surahId = parsedSurah;
+      }
+    } else if (parsedSurah && Number.isFinite(parsedSurah) && parsedSurah >= 1) {
+      payload.surahId = parsedSurah;
+    } else if (lastPage && lastPage >= 1) {
+      payload.page = lastPage;
+      if (lastSurahId && lastSurahId >= 1) {
+        payload.surahId = lastSurahId;
+      }
+    } else {
+      payload.page = 1;
+      payload.surahId = 1;
+    }
+
+    const sub = BayaanCore.addNativeMushafClosedListener(evt => {
+      if (evt.lastPage && evt.lastPage >= 1) {
+        if (evt.lastSurahId && evt.lastSurahId >= 1) {
+          mushafSessionStore.setLastRead(evt.lastPage, evt.lastSurahId);
+        } else {
+          mushafSessionStore.setLastReadPage(evt.lastPage);
+        }
+      }
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/');
+      }
+    });
+
+    BayaanCore.presentNativeMushaf(payload);
+    reportRestore('content');
+
+    return () => {
+      sub?.remove();
+      mushafSessionStore.setLastScreenWasMushaf(false);
+      reportRestore('closed');
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <View style={[styles.container, {backgroundColor: theme.colors.background}]}>
+      <Stack.Screen options={{headerShown: false, animation: 'none'}} />
+    </View>
+  );
+}
+
+function PureRNMushafScreen({params}: {params: MushafScreenParams}) {
   // @ai-start
   // The data loads after the splash, so this screen can open first. The reader
   // mounts when the data, the fonts and its page are ready, and then stays.

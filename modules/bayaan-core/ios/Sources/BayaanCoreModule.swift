@@ -15,7 +15,8 @@ public final class BayaanCoreModule: Module {
             "onNativePlayerOptionEvent",
             "onNativeAudioStateEvent",
             "onNativeRecitationSheetEvent",
-            "onNativeTranslationsSettingsEvent"
+            "onNativeTranslationsSettingsEvent",
+            "onNativeMushafClosed"
         )
 
         OnCreate {
@@ -51,12 +52,25 @@ public final class BayaanCoreModule: Module {
                 BayaanTranslationsSettingsHost.shared.onSettingsEvent = { [weak self] payload in
                     self?.sendEvent("onNativeTranslationsSettingsEvent", payload)
                 }
+                BayaanMushafScreenHost.shared.onClosed = { [weak self] payload in
+                    self?.sendEvent("onNativeMushafClosed", payload)
+                }
             }
 #if targetEnvironment(simulator)
             if let demoMode = ProcessInfo.processInfo.environment["BAYAAN_SIM_OPEN_DEMO"], !demoMode.isEmpty {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) {
                     Task { @MainActor in
                         switch demoMode {
+                        case "mushaf":
+                            BayaanMushafScreenHost.shared.present(raw: [
+                                "page": 1,
+                                "surahId": 1,
+                            ])
+                        case "mushaf_p3":
+                            BayaanMushafScreenHost.shared.present(raw: [
+                                "page": 3,
+                                "surahId": 2,
+                            ])
                         case "verse_actions":
                             BayaanVerseActionsHost.shared.present(raw: [
                                 "verseKey": "2:44",
@@ -278,6 +292,7 @@ public final class BayaanCoreModule: Module {
                 BayaanMushafAudioEngine.shared.onStateEvent = nil
                 BayaanRecitationSheetsHost.shared.onRecitationSheetEvent = nil
                 BayaanTranslationsSettingsHost.shared.onSettingsEvent = nil
+                BayaanMushafScreenHost.shared.onClosed = nil
             }
         }
 
@@ -634,6 +649,29 @@ public final class BayaanCoreModule: Module {
         Function("dismissNativeTranslationsSettings") { () -> Void in
             Task { @MainActor in
                 BayaanTranslationsSettingsHost.shared.dismiss()
+            }
+        }
+
+        // MARK: - Standalone Zero-RN Native Mushaf Mini-App Entry Point
+
+        Function("presentNativeMushaf") { (payload: [String: Any]) -> Void in
+            Task { @MainActor in
+                BayaanMushafScreenHost.shared.present(raw: payload)
+            }
+        }
+
+        Function("dismissNativeMushaf") { () -> Void in
+            Task { @MainActor in
+                BayaanMushafScreenHost.shared.dismiss()
+            }
+        }
+
+        Function("isNativeMushafPresented") { () -> Bool in
+            if Thread.isMainThread {
+                return MainActor.assumeIsolated { BayaanMushafScreenHost.shared.isPresented }
+            }
+            return DispatchQueue.main.sync {
+                MainActor.assumeIsolated { BayaanMushafScreenHost.shared.isPresented }
             }
         }
 

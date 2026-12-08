@@ -199,6 +199,8 @@ internal final class BayaanMushafCanvasView: UIView {
         var lineHighlights: [Int: [LineHighlightBand]] = [:]
         var useUnifiedLineHighlights: Bool = false
         var recitationWordStatuses: [String: String] = [:]
+        var allahNameHighlightColor: CGColor? = nil
+        var recitationHideText: Bool = false
     }
 
     struct LineSlot {
@@ -765,6 +767,29 @@ internal final class BayaanMushafCanvasView: UIView {
             }
         }
 
+        // Native Allah Name highlight (exact Arabic stripped-skeleton match for لَفْظ الجلالة)
+        if let allahColor = state.allahNameHighlightColor, !line.words.isEmpty {
+            for word in line.words where !word.isAyahEnd && Self.isAllahNameToken(word.text) {
+                for g in word.glyphs {
+                    clusterColorMap[g.cluster] = allahColor
+                }
+            }
+        }
+
+        // Native Tilawa hide-and-reveal memorization mask
+        if state.recitationHideText && !line.words.isEmpty {
+            let clearColor = UIColor.clear.cgColor
+            for word in line.words where !word.isAyahEnd {
+                let recKey = "\(word.verseKey.surah):\(word.verseKey.ayah):\(word.position)"
+                let st = state.recitationWordStatuses[recKey]
+                if st == nil || st == "pending" {
+                    for g in word.glyphs {
+                        clusterColorMap[g.cluster] = clearColor
+                    }
+                }
+            }
+        }
+
         // Top foreground layer: Rewayah foreground categories (+ Silah) + Allah/Rabb exact char spans
         // (overrides Tajweed on overlap, matching SkiaPage.tsx + SkiaLine.tsx 1:1)
         if let overrides = state.lineCharColors[slot.lineIndex], !overrides.isEmpty {
@@ -825,6 +850,25 @@ internal final class BayaanMushafCanvasView: UIView {
         flushBatch()
 
         ctx.restoreGState()
+    }
+
+    private static let allahTokenSkeletons: Set<String> = [
+        "الله", "لله", "بالله", "والله", "فالله", "تالله",
+        "ولله", "فلله", "ابالله", "اللهم", "فبالله", "وبالله",
+    ]
+
+    private static func isAllahNameToken(_ raw: String) -> Bool {
+        var scalars = String.UnicodeScalarView()
+        for sc in raw.unicodeScalars {
+            let v = sc.value
+            // Keep base Arabic letters only; normalize alef wasla / alef forms to plain alef
+            if v == 0x0671 || v == 0x0622 || v == 0x0623 || v == 0x0625 {
+                scalars.append(UnicodeScalar(0x0627)!)
+            } else if v >= 0x0621 && v <= 0x064A {
+                scalars.append(sc)
+            }
+        }
+        return allahTokenSkeletons.contains(String(scalars))
     }
 }
 

@@ -12,6 +12,11 @@ public final class BayaanReadingListExpoView: ExpoView {
     let onTapEmpty = EventDispatcher()
     let onOpenVerseActions = EventDispatcher()
 
+    // Direct Swift callbacks (used by standalone native Mushaf screen — zero JS bridge!)
+    var nativeOnPageChanged: ((Int, Int) -> Void)?
+    var nativeOnTapEmpty: (() -> Void)?
+    var nativeOnOpenVerseActions: ((String, Int, Int) -> Void)?
+
     // Config props
     private var scrollDirection: String = "vertical" { didSet { rebuildModeIfNeeded() } }
     private var currentPage: Int = 1
@@ -99,6 +104,7 @@ public final class BayaanReadingListExpoView: ExpoView {
 
     @objc private func handleBackgroundTap() {
         onTapEmpty([:])
+        nativeOnTapEmpty?()
     }
 
     private func rebuildModeIfNeeded() {
@@ -283,6 +289,7 @@ extension BayaanReadingListExpoView: UITableViewDataSource, UITableViewDelegate 
                     "verseKey": vk,
                     "verseKeys": [vk],
                 ])
+                self.nativeOnOpenVerseActions?(vk, surah, ayah)
             }
             return cell
         }
@@ -302,9 +309,11 @@ extension BayaanReadingListExpoView: UITableViewDataSource, UITableViewDelegate 
         case .surahHeader(let s, _):
             let page = BayaanStudyDatabaseHost.shared.startPageForSurah(s)
             onPageChanged(["page": page, "surah": s])
+            nativeOnPageChanged?(page, s)
         case .verse(let s, let a, let vk, _):
             let page = BayaanStudyDatabaseHost.shared.pageForVerse(verseKey: vk) ?? BayaanStudyDatabaseHost.shared.startPageForSurah(s)
             onPageChanged(["page": page, "surah": s, "ayah": a, "verseKey": vk])
+            nativeOnPageChanged?(page, s)
         }
     }
 }

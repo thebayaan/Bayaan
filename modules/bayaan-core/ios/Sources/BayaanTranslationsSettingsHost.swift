@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 import SwiftUI
 import UIKit
 
@@ -102,8 +101,8 @@ final class BayaanTranslationsSettingsHost: NSObject {
         let selectedTrans = (raw["selectedTranslationId"] as? String) ?? "saheeh"
         let selectedTaf = raw["selectedTafseerId"] as? String
 
-        let downloadedTransIds = Self.readDownloadedIds(dbFilename: "translations.db", table: "translation_metadata")
-        let downloadedTafIds = Self.readDownloadedIds(dbFilename: "tafaseer.db", table: "tafseer_metadata")
+        let downloadedTransIds = Set((BayaanCoreEngineHost.shared.ensureEngine()?.rnListDownloadedTranslations() ?? []).map(\.identifier))
+        let downloadedTafIds = Set((BayaanCoreEngineHost.shared.ensureEngine()?.rnListDownloadedTafaseer() ?? []).map(\.identifier))
 
         let rawTranslations = (raw["availableTranslations"] as? [[String: Any]]) ?? []
         var transItems: [BayaanEditionItem] = rawTranslations.map { dict in
@@ -229,32 +228,6 @@ final class BayaanTranslationsSettingsHost: NSObject {
         presentedVC = nil
         stateBox = nil
         vc.dismiss(animated: true)
-    }
-
-    private static func readDownloadedIds(dbFilename: String, table: String) -> Set<String> {
-        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-            return []
-        }
-        let path = docs.appendingPathComponent("SQLite").appendingPathComponent(dbFilename).path
-        guard FileManager.default.fileExists(atPath: path) else { return [] }
-        var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let opened = db else {
-            if let db { sqlite3_close(db) }
-            return []
-        }
-        defer { sqlite3_close(opened) }
-        var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(opened, "SELECT identifier FROM \(table)", -1, &stmt, nil) == SQLITE_OK else {
-            return []
-        }
-        defer { sqlite3_finalize(stmt) }
-        var out: Set<String> = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            if let s = sqlite3_column_text(stmt, 0).map({ String(cString: $0) }) {
-                out.insert(s)
-            }
-        }
-        return out
     }
 
     private static func topViewController() -> UIViewController? {

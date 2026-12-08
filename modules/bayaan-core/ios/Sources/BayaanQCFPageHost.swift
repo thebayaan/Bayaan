@@ -25,6 +25,7 @@ struct BayaanQCFLine {
 struct BayaanQCFPageData {
     let pageNumber: Int
     let lines: [BayaanQCFLine]
+    let ffiPage: FfiQcfPage
 }
 
 // MARK: - QCF Data & Font Loader (Downloads to `Documents/qcf-fonts/p{page}-v4.ttf` + CPAL/COLR Patcher)
@@ -45,68 +46,68 @@ final class BayaanQCFEngine {
     private init() {}
 
     func getPage(_ pageNumber: Int) -> BayaanQCFPageData? {
-        lock.withLock {
-            if !loadedJson {
-                loadPagesJsonLocked()
-            }
-            return pagesCache[pageNumber]
+        if let hit = lock.withLock({ pagesCache[pageNumber] }) { return hit }
+        guard let engine = BayaanCoreEngineHost.shared.ensureEngine() else { return nil }
+        if !loadedJson {
+            ensureRustQcfLoaded(engine: engine)
         }
+        guard let ffiPage = engine.qcfGetPage(pageNumber: UInt16(max(1, min(604, pageNumber)))) else {
+            return nil
+        }
+        let mapped = BayaanQCFPageData(
+            pageNumber: Int(ffiPage.pageNumber),
+            lines: ffiPage.lines.map { l in
+                let kindStr: String = {
+                    switch l.lineType {
+                    case .surahName: return "s"
+                    case .basmallah: return "b"
+                    case .ayah: return "a"
+                    }
+                }()
+                return BayaanQCFLine(
+                    lineNumber: Int(l.lineNumber),
+                    kind: kindStr,
+                    surahNumber: Int(l.surahNumber ?? 0),
+                    isCentered: l.isCentered,
+                    words: l.words.map { w in
+                        BayaanQCFWord(
+                            dkWordId: Int(w.id),
+                            location: "\(w.surah):\(w.ayah):\(w.position)",
+                            surah: Int(w.surah),
+                            ayah: Int(w.ayah),
+                            position: Int(w.position),
+                            code: w.glyph
+                        )
+                    }
+                )
+            },
+            ffiPage: ffiPage
+        )
+        lock.withLock { pagesCache[pageNumber] = mapped }
+        return mapped
     }
 
     func getLineCount(_ pageNumber: Int) -> Int {
-        getPage(pageNumber)?.lines.count ?? (pageNumber <= 2 ? 8 : 15)
+        if let engine = BayaanCoreEngineHost.shared.ensureEngine() {
+            if !loadedJson { ensureRustQcfLoaded(engine: engine) }
+            return Int(engine.qcfLineCount(pageNumber: UInt16(max(1, min(604, pageNumber)))))
+        }
+        return pageNumber <= 2 ? 8 : 15
     }
 
-    private func loadPagesJsonLocked() {
-        loadedJson = true
+    private func ensureRustQcfLoaded(engine: BayaanEngine) {
+        lock.withLock { loadedJson = true }
+        if engine.qcfGetPage(pageNumber: 1) != nil { return }
         let candidates: [URL?] = [
             Bundle.main.url(forResource: "qcf-pages", withExtension: "json"),
             Bundle.main.bundleURL.appendingPathComponent("assets/data/mushaf/qcf/qcf-pages.json"),
             Bundle.main.bundleURL.appendingPathComponent("assets/assets/data/mushaf/qcf/qcf-pages.json"),
         ]
-        var data: Data?
         for cand in candidates {
-            if let url = cand, FileManager.default.fileExists(atPath: url.path),
-               let d = try? Data(contentsOf: url) {
-                data = d
-                break
+            if let url = cand, FileManager.default.fileExists(atPath: url.path) {
+                _ = try? engine.loadQcfPagesJsonFile(path: url.path)
+                return
             }
-        }
-        guard let data,
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let pages = root["pages"] as? [String: Any]
-        else { return }
-
-        for (pKey, rawPage) in pages {
-            guard let pNum = Int(pKey),
-                  let pageDict = rawPage as? [String: Any],
-                  let rawLines = pageDict["l"] as? [[String: Any]]
-            else { continue }
-
-            var parsedLines: [BayaanQCFLine] = []
-            parsedLines.reserveCapacity(rawLines.count)
-            for lDict in rawLines {
-                let n = (lDict["n"] as? Int) ?? (parsedLines.count + 1)
-                let k = (lDict["k"] as? String) ?? "a"
-                let s = (lDict["s"] as? Int) ?? 0
-                let c = ((lDict["c"] as? Int) ?? 0) == 1
-                var words: [BayaanQCFWord] = []
-                if let rawWords = lDict["w"] as? [[Any]] {
-                    words.reserveCapacity(rawWords.count)
-                    for tuple in rawWords where tuple.count >= 3 {
-                        let dkId = (tuple[0] as? Int) ?? 0
-                        let loc = (tuple[1] as? String) ?? "1:1:1"
-                        let code = (tuple[2] as? String) ?? ""
-                        let comps = loc.split(separator: ":")
-                        let ws = comps.count >= 1 ? (Int(comps[0]) ?? 1) : 1
-                        let wa = comps.count >= 2 ? (Int(comps[1]) ?? 1) : 1
-                        let wp = comps.count >= 3 ? (Int(comps[2]) ?? 1) : 1
-                        words.append(BayaanQCFWord(dkWordId: dkId, location: loc, surah: ws, ayah: wa, position: wp, code: code))
-                    }
-                }
-                parsedLines.append(BayaanQCFLine(lineNumber: n, kind: k, surahNumber: s, isCentered: c, words: words))
-            }
-            pagesCache[pNum] = BayaanQCFPageData(pageNumber: pNum, lines: parsedLines)
         }
     }
 
@@ -217,14 +218,10 @@ final class BayaanQCFEngine {
     }
 
     private func buildAndCacheFont(raw: Data, page: Int, variant: String) -> CGFont? {
-        let patched: Data
-        if variant == "v4-mono" {
-            patched = Self.patchMonochrome(raw)
-        } else if variant == "v4-dark" {
-            patched = Self.patchNightPalette(raw)
-        } else {
-            patched = raw
-        }
+        // Pure-Rust OpenType COLR/CPAL binary patcher (`bayaan-mushaf::patch_qcf_font_bytes`)
+        let patched: Data = (variant == "v4")
+            ? raw
+            : patchQcfFontVariant(ttfBytes: raw, variant: variant)
         guard let provider = CGDataProvider(data: patched as CFData),
               let cgFont = CGFont(provider)
         else { return nil }
@@ -240,115 +237,6 @@ final class BayaanQCFEngine {
             }
         }
         return cgFont
-    }
-
-    // MARK: - OpenType Binary Patchers (`QCFColorPalette.ts` 1:1)
-
-    /// Renames `COLR` -> `COLX` and `CPAL` -> `CPAX` so CoreText renders plain monochrome outlines.
-    private static func patchMonochrome(_ data: Data) -> Data {
-        var bytes = [UInt8](data)
-        guard bytes.count >= 12 else { return data }
-        let numTables = Int(readU16(bytes, 4))
-        guard bytes.count >= 12 + numTables * 16 else { return data }
-
-        var records: [[UInt8]] = []
-        records.reserveCapacity(numTables)
-        for i in 0..<numTables {
-            let off = 12 + i * 16
-            var rec = Array(bytes[off..<(off + 16)])
-            let tag = readU32(rec, 0)
-            if tag == 0x434F4C52 { // 'COLR' -> 'COLX'
-                writeU32(&rec, 0, 0x434F4C58)
-            } else if tag == 0x4350414C { // 'CPAL' -> 'CPAX'
-                writeU32(&rec, 0, 0x43504158)
-            }
-            records.append(rec)
-        }
-        // Keep table directory strictly sorted by 4-byte big-endian tag
-        records.sort { readU32($0, 0) < readU32($1, 0) }
-        for (i, rec) in records.enumerated() {
-            let off = 12 + i * 16
-            for j in 0..<16 { bytes[off + j] = rec[j] }
-        }
-        fixHeadChecksum(&bytes)
-        return Data(bytes)
-    }
-
-    /// Patches `CPAL` palette index 0 to copy palette index 1 (night tajweed colors).
-    private static func patchNightPalette(_ data: Data) -> Data {
-        var bytes = [UInt8](data)
-        guard bytes.count >= 12 else { return data }
-        let numTables = Int(readU16(bytes, 4))
-        guard bytes.count >= 12 + numTables * 16 else { return data }
-
-        for i in 0..<numTables {
-            let recOff = 12 + i * 16
-            if readU32(bytes, recOff) == 0x4350414C { // 'CPAL'
-                let tblOff = Int(readU32(bytes, recOff + 8))
-                let tblLen = Int(readU32(bytes, recOff + 12))
-                guard tblOff + 16 <= bytes.count else { break }
-                let numPalettes = Int(readU16(bytes, tblOff + 4))
-                if numPalettes >= 2 {
-                    let pal1Index = readU16(bytes, tblOff + 14)
-                    writeU16(&bytes, tblOff + 12, pal1Index)
-                    // Recompute CPAL table checksum
-                    let cs = tableChecksum(bytes, offset: tblOff, length: tblLen)
-                    writeU32(&bytes, recOff + 4, cs)
-                    fixHeadChecksum(&bytes)
-                }
-                break
-            }
-        }
-        return Data(bytes)
-    }
-
-    private static func fixHeadChecksum(_ bytes: inout [UInt8]) {
-        let numTables = Int(readU16(bytes, 4))
-        var headOff: Int? = nil
-        for i in 0..<numTables {
-            let recOff = 12 + i * 16
-            if readU32(bytes, recOff) == 0x68656164 { // 'head'
-                headOff = Int(readU32(bytes, recOff + 8))
-                break
-            }
-        }
-        guard let h = headOff, h + 12 <= bytes.count else { return }
-        writeU32(&bytes, h + 8, 0)
-        let whole = tableChecksum(bytes, offset: 0, length: bytes.count)
-        let adj = UInt32(0xB1B0AFBA) &- whole
-        writeU32(&bytes, h + 8, adj)
-    }
-
-    private static func tableChecksum(_ bytes: [UInt8], offset: Int, length: Int) -> UInt32 {
-        var sum: UInt32 = 0
-        let end = min(bytes.count, offset + length)
-        var i = offset
-        while i < end {
-            let b0 = UInt32(bytes[i])
-            let b1 = (i + 1 < end) ? UInt32(bytes[i + 1]) : 0
-            let b2 = (i + 2 < end) ? UInt32(bytes[i + 2]) : 0
-            let b3 = (i + 3 < end) ? UInt32(bytes[i + 3]) : 0
-            sum &+= (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
-            i += 4
-        }
-        return sum
-    }
-
-    private static func readU16(_ b: [UInt8], _ off: Int) -> UInt16 {
-        (UInt16(b[off]) << 8) | UInt16(b[off + 1])
-    }
-    private static func readU32(_ b: [UInt8], _ off: Int) -> UInt32 {
-        (UInt32(b[off]) << 24) | (UInt32(b[off + 1]) << 16) | (UInt32(b[off + 2]) << 8) | UInt32(b[off + 3])
-    }
-    private static func writeU16(_ b: inout [UInt8], _ off: Int, _ val: UInt16) {
-        b[off] = UInt8((val >> 8) & 0xFF)
-        b[off + 1] = UInt8(val & 0xFF)
-    }
-    private static func writeU32(_ b: inout [UInt8], _ off: Int, _ val: UInt32) {
-        b[off] = UInt8((val >> 24) & 0xFF)
-        b[off + 1] = UInt8((val >> 16) & 0xFF)
-        b[off + 2] = UInt8((val >> 8) & 0xFF)
-        b[off + 3] = UInt8(val & 0xFF)
     }
 }
 
@@ -476,14 +364,14 @@ final class BayaanQCFCanvasView: UIView {
         let lineLeft = contentMarginLeft + (contentWidth - lineWidth) * 0.5
         let refCTFont = CTFontCreateWithGraphicsFont(cgFont, 1000.0, nil, nil)
 
-        // 1. Measure word & line ems
-        var lineEms: [CGFloat] = []
-        var lineWordEms: [[([CGGlyph], [CGFloat], CGFloat)]] = []
-        var fullLineEms: [CGFloat] = []
+        // 1. Measure glyph advances per word (CoreText font table lookup), then delegate
+        //    ALL page font-sizing, justification, squeeze, RTL x-placement, and centering to Rust!
+        var lineWordGlyphs: [[([CGGlyph], [CGFloat])]] = []
+        var lineWordAdvancesEm: [[Float]] = []
 
         for line in pageData.lines {
-            var wList: [([CGGlyph], [CGFloat], CGFloat)] = []
-            var lSum: CGFloat = 0
+            var wGlyphList: [([CGGlyph], [CGFloat])] = []
+            var wAdvList: [Float] = []
             for w in line.words {
                 let utf16 = Array(w.code.utf16)
                 var gids = [CGGlyph](repeating: 0, count: utf16.count)
@@ -492,82 +380,53 @@ final class BayaanQCFCanvasView: UIView {
                 CTFontGetAdvancesForGlyphs(refCTFont, .horizontal, gids, &advs, utf16.count)
                 let ems = advs.map { $0.width / 1000.0 }
                 let wSum = ems.reduce(0, +)
-                wList.append((gids, ems, wSum))
-                lSum += wSum
+                wGlyphList.append((gids, ems))
+                wAdvList.append(Float(wSum))
             }
-            lineWordEms.append(wList)
-            lineEms.append(lSum)
-            if line.kind == "a" && !line.isCentered && !line.words.isEmpty {
-                fullLineEms.append(lSum)
-            }
+            lineWordGlyphs.append(wGlyphList)
+            lineWordAdvancesEm.append(wAdvList)
         }
 
-        // Compute page font size (`QCFPageLayout.ts` 1:1)
-        let refEm: CGFloat
-        if !fullLineEms.isEmpty {
-            let sorted = fullLineEms.sorted()
-            let median = sorted[sorted.count / 2]
-            let limit = median * 1.015
-            let widest = fullLineEms.filter { $0 <= limit }.max() ?? median
-            refEm = min(max(widest, 15.5), 16.8)
-        } else {
-            refEm = 16.09
-        }
-        let pageFontSize = lineWidth / refEm
-
-        let isShortCentered = centerOpeningPages && (pageNumber == 1 || pageNumber == 2)
-        let startY: CGFloat = isShortCentered
-            ? paddingTop + max(0, (contentHeight - CGFloat(pageData.lines.count) * baseLineHeight) * 0.5)
-            : paddingTop
+        // Pure-Rust layout calculation (`bayaan-mushaf::layout_qcf_page_em` 1:1 with QCFPageLayout.ts)
+        let placedLines = layoutQcfPage(
+            page: pageData.ffiPage,
+            lineWordAdvancesEm: lineWordAdvancesEm,
+            contentWidth: Float(contentWidth),
+            contentHeight: Float(contentHeight),
+            contentMarginLeft: Float(contentMarginLeft),
+            paddingTop: Float(paddingTop),
+            baseLineHeight: Float(baseLineHeight),
+            centerOpeningPages: centerOpeningPages
+        )
 
         var newPlaced: [PlacedWord] = []
         let host = BayaanCoreEngineHost.shared
 
-        for (idx, line) in pageData.lines.enumerated() {
-            let yTop = startY + CGFloat(idx) * baseLineHeight
+        for placedLine in placedLines {
+            let idx = Int(placedLine.lineIndex)
+            guard idx >= 0, idx < pageData.lines.count else { continue }
+            let line = pageData.lines[idx]
+            let yTop = CGFloat(placedLine.yTop)
+            let lineH = CGFloat(placedLine.height)
 
-            if line.kind == "s" {
-                drawSurahBanner(ctx: ctx, surahNumber: line.surahNumber, yTop: yTop, lineHeight: baseLineHeight, xOrigin: lineLeft, width: lineWidth, host: host)
+            if placedLine.lineType == .surahName {
+                drawSurahBanner(ctx: ctx, surahNumber: Int(placedLine.surahNumber ?? UInt16(line.surahNumber)), yTop: yTop, lineHeight: lineH, xOrigin: lineLeft, width: lineWidth, host: host)
                 continue
             }
-            if line.kind == "b" {
-                drawBasmala(ctx: ctx, yTop: yTop, lineHeight: baseLineHeight, centerX: lineLeft + lineWidth * 0.5, host: host)
+            if placedLine.lineType == .basmallah {
+                drawBasmala(ctx: ctx, yTop: yTop, lineHeight: lineH, centerX: lineLeft + lineWidth * 0.5, host: host)
                 continue
             }
 
-            let natural = lineEms[idx] * pageFontSize
-            let count = line.words.count
-            guard count > 0 else { continue }
-
-            let size: CGFloat
-            let gap: CGFloat
-            var cursorRight: CGFloat
-
-            if line.isCentered || count <= 1 {
-                size = natural > lineWidth ? (pageFontSize * lineWidth) / natural : pageFontSize
-                gap = 0
-                cursorRight = lineLeft + (lineWidth + min(natural, lineWidth)) * 0.5
-            } else {
-                let extra = lineWidth - natural
-                let squeeze = -0.02 * lineWidth
-                if extra < squeeze {
-                    size = (pageFontSize * lineWidth * 1.02) / natural
-                    gap = squeeze / CGFloat(count - 1)
-                } else {
-                    size = pageFontSize
-                    gap = extra / CGFloat(count - 1)
-                }
-                cursorRight = lineLeft + lineWidth
-            }
-
-            let baseline = yTop + baseLineHeight * 0.5 + 0.37 * size
+            let size = CGFloat(placedLine.fontSize)
+            let baseline = CGFloat(placedLine.baseline)
             let drawFont = CTFontCreateWithGraphicsFont(cgFont, size, nil, nil)
 
             for (wIdx, word) in line.words.enumerated() {
-                let (gids, ems, emSum) = lineWordEms[idx][wIdx]
-                let wWidth = emSum * size
-                let wLeft = cursorRight - wWidth
-                cursorRight = wLeft - gap
+                guard wIdx < placedLine.wordXs.count, wIdx < placedLine.wordWidths.count else { continue }
+                let (gids, ems) = lineWordGlyphs[idx][wIdx]
+                let wLeft = CGFloat(placedLine.wordXs[wIdx])
+                let wWidth = CGFloat(placedLine.wordWidths[wIdx])
 
                 // Build glyph positions right-to-left (reverse visual order matches QCFPageLayout.ts)
                 var glyphs: [CGGlyph] = []
@@ -582,7 +441,7 @@ final class BayaanQCFCanvasView: UIView {
                 let vk = "\(word.surah):\(word.ayah)"
                 if let bg = resolveHighlightColor(forVerse: vk) {
                     let pad = 0.06 * size
-                    let pill = CGRect(x: wLeft - pad, y: yTop + 0.04 * baseLineHeight, width: wWidth + pad * 2, height: 0.92 * baseLineHeight)
+                    let pill = CGRect(x: wLeft - pad, y: yTop + 0.04 * lineH, width: wWidth + pad * 2, height: 0.92 * lineH)
                     ctx.saveGState()
                     ctx.setFillColor(bg.cgColor)
                     ctx.addPath(UIBezierPath(roundedRect: pill, cornerRadius: 4).cgPath)
@@ -590,7 +449,7 @@ final class BayaanQCFCanvasView: UIView {
                     ctx.restoreGState()
                 }
 
-                newPlaced.append(PlacedWord(word: word, lineIndex: idx, x: wLeft, width: wWidth, yTop: yTop, height: baseLineHeight, baseline: baseline, fontSize: size, glyphs: glyphs, positions: positions))
+                newPlaced.append(PlacedWord(word: word, lineIndex: idx, x: wLeft, width: wWidth, yTop: yTop, height: lineH, baseline: baseline, fontSize: size, glyphs: glyphs, positions: positions))
 
                 // Draw word glyphs
                 ctx.saveGState()

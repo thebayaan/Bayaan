@@ -558,6 +558,9 @@ interface BayaanCoreNativeModule {
     failed: boolean,
   ): void;
   dismissNativeTranslationsSettings(): void;
+  presentNativeMushaf(payload: Record<string, any>): void;
+  dismissNativeMushaf(): void;
+  isNativeMushafPresented(): boolean;
   addListener(
     eventName: string,
     listener: (...args: any[]) => void,
@@ -1001,6 +1004,26 @@ export const BayaanCore = {
       'onNativeTranslationsSettingsEvent',
       listener,
     );
+  },
+
+  presentNativeMushaf(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativeMushaf(payload);
+  },
+
+  dismissNativeMushaf(): void {
+    NativeBayaanCore?.dismissNativeMushaf();
+  },
+
+  isNativeMushafPresented(): boolean {
+    if (!NativeBayaanCore) return false;
+    return NativeBayaanCore.isNativeMushafPresented();
+  },
+
+  addNativeMushafClosedListener(
+    listener: (event: {lastPage?: number; lastSurahId?: number}) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativeMushafClosed', listener);
   },
 };
 

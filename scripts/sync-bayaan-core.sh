@@ -73,10 +73,13 @@ done
 cp "${DATA_SRC}/databases/quran-search-v1.db" "${DATA_DST}/databases/"
 [[ -s "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" ]] && cp "${BAYAAN_ROOT}/assets/data/quran-search-v1.db" "${DATA_DST}/databases/quran-search-v1.db"
 
-# 4. QPC 26-rule Tajweed + Arabic/English verse snippets + bundled footnote translations
+# 4. QPC 26-rule Tajweed + Arabic/English verse snippets + bundled footnote translations + QCF 1440 + Reciters
 cp "${DATA_SRC}/data/qpc-hafs-tajweed.json" "${DATA_DST}/data/"
 cp "${DATA_SRC}/data/quran.json" "${DATA_DST}/data/"
 cp "${DATA_SRC}/data/saheeh.json" "${DATA_DST}/data/"
+[[ -s "${BAYAAN_ROOT}/data/reciters-fallback.json" ]] && cp "${BAYAAN_ROOT}/data/reciters-fallback.json" "${DATA_DST}/data/reciters-fallback.json"
+mkdir -p "${DATA_DST}/databases/mushaf/qcf"
+[[ -s "${BAYAAN_ROOT}/data/mushaf/qcf/qcf-pages.json" ]] && cp "${BAYAAN_ROOT}/data/mushaf/qcf/qcf-pages.json" "${DATA_DST}/databases/mushaf/qcf/qcf-pages.json"
 mkdir -p "${DATA_DST}/translations"
 [[ -s "${BAYAAN_ROOT}/data/SaheehInternational.translation-with-footnote-tags.json" ]] && cp "${BAYAAN_ROOT}/data/SaheehInternational.translation-with-footnote-tags.json" "${DATA_DST}/translations/saheeh.json"
 [[ -s "${BAYAAN_ROOT}/data/clear-quran-translation.json" ]] && cp "${BAYAAN_ROOT}/data/clear-quran-translation.json" "${DATA_DST}/translations/clear-quran.json"
