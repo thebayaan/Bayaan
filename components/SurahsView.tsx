@@ -29,6 +29,7 @@ import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {useResponsive} from '@/hooks/useResponsive';
 import {computeGridLayout} from '@/utils/gridLayout';
+import {SurahsPhoneView} from '@/components/surahs/SurahsPhoneView';
 // @ai-end
 
 interface SurahsViewProps {
@@ -56,10 +57,17 @@ const TABLET_LIST_PADDING = moderateScale(4);
 // @ai-end
 
 // @ai-start
-export default function SurahsView({
-  onSurahPress,
-  onSurahLongPress,
-}: SurahsViewProps) {
+// Phones get direction A (components/surahs); tablets keep this layout.
+export default function SurahsView(props: SurahsViewProps) {
+  const {isTablet} = useResponsive();
+  return isTablet ? (
+    <TabletSurahsView {...props} />
+  ) : (
+    <SurahsPhoneView {...props} />
+  );
+}
+
+function TabletSurahsView({onSurahPress, onSurahLongPress}: SurahsViewProps) {
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const bottomInset = useBottomInset();

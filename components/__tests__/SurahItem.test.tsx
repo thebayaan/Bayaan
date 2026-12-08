@@ -69,6 +69,7 @@ jest.mock('@/components/Icons', () => ({
   HeartIcon: () => null,
   MakkahIcon: () => null,
   MadinahIcon: () => null,
+  PlayIcon: () => null,
 }));
 
 jest.mock('@/components/CircularProgress', () => ({
@@ -279,6 +280,53 @@ describe('SurahItem currently-playing label', () => {
 
     expect(playLabelFor('rw-a')).toContain('currently playing');
     expect(playLabelFor('rw-b')).not.toContain('currently playing');
+  });
+});
+// @ai-end
+
+// @ai-start
+describe('SurahItem play button (Surahs tab panels)', () => {
+  it('plays the row from its own button, leaving the tap to read', () => {
+    const onPress = jest.fn();
+    const onPlayPress = jest.fn();
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(
+        <SurahItem
+          item={surah(36)}
+          onPress={onPress}
+          onPlayPress={onPlayPress}
+          pressAction="read"
+          panel
+        />,
+      );
+    });
+    const play = renderer.root.find(
+      node =>
+        node.props?.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function' &&
+        typeof node.props.accessibilityLabel === 'string' &&
+        node.props.accessibilityLabel.endsWith('Surah 36') &&
+        !node.props.accessibilityLabel.startsWith('Surah Surah'),
+    );
+    act(() => play.props.onPress());
+    expect(onPlayPress).toHaveBeenCalledWith(surah(36));
+    expect(onPress).not.toHaveBeenCalled();
+    act(() => renderer.unmount());
+  });
+
+  it('has no play button unless asked for one', () => {
+    let renderer!: ReactTestRenderer;
+    act(() => {
+      renderer = create(<SurahItem item={surah(1)} onPress={noop} panel />);
+    });
+    const buttons = renderer.root.findAll(
+      node =>
+        node.props?.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function',
+    );
+    expect(buttons).toHaveLength(1);
+    act(() => renderer.unmount());
   });
 });
 // @ai-end
