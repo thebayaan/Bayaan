@@ -451,7 +451,12 @@
     "stopped": "Listening stopped.",
     "found": "Found",
     "typeInstead": "Type a few words instead",
-    "heardTitle": "Heard this session"
+    "heardTitle": "Heard this session",
+    "heardSoFar": "Heard so far",
+    "possibleAyahs": "Possible ayahs",
+    "otherAyahs": "Could also be",
+    "bestMatch": "Best match",
+    "ayahRef": "{{surah}} {{ref}}"
   },
   "recitationIntro": {
     "title": "Follow my recitation",

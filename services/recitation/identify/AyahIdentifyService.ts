@@ -5,6 +5,7 @@ import type {RecitationStopReason} from '@/services/analytics/events';
 import {
   AYAH_IDENTIFY_IDLE,
   useAyahIdentifyStore,
+  type AyahCandidate,
   type AyahIdentifyState,
   type IdentifiedAyah,
   type IdentifyErrorCode,
@@ -62,6 +63,34 @@ function armTimer(run: IdentifyRun): void {
 // @ai-start
 /** Words of the running transcript the sheet shows while it listens. */
 export const HEARD_WORDS_SHOWN = 8;
+/** Possible ayat the sheet lists. */
+export const CANDIDATES_SHOWN = 3;
+
+/** The engine's candidates as the sheet lists them: best first, no repeats. */
+export function candidatesOf(
+  candidates: readonly {
+    surah: number;
+    ayah: number;
+    ayah_end?: number | null;
+    confidence: number;
+  }[],
+): AyahCandidate[] {
+  const out: AyahCandidate[] = [];
+  const seen = new Set<string>();
+  for (const c of candidates) {
+    const key = `${c.surah}:${c.ayah}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      surah: c.surah,
+      ayah: c.ayah,
+      ayahEnd: c.ayah_end && c.ayah_end > c.ayah ? c.ayah_end : null,
+      confidence: Math.max(0, Math.min(1, c.confidence)),
+    });
+    if (out.length === CANDIDATES_SHOWN) break;
+  }
+  return out;
+}
 
 /** The last words of a transcript, for the sheet's live line. */
 export function lastHeardWords(text: string): string[] {
@@ -189,12 +218,15 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
     if (!owns() || msg.type === 'word_verdicts') return;
     // @ai-start
     // The words as they are heard, until the ayah is placed.
+    // They keep coming after the match, while the recitation is followed.
     if (msg.type === 'raw_transcript') {
-      if (run.match) return;
       const words = lastHeardWords(msg.text);
       const shown = useAyahIdentifyStore.getState().heardWords;
       if (words.join(' ') !== shown.join(' ')) setState({heardWords: words});
       return;
+    }
+    if (msg.type === 'verse_candidate') {
+      setState({candidates: candidatesOf(msg.candidates)});
     }
     // @ai-end
     const ayah = placedAyah(msg);

@@ -511,7 +511,12 @@
     "stopped": "توقف الاستماع.",
     "found": "وُجدت",
     "typeInstead": "اكتب بضع كلمات بدلًا من ذلك",
-    "heardTitle": "سُمع في هذه الجلسة"
+    "heardTitle": "سُمع في هذه الجلسة",
+    "heardSoFar": "ما سمعناه حتى الآن",
+    "possibleAyahs": "آيات محتملة",
+    "otherAyahs": "قد تكون أيضًا",
+    "bestMatch": "الأقرب",
+    "ayahRef": "{{surah}} {{ref}}"
   },
   "recitationIntro": {
     "title": "تابع تلاوتي",

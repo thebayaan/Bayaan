@@ -33,6 +33,7 @@ import {
 } from '@/services/recitation/identify/AyahIdentifyService';
 import {
   useAyahIdentifyStore,
+  type AyahCandidate,
   type IdentifiedAyah,
   type IdentifyErrorCode,
 } from '@/store/ayahIdentifyStore';
@@ -46,9 +47,16 @@ import type {Theme} from '@/utils/themeUtils';
 import {hideSheet, showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 // @ai-start
-import {LinearGradient} from 'expo-linear-gradient';
 import {rememberRecitedAyah} from '@/components/search/recentSearchStore';
 import {flipX} from '@/utils/rtl';
+import {SurahCover} from '@/components/collection/CollectionArt';
+import {
+  PANEL_ART_RADIUS,
+  PANEL_RADIUS,
+  usePanelColor,
+} from '@/components/collection/CollectionPanel';
+import {LiveWaveform} from '@/components/recite/ReciteWaveform';
+import {useRewayahWords} from '@/hooks/useRewayahWords';
 // @ai-end
 
 // Which ayah?: listens and names the ayah being recited, by the reader or
@@ -56,10 +64,10 @@ import {flipX} from '@/utils/rtl';
 // search" in the search tab. Recognition is Hafs only and on the phone.
 
 // @ai-start
-/** The Recite to search violet, as its tile in the Search tab. */
-const RECITE_COLORS = ['#8b7bff', '#5645a1'] as const;
 /** Ayat heard this session listed under the found one. */
 const HEARD_ROWS = 5;
+/** Words of a possible ayah shown in its row. */
+const CANDIDATE_WORDS = 7;
 // @ai-end
 
 /** Places worded the same shown as chips; the rest as "+N". */
@@ -210,6 +218,7 @@ export const WhichAyahSheet = (
             onRetry={begin}
             heard={heard}
             onTypeInstead={typeInstead}
+            onCancel={() => void hideSheet('which-ayah')}
           />
         )}
       </View>
@@ -275,6 +284,7 @@ function IdentifyBody({
   onRetry,
   heard,
   onTypeInstead,
+  onCancel,
 }: {
   styles: Styles;
   theme: Theme;
@@ -282,6 +292,7 @@ function IdentifyBody({
   onRetry: () => void;
   heard: string[]; // @ai
   onTypeInstead: () => void; // @ai
+  onCancel: () => void; // @ai
 }): React.JSX.Element {
   const {t} = useTranslation(['sheets', 'common']);
   const status = useAyahIdentifyStore(s => s.status);
@@ -312,25 +323,16 @@ function IdentifyBody({
       );
     case 'listening':
     case 'paused':
+      // @ai: the waveform, the words as they are heard, the possible ayat.
       return (
-        <View style={styles.listening}>
-          {/* @ai: the Recite orb, breathing while it listens. */}
-          <ListeningOrb styles={styles} paused={status === 'paused'} />
-          <Text style={styles.statusText}>
-            {status === 'paused'
-              ? t('whichAyah.paused')
-              : t('whichAyah.listening')}
-          </Text>
-          {/* @ai: the words as they are heard, else the hint. */}
-          {status === 'listening' &&
-            (heardWords.length > 0 ? (
-              <LiveWords styles={styles} words={heardWords} />
-            ) : (
-              <Text style={styles.hintText}>
-                {t('whichAyah.listeningHint')}
-              </Text>
-            ))}
-        </View>
+        <ListeningView
+          styles={styles}
+          theme={theme}
+          paused={status === 'paused'}
+          words={heardWords}
+          onOpen={onOpen}
+          onCancel={onCancel}
+        />
       );
     case 'stopped':
       return (
@@ -421,10 +423,13 @@ function FoundAyah({
   const current = useAyahIdentifyStore(s => s.current ?? s.match);
   const twins = useAyahIdentifyStore(s => s.twins);
   const micOn = useAyahIdentifyStore(s => s.micOn);
+  const heardWords = useAyahIdentifyStore(s => s.heardWords); // @ai
+  const candidates = useAyahIdentifyStore(s => s.candidates); // @ai
   const hafsMushaf = useMushafSettingsStore(s => s.rewayah === 'hafs');
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
   const fontMgr = useMushafFontMgr();
+  const panel = usePanelColor(); // @ai
   const sheetWidth = useSheetWidth();
   const {height: windowHeight} = useWindowDimensions();
   if (!current) return null;
@@ -432,21 +437,37 @@ function FoundAyah({
   const textWidth = sheetWidth - moderateScale(SHEET_PADDING) * 2;
   // @ai: the ayat placed before this one, newest first.
   const earlier = heard.filter(k => k !== keyOf(current)).slice(0, HEARD_ROWS);
+  // @ai: what else the engine thought it could be.
+  const others = candidates.filter(
+    c => keyOf(c) !== keyOf(current) && !twins.includes(keyOf(c)),
+  );
 
   return (
     <>
       {/* @ai-start */}
       <View style={styles.foundBadge}>
-        <Feather name="check" size={moderateScale(14)} color="#fff" />
+        <Feather
+          name="check"
+          size={moderateScale(14)}
+          color={theme.colors.text}
+        />
         <Text style={styles.foundBadgeText}>{t('whichAyah.found')}</Text>
       </View>
       {/* @ai-end */}
-      <Text style={styles.ayahHeading}>
-        {t('whichAyah.ayahHeading', {
-          surah: surah ? getSurahDisplayName(surah) : '',
-          ayah: localizeDigits(current.ayah),
-        })}
-      </Text>
+      {/* @ai: the surah's cover beside its name and the ayah. */}
+      <View style={styles.foundHead}>
+        <SurahCover
+          surahId={current.surah}
+          size={moderateScale(64)}
+          radius={PANEL_ART_RADIUS}
+        />
+        <View style={styles.flex}>
+          <Text style={styles.foundTitle} numberOfLines={1}>
+            {surah ? getSurahDisplayName(surah) : ''}
+          </Text>
+          <Text style={styles.foundRef}>{localizeDigits(keyOf(current))}</Text>
+        </View>
+      </View>
       {fontMgr && textWidth > 0 ? (
         <SheetScrollView
           style={{maxHeight: Math.round(windowHeight * AYAH_MAX_HEIGHT_SHARE)}}
@@ -505,9 +526,19 @@ function FoundAyah({
         />
       )}
       {micOn ? (
-        <View style={styles.following}>
-          <ActivityIndicator size="small" color={theme.colors.textSecondary} />
-          <Text style={styles.hintText}>{t('whichAyah.following')}</Text>
+        // @ai: still listening, the recitation is followed ayah to ayah.
+        <View style={styles.followingBox}>
+          <View style={styles.followingHead}>
+            <ActivityIndicator
+              size="small"
+              color={theme.colors.textSecondary}
+            />
+            <Text style={styles.hintText}>{t('whichAyah.following')}</Text>
+          </View>
+          <WavePanel styles={styles} theme={theme} height={36} />
+          {heardWords.length > 0 && (
+            <LiveWords styles={styles} words={heardWords} compact />
+          )}
         </View>
       ) : (
         <SecondaryButton
@@ -517,10 +548,18 @@ function FoundAyah({
         />
       )}
       {/* @ai-start */}
+      <CandidateList
+        styles={styles}
+        theme={theme}
+        title={t('whichAyah.otherAyahs')}
+        candidates={others}
+        onOpen={onOpen}
+        best={false}
+      />
       {earlier.length > 0 && (
         <View style={styles.heard}>
           <Text style={styles.heardTitle}>{t('whichAyah.heardTitle')}</Text>
-          <SheetFooter style={styles.heardPanel}>
+          <SheetFooter style={[styles.heardPanel, {backgroundColor: panel}]}>
             {earlier.map((key, i) => {
               const ayah = parseKey(key);
               const s = SURAHS[ayah.surah - 1];
@@ -530,10 +569,10 @@ function FoundAyah({
                   onPress={() => void onOpen(ayah, false)}
                   accessibilityRole="button"
                   style={[styles.heardRow, i > 0 && styles.heardRowLine]}>
-                  <Feather
-                    name="mic"
-                    size={moderateScale(14)}
-                    color={RECITE_COLORS[1]}
+                  <SurahCover
+                    surahId={ayah.surah}
+                    size={moderateScale(36)}
+                    radius={PANEL_ART_RADIUS}
                   />
                   <Text style={styles.heardText} numberOfLines={1}>
                     {t('whichAyah.ayahHeading', {
@@ -566,15 +605,17 @@ function FoundAyah({
 function LiveWords({
   styles,
   words,
+  compact = false,
 }: {
   styles: Styles;
   words: readonly string[];
+  compact?: boolean;
 }): React.JSX.Element {
   const n = words.length;
   return (
     <Text
-      style={styles.liveWords}
-      numberOfLines={2}
+      style={[styles.liveWords, compact && styles.liveWordsCompact]}
+      numberOfLines={compact ? 1 : 2}
       accessibilityLiveRegion="polite">
       {words.map((word, i) => (
         <Text
@@ -592,16 +633,19 @@ function LiveWords({
 }
 
 /**
- * The Recite orb: the Search tab's violet, with a ring that breathes out
+ * The Recite orb, in the sheet's own button colours: a ring breathes out
  * while the microphone listens and rests while paused.
  */
 function ListeningOrb({
   styles,
   paused,
+  size = moderateScale(84),
 }: {
   styles: Styles;
   paused: boolean;
+  size?: number;
 }): React.JSX.Element {
+  const {theme} = useTheme();
   const pulse = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (paused) {
@@ -626,15 +670,246 @@ function ListeningOrb({
     ],
   };
   return (
-    <View style={styles.orbWrap}>
-      <Animated.View style={[styles.orbRing, ring]} />
-      <LinearGradient colors={RECITE_COLORS} style={styles.orb}>
+    <View style={{width: size, height: size}}>
+      <Animated.View
+        style={[
+          styles.orbRing,
+          {width: size, height: size, borderRadius: size / 2},
+          ring,
+        ]}
+      />
+      <View
+        style={[
+          styles.orb,
+          {width: size, height: size, borderRadius: size / 2},
+        ]}>
         <Feather
           name={paused ? 'pause' : 'mic'}
-          size={moderateScale(30)}
-          color="#fff"
+          size={Math.round(size * 0.38)}
+          color={theme.colors.background}
         />
-      </LinearGradient>
+      </View>
+    </View>
+  );
+}
+// @ai-end
+
+// @ai-start
+/** Seconds since the component mounted, as m:ss; stops while paused. */
+function useElapsed(paused: boolean): string {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (paused) return;
+    const timer = setInterval(() => setSeconds(s => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [paused]);
+  const m = Math.floor(seconds / 60);
+  const ss = String(seconds % 60).padStart(2, '0');
+  return localizeDigits(`${m}:${ss}`);
+}
+
+/** The live waveform on a panel. */
+function WavePanel({
+  styles,
+  theme,
+  height,
+}: {
+  styles: Styles;
+  theme: Theme;
+  height: number;
+}): React.JSX.Element {
+  const panel = usePanelColor();
+  return (
+    <View style={[styles.wavePanel, {backgroundColor: panel}]}>
+      <LiveWaveform height={moderateScale(height)} color={theme.colors.text} />
+    </View>
+  );
+}
+
+/**
+ * While listening: a small breathing orb with the status and a timer, the
+ * live waveform, the words heard so far, and the ayat it could be.
+ */
+function ListeningView({
+  styles,
+  theme,
+  paused,
+  words,
+  onOpen,
+  onCancel,
+}: {
+  styles: Styles;
+  theme: Theme;
+  paused: boolean;
+  words: readonly string[];
+  onOpen: (ayah: IdentifiedAyah, play: boolean) => Promise<void>;
+  onCancel: () => void;
+}): React.JSX.Element {
+  const {t} = useTranslation(['sheets', 'common']);
+  const elapsed = useElapsed(paused);
+  const candidates = useAyahIdentifyStore(s => s.candidates);
+  return (
+    <>
+      <View style={styles.listenHead}>
+        <ListeningOrb
+          styles={styles}
+          paused={paused}
+          size={moderateScale(44)}
+        />
+        <View style={styles.flex}>
+          <Text style={styles.listenTitle}>
+            {paused ? t('whichAyah.paused') : t('whichAyah.listening')}
+          </Text>
+          {!paused && (
+            <Text style={styles.listenHint} numberOfLines={2}>
+              {t('whichAyah.listeningHint')}
+            </Text>
+          )}
+        </View>
+        <Text style={styles.timer}>{elapsed}</Text>
+      </View>
+      <WavePanel styles={styles} theme={theme} height={64} />
+      {words.length > 0 && (
+        <View style={styles.heardSoFar}>
+          <Text style={styles.hintText}>{t('whichAyah.heardSoFar')}</Text>
+          <LiveWords styles={styles} words={words} />
+        </View>
+      )}
+      <CandidateList
+        styles={styles}
+        theme={theme}
+        title={t('whichAyah.possibleAyahs')}
+        candidates={candidates}
+        onOpen={onOpen}
+        best
+      />
+      <SecondaryButton
+        styles={styles}
+        label={t('common:actions.cancel')}
+        onPress={onCancel}
+      />
+    </>
+  );
+}
+
+/** The ayat the engine thinks it could be, with how sure it is. */
+function CandidateList({
+  styles,
+  theme,
+  title,
+  candidates,
+  onOpen,
+  best,
+}: {
+  styles: Styles;
+  theme: Theme;
+  title: string;
+  candidates: readonly AyahCandidate[];
+  onOpen: (ayah: IdentifiedAyah, play: boolean) => Promise<void>;
+  /** Tag the first row as the best match. */
+  best: boolean;
+}): React.JSX.Element | null {
+  const {t} = useTranslation('sheets');
+  const panel = usePanelColor();
+  if (candidates.length === 0) return null;
+  return (
+    <View style={styles.heard}>
+      <Text style={styles.heardTitle}>{title}</Text>
+      <SheetFooter style={[styles.heardPanel, {backgroundColor: panel}]}>
+        {candidates.map((c, i) => {
+          const surah = SURAHS[c.surah - 1];
+          const ref =
+            c.ayahEnd !== null
+              ? `${c.surah}:${c.ayah}–${c.ayahEnd}`
+              : `${c.surah}:${c.ayah}`;
+          const top = best && i === 0;
+          return (
+            <Pressable
+              key={keyOf(c)}
+              onPress={() => void onOpen(c, false)}
+              accessibilityRole="button"
+              style={[styles.candidateRow, i > 0 && styles.heardRowLine]}>
+              <SurahCover
+                surahId={c.surah}
+                size={moderateScale(44)}
+                radius={PANEL_ART_RADIUS}
+              />
+              <View style={styles.flex}>
+                <View style={styles.candidateHead}>
+                  <Text style={styles.candidateName} numberOfLines={1}>
+                    {surah ? getSurahDisplayName(surah) : ''}
+                  </Text>
+                  <Text style={styles.candidateRef}>{localizeDigits(ref)}</Text>
+                  {top && (
+                    <View style={styles.bestTag}>
+                      <Text
+                        style={[
+                          styles.bestTagText,
+                          {color: theme.colors.background},
+                        ]}>
+                        {t('whichAyah.bestMatch')}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <CandidateText verseKey={keyOf(c)} strong={top} />
+                <View style={styles.meter}>
+                  <View
+                    style={[
+                      styles.meterFill,
+                      {
+                        width: `${Math.round(c.confidence * 100)}%`,
+                        opacity: top ? 0.85 : 0.35,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
+      </SheetFooter>
+    </View>
+  );
+}
+
+/** The first words of an ayah in the mushaf font, on one line. */
+function CandidateText({
+  verseKey,
+  strong,
+}: {
+  verseKey: string;
+  strong: boolean;
+}): React.JSX.Element {
+  const {theme} = useTheme();
+  const {words, status} = useRewayahWords(verseKey, 'hafs');
+  const fontMgr = useMushafFontMgr();
+  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
+  const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
+  const [width, setWidth] = useState(0);
+  const shown = words.slice(0, CANDIDATE_WORDS);
+  return (
+    <View
+      style={{minHeight: moderateScale(26)}}
+      onLayout={e => {
+        const next = Math.floor(e.nativeEvent.layout.width);
+        setWidth(prev => (prev === next ? prev : next));
+      }}>
+      {status === 'ready' && shown.length > 0 && fontMgr && width > 0 ? (
+        <SkiaVerseText
+          verseKey={verseKey}
+          rewayah="hafs"
+          words={shown}
+          fontMgr={fontMgr}
+          fontFamily={getDkFontFamily(mushafRenderer, 'hafs')}
+          fontSize={moderateScale(16)}
+          textColor={strong ? theme.colors.text : theme.colors.textSecondary}
+          showTajweed={false}
+          indexedTajweedData={null}
+          arabicTextWeight={arabicTextWeight}
+          width={width}
+        />
+      ) : null}
     </View>
   );
 }
@@ -765,9 +1040,10 @@ const createStyles = (theme: Theme) =>
       width: moderateScale(84),
       height: moderateScale(84),
       borderRadius: moderateScale(42),
-      backgroundColor: RECITE_COLORS[0],
+      backgroundColor: theme.colors.text,
     },
     orb: {
+      backgroundColor: theme.colors.text,
       width: moderateScale(84),
       height: moderateScale(84),
       borderRadius: moderateScale(42),
@@ -783,7 +1059,119 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(8),
     },
     liveWordNew: {
-      color: RECITE_COLORS[0],
+      fontWeight: '700',
+    },
+    liveWordsCompact: {
+      fontSize: moderateScale(18),
+      lineHeight: moderateScale(30),
+    },
+    flex: {flex: 1},
+    listenHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(12),
+    },
+    listenTitle: {
+      fontSize: moderateScale(20),
+      fontFamily: 'Manrope-ExtraBold',
+      color: theme.colors.text,
+      textAlign: 'left',
+    },
+    listenHint: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
+      textAlign: 'left',
+      marginTop: moderateScale(2),
+    },
+    timer: {
+      fontSize: moderateScale(14),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+      fontVariant: ['tabular-nums'],
+    },
+    wavePanel: {
+      borderRadius: PANEL_RADIUS,
+      borderCurve: 'continuous',
+      paddingHorizontal: moderateScale(12),
+      paddingVertical: moderateScale(14),
+    },
+    heardSoFar: {
+      alignItems: 'center',
+      gap: moderateScale(2),
+    },
+    foundHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(14),
+    },
+    foundTitle: {
+      fontSize: moderateScale(20),
+      fontFamily: 'Manrope-ExtraBold',
+      color: theme.colors.text,
+      textAlign: 'left',
+    },
+    foundRef: {
+      fontSize: moderateScale(14),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+      textAlign: 'left',
+      marginTop: moderateScale(2),
+    },
+    followingBox: {
+      gap: moderateScale(10),
+    },
+    followingHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: moderateScale(8),
+    },
+    candidateRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(12),
+      paddingHorizontal: moderateScale(16),
+      paddingVertical: moderateScale(12),
+    },
+    candidateHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(6),
+    },
+    candidateName: {
+      flexShrink: 1,
+      fontSize: moderateScale(15),
+      fontFamily: 'Manrope-Bold',
+      color: theme.colors.text,
+    },
+    candidateRef: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+    },
+    bestTag: {
+      marginStart: 'auto',
+      paddingHorizontal: moderateScale(8),
+      paddingVertical: moderateScale(2),
+      borderRadius: moderateScale(10),
+      backgroundColor: theme.colors.text,
+    },
+    bestTagText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-Bold',
+    },
+    meter: {
+      height: 4,
+      borderRadius: 2,
+      marginTop: moderateScale(6),
+      overflow: 'hidden',
+      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
+    },
+    meterFill: {
+      height: '100%',
+      borderRadius: 2,
+      backgroundColor: theme.colors.text,
     },
     notPlacedIcon: {
       width: moderateScale(64),
@@ -801,12 +1189,12 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(10),
       paddingVertical: moderateScale(4),
       borderRadius: moderateScale(12),
-      backgroundColor: RECITE_COLORS[1],
+      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
     },
     foundBadgeText: {
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-SemiBold',
-      color: '#fff',
+      color: theme.colors.text,
     },
     heard: {
       gap: moderateScale(8),

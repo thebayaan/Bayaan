@@ -83,3 +83,18 @@ export async function rememberRecitedAyah(verseKey: string): Promise<void> {
     console.error('Error saving a recited ayah:', error);
   }
 }
+
+/** The ayah Recite to search placed last, if any (its Hafs key). */
+export async function getLastRecitedAyah(): Promise<string | null> {
+  try {
+    const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    if (!Array.isArray(parsed)) return null;
+    const recited = (parsed as Array<Partial<RecitedRecent>>)
+      .filter(item => item?.type === 'verse' && item.recited === true)
+      .sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0))[0];
+    return typeof recited?.verseKey === 'string' ? recited.verseKey : null;
+  } catch {
+    return null;
+  }
+}

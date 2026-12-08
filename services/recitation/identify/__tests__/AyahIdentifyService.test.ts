@@ -123,12 +123,41 @@ describe('AyahIdentifyService', () => {
       'الملك وهو على كل شيء قدير الذي خلق',
     );
     engineControl.sendEvent?.(verseCandidate(67, 1));
+    // Still shown while the recitation is followed after the match.
     engineControl.sendEvent?.({
       type: 'raw_transcript',
       text: 'later words',
       confidence: 1,
     });
-    expect(state().heardWords).not.toContain('later');
+    expect(state().heardWords).toEqual(['later', 'words']);
+  });
+
+  it('lists the possible ayat, best first, without repeats', async () => {
+    await service.startAyahIdentify();
+    engineControl.sendEvent?.({
+      type: 'verse_candidate',
+      candidates: [
+        {
+          surah: 55,
+          ayah: 1,
+          ayah_end: 2,
+          confidence: 0.86,
+          rank: 1,
+          source: 'discovery',
+        },
+        {surah: 55, ayah: 1, confidence: 0.8, rank: 2, source: 'discovery'},
+        {surah: 1, ayah: 3, confidence: 0.34, rank: 3, source: 'discovery'},
+        {surah: 19, ayah: 18, confidence: 0.18, rank: 4, source: 'discovery'},
+        {surah: 20, ayah: 5, confidence: 0.1, rank: 5, source: 'discovery'},
+      ],
+      stable: false,
+      final_flush: false,
+    });
+    expect(state().candidates).toEqual([
+      {surah: 55, ayah: 1, ayahEnd: 2, confidence: 0.86},
+      {surah: 1, ayah: 3, ayahEnd: null, confidence: 0.34},
+      {surah: 19, ayah: 18, ayahEnd: null, confidence: 0.18},
+    ]);
   });
   // @ai-end
 

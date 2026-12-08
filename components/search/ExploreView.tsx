@@ -23,6 +23,8 @@ import {latinLetterSpacing} from '@/utils/rtl';
 import i18n from '@/i18n';
 import {computeGridLayout} from '@/utils/gridLayout';
 import {SearchMosaic} from './SearchMosaic';
+import {useHeaderHeight} from 'expo-router/react-navigation';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 // @ai-end
 
 // @ai-start
@@ -297,6 +299,15 @@ export const ExploreView = React.memo(
     const {width: windowWidth} = useWindowDimensions();
     const bottomInset = useBottomInset();
     const {isTablet} = useResponsive();
+    // @ai-start
+    // iOS 26 phones: the Search tab keeps an empty, see-through nav bar for
+    // its search bar, and automatic insets put the Mosaic under it as well
+    // as under the clock. Home starts right under the clock; so does this.
+    const headerHeight = useHeaderHeight();
+    const safeTop = useSafeAreaInsets().top;
+    const emptyNavBar =
+      USE_GLASS && !isTablet ? Math.max(0, headerHeight - safeTop) : 0;
+    // @ai-end
 
     // Tablet-only guard: on iPad the window width is not the same as the
     // available content width (the sidebar steals space). Measure the real
@@ -365,6 +376,7 @@ export const ExploreView = React.memo(
             styles.scrollContent,
             // The phone Mosaic pads itself. @ai
             isTablet ? {paddingHorizontal: horizontalPadding} : undefined,
+            emptyNavBar ? {marginTop: -emptyNavBar + moderateScale(8)} : null, // @ai
             // Glass: the system already pads for the search bar + tab bar
             // via automatic insets; any manual top/bottom would double-pad.
             // Non-glass: parent container handles top inset for the search

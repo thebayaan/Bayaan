@@ -17,7 +17,11 @@ import {
   localizeDigits,
 } from '@/i18n/format';
 import {getSuperCategoryDisplayTitle} from '@/utils/adhkarUtils';
-import {SurahCover} from '@/components/collection/CollectionArt';
+import {
+  CollectionPreview,
+  SurahCover,
+} from '@/components/collection/CollectionArt';
+import {AdhkarArt} from '@/components/search/AdhkarArt';
 import {ReciterImage} from '@/components/ReciterImage';
 import {
   PANEL_ART_GAP,
@@ -62,11 +66,6 @@ export type SearchScopeId =
 const PER_GROUP = 4;
 /** Ayah rows shown under All. */
 const AYAHS_UNDER_ALL = 3;
-
-/** Adhkar art: the Downloads green, as the adhkar tile on the tab. */
-export const ADHKAR_COLOR = '#10AC84';
-/** Uploads art: the Collection Uploads violet. */
-export const UPLOADS_COLOR = '#8B5CF6';
 
 interface Props {
   query: string;
@@ -301,10 +300,12 @@ export function SearchResultsPhone(props: Props) {
       profileIconSize={size * 0.4}
     />
   );
-  const iconArt = (name: keyof typeof Feather.glyphMap, color: string) => (
-    <View style={[styles.iconArt, {backgroundColor: color}]}>
-      <Feather name={name} size={moderateScale(20)} color="#fff" />
-    </View>
+  const adhkarArt = (superId: string) => (
+    <AdhkarArt
+      superId={superId}
+      size={PANEL_ART_SIZE}
+      radius={PANEL_ART_RADIUS}
+    />
   );
   const surahMeta = (surah: Surah) =>
     t('search.surahMeta', {
@@ -417,14 +418,11 @@ export function SearchResultsPhone(props: Props) {
       accessibilityRole="button"
       accessibilityLabel={getSuperCategoryDisplayTitle(hit.collection)}
       style={[styles.card, {backgroundColor: panel}, styles.cardBig]}>
-      <View
-        style={[
-          styles.iconArt,
-          styles.topIconArt,
-          {backgroundColor: ADHKAR_COLOR},
-        ]}>
-        <Feather name="sun" size={moderateScale(40)} color="#fff" />
-      </View>
+      <AdhkarArt
+        superId={hit.collection.id}
+        size={TOP_ART}
+        radius={PANEL_ART_RADIUS}
+      />
       <View>
         <Text style={styles.eyebrow}>{t('search.topResult')}</Text>
         <Text style={styles.title} numberOfLines={1}>
@@ -441,7 +439,7 @@ export function SearchResultsPhone(props: Props) {
         hit.key,
         first,
         last,
-        iconArt('book-open', ADHKAR_COLOR),
+        adhkarArt(hit.collection.id),
         collection,
         t('search.adhkarCollection'),
         () => props.onAdhkarPress(hit),
@@ -455,7 +453,7 @@ export function SearchResultsPhone(props: Props) {
       hit.key,
       first,
       last,
-      iconArt('sun', ADHKAR_COLOR),
+      adhkarArt(hit.collection.id),
       title,
       collection,
       () => props.onAdhkarPress(hit),
@@ -468,9 +466,12 @@ export function SearchResultsPhone(props: Props) {
         hit.key,
         first,
         last,
-        <View style={[styles.face, {backgroundColor: UPLOADS_COLOR}]}>
-          <Feather name="user" size={moderateScale(20)} color="#fff" />
-        </View>,
+        <ReciterImage
+          imageUrl={undefined}
+          reciterName={hit.reciter.name}
+          style={styles.face}
+          profileIconSize={PANEL_ART_SIZE * 0.4}
+        />,
         hit.reciter.name,
         t('search.uploadedReciter', {
           count: hit.count,
@@ -484,20 +485,17 @@ export function SearchResultsPhone(props: Props) {
       hit.key,
       first,
       last,
-      u.surahNumber ? (
-        <View>
-          <SurahCover
-            surahId={u.surahNumber}
-            size={PANEL_ART_SIZE}
-            radius={PANEL_ART_RADIUS}
-          />
-          <View style={styles.badge}>
-            <Feather name="upload" size={moderateScale(10)} color="#fff" />
-          </View>
-        </View>
-      ) : (
-        iconArt('upload', UPLOADS_COLOR)
-      ),
+      // The uploads artwork Collection uses.
+      <CollectionPreview
+        category="uploads"
+        data={
+          u.surahNumber
+            ? {kind: 'cover', surahId: u.surahNumber, badge: 'upload'}
+            : null
+        }
+        size={PANEL_ART_SIZE}
+        radius={PANEL_ART_RADIUS}
+      />,
       uploadTitle(u),
       t('search.uploadedRecitation'),
       () => props.onUploadPress(hit),
@@ -593,15 +591,11 @@ export function SearchResultsPhone(props: Props) {
             'goto',
             true,
             true,
-            <View
-              style={[styles.iconArt, {backgroundColor: theme.colors.text}]}>
-              <Feather
-                name="arrow-right"
-                size={moderateScale(20)}
-                color={theme.colors.background}
-                style={flipX}
-              />
-            </View>,
+            <SurahCover
+              surahId={refSurah.id}
+              size={PANEL_ART_SIZE}
+              radius={PANEL_ART_RADIUS}
+            />,
             t('search.goTo', {ref: refLabel}),
             getSurahDisplayName(refSurah),
             () => props.onGoTo(ref),
@@ -728,33 +722,12 @@ const createStyles = (theme: Theme) =>
       fontSize: '14@ms',
       color: Color(theme.colors.text).alpha(0.6).string(),
     },
-    iconArt: {
-      width: PANEL_ART_SIZE,
-      height: PANEL_ART_SIZE,
-      borderRadius: PANEL_ART_RADIUS,
-      borderCurve: 'continuous',
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     face: {
       width: PANEL_ART_SIZE,
       height: PANEL_ART_SIZE,
       borderRadius: PANEL_ART_SIZE / 2,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    badge: {
-      position: 'absolute',
-      end: -4,
-      bottom: -4,
-      width: '20@ms',
-      height: '20@ms',
-      borderRadius: '10@ms',
-      backgroundColor: UPLOADS_COLOR,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 2,
-      borderColor: theme.colors.background,
     },
     cards: {
       flexDirection: 'row',
@@ -768,11 +741,6 @@ const createStyles = (theme: Theme) =>
       padding: PANEL_ROW_PADDING,
     },
     cardBig: {flex: 1, gap: '10@ms'},
-    topIconArt: {
-      width: TOP_ART,
-      height: TOP_ART,
-      borderRadius: PANEL_ART_RADIUS,
-    },
     cardSmall: {
       flex: 1,
       flexDirection: 'row',

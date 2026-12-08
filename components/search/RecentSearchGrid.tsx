@@ -12,6 +12,7 @@ import type {Reciter} from '@/data/reciterData';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {SurahCover} from '@/components/collection/CollectionArt';
 import {ReciterImage} from '@/components/ReciterImage';
+import {AdhkarArt} from '@/components/search/AdhkarArt';
 import {
   PANEL_MARGIN,
   PANEL_RADIUS,
@@ -25,9 +26,6 @@ const GAP = moderateScale(10);
 const ART = moderateScale(52);
 /** Card corner 24 minus its 16pt inset. */
 const ART_RADIUS = PANEL_RADIUS - PANEL_ROW_PADDING;
-const RECITE_COLOR = '#5645a1';
-/** As the Adhkar & duas tile and rows. */
-const ADHKAR_COLOR = '#10AC84';
 
 /**
  * Recent searches as a two-column grid of cards (Mosaic): surah covers,
@@ -61,7 +59,11 @@ export function RecentSearchGrid({
               <SurahCover surahId={surahId} size={ART} radius={ART_RADIUS} />
               {item.recited ? (
                 <View style={[styles.badge, {borderColor: panel}]}>
-                  <Feather name="mic" size={moderateScale(10)} color="#fff" />
+                  <Feather
+                    name="mic"
+                    size={moderateScale(10)}
+                    color={theme.colors.background}
+                  />
                 </View>
               ) : null}
             </View>
@@ -70,13 +72,7 @@ export function RecentSearchGrid({
           subtitle = item.recited ? t('search.recited') : undefined;
         } else if (item.type === 'adhkar') {
           art = (
-            <View style={[styles.adhkarArt, {width: ART, height: ART}]}>
-              <Feather
-                name={item.dhikrId ? 'sun' : 'book-open'}
-                size={moderateScale(22)}
-                color="#fff"
-              />
-            </View>
+            <AdhkarArt superId={item.superId} size={ART} radius={ART_RADIUS} />
           );
           title = item.title;
           subtitle = item.subtitle;
@@ -163,12 +159,6 @@ function VerseTitle({
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
-    adhkarArt: {
-      borderRadius: ART_RADIUS,
-      backgroundColor: ADHKAR_COLOR,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
     grid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
@@ -202,7 +192,7 @@ const createStyles = (theme: Theme) =>
       width: '22@ms',
       height: '22@ms',
       borderRadius: '11@ms',
-      backgroundColor: RECITE_COLOR,
+      backgroundColor: theme.colors.text,
       borderWidth: 2,
       alignItems: 'center',
       justifyContent: 'center',

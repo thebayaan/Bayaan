@@ -19,6 +19,18 @@ export interface IdentifiedAyah {
   ayah: number;
 }
 
+// @ai-start
+/** An ayah the engine thinks is being recited, best first. */
+export interface AyahCandidate {
+  surah: number;
+  ayah: number;
+  /** The last ayah when the match spans several, else null. */
+  ayahEnd: number | null;
+  /** 0 to 1. */
+  confidence: number;
+}
+// @ai-end
+
 /** Why identifying failed; the sheet words each one. */
 export type IdentifyErrorCode =
   | 'permission'
@@ -44,6 +56,8 @@ export interface AyahIdentifyState {
    * marks), so the sheet can show the recitation as it comes in. @ai
    */
   heardWords: readonly string[];
+  /** The engine's latest possible ayat, best first, at most three. @ai */
+  candidates: readonly AyahCandidate[];
   error: {code: IdentifyErrorCode; detail: string} | null;
 }
 
@@ -55,6 +69,7 @@ export const AYAH_IDENTIFY_IDLE: AyahIdentifyState = {
   current: null,
   twins: [],
   heardWords: [], // @ai
+  candidates: [], // @ai
   error: null,
 };
 

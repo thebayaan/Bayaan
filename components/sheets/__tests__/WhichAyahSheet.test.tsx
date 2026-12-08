@@ -75,6 +75,9 @@ jest.mock('@/store/mushafPlayerStore', () => ({
 jest.mock('@/hooks/useMushafFontMgr', () => ({
   useMushafFontMgr: () => ({}),
 }));
+jest.mock('@/hooks/useRewayahWords', () => ({
+  useRewayahWords: () => ({words: [], status: 'ready'}),
+}));
 jest.mock(
   '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText',
   () => {
@@ -198,7 +201,8 @@ describe('WhichAyahSheet', () => {
     showFound();
     const r = await render();
     const shown = texts(r);
-    expect(shown).toContain('Ar-Rahman · Ayah 13');
+    // The surah's name beside its cover, then the ayah.
+    expect(shown).toContain('Ar-Rahman');
     expect(shown).toContain('55:13');
     expect(shown).toContain('The same words are also at');
     expect(shown).toEqual(
@@ -290,9 +294,26 @@ describe('WhichAyahSheet', () => {
     });
     const r = await render();
     expect(texts(r).join(' ')).toContain('تبارك');
-    expect(texts(r)).not.toContain(
-      'Recite, or hold your phone near the reciter.',
-    );
+    expect(texts(r)).toContain('Heard so far');
+    act(() => r.unmount());
+  });
+
+  it('lists the possible ayat while it listens, best first', async () => {
+    useAyahIdentifyStore.setState({
+      ...AYAH_IDENTIFY_IDLE,
+      status: 'listening',
+      micOn: true,
+      candidates: [
+        {surah: 55, ayah: 1, ayahEnd: 2, confidence: 0.86},
+        {surah: 1, ayah: 3, ayahEnd: null, confidence: 0.34},
+      ],
+    });
+    const r = await render();
+    const shown = texts(r);
+    expect(shown).toContain('Possible ayahs');
+    expect(shown).toContain('Best match');
+    expect(shown).toContain('55:1–2');
+    expect(shown).toContain('1:3');
     act(() => r.unmount());
   });
 
