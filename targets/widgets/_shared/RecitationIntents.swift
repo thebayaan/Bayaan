@@ -37,7 +37,7 @@ struct WhichAyahIntent: AppIntent {
 /// background mode keeps the app alive after that. If iOS refuses the card
 /// or the recording, Bayaan opens instead and listens in the foreground.
 @available(iOS 18.0, *)
-struct ListenForAyahIntent: AudioRecordingIntent, ForegroundContinuableIntent {
+struct ListenForAyahIntent: AudioRecordingIntent {
   static var title: LocalizedStringResource = "Which Ayah?"
   static var description = IntentDescription(
     "Listen to a recitation and find the ayah, without opening Bayaan.")
@@ -59,7 +59,16 @@ struct ListenForAyahIntent: AudioRecordingIntent, ForegroundContinuableIntent {
     }
     #endif
     WidgetCommandQueue.enqueue(["type": "whichAyah"])
+    #if canImport(BayaanWidgets)
     try await requestToContinueInForeground()
+    #endif
     return .result()
   }
 }
+
+#if canImport(BayaanWidgets)
+// Foreground continuation is unavailable in app extensions, so only the app
+// target (which links BayaanWidgets) adds it.
+@available(iOS 18.0, *)
+extension ListenForAyahIntent: ForegroundContinuableIntent {}
+#endif
