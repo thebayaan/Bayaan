@@ -27,7 +27,7 @@ const READ_BUTTON_SIZE = moderateScale(40);
 /**
  * The Surahs tab's Continue reading card: one panel with the surah's cover,
  * its name and the page, opening the Mushaf where the reader left off.
- * Falls back to Surah of the Day before anything has been read. Corners are
+ * Hidden until something has been read. Corners are
  * concentric: a 24pt panel with a 16pt inset holds 8pt artwork.
  */
 export function ContinueReadingCard({
@@ -41,7 +41,10 @@ export function ContinueReadingCard({
   const {surah, page, resumed} = useContinueReading();
   const router = useRouter();
 
-  const label = resumed ? t('hero.continueReading') : t('hero.surahOfTheDay');
+  // Nothing read yet: no card at all (Osman, 2026-12-07).
+  if (!resumed) return null;
+
+  const label = t('hero.continueReading');
   const name = getSurahDisplayName(surah);
   const detail = page
     ? `${t('common:labels.pageNumber', {

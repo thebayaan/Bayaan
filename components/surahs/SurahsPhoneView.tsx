@@ -1,10 +1,9 @@
 // @ai-generated
 import React, {useCallback, useDeferredValue, useMemo, useState} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {useSettings} from '@/hooks/useSettings';
@@ -29,14 +28,17 @@ import {
   groupedHeaderStyle,
 } from '@/components/settings/SettingsList';
 import {ContinueReadingCard} from './ContinueReadingCard';
-import {SurahsTabHeader, SURAHS_HEADER_ROW_HEIGHT} from './SurahsTabHeader';
+import {SurahsNativeHeader} from './SurahsNativeHeader';
+import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
 
 type SortOption = 'asc' | 'desc' | 'revelation';
 const SORTS: SortOption[] = ['asc', 'desc', 'revelation'];
 
 /**
- * The Surahs tab on phones (direction A, picked 2026-12-07): the title on
- * the button row over a progressive blur, a Continue reading card, then
+ * The Surahs tab on phones (direction A, picked 2026-12-07): the system
+ * navigation bar (large title, native search, view/sort menu; Osman asked
+ * for regular headers, nothing drawn behind them), a Continue reading card
+ * once something has been read, then
  * one Settings-style panel per juz. A tap opens the Mushaf; each row's play
  * button (and a long press) plays it. Grid view keeps the surah cards.
  */
@@ -49,7 +51,6 @@ export function SurahsPhoneView({
 }) {
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common', 'reader']);
-  const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
 
   const viewMode = useSettings(state => state.browseViewMode);
@@ -60,7 +61,7 @@ export function SurahsPhoneView({
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const isQuery = searching && deferredQuery.trim().length > 0;
+  const isQuery = deferredQuery.trim().length > 0;
   const stopSearching = useCallback(() => {
     setSearching(false);
     setQuery('');
@@ -205,16 +206,26 @@ export function SurahsPhoneView({
     </View>
   );
 
+  // iOS searches in the navigation bar; Android shows the shared field at
+  // the top of the list.
   const listHeader = (
-    // Results start below the blur's fade, so the first row isn't softened.
-    <View style={[styles.listHeader, searching && styles.searchHeader]}>
-      {searching ? null : (
+    <View style={styles.listHeader}>
+      {searching ? (
+        Platform.OS === 'android' ? (
+          <CollectionSearchField
+            value={query}
+            onChangeText={setQuery}
+            onCancel={stopSearching}
+            placeholder={t('reader:mushaf.searchSurahs')}
+          />
+        ) : null
+      ) : (
         <>
           <ContinueReadingCard onLongPress={onSurahLongPress} />
           {sortChips}
         </>
       )}
-      {searching && !isQuery ? null : <View style={styles.headerGap} />}
+      <View style={styles.headerGap} />
     </View>
   );
 
@@ -249,17 +260,26 @@ export function SurahsPhoneView({
     </View>
   ) : null;
 
-  // The list starts under the title row. iOS 26 adds the status bar and
-  // tab bar insets itself; elsewhere they are padded by hand.
+  // The system header and tab bar inset the list on iOS 26; elsewhere the
+  // header is opaque and only the tab bar needs room.
   const contentStyle = {
-    paddingTop: SURAHS_HEADER_ROW_HEIGHT + (USE_GLASS ? 0 : insets.top),
     paddingBottom: USE_GLASS ? moderateScale(16) : bottomInset,
   };
 
   return (
     <View style={styles.container}>
+      <SurahsNativeHeader
+        onQueryChange={setQuery}
+        onSearchFocus={() => setSearching(true)}
+        onSearchCancel={stopSearching}
+        onAndroidSearchPress={() => setSearching(true)}
+        viewMode={viewMode}
+        sortOption={sortOption}
+        onViewModeChange={setViewMode}
+        onSortChange={setSortOption}
+      />
       <FlashList
-        data={searching && !isQuery ? [] : data}
+        data={data}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={empty}
@@ -269,20 +289,8 @@ export function SurahsPhoneView({
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={contentStyle}
-        contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
+        contentInsetAdjustmentBehavior="automatic"
         drawDistance={moderateScale(300)}
-      />
-      <SurahsTabHeader
-        searching={searching}
-        query={query}
-        onQueryChange={setQuery}
-        onStartSearch={() => setSearching(true)}
-        onCancelSearch={stopSearching}
-        searchPlaceholder={t('reader:mushaf.searchSurahs')}
-        viewMode={viewMode}
-        sortOption={sortOption}
-        onViewModeChange={setViewMode}
-        onSortChange={setSortOption}
       />
     </View>
   );
@@ -291,7 +299,6 @@ export function SurahsPhoneView({
 const styles = StyleSheet.create({
   container: {flex: 1},
   listHeader: {paddingTop: moderateScale(8)},
-  searchHeader: {paddingTop: moderateScale(24)},
   headerGap: {height: moderateScale(4)},
   panelHeader: {
     paddingHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,
