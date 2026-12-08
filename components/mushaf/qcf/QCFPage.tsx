@@ -93,7 +93,10 @@ import {useTheme} from '@/hooks/useTheme';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
-import {usePlaybackBasmalaSurah} from '@/store/mushafPlayerStore';
+import {
+  useMushafPlayerStore,
+  usePlaybackBasmalaSurah,
+} from '@/store/mushafPlayerStore';
 import {useRecitationTrackingStore} from '@/store/recitationTrackingStore';
 import {
   BOOKMARK_HIGHLIGHT_COLOR,
@@ -137,7 +140,16 @@ import {
   wordAdvanceEm,
   type WordGlyphs,
 } from './qcfDrawing';
-import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {showSheet} from '@/components/sheets/sheetControl';
+import {showVerseActions} from '@/components/sheets/showVerseActions';
+import {
+  BayaanQCFPageView,
+  isBayaanNativeQCFAvailable,
+} from '@/modules/bayaan-core';
+import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeRecitationMistake,
+} from '@/services/mushaf/nativeMushafBridge'; // @ai
 
 /** Where a page draws: its view, and the text block inside it. */
 export interface QCFPageFrame {
@@ -771,9 +783,13 @@ const QCFPage: React.FC<QCFPageProps> = ({
         const mark =
           hit && line ? markAtChar(line, hit.charIndex, marks) : null;
         if (mark) {
-          showSheet('recitation-mistake', {payload: {mark}}).catch(
-            () => undefined,
-          );
+          if (isNativeSwiftUISheetsEnabled()) {
+            showNativeRecitationMistake(mark);
+          } else {
+            showSheet('recitation-mistake', {payload: {mark}}).catch(
+              () => undefined,
+            );
+          }
           return;
         }
       }
@@ -829,6 +845,84 @@ const QCFPage: React.FC<QCFPageProps> = ({
   );
 
   const pageStyle = {width, height};
+
+  const useNativeQCF =
+    isNativeSwiftUISheetsEnabled() &&
+    isBayaanNativeQCFAvailable() &&
+    Boolean(BayaanQCFPageView);
+
+  const activePlayingVerseKey = useMushafPlayerStore(s => s.currentVerseKey);
+  const nativeQcfSelectedKeys = useMemo(
+    () => (selectedPageNumber === pageNumber ? selectedVerseKeys : []),
+    [selectedPageNumber, pageNumber, selectedVerseKeys],
+  );
+
+  const nativeQcfHighlightsJson = useMemo(() => {
+    if (!useNativeQCF) return undefined;
+    const map: Record<string, string> = {};
+    let count = 0;
+    for (const [vk, colorKey] of Object.entries(persistentHighlights)) {
+      const hex = HIGHLIGHT_COLORS[colorKey];
+      if (hex) {
+        map[vk] = hex;
+        count++;
+      }
+    }
+    return count > 0 ? JSON.stringify(map) : undefined;
+  }, [useNativeQCF, persistentHighlights]);
+
+  const handleNativeQcfLongPress = useCallback(
+    (event: {
+      nativeEvent: {
+        surah: number;
+        ayah: number;
+        wordPosition: number;
+        verseKey: string;
+      };
+    }) => {
+      const {surah, ayah, verseKey} = event.nativeEvent;
+      showVerseActions({
+        verseKey,
+        verseKeys: [verseKey],
+        surahNumber: surah,
+        ayahNumber: ayah,
+        source: 'mushaf',
+        rewayah: 'hafs',
+      });
+    },
+    [],
+  );
+
+  const handleNativeQcfReady = useCallback(() => {
+    onReady?.();
+    onFirstContent?.();
+  }, [onReady, onFirstContent]);
+
+  if (useNativeQCF && BayaanQCFPageView) {
+    return (
+      <BayaanQCFPageView
+        style={{width, height}}
+        pageNumber={pageNumber}
+        darkMode={Color(textColor).isLight()}
+        tajweedEnabled={showTajweed}
+        textColor={textColor}
+        dividerColor={dividerColor}
+        arabicTextWeight={arabicTextWeight}
+        contentWidth={contentWidth}
+        contentHeight={contentHeight}
+        contentMarginLeft={contentLeft}
+        paddingTop={contentTop}
+        baseLineHeight={lineHeight}
+        centerOpeningPages={centerOpeningPages}
+        selectedVerseKeys={nativeQcfSelectedKeys}
+        activePlayingVerseKey={activePlayingVerseKey}
+        highlightsJson={nativeQcfHighlightsJson}
+        onTapEmpty={onTap}
+        onLongPressVerse={handleNativeQcfLongPress}
+        onPageReady={handleNativeQcfReady}
+      />
+    );
+  }
 
   // Tajweed on or off draws from the same downloaded font, so a retry is
   // the only way forward.

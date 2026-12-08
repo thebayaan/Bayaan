@@ -11,6 +11,7 @@ import {
   MushafLayoutPanel,
   type MushafLayoutContext,
 } from '@/components/sheets/MushafLayoutPanel';
+import {isNativeSwiftUISheetsEnabled} from '@/services/mushaf/nativeMushafBridge';
 
 const AMBIENT_WIDTH = 380;
 const READING_SETTINGS_WIDTH = 400;
@@ -35,7 +36,9 @@ export function AmbientPopover({onFallbackPress, children}: ToolPopoverProps) {
     setOpen(false);
     stopAmbientSampling();
   }, []);
-  if (!enabled) return children(onFallbackPress);
+  if (!enabled || isNativeSwiftUISheetsEnabled()) {
+    return children(onFallbackPress);
+  }
   return (
     <NativePopover
       isPresented={open}
@@ -61,7 +64,9 @@ export function ReadingSettingsPopover({
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
   const dismiss = useCallback(() => setOpen(false), []);
-  if (!enabled) return children(onFallbackPress);
+  if (!enabled || isNativeSwiftUISheetsEnabled()) {
+    return children(onFallbackPress);
+  }
   return (
     <NativePopover
       isPresented={open}

@@ -50,7 +50,7 @@ import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
 import {isRTL} from '@/utils/rtl';
 import {useTranslationStore} from '@/store/translationStore';
-import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {showVerseActions} from '@/components/sheets/showVerseActions'; // @ai
 // @ai-end
 
 // Type for processed word data from store
@@ -397,15 +397,15 @@ export const VerseItem = memo<VerseItemProps>(
           unitRow.unit.ayah,
           unitRow.rewayah,
         );
-        return showSheet('verse-actions', {
-          payload: word
+        return showVerseActions(
+          word
             ? {
                 ...payload,
                 initialScreen: 'words' as const,
                 word: {verseKey: word.hafsKey, position: word.position},
               }
             : payload,
-        });
+        );
       },
       [unitRow, source, selectVerse],
     );
@@ -441,9 +441,7 @@ export const VerseItem = memo<VerseItemProps>(
       // @ai-end
       mediumHaptics();
       selectVerse(verseKey, verse.surah_number, verse.ayah_number);
-      showSheet('verse-actions', {
-        payload: hafsVerseActionsPayload(), // @ai
-      });
+      void showVerseActions(hafsVerseActionsPayload());
     }, [
       verseKey,
       verse,
@@ -462,9 +460,7 @@ export const VerseItem = memo<VerseItemProps>(
       }
       // @ai-end
       selectVerse(verseKey, verse.surah_number, verse.ayah_number);
-      showSheet('verse-actions', {
-        payload: hafsVerseActionsPayload(), // @ai
-      });
+      void showVerseActions(hafsVerseActionsPayload());
     }, [
       verseKey,
       verse,
@@ -482,12 +478,10 @@ export const VerseItem = memo<VerseItemProps>(
       (position: number) => {
         setSelectedWordPosition(position);
         selectVerse(verseKey, verse.surah_number, verse.ayah_number);
-        showSheet('verse-actions', {
-          payload: {
-            ...hafsVerseActionsPayload(),
-            initialScreen: 'words',
-            word: {verseKey, position},
-          },
+        showVerseActions({
+          ...hafsVerseActionsPayload(),
+          initialScreen: 'words',
+          word: {verseKey, position},
         }).then(() => {
           setSelectedWordPosition(null);
         });
@@ -508,7 +502,7 @@ export const VerseItem = memo<VerseItemProps>(
             ? unnumberedWordStudyPayload(unitRow, word, source ?? 'player')
             : null;
         const shown = basmala
-          ? showSheet('verse-actions', {payload: basmala})
+          ? showVerseActions(basmala)
           : openUnitActions(false, word);
         if (!shown) return;
         setSelectedUnitWord(word);

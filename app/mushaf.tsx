@@ -60,6 +60,13 @@ import {playbackNoticeText} from '@/i18n/playback';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {
+  isNativeMushafAudioActive,
+  isNativeSwiftUISheetsEnabled,
+  pauseNativeMushafAudio,
+  resumeNativeMushafAudio,
+  showNativePlayerOptions,
+} from '@/services/mushaf/nativeMushafBridge';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -231,7 +238,11 @@ function MushafReader({
   useEffect(() => {
     if (!playerOptions) return;
     useMushafPlayerStore.setState({currentPage: page});
-    showSheet('mushaf-player-options', {payload: {currentPage: page}});
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativePlayerOptions(page);
+    } else {
+      showSheet('mushaf-player-options', {payload: {currentPage: page}});
+    }
   }, [playerOptions, page]);
 
   // Set verse highlight on mount, auto-clear after 3s, clear on unmount
@@ -375,12 +386,24 @@ export function MushafToolbar() {
   const handlePlay = useCallback(() => {
     const page = useMushafPlayerStore.getState().currentPage || 1;
     useMushafPlayerStore.setState({currentPage: page});
-    showSheet('mushaf-player-options', {
-      payload: {currentPage: page},
-    });
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativePlayerOptions(page);
+    } else {
+      showSheet('mushaf-player-options', {
+        payload: {currentPage: page},
+      });
+    }
   }, []);
 
   const handlePlayPause = useCallback(() => {
+    if (isNativeMushafAudioActive()) {
+      if (isPlaying) {
+        pauseNativeMushafAudio();
+      } else {
+        resumeNativeMushafAudio();
+      }
+      return;
+    }
     if (isPlaying) {
       mushafAudioService.pause();
       useMushafPlayerStore.getState().setPlaybackState('paused');
@@ -404,9 +427,13 @@ export function MushafToolbar() {
 
   const handleOptions = useCallback(() => {
     const page = useMushafPlayerStore.getState().currentPage || 1;
-    showSheet('mushaf-player-options', {
-      payload: {currentPage: page},
-    });
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativePlayerOptions(page);
+    } else {
+      showSheet('mushaf-player-options', {
+        payload: {currentPage: page},
+      });
+    }
   }, []);
 
   const handleSearch = useCallback(() => {

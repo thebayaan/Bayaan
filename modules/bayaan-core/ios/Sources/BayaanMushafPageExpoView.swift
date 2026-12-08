@@ -6,7 +6,7 @@ import UIKit
 
 /// Exact King Fahd Complex Surah Name QCF codepoints (`surah-name-qcf.ttf`)
 /// matching `Bayaan/constants/surahNameGlyphs.ts` 1:1.
-private enum BayaanSurahGlyphTable {
+enum BayaanSurahGlyphTable {
     static let dividerChar: UniChar = 0xE000
 
     static let qcfCodepoints: [UInt32] = [

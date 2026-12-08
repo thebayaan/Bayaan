@@ -411,6 +411,7 @@ final class BayaanStudyDatabaseHost {
     private var cachedSurahOffsets: [Int]? // cumulative verse count before surah (1-based)
     private var cachedSurahMetas: [SurahMeta]?
     private var cachedVerseToPage: [String: Int]?
+    private var cachedPageLineCounts: [Int: Int]?
 
     private static let wbwJoinedWords: [String: Int] = [
         "2:181": 3,
@@ -695,6 +696,101 @@ final class BayaanStudyDatabaseHost {
             }
         }
         return 1
+    }
+
+    func pageForVerse(verseKey: String) -> Int? {
+        let p = pageForVerse(verseKey)
+        return p >= 1 ? p : nil
+    }
+
+    func startPageForSurah(_ surah: Int) -> Int {
+        pageForVerse("\(max(1, min(114, surah))):1")
+    }
+
+    func firstVerseOnPage(_ page: Int) -> String? {
+        let clamped = max(1, min(604, page))
+        guard let linesDb = openReadOnly(
+            key: "dk_15lines",
+            candidates: [
+                "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db",
+                "assets/data/mushaf/digitalkhatt/digital-khatt-15-lines.db",
+            ]
+        ),
+        let wordsDb = openReadOnly(
+            key: "dk_hafs",
+            candidates: [
+                "databases/mushaf/digitalkhatt/digital-khatt-v2.db",
+                "assets/data/mushaf/digitalkhatt/digital-khatt-v2.db",
+            ]
+        ) else { return nil }
+
+        var firstWordId: Int32 = -1
+        var lStmt: OpaquePointer?
+        if sqlite3_prepare_v2(linesDb, "SELECT first_word_id FROM pages WHERE page_number = ? AND first_word_id IS NOT NULL ORDER BY line_number ASC LIMIT 1", -1, &lStmt, nil) == SQLITE_OK {
+            sqlite3_bind_int(lStmt, 1, Int32(clamped))
+            if sqlite3_step(lStmt) == SQLITE_ROW {
+                firstWordId = sqlite3_column_int(lStmt, 0)
+            }
+            sqlite3_finalize(lStmt)
+        }
+        guard firstWordId > 0 else { return nil }
+
+        var wStmt: OpaquePointer?
+        if sqlite3_prepare_v2(wordsDb, "SELECT surah, ayah FROM words WHERE id = ? LIMIT 1", -1, &wStmt, nil) == SQLITE_OK {
+            sqlite3_bind_int(wStmt, 1, firstWordId)
+            if sqlite3_step(wStmt) == SQLITE_ROW {
+                let s = Int(sqlite3_column_int(wStmt, 0))
+                let a = Int(sqlite3_column_int(wStmt, 1))
+                sqlite3_finalize(wStmt)
+                return "\(s):\(a)"
+            }
+            sqlite3_finalize(wStmt)
+        }
+        return nil
+    }
+
+    func firstSurahOnPage(_ page: Int) -> Int {
+        if let vk = firstVerseOnPage(page),
+           let sStr = vk.split(separator: ":").first,
+           let s = Int(sStr) {
+            return max(1, min(114, s))
+        }
+        return 1
+    }
+
+    func lineCountForPage(_ page: Int) -> Int {
+        lock.lock()
+        if let cached = cachedPageLineCounts {
+            lock.unlock()
+            return cached[page] ?? (page <= 2 ? 8 : 15)
+        }
+        lock.unlock()
+
+        var counts: [Int: Int] = [:]
+        counts.reserveCapacity(610)
+        if let linesDb = openReadOnly(
+            key: "dk_15lines",
+            candidates: [
+                "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db",
+                "assets/data/mushaf/digitalkhatt/digital-khatt-15-lines.db",
+            ]
+        ) {
+            var stmt: OpaquePointer?
+            if sqlite3_prepare_v2(linesDb, "SELECT page_number, COUNT(*) FROM pages GROUP BY page_number", -1, &stmt, nil) == SQLITE_OK {
+                while sqlite3_step(stmt) == SQLITE_ROW {
+                    let p = Int(sqlite3_column_int(stmt, 0))
+                    let c = Int(sqlite3_column_int(stmt, 1))
+                    if p >= 1 && c > 0 {
+                        counts[p] = c
+                    }
+                }
+                sqlite3_finalize(stmt)
+            }
+        }
+        lock.lock()
+        cachedPageLineCounts = counts
+        lock.unlock()
+        return counts[page] ?? (page <= 2 ? 8 : 15)
     }
 
     // MARK: - Digital Khatt Words

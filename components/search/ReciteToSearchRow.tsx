@@ -7,6 +7,10 @@ import {useTheme} from '@/hooks/useTheme';
 import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 import {moderateScale} from '@/utils/scale';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeWhichAyah,
+} from '@/services/mushaf/nativeMushafBridge';
 
 /**
  * "Recite to search": for readers who cannot type Arabic. Opens Which ayah?,
@@ -19,7 +23,11 @@ export function ReciteToSearchRow(): React.JSX.Element | null {
 
   function open(): void {
     Keyboard.dismiss();
-    showSheet('which-ayah');
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativeWhichAyah();
+    } else {
+      showSheet('which-ayah');
+    }
   }
 
   if (!RECITATION_AVAILABLE) return null;

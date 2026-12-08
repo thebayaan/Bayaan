@@ -48,6 +48,7 @@ import {parseVerseKey} from '@/services/mushaf/RewayahVerseMapService';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useReciterStore} from '@/store/reciterStore'; // @ai
+import {BayaanCore} from '@/modules/bayaan-core';
 import {resolveMushafAudioUrl} from '@/utils/mushafAudioUtils';
 import {
   parseVerseKeyListId, // @ai
@@ -1250,6 +1251,7 @@ export const useMushafPlayerStore = create<MushafPlayerStoreState>()(
         setRate: (rate: number) => {
           const clamped = Math.max(0.5, Math.min(2.0, rate));
           mushafAudioService.setRate(clamped);
+          BayaanCore.nativeAudioSetRate(clamped);
           set({rate: clamped});
         },
 
@@ -1427,12 +1429,19 @@ export const useMushafPlayerStore = create<MushafPlayerStoreState>()(
         },
 
         // @ai-start
-        nextVerse: () => engine.skipVerse(true),
-        previousVerse: () => engine.skipVerse(false),
+        nextVerse: () => {
+          BayaanCore.nativeAudioNextVerse();
+          engine.skipVerse(true);
+        },
+        previousVerse: () => {
+          BayaanCore.nativeAudioPreviousVerse();
+          engine.skipVerse(false);
+        },
         // @ai-end
 
         stop: () => {
           playbackSession++;
+          BayaanCore.nativeAudioStop();
           mushafAudioService.stop();
           set({
             ...CLEARED_VERSE,

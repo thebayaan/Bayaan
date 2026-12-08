@@ -232,7 +232,7 @@ final class BayaanVerseActionsHost: NSObject, UIAdaptivePresentationControllerDe
         let rowHeight = bayaanMS(12) * 2 + bayaanMS(18) + 2
         let estimatedHeight = 18 + bayaanMS(60) + CGFloat(totalRows) * rowHeight + CGFloat(3) * bayaanMS(12) + bayaanMS(16)
         self.currentFittedHeight = ceil(estimatedHeight)
-        let startsLarge = payload.wordStudyOnly || payload.initialScreen == "words"
+        let startsLarge = payload.wordStudyOnly || payload.initialScreen == "words" || payload.initialScreen == "share"
         self.currentIsLarge = startsLarge
 
         if UIDevice.current.userInterfaceIdiom == .pad {
@@ -350,7 +350,7 @@ private struct BayaanVerseActionsRootView: View {
         self.onDismissSheet = onDismissSheet
         let initial: BayaanVerseActionScreen? = (payload.wordStudyOnly || payload.initialScreen == "words")
             ? .wordStudy(initialWordKey: payload.initialWordKey)
-            : nil
+            : (payload.initialScreen == "share" ? .share : nil)
         _activeScreen = State(initialValue: initial)
         _lastWordKey = State(initialValue: payload.initialWordKey)
         _isBookmarked = State(initialValue: payload.isBookmarked)
@@ -527,6 +527,12 @@ private struct BayaanVerseActionsRootView: View {
                     ) {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         isBookmarked.toggle()
+                        let vks = payload.verseKeys
+                        let bm = isBookmarked
+                        let rew = payload.rewayah
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            BayaanAnnotationsStore.shared.setBookmarks(verseKeys: vks, bookmarked: bm, rewayahId: rew)
+                        }
                         onEmitAction([
                             "type": "toggleBookmark",
                             "verseKey": payload.verseKey,
@@ -551,6 +557,11 @@ private struct BayaanVerseActionsRootView: View {
                         if highlightColor != nil {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             highlightColor = nil
+                            let vks = payload.verseKeys
+                            let rew = payload.rewayah
+                            DispatchQueue.global(qos: .userInitiated).async {
+                                BayaanAnnotationsStore.shared.setHighlights(verseKeys: vks, color: nil, rewayahId: rew)
+                            }
                             onEmitAction([
                                 "type": "setHighlight",
                                 "verseKey": payload.verseKey,
@@ -765,6 +776,11 @@ private struct BayaanVerseActionsRootView: View {
                 theme: theme,
                 onPickColor: { picked in
                     highlightColor = picked
+                    let vks = payload.verseKeys
+                    let rew = payload.rewayah
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        BayaanAnnotationsStore.shared.setHighlights(verseKeys: vks, color: picked, rewayahId: rew)
+                    }
                     onEmitAction([
                         "type": "setHighlight",
                         "verseKey": payload.verseKey,
@@ -785,6 +801,12 @@ private struct BayaanVerseActionsRootView: View {
                 theme: theme,
                 onSave: { text in
                     noteText = text
+                    let vk = payload.verseKey
+                    let vks = payload.verseKeys
+                    let rew = payload.rewayah
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        BayaanAnnotationsStore.shared.saveNote(verseKey: vk, verseKeys: vks, content: text, rewayahId: rew)
+                    }
                     onEmitAction([
                         "type": "saveNote",
                         "verseKey": payload.verseKey,
@@ -798,7 +820,10 @@ private struct BayaanVerseActionsRootView: View {
             let host = BayaanStudyDatabaseHost.shared
             let ar = payload.verseKeys.map { host.getVerseArabicText(verseKey: $0, rewayah: payload.rewayah) }.joined(separator: " ")
             let tr = payload.verseKeys.map { host.getTranslation(verseKey: $0, editionId: theme.selectedTranslationId).text }.joined(separator: " ")
-            BayaanShareVerseView(
+            BayaanRichShareVerseView(
+                surahNumber: payload.surahNumber,
+                ayahNumber: payload.ayahNumber,
+                verseKeys: payload.verseKeys,
                 surahName: payload.surahName,
                 verseRefLabel: payload.verseRefText,
                 arabicText: ar,

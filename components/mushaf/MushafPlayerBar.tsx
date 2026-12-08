@@ -52,6 +52,14 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 const surahNameOf = (surah: number): string =>
   surah >= 1 && surah <= 114 ? getSurahDisplayName(SURAHS[surah - 1]) : '';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {
+  isNativeMushafAudioActive,
+  isNativeSwiftUISheetsEnabled,
+  pauseNativeMushafAudio,
+  resumeNativeMushafAudio,
+  showNativePlayerOptions,
+  startNativeMushafAudioFromStore,
+} from '@/services/mushaf/nativeMushafBridge';
 // @ai-end
 
 interface MushafPlayerBarProps {
@@ -122,16 +130,32 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
       store.setVerseRepeatCount(1);
       store.setRangeRepeatCount(1);
       useMushafPlayerStore.setState({currentPage});
-      store.startPlayback(currentPage);
+      if (isNativeSwiftUISheetsEnabled()) {
+        startNativeMushafAudioFromStore(currentPage);
+      } else {
+        store.startPlayback(currentPage);
+      }
     } else {
       useMushafPlayerStore.setState({currentPage});
-      showSheet('mushaf-player-options', {
-        payload: {currentPage},
-      });
+      if (isNativeSwiftUISheetsEnabled()) {
+        void showNativePlayerOptions(currentPage);
+      } else {
+        showSheet('mushaf-player-options', {
+          payload: {currentPage},
+        });
+      }
     }
   }, [currentPage]);
 
   const handlePlayPause = useCallback(() => {
+    if (isNativeMushafAudioActive()) {
+      if (isPlaying) {
+        pauseNativeMushafAudio();
+      } else {
+        resumeNativeMushafAudio();
+      }
+      return;
+    }
     if (isPlaying) {
       mushafAudioService.pause();
       useMushafPlayerStore.getState().setPlaybackState('paused');
@@ -155,16 +179,24 @@ export const MushafPlayerBar: React.FC<MushafPlayerBarProps> = ({
 
   const handleOptions = useCallback(() => {
     useMushafPlayerStore.setState({currentPage});
-    showSheet('mushaf-player-options', {
-      payload: {currentPage},
-    });
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativePlayerOptions(currentPage);
+    } else {
+      showSheet('mushaf-player-options', {
+        payload: {currentPage},
+      });
+    }
   }, [currentPage]);
 
   const handleChangeReciter = useCallback(() => {
     useMushafPlayerStore.setState({timestampError: null, currentPage});
-    showSheet('mushaf-player-options', {
-      payload: {currentPage},
-    });
+    if (isNativeSwiftUISheetsEnabled()) {
+      void showNativePlayerOptions(currentPage);
+    } else {
+      showSheet('mushaf-player-options', {
+        payload: {currentPage},
+      });
+    }
   }, [currentPage]);
 
   // Hide and reveal: show the next hidden word or ayah.

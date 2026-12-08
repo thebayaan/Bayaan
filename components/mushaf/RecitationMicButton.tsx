@@ -38,6 +38,11 @@ import type {SearchHint} from '@tilawa/core';
 import {SURAHS} from '@/data/surahData';
 import {useRecitationMarkAnnouncements} from './useRecitationMarkAnnouncements';
 import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeRecitationIntro,
+  showNativeRecitationSummary,
+} from '@/services/mushaf/nativeMushafBridge';
 
 const LEAVE_MUSHAF_UNLOAD_MS = 60 * 1000;
 
@@ -54,6 +59,9 @@ function pageVerseKeys(page: number): readonly string[] {
 
 /** First run: explain the feature before the mic prompt and the download. */
 async function confirmIntro(): Promise<boolean> {
+  if (isNativeSwiftUISheetsEnabled()) {
+    return showNativeRecitationIntro();
+  }
   const start = await showSheet('recitation-intro');
   return start === true;
 }
@@ -84,7 +92,11 @@ export function useRecitationFollowAlong(currentPage: number): void {
   useEffect(() => {
     if (!summary) return;
     clearRecitationSummary();
-    void showSheet('recitation-summary', {payload: {summary}});
+    if (isNativeSwiftUISheetsEnabled()) {
+      showNativeRecitationSummary(summary);
+    } else {
+      void showSheet('recitation-summary', {payload: {summary}});
+    }
   }, [summary]);
 
   useEffect(() => {

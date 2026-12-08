@@ -54,6 +54,10 @@ import {showToast} from '@/utils/toastUtils';
 import {showSheet} from '@/components/sheets/sheetControl';
 import {showVerseActions} from '@/components/sheets/showVerseActions';
 import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeRecitationMistake,
+} from '@/services/mushaf/nativeMushafBridge';
+import {
   computeLineAllahNameColorMaps,
   computeLineCharRuleMaps,
   computeLineTajweedMaps,
@@ -82,6 +86,8 @@ import {
 
 export interface RustMushafPagerHandle {
   scrollToPage: (page: number, animated?: boolean) => void;
+  scrollToSurah?: (surahId: number, animated?: boolean) => void;
+  scrollToVerse?: (verseKey: string, animated?: boolean) => void;
 }
 
 export interface RustMushafPagerProps {
@@ -94,6 +100,11 @@ export interface RustMushafPagerProps {
   bgColor: string;
   isBookLayout: boolean;
   metrics: MushafLayoutMetrics;
+  scrollDirection?: 'horizontal' | 'vertical';
+  facingPages?: boolean;
+  facingGap?: number;
+  contentTopInset?: number;
+  contentBottomInset?: number;
   onPageChanged: (page: number) => void;
   onTap?: () => void;
   onFirstContent?: () => void;
@@ -411,6 +422,11 @@ const RustMushafPager = forwardRef<RustMushafPagerHandle, RustMushafPagerProps>(
       bgColor,
       isBookLayout,
       metrics,
+      scrollDirection = 'horizontal',
+      facingPages = false,
+      facingGap = 12,
+      contentTopInset = 100,
+      contentBottomInset = 100,
       onPageChanged,
       onTap,
       onFirstContent,
@@ -473,8 +489,8 @@ const RustMushafPager = forwardRef<RustMushafPagerHandle, RustMushafPagerProps>(
 
     useImperativeHandle(
       ref,
-      () => ({
-        scrollToPage: (page: number, animated = false) => {
+      () => {
+        const goToPage = (page: number, animated = false) => {
           const clamped = Math.max(1, Math.min(totalPages, Math.round(page)));
           setPendingTargetPage(clamped === currentPage ? null : clamped);
           setScrollCmd(prev => ({
@@ -482,8 +498,24 @@ const RustMushafPager = forwardRef<RustMushafPagerHandle, RustMushafPagerProps>(
             animated,
             nonce: prev.nonce + 1,
           }));
-        },
-      }),
+        };
+        return {
+          scrollToPage: goToPage,
+          scrollToSurah: (surahId: number, animated = false) => {
+            const startPages = digitalKhattDataService.initialized
+              ? digitalKhattDataService.getSurahStartPages()
+              : {};
+            const p = startPages[surahId];
+            if (p) goToPage(p, animated);
+          },
+          scrollToVerse: (verseKey: string, animated = false) => {
+            const p = digitalKhattDataService.initialized
+              ? digitalKhattDataService.getPageForVerse(verseKey)
+              : 0;
+            if (p) goToPage(p, animated);
+          },
+        };
+      },
       [totalPages, currentPage],
     );
 
@@ -647,7 +679,11 @@ const RustMushafPager = forwardRef<RustMushafPagerHandle, RustMushafPagerProps>(
         const line = lines[lineIndex];
         const mark = line ? markAtChar(line, charIndex, marks) : null;
         if (mark) {
-          void showSheet('recitation-mistake', {payload: {mark}});
+          if (isNativeSwiftUISheetsEnabled()) {
+            showNativeRecitationMistake(mark);
+          } else {
+            void showSheet('recitation-mistake', {payload: {mark}});
+          }
           return;
         }
       }
@@ -803,6 +839,11 @@ const RustMushafPager = forwardRef<RustMushafPagerHandle, RustMushafPagerProps>(
         pageNumberBottom={pageNumberBottom}
         pageLabelsJson={pageLabelsJson}
         pageOverlaysJson={pageOverlaysJson}
+        scrollDirection={scrollDirection}
+        facingPages={facingPages}
+        facingGap={facingGap}
+        contentTopInset={contentTopInset}
+        contentBottomInset={contentBottomInset}
         onPageChanged={handleNativePageChanged}
         onTapEmpty={handleNativeTap}
         onVerseDragStart={handleDragStart}

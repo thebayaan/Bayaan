@@ -240,6 +240,11 @@ private struct PagerRenderConfig {
     var isBookLayout: Bool = true
     var symmetricEdges: Bool = false
     var centerShortPages: Bool = true
+    var isVertical: Bool = false
+    var facingPages: Bool = false
+    var facingGap: CGFloat = 12
+    var contentTopInset: CGFloat = 100
+    var contentBottomInset: CGFloat = 100
 
     var textColor: UIColor = .label
     var dividerColor: UIColor = .secondaryLabel
@@ -262,10 +267,9 @@ private struct PagerRenderConfig {
     var pageNumberBottom: CGFloat = 65
 }
 
-private final class BayaanMushafPagerCell: UICollectionViewCell {
-    static let reuseId = "BayaanMushafPagerCell"
-
-    private let pageContainer = UIView()
+/// Reusable single-page container shared by single-page cells (`BayaanMushafPagerCell`)
+/// and iPad landscape 2-page spread cells (`BayaanMushafSpreadCell`).
+private final class BayaanMushafSinglePageView: UIView {
     private let backdropView = BayaanBookCardBackdropView()
     let canvasView = BayaanMushafCanvasView()
     private let edgeOverlayView = BayaanBookEdgeOverlayView()
@@ -287,20 +291,17 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.clipsToBounds = true
-        pageContainer.clipsToBounds = false
-        contentView.addSubview(pageContainer)
-
-        pageContainer.addSubview(backdropView)
-        pageContainer.addSubview(canvasView)
-        pageContainer.addSubview(edgeOverlayView)
+        clipsToBounds = false
+        addSubview(backdropView)
+        addSubview(canvasView)
+        addSubview(edgeOverlayView)
 
         for label in [surahLabel, juzLabel, pageNumberLabel] {
             label.font = Self.labelFont
             label.numberOfLines = 1
             label.isUserInteractionEnabled = false
             label.backgroundColor = .clear
-            pageContainer.addSubview(label)
+            addSubview(label)
         }
         surahLabel.textAlignment = .left
         surahLabel.lineBreakMode = .byTruncatingTail
@@ -313,8 +314,7 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override func prepareForReuse() {
-        super.prepareForReuse()
+    func prepareForReuse() {
         shapeGeneration &+= 1
         lastShapeKey = nil
         boundPageNumber = 0
@@ -329,17 +329,24 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
     }
 
     private func layoutPageSubviews() {
-        let pageW = currentConfig.pageWidth > 1 ? currentConfig.pageWidth : contentView.bounds.width
-        let pageH = contentView.bounds.height
-        pageContainer.frame = CGRect(x: currentConfig.pageOffsetX, y: 0, width: pageW, height: pageH)
-        let containerBounds = pageContainer.bounds
+        let containerBounds = bounds
+        let pageW = containerBounds.width
+        let pageH = containerBounds.height
 
         backdropView.frame = containerBounds
         canvasView.frame = containerBounds
         edgeOverlayView.frame = containerBounds
 
+        let hideChrome = currentConfig.isVertical
+        backdropView.isHidden = hideChrome
+        edgeOverlayView.isHidden = hideChrome
+        surahLabel.isHidden = hideChrome
+        juzLabel.isHidden = hideChrome
+        pageNumberLabel.isHidden = hideChrome
+        if hideChrome { return }
+
         let isRightPage = (boundPageNumber % 2) == 1
-        let useSymmetric = currentConfig.isBookLayout && currentConfig.symmetricEdges
+        let useSymmetric = currentConfig.isBookLayout && currentConfig.symmetricEdges && !currentConfig.facingPages
         let rawMarginLeft: CGFloat = isRightPage
             ? BayaanBookEdgeConstants.pageEdgeInnerMargin
             : BayaanBookEdgeConstants.pageEdgeOuterMargin
@@ -394,23 +401,21 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
         currentConfig = config
 
         let isRightPage = (pageNumber % 2) == 1
-        let useSymmetric = config.isBookLayout && config.symmetricEdges
+        let useSymmetric = config.isBookLayout && config.symmetricEdges && !config.facingPages
         let rawMarginLeft: CGFloat = isRightPage
             ? BayaanBookEdgeConstants.pageEdgeInnerMargin
             : BayaanBookEdgeConstants.pageEdgeOuterMargin
-        let effectiveMarginLeft: CGFloat = (config.isBookLayout && !useSymmetric)
+        let effectiveMarginLeft: CGFloat = (!config.isVertical && config.isBookLayout && !useSymmetric)
             ? rawMarginLeft
             : config.paddingHorizontal
 
-        contentView.backgroundColor = config.isBookLayout ? config.bgColor : config.cardColor
-
-        backdropView.isBookLayout = config.isBookLayout
+        backdropView.isBookLayout = config.isBookLayout && !config.isVertical
         backdropView.isRightPage = isRightPage
         backdropView.symmetricEdges = useSymmetric
         backdropView.safeAreaTop = config.safeAreaTop
         backdropView.cardColor = config.cardColor
 
-        edgeOverlayView.isBookLayout = config.isBookLayout
+        edgeOverlayView.isBookLayout = config.isBookLayout && !config.isVertical
         edgeOverlayView.isRightPage = isRightPage
         edgeOverlayView.symmetricEdges = useSymmetric
         edgeOverlayView.safeAreaTop = config.safeAreaTop
@@ -432,11 +437,13 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
         state.darkMode = config.darkMode
         state.tajweedEnabled = config.tajweedEnabled
         state.arabicTextWeight = config.arabicTextWeight
-        state.disableShortPageCentering = !config.centerShortPages
+        state.disableShortPageCentering = config.isVertical || !config.centerShortPages
         state.contentWidth = config.contentWidth
-        state.contentHeight = config.contentHeight
+        state.contentHeight = config.isVertical
+            ? CGFloat(BayaanStudyDatabaseHost.shared.lineCountForPage(pageNumber)) * config.baseLineHeight
+            : config.contentHeight
         state.contentMarginLeft = effectiveMarginLeft
-        state.paddingTop = config.paddingTop
+        state.paddingTop = config.isVertical ? 0 : config.paddingTop
         state.paddingHorizontal = config.paddingHorizontal
         state.baseLineHeight = config.baseLineHeight
         state.useUnifiedLineHighlights = true
@@ -501,7 +508,6 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
             return
         }
 
-        // Clear stale glyph tree before async fill if switching page/rewayah
         if canvasView.state.shapedPage?.pageNumber != page {
             canvasView.state.shapedPage = nil
         }
@@ -521,6 +527,162 @@ private final class BayaanMushafPagerCell: UICollectionViewCell {
             if shaped != nil {
                 self.onPageReady?(Int(page), false)
             }
+        }
+    }
+}
+
+private final class BayaanMushafPagerCell: UICollectionViewCell {
+    static let reuseId = "BayaanMushafPagerCell"
+
+    let pageView = BayaanMushafSinglePageView()
+    private var currentConfig = PagerRenderConfig()
+
+    var boundPageNumber: Int { pageView.boundPageNumber }
+    var canvasView: BayaanMushafCanvasView { pageView.canvasView }
+    var onPageReady: ((Int, Bool) -> Void)? {
+        get { pageView.onPageReady }
+        set { pageView.onPageReady = newValue }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.clipsToBounds = true
+        contentView.addSubview(pageView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        pageView.prepareForReuse()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let pageW = currentConfig.pageWidth > 1 ? currentConfig.pageWidth : contentView.bounds.width
+        let offsetX = currentConfig.isVertical
+            ? max(0, (contentView.bounds.width - pageW) * 0.5)
+            : currentConfig.pageOffsetX
+        pageView.frame = CGRect(x: offsetX, y: 0, width: pageW, height: contentView.bounds.height)
+    }
+
+    func configure(
+        pageNumber: Int,
+        config: PagerRenderConfig,
+        surahText: String,
+        juzText: String,
+        pageText: String,
+        overlay: PagerPageOverlayData?
+    ) {
+        currentConfig = config
+        contentView.backgroundColor = config.isVertical
+            ? .clear
+            : (config.isBookLayout ? config.bgColor : config.cardColor)
+        setNeedsLayout()
+        layoutIfNeeded()
+        pageView.configure(
+            pageNumber: pageNumber,
+            config: config,
+            surahText: surahText,
+            juzText: juzText,
+            pageText: pageText,
+            overlay: overlay
+        )
+    }
+
+    func applyOverlay(_ overlay: PagerPageOverlayData?) {
+        pageView.applyOverlay(overlay)
+    }
+}
+
+/// iPad landscape 2-page spread cell: renders `[ even-left | facingGap | odd-right ]` natively.
+private final class BayaanMushafSpreadCell: UICollectionViewCell {
+    static let reuseId = "BayaanMushafSpreadCell"
+
+    let leftPageView = BayaanMushafSinglePageView()
+    let rightPageView = BayaanMushafSinglePageView()
+    private var currentConfig = PagerRenderConfig()
+    private var hasLeftPage = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.clipsToBounds = true
+        contentView.addSubview(leftPageView)
+        contentView.addSubview(rightPageView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        leftPageView.prepareForReuse()
+        rightPageView.prepareForReuse()
+        hasLeftPage = false
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let pageW = currentConfig.pageWidth > 1 ? currentConfig.pageWidth : (contentView.bounds.width * 0.5)
+        let gap = currentConfig.facingGap
+        let totalW = pageW * 2 + gap
+        let startX = max(0, (contentView.bounds.width - totalW) * 0.5)
+        let h = contentView.bounds.height
+        leftPageView.frame = CGRect(x: startX, y: 0, width: pageW, height: h)
+        rightPageView.frame = CGRect(x: startX + pageW + gap, y: 0, width: pageW, height: h)
+        leftPageView.isHidden = !hasLeftPage
+    }
+
+    func configure(
+        rightPage: Int,
+        leftPage: Int?,
+        config: PagerRenderConfig,
+        labelsFor: (Int) -> (surah: String, juz: String, page: String),
+        overlayFor: (Int) -> PagerPageOverlayData?
+    ) {
+        currentConfig = config
+        hasLeftPage = (leftPage != nil)
+        contentView.backgroundColor = config.isBookLayout ? config.bgColor : config.cardColor
+        setNeedsLayout()
+        layoutIfNeeded()
+
+        let rLabels = labelsFor(rightPage)
+        rightPageView.configure(
+            pageNumber: rightPage,
+            config: config,
+            surahText: rLabels.surah,
+            juzText: rLabels.juz,
+            pageText: rLabels.page,
+            overlay: overlayFor(rightPage)
+        )
+        if let lp = leftPage {
+            leftPageView.isHidden = false
+            let lLabels = labelsFor(lp)
+            leftPageView.configure(
+                pageNumber: lp,
+                config: config,
+                surahText: lLabels.surah,
+                juzText: lLabels.juz,
+                pageText: lLabels.page,
+                overlay: overlayFor(lp)
+            )
+        } else {
+            leftPageView.isHidden = true
+            leftPageView.prepareForReuse()
+        }
+    }
+
+    func applyOverlays(overlayFor: (Int) -> PagerPageOverlayData?) {
+        if rightPageView.boundPageNumber > 0 {
+            rightPageView.applyOverlay(overlayFor(rightPageView.boundPageNumber))
+        }
+        if hasLeftPage, leftPageView.boundPageNumber > 0 {
+            leftPageView.applyOverlay(overlayFor(leftPageView.boundPageNumber))
         }
     }
 }
@@ -569,12 +731,88 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         config.script == .indoPak ? 610 : 604
     }
 
+    private var spreadCount: Int {
+        (totalPages + 1) / 2
+    }
+
+    private var layoutModeDirty: Bool = false
+    private var verticalOffsets: [CGFloat] = []
+
+    private func rebuildVerticalOffsetsIfNeeded() {
+        guard config.isVertical else { return }
+        var out: [CGFloat] = []
+        out.reserveCapacity(totalPages + 1)
+        var y: CGFloat = 0
+        out.append(0)
+        for p in 1...totalPages {
+            let lines = CGFloat(BayaanStudyDatabaseHost.shared.lineCountForPage(p))
+            y += lines * config.baseLineHeight
+            out.append(y)
+        }
+        verticalOffsets = out
+    }
+
     private func pageNumber(forItem index: Int) -> Int {
-        max(1, min(totalPages, totalPages - index))
+        if config.isVertical {
+            return max(1, min(totalPages, index + 1))
+        }
+        if config.facingPages {
+            let spreadIndex = max(0, min(spreadCount - 1, spreadCount - 1 - index))
+            return min(totalPages, spreadIndex * 2 + 1)
+        }
+        return max(1, min(totalPages, totalPages - index))
     }
 
     private func itemIndex(forPage page: Int) -> Int {
-        max(0, min(totalPages - 1, totalPages - page))
+        let clamped = max(1, min(totalPages, page))
+        if config.isVertical {
+            return clamped - 1
+        }
+        if config.facingPages {
+            let spreadIndex = (clamped - 1) / 2
+            return max(0, min(spreadCount - 1, spreadCount - 1 - spreadIndex))
+        }
+        return max(0, min(totalPages - 1, totalPages - clamped))
+    }
+
+    private func contentOffset(forPage page: Int) -> CGPoint {
+        let clamped = max(1, min(totalPages, page))
+        if config.isVertical {
+            if verticalOffsets.count < totalPages + 1 {
+                rebuildVerticalOffsetsIfNeeded()
+            }
+            let rawY = verticalOffsets[clamped - 1]
+            return CGPoint(x: 0, y: rawY - config.contentTopInset)
+        }
+        let x = CGFloat(itemIndex(forPage: clamped)) * bounds.width
+        return CGPoint(x: x, y: 0)
+    }
+
+    private func applyCollectionLayoutMode() {
+        if config.isVertical {
+            layout.scrollDirection = .vertical
+            collectionView.isPagingEnabled = false
+            collectionView.alwaysBounceVertical = true
+            collectionView.alwaysBounceHorizontal = false
+            collectionView.decelerationRate = .normal
+            collectionView.contentInset = UIEdgeInsets(
+                top: config.contentTopInset,
+                left: 0,
+                bottom: config.contentBottomInset,
+                right: 0
+            )
+            rebuildVerticalOffsetsIfNeeded()
+        } else {
+            layout.scrollDirection = .horizontal
+            collectionView.isPagingEnabled = true
+            collectionView.alwaysBounceVertical = false
+            collectionView.alwaysBounceHorizontal = true
+            collectionView.decelerationRate = .fast
+            collectionView.contentInset = .zero
+            if bounds.width > 1 && bounds.height > 1 {
+                layout.itemSize = bounds.size
+            }
+        }
     }
 
     public required init(appContext: AppContext? = nil) {
@@ -593,6 +831,7 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(BayaanMushafPagerCell.self, forCellWithReuseIdentifier: BayaanMushafPagerCell.reuseId)
+        collectionView.register(BayaanMushafSpreadCell.self, forCellWithReuseIdentifier: BayaanMushafSpreadCell.reuseId)
         collectionView.isPagingEnabled = true
         collectionView.showsHorizontalScrollIndicator = false
         collectionView.showsVerticalScrollIndicator = false
@@ -615,15 +854,16 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
 
         if sizeChanged {
             lastLaidOutSize = bounds.size
-            layout.itemSize = bounds.size
+            if !config.isVertical {
+                layout.itemSize = bounds.size
+            }
             collectionView.frame = bounds
             layout.invalidateLayout()
             collectionView.layoutIfNeeded()
 
             if didApplyInitialScroll {
                 let anchorPage = pendingProgrammaticTarget ?? currentReportedPage
-                let x = CGFloat(itemIndex(forPage: anchorPage)) * bounds.width
-                collectionView.setContentOffset(CGPoint(x: x, y: 0), animated: false)
+                collectionView.setContentOffset(contentOffset(forPage: anchorPage), animated: false)
             }
         }
 
@@ -637,9 +877,10 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         let startPage = max(1, min(totalPages, initialPage))
         currentReportedPage = startPage
         didApplyInitialScroll = true
+        applyCollectionLayoutMode()
+        collectionView.reloadData()
         collectionView.layoutIfNeeded()
-        let x = CGFloat(itemIndex(forPage: startPage)) * bounds.width
-        collectionView.setContentOffset(CGPoint(x: x, y: 0), animated: false)
+        collectionView.setContentOffset(contentOffset(forPage: startPage), animated: false)
         // Ensure visible cells have fresh config after jumping to initialPage
         refreshVisibleCells(fullConfig: true)
     }
@@ -647,9 +888,22 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
     /// Called by Expo 58's `OnViewDidUpdateProps` once ALL props in a React commit are applied.
     func didFinishUpdatingProps() {
         hasReceivedProps = true
-        backgroundColor = config.isBookLayout ? config.bgColor : config.cardColor
+        backgroundColor = config.isVertical
+            ? config.bgColor
+            : (config.isBookLayout ? config.bgColor : config.cardColor)
+
+        if layoutModeDirty && didApplyInitialScroll {
+            layoutModeDirty = false
+            applyCollectionLayoutMode()
+            collectionView.reloadData()
+            collectionView.layoutIfNeeded()
+            let anchor = pendingProgrammaticTarget ?? currentReportedPage
+            collectionView.setContentOffset(contentOffset(forPage: anchor), animated: false)
+            visualConfigDirty = true
+        }
 
         if !didApplyInitialScroll && bounds.width > 1 {
+            layoutModeDirty = false
             applyInitialScrollPosition()
         }
 
@@ -662,6 +916,10 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         if visualConfigDirty {
             visualConfigDirty = false
             overlaysDirty = false
+            if config.isVertical {
+                rebuildVerticalOffsetsIfNeeded()
+                layout.invalidateLayout()
+            }
             refreshVisibleCells(fullConfig: true)
         } else if overlaysDirty {
             overlaysDirty = false
@@ -677,12 +935,14 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             return
         }
 
-        let targetX = CGFloat(itemIndex(forPage: clamped)) * bounds.width
-        let alreadyThere = abs(collectionView.contentOffset.x - targetX) < 1.0
+        let targetOffset = contentOffset(forPage: clamped)
+        let alreadyThere = config.isVertical
+            ? abs(collectionView.contentOffset.y - targetOffset.y) < 1.0
+            : abs(collectionView.contentOffset.x - targetOffset.x) < 1.0
 
         if !animated || alreadyThere {
             pendingProgrammaticTarget = nil
-            collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: false)
+            collectionView.setContentOffset(targetOffset, animated: false)
             collectionView.layoutIfNeeded()
             if currentReportedPage != clamped {
                 currentReportedPage = clamped
@@ -691,31 +951,20 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             refreshVisibleCells(fullConfig: true)
         } else {
             pendingProgrammaticTarget = clamped
-            collectionView.setContentOffset(CGPoint(x: targetX, y: 0), animated: true)
+            collectionView.setContentOffset(targetOffset, animated: true)
         }
     }
 
-    private func refreshVisibleCells(fullConfig: Bool) {
-        for cell in collectionView.visibleCells {
-            guard let pagerCell = cell as? BayaanMushafPagerCell,
-                  let indexPath = collectionView.indexPath(for: cell)
-            else { continue }
-            let page = pageNumber(forItem: indexPath.item)
-            if fullConfig {
-                configureCell(pagerCell, forPage: page)
-            } else {
-                pagerCell.applyOverlay(pageOverlays[page])
-            }
-        }
-    }
-
-    private func configureCell(_ cell: BayaanMushafPagerCell, forPage page: Int) {
+    private func labelsFor(page: Int) -> (surah: String, juz: String, page: String) {
         let idx = page - 1
         let surahText = (idx >= 0 && idx < surahLabels.count) ? surahLabels[idx] : ""
         let juzText = (idx >= 0 && idx < juzLabels.count) ? juzLabels[idx] : ""
         let pageText = (idx >= 0 && idx < pageLabels.count) ? pageLabels[idx] : "\(page)"
+        return (surahText, juzText, pageText)
+    }
 
-        cell.onPageReady = { [weak self] readyPage, cacheHit in
+    private func wirePageCallbacks(_ pageView: BayaanMushafSinglePageView) {
+        pageView.onPageReady = { [weak self] readyPage, cacheHit in
             guard let self else { return }
             if !self.didLogInitialReady && readyPage == self.currentReportedPage {
                 self.didLogInitialReady = true
@@ -731,20 +980,20 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             self.onPageReady(["pageNumber": readyPage, "cacheHit": cacheHit])
         }
 
-        cell.canvasView.onTapLineChar = { [weak self, weak cell] lineIndex, charIndex in
-            guard let self, let cell else { return }
+        pageView.canvasView.onTapLineChar = { [weak self, weak pageView] lineIndex, charIndex in
+            guard let self, let pageView else { return }
             self.onTapEmpty([
-                "pageNumber": cell.boundPageNumber,
+                "pageNumber": pageView.boundPageNumber,
                 "lineIndex": lineIndex,
                 "charIndex": charIndex,
             ])
         }
 
-        cell.canvasView.onVerseDragStart = { [weak self, weak cell] hit in
-            guard let self, let cell else { return }
+        pageView.canvasView.onVerseDragStart = { [weak self, weak pageView] hit in
+            guard let self, let pageView else { return }
             self.collectionView.isScrollEnabled = false
             self.onVerseDragStart([
-                "pageNumber": cell.boundPageNumber,
+                "pageNumber": pageView.boundPageNumber,
                 "verseKey": "\(hit.surah):\(hit.ayah)",
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
@@ -754,10 +1003,10 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             ])
         }
 
-        cell.canvasView.onVerseDragUpdate = { [weak self, weak cell] hit in
-            guard let self, let cell else { return }
+        pageView.canvasView.onVerseDragUpdate = { [weak self, weak pageView] hit in
+            guard let self, let pageView else { return }
             self.onVerseDragUpdate([
-                "pageNumber": cell.boundPageNumber,
+                "pageNumber": pageView.boundPageNumber,
                 "verseKey": "\(hit.surah):\(hit.ayah)",
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
@@ -767,11 +1016,11 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
             ])
         }
 
-        cell.canvasView.onVerseDragEnd = { [weak self, weak cell] hit in
-            guard let self, let cell else { return }
+        pageView.canvasView.onVerseDragEnd = { [weak self, weak pageView] hit in
+            guard let self, let pageView else { return }
             self.collectionView.isScrollEnabled = true
             self.onVerseDragEnd([
-                "pageNumber": cell.boundPageNumber,
+                "pageNumber": pageView.boundPageNumber,
                 "verseKey": "\(hit.surah):\(hit.ayah)",
                 "surah": Int(hit.surah),
                 "ayah": Int(hit.ayah),
@@ -780,27 +1029,78 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
                 "charIndex": hit.charIndex,
             ])
         }
+    }
 
+    private func refreshVisibleCells(fullConfig: Bool) {
+        for cell in collectionView.visibleCells {
+            guard let indexPath = collectionView.indexPath(for: cell) else { continue }
+            if let spreadCell = cell as? BayaanMushafSpreadCell {
+                let rightPage = pageNumber(forItem: indexPath.item)
+                let leftPage = (rightPage + 1 <= totalPages) ? (rightPage + 1) : nil
+                if fullConfig {
+                    configureSpreadCell(spreadCell, rightPage: rightPage, leftPage: leftPage)
+                } else {
+                    spreadCell.applyOverlays { self.pageOverlays[$0] }
+                }
+            } else if let pagerCell = cell as? BayaanMushafPagerCell {
+                let page = pageNumber(forItem: indexPath.item)
+                if fullConfig {
+                    configureCell(pagerCell, forPage: page)
+                } else {
+                    pagerCell.applyOverlay(pageOverlays[page])
+                }
+            }
+        }
+    }
+
+    private func configureCell(_ cell: BayaanMushafPagerCell, forPage page: Int) {
+        let lbl = labelsFor(page: page)
+        wirePageCallbacks(cell.pageView)
         cell.configure(
             pageNumber: page,
             config: config,
-            surahText: surahText,
-            juzText: juzText,
-            pageText: pageText,
+            surahText: lbl.surah,
+            juzText: lbl.juz,
+            pageText: lbl.page,
             overlay: pageOverlays[page]
+        )
+    }
+
+    private func configureSpreadCell(_ cell: BayaanMushafSpreadCell, rightPage: Int, leftPage: Int?) {
+        wirePageCallbacks(cell.rightPageView)
+        wirePageCallbacks(cell.leftPageView)
+        cell.configure(
+            rightPage: rightPage,
+            leftPage: leftPage,
+            config: config,
+            labelsFor: { self.labelsFor(page: $0) },
+            overlayFor: { self.pageOverlays[$0] }
         )
     }
 
     // MARK: - UICollectionViewDataSource & Delegate
 
     public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        totalPages
+        (!config.isVertical && config.facingPages) ? spreadCount : totalPages
     }
 
     public func collectionView(
         _ collectionView: UICollectionView,
         cellForItemAt indexPath: IndexPath
     ) -> UICollectionViewCell {
+        if !config.isVertical && config.facingPages {
+            guard let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: BayaanMushafSpreadCell.reuseId,
+                for: indexPath
+            ) as? BayaanMushafSpreadCell else {
+                return UICollectionViewCell()
+            }
+            let rightPage = pageNumber(forItem: indexPath.item)
+            let leftPage = (rightPage + 1 <= totalPages) ? (rightPage + 1) : nil
+            configureSpreadCell(cell, rightPage: rightPage, leftPage: leftPage)
+            return cell
+        }
+
         guard let cell = collectionView.dequeueReusableCell(
             withReuseIdentifier: BayaanMushafPagerCell.reuseId,
             for: indexPath
@@ -817,7 +1117,12 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
-        bounds.size
+        if config.isVertical {
+            let page = pageNumber(forItem: indexPath.item)
+            let lines = CGFloat(BayaanStudyDatabaseHost.shared.lineCountForPage(page))
+            return CGSize(width: max(1, bounds.width), height: max(40, lines * config.baseLineHeight))
+        }
+        return bounds.size
     }
 
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -854,9 +1159,30 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
 
     private func reportPageFromCurrentOffset() {
         guard bounds.width > 1 else { return }
-        let rawIndex = Int(round(collectionView.contentOffset.x / bounds.width))
-        let clampedIndex = max(0, min(totalPages - 1, rawIndex))
-        let page = pageNumber(forItem: clampedIndex)
+        let page: Int
+        if config.isVertical {
+            if verticalOffsets.count < totalPages + 1 {
+                rebuildVerticalOffsetsIfNeeded()
+            }
+            // Probe at top-third of viewport (matches VERTICAL_READER_VIEWABILITY)
+            let probeY = collectionView.contentOffset.y + config.contentTopInset + bounds.height * 0.25
+            var lo = 0
+            var hi = totalPages - 1
+            while lo < hi {
+                let mid = (lo + hi + 1) / 2
+                if verticalOffsets[mid] <= probeY {
+                    lo = mid
+                } else {
+                    hi = mid - 1
+                }
+            }
+            page = max(1, min(totalPages, lo + 1))
+        } else {
+            let maxItem = (config.facingPages ? spreadCount : totalPages) - 1
+            let rawIndex = Int(round(collectionView.contentOffset.x / bounds.width))
+            let clampedIndex = max(0, min(maxItem, rawIndex))
+            page = pageNumber(forItem: clampedIndex)
+        }
         if page != currentReportedPage {
             currentReportedPage = page
             onPageChanged(["pageNumber": page])
@@ -864,6 +1190,40 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
     }
 
     // MARK: - Prop Setters
+
+    func setScrollDirection(_ value: String?) {
+        let nextVertical = (value == "vertical")
+        guard nextVertical != config.isVertical else { return }
+        config.isVertical = nextVertical
+        layoutModeDirty = true
+    }
+
+    func setFacingPages(_ value: Bool) {
+        guard value != config.facingPages else { return }
+        config.facingPages = value
+        layoutModeDirty = true
+    }
+
+    func setFacingGap(_ value: Double) {
+        let next = CGFloat(max(0, value))
+        guard abs(next - config.facingGap) > 0.25 else { return }
+        config.facingGap = next
+        visualConfigDirty = true
+    }
+
+    func setContentTopInset(_ value: Double) {
+        let next = CGFloat(max(0, value))
+        guard abs(next - config.contentTopInset) > 0.25 else { return }
+        config.contentTopInset = next
+        if config.isVertical { layoutModeDirty = true }
+    }
+
+    func setContentBottomInset(_ value: Double) {
+        let next = CGFloat(max(0, value))
+        guard abs(next - config.contentBottomInset) > 0.25 else { return }
+        config.contentBottomInset = next
+        if config.isVertical { layoutModeDirty = true }
+    }
 
     func setInitialPage(_ value: Int) {
         let clamped = max(1, min(610, value))
@@ -893,12 +1253,14 @@ public final class BayaanMushafPagerExpoView: ExpoView, UICollectionViewDataSour
         config.script = BayaanCoreEngineHost.parseScript(nextRaw)
         visualConfigDirty = true
         if totalPages != oldTotal {
+            if config.isVertical {
+                rebuildVerticalOffsetsIfNeeded()
+            }
             collectionView.reloadData()
             if didApplyInitialScroll && bounds.width > 1 {
                 let anchor = min(currentReportedPage, totalPages)
                 currentReportedPage = anchor
-                let x = CGFloat(itemIndex(forPage: anchor)) * bounds.width
-                collectionView.setContentOffset(CGPoint(x: x, y: 0), animated: false)
+                collectionView.setContentOffset(contentOffset(forPage: anchor), animated: false)
             }
         }
     }

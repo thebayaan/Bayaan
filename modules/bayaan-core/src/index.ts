@@ -266,12 +266,127 @@ export interface BayaanMushafPagerViewProps extends ViewProps {
   pageNumberBottom: number;
   pageLabelsJson: string;
   pageOverlaysJson: string;
+  scrollDirection?: 'horizontal' | 'vertical';
+  facingPages?: boolean;
+  facingGap?: number;
+  contentTopInset?: number;
+  contentBottomInset?: number;
   onPageChanged?: (event: PageChangedEvent) => void;
   onTapEmpty?: (event: PagerTapLineCharEvent) => void;
   onVerseDragStart?: (event: PagerWordGestureEvent) => void;
   onVerseDragUpdate?: (event: PagerWordGestureEvent) => void;
   onVerseDragEnd?: (event: PagerWordGestureEvent) => void;
   onPageReady?: (event: PageReadyEvent) => void;
+}
+
+export interface BayaanQCFPageViewProps extends ViewProps {
+  pageNumber: number;
+  darkMode?: boolean;
+  tajweedEnabled?: boolean;
+  textColor: string;
+  dividerColor: string;
+  arabicTextWeight?: BayaanArabicTextWeight;
+  contentWidth: number;
+  contentHeight: number;
+  contentMarginLeft: number;
+  paddingTop: number;
+  baseLineHeight: number;
+  centerOpeningPages?: boolean;
+  selectedVerseKeys?: string[];
+  activePlayingVerseKey?: string | null;
+  highlightsJson?: string;
+  onTapEmpty?: () => void;
+  onLongPressVerse?: (event: {
+    nativeEvent: {
+      surah: number;
+      ayah: number;
+      wordPosition: number;
+      verseKey: string;
+    };
+  }) => void;
+  onPageReady?: (event: PageReadyEvent) => void;
+}
+
+export interface BayaanReadingListViewProps extends ViewProps {
+  scrollDirection?: 'horizontal' | 'vertical';
+  initialPage: number;
+  currentPage?: number;
+  targetPage?: number;
+  scrollNonce?: number;
+  darkMode?: boolean;
+  isBookLayout?: boolean;
+  rewayah?: string;
+  script?: BayaanMushafScript;
+  selectedTranslationId?: string;
+  showTranslation?: boolean;
+  showTransliteration?: boolean;
+  showWBW?: boolean;
+  wbwShowTranslation?: boolean;
+  wbwShowTransliteration?: boolean;
+  arabicFontSize?: number;
+  translationFontSize?: number;
+  transliterationFontSize?: number;
+  activePlayingVerseKey?: string | null;
+  textColor: string;
+  labelColor: string;
+  borderColor: string;
+  cardColor: string;
+  bgColor: string;
+  topInset?: number;
+  bottomInset?: number;
+  onPageChanged?: (event: {
+    nativeEvent: {page: number; surah: number; ayah?: number; verseKey?: string};
+  }) => void;
+  onTapEmpty?: () => void;
+  onOpenVerseActions?: (event: {
+    nativeEvent: {
+      surahNumber: number;
+      ayahNumber: number;
+      verseKey: string;
+      verseKeys: string[];
+    };
+  }) => void;
+}
+
+export interface NativeReadingOptionEvent {
+  type: string;
+  value?: any;
+}
+
+export interface NativePlayerOptionEvent {
+  type: string;
+  [key: string]: any;
+}
+
+export interface NativeAudioStateEvent {
+  type: string;
+  playbackState?: string;
+  surah?: number;
+  ayah?: number;
+  verseKey?: string;
+  wordPosition?: number;
+  inBasmala?: boolean;
+  currentTimeMs?: number;
+  durationMs?: number;
+  error?: string;
+}
+
+export interface NativeRecitationSheetEvent {
+  type: string;
+  kind?: string;
+  [key: string]: any;
+}
+
+export interface NativeTranslationsSettingsEvent {
+  type:
+    | 'selectTranslation'
+    | 'selectTafseer'
+    | 'downloadTranslation'
+    | 'downloadTafseer'
+    | 'deleteTranslation'
+    | 'deleteTafseer'
+    | 'dismissed';
+  identifier?: string;
 }
 
 export interface NativeVerseActionEvent {
@@ -397,6 +512,9 @@ interface BayaanCoreNativeModule {
     rewayah: string,
   ): Promise<TilawaStartSessionResult>;
   tilawaStopSession(): Promise<void>;
+  tilawaHoldSession(): void;
+  tilawaReleaseSession(): void;
+  tilawaSetMistakeHaptics(enabled: boolean): void;
   tilawaLoadNativeV1(
     modelPath: string,
     refPath: string,
@@ -415,6 +533,31 @@ interface BayaanCoreNativeModule {
   dismissNativeVerseActions(): void;
   presentNativeMushafSearch(payload: Record<string, any>): void;
   dismissNativeMushafSearch(): void;
+  presentNativeReadingOptions(payload: Record<string, any>): void;
+  dismissNativeReadingOptions(): void;
+  presentNativePlayerOptions(payload: Record<string, any>): void;
+  dismissNativePlayerOptions(): void;
+  nativeAudioStart(payload: Record<string, any>): void;
+  nativeAudioPause(): void;
+  nativeAudioResume(): void;
+  nativeAudioStop(): void;
+  nativeAudioSetRate(rate: number): void;
+  nativeAudioNextVerse(): void;
+  nativeAudioPreviousVerse(): void;
+  shareMushafPageNative(page: number, isDarkMode: boolean): void;
+  presentNativeRecitationSheet(kind: string, payload: Record<string, any>): void;
+  updateNativeRecitationPractice(payload: Record<string, any>): void;
+  updateNativeWhichAyah(payload: Record<string, any>): void;
+  dismissNativeRecitationSheet(): void;
+  presentNativeTranslationsSettings(payload: Record<string, any>): void;
+  updateNativeTranslationsProgress(
+    kind: string,
+    id: string,
+    progress: number,
+    done: boolean,
+    failed: boolean,
+  ): void;
+  dismissNativeTranslationsSettings(): void;
   addListener(
     eventName: string,
     listener: (...args: any[]) => void,
@@ -429,6 +572,10 @@ const NativeBayaanCore: BayaanCoreNativeModule | null =
 let NativeMushafPageView: React.ComponentType<BayaanMushafPageViewProps> | null =
   null;
 let NativeMushafPagerView: React.ComponentType<BayaanMushafPagerViewProps> | null =
+  null;
+let NativeQCFPageViewImpl: React.ComponentType<BayaanQCFPageViewProps> | null =
+  null;
+let NativeReadingListViewImpl: React.ComponentType<BayaanReadingListViewProps> | null =
   null;
 
 if (Platform.OS === 'ios' && NativeBayaanCore) {
@@ -447,6 +594,23 @@ if (Platform.OS === 'ios' && NativeBayaanCore) {
   } catch {
     NativeMushafPagerView = null;
   }
+  try {
+    NativeQCFPageViewImpl = requireNativeViewManager<BayaanQCFPageViewProps>(
+      'BayaanCore',
+      'BayaanQCFPage',
+    );
+  } catch {
+    NativeQCFPageViewImpl = null;
+  }
+  try {
+    NativeReadingListViewImpl =
+      requireNativeViewManager<BayaanReadingListViewProps>(
+        'BayaanCore',
+        'BayaanReadingList',
+      );
+  } catch {
+    NativeReadingListViewImpl = null;
+  }
 }
 
 export const isBayaanCoreAvailable = (): boolean =>
@@ -455,8 +619,16 @@ export const isBayaanCoreAvailable = (): boolean =>
 export const isBayaanNativePagerAvailable = (): boolean =>
   Boolean(isBayaanCoreAvailable() && NativeMushafPagerView);
 
+export const isBayaanNativeQCFAvailable = (): boolean =>
+  Boolean(isBayaanCoreAvailable() && NativeQCFPageViewImpl);
+
+export const isBayaanNativeReadingListAvailable = (): boolean =>
+  Boolean(isBayaanCoreAvailable() && NativeReadingListViewImpl);
+
 export const BayaanMushafPageView = NativeMushafPageView;
 export const BayaanMushafPagerView = NativeMushafPagerView;
+export const BayaanQCFPageView = NativeQCFPageViewImpl;
+export const BayaanReadingListView = NativeReadingListViewImpl;
 
 export const BayaanCore = {
   isAvailable: isBayaanCoreAvailable,
@@ -593,6 +765,18 @@ export const BayaanCore = {
     await NativeBayaanCore.tilawaStopSession();
   },
 
+  tilawaHoldSession(): void {
+    NativeBayaanCore?.tilawaHoldSession();
+  },
+
+  tilawaReleaseSession(): void {
+    NativeBayaanCore?.tilawaReleaseSession();
+  },
+
+  tilawaSetMistakeHaptics(enabled: boolean): void {
+    NativeBayaanCore?.tilawaSetMistakeHaptics(enabled);
+  },
+
   async tilawaLoadNativeV1(
     modelPath: string,
     refPath: string,
@@ -685,6 +869,138 @@ export const BayaanCore = {
   ): EventSubscription | null {
     if (!NativeBayaanCore) return null;
     return NativeBayaanCore.addListener('onNativeMushafSearchAction', listener);
+  },
+
+  presentNativeReadingOptions(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativeReadingOptions(payload);
+  },
+
+  dismissNativeReadingOptions(): void {
+    NativeBayaanCore?.dismissNativeReadingOptions();
+  },
+
+  addNativeReadingOptionListener(
+    listener: (event: NativeReadingOptionEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativeReadingOptionEvent', listener);
+  },
+
+  presentNativePlayerOptions(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativePlayerOptions(payload);
+  },
+
+  dismissNativePlayerOptions(): void {
+    NativeBayaanCore?.dismissNativePlayerOptions();
+  },
+
+  addNativePlayerOptionListener(
+    listener: (event: NativePlayerOptionEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativePlayerOptionEvent', listener);
+  },
+
+  nativeAudioStart(payload: Record<string, any>): void {
+    NativeBayaanCore?.nativeAudioStart(payload);
+  },
+
+  nativeAudioPause(): void {
+    NativeBayaanCore?.nativeAudioPause();
+  },
+
+  nativeAudioResume(): void {
+    NativeBayaanCore?.nativeAudioResume();
+  },
+
+  nativeAudioStop(): void {
+    NativeBayaanCore?.nativeAudioStop();
+  },
+
+  nativeAudioSetRate(rate: number): void {
+    NativeBayaanCore?.nativeAudioSetRate(rate);
+  },
+
+  nativeAudioNextVerse(): void {
+    NativeBayaanCore?.nativeAudioNextVerse();
+  },
+
+  nativeAudioPreviousVerse(): void {
+    NativeBayaanCore?.nativeAudioPreviousVerse();
+  },
+
+  addNativeAudioStateListener(
+    listener: (event: NativeAudioStateEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener('onNativeAudioStateEvent', listener);
+  },
+
+  shareMushafPageNative(page: number, isDarkMode: boolean): void {
+    NativeBayaanCore?.shareMushafPageNative(page, isDarkMode);
+  },
+
+  presentNativeRecitationSheet(
+    kind: string,
+    payload: Record<string, any>,
+  ): void {
+    NativeBayaanCore?.presentNativeRecitationSheet(kind, payload);
+  },
+
+  updateNativeRecitationPractice(payload: Record<string, any>): void {
+    NativeBayaanCore?.updateNativeRecitationPractice(payload);
+  },
+
+  updateNativeWhichAyah(payload: Record<string, any>): void {
+    NativeBayaanCore?.updateNativeWhichAyah(payload);
+  },
+
+  dismissNativeRecitationSheet(): void {
+    NativeBayaanCore?.dismissNativeRecitationSheet();
+  },
+
+  addNativeRecitationSheetListener(
+    listener: (event: NativeRecitationSheetEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener(
+      'onNativeRecitationSheetEvent',
+      listener,
+    );
+  },
+
+  presentNativeTranslationsSettings(payload: Record<string, any>): void {
+    NativeBayaanCore?.presentNativeTranslationsSettings(payload);
+  },
+
+  updateNativeTranslationsProgress(
+    kind: 'translation' | 'tafseer',
+    id: string,
+    progress: number,
+    done: boolean,
+    failed: boolean,
+  ): void {
+    NativeBayaanCore?.updateNativeTranslationsProgress(
+      kind,
+      id,
+      progress,
+      done,
+      failed,
+    );
+  },
+
+  dismissNativeTranslationsSettings(): void {
+    NativeBayaanCore?.dismissNativeTranslationsSettings();
+  },
+
+  addNativeTranslationsSettingsListener(
+    listener: (event: NativeTranslationsSettingsEvent) => void,
+  ): EventSubscription | null {
+    if (!NativeBayaanCore) return null;
+    return NativeBayaanCore.addListener(
+      'onNativeTranslationsSettingsEvent',
+      listener,
+    );
   },
 };
 

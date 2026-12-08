@@ -62,6 +62,10 @@ import {
 import {markAtChar} from '../skia/recitationTap';
 import {showSheet} from '@/components/sheets/sheetControl';
 import {
+  isNativeSwiftUISheetsEnabled,
+  showNativeRecitationMistake,
+} from '@/services/mushaf/nativeMushafBridge';
+import {
   SCREEN_WIDTH as DEFAULT_SCREEN_WIDTH,
   SCREEN_HEIGHT as DEFAULT_SCREEN_HEIGHT,
   PAGE_PADDING_HORIZONTAL as DEFAULT_PAGE_PADDING_HORIZONTAL,
@@ -435,7 +439,11 @@ const RustMushafPage: React.FC<RustMushafPageProps> = ({
         const line = pageLines[lineIndex];
         const mark = line ? markAtChar(line, charIndex, marks) : null;
         if (mark) {
-          void showSheet('recitation-mistake', {payload: {mark}});
+          if (isNativeSwiftUISheetsEnabled()) {
+            showNativeRecitationMistake(mark);
+          } else {
+            void showSheet('recitation-mistake', {payload: {mark}});
+          }
           return;
         }
       }

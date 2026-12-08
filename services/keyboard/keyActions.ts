@@ -5,6 +5,13 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {mushafAudioService} from '@/services/audio/MushafAudioService';
 import {hideTopSheet, showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {
+  isNativeMushafAudioActive,
+  isNativeSwiftUISheetsEnabled,
+  pauseNativeMushafAudio,
+  resumeNativeMushafAudio,
+  showNativePlayerOptions,
+} from '@/services/mushaf/nativeMushafBridge';
 
 /** Matches the player's on-screen skip buttons. */
 export const KEY_SEEK_SECONDS = 15;
@@ -69,16 +76,28 @@ export function toggleRecitation(currentPage: number): void {
   const recitation = useMushafPlayerStore.getState();
   switch (recitation.playbackState) {
     case 'playing':
-      mushafAudioService.pause();
-      recitation.setPlaybackState('paused');
+      if (isNativeMushafAudioActive()) {
+        pauseNativeMushafAudio();
+      } else {
+        mushafAudioService.pause();
+        recitation.setPlaybackState('paused');
+      }
       return;
     case 'paused':
-      mushafAudioService.play();
-      recitation.setPlaybackState('playing');
+      if (isNativeMushafAudioActive()) {
+        resumeNativeMushafAudio();
+      } else {
+        mushafAudioService.play();
+        recitation.setPlaybackState('playing');
+      }
       return;
     case 'idle':
       useMushafPlayerStore.setState({currentPage});
-      showSheet('mushaf-player-options', {payload: {currentPage}});
+      if (isNativeSwiftUISheetsEnabled()) {
+        void showNativePlayerOptions(currentPage);
+      } else {
+        showSheet('mushaf-player-options', {payload: {currentPage}});
+      }
       return;
     case 'loading':
       return;

@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import UIKit
 
 /// On-device Tilawa v2.1 Follow-Along artifact manifest (SHA-256 verified).
 private enum TilawaArtifact: String, CaseIterable {
@@ -188,6 +189,8 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
 
     private var activePageNumber: Int = 0
     private var isSessionActive = false
+    private var isSessionHeld = false
+    private var mistakeHapticsEnabled = true
     private var wordStatusMap: [String: String] = [:]
     private var totalWordsInSession: Int = 0
     private var revealedWordsCount: Int = 0
@@ -678,6 +681,7 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
             stateLock.withLock {
                 activePageNumber = pageNumber
                 isSessionActive = true
+                isSessionHeld = false
                 wordStatusMap = initialMap
                 totalWordsInSession = initialWords.count
                 revealedWordsCount = 0
@@ -716,6 +720,7 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
         let wasActive = stateLock.withLock { () -> Bool in
             let prev = isSessionActive
             isSessionActive = false
+            isSessionHeld = false
             wordStatusMap = [:]
             totalWordsInSession = 0
             revealedWordsCount = 0
@@ -731,6 +736,31 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
         if wasActive {
             emitWordUpdates(completedPage: false)
             emitState(phase: "idle", isListening: false, micLevel: 0, isSpeech: false, completedPage: false, error: nil)
+        }
+    }
+
+    /// Temporarily pauses PCM feeding while a mistake/practice sheet is active without tearing down the mic stream.
+    func holdSession() {
+        stateLock.withLock {
+            isSessionHeld = true
+        }
+        emitState(phase: "held", isListening: false, micLevel: 0, isSpeech: false, completedPage: false, error: nil)
+    }
+
+    /// Resumes PCM feeding after a sheet dismisses.
+    func releaseSession() {
+        let active = stateLock.withLock { () -> Bool in
+            isSessionHeld = false
+            return isSessionActive
+        }
+        if active {
+            emitState(phase: "listening", isListening: true, micLevel: 0, isSpeech: false, completedPage: false, error: nil)
+        }
+    }
+
+    func setMistakeHapticsEnabled(_ enabled: Bool) {
+        stateLock.withLock {
+            mistakeHapticsEnabled = enabled
         }
     }
 
@@ -986,11 +1016,14 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
         stopAudioTap()
 
         let session = AVAudioSession.sharedInstance()
+        // Use .default mode (NOT .measurement) so iOS hardware AGC stays active for quiet recitation,
+        // and allow haptics during recording so mistake warning buzzes work cleanly.
         try session.setCategory(
             .playAndRecord,
-            mode: .measurement,
+            mode: .default,
             options: [.defaultToSpeaker, .allowBluetoothHFP]
         )
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setPreferredSampleRate(16_000)
         try session.setPreferredIOBufferDuration(0.04)
         try session.setActive(true)
@@ -1085,14 +1118,16 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
             eng.inputNode.removeTap(onBus: 0)
             eng.stop()
         }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func enqueuePcmChunk(_ chunk: [Int16]) {
         inferenceQueue.async { [weak self] in
             guard let self else { return }
-            let active = self.stateLock.withLock { self.isSessionActive }
-            guard active, let engine = self.hifzEngine else { return }
+            let (active, held) = self.stateLock.withLock { (self.isSessionActive, self.isSessionHeld) }
+            guard active, !held, let engine = self.hifzEngine else { return }
 
             guard let step = try? engine.feedPcmChunk(pcmI16: chunk) else { return }
 
@@ -1187,10 +1222,17 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
     }
 
     private func applyWordUpdates(_ updates: [FfiHifzWordState]) {
+        var shouldBuzzMistake = false
         stateLock.withLock {
             for w in updates {
                 let key = Self.wordKey(surah: w.surah, ayah: w.ayah, wordInAyahZeroBased: w.wordInAyah)
+                let prevStatus = wordStatusMap[key]
                 let statusStr = Self.statusString(w.status)
+                if mistakeHapticsEnabled,
+                   (w.status == .mistake || w.status == .skipped),
+                   prevStatus != "mistake" && prevStatus != "skipped" {
+                    shouldBuzzMistake = true
+                }
                 wordStatusMap[key] = statusStr
                 if w.status == .current {
                     currentVerseKey = "\(w.surah):\(w.ayah)"
@@ -1208,6 +1250,13 @@ final class BayaanTilawaSessionHost: @unchecked Sendable {
             }
             revealedWordsCount = revealed
             mistakeCount = mistakes
+        }
+        if shouldBuzzMistake {
+            DispatchQueue.main.async {
+                let gen = UINotificationFeedbackGenerator()
+                gen.prepare()
+                gen.notificationOccurred(.warning)
+            }
         }
     }
 

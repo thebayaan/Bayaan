@@ -56,7 +56,7 @@ import MushafSearchView from './MushafSearchView';
 import {TabletDialog} from '@/components/layout/TabletDialog';
 import {SHEET_MAX_HEIGHT} from '@/components/sheets/AdaptiveActionSheet';
 // @ai-end
-import {moderateScale} from '@/utils/scale';
+import {moderateScale, verticalScale} from '@/utils/scale';
 import Color from 'color';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
@@ -97,11 +97,17 @@ import RustMushafPage from './native/RustMushafPage';
 import RustMushafPager, {
   type RustMushafPagerHandle,
 } from './native/RustMushafPager';
+import NativeReadingList from './native/NativeReadingList';
 import {isRustMushafEnabled} from '@/services/mushaf/rustMushafWarmup';
-import {isBayaanNativePagerAvailable} from '@/modules/bayaan-core';
+import {
+  isBayaanNativePagerAvailable,
+  isBayaanNativeReadingListAvailable,
+} from '@/modules/bayaan-core';
 import {
   isNativeSwiftUISheetsEnabled,
+  shareNativeMushafPage,
   showNativeMushafSearch,
+  showNativeReadingOptions,
 } from '@/services/mushaf/nativeMushafBridge';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
@@ -1082,6 +1088,10 @@ export default function MushafViewer({
   }, []);
 
   const handleSharePage = useCallback(() => {
+    if (isNativeSwiftUISheetsEnabled()) {
+      shareNativeMushafPage(currentPage);
+      return;
+    }
     const url = mushafShareUrl(currentPage, isDarkMode ? 'dark' : 'light');
     shareUrl(
       url,
@@ -1094,6 +1104,10 @@ export default function MushafViewer({
 
   // @ai-start
   const openReadingSettingsSheet = useCallback(() => {
+    if (isNativeSwiftUISheetsEnabled()) {
+      showNativeReadingOptions('mushaf');
+      return;
+    }
     showSheet('mushaf-layout', {payload: {context: 'mushaf'}});
   }, []);
   // @ai-end
@@ -1339,13 +1353,15 @@ export default function MushafViewer({
   // The List view pages singly even where the Mushaf shows spreads. @ai
   const showsSpreads = metrics.facingPages && viewMode === 'mushaf'; // @ai
   const useNativeRustPager =
-    !isVertical &&
     viewMode === 'mushaf' &&
-    !metrics.facingPages &&
     !isQCF &&
     !metrics.scrollContainerHeight &&
     isRustMushafEnabled() &&
     isBayaanNativePagerAvailable();
+  const useNativeReadingList =
+    viewMode === 'list' &&
+    isNativeSwiftUISheetsEnabled() &&
+    isBayaanNativeReadingListAvailable();
 
   const handleNativePagerPageChanged = useCallback(
     (page: number) => {
@@ -1422,22 +1438,31 @@ export default function MushafViewer({
       if (surahId) {
         useMushafSettingsStore.getState().startNewChain(surahId, targetPage);
       }
-      if (isVertical) {
+      if (useNativeRustPager) {
+        jumpPagerTo(targetPage);
+      } else if (useNativeReadingList || isVertical) {
         continuousListRef.current?.scrollToPage(targetPage);
       } else {
         jumpPagerTo(targetPage); // @ai
       }
     },
-    [isVertical, mushafRenderer, jumpPagerTo, readingColors.text], // @ai
+    [
+      useNativeRustPager,
+      useNativeReadingList,
+      isVertical,
+      mushafRenderer,
+      jumpPagerTo,
+      readingColors.text,
+    ], // @ai
   );
 
   const navigateToPageAnimated = useCallback(
     (targetPage: number) => {
       if (!isMushafPage(targetPage)) return; // @ai
-      if (isVertical) {
-        continuousListRef.current?.scrollToPage(targetPage, true);
-      } else if (useNativeRustPager) {
+      if (useNativeRustPager) {
         rustPagerRef.current?.scrollToPage(targetPage, true);
+      } else if (useNativeReadingList || isVertical) {
+        continuousListRef.current?.scrollToPage(targetPage, true);
       } else {
         flatListRef.current?.scrollToIndex({
           index: pageToFlatListIndex(targetPage),
@@ -1445,13 +1470,25 @@ export default function MushafViewer({
         });
       }
     },
-    [isVertical, useNativeRustPager, pageToFlatListIndex],
+    [
+      isVertical,
+      useNativeRustPager,
+      useNativeReadingList,
+      pageToFlatListIndex,
+    ],
   );
 
   // In vertical mode, scroll to the exact verse during playback
-  const navigateToVerseAnimated = useCallback((verseKey: string) => {
-    continuousListRef.current?.scrollToVerse(verseKey, true);
-  }, []);
+  const navigateToVerseAnimated = useCallback(
+    (verseKey: string) => {
+      if (useNativeRustPager) {
+        rustPagerRef.current?.scrollToVerse?.(verseKey, true);
+      } else {
+        continuousListRef.current?.scrollToVerse(verseKey, true);
+      }
+    },
+    [useNativeRustPager],
+  );
 
   // Auto-page-turn during mushaf playback
   useMushafAutoPageTurn(
@@ -1465,7 +1502,9 @@ export default function MushafViewer({
       setIsSearchMode(false);
       const targetPage = surahStartPages[surahId];
       if (targetPage) setAskedSurah({surahId, page: targetPage}); // @ai
-      if (isVertical) {
+      if (useNativeRustPager) {
+        if (targetPage) navigateToPage(targetPage);
+      } else if (useNativeReadingList || isVertical) {
         // A jump, as in page mode (navigateToPage): the place being read
         // keeps its own Recent reads chip. @ai
         if (targetPage) startChainAt(targetPage); // @ai
@@ -1474,7 +1513,14 @@ export default function MushafViewer({
         navigateToPage(targetPage);
       }
     },
-    [isVertical, surahStartPages, navigateToPage, startChainAt], // @ai
+    [
+      useNativeRustPager,
+      useNativeReadingList,
+      isVertical,
+      surahStartPages,
+      navigateToPage,
+      startChainAt,
+    ], // @ai
   );
 
   // @ai-start
@@ -1523,7 +1569,9 @@ export default function MushafViewer({
     // nothing rather than the wrong verse.
     (verseKey: string, page: number, rewayah: RewayahId = 'hafs') => {
       const target = verseNavigationTarget(verseKey, rewayah);
-      if (isVertical) {
+      if (useNativeRustPager) {
+        navigateToPage(page);
+      } else if (useNativeReadingList || isVertical) {
         setIsSearchMode(false);
         startChainAt(page); // a jump: see navigateToSurah
         // The vertical views scroll to the verse's first slot: a unit's
@@ -1719,7 +1767,59 @@ export default function MushafViewer({
       <ReaderLayoutTransition
         layout={readingLayoutOf(viewMode, scrollDirection, pageLayout)}
         background={readingColors.background}>
-        {isVertical && viewMode === 'mushaf' ? (
+        {useNativeReadingList ? (
+          <NativeReadingList
+            key={readerListKey(
+              isVertical ? 'native-list-v' : 'native-list-h',
+              metrics.screenWidth,
+            )}
+            ref={continuousListRef}
+            initialPage={currentPage}
+            scrollDirection={isVertical ? 'vertical' : 'horizontal'}
+            isBookLayout={isBookLayout}
+            textColor={readingColors.text}
+            labelColor={readingColors.textSecondary}
+            borderColor={edgeBorderColor}
+            cardColor={pageBg}
+            bgColor={edgeBg}
+            onCurrentPageChange={handleContinuousPageChange}
+            onTap={toggleImmersive}
+            onFirstContent={onFirstContent}
+          />
+        ) : useNativeRustPager ? (
+          <RustMushafPager
+            key={readerListKey(
+              isVertical
+                ? 'rust-pager-v'
+                : metrics.facingPages
+                  ? 'rust-pager-spread'
+                  : 'rust-pager',
+              metrics.screenWidth,
+            )}
+            ref={rustPagerRef}
+            initialPage={currentPage}
+            currentPage={currentPage}
+            textColor={readingColors.text}
+            labelColor={readingColors.textSecondary}
+            borderColor={edgeBorderColor}
+            cardColor={pageBg}
+            bgColor={isVertical ? readingColors.background : edgeBg}
+            isBookLayout={isVertical ? false : isBookLayout}
+            metrics={isVertical ? scrollMetrics : metrics}
+            scrollDirection={isVertical ? 'vertical' : 'horizontal'}
+            facingPages={!isVertical && metrics.facingPages}
+            facingGap={metrics.facingGap}
+            contentTopInset={insets.top + verticalScale(60)}
+            contentBottomInset={insets.bottom + verticalScale(100)}
+            onPageChanged={
+              isVertical
+                ? handleContinuousPageChange
+                : handleNativePagerPageChanged
+            }
+            onTap={toggleImmersive}
+            onFirstContent={onFirstContent}
+          />
+        ) : isVertical && viewMode === 'mushaf' ? (
           <ContinuousMushafView
             key={readerListKey('mushaf-scroll', metrics.screenWidth)} // @ai
             ref={continuousListRef}
@@ -1788,23 +1888,6 @@ export default function MushafViewer({
             maxToRenderPerBatch={3}
             initialNumToRender={1}
             decelerationRate="fast"
-          />
-        ) : useNativeRustPager ? (
-          <RustMushafPager
-            key={readerListKey('rust-pager', metrics.screenWidth)}
-            ref={rustPagerRef}
-            initialPage={currentPage}
-            currentPage={currentPage}
-            textColor={readingColors.text}
-            labelColor={readingColors.textSecondary}
-            borderColor={edgeBorderColor}
-            cardColor={pageBg}
-            bgColor={edgeBg}
-            isBookLayout={isBookLayout}
-            metrics={metrics}
-            onPageChanged={handleNativePagerPageChanged}
-            onTap={toggleImmersive}
-            onFirstContent={onFirstContent}
           />
         ) : (
           <FlatList
