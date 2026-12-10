@@ -78,14 +78,20 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
   function currentVerseKeys(): string[] {
     if (verseKeys.length > 0) return verseKeys;
     const keys: string[] = [];
+    let complete = true;
     for (const page of pages) {
       try {
-        keys.push(...deps.getVerseKeysForPage(page));
+        const pageKeys = deps.getVerseKeysForPage(page);
+        if (pageKeys.length === 0) complete = false;
+        keys.push(...pageKeys);
       } catch {
         // Data still loading: this page counts nothing yet.
+        complete = false;
       }
     }
-    verseKeys = keys;
+    // Kept only once every shown page has loaded, so a page that loads
+    // later in a spread joins the ranges.
+    if (complete) verseKeys = keys;
     return keys;
   }
 

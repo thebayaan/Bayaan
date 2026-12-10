@@ -111,6 +111,29 @@ describe('quran_reading_time', () => {
     timer.stop();
     expect(sent).toEqual([]);
   });
+
+  it('adds a spread page to the ranges once its text loads', () => {
+    let page3Loaded = false;
+    const sent: QfEventProps['quran_reading_time'][] = [];
+    const timer = createQfReadingTimer({
+      track: props => sent.push(props),
+      getVerseKeysForPage: page => {
+        if (page === 2) return PAGES[2];
+        if (!page3Loaded) throw new Error('loading');
+        return ['2:6', '2:7'];
+      },
+      getSettings: () => ({
+        readingMode: 'arabic',
+        rewayahId: 'hafs',
+        mushafRenderer: 'dk_v1',
+      }),
+    });
+    timer.showPages([2, 3]);
+    jest.advanceTimersByTime(5_000);
+    page3Loaded = true;
+    jest.advanceTimersByTime(5_000);
+    expect(sent.map(e => e.ranges)).toEqual(['2:1-2:5', '2:1-2:7']);
+  });
 });
 
 describe('verseKeysToRanges', () => {
@@ -191,6 +214,16 @@ describe('audio_listening_time', () => {
     advance(300);
     listening.segmentClosed();
     expect(times()).toEqual([]);
+  });
+
+  it('keeps counting after an opt-out, without the time before it', () => {
+    const {listening, advance, times} = listener();
+    listening.segmentOpened(TRACK);
+    advance(20_000);
+    listening.reset();
+    advance(15_200);
+    listening.segmentClosed();
+    expect(times().map(e => e.props.duration_seconds)).toEqual([15]);
   });
 
   it('sends counted time at a checkpoint and keeps counting', () => {

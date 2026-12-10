@@ -55,7 +55,7 @@ export interface QfListening {
   rateChanged(rate: number): void;
   /** The app goes to the background: send what was counted, keep counting. */
   checkpoint(): void;
-  /** Opt-out: forget the open slice. */
+  /** Opt-out: forget the time counted so far in the open slice. */
   reset(): void;
 }
 
@@ -185,8 +185,11 @@ export function createQfListening(deps: QfListeningDeps): QfListening {
     },
     checkpoint,
     reset() {
-      open = null;
-      stopTimer();
+      // Forget the counted time but keep the slice: the player still plays,
+      // and ListenSession opens no new segment until it stops.
+      if (!open) return;
+      open.since = deps.now();
+      open.carryMs = 0;
     },
   };
 }
