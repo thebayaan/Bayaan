@@ -127,6 +127,7 @@ calibration state, so they stay on the device.
 | `store/playCountStore.ts` | Listening history |
 | `services/player/store/downloadStore.ts` | Downloaded audio files exist only on this device |
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
+| MMKV `qf-analytics` (`services/analytics/qf/`) | Quran Foundation analytics device ID, session and unsent events. The device ID must stay per device (Partner Tracking Standard §4.1). |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
 | `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`). Settings promises it stays on this phone. |
