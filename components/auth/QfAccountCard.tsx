@@ -93,6 +93,8 @@ export function QfAccountCard() {
     // @ai-start
     // Sent while the session still exists, so the relay can attach the
     // account; if it can't go in time it is delivered later as a guest's.
+    // Listening counted while signed in goes first, under the account.
+    qfAnalytics.listening.checkpoint();
     qfAnalytics.track('sign_out', {method: 'quran_foundation'});
     let analyticsTimer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
