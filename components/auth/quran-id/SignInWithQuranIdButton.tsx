@@ -16,9 +16,11 @@ import type {QuranIdArtKey} from './quranIdArt';
 import {
   QURAN_ID_BUTTON_HEIGHT,
   QURAN_ID_DISABLED_OPACITY,
+  QURAN_ID_FOCUS_RING,
   QURAN_ID_PRESSED_OVERLAY,
   QURAN_ID_PRESSED_SCALE,
-  QURAN_ID_TAP_MIN,
+  quranIdClearSpace,
+  quranIdTapPadding,
   resolveQuranIdVariant,
   type QuranIdButtonSize,
   type QuranIdButtonVariant,
@@ -30,9 +32,6 @@ const ART: Record<QuranIdButtonVariant, QuranIdArtKey> = {
   white: 'buttonWhite',
   black: 'buttonBlack',
 };
-
-// Gap between the pill and the loading spinner beside it.
-const SPINNER_GAP = 8;
 
 interface SignInWithQuranIdButtonProps {
   onPress: () => void | Promise<void>;
@@ -92,20 +91,26 @@ export const SignInWithQuranIdButton: React.FC<
   const {t} = useTranslation('common');
   const {theme, isDarkMode} = useTheme();
   const reduceMotion = useReduceMotion();
+  const [focused, setFocused] = useState(false);
   const height = QURAN_ID_BUTTON_HEIGHT[size];
   const art = ART[resolveQuranIdVariant(variant, Boolean(isDarkMode))];
   const inactive = disabled || loading;
   // Keep the hit area at 44pt without growing the pill.
-  const padding = Math.max(0, (QURAN_ID_TAP_MIN - height) / 2);
+  const padding = quranIdTapPadding(size);
+  const ringInset = -(QURAN_ID_FOCUS_RING.offset + QURAN_ID_FOCUS_RING.width);
 
   return (
     <Pressable
       testID={testID}
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       disabled={inactive}
       accessibilityRole="button"
-      // The artwork is English-only, so its accessible name is too.
+      // The artwork is English-only, so its accessible name is too, and an
+      // Arabic screen reader should read it with an English voice.
       accessibilityLabel={t('quranId.signIn')}
+      accessibilityLanguage="en"
       accessibilityState={{disabled: inactive, busy: loading}}
       style={[styles.target, {paddingVertical: padding}, style]}>
       {({pressed}) => {
@@ -134,12 +139,32 @@ export const SignInWithQuranIdButton: React.FC<
                 />
               ) : null}
             </View>
+            {focused ? (
+              <View
+                testID={`${testID}-focus-ring`}
+                pointerEvents="none"
+                style={[
+                  styles.focusRing,
+                  {
+                    top: ringInset,
+                    bottom: ringInset,
+                    left: ringInset,
+                    right: ringInset,
+                    borderRadius: height / 2 - ringInset,
+                    borderColor: isDarkMode
+                      ? QURAN_ID_FOCUS_RING.dark
+                      : QURAN_ID_FOCUS_RING.light,
+                  },
+                ]}
+              />
+            ) : null}
             {loading ? (
               <ActivityIndicator
                 testID={`${testID}-loading`}
                 size="small"
                 color={theme.colors.text}
-                style={styles.spinner}
+                // Outside the pill's clear space, which nothing may enter.
+                style={[styles.spinner, {marginLeft: quranIdClearSpace(size)}]}
               />
             ) : null}
           </View>
@@ -161,11 +186,14 @@ const styles = StyleSheet.create({
   pressedOverlay: {
     backgroundColor: QURAN_ID_PRESSED_OVERLAY,
   },
+  focusRing: {
+    position: 'absolute',
+    borderWidth: QURAN_ID_FOCUS_RING.width,
+  },
   spinner: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     left: '100%',
-    marginLeft: SPINNER_GAP,
   },
 });

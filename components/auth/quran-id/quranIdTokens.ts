@@ -18,8 +18,23 @@ export const QURAN_ID_BUTTON_HEIGHT: Record<QuranIdButtonSize, number> = {
 /** Minimum tap target. The pill keeps its size; transparent padding makes up the rest. */
 export const QURAN_ID_TAP_MIN = 44;
 
-/** Width / height of the button artwork. */
-export const QURAN_ID_BUTTON_ASPECT = 237 / 48;
+/** Transparent padding above and below a pill of this size to reach the tap target. */
+export function quranIdTapPadding(size: QuranIdButtonSize): number {
+  return Math.max(0, (QURAN_ID_TAP_MIN - QURAN_ID_BUTTON_HEIGHT[size]) / 2);
+}
+
+/** Clear space: half the button height on every side. Nothing sits inside it. */
+export function quranIdClearSpace(size: QuranIdButtonSize): number {
+  return QURAN_ID_BUTTON_HEIGHT[size] / 2;
+}
+
+/** Keyboard focus ring: 3pt solid, offset 3pt, brighter green on dark surfaces. */
+export const QURAN_ID_FOCUS_RING = {
+  width: 3,
+  offset: 3,
+  light: '#0B7557',
+  dark: '#1BDAA5',
+} as const;
 
 /**
  * Pressed is `brightness(.88)` with `scale(.985)`. Brightness multiplies each

@@ -92,6 +92,7 @@ describe('SignInWithQuranIdButton', () => {
     const button = pressable(tree);
     expect(button.props.accessibilityRole).toBe('button');
     expect(button.props.accessibilityLabel).toBe('Sign in with Quran ID');
+    expect(button.props.accessibilityLanguage).toBe('en');
     expect(button.props.accessibilityState).toEqual({
       disabled: false,
       busy: false,
@@ -196,6 +197,46 @@ describe('SignInWithQuranIdButton', () => {
       {scale: 0.985},
     ]);
   });
+
+  it('keeps the spinner outside the clear space of half the pill height', async () => {
+    const tree = await render({size: 'md', loading: true});
+    const [spinner] = tree.root.findAll(
+      node =>
+        node.props.testID === 'sign-in-with-quran-id-loading' &&
+        node.props.style !== undefined,
+    );
+    expect(StyleSheet.flatten(spinner.props.style).marginLeft).toBe(20);
+  });
+
+  it.each([
+    [false, '#0B7557'],
+    [true, '#1BDAA5'],
+  ] as const)(
+    'draws a 3pt focus ring 3pt outside the pill on keyboard focus (dark mode %s)',
+    async (isDarkMode, color) => {
+      mockTheme.isDarkMode = isDarkMode;
+      const tree = await render({size: 'md'});
+      const ring = () =>
+        tree.root.findAllByProps({testID: 'sign-in-with-quran-id-focus-ring'});
+      expect(ring()).toHaveLength(0);
+      await act(async () => {
+        pressable(tree).props.onFocus();
+      });
+      const style = StyleSheet.flatten(ring()[0].props.style);
+      expect(style).toMatchObject({
+        position: 'absolute',
+        borderWidth: 3,
+        borderColor: color,
+        top: -6,
+        left: -6,
+        borderRadius: 26,
+      });
+      await act(async () => {
+        pressable(tree).props.onBlur();
+      });
+      expect(ring()).toHaveLength(0);
+    },
+  );
 
   it('shows no pressed state while loading', async () => {
     const tree = await render({loading: true});
