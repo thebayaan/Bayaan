@@ -34,6 +34,16 @@ const PATH_PROPS = {
   'stroke-width': 'strokeWidth',
 };
 const IGNORED_ATTRS = new Set(['id']);
+// Root <svg> attributes that do not change rendering. fill="none" is the
+// default QuranIdArt sets; any other root attribute fails loudly.
+const ROOT_ATTRS = new Set([
+  'width',
+  'height',
+  'viewBox',
+  'xmlns',
+  'role',
+  'aria-label',
+]);
 
 const svgDir = process.argv[2];
 if (!svgDir) {
@@ -44,6 +54,9 @@ if (!svgDir) {
 }
 
 function attributes(source) {
+  if (/[=]\s*'/.test(source)) {
+    throw new Error(`single-quoted attribute: ${source.trim().slice(0, 60)}`);
+  }
   const attrs = {};
   for (const [, name, value] of source.matchAll(/([\w:-]+)="([^"]*)"/g)) {
     attrs[name] = value;
@@ -58,7 +71,20 @@ function parse(file) {
   );
   const root = svg.match(/<svg\b([^>]*)>/);
   if (!root) throw new Error(`${file}: no <svg> element`);
-  const {width, height, viewBox} = attributes(root[1]);
+  const rootAttrs = attributes(root[1]);
+  for (const [attr, value] of Object.entries(rootAttrs)) {
+    if (ROOT_ATTRS.has(attr) || (attr === 'fill' && value === 'none')) continue;
+    throw new Error(`${file}: unsupported <svg> attribute ${attr}`);
+  }
+  const {width, height, viewBox} = rootAttrs;
+  const box = (viewBox ?? '').split(/\s+/).map(Number);
+  if (
+    !(Number(width) > 0 && Number(height) > 0) ||
+    box.length !== 4 ||
+    !box.every(Number.isFinite)
+  ) {
+    throw new Error(`${file}: <svg> needs numeric width, height and viewBox`);
+  }
   const paths = [];
   for (const [, name, rest] of svg.matchAll(/<([A-Za-z]+)\b([^>]*?)\/?>/g)) {
     if (name === 'svg') continue;
