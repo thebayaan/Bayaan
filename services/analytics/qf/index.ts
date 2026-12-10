@@ -43,8 +43,10 @@ function consent(): QfConsent {
     : 'denied';
 }
 
-function signedInAccountId(): string | null {
+/** undefined while the saved sign-in is restored at launch. */
+function signedInAccountId(): string | null | undefined {
   const {status, profile} = useBayaanAuthStore.getState();
+  if (status === 'initializing') return undefined;
   return status === 'authenticated' && profile ? profile.accountId : null;
 }
 
@@ -123,52 +125,83 @@ function noop<T extends object>(): T {
   return new Proxy({} as T, {get: () => () => undefined});
 }
 
+/**
+ * QF analytics never throws into its caller: the player, the reader, a share
+ * or sign-out goes on whatever happens here.
+ */
+function safely(run: () => void): void {
+  try {
+    run();
+  } catch (error) {
+    if (__DEV__) console.warn('[QfAnalytics]', error);
+  }
+}
+
+/** The same object, with every method run through `safely`. */
+function guarded<T extends object>(target: T): T {
+  const result: Record<string, unknown> = {...(target as object)};
+  for (const [key, value] of Object.entries(target)) {
+    if (typeof value === 'function')
+      result[key] = (...args: unknown[]) => safely(() => value(...args));
+  }
+  return result as T;
+}
+
 function track<N extends QfEventName>(name: N, props: QfEventProps[N]): void {
-  if (config.enabled) client().track(name, props);
+  if (config.enabled) safely(() => client().track(name, props));
 }
 
 const reading: QfReadingTimer = !config.enabled
   ? noop<QfReadingTimer>()
-  : createQfReadingTimer({
-      track: props => track('quran_reading_time', props),
-      getVerseKeysForPage: page => {
-        const {mushafVerseMapService} =
-          require('@/services/mushaf/MushafVerseMapService') as typeof import('@/services/mushaf/MushafVerseMapService');
-        return mushafVerseMapService.getOrderedVerseKeysForPage(page);
-      },
-      getSettings: () => {
-        const {useMushafSettingsStore} =
-          require('@/store/mushafSettingsStore') as typeof import('@/store/mushafSettingsStore');
-        const settings = useMushafSettingsStore.getState();
-        return {
-          readingMode:
-            settings.viewMode === 'list' ? 'verse-by-verse' : 'arabic',
-          rewayahId: settings.rewayah,
-          mushafRenderer: settings.mushafRenderer,
-        };
-      },
-    });
+  : guarded(
+      createQfReadingTimer({
+        track: props => track('quran_reading_time', props),
+        getVerseKeysForPage: page => {
+          const {mushafVerseMapService} =
+            require('@/services/mushaf/MushafVerseMapService') as typeof import('@/services/mushaf/MushafVerseMapService');
+          return mushafVerseMapService.getOrderedVerseKeysForPage(page);
+        },
+        getSettings: () => {
+          const {useMushafSettingsStore} =
+            require('@/store/mushafSettingsStore') as typeof import('@/store/mushafSettingsStore');
+          const settings = useMushafSettingsStore.getState();
+          return {
+            readingMode:
+              settings.viewMode === 'list' ? 'verse-by-verse' : 'arabic',
+            rewayahId: settings.rewayah,
+            mushafRenderer: settings.mushafRenderer,
+          };
+        },
+      }),
+    );
 
 const listening: QfListening = !config.enabled
   ? noop<QfListening>()
-  : createQfListening({
-      track,
-      getPlaybackRate: () => {
-        const {usePlayerStore} =
-          require('@/services/player/store/playerStore') as typeof import('@/services/player/store/playerStore');
-        return usePlayerStore.getState().playback.rate;
-      },
-      now: Date.now,
-    });
+  : guarded(
+      createQfListening({
+        track,
+        getPlaybackRate: () => {
+          const {usePlayerStore} =
+            require('@/services/player/store/playerStore') as typeof import('@/services/player/store/playerStore');
+          return usePlayerStore.getState().playback.rate;
+        },
+        now: Date.now,
+      }),
+    );
 
 let started = false;
 
+let lastConsent: QfConsent = 'unknown';
+
 function handleConsentChange(): void {
-  client().consentChanged();
-  if (consent() === 'denied') {
+  safely(() => client().consentChanged());
+  const current = consent();
+  // Time counted while opted out is never sent, also after opting back in.
+  if (current === 'denied' || lastConsent === 'denied') {
     reading.reset();
     listening.reset();
   }
+  lastConsent = current;
 }
 
 export const qfAnalytics = {
@@ -185,11 +218,14 @@ export const qfAnalytics = {
     if (started || !config.enabled) return;
     started = true;
     const active = AppState.currentState === 'active';
-    client().start(active);
+    safely(() => client().start(active));
     reading.setAppActive(active);
     useAnalyticsConsentStore.subscribe(handleConsentChange);
     useAnalyticsConsentStore.persist.onFinishHydration(handleConsentChange);
     useBayaanAuthStore.subscribe((state, previous) => {
+      // Events held while the saved sign-in was restoring take its outcome.
+      if (previous.status === 'initializing' && state.status !== 'initializing')
+        safely(() => client().consentChanged());
       // Startup restore goes initializing → authenticated: not a sign-in.
       if (
         previous.status === 'signing_in' &&
@@ -203,21 +239,31 @@ export const qfAnalytics = {
   handleAppStateChange(state: AppStateStatus): void {
     if (!started) return;
     const active = state === 'active';
-    client().setAppActive(active);
+    safely(() => client().setAppActive(active));
     reading.setAppActive(active);
     if (state === 'background') {
       // Pending time first, then the queue.
       reading.flush();
       listening.checkpoint();
-      void client().flush();
+      void qfAnalytics.flush();
     }
   },
 
   screenViewed(pathname: string, route: string): void {
-    if (config.enabled) client().screenViewed(pathname, route);
+    if (!config.enabled) return;
+    // Reading counted on the screen being left goes out under that screen,
+    // before the new screen's page_view (the reader's blur comes later).
+    reading.flush();
+    safely(() => client().screenViewed(pathname, route));
   },
 
   flush(): Promise<void> {
-    return config.enabled ? client().flush() : Promise.resolve();
+    if (!config.enabled) return Promise.resolve();
+    try {
+      return client().flush();
+    } catch (error) {
+      if (__DEV__) console.warn('[QfAnalytics]', error);
+      return Promise.resolve();
+    }
   },
 };

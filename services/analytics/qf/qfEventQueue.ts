@@ -215,9 +215,10 @@ export function createQfEventQueue(
 
     clear() {
       records.length = 0;
+      // Request counters stay: opting back in within the same session and
+      // page must not reuse a batch_ordering_id. pruneCounters drops them.
       for (const key of storage.getAllKeys()) {
-        if (key.startsWith(RECORD_PREFIX) || key.startsWith(ORDERING_PREFIX))
-          storage.remove(key);
+        if (key.startsWith(RECORD_PREFIX)) storage.remove(key);
       }
     },
 

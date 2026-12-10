@@ -32,7 +32,10 @@ export const MAX_EVENTS_PER_REQUEST = 25;
 export const MAX_BACKOFF_MS = 15 * 60_000;
 /** A clock set back by more than this restarts occurred_at from it. */
 const CLOCK_ROLLBACK_RESET_MS = 5 * 60_000;
-/** Events kept in memory until the saved opt-out choice is known. */
+/**
+ * Events kept in memory until the saved opt-out choice and the sign-in
+ * state (restored at launch) are known.
+ */
 const MAX_UNDECIDED_EVENTS = 100;
 
 export type QfConsent = 'granted' | 'denied' | 'unknown';
@@ -50,8 +53,11 @@ export interface QfAnalyticsDeps {
   apiKey: string;
   /** The analytics opt-out; 'unknown' until its saved value has loaded. */
   getConsent(): QfConsent;
-  /** The Bayaan QF account signed in right now, else null. */
-  getSignedInAccountId(): string | null;
+  /**
+   * The Bayaan QF account signed in right now, else null; undefined while
+   * the saved sign-in is still being restored at launch.
+   */
+  getSignedInAccountId(): string | null | undefined;
   getSession(): Promise<QfSessionCredentials | null>;
   getLocale(): string;
   buildId: string;
@@ -69,7 +75,10 @@ export interface QfAnalyticsClient {
   /** A screen was shown; `route` has no IDs (e.g. `home/reciter/[id]`). */
   screenViewed(pathname: string, route: string): void;
   setAppActive(active: boolean): void;
-  /** Re-reads the opt-out: an opt-out clears the queue. */
+  /**
+   * Re-reads the opt-out and the sign-in state: an opt-out clears the
+   * queue; events held until both were known are queued.
+   */
   consentChanged(): void;
   /** Sends what is queued, as far as the relay lets it. */
   flush(): Promise<void>;
@@ -111,7 +120,9 @@ export function createQfAnalyticsClient(
   let lastPathname: string | null = null;
   let engagedMs = 0;
   let activeSince: number | null = null;
-  const undecided: {event: QfEnvelope; account: string | null}[] = [];
+  /** `account` undefined: the sign-in was still being restored. */
+  const undecided: {event: QfEnvelope; account: string | null | undefined}[] =
+    [];
   let inFlight: Promise<void> | null = null;
   let failures = 0;
   let nextAttemptAt = 0;
@@ -312,10 +323,13 @@ export function createQfAnalyticsClient(
       queue?.clear();
       return;
     }
-    if (consent === 'granted' && undecided.length > 0) {
-      for (const {event, account} of undecided.splice(0)) {
-        enqueue(event, account);
-      }
+    if (consent !== 'granted' || undecided.length === 0) return;
+    const current = deps.getSignedInAccountId();
+    // Held while the sign-in was restoring: they wait for its outcome.
+    if (current === undefined && undecided.some(e => e.account === undefined))
+      return;
+    for (const {event, account} of undecided.splice(0)) {
+      enqueue(event, account === undefined ? (current ?? null) : account);
     }
   }
 
@@ -326,11 +340,12 @@ export function createQfAnalyticsClient(
     const event = build(name, props);
     // Signed in or not is decided when the event happens (§4.2).
     const account = deps.getSignedInAccountId();
-    if (consent === 'unknown') {
+    if (consent === 'unknown' || account === undefined) {
       undecided.push({event, account});
       if (undecided.length > MAX_UNDECIDED_EVENTS) undecided.shift();
       return;
     }
+    if (undecided.length > 0) consentChanged();
     enqueue(event, account);
   }
 

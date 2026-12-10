@@ -31,7 +31,7 @@ function setup(
 ) {
   let now = T0;
   let consent: QfConsent = options.consent ?? 'granted';
-  let account: string | null = null;
+  let account: string | null | undefined = null;
   let session: {token: string; accountId: string} | null = null;
   const outcomes = [...(options.outcomes ?? [])];
   const sent: Sent[] = [];
@@ -81,6 +81,10 @@ function setup(
     signOut: () => {
       account = null;
       session = null;
+    },
+    /** The saved sign-in is being restored at launch. */
+    restoring: () => {
+      account = undefined;
     },
     holdRequests: () => {
       hold = true;
@@ -252,6 +256,40 @@ describe('QF analytics gating', () => {
     t.setConsent('granted');
     await t.client.flush();
     expect(t.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds events until the saved sign-in is restored, then files them under it', async () => {
+    const t = setup();
+    t.restoring();
+    t.client.track('share_clicked', {content_type: 'verse', item_id: '2:255'});
+    await t.client.flush();
+    expect(t.send).not.toHaveBeenCalled();
+    t.signIn('acc-1', 'session-token');
+    t.client.consentChanged();
+    await t.client.flush();
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0].credential).toBe('session-token');
+
+    const guest = setup();
+    guest.restoring();
+    guest.client.track('share_clicked', {content_type: 'verse'});
+    guest.signOut();
+    guest.client.consentChanged();
+    await guest.client.flush();
+    expect(guest.sent[0].credential).toBe(API_KEY);
+  });
+
+  it('keeps counting requests of a page across an opt-out and back', async () => {
+    const t = setup();
+    t.client.track('sign_in', {method: 'quran_foundation'});
+    await t.client.flush();
+    t.setConsent('denied');
+    t.setConsent('granted');
+    t.client.track('sign_out', {method: 'quran_foundation'});
+    await t.client.flush();
+    expect(
+      t.sent.map(s => s.body.events[0].properties.batch_ordering_id),
+    ).toEqual([1, 2]);
   });
 
   it('sends and saves nothing when the opt-out comes while the session loads', async () => {
