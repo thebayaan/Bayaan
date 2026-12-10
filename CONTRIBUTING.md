@@ -59,6 +59,7 @@ cp .env.example .env
 | `EXPO_PUBLIC_POSTHOG_API_KEY`     | No       | PostHog analytics. Blank = analytics disabled.                                     |
 | `EXPO_PUBLIC_SENTRY_DSN`          | No       | Sentry crash reporting. Blank = Sentry skipped entirely, including build plugin.   |
 | `EXPO_PUBLIC_ANALYTICS_ENABLED`   | No       | `false` to disable all analytics/crash reporting. Defaults to enabled.             |
+| `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED` | No | `true` sends Quran Foundation tracking events through the Bayaan API. Needs the API URL and key. Defaults to off. |
 | `SUPABASE_URL`                    | No       | Legacy — only needed if working on Supabase-dependent features.                    |
 | `SUPABASE_ANON_KEY`               | No       | Legacy — same as above.                                                            |
 

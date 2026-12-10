@@ -18,9 +18,12 @@ import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
+import {qfAnalytics} from '@/services/analytics/qf'; // @ai
 
 // How long sign-out waits for queued edits to reach QF before purging.
 const SIGN_OUT_FLUSH_MS = 5_000;
+// How long sign-out waits for its analytics event to go with the session. @ai
+const SIGN_OUT_ANALYTICS_FLUSH_MS = 2_000;
 
 // Resolves true only when the user accepts losing changes not yet synced.
 function confirmUnsyncedSignOut(count: number): Promise<boolean> {
@@ -87,6 +90,21 @@ export function QfAccountCard() {
       ).length;
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
+    // @ai-start
+    // Sent while the session still exists, so the relay can attach the
+    // account; if it can't go in time it is delivered later as a guest's.
+    // Listening counted while signed in goes first, under the account.
+    qfAnalytics.listening.checkpoint();
+    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
+    let analyticsTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      qfAnalytics.flush(),
+      new Promise(resolve => {
+        analyticsTimer = setTimeout(resolve, SIGN_OUT_ANALYTICS_FLUSH_MS);
+      }),
+    ]);
+    clearTimeout(analyticsTimer);
+    // @ai-end
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     await Promise.allSettled([
       qfSyncLifecycle.stop(),

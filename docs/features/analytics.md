@@ -12,6 +12,15 @@ Comprehensive analytics system for Bayaan — Spotify-level listening insights, 
 
 This document covers the **full vision** (what we're building toward) and the **Phase 1 scope** (what ships first). Phase 1 is the data foundation: event tracking, local aggregation, and PostHog dashboards. UI features (stats dashboard, activity calendar, Wrapped) are future phases that build on this foundation.
 
+## Quran Foundation events (second sink)
+
+Alongside PostHog and Sentry, the app can send events in the Quran Foundation
+Partner Tracking Standard format to Bayaan's relay (`POST /v1/qf/events`),
+which forwards them to QF. It is off unless
+`EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED=true`, and the Settings → Privacy
+opt-out stops it and clears its queue. Code: `services/analytics/qf/`. Events,
+triggers and parameters: [docs/analytics/qf-event-dictionary.md](../analytics/qf-event-dictionary.md).
+
 ## Problem Statement
 
 Bayaan has zero analytics, zero crash reporting, and no visibility into user behavior. We don't know:

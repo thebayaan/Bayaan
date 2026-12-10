@@ -13,7 +13,7 @@ import React, {
   useMemo,
   useReducer, // @ai
 } from 'react';
-import {Stack, useRouter} from 'expo-router';
+import {Stack, usePathname, useRouter, useSegments} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {useFonts} from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -61,6 +61,8 @@ import {startContentWidgetSync} from '@/services/widgets/syncContentWidgets';
 import {startConfiguredWidgetSync} from '@/services/widgets/syncConfiguredWidgets';
 import {startLiveActivitySync} from '@/services/widgets/live-activity/syncLiveActivity';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf'; // @ai
+import {routeFromSegments} from '@/services/analytics/qf/qfRoutes'; // @ai
 import {ExpoAudioProvider} from '@/services/audio';
 import {useShareIntent} from 'expo-share-intent';
 import {useUploadsStore} from '@/store/uploadsStore';
@@ -171,11 +173,25 @@ function AnalyticsConnector(): null {
 
   // Track app foreground/background transitions
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state =>
-      analyticsService.handleAppStateChange(state),
-    ); // @ai
+    qfAnalytics.start(); // @ai idempotent
+    // @ai-start
+    const subscription = AppState.addEventListener('change', state => {
+      analyticsService.handleAppStateChange(state);
+      qfAnalytics.handleAppStateChange(state);
+    });
+    // @ai-end
     return () => subscription.remove();
   }, []);
+
+  // @ai-start
+  // QF page_view: one per path shown, reported by its route pattern.
+  const pathname = usePathname();
+  const segments = useSegments();
+  const route = routeFromSegments(segments);
+  useEffect(() => {
+    qfAnalytics.screenViewed(pathname, route);
+  }, [pathname, route]);
+  // @ai-end
 
   return null;
 }
