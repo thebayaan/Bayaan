@@ -170,8 +170,12 @@ export function createQfEventQueue(
     },
 
     freeze(batch) {
+      // A record cleared or dropped since it was peeked is never saved back.
+      const queued = new Set(records);
       const unassigned = batch.filter(
-        record => record.event.properties.batch_ordering_id === undefined,
+        record =>
+          queued.has(record) &&
+          record.event.properties.batch_ordering_id === undefined,
       );
       if (unassigned.length === 0) return;
       // One request number per page of the session in this request, and

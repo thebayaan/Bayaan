@@ -222,6 +222,8 @@ export function createQfAnalyticsClient(
       let sessionToken: string | null = null;
       if (account) {
         const session = await deps.getSession().catch(() => null);
+        // An opt-out meanwhile cleared the queue: send nothing more.
+        if (!canSend()) return;
         if (session?.accountId === account) sessionToken = session.token;
       }
       queue.freeze(batch);

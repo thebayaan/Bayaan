@@ -253,6 +253,17 @@ describe('QF analytics gating', () => {
     await t.client.flush();
     expect(t.send).toHaveBeenCalledTimes(1);
   });
+
+  it('sends and saves nothing when the opt-out comes while the session loads', async () => {
+    const t = setup();
+    t.signIn('acc-1', 'session-token');
+    t.client.track('sign_out', {method: 'quran_foundation'});
+    const flushing = t.client.flush();
+    t.setConsent('denied');
+    await flushing;
+    expect(t.send).not.toHaveBeenCalled();
+    expect(t.storage.getAllKeys().filter(k => k.startsWith('q:'))).toEqual([]);
+  });
 });
 
 describe('QF analytics sending', () => {
