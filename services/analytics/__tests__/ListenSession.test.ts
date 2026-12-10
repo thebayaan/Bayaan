@@ -279,3 +279,31 @@ describe('end', () => {
     expect(totals()).toBe(5000);
   });
 });
+
+// @ai-start
+describe('segmentOpened', () => {
+  it('pairs every opened segment with one listened', () => {
+    const segmentOpened = jest.fn();
+    const withHook = new ListenSession({...events, segmentOpened}, () => now);
+    withHook.start(TRACK, 0);
+    expect(segmentOpened).toHaveBeenCalledWith(TRACK);
+    now += 5000;
+    withHook.playingChanged(false, at(5000));
+    withHook.playingChanged(true, at(5000));
+    now += 5000;
+    withHook.end('skipped', {direction: 'next', positionMs: 10_000});
+    expect(segmentOpened).toHaveBeenCalledTimes(2);
+    expect(events.listened).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not open a segment while the player buffers', () => {
+    const segmentOpened = jest.fn();
+    const withHook = new ListenSession({...events, segmentOpened}, () => now);
+    withHook.playingChanged(true, {...at(0), isBuffering: true});
+    withHook.start(TRACK, 0);
+    expect(segmentOpened).not.toHaveBeenCalled();
+    withHook.playingChanged(true, at(0));
+    expect(segmentOpened).toHaveBeenCalledTimes(1);
+  });
+});
+// @ai-end

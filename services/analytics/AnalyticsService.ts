@@ -41,6 +41,7 @@ import {
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
 import {ListenSession} from './ListenSession'; // @ai
+import {qfAnalytics} from './qf'; // @ai
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 
 function isAnalyticsEnabled(): boolean {
@@ -86,13 +87,32 @@ class AnalyticsServiceImpl {
       },
     );
     // @ai-start
+    // The QF sink (qfAnalytics.listening) takes the same session events.
+    const qf = qfAnalytics.listening;
     this.listenSession = new ListenSession({
-      started: props => this.trackPlaybackStarted(props),
-      paused: props => this.trackPlaybackPaused(props),
-      resumed: props => this.trackPlaybackResumed(props),
-      completed: props => this.trackPlaybackCompleted(props),
-      skipped: props => this.trackPlaybackSkipped(props),
+      started: props => {
+        this.trackPlaybackStarted(props);
+        qf.started(props);
+      },
+      paused: props => {
+        this.trackPlaybackPaused(props);
+        qf.paused(props);
+      },
+      resumed: props => {
+        this.trackPlaybackResumed(props);
+        qf.resumed(props);
+      },
+      completed: props => {
+        this.trackPlaybackCompleted(props);
+        qf.completed(props);
+      },
+      skipped: props => {
+        this.trackPlaybackSkipped(props);
+        qf.skipped(props);
+      },
+      segmentOpened: track => qf.segmentOpened(track),
       listened: (ms, track) => {
+        qf.segmentClosed();
         localAggregationStore.addListeningTime(
           localAggregationStore.getToday(),
           ms,
@@ -239,6 +259,7 @@ class AnalyticsServiceImpl {
 
   trackRateChanged(props: RateChangedProps): void {
     this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props});
+    qfAnalytics.listening.rateChanged(props.new_rate); // @ai
   }
 
   trackQueueModified(props: QueueModifiedProps): void {

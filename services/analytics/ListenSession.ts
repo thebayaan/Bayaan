@@ -34,6 +34,8 @@ export interface ListenSessionEvents {
   skipped(props: PlaybackSkippedProps): void;
   /** One listened segment. Each segment comes here once, for the totals. */
   listened(ms: number, track: ListenTrack): void;
+  /** A listened segment opened; `listened` closes it. */
+  segmentOpened?(track: ListenTrack): void;
 }
 
 export type ListenEndArgs =
@@ -89,6 +91,7 @@ export class ListenSession {
       source,
       position_ms: positionMs,
     });
+    if (this.segmentStartedAt > 0) this.events.segmentOpened?.(track);
   }
 
   /**
@@ -103,6 +106,7 @@ export class ListenSession {
     if (playing && !this.buffering) {
       if (this.segmentStartedAt > 0) return;
       this.segmentStartedAt = this.now();
+      this.events.segmentOpened?.(track);
       if (!this.paused) return;
       this.paused = false;
       this.events.resumed({

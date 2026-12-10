@@ -1,5 +1,6 @@
 import {Share, Platform} from 'react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qfAnalytics} from '@/services/analytics/qf'; // @ai
 import branding from '@/config/branding';
 // @ai-start
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits';
@@ -117,6 +118,25 @@ function extractSurahIdFromUrl(url: string): number | undefined {
   return m ? parseInt(m[1], 10) : undefined;
 }
 
+// @ai-start
+/**
+ * The shared item for QF analytics: `surah:ayah` for a verse, else the link's
+ * path after its content segment (`2`, `12`, `<reciter>/2`), without query.
+ */
+export function shareItemId(url: string): string | undefined {
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return undefined;
+  }
+  const verse = /^\/quran\/(\d+)\/(\d+)\/?$/.exec(path);
+  if (verse) return `${verse[1]}:${verse[2]}`;
+  const rest = path.split('/').filter(Boolean).slice(1).join('/');
+  return rest || undefined;
+}
+// @ai-end
+
 export async function shareUrl(url: string, message: string): Promise<void> {
   try {
     const contentType = inferShareContentType(url);
@@ -126,12 +146,27 @@ export async function shareUrl(url: string, message: string): Promise<void> {
       content_type: contentType,
       ...(surahId !== undefined ? {surah_id: surahId} : {}),
     });
+    // @ai-start
+    const qfShare = {content_type: contentType, item_id: shareItemId(url)};
+    qfAnalytics.track('share_clicked', qfShare);
+    // @ai-end
 
-    if (Platform.OS === 'ios') {
-      await Share.share({url});
-    } else {
-      await Share.share({message: `${message}\n${url}`});
+    const result =
+      Platform.OS === 'ios'
+        ? await Share.share({url})
+        : await Share.share({message: `${message}\n${url}`});
+    // @ai-start
+    // Android always reports sharedAction once its sheet closes, whatever
+    // the person chose; only iOS reports a dismissal.
+    if (result.action === Share.dismissedAction) {
+      qfAnalytics.track('share_dismissed', qfShare);
+    } else if (result.action === Share.sharedAction) {
+      qfAnalytics.track('share', {
+        ...qfShare,
+        ...(result.activityType ? {method: result.activityType} : {}),
+      });
     }
+    // @ai-end
   } catch {
     // User dismissed or share failed
   }
