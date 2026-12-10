@@ -1,5 +1,5 @@
 import React, {useCallback} from 'react';
-import {ActivityIndicator, Alert, Pressable, Text, View} from 'react-native';
+import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
@@ -18,6 +18,19 @@ import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
+import {QuranIdMark} from './quran-id/QuranIdMark'; // @ai
+import {SignInWithQuranIdButton} from './quran-id/SignInWithQuranIdButton'; // @ai
+import {quranIdClearSpace, quranIdTapPadding} from './quran-id/quranIdTokens'; // @ai
+
+// Side of the Quran ID mark beside the card title.
+const MARK_SIZE = 20; // @ai
+// @ai-start
+const SIGN_IN_SIZE = 'md';
+// The kit keeps half the button height clear around the pill. The button
+// already pads itself to the tap target, so only the rest is margin.
+const SIGN_IN_CLEARANCE =
+  quranIdClearSpace(SIGN_IN_SIZE) - quranIdTapPadding(SIGN_IN_SIZE);
+// @ai-end
 
 // How long sign-out waits for queued edits to reach QF before purging.
 const SIGN_OUT_FLUSH_MS = 5_000;
@@ -119,10 +132,20 @@ export function QfAccountCard() {
     }
   }, [setSignedOut]);
 
+  // @ai-start
+  // The kit allows the mark alone only beside the words "Quran ID".
+  const header = (
+    <View style={styles.header}>
+      <QuranIdMark size={MARK_SIZE} />
+      <Text style={styles.title}>{t('qfAccount.title')}</Text>
+    </View>
+  );
+  // @ai-end
+
   if (!bayaanAuthConfig.qfSyncEnabled) {
     return (
       <View style={styles.card}>
-        <Text style={styles.title}>{t('qfAccount.title')}</Text>
+        {header}
         <Text style={styles.description}>{t('qfAccount.notEnabled')}</Text>
         <QfSyncStatusRow />
       </View>
@@ -131,7 +154,7 @@ export function QfAccountCard() {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>{t('qfAccount.title')}</Text>
+      {header}
       {status === 'authenticated' && profile ? (
         <>
           <Text style={styles.description}>
@@ -151,16 +174,13 @@ export function QfAccountCard() {
           {status === 'error' && errorCode ? (
             <Text style={styles.error}>{t('qfAccount.signInFailed')}</Text>
           ) : null}
-          <Pressable
-            style={styles.button}
+          <SignInWithQuranIdButton
+            size={SIGN_IN_SIZE}
+            style={styles.signInButton}
             onPress={signIn}
-            disabled={status === 'signing_in'}>
-            {status === 'signing_in' ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>{t('qfAccount.signIn')}</Text>
-            )}
-          </Pressable>
+            disabled={status === 'signing_in'}
+            loading={status === 'signing_in'}
+          />
         </>
       )}
     </View>
@@ -176,7 +196,13 @@ const createStyles = (theme: Theme) =>
       borderColor: Color(theme.colors.text).alpha(0.06).toString(),
       padding: moderateScale(14),
     },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(8),
+    },
     title: {
+      flexShrink: 1,
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.text,
@@ -194,6 +220,13 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Medium',
       color: theme.colors.error,
     },
+    // @ai-start
+    signInButton: {
+      marginTop: SIGN_IN_CLEARANCE,
+      // The card's own padding already counts towards the space below.
+      marginBottom: Math.max(0, SIGN_IN_CLEARANCE - moderateScale(14)),
+    },
+    // @ai-end
     button: {
       marginTop: moderateScale(12),
       alignItems: 'center',

@@ -175,5 +175,8 @@
     "nextPage": "الصفحة التالية",
     "previousPage": "الصفحة السابقة",
     "playPauseRecitation": "تشغيل/إيقاف التلاوة"
+  },
+  "quranId": {
+    "signIn": "Sign in with Quran ID"
   }
 }
