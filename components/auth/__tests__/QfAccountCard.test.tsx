@@ -114,9 +114,17 @@ import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
+// @ai-start
+// The outermost press handler: the card's own button, not the Pressable
+// that SignInWithQuranIdButton renders inside it.
 function findButton(screen: renderer.ReactTestRenderer) {
-  return screen.root.find(node => typeof node.props.onPress === 'function');
+  const [button] = screen.root.findAll(
+    node => typeof node.props.onPress === 'function',
+  );
+  if (!button) throw new Error('Expected a pressable button');
+  return button;
 }
+// @ai-end
 
 function jsonResponse(body: unknown, status = 200) {
   const text = JSON.stringify(body);
@@ -317,7 +325,9 @@ describe('QfAccountCard', () => {
     await expect(getPendingBayaanAuthState()).resolves.toBeNull();
     expect(findButton(renderedScreen).props.disabled).toBe(false);
     expect(
-      renderedScreen.root.findAllByProps({children: 'Sign in'}).length,
+      renderedScreen.root.findAllByProps({
+        accessibilityLabel: 'Sign in with Quran ID',
+      }).length,
     ).toBeGreaterThan(0);
     await act(async () => {
       renderedScreen.unmount();
