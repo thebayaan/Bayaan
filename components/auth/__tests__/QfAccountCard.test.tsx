@@ -93,7 +93,7 @@ jest.mock('@/hooks/useTheme', () => ({
 
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {Alert} from 'react-native';
+import {Alert, StyleSheet} from 'react-native';
 import {QfAccountCard} from '../QfAccountCard';
 import {QfSyncStatusRow} from '../QfSyncStatusRow';
 import {useQfSyncStore} from '@/store/qfSyncStore';
@@ -115,14 +115,24 @@ import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecyc
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 // @ai-start
-// The outermost press handler: the card's own button, not the Pressable
-// that SignInWithQuranIdButton renders inside it.
+// The card's one button. SignInWithQuranIdButton passes onPress down to its
+// own Pressable, so count only press handlers with no pressable ancestor.
 function findButton(screen: renderer.ReactTestRenderer) {
-  const [button] = screen.root.findAll(
-    node => typeof node.props.onPress === 'function',
+  const hasOnPress = (node: renderer.ReactTestInstance) =>
+    typeof node.props.onPress === 'function';
+  const insidePressable = (node: renderer.ReactTestInstance) => {
+    for (let up = node.parent; up; up = up.parent) {
+      if (hasOnPress(up)) return true;
+    }
+    return false;
+  };
+  const buttons = screen.root.findAll(
+    node => hasOnPress(node) && !insidePressable(node),
   );
-  if (!button) throw new Error('Expected a pressable button');
-  return button;
+  if (buttons.length !== 1) {
+    throw new Error(`Expected one pressable button, found ${buttons.length}`);
+  }
+  return buttons[0];
 }
 // @ai-end
 
@@ -329,6 +339,10 @@ describe('QfAccountCard', () => {
         accessibilityLabel: 'Sign in with Quran ID',
       }).length,
     ).toBeGreaterThan(0);
+    // Half the 40pt pill clear above it: 18pt margin plus 2pt tap padding.
+    expect(
+      StyleSheet.flatten(findButton(renderedScreen).props.style).marginTop,
+    ).toBe(18);
     await act(async () => {
       renderedScreen.unmount();
     });
