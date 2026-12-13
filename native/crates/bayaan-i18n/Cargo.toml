@@ -1,0 +1,17 @@
+[package]
+name = "bayaan-i18n"
+description = "Global localization engine: 20-language registry, script/digit rules, RTL/LTR metadata, and locale catalogs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bayaan-models.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,3181 @@
+import BayaanCoreModels
+import SwiftUI
+
+#if os(iOS)
+import UIKit
+#endif
+
+/// Full 1:1 Production Bayaan Audio Player (`PlayerContent/index.tsx` + `TabletPlayerLayout.tsx` +
+/// `audio_contract_reference.json:766-855`):
+///
+/// - **Phone (`< 768pt`)**:
+///   - Edge-to-edge follow-along `PlayerQuranView` (or `PlayerUploadPlaceholderView` or inline `PlayerQueueListView`)
+///     with word-level & verse-level active sync + word tap/long-press opening Word Study (`initialScreen: .words`,
+///     and `wordStudyOnly: true` for unnumbered Fatiha Basmala `1:0` in Medinan/Basran rewayat).
+///   - Tapping any verse card background toggles **300ms Immersive Mode** hiding Top Header & Bottom Controls.
+///   - Floating `38pt` continuous frosted Top Header (`44pt` close | Surah calligraphy | `44pt` options).
+///   - Floating `38pt` continuous frosted Bottom Controls: `TrackInfo` (50pt reciter avatar, title, reciter,
+///     tappable rewayah switcher chip, 50pt Love button), forced-LTR Scrubber, forced-LTR 5-button Transport
+///     (`-15s | Prev | Play/Pause | Next | +15s`), and exact **7 `ControlButtons`** using native `PlaybackSpeedMenu`
+///     & `SleepTimerMenu` (`ListeningMenus.swift`).
+/// - **iPad (`>= 768pt`)**:
+///   - Adaptive `TabletPlayerLayout` (`< 900pt` stacked + floating `TransportCard`; `>= 900pt` split
+///     `NowPlayingColumn` + switchable `Text | Queue | Reciters` panes with single-tree preservation).
+/// - **Notices & Toasts**:
+///   - Mounted `PlayerNoticesOverlayHost` rendering `PlaybackFailureNotice` (with Retry CTA), rewayah fallback,
+///     playing-rewayah switch toasts, and untracked-surah notices.
+public struct FullPlayerView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
+    @Environment(\.dismiss) private var dismiss
+
+    public let player: BayaanAudioPlayer
+    public let engine: any BayaanEngineProtocol
+    public let mushafScript: MushafScript?
+    public let onJumpToVerse: (VerseKey) -> Void
+    public let onOpenMushafLayout: (() -> Void)?
+    public let onGoToReciter: ((String) -> Void)?
+    public let onDownloadTrack: ((AudioTrack) -> Void)?
+    public let onAddToCollection: ((AudioTrack) -> Void)?
+    public let onDismiss: (() -> Void)?
+    public let safeAreaTopInset: CGFloat?
+    public let onInteractiveDragChanged: ((CGFloat) -> Void)?
+    public let onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)?
+
+    @State private var isImmersive: Bool = false
+    @State private var showQueueInline: Bool = false
+    @State private var showTranslation: Bool = true
+    @State private var showWordByWord: Bool = false
+    @State private var arabicFontSize: CGFloat = 26
+    @State private var followAlongUserScrolled: Bool = false
+
+    @State private var activeSheet: ActivePlayerSheet?
+    @State private var selectedVerseStudyPayload: VerseSelectionPayload?
+    @State private var shareActivityURL: URL?
+    @State private var cachedMushafScript: MushafScript
+    @State private var cachedSurahMeta: SurahMeta?
+    @State private var cachedResolvedRewayah: ResolvedTrackRewayahModel?
+
+    public enum ActivePlayerSheet: String, Identifiable {
+        case speed
+        case sleepTimer
+        case repeatStudio
+        case ambient
+        case queue
+        case options
+        case surahInfo
+        case reciterSwitcher
+        case displayOptions
+        case followAlongExplainer
+
+        public var id: String { rawValue }
+    }
+
+    public init(
+        player: BayaanAudioPlayer,
+        engine: any BayaanEngineProtocol,
+        mushafScript: MushafScript? = nil,
+        startWithQueue: Bool = false,
+        onOpenMushafLayout: (() -> Void)? = nil,
+        onGoToReciter: ((String) -> Void)? = nil,
+        onDownloadTrack: ((AudioTrack) -> Void)? = nil,
+        onAddToCollection: ((AudioTrack) -> Void)? = nil,
+        onDismiss: (() -> Void)? = nil,
+        safeAreaTopInset: CGFloat? = nil,
+        onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
+        onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
+        onJumpToVerse: @escaping (VerseKey) -> Void
+    ) {
+        self.player = player
+        self.engine = engine
+        self.mushafScript = mushafScript
+        self._showQueueInline = State(initialValue: startWithQueue)
+        self.onOpenMushafLayout = onOpenMushafLayout
+        self.onGoToReciter = onGoToReciter
+        self.onDownloadTrack = onDownloadTrack
+        self.onAddToCollection = onAddToCollection
+        self.onDismiss = onDismiss
+        self.safeAreaTopInset = safeAreaTopInset
+        self.onInteractiveDragChanged = onInteractiveDragChanged
+        self.onInteractiveDragEnded = onInteractiveDragEnded
+        self.onJumpToVerse = onJumpToVerse
+        self._cachedMushafScript = State(initialValue: mushafScript ?? .madani1405)
+        self._cachedSurahMeta = State(initialValue: nil)
+        self._cachedResolvedRewayah = State(initialValue: nil)
+    }
+
+    private var activeMushafScript: MushafScript {
+        mushafScript ?? cachedMushafScript
+    }
+
+    @MainActor
+    private func refreshCachedMushafScript() {
+        if let mushafScript {
+            cachedMushafScript = mushafScript
+            return
+        }
+        if let settings = try? engine.getAppSettings() {
+            if settings.updatedAtMs == 0 && settings.mushafScript == .madani1421 {
+                cachedMushafScript = .madani1405
+            } else {
+                cachedMushafScript = settings.mushafScript
+            }
+        } else {
+            cachedMushafScript = .madani1405
+        }
+    }
+
+    @MainActor
+    private func refreshCachedSurahMeta() {
+        guard currentTrack?.source != .adhkar, let surahNum = currentTrack?.surah else {
+            cachedSurahMeta = nil
+            return
+        }
+        cachedSurahMeta = try? engine.surah(number: surahNum)
+    }
+
+    @MainActor
+    private func refreshCachedResolvedRewayah() {
+        cachedResolvedRewayah = player.resolvedRewayah(for: currentTrack)
+    }
+
+    private func closePlayer() {
+        if let onDismiss {
+            onDismiss()
+        } else {
+            dismiss()
+        }
+    }
+
+    private func tr(_ key: String, en: String, ar: String) -> String {
+        BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
+    }
+
+    private var currentTrack: AudioTrack? {
+        player.currentTrackSummary
+    }
+
+    private var currentSurahMeta: SurahMeta? {
+        guard currentTrack?.source != .adhkar, let surahNum = currentTrack?.surah else {
+            return nil
+        }
+        return cachedSurahMeta?.id == surahNum ? cachedSurahMeta : nil
+    }
+
+    private var isUntaggedUpload: Bool {
+        guard let track = currentTrack else { return false }
+        return track.localPath != nil
+            && track.surah == nil
+            && track.id.hasPrefix("upload-")
+            && track.source != .adhkar
+    }
+
+    private var isAdhkarOrNonSurahTrack: Bool {
+        guard let track = currentTrack else { return false }
+        return track.source == .adhkar || (track.surah == nil && !isUntaggedUpload)
+    }
+
+    private var supportsSurahControls: Bool {
+        guard let track = currentTrack else { return false }
+        return track.source != .adhkar && track.surah != nil
+    }
+
+    private var resolvedTrackRewayah: ResolvedTrackRewayahModel {
+        cachedResolvedRewayah ?? ResolvedTrackRewayahModel(
+            rewayah: .hafs,
+            canonicalSlug: "hafs",
+            shortLabel: "Hafs",
+            isFallback: false
+        )
+    }
+
+    private var activeVerseKeySet: Set<String> {
+        if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
+            return Set(mapped.hafsKeys)
+        }
+        if let key = player.activeVerseKey {
+            return [key.keyString]
+        }
+        return []
+    }
+
+    private var activeUnitKeySet: Set<String> {
+        Set(player.currentMappedAyah?.unitKeys ?? [])
+    }
+
+    private var playerOptionsPayload: PlayerOptionsPayload {
+        let track = currentTrack
+        let surah = currentSurahMeta
+        let isUpload = (track?.localPath != nil && track?.id.hasPrefix("upload-") == true && track?.source != .adhkar)
+        let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
+        let isDownloaded: Bool = {
+            guard let track, !isUpload, track.source != .adhkar else { return false }
+            if let local = track.localPath, !local.isEmpty { return true }
+            if let s = track.surah, let rid = track.reciterId {
+                return BayaanAudioURLResolver.resolveOfflineSurahURL(
+                    surah: s,
+                    reciterId: rid,
+                    rewayatId: track.rewayahId
+                ) != nil
+            }
+            return false
+        }()
+
+        let addToCollectionHandler: (() -> Void)? = if surah == nil {
+            nil
+        } else if let cb = onAddToCollection {
+            {
+                if let track { cb(track) }
+            }
+        } else if let sheetCoordinator {
+            {
+                if let track, let surahNum = track.surah {
+                    let item = PlaylistTrackItem(
+                        surahId: surahNum,
+                        surahName: track.title,
+                        reciterId: track.reciterId ?? "",
+                        reciterName: track.artist,
+                        rewayahId: track.rewayahId ?? "",
+                        audioUrl: track.url,
+                        userRecitationId: isUpload ? track.id.replacingOccurrences(of: "upload-", with: "") : nil
+                    )
+                    sheetCoordinator.present(.selectPlaylist(track: item), replaceActive: true)
+                }
+            }
+        } else {
+            nil
+        }
+
+        let goToReciterHandler: (() -> Void)? = if supportsSurahControls, track?.reciterId?.isEmpty == false {
+            {
+                if let rid = track?.reciterId, let onGoToReciter {
+                    closePlayer()
+                    onGoToReciter(rid)
+                } else {
+                    presentPlayerSheet(.reciterSwitcher, replaceActive: true)
+                }
+            }
+        } else {
+            nil
+        }
+
+        let editDetailsHandler: (() -> Void)? = isUpload ? { transitionSheet(to: .options) } : nil
+        let learnAboutSurahHandler: (() -> Void)? = surah != nil ? { transitionSheet(to: .surahInfo) } : nil
+        let downloadHandler: (() -> Void)? = (track?.source == .adhkar || isUpload) ? nil : {
+            if let track, let onDownloadTrack {
+                onDownloadTrack(track)
+            }
+        }
+
+        return PlayerOptionsPayload(
+            surah: surah,
+            track: track,
+            reciterId: supportsSurahControls ? track?.reciterId : nil,
+            rewayatId: supportsSurahControls ? track?.rewayahId : nil,
+            isUserUpload: isUpload,
+            isLoved: isLoved,
+            isDownloaded: isDownloaded,
+            isDownloading: false,
+            downloadProgress: 0,
+            activeVerseKey: nil,
+            onEditDetails: editDetailsHandler,
+            onDownload: downloadHandler,
+            onAddToCollection: addToCollectionHandler,
+            onToggleLove: {
+                player.toggleLoveCurrentTrack()
+            },
+            onShare: {
+                presentShareForCurrentTrack()
+            },
+            onGoToReciter: goToReciterHandler,
+            onLearnAboutSurah: learnAboutSurahHandler,
+            onOpenRepeatStudio: nil,
+            onOpenQueueSheet: nil,
+            onJumpToVerse: nil,
+            engine: engine,
+            language: language
+        )
+    }
+
+    @MainActor
+    private var isPhoneIdiom: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom != .pad
+        #else
+        false
+        #endif
+    }
+
+    @MainActor
+    private func dismissActiveSheet() {
+        sheetCoordinator?.clearInlineOverlay()
+        activeSheet = nil
+    }
+
+    @MainActor
+    private func registeredSheetId(for sheet: ActivePlayerSheet) -> BayaanRegisteredSheetId {
+        switch sheet {
+        case .speed: return .playbackSpeed
+        case .sleepTimer: return .sleepTimer
+        case .repeatStudio: return .mushafRepeatOptions
+        case .ambient: return .ambientSounds
+        case .queue, .options, .surahInfo: return .playerOptions
+        case .reciterSwitcher: return .selectReciter
+        case .displayOptions: return .mushafLayout
+        case .followAlongExplainer: return .followAlong
+        }
+    }
+
+    @MainActor
+    private func presentPlayerSheet(_ sheet: ActivePlayerSheet, replaceActive: Bool = false) {
+        if (sheet == .reciterSwitcher || sheet == .repeatStudio) && !supportsSurahControls {
+            return
+        }
+        if sheet == .surahInfo && currentSurahMeta == nil {
+            return
+        }
+        if !isPhoneIdiom, let sheetCoordinator {
+            let request: BayaanRegisteredSheetRequest?
+            switch sheet {
+            case .speed:
+                request = .playbackSpeed
+            case .sleepTimer:
+                request = .sleepTimer
+            case .repeatStudio:
+                guard let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar else { return }
+                request = .mushafRepeatOptions(surahNumber: surahNum, fromAyah: nil, toAyah: nil)
+            case .ambient:
+                request = .ambientSounds(
+                    mixer: player.ambientMixer,
+                    isMainActivelyPlaying: {
+                        player.isActivelyPlaying || player.playbackState.status == .loading
+                    }
+                )
+            case .options:
+                request = .playerOptions(
+                    surah: currentSurahMeta,
+                    payload: playerOptionsPayload,
+                    initialShowInfo: false,
+                    onShare: {
+                        sheetCoordinator.dismissActive()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            presentShareForCurrentTrack()
+                        }
+                    },
+                    onSwitchReciter: {
+                        presentPlayerSheet(.reciterSwitcher, replaceActive: true)
+                    },
+                    onJumpToVerse: { key in
+                        sheetCoordinator.dismissActive()
+                        closePlayer()
+                        onJumpToVerse(key)
+                    }
+                )
+            case .surahInfo:
+                request = .playerOptions(
+                    surah: currentSurahMeta,
+                    payload: playerOptionsPayload,
+                    initialShowInfo: true,
+                    onShare: {
+                        sheetCoordinator.dismissActive()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            presentShareForCurrentTrack()
+                        }
+                    },
+                    onSwitchReciter: {
+                        presentPlayerSheet(.reciterSwitcher, replaceActive: true)
+                    },
+                    onJumpToVerse: { key in
+                        sheetCoordinator.dismissActive()
+                        closePlayer()
+                        onJumpToVerse(key)
+                    }
+                )
+            case .reciterSwitcher:
+                guard let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar else { return }
+                request = .selectReciter(surahNumber: surahNum)
+            case .displayOptions:
+                request = nil
+            case .followAlongExplainer:
+                request = .followAlong(
+                    title: tr("sheets:followAlong.title", en: "Follow Along", ar: "المتابعة مع التلاوة"),
+                    onJumpToVerse: { key in
+                        sheetCoordinator.dismissActive()
+                        closePlayer()
+                        onJumpToVerse(key)
+                    }
+                )
+            case .queue:
+                request = nil
+            }
+            if let request {
+                sheetCoordinator.present(request, replaceActive: replaceActive)
+                return
+            }
+        }
+
+        if isPhoneIdiom {
+            activeSheet = sheet
+            sheetCoordinator?.registerInlineOverlay(sheetId: registeredSheetId(for: sheet)) {
+                dismissActiveSheet()
+            }
+        } else if activeSheet == nil || !replaceActive {
+            activeSheet = sheet
+        } else {
+            activeSheet = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                activeSheet = sheet
+            }
+        }
+    }
+
+    @MainActor
+    private func presentVerseStudy(_ payload: VerseSelectionPayload) {
+        let themeSpec = MushafReadingThemeSpec.spec(
+            for: ReadingThemeId(rawValue: theme.readingThemeID.rawValue) ?? .cream
+        )
+        if let sheetCoordinator {
+            sheetCoordinator.present(
+                .verseActions(
+                    verseKey: payload.verseKey,
+                    tappedWordPosition: payload.wordPosition,
+                    pageNumber: nil,
+                    studyService: nil,
+                    themeSpec: themeSpec,
+                    selectedTranslationIds: ["saheeh"],
+                    tajweedEnabled: true,
+                    rewayah: payload.rewayah,
+                    mushafScript: activeMushafScript,
+                    initialScreen: payload.initialScreen,
+                    wordStudyOnly: payload.wordStudyOnly,
+                    unitKeys: payload.unitKeys,
+                    hafsKeys: payload.hafsKeys,
+                    rangeLabel: payload.rangeLabel,
+                    onJumpToVerse: { key in
+                        sheetCoordinator.dismissActive()
+                        closePlayer()
+                        onJumpToVerse(key)
+                    },
+                    onRepeatVerse: { key in
+                        sheetCoordinator.dismissActive()
+                        player.startVerseRepeatStudio(
+                            VerseRepeatStudioConfig(
+                                surahNumber: key.surah,
+                                fromAyah: key.ayah,
+                                toAyah: key.ayah,
+                                verseRepeatCount: 2,
+                                rangeRepeatCount: 1,
+                                rate: player.playbackState.playbackRate
+                            )
+                        )
+                    },
+                    onRepeatRange: { start, end in
+                        sheetCoordinator.dismissActive()
+                        player.startVerseRepeatStudio(
+                            VerseRepeatStudioConfig(
+                                surahNumber: start.surah,
+                                fromAyah: start.ayah,
+                                toAyah: end.ayah,
+                                verseRepeatCount: 1,
+                                rangeRepeatCount: 2,
+                                rate: player.playbackState.playbackRate
+                            )
+                        )
+                    }
+                )
+            )
+            return
+        }
+        selectedVerseStudyPayload = payload
+    }
+
+    public var body: some View {
+        ZStack {
+            GeometryReader { proxy in
+                let isTabletLayout = proxy.size.width >= BayaanLayoutMetrics.tabletMinWidth
+
+                Group {
+                    if isTabletLayout {
+                        ZStack {
+                            theme.background
+                                .ignoresSafeArea()
+                            TabletPlayerLayout(
+                                player: player,
+                                engine: engine,
+                                windowSize: proxy.size,
+                                startWithQueue: showQueueInline,
+                                showTranslation: $showTranslation,
+                                showWordByWord: $showWordByWord,
+                                arabicFontSize: $arabicFontSize,
+                                followAlongUserScrolled: $followAlongUserScrolled,
+                                optionsPayload: playerOptionsPayload,
+                                onOpenSpeedSheet: { presentPlayerSheet(.speed) },
+                                onOpenSleepTimerSheet: { presentPlayerSheet(.sleepTimer) },
+                                onOpenRepeatStudio: { presentPlayerSheet(.repeatStudio) },
+                                onOpenAmbientSheet: { presentPlayerSheet(.ambient) },
+                                onOpenReciterSwitcher: { presentPlayerSheet(.reciterSwitcher) },
+                                onOpenFollowAlongExplainer: { presentPlayerSheet(.followAlongExplainer) },
+                                onOpenMushafLayout: onOpenMushafLayout,
+                                onOpenVerseStudy: { payload in
+                                    presentVerseStudy(payload)
+                                },
+                                onGoToReciter: onGoToReciter.map { cb in
+                                    { rid in
+                                        closePlayer()
+                                        cb(rid)
+                                    }
+                                },
+                                onDismiss: { closePlayer() }
+                            )
+                            .padding(.top, safeAreaTopInset ?? 0)
+                        }
+                    } else {
+                        phonePlayerBody(
+                            containerWidth: proxy.size.width,
+                            topSafeInset: safeAreaTopInset ?? proxy.safeAreaInsets.top
+                        )
+                    }
+                }
+            }
+
+            // iPhone in-hierarchy flush bottom sheet overlay (`AdaptiveActionSheet.tsx` 1:1):
+            // Renders edge-to-edge full width & flush bottom with `isInHierarchy: true`
+            // (via `PlayerFlushActionSheet` + `playerSheetDismissAction`). `BayaanActionSheetContainer`
+            // owns the smooth spring slide-in/out & scrim animation directly — use `.transition(.identity)`
+            // so there is ZERO raw `.transition(.opacity)` double-fade, jump, or flicker.
+            if isPhoneIdiom, let sheet = activeSheet {
+                sheetContent(for: sheet)
+                    .id(sheet)
+                    .environment(\.playerSheetDismissAction, {
+                        dismissActiveSheet()
+                    })
+                    .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
+                    .environment(\.bayaanLanguage, language)
+                    .ignoresSafeArea()
+                    .transition(.identity)
+                    .zIndex(100)
+            }
+        }
+        // Hardware keyboard shortcuts are routed strictly through `BayaanKeyCommandRegistry`
+        // Layer 4 (`PlayerKeyCommands` in `BayaanRootView.swift`) so Layer 5/6 suppression and
+        // global `Escape` hierarchy stay authoritative (`[M9-M1]`).
+        .onAppear {
+            refreshCachedMushafScript()
+            refreshCachedSurahMeta()
+            refreshCachedResolvedRewayah()
+        }
+        .onDisappear {
+            sheetCoordinator?.clearInlineOverlay()
+        }
+        .onChange(of: currentTrack?.surah) { _, _ in
+            refreshCachedSurahMeta()
+        }
+        .onChange(of: currentTrack?.source) { _, _ in
+            refreshCachedSurahMeta()
+        }
+        .onChange(of: currentTrack) { _, _ in
+            refreshCachedResolvedRewayah()
+        }
+        .onChange(of: player.currentSurahMapping) { _, _ in
+            refreshCachedResolvedRewayah()
+        }
+        .onChange(of: language) { _, _ in
+            refreshCachedMushafScript()
+            refreshCachedSurahMeta()
+            refreshCachedResolvedRewayah()
+        }
+        .onChange(of: mushafScript) { _, _ in
+            refreshCachedMushafScript()
+        }
+        .onChange(of: activeSheet == nil) { _, isNil in
+            if isNil {
+                sheetCoordinator?.clearInlineOverlay()
+            }
+        }
+        .sheet(
+            item: Binding(
+                get: { (!isPhoneIdiom && (sheetCoordinator == nil || activeSheet == .queue || activeSheet == .displayOptions)) ? activeSheet : nil },
+                set: { if !isPhoneIdiom { activeSheet = $0 } }
+            )
+        ) { sheet in
+            sheetContent(for: sheet)
+                .presentationDetents(detents(for: sheet))
+                .presentationDragIndicator(.hidden)
+                .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
+                .environment(\.bayaanLanguage, language)
+        }
+        .sheet(
+            item: Binding(
+                get: { sheetCoordinator == nil ? selectedVerseStudyPayload : nil },
+                set: { if sheetCoordinator == nil { selectedVerseStudyPayload = $0 } }
+            )
+        ) { payload in
+            let themeSpec = MushafReadingThemeSpec.spec(
+                for: ReadingThemeId(rawValue: theme.readingThemeID.rawValue) ?? .cream
+            )
+            VerseActionsSheetView(
+                payload: payload,
+                engine: engine,
+                player: player,
+                themeSpec: themeSpec,
+                mushafScript: activeMushafScript,
+                onJumpToVerse: { key in
+                    selectedVerseStudyPayload = nil
+                    closePlayer()
+                    onJumpToVerse(key)
+                },
+                onRepeatVerse: { key in
+                    selectedVerseStudyPayload = nil
+                    player.startVerseRepeatStudio(
+                        VerseRepeatStudioConfig(
+                            surahNumber: key.surah,
+                            fromAyah: key.ayah,
+                            toAyah: key.ayah,
+                            verseRepeatCount: 2,
+                            rangeRepeatCount: 1,
+                            rate: player.playbackState.playbackRate
+                        )
+                    )
+                },
+                onRepeatRange: { start, end in
+                    selectedVerseStudyPayload = nil
+                    player.startVerseRepeatStudio(
+                        VerseRepeatStudioConfig(
+                            surahNumber: start.surah,
+                            fromAyah: start.ayah,
+                            toAyah: end.ayah,
+                            verseRepeatCount: 1,
+                            rangeRepeatCount: 2,
+                            rate: player.playbackState.playbackRate
+                        )
+                    )
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
+            .environment(\.bayaanLanguage, language)
+        }
+        #if os(iOS)
+        .sheet(
+            isPresented: Binding(
+                get: { shareActivityURL != nil },
+                set: { if !$0 { shareActivityURL = nil } }
+            )
+        ) {
+            if let url = shareActivityURL {
+                PlayerActivityShareSheet(items: [url])
+                    .presentationDetents([.medium, .large])
+            }
+        }
+        #endif
+        .modifier(BayaanFullPlayerSheetSizingModifier())
+    }
+
+    // MARK: - Phone Full Player Body (`PlayerContent/index.tsx` 1:1)
+
+    private func phonePlayerBody(containerWidth: CGFloat, topSafeInset: CGFloat) -> some View {
+        let isUntagged = isUntaggedUpload
+        let isNonSurah = isAdhkarOrNonSurahTrack
+        let usesExplicitSafeTop = safeAreaTopInset != nil
+        let effectiveTopInset = usesExplicitSafeTop ? topSafeInset : 0
+        // Exact `PlayerContent/index.tsx:243`: `insets.top + @ms(4) + headerHeight`
+        let contentTopPadding: CGFloat = topSafeInset + BayaanScale.ms(4) + BayaanScale.ms(61.0)
+        // Exact `QuranView/index.tsx:649`: `controlsHeight (~295pt) + verticalScale(60)`
+        let contentBottomPadding: CGFloat = 296 + BayaanScale.vs(60)
+        let cardMarginH: CGFloat = BayaanScale.ms(16)
+        let isFollowAlongLocked = supportsSurahControls
+            && player.isActivelyPlaying
+            && player.followAlongEnabled
+            && player.isFollowAlongAvailable
+            && !followAlongUserScrolled
+
+        let isDismissDragEnabled = activeSheet == nil
+        let dismissDrag = DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                guard isDismissDragEnabled else { return }
+                guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                onInteractiveDragChanged?(value.translation.height)
+            }
+            .onEnded { value in
+                guard isDismissDragEnabled else { return }
+                let velocityY = value.predictedEndTranslation.height - value.translation.height
+                onInteractiveDragEnded?(value.translation.height, velocityY)
+            }
+
+        return ZStack {
+            theme.background
+                .ignoresSafeArea()
+
+            // Edge-to-edge QuranView, AdhkarNowPlaying, UploadPlaceholder, or inline QueueList (`PlayerContent/index.tsx:204-249`)
+            if showQueueInline {
+                ZStack(alignment: .top) {
+                    PlayerQueueListView(
+                        player: player,
+                        topInset: contentTopPadding,
+                        bottomInset: contentBottomPadding,
+                        onGoToReciter: onGoToReciter.map { cb in
+                            { rid in
+                                closePlayer()
+                                cb(rid)
+                            }
+                        }
+                    )
+
+                    // Top status-bar scrim fading scrolled queue rows cleanly (`PlayerContent/index.tsx:218-228`)
+                    LinearGradient(
+                        colors: [theme.background, theme.background.opacity(0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: topSafeInset + BayaanScale.ms(12))
+                    .allowsHitTesting(false)
+                }
+                .ignoresSafeArea()
+            } else if isUntagged, let track = currentTrack {
+                PlayerUploadPlaceholderView(
+                    track: track,
+                    engine: engine,
+                    onEditDetails: playerOptionsPayload.onEditDetails
+                )
+            } else if isNonSurah, let track = currentTrack {
+                PlayerAdhkarNowPlayingView(
+                    track: track,
+                    engine: engine,
+                    topInset: contentTopPadding,
+                    bottomInset: contentBottomPadding,
+                    onTapBackground: {
+                        withAnimation(.easeInOut(duration: 0.30)) {
+                            isImmersive.toggle()
+                        }
+                    }
+                )
+            } else if let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar {
+                PlayerQuranView(
+                    surahNumber: surahNum,
+                    activeAyah: player.activeVerseKey?.ayah,
+                    activeVerseKeys: activeVerseKeySet,
+                    activeUnitKeys: activeUnitKeySet,
+                    activeWordPosition: player.currentWordSegment?.wordPosition,
+                    isBasmalaActive: player.isInBasmalaIntro,
+                    displayedRewayah: resolvedTrackRewayah.rewayah,
+                    followAlongLocked: isFollowAlongLocked,
+                    showTranslation: showTranslation,
+                    showWordByWord: showWordByWord,
+                    arabicFontSize: arabicFontSize,
+                    topInset: contentTopPadding,
+                    bottomInset: contentBottomPadding,
+                    engine: engine,
+                    onTapVerse: {
+                        withAnimation(.easeInOut(duration: 0.30)) {
+                            isImmersive.toggle()
+                        }
+                    },
+                    onTapAyahPlay: { ayah in
+                        player.seekToAyah(ayah)
+                    },
+                    onTapRewayahUnitPlay: { unitKey, fallbackHafsAyah in
+                        player.seekToRewayahUnit(
+                            unitKey,
+                            rewayah: resolvedTrackRewayah.rewayah,
+                            fallbackHafsAyah: fallbackHafsAyah
+                        )
+                    },
+                    onOpenVerseStudy: { payload in
+                        presentVerseStudy(payload)
+                    },
+                    onUserScrolledManually: {
+                        followAlongUserScrolled = true
+                    }
+                )
+                .ignoresSafeArea()
+            } else {
+                Color.clear
+                    .ignoresSafeArea()
+            }
+
+            // Floating Top Header + Notices + Floating Bottom Controls (300ms Immersive fade)
+            // Positioned identically to `PlayerContent/index.tsx:258, 361`:
+            // header at `insets.top + @ms(4)`, bottom controls at absolute `bottom: @ms(20)`.
+            // Constrained strictly to `containerWidth` so Header & Controls align symmetrically (`L=R=@ms(16)`).
+            VStack(spacing: 8) {
+                headerOverlay(
+                    dismissDrag: dismissDrag,
+                    isDismissDragEnabled: isDismissDragEnabled
+                )
+                    .padding(.top, effectiveTopInset + BayaanScale.ms(4))
+                    .padding(.horizontal, cardMarginH)
+
+                PlayerNoticesOverlayHost(player: player, engine: engine)
+                    .padding(.horizontal, cardMarginH)
+
+                Spacer()
+
+                controlsOverlay(containerWidth: containerWidth)
+                    .padding(.horizontal, cardMarginH)
+                    .padding(.bottom, BayaanScale.ms(20))
+                    .simultaneousGesture(dismissDrag, including: isDismissDragEnabled ? .all : .subviews)
+            }
+            .frame(width: containerWidth)
+            .ignoresSafeArea(edges: usesExplicitSafeTop ? [.top, .bottom] : [.bottom])
+            .opacity(isImmersive ? 0 : 1)
+            .allowsHitTesting(!isImmersive && !(isPhoneIdiom && activeSheet != nil))
+            .animation(.easeInOut(duration: 0.30), value: isImmersive)
+        }
+    }
+
+    // MARK: - Top Floating @ms(38) Liquid Glass Header (`Header.tsx` 1:1)
+
+    private func headerOverlay<Drag: Gesture>(
+        dismissDrag: Drag,
+        isDismissDragEnabled: Bool
+    ) -> some View {
+        let surahMeta = currentSurahMeta
+        let nonSurahTitle = currentTrack.map {
+            BayaanPlayerStudyL10n.localizedTrackTitle($0, engine: engine, language: language)
+        } ?? BayaanPlayerStudyL10n.appName(language: language)
+        let surahFallback = surahMeta?.nameArabic ?? nonSurahTitle
+        let pillSize = BayaanScale.ms(44)
+        let closeIconSize = BayaanScale.ms(16.5)
+        let optionsIconSize = BayaanScale.ms(16.0)
+        let edgeInset = BayaanScale.ms(10)
+        let qcfFontSize = BayaanScale.ms(20)
+        let headerRadius = BayaanScale.ms(38)
+
+        return HStack(spacing: 0) {
+            GlassPillButton(size: pillSize, showBorder: false) {
+                closePlayer()
+            } content: {
+                Image(systemName: "xmark")
+                    .font(.system(size: closeIconSize, weight: .medium))
+                    .foregroundStyle(theme.text)
+            }
+            .accessibilityLabel(tr("player:a11y.closePlayer", en: "Close player", ar: "إغلاق المشغّل"))
+            .accessibilityIdentifier("player_close_button")
+
+            // Bind `dismissDrag` ONLY to the center non-button Surah title area so `player_close_button`
+            // and `player_options_button` have ZERO drag-gesture interference after animated morph expand.
+            HStack(spacing: 0) {
+                Spacer(minLength: 4)
+
+                Group {
+                    if let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar {
+                        PlayerSurahNameQCFView(
+                            surahNumber: surahNum,
+                            fontSize: qcfFontSize,
+                            color: theme.text,
+                            fallbackText: surahFallback
+                        )
+                        .offset(y: BayaanScale.ms(2.5))
+                        .accessibilityLabel(
+                            surahMeta.map { M5Formatting.surahDisplayName($0, language: language) } ?? surahFallback
+                        )
+                    } else {
+                        Text(nonSurahTitle)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: language))
+                            .foregroundStyle(theme.text)
+                    }
+                }
+                .lineLimit(1)
+                .frame(maxWidth: BayaanScale.ms(200))
+
+                Spacer(minLength: 4)
+            }
+            .frame(maxWidth: .infinity, minHeight: pillSize)
+            .contentShape(Rectangle())
+            .gesture(dismissDrag, including: isDismissDragEnabled ? .all : .subviews)
+
+            PlayerOptionsMenu(
+                payload: playerOptionsPayload,
+                accessibilityIdentifier: "player_options_button",
+                onPhoneOpenSheet: { presentPlayerSheet(.options) }
+            ) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: optionsIconSize, weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .frame(width: pillSize, height: pillSize)
+                    .background(theme.text.opacity(0.001), in: Circle())
+                    .bayaanGlassSurface(
+                        in: Capsule(style: .continuous),
+                        interactive: true,
+                        showBorder: false
+                    )
+                    .contentShape(Circle())
+            }
+        }
+        .padding(.horizontal, edgeInset)
+        .frame(minHeight: BayaanScale.ms(54))
+        .padding(.vertical, BayaanScale.ms(3.5))
+        .background(
+            Color.black.opacity(0.001),
+            in: RoundedRectangle(cornerRadius: headerRadius, style: .continuous)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: headerRadius, style: .continuous))
+        .bayaanGlassSurface(
+            in: RoundedRectangle(cornerRadius: headerRadius, style: .continuous),
+            interactive: false,
+            showBorder: true
+        )
+    }
+
+    // MARK: - Bottom Floating @ms(38) Liquid Glass Controls Card (`TrackInfo` + `ProgressBar` + `Controls` + 7 `ControlButtons`)
+
+    private func controlsOverlay(containerWidth: CGFloat) -> some View {
+        let track = currentTrack
+        let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
+        let resolvedRewayah = resolvedTrackRewayah
+        let canSwitchReciter = supportsSurahControls
+        let displayTitle: String = track.map {
+            BayaanPlayerStudyL10n.localizedTrackTitle($0, engine: engine, language: language)
+        } ?? tr("common:status.empty", en: "Nothing here yet", ar: "لا يوجد شيء هنا بعد")
+        let displayArtist: String = track.map {
+            BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language)
+        } ?? tr("sheets:selectReciter.title", en: "Select Reciter", ar: "اختيار القارئ")
+        let rewayahLine: String = {
+            guard let track else { return "" }
+            if track.source == .adhkar {
+                if !track.subtitle.isEmpty && track.subtitle != track.title && track.subtitle != track.artist {
+                    return track.subtitle
+                }
+                return tr("common:terms.adhkar", en: "Adhkar", ar: "الأذكار")
+            }
+            if track.surah == nil {
+                return track.subtitle
+            }
+            return PlayerTrackMetadataHelper.phoneRewayahLine(
+                shortLabel: resolvedRewayah.shortLabel,
+                track: track,
+                engine: engine,
+                rewayah: resolvedRewayah.rewayah,
+                language: language
+            )
+        }()
+        let isLoading = player.currentPlaybackStatus == .loading
+        let showSpinner = isLoading || player.currentPlaybackStatus == .buffering || player.isBuffering
+        let canNext = player.capabilities.canNext && !isLoading
+        let isPlaying = player.isActivelyPlaying
+        let avatarSize = BayaanScale.ms(50)
+        let cardRadius = BayaanScale.ms(38)
+        let fifteenDigits = ListeningFormatting.localizeDigits("15", language: language)
+        let skipBackLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.skipBack",
+            params: [TranslationParam(key: "seconds", value: fifteenDigits)],
+            engine: engine,
+            language: language,
+            en: "Back {{seconds}} seconds",
+            ar: "رجوع {{seconds}} ثانية"
+        )
+        let skipForwardLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.skipForward",
+            params: [TranslationParam(key: "seconds", value: fifteenDigits)],
+            engine: engine,
+            language: language,
+            en: "Forward {{seconds}} seconds",
+            ar: "تقديم {{seconds}} ثانية"
+        )
+
+        return VStack(spacing: 0) {
+            // 1. TrackInfo (`TrackInfo.tsx`: @ms(50) avatar, @ms(14) bold surah, @ms(12) semibold artist, @ms(10) "Hafs • Murattal", @ms(50) love pill)
+            // Exact `TrackInfo.tsx:83-107`: tapping the reciter image / track info navigates to the Reciter Profile page.
+            HStack(spacing: BayaanScale.ms(8)) {
+                Button {
+                    guard supportsSurahControls,
+                          let rid = track?.reciterId,
+                          !rid.isEmpty,
+                          let goToReciter = onGoToReciter
+                    else { return }
+                    #if os(iOS)
+                    BayaanHaptics.impact(.light)
+                    #endif
+                    closePlayer()
+                    goToReciter(rid)
+                } label: {
+                    HStack(spacing: BayaanScale.ms(12)) {
+                        PlayerReciterArtwork(track: track, size: avatarSize, cornerRadius: avatarSize / 2)
+
+                        VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
+                            Text(displayTitle)
+                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .bold, language: language))
+                                .foregroundStyle(theme.text)
+                                .lineLimit(1)
+
+                            Text(displayArtist)
+                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                                .foregroundStyle(theme.text.opacity(0.70))
+                                .lineLimit(1)
+
+                            if !rewayahLine.isEmpty {
+                                Text(rewayahLine)
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .medium, language: language))
+                                    .foregroundStyle(theme.textSecondary.opacity(0.70))
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSwitchReciter)
+                .accessibilityLabel(
+                    canSwitchReciter
+                        ? tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ")
+                        : displayTitle
+                )
+                .accessibilityIdentifier("player_reciter_switcher_button")
+
+                GlassPillButton(size: avatarSize, showBorder: false) {
+                    player.toggleLoveCurrentTrack()
+                } content: {
+                    Image(systemName: isLoved ? "heart.fill" : "heart")
+                        .font(.system(size: BayaanScale.ms(18.0), weight: .medium))
+                        .foregroundStyle(isLoved ? Color.red : theme.text)
+                }
+                .accessibilityLabel(
+                    isLoved
+                        ? tr("sheets:options.removeFromLoved", en: "Remove from Loved", ar: "إزالة من المحبّبة")
+                        : tr("sheets:options.addToLoved", en: "Add to Loved", ar: "إضافة إلى المحبّبة")
+                )
+                .accessibilityIdentifier("player_love_button")
+            }
+            .padding(.bottom, BayaanScale.ms(10))
+
+            // 2. Scrubber + Elapsed / Remaining Timestamps (`ProgressBar.tsx` + `PlaybackControls/index.tsx:26` @ms(16) gap)
+            PhoneLiveScrubberView(player: player)
+                .padding(.horizontal, BayaanScale.ms(10))
+                .padding(.bottom, BayaanScale.ms(16))
+
+            // 3. 5-Button Transport Controls (`Controls.tsx:100-218`: outer ±15s + tightly packed `centerControls` [Prev] [Play @ms(32)] [Next] — FORCED LTR)
+            HStack(spacing: 0) {
+                Button {
+                    player.skipBackward15()
+                } label: {
+                    PlayerSeekBadgeGlyph(
+                        forward: false,
+                        color: isLoading ? theme.textSecondary.opacity(0.45) : theme.text,
+                        language: language,
+                        isTablet: false
+                    )
+                    .frame(minWidth: BayaanScale.ms(28), minHeight: BayaanScale.ms(44))
+                    .background(theme.text.opacity(0.001))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+                .disabled(isLoading)
+                .accessibilityLabel(skipBackLabel)
+                .accessibilityIdentifier("player_seek_back_15")
+
+                HStack(spacing: 0) {
+                    Button {
+                        player.dispatch(.skipPrevious)
+                    } label: {
+                        BayaanIconView(
+                            .previous,
+                            size: BayaanScale.ms(16),
+                            color: isLoading ? theme.textSecondary : theme.text
+                        )
+                        .opacity(isLoading ? 0.5 : 1.0)
+                        .padding(BayaanScale.ms(8))
+                        .background(theme.text.opacity(0.001))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(BayaanPressScaleStyle())
+                    .disabled(isLoading)
+                    .accessibilityLabel(tr("player:a11y.previous", en: "Previous", ar: "السابق"))
+                    .accessibilityIdentifier("player_prev_button")
+
+                    Button {
+                        guard !isLoading else { return }
+                        player.dispatch(isPlaying ? .pause : .play)
+                    } label: {
+                        Group {
+                            if showSpinner {
+                                ProgressView()
+                                    .tint(theme.text)
+                                    .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
+                            } else {
+                                BayaanIconView(
+                                    isPlaying ? .pause : .play,
+                                    size: BayaanScale.ms(32),
+                                    color: theme.text
+                                )
+                            }
+                        }
+                        .padding(BayaanScale.ms(8))
+                        .background(theme.text.opacity(0.001))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(BayaanPressScaleStyle())
+                    .disabled(isLoading)
+                    .padding(.leading, BayaanScale.ms(20))
+                    .padding(.trailing, BayaanScale.ms(12))
+                    .accessibilityLabel(
+                        isPlaying
+                            ? tr("common:actions.pause", en: "Pause", ar: "إيقاف مؤقت")
+                            : tr("common:actions.play", en: "Play", ar: "تشغيل")
+                    )
+                    .accessibilityIdentifier("player_play_pause_button")
+
+                    Button {
+                        player.dispatch(.skipNext)
+                    } label: {
+                        BayaanIconView(
+                            .next,
+                            size: BayaanScale.ms(16),
+                            color: canNext ? theme.text : theme.textSecondary
+                        )
+                        .opacity(canNext ? 1.0 : 0.5)
+                        .padding(BayaanScale.ms(8))
+                        .background(theme.text.opacity(0.001))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(BayaanPressScaleStyle())
+                    .disabled(!canNext)
+                    .accessibilityLabel(tr("player:a11y.next", en: "Next", ar: "التالي"))
+                    .accessibilityIdentifier("player_next_button")
+                }
+                .frame(maxWidth: .infinity)
+
+                Button {
+                    player.skipForward15()
+                } label: {
+                    PlayerSeekBadgeGlyph(
+                        forward: true,
+                        color: isLoading ? theme.textSecondary.opacity(0.45) : theme.text,
+                        language: language,
+                        isTablet: false
+                    )
+                    .frame(minWidth: BayaanScale.ms(28), minHeight: BayaanScale.ms(44))
+                    .background(theme.text.opacity(0.001))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+                .disabled(isLoading)
+                .accessibilityLabel(skipForwardLabel)
+                .accessibilityIdentifier("player_seek_forward_15")
+            }
+            .padding(.horizontal, BayaanScale.ms(16))
+            .padding(.bottom, BayaanScale.ms(16))
+            .environment(\.layoutDirection, .leftToRight)
+
+            // 4. Exact 7-Button ControlButtons Row (`ControlButtons/index.tsx`: `paddingVertical: @ms(10)`)
+            controlButtonsRow(containerWidth: containerWidth)
+        }
+        .padding(.horizontal, BayaanScale.ms(14))
+        .padding(.top, BayaanScale.ms(14))
+        .background(
+            Color.black.opacity(0.001),
+            in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+        .bayaanGlassSurface(
+            in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous),
+            interactive: false,
+            showBorder: true
+        )
+    }
+
+    private func controlButtonsRow(containerWidth: CGFloat) -> some View {
+        let activeBg = theme.text.opacity(0.08)
+        let speedChanged = abs(player.currentPlaybackRate - 1.0) > 0.01
+        let repeatActive = player.currentRepeatMode != .off || player.repeatStudio.isActive
+        let timerActive = player.isSleepTimerActive
+        let ambientActive = player.ambientMixer.isMasterEnabled
+        let surahControlsEnabled = supportsSurahControls
+        let followAvail = surahControlsEnabled && player.isFollowAlongAvailable
+        let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled && player.isActivelyPlaying
+        let innerCardWidth = max(0, containerWidth - (2 * BayaanScale.ms(16)) - (2 * BayaanScale.ms(14)))
+        let pillSize = min(BayaanScale.ms(44), max(36, floor(innerCardWidth / 7.0)))
+        let buttonRadius = BayaanScale.ms(14)
+        let iconSize = BayaanScale.ms(20)
+
+        // Exact `ControlButtons/index.tsx:247` (`justifyContent: 'space-evenly'`):
+        // 8 × `Spacer(minLength: 0)` around 7 buttons guarantees symmetric spacing with ZERO overflow.
+        return HStack(spacing: 0) {
+            Spacer(minLength: 0)
+
+            // 1. Reading Settings (`ControlButtons/index.tsx:115-119`: Ionicons `options-outline` @ms(20))
+            GlassPillButton(size: pillSize, showBorder: false) {
+                guard surahControlsEnabled else { return }
+                if let onOpenMushafLayout {
+                    onOpenMushafLayout()
+                } else {
+                    presentPlayerSheet(.displayOptions)
+                }
+            } content: {
+                IoniconsOptionsOutlineIcon(size: iconSize, color: theme.text)
+                    .opacity(surahControlsEnabled ? 1.0 : 0.35)
+            }
+            .disabled(!surahControlsEnabled)
+            .accessibilityLabel(tr("player:a11y.displayOptions", en: "Display options", ar: "خيارات العرض"))
+            .accessibilityIdentifier("player_display_options_button")
+
+            Spacer(minLength: 0)
+
+            // 2. Playback Speed (Native `PlaybackSpeedMenu` with localized `١٫٢٥x` & sheet fallback)
+            PlaybackSpeedMenu(
+                player: player,
+                engine: engine,
+                accessibilityIdentifier: "player_speed_menu",
+                onOpenSheet: { presentPlayerSheet(.speed) }
+            ) {
+                Text(PlaybackSpeedSheet.formattedSpeed(player.currentPlaybackRate, engine: engine))
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
+                    .foregroundStyle(theme.text)
+                    .frame(width: pillSize, height: pillSize)
+                    .background(
+                        speedChanged ? activeBg : theme.text.opacity(0.001),
+                        in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+
+            Spacer(minLength: 0)
+
+            // 3. Repeat (tap cycles `off -> all -> one -> off`; long-press opens Verse A-B Repeat Studio)
+            Button {
+                player.cycleRepeatMode()
+            } label: {
+                BayaanIconView(
+                    player.currentRepeatMode == .one ? .repeatOne : .repeat,
+                    size: iconSize,
+                    color: theme.text
+                )
+                .frame(width: pillSize, height: pillSize)
+                .background(
+                    repeatActive ? activeBg : theme.text.opacity(0.001),
+                    in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                )
+                .contentShape(Rectangle())
+            }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    guard surahControlsEnabled else { return }
+                    presentPlayerSheet(.repeatStudio)
+                }
+            )
+            .buttonStyle(BayaanPressScaleStyle())
+            .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
+            .accessibilityHint(
+                surahControlsEnabled
+                    ? tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار")
+                    : ""
+            )
+            .accessibilityIdentifier("player_repeat_button")
+
+            Spacer(minLength: 0)
+
+            // 4. Sleep Timer (Native `SleepTimerMenu` with live countdown header & sheet fallback)
+            SleepTimerMenu(
+                player: player,
+                accessibilityIdentifier: "player_sleep_timer_menu",
+                onOpenSheet: { presentPlayerSheet(.sleepTimer) }
+            ) {
+                BayaanIconView(.timer, size: iconSize, color: theme.text, filled: timerActive)
+                    .frame(width: pillSize, height: pillSize)
+                    .background(
+                        timerActive ? activeBg : theme.text.opacity(0.001),
+                        in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+
+            Spacer(minLength: 0)
+
+            // 5. Ambient Sounds Mixer
+            Button {
+                presentPlayerSheet(.ambient)
+            } label: {
+                BayaanIconView(.ambient, size: iconSize, color: theme.text, filled: ambientActive)
+                    .frame(width: pillSize, height: pillSize)
+                    .background(
+                        ambientActive ? activeBg : theme.text.opacity(0.001),
+                        in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(BayaanPressScaleStyle())
+            .accessibilityLabel(tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"))
+            .accessibilityIdentifier("player_ambient_button")
+
+            Spacer(minLength: 0)
+
+            // 6. Follow Along (re-locks if user scrolled away, toggles if locked, opens explainer if unavailable)
+            Button {
+                guard surahControlsEnabled else { return }
+                handleFollowAlongTap()
+            } label: {
+                BayaanIconView(.locate, size: iconSize, color: theme.text)
+                    .opacity(followAvail ? 1.0 : 0.35)
+                    .frame(width: pillSize, height: pillSize)
+                    .background(
+                        followLocked ? activeBg : theme.text.opacity(0.001),
+                        in: RoundedRectangle(cornerRadius: buttonRadius, style: .continuous)
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(BayaanPressScaleStyle())
+            .disabled(!surahControlsEnabled)
+            .accessibilityLabel(tr("player:a11y.followAlong", en: "Follow along", ar: "المتابعة مع التلاوة"))
+            .accessibilityIdentifier("player_follow_along_button")
+
+            Spacer(minLength: 0)
+
+            // 7. Queue Toggle (forces immersive = false)
+            GlassPillButton(size: pillSize, showBorder: false) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showQueueInline.toggle()
+                    if showQueueInline {
+                        isImmersive = false
+                    }
+                }
+            } content: {
+                BayaanIconView(.queue, size: iconSize, color: theme.text, filled: showQueueInline)
+            }
+            .accessibilityLabel(tr("player:a11y.queue", en: "Queue", ar: "قائمة التشغيل"))
+            .accessibilityIdentifier("player_queue_button")
+
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, BayaanScale.ms(10))
+    }
+
+    private func handleFollowAlongTap() {
+        guard supportsSurahControls else { return }
+        if !player.isFollowAlongAvailable {
+            presentPlayerSheet(.followAlongExplainer)
+            return
+        }
+        if followAlongUserScrolled {
+            followAlongUserScrolled = false
+            player.followAlongEnabled = true
+        } else {
+            player.followAlongEnabled.toggle()
+        }
+    }
+
+    private func presentShareForCurrentTrack() {
+        guard let surahId = currentTrack?.surah, currentTrack?.source != .adhkar else {
+            if let url = URL(string: "https://thebayaan.com") {
+                shareActivityURL = url
+            }
+            return
+        }
+        let posSec = Int(player.playbackState.positionMs / 1000)
+        var components = URLComponents(string: "https://thebayaan.com/listen/\(surahId)")
+        var queryItems: [URLQueryItem] = []
+        if let reciterId = currentTrack?.reciterId, !reciterId.isEmpty {
+            queryItems.append(URLQueryItem(name: "reciter", value: reciterId))
+        }
+        if let rewayatId = currentTrack?.rewayahId, !rewayatId.isEmpty {
+            queryItems.append(URLQueryItem(name: "rewayat", value: rewayatId))
+        }
+        if posSec > 0 {
+            queryItems.append(URLQueryItem(name: "t", value: "\(posSec)"))
+        }
+        if !queryItems.isEmpty {
+            components?.queryItems = queryItems
+        }
+        if let url = components?.url {
+            shareActivityURL = url
+        }
+    }
+
+    private func transitionSheet(to next: ActivePlayerSheet) {
+        presentPlayerSheet(next, replaceActive: true)
+    }
+
+    // MARK: - Sheet Router
+
+    @ViewBuilder
+    private func sheetContent(for sheet: ActivePlayerSheet) -> some View {
+        switch sheet {
+        case .speed:
+            PlaybackSpeedSheet(player: player, engine: engine)
+        case .sleepTimer:
+            SleepTimerSheet(player: player)
+        case .repeatStudio:
+            VerseRepeatStudioSheet(player: player, engine: engine)
+        case .ambient:
+            AmbientMixerSheet(
+                mixer: player.ambientMixer,
+                isMainActivelyPlaying: {
+                    player.isActivelyPlaying || player.playbackState.status == .loading
+                }
+            )
+        case .queue:
+            QueueSheet(
+                player: player,
+                onGoToReciter: onGoToReciter.map { cb in
+                    { rid in
+                        dismissActiveSheet()
+                        closePlayer()
+                        cb(rid)
+                    }
+                }
+            )
+        case .options:
+            PlayerOptionsSheet(
+                player: player,
+                surah: currentSurahMeta,
+                payload: playerOptionsPayload,
+                initialShowInfo: false,
+                onShare: {
+                    dismissActiveSheet()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        presentShareForCurrentTrack()
+                    }
+                },
+                onSwitchReciter: {
+                    transitionSheet(to: .reciterSwitcher)
+                },
+                onJumpToVerse: { key in
+                    dismissActiveSheet()
+                    closePlayer()
+                    onJumpToVerse(key)
+                }
+            )
+        case .surahInfo:
+            PlayerOptionsSheet(
+                player: player,
+                surah: currentSurahMeta,
+                payload: playerOptionsPayload,
+                initialShowInfo: true,
+                onShare: {
+                    dismissActiveSheet()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        presentShareForCurrentTrack()
+                    }
+                },
+                onSwitchReciter: {
+                    transitionSheet(to: .reciterSwitcher)
+                },
+                onJumpToVerse: { key in
+                    dismissActiveSheet()
+                    closePlayer()
+                    onJumpToVerse(key)
+                }
+            )
+        case .reciterSwitcher:
+            if let surahNum = currentTrack?.surah, currentTrack?.source != .adhkar {
+                PlayerReciterSwitcherSheet(
+                    player: player,
+                    engine: engine,
+                    surahNumber: surahNum
+                )
+            }
+        case .displayOptions:
+            PlayerFlushActionSheet(
+                title: tr("player:a11y.displayOptions", en: "Display options", ar: "خيارات العرض")
+            ) {
+                PlayerDisplayOptionsContent(
+                    showTranslation: $showTranslation,
+                    showWordByWord: $showWordByWord,
+                    arabicFontSize: $arabicFontSize,
+                    engine: engine
+                )
+                .padding(BayaanScale.ms(20))
+            }
+        case .followAlongExplainer:
+            PlayerFlushActionSheet(
+                title: tr("sheets:followAlong.title", en: "Follow Along", ar: "المتابعة مع التلاوة")
+            ) {
+                VStack(spacing: BayaanScale.ms(14)) {
+                    BayaanIconView(.locate, size: BayaanScale.ms(34), color: theme.readableAccent())
+                    Text(
+                        tr(
+                            "sheets:followAlong.description",
+                            en: "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:",
+                            ar: "القارئ الحالي لا يدعم التشغيل آيةً بآية. جرّب أحد هؤلاء القرّاء بدلًا منه:"
+                        )
+                    )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .medium, language: language))
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.center)
+                    Text(
+                        tr(
+                            "sheets:mushafPlayer.reciterPickerSubtitle",
+                            en: "Reciters with verse-by-verse audio",
+                            ar: "قرّاء يدعمون التشغيل آيةً بآية"
+                        )
+                    )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    if supportsSurahControls {
+                        Button {
+                            transitionSheet(to: .reciterSwitcher)
+                        } label: {
+                            Text(tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ"))
+                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .bold, language: language))
+                                .foregroundStyle(theme.background)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: BayaanScale.ms(48))
+                                .background(theme.text, in: RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous))
+                        }
+                        .buttonStyle(BayaanPressScaleStyle())
+                        .padding(.top, BayaanScale.ms(6))
+                    }
+                }
+                .padding(BayaanScale.ms(22))
+            }
+        }
+    }
+
+    private func detents(for sheet: ActivePlayerSheet) -> Set<PresentationDetent> {
+        switch sheet {
+        case .speed, .sleepTimer, .displayOptions, .followAlongExplainer:
+            return [.medium]
+        case .ambient:
+            return [.fraction(0.76)]
+        case .options:
+            return [.medium, .large]
+        case .surahInfo:
+            return [.large]
+        case .repeatStudio, .queue, .reciterSwitcher:
+            return [.medium, .large]
+        }
+    }
+
+    public static func formatDuration(ms: UInt64) -> String {
+        ListeningFormatting.formatDuration(ms: ms, language: .en)
+    }
+}
+
+// MARK: - Synchronized Full-Player Follow-Along `PlayerQuranView`
+
+/// Follow-along Quran verse list (`QuranView/index.tsx` + `VerseItem.tsx` + `BasmalaHeader.tsx`):
+/// - Renders all `1...verseCount` verses lazily.
+/// - Word-level & verse-level active sync via `RtlFlowLayout`.
+/// - Tapping or long-pressing an Arabic word opens Word Study (`initialScreen: .words`).
+/// - Unnumbered Fatiha Basmala (`1:0` in Medinan/Basran rewayat: Warsh/Qalun/Al-Duri/Al-Susi) omits
+///   verse badge & options button, and opens Word Study with `wordStudyOnly: true`.
+public struct PlayerQuranView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    public let surahNumber: UInt16
+    public let activeAyah: UInt16?
+    public let activeVerseKeys: Set<String>
+    public let activeUnitKeys: Set<String>
+    public let activeWordPosition: UInt16?
+    public let isBasmalaActive: Bool
+    public let displayedRewayah: RewayahId
+    public let followAlongLocked: Bool
+    public let showTranslation: Bool
+    public let showWordByWord: Bool
+    public let arabicFontSize: CGFloat
+    public let topInset: CGFloat
+    public let bottomInset: CGFloat
+    public let horizontalPadding: CGFloat?
+    public let engine: any BayaanEngineProtocol
+    public let onTapVerse: () -> Void
+    public let onTapAyahPlay: (UInt16) -> Void
+    public let onTapRewayahUnitPlay: ((String, UInt16) -> Void)?
+    public let onOpenVerseStudy: ((VerseSelectionPayload) -> Void)?
+    public let onUserScrolledManually: (() -> Void)?
+
+    @State private var rewayahVerses: [PlayerRewayahVerseModel] = []
+
+    public init(
+        surahNumber: UInt16,
+        activeAyah: UInt16?,
+        activeVerseKeys: Set<String> = [],
+        activeUnitKeys: Set<String> = [],
+        activeWordPosition: UInt16? = nil,
+        isBasmalaActive: Bool = false,
+        displayedRewayah: RewayahId = .hafs,
+        followAlongLocked: Bool,
+        showTranslation: Bool,
+        showWordByWord: Bool = false,
+        arabicFontSize: CGFloat = 26,
+        topInset: CGFloat = 132,
+        bottomInset: CGFloat = 276,
+        horizontalPadding: CGFloat? = nil,
+        engine: any BayaanEngineProtocol,
+        onTapVerse: @escaping () -> Void,
+        onTapAyahPlay: @escaping (UInt16) -> Void,
+        onTapRewayahUnitPlay: ((String, UInt16) -> Void)? = nil,
+        onOpenVerseStudy: ((VerseSelectionPayload) -> Void)? = nil,
+        onUserScrolledManually: (() -> Void)? = nil
+    ) {
+        self.surahNumber = surahNumber
+        self.activeAyah = activeAyah
+        self.activeVerseKeys = activeVerseKeys
+        self.activeUnitKeys = activeUnitKeys
+        self.activeWordPosition = activeWordPosition
+        self.isBasmalaActive = isBasmalaActive
+        self.displayedRewayah = displayedRewayah
+        self.followAlongLocked = followAlongLocked
+        self.showTranslation = showTranslation
+        self.showWordByWord = showWordByWord
+        self.arabicFontSize = arabicFontSize
+        self.topInset = topInset
+        self.bottomInset = bottomInset
+        self.horizontalPadding = horizontalPadding
+        self.engine = engine
+        self.onTapVerse = onTapVerse
+        self.onTapAyahPlay = onTapAyahPlay
+        self.onTapRewayahUnitPlay = onTapRewayahUnitPlay
+        self.onOpenVerseStudy = onOpenVerseStudy
+        self.onUserScrolledManually = onUserScrolledManually
+    }
+
+    @MainActor
+    private var arabicDigitalKhattFont: Font {
+        MushafFontLoader.shared.digitalKhattReadingFont(
+            for: .dkV1,
+            rewayah: displayedRewayah,
+            size: BayaanScale.ms(arabicFontSize)
+        )
+    }
+
+    @MainActor
+    private var basmalaDigitalKhattFont: Font {
+        MushafFontLoader.shared.digitalKhattReadingFont(
+            for: .dkV1,
+            rewayah: displayedRewayah,
+            size: BayaanScale.ms(26)
+        )
+    }
+
+    /// Medinan & Basran verse counts treat Al-Fatihah's Basmala as unnumbered (`1:0`).
+    private var hasUnnumberedFatihaBasmala: Bool {
+        guard surahNumber == 1 else { return false }
+        switch displayedRewayah {
+        case .warsh, .qalun, .duri, .susi:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private var basmalaScrollId: String { "basmala" }
+
+    private func isRewayahVerseActive(_ verse: PlayerRewayahVerseModel) -> Bool {
+        if !activeUnitKeys.isEmpty, let unitKey = verse.unitKey {
+            return activeUnitKeys.contains(unitKey)
+        }
+        if !verse.hafsKeys.isEmpty && !activeVerseKeys.isDisjoint(with: Set(verse.hafsKeys)) {
+            return true
+        }
+        if let activeAyah, verse.verseKey.ayah == activeAyah && verse.verseKey.surah == surahNumber {
+            return true
+        }
+        return false
+    }
+
+    private func activeScrollTargetId() -> String? {
+        if isBasmalaActive {
+            return basmalaScrollId
+        }
+        if displayedRewayah != .hafs && !rewayahVerses.isEmpty {
+            if let active = rewayahVerses.first(where: { !$0.isUnnumberedBasmala && isRewayahVerseActive($0) }) {
+                return active.rowKey
+            }
+            return nil
+        }
+        if let activeAyah {
+            return "hafs:\(surahNumber):\(activeAyah)"
+        }
+        return nil
+    }
+
+    public var body: some View {
+        let verseCount = max(1, Int(QuranCatalog.verseCount(forSurah: surahNumber)))
+        let useNonHafsUnits = displayedRewayah != .hafs && !rewayahVerses.isEmpty
+
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    // 1. Standard Basmala intro header (Surahs 2..114 excluding At-Tawbah 9)
+                    if surahNumber != 1 && surahNumber != 9 {
+                        Text("بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ")
+                            .font(basmalaDigitalKhattFont)
+                            .foregroundStyle(theme.text)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, BayaanScale.vs(12))
+                            .padding(.horizontal, BayaanScale.ms(8))
+                            .background(
+                                (followAlongLocked && isBasmalaActive) ? theme.text.opacity(0.12) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+                            )
+                            .overlay(alignment: .bottom) {
+                                Rectangle()
+                                    .fill(theme.text.opacity(0.10))
+                                    .frame(height: 0.5)
+                            }
+                            .id(basmalaScrollId)
+                            .accessibilityIdentifier("player_basmala_header")
+                    }
+
+                    // 2. Non-Hafs Rewayah Verse Units (Warsh, Qalun, Al-Duri, Al-Susi, Al-Bazzi, Qunbul, Shu'bah):
+                    //    Lists the rewayah's OWN verses in its own numbering (`QuranView/index.tsx:283-288`),
+                    //    including unnumbered Fatiha Basmala `1:0` + 7 numbered verses `1:1..1:7` for Medinan/Basran!
+                    if useNonHafsUnits {
+                        ForEach(rewayahVerses) { verse in
+                            if verse.isUnnumberedBasmala {
+                                unnumberedFatihaBasmalaRow(rewayahWords: verse.words, fallbackText: verse.arabicText)
+                                    .id(basmalaScrollId)
+                            } else {
+                                rewayahVerseRow(verse: verse, isActive: followAlongLocked && isRewayahVerseActive(verse))
+                                    .id(verse.rowKey)
+                            }
+                        }
+                    } else {
+                        // 3. Standard Hafs verses (or unhydrated fallback preserving 7 numbered Fatiha rows)
+                        if hasUnnumberedFatihaBasmala {
+                            unnumberedFatihaBasmalaRow(rewayahWords: [], fallbackText: nil)
+                                .id(basmalaScrollId)
+                        }
+
+                        ForEach(1...verseCount, id: \.self) { ayahNum in
+                            if hasUnnumberedFatihaBasmala {
+                                // Map Medinan/Basran Fatiha display rows 1:1..1:7 onto Hafs 1:2..1:7 (1:6 & 1:7 -> Hafs 1:7)
+                                // so Fatiha ALWAYS displays 7 numbered verses even before DB hydration finishes.
+                                let mappedHafsAyah = UInt16(min(7, ayahNum + 1))
+                                let hafsKey = VerseKey(surah: 1, ayah: mappedHafsAyah)
+                                let displayKey = VerseKey(surah: 1, ayah: UInt16(ayahNum))
+                                let isActive = followAlongLocked && (
+                                    activeUnitKeys.contains(displayKey.keyString)
+                                        || (activeUnitKeys.isEmpty && (activeAyah == mappedHafsAyah || activeVerseKeys.contains(hafsKey.keyString)))
+                                )
+                                verseRow(key: hafsKey, displayKey: displayKey, isActive: isActive)
+                                    .id("hafs:\(surahNumber):\(ayahNum)")
+                            } else {
+                                let key = VerseKey(surah: surahNumber, ayah: UInt16(ayahNum))
+                                let isActive = followAlongLocked && (activeAyah == UInt16(ayahNum) || activeVerseKeys.contains(key.keyString))
+                                verseRow(key: key, displayKey: key, isActive: isActive)
+                                    .id("hafs:\(surahNumber):\(ayahNum)")
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, horizontalPadding ?? BayaanScale.ms(20))
+                .padding(.top, topInset)
+                .padding(.bottom, bottomInset)
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12).onChanged { _ in
+                    onUserScrolledManually?()
+                }
+            )
+            .task(id: "\(surahNumber)|\(displayedRewayah.rawValue)") {
+                guard displayedRewayah != .hafs else {
+                    rewayahVerses = []
+                    return
+                }
+                let eng = engine
+                let rw = displayedRewayah
+                let surah = surahNumber
+                let loaded: [PlayerRewayahVerseModel] = await Task.detached(priority: .userInitiated) {
+                    if let projected = try? eng.playerRewayahSurahVerses(rewayah: rw, surah: surah), !projected.isEmpty {
+                        return projected
+                    }
+                    if let units = try? eng.rewayahVerseUnitsForSurah(rewayah: rw, surah: surah), !units.isEmpty {
+                        return units.map { u in
+                            let anchor = (try? VerseKey.parse(u.anchorKey)) ?? VerseKey(surah: u.surah, ayah: max(1, u.ayah))
+                            let arabic = (try? eng.verseArabicText(rewayah: rw, verseKey: anchor)) ?? ""
+                            return PlayerRewayahVerseModel(
+                                verseKey: anchor,
+                                rowKey: "\(rw.rawValue):\(u.key)",
+                                unitKey: u.key,
+                                displayLabel: u.key,
+                                rewayahAyah: u.ayah,
+                                isUnnumberedBasmala: u.ayah == 0,
+                                hafsKeys: u.hafsKeys,
+                                hafsAnchor: u.anchorKey,
+                                arabicText: arabic,
+                                words: []
+                            )
+                        }
+                    }
+                    return []
+                }.value
+                guard !Task.isCancelled else { return }
+                rewayahVerses = loaded
+            }
+            .onChange(of: activeAyah) { _, _ in
+                guard followAlongLocked, let target = activeScrollTargetId() else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .onChange(of: activeUnitKeys) { _, _ in
+                guard followAlongLocked, let target = activeScrollTargetId() else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .onChange(of: isBasmalaActive) { _, active in
+                guard followAlongLocked, active else { return }
+                withAnimation(.easeInOut(duration: 0.30)) {
+                    proxy.scrollTo(basmalaScrollId, anchor: .center)
+                }
+            }
+            .onChange(of: followAlongLocked) { _, locked in
+                guard locked, let target = activeScrollTargetId() else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(target, anchor: .center)
+                }
+            }
+            .accessibilityIdentifier("player_quran_scroll")
+        }
+    }
+
+    private func unnumberedFatihaBasmalaRow(rewayahWords: [WbwWord], fallbackText: String?) -> some View {
+        let basmalaKey = VerseKey(surah: 1, ayah: 1)
+        let words = rewayahWords.isEmpty ? engine.wbwForVerse(verseKey: basmalaKey, language: language) : rewayahWords
+
+        return VStack(spacing: 8) {
+            if showWordByWord && !words.isEmpty {
+                RtlFlowLayout(horizontalSpacing: 6, verticalSpacing: 8) {
+                    ForEach(words, id: \.position) { word in
+                        Text(word.textUthmani)
+                            .font(arabicDigitalKhattFont)
+                            .foregroundStyle(theme.text)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                openWordStudy(verseKey: basmalaKey, position: word.position, wordStudyOnly: true)
+                            }
+                            .highPriorityGesture(
+                                LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                                    triggerMediumHaptic()
+                                    openWordStudy(verseKey: basmalaKey, position: word.position, wordStudyOnly: true)
+                                }
+                            )
+                            .accessibilityIdentifier("player_basmala_word_\(word.position)")
+                    }
+                }
+                .environment(\.layoutDirection, .rightToLeft)
+                .frame(maxWidth: .infinity)
+            } else {
+                let displayText: String = {
+                    if let fallbackText, !fallbackText.isEmpty { return fallbackText }
+                    if !words.isEmpty { return words.map(\.textUthmani).joined(separator: " ") }
+                    return "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
+                }()
+                Text(displayText)
+                    .font(arabicDigitalKhattFont)
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+        }
+        .padding(.vertical, BayaanScale.vs(12))
+        .padding(.horizontal, BayaanScale.ms(8))
+        .background(
+            (followAlongLocked && isBasmalaActive) ? theme.text.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.text.opacity(0.10))
+                .frame(height: 0.5)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTapVerse)
+    }
+
+    private func rewayahVerseRow(verse: PlayerRewayahVerseModel, isActive: Bool) -> some View {
+        let badgeLabel = verse.displayLabel ?? verse.unitKey ?? verse.verseKey.keyString
+        let displayAyahNum = verse.rewayahAyah ?? verse.verseKey.ayah
+        let parsedHafsKeys: [VerseKey] = {
+            let parsed = verse.hafsKeys.compactMap { try? VerseKey.parse($0) }
+            return parsed.isEmpty ? [verse.verseKey] : parsed
+        }()
+        let anchorKey: VerseKey = verse.hafsAnchor.flatMap { try? VerseKey.parse($0) }
+            ?? parsedHafsKeys.first
+            ?? verse.verseKey
+        let translationRecord: PlayerVerseTranslationRecord? = showTranslation
+            ? PlayerBundledTranslationLookup.shared.lookupCombined(verseKeys: parsedHafsKeys) {
+                var parts: [String] = []
+                for hk in parsedHafsKeys {
+                    let text = engine.translationForVerse(verseKey: hk)
+                    if !text.isEmpty && !parts.contains(text) {
+                        parts.append(text)
+                    }
+                }
+                return parts.joined(separator: " ")
+            }
+            : nil
+        let wbwByPos: [UInt16: WbwWord] = showWordByWord
+            ? Dictionary(
+                engine.wbwForVerse(verseKey: anchorKey, language: language).map { ($0.position, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            : [:]
+        // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
+        let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayAyahNum)))"
+
+        let playVerseLabel = "\(BayaanPlayerStudyL10n.t("common:actions.play", engine: engine, language: language, en: "Play", ar: "تشغيل")) \(ListeningFormatting.localizeDigits(badgeLabel, language: language))"
+        let moreVerseLabel = "\(BayaanPlayerStudyL10n.t("player:a11y.moreOptions", engine: engine, language: language, en: "More options", ar: "خيارات إضافية")) \(ListeningFormatting.localizeDigits(badgeLabel, language: language))"
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: BayaanScale.ms(4)) {
+                Button {
+                    if let unitKey = verse.unitKey, let onTapRewayahUnitPlay {
+                        onTapRewayahUnitPlay(unitKey, anchorKey.ayah)
+                    } else {
+                        onTapAyahPlay(anchorKey.ayah)
+                    }
+                } label: {
+                    Text(ListeningFormatting.localizeDigits(badgeLabel, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, BayaanScale.ms(5))
+                        .padding(.vertical, BayaanScale.ms(3))
+                        .background(
+                            theme.text.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(playVerseLabel)
+                .accessibilityIdentifier("player_verse_seek_\(surahNumber)_\(displayAyahNum)")
+
+                Spacer()
+
+                if onOpenVerseStudy != nil {
+                    Button {
+                        onOpenVerseStudy?(
+                            VerseSelectionPayload(
+                                verseKey: anchorKey,
+                                rewayah: displayedRewayah,
+                                unitKeys: verse.unitKey.map { [$0] } ?? [badgeLabel],
+                                hafsKeys: parsedHafsKeys,
+                                rangeLabel: badgeLabel,
+                                initialScreen: .hub,
+                                wordStudyOnly: false
+                            )
+                        )
+                    } label: {
+                        BayaanIconView(.moreHorizontal, size: BayaanScale.ms(18), color: theme.text.opacity(0.50))
+                            .padding(BayaanScale.ms(4))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(moreVerseLabel)
+                    .accessibilityIdentifier("player_verse_actions_\(surahNumber)_\(displayAyahNum)")
+                }
+            }
+            .padding(.bottom, BayaanScale.vs(6))
+
+            // Whole-verse follow-along ONLY — NO word-level karaoke highlight (`VerseItem.tsx`, `VISUAL_SPEC_M2_M3_M4.json:1367`)
+            if showWordByWord && !verse.words.isEmpty {
+                RtlFlowLayout(horizontalSpacing: 16, verticalSpacing: 8) {
+                    ForEach(verse.words) { word in
+                        let wbwGloss = wbwByPos[word.position]?.translation ?? ""
+                        VStack(spacing: 2) {
+                            Text(word.textUthmani)
+                                .font(arabicDigitalKhattFont)
+                                .foregroundStyle(theme.text)
+
+                            if !wbwGloss.isEmpty {
+                                Text(wbwGloss)
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
+                                    .foregroundStyle(theme.textSecondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            openWordStudy(verseKey: word.verseKey, position: word.position, wordStudyOnly: false)
+                        }
+                        .accessibilityIdentifier("player_word_\(surahNumber)_\(displayAyahNum)_\(word.position)")
+                    }
+
+                    Text(ayahMedallion)
+                        .font(arabicDigitalKhattFont)
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
+            } else {
+                let joinedArabic: String = {
+                    if !verse.words.isEmpty {
+                        return "\(verse.words.map(\.textUthmani).joined(separator: " ")) \(ayahMedallion)"
+                    }
+                    if !verse.arabicText.isEmpty {
+                        return "\(verse.arabicText) \(ayahMedallion)"
+                    }
+                    return fallbackArabicText(for: anchorKey)
+                }()
+                Text(joinedArabic)
+                    .font(arabicDigitalKhattFont)
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.leading)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+
+            if showTranslation, let record = translationRecord {
+                PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
+                    .padding(.top, BayaanScale.vs(8))
+            }
+        }
+        .padding(.vertical, BayaanScale.vs(12))
+        .padding(.horizontal, BayaanScale.ms(8))
+        .background(
+            isActive ? theme.text.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.text.opacity(0.10))
+                .frame(height: 0.5)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTapVerse)
+        .onLongPressGesture(minimumDuration: 0.40) {
+            triggerMediumHaptic()
+            onOpenVerseStudy?(
+                VerseSelectionPayload(
+                    verseKey: anchorKey,
+                    rewayah: displayedRewayah,
+                    unitKeys: verse.unitKey.map { [$0] } ?? [badgeLabel],
+                    hafsKeys: parsedHafsKeys,
+                    rangeLabel: badgeLabel,
+                    initialScreen: .hub,
+                    wordStudyOnly: false
+                )
+            )
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
+    }
+
+    private func verseRow(key: VerseKey, displayKey: VerseKey, isActive: Bool) -> some View {
+        let words = engine.wbwForVerse(verseKey: key, language: language)
+        let translationRecord: PlayerVerseTranslationRecord? = showTranslation
+            ? PlayerBundledTranslationLookup.shared.lookup(verseKey: key) {
+                engine.translationForVerse(verseKey: key)
+            }
+            : nil
+        // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
+        let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayKey.ayah)))"
+
+        let playVerseLabel = "\(BayaanPlayerStudyL10n.t("common:actions.play", engine: engine, language: language, en: "Play", ar: "تشغيل")) \(ListeningFormatting.localizeDigits(displayKey.keyString, language: language))"
+        let moreVerseLabel = "\(BayaanPlayerStudyL10n.t("player:a11y.moreOptions", engine: engine, language: language, en: "More options", ar: "خيارات إضافية")) \(ListeningFormatting.localizeDigits(displayKey.keyString, language: language))"
+
+        return VStack(alignment: .leading, spacing: 0) {
+            // Top bar: neutral `1:1` pill + `•••` Verse Actions Hub button (`VerseItem.tsx:716-757`)
+            HStack(spacing: BayaanScale.ms(4)) {
+                Button {
+                    if displayedRewayah != .hafs, let onTapRewayahUnitPlay {
+                        onTapRewayahUnitPlay(displayKey.keyString, key.ayah)
+                    } else {
+                        onTapAyahPlay(key.ayah)
+                    }
+                } label: {
+                    Text(ListeningFormatting.localizeDigits(displayKey.keyString, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, BayaanScale.ms(5))
+                        .padding(.vertical, BayaanScale.ms(3))
+                        .background(
+                            theme.text.opacity(0.08),
+                            in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(playVerseLabel)
+                .accessibilityIdentifier("player_verse_seek_\(displayKey.surah)_\(displayKey.ayah)")
+
+                Spacer()
+
+                if onOpenVerseStudy != nil {
+                    Button {
+                        onOpenVerseStudy?(
+                            VerseSelectionPayload(
+                                verseKey: key,
+                                rewayah: displayedRewayah,
+                                initialScreen: .hub,
+                                wordStudyOnly: false
+                            )
+                        )
+                    } label: {
+                        BayaanIconView(.moreHorizontal, size: BayaanScale.ms(18), color: theme.text.opacity(0.50))
+                            .padding(BayaanScale.ms(4))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(moreVerseLabel)
+                    .accessibilityIdentifier("player_verse_actions_\(displayKey.surah)_\(displayKey.ayah)")
+                }
+            }
+            .padding(.bottom, BayaanScale.vs(6))
+
+            // Whole-verse follow-along ONLY — NO word-level karaoke highlight (`VerseItem.tsx`, `VISUAL_SPEC_M2_M3_M4.json:1367`)
+            if showWordByWord && !words.isEmpty {
+                RtlFlowLayout(horizontalSpacing: 16, verticalSpacing: 8) {
+                    ForEach(words, id: \.position) { word in
+                        VStack(spacing: 2) {
+                            Text(word.textUthmani)
+                                .font(arabicDigitalKhattFont)
+                                .foregroundStyle(theme.text)
+
+                            if !word.translation.isEmpty {
+                                Text(word.translation)
+                                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .regular, language: language))
+                                    .foregroundStyle(theme.textSecondary)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.center)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            openWordStudy(verseKey: key, position: word.position, wordStudyOnly: false)
+                        }
+                        .accessibilityIdentifier("player_word_\(displayKey.surah)_\(displayKey.ayah)_\(word.position)")
+                    }
+
+                    Text(ayahMedallion)
+                        .font(arabicDigitalKhattFont)
+                        .foregroundStyle(theme.text)
+                        .padding(.horizontal, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, .rightToLeft)
+            } else {
+                let joinedArabic: String = {
+                    if !words.isEmpty {
+                        return "\(words.map(\.textUthmani).joined(separator: " ")) \(ayahMedallion)"
+                    }
+                    return fallbackArabicText(for: key)
+                }()
+                Text(joinedArabic)
+                    .font(arabicDigitalKhattFont)
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.leading)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+
+            if showTranslation, let record = translationRecord {
+                PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
+                    .padding(.top, BayaanScale.vs(8))
+            }
+        }
+        .padding(.vertical, BayaanScale.vs(12))
+        .padding(.horizontal, BayaanScale.ms(8))
+        .background(
+            isActive ? theme.text.opacity(0.12) : Color.clear,
+            in: RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.text.opacity(0.10))
+                .frame(height: 0.5)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTapVerse)
+        .onLongPressGesture(minimumDuration: 0.40) {
+            triggerMediumHaptic()
+            onOpenVerseStudy?(
+                VerseSelectionPayload(
+                    verseKey: key,
+                    rewayah: displayedRewayah,
+                    initialScreen: .hub,
+                    wordStudyOnly: false
+                )
+            )
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player_verse_row_\(displayKey.surah)_\(displayKey.ayah)")
+    }
+
+    private func openWordStudy(verseKey: VerseKey, position: UInt16, wordStudyOnly: Bool) {
+        onOpenVerseStudy?(
+            VerseSelectionPayload(
+                verseKey: verseKey,
+                wordPosition: position,
+                rewayah: displayedRewayah,
+                unitKeys: wordStudyOnly ? [] : [verseKey.keyString],
+                hafsKeys: [verseKey],
+                rangeLabel: wordStudyOnly ? "1:0" : verseKey.keyString,
+                initialScreen: .words,
+                wordStudyOnly: wordStudyOnly
+            )
+        )
+    }
+
+    private func fallbackArabicText(for key: VerseKey) -> String {
+        if let rustText = try? engine.verseArabicText(rewayah: displayedRewayah, verseKey: key), !rustText.isEmpty {
+            return "\(rustText) \u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(key.ayah)))"
+        }
+        return "﴿\(key.keyString)﴾"
+    }
+
+    private func triggerMediumHaptic() {
+        #if os(iOS)
+        BayaanHaptics.impact(.medium)
+        #endif
+    }
+}
+
+// MARK: - Adhkar / Non-Surah Now-Playing View
+
+internal struct PlayerAdhkarNowPlayingView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let track: AudioTrack
+    let engine: (any BayaanEngineProtocol)?
+    var topInset: CGFloat = 0
+    var bottomInset: CGFloat = 0
+    var onTapBackground: (() -> Void)? = nil
+
+    var body: some View {
+        let title = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: engine, language: language)
+        let artist = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: engine, language: language)
+        let subtitle: String = {
+            if !track.subtitle.isEmpty && track.subtitle != track.title && track.subtitle != track.artist {
+                return track.subtitle
+            }
+            if track.source == .adhkar {
+                return BayaanPlayerStudyL10n.t("common:terms.adhkar", engine: engine, language: language, en: "Adhkar", ar: "الأذكار")
+            }
+            return ""
+        }()
+
+        VStack(spacing: BayaanScale.ms(16)) {
+            Spacer(minLength: 0)
+
+            ZStack {
+                Circle()
+                    .fill(theme.text.opacity(0.06))
+                    .frame(width: BayaanScale.ms(88), height: BayaanScale.ms(88))
+                Image(systemName: track.source == .adhkar ? "hands.sparkles" : "waveform")
+                    .font(.system(size: BayaanScale.ms(34), weight: .regular))
+                    .foregroundStyle(theme.readableAccent())
+            }
+
+            VStack(spacing: BayaanScale.ms(6)) {
+                Text(title)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(20), weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+
+                if !artist.isEmpty && artist != title && artist != subtitle {
+                    Text(artist)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
+                        .foregroundStyle(theme.textSecondary.opacity(0.80))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, BayaanScale.ms(28))
+
+            Spacer(minLength: 0)
+        }
+        .padding(.top, topInset)
+        .padding(.bottom, bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            onTapBackground?()
+        }
+        .accessibilityIdentifier("player_adhkar_now_playing")
+    }
+}
+
+// MARK: - Untagged Upload Placeholder (`UploadPlaceholder.tsx`)
+
+public struct PlayerUploadPlaceholderView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    public let track: AudioTrack
+    public let engine: (any BayaanEngineProtocol)?
+    public let onEditDetails: (() -> Void)?
+
+    public init(
+        track: AudioTrack,
+        engine: (any BayaanEngineProtocol)? = nil,
+        onEditDetails: (() -> Void)? = nil
+    ) {
+        self.track = track
+        self.engine = engine
+        self.onEditDetails = onEditDetails
+    }
+
+    public var body: some View {
+        VStack(spacing: 16) {
+            BayaanIconView(.microphone, size: 48, color: theme.textSecondary)
+            Text(
+                BayaanPlayerStudyL10n.t(
+                    "player:uploadPlaceholder.hint",
+                    engine: engine,
+                    language: language,
+                    en: "Tag this recitation to see surah text and details",
+                    ar: "صنّف هذه التلاوة لعرض نص السورة وتفاصيلها"
+                )
+            )
+            .font(BayaanFont.ui(size: 13.5, weight: .medium, language: language))
+            .foregroundStyle(theme.textSecondary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 32)
+            if let onEditDetails {
+                Button {
+                    onEditDetails()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text(
+                            BayaanPlayerStudyL10n.t(
+                                "player:uploadPlaceholder.editDetails",
+                                engine: engine,
+                                language: language,
+                                en: "Edit Details",
+                                ar: "تعديل التفاصيل"
+                            )
+                        )
+                        .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                    }
+                    .foregroundStyle(theme.text)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(theme.groupedCardColor, in: Capsule())
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("player_upload_placeholder")
+    }
+}
+
+// MARK: - Display Options Content (`Aa` Popover / Sheet)
+
+public struct PlayerDisplayOptionsContent: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    @Binding public var showTranslation: Bool
+    @Binding public var showWordByWord: Bool
+    @Binding public var arabicFontSize: CGFloat
+    public let engine: (any BayaanEngineProtocol)?
+
+    public init(
+        showTranslation: Binding<Bool>,
+        showWordByWord: Binding<Bool>,
+        arabicFontSize: Binding<CGFloat>,
+        engine: (any BayaanEngineProtocol)? = nil
+    ) {
+        self._showTranslation = showTranslation
+        self._showWordByWord = showWordByWord
+        self._arabicFontSize = arabicFontSize
+        self.engine = engine
+    }
+
+    public var body: some View {
+        let sizeValue = ListeningFormatting.localizeDigits("\(Int(arabicFontSize.rounded()))", language: language)
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle(isOn: $showTranslation) {
+                Text(
+                    BayaanPlayerStudyL10n.t(
+                        "sheets:adhkarLayout.showTranslation",
+                        engine: engine,
+                        language: language,
+                        en: "Show Translation",
+                        ar: "إظهار الترجمة"
+                    )
+                )
+                .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
+                .foregroundStyle(theme.text)
+            }
+            .tint(theme.readableAccent())
+            .accessibilityIdentifier("display_option_translation_toggle")
+
+            Toggle(isOn: $showWordByWord) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(
+                        BayaanPlayerStudyL10n.t(
+                            "settings:mushafSettings.wordByWord",
+                            engine: engine,
+                            language: language,
+                            en: "Word by Word",
+                            ar: "كلمة بكلمة"
+                        )
+                    )
+                    .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
+                    .foregroundStyle(theme.text)
+                    Text(
+                        BayaanPlayerStudyL10n.t(
+                            "sheets:wordView.tapWord",
+                            engine: engine,
+                            language: language,
+                            en: "Tap a word to study it",
+                            ar: "اضغط على كلمة لدراستها"
+                        )
+                    )
+                    .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
+                    .foregroundStyle(theme.textSecondary)
+                }
+            }
+            .tint(theme.readableAccent())
+            .accessibilityIdentifier("display_option_wbw_toggle")
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(
+                        BayaanPlayerStudyL10n.t(
+                            "settings:mushafSettings.arabicFontSize",
+                            engine: engine,
+                            language: language,
+                            en: "Arabic Font Size",
+                            ar: "حجم الخط العربي"
+                        )
+                    )
+                    .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
+                    .foregroundStyle(theme.text)
+                    Spacer()
+                    Text(sizeValue)
+                        .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
+                        .foregroundStyle(theme.textSecondary)
+                        .monospacedDigit()
+                }
+                Slider(value: $arabicFontSize, in: 18...36, step: 1)
+                    .tint(theme.readableAccent())
+                    .accessibilityIdentifier("display_option_font_size_slider")
+            }
+        }
+    }
+}
+
+// MARK: - Reciter & Rewayah Switcher Sheet
+
+public struct PlayerReciterSwitcherSheet: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.playerSheetDismissAction) private var sheetDismissAction
+
+    public let player: BayaanAudioPlayer
+    public let engine: any BayaanEngineProtocol
+    public let surahNumber: UInt16
+
+    @State private var query: String = ""
+    @State private var cachedSurahMeta: SurahMeta?
+    @State private var cachedReciters: [CatalogReciter] = []
+
+    public init(player: BayaanAudioPlayer, engine: any BayaanEngineProtocol, surahNumber: UInt16) {
+        self.player = player
+        self.engine = engine
+        self.surahNumber = surahNumber
+    }
+
+    @MainActor
+    private func closeSheet() {
+        if let sheetDismissAction {
+            sheetDismissAction()
+        } else {
+            dismiss()
+        }
+    }
+
+    @MainActor
+    private func refreshCachedSurahMeta() {
+        cachedSurahMeta = try? engine.surah(number: surahNumber)
+    }
+
+    @MainActor
+    private func refreshCachedReciters() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        cachedReciters = (try? engine.searchReciters(
+            query: trimmed.isEmpty ? nil : trimmed,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        )) ?? []
+    }
+
+    public var body: some View {
+        let surahMeta = cachedSurahMeta
+        let activeReciterId = player.playbackState.currentTrack?.reciterId
+        let activeRewayahId = player.playbackState.currentTrack?.rewayahId
+        let sheetTitle = BayaanPlayerStudyL10n.t(
+            "reader:playerBar.changeReciterButton",
+            engine: engine,
+            language: language,
+            en: "Change Reciter",
+            ar: "تغيير القارئ"
+        )
+        let sheetSubtitle: String? = surahMeta.map {
+            language == .ar ? $0.nameArabic : "\($0.name) · \($0.nameArabic)"
+        }
+        let searchPlaceholder = BayaanPlayerStudyL10n.t(
+            "sheets:reciterPicker.searchPlaceholder",
+            engine: engine,
+            language: language,
+            en: "Search reciters...",
+            ar: "ابحث عن قارئ…"
+        )
+        let followAlongBadge = BayaanPlayerStudyL10n.t(
+            "collection:followAlongBadge",
+            engine: engine,
+            language: language,
+            en: "Follow Along",
+            ar: "المتابعة مع التلاوة"
+        )
+        let emptyLabel = BayaanPlayerStudyL10n.t(
+            "sheets:reciterPicker.empty",
+            engine: engine,
+            language: language,
+            en: "No reciters found",
+            ar: "لم يُعثر على قرّاء"
+        )
+        let reciters = cachedReciters
+
+        PlayerFlushActionSheet(
+            title: sheetTitle,
+            subtitle: sheetSubtitle,
+            fixedHeightFraction: 0.85,
+            usesScrollFallback: false
+        ) {
+            VStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    BayaanIconView(.search, size: 16, color: theme.textSecondary)
+                    TextField(searchPlaceholder, text: $query)
+                        .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                        .foregroundStyle(theme.text)
+                        .accessibilityIdentifier("reciter_switcher_search")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+
+                ScrollView(showsIndicators: false) {
+                    if reciters.isEmpty {
+                        Text(emptyLabel)
+                            .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 32)
+                    } else {
+                        LazyVStack(spacing: 10) {
+                            ForEach(reciters.prefix(40)) { reciter in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 10) {
+                                        Text(M5Formatting.reciterDisplayName(reciter, language: language))
+                                            .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                                            .foregroundStyle(theme.text)
+                                        Spacer()
+                                        if reciter.hasFollowAlongTimestamps {
+                                            Label(followAlongBadge, systemImage: "scope")
+                                                .font(BayaanFont.ui(size: 11, weight: .semibold, language: language))
+                                                .foregroundStyle(theme.readableAccent())
+                                        }
+                                    }
+
+                                    FlowRewayatButtons(
+                                        reciter: reciter,
+                                        activeReciterId: activeReciterId,
+                                        activeRewayahId: activeRewayahId,
+                                        engine: engine,
+                                        theme: theme,
+                                        language: language
+                                    ) { stream in
+                                        let allSurahs = engine.surahs()
+                                        let availableIds = Set(stream.surahList)
+                                        let queuedSurahs = availableIds.isEmpty
+                                            ? allSurahs
+                                            : allSurahs.filter { availableIds.contains($0.id) }
+                                        let tracks: [AudioTrack] = queuedSurahs.compactMap { s in
+                                            let padded = String(format: "%03d", s.id)
+                                            let cleanBase = stream.serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                                            let urlStr = (try? engine.buildSurahAudioUrlFromServer(
+                                                serverUrl: stream.serverUrl,
+                                                rewayatId: stream.id,
+                                                surah: s.id
+                                            )) ?? "\(cleanBase)/\(padded).mp3"
+                                            return AudioTrack(
+                                                id: "\(reciter.id)-\(stream.id)-\(s.id)",
+                                                source: .main,
+                                                title: s.name,
+                                                subtitle: stream.displayName,
+                                                artist: reciter.name,
+                                                url: urlStr,
+                                                durationMs: UInt64(s.versesCount) * 8_000,
+                                                surah: s.id,
+                                                ayah: 1,
+                                                reciterId: reciter.id,
+                                                rewayahId: stream.id
+                                            )
+                                        }
+                                        if !tracks.isEmpty {
+                                            let startIdx = tracks.firstIndex(where: { $0.surah == surahNumber }) ?? 0
+                                            player.playPlaylist(tracks: tracks, startIndex: UInt32(startIdx), autoPlay: true)
+                                            player.loadLiveTimestamps(rewayahId: stream.id, surah: tracks[startIdx].surah ?? surahNumber)
+                                        } else if let surahMeta {
+                                            player.playSurah(
+                                                surahMeta,
+                                                reciterId: reciter.id,
+                                                reciterName: reciter.name,
+                                                rewayahId: stream.id,
+                                                audioBaseUrl: stream.serverUrl,
+                                                rewayahSubtitle: stream.displayName
+                                            )
+                                        }
+                                        closeSheet()
+                                    }
+                                }
+                                .padding(12)
+                                .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 24)
+                    }
+                }
+            }
+        }
+        .onAppear {
+            refreshCachedSurahMeta()
+            refreshCachedReciters()
+        }
+        .onChange(of: surahNumber) { _, _ in
+            refreshCachedSurahMeta()
+        }
+        .onChange(of: query) { _, _ in
+            refreshCachedReciters()
+        }
+        .onChange(of: language) { _, _ in
+            refreshCachedSurahMeta()
+            refreshCachedReciters()
+        }
+    }
+}
+
+private struct FlowRewayatButtons: View {
+    let reciter: CatalogReciter
+    let activeReciterId: String?
+    let activeRewayahId: String?
+    let engine: any BayaanEngineProtocol
+    let theme: BayaanTheme
+    let language: LanguageCode
+    let onSelect: (CatalogRewayatStream) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(reciter.rewayat, id: \.id) { stream in
+                    let selected = activeReciterId == reciter.id && activeRewayahId == stream.id
+                    Button {
+                        onSelect(stream)
+                    } label: {
+                        Text(BayaanPlayerStudyL10n.localizedStreamName(stream, engine: engine, language: language))
+                            .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
+                            .foregroundStyle(selected ? theme.background : theme.text)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(
+                                selected ? theme.text : theme.text.opacity(0.06),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(BayaanPressScaleStyle())
+                    .accessibilityIdentifier("reciter_switcher_stream_\(reciter.id)_\(stream.id)")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Player Options Menu Sheet (`•••` & "Learn About Surah" Info Panel)
+
+public struct PlayerOptionsSheet: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.playerSheetDismissAction) private var sheetDismissAction
+
+    public let player: BayaanAudioPlayer
+    public let surah: SurahMeta?
+    public let payload: PlayerOptionsPayload?
+    public let onShare: (() -> Void)?
+    public let onSwitchReciter: (() -> Void)?
+    public let onJumpToVerse: (VerseKey) -> Void
+
+    @State private var showSurahInfo: Bool
+
+    private var localizationEngine: (any BayaanEngineProtocol)? {
+        payload?.engine ?? player.ambientMixer.localizationEngine
+    }
+
+    private func tr(_ key: String, en: String, ar: String) -> String {
+        BayaanPlayerStudyL10n.t(key, engine: localizationEngine, language: language, en: en, ar: ar)
+    }
+
+    @MainActor
+    private func closeSheet() {
+        if let sheetDismissAction {
+            sheetDismissAction()
+        } else {
+            dismiss()
+        }
+    }
+
+    public init(
+        player: BayaanAudioPlayer,
+        surah: SurahMeta? = nil,
+        payload: PlayerOptionsPayload? = nil,
+        initialShowInfo: Bool = false,
+        onShare: (() -> Void)? = nil,
+        onSwitchReciter: (() -> Void)? = nil,
+        onJumpToVerse: @escaping (VerseKey) -> Void
+    ) {
+        self.player = player
+        self.surah = surah
+        self.payload = payload
+        self._showSurahInfo = State(initialValue: initialShowInfo)
+        self.onShare = onShare
+        self.onSwitchReciter = onSwitchReciter
+        self.onJumpToVerse = onJumpToVerse
+    }
+
+    public var body: some View {
+        let track = player.playbackState.currentTrack
+        let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
+        let isUpload = payload?.isUserUpload ?? false
+        let isAdhkar = track?.source == .adhkar
+        let isDownloaded = payload?.isDownloaded ?? false
+        let isDownloading = payload?.isDownloading ?? false
+        let downloadProgress = payload?.downloadProgress ?? 0
+        let sheetTitle: String = {
+            if showSurahInfo {
+                if let surah {
+                    let surahLabel = M5Formatting.surahDisplayName(surah, language: language)
+                    return BayaanPlayerStudyL10n.tWith(
+                        "sheets:options.aboutSurah",
+                        params: [TranslationParam(key: "surah", value: surahLabel)],
+                        engine: localizationEngine,
+                        language: language,
+                        en: "About {{surah}}",
+                        ar: "عن سورة {{surah}}"
+                    )
+                }
+                return tr("sheets:options.learnAboutSurah", en: "Learn About Surah", ar: "تعرّف على السورة")
+            }
+            if let track {
+                return BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
+            }
+            return tr("player:a11y.moreOptions", en: "More options", ar: "خيارات إضافية")
+        }()
+        let sheetSubtitle: String? = {
+            if showSurahInfo {
+                guard let surah else { return nil }
+                if language == .ar {
+                    let rev = surah.revelationPlace == .makkah
+                        ? tr("common:revelation.Makkah", en: "Meccan", ar: "مكية")
+                        : tr("common:revelation.Madinah", en: "Medinan", ar: "مدنية")
+                    let versesText = BayaanPlayerStudyL10n.tPlural(
+                        "home:surahItem.verses",
+                        count: Int(surah.versesCount),
+                        engine: localizationEngine,
+                        language: .ar,
+                        enOne: "{{count}} verse",
+                        enOther: "{{count}} verses",
+                        arOne: "آية واحدة",
+                        arTwo: "آيتان",
+                        arFew: "{{count}} آيات",
+                        arMany: "{{count}} آية",
+                        arOther: "{{count}} آية"
+                    )
+                    return "\(rev) · \(versesText)"
+                }
+                return surah.translatedNameEnglish
+            }
+            return track.map {
+                BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: localizationEngine, language: language)
+            }
+        }()
+        let effectiveGoToReciter: (() -> Void)? = isAdhkar ? nil : (payload?.onGoToReciter ?? (surah != nil ? onSwitchReciter : nil))
+
+        PlayerFlushActionSheet(
+            title: sheetTitle,
+            subtitle: sheetSubtitle,
+            fixedHeightFraction: showSurahInfo ? 0.85 : nil,
+            usesScrollFallback: true
+        ) {
+            if showSurahInfo, let surah {
+                surahInfoBody(surah)
+            } else {
+                VStack(spacing: 0) {
+                    // Grouped option card matching `PlayerOptionsSheet.tsx` & `VISUAL_SPEC_M2_M3_M4.json:1617-1623`
+                    VStack(spacing: 0) {
+                        if isUpload, let onEdit = payload?.onEditDetails {
+                            optionRow(
+                                title: tr("sheets:options.editDetails", en: "Edit Details", ar: "تعديل التفاصيل"),
+                                identifier: "player_option_edit_details",
+                                showDivider: true
+                            ) {
+                                Image(systemName: "slider.horizontal.3")
+                                    .font(.system(size: BayaanScale.ms(16), weight: .medium))
+                                    .foregroundStyle(theme.text)
+                            } action: {
+                                closeSheet()
+                                onEdit()
+                            }
+                        } else if !isUpload && !isAdhkar {
+                            let pct = ListeningFormatting.localizeDigits("\(Int((downloadProgress * 100).rounded()))", language: language)
+                            let dlLabel: String = isDownloading
+                                ? BayaanPlayerStudyL10n.tWith(
+                                    "sheets:options.downloading",
+                                    params: [TranslationParam(key: "percent", value: pct)],
+                                    engine: localizationEngine,
+                                    language: language,
+                                    en: "Downloading {{percent}}%",
+                                    ar: "جارٍ التنزيل {{percent}}٪"
+                                )
+                                : (isDownloaded
+                                    ? tr("sheets:options.downloaded", en: "Downloaded", ar: "تم التنزيل")
+                                    : tr("common:actions.download", en: "Download", ar: "تنزيل"))
+                            optionRow(
+                                title: dlLabel,
+                                identifier: "player_option_download",
+                                showDivider: true
+                            ) {
+                                if isDownloading {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(theme.text)
+                                } else if isDownloaded {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: BayaanScale.ms(17), weight: .semibold))
+                                        .foregroundStyle(theme.text)
+                                } else {
+                                    Image(systemName: "arrow.down")
+                                        .font(.system(size: BayaanScale.ms(17), weight: .medium))
+                                        .foregroundStyle(theme.text)
+                                }
+                            } action: {
+                                guard !isDownloaded && !isDownloading else { return }
+                                payload?.onDownload?()
+                                closeSheet()
+                            }
+                        }
+
+                        if surah != nil, track?.reciterId?.isEmpty == false {
+                            optionRow(
+                                title: tr("sheets:options.addToCollection", en: "Add to Collection", ar: "إضافة إلى مكتبتي"),
+                                identifier: "player_option_add_to_collection",
+                                showDivider: true
+                            ) {
+                                Image(systemName: "plus.circle")
+                                    .font(.system(size: BayaanScale.ms(18), weight: .regular))
+                                    .foregroundStyle(theme.text)
+                            } action: {
+                                payload?.onAddToCollection?()
+                                closeSheet()
+                            }
+                        }
+
+                        optionRow(
+                            title: isLoved
+                                ? tr("sheets:options.removeFromLoved", en: "Remove from Loved", ar: "إزالة من المحبّبة")
+                                : tr("sheets:options.addToLoved", en: "Add to Loved", ar: "إضافة إلى المحبّبة"),
+                            identifier: "player_option_love",
+                            showDivider: (onShare != nil || effectiveGoToReciter != nil || surah != nil)
+                        ) {
+                            BayaanIconView(
+                                .heart,
+                                size: BayaanScale.ms(18),
+                                color: isLoved ? theme.error : theme.text,
+                                filled: isLoved
+                            )
+                        } action: {
+                            player.toggleLoveCurrentTrack()
+                            closeSheet()
+                        }
+
+                        if let onShare {
+                            optionRow(
+                                title: tr("common:actions.share", en: "Share", ar: "مشاركة"),
+                                identifier: "player_option_share",
+                                showDivider: (effectiveGoToReciter != nil || surah != nil)
+                            ) {
+                                BayaanIconView(.share, size: BayaanScale.ms(18), color: theme.text)
+                            } action: {
+                                onShare()
+                            }
+                        }
+
+                        if let onGoToReciter = effectiveGoToReciter {
+                            optionRow(
+                                title: tr("sheets:options.goToReciter", en: "Go to Reciter", ar: "الانتقال إلى القارئ"),
+                                identifier: "player_option_go_to_reciter",
+                                showDivider: surah != nil
+                            ) {
+                                Image(systemName: "person")
+                                    .font(.system(size: BayaanScale.ms(18), weight: .regular))
+                                    .foregroundStyle(theme.text)
+                            } action: {
+                                closeSheet()
+                                onGoToReciter()
+                            }
+                        }
+
+                        if surah != nil {
+                            optionRow(
+                                title: tr("sheets:options.learnAboutSurah", en: "Learn About Surah", ar: "تعرّف على السورة"),
+                                identifier: "player_option_surah_info",
+                                showDivider: false
+                            ) {
+                                FeatherInfoIcon(size: BayaanScale.ms(18), color: theme.text)
+                            } action: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    showSurahInfo = true
+                                }
+                            }
+                        }
+                    }
+                    .background(
+                        theme.text.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                            .stroke(theme.text.opacity(0.06), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    )
+                    .padding(.horizontal, BayaanScale.ms(16))
+                }
+                .padding(.top, BayaanScale.ms(16))
+                .padding(.bottom, BayaanScale.ms(28))
+            }
+        }
+    }
+
+    private func optionRow<Icon: View>(
+        title: String,
+        identifier: String,
+        showDivider: Bool,
+        @ViewBuilder icon: () -> Icon,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: 0) {
+            Button(action: action) {
+                HStack(spacing: BayaanScale.ms(10)) {
+                    icon()
+                        .frame(width: BayaanScale.ms(22), height: BayaanScale.ms(22))
+                    Text(title)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                    Spacer()
+                }
+                .padding(.vertical, BayaanScale.ms(11))
+                .padding(.horizontal, BayaanScale.ms(14))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(identifier)
+
+            if showDivider {
+                Rectangle()
+                    .fill(theme.text.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.horizontal, BayaanScale.ms(14))
+            }
+        }
+    }
+
+    private func surahInfoBody(_ surah: SurahMeta) -> some View {
+        let versesValue = ListeningFormatting.localizeDigits("\(surah.versesCount)", language: language)
+        let revelationValue = surah.revelationPlace == .makkah
+            ? tr("common:revelation.Makkah", en: "Meccan", ar: "مكية")
+            : tr("common:revelation.Madinah", en: "Medinan", ar: "مدنية")
+        let numberValue = ListeningFormatting.localizeDigits("\(surah.id)", language: language)
+        let pageValue = ListeningFormatting.localizeDigits("\(surah.startPage)", language: language)
+        let juzValue = ListeningFormatting.localizeDigits("\(surah.juzStart)", language: language)
+        let descriptionText: String = {
+            if language == .ar {
+                return "سورة \(surah.nameArabic) هي السورة رقم \(numberValue) في القرآن الكريم (\(revelationValue))، تبدأ في صفحة \(pageValue) ضمن الجزء \(juzValue)، وعدد آياتها \(versesValue)."
+            }
+            return "\(surah.name) (\(surah.translatedNameEnglish)) is Surah \(surah.id) of the Noble Quran, beginning on Mushaf page \(surah.startPage) in Juz \(surah.juzStart) and spanning \(surah.versesCount) verses."
+        }()
+
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    statPill(
+                        title: tr("home:hero.verses", en: "Verses", ar: "آيات"),
+                        value: versesValue
+                    )
+                    statPill(
+                        title: tr("home:surahItem.columnRevelation", en: "Revelation", ar: "النزول"),
+                        value: revelationValue
+                    )
+                    statPill(
+                        title: tr("home:hero.number", en: "Number", ar: "الرقم"),
+                        value: numberValue
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(surah.nameArabic)
+                        .font(MushafFontLoader.shared.arabicReadingFont(size: 28))
+                        .foregroundStyle(theme.text)
+                        .frame(maxWidth: .infinity, alignment: .center)
+
+                    Text(descriptionText)
+                        .font(BayaanFont.ui(size: 15, weight: .regular, language: language))
+                        .foregroundStyle(theme.text)
+                        .lineSpacing(4)
+                }
+                .padding(16)
+                .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                Button {
+                    closeSheet()
+                    onJumpToVerse(VerseKey(surah: surah.id, ayah: 1))
+                } label: {
+                    Text(tr("sheets:whichAyah.openMushaf", en: "Open in mushaf", ar: "افتح في المصحف"))
+                        .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                        .foregroundStyle(theme.background)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(BayaanPressScaleStyle())
+                .accessibilityIdentifier("player_surah_info_read_button")
+            }
+            .padding(20)
+        }
+    }
+
+    private func statPill(title: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
+                .foregroundStyle(theme.text)
+            Text(title)
+                .font(BayaanFont.ui(size: 11.5, weight: .medium, language: language))
+                .foregroundStyle(theme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(theme.text.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+#if os(iOS)
+private struct PlayerActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+#endif
+
+/// Expands `FullPlayerView` to full window bounds when presented as a `.sheet` on iPad
+/// so `TabletPlayerLayout` (`>= 768pt` / `>= 900pt`) receives the true iPad window size
+/// instead of iPadOS's compact 580pt default form sheet.
+private struct BayaanFullPlayerSheetSizingModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            content.presentationSizing(BayaanFullPlayerSheetSizing())
+        } else {
+            content
+        }
+        #else
+        if #available(macOS 15.0, *) {
+            content.presentationSizing(BayaanFullPlayerSheetSizing())
+        } else {
+            content
+        }
+        #endif
+    }
+}
+
+@available(iOS 18.0, macOS 15.0, *)
+private struct BayaanFullPlayerSheetSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize.infinity
+    }
+}
+
+/// Legacy compatibility wrapper preserving `FullPlayerSheetView(player:onJumpToVerse:)`.
+public struct FullPlayerSheetView: View {
+    public let player: BayaanAudioPlayer
+    public let engine: any BayaanEngineProtocol
+    public let startWithQueue: Bool
+    public let onJumpToVerse: (VerseKey) -> Void
+
+    public init(
+        player: BayaanAudioPlayer,
+        engine: any BayaanEngineProtocol,
+        startWithQueue: Bool = false,
+        onJumpToVerse: @escaping (VerseKey) -> Void
+    ) {
+        self.player = player
+        self.engine = engine
+        self.startWithQueue = startWithQueue
+        self.onJumpToVerse = onJumpToVerse
+    }
+
+    public var body: some View {
+        FullPlayerView(
+            player: player,
+            engine: engine,
+            startWithQueue: startWithQueue,
+            onJumpToVerse: onJumpToVerse
+        )
+    }
+}
+
+/// Isolated leaf scrubber view driven directly by `player.timeClock` via `CALayer` + `UILabel`
+/// on iOS so 5.5 Hz playback updates never invalidate `FullPlayerView` menus or transport rows.
+private struct PhoneLiveScrubberView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+
+    let player: BayaanAudioPlayer
+
+    var body: some View {
+        // Exact `ProgressBar.tsx:98-109`: timeContainer (`~16pt` + `marginBottom: @ms(4)`) + `slider height: 40`
+        let labelSize = BayaanScale.ms(12)
+        let totalHeight: CGFloat = 16 + BayaanScale.ms(4) + 40
+        #if os(iOS)
+        BayaanNativeScrubberRepresentable(
+            player: player,
+            primaryColor: UIColor(theme.text),
+            secondaryColor: UIColor(theme.textSecondary),
+            language: language,
+            labelsOnTop: true,
+            labelFontSize: labelSize
+        )
+        .frame(height: totalHeight)
+        #else
+        BayaanFallbackScrubberView(player: player, labelsOnTop: true, labelFontSize: labelSize)
+        #endif
+    }
+}

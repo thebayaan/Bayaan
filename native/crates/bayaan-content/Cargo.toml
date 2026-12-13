@@ -1,0 +1,23 @@
+[package]
+name = "bayaan-content"
+description = "Production content and catalog engines for Adhkar, Reciters, Multi-Translation, Multi-Tafseer, and 20-language smart content defaults"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bayaan-db.workspace = true
+bayaan-models.workspace = true
+bayaan-quran.workspace = true
+crc32fast.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

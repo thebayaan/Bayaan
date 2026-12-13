@@ -1,0 +1,429 @@
+//! Unified asset directory discovery supporting both canonical `bayaan_data/`
+//! (`databases/`, `fonts/`, `locales/`, `data/`) and legacy `assets-linked/`
+//! (`mushaf/`, `db/`, `wbw/`, `locales/i18n-locales/`, `catalogs/`) layouts.
+
+use std::path::{Path, PathBuf};
+
+use bayaan_content::{
+    AdhkarEngine, BUNDLED_TAFSEER_ID, ReciterCatalog, TafseerEngine, TranslationEngine,
+};
+use bayaan_db::WordStudyPaths;
+use bayaan_mushaf::{MemoryTier, MushafEngine, MushafFontRole};
+
+use crate::types::BayaanEngineConfig;
+
+/// Resolved asset file and directory paths discovered from either `bayaan_data/`
+/// or legacy `assets-linked/` layouts.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ResolvedAssetPaths {
+    pub mushaf_dir: Option<PathBuf>,
+    pub font_dirs: Vec<PathBuf>,
+    pub qpc_tajweed_json: Option<PathBuf>,
+    pub qcf_pages_json: Option<PathBuf>,
+    pub locales_dir: Option<PathBuf>,
+    pub search_db: Option<PathBuf>,
+    pub search_text_db: Option<PathBuf>,
+    pub irab_db: Option<PathBuf>,
+    pub word_study_paths: Option<WordStudyPaths>,
+    pub wbw_base_db: Option<PathBuf>,
+    pub wbw_overlay_dir: Option<PathBuf>,
+    pub timestamps_db: Option<PathBuf>,
+    pub adhkar_json: Option<PathBuf>,
+    pub adhkar_db: Option<PathBuf>,
+    pub reciters_fallback_json: Option<PathBuf>,
+    pub reciters_cache_json: Option<PathBuf>,
+    pub rewayat_slugs_json: Option<PathBuf>,
+    pub saheeh_json: Option<PathBuf>,
+    pub clear_quran_json: Option<PathBuf>,
+    pub ibn_kathir_json: Option<PathBuf>,
+}
+
+impl ResolvedAssetPaths {
+    /// Discovers all available Bayaan assets under `root`, supporting both:
+    /// - `bayaan_data/`: `databases/`, `fonts/`, `locales/`, `data/`
+    /// - `assets-linked/`: `mushaf/`, `db/`, `wbw/`, `locales/i18n-locales/`, `catalogs/`
+    pub(crate) fn discover(root: &Path) -> Self {
+        let mut out = Self::default();
+        if !root.is_dir() {
+            return out;
+        }
+
+        // 1. Mushaf DB root
+        out.mushaf_dir = first_existing_dir(&[
+            root.join("databases").join("mushaf"),
+            root.join("mushaf"),
+            root.to_path_buf(),
+        ])
+        .filter(|p| {
+            p != root
+                || p.join("digitalkhatt").is_dir()
+                || p.join("qcf").is_dir()
+                || p.join("indopak").is_dir()
+        });
+
+        // 2. Font directories
+        for candidate in [
+            root.join("fonts"),
+            root.join("mushaf"),
+            root.join("databases").join("mushaf"),
+            root.to_path_buf(),
+        ] {
+            if candidate.is_dir() && !out.font_dirs.contains(&candidate) {
+                out.font_dirs.push(candidate);
+            }
+        }
+
+        // 3. Locales root (`locales/i18n-locales` legacy vs `locales/` canonical)
+        out.locales_dir = first_existing_dir(&[
+            root.join("locales").join("i18n-locales"),
+            root.join("locales"),
+        ]);
+
+        // 4. SQLite databases (`databases/` canonical vs `db/` legacy)
+        let db_candidates = [root.join("databases"), root.join("db"), root.to_path_buf()];
+        out.search_db = find_file_in_dirs(&db_candidates, &["quran-search-v1.db"]);
+        out.irab_db = find_file_in_dirs(&db_candidates, &["irab-v2.db"]);
+        out.timestamps_db = find_file_in_dirs(&db_candidates, &["timestamps.db"]);
+        out.adhkar_db = find_file_in_dirs(&db_candidates, &["adhkar.db"]);
+
+        let ws = WordStudyPaths {
+            gharib: find_file_in_dirs(&db_candidates, &["gharib-v1.db"]),
+            rasm: find_file_in_dirs(&db_candidates, &["rasm-v1.db"]),
+            matching_ayah: find_file_in_dirs(&db_candidates, &["matching-ayah.db"]),
+            mutashabihat: find_file_in_dirs(&db_candidates, &["mutashabihat.db"]),
+            ayah_themes: find_file_in_dirs(&db_candidates, &["ayah-themes.db"]),
+        };
+        if ws.gharib.is_some()
+            || ws.rasm.is_some()
+            || ws.matching_ayah.is_some()
+            || ws.mutashabihat.is_some()
+            || ws.ayah_themes.is_some()
+        {
+            out.word_study_paths = Some(ws);
+        }
+
+        // 5. WBW base DB (`databases/wbw/wbw-en.db` vs `wbw/wbw-en.db`)
+        out.wbw_base_db = first_existing_file(&[
+            root.join("databases").join("wbw").join("wbw-en.db"),
+            root.join("wbw").join("wbw-en.db"),
+            root.join("databases").join("wbw-en.db"),
+            root.join("db").join("wbw-en.db"),
+        ]);
+        out.wbw_overlay_dir = first_existing_dir(&[
+            root.join("wbw_overlays"),
+            root.join("databases").join("wbw"),
+            root.join("wbw"),
+        ]);
+
+        // 6. Data & JSON catalogs (`data/` canonical vs `catalogs/` legacy)
+        let data_candidates = [
+            root.join("data"),
+            root.join("catalogs"),
+            root.join("mushaf").join("legacy"),
+            root.to_path_buf(),
+        ];
+        out.adhkar_json = find_file_in_dirs(&data_candidates, &["adhkar.json"]);
+        out.reciters_fallback_json =
+            find_file_in_dirs(&data_candidates, &["reciters-fallback.json"]);
+        out.reciters_cache_json = find_file_in_dirs(&data_candidates, &["reciters_cache.json"]);
+        out.rewayat_slugs_json = find_file_in_dirs(&data_candidates, &["rewayat-slugs.json"]);
+        out.saheeh_json = find_file_in_dirs(
+            &data_candidates,
+            &[
+                "SaheehInternational.translation-with-footnote-tags.json",
+                "saheeh.json",
+            ],
+        );
+        out.clear_quran_json = find_file_in_dirs(
+            &data_candidates,
+            &["clear-quran-translation.json", "clear-quran.json"],
+        );
+        out.ibn_kathir_json =
+            find_file_in_dirs(&data_candidates, &["ibn-kathir-tafseer-compact.json"]);
+        out.qpc_tajweed_json = find_file_in_dirs(
+            &data_candidates,
+            &[
+                "qpc-hafs-tajweed.json",
+                "QPC Hafs Tajweed 2.json",
+                "qpc-tajweed.json",
+            ],
+        );
+        out.qcf_pages_json = first_existing_file(&[
+            root.join("databases")
+                .join("mushaf")
+                .join("qcf")
+                .join("qcf-pages.json"),
+            root.join("mushaf").join("qcf").join("qcf-pages.json"),
+            root.join("qcf").join("qcf-pages.json"),
+            root.join("data").join("qcf-pages.json"),
+            root.join("qcf-pages.json"),
+        ]);
+
+        out
+    }
+
+    /// Merges explicit overrides from [`BayaanEngineConfig`] with auto-discovered
+    /// sibling assets from `mushaf_dir` / `word_study_dir` / `locales_dir` parents.
+    pub(crate) fn from_config(config: &BayaanEngineConfig) -> Self {
+        let mut inferred_roots: Vec<PathBuf> = Vec::new();
+        if let Some(p) = config.mushaf_dir.as_deref().map(Path::new)
+            && let Some(parent) = p.parent()
+        {
+            inferred_roots.push(parent.to_path_buf());
+            // Handle canonical `<root>/databases/mushaf`
+            if parent.file_name().is_some_and(|n| n == "databases")
+                && let Some(grandparent) = parent.parent()
+            {
+                inferred_roots.push(grandparent.to_path_buf());
+            }
+        }
+        if let Some(p) = config.word_study_dir.as_deref().map(Path::new)
+            && let Some(parent) = p.parent()
+        {
+            inferred_roots.push(parent.to_path_buf());
+        }
+        if let Some(p) = config.locales_dir.as_deref().map(Path::new)
+            && let Some(parent) = p.parent()
+        {
+            inferred_roots.push(parent.to_path_buf());
+        }
+
+        let mut merged = inferred_roots
+            .into_iter()
+            .find(|r| r.is_dir())
+            .map(|r| Self::discover(&r))
+            .unwrap_or_default();
+
+        // Explicit config paths always take precedence over discovered paths.
+        if let Some(dir) = &config.mushaf_dir {
+            let p = PathBuf::from(dir);
+            merged.mushaf_dir = Some(p.clone());
+            if !merged.font_dirs.contains(&p) {
+                merged.font_dirs.insert(0, p);
+            }
+        }
+        if let Some(dir) = &config.locales_dir {
+            merged.locales_dir = Some(PathBuf::from(dir));
+        }
+        if let Some(path) = &config.search_db_path {
+            merged.search_db = Some(PathBuf::from(path));
+        }
+        if let Some(path) = &config.search_text_db_path {
+            merged.search_text_db = Some(PathBuf::from(path));
+        }
+        if let Some(path) = &config.irab_db_path {
+            merged.irab_db = Some(PathBuf::from(path));
+        }
+        if let Some(ws) = config.resolved_word_study_paths() {
+            merged.word_study_paths = Some(ws);
+        }
+        if let Some(path) = &config.wbw_base_db_path {
+            merged.wbw_base_db = Some(PathBuf::from(path));
+        }
+        if let Some(dir) = &config.wbw_overlay_dir {
+            merged.wbw_overlay_dir = Some(PathBuf::from(dir));
+        }
+        if let Some(path) = &config.timestamps_db_path {
+            merged.timestamps_db = Some(PathBuf::from(path));
+        }
+
+        merged
+    }
+}
+
+/// Loads all recognized OpenType/TrueType Mushaf fonts from `dir` (supporting both
+/// nested `digitalkhatt/`, `indopak/`, `legacy/` layouts and flat `fonts/` staging).
+pub(crate) fn load_mushaf_fonts_from_dir(engine: &mut MushafEngine, dir: &Path) -> usize {
+    if !dir.is_dir() {
+        return 0;
+    }
+    let before = engine.fonts().len();
+    let _ = engine.load_fonts_from_assets_dir(dir);
+
+    let flat_fallbacks: &[(MushafFontRole, &[&str])] = &[
+        (
+            MushafFontRole::DigitalKhattV2,
+            &["DigitalKhattFont.otf", "DigitalKhattV2.otf"],
+        ),
+        (
+            MushafFontRole::DigitalKhattV1,
+            &["DigitalKhattQuranicV1.otf"],
+        ),
+        (MushafFontRole::IndoPak, &["DigitalKhattIndoPak.otf"]),
+        (MushafFontRole::QuranCommon, &["quran-common.ttf"]),
+        (MushafFontRole::SurahNameQcf, &["surah-name-qcf.ttf"]),
+        (MushafFontRole::SurahNameV4, &["surah-name-v4.ttf"]),
+    ];
+
+    for &(role, files) in flat_fallbacks {
+        if engine.fonts().get(role).is_some() {
+            continue;
+        }
+        for file in files {
+            let candidate = dir.join(file);
+            if candidate.is_file() && engine.load_font_file(role, &candidate).is_ok() {
+                break;
+            }
+        }
+    }
+
+    engine.fonts().len().saturating_sub(before)
+}
+
+/// Opens a [`MushafEngine`] from `paths` and loads discovered HarfBuzz fonts & QPC Tajweed JSON.
+/// Returns `(engine, fonts_loaded_count, qpc_tajweed_loaded)`.
+pub(crate) fn open_mushaf_from_paths(
+    paths: &ResolvedAssetPaths,
+    memory_tier: MemoryTier,
+) -> bayaan_models::BayaanResult<(Option<MushafEngine>, u32, bool)> {
+    let mut mushaf = match &paths.mushaf_dir {
+        Some(dir) if dir.is_dir() => Some(MushafEngine::open_assets_dir_with_qcf_pages(
+            dir,
+            paths.qcf_pages_json.as_deref(),
+            memory_tier,
+        )?),
+        _ => None,
+    };
+    let mut fonts_loaded = 0u32;
+    let mut qpc_loaded = false;
+    if let Some(ref mut m) = mushaf {
+        for font_dir in &paths.font_dirs {
+            fonts_loaded =
+                fonts_loaded.saturating_add(load_mushaf_fonts_from_dir(m, font_dir) as u32);
+        }
+        if let Some(ref qpc_path) = paths.qpc_tajweed_json
+            && qpc_path.is_file()
+            && m.load_qpc_tajweed_file(qpc_path).is_ok()
+        {
+            qpc_loaded = true;
+        }
+    }
+    Ok((mushaf, fonts_loaded, qpc_loaded))
+}
+
+/// Loads Adhkar from `adhkar.json` first (verifying v9 SHA-256 when matching production
+/// `ADHKAR_DATA_SHA256_V9`, falling back to unverified parse for synthetic fixtures),
+/// then falling back to `adhkar.db`.
+pub(crate) fn load_adhkar_from_paths(paths: &ResolvedAssetPaths) -> Option<AdhkarEngine> {
+    if let Some(ref json_path) = paths.adhkar_json
+        && json_path.is_file()
+    {
+        if let Ok(engine) = AdhkarEngine::from_json_file_verified_v9(json_path) {
+            return Some(engine);
+        }
+        if let Ok(engine) = AdhkarEngine::from_json_file(json_path) {
+            return Some(engine);
+        }
+    }
+    if let Some(ref db_path) = paths.adhkar_db
+        && db_path.is_file()
+        && let Ok(engine) = AdhkarEngine::from_sqlite(db_path)
+    {
+        return Some(engine);
+    }
+    None
+}
+
+/// Loads Reciters from `reciters-fallback.json` (+ optional `rewayat-slugs.json`)
+/// and merges any locally cached live API `reciters_cache.json`.
+pub(crate) fn load_reciters_from_paths(paths: &ResolvedAssetPaths) -> Option<ReciterCatalog> {
+    let mut catalog = if let Some(ref fallback) = paths.reciters_fallback_json
+        && fallback.is_file()
+    {
+        ReciterCatalog::from_json_files(fallback, paths.rewayat_slugs_json.as_deref()).ok()?
+    } else if let Some(ref cache) = paths.reciters_cache_json
+        && cache.is_file()
+    {
+        ReciterCatalog::from_json_files(cache, paths.rewayat_slugs_json.as_deref()).ok()?
+    } else {
+        return None;
+    };
+
+    if let Some(ref cache) = paths.reciters_cache_json
+        && cache.is_file()
+        && paths.reciters_fallback_json.as_ref() != Some(cache)
+        && let Ok(json) = std::fs::read_to_string(cache)
+    {
+        let _ = catalog.merge_api_json(&json);
+    }
+
+    Some(catalog)
+}
+
+/// Loads strictly the bundled `reciters-fallback.json` (+ optional `rewayat-slugs.json`),
+/// intentionally bypassing `reciters_cache.json` and any API-merged reciters when the
+/// remote killswitch (`{"useBackendApi": false}`) is active (`F-CT-01`).
+pub(crate) fn load_bundled_fallback_reciters_from_paths(
+    paths: &ResolvedAssetPaths,
+) -> Option<ReciterCatalog> {
+    let fallback = paths.reciters_fallback_json.as_ref()?;
+    if !fallback.is_file() {
+        return None;
+    }
+    ReciterCatalog::from_json_files(fallback, paths.rewayat_slugs_json.as_deref()).ok()
+}
+
+/// Auto-imports bundled English translations (`saheeh`, `clear-quran`) if present on disk
+/// and not yet installed in `engine`. Returns the count of newly imported editions.
+pub(crate) fn import_bundled_translations(
+    engine: &TranslationEngine,
+    paths: &ResolvedAssetPaths,
+    now_ms: i64,
+) -> u32 {
+    let mut imported = 0u32;
+    if let Some(ref p) = paths.saheeh_json
+        && p.is_file()
+        && !engine.is_installed("saheeh").unwrap_or(false)
+        && engine.import_saheeh_json_file(p, now_ms).is_ok()
+    {
+        imported += 1;
+    }
+    if let Some(ref p) = paths.clear_quran_json
+        && p.is_file()
+        && !engine.is_installed("clear-quran").unwrap_or(false)
+        && engine.import_clear_quran_json_file(p, now_ms).is_ok()
+    {
+        imported += 1;
+    }
+    imported
+}
+
+/// Auto-imports bundled Ibn Kathir Abridged (`"169"`) if present on disk and not yet
+/// installed in `engine`. Returns the count of newly imported editions.
+pub(crate) fn import_bundled_tafaseer(
+    engine: &TafseerEngine,
+    paths: &ResolvedAssetPaths,
+    now_ms: i64,
+) -> u32 {
+    if let Some(ref p) = paths.ibn_kathir_json
+        && p.is_file()
+        && !engine.is_installed(BUNDLED_TAFSEER_ID).unwrap_or(false)
+        && engine.import_bundled_ibn_kathir_file(p, now_ms).is_ok()
+    {
+        return 1;
+    }
+    0
+}
+
+fn first_existing_dir(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| p.is_dir()).cloned()
+}
+
+fn first_existing_file(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates.iter().find(|p| p.is_file()).cloned()
+}
+
+fn find_file_in_dirs(dirs: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
+    for dir in dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}

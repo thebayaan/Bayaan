@@ -1,0 +1,7 @@
+[bindings.kotlin]
+package_name = "com.bayaan.core.ffi"
+cdylib_name = "bayaan_ffi"
+
+[bindings.swift]
+module_name = "BayaanFFI"
+cdylib_name = "bayaan_ffi"
