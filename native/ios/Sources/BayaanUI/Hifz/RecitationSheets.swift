@@ -110,7 +110,7 @@ private func recitationHafsWordText(
 /// one-time offline Tilawa download, and Hafs scope before starting download/microphone.
 public struct RecitationIntroSheetView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
     @Bindable public var controller: IosRecitationController
@@ -193,14 +193,14 @@ public struct RecitationIntroSheetView: View {
     }
 
     public var body: some View {
-        let palette = HifzStudioPalette.studio(isDark: colorScheme == .dark)
+        let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let modelState = controller.modelManager.state
         let isReady = modelState.isV1BundleReady
         let eng = resolvedEngine
 
         BayaanActionSheetContainer(
-            backgroundColor: palette.canvas,
-            textColor: palette.textPrimary,
+            backgroundColor: theme.background,
+            textColor: theme.text,
             showDragIndicator: true,
             showHairlineBorder: true,
             onDismiss: {
@@ -401,7 +401,7 @@ public struct RecitationIntroSheetView: View {
 /// dismiss ("I read it correctly"), or continue.
 public struct RecitationMistakeSheetView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
     public let mark: RecitationMistakeSelection
@@ -443,7 +443,7 @@ public struct RecitationMistakeSheetView: View {
     }
 
     public var body: some View {
-        let palette = HifzStudioPalette.studio(isDark: colorScheme == .dark)
+        let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let eng = resolvedEngine
         let subtitle = recitationWordRefSubtitle(
             surah: mark.surah,
@@ -654,7 +654,7 @@ public struct RecitationMistakeSheetView: View {
 /// Supports opening in `.history` mode when launched directly from Settings / History.
 public struct RecitationSummarySheetView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
     public enum SectionTab: String, CaseIterable, Identifiable {
@@ -749,7 +749,7 @@ public struct RecitationSummarySheetView: View {
     }
 
     public var body: some View {
-        let palette = HifzStudioPalette.studio(isDark: colorScheme == .dark)
+        let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let eng = resolvedEngine
 
         BayaanActionSheetContainer(
@@ -1266,7 +1266,7 @@ public struct RecitationSummarySheetView: View {
 /// structural & word correction flags, retry loop, and `RecitationLog` v4 logging.
 public struct RecitationPracticeSheetView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
     @Bindable public var controller: IosRecitationController
@@ -1343,7 +1343,7 @@ public struct RecitationPracticeSheetView: View {
     }
 
     public var body: some View {
-        let palette = HifzStudioPalette.studio(isDark: colorScheme == .dark)
+        let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let state = controller.practiceState
         let eng = resolvedEngine
         let firstAyahText: String = target.firstExpectedVerse.map {
@@ -1975,7 +1975,7 @@ public struct WhichAyahSheetView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, BayaanScale.ms(20))
                 .padding(.top, BayaanScale.ms(20))
-                .padding(.bottom, BayaanScale.ms(28))
+                .padding(.bottom, BayaanScale.ms(16))
                 .animation(
                     reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88),
                     value: controller.identifyState.status

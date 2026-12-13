@@ -816,6 +816,8 @@ public struct BayaanRootView: View {
         withRootLifecycleAndSheets(
             withRootSettingsSync(theme: activeTheme, content: content)
         )
+        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+        .environment(\.bayaanLanguage, language)
     }
 
     private func withRootSettingsSync<Content: View>(
@@ -1137,6 +1139,9 @@ public struct BayaanRootView: View {
                     applyDeepLink(dest)
                     pendingDeepLink = nil
                 }
+                // Restore last paused Quran MiniPlayer/queue/position on cold launch whenever
+                // neither a deep link nor another audio channel already started playback.
+                player.restorePersistedSessionIfNeeded()
                 scheduleColdLaunchMushafRestoreIfNeeded()
             }
             .task {

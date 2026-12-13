@@ -59,7 +59,8 @@ public enum BayaanRegisteredSheetRequest {
         surahNumber: UInt16,
         customReciters: [CatalogReciter]? = nil,
         selectedReciterId: String? = nil,
-        onSelectReciter: ((CatalogReciter) -> Void)? = nil
+        onSelectReciter: ((CatalogReciter) -> Void)? = nil,
+        showChoiceMenu: Bool = false
     )
     // 5. select-playlist
     case selectPlaylist(track: PlaylistTrackItem)
@@ -442,6 +443,8 @@ public extension EnvironmentValues {
 
 /// Attaches the single root `.sheet` host for all 32 registered sheets.
 public struct BayaanRootSheetHostModifier: ViewModifier {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
     @Bindable public var coordinator: BayaanSheetCoordinator
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer
@@ -488,6 +491,9 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 }
             ) { presented in
                 sheetContent(for: presented.request)
+                    .environment(\.bayaanTheme, theme)
+                    .environment(\.bayaanLanguage, language)
+                    .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
                     .environment(\.bayaanSheetCoordinator, coordinator)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bayaan_sheet_\(presented.sheetId.rawValue)")
@@ -515,13 +521,25 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         case .favoriteReciters:
             FavoriteRecitersPickerSheet(engine: engine, collectionStore: collectionStore)
 
-        case let .selectReciter(surahNumber, customReciters, selectedReciterId, onSelectReciter):
+        case let .selectReciter(surahNumber, customReciters, selectedReciterId, onSelectReciter, showChoiceMenu):
             if let onSelectReciter {
                 BayaanCustomReciterPickerSheetView(
                     engine: engine,
                     customReciters: customReciters,
                     selectedReciterId: selectedReciterId,
                     onSelect: onSelectReciter
+                )
+            } else if showChoiceMenu {
+                BayaanSelectReciterChoiceSheetView(
+                    surahNumber: surahNumber,
+                    player: player,
+                    engine: engine,
+                    onBrowseAllReciters: {
+                        coordinator.present(
+                            .selectReciter(surahNumber: surahNumber, showChoiceMenu: false),
+                            replaceActive: true
+                        )
+                    }
                 )
             } else {
                 PlayerReciterSwitcherSheet(player: player, engine: engine, surahNumber: surahNumber)
@@ -660,7 +678,6 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 onReorderTranslationEdition: onReorderTranslationEdition,
                 onShareVerseCard: onShareVerseCard
             )
-            .presentationDetents([.fraction(0.85), .large])
 
         case let .verseNote(note, onSave, onDelete):
             VerseNoteEditorSheet(engine: engine, note: note, onSave: onSave, onDelete: onDelete)
@@ -883,6 +900,240 @@ private enum BayaanSheetHostL10n {
 }
 
 /// Sheet #4 (`select-reciter` custom callback variant for System Playlists).
+/// Sheet #4 (`select-reciter` — `SelectReciterSheet.tsx` 1:1):
+/// Compact 3-option reciter choice sheet shown when tapping Play on a Surah with `askEveryTime` enabled:
+/// Use Default Reciter, Random Reciter, Browse All Reciters, plus the "Ask every time" switch.
+public struct BayaanSelectReciterChoiceSheetView: View {
+    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanLanguage) private var language
+    @Environment(\.dismiss) private var dismiss
+
+    public let surahNumber: UInt16
+    public let player: BayaanAudioPlayer
+    public let engine: any BayaanEngineProtocol
+    public let onBrowseAllReciters: () -> Void
+
+    @State private var askEveryTime: Bool = true
+    @State private var defaultReciterName: String?
+
+    public init(
+        surahNumber: UInt16,
+        player: BayaanAudioPlayer,
+        engine: any BayaanEngineProtocol,
+        onBrowseAllReciters: @escaping () -> Void
+    ) {
+        self.surahNumber = surahNumber
+        self.player = player
+        self.engine = engine
+        self.onBrowseAllReciters = onBrowseAllReciters
+    }
+
+    private func persistChoicePreferenceIfNeeded(_ selection: String) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: "settings.askEveryTime", value: askEveryTime ? "1" : "0", updatedAtMs: nowMs)
+        if !askEveryTime {
+            try? engine.setPreference(key: "settings.defaultReciterSelection", value: selection, updatedAtMs: nowMs)
+        }
+    }
+
+    private func resolveSurahMeta() -> SurahMeta {
+        if let meta = try? engine.surah(number: surahNumber) {
+            return meta
+        }
+        return SurahMeta(
+            id: surahNumber,
+            name: "Surah \(surahNumber)",
+            nameArabic: "",
+            translatedNameEnglish: "",
+            revelationPlace: .makkah,
+            versesCount: QuranCatalog.verseCount(forSurah: surahNumber),
+            startPage: 1,
+            endPage: 1,
+            juzStart: 1
+        )
+    }
+
+    public var body: some View {
+        let titleText = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.title",
+            language: language,
+            en: "Select Reciter",
+            ar: "اختيار القارئ"
+        )
+        let useDefaultText = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.useDefault",
+            language: language,
+            en: "Use Default Reciter",
+            ar: "استخدام القارئ الافتراضي"
+        )
+        let randomText = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.random",
+            language: language,
+            en: "Random Reciter",
+            ar: "قارئ عشوائي"
+        )
+        let browseAllText = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.browseAll",
+            language: language,
+            en: "Browse All Reciters",
+            ar: "تصفح جميع القراء"
+        )
+        let askEveryTimeText = BayaanSheetHostL10n.t(
+            engine,
+            "sheets:selectReciter.askEveryTime",
+            language: language,
+            en: "Ask every time",
+            ar: "السؤال في كل مرة"
+        )
+
+        BayaanActionSheetContainer(
+            backgroundColor: theme.background,
+            textColor: theme.text,
+            showDragIndicator: true,
+            showHairlineBorder: true
+        ) {
+            VStack(spacing: 0) {
+                Text(titleText)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(20), weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, BayaanScale.ms(8))
+                    .padding(.bottom, BayaanScale.ms(20))
+
+                VStack(spacing: BayaanScale.ms(8)) {
+                    choiceRow(
+                        systemImage: "person",
+                        title: useDefaultText,
+                        subtitle: defaultReciterName
+                    ) {
+                        #if os(iOS)
+                        BayaanHaptics.impact(.light)
+                        #endif
+                        persistChoicePreferenceIfNeeded("useDefault")
+                        let surah = resolveSurahMeta()
+                        dismiss()
+                        if !player.playSurahWithDefaultReciter(surah) {
+                            onBrowseAllReciters()
+                        }
+                    }
+
+                    choiceRow(
+                        systemImage: "sparkles",
+                        title: randomText,
+                        subtitle: nil
+                    ) {
+                        #if os(iOS)
+                        BayaanHaptics.impact(.light)
+                        #endif
+                        persistChoicePreferenceIfNeeded("randomReciter")
+                        let surah = resolveSurahMeta()
+                        dismiss()
+                        if !player.playSurahWithRandomReciter(surah) {
+                            onBrowseAllReciters()
+                        }
+                    }
+
+                    choiceRow(
+                        systemImage: "person.2",
+                        title: browseAllText,
+                        subtitle: nil
+                    ) {
+                        #if os(iOS)
+                        BayaanHaptics.impact(.light)
+                        #endif
+                        persistChoicePreferenceIfNeeded("browseAll")
+                        onBrowseAllReciters()
+                    }
+                }
+
+                HStack {
+                    Text(askEveryTimeText)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                    Spacer()
+                    Toggle("", isOn: $askEveryTime)
+                        .labelsHidden()
+                        .onChange(of: askEveryTime) { _, newValue in
+                            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+                            try? engine.setPreference(
+                                key: "settings.askEveryTime",
+                                value: newValue ? "1" : "0",
+                                updatedAtMs: nowMs
+                            )
+                        }
+                }
+                .padding(.vertical, BayaanScale.ms(16))
+                .padding(.top, BayaanScale.ms(16))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(theme.text.opacity(0.06))
+                        .frame(height: 1)
+                        .padding(.top, BayaanScale.ms(16))
+                }
+            }
+            .padding(.horizontal, BayaanScale.ms(20))
+            .padding(.bottom, BayaanScale.ms(16))
+        }
+        .onAppear {
+            let askPref = (try? engine.getPreference(key: "settings.askEveryTime")) ?? nil
+            askEveryTime = askPref != "0"
+            if let settings = try? engine.getAppSettings(),
+               let defId = settings.defaultReciterId,
+               !defId.isEmpty,
+               let rec = try? engine.reciter(id: defId)
+            {
+                defaultReciterName = M5Formatting.reciterDisplayName(rec, engine: engine, language: language)
+            }
+        }
+    }
+
+    private func choiceRow(
+        systemImage: String,
+        title: String,
+        subtitle: String?,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: BayaanScale.ms(12)) {
+                Image(systemName: systemImage)
+                    .font(.system(size: BayaanScale.ms(19), weight: .medium))
+                    .foregroundStyle(theme.text)
+                    .frame(width: BayaanScale.ms(24))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
+                        .foregroundStyle(theme.text)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, BayaanScale.ms(15))
+            .padding(.horizontal, BayaanScale.ms(16))
+            .background(
+                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    .fill(theme.text.opacity(0.04))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                    .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Sheet #4 (`select-reciter` — custom single-reciter picker matching `ReciterPickerSheet.tsx` 1:1).
 public struct BayaanCustomReciterPickerSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -894,6 +1145,7 @@ public struct BayaanCustomReciterPickerSheetView: View {
     public let onSelect: (CatalogReciter) -> Void
 
     @State private var query: String = ""
+    @State private var cachedReciters: [CatalogReciter] = []
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -907,16 +1159,23 @@ public struct BayaanCustomReciterPickerSheetView: View {
         self.onSelect = onSelect
     }
 
-    private var displayedReciters: [CatalogReciter] {
+    @MainActor
+    private func refreshReciters() {
         let source = customReciters ?? ((try? engine.listRecitersSortedByName(arabic: language == .ar)) ?? [])
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return source }
-        if let ranked = try? engine.rankReciters(query: q, limit: 60, cancel: nil) {
+        if q.isEmpty {
+            cachedReciters = source
+            return
+        }
+        if let ranked = try? engine.rankReciters(query: q, limit: 80, cancel: nil) {
             let byId = Dictionary(uniqueKeysWithValues: source.map { ($0.id, $0) })
             let matched = ranked.compactMap { byId[$0.reciterId] }
-            if !matched.isEmpty { return matched }
+            if !matched.isEmpty {
+                cachedReciters = matched
+                return
+            }
         }
-        return source.filter {
+        cachedReciters = source.filter {
             $0.name.localizedCaseInsensitiveContains(q)
                 || ($0.nameArabic?.localizedCaseInsensitiveContains(q) ?? false)
         }
@@ -953,12 +1212,12 @@ public struct BayaanCustomReciterPickerSheetView: View {
             en: "Search reciters...",
             ar: "ابحث عن قارئ…"
         )
-        let doneLabel = BayaanSheetHostL10n.t(
+        let clearLabel = BayaanSheetHostL10n.t(
             engine,
-            "common:actions.done",
+            "common:actions.clear",
             language: language,
-            en: "Done",
-            ar: "تم"
+            en: "Clear",
+            ar: "مسح"
         )
         let emptyLabel = BayaanSheetHostL10n.t(
             engine,
@@ -967,65 +1226,121 @@ public struct BayaanCustomReciterPickerSheetView: View {
             en: "No reciters found",
             ar: "لم يُعثر على قرّاء"
         )
-        let reciters = displayedReciters
 
-        NavigationStack {
-            Group {
-                if reciters.isEmpty {
-                    VStack(spacing: BayaanScale.ms(10)) {
-                        Text(emptyLabel)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(BayaanScale.ms(24))
-                } else {
-                    List(reciters) { rec in
-                        let isSelected = rec.id == selectedReciterId
+        BayaanActionSheetContainer(
+            backgroundColor: theme.background,
+            textColor: theme.text,
+            showDragIndicator: true,
+            showHairlineBorder: true,
+            fixedHeightFraction: 0.85
+        ) {
+            VStack(spacing: BayaanScale.ms(8)) {
+                Text(titleText)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(20), weight: .bold, language: language))
+                    .foregroundStyle(theme.text)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, BayaanScale.ms(8))
+                    .padding(.bottom, BayaanScale.ms(6))
+
+                HStack(spacing: BayaanScale.ms(8)) {
+                    BayaanIconView(.search, size: BayaanScale.ms(16), color: theme.textSecondary)
+                    TextField(searchPrompt, text: $query)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: language))
+                        .foregroundStyle(theme.text)
+                        .autocorrectionDisabled(true)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                    if !query.isEmpty {
                         Button {
-                            onSelect(rec)
-                            dismiss()
+                            query = ""
                         } label: {
-                            HStack(spacing: BayaanScale.ms(12)) {
-                                ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(42))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(M5Formatting.reciterDisplayName(rec, engine: engine, language: language))
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
-                                        .foregroundStyle(theme.text)
-                                    if let subtitle = rewayatSubtitle(for: rec) {
-                                        Text(subtitle)
-                                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
-                                            .foregroundStyle(theme.textSecondary)
-                                    }
-                                }
-                                Spacer()
-                                if isSelected {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 14, weight: .bold))
-                                        .foregroundStyle(theme.readableAccent())
-                                }
-                            }
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: BayaanScale.ms(15)))
+                                .foregroundStyle(theme.textSecondary)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(theme.background)
+                        .accessibilityLabel(clearLabel)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
                 }
-            }
-            .background(theme.background.ignoresSafeArea())
-            .searchable(text: $query, prompt: searchPrompt)
-            .navigationTitle(titleText)
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(doneLabel) { dismiss() }
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(10))
+                .background(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        .fill(theme.text.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
+                )
+                .padding(.horizontal, BayaanScale.ms(16))
+
+                ScrollView(showsIndicators: false) {
+                    if cachedReciters.isEmpty {
+                        Text(emptyLabel)
+                            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
+                            .foregroundStyle(theme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, BayaanScale.ms(40))
+                    } else {
+                        LazyVStack(spacing: BayaanScale.ms(6)) {
+                            ForEach(cachedReciters) { rec in
+                                let isSelected = rec.id == selectedReciterId
+                                Button {
+                                    #if os(iOS)
+                                    BayaanHaptics.impact(.light)
+                                    #endif
+                                    onSelect(rec)
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: BayaanScale.ms(12)) {
+                                        ReciterAvatarView(name: rec.name, imageUrl: rec.imageUrl, size: BayaanScale.ms(46))
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(M5Formatting.reciterDisplayName(rec, engine: engine, language: language))
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                                                .foregroundStyle(theme.text)
+                                                .lineLimit(1)
+                                            if let subtitle = rewayatSubtitle(for: rec) {
+                                                Text(subtitle)
+                                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                                                    .foregroundStyle(theme.textSecondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        ZStack {
+                                            Circle()
+                                                .fill(isSelected ? theme.text.opacity(0.06) : Color.clear)
+                                                .frame(width: BayaanScale.ms(26), height: BayaanScale.ms(26))
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(theme.text.opacity(0.12), lineWidth: 1.5)
+                                                )
+                                            if isSelected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: BayaanScale.ms(12), weight: .bold))
+                                                    .foregroundStyle(theme.text)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, BayaanScale.ms(6))
+                                    .padding(.horizontal, BayaanScale.ms(14))
+                                    .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.top, BayaanScale.ms(4))
+                        .padding(.bottom, BayaanScale.ms(24))
+                    }
                 }
             }
         }
+        .onAppear { refreshReciters() }
+        .onChange(of: query) { _, _ in refreshReciters() }
+        .onChange(of: language) { _, _ in refreshReciters() }
     }
 }
 
@@ -1040,6 +1355,7 @@ public struct BayaanRewayatInfoSheetView: View {
     public let selectedId: String?
     public let engine: (any BayaanEngineProtocol)?
     public let onSelect: ((String) -> Void)?
+    @State private var measuredScrollContentHeight: CGFloat = 0
 
     public init(
         rewayat: [CatalogRewayatStream],
@@ -1158,8 +1474,18 @@ public struct BayaanRewayatInfoSheetView: View {
                         }
                         .padding(.horizontal, BayaanScale.ms(16))
                     }
-                    .padding(.bottom, BayaanScale.ms(20))
+                    .padding(.bottom, BayaanScale.ms(16))
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        guard newHeight > 0 else { return }
+                        if abs(measuredScrollContentHeight - newHeight) > 0.5 {
+                            measuredScrollContentHeight = newHeight
+                        }
+                    }
                 }
+                .frame(height: min(measuredScrollContentHeight > 0 ? measuredScrollContentHeight : 220, 440))
+                .scrollDisabled(measuredScrollContentHeight > 0 && measuredScrollContentHeight <= 440)
             }
         }
     }
@@ -1175,7 +1501,16 @@ public struct BayaanMushafReciterPickerSheetView: View {
     public let selectedRewayatId: String?
     public let onSelect: (CatalogReciter) -> Void
 
+    private struct PickerRow: Identifiable {
+        let id: String
+        let reciter: CatalogReciter
+        let stream: CatalogRewayatStream
+        let displayName: String
+        let subtitle: String
+    }
+
     @State private var query: String = ""
+    @State private var cachedRows: [PickerRow] = []
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -1187,21 +1522,7 @@ public struct BayaanMushafReciterPickerSheetView: View {
         self.onSelect = onSelect
     }
 
-    private var matchingReciters: [CatalogReciter] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (try? engine.searchReciters(
-            query: trimmed.isEmpty ? nil : trimmed,
-            rewayahFilter: selectedRewayatId,
-            styleFilter: nil,
-            favoritesOnly: false
-        )) ?? []
-    }
-
-    private func reciterSubtitle(for reciter: CatalogReciter) -> String {
-        let matched = selectedRewayatId.flatMap { targetId in
-            reciter.rewayat.first(where: { $0.id == targetId || $0.slug == targetId })
-        } ?? reciter.rewayat.first
-        guard let rew = matched else { return "" }
+    private func streamSubtitle(_ rew: CatalogRewayatStream) -> String {
         let fallbackName = rew.displayName.isEmpty ? rew.rawName : rew.displayName
         let rewayahLabel = M5Formatting.localizedRewayahName(
             slug: rew.slug,
@@ -1216,6 +1537,41 @@ public struct BayaanMushafReciterPickerSheetView: View {
             return rewayahLabel
         }
         return rewayahLabel.isEmpty ? styleLabel : "\(rewayahLabel) · \(styleLabel)"
+    }
+
+    @MainActor
+    private func refreshRows() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // NEVER pass `selectedRewayatId` (a stream UUID!) as `rewayahFilter` — that filtered out every other reciter!
+        let reciters = (try? engine.searchReciters(
+            query: trimmed.isEmpty ? nil : trimmed,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        )) ?? []
+
+        // Prefer reciters with verse-by-verse follow-along timestamps (`MushafReciterPickerSheet.tsx`),
+        // falling back to all matched reciters if metadata hasn't marked timestamps yet.
+        let timestamped = reciters.filter(\.hasFollowAlongTimestamps)
+        let pool = timestamped.isEmpty ? reciters : timestamped
+
+        var rows: [PickerRow] = []
+        for reciter in pool {
+            let name = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+            let streams = reciter.rewayat.isEmpty ? [] : reciter.rewayat
+            for stream in streams {
+                rows.append(
+                    PickerRow(
+                        id: "\(reciter.id)|\(stream.id)",
+                        reciter: reciter,
+                        stream: stream,
+                        displayName: name,
+                        subtitle: streamSubtitle(stream)
+                    )
+                )
+            }
+        }
+        cachedRows = rows
     }
 
     public var body: some View {
@@ -1254,31 +1610,37 @@ public struct BayaanMushafReciterPickerSheetView: View {
             en: "No reciters found",
             ar: "لم يُعثر على قرّاء"
         )
-        let reciters = matchingReciters
 
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,
             showDragIndicator: true,
             showHairlineBorder: true,
-            fixedHeightFraction: 0.78
+            fixedHeightFraction: 0.85
         ) {
-            VStack(spacing: BayaanScale.ms(12)) {
-                VStack(spacing: BayaanScale.ms(3)) {
+            VStack(spacing: BayaanScale.ms(8)) {
+                VStack(spacing: BayaanScale.ms(4)) {
                     Text(headerTitle)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(20), weight: .bold, language: language))
                         .foregroundStyle(theme.text)
                     Text(headerSubtitle)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .medium, language: language))
                         .foregroundStyle(theme.textSecondary)
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, BayaanScale.ms(16))
-                .padding(.top, BayaanScale.ms(4))
+                .padding(.top, BayaanScale.ms(8))
+                .padding(.bottom, BayaanScale.ms(4))
 
                 HStack(spacing: BayaanScale.ms(8)) {
+                    BayaanIconView(.search, size: BayaanScale.ms(16), color: theme.textSecondary)
                     TextField(searchPlaceholder, text: $query)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .regular, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: language))
+                        .foregroundStyle(theme.text)
+                        .autocorrectionDisabled(true)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                     if !query.isEmpty {
                         Button {
                             query = ""
@@ -1291,64 +1653,90 @@ public struct BayaanMushafReciterPickerSheetView: View {
                         .accessibilityLabel(clearLabel)
                     }
                 }
-                .padding(.horizontal, BayaanScale.ms(14))
+                .padding(.horizontal, BayaanScale.ms(12))
                 .padding(.vertical, BayaanScale.ms(10))
                 .background(
                     RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
-                        .fill(theme.text.opacity(0.06))
+                        .fill(theme.text.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
                 )
                 .padding(.horizontal, BayaanScale.ms(16))
 
                 ScrollView(showsIndicators: false) {
-                    if reciters.isEmpty {
+                    if cachedRows.isEmpty {
                         Text(emptyLabel)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .medium, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, BayaanScale.ms(32))
+                            .padding(.vertical, BayaanScale.ms(40))
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(reciters) { reciter in
-                                let subtitle = reciterSubtitle(for: reciter)
+                        LazyVStack(spacing: BayaanScale.ms(6)) {
+                            ForEach(cachedRows) { row in
+                                let isSelected = selectedRewayatId != nil
+                                    && (row.stream.id == selectedRewayatId || row.stream.slug == selectedRewayatId || row.reciter.id == selectedRewayatId)
                                 Button {
-                                    onSelect(reciter)
+                                    #if os(iOS)
+                                    BayaanHaptics.impact(.light)
+                                    #endif
+                                    onSelect(row.reciter)
                                     dismiss()
                                 } label: {
                                     HStack(spacing: BayaanScale.ms(12)) {
                                         ReciterAvatarView(
-                                            name: reciter.name,
-                                            imageUrl: reciter.imageUrl,
-                                            size: BayaanScale.ms(38)
+                                            name: row.reciter.name,
+                                            imageUrl: row.reciter.imageUrl,
+                                            size: BayaanScale.ms(46)
                                         )
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(M5Formatting.reciterDisplayName(reciter, engine: engine, language: language))
-                                                .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
+                                            Text(row.displayName)
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
                                                 .foregroundStyle(theme.text)
-                                            if !subtitle.isEmpty {
-                                                Text(subtitle)
+                                                .lineLimit(1)
+                                            if !row.subtitle.isEmpty {
+                                                Text(row.subtitle)
                                                     .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
                                                     .foregroundStyle(theme.textSecondary)
+                                                    .lineLimit(1)
                                             }
                                         }
-                                        Spacer()
-                                        Image(systemName: "chevron.forward")
-                                            .font(.system(size: BayaanScale.ms(12), weight: .semibold))
-                                            .foregroundStyle(theme.textSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        ZStack {
+                                            Circle()
+                                                .fill(isSelected ? theme.text.opacity(0.06) : Color.clear)
+                                                .frame(width: BayaanScale.ms(26), height: BayaanScale.ms(26))
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(theme.text.opacity(0.12), lineWidth: 1.5)
+                                                )
+                                            if isSelected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: BayaanScale.ms(12), weight: .bold))
+                                                    .foregroundStyle(theme.text)
+                                            }
+                                        }
                                     }
-                                    .padding(.horizontal, BayaanScale.ms(18))
-                                    .padding(.vertical, BayaanScale.ms(12))
-                                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(10))
-                                    .contentShape(Rectangle())
+                                    .padding(.vertical, BayaanScale.ms(6))
+                                    .padding(.horizontal, BayaanScale.ms(14))
+                                    .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
+                                    .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                                 }
                                 .buttonStyle(.plain)
-                                Divider().padding(.leading, BayaanScale.ms(18))
                             }
                         }
-                        .padding(.bottom, BayaanScale.ms(20))
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.top, BayaanScale.ms(4))
+                        .padding(.bottom, BayaanScale.ms(24))
                     }
                 }
             }
         }
+        .onAppear { refreshRows() }
+        .onChange(of: query) { _, _ in refreshRows() }
+        .onChange(of: language) { _, _ in refreshRows() }
     }
 }
 

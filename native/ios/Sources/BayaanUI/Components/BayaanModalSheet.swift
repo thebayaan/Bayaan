@@ -308,48 +308,60 @@ internal struct BayaanMaxHeightCapLayout: Layout {
     }
 }
 
-// MARK: - iOS 26 Edge-to-Edge Sheet Host Adapter (`AdaptiveActionSheet.tsx` Parity)
+// MARK: - Native UIKit Dynamic Sheet Detent Host (Zero Private View Hacking)
 
 #if os(iOS)
-/// Configures an enclosing `UISheetPresentationController` ONCE per attached host VC so that on
-/// iPhone our sheet renders edge-to-edge full width & flush bottom over a transparent container
-/// with an exact full-window `Color.black.opacity(0.30)` scrim animated solely via UIKit's
-/// `transitionCoordinator` (present + interactive swipe-down dismiss), NO iOS 26 floating inset
-/// card chrome, NO `#F5F7F5` backing plate, NO rounded bottom corners, and NO thick system grabber.
-private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
+/// Configures the enclosing `UISheetPresentationController` exclusively via official public UIKit
+/// APIs (`UISheetPresentationController.Detent.custom`, `preferredCornerRadius`,
+/// `largestUndimmedDetentIdentifier`, `animateChanges { invalidateDetents() }`).
+///
+/// Replaces the legacy `.large()` transparent-platter hack that caused iOS 26/27 Liquid Glass
+/// sheets to paint an opaque dark `#1C1C1E` rectangle above compact bottom sheets and black out
+/// the status bar. Instead, UIKit itself sizes the sheet strictly to the card's measured or
+/// fixed-fraction height, dims the underlying screen natively above the card, and runs native
+/// 120 Hz interactive drag-to-dismiss and tap-outside-to-dismiss physics.
+private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
     let isPad: Bool
+    let desiredHeight: CGFloat
+    let fixedHeightFraction: CGFloat?
+    let maxHeightFraction: CGFloat?
     let onDetectSystemSheet: (Bool) -> Void
-    let onBackdropTap: () -> Void
 
     func makeUIViewController(context: Context) -> HostVC {
         let vc = HostVC()
         vc.isPad = isPad
+        vc.desiredHeight = desiredHeight
+        vc.fixedHeightFraction = fixedHeightFraction
+        vc.maxHeightFraction = maxHeightFraction
         vc.onDetectSystemSheet = onDetectSystemSheet
-        vc.onBackdropTap = onBackdropTap
         return vc
     }
 
     func updateUIViewController(_ uiViewController: HostVC, context: Context) {
         uiViewController.isPad = isPad
+        uiViewController.desiredHeight = desiredHeight
+        uiViewController.fixedHeightFraction = fixedHeightFraction
+        uiViewController.maxHeightFraction = maxHeightFraction
         uiViewController.onDetectSystemSheet = onDetectSystemSheet
-        uiViewController.onBackdropTap = onBackdropTap
         uiViewController.applyConfigurationIfNeeded(fromWillAppear: false)
     }
 
     final class HostVC: UIViewController {
-        private static let backdropScrimAlpha: CGFloat = 0.30
+        private static let fitDetentId = UISheetPresentationController.Detent.Identifier("bayaan.sheet.fit")
 
         var isPad: Bool = false
+        var desiredHeight: CGFloat = 0
+        var fixedHeightFraction: CGFloat?
+        var maxHeightFraction: CGFloat?
         var onDetectSystemSheet: ((Bool) -> Void)?
-        var onBackdropTap: (() -> Void)?
 
         private var lastReportedSystemSheet: Bool?
         private weak var configuredHost: UIViewController?
         private var configuredIsPad: Bool?
-        private var hasCompletedWillAppearPass: Bool = false
-        private weak var configuredModalHost: UIViewController?
-        private var scrimView: UIView?
-        private var isDisappearing: Bool = false
+        private var hasCompletedInitialAppear: Bool = false
+        private var lastAppliedHeight: CGFloat = -1
+        private var lastAppliedFixedFraction: CGFloat?
+        private var lastAppliedMaxFraction: CGFloat?
 
         override func viewDidLoad() {
             super.viewDidLoad()
@@ -368,55 +380,13 @@ private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
 
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
-            isDisappearing = false
             applyConfigurationIfNeeded(fromWillAppear: true)
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            isDisappearing = false
+            hasCompletedInitialAppear = true
             applyConfigurationIfNeeded(fromWillAppear: false)
-        }
-
-        override func viewDidLayoutSubviews() {
-            super.viewDidLayoutSubviews()
-            if let host = configuredHost, host.presentingViewController != nil {
-                // Fast O(1) bounds sync only (e.g. rotation / Split View) — NEVER re-walk view
-                // hierarchies or mutate sheet detents/layers on per-frame layout passes.
-                if !isPad,
-                   let scrim = scrimView,
-                   let container = scrim.superview,
-                   scrim.frame != container.bounds
-                {
-                    scrim.frame = container.bounds
-                }
-                return
-            }
-            applyConfigurationIfNeeded(fromWillAppear: false)
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            let host = findSheetHostingController() ?? configuredHost
-            guard let host, host.isBeingDismissed || isBeingDismissed else {
-                return
-            }
-            isDisappearing = true
-            guard let scrim = scrimView else { return }
-            if let coordinator = host.transitionCoordinator ?? transitionCoordinator {
-                coordinator.animate(alongsideTransition: { _ in
-                    scrim.alpha = 0
-                }, completion: { [weak self] context in
-                    if context.isCancelled {
-                        self?.isDisappearing = false
-                        scrim.alpha = 1
-                    } else {
-                        self?.resetConfiguredState()
-                    }
-                })
-            } else {
-                resetConfiguredState()
-            }
         }
 
         override func viewDidDisappear(_ animated: Bool) {
@@ -431,30 +401,22 @@ private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
             }
         }
 
-        @objc private func handleScrimTap() {
-            onBackdropTap?()
-        }
-
-        private func removeScrimView() {
-            scrimView?.removeFromSuperview()
-            scrimView = nil
-        }
-
         private func resetConfiguredState() {
-            removeScrimView()
             configuredHost = nil
             configuredIsPad = nil
-            hasCompletedWillAppearPass = false
-            configuredModalHost = nil
+            hasCompletedInitialAppear = false
+            lastAppliedHeight = -1
+            lastAppliedFixedFraction = nil
+            lastAppliedMaxFraction = nil
         }
 
         private func findSheetHostingController() -> UIViewController? {
             var cursor: UIViewController? = self
             while let current = cursor {
                 if let sheet = current.sheetPresentationController,
-                   sheet.containerView != nil,
                    current.presentingViewController != nil
                 {
+                    _ = sheet
                     return current
                 }
                 cursor = current.parent
@@ -462,15 +424,28 @@ private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
             return nil
         }
 
-        private func findModalHostingController() -> UIViewController? {
-            var cursor: UIViewController? = self
-            while let current = cursor {
-                if current.presentingViewController != nil {
-                    return current
-                }
-                cursor = current.parent
+        private func resolvedCustomDetentHeight(context: any UISheetPresentationControllerDetentResolutionContext) -> CGFloat {
+            let maxVal = context.maximumDetentValue
+            let winBoundsH = view.window?.bounds.height ?? (maxVal + 80)
+            let botSafe = view.window?.safeAreaInsets.bottom ?? 0
+
+            if let frac = fixedHeightFraction {
+                let target = max(160, winBoundsH * frac - botSafe)
+                return min(maxVal, target)
             }
-            return nil
+
+            let cap: CGFloat = {
+                if let maxFrac = maxHeightFraction {
+                    let maxTarget = max(160, winBoundsH * maxFrac - botSafe)
+                    return min(maxVal, maxTarget)
+                }
+                return maxVal
+            }()
+
+            if desiredHeight > 0 {
+                return min(cap, max(120, desiredHeight))
+            }
+            return min(cap, 340)
         }
 
         func applyConfigurationIfNeeded(fromWillAppear: Bool = false) {
@@ -485,46 +460,10 @@ private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
 
             guard let host = hostingVC,
                   let sheet = host.sheetPresentationController,
-                  let containerView = sheet.containerView,
-                  host.presentingViewController != nil
+                  host.presentingViewController != nil,
+                  !host.isBeingDismissed
             else {
-                // Transparent overFullScreen / overCurrentContext fallback only (configured ONCE);
-                // NEVER touch ancestor root or FullPlayer/Mushaf views for in-hierarchy sheets.
-                if !isPad,
-                   let modalHost = findModalHostingController(),
-                   configuredModalHost !== modalHost,
-                   (modalHost.modalPresentationStyle == .overFullScreen
-                       || modalHost.modalPresentationStyle == .overCurrentContext)
-                {
-                    if modalHost.view.backgroundColor != .clear {
-                        modalHost.view.backgroundColor = .clear
-                    }
-                    modalHost.view.isOpaque = false
-                    configuredModalHost = modalHost
-                }
                 return
-            }
-
-            // Skip all UIKit view-hierarchy walking & detent/layer mutations once this attached
-            // host VC has been configured (allowing at most one verification pass in viewWillAppear
-            // to catch backing plates created between didMove(toParent:) and viewWillAppear(_:)).
-            if configuredHost === host, configuredIsPad == isPad {
-                if !fromWillAppear || hasCompletedWillAppearPass {
-                    if !isPad,
-                       let scrim = scrimView,
-                       scrim.superview === containerView,
-                       scrim.frame != containerView.bounds
-                    {
-                        scrim.frame = containerView.bounds
-                    }
-                    return
-                }
-            } else {
-                // Attached to a new host VC (or idiom changed) — clean up any stale scrim.
-                if configuredHost != nil {
-                    removeScrimView()
-                }
-                hasCompletedWillAppearPass = false
             }
 
             if sheet.prefersGrabberVisible {
@@ -532,143 +471,63 @@ private struct BayaanEdgeToEdgeSheetHost: UIViewControllerRepresentable {
             }
 
             if isPad {
-                removeScrimView()
                 if sheet.preferredCornerRadius != 20 {
                     sheet.preferredCornerRadius = 20
                 }
                 configuredHost = host
                 configuredIsPad = true
-                if fromWillAppear {
-                    hasCompletedWillAppearPass = true
-                }
                 return
             }
 
-            guard !host.isBeingDismissed, !isDisappearing else {
+            let cornerRadius = BayaanScale.ms(20)
+            if sheet.preferredCornerRadius != cornerRadius {
+                sheet.preferredCornerRadius = cornerRadius
+            }
+            if !sheet.prefersEdgeAttachedInCompactHeight {
+                sheet.prefersEdgeAttachedInCompactHeight = true
+            }
+            if sheet.prefersScrollingExpandsWhenScrolledToEdge {
+                sheet.prefersScrollingExpandsWhenScrolledToEdge = false
+            }
+            if sheet.largestUndimmedDetentIdentifier != nil {
+                sheet.largestUndimmedDetentIdentifier = nil
+            }
+
+            let needsInitialDetentInstall = configuredHost !== host
+                || configuredIsPad != false
+                || sheet.detents.count != 1
+                || sheet.detents.first?.identifier != Self.fitDetentId
+
+            if needsInitialDetentInstall {
+                let fitDetent = UISheetPresentationController.Detent.custom(identifier: Self.fitDetentId) { [weak self] context in
+                    guard let self else { return context.maximumDetentValue }
+                    return self.resolvedCustomDetentHeight(context: context)
+                }
+                sheet.detents = [fitDetent]
+                sheet.selectedDetentIdentifier = Self.fitDetentId
+                configuredHost = host
+                configuredIsPad = false
+                lastAppliedHeight = desiredHeight
+                lastAppliedFixedFraction = fixedHeightFraction
+                lastAppliedMaxFraction = maxHeightFraction
                 return
             }
 
-            // iPhone: force edge-attached full-width transparent container ONCE at attach/willAppear
-            // so GeometryReader receives full height immediately (preventing frame-1 layout jumps)
-            // and UIKit's native 120 Hz UISheetPresentationController handles interactive drag cleanly.
-            if sheet.preferredCornerRadius != 0 {
-                sheet.preferredCornerRadius = 0
-            }
-            let needsLargeDetent = sheet.detents.count != 1
-                || sheet.detents.first?.identifier != .large
-                || sheet.selectedDetentIdentifier != .large
-            if needsLargeDetent {
-                sheet.detents = [.large()]
-                sheet.selectedDetentIdentifier = .large
-            }
-            if sheet.largestUndimmedDetentIdentifier != .large {
-                sheet.largestUndimmedDetentIdentifier = .large
-            }
+            let heightChanged = abs(desiredHeight - lastAppliedHeight) > 1.0 && desiredHeight > 0
+            let fixedChanged = fixedHeightFraction != lastAppliedFixedFraction
+            let maxChanged = maxHeightFraction != lastAppliedMaxFraction
+            guard heightChanged || fixedChanged || maxChanged else { return }
 
-            // Strip opaque/glass backing plates and clipping strictly between host.view and
-            // sheet.containerView (verified non-nil & modal-presented above — never crosses UIWindow).
-            var cursorView: UIView? = host.view
-            while let current = cursorView, current !== containerView {
-                if current is UIWindow {
-                    break
-                }
-                if current.backgroundColor != .clear {
-                    current.backgroundColor = .clear
-                }
-                current.isOpaque = false
-                current.clipsToBounds = false
-                current.layer.masksToBounds = false
-                current.layer.shadowOpacity = 0
-                if current.layer.mask != nil {
-                    current.layer.mask = nil
-                }
-                if let effectView = current as? UIVisualEffectView {
-                    if effectView.effect != nil {
-                        effectView.effect = nil
-                    }
-                    effectView.contentView.backgroundColor = .clear
-                }
-                if let parent = current.superview, parent !== containerView, !(parent is UIWindow),
-                   let idx = parent.subviews.firstIndex(of: current)
-                {
-                    for sibling in parent.subviews.prefix(idx) {
-                        if !sibling.isHidden {
-                            sibling.isHidden = true
-                        }
-                        if sibling.alpha != 0 {
-                            sibling.alpha = 0
-                        }
-                        if sibling.backgroundColor != .clear {
-                            sibling.backgroundColor = .clear
-                        }
-                        if let effectSibling = sibling as? UIVisualEffectView, effectSibling.effect != nil {
-                            effectSibling.effect = nil
-                        }
-                    }
-                }
-                cursorView = current.superview
-            }
+            lastAppliedHeight = desiredHeight
+            lastAppliedFixedFraction = fixedHeightFraction
+            lastAppliedMaxFraction = maxHeightFraction
 
-            // Install a single full-window rgba(0,0,0,0.30) scrim inside sheet.containerView
-            // directly behind sheet.presentedView, animated solely via transitionCoordinator.
-            guard let presentedView = sheet.presentedView,
-                  presentedView.superview === containerView
-            else {
-                return
-            }
-
-            let coordinator = host.transitionCoordinator ?? transitionCoordinator
-            // If didMove(toParent:) fires while presentation is starting but before UIKit attaches
-            // transitionCoordinator, wait for viewWillAppear(_:) to insert the scrim so it fades
-            // in smoothly alongside the sheet rather than flashing opaque on frame 0.
-            if !fromWillAppear, scrimView == nil, host.isBeingPresented, coordinator == nil {
-                return
-            }
-
-            let scrim: UIView
-            let createdNow: Bool
-            if let existing = scrimView {
-                scrim = existing
-                createdNow = false
+            if hasCompletedInitialAppear && !fromWillAppear {
+                sheet.animateChanges {
+                    sheet.invalidateDetents()
+                }
             } else {
-                let v = UIView(frame: containerView.bounds)
-                v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-                v.backgroundColor = UIColor.black.withAlphaComponent(Self.backdropScrimAlpha)
-                v.isUserInteractionEnabled = true
-                let tap = UITapGestureRecognizer(target: self, action: #selector(handleScrimTap))
-                v.addGestureRecognizer(tap)
-                scrimView = v
-                scrim = v
-                createdNow = true
-            }
-
-            if scrim.frame != containerView.bounds {
-                scrim.frame = containerView.bounds
-            }
-            if scrim.superview !== containerView {
-                containerView.insertSubview(scrim, belowSubview: presentedView)
-            } else if let scrimIdx = containerView.subviews.firstIndex(of: scrim),
-                      let presIdx = containerView.subviews.firstIndex(of: presentedView),
-                      scrimIdx > presIdx
-            {
-                containerView.insertSubview(scrim, belowSubview: presentedView)
-            }
-
-            if createdNow {
-                if let coordinator {
-                    scrim.alpha = 0
-                    coordinator.animate(alongsideTransition: { _ in
-                        scrim.alpha = 1
-                    })
-                } else {
-                    scrim.alpha = 1
-                }
-            }
-
-            configuredHost = host
-            configuredIsPad = false
-            if fromWillAppear {
-                hasCompletedWillAppearPass = true
+                sheet.invalidateDetents()
             }
         }
     }
@@ -812,6 +671,8 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         let baseContent = Group {
             if isPad {
                 tabletBody
+            } else if !isInHierarchy && isInsideSystemSheet {
+                systemSheetPhoneBody
             } else {
                 phoneBody
             }
@@ -837,7 +698,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
 
         #if os(iOS)
         if isInHierarchy {
-            // In-hierarchy overlay: NEVER mount BayaanEdgeToEdgeSheetHost or system sheet chrome.
+            // In-hierarchy overlay: NEVER mount system sheet detent host or system sheet chrome.
             baseContent
         } else {
             Group {
@@ -847,21 +708,21 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                         .presentationCornerRadius(20)
                 } else {
                     baseContent
-                        .presentationBackground(.clear)
-                        .presentationCornerRadius(0)
+                        .presentationBackground(backgroundColor)
+                        .presentationCornerRadius(topRadius)
                 }
             }
             .presentationDragIndicator(.hidden)
             .background {
-                BayaanEdgeToEdgeSheetHost(
+                BayaanNativeSheetDetentHost(
                     isPad: isPad,
+                    desiredHeight: measuredCardHeight,
+                    fixedHeightFraction: fixedHeightFraction,
+                    maxHeightFraction: maxHeightFraction,
                     onDetectSystemSheet: { detected in
                         if isInsideSystemSheet != detected {
                             isInsideSystemSheet = detected
                         }
-                    },
-                    onBackdropTap: {
-                        triggerDismiss()
                     }
                 )
                 .frame(width: 0, height: 0)
@@ -871,6 +732,57 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         baseContent
             .presentationDragIndicator(.hidden)
         #endif
+    }
+
+    /// Clean native system `.sheet` phone layout: renders ONLY the card content inside the
+    /// custom-detent UIKit sheet (zero full-screen `.large()` wrapper, zero black/dark platter
+    /// above the card). Dynamically measures intrinsic content height via `BayaanMaxHeightCapLayout`
+    /// + `.fixedSize(horizontal: false, vertical: true)` so compact sheets hug tightly and expand
+    /// smoothly when content grows (e.g. `WhichAyahSheetView` Listening -> Found Ayah).
+    private var systemSheetPhoneBody: some View {
+        let metrics = activeWindowMetrics(fallbackHeight: 844, fallbackBottomSafe: 34)
+        let maxAllowedHeight = max(200, metrics.height - metrics.topSafe - metrics.bottomSafe - 16)
+        let targetContentHeight: CGFloat? = fixedHeightFraction.map { fraction in
+            min(maxAllowedHeight, max(160, metrics.height * fraction - metrics.bottomSafe))
+        }
+        let maxContentHeight: CGFloat = {
+            if let targetContentHeight { return targetContentHeight }
+            if let maxHeightFraction {
+                return min(maxAllowedHeight, max(160, metrics.height * maxHeightFraction - metrics.bottomSafe))
+            }
+            return maxAllowedHeight
+        }()
+
+        let cardBody = VStack(spacing: 0) {
+            if showDragIndicator {
+                dragHandleView
+            }
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+
+        return Group {
+            if targetContentHeight != nil {
+                cardBody
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            } else {
+                BayaanMaxHeightCapLayout(maxHeight: maxContentHeight) {
+                    cardBody
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { geo in
+                    geo.size.height
+                } action: { newHeight in
+                    guard newHeight > 0 else { return }
+                    let clamped = min(maxContentHeight, max(120, newHeight))
+                    if abs(measuredCardHeight - clamped) > 0.5 {
+                        measuredCardHeight = clamped
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .background(backgroundColor.ignoresSafeArea())
     }
 
     private func activeWindowMetrics(fallbackHeight: CGFloat, fallbackBottomSafe: CGFloat) -> (height: CGFloat, topSafe: CGFloat, bottomSafe: CGFloat) {

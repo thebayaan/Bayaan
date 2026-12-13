@@ -491,43 +491,6 @@ public struct MushafToolbarView: View {
                             : followLabel
                     )
                     .accessibilityIdentifier("mushaf_toolbar_mic")
-                    .contextMenu {
-                        Button {
-                            onToggleRecitation()
-                        } label: {
-                            Label(followLabel, systemImage: "mic.fill")
-                        }
-                        if let onOpenWhichAyah {
-                            Button {
-                                onOpenWhichAyah()
-                            } label: {
-                                Label(
-                                    tr("sheets:whichAyah.title", en: "Which ayah?", ar: "أيّ آية هذه؟"),
-                                    systemImage: "waveform.and.magnifyingglass"
-                                )
-                            }
-                        }
-                        if let onOpenRecitationHistory {
-                            Button {
-                                onOpenRecitationHistory()
-                            } label: {
-                                Label(
-                                    tr("settings:mushafSettings.recitation.historyLabel", en: "Recitation history", ar: "سجل التلاوة"),
-                                    systemImage: "clock.arrow.circlepath"
-                                )
-                            }
-                        }
-                        if let onOpenRecitationModels {
-                            Button {
-                                onOpenRecitationModels()
-                            } label: {
-                                Label(
-                                    tr("settings:mushafSettings.recitation.modelLabel", en: "Recognition model", ar: "نموذج التعرّف"),
-                                    systemImage: "icloud.and.arrow.down"
-                                )
-                            }
-                        }
-                    }
                 }
                 .padding(.horizontal, 3)
                 .frame(height: 48)
