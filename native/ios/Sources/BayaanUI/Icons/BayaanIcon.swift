@@ -1,0 +1,304 @@
+import SwiftUI
+
+/// All 46 production Bayaan custom SVG icons, matching `Bayaan-hifz/components/Icons.tsx` & Android `BayaanIcon` 1:1.
+public enum BayaanIcon: String, CaseIterable, Codable, Sendable, Identifiable {
+    case home
+    case search
+    case collection
+    case settings
+    case quran
+    case play
+    case pause
+    case previous
+    case next
+    case seekForward15
+    case seekBackward15
+    case timer
+    case heart
+    case `repeat`
+    case repeatAll
+    case repeatOne
+    case queue
+    case ambient
+    case shuffle
+    case download
+    case playlist
+    case check
+    case trash
+    case microphone
+    case tafseer
+    case highlight
+    case star
+    case makkah
+    case madinah
+    case share
+    case copy
+    case sun
+    case moon
+    case tasbih
+    case readerOptions
+    case chevronDown
+    case chevronRight
+    case chevronLeft
+    case close
+    case moreHorizontal
+    case locate
+    case stop
+    case arrowBack
+    case hifz
+    case plus
+    case menu
+
+    public var id: String { rawValue }
+
+    /// The 11 icons that ship a distinct filled variant in `Bayaan-hifz/components/Icons.tsx`.
+    public static let iconsWithFilledVariant: Set<BayaanIcon> = [
+        .home,
+        .search,
+        .collection,
+        .settings,
+        .quran,
+        .timer,
+        .heart,
+        .queue,
+        .ambient,
+        .star,
+        .hifz,
+    ]
+
+    public var hasFilledVariant: Bool {
+        Self.iconsWithFilledVariant.contains(self)
+    }
+
+    /// Builds normalized `24x24` SwiftUI `Path` layers for this icon (useful in unit tests and `Shape` rendering).
+    public func resolvedPaths(filled: Bool = false) -> [(layer: BayaanIconLayer, path: Path)] {
+        let spec = BayaanIconRegistry.spec(for: self, filled: filled)
+        return spec.layers.map { layer in
+            let path = SVGPathParser.parse(
+                layer.pathData,
+                scale: spec.scale,
+                tx: spec.tx,
+                ty: spec.ty,
+                mirrorXWidth: spec.mirrorXWidth
+            )
+            return (layer, path)
+        }
+    }
+}
+
+/// SwiftUI `Shape` rendering a single normalized `24x24` `BayaanIcon` path scaled to `rect`.
+public struct BayaanIconLayerShape: Shape {
+    public let normalizedPath: Path
+
+    public init(normalizedPath: Path) {
+        self.normalizedPath = normalizedPath
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 24.0
+        let sy = rect.height / 24.0
+        let scale = min(sx, sy)
+        let dx = rect.minX + (rect.width - 24.0 * scale) / 2.0
+        let dy = rect.minY + (rect.height - 24.0 * scale) / 2.0
+        let transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+        return normalizedPath.applying(transform)
+    }
+}
+
+/// Renders any of the 46 custom Bayaan SVG icons with exact stroke/fill/opacity/evenOdd semantics.
+public struct BayaanIconView: View {
+    public let icon: BayaanIcon
+    public var size: CGFloat
+    public var color: Color
+    public var secondaryColor: Color?
+    public var filled: Bool
+
+    public init(
+        _ icon: BayaanIcon,
+        size: CGFloat = 22,
+        color: Color = .primary,
+        secondaryColor: Color? = nil,
+        filled: Bool = false
+    ) {
+        self.icon = icon
+        self.size = size
+        self.color = color
+        self.secondaryColor = secondaryColor
+        self.filled = filled
+    }
+
+    public var body: some View {
+        let spec = BayaanIconRegistry.spec(for: icon, filled: filled)
+        let layers = icon.resolvedPaths(filled: filled)
+        let scaleFactor = size / 24.0
+        let rawScale = spec.scale
+
+        ZStack {
+            ForEach(Array(layers.enumerated()), id: \.offset) { _, entry in
+                let layer = entry.layer
+                let shape = BayaanIconLayerShape(normalizedPath: entry.path)
+                let layerColor = layer.usesSecondaryColor ? (secondaryColor ?? color) : color
+                let strokeW = layer.strokeWidth * rawScale * scaleFactor
+
+                ZStack {
+                    if layer.isFilled {
+                        let fillOpacity = layer.fillOpacity ?? layer.opacity
+                        shape.fill(
+                            layerColor.opacity(fillOpacity),
+                            style: FillStyle(eoFill: layer.isEvenOdd)
+                        )
+                    }
+                    if layer.isStroked {
+                        let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
+                        shape.stroke(
+                            layerColor.opacity(layer.opacity),
+                            style: StrokeStyle(
+                                lineWidth: max(0.35, strokeW),
+                                lineCap: layer.lineCap,
+                                lineJoin: layer.lineJoin,
+                                dash: scaledDash
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Bayaan Starburst Logo (`viewBox="0 0 1023 872"`, `UI_DESIGN_SPEC.md` §1.7).
+public struct BayaanStarburstLogoShape: Shape {
+    public static let pathData = "M1023 480.093H671.123L996.615 346.416L972.669 288.1L641.861 423.97L892.693 169.029L847.815 124.853L604.737 371.902L739.646 52.616L681.644 28.0892L543.008 356.172V0H479.992V351.951L346.343 26.3902L288.039 50.314L423.88 381.219L168.993 130.307L124.827 175.222L371.823 418.352L52.6049 283.414L28.0833 341.428L356.096 480.093H0V543.123H436.346L381.139 599.247L238.064 748.133L282.943 792.309L418.263 651.314L418.291 651.287L479.992 588.531V667.044V872H543.008V586.778L599.12 641.997L747.975 785.101L792.141 740.213L651.177 604.864L651.149 604.837L588.407 543.123H666.903H1023V480.093Z"
+
+    public init() {}
+
+    public func path(in rect: CGRect) -> Path {
+        let raw = SVGPathParser.parseRaw(Self.pathData)
+        let sx = rect.width / 1023.0
+        let sy = rect.height / 872.0
+        let s = min(sx, sy)
+        let dx = rect.minX + (rect.width - 1023.0 * s) / 2.0
+        let dy = rect.minY + (rect.height - 872.0 * s) / 2.0
+        return raw.applying(CGAffineTransform(translationX: dx, y: dy).scaledBy(x: s, y: s))
+    }
+}
+
+// MARK: - Extended Authoritative Icons (Feather / Ionicons / Mushaf Custom SVGs from `Icons.tsx`)
+
+/// Companion enum preserving `BayaanIcon.allCases.count == 46` invariant while shipping 1:1
+/// Feather, Ionicons, and Mushaf-specific custom SVGs from `origin/develop/components/Icons.tsx`.
+public enum BayaanExtendedIcon: String, CaseIterable, Codable, Sendable, Identifiable {
+    case featherShare
+    case ioniconsOptionsOutline
+    case ioniconsChevronDown
+    case featherMoreHorizontal
+    case featherBookmark
+    case featherFileText
+    case stackedVolumes
+    case pageQuill
+    case mirrorWaves
+    case chainLinks
+    case dualPages
+    case listViewPill
+    case horizontalScrollPill
+    case verticalScrollPill
+    case bookLayoutPill
+    case fullscreenPill
+    case mushafPagePill
+    case featherCheck
+    case featherChevronRight
+    case featherChevronLeft
+    case featherChevronDown
+    case featherMinusCircle
+    case ioniconsPlay
+    case featherPlus
+    case featherImage
+    case featherType
+    case featherLink
+    case featherSidebar
+    case featherSliders
+    case featherRefreshCw
+    case featherInfo
+    case profileOutline
+    case profileFilled
+    case ioniconsStarOutline
+    case ioniconsStarFilled
+
+    public var id: String { rawValue }
+
+    public func resolvedPaths() -> [(layer: BayaanIconLayer, path: Path)] {
+        let spec = BayaanExtendedIconRegistry.spec(for: self)
+        return spec.layers.map { layer in
+            let path = SVGPathParser.parse(
+                layer.pathData,
+                scale: spec.scale,
+                tx: spec.tx,
+                ty: spec.ty,
+                mirrorXWidth: spec.mirrorXWidth
+            )
+            return (layer, path)
+        }
+    }
+}
+
+/// Renders any `BayaanExtendedIcon` SVG with exact stroke/fill/opacity/evenOdd semantics.
+public struct BayaanExtendedIconView: View {
+    public let icon: BayaanExtendedIcon
+    public var size: CGFloat
+    public var color: Color
+    public var secondaryColor: Color?
+
+    public init(
+        _ icon: BayaanExtendedIcon,
+        size: CGFloat = 20,
+        color: Color = .primary,
+        secondaryColor: Color? = nil
+    ) {
+        self.icon = icon
+        self.size = size
+        self.color = color
+        self.secondaryColor = secondaryColor
+    }
+
+    public var body: some View {
+        let spec = BayaanExtendedIconRegistry.spec(for: icon)
+        let layers = icon.resolvedPaths()
+        let scaleFactor = size / 24.0
+        let rawScale = spec.scale
+
+        ZStack {
+            ForEach(Array(layers.enumerated()), id: \.offset) { _, entry in
+                let layer = entry.layer
+                let shape = BayaanIconLayerShape(normalizedPath: entry.path)
+                let layerColor = layer.usesSecondaryColor ? (secondaryColor ?? color) : color
+                let strokeW = layer.strokeWidth * rawScale * scaleFactor
+
+                ZStack {
+                    if layer.isFilled {
+                        let fillOpacity = layer.fillOpacity ?? layer.opacity
+                        shape.fill(
+                            layerColor.opacity(fillOpacity),
+                            style: FillStyle(eoFill: layer.isEvenOdd)
+                        )
+                    }
+                    if layer.isStroked {
+                        let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
+                        shape.stroke(
+                            layerColor.opacity(layer.opacity),
+                            style: StrokeStyle(
+                                lineWidth: max(0.35, strokeW),
+                                lineCap: layer.lineCap,
+                                lineJoin: layer.lineJoin,
+                                dash: scaledDash
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
