@@ -151,6 +151,55 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
         }
     }
 
+    public func startFreeFollowSessionV1(
+        hint: BayaanCoreModels.VerseKey?,
+        pageAyat: [BayaanCoreModels.VerseKey],
+        hideText: Bool,
+        enableSecondLook: Bool,
+        checkMistakes: Bool
+    ) -> [HifzWordState] {
+        lock.withLock {
+            self.passageWords = []
+            self.passageTextByCoord = [:]
+            guard let engine = rustEngine else { return [] }
+            let ffiPageAyat = pageAyat.map { BayaanFFI.FfiHifzVerseRef(surah: $0.surah, ayah: $0.ayah) }
+            do {
+                let states = try engine.startFreeFollowSessionV1(
+                    hintSurah: hint?.surah,
+                    hintAyah: hint?.ayah,
+                    pageAyat: ffiPageAyat,
+                    hideText: hideText,
+                    enableSecondLook: enableSecondLook,
+                    checkMistakes: checkMistakes
+                )
+                return states.map { Self.mapWordState($0, passageLookup: [:]) }
+            } catch {
+                recordErrorLocked("startFreeFollowSessionV1", error: error)
+                return []
+            }
+        }
+    }
+
+    public func isFollowLocked() -> Bool {
+        lock.withLock {
+            guard let engine = rustEngine else { return false }
+            return (try? engine.isFollowLocked()) ?? false
+        }
+    }
+
+    public func followSnapshot() -> [HifzWordState] {
+        lock.withLock {
+            guard let engine = rustEngine else { return [] }
+            do {
+                let states = try engine.snapshot()
+                return states.map { Self.mapWordState($0, passageLookup: passageTextByCoord) }
+            } catch {
+                recordErrorLocked("snapshot", error: error)
+                return []
+            }
+        }
+    }
+
     public func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
         lock.withLock {
             guard let engine = rustEngine else { return HifzPcmStepLe() }

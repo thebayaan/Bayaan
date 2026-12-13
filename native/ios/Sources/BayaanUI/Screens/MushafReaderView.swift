@@ -1342,6 +1342,15 @@ public struct MushafReaderView: View {
                 ar: "متوقف مؤقتًا حتى ينتهي الاتصال أو الصوت…"
             )
         }
+        if ui.phase == .listening && !ui.isLocked {
+            return RecitationL10n.tr(
+                "reader:recitation.findingPlace",
+                engine: engine,
+                language: language,
+                en: "Finding your place…",
+                ar: "جارٍ تحديد موضعك…"
+            )
+        }
         let followingPrefix = RecitationL10n.tr(
             "sheets:whichAyah.following",
             engine: engine,
@@ -1656,11 +1665,21 @@ public struct MushafReaderView: View {
             ar: "صفحة {{page}} · {{surah}}"
         )
 
+        var seenPageAyat: Set<VerseKey> = []
+        var pageAyat: [VerseKey] = []
+        for word in currentPageWords {
+            if seenPageAyat.insert(word.verseKey).inserted {
+                pageAyat.append(word.verseKey)
+            }
+        }
+
         ctrl.setCheckMistakesEnabled(store.recitationCheckMistakes)
         ctrl.setMistakeHapticsEnabled(store.recitationMistakeHaptics)
-        ctrl.preparePassage(
+        ctrl.prepareFreeRecitation(
             title: passageTitle,
-            passageWords: passage,
+            hint: pageAyat.first,
+            pageAyat: pageAyat,
+            fallbackPassageWords: passage,
             hideText: store.recitationHideText,
             currentPage: page,
             script: store.script
@@ -1676,7 +1695,7 @@ public struct MushafReaderView: View {
     private var recitationWordStatuses: [String: HifzWordStatus] {
         guard let ctrl = hifzController else { return [:] }
         let ui = ctrl.uiState
-        guard isRecitationListening || ui.summary.attempted > 0 else { return [:] }
+        guard (isRecitationListening && ui.isLocked) || ui.summary.attempted > 0 else { return [:] }
         // Exact `useRecitationLineHighlights.ts:45` (`[M3-CTRL-01]`): suppress `.current` on word 0
         // until the recognizer locks onto spoken words (`revealedThrough != nil || summary.attempted > 0`).
         let hasRecognizerLock = ui.revealedThrough != nil || ui.summary.attempted > 0

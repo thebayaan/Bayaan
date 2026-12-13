@@ -101,6 +101,9 @@ pub struct AlignerConfig {
     pub lookahead: usize,
     /// Word match fraction at/above which a word counts as recited.
     pub reveal_fraction: f32,
+    /// Word match fraction below which a word still wakes the second-look judge when
+    /// `hold_for_judge` is enabled (`1.0 - okDistance` from `followerConstants.npl.json`).
+    pub unsure_fraction: f32,
     /// Pending tokens required before a restart / far-jump resync is attempted.
     pub resync_tokens: usize,
     /// Whether mistake marking & second-look checking are enabled (`recitationCheckMistakes`).
@@ -119,7 +122,8 @@ impl Default for AlignerConfig {
         Self {
             max_hyp: 96,
             lookahead: 40,
-            reveal_fraction: 0.6,
+            reveal_fraction: 0.72,
+            unsure_fraction: 0.85,
             resync_tokens: 12,
             check_mistakes: true,
             hold_for_judge: false,
@@ -165,7 +169,8 @@ impl Mark {
     fn weight(self) -> f32 {
         match self {
             Self::Exact => 1.0,
-            Self::Close | Self::MissingVowel => 0.6,
+            Self::Close => 0.45,
+            Self::MissingVowel => 0.40,
             _ => 0.0,
         }
     }
@@ -263,7 +268,16 @@ impl Dp {
                     j -= 1;
                 }
                 OP_DEL if j > 0 => {
-                    self.marks[j - 1] = if is_vowel(r[j - 1]) {
+                    let rt = r[j - 1];
+                    // If CTC/elongation collapse merged a geminated shaddah (`b b` -> `b`) where
+                    // the adjacent copy of the exact same phoneme matched cleanly, do not penalise
+                    // the collapsed half as a missing consonant.
+                    let collapsed_geminate = j < w
+                        && r[j] == rt
+                        && matches!(self.marks[j], Mark::Exact | Mark::Close);
+                    self.marks[j - 1] = if collapsed_geminate {
+                        Mark::Exact
+                    } else if is_vowel(rt) {
                         Mark::MissingVowel
                     } else {
                         Mark::Missing
@@ -307,6 +321,10 @@ pub struct Aligner {
     frames: Vec<(u32, u32)>,
     /// Words held for the judge (suspected, not final).
     held: Vec<(u32, MistakeKind)>,
+    /// Subset of `held` word indices that were borderline ("unsure" / single-consonant defect)
+    /// while above `reveal_fraction`: confirmed only when the judge confirms, never turned red
+    /// blindly on end-of-take `confirm_all_held` if the judge did not answer.
+    soft_held: Vec<u32>,
     settled: usize,
     hyp: Vec<Hyp>,
     window: Vec<u8>,
@@ -343,6 +361,7 @@ impl Aligner {
             status,
             frames: vec![(0, 0); n],
             held: Vec::new(),
+            soft_held: Vec::new(),
             settled: 0,
             hyp: Vec::with_capacity(cfg.max_hyp * 2),
             window: Vec::new(),
@@ -358,6 +377,29 @@ impl Aligner {
     #[must_use]
     pub fn word_count(&self) -> usize {
         self.status.len()
+    }
+
+    /// Anchors the initial settled word index for a mid-ayah free-recitation lock without
+    /// marking preceding words of that ayah as omitted.
+    pub(crate) fn anchor_settled_at(&mut self, word_idx: usize) {
+        let clamped = word_idx.min(self.status.len());
+        if clamped == 0 {
+            return;
+        }
+        for s in self.status.iter_mut().take(clamped) {
+            *s = WordStatus::Pending;
+        }
+        if let Some(s) = self.status.get_mut(clamped) {
+            *s = WordStatus::Current;
+        }
+        self.settled = clamped;
+        self.tentative_to = clamped;
+    }
+
+    /// Returns `true` when `index` is a borderline ("unsure") held suspect above `reveal_fraction`.
+    #[must_use]
+    pub(crate) fn is_soft_held(&self, index: u32) -> bool {
+        self.soft_held.contains(&index)
     }
 
     /// Global corpus index of passage word 0.
@@ -482,6 +524,9 @@ impl Aligner {
             .or_else(|| self.held.iter().position(|&(i, _)| i == index))
         {
             let (_, kind) = self.held.remove(pos);
+            if kind != MistakeKind::Added {
+                self.soft_held.retain(|&i| i != index);
+            }
             self.finalise_mistake(index as usize, kind, 0.5, out);
         }
     }
@@ -495,17 +540,28 @@ impl Aligner {
             .position(|&(i, k)| i == index && (k == MistakeKind::Added) == added)
         {
             let (_, kind) = self.held.remove(pos);
+            if !added {
+                self.soft_held.retain(|&i| i != index);
+            }
             self.finalise_mistake(index as usize, kind, 0.5, out);
         }
     }
 
-    /// Confirms every still-held suspect (both regular and `Added`), returning how many were
-    /// confirmed so end-of-take fail-open never leaves any suspect orphaned in `self.held`.
+    /// Confirms every still-held hard suspect (both regular and `Added`), returning how many were
+    /// confirmed so end-of-take fail-open never leaves any confirmed suspect orphaned in `self.held`.
+    /// Borderline "unsure" suspects (`soft_held`) that never received a judge verdict are released
+    /// cleanly as `Revealed` rather than turned red unchecked.
     pub fn confirm_all_held(&mut self, out: &mut Vec<AlignEvent>) -> usize {
         let remaining: Vec<(u32, MistakeKind)> = self.held.drain(..).collect();
-        let count = remaining.len();
+        let soft: Vec<u32> = std::mem::take(&mut self.soft_held);
+        let mut count = 0usize;
         for (index, kind) in remaining {
+            if kind != MistakeKind::Added && soft.contains(&index) {
+                self.set_status(index as usize, WordStatus::Revealed, out);
+                continue;
+            }
             self.finalise_mistake(index as usize, kind, 0.5, out);
+            count += 1;
         }
         count
     }
@@ -536,6 +592,7 @@ impl Aligner {
         {
             let (_, kind) = self.held.remove(pos);
             if kind != MistakeKind::Added {
+                self.soft_held.retain(|&i| i != index);
                 self.set_status(index as usize, WordStatus::Revealed, out);
             }
         }
@@ -549,6 +606,9 @@ impl Aligner {
     pub fn drop_held_kind(&mut self, index: u32, added: bool) {
         self.held
             .retain(|&(i, k)| !(i == index && (k == MistakeKind::Added) == added));
+        if !added {
+            self.soft_held.retain(|&i| i != index);
+        }
     }
 
     /// Words currently held for the judge.
@@ -648,6 +708,31 @@ impl Aligner {
         }
     }
 
+    fn emit_unsure_suspect(&mut self, index: usize, conf: f32, out: &mut Vec<AlignEvent>) {
+        if !self.cfg.check_mistakes || !self.cfg.hold_for_judge {
+            return;
+        }
+        let idx = index as u32;
+        if !self
+            .held
+            .iter()
+            .any(|&(i, k)| i == idx && k != MistakeKind::Added)
+        {
+            self.held.push((idx, MistakeKind::Wrong));
+            if !self.soft_held.contains(&idx) {
+                self.soft_held.push(idx);
+            }
+            let (start_frame, end_frame) = self.frames.get(index).copied().unwrap_or((0, 0));
+            out.push(AlignEvent::Suspect(MistakeEvent {
+                index: idx,
+                kind: MistakeKind::Wrong,
+                confidence: conf,
+                start_frame,
+                end_frame,
+            }));
+        }
+    }
+
     /// Core: align the pending hypothesis and publish changes.
     fn align(&mut self, out: &mut Vec<AlignEvent>, settle_all: bool) {
         let n = self.status.len();
@@ -671,7 +756,7 @@ impl Aligner {
         // Poor local alignment (or a long unconsumed tail) → try a restart / far-jump resync
         // before judging any word. A failed attempt clobbers the DP workspace: recompute.
         if m >= self.cfg.resync_tokens {
-            let attempted = if avg_cost > 0.42 || m >= 24 {
+            let attempted = if avg_cost > 0.48 || m >= 24 {
                 if self.try_resync(avg_cost, out) {
                     return;
                 }
@@ -743,8 +828,13 @@ impl Aligner {
                 last_word.saturating_sub(1).max(first_word)
             };
         }
-        // A bad word is only final once two good words follow it (premature "skips" over a
-        // word that merely resembles a later one are the classic false positive).
+        // Confirm rule (`V1_POLICY = { confirm: { after: 'next-word' } }`):
+        // - An aligned wrong word (`!word_has_no_alignment`) confirms as soon as 1 strong
+        //   subsequent word follows (`good_after >= 1`), handling short ayahs and back-to-back
+        //   mistakes cleanly.
+        // - An unaligned skip (`word_has_no_alignment`) requires 2 strong subsequent words
+        //   (`good_after >= 2`) so a wrong word that merely resembles a later word (e.g. saying
+        //   word 4 in place of word 2) never causes premature false skips before word 3 arrives.
         if !settle_all {
             for w in self.settled..last_settle.min(n) {
                 if self.word_fraction(w, base, &res) < reveal {
@@ -754,7 +844,12 @@ impl Aligner {
                                 && self.word_covered_tokens(x, base, &res) >= 2
                         })
                         .count();
-                    if good_after < 2 {
+                    let needed_after = if self.word_has_no_alignment(w, base, &res) {
+                        2
+                    } else {
+                        1
+                    };
+                    if good_after < needed_after {
                         last_settle = w;
                         break;
                     }
@@ -762,44 +857,58 @@ impl Aligner {
             }
         }
         let mut batch_bad = 0usize;
-        let mut decisions: Vec<(usize, Option<(MistakeKind, f32)>)> = Vec::new();
+        let mut decisions: Vec<(usize, Option<(MistakeKind, f32)>, Option<f32>)> = Vec::new();
         for w in self.settled..last_settle.min(n) {
             if let Some((tw, sf, ef, conf)) = trailing_wrong_word
                 && w == tw
             {
                 self.frames[w] = (sf, ef);
                 batch_bad += 1;
-                decisions.push((w, Some((MistakeKind::Wrong, conf))));
+                decisions.push((w, Some((MistakeKind::Wrong, conf)), None));
                 continue;
             }
             let frac = self.word_fraction(w, base, &res);
             self.record_word_frames(w, base, &res);
-            let outcome = if frac >= reveal {
-                None
+            let (outcome, unsure_conf) = if frac >= reveal {
+                let wake_unsure = self.cfg.hold_for_judge
+                    && self.cfg.check_mistakes
+                    && (frac < self.cfg.unsure_fraction
+                        || self.word_has_consonant_defect(w, base, &res));
+                (
+                    None,
+                    wake_unsure.then(|| self.word_confidence(w, base, &res)),
+                )
             } else {
                 batch_bad += 1;
-                let omitted = self.word_has_no_alignment(w, base, &res);
-                Some((
-                    if omitted {
-                        MistakeKind::Omitted
-                    } else {
-                        MistakeKind::Wrong
-                    },
-                    self.word_confidence(w, base, &res),
-                ))
+                let omitted = self.word_has_no_alignment(w, base, &res)
+                    && self.unaligned_tokens_in_slot(w, base) < 2;
+                (
+                    Some((
+                        if omitted {
+                            MistakeKind::Omitted
+                        } else {
+                            MistakeKind::Wrong
+                        },
+                        self.word_confidence(w, base, &res),
+                    )),
+                    None,
+                )
             };
-            decisions.push((w, outcome));
+            decisions.push((w, outcome, unsure_conf));
         }
-        // A long run of bad words with poor overall quality is noise, not mistakes.
+        // A long run of bad words with very poor overall quality is unrelated noise, not mistakes.
         if !settle_all
             && decisions.len() >= 3
             && batch_bad * 2 > decisions.len()
-            && hyp_quality < 0.5
+            && hyp_quality < 0.25
         {
             return;
         }
-        for (w, outcome) in decisions {
+        for (w, outcome, unsure_conf) in decisions {
             self.settle_word(w, outcome, out);
+            if let Some(conf) = unsure_conf {
+                self.emit_unsure_suspect(w, conf, out);
+            }
         }
 
         // Tentative statuses for unsettled words in the aligned span.
@@ -875,6 +984,104 @@ impl Aligner {
             score = score.max(self.alt_form_score(w, base, res));
         }
         score.min(1.0)
+    }
+
+    /// True when word `w` has a non-confusable consonant substitution or missing consonant
+    /// within its aligned span that is NOT explained by an exact/confusable consonant match
+    /// against any alternative pronunciation form (`waqf`/`iso`). Used to wake the second-look
+    /// judge on single-letter mistakes even in long 10+ phoneme words (e.g. `تعلمون` vs `يعلمون`,
+    /// `العالمين` vs `الغالمين`).
+    fn word_has_consonant_defect(&self, w: usize, base: usize, res: &DpResult) -> bool {
+        let ws = self.word_off[w] as usize;
+        let (lo, hi) = self.word_range(w, base, res);
+        if hi <= lo {
+            return false;
+        }
+        let inner_defect = (lo..hi).any(|p| {
+            let rt = self.ref_tokens[p];
+            if is_vowel(rt) {
+                return false;
+            }
+            matches!(
+                self.dp.marks.get(p - base),
+                Some(Mark::Sub | Mark::Missing)
+            )
+        });
+        // Also catch a wrong leading consonant (e.g. `تَعْلَمُونَ` -> `يَعْلَمُونَ`) where
+        // `START_PENALTY (0.15) + gap_cost (0.80) < sub_cost (1.00)` caused DP to leave `ws..lo`
+        // outside the span and place the substituted leading consonant as an unaligned insertion!
+        let leading_sub = ws < lo
+            && (ws..lo).any(|p| !is_vowel(self.ref_tokens[p]))
+            && self.unaligned_tokens_in_slot(w, base) >= 1;
+        if !inner_defect && !leading_sub {
+            return false;
+        }
+        // Only suppress if an alternative pronunciation form matches the word's consonants cleanly.
+        let mut first: Option<usize> = None;
+        let mut last: Option<usize> = None;
+        for (i, &p) in self.dp.hyp_pos.iter().enumerate() {
+            if p != u32::MAX {
+                let pos = base + p as usize;
+                if pos >= lo && pos < hi {
+                    first.get_or_insert(i);
+                    last = Some(i);
+                }
+            }
+        }
+        let (Some(mut f), Some(l)) = (first, last) else {
+            return true;
+        };
+        while f > 0 && self.dp.hyp_pos[f - 1] == u32::MAX {
+            f -= 1;
+        }
+        let owned_cons: Vec<u8> = self.hyp_ids[f..=l]
+            .iter()
+            .copied()
+            .filter(|&p| !is_vowel(p))
+            .collect();
+        for form in self.reference.forms(self.first_global + w as u32).skip(1) {
+            let form_cons: Vec<u8> = form.iter().copied().filter(|&p| !is_vowel(p)).collect();
+            if owned_cons.len() == form_cons.len()
+                && owned_cons
+                    .iter()
+                    .zip(form_cons.iter())
+                    .all(|(&a, &b)| a == b || confusable(a, b))
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Counts unaligned spoken hypothesis tokens (`hyp_pos == u32::MAX`) sitting strictly between
+    /// the last token aligned before word `w` and the first token aligned after word `w`.
+    /// When `>= 2` spoken phonemes occupy the slot of an unaligned word `w`, the reader spoke a
+    /// different (`Wrong`) word there rather than omitting it (`Omitted`).
+    fn unaligned_tokens_in_slot(&self, w: usize, base: usize) -> usize {
+        let ws = self.word_off[w] as usize;
+        let we = self.word_off[w + 1] as usize;
+        let mut last_before: Option<usize> = None;
+        let mut first_after: Option<usize> = None;
+        for (i, &p) in self.dp.hyp_pos.iter().enumerate() {
+            if p == u32::MAX {
+                continue;
+            }
+            let abs = base + p as usize;
+            if abs < ws {
+                last_before = Some(i);
+            } else if abs >= we && first_after.is_none() {
+                first_after = Some(i);
+            }
+        }
+        let lo_i = last_before.map_or(0, |i| i + 1);
+        let hi_i = first_after.unwrap_or(self.dp.hyp_pos.len());
+        if hi_i <= lo_i {
+            return 0;
+        }
+        self.dp.hyp_pos[lo_i..hi_i]
+            .iter()
+            .filter(|&&p| p == u32::MAX)
+            .count()
     }
 
     fn word_covered_tokens(&self, w: usize, base: usize, res: &DpResult) -> usize {
@@ -974,8 +1181,9 @@ impl Aligner {
         if !self.cfg.check_mistakes {
             return;
         }
-        // Runs of >= 6 unaligned hypothesis tokens strictly between aligned words
-        // (including after an already-settled word drained in a previous streaming step).
+        // Runs of >= 4 unaligned hypothesis tokens strictly between aligned words
+        // (including after an already-settled word drained in a previous streaming step),
+        // catching short inserted Arabic words (`من`, `في`, `لا`, `قل`) for secondLook verification.
         let mut run = 0usize;
         let mut run_start = 0usize;
         let mut had_prev = self.settled > 0;
@@ -989,7 +1197,7 @@ impl Aligner {
                 run += 1;
             } else {
                 let abs_pos = base + p as usize;
-                if run >= 6 && had_prev {
+                if run >= 4 && had_prev {
                     found = Some((run_start, run, abs_pos, last_aligned_pos));
                 }
                 run = 0;
@@ -1008,14 +1216,22 @@ impl Aligner {
             {
                 w += 1;
             }
-            let prev_was_bad = w > 0
+            let prev_was_bad = (w > 0
                 && (matches!(
                     self.status[w - 1],
                     WordStatus::Mistake | WordStatus::Skipped
                 ) || self
                     .held
                     .iter()
-                    .any(|&(i, k)| i as usize == w - 1 && k != MistakeKind::Added));
+                    .any(|&(i, k)| i as usize == w - 1 && k != MistakeKind::Added)))
+                || matches!(
+                    self.status.get(w),
+                    Some(WordStatus::Mistake | WordStatus::Skipped)
+                )
+                || self
+                    .held
+                    .iter()
+                    .any(|&(i, k)| i as usize == w && k != MistakeKind::Added);
             if !prev_was_bad && (w < self.settled || w < self.status.len()) {
                 let idx = w as u32;
                 let kind = MistakeKind::Added;
@@ -1090,6 +1306,26 @@ impl Aligner {
         false
     }
 
+    /// Whole ayahs strictly left out between passage words `from_w` and `to_w`
+    /// (`v1/marks.ts::wholeAyatSkipped`).
+    fn whole_ayat_skipped(&self, from_w: usize, to_w: usize) -> usize {
+        let Some(from_ref) = self.reference.word_ref(self.first_global + from_w as u32) else {
+            return usize::MAX;
+        };
+        let Some(to_ref) = self.reference.word_ref(self.first_global + to_w as u32) else {
+            return usize::MAX;
+        };
+        if from_ref.surah != to_ref.surah {
+            return usize::MAX;
+        }
+        let first_whole = if from_ref.word_in_ayah == 0 {
+            from_ref.ayah
+        } else {
+            from_ref.ayah.saturating_add(1)
+        };
+        usize::from(to_ref.ayah.saturating_sub(first_whole))
+    }
+
     /// Global re-sync over the whole passage (lost lock or far forward jump).
     fn try_resync(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         let tail = self
@@ -1109,7 +1345,61 @@ impl Aligner {
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
             let target = self.word_of(lo + res.start);
-            if target != self.settled {
+            if target < self.settled {
+                self.restart_at(target, from, out);
+                return true;
+            }
+            if target > self.settled {
+                // Forward jump: settle genuine short/mid skips (`<= 3` whole ayahs & `<= 20` words)
+                // as `Wrong`/`Omitted` suspects instead of silently erasing them! Only jumps over
+                // `> 3` whole ayahs (reader moved elsewhere, matching `v1/marks.ts:251`) jump cleanly.
+                let skipped_words = target - self.settled;
+                let whole_ayat = self.whole_ayat_skipped(self.settled, target);
+                if whole_ayat <= 3 && skipped_words <= 20 {
+                    let old_settled = self.settled;
+                    let prefix_span = if from > 0 {
+                        Some((self.hyp[0].start, self.hyp[from - 1].end))
+                    } else {
+                        None
+                    };
+                    let resume_start = self
+                        .hyp
+                        .get(from)
+                        .map(|h| h.start)
+                        .unwrap_or(self.last_end_frame);
+                    let prev_end = if old_settled > 0 {
+                        self.frames[old_settled - 1].1
+                    } else {
+                        0
+                    };
+                    for w in old_settled..target {
+                        let (kind, span) = if skipped_words == 1 && from >= 2 {
+                            (
+                                MistakeKind::Wrong,
+                                prefix_span.unwrap_or((prev_end, resume_start.max(prev_end))),
+                            )
+                        } else {
+                            (
+                                MistakeKind::Omitted,
+                                (prev_end, resume_start.max(prev_end)),
+                            )
+                        };
+                        if self.frames[w] == (0, 0) {
+                            self.frames[w] = span;
+                        }
+                        self.settle_word(w, Some((kind, 0.5)), out);
+                    }
+                    self.settled = target;
+                    self.tentative_to = target;
+                    self.hyp.drain(..from);
+                    if target < self.status.len() {
+                        self.set_status(target, WordStatus::Current, out);
+                    }
+                    if !self.hyp.is_empty() {
+                        self.align(out, false);
+                    }
+                    return true;
+                }
                 self.restart_at(target, from, out);
                 return true;
             }
@@ -1128,6 +1418,7 @@ impl Aligner {
             }
         }
         self.held.retain(|(i, _)| (*i as usize) < target);
+        self.soft_held.retain(|&i| (i as usize) < target);
         self.settled = target;
         self.tentative_to = target;
         self.hyp.drain(..keep_from);

@@ -103,6 +103,42 @@ private final class TestLiveRustHifzBackend: HifzEngineBackend, @unchecked Senda
         }
     }
 
+    func startFreeFollowSessionV1(
+        hint: BayaanCoreModels.VerseKey?,
+        pageAyat: [BayaanCoreModels.VerseKey],
+        hideText: Bool,
+        enableSecondLook: Bool,
+        checkMistakes: Bool
+    ) -> [HifzWordState] {
+        lock.withLock {
+            self.passage = []
+            self.passageLookup = [:]
+            self.lastEnableSecondLook = enableSecondLook
+            self.lastCheckMistakes = checkMistakes
+            let ffiAyat = pageAyat.map { BayaanFFI.FfiHifzVerseRef(surah: $0.surah, ayah: $0.ayah) }
+            let states = (try? engine.startFreeFollowSessionV1(
+                hintSurah: hint?.surah,
+                hintAyah: hint?.ayah,
+                pageAyat: ffiAyat,
+                hideText: hideText,
+                enableSecondLook: enableSecondLook,
+                checkMistakes: checkMistakes
+            )) ?? []
+            return states.map { mapWord($0) }
+        }
+    }
+
+    func isFollowLocked() -> Bool {
+        lock.withLock { (try? engine.isFollowLocked()) ?? false }
+    }
+
+    func followSnapshot() -> [HifzWordState] {
+        lock.withLock {
+            let states = (try? engine.snapshot()) ?? []
+            return states.map { mapWord($0) }
+        }
+    }
+
     func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe {
         lock.withLock {
             guard let step = try? engine.feedPcmChunkLe(pcmI16Le: pcmI16Le) else { return HifzPcmStepLe() }
@@ -3624,5 +3660,44 @@ final class HifzShareDeepLinkTests: XCTestCase {
             .readyToStartManually,
             "Installed v1 bundle with autoStart=false must present manual Start practice CTA instead of idle spinner."
         )
+    }
+
+    // Wave 5: Whole-Quran Free-Recitation Acquire -> Lock -> Auto Page-Turn (Page 531 -> Page 1)
+    func testFreeRecitationAcquireLockAndAutoPageTurnFromOtherPage() throws {
+        let refBytes = Data(sampleCrossSurahRefJson.utf8)
+        let backend = try TestLiveRustHifzBackend(refBytes: refBytes)
+        // Open Mushaf on Page 531 (Surah 55 Ar-Rahman) with soft page hint `(55, 13..=16)`.
+        backend.setCurrentMushafPage(531)
+        let initial = backend.startFreeFollowSessionV1(
+            hint: BayaanCoreModels.VerseKey(surah: 55, ayah: 13),
+            pageAyat: [
+                BayaanCoreModels.VerseKey(surah: 55, ayah: 13),
+                BayaanCoreModels.VerseKey(surah: 55, ayah: 16),
+            ],
+            hideText: false,
+            enableSecondLook: false,
+            checkMistakes: true
+        )
+        XCTAssertTrue(initial.isEmpty, "Free recitation must start unlocked with empty snapshot")
+        XCTAssertFalse(backend.isFollowLocked(), "Must start unlocked (Finding your place...)")
+        XCTAssertNil(backend.checkAutoPageTurn(script: .madani1421), "Must not turn page before lock")
+
+        // User recites Al-Fatihah 1:1 + 1:2 while opened on Page 531!
+        let fatihahPh = "بiسمi|لAهi|رaحمAنi|رaحIم|ءaلحaمدu|لiلAهi|رaبi|عAلaمIن"
+        let (logitsLe, frames) = syntheticTilawaLogitsLe(compactPhonemes: fatihahPh)
+        let diff = backend.feedCtcLogitsLe(logitsLe, frames: frames, vocab: 38, nowMs: 1_500)
+
+        XCTAssertTrue(backend.isFollowLocked(), "Must lock onto Al-Fatihah once recited")
+        XCTAssertTrue(diff.newMistakes.isEmpty, "Must emit ZERO false mistakes on Page 531 while acquiring Al-Fatihah")
+        XCTAssertTrue(backend.activeMarks().isEmpty)
+
+        let snap = backend.followSnapshot()
+        XCTAssertFalse(snap.isEmpty)
+        XCTAssertEqual(snap.first?.surah, 1)
+        XCTAssertEqual(snap.first?.ayah, 1)
+
+        let turn = backend.checkAutoPageTurn(script: .madani1421)
+        XCTAssertEqual(turn?.fromPage, 531)
+        XCTAssertEqual(turn?.toPage, 1, "Must automatically turn Mushaf from Page 531 to Page 1 (Al-Fatihah)")
     }
 }

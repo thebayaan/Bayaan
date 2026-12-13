@@ -399,9 +399,10 @@ public struct MushafToolbarView: View {
             .first(where: { $0.activationState == .foregroundActive })
             ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
         let safeBottom = (scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first)?.safeAreaInsets.bottom ?? 0
-        // Exact iOS 26 UIToolbar bottom edge: 28pt from screen bottom (`y = 2394..2537px @3x` on iPhone 16 Pro),
-        // completely uncovering the bottom page number (`1`, `2`, `5`, `604`) above the center pill.
-        let targetScreenBottomMargin: CGFloat = safeBottom >= 20 ? 28 : 12
+        // Keep the 48pt floating glass pill cleanly below the bottom page numeral (`78..92pt`)
+        // on both 6.1" notch iPhones (iPhone 14) and 6.3" Dynamic Island iPhones (iPhone 16/17 Pro),
+        // placing the toolbar at `22..70pt` from the screen bottom with 8pt clear air above it.
+        let targetScreenBottomMargin: CGFloat = safeBottom >= 20 ? 22 : 12
         return targetScreenBottomMargin - safeBottom
         #else
         return 12
