@@ -25,5 +25,5 @@
     "scripts/**/*",
     "types/**/*"
   ],
-  "exclude": ["node_modules"],
+  "exclude": ["node_modules", "native"],
 }

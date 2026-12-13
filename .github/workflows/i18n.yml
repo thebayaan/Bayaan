@@ -13,6 +13,7 @@ on:
       - '.github/PULL_REQUEST_TEMPLATE*'
       - 'scripts/rewayah/**'
       - 'data/mushaf/**'
+      - 'native/**'
   pull_request:
     branches: [main, develop]
     paths-ignore:
@@ -23,6 +24,7 @@ on:
       - '.github/PULL_REQUEST_TEMPLATE*'
       - 'scripts/rewayah/**'
       - 'data/mushaf/**'
+      - 'native/**'
 # @ai-end
 
 permissions:
