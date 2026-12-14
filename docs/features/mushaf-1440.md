@@ -67,10 +67,13 @@ node scripts/build-qcf-1441-layout.mjs --cache-dir /tmp/qcf-1441-api
 ```
 
 Page fonts are not bundled: `QCFFontLoader` downloads
-`https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p{page}.ttf`
-on first use into `documentDirectory/qcf-fonts/p{page}-v4.ttf`. One file
-serves all three variants. The 1421H glyph fonts (`QCF2xxx.ttf`) that earlier
-releases downloaded are deleted.
+`https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p{page}.ttf`
+on first use into `documentDirectory/qcf-fonts/p{page}-v4qf.ttf`. This is
+Quran Foundation's copy of the QCF V4 tajweed fonts: the same font QUL
+publishes, in a newer revision (some pages were updated). One file serves all
+three variants. Fonts that earlier releases downloaded are deleted: the 1421H
+glyph fonts (`QCF2xxx.ttf`) and the QUL copy of the V4 fonts
+(`p{page}-v4.ttf`).
 
 ## Layout
 

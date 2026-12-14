@@ -29,8 +29,7 @@ import {Skia} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from '../QCFColorPalette';
 import {getQCFFontVariant, qcfFontLoader} from '../QCFFontLoader';
 
-const V4_CDN =
-  'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf';
+const V4_CDN = 'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
 
 describe('Mushaf 1440 font variants', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -53,7 +52,7 @@ describe('Mushaf 1440 font variants', () => {
     expect(FileSystem.downloadAsync).toHaveBeenCalledTimes(1);
     expect(FileSystem.downloadAsync).toHaveBeenCalledWith(
       `${V4_CDN}/p2.ttf`,
-      'file:///test/qcf-fonts/p2-v4.ttf.download',
+      'file:///test/qcf-fonts/p2-v4qf.ttf.download',
     );
     // The published file is the day palette; the others are made in memory.
     expect(Skia.Data.fromURI).toHaveBeenCalledTimes(1);
@@ -73,6 +72,9 @@ describe('Mushaf 1440 font variants', () => {
       .mocked(FileSystem.getInfoAsync)
       .mockResolvedValueOnce({exists: true, size: 1000} as never);
     await qcfFontLoader.ensure(8, 'v4-mono');
+    expect(FileSystem.getInfoAsync).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p8-v4qf.ttf',
+    );
     expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
   });
 
@@ -83,7 +85,7 @@ describe('Mushaf 1440 font variants', () => {
     await expect(qcfFontLoader.ensure(3, 'v4')).rejects.toThrow('HTTP 503');
     expect(qcfFontLoader.isReady(3, 'v4')).toBe(false);
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p3-v4.ttf.download',
+      'file:///test/qcf-fonts/p3-v4qf.ttf.download',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(3, 'v4');
@@ -97,7 +99,7 @@ describe('Mushaf 1440 font variants', () => {
     await expect(qcfFontLoader.ensure(6, 'v4')).rejects.toThrow('offline');
     expect(FileSystem.moveAsync).not.toHaveBeenCalled();
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p6-v4.ttf.download',
+      'file:///test/qcf-fonts/p6-v4qf.ttf.download',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(6, 'v4');
@@ -113,7 +115,7 @@ describe('Mushaf 1440 font variants', () => {
     );
     expect(qcfFontLoader.isReady(7, 'v4')).toBe(false);
     expect(FileSystem.deleteAsync).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p7-v4.ttf',
+      'file:///test/qcf-fonts/p7-v4qf.ttf',
       {idempotent: true},
     );
     await qcfFontLoader.ensure(7, 'v4');
@@ -143,13 +145,15 @@ describe('Mushaf 1440 font variants', () => {
     expect(qcfFontLoader.isReady(201, 'v4-mono')).toBe(true);
   });
 
-  it('deletes the 1421H glyph fonts earlier releases downloaded', async () => {
+  it('deletes the fonts earlier releases downloaded', async () => {
     jest.resetModules();
     const fs = jest.requireMock('expo-file-system/legacy');
     fs.readDirectoryAsync.mockResolvedValueOnce([
       'QCF2001.ttf',
       'QCF2604.ttf.download',
       'p1-v4.ttf',
+      'p604-v4.ttf.download',
+      'p1-v4qf.ttf',
     ]);
     const {qcfFontLoader: fresh} = require('../QCFFontLoader');
     await fresh.ensure(1, 'v4');
@@ -157,6 +161,9 @@ describe('Mushaf 1440 font variants', () => {
     const deleted = fs.deleteAsync.mock.calls.map((call: unknown[]) => call[0]);
     expect(deleted).toContain('file:///test/qcf-fonts/QCF2001.ttf');
     expect(deleted).toContain('file:///test/qcf-fonts/QCF2604.ttf.download');
-    expect(deleted).not.toContain('file:///test/qcf-fonts/p1-v4.ttf');
+    // The QUL copy of the V4 fonts gives way to the Quran Foundation revision.
+    expect(deleted).toContain('file:///test/qcf-fonts/p1-v4.ttf');
+    expect(deleted).toContain('file:///test/qcf-fonts/p604-v4.ttf.download');
+    expect(deleted).not.toContain('file:///test/qcf-fonts/p1-v4qf.ttf');
   });
 });

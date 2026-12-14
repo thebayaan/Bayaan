@@ -21,11 +21,16 @@ import {Skia, type SkTypeface} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from './QCFColorPalette';
 
 const TOTAL_PAGES = 604;
+// Quran Foundation's copy of the KFGQPC QCF V4 tajweed page fonts. It is the
+// same font QUL publishes, in a newer revision (some pages were updated), so
+// it is cached under its own file name (p{page}-v4qf.ttf).
 const REMOTE_BASE =
-  'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf';
+  'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
 const LOCAL_DIR = `${FileSystem.documentDirectory}qcf-fonts/`;
-// Fonts of the 1421H glyphs (QCF V2) earlier releases downloaded here.
-const LEGACY_FILE = /^QCF2\d{3}\.ttf(\.download)?$/;
+// Fonts earlier releases downloaded here: the 1421H glyphs (QCF V2), and the
+// QUL copy of the V4 tajweed fonts (p{page}-v4.ttf), replaced by the newer
+// Quran Foundation revision.
+const LEGACY_FILE = /^(QCF2\d{3}|p\d{1,3}-v4)\.ttf(\.download)?$/;
 /** Typefaces kept in memory (a handful of pages in three variants). */
 const MAX_TYPEFACES = 24;
 
@@ -166,7 +171,7 @@ class QCFFontLoader {
   }
 
   private async download(page: number): Promise<string> {
-    const localUri = `${LOCAL_DIR}p${page}-v4.ttf`;
+    const localUri = `${LOCAL_DIR}p${page}-v4qf.ttf`;
 
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
@@ -201,7 +206,7 @@ class QCFFontLoader {
     this.dirEnsured = true;
   }
 
-  // Frees the space of the 1421H glyph fonts earlier releases downloaded.
+  // Frees the space of the fonts earlier releases downloaded (LEGACY_FILE).
   private sweepLegacyFonts(): void {
     if (this.legacySwept) return;
     this.legacySwept = true;
