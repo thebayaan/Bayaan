@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). The field is written only once some device chose another language (`wbwTranslationShared`, device-only), so the mushaf document stays valid for a backend without it; Bayaan backend 28194a1 must deploy before a release that offers other languages. Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |

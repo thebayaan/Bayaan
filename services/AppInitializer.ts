@@ -475,8 +475,10 @@ appInitializer.registerService({
   priority: 10,
   critical: false,
   initialize: async () => {
-    await wbwDataService.initialize();
+    // Before opening: a failed open here, then a lazy open later, still
+    // shows the selected edition. @ai
     followSelectedWbwEdition(); // @ai
+    await wbwDataService.initialize();
   },
 });
 

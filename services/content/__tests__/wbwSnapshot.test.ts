@@ -59,12 +59,14 @@ describe('parseWbwSnapshot', () => {
     ]);
   });
 
-  it('drops rows for no Quran word, ayah-number rows and empty texts', () => {
+  it('drops rows for no Quran word, other char types and empty texts', () => {
     const words = parseWbwSnapshot(
       snapshot([
         word(null, null, null, null),
         word(null, null, 'orphan text', null),
         word('1:1', 5, '(1)', 'end'),
+        word('1:1', 1, 'mark', 'pause'),
+        word(null, null, 'sajdah', 'sajdah'),
         word('1:1', 2, '   '),
         word('1:1', 3, null),
         word('1:1', 1, ' In (the) name '),
@@ -80,7 +82,7 @@ describe('parseWbwSnapshot', () => {
     ['a verse that does not exist', word('1:8', 1, 'x')],
     ['position 0', word('1:1', 0, 'x')],
     ['a fractional position', word('1:1', 1.5, 'x')],
-    ['an unknown char type', word('1:1', 1, 'x', 'pause')],
+    ['a word without a char type', {...word('1:1', 1, 'x'), char_type_name: 3}],
     ['a non-string text', {...word('1:1', 1, 'x'), text: 7}],
     ['missing keys (QF before word keys)', {word_id: 1, text: 'x'}],
   ])('rejects the envelope on %s', (_label, row) => {
@@ -89,14 +91,9 @@ describe('parseWbwSnapshot', () => {
     ).toThrow();
   });
 
-  it('rejects a repeated slot, also against an ayah-number row', () => {
+  it('rejects a repeated word slot', () => {
     expect(() =>
       parseWbwSnapshot(snapshot([word('1:1', 1, 'a'), word('1:1', 1, 'b')])),
-    ).toThrow('wbw_duplicate_word');
-    expect(() =>
-      parseWbwSnapshot(
-        snapshot([word('1:1', 5, '(1)', 'end'), word('1:1', 5, 'b')]),
-      ),
     ).toThrow('wbw_duplicate_word');
   });
 

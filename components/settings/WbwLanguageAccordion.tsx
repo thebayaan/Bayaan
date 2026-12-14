@@ -55,17 +55,17 @@ export type WbwLanguageStyles = Readonly<
 export function useActiveWbwLanguage(): {id: string; title: string} {
   const selectedId = useMushafSettingsStore(s => s.wbwTranslationId);
   const offered = useWbwEditionStore(s => s.offered);
-  const installedIds = useWbwEditionStore(s => s.installedIds);
+  const installed = useWbwEditionStore(s => s.installed);
   const picker = useMemo(
     () =>
       buildWbwLanguagePicker({
         offered,
-        installedIds,
+        installed,
         selectedId,
         uiLanguage: currentLanguage,
         formatSize,
       }),
-    [offered, installedIds, selectedId],
+    [offered, installed, selectedId],
   );
   return {id: picker.activeId, title: picker.activeTitle};
 }
@@ -81,7 +81,7 @@ export const WbwLanguageAccordion: React.FC<{
   const {t} = useTranslation('settings');
   const [expanded, setExpanded] = useState(false);
   const selectedId = useMushafSettingsStore(s => s.wbwTranslationId);
-  const {offered, installedIds, installingId, failedId, load, choose} =
+  const {offered, installed, installingId, failedId, load, choose} =
     useWbwEditionStore();
 
   useEffect(() => {
@@ -92,12 +92,12 @@ export const WbwLanguageAccordion: React.FC<{
     () =>
       buildWbwLanguagePicker({
         offered,
-        installedIds,
+        installed,
         selectedId,
         uiLanguage: currentLanguage,
         formatSize,
       }),
-    [offered, installedIds, selectedId],
+    [offered, installed, selectedId],
   );
   if (picker.rows.length < 2) return null;
   const failed = picker.rows.find(row => row.id === failedId);

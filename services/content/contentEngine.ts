@@ -22,6 +22,20 @@ const KINDS: ContentKind[] = [
   'wbw_translation', // @ai
   'wbw_transliteration', // @ai
 ];
+// @ai-start
+// Kinds a backend may not know yet. One without them answers 400 for the
+// whole manifest request; the check then asks again without them and skips
+// them for the rest of the session, so tafsir and translations keep syncing.
+const OPTIONAL_KINDS: readonly ContentKind[] = [
+  'wbw_translation',
+  'wbw_transliteration',
+];
+let refusedKinds = new Set<ContentKind>();
+
+export function resetRefusedKindsForTesting(): void {
+  refusedKinds = new Set();
+}
+// @ai-end
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 
@@ -273,7 +287,7 @@ async function applyRow(
 }
 
 type ManifestSource =
-  | {status: 'error'}
+  | {status: 'error'; reason: string} // @ai
   | {status: 'not_modified'; manifest: Manifest | null}
   | {status: 'ok'; manifest: Manifest};
 
@@ -284,7 +298,8 @@ async function loadManifest(
   cached: Manifest | null,
 ): Promise<ManifestSource> {
   const result = await deps.api.fetchManifest(kinds, etag);
-  if (result.status === 'error') return {status: 'error'};
+  if (result.status === 'error')
+    return {status: 'error', reason: result.reason}; // @ai
   if (result.status === 'ok') {
     await deps.registry.setState({
       manifestEtag: result.etag,
@@ -310,11 +325,13 @@ export async function runContentCheck(
   opts: {force?: boolean; onManifest?: (manifest: Manifest) => void} = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
-  const kinds = KINDS.filter(kind => deps.installers[kind]);
+  let kinds = KINDS.filter(
+    kind => deps.installers[kind] && !refusedKinds.has(kind), // @ai
+  );
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
-  const kindsChanged = state.manifestKinds !== kindsSignature(kinds);
+  let kindsChanged = state.manifestKinds !== kindsSignature(kinds); // @ai
   if (
     !opts.force &&
     !kindsChanged &&
@@ -322,12 +339,29 @@ export async function runContentCheck(
   )
     return 'skipped_recent';
 
-  const source = await loadManifest(
+  let source = await loadManifest(
     deps,
     kinds,
     kindsChanged ? null : state.manifestEtag,
     kindsChanged ? null : state.manifest,
   );
+  // @ai-start
+  if (
+    source.status === 'error' &&
+    source.reason === 'http_400' &&
+    kinds.some(kind => OPTIONAL_KINDS.includes(kind))
+  ) {
+    OPTIONAL_KINDS.forEach(kind => refusedKinds.add(kind));
+    kinds = kinds.filter(kind => !refusedKinds.has(kind));
+    kindsChanged = state.manifestKinds !== kindsSignature(kinds);
+    source = await loadManifest(
+      deps,
+      kinds,
+      kindsChanged ? null : state.manifestEtag,
+      kindsChanged ? null : state.manifest,
+    );
+  }
+  // @ai-end
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
   if (!manifest) return 'not_modified';
@@ -345,6 +379,9 @@ export async function runContentCheck(
   for (const row of await deps.registry.list()) {
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
+    // Not asked for (a backend that refused the kind): absent from this
+    // manifest without being withdrawn, so keep the copy as it is. @ai
+    if (!kinds.includes(row.kind)) continue; // @ai
     try {
       await applyRow(deps, installer, row, entries.get(row.key), onWifi);
     } catch (error) {

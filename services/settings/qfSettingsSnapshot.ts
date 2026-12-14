@@ -26,7 +26,10 @@ import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import {useTranslationStore} from '@/store/translationStore';
 import {BUNDLED_TRANSLATIONS} from '@/types/translation';
-import {isWbwTranslationId} from '@/services/wbw/wbwEditions'; // @ai
+import {
+  DEFAULT_WBW_TRANSLATION_ID,
+  isWbwTranslationId,
+} from '@/services/wbw/wbwEditions'; // @ai
 import {AMBIENT_SOUNDS, type AmbientSoundType} from '@/types/ambient';
 import type {
   PreferenceMutation,
@@ -126,7 +129,18 @@ export function captureSettingsDocuments(): SettingsDocuments {
       // Already a current id: the store's persist migration remapped any
       // saved before the switch, and incoming ones are remapped below.
       selectedTranslationId: mushaf.selectedTranslationId,
-      wbwTranslationId: mushaf.wbwTranslationId, // @ai
+      // @ai-start
+      // Written only once a reader chose another meanings language here, or
+      // the account's document already carries it (then English is written
+      // too, so switching back reaches the other devices). A backend without
+      // wbwTranslationId on its allowlist (before Bayaan backend 28194a1)
+      // rejects the whole mushaf document, so that backend must deploy
+      // before a release that lets readers pick another meanings language.
+      ...(mushaf.wbwTranslationShared ||
+      mushaf.wbwTranslationId !== DEFAULT_WBW_TRANSLATION_ID
+        ? {wbwTranslationId: mushaf.wbwTranslationId}
+        : {}),
+      // @ai-end
     },
     audio: {
       defaultReciterId: reciter.defaultReciter.id || null,
@@ -438,6 +452,10 @@ export async function applySettingsDocuments(
   }
   if (documents.mushaf) {
     const patch = mushafPatch!;
+    // A document with the field: this backend takes it, so write it from
+    // now on (see captureSettingsDocuments). @ai
+    if (typeof patch.wbwTranslationId === 'string')
+      patch.wbwTranslationShared = true; // @ai
     // The store's own setters keep the pair valid, as in the reader's
     // settings: the rewayah wins, and a renderer that can't draw it (IndoPak
     // draws Hafs only) moves to the Madani fallback.

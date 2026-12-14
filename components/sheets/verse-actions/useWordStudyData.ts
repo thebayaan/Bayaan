@@ -25,6 +25,7 @@ import {
 } from '@/services/irab/irabFormat';
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat'; // @ai
 import {wbwDataService} from '@/services/wbw/WBWDataService';
+import {noteWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import type {VerseWordStudy} from '@/services/wordStudy/wordStudyFormat';
 import type {WordStudyPart} from './verseUnitScreens';
@@ -119,6 +120,7 @@ async function loadParts(
   parts: readonly WordStudyPart[],
   retry: boolean, // @ai: Try again reloads instead of rethrowing the old error
 ): Promise<Loaded> {
+  noteWordByWordUsed(); // Word Study opened: content sync may install its editions. @ai
   // getVerseWords returns [] until the word-by-word database is open.
   await wbwDataService.initialize();
   if (!digitalKhattDataService.isRewayahReady('hafs')) {

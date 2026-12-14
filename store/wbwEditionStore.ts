@@ -6,10 +6,23 @@ import {
   isEngineManagingWordByWord,
   type OfferedContent,
 } from '@/services/content/contentSync';
-import {idFromKey, keyFor} from '@/services/content/contentKeys';
-import {wbwContentDbService} from '@/services/wbw/WbwContentDbService';
+import {idFromKey, kindForKey, keyFor} from '@/services/content/contentKeys';
+import {
+  wbwContentDbService,
+  type WbwEdition,
+} from '@/services/wbw/WbwContentDbService';
+import {subscribeWbwDataVersion} from '@/services/wbw/useWbwDataVersion';
 import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
+import {noteWordByWordUsed} from '@/services/wbw/wbwUsage';
 import {useMushafSettingsStore} from './mushafSettingsStore';
+
+// A meanings edition on this device, by QF id.
+export interface InstalledWbwEdition {
+  id: string;
+  name: string;
+  // English display name, as the install stored it ("Urdu").
+  language: string;
+}
 
 /**
  * What the word-by-word meanings picker lists, not persisted: the editions
@@ -19,8 +32,8 @@ import {useMushafSettingsStore} from './mushafSettingsStore';
 interface WbwEditionState {
   // Null until a manifest is known, or when the engine does not sync them.
   offered: OfferedContent[] | null;
-  // Meanings editions installed on this device (QF ids).
-  installedIds: ReadonlySet<string>;
+  // Meanings editions installed on this device.
+  installed: InstalledWbwEdition[];
   // The edition being downloaded for the picker, if any.
   installingId: string | null;
   // The edition whose download failed last, for the picker's message.
@@ -31,18 +44,25 @@ interface WbwEditionState {
   choose: (id: string) => Promise<void>;
 }
 
-async function readInstalledIds(): Promise<ReadonlySet<string>> {
-  const editions = await wbwContentDbService.getEditions().catch(() => []);
-  return new Set(
-    editions
-      .filter(edition => edition.key.startsWith(keyFor('wbw_translation', '')))
-      .map(edition => idFromKey(edition.key)),
+function meaningsEditions(editions: WbwEdition[]): InstalledWbwEdition[] {
+  return editions
+    .filter(edition => kindForKey(edition.key) === 'wbw_translation')
+    .map(edition => ({
+      id: idFromKey(edition.key),
+      name: edition.name,
+      language: edition.language,
+    }));
+}
+
+async function readInstalled(): Promise<InstalledWbwEdition[]> {
+  return meaningsEditions(
+    await wbwContentDbService.getEditions().catch(() => []),
   );
 }
 
 export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
   offered: null,
-  installedIds: new Set(),
+  installed: [],
   installingId: null,
   failedId: null,
 
@@ -50,14 +70,21 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
     const offered = isEngineManagingWordByWord()
       ? await getOfferedContent('wbw_translation').catch(() => null)
       : null;
-    set({offered, installedIds: await readInstalledIds()});
+    set({offered, installed: await readInstalled()});
   },
 
   choose: async (id: string) => {
     if (get().installingId) return;
-    const select = () =>
+    const select = () => {
       useMushafSettingsStore.getState().setWbwTranslationId(id);
-    if (id === DEFAULT_WBW_TRANSLATION_ID || get().installedIds.has(id)) {
+      // Picked: content sync installs the transliteration too, after this
+      // edition rather than ahead of it.
+      if (id !== DEFAULT_WBW_TRANSLATION_ID) noteWordByWordUsed();
+    };
+    if (
+      id === DEFAULT_WBW_TRANSLATION_ID ||
+      get().installed.some(edition => edition.id === id)
+    ) {
       set({failedId: null});
       select();
       return;
@@ -65,7 +92,7 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
     set({installingId: id, failedId: null});
     try {
       await installContent(keyFor('wbw_translation', id));
-      set({installedIds: await readInstalledIds()});
+      set({installed: await readInstalled()});
       select();
     } catch (error) {
       console.warn('[WbwEditionStore] install failed', error);
@@ -75,3 +102,12 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
     }
   },
 }));
+
+// An install or withdrawal by content sync (or a manifest check) changes
+// what the picker lists: reload whenever the reader's words may change.
+subscribeWbwDataVersion(() => {
+  useWbwEditionStore
+    .getState()
+    .load()
+    .catch(() => undefined);
+});

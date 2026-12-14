@@ -10,13 +10,15 @@ import {
   compareLanguageGroups,
   getEnglishLanguageDisplayName,
 } from '@/i18n/languageNames';
+import type {InstalledWbwEdition} from './wbwEditionStore';
 
 // The bundled edition's language (wbw-en.db is QF 59, English).
 const BUNDLED_LANGUAGE = 'English';
 
 export interface WbwLanguageRow {
   id: string;
-  // The edition's language, named in the UI language.
+  // The edition's language named in the UI language, or the edition's name
+  // when its language is unknown.
   title: string;
   // The edition name when two editions share a language, then the download
   // size for one not on the device; null when there is nothing to add.
@@ -28,62 +30,82 @@ export interface WbwLanguageRow {
 export interface WbwLanguagePicker {
   // The edition the reader shows: the selection when it is on the device,
   // else the bundled English (a selection from another device waits for its
-  // download).
+  // download). Known from the device alone, so the label and the reader
+  // agree when the manifest is stale or missing.
   activeId: string;
   activeTitle: string;
-  // The bundled English first when the UI is English, then by language.
+  // The UI language first, then by language.
   rows: WbwLanguageRow[];
 }
 
 interface Candidate {
   id: string;
   name: string;
-  language: string;
+  // English display name; null when unknown.
+  language: string | null;
   bytes: number | null;
   isAvailable: boolean;
 }
 
+function titleOf(item: Candidate, uiLanguage: AppLanguage): string {
+  return item.language
+    ? getEnglishLanguageDisplayName(item.language, uiLanguage)
+    : item.name;
+}
+
 export function buildWbwLanguagePicker(input: {
   offered: readonly OfferedContent[] | null;
-  installedIds: ReadonlySet<string>;
+  installed: readonly InstalledWbwEdition[];
   selectedId: string;
   uiLanguage: AppLanguage;
   formatSize: (bytes: number) => string;
 }): WbwLanguagePicker {
-  const {offered, installedIds, selectedId, uiLanguage, formatSize} = input;
-  const candidates: Candidate[] = [
-    {
-      id: DEFAULT_WBW_TRANSLATION_ID,
-      name: BUNDLED_LANGUAGE,
-      language: BUNDLED_LANGUAGE,
+  const {offered, installed, selectedId, uiLanguage, formatSize} = input;
+  const byId = new Map<string, Candidate>();
+  byId.set(DEFAULT_WBW_TRANSLATION_ID, {
+    id: DEFAULT_WBW_TRANSLATION_ID,
+    name: BUNDLED_LANGUAGE,
+    language: BUNDLED_LANGUAGE,
+    bytes: null,
+    isAvailable: true,
+  });
+  // The device's editions first: listed and named even when the manifest is
+  // missing or no longer offers them.
+  for (const edition of installed) {
+    if (byId.has(edition.id)) continue;
+    byId.set(edition.id, {
+      id: edition.id,
+      name: edition.name,
+      language: contentLanguageName(edition.language) ?? null,
       bytes: null,
       isAvailable: true,
-    },
-  ];
-  for (const entry of offered ?? []) {
-    if (entry.id === DEFAULT_WBW_TRANSLATION_ID) continue;
-    const language = contentLanguageName(entry.meta?.language);
-    if (!language) continue;
-    candidates.push({
-      id: entry.id,
-      name: entry.meta?.name ?? language,
-      language,
-      bytes: entry.bytes ?? null,
-      isAvailable: installedIds.has(entry.id),
     });
   }
-  const perLanguage = new Map<string, number>();
-  for (const item of candidates)
-    perLanguage.set(item.language, (perLanguage.get(item.language) ?? 0) + 1);
-
+  for (const entry of offered ?? []) {
+    if (byId.has(entry.id)) continue;
+    byId.set(entry.id, {
+      id: entry.id,
+      name: entry.meta?.name ?? entry.id,
+      language: contentLanguageName(entry.meta?.language) ?? null,
+      bytes: entry.bytes ?? null,
+      isAvailable: false,
+    });
+  }
+  const candidates = [...byId.values()];
+  const perTitle = new Map<string, number>();
+  for (const item of candidates) {
+    const title = titleOf(item, uiLanguage);
+    perTitle.set(title, (perTitle.get(title) ?? 0) + 1);
+  }
   const rows = candidates
     .sort(
       (a, b) =>
-        compareLanguageGroups(a.language, b.language, uiLanguage) ||
+        compareLanguageGroups(a.language ?? a.name, b.language ?? b.name) ||
         a.name.localeCompare(b.name),
     )
     .map(item => {
-      const shared = (perLanguage.get(item.language) ?? 0) > 1;
+      const title = titleOf(item, uiLanguage);
+      const shared = (perTitle.get(title) ?? 0) > 1 && item.name !== title;
       const size =
         item.isAvailable || item.bytes === null ? null : formatSize(item.bytes);
       const subtitle = [shared ? item.name : null, size]
@@ -91,14 +113,14 @@ export function buildWbwLanguagePicker(input: {
         .join(' · ');
       return {
         id: item.id,
-        title: getEnglishLanguageDisplayName(item.language, uiLanguage),
+        title,
         subtitle: subtitle || null,
         isAvailable: item.isAvailable,
       };
     });
   const selected = rows.find(row => row.id === selectedId && row.isAvailable);
   const active =
-    selected ?? rows.find(row => row.id === DEFAULT_WBW_TRANSLATION_ID);
+    selected ?? rows.find(r => r.id === DEFAULT_WBW_TRANSLATION_ID);
   return {
     activeId: active?.id ?? DEFAULT_WBW_TRANSLATION_ID,
     activeTitle:

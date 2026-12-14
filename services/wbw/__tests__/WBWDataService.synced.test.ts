@@ -114,6 +114,19 @@ describe('WBWDataService with synced editions', () => {
     expect(words[0].transliteration).toBe('waẓallalnā');
   });
 
+  it('a failed read of a synced edition is shown bundled but not cached', async () => {
+    wbwDataService.setTranslationEdition('104');
+    await wbwDataService.reloadSynced();
+    const read = jest
+      .spyOn(wbwContentDbService, 'getVerseTexts')
+      .mockRejectedValueOnce(new Error('busy'));
+    expect((await meanings('1:1'))[0]).toBe('In (the) name');
+    expect(wbwDataService.getVerseWordsCached('1:1')).toBeNull();
+    read.mockRestore();
+    expect((await meanings('1:1'))[0]).toBe('شروع');
+    expect(wbwDataService.getVerseWordsCached('1:1')).not.toBeNull();
+  });
+
   it('switching back to English and removing editions restores the bundled words', async () => {
     wbwDataService.setTranslationEdition('59');
     await wbwContentDbService.deleteEdition(ENGLISH);

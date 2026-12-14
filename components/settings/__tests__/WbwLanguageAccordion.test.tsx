@@ -14,7 +14,7 @@ jest.mock('@/services/content/contentSync', () => ({
   installContent: (key: string) => mockInstallContent(key),
   isEngineManagingWordByWord: () => true,
 }));
-const mockEditions: Array<{key: string}> = [];
+const mockEditions: Array<{key: string; name: string; language: string}> = [];
 jest.mock('@/services/wbw/WbwContentDbService', () => ({
   wbwContentDbService: {getEditions: async () => mockEditions},
 }));
@@ -23,6 +23,7 @@ jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 import {WbwLanguageAccordion} from '../WbwLanguageAccordion';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useWbwEditionStore} from '@/store/wbwEditionStore';
+import {bumpWbwDataVersion} from '@/services/wbw/useWbwDataVersion';
 import type {Theme} from '@/utils/themeUtils';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
@@ -66,7 +67,7 @@ beforeEach(() => {
       offer('104', 'urdu'),
       offer('100', 'indonesian'),
     ],
-    installedIds: new Set(['104']),
+    installed: [{id: '104', name: 'urdu wbw translation', language: 'Urdu'}],
     installingId: null,
     failedId: null,
     load: async () => undefined,
@@ -121,8 +122,8 @@ function expand(root: TestRenderer.ReactTestInstance): Promise<void> {
   );
 }
 
-it('is hidden while only the bundled English is offered', () => {
-  useWbwEditionStore.setState({offered: null});
+it('is hidden while only the bundled English is offered or installed', () => {
+  useWbwEditionStore.setState({offered: null, installed: []});
   expect(render().children).toHaveLength(0);
 });
 
@@ -142,7 +143,11 @@ it('lists the languages and chooses one on the device at once', async () => {
 
 it('downloads an edition first, then shows it', async () => {
   mockInstallContent.mockImplementation(async () => {
-    mockEditions.push({key: 'qf:word_by_word_translations:100'});
+    mockEditions.push({
+      key: 'qf:word_by_word_translations:100',
+      name: 'indonesian wbw translation',
+      language: 'Indonesian',
+    });
   });
   const root = render();
   await expand(root);
@@ -151,7 +156,31 @@ it('downloads an edition first, then shows it', async () => {
     'qf:word_by_word_translations:100',
   );
   expect(useMushafSettingsStore.getState().wbwTranslationId).toBe('100');
-  expect(useWbwEditionStore.getState().installedIds.has('100')).toBe(true);
+  expect(
+    useWbwEditionStore.getState().installed.map(edition => edition.id),
+  ).toEqual(['100']);
+});
+
+it('relists the editions when content sync installs or withdraws one', async () => {
+  const store = useWbwEditionStore;
+  // The real load, as the app runs it.
+  store.setState({load: store.getInitialState().load, installed: []});
+  mockEditions.push({
+    key: 'qf:word_by_word_translations:1011',
+    name: 'albanian wbw translation',
+    language: 'Albanian',
+  });
+  await act(async () => {
+    bumpWbwDataVersion();
+  });
+  expect(store.getState().installed).toEqual([
+    {id: '1011', name: 'albanian wbw translation', language: 'Albanian'},
+  ]);
+  mockEditions.length = 0;
+  await act(async () => {
+    bumpWbwDataVersion();
+  });
+  expect(store.getState().installed).toEqual([]);
 });
 
 it('a failed download keeps the choice and says so', async () => {

@@ -89,6 +89,16 @@ describe('createWbwInstaller', () => {
     expect(host.reloadWordByWord).not.toHaveBeenCalled();
   });
 
+  it('a failed save still reloads the reader, then fails the install', async () => {
+    const {host, db} = setup();
+    db.saveEdition.mockRejectedValueOnce(new Error('disk full'));
+    const installer = createWbwInstaller({kind: 'wbw_translation', host, db});
+    await expect(installer.install(KEY, envelope(), undefined)).rejects.toThrow(
+      'disk full',
+    );
+    expect(host.reloadWordByWord).toHaveBeenCalledTimes(1);
+  });
+
   it('removes the rows and reloads the reader', async () => {
     const {host, db} = setup();
     await createWbwInstaller({kind: 'wbw_translation', host, db}).remove(KEY);

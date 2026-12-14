@@ -25,6 +25,12 @@ interface MockState {
   translationInstaller: jest.Mocked<ContentInstaller>;
   wbwInstallers: Record<string, jest.Mocked<ContentInstaller>>; // @ai
   wbwTranslationId: string; // @ai
+  // @ai-start
+  wbwInUse: boolean;
+  wbwUsed: boolean;
+  wbwUsedListeners: (() => void)[];
+  network: string;
+  // @ai-end
   downloaded: jest.Mock<Promise<{identifier: string}[]>, []>;
   // translations.db rows, the selected edition and the removal notice
   translations: DownloadedTranslationMeta[];
@@ -68,8 +74,21 @@ jest.mock('react-native', () =>
 );
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
-  default: {fetch: async () => ({type: 'wifi'})},
+  default: {fetch: async () => ({type: mockState.network})}, // @ai
 }));
+// @ai-start
+jest.mock('@/services/wbw/wbwUsage', () => ({
+  wasWordByWordUsed: () => mockState.wbwUsed,
+  onWordByWordUsed: (listener: () => void) => {
+    mockState.wbwUsedListeners.push(listener);
+    return () => {
+      mockState.wbwUsedListeners = mockState.wbwUsedListeners.filter(
+        item => item !== listener,
+      );
+    };
+  },
+}));
+// @ai-end
 jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: {SHA256: 'SHA-256'},
   digestStringAsync: async () => 's',
@@ -133,6 +152,7 @@ const host = {
     mockState.wbwTranslationId = id;
   },
   reloadWordByWord: async () => undefined,
+  wordByWordInUse: () => mockState.wbwInUse,
   // @ai-end
 };
 
@@ -140,7 +160,11 @@ const KEY = 'qf:tafsirs:169';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
-function entry(key: string, status: 'active' | 'withdrawn' = 'active') {
+function entry(
+  key: string,
+  status: 'active' | 'withdrawn' = 'active',
+  bytes = 1000, // @ai
+) {
   return {
     key,
     kind: kindForKey(key) ?? ('tafsir' as const), // @ai
@@ -148,7 +172,7 @@ function entry(key: string, status: 'active' | 'withdrawn' = 'active') {
     version: 3,
     status,
     upstream_schema_version: 1,
-    bytes: 1000,
+    bytes, // @ai
     sha256: 's',
   };
 }
@@ -261,6 +285,10 @@ beforeEach(() => {
       ]),
     ),
     wbwTranslationId: '59',
+    wbwInUse: true,
+    wbwUsed: false,
+    wbwUsedListeners: [],
+    network: 'wifi',
     // @ai-end
     api: {
       fetchManifest: jest.fn(
@@ -968,19 +996,15 @@ describe('word by word', () => {
   const URDU = 'qf:word_by_word_translations:104';
   const TRANSLITERATION = 'qf:word_by_word_transliterations:60';
 
-  it('installs the selected meanings edition and the transliteration once offered', async () => {
+  it('in word-by-word mode installs the transliteration, never the bundled English', async () => {
     mockState.api.fetchManifest.mockResolvedValue(
       ok([entry(KEY), entry(ENGLISH), entry(URDU), entry(TRANSLITERATION)]),
     );
     const sync = load();
     await sync.initContentSync(host);
-    const meanings = mockState.wbwInstallers.wbw_translation;
-    expect(meanings.install).toHaveBeenCalledTimes(1);
-    expect(meanings.install).toHaveBeenCalledWith(
-      ENGLISH,
-      expect.objectContaining({key: ENGLISH}),
-      undefined,
-    );
+    expect(
+      mockState.wbwInstallers.wbw_translation.install,
+    ).not.toHaveBeenCalled();
     expect(
       mockState.wbwInstallers.wbw_transliteration.install,
     ).toHaveBeenCalledWith(
@@ -988,6 +1012,7 @@ describe('word by word', () => {
       expect.objectContaining({key: TRANSLITERATION}),
       undefined,
     );
+    expect(await mockState.registry.get(ENGLISH)).toBeNull();
     expect(await mockState.registry.get(URDU)).toBeNull();
   });
 
@@ -1004,6 +1029,57 @@ describe('word by word', () => {
     expect(
       mockState.wbwInstallers.wbw_transliteration.install,
     ).not.toHaveBeenCalled();
+  });
+
+  it('waits until the reader uses word by word', async () => {
+    mockState.wbwInUse = false;
+    mockState.wbwTranslationId = '104';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const meanings = mockState.wbwInstallers.wbw_translation;
+    const transliteration = mockState.wbwInstallers.wbw_transliteration;
+    expect(meanings.install).not.toHaveBeenCalled();
+    expect(transliteration.install).not.toHaveBeenCalled();
+
+    // Word Study opened: installs without waiting for the next foreground.
+    mockState.wbwUsed = true;
+    mockState.wbwUsedListeners.forEach(listener => listener());
+    await settle();
+    expect(meanings.install.mock.calls[0][0]).toBe(URDU);
+    expect(transliteration.install.mock.calls[0][0]).toBe(TRANSLITERATION);
+
+    sync.teardownContentSync();
+    expect(mockState.wbwUsedListeners).toHaveLength(0);
+  });
+
+  it('a large edition waits for Wi-Fi', async () => {
+    mockState.network = 'cellular';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([
+        entry(KEY),
+        entry(TRANSLITERATION, 'active', 6_000_000),
+        entry(URDU, 'active', 70_000),
+      ]),
+    );
+    mockState.wbwTranslationId = '104';
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).not.toHaveBeenCalled();
+    expect(
+      mockState.wbwInstallers.wbw_translation.install.mock.calls[0][0],
+    ).toBe(URDU);
+
+    mockState.network = 'wifi';
+    mockState.wbwUsedListeners.forEach(listener => listener());
+    await settle();
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install.mock.calls[0][0],
+    ).toBe(TRANSLITERATION);
   });
 
   it('installs nothing the manifest does not offer, or when a fork keeps its tafsir', async () => {

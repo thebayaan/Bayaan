@@ -183,6 +183,7 @@ async function start(): Promise<Loaded> {
     selectedWbwTranslationId: () => '59', // @ai
     setSelectedWbwTranslationId: () => undefined, // @ai
     reloadWordByWord: async () => undefined, // @ai
+    wordByWordInUse: () => false, // @ai
   });
   return loaded;
 }

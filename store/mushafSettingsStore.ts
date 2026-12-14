@@ -196,6 +196,13 @@ interface MushafSettingsState {
 
   // Word-by-word meanings edition: a QF word_by_word_translations id. @ai
   wbwTranslationId: string; // @ai
+  // @ai-start
+  // Whether settings sync writes wbwTranslationId: once another edition was
+  // chosen here or the account's document carries the field. Until then the
+  // field is left out, so a backend without it on its allowlist keeps
+  // accepting the mushaf document. Device-only.
+  wbwTranslationShared: boolean;
+  // @ai-end
 
   // Reading theme (mushaf-only, does not affect global app theme)
   lightThemeId: string;
@@ -301,6 +308,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       recentPages: [],
       selectedTranslationId: 'clear-quran',
       wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID, // @ai
+      wbwTranslationShared: false, // @ai
       lightThemeId: 'default',
       darkThemeId: 'dark-default',
       rewayah: 'hafs' as RewayahId,
@@ -427,7 +435,14 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       clearRecentPages: () => set({recentPages: []}),
       setSelectedTranslationId: (id: string) =>
         set({selectedTranslationId: id}),
-      setWbwTranslationId: (id: string) => set({wbwTranslationId: id}), // @ai
+      // @ai-start
+      setWbwTranslationId: (id: string) =>
+        set(state => ({
+          wbwTranslationId: id,
+          wbwTranslationShared:
+            state.wbwTranslationShared || id !== DEFAULT_WBW_TRANSLATION_ID,
+        })),
+      // @ai-end
       setReadingTheme: (themeId: string) =>
         set(state => {
           const rt = getReadingThemeById(themeId);

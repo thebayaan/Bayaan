@@ -29,7 +29,11 @@ function build(input: {
 }) {
   return buildWbwLanguagePicker({
     offered: input.offered === undefined ? OFFERED : input.offered,
-    installedIds: new Set(input.installed ?? []),
+    installed: (input.installed ?? []).map(id => ({
+      id,
+      name: `Edition ${id}`,
+      language: id === '104' ? 'Urdu' : 'Albanian',
+    })),
     selectedId: input.selectedId ?? '59',
     uiLanguage: input.uiLanguage ?? 'en',
     formatSize: bytes => `${bytes / 1_000_000} MB`,
@@ -83,6 +87,26 @@ describe('buildWbwLanguagePicker', () => {
 
   it('without a manifest lists only the bundled English', () => {
     expect(build({offered: null}).rows.map(row => row.id)).toEqual(['59']);
+  });
+
+  it('knows an installed edition without a manifest, so label and reader agree', () => {
+    const picker = build({
+      offered: null,
+      selectedId: '104',
+      installed: ['104'],
+    });
+    expect(picker.activeId).toBe('104');
+    expect(picker.activeTitle).toBe('Urdu');
+    expect(picker.rows.map(row => [row.id, row.title])).toEqual([
+      ['59', 'English'],
+      ['104', 'Urdu'],
+    ]);
+  });
+
+  it('shows an installed edition the stale manifest no longer offers', () => {
+    const picker = build({selectedId: '1011', installed: ['1011']});
+    expect(picker.activeId).toBe('1011');
+    expect(picker.activeTitle).toBe('Albanian');
   });
 
   it('names languages in the UI language', () => {

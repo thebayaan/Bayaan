@@ -47,8 +47,12 @@ export function createWbwInstaller(deps: {
         ],
         `Word by word ${idFromKey(key)}`,
       );
-      await db.saveEdition({key, name, language, direction}, words);
-      await host.reloadWordByWord();
+      try {
+        await db.saveEdition({key, name, language, direction}, words);
+      } finally {
+        // On failure too: the reader re-reads what the database now holds.
+        await host.reloadWordByWord();
+      }
       return {name};
     },
     async remove(key) {

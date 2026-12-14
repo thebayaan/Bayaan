@@ -49,6 +49,7 @@ import {
 } from './translationInstaller';
 import {migrateLegacyTranslations} from './translationMigration';
 import {createWbwInstaller, type WbwHost} from './wbwInstaller'; // @ai
+import {onWordByWordUsed, wasWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
 
 export {
   isEngineManagingTafsir,
@@ -63,7 +64,13 @@ export const FAILED_CHECK_THROTTLE_MS = 3_600_000;
 // What the engine reads from and changes in the app, supplied by the caller
 // (services/startContentSync) so neither this module nor its installers
 // import the settings or translation stores.
-export type ContentSyncHost = TranslationHost & WbwHost; // @ai
+// @ai-start
+export type ContentSyncHost = TranslationHost &
+  WbwHost & {
+    // Word-by-word mode is on, so the reader shows word-by-word now.
+    wordByWordInUse: () => boolean;
+  };
+// @ai-end
 
 // An entry the last cached manifest offers for install.
 export interface OfferedContent {
@@ -75,6 +82,7 @@ export interface OfferedContent {
 
 let deps: EngineDeps | null = null;
 let subscription: NativeEventSubscription | null = null;
+let stopFollowingWordByWord: (() => void) | null = null; // @ai
 let running: Promise<void> = Promise.resolve();
 let checkBlockedUntil = 0;
 let fallbackRegistry: ContentRegistry | null = null;
@@ -205,11 +213,13 @@ async function installSelection(
 }
 
 // @ai-start
-// The word-by-word editions the reader shows, from the last stored manifest.
+// The word-by-word editions the reader shows, from the last stored manifest,
+// once the reader uses word by word.
 async function installWordByWord(
   active: EngineDeps,
   host: ContentSyncHost,
 ): Promise<void> {
+  if (!host.wordByWordInUse() && !wasWordByWordUsed()) return;
   const {manifest} = await active.registry.getState();
   await installSelectedWordByWord(
     active,
@@ -260,6 +270,16 @@ export async function initContentSync(host: ContentSyncHost): Promise<void> {
   await serialize(() => cycle(active, host));
   // Torn down (or replaced) while the first cycle ran: do not subscribe.
   if (deps !== active) return;
+  // @ai-start
+  // Word by word used (Word Study opened, mode turned on, an edition
+  // picked): install its editions now rather than at the next foreground.
+  stopFollowingWordByWord = onWordByWordUsed(() => {
+    if (deps === active)
+      serialize(async () => {
+        await attempt(active, () => installWordByWord(active, host));
+      });
+  });
+  // @ai-end
   subscription = AppState.addEventListener(
     'change',
     (status: AppStateStatus) => {
@@ -273,6 +293,8 @@ export async function initContentSync(host: ContentSyncHost): Promise<void> {
 export function teardownContentSync(): void {
   subscription?.remove();
   subscription = null;
+  stopFollowingWordByWord?.(); // @ai
+  stopFollowingWordByWord = null; // @ai
   deps = null;
   checkBlockedUntil = 0;
 }

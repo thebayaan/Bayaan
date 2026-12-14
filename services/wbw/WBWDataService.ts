@@ -127,15 +127,17 @@ class WBWDataService {
   }
 
   // One synced edition's texts for the verse; empty when not installed.
+  // Null when the read failed: the verse shows the bundled words this time
+  // and is not cached, so the next read tries the edition again.
   private async syncedTexts(
     key: string,
     verseKey: string,
-  ): Promise<Map<number, string>> {
+  ): Promise<Map<number, string> | null> {
     if (!this.synced.has(key)) return new Map();
     try {
       return await wbwContentDbService.getVerseTexts(key, verseKey);
     } catch {
-      return new Map();
+      return null;
     }
   }
   // @ai-end
@@ -179,17 +181,18 @@ class WBWDataService {
       position: row.position,
       textUthmani: row.text_uthmani || '',
       translation:
-        meanings.size > 0
+        meanings && meanings.size > 0
           ? readable(meanings.get(row.position) ?? null)
           : readable(row.translation),
       transliteration:
-        readable(transliterations.get(row.position) ?? null) ||
+        readable(transliterations?.get(row.position) ?? null) ||
         readable(row.transliteration) ||
         (WBW_TRANSLITERATION_FIXES[`${verseKey}:${row.position}`] ?? ''),
       audioUrl: row.audio_url,
     }));
 
-    if (generation === this.generation) this.cache.set(verseKey, words);
+    if (generation === this.generation && meanings && transliterations)
+      this.cache.set(verseKey, words);
     // @ai-end
     return words;
   }

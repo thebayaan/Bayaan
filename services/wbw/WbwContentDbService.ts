@@ -64,19 +64,21 @@ class WbwContentDbService {
     return this.opening;
   }
 
-  // Replaces the edition's words and its row in one transaction.
+  // Replaces the edition's words and its row in one exclusive transaction:
+  // on its own connection, so a reader's query on the shared handle can
+  // neither join it nor see half an edition.
   async saveEdition(
     edition: Omit<WbwEdition, 'wordCount'>,
     words: WbwWordText[],
   ): Promise<void> {
     const db = await this.ready();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
+    await db.withExclusiveTransactionAsync(async txn => {
+      await txn.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
         edition.key,
       ]);
       for (let i = 0; i < words.length; i += BATCH_SIZE) {
         const batch = words.slice(i, i + BATCH_SIZE);
-        await db.runAsync(
+        await txn.runAsync(
           `INSERT INTO wbw_synced_words (edition_key, verse_key, position, text) VALUES ${batch
             .map(() => '(?, ?, ?, ?)')
             .join(', ')}`,
@@ -88,7 +90,7 @@ class WbwContentDbService {
           ]),
         );
       }
-      await db.runAsync(
+      await txn.runAsync(
         `INSERT OR REPLACE INTO wbw_synced_editions (edition_key, name, language, direction, word_count, installed_at)
          VALUES (?, ?, ?, ?, ?, ?)`,
         [
