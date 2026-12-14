@@ -127,7 +127,10 @@ function isReflection(value: unknown): value is CommunityReflection {
     typeof value.commentsCount === 'number' &&
     typeof value.publishedAt === 'string' &&
     typeof value.url === 'string' &&
-    typeof value.language === 'string'
+    typeof value.language === 'string' &&
+    (value.type === undefined ||
+      value.type === 'reflection' ||
+      value.type === 'lesson')
   );
 }
 

@@ -233,6 +233,21 @@ it('shows the top reflection with its author and a QuranReflect link', async () 
   openURL.mockRestore();
 });
 
+it('labels a lesson, for sight and for screen readers', async () => {
+  mockProvider.mockResolvedValue([reflection({type: 'lesson'})]);
+  const tree = await render(1, 1);
+
+  expect(texts(tree)).toEqual([
+    'Lesson',
+    'Imagine sitting in a room that has no internet connection.',
+    'A Siddiqui',
+    'Read on QuranReflect',
+  ]);
+  expect(
+    tree.root.findByProps({accessibilityRole: 'link'}).props.accessibilityLabel,
+  ).toBe("Open A Siddiqui's lesson on QuranReflect");
+});
+
 it('leaves the excerpt and author readable by screen readers', async () => {
   mockProvider.mockResolvedValue([reflection()]);
   const tree = await render(1, 1);

@@ -127,6 +127,8 @@
   "communityReflections": {
     "title": "Reflection",
     "readOn": "Read on QuranReflect",
-    "openLabel": "Open {{author}}'s reflection on QuranReflect"
+    "openLabel": "Open {{author}}'s reflection on QuranReflect",
+    "lesson": "Lesson",
+    "openLessonLabel": "Open {{author}}'s lesson on QuranReflect"
   }
 }

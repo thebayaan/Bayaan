@@ -122,6 +122,34 @@ it('reads each reflection as text, with a separate labelled link', async () => {
   openURL.mockRestore();
 });
 
+it('labels lessons only, for sight and for screen readers', async () => {
+  mockProvider.mockResolvedValue([
+    reflection,
+    {
+      ...reflection,
+      id: '12858',
+      author: {...reflection.author, name: 'J Yousef'},
+      type: 'lesson',
+    },
+  ]);
+  const tree = await render();
+
+  // One label, in the lesson's row (rows render in order, author first).
+  const shown = texts(tree.root);
+  expect(shown.filter(text => text === 'Lesson')).toHaveLength(1);
+  expect(shown.indexOf('Lesson')).toBeGreaterThan(shown.indexOf('J Yousef'));
+  expect(shown.indexOf('J Yousef')).toBeGreaterThan(
+    shown.indexOf('Open reflection'),
+  );
+  const linkLabels = tree.root
+    .findAllByProps({accessibilityRole: 'link'})
+    .map(node => node.props.accessibilityLabel);
+  expect([...new Set(linkLabels)]).toEqual([
+    "Open A Siddiqui's reflection",
+    "Open J Yousef's lesson",
+  ]);
+});
+
 it('offers no link for a reflection without a web address', async () => {
   mockProvider.mockResolvedValue([
     {...reflection, url: 'intent://quranreflect.com/posts/10023'},

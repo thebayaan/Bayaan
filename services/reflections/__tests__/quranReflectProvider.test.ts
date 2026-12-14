@@ -126,6 +126,21 @@ describe('createQuranReflectProvider', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps lessons and untyped entries, and drops unknown types', async () => {
+    const lesson = {...reflection, id: '12858', type: 'lesson'};
+    const typed = {...reflection, id: '2', type: 'reflection'};
+    const {provider} = setup([
+      page([
+        reflection,
+        lesson,
+        typed,
+        {...reflection, id: '3', type: 'question'},
+        {...reflection, id: '4', type: 2},
+      ]),
+    ]);
+    await expect(provider(1, 1)).resolves.toEqual([reflection, lesson, typed]);
+  });
+
   it('drops entries without the fields the UI reads', async () => {
     const {provider} = setup([
       page([reflection, {...reflection, id: 7}, {...reflection, author: null}]),

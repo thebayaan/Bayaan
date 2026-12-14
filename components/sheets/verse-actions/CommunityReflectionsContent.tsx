@@ -177,6 +177,7 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
   // Community-authored URL supplied by a fork's provider — only web schemes
   // may reach Linking.openURL (blocks intent://, javascript:, file:, …).
   const isWebUrl = /^https?:\/\//i.test(reflection.url);
+  const isLesson = reflection.type === 'lesson'; // @ai
   const handleOpen = useCallback(() => {
     if (isWebUrl) Linking.openURL(reflection.url);
   }, [isWebUrl, reflection.url]);
@@ -204,6 +205,15 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
             color={Color(theme.colors.text).alpha(0.6).toString()}
           />
         )}
+        {/* @ai-start */}
+        {isLesson && (
+          <View style={styles.lessonChip}>
+            <Text style={styles.lessonChipText}>
+              {t('communityReflections.lesson')}
+            </Text>
+          </View>
+        )}
+        {/* @ai-end */}
       </View>
       <Text style={styles.reflectionBody}>{reflection.body.trim()}</Text>
       <View style={styles.metaRow}>
@@ -231,9 +241,12 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
         {isWebUrl && (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={t('communityReflections.openLabel', {
-              author: reflection.author.name,
-            })}
+            accessibilityLabel={t(
+              isLesson
+                ? 'communityReflections.openLessonLabel'
+                : 'communityReflections.openLabel',
+              {author: reflection.author.name},
+            )}
             hitSlop={moderateScale(8)}
             onPress={handleOpen}
             style={styles.openLink}>
@@ -368,6 +381,17 @@ const createStyles = (theme: Theme) =>
       marginTop: verticalScale(10),
     },
     // @ai-start
+    lessonChip: {
+      paddingHorizontal: moderateScale(6),
+      paddingVertical: moderateScale(1),
+      borderRadius: moderateScale(6),
+      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
+    },
+    lessonChipText: {
+      fontSize: moderateScale(10.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+    },
     openLink: {
       marginStart: 'auto',
     },

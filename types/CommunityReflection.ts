@@ -31,7 +31,17 @@ export interface CommunityReflection {
   url: string;
   /** BCP-47-ish language tag of the reflection body, e.g. 'en', 'ar'. */
   language: string;
+  // @ai-start
+  /**
+   * What kind of post it is. A lesson is shown with a "Lesson" label.
+   * Absent means a reflection, so providers that do not set it are
+   * unaffected.
+   */
+  type?: CommunityReflectionType;
+  // @ai-end
 }
+
+export type CommunityReflectionType = 'reflection' | 'lesson'; // @ai
 
 // @ai-start
 export interface CommunityReflectionsRequestOptions {

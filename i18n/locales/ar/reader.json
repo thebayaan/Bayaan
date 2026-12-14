@@ -147,6 +147,8 @@
   "communityReflections": {
     "title": "تدبّر",
     "readOn": "اقرأ على QuranReflect",
-    "openLabel": "افتح تدبّر {{author}} على QuranReflect"
+    "openLabel": "افتح تدبّر {{author}} على QuranReflect",
+    "lesson": "درس",
+    "openLessonLabel": "افتح درس {{author}} على QuranReflect"
   }
 }

@@ -89,6 +89,7 @@ export const QuranReflectAyahReflection: React.FC<
   }, [isWebUrl, reflection]);
 
   if (!reflection) return null;
+  const isLesson = reflection.type === 'lesson';
 
   // The whole card opens the post for a tap, but screen readers skip it as
   // a target (`accessible={false}`) so they read the heading, the excerpt
@@ -99,7 +100,15 @@ export const QuranReflectAyahReflection: React.FC<
       disabled={!isWebUrl}
       onPress={handleOpen}
       style={({pressed}) => [styles.card, pressed && styles.cardPressed]}>
-      <Text style={styles.label}>{t('communityReflections.title')}</Text>
+      {isLesson ? (
+        <View style={styles.lessonChip}>
+          <Text style={styles.lessonChipText}>
+            {t('communityReflections.lesson')}
+          </Text>
+        </View>
+      ) : (
+        <Text style={styles.label}>{t('communityReflections.title')}</Text>
+      )}
       <Text style={styles.body} numberOfLines={4}>
         {reflection.body}
       </Text>
@@ -119,9 +128,12 @@ export const QuranReflectAyahReflection: React.FC<
         {isWebUrl && (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={t('communityReflections.openLabel', {
-              author: reflection.author.name,
-            })}
+            accessibilityLabel={t(
+              isLesson
+                ? 'communityReflections.openLessonLabel'
+                : 'communityReflections.openLabel',
+              {author: reflection.author.name},
+            )}
             hitSlop={moderateScale(8)}
             onPress={handleOpen}>
             <Text style={styles.readOn} numberOfLines={1}>
@@ -157,6 +169,21 @@ const createStyles = (theme: Theme) =>
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(6),
+    },
+    lessonChip: {
+      alignSelf: 'flex-start',
+      paddingHorizontal: moderateScale(7),
+      paddingVertical: moderateScale(2),
+      borderRadius: moderateScale(6),
+      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
+      marginBottom: verticalScale(6),
+    },
+    lessonChipText: {
+      fontSize: moderateScale(10.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+      letterSpacing: latinLetterSpacing(1.2),
+      textTransform: 'uppercase',
     },
     body: {
       fontSize: moderateScale(13),

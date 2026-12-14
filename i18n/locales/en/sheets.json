@@ -332,7 +332,9 @@
     "count_one": "{{count}} reflection",
     "count_other": "{{count}} reflections",
     "openLabel": "Open {{author}}'s reflection",
-    "open": "Open reflection"
+    "open": "Open reflection",
+    "lesson": "Lesson",
+    "openLessonLabel": "Open {{author}}'s lesson"
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",

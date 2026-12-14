@@ -380,7 +380,9 @@
     "count_many": "{{count}} تدبّرًا",
     "count_other": "{{count}} تدبّر",
     "openLabel": "افتح تدبّر {{author}}",
-    "open": "افتح التدبّر"
+    "open": "افتح التدبّر",
+    "lesson": "درس",
+    "openLessonLabel": "افتح درس {{author}}"
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",
