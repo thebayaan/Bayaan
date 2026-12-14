@@ -8,7 +8,6 @@ import {getSystemPlaylists} from '@/data/systemPlaylists';
 import {SURAH_TO_JUZ} from '@/data/juzData';
 import {getLocalReciterImage} from '@/utils/reciterImageLookup'; // @ai
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {localAggregationStore} from '@/services/analytics/LocalAggregationStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {useDownloadStore} from '@/services/player/store/downloadStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
@@ -17,10 +16,11 @@ import {useReciterStore} from '@/store/reciterStore';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {PlaylistItem} from '@/services/database/DatabaseService';
 import {buildCarSnapshot} from '@/services/car/snapshot/buildCarSnapshot';
-import {
-  DailySurahListening,
-  playCountsFromDailyListening,
-} from '@/services/car/snapshot/personalized';
+// @ai-start
+import {useAccountListeningStore} from '@/services/library/accountListeningStore';
+import {listeningDaysForDisplay} from '@/services/library/qfListeningAdapters';
+import {playCountsFromListeningDays} from '@/services/library/qfListeningDays';
+// @ai-end
 import {CarArtwork} from '@/services/car/types';
 import {CarResolveContext} from '@/services/car/playback/resolveCarRequest';
 import {recentTracksKey, uploadsKey} from '@/services/car/snapshotKeys';
@@ -28,8 +28,6 @@ import {recentTracksKey, uploadsKey} from '@/services/car/snapshotKeys';
 const DEBOUNCE_MS = 2000;
 const MAX_WAIT_MS = 10_000;
 const CONNECTED_REFRESH_MS = 15 * 60 * 1000;
-/** How far back "On repeat" looks. */
-const ON_REPEAT_WINDOW_DAYS = 30;
 const MONOGRAM_COLORS = [
   '#0F766E',
   '#1D4ED8',
@@ -120,7 +118,10 @@ export async function writeCarSnapshotNow(): Promise<void> {
     favoriteReciterIds: useFavoriteRecitersStore.getState().favoriteReciterIds,
     defaultReciterId: useReciterStore.getState().defaultReciter.id || null,
     recentTracks: context.recentTracks,
-    playCounts: playCountsFromDailyListening(recentDailyListening(new Date())),
+    // "On repeat": this device's listening and the account's other devices.
+    playCounts: playCountsFromListeningDays(
+      listeningDaysForDisplay(new Date()),
+    ), // @ai
     lovedTracks: context.lovedTracks,
     downloads: context.downloads,
     userPlaylists: usePlaylistsStore.getState().playlists,
@@ -210,39 +211,6 @@ function ensureUploadsLoaded(): void {
     .catch(() => undefined);
 }
 
-function localDateKey(day: Date): string {
-  const month = String(day.getMonth() + 1).padStart(2, '0');
-  const date = String(day.getDate()).padStart(2, '0');
-  return `${day.getFullYear()}-${month}-${date}`;
-}
-
-/** One day of history, or null when it is missing or unreadable. */
-function readDailyAggregate(date: string): DailySurahListening | null {
-  try {
-    const aggregate = localAggregationStore.getDailyAggregate(date);
-    if (!aggregate?.surahs || typeof aggregate.surahs !== 'object') return null;
-    return {date: aggregate.date, surahs: aggregate.surahs};
-  } catch {
-    // A corrupt day must not stop every later snapshot write.
-    return null;
-  }
-}
-
-/** The last few weeks of on-device listening, newest first. */
-function recentDailyListening(now: Date): DailySurahListening[] {
-  const days: DailySurahListening[] = [];
-  for (let offset = 0; offset < ON_REPEAT_WINDOW_DAYS; offset++) {
-    const day = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - offset,
-    );
-    const aggregate = readDailyAggregate(localDateKey(day));
-    if (aggregate) days.push(aggregate);
-  }
-  return days;
-}
-
 export function startCarSnapshotService(): CarSnapshotService {
   if (!BayaanCar.isAvailable) {
     return {stop: () => {}, ready: Promise.resolve()};
@@ -260,6 +228,7 @@ export function startCarSnapshotService(): CarSnapshotService {
     scheduleOnChange(useFavoriteRecitersStore, s => s.favoriteReciterIds),
     scheduleOnChange(usePlaylistsStore, s => s.playlists),
     scheduleOnChange(useReciterStore, s => s.defaultReciter),
+    scheduleOnChange(useAccountListeningStore, s => s.days), // @ai
     scheduleOnChange(useUploadsStore, s =>
       uploadsKey(s.recitations, s.customReciters),
     ),

@@ -12,6 +12,12 @@ import {
   type QfLibrarySyncResult,
 } from './qfLibrarySync';
 import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
+import {
+  publishAccountListening,
+  purgeListeningDays,
+  qfListeningSyncStorage,
+  syncListeningDays,
+} from './qfListeningSync';
 
 /**
  * Library sync wired to this device's stores: what the annotation lifecycle
@@ -35,7 +41,10 @@ function libraryAdapters(): QfLibraryLocalAdapter[] {
   return adapters;
 }
 
-/** Syncs the library collections, then the installed content list. */
+/**
+ * Syncs the library collections, then the installed content list, then play
+ * counts.
+ */
 export async function syncAccountLibrary(
   api: BayaanSettingsApiClient,
   input: QfLibrarySyncInput,
@@ -56,13 +65,40 @@ export async function syncAccountLibrary(
     },
     input,
   );
-  return {...library, rerun: library.rerun || installed.rerun};
+  // @ai-start
+  if (!input.isCurrent()) return library;
+  const listening = await syncListeningDays({...listeningDeps(), api}, input);
+  return {
+    ...library,
+    rerun: library.rerun || installed.rerun || listening.rerun,
+  };
+  // @ai-end
 }
 
-/** On explicit sign-out: see purgeSyncedLibrary. */
-export function purgeAccountLibrary(accountId: string): Promise<void> {
-  return purgeSyncedLibrary(
+// @ai-start
+/** Play counts read this device's history; see qfListeningAdapters.ts. */
+function listeningDeps() {
+  const local =
+    require('./qfListeningAdapters') as typeof import('./qfListeningAdapters');
+  return {
+    storage: qfListeningSyncStorage,
+    today: local.todayDayNumber,
+    readLocal: local.readLocalListeningDays,
+    publish: publishAccountListening,
+  };
+}
+// @ai-end
+
+/** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
+export async function purgeAccountLibrary(accountId: string): Promise<void> {
+  await purgeSyncedLibrary(
     {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
     accountId,
   );
+  // @ai-start
+  await purgeListeningDays(
+    {storage: qfListeningSyncStorage, publish: publishAccountListening},
+    accountId,
+  );
+  // @ai-end
 }

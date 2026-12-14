@@ -15,8 +15,8 @@ All sync goes through bayaan-backend (the BFF). The app holds only an opaque
 Bayaan session, never Quran Foundation (QF) tokens. Sync runs only while a
 user is signed in to their QF account and the QF sync flag is on. The
 lifecycle in `services/sync/qfSyncLifecycle.ts` runs, in order: `/v1/sync`
-push and pull, highlights, library collections, then the installed content
-list. Settings have their own lifecycle in
+push and pull, highlights, library collections, the installed content list,
+then play counts. Settings have their own lifecycle in
 `services/settings/qfSettingsSyncLifecycle.ts`.
 
 ## Synced
@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation. Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`). Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -84,6 +84,25 @@ the device (QF has them), and edited or never-synced items stay. Before a
 different account syncs, the previous account's leftover synced items are
 removed first so they aren't merged into the new account.
 
+### Play counts (QF App State `progress` collection)
+
+| Local source | Document | Shape | Merge |
+| --- | --- | --- | --- |
+| Daily listening history (`services/analytics/LocalAggregationStore.ts`, MMKV `analytics-aggregation`) | `progress/listening` | `{d, v: [[surah, mask]]}`: `d` is the newest local day number (days since 1970-01-01), bit `i` of `mask` is day `d - i`, 30 days | Union of days. A day counts once however many devices played the surah, so nothing is double counted and a repeated write changes nothing. At most 114 pairs, about 2 KB. |
+
+This is what "On repeat" in CarPlay and Android Auto counts: the days in the
+last 30 each surah got at least a minute of listening. Only those days sync,
+never the minutes, reciters or anything else in the daily history. The
+account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
+own history for display. Listening history isn't tied to an account, so a
+device remembers the account it last synced for (`qf-listening-owner-v1`):
+the first account takes the device's whole history, and a different account
+only days after the switch. Sign-out forgets the account's copy; the device's
+own history stays. Code: `services/library/qfListeningDays.ts` and
+`services/library/qfListeningSync.ts`. BFF allowlist:
+`src/routes/v1/qfLibraryDocuments.ts`. QF must enable the `progress`
+collection for the client first; until then sync skips it.
+
 ### Bookmarks, notes and reading progress (QF `/v1/sync`)
 
 | Local source | QF resource |
@@ -113,7 +132,6 @@ then they stay on the device.
 | Local source | Field | Belongs in |
 | --- | --- | --- |
 | `store/timestampStore.ts` | `followAlongEnabled` (Follow Along on or off, `follow-along-store`) | `settings/audio` |
-| `store/mushafSettingsStore.ts` | `recitationCheckMistakes`, `recitationMistakeHaptics`, `recitationHideText` | `settings/mushaf` |
 | `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts` | Reading aids per UI language (`readingAidsInOtherLanguages`) | A per-language field in `settings/mushaf` and `settings/adhkar` |
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and
@@ -124,12 +142,12 @@ calibration state, so they stay on the device.
 | Local source | Why it stays on the device |
 | --- | --- |
 | `services/player/store/recentlyPlayedStore.ts` | Listening history. "Continue on another device" is planned for later and will get its own document. |
-| `store/playCountStore.ts` | Listening history |
+| `store/playCountStore.ts` | Nothing writes it (`incrementPlayCount` has no caller) and nothing shows it. "On repeat" counts days from the daily listening history, which syncs as play counts (above). |
 | `services/player/store/downloadStore.ts` | Downloaded audio files exist only on this device |
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
-| `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`). Settings promises it stays on this phone. |
+| `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
@@ -139,8 +157,8 @@ calibration state, so they stay on the device.
 | `qf_sync_state`, `qf_sync_outbox`, `qf_sync_payload_blocks`, `qf_guest_imports`, `qf_note_conflicts`, `qf_highlight_sync` | Sync bookkeeping |
 
 Sync bookkeeping in AsyncStorage (`qf-library-sync-v1:*`,
-`qf-content-offered-v1:*`, and the settings metadata) is per account and never
-synced.
+`qf-content-offered-v1:*`, `qf-listening-sync-v1:*`, `qf-listening-owner-v1`,
+and the settings metadata) is per account or per device and never synced.
 
 ## Adding or changing synced data
 
