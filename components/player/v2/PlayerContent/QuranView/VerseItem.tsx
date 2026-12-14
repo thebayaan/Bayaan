@@ -4,6 +4,7 @@ import {
   Pressable,
   Text,
   View,
+  type AccessibilityActionEvent, // @ai
   type LayoutChangeEvent,
 } from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
@@ -41,6 +42,12 @@ import {
   VerseRowReflections,
   type UnitRowWord,
 } from './VerseUnitRowContent';
+import {
+  OPEN_REFLECTION_ACTION,
+  ReflectionLinkContext,
+  type ReflectionLink,
+  type RegisterReflectionLink,
+} from '@/components/mushaf/reflectionLinkAction';
 // @ai-end
 import {
   getEffectiveTranslationId,
@@ -293,6 +300,35 @@ export const VerseItem = memo<VerseItemProps>(
     // @ai — the same for a verse row's grids (one per Hafs verse it holds)
     const [selectedUnitWord, setSelectedUnitWord] =
       useState<UnitRowWord | null>(null);
+
+    // @ai-start
+    // RFC-018: VoiceOver reads this row as one element, so the inline
+    // reflection's link cannot be reached inside it; the row offers it as a
+    // custom action instead (reflectionLinkAction.ts).
+    const [reflectionLink, setReflectionLink] = useState<ReflectionLink | null>(
+      null,
+    );
+    const registerReflectionLink = useCallback<RegisterReflectionLink>(link => {
+      setReflectionLink(link);
+      return () =>
+        setReflectionLink(current => (current === link ? null : current));
+    }, []);
+    const reflectionActions = useMemo(
+      () =>
+        reflectionLink
+          ? [{name: OPEN_REFLECTION_ACTION, label: reflectionLink.label}]
+          : undefined,
+      [reflectionLink],
+    );
+    const handleAccessibilityAction = useCallback(
+      (event: AccessibilityActionEvent) => {
+        if (event.nativeEvent.actionName === OPEN_REFLECTION_ACTION) {
+          reflectionLink?.open();
+        }
+      },
+      [reflectionLink],
+    );
+    // @ai-end
 
     // Reset footnote and word highlight when cell is recycled by FlashList
     useEffect(() => {
@@ -680,7 +716,9 @@ export const VerseItem = memo<VerseItemProps>(
       <Pressable
         style={containerStyle}
         onPress={handlePress}
-        onLongPress={handleLongPress}>
+        onLongPress={handleLongPress}
+        accessibilityActions={reflectionActions} // @ai
+        onAccessibilityAction={handleAccessibilityAction}>
         {/* @ai — the unnumbered basmala row: no number, no actions */}
         {isUnnumbered ? null : (
           <View style={styles.verseInfoContainer}>
@@ -815,12 +853,15 @@ export const VerseItem = memo<VerseItemProps>(
          *  ReadingPageView) — intentional: a fork's reflections surface in
          *  every verse-list context. The noop + the toggle/provider gates
          *  inside the component keep it free for forks that don't opt in. */}
-        <VerseRowReflections // @ai — a verse row: per Hafs verse it owns
-          unitRow={unitRow} // @ai
-          surahNumber={verse.surah_number}
-          ayahNumber={verse.ayah_number}
-          rowKey={verseKey} // @ai — the list's key, for its visibility
-        />
+        {/* @ai — the card hands its link to this row (a11y action) */}
+        <ReflectionLinkContext.Provider value={registerReflectionLink}>
+          <VerseRowReflections // @ai — a verse row: per Hafs verse it owns
+            unitRow={unitRow} // @ai
+            surahNumber={verse.surah_number}
+            ayahNumber={verse.ayah_number}
+            rowKey={verseKey} // @ai — the list's key, for its visibility
+          />
+        </ReflectionLinkContext.Provider>
         {/* @ai — the transliteration spells the Hafs reading: never under a
          *  rewayah's text, where it would read as that rewayah's. */}
         {showTransliteration && isHafsText && verse.transliteration && (

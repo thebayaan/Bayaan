@@ -16,7 +16,13 @@
  * Screen readers read the excerpt as text; the link to the post is its own
  * "Read on QuranReflect" control.
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
@@ -26,6 +32,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+import {ReflectionLinkContext} from './reflectionLinkAction';
 import {
   reflectionsFailureHints,
   type CommunityReflection,
@@ -98,9 +105,25 @@ export const QuranReflectAyahReflection: React.FC<
   const handleOpen = useCallback(() => {
     if (reflection && isWebUrl) Linking.openURL(reflection.url);
   }, [isWebUrl, reflection]);
+  const isLesson = reflection?.type === 'lesson';
+  const openLabel = reflection
+    ? t(
+        isLesson
+          ? 'communityReflections.openLessonLabel'
+          : 'communityReflections.openLabel',
+        {author: reflection.author.name},
+      )
+    : '';
+
+  // The verse row is one element to VoiceOver, so it offers the link as an
+  // action of its own (see reflectionLinkAction.ts).
+  const registerLink = useContext(ReflectionLinkContext);
+  useEffect(() => {
+    if (!registerLink || !isWebUrl) return undefined;
+    return registerLink({label: openLabel, open: handleOpen});
+  }, [registerLink, isWebUrl, openLabel, handleOpen]);
 
   if (!reflection) return null;
-  const isLesson = reflection.type === 'lesson';
 
   // The whole card opens the post for a tap, but screen readers skip it as
   // a target (`accessible={false}`) so they read the heading, the excerpt
@@ -139,12 +162,7 @@ export const QuranReflectAyahReflection: React.FC<
         {isWebUrl && (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={t(
-              isLesson
-                ? 'communityReflections.openLessonLabel'
-                : 'communityReflections.openLabel',
-              {author: reflection.author.name},
-            )}
+            accessibilityLabel={openLabel}
             hitSlop={moderateScale(8)}
             onPress={handleOpen}>
             <Text style={styles.readOn} numberOfLines={1}>
@@ -176,7 +194,7 @@ const createStyles = (theme: Theme) =>
     label: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textSecondary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(6),

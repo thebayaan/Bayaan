@@ -40,6 +40,7 @@ jest.mock('@/hooks/useTheme', () => ({
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 
 import {createQuranReflectProvider} from '@/services/reflections/quranReflectProvider';
+import {ReflectionLinkContext} from '../reflectionLinkAction';
 import {
   FETCH_DELAY_MS,
   QuranReflectAyahReflection,
@@ -492,4 +493,31 @@ it('does not open a link that is not https', async () => {
   });
   expect(openURL).not.toHaveBeenCalled();
   openURL.mockRestore();
+});
+
+it('hands its link to the verse row, for VoiceOver, while it shows one', async () => {
+  mockProvider.mockResolvedValue([reflection({type: 'lesson'})]);
+  const unregister = jest.fn();
+  const register = jest.fn(() => unregister);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <ReflectionLinkContext.Provider value={register}>
+        <QuranReflectAyahReflection surahNumber={1} ayahNumber={1} />
+      </ReflectionLinkContext.Provider>,
+    );
+  });
+  expect(register).not.toHaveBeenCalled();
+  await dwell();
+  expect(register).toHaveBeenCalledTimes(1);
+  const [link] = register.mock.calls[0] as unknown as [
+    {label: string; open: () => void},
+  ];
+  expect(link.label).toBe("Open A Siddiqui's lesson on QuranReflect");
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  act(() => link.open());
+  expect(openURL).toHaveBeenCalledWith(reflection().url);
+  openURL.mockRestore();
+  act(() => tree.unmount());
+  expect(unregister).toHaveBeenCalledTimes(1);
 });
