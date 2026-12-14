@@ -50,10 +50,21 @@ module.exports = {
     {id: 'rewayat', enabled: true},
     {id: 'collection', enabled: true},
   ],
-  // RFC-018 — community-reflections seam. Bayaan ships no community-content
-  // backend, so both `communityReflectionsProvider` and
-  // `ayahCommunityReflectionsComponent` are left undefined: the whole
-  // surface (Mushaf-settings toggle, inline render, action-sheet row) stays
-  // off. A fork sets both to its own provider + render component (see
+  // RFC-018 — community reflections. Bayaan reads reviewed QuranReflect
+  // reflections through its backend (`GET /v1/qf/reflections`), so the
+  // Mushaf-settings toggle (off by default), the inline card under an ayah
+  // and the action-sheet row are on. A fork replaces both with its own
+  // provider and component, or deletes both to turn the surface off (see
   // docs/rfcs/018-community-reflections-provider.md).
+  //
+  // Getters, so the modules load on first use and not while this file is
+  // being evaluated: they import modules that import this file.
+  get communityReflectionsProvider() {
+    return require('../services/reflections/quranReflectProvider')
+      .quranReflectProvider;
+  },
+  get ayahCommunityReflectionsComponent() {
+    return require('../components/mushaf/QuranReflectAyahReflection')
+      .QuranReflectAyahReflection;
+  },
 };

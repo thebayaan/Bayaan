@@ -143,5 +143,10 @@
     "stoppedTitle": "توقفت المتابعة",
     "errorInterruption": "توقفت المتابعة لأن تطبيقًا آخر استخدم الصوت.",
     "errorMicSilent": "توقف الميكروفون. اضغط على الميكروفون للبدء من جديد."
+  },
+  "communityReflections": {
+    "title": "تأمّل",
+    "readOn": "اقرأ على QuranReflect",
+    "openLabel": "افتح تأمّل {{author}} على QuranReflect"
   }
 }

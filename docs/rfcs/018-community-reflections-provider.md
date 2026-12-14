@@ -6,6 +6,14 @@
 | Date   | 2026-06-01               |
 | Author | Omar Zarka (Qariah fork) |
 
+## Bayaan's own provider (December 2026)
+
+Bayaan now wires both slots itself (`config/branding.js`), with the QuranReflect data behind its backend rather than in the app, which keeps Alt 4's concern (QF credentials in Bayaan source) out of the binary:
+
+- `services/reflections/quranReflectProvider.ts` calls the Bayaan backend's `GET /v1/qf/reflections?verse_key=S:A&lang=…&sort=popular&limit=10` (API-key guarded). The backend reads the Quran Foundation gateway feed (`/quran-reflect/v1/posts/feed`) with its own `client_credentials` token (scope `post.read`) and the filters Quran.com uses for its ayah reflections tab: `tab=qdc`, `filter[verifiedOnly]=true`, `filter[postTypeIds]=1`. Languages are the app language, then English. The provider caches per ayah and language for five minutes and shares in-flight requests, so the inline card and the popup make one request.
+- `components/mushaf/QuranReflectAyahReflection.tsx` is the inline slot: the most popular reflection, four lines, its author, and a link to the post on QuranReflect. It renders nothing while loading, when an ayah has none, or on failure.
+- The toggle still defaults to off. It is not synced across devices yet (see `docs/architecture/sync-registry.md`).
+
 ## Summary
 
 Add two optional, paired `Branding` slots so a fork can surface community-authored reflections on an ayah without forking the verse-render path:

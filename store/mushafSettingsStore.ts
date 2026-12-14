@@ -133,8 +133,8 @@ interface MushafSettingsState {
   showThemes: boolean;
 
   // RFC-018 — inline community reflections under each ayah. Opt-in,
-  // default off. The toggle row only renders when a fork supplies
-  // `branding.communityReflectionsProvider`; inert for Bayaan.
+  // default off. The toggle row only renders when branding supplies
+  // `communityReflectionsProvider` (Bayaan: QuranReflect).
   showCommunityReflections: boolean;
   // Memorisation: while following the reader's recitation, ghost the page
   // text and reveal words as they are recited.

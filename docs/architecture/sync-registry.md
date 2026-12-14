@@ -114,6 +114,7 @@ then they stay on the device.
 | --- | --- | --- |
 | `store/timestampStore.ts` | `followAlongEnabled` (Follow Along on or off, `follow-along-store`) | `settings/audio` |
 | `store/mushafSettingsStore.ts` | `recitationCheckMistakes`, `recitationMistakeHaptics`, `recitationHideText` | `settings/mushaf` |
+| `store/mushafSettingsStore.ts` | `showCommunityReflections` (QuranReflect reflections under each ayah) | `settings/mushaf` |
 | `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts` | Reading aids per UI language (`readingAidsInOtherLanguages`) | A per-language field in `settings/mushaf` and `settings/adhkar` |
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and

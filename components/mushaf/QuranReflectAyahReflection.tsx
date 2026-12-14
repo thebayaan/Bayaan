@@ -1,0 +1,157 @@
+/**
+ * Bayaan's RFC-018 inline render slot (`branding.ayahCommunityReflectionsComponent`):
+ * the most popular reviewed QuranReflect reflection on an ayah, shown under
+ * its verse row when the reader turns on Community Reflections.
+ *
+ * Hot-path contract (RFC-018 §3): it never blocks the row (nothing renders
+ * until the provider answers, and nothing at all when the ayah has no
+ * reflections or the request fails), and it ignores a late answer for an ayah
+ * a recycled row no longer shows. The mount site wraps it in a silent error
+ * boundary.
+ */
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {Linking, Pressable, Text, View} from 'react-native';
+import Color from 'color';
+import {Feather} from '@expo/vector-icons';
+import {useTranslation} from 'react-i18next';
+import branding from '@/config/branding';
+import {useTheme} from '@/hooks/useTheme';
+import {latinLetterSpacing} from '@/utils/rtl';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
+import type {Theme} from '@/utils/themeUtils';
+import type {CommunityReflection} from '@/types/CommunityReflection';
+
+interface QuranReflectAyahReflectionProps {
+  surahNumber: number;
+  ayahNumber: number;
+}
+
+interface Loaded {
+  verseKey: string;
+  reflection: CommunityReflection | null;
+}
+
+export const QuranReflectAyahReflection: React.FC<
+  QuranReflectAyahReflectionProps
+> = ({surahNumber, ayahNumber}) => {
+  const {theme} = useTheme();
+  const {t} = useTranslation('reader');
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const verseKey = `${surahNumber}:${ayahNumber}`;
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+
+  useEffect(() => {
+    const provider = branding.communityReflectionsProvider;
+    if (!provider) return;
+    let current = true;
+    provider(surahNumber, ayahNumber)
+      .then(reflections => {
+        if (current) setLoaded({verseKey, reflection: reflections[0] ?? null});
+      })
+      .catch(() => {
+        if (current) setLoaded({verseKey, reflection: null});
+      });
+    return () => {
+      current = false;
+    };
+  }, [surahNumber, ayahNumber, verseKey]);
+
+  // A recycled row keeps the previous ayah's state until its own answer lands.
+  const reflection = loaded?.verseKey === verseKey ? loaded.reflection : null;
+  // Only web links may reach Linking.openURL.
+  const isWebUrl = reflection ? /^https:\/\//i.test(reflection.url) : false;
+  const handleOpen = useCallback(() => {
+    if (reflection && isWebUrl) Linking.openURL(reflection.url);
+  }, [isWebUrl, reflection]);
+
+  if (!reflection) return null;
+
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={t('communityReflections.openLabel', {
+        author: reflection.author.name,
+      })}
+      disabled={!isWebUrl}
+      onPress={handleOpen}
+      style={({pressed}) => [styles.card, pressed && styles.cardPressed]}>
+      <Text style={styles.label}>{t('communityReflections.title')}</Text>
+      <Text style={styles.body} numberOfLines={4}>
+        {reflection.body}
+      </Text>
+      <View style={styles.footer}>
+        <View style={styles.author}>
+          <Text style={styles.authorName} numberOfLines={1}>
+            {reflection.author.name}
+          </Text>
+          {reflection.author.verified && (
+            <Feather
+              name="check-circle"
+              size={moderateScale(11)}
+              color={Color(theme.colors.text).alpha(0.6).toString()}
+            />
+          )}
+        </View>
+        <Text style={styles.readOn} numberOfLines={1}>
+          {t('communityReflections.readOn')}
+        </Text>
+      </View>
+    </Pressable>
+  );
+};
+
+QuranReflectAyahReflection.displayName = 'QuranReflectAyahReflection';
+
+const createStyles = (theme: Theme) =>
+  ScaledSheet.create({
+    card: {
+      marginTop: verticalScale(10),
+      paddingVertical: moderateScale(10),
+      paddingHorizontal: moderateScale(12),
+      borderRadius: moderateScale(12),
+      backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
+      borderWidth: 1,
+      borderColor: Color(theme.colors.text).alpha(0.06).toString(),
+    },
+    cardPressed: {
+      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
+    },
+    label: {
+      fontSize: moderateScale(10.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      letterSpacing: latinLetterSpacing(1.2),
+      textTransform: 'uppercase',
+      marginBottom: verticalScale(6),
+    },
+    body: {
+      fontSize: moderateScale(13),
+      lineHeight: moderateScale(19),
+      color: Color(theme.colors.text).alpha(0.85).toString(),
+      fontFamily: 'Manrope-Regular',
+    },
+    footer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: moderateScale(10),
+      marginTop: verticalScale(8),
+    },
+    author: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(5),
+      flexShrink: 1,
+    },
+    authorName: {
+      fontSize: moderateScale(11.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+      flexShrink: 1,
+    },
+    readOn: {
+      fontSize: moderateScale(11.5),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.textSecondary,
+    },
+  });

@@ -9,8 +9,8 @@
  * (per RFC-018 §4). It renders the typed `CommunityReflection[]` directly.
  *
  * The action-sheet row is gated on `branding.communityReflectionsProvider`,
- * so Bayaan (no provider) never reaches this screen; the early-return below
- * is purely defensive.
+ * so a fork without a provider never reaches this screen; the early-return
+ * below is purely defensive.
  *
  * See docs/rfcs/018-community-reflections-provider.md.
  */
@@ -57,8 +57,8 @@ export const CommunityReflectionsContent: React.FC<
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
     if (!provider) {
-      // Bayaan (no provider) never reaches this screen — the EXPLORE row is
-      // gated — but stay defensive.
+      // A fork without a provider never reaches this screen — the EXPLORE
+      // row is gated — but stay defensive.
       setState({kind: 'loaded', data: []});
       return;
     }

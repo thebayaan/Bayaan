@@ -2,9 +2,9 @@
  * RFC-018 — community-reflections provider contract.
  *
  * A `CommunityReflectionsProvider` resolves community-authored reflections
- * for one ayah. Bayaan ships no provider (`branding.communityReflectionsProvider`
- * is undefined) → the entire community-reflections surface is off. A fork
- * (e.g. Qariah, backed by QuranReflect) supplies one to light it up without
+ * for one ayah. Bayaan supplies a QuranReflect provider
+ * (`services/reflections/quranReflectProvider.ts`); a fork supplies its own,
+ * or none, which turns the whole community-reflections surface off, without
  * forking the hot verse-render path.
  *
  * The provider owns filtering/sorting (verified-only, popular-sorted, top-N,

@@ -215,11 +215,12 @@ export interface Branding {
    * RFC-018 — optional fetcher for community-authored reflections on an
    * ayah. Paired with `ayahCommunityReflectionsComponent` below.
    *
-   * `undefined` (Bayaan default) → the entire community-reflections
-   * surface is off: the Mushaf-settings toggle row never renders, the
-   * inline slot returns nothing, and the action-sheet row is hidden.
-   * A fork supplies a provider (e.g. Qariah's QuranReflect-backed
-   * fetcher) to light it up without forking the verse-render path.
+   * `undefined` → the entire community-reflections surface is off: the
+   * Mushaf-settings toggle row never renders, the inline slot returns
+   * nothing, and the action-sheet row is hidden. Bayaan supplies a
+   * QuranReflect provider backed by its own backend
+   * (`services/reflections/quranReflectProvider.ts`); a fork replaces it
+   * or leaves it out.
    *
    * Resolves to a possibly-empty array of reflections for the
    * (surahNumber, ayahNumber). The provider owns filtering/sorting and
@@ -235,7 +236,8 @@ export interface Branding {
    * mounted under the Arabic line in the verse list when the user's
    * `MushafSettingsStore.showCommunityReflections` toggle is on.
    *
-   * `undefined` (Bayaan default) → nothing renders even if
+   * Bayaan supplies `QuranReflectAyahReflection`. `undefined` → nothing
+   * renders even if
    * `communityReflectionsProvider` is set (a fork can supply data
    * without inline UI, e.g. to power only the action-sheet popup). The
    * upstream default-noop `<AyahCommunityReflections />` wrapper checks

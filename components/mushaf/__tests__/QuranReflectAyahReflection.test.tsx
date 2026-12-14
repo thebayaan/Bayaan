@@ -1,0 +1,165 @@
+/**
+ * The inline QuranReflect card under an ayah: what it shows, that it shows
+ * nothing until and unless there is a reflection, that a recycled row never
+ * shows the previous ayah's reflection, and that only https links open.
+ */
+import React from 'react';
+import {Linking, Text} from 'react-native';
+import TestRenderer, {act} from 'react-test-renderer';
+import type {CommunityReflection} from '@/types/CommunityReflection';
+
+const mockProvider = jest.fn<
+  Promise<CommunityReflection[]>,
+  [number, number, string?]
+>();
+
+jest.mock('@/config/branding', () => ({
+  __esModule: true,
+  default: {
+    get communityReflectionsProvider() {
+      return mockProvider;
+    },
+  },
+}));
+jest.mock('@/hooks/useTheme', () => ({
+  useTheme: () => ({
+    theme: {
+      colors: {
+        text: '#111111',
+        textSecondary: '#555555',
+        textTertiary: '#777777',
+        background: '#ffffff',
+      },
+    },
+  }),
+}));
+jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+
+import {QuranReflectAyahReflection} from '../QuranReflectAyahReflection';
+
+function reflection(
+  overrides: Partial<CommunityReflection> = {},
+): CommunityReflection {
+  return {
+    id: '10023',
+    author: {name: 'A Siddiqui', handle: 'Asidd', verified: true},
+    body: 'Imagine sitting in a room that has no internet connection.',
+    likesCount: 142,
+    commentsCount: 4,
+    publishedAt: '2021-09-11T00:00:00.000Z',
+    url: 'https://quranreflect.com/posts/10023',
+    language: 'en',
+    ...overrides,
+  };
+}
+
+function deferred() {
+  let resolve!: (value: CommunityReflection[]) => void;
+  const promise = new Promise<CommunityReflection[]>(r => {
+    resolve = r;
+  });
+  return {promise, resolve};
+}
+
+function texts(tree: TestRenderer.ReactTestRenderer): string[] {
+  return tree.root
+    .findAll(node => node.type === Text)
+    .map(node => [node.props.children].flat().join(''));
+}
+
+async function render(surahNumber: number, ayahNumber: number) {
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <QuranReflectAyahReflection
+        surahNumber={surahNumber}
+        ayahNumber={ayahNumber}
+      />,
+    );
+  });
+  return tree;
+}
+
+beforeEach(() => {
+  mockProvider.mockReset();
+});
+
+it('shows the top reflection with its author and a QuranReflect link', async () => {
+  mockProvider.mockResolvedValue([
+    reflection(),
+    reflection({id: '2', body: 'Second'}),
+  ]);
+  const tree = await render(1, 1);
+
+  expect(mockProvider).toHaveBeenCalledWith(1, 1);
+  expect(texts(tree)).toEqual([
+    'Reflection',
+    'Imagine sitting in a room that has no internet connection.',
+    'A Siddiqui',
+    'Read on QuranReflect',
+  ]);
+  const link = tree.root.findByProps({accessibilityRole: 'link'});
+  expect(link.props.accessibilityLabel).toBe(
+    "Open A Siddiqui's reflection on QuranReflect",
+  );
+
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  act(() => {
+    link.props.onPress();
+  });
+  expect(openURL).toHaveBeenCalledWith('https://quranreflect.com/posts/10023');
+  openURL.mockRestore();
+});
+
+it('renders nothing while loading, for an ayah without reflections, or on failure', async () => {
+  const pending = deferred();
+  mockProvider.mockReturnValueOnce(pending.promise);
+  const loading = await render(2, 255);
+  expect(loading.toJSON()).toBeNull();
+
+  mockProvider.mockResolvedValueOnce([]);
+  expect((await render(2, 256)).toJSON()).toBeNull();
+
+  mockProvider.mockRejectedValueOnce(new Error('reflections_503'));
+  expect((await render(2, 257)).toJSON()).toBeNull();
+});
+
+it("never shows the previous ayah's reflection in a recycled row", async () => {
+  const first = deferred();
+  const second = deferred();
+  mockProvider
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const tree = await render(2, 255);
+
+  await act(async () => {
+    tree.update(
+      <QuranReflectAyahReflection surahNumber={2} ayahNumber={256} />,
+    );
+  });
+  await act(async () => {
+    first.resolve([reflection({body: 'Stale ayah 255'})]);
+  });
+  expect(tree.toJSON()).toBeNull();
+
+  await act(async () => {
+    second.resolve([reflection({body: 'Ayah 256'})]);
+  });
+  expect(texts(tree)).toContain('Ayah 256');
+  expect(texts(tree)).not.toContain('Stale ayah 255');
+});
+
+it('does not open a link that is not https', async () => {
+  mockProvider.mockResolvedValue([
+    reflection({url: 'intent://quranreflect.com/posts/10023'}),
+  ]);
+  const tree = await render(1, 2);
+  const link = tree.root.findByProps({accessibilityRole: 'link'});
+  expect(link.props.disabled).toBe(true);
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  act(() => {
+    link.props.onPress();
+  });
+  expect(openURL).not.toHaveBeenCalled();
+  openURL.mockRestore();
+});
