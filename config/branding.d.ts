@@ -260,6 +260,12 @@ export interface Branding {
   ayahCommunityReflectionsComponent?: ComponentType<{
     surahNumber: number;
     ayahNumber: number;
+    /**
+     * Whether the row is on screen. Lists mount rows ahead of the reader, so
+     * a slot that fetches should wait for `true`. Absent (older mount
+     * sites) means visible.
+     */
+    isVisible?: boolean; // @ai
   }>;
   /**
    * RFC-014 — strategy for wiring the player Mushaf FlashList's scroll

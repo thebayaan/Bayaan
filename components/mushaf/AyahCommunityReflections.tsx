@@ -26,10 +26,18 @@
 import React, {Component, type ErrorInfo, type ReactNode} from 'react';
 import branding from '@/config/branding';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {useRowVisible} from './reflectionsVisibility'; // @ai
 
 interface AyahCommunityReflectionsProps {
   surahNumber: number;
   ayahNumber: number;
+  // @ai-start
+  /**
+   * The list row holding this ayah (`verse.verse_key`), for the list's
+   * visibility (see reflectionsVisibility.ts). Defaults to "S:A".
+   */
+  rowKey?: string;
+  // @ai-end
 }
 
 interface SilentBoundaryState {
@@ -78,6 +86,7 @@ class SilentReflectionsBoundary extends Component<
 export function AyahCommunityReflections({
   surahNumber,
   ayahNumber,
+  rowKey, // @ai
 }: AyahCommunityReflectionsProps) {
   // Static module constants only — NO hook. On Bayaan (neither the render slot
   // nor the provider is wired) this returns before any Zustand subscription, so
@@ -91,6 +100,7 @@ export function AyahCommunityReflections({
     <AyahCommunityReflectionsSlot
       surahNumber={surahNumber}
       ayahNumber={ayahNumber}
+      rowKey={rowKey} // @ai
     />
   );
 }
@@ -105,10 +115,12 @@ AyahCommunityReflections.displayName = 'AyahCommunityReflections';
 function AyahCommunityReflectionsSlot({
   surahNumber,
   ayahNumber,
+  rowKey, // @ai
 }: AyahCommunityReflectionsProps) {
   const showCommunityReflections = useMushafSettingsStore(
     s => s.showCommunityReflections,
   );
+  const isVisible = useRowVisible(rowKey ?? `${surahNumber}:${ayahNumber}`); // @ai
 
   // The outer guard already proved this is defined; re-read for the typed
   // render and narrow.
@@ -118,7 +130,11 @@ function AyahCommunityReflectionsSlot({
 
   return (
     <SilentReflectionsBoundary verseKey={`${surahNumber}:${ayahNumber}`}>
-      <SlotComponent surahNumber={surahNumber} ayahNumber={ayahNumber} />
+      <SlotComponent
+        surahNumber={surahNumber}
+        ayahNumber={ayahNumber}
+        isVisible={isVisible} // @ai
+      />
     </SilentReflectionsBoundary>
   );
 }

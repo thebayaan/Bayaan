@@ -819,6 +819,7 @@ export const VerseItem = memo<VerseItemProps>(
           unitRow={unitRow} // @ai
           surahNumber={verse.surah_number}
           ayahNumber={verse.ayah_number}
+          rowKey={verseKey} // @ai — the list's key, for its visibility
         />
         {/* @ai — the transliteration spells the Hafs reading: never under a
          *  rewayah's text, where it would read as that rewayah's. */}

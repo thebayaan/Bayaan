@@ -7,8 +7,9 @@
  * Hot-path contract (RFC-018 §3): it never blocks the row (nothing renders
  * until the provider answers, and nothing at all when the ayah has no
  * reflections or the request fails), and it ignores a late answer for an ayah
- * a recycled row no longer shows. It asks only once a row has stayed on
- * screen for `FETCH_DELAY_MS`, so a fast scroll past many ayahs sends no
+ * a recycled row no longer shows. It asks only once its row has been on
+ * screen (`isVisible`, from the list's viewability) for `FETCH_DELAY_MS`, so
+ * rows drawn ahead of the reader and a fast scroll past many ayahs send no
  * requests. The mount site wraps it in a silent error
  * boundary.
  *
@@ -27,12 +28,14 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import type {CommunityReflection} from '@/types/CommunityReflection';
 
-/** How long a row must stay mounted before it asks for its reflection. */
+/** How long a row must stay on screen before it asks for its reflection. */
 export const FETCH_DELAY_MS = 400;
 
 interface QuranReflectAyahReflectionProps {
   surahNumber: number;
   ayahNumber: number;
+  /** Whether the row is on screen (RFC-018 slot prop); absent means yes. */
+  isVisible?: boolean;
 }
 
 interface Loaded {
@@ -42,16 +45,19 @@ interface Loaded {
 
 export const QuranReflectAyahReflection: React.FC<
   QuranReflectAyahReflectionProps
-> = ({surahNumber, ayahNumber}) => {
+> = ({surahNumber, ayahNumber, isVisible = true}) => {
   const {theme} = useTheme();
   const {t} = useTranslation('reader');
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const answered = loaded?.verseKey === verseKey;
 
+  // The wait runs only while the row is on screen: a row drawn ahead of the
+  // reader, or one scrolled away before the wait ends, asks for nothing.
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
-    if (!provider) return;
+    if (!provider || !isVisible || answered) return;
     let current = true;
     const timer = setTimeout(() => {
       provider(surahNumber, ayahNumber)
@@ -68,7 +74,7 @@ export const QuranReflectAyahReflection: React.FC<
       current = false;
       clearTimeout(timer);
     };
-  }, [surahNumber, ayahNumber, verseKey]);
+  }, [surahNumber, ayahNumber, verseKey, isVisible, answered]);
 
   // A recycled row keeps the previous ayah's state until its own answer lands.
   const reflection = loaded?.verseKey === verseKey ? loaded.reflection : null;

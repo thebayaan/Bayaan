@@ -11,7 +11,7 @@
 Bayaan now wires both slots itself (`config/branding.js`), with the QuranReflect data behind its backend rather than in the app, which keeps Alt 4's concern (QF credentials in Bayaan source) out of the binary:
 
 - `services/reflections/quranReflectProvider.ts` calls the Bayaan backend (the QF BFF: `branding.qfBffBase`, else `EXPO_PUBLIC_BAYAAN_API_URL`) at `GET /v1/qf/reflections?verse_key=S:A&lang=…&sort=popular&limit=10` (API-key guarded). The backend reads the Quran Foundation gateway feed (`/quran-reflect/v1/posts/feed`) with its own `client_credentials` token (scope `post.read`) and the filters Quran.com uses for its ayah reflections tab: `tab=qdc`, `filter[verifiedOnly]=true`, `filter[postTypeIds]=1`. The app sends its own language; the backend asks QuranReflect for that language only (`filter[strictLanguages]=true`) and returns the English reflections when an ayah has none in it. The provider caches per ayah and language for five minutes and shares in-flight requests, so the inline card and the popup make one request. After a failure it does not ask for that ayah again for a minute and pauses every request for the backend's `Retry-After` (30 seconds without one, 15 minutes at most); a refused API key or reflections turned off on the backend stop requests for the session. The popup passes the provider's new optional `{refresh: true}` (`CommunityReflectionsRequestOptions`), so opening it, or its Retry button, asks again past that backoff.
-- `components/mushaf/QuranReflectAyahReflection.tsx` is the inline slot. A row asks only after it has stayed on screen for 400 ms, so a fast scroll sends no requests. It shows the most popular reflection, four lines, its author, and a separate "Read on QuranReflect" link to the post, so screen readers read the excerpt as text. It renders nothing while loading, when an ayah has none, or on failure.
+- `components/mushaf/QuranReflectAyahReflection.tsx` is the inline slot. A row asks only after it has been on screen (`isVisible`) for 400 ms without a break, so rows drawn ahead of the reader, neighbouring pages and a fast scroll send no requests. It shows the most popular reflection, four lines, its author, and a separate "Read on QuranReflect" link to the post, so screen readers read the excerpt as text. It renders nothing while loading, when an ayah has none, or on failure.
 - The toggle still defaults to off. It is not synced across devices yet (see `docs/architecture/sync-registry.md`).
 
 ## Summary
@@ -94,6 +94,8 @@ export interface Branding {
   ayahCommunityReflectionsComponent?: ComponentType<{
     surahNumber: number;
     ayahNumber: number;
+    /** Whether the row is on screen; absent means visible. See §3. */
+    isVisible?: boolean;
   }>;
 }
 ```
@@ -110,6 +112,7 @@ Upstream ships a default-noop `<AyahCommunityReflections />` that returns `null`
 
 - **Non-blocking.** The render slot MUST NOT block the list item's render. It fetches asynchronously and renders an empty/placeholder state until data resolves; it never does synchronous I/O in render.
 - **Recycling-tolerant.** FlashList recycles `VerseItem` instances — the slot MUST tolerate rapid mount/unmount and `(surahNumber, ayahNumber)` prop churn as a row is reused for a different ayah. In-flight requests for a now-stale ayah MUST be ignored/aborted (key the fetch on the current ayah; drop late responses for a key that no longer matches the mounted props), so a recycled row never shows the previous ayah's reflections.
+- **Fetch only what is on screen.** The lists mount rows the reader cannot see: the player list and `ContinuousListView` draw ahead of the viewport, and the paged reader keeps neighbouring pages mounted, each with all its verses. Mount time is therefore not a signal of interest. The slot receives `isVisible`: the FlashLists publish their viewable rows (`onViewableItemsChanged`, `VERTICAL_READER_VIEWABILITY`) and the paged reader marks only the current page visible (`components/mushaf/reflectionsVisibility.ts`). A slot that fetches SHOULD start only while `isVisible` is true and cancel when it turns false. The prop is optional and absent means visible, so a fork's slot that ignores it behaves as before.
 - **ErrorBoundary at the mount site (recommended).** Because this slot does I/O — unlike RFC-008's slot, which deferred the ErrorBoundary — a throw in a fork's component would otherwise unmount the verse row. Wrapping the slot in an ErrorBoundary at the mount site in `VerseItem` is recommended so a provider/component failure degrades to "no reflections on this ayah" rather than a blank verse. This closes the gap RFC-008 left open, which is more acute here.
 
 ### 4. Action-sheet entry (optional, same gate)

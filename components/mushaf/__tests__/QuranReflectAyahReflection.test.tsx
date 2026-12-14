@@ -119,6 +119,54 @@ it('asks only after the row has stayed for the delay', async () => {
   expect(texts(tree)).toContain('A Siddiqui');
 });
 
+it('waits while the row is off screen and asks once it has been visible for the delay', async () => {
+  mockProvider.mockResolvedValue([reflection()]);
+  const card = (isVisible: boolean) => (
+    <QuranReflectAyahReflection
+      surahNumber={1}
+      ayahNumber={1}
+      isVisible={isVisible}
+    />
+  );
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(card(false));
+  });
+  // Drawn ahead of the reader: never asks, however long it stays mounted.
+  await dwell(10_000);
+  expect(mockProvider).not.toHaveBeenCalled();
+
+  // Scrolled into view, then away before the wait ends: still nothing.
+  await act(async () => {
+    tree.update(card(true));
+  });
+  await dwell(FETCH_DELAY_MS - 100);
+  await act(async () => {
+    tree.update(card(false));
+  });
+  await dwell(FETCH_DELAY_MS);
+  expect(mockProvider).not.toHaveBeenCalled();
+
+  // On screen for the whole wait: asks once.
+  await act(async () => {
+    tree.update(card(true));
+  });
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(texts(tree)).toContain('A Siddiqui');
+
+  // Leaving and coming back keeps the answer and asks nothing more.
+  await act(async () => {
+    tree.update(card(false));
+  });
+  await act(async () => {
+    tree.update(card(true));
+  });
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(texts(tree)).toContain('A Siddiqui');
+});
+
 it('sends nothing for rows scrolled past or recycled within the delay', async () => {
   mockProvider.mockResolvedValue([reflection()]);
   let tree!: TestRenderer.ReactTestRenderer;

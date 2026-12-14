@@ -9,6 +9,12 @@ import React, {
 } from 'react';
 import {View} from 'react-native';
 import {FlashList, type FlashListRef} from '@shopify/flash-list';
+// @ai-start
+import {
+  RowVisibilityContext,
+  RowVisibilityStore,
+} from '../reflectionsVisibility';
+// @ai-end
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -422,9 +428,17 @@ const ContinuousListView = forwardRef<
       return 0;
     }, [initialPage, unitList]);
 
+    // RFC-018: the rows on screen, for the reflections slot.
+    const [rowVisibility] = useState(() => new RowVisibilityStore()); // @ai
+
     // Track viewable items for surah/page updates
     const onViewableItemsChanged = useCallback(
-      ({viewableItems}: {viewableItems: Array<{item: ContinuousListItem}>}) => {
+      ({
+        viewableItems,
+      }: {
+        viewableItems: Array<{item: ContinuousListItem; key: string}>;
+      }) => {
+        rowVisibility.setVisibleRows(viewableItems.map(token => token.key)); // @ai
         if (viewableItems.length === 0) return;
         const firstItem = viewableItems[0].item;
         if (firstItem.type === 'surah_header') {
@@ -443,7 +457,12 @@ const ContinuousListView = forwardRef<
           if (page) onCurrentPageChange?.(page);
         }
       },
-      [onCurrentSurahChange, onCurrentPageChange, loadAnnotationsForSurah],
+      [
+        onCurrentSurahChange,
+        onCurrentPageChange,
+        loadAnnotationsForSurah,
+        rowVisibility, // @ai
+      ],
     );
 
     const renderItem = useCallback(
@@ -575,25 +594,28 @@ const ContinuousListView = forwardRef<
     // @ai-end
 
     return (
-      <FlashList
-        ref={flashListRef}
-        data={unitList ? unitList.items : items} // @ai
-        renderItem={renderItem}
-        extraData={`${(unitList ? bandKeys : playbackVerseKeys).join(',')}-${selectedKeys.join(',')}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${versesVersion}`} // @ai
-        getItemType={getItemType}
-        keyExtractor={keyExtractor}
-        initialScrollIndex={initialScrollIndex}
-        contentContainerStyle={{
-          paddingTop: insets.top + verticalScale(60),
-          paddingBottom: insets.bottom + verticalScale(80),
-          paddingHorizontal: sidePadding,
-        }}
-        showsVerticalScrollIndicator={false}
-        scrollsToTop={scrollsToTop}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={VERTICAL_READER_VIEWABILITY}
-        onLoad={handleListLoad} // @ai
-      />
+      // @ai — the slot's visibility (RFC-018)
+      <RowVisibilityContext.Provider value={rowVisibility}>
+        <FlashList
+          ref={flashListRef}
+          data={unitList ? unitList.items : items} // @ai
+          renderItem={renderItem}
+          extraData={`${(unitList ? bandKeys : playbackVerseKeys).join(',')}-${selectedKeys.join(',')}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${versesVersion}`} // @ai
+          getItemType={getItemType}
+          keyExtractor={keyExtractor}
+          initialScrollIndex={initialScrollIndex}
+          contentContainerStyle={{
+            paddingTop: insets.top + verticalScale(60),
+            paddingBottom: insets.bottom + verticalScale(80),
+            paddingHorizontal: sidePadding,
+          }}
+          showsVerticalScrollIndicator={false}
+          scrollsToTop={scrollsToTop}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={VERTICAL_READER_VIEWABILITY}
+          onLoad={handleListLoad} // @ai
+        />
+      </RowVisibilityContext.Provider>
     );
   },
 );
