@@ -93,7 +93,6 @@ jest.mock('../components/SurahList', () => ({
   SurahListTableHeader: () => null,
   TABLE_MIN_WIDTH: 720,
 }));
-jest.mock('../components/SearchView', () => ({SearchView: () => null}));
 jest.mock('../components/NavigationButtons', () => ({
   NavigationButtons: () => null,
 }));
