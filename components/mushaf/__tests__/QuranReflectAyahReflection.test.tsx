@@ -61,8 +61,11 @@ function deferred() {
   return {promise, resolve};
 }
 
-function texts(tree: TestRenderer.ReactTestRenderer): string[] {
-  return tree.root
+function texts(
+  tree: TestRenderer.ReactTestRenderer | TestRenderer.ReactTestInstance,
+): string[] {
+  const root = 'root' in tree ? tree.root : tree;
+  return root
     .findAll(node => node.type === Text)
     .map(node => [node.props.children].flat().join(''));
 }
@@ -103,12 +106,45 @@ it('shows the top reflection with its author and a QuranReflect link', async () 
     "Open A Siddiqui's reflection on QuranReflect",
   );
 
+  const card = tree.root.findByProps({accessible: false});
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   act(() => {
     link.props.onPress();
   });
-  expect(openURL).toHaveBeenCalledWith('https://quranreflect.com/posts/10023');
+  act(() => {
+    card.props.onPress();
+  });
+  expect(openURL).toHaveBeenNthCalledWith(
+    1,
+    'https://quranreflect.com/posts/10023',
+  );
+  expect(openURL).toHaveBeenNthCalledWith(
+    2,
+    'https://quranreflect.com/posts/10023',
+  );
   openURL.mockRestore();
+});
+
+it('leaves the excerpt and author readable by screen readers', async () => {
+  mockProvider.mockResolvedValue([reflection()]);
+  const tree = await render(1, 1);
+
+  // The card is a tap target only; it does not fold its text into one label.
+  const card = tree.root.findByProps({accessible: false});
+  expect(card.props.accessibilityLabel).toBeUndefined();
+  expect(texts(card)).toContain(
+    'Imagine sitting in a room that has no internet connection.',
+  );
+  // The only labelled control is the link, and it holds just its own text.
+  const link = tree.root.findByProps({accessibilityRole: 'link'});
+  expect(texts(link)).toEqual(['Read on QuranReflect']);
+  expect(
+    tree.root.findAll(
+      node =>
+        typeof node.type === 'string' &&
+        node.props.accessibilityLabel !== undefined,
+    ),
+  ).toHaveLength(1);
 });
 
 it('renders nothing while loading, for an ayah without reflections, or on failure', async () => {
@@ -154,11 +190,13 @@ it('does not open a link that is not https', async () => {
     reflection({url: 'intent://quranreflect.com/posts/10023'}),
   ]);
   const tree = await render(1, 2);
-  const link = tree.root.findByProps({accessibilityRole: 'link'});
-  expect(link.props.disabled).toBe(true);
+  expect(tree.root.findAllByProps({accessibilityRole: 'link'})).toHaveLength(0);
+  expect(texts(tree)).not.toContain('Read on QuranReflect');
+  const card = tree.root.findByProps({accessible: false});
+  expect(card.props.disabled).toBe(true);
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   act(() => {
-    link.props.onPress();
+    card.props.onPress();
   });
   expect(openURL).not.toHaveBeenCalled();
   openURL.mockRestore();

@@ -8,6 +8,9 @@
  * reflections or the request fails), and it ignores a late answer for an ayah
  * a recycled row no longer shows. The mount site wraps it in a silent error
  * boundary.
+ *
+ * Screen readers read the excerpt as text; the link to the post is its own
+ * "Read on QuranReflect" control.
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
@@ -66,12 +69,12 @@ export const QuranReflectAyahReflection: React.FC<
 
   if (!reflection) return null;
 
+  // The whole card opens the post for a tap, but screen readers skip it as
+  // a target (`accessible={false}`) so they read the heading, the excerpt
+  // and the author, then reach the separate "Read on QuranReflect" link.
   return (
     <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={t('communityReflections.openLabel', {
-        author: reflection.author.name,
-      })}
+      accessible={false}
       disabled={!isWebUrl}
       onPress={handleOpen}
       style={({pressed}) => [styles.card, pressed && styles.cardPressed]}>
@@ -92,9 +95,19 @@ export const QuranReflectAyahReflection: React.FC<
             />
           )}
         </View>
-        <Text style={styles.readOn} numberOfLines={1}>
-          {t('communityReflections.readOn')}
-        </Text>
+        {isWebUrl && (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={t('communityReflections.openLabel', {
+              author: reflection.author.name,
+            })}
+            hitSlop={moderateScale(8)}
+            onPress={handleOpen}>
+            <Text style={styles.readOn} numberOfLines={1}>
+              {t('communityReflections.readOn')}
+            </Text>
+          </Pressable>
+        )}
       </View>
     </Pressable>
   );
