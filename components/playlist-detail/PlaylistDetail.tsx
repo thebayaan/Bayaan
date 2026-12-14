@@ -1,4 +1,5 @@
 import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react';
+import {ActionGlyph} from '@/components/ActionRow'; // @ai
 import {
   View,
   Text,
@@ -33,7 +34,6 @@ import {
   PANEL_ART_SIZE,
   PanelRow,
 } from '@/components/collection/CollectionPanel';
-import {PlayIcon, ShuffleIcon} from '@/components/Icons';
 import {flipX} from '@/utils/rtl';
 // @ai-end
 import {useRouter} from 'expo-router';
@@ -74,7 +74,7 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
   const {theme} = useTheme();
   const listBottomPadding = useLibraryListBottomPadding(); // @ai
   const router = useRouter();
-  const {t} = useTranslation(['collection', 'common']);
+  const {t} = useTranslation(['collection', 'common', 'sheets']);
   const nativeMenus = useNativeOptionsMenu(); // @ai
   const {
     getPlaylist,
@@ -518,10 +518,13 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
         }
         primary={{
           label: t('collectionScreen.actions.playAll'),
+          shortLabel: t('common:actions.play'),
           icon: (
-            <PlayIcon
+            <ActionGlyph
+              symbol="play.fill"
+              fallback="play"
+              size={17}
               color={theme.colors.background}
-              size={moderateScale(15)}
             />
           ),
           onPress: handlePlayAll,
@@ -531,10 +534,33 @@ const PlaylistDetail: React.FC<PlaylistDetailProps> = ({id}) => {
           {
             label: t('common:actions.shuffle'),
             icon: (
-              <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
+              <ActionGlyph
+                symbol="shuffle"
+                fallback="shuffle"
+                color={theme.colors.text}
+              />
             ),
             onPress: handleShuffle,
             disabled: !hasItems,
+          },
+          // @ai: Download on the right, as on Loved. The sheet opens and
+          // starts at once so it shows the progress.
+          {
+            label: t('sheets:playlistContext.download'),
+            icon: (
+              <ActionGlyph
+                symbol="arrow.down"
+                fallback="arrow-down"
+                color={theme.colors.text}
+              />
+            ),
+            onPress: () => {
+              if (!playlistOptions) return;
+              showSheet('playlist-context', {
+                payload: {...playlistOptions, startDownload: true},
+              });
+            },
+            disabled: !hasItems || !playlistOptions,
           },
         ]}
         actions={

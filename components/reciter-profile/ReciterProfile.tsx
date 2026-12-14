@@ -864,9 +864,20 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
 
   const handleToggleFavorite = useCallback(() => {
     if (reciter) {
+      // @ai: say what the + / checkmark did, named, as Apple Music does.
+      const wasFavorite = isFavoriteReciter(reciter.id);
       toggleFavorite(reciter);
+      showToast(
+        t(
+          wasFavorite
+            ? 'reciterProfile.removedFromFavorites'
+            : 'reciterProfile.addedToFavorites',
+        ),
+        getReciterDisplayName(reciter),
+        wasFavorite ? 'none' : 'done',
+      );
     }
-  }, [reciter, toggleFavorite]);
+  }, [reciter, toggleFavorite, isFavoriteReciter, t]);
 
   const handleRewayatChange = useCallback(
     (rewayatId: string) => {
@@ -978,6 +989,17 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     },
     [setReciterViewModeSetting],
   );
+  // Download all moves into this menu, where the action row is only
+  // Shuffle, Play and + (phones and iPad alike).
+  const menuDownload = useMemo(
+    () => ({
+      onPress: handleDownloadAll,
+      isDownloading: isDownloadingAll,
+      progress: downloadAllProgress,
+      allDownloaded,
+    }),
+    [handleDownloadAll, isDownloadingAll, downloadAllProgress, allDownloaded],
+  );
   const viewMenu =
     nativeMenusAvailable && activeTab !== 'uploads' ? (
       <ReciterViewMenu
@@ -987,6 +1009,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
         onViewModeChange={setViewModeTo}
         onSortChange={changeSortOption}
         onToggleLovedOnly={toggleShowLovedOnly}
+        download={menuDownload}
       />
     ) : null;
   // @ai-end
@@ -1384,6 +1407,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                       isDownloadingAll={isDownloadingAll}
                       downloadAllProgress={downloadAllProgress}
                       allDownloaded={allDownloaded}
+                      showDownload={!nativeMenusAvailable}
                     />
                   </View>
                 </>

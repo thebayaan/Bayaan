@@ -113,5 +113,9 @@ export interface ActionButtonsProps {
   downloadAllProgress?: number;
   /** Whether every surah in the current view is already downloaded. */
   allDownloaded?: boolean;
+  /** Show Download all as a circle in the row. Off where the header menu holds it. */
+  showDownload?: boolean;
+  /** Centred under a centred header, or from the start beside the iPad photo. */
+  align?: 'center' | 'start';
   // @ai-end
 }
