@@ -50,6 +50,7 @@ import {
 import {migrateLegacyTranslations} from './translationMigration';
 import {createWbwInstaller, type WbwHost} from './wbwInstaller'; // @ai
 import {onWordByWordUsed, wasWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
+import {notifyManifestLoaded} from './manifestEvents'; // @ai
 
 export {
   isEngineManagingTafsir,
@@ -251,6 +252,8 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
     if (outcome === 'error' || outcome === undefined) {
       checkBlockedUntil = active.now() + FAILED_CHECK_THROTTLE_MS;
     }
+    // A new catalog (the word-by-word picker lists what it offers). @ai
+    if (seen.manifest) notifyManifestLoaded(); // @ai
   }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai

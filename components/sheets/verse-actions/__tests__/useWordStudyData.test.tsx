@@ -40,6 +40,7 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {irabDataService} from '@/services/irab/IrabDataService';
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import {quotableWord} from '@/services/irab/irabFormat'; // @ai
+import {bumpWbwDataVersion} from '@/services/wbw/useWbwDataVersion'; // @ai
 import type {WordStudyPart} from '../verseUnitScreens';
 import {
   hafsWordText, // @ai
@@ -350,6 +351,31 @@ describe('useWordStudyData', () => {
     if (data.status !== 'ready') throw new Error('not ready');
     expect(data.parts[0].part.verseKey).toBe('1:6');
   });
+
+  // @ai-start
+  it('loads the words again when an edition lands, keeping the old ones meanwhile', async () => {
+    withData(['1:5']);
+    const probe = renderData([{verseKey: '1:5', caption: 'none'}]);
+    await settle();
+    const before = probe.latest();
+    if (before.status !== 'ready') throw new Error('not ready');
+    expect(before.parts[0].words.wbw[0].translation).toBe('t1');
+
+    mockWbw.set(
+      '1:5',
+      wbwOf('1:5').map(word => ({...word, translation: `u${word.position}`})),
+    );
+    const shown = probe.seen.length;
+    act(() => bumpWbwDataVersion());
+    await settle();
+    expect(probe.seen.slice(shown).map(data => data.status)).not.toContain(
+      'loading',
+    );
+    const after = probe.latest();
+    if (after.status !== 'ready') throw new Error('not ready');
+    expect(after.parts[0].words.wbw[0].translation).toBe('u1');
+  });
+  // @ai-end
 
   it('signs the parts by content', () => {
     expect(

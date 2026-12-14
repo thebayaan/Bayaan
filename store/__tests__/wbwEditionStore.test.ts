@@ -5,10 +5,11 @@
  * installed for the picker.
  */
 const mockInstallContent = jest.fn<Promise<void>, [string]>();
+const mockOffered: {current: unknown[] | null} = {current: null};
 jest.mock('@/services/content/contentSync', () => ({
-  getOfferedContent: jest.fn(async () => null),
+  getOfferedContent: jest.fn(async () => mockOffered.current),
   installContent: (key: string) => mockInstallContent(key),
-  isEngineManagingWordByWord: () => false,
+  isEngineManagingWordByWord: () => true,
 }));
 type Edition = {key: string; name: string; language: string};
 const mockReads: Array<(editions: Edition[]) => void> = [];
@@ -22,6 +23,7 @@ jest.mock('@/services/wbw/WbwContentDbService', () => ({
 }));
 
 import {useWbwEditionStore} from '../wbwEditionStore';
+import {notifyManifestLoaded} from '@/services/content/manifestEvents';
 
 const ALBANIAN: Edition = {
   key: 'qf:word_by_word_translations:1011',
@@ -35,6 +37,7 @@ async function flush(): Promise<void> {
 
 beforeEach(() => {
   mockReads.length = 0;
+  mockOffered.current = null;
   mockInstallContent.mockReset().mockResolvedValue(undefined);
   useWbwEditionStore.setState({installed: [], installingId: null});
 });
@@ -69,4 +72,22 @@ it('a load started before a pick does not undo the picked install', async () => 
   expect(useWbwEditionStore.getState().installed.map(e => e.id)).toEqual([
     '1011',
   ]);
+});
+
+it('relists the offered languages after each manifest check', async () => {
+  useWbwEditionStore.setState({offered: null});
+  mockOffered.current = [
+    {
+      key: ALBANIAN.key,
+      id: '1011',
+      meta: {name: ALBANIAN.name, language: 'albanian'},
+      bytes: 72_772,
+    },
+  ];
+  notifyManifestLoaded();
+  await flush();
+  expect(mockReads).toHaveLength(1);
+  mockReads[0]([]);
+  await flush();
+  expect(useWbwEditionStore.getState().offered).toEqual(mockOffered.current);
 });

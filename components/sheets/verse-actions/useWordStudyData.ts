@@ -26,6 +26,7 @@ import {
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat'; // @ai
 import {wbwDataService} from '@/services/wbw/WBWDataService';
 import {noteWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
+import {useWbwDataVersion} from '@/services/wbw/useWbwDataVersion'; // @ai
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import type {VerseWordStudy} from '@/services/wordStudy/wordStudyFormat';
 import type {WordStudyPart} from './verseUnitScreens';
@@ -170,7 +171,8 @@ type LoadResult =
  * The words of the selection's parts. Loads every part in parallel, after
  * the word-by-word database is open and the Hafs words are in memory; an
  * i'rab failure gives that part `irab: null`, any other failure gives
- * 'error' with a retry. Reloads only when the parts change in content.
+ * 'error' with a retry. Reloads only when the parts change in content, or
+ * when the word-by-word data changes (an edition installed or chosen). @ai
  */
 export function useWordStudyData(
   parts: readonly WordStudyPart[],
@@ -180,6 +182,9 @@ export function useWordStudyData(
   partsRef.current = parts;
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<LoadResult | null>(null);
+  // An edition installed (or chosen) while the sheet is open: load the
+  // words again. The shown result stays until the new one lands. @ai
+  const wbwVersion = useWbwDataVersion(); // @ai
 
   useEffect(() => {
     let cancelled = false;
@@ -195,7 +200,7 @@ export function useWordStudyData(
     return () => {
       cancelled = true;
     };
-  }, [signature, attempt]);
+  }, [signature, attempt, wbwVersion]); // @ai: wbwVersion reloads the words
 
   const retry = useCallback(() => setAttempt(a => a + 1), []);
 

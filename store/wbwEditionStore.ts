@@ -11,6 +11,7 @@ import {
   wbwContentDbService,
   type WbwEdition,
 } from '@/services/wbw/WbwContentDbService';
+import {subscribeManifestLoaded} from '@/services/content/manifestEvents';
 import {subscribeWbwDataVersion} from '@/services/wbw/useWbwDataVersion';
 import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
 import {noteWordByWordUsed} from '@/services/wbw/wbwUsage';
@@ -111,11 +112,14 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
   },
 }));
 
-// An install or withdrawal by content sync (or a manifest check) changes
-// what the picker lists: reload whenever the reader's words may change.
-subscribeWbwDataVersion(() => {
+// An install or withdrawal by content sync changes what the picker lists,
+// and so does a manifest check offering other languages: reload on both.
+// Overlapping reloads keep only the newest result (see load).
+function reload(): void {
   useWbwEditionStore
     .getState()
     .load()
     .catch(() => undefined);
-});
+}
+subscribeWbwDataVersion(reload);
+subscribeManifestLoaded(reload);

@@ -30,6 +30,7 @@ interface MockState {
   wbwUsed: boolean;
   wbwUsedListeners: (() => void)[];
   network: string;
+  manifestNotices: number;
   // @ai-end
   downloaded: jest.Mock<Promise<{identifier: string}[]>, []>;
   // translations.db rows, the selected edition and the removal notice
@@ -77,6 +78,11 @@ jest.mock('@react-native-community/netinfo', () => ({
   default: {fetch: async () => ({type: mockState.network})}, // @ai
 }));
 // @ai-start
+jest.mock('../manifestEvents', () => ({
+  notifyManifestLoaded: () => {
+    mockState.manifestNotices += 1;
+  },
+}));
 jest.mock('@/services/wbw/wbwUsage', () => ({
   wasWordByWordUsed: () => mockState.wbwUsed,
   onWordByWordUsed: (listener: () => void) => {
@@ -289,6 +295,7 @@ beforeEach(() => {
     wbwUsed: false,
     wbwUsedListeners: [],
     network: 'wifi',
+    manifestNotices: 0,
     // @ai-end
     api: {
       fetchManifest: jest.fn(
@@ -1094,6 +1101,23 @@ describe('word by word', () => {
     const forked = load();
     expect(forked.isEngineManagingWordByWord()).toBe(false);
     expect(await forked.getOfferedContent('wbw_translation')).toBeNull();
+  });
+
+  it('tells listeners after a check that loaded a manifest, not after a failed one', async () => {
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.manifestNotices).toBe(1);
+    sync.teardownContentSync();
+
+    mockState.api.fetchManifest.mockResolvedValue({
+      status: 'error',
+      reason: 'network',
+    });
+    mockState.registry = createMemoryContentRegistry();
+    mockState.manifestNotices = 0;
+    const failing = load();
+    await failing.initContentSync(host);
+    expect(mockState.manifestNotices).toBe(0);
   });
 
   it('getOfferedContent lists the offered meanings editions', async () => {
