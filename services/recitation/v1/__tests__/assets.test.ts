@@ -85,7 +85,7 @@ describe('getV1Assets', () => {
 });
 
 describe('ensureV1Assets', () => {
-  it('downloads the reference, the model and the second model, with progress to 1', async () => {
+  it('downloads the reference and the model, starts the second model, with progress to 1', async () => {
     const progress: number[] = [];
     const paths = await ensureV1Assets(p => progress.push(p));
     expect(paths).toEqual({modelPath: MODEL, referencePath: REFERENCE});
@@ -112,9 +112,28 @@ describe('ensureV1Assets', () => {
     expect(mockEnsureSecondLook).not.toHaveBeenCalled();
   });
 
-  it('fails when the second model cannot be fetched', async () => {
+  // @ai: the follower must not wait on, or fail with, the second model.
+  it('succeeds when the second model cannot be fetched', async () => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     mockEnsureSecondLook.mockRejectedValueOnce(new Error('offline'));
-    await expect(ensureV1Assets(() => undefined)).rejects.toThrow('offline');
+    await expect(ensureV1Assets(() => undefined)).resolves.toEqual({
+      modelPath: MODEL,
+      referencePath: REFERENCE,
+    });
+    await Promise.resolve();
+    warn.mockRestore();
+  });
+
+  it('does not wait for a second model that never arrives', async () => {
+    mockEnsureSecondLook.mockReturnValueOnce(
+      new Promise<undefined>(() => undefined),
+    );
+    await expect(ensureV1Assets(() => undefined)).resolves.toEqual({
+      modelPath: MODEL,
+      referencePath: REFERENCE,
+    });
   });
 });
 

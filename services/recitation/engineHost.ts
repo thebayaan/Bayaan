@@ -68,12 +68,9 @@ export async function recitationModelNeedsDownload(
   kind: EngineChoice = 'v0',
 ): Promise<boolean> {
   if (kind === 'v1') {
-    // Tilawa 1.0 shows nothing without the second model, so it counts too.
-    const [files, second] = await Promise.all([
-      getV1Assets(),
-      secondLookModelPath(),
-    ]);
-    return files === null || second === null;
+    // @ai: only the follower's files. The second model arrives on its own and is
+    // never waited on.
+    return (await getV1Assets()) === null;
   }
   return (await getRecitationAssets()) === null;
 }

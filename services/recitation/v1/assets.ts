@@ -81,8 +81,8 @@ export async function getV1Assets(): Promise<V1AssetPaths | null> {
 }
 
 /**
- * Downloads what is missing: the reference, the listener, then the second look's
- * model, which this engine cannot do without.
+ * Downloads what is missing: the reference and the listener. The second look's
+ * model is started beside them but never waited on.
  * @param onProgress - Progress of Tilawa's two files, 0 to 1
  */
 export async function ensureV1Assets(
@@ -106,7 +106,12 @@ export async function ensureV1Assets(
   await downloadTo(V1_MODEL.url, assetUri(V1_MODEL.file), V1_MODEL.bytes, n =>
     onProgress((referenceWritten + n) / total),
   );
-  await ensureSecondLookModel();
+  // @ai: the second model is started, not awaited. Its host can stall or fail, and
+  // the follower works without it (its marks stay hidden until it arrives; the
+  // second look fetches it again on its first check).
+  ensureSecondLookModel().catch(error => {
+    console.warn('[recitation] could not download the second model', error);
+  });
   return {
     modelPath: assetUri(V1_MODEL.file),
     referencePath: assetUri(V1_REFERENCE.file),
