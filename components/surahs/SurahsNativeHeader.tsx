@@ -7,7 +7,6 @@ import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {moderateScale} from '@/utils/scale';
-import {isRTL} from '@/utils/rtl';
 import type {
   ReciterSortOption,
   ReciterViewMode,
@@ -16,30 +15,24 @@ import type {
 const SORTS: ReciterSortOption[] = ['asc', 'desc', 'revelation'];
 
 /**
- * The Surahs tab's header on phones: the system navigation bar, nothing
- * drawn by us. A large "Surahs" title that shrinks as the list scrolls,
- * the native search field, and a native view/sort menu on the right. On
- * iOS 26 the bar is transparent and the system adds its own scroll edge;
- * elsewhere it is a plain bar in the theme's background colour.
+ * The Surahs tab's header on phones: the app's regular stack header (the
+ * same expo-router bar as the other screens) with no title, only the
+ * search and view/sort buttons on the right. Nothing is drawn behind it:
+ * on iOS 26 the system's scroll edge blur is turned off, so rows scroll
+ * plainly under the bar (Osman, 2026-12-14). Search shows the shared field
+ * at the top of the list on every platform.
  *
- * Android has no native header search or SF Symbol menus here, so it gets a
- * search button (the list shows the shared field) and a Grid/List toggle;
- * sort stays as chips in the list.
+ * Android has no SF Symbol menus here, so it gets search and a Grid/List
+ * toggle; sort stays as chips in the list.
  */
 export function SurahsNativeHeader({
-  onQueryChange,
-  onSearchFocus,
-  onSearchCancel,
-  onAndroidSearchPress,
+  onSearchPress,
   viewMode,
   sortOption,
   onViewModeChange,
   onSortChange,
 }: {
-  onQueryChange: (text: string) => void;
-  onSearchFocus: () => void;
-  onSearchCancel: () => void;
-  onAndroidSearchPress: () => void;
+  onSearchPress: () => void;
   viewMode: ReciterViewMode;
   sortOption: ReciterSortOption;
   onViewModeChange: (mode: ReciterViewMode) => void;
@@ -52,6 +45,7 @@ export function SurahsNativeHeader({
     ? {
         headerTransparent: true,
         headerStyle: {backgroundColor: 'transparent'},
+        scrollEdgeEffects: {top: 'hidden' as const},
       }
     : {
         headerTransparent: false,
@@ -60,29 +54,20 @@ export function SurahsNativeHeader({
 
   const options = {
     headerShown: true,
-    title: t('common:tabs.surahs'),
-    // The native bar doesn't follow the app's RTL direction, so in Arabic a
-    // large title sat on the left with its letters unjoined. Arabic keeps
-    // the standard centred title in the system font instead.
-    headerLargeTitle: Platform.OS === 'ios' && !isRTL,
+    // No title (Osman, 2026-12-14): the tab bar already says Surahs.
+    title: '',
+    headerLargeTitle: false,
     headerLargeTitleShadowVisible: false,
     headerShadowVisible: false,
     headerBlurEffect: undefined,
     headerTintColor: theme.colors.text,
-    headerTitleStyle: isRTL
-      ? {color: theme.colors.text}
-      : {color: theme.colors.text, fontFamily: theme.fonts.bold},
-    headerLargeTitleStyle: {
-      color: theme.colors.text,
-      fontFamily: theme.fonts.extraBold,
-    },
     ...barColors,
     ...(Platform.OS === 'android'
       ? {
           headerRight: () => (
             <View style={styles.androidButtons}>
               <Pressable
-                onPress={onAndroidSearchPress}
+                onPress={onSearchPress}
                 hitSlop={8}
                 style={styles.androidButton}
                 accessibilityRole="button"
@@ -122,14 +107,12 @@ export function SurahsNativeHeader({
       <Stack.Screen options={options} />
       {Platform.OS === 'ios' && (
         <>
-          <Stack.SearchBar
-            placeholder={t('reader:mushaf.searchSurahs')}
-            onChangeText={event => onQueryChange(event.nativeEvent.text)}
-            onFocus={onSearchFocus}
-            onCancelButtonPress={onSearchCancel}
-            hideWhenScrolling={false}
-          />
           <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button
+              icon="magnifyingglass"
+              accessibilityLabel={t('common:actions.search')}
+              onPress={onSearchPress}
+            />
             <Stack.Toolbar.Menu
               icon="line.3.horizontal.decrease"
               accessibilityLabel={t('player:reciterProfile.menu.label')}>

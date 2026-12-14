@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   FlashList,
   type FlashListRef,
@@ -237,19 +237,17 @@ export function SurahsPhoneView({
     </View>
   );
 
-  // iOS searches in the navigation bar; Android shows the shared field at
-  // the top of the list.
+  // Search shows the shared field at the top of the list.
   const listHeader = (
     <View style={styles.listHeader}>
       {searching ? (
-        Platform.OS === 'android' ? (
-          <CollectionSearchField
-            value={query}
-            onChangeText={setQuery}
-            onCancel={stopSearching}
-            placeholder={t('reader:mushaf.searchSurahs')}
-          />
-        ) : null
+        <CollectionSearchField
+          value={query}
+          onChangeText={setQuery}
+          onCancel={stopSearching}
+          placeholder={t('reader:mushaf.searchSurahs')}
+          style={styles.searchField}
+        />
       ) : (
         <>
           <ContinueReadingCard onLongPress={onSurahLongPress} />
@@ -300,10 +298,7 @@ export function SurahsPhoneView({
   return (
     <View style={styles.container}>
       <SurahsNativeHeader
-        onQueryChange={setQuery}
-        onSearchFocus={startSearching}
-        onSearchCancel={stopSearching}
-        onAndroidSearchPress={startSearching}
+        onSearchPress={startSearching}
         viewMode={viewMode}
         sortOption={sortOption}
         onViewModeChange={setViewMode}
@@ -337,6 +332,7 @@ export function SurahsPhoneView({
 const styles = StyleSheet.create({
   container: {flex: 1},
   listHeader: {paddingTop: moderateScale(8)},
+  searchField: {paddingHorizontal: PANEL_MARGIN},
   headerGap: {height: moderateScale(4)},
   panelHeader: {
     paddingHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,
