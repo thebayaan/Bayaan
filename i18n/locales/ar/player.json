@@ -62,6 +62,10 @@
     "playAll": "تشغيل الكل",
     "favorite": "المفضلة",
     "favorited": "في المفضلة",
+    "addedToFavorites": "أُضيف إلى المفضلة",
+    "removedFromFavorites": "أُزيل من المفضلة",
+    "addToFavorites": "إضافة إلى المفضلة",
+    "removeFromFavorites": "إزالة من المفضلة",
     "downloaded": "تم التنزيل",
     "surahCount_zero": "{{count}} سورة",
     "surahCount_one": "سورة واحدة",
@@ -98,6 +102,9 @@
       "a11yDone": "تم تنزيل كل السور"
     },
     "menu": {
+      "downloadAll": "تنزيل الكل",
+      "stopDownload": "إيقاف التنزيل",
+      "allDownloaded": "تم تنزيل الكل",
       "label": "العرض والترتيب",
       "grid": "شبكة",
       "list": "قائمة",

@@ -7,12 +7,18 @@ import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
+import {useResponsive} from '@/hooks/useResponsive'; // @ai
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import {NativeMenu} from '@/components/native/NativeMenu';
 import {nativeMenusAvailable} from '@/components/native/nativeMenus';
 import type {NativeMenuEntry} from '@/components/native/menuTypes';
+import {
+  ACTION_ROW,
+  actionCircleStyle,
+  actionPillStyle,
+} from '@/components/ActionRow';
 import {
   CollectionPreview,
   type CollectionCategoryId,
@@ -26,7 +32,10 @@ import {
 } from '@/store/collectionViewStore';
 
 export interface CollectionHeaderButton {
+  /** Spoken label; also the pill's text unless `shortLabel` is given. */
   label: string;
+  /** Text on the pill, e.g. "Play" where the label says "Play all". */
+  shortLabel?: string;
   icon: React.ReactNode;
   onPress?: () => void;
   /** Draws a native menu over the button instead of handling the press. */
@@ -39,6 +48,8 @@ interface CollectionScreenHeaderProps {
   preview: CollectionPreviewData;
   title: string;
   meta?: string;
+  /** A line or two under the title, e.g. a curated playlist's blurb. */
+  description?: string;
   primary?: CollectionHeaderButton;
   secondary?: CollectionHeaderButton[];
   /** Search, sort and ••• on Android, where there's no native header. */
@@ -50,13 +61,14 @@ interface CollectionScreenHeaderProps {
 /**
  * The top of every screen behind a Collection row, laid out like the
  * reciter page: the category's preview with a stats line, a large title,
- * the main action as a wide button, then smaller outlined buttons.
+ * then Apple Music's action row (circles around a solid pill).
  */
 export function CollectionScreenHeader({
   category,
   preview,
   title,
   meta,
+  description,
   primary,
   secondary,
   actions,
@@ -64,7 +76,24 @@ export function CollectionScreenHeader({
 }: CollectionScreenHeaderProps) {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {isTablet} = useResponsive();
   const insets = useSafeAreaInsets();
+  const renderCircle = (button: CollectionHeaderButton) => (
+    <Pressable
+      key={button.label}
+      onPress={button.onPress}
+      disabled={button.disabled}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={button.label}
+      style={({pressed}) => [
+        actionCircleStyle(theme.colors.text),
+        (pressed || button.disabled) && styles.pressed,
+      ]}>
+      {button.icon}
+      {button.menu}
+    </Pressable>
+  );
   return (
     <View
       style={[
@@ -93,8 +122,20 @@ export function CollectionScreenHeader({
       <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
         {title}
       </Text>
+      {description ? (
+        <Text style={styles.description}>{description}</Text>
+      ) : null}
       {primary || (secondary && secondary.length > 0) ? (
-        <View style={styles.buttons}>
+        // Apple Music's row: the first secondary as a circle before the
+        // pill, the rest as circles after it, all on one centred line.
+        <View
+          style={[
+            styles.buttons,
+            // On iPad the wide header keeps the row under the title's
+            // start edge, as the reciter page does. @ai
+            isTablet && {justifyContent: 'flex-start'},
+          ]}>
+          {secondary?.slice(0, 1).map(renderCircle)}
           {primary ? (
             <Pressable
               onPress={primary.onPress}
@@ -102,35 +143,17 @@ export function CollectionScreenHeader({
               accessibilityRole="button"
               accessibilityLabel={primary.label}
               style={({pressed}) => [
-                styles.primary,
+                actionPillStyle(theme.colors.text),
                 (pressed || primary.disabled) && styles.pressed,
               ]}>
               {primary.icon}
-              <Text style={styles.primaryText}>{primary.label}</Text>
+              <Text style={styles.primaryText} numberOfLines={1}>
+                {primary.shortLabel ?? primary.label}
+              </Text>
+              {primary.menu}
             </Pressable>
           ) : null}
-          {secondary && secondary.length > 0 ? (
-            <View style={styles.row}>
-              {secondary.map(button => (
-                <Pressable
-                  key={button.label}
-                  onPress={button.onPress}
-                  disabled={button.disabled}
-                  accessibilityRole="button"
-                  accessibilityLabel={button.label}
-                  style={({pressed}) => [
-                    styles.secondary,
-                    (pressed || button.disabled) && styles.pressed,
-                  ]}>
-                  {button.icon}
-                  <Text style={styles.secondaryText} numberOfLines={1}>
-                    {button.label}
-                  </Text>
-                  {button.menu}
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
+          {secondary?.slice(1).map(renderCircle)}
         </View>
       ) : null}
       {children}
@@ -182,10 +205,15 @@ export function CollectionHeaderActions({
   screen,
   onSearch,
   extra,
+  onAdd,
+  addLabel,
 }: {
   screen: CollectionScreenKey;
   onSearch?: () => void;
   extra?: React.ReactNode;
+  /** A + at the end of the bar, for screens whose one action is "add". */
+  onAdd?: () => void;
+  addLabel?: string;
 }) {
   const {theme} = useTheme();
   const {t} = useTranslation(['collection', 'common']);
@@ -278,6 +306,24 @@ export function CollectionHeaderActions({
         </NativeMenu>
       ) : null}
       {extra}
+      {onAdd ? (
+        <Pressable
+          onPress={onAdd}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={addLabel}>
+          {Platform.OS === 'ios' ? (
+            <SymbolView
+              name="plus"
+              size={iconSize}
+              tintColor={theme.colors.text}
+              weight="medium"
+            />
+          ) : (
+            <Feather name="plus" size={iconSize} color={theme.colors.text} />
+          )}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -316,45 +362,25 @@ const createStyles = (theme: Theme) =>
       letterSpacing: -0.5,
       marginTop: '14@ms',
     },
-    buttons: {
-      paddingTop: '14@ms',
-      gap: '8@ms',
+    description: {
+      fontSize: '14@ms',
+      lineHeight: '20@ms',
+      fontFamily: theme.fonts.regular,
+      color: theme.colors.textSecondary,
+      marginTop: '6@ms',
     },
-    primary: {
-      height: '50@ms',
-      borderRadius: '12@ms',
-      backgroundColor: theme.colors.text,
+    buttons: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: '8@ms',
+      gap: ACTION_ROW.gap,
+      paddingTop: '18@ms',
     },
     primaryText: {
-      fontSize: '15@ms',
-      fontFamily: theme.fonts.extraBold,
-      color: theme.colors.background,
-    },
-    row: {
-      flexDirection: 'row',
-      gap: '8@ms',
-    },
-    secondary: {
-      flex: 1,
-      height: '44@ms',
-      borderRadius: '12@ms',
-      borderWidth: 1,
-      borderColor: Color(theme.colors.text).alpha(0.16).toString(),
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: '5@ms',
-      paddingHorizontal: '8@ms',
-    },
-    secondaryText: {
       flexShrink: 1,
-      fontSize: '13@ms',
+      fontSize: moderateScale(ACTION_ROW.pillFont),
       fontFamily: theme.fonts.bold,
-      color: theme.colors.text,
+      color: theme.colors.background,
     },
     pressed: {opacity: 0.6},
   });

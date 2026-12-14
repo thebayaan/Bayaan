@@ -42,6 +42,10 @@ jest.mock('@/components/CircularProgress', () => ({
   CircularProgress: () => null,
 }));
 jest.mock('@expo/vector-icons', () => ({Ionicons: () => null}));
+jest.mock('expo-symbols', () => ({SymbolView: () => null}));
+jest.mock('@/components/native/nativeMenus', () => ({
+  nativeMenusAvailable: true,
+}));
 
 const reciter = {
   id: 'r1',
@@ -95,7 +99,7 @@ describe('TabletReciterHero', () => {
     expect(photoSize(render().renderer)).toBe(200);
   });
 
-  it('wires Play all, Shuffle, Favorite and Download', () => {
+  it('wires Shuffle, Play and + (Download all is in the header menu)', () => {
     const {renderer, props} = render({isFavoriteReciter: true});
     const buttons = renderer.root.findAll(
       n =>
@@ -103,14 +107,16 @@ describe('TabletReciterHero', () => {
         typeof n.props.onPress === 'function' &&
         typeof n.type !== 'string',
     );
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(3);
     buttons.forEach(b => act(() => b.props.onPress()));
     expect(props.onPlayPress).toHaveBeenCalledTimes(1);
     expect(props.onShufflePress).toHaveBeenCalledTimes(1);
     expect(props.onFavoritePress).toHaveBeenCalledTimes(1);
-    expect(props.onDownloadAllPress).toHaveBeenCalledTimes(1);
+    expect(props.onDownloadAllPress).not.toHaveBeenCalled();
     const favorite = buttons.find(
-      b => b.props.accessibilityLabel === 'player:reciterProfile.favorite',
+      b =>
+        b.props.accessibilityLabel ===
+        'player:reciterProfile.removeFromFavorites',
     );
     expect(favorite?.props.accessibilityState).toEqual({selected: true});
   });
