@@ -1,4 +1,8 @@
 import {isQfTranslationId} from '@/services/translation/translationRemap';
+import {
+  WBW_TRANSLITERATION_KEY,
+  isWbwTranslationId,
+} from '@/services/wbw/wbwEditions'; // @ai
 import type {ContentKind, Manifest} from '@/types/content';
 import {installResource, retryIsDue, type EngineDeps} from './contentEngine';
 import {keyFor} from './contentKeys';
@@ -52,3 +56,30 @@ export async function installSelectedTranslation(
   if (!manifest || !manifestOffers(manifest, key)) return null;
   return installOnce(deps, key, 'translation');
 }
+
+// @ai-start
+/**
+ * The selected word-by-word meanings edition and the transliteration each
+ * install once when the manifest offers them, as the selected translation
+ * does: after that the check keeps them current. Until then, and offline,
+ * the reader shows the bundled English. Null when the manifest is unknown.
+ */
+export async function installSelectedWordByWord(
+  deps: EngineDeps,
+  selectedId: string,
+  manifest: Manifest | null,
+): Promise<InstallOnceOutcome[] | null> {
+  if (!manifest) return null;
+  const wanted: Array<[string, ContentKind]> = [];
+  if (deps.installers.wbw_translation && isWbwTranslationId(selectedId))
+    wanted.push([keyFor('wbw_translation', selectedId), 'wbw_translation']);
+  if (deps.installers.wbw_transliteration)
+    wanted.push([WBW_TRANSLITERATION_KEY, 'wbw_transliteration']);
+  const outcomes: InstallOnceOutcome[] = [];
+  for (const [key, kind] of wanted) {
+    if (manifestOffers(manifest, key))
+      outcomes.push(await installOnce(deps, key, kind));
+  }
+  return outcomes;
+}
+// @ai-end

@@ -7,6 +7,7 @@ import {
   createMemoryContentRegistry,
   type ContentRegistry,
 } from '../contentRegistry';
+import {kindForKey} from '../contentKeys'; // @ai
 import type {ContentInstaller, ContentKind, Manifest} from '@/types/content';
 import type {DownloadedTranslationMeta} from '@/types/translation';
 
@@ -22,6 +23,8 @@ interface MockState {
   registry: ContentRegistry;
   installer: jest.Mocked<ContentInstaller>;
   translationInstaller: jest.Mocked<ContentInstaller>;
+  wbwInstallers: Record<string, jest.Mocked<ContentInstaller>>; // @ai
+  wbwTranslationId: string; // @ai
   downloaded: jest.Mock<Promise<{identifier: string}[]>, []>;
   // translations.db rows, the selected edition and the removal notice
   translations: DownloadedTranslationMeta[];
@@ -105,6 +108,9 @@ jest.mock('../tafsirInstaller', () => ({
 jest.mock('../translationInstaller', () => ({
   createTranslationInstaller: () => mockState.translationInstaller,
 }));
+jest.mock('../wbwInstaller', () => ({
+  createWbwInstaller: ({kind}: {kind: string}) => mockState.wbwInstallers[kind], // @ai
+}));
 jest.mock('../contentRegistry', () => ({
   ...jest.requireActual('../contentRegistry'),
   createSqliteContentRegistry: () => mockState.registry,
@@ -121,6 +127,13 @@ const host = {
     mockState.selectedTranslationId = id;
   },
   reloadTranslations: async () => undefined,
+  // @ai-start
+  selectedWbwTranslationId: () => mockState.wbwTranslationId,
+  setSelectedWbwTranslationId: (id: string) => {
+    mockState.wbwTranslationId = id;
+  },
+  reloadWordByWord: async () => undefined,
+  // @ai-end
 };
 
 const KEY = 'qf:tafsirs:169';
@@ -130,9 +143,7 @@ const HOUR = 3_600_000;
 function entry(key: string, status: 'active' | 'withdrawn' = 'active') {
   return {
     key,
-    kind: key.startsWith('qf:translations:')
-      ? ('translation' as const)
-      : ('tafsir' as const),
+    kind: kindForKey(key) ?? ('tafsir' as const), // @ai
     source: 'qf',
     version: 3,
     status,
@@ -236,6 +247,21 @@ beforeEach(() => {
       remove: jest.fn().mockResolvedValue(undefined),
       onWithdrawn: jest.fn().mockResolvedValue(undefined),
     },
+    // @ai-start
+    wbwInstallers: Object.fromEntries(
+      (['wbw_translation', 'wbw_transliteration'] as const).map(kind => [
+        kind,
+        {
+          kind,
+          supportsSchemaVersion: jest.fn((_version: number) => true),
+          install: jest.fn().mockResolvedValue(undefined),
+          remove: jest.fn().mockResolvedValue(undefined),
+          onWithdrawn: jest.fn().mockResolvedValue(undefined),
+        },
+      ]),
+    ),
+    wbwTranslationId: '59',
+    // @ai-end
     api: {
       fetchManifest: jest.fn(
         async (_kinds: ContentKind[], _etag: string | null) => {
@@ -566,6 +592,8 @@ describe('translations', () => {
     expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual([
       'tafsir',
       'translation',
+      'wbw_translation', // @ai
+      'wbw_transliteration', // @ai
     ]);
     sync.teardownContentSync();
 
@@ -575,7 +603,11 @@ describe('translations', () => {
     const forked = load();
     expect(forked.isEngineManagingTranslations()).toBe(false);
     await forked.initContentSync(host);
-    expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual(['tafsir']);
+    expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual([
+      'tafsir',
+      'wbw_translation', // @ai
+      'wbw_transliteration', // @ai
+    ]);
   });
 
   it('never auto-installs an offered translation the reader did not select', async () => {
@@ -929,3 +961,73 @@ describe('isOnWifi', () => {
     expect(sync.isOnWifi({type: 'none'})).toBe(false);
   });
 });
+
+// @ai-start
+describe('word by word', () => {
+  const ENGLISH = 'qf:word_by_word_translations:59';
+  const URDU = 'qf:word_by_word_translations:104';
+  const TRANSLITERATION = 'qf:word_by_word_transliterations:60';
+
+  it('installs the selected meanings edition and the transliteration once offered', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const meanings = mockState.wbwInstallers.wbw_translation;
+    expect(meanings.install).toHaveBeenCalledTimes(1);
+    expect(meanings.install).toHaveBeenCalledWith(
+      ENGLISH,
+      expect.objectContaining({key: ENGLISH}),
+      undefined,
+    );
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).toHaveBeenCalledWith(
+      TRANSLITERATION,
+      expect.objectContaining({key: TRANSLITERATION}),
+      undefined,
+    );
+    expect(await mockState.registry.get(URDU)).toBeNull();
+  });
+
+  it('installs an edition chosen on another device on the next cycle', async () => {
+    mockState.wbwTranslationId = '104';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const meanings = mockState.wbwInstallers.wbw_translation;
+    expect(meanings.install).toHaveBeenCalledTimes(1);
+    expect(meanings.install.mock.calls[0][0]).toBe(URDU);
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('installs nothing the manifest does not offer, or when a fork keeps its tafsir', async () => {
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(
+      mockState.wbwInstallers.wbw_translation.install,
+    ).not.toHaveBeenCalled();
+    sync.teardownContentSync();
+
+    mockState.branding.tafsirProvider = 'fork';
+    const forked = load();
+    expect(forked.isEngineManagingWordByWord()).toBe(false);
+    expect(await forked.getOfferedContent('wbw_translation')).toBeNull();
+  });
+
+  it('getOfferedContent lists the offered meanings editions', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const offered = await sync.getOfferedContent('wbw_translation');
+    expect(offered?.map(item => item.id)).toEqual(['59', '104']);
+  });
+});
+// @ai-end

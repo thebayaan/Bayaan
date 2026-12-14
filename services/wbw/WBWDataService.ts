@@ -1,4 +1,11 @@
 import * as SQLite from 'expo-sqlite';
+import {keyFor} from '@/services/content/contentKeys'; // @ai
+import {wbwContentDbService} from './WbwContentDbService'; // @ai
+import {bumpWbwDataVersion} from './useWbwDataVersion'; // @ai
+import {
+  DEFAULT_WBW_TRANSLATION_ID,
+  WBW_TRANSLITERATION_KEY,
+} from './wbwEditions'; // @ai
 
 export interface WBWWord {
   position: number;
@@ -35,6 +42,16 @@ class WBWDataService {
   private cache: Map<string, WBWWord[]> = new Map();
   private _initialized = false;
   private _initializing: Promise<void> | null = null;
+  // @ai-start
+  // The meanings edition the reader chose, and the synced editions installed
+  // (content keys). Words from a synced edition are laid over the bundled
+  // rows by (verse, position); the bundled English fills in the rest.
+  private translationId = DEFAULT_WBW_TRANSLATION_ID;
+  private synced: ReadonlySet<string> = new Set();
+  // Bumped whenever what getVerseWords returns may change; a lookup that
+  // started under an older generation does not fill the cache.
+  private generation = 0;
+  // @ai-end
 
   get initialized(): boolean {
     return this._initialized;
@@ -73,12 +90,55 @@ class WBWDataService {
       this.db = db;
       this._initialized = true;
       console.log('[WBWDataService] Initialized');
+      await this.reloadSynced(); // @ai
     } catch (error) {
       console.error('[WBWDataService] Initialization failed:', error);
       this._initializing = null;
       throw error;
     }
   }
+
+  // @ai-start
+  // The views follow through useWbwDataVersion.
+  private invalidate(): void {
+    this.generation += 1;
+    this.cache.clear();
+    bumpWbwDataVersion();
+  }
+
+  /** The meanings edition to show (a QF word_by_word_translations id). */
+  setTranslationEdition(id: string): void {
+    if (id === this.translationId) return;
+    this.translationId = id;
+    this.invalidate();
+  }
+
+  /** Re-reads which synced editions are installed (after an install or removal). */
+  async reloadSynced(): Promise<void> {
+    try {
+      const editions = await wbwContentDbService.getEditions();
+      this.synced = new Set(editions.map(edition => edition.key));
+    } catch (error) {
+      // The bundled words still show.
+      console.warn('[WBWDataService] Synced editions unavailable:', error);
+      this.synced = new Set();
+    }
+    this.invalidate();
+  }
+
+  // One synced edition's texts for the verse; empty when not installed.
+  private async syncedTexts(
+    key: string,
+    verseKey: string,
+  ): Promise<Map<number, string>> {
+    if (!this.synced.has(key)) return new Map();
+    try {
+      return await wbwContentDbService.getVerseTexts(key, verseKey);
+    } catch {
+      return new Map();
+    }
+  }
+  // @ai-end
 
   /** Synchronous cache-only lookup — returns null on cache miss */
   getVerseWordsCached(verseKey: string): WBWWord[] | null {
@@ -90,6 +150,7 @@ class WBWDataService {
     if (cached) return cached;
 
     if (!this.db) return [];
+    const generation = this.generation; // @ai
 
     const rows = await this.db.getAllAsync<{
       position: number;
@@ -102,17 +163,34 @@ class WBWDataService {
       [verseKey],
     );
 
+    // @ai-start
+    // The chosen edition replaces the English meanings for a verse it
+    // covers; a verse it has no words for keeps the bundled English, so no
+    // verse mixes two languages.
+    const meanings = await this.syncedTexts(
+      keyFor('wbw_translation', this.translationId),
+      verseKey,
+    );
+    const transliterations = await this.syncedTexts(
+      WBW_TRANSLITERATION_KEY,
+      verseKey,
+    );
     const words: WBWWord[] = rows.map(row => ({
       position: row.position,
       textUthmani: row.text_uthmani || '',
-      translation: readable(row.translation),
+      translation:
+        meanings.size > 0
+          ? readable(meanings.get(row.position) ?? null)
+          : readable(row.translation),
       transliteration:
+        readable(transliterations.get(row.position) ?? null) ||
         readable(row.transliteration) ||
         (WBW_TRANSLITERATION_FIXES[`${verseKey}:${row.position}`] ?? ''),
       audioUrl: row.audio_url,
     }));
 
-    this.cache.set(verseKey, words);
+    if (generation === this.generation) this.cache.set(verseKey, words);
+    // @ai-end
     return words;
   }
 }

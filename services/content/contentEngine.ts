@@ -16,7 +16,12 @@ export const DAY_MS = 86_400_000;
 export const WIFI_THRESHOLD_BYTES = 5_000_000;
 // Accepted: unforced checks run daily, so the 1h and 6h steps only shorten retries for forced checks and user installs.
 export const BACKOFF_MS = [3_600_000, 21_600_000, 86_400_000];
-const KINDS: ContentKind[] = ['tafsir', 'translation'];
+const KINDS: ContentKind[] = [
+  'tafsir',
+  'translation',
+  'wbw_translation', // @ai
+  'wbw_transliteration', // @ai
+];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 

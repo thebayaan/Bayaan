@@ -4,6 +4,7 @@ import {
 } from '@/services/content/contentSync';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
+import {wbwDataService} from '@/services/wbw/WBWDataService'; // @ai
 
 // The app state content sync reads, wired here so contentSync itself does
 // not import the stores.
@@ -13,6 +14,13 @@ const host: ContentSyncHost = {
   setSelectedTranslationId: id =>
     useMushafSettingsStore.getState().setSelectedTranslationId(id),
   reloadTranslations: () => useTranslationStore.getState().loadDownloadedMeta(),
+  // @ai-start
+  selectedWbwTranslationId: () =>
+    useMushafSettingsStore.getState().wbwTranslationId,
+  setSelectedWbwTranslationId: id =>
+    useMushafSettingsStore.getState().setWbwTranslationId(id),
+  reloadWordByWord: () => wbwDataService.reloadSynced(),
+  // @ai-end
 };
 
 /**

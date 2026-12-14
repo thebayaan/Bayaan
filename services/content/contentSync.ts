@@ -14,7 +14,11 @@ import type {
   ContentMeta,
   Manifest,
 } from '@/types/content';
-import {installSelectedTranslation, manifestOffers} from './autoInstall';
+import {
+  installSelectedTranslation,
+  installSelectedWordByWord,
+  manifestOffers,
+} from './autoInstall';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -44,10 +48,12 @@ import {
   type TranslationHost,
 } from './translationInstaller';
 import {migrateLegacyTranslations} from './translationMigration';
+import {createWbwInstaller, type WbwHost} from './wbwInstaller'; // @ai
 
 export {
   isEngineManagingTafsir,
   isEngineManagingTranslations,
+  isEngineManagingWordByWord,
   managedKinds,
 } from './contentScope';
 
@@ -57,7 +63,7 @@ export const FAILED_CHECK_THROTTLE_MS = 3_600_000;
 // What the engine reads from and changes in the app, supplied by the caller
 // (services/startContentSync) so neither this module nor its installers
 // import the settings or translation stores.
-export type ContentSyncHost = TranslationHost;
+export type ContentSyncHost = TranslationHost & WbwHost; // @ai
 
 // An entry the last cached manifest offers for install.
 export interface OfferedContent {
@@ -82,6 +88,9 @@ const INSTALLER_FACTORIES: Record<
 > = {
   tafsir: () => createTafsirInstaller(),
   translation: host => createTranslationInstaller({host}),
+  wbw_translation: host => createWbwInstaller({kind: 'wbw_translation', host}), // @ai
+  wbw_transliteration: host =>
+    createWbwInstaller({kind: 'wbw_transliteration', host}), // @ai
 };
 
 // The manifest is requested for every kind with an installer, so translation
@@ -195,9 +204,25 @@ async function installSelection(
   );
 }
 
+// @ai-start
+// The word-by-word editions the reader shows, from the last stored manifest.
+async function installWordByWord(
+  active: EngineDeps,
+  host: ContentSyncHost,
+): Promise<void> {
+  const {manifest} = await active.registry.getState();
+  await installSelectedWordByWord(
+    active,
+    host.selectedWbwTranslationId(),
+    manifest,
+  );
+}
+// @ai-end
+
 // Order: adoption and the translations migration (each retried every cycle
-// until it succeeds), then the check, then the selected translation and the
-// first-launch tafsir installs. Each step is isolated from the others.
+// until it succeeds), then the check, then the selected translation, the
+// word-by-word editions and the first-launch tafsir installs. Each step is
+// isolated from the others.
 async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   const adopted = await attempt(active, () => adoptLocalContent(active));
   await attempt(active, () => migrateTranslations(active, host));
@@ -218,6 +243,7 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
     }
   }
   await attempt(active, () => installSelection(active, host));
+  await attempt(active, () => installWordByWord(active, host)); // @ai
   if (migrated !== true) return;
   // Without a manifest this cycle (skipped, 304 or failed) the install may
   // proceed: the backend refuses tickets for withdrawn keys.

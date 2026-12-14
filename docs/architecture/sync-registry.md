@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation. Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -133,6 +133,7 @@ calibration state, so they stay on the device.
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
+| `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |
 | `schema_migrations` | Database bookkeeping |

@@ -12,6 +12,7 @@ import {whenSplashHidden} from '@/utils/splashHidden';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useTafseerStore} from '@/store/tafseerStore';
 import {wbwDataService} from '@/services/wbw/WBWDataService';
+import {followSelectedWbwEdition} from '@/services/wbw/selectedWbwEdition'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
@@ -475,6 +476,7 @@ appInitializer.registerService({
   critical: false,
   initialize: async () => {
     await wbwDataService.initialize();
+    followSelectedWbwEdition(); // @ai
   },
 });
 

@@ -26,6 +26,7 @@ import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import {useTranslationStore} from '@/store/translationStore';
 import {BUNDLED_TRANSLATIONS} from '@/types/translation';
+import {isWbwTranslationId} from '@/services/wbw/wbwEditions'; // @ai
 import {AMBIENT_SOUNDS, type AmbientSoundType} from '@/types/ambient';
 import type {
   PreferenceMutation,
@@ -125,6 +126,7 @@ export function captureSettingsDocuments(): SettingsDocuments {
       // Already a current id: the store's persist migration remapped any
       // saved before the switch, and incoming ones are remapped below.
       selectedTranslationId: mushaf.selectedTranslationId,
+      wbwTranslationId: mushaf.wbwTranslationId, // @ai
     },
     audio: {
       defaultReciterId: reciter.defaultReciter.id || null,
@@ -317,6 +319,10 @@ export function sanitizeRemoteDocument(
         value.selectedTranslationId,
       );
     }
+    // Kept even when this device has no copy: content sync installs the
+    // chosen edition, and the bundled English shows until then. @ai
+    if (isWbwTranslationId(value.wbwTranslationId))
+      result.wbwTranslationId = value.wbwTranslationId; // @ai
   } else if (key === 'audio') {
     if (optionalString(value.defaultReciterId, 128))
       result.defaultReciterId = value.defaultReciterId;

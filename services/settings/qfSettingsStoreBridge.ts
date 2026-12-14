@@ -128,6 +128,7 @@ export const qfSettingsStoreBridge: QfSettingsStoreBridge = {
           state.viewMode,
           state.scrollDirection,
           state.selectedTranslationId,
+          state.wbwTranslationId, // @ai
           state.lightThemeId,
           state.darkThemeId,
           state.rewayah,

@@ -1,4 +1,4 @@
-import {idFromKey, keyFor, kindForKey} from '../contentKeys';
+import {idFromKey, isContentKind, keyFor, kindForKey} from '../contentKeys';
 
 describe('content keys', () => {
   it('reads the kind from the key prefix', () => {
@@ -13,4 +13,21 @@ describe('content keys', () => {
     expect(keyFor('translation', '20')).toBe('qf:translations:20');
     expect(keyFor('tafsir', '169')).toBe('qf:tafsirs:169');
   });
+
+  // @ai-start
+  it('knows the word-by-word kinds', () => {
+    expect(kindForKey('qf:word_by_word_translations:59')).toBe(
+      'wbw_translation',
+    );
+    expect(kindForKey('qf:word_by_word_transliterations:60')).toBe(
+      'wbw_transliteration',
+    );
+    expect(idFromKey('qf:word_by_word_translations:104')).toBe('104');
+    expect(keyFor('wbw_translation', '59')).toBe(
+      'qf:word_by_word_translations:59',
+    );
+    expect(isContentKind('wbw_transliteration')).toBe(true);
+    expect(isContentKind('audio')).toBe(false);
+  });
+  // @ai-end
 });

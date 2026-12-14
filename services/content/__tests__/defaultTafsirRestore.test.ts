@@ -180,6 +180,9 @@ async function start(): Promise<Loaded> {
     selectedTranslationId: () => 'clear-quran',
     setSelectedTranslationId: () => undefined,
     reloadTranslations: async () => undefined,
+    selectedWbwTranslationId: () => '59', // @ai
+    setSelectedWbwTranslationId: () => undefined, // @ai
+    reloadWordByWord: async () => undefined, // @ai
   });
   return loaded;
 }

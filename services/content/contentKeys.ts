@@ -5,9 +5,16 @@ import type {ContentKind} from '@/types/content';
 export const KEY_PREFIX: Readonly<Record<ContentKind, string>> = {
   tafsir: 'qf:tafsirs:',
   translation: 'qf:translations:',
+  wbw_translation: 'qf:word_by_word_translations:', // @ai
+  wbw_transliteration: 'qf:word_by_word_transliterations:', // @ai
 };
 
 const KINDS = Object.keys(KEY_PREFIX) as ContentKind[];
+
+// A kind this build knows, as the manifest and the registry spell it. @ai
+export function isContentKind(value: unknown): value is ContentKind {
+  return KINDS.some(kind => kind === value); // @ai
+}
 
 export function kindForKey(key: string): ContentKind | null {
   return KINDS.find(kind => key.startsWith(KEY_PREFIX[kind])) ?? null;
