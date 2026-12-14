@@ -10,6 +10,7 @@ import ActionSheet, {
   useSheetWidth,
 } from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {useUploadsStore, getCustomReciterName} from '@/store/uploadsStore';
@@ -23,7 +24,7 @@ import {
 import {useLoved} from '@/hooks/useLoved';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import type {UploadedRecitation} from '@/types/uploads';
-import RenderHtml, {
+import {
   MixedStyleDeclaration,
   RenderHTMLProps,
   defaultSystemFonts,
@@ -39,8 +40,6 @@ import {
 } from '@/i18n/format';
 import {getUploadDisplayTitle} from './options/uploadOptions';
 // @ai-end
-
-const surahInfo = require('@/data/surahInfo.json');
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -144,7 +143,6 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
   const surahNumber = recitation?.surahNumber;
   const surah = surahNumber ? getSurahById(surahNumber) : null;
   const surahId = surah?.id?.toString() ?? '';
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
   const hasSurah = !!surah;
   const hasReciter = !!reciterId;
 
@@ -432,14 +430,12 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody
+                surahId={surah?.id}
+                contentWidth={width - moderateScale(72)}
+                tagsStyles={tagsStyles}
+                htmlProps={renderHtmlDefaultProps}
+              />
             </View>
           </SheetScrollView>
         </>

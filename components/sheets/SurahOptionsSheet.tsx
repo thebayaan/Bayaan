@@ -15,12 +15,13 @@ import ActionSheet, {
   useSheetWidth,
 } from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather, Ionicons} from '@expo/vector-icons';
 import {getReciterName} from '@/services/dataService';
 import Color from 'color';
 import {CircularProgress} from '@/components/CircularProgress';
 import {getReciterByIdSync} from '@/services/dataService';
-import RenderHtml, {
+import {
   MixedStyleDeclaration,
   RenderHTMLProps,
   defaultSystemFonts,
@@ -34,9 +35,6 @@ import {
   getSurahMeaning,
 } from '@/i18n/format';
 // @ai-end
-
-// Import surah info data
-const surahInfo = require('@/data/surahInfo.json');
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -69,7 +67,6 @@ export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
   const payload = props.payload;
   const [showSurahInfo, setShowSurahInfo] = useState(!!payload?.showInfo); // @ai
   const surah = payload?.surah;
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
 
   const tagsStyles = useMemo(
     () => ({
@@ -177,14 +174,12 @@ export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody
+                surahId={surah?.id}
+                contentWidth={width - moderateScale(72)}
+                tagsStyles={tagsStyles}
+                htmlProps={renderHtmlDefaultProps}
+              />
             </View>
           </SheetScrollView>
         </>

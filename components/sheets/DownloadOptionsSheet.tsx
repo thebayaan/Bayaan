@@ -10,10 +10,11 @@ import ActionSheet, {
   useSheetWidth,
 } from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather} from '@expo/vector-icons';
 import {useLoved} from '@/hooks/useLoved';
 import Color from 'color';
-import RenderHtml, {
+import {
   MixedStyleDeclaration,
   RenderHTMLProps,
   defaultSystemFonts,
@@ -22,8 +23,6 @@ import RenderHtml, {
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, getSurahMeaning} from '@/i18n/format';
 // @ai-end
-
-const surahInfo = require('@/data/surahInfo.json');
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -66,7 +65,6 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
   const onRemoveDownload = payload?.onRemoveDownload;
 
   const surahId = surah?.id?.toString() ?? '';
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
 
   const {isLovedWithRewayat, toggleLoved} = useLoved();
 
@@ -196,14 +194,12 @@ export const DownloadOptionsSheet = (props: SheetProps<'download-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody
+                surahId={surah?.id}
+                contentWidth={width - moderateScale(72)}
+                tagsStyles={tagsStyles}
+                htmlProps={renderHtmlDefaultProps}
+              />
             </View>
           </SheetScrollView>
         </>

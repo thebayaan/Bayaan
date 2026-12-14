@@ -9,12 +9,13 @@ import ActionSheet, {
   useSheetWidth,
 } from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather, FontAwesome5, Ionicons} from '@expo/vector-icons';
 import {getReciterName} from '@/services/dataService';
 import Color from 'color';
 import {CircularProgress} from '@/components/CircularProgress';
 import {getReciterByIdSync} from '@/services/dataService';
-import RenderHtml, {
+import {
   MixedStyleDeclaration,
   RenderHTMLProps,
   defaultSystemFonts,
@@ -29,9 +30,6 @@ import {
   getSurahMeaning,
 } from '@/i18n/format';
 // @ai-end
-
-// Import surah info data
-const surahInfo = require('@/data/surahInfo.json');
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -71,8 +69,6 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
   const onGoToReciter = payload?.onGoToReciter;
   const isUserUpload = payload?.isUserUpload ?? false;
   const userRecitationId = payload?.userRecitationId;
-
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
 
   // Get recitation data for upload header
   const recitation = userRecitationId
@@ -377,14 +373,12 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody
+                surahId={surah?.id}
+                contentWidth={width - moderateScale(72)}
+                tagsStyles={tagsStyles}
+                htmlProps={renderHtmlDefaultProps}
+              />
             </View>
           </SheetScrollView>
         </>
