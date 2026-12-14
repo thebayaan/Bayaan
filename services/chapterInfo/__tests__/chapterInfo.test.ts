@@ -3,6 +3,7 @@ import {
   BUNDLED_SOURCE,
   bundledChapterInfo,
   cachedChapterInfo,
+  initialChapterInfo,
   loadChapterInfo,
   parseChapterInfoResponse,
   resetChapterInfoBackoffForTests,
@@ -37,10 +38,15 @@ function body(chapterId: number, language = 'en', text = '<p>Themes</p>') {
   };
 }
 
-function jsonResponse(value: unknown, status = 200): Response {
+function jsonResponse(
+  value: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(headers),
     json: async () => value,
   } as Response;
 }
@@ -58,7 +64,7 @@ function deps(
     now: () => clock,
     apiBase: 'https://api.test',
     apiKey: 'key',
-    bundled: id => (id === 1 ? {text: '<h2>Name</h2>'} : undefined),
+    bundled: () => ({text: '<h2>Name</h2>'}),
     ...overrides,
   };
 }
@@ -203,5 +209,118 @@ describe('bundled and parsed info', () => {
     expect(
       parseChapterInfoResponse({data: {...body(3).data, text: ''}}, 3),
     ).toBeNull();
+  });
+});
+
+describe('failures', () => {
+  const ok = (id: number) => jsonResponse(body(id));
+
+  test('a 404 only holds back that chapter and language', async () => {
+    fetchImpl.mockResolvedValueOnce(jsonResponse({}, 404));
+    expect((await loadChapterInfo(1, 'en', deps()))?.origin).toBe('bundled');
+    fetchImpl.mockResolvedValueOnce(ok(2));
+    expect((await loadChapterInfo(2, 'en', deps()))?.origin).toBe(
+      'quran-foundation',
+    );
+    await loadChapterInfo(1, 'en', deps());
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    clock += 30 * 60_000;
+    fetchImpl.mockResolvedValueOnce(ok(1));
+    expect((await loadChapterInfo(1, 'en', deps()))?.origin).toBe(
+      'quran-foundation',
+    );
+  });
+
+  test('a malformed answer only holds back that chapter', async () => {
+    fetchImpl
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => {
+          throw new Error('bad json');
+        },
+      } as unknown as Response)
+      .mockResolvedValueOnce(ok(3));
+    expect((await loadChapterInfo(1, 'en', deps()))?.origin).toBe('bundled');
+    expect((await loadChapterInfo(3, 'en', deps()))?.origin).toBe(
+      'quran-foundation',
+    );
+  });
+
+  test('a network failure holds back every chapter for five minutes', async () => {
+    fetchImpl.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await loadChapterInfo(1, 'en', deps());
+    clock += 5 * 60_000 - 1;
+    expect((await loadChapterInfo(2, 'en', deps()))?.origin).toBe('bundled');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    clock += 1;
+    fetchImpl.mockResolvedValueOnce(ok(2));
+    expect((await loadChapterInfo(2, 'en', deps()))?.origin).toBe(
+      'quran-foundation',
+    );
+  });
+
+  test('a 503 honours Retry-After for every chapter', async () => {
+    fetchImpl.mockResolvedValueOnce(
+      jsonResponse({}, 503, {'Retry-After': '1200'}),
+    );
+    await loadChapterInfo(1, 'en', deps());
+    clock += 20 * 60_000 - 1;
+    await loadChapterInfo(2, 'en', deps());
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    clock += 1;
+    fetchImpl.mockResolvedValueOnce(ok(2));
+    expect((await loadChapterInfo(2, 'en', deps()))?.origin).toBe(
+      'quran-foundation',
+    );
+  });
+
+  test('a failing cache write still returns the answer, without backing off', async () => {
+    const failingWrites: ChapterInfoStorage = {
+      getString: () => undefined,
+      set: () => {
+        throw new Error('disk full');
+      },
+    };
+    fetchImpl.mockResolvedValueOnce(ok(1)).mockResolvedValueOnce(ok(2));
+    expect(
+      (await loadChapterInfo(1, 'en', deps({storage: failingWrites})))?.origin,
+    ).toBe('quran-foundation');
+    expect(
+      (await loadChapterInfo(2, 'en', deps({storage: failingWrites})))?.origin,
+    ).toBe('quran-foundation');
+  });
+
+  test('a failing cache read is a miss, not an error', async () => {
+    const failingReads: ChapterInfoStorage = {
+      getString: () => {
+        throw new Error('mmkv');
+      },
+      set: () => undefined,
+    };
+    expect(cachedChapterInfo(1, 'en', {storage: failingReads})).toBeNull();
+    fetchImpl.mockResolvedValueOnce(ok(1));
+    expect(
+      (await loadChapterInfo(1, 'en', deps({storage: failingReads})))?.origin,
+    ).toBe('quran-foundation');
+    fetchImpl.mockRejectedValueOnce(new Error('offline'));
+    resetChapterInfoBackoffForTests();
+    expect(
+      (await loadChapterInfo(1, 'en', deps({storage: failingReads})))?.origin,
+    ).toBe('bundled');
+  });
+});
+
+describe('initialChapterInfo', () => {
+  test('is the bundled English text before anything was fetched', () => {
+    expect(initialChapterInfo(103, 'ar')).toMatchObject({
+      chapterId: 103,
+      language: 'en',
+      source: BUNDLED_SOURCE,
+      origin: 'bundled',
+    });
+    expect(initialChapterInfo(115, 'en')).toBeNull();
   });
 });

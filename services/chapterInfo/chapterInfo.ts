@@ -11,8 +11,15 @@ import {resolveContentApiBase} from '@/services/content/contentApi';
 const REQUEST_TIMEOUT_MS = 10_000;
 /** A cached introduction younger than this is shown without asking again. */
 const FRESH_MS = 7 * 24 * 60 * 60_000;
-/** After a failed fetch, stop asking for a while (the flag may be off). */
-const FAILURE_BACKOFF_MS = 5 * 60_000;
+/**
+ * After the backend is unreachable or unavailable (route off, 5xx, 429,
+ * timeout), no chapter is asked for this long unless Retry-After says
+ * otherwise; Retry-After is capped at an hour.
+ */
+const GLOBAL_BACKOFF_MS = 5 * 60_000;
+const MAX_RETRY_AFTER_MS = 60 * 60_000;
+/** After a 400/404 or a malformed answer, only that chapter waits. */
+const CHAPTER_BACKOFF_MS = 30 * 60_000;
 const CHAPTER_COUNT = 114;
 const CACHE_VERSION = 1;
 
@@ -80,11 +87,53 @@ function cacheKey(chapterId: number, language: string): string {
   return `${chapterId}:${language}`;
 }
 
-/** Last failed fetch, per process: no request storm while the route is off. */
-let lastFailureAt: number | null = null;
+/**
+ * A failed fetch. `scope` says what it says about the backend: `chapter`
+ * when only this chapter and language failed (400, 404, a malformed
+ * answer), `global` when the backend itself is off or unreachable.
+ */
+class ChapterInfoFetchError extends Error {
+  constructor(
+    message: string,
+    readonly scope: 'chapter' | 'global',
+    readonly waitMs: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/** Per process: no request storm while the route is off or down. */
+let globalBackoffUntil = 0;
+const chapterBackoffUntil = new Map<string, number>();
 
 export function resetChapterInfoBackoffForTests(): void {
-  lastFailureAt = null;
+  globalBackoffUntil = 0;
+  chapterBackoffUntil.clear();
+}
+
+/** Retry-After in ms (seconds or an HTTP date), capped; null if absent. */
+function retryAfterMs(response: Response, now: number): number | null {
+  const raw = response.headers?.get?.('Retry-After')?.trim();
+  if (!raw) return null;
+  const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : Date.parse(raw) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return Math.min(ms, MAX_RETRY_AFTER_MS);
+}
+
+function recordFailure(error: unknown, key: string, now: number): void {
+  if (error instanceof ChapterInfoFetchError && error.scope === 'chapter') {
+    chapterBackoffUntil.set(key, now + CHAPTER_BACKOFF_MS);
+    return;
+  }
+  const wait =
+    error instanceof ChapterInfoFetchError && error.waitMs !== null
+      ? error.waitMs
+      : GLOBAL_BACKOFF_MS;
+  globalBackoffUntil = Math.max(globalBackoffUntil, now + wait);
+}
+
+function isBackingOff(key: string, now: number): boolean {
+  return now < globalBackoffUntil || now < (chapterBackoffUntil.get(key) ?? 0);
 }
 
 /** The bundled English introduction, or null for an unknown chapter. */
@@ -109,9 +158,10 @@ function readCache(
   chapterId: number,
   language: string,
 ): CachedChapterInfo | null {
-  const raw = storage.getString(cacheKey(chapterId, language));
-  if (!raw) return null;
   try {
+    // Storage can throw (native MMKV); a failed read is a cache miss.
+    const raw = storage.getString(cacheKey(chapterId, language));
+    if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (
       isRecord(parsed) &&
@@ -125,7 +175,7 @@ function readCache(
       return parsed as unknown as CachedChapterInfo;
     }
   } catch {
-    // A corrupt entry is refetched.
+    // A corrupt or unreadable entry is refetched.
   }
   return null;
 }
@@ -138,6 +188,36 @@ export function cachedChapterInfo(
 ): ChapterInfo | null {
   if (!isChapterId(chapterId)) return null;
   return readCache(deps.storage, chapterId, language)?.info ?? null;
+}
+
+/**
+ * What to show before loading finishes: the device copy, else the bundled
+ * English text, so the sheet never opens empty. Never throws.
+ */
+export function initialChapterInfo(
+  chapterId: number,
+  language: string,
+): ChapterInfo | null {
+  try {
+    const deps = defaultDeps();
+    return (
+      cachedChapterInfo(chapterId, language, deps) ??
+      bundledChapterInfo(chapterId, deps)
+    );
+  } catch {
+    return safeBundledChapterInfo(chapterId);
+  }
+}
+
+/** The bundled text with the default loader, or null if even that fails. */
+export function safeBundledChapterInfo(chapterId: number): ChapterInfo | null {
+  try {
+    return bundledChapterInfo(chapterId, {
+      bundled: id => require('@/data/surahInfo.json')[String(id)],
+    });
+  } catch {
+    return null;
+  }
 }
 
 /** Parses the backend's `{data: ChapterInfo}` body. */
@@ -175,20 +255,42 @@ async function fetchChapterInfo(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await deps.fetchImpl(
-      `${
-        deps.apiBase
-      }/v1/qf/chapters/${chapterId}/info?language=${encodeURIComponent(
-        language,
-      )}`,
-      {
-        headers: {Authorization: `Bearer ${deps.apiKey}`},
-        signal: controller.signal,
-      },
-    );
-    if (!response.ok) throw new Error(`chapter_info_${response.status}`);
-    const info = parseChapterInfoResponse(await response.json(), chapterId);
-    if (!info) throw new Error('chapter_info_malformed');
+    let response: Response;
+    try {
+      response = await deps.fetchImpl(
+        `${
+          deps.apiBase
+        }/v1/qf/chapters/${chapterId}/info?language=${encodeURIComponent(
+          language,
+        )}`,
+        {
+          headers: {Authorization: `Bearer ${deps.apiKey}`},
+          signal: controller.signal,
+        },
+      );
+    } catch {
+      throw new ChapterInfoFetchError('chapter_info_network', 'global');
+    }
+    if (!response.ok) {
+      const scope =
+        response.status === 400 || response.status === 404
+          ? 'chapter'
+          : 'global';
+      throw new ChapterInfoFetchError(
+        `chapter_info_${response.status}`,
+        scope,
+        retryAfterMs(response, deps.now()),
+      );
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new ChapterInfoFetchError('chapter_info_malformed', 'chapter');
+    }
+    const info = parseChapterInfoResponse(body, chapterId);
+    if (!info)
+      throw new ChapterInfoFetchError('chapter_info_malformed', 'chapter');
     return info;
   } finally {
     clearTimeout(timer);
@@ -212,22 +314,28 @@ export async function loadChapterInfo(
   const now = deps.now();
   if (cached && now - cached.fetchedAt < FRESH_MS) return cached.info;
 
-  const backingOff =
-    lastFailureAt !== null && now - lastFailureAt < FAILURE_BACKOFF_MS;
-  if (deps.apiBase && deps.apiKey && !backingOff) {
+  const key = cacheKey(chapterId, language);
+  if (deps.apiBase && deps.apiKey && !isBackingOff(key, now)) {
+    let info: ChapterInfo | null = null;
     try {
-      const info = await fetchChapterInfo(deps, chapterId, language);
-      const entry: CachedChapterInfo = {
-        v: CACHE_VERSION,
-        fetchedAt: deps.now(),
-        info,
-      };
-      deps.storage.set(cacheKey(chapterId, language), JSON.stringify(entry));
-      lastFailureAt = null;
-      return info;
+      info = await fetchChapterInfo(deps, chapterId, language);
     } catch (error) {
-      lastFailureAt = deps.now();
+      recordFailure(error, key, deps.now());
       console.warn('[chapterInfo] falling back:', (error as Error).message);
+    }
+    if (info) {
+      chapterBackoffUntil.delete(key);
+      try {
+        const entry: CachedChapterInfo = {
+          v: CACHE_VERSION,
+          fetchedAt: deps.now(),
+          info,
+        };
+        deps.storage.set(key, JSON.stringify(entry));
+      } catch {
+        // Not kept on the device this time; still shown.
+      }
+      return info;
     }
   }
   return cached?.info ?? bundledChapterInfo(chapterId, deps);

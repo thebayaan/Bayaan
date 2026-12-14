@@ -22,11 +22,20 @@ jest.mock('react-native-render-html', () => {
   };
 });
 
-let mockCached: ChapterInfo | null = null;
+let mockInitial: ChapterInfo | null = null;
 let mockLoad: () => Promise<ChapterInfo | null>;
+const mockBundled: ChapterInfo = {
+  chapterId: 103,
+  language: 'en',
+  html: '<h2>Name</h2>',
+  source:
+    "Sayyid Abul Ala Maududi - Tafhim al-Qur'an - The Meaning of the Quran",
+  origin: 'bundled',
+};
 jest.mock('@/services/chapterInfo/chapterInfo', () => ({
-  cachedChapterInfo: () => mockCached,
+  initialChapterInfo: () => mockInitial,
   loadChapterInfo: () => mockLoad(),
+  safeBundledChapterInfo: () => mockBundled,
 }));
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
@@ -74,7 +83,7 @@ async function render(surahId: number | undefined) {
 }
 
 beforeEach(() => {
-  mockCached = null;
+  mockInitial = null;
   mockLoad = async () => fromQuranFoundation;
 });
 
@@ -86,7 +95,7 @@ test('shows the loaded introduction with its source', async () => {
   ]);
 });
 
-test('shows a spinner until the first introduction arrives', async () => {
+test('shows a spinner only when nothing is available yet', async () => {
   let resolve: (info: ChapterInfo | null) => void = () => undefined;
   mockLoad = () => new Promise(done => (resolve = done));
   const renderer = await render(103);
@@ -100,8 +109,31 @@ test('shows a spinner until the first introduction arrives', async () => {
   expect(texts(renderer)).toContain('<div><p>Themes</p></div>');
 });
 
+test('shows the bundled text at once, then the Quran Foundation text', async () => {
+  let resolve: (info: ChapterInfo | null) => void = () => undefined;
+  mockInitial = mockBundled;
+  mockLoad = () => new Promise(done => (resolve = done));
+  const renderer = await render(103);
+  expect(texts(renderer)).toEqual([
+    '<div><h2>Name</h2></div>',
+    "Source: Sayyid Abul Ala Maududi - Tafhim al-Qur'an - The Meaning of the Quran",
+  ]);
+  expect(
+    renderer.root.findAllByProps({testID: 'surah-info-loading'}),
+  ).toHaveLength(0);
+  await act(async () => resolve(fromQuranFoundation));
+  expect(texts(renderer)[0]).toBe('<div><p>Themes</p></div>');
+});
+
+test('falls back to the bundled text when loading throws', async () => {
+  mockLoad = async () => {
+    throw new Error('mmkv');
+  };
+  expect(texts(await render(103))[0]).toBe('<div><h2>Name</h2></div>');
+});
+
 test('shows the device copy at once while refreshing', async () => {
-  mockCached = {...fromQuranFoundation, html: '<p>Kept</p>'};
+  mockInitial = {...fromQuranFoundation, html: '<p>Kept</p>'};
   mockLoad = () => new Promise(() => undefined);
   const renderer = await render(103);
   expect(texts(renderer)[0]).toBe('<div><p>Kept</p></div>');
