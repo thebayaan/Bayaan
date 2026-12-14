@@ -174,7 +174,6 @@ jest.mock('../components/SurahList', () => ({
   SurahListTableHeader: () => null,
 }));
 jest.mock('../components/RewayatTabBar', () => ({RewayatTabBar: () => null}));
-jest.mock('../components/SearchView', () => ({SearchView: () => null}));
 jest.mock('../components/UploadsTabContent', () => ({
   UploadsTabContent: () => null,
 }));
