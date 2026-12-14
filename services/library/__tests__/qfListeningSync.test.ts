@@ -1,6 +1,10 @@
 // @ai-generated
 import {BayaanSettingsApiError} from '@/services/settings/bayaanSettingsApiClient';
 import {
+  clearAccountListeningOnSignOut,
+  useAccountListeningStore,
+} from '@/services/library/accountListeningStore';
+import {
   dayNumber,
   dayStart,
   decodeListeningDays,
@@ -14,6 +18,7 @@ import {
 } from '@/services/library/qfListeningDays';
 import {
   createQfListeningSyncStorage,
+  purgeListeningDays,
   syncListeningDays,
   type QfListeningSyncDeps,
 } from '@/services/library/qfListeningSync';
@@ -321,12 +326,66 @@ describe('syncListeningDays', () => {
     expect(qf.puts).toEqual([]);
   });
 
-  it("drops days from a clock far in the future instead of losing everyone else's", async () => {
+  it('leaves a document from a fast clock alone and reads it as of today', async () => {
     const qf = server();
-    qf.document = {etag: '"future"', value: {d: DAY + 400, v: [[9, 1]]}};
+    qf.document = {
+      etag: '"future"',
+      value: {
+        d: DAY + 5,
+        v: [
+          [9, 0b100000],
+          [10, 0b1],
+        ],
+      },
+    };
     const a = device(qf.api, days(DAY, [[1, 1]]));
-    await a.sync();
-    expect(qf.value).toEqual({d: DAY, v: [[1, 1]]});
+    expect(await a.sync()).toEqual({rerun: false, unavailable: false});
+    expect(qf.puts).toEqual([]);
+    // Surah 9's day is DAY (bit 5 of the fast document); 10's is in the future.
+    expect(encodeListeningDays(a.published.at(-1)!)).toEqual({
+      d: DAY,
+      v: [[9, 1]],
+    });
+  });
+
+  it.each([2, 5, 400])(
+    'two devices %i days apart stop writing after one round each',
+    async skew => {
+      const qf = server();
+      const fast = device(qf.api, days(DAY + skew, [[1, 1]]), DAY + skew);
+      const right = device(qf.api, days(DAY, [[2, 1]]), DAY);
+      for (let round = 0; round < 3; round++) {
+        await right.sync();
+        await fast.sync();
+      }
+      const settled = qf.puts.length;
+      expect(settled).toBeLessThanOrEqual(2);
+      for (let round = 0; round < 3; round++) {
+        await right.sync();
+        await fast.sync();
+      }
+      expect(qf.puts).toHaveLength(settled);
+    },
+  );
+
+  it('keeps a whole sync round going when the BFF refuses play counts', async () => {
+    const qf = server();
+    qf.api.putLibrary = async () => {
+      throw new BayaanSettingsApiError(400, 'QF_SETTINGS_REJECTED');
+    };
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = device(qf.api, days(DAY, [[1, 1]]));
+    expect(await a.sync()).toEqual({rerun: false, unavailable: false});
+    qf.api.listLibrary = async () => {
+      throw new BayaanSettingsApiError(422, 'QF_SETTINGS_REJECTED');
+    };
+    expect(await a.sync()).toEqual({rerun: false, unavailable: false});
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+    qf.api.listLibrary = async () => {
+      throw new BayaanSettingsApiError(500, 'upstream');
+    };
+    await expect(a.sync()).rejects.toThrow();
   });
 
   it("does not put one account's listening into another account", async () => {
@@ -354,6 +413,57 @@ describe('syncListeningDays', () => {
     });
   });
 
+  it('records the owner before QF enables play counts', async () => {
+    const qf = server({enabled: ['settings']});
+    const a = device(qf.api, days(DAY, [[1, 1]]));
+    expect(await a.sync('first')).toEqual({rerun: false, unavailable: true});
+    expect(JSON.parse(a.store.map.get('qf-listening-owner-v1')!)).toEqual({
+      accountId: 'first',
+      since: 0,
+    });
+  });
+
+  it.each<[string, string, string]>([
+    ['another account’s settings state', 'qf-settings-sync-v1:other', '{}'],
+    [
+      'library sync state from an older build',
+      'qf-library-sync-v1:acct:library',
+      '{}',
+    ],
+    [
+      'another account owning the settings device context',
+      'qf-settings-device-context-v1',
+      JSON.stringify({ownerAccountId: 'other'}),
+    ],
+    [
+      'an unreadable settings device context',
+      'qf-settings-device-context-v1',
+      '{bad',
+    ],
+  ])('gives only new days when it finds %s', async (_name, key, value) => {
+    const qf = server();
+    const a = device(qf.api, days(DAY, [[1, 0b11]]));
+    a.store.map.set(key, value);
+    await a.sync('acct');
+    expect(qf.puts).toEqual([]);
+    expect(JSON.parse(a.store.map.get('qf-listening-owner-v1')!)).toEqual({
+      accountId: 'acct',
+      since: DAY + 1,
+    });
+  });
+
+  it('gives a fresh device its whole history, despite its own settings state', async () => {
+    const qf = server();
+    const a = device(qf.api, days(DAY, [[1, 0b11]]));
+    a.store.map.set('qf-settings-sync-v1:acct', '{}');
+    a.store.map.set(
+      'qf-settings-device-context-v1',
+      JSON.stringify({ownerAccountId: 'acct'}),
+    );
+    await a.sync('acct');
+    expect(qf.value).toEqual({d: DAY, v: [[1, 0b11]]});
+  });
+
   it('treats an unreadable owner as another account', async () => {
     const qf = server();
     const a = device(qf.api, days(DAY, [[1, 1]]));
@@ -372,5 +482,62 @@ describe('syncListeningDays', () => {
     await a.sync('acct');
     expect(a.store.map.has('qf-listening-sync-v1:old')).toBe(false);
     expect(a.published[0]).toBeNull();
+  });
+});
+
+describe('signing out', () => {
+  afterEach(() => {
+    useAccountListeningStore.setState({accountId: null, days: null});
+  });
+
+  it('stops showing the account on every sign-out path', () => {
+    let state = {status: 'authenticated', profile: {accountId: 'a'}};
+    const listeners: ((next: typeof state) => void)[] = [];
+    const auth = {
+      getState: () => state,
+      subscribe: (listener: (next: typeof state) => void) => {
+        listeners.push(listener);
+        return () => undefined;
+      },
+    };
+    const set = (next: {
+      status: string;
+      profile: {accountId: string} | null;
+    }) => {
+      state = next as typeof state;
+      listeners.forEach(listener => listener(state));
+    };
+    clearAccountListeningOnSignOut(auth);
+    const shown = days(DAY, [[1, 1]]);
+
+    for (const next of [
+      {status: 'signed_out', profile: null},
+      {status: 'error', profile: null},
+      {status: 'authenticated', profile: {accountId: 'b'}},
+    ]) {
+      useAccountListeningStore.setState({accountId: 'a', days: shown});
+      set({status: 'authenticated', profile: {accountId: 'a'}});
+      expect(useAccountListeningStore.getState().days).toBe(shown);
+      set(next);
+      expect(useAccountListeningStore.getState()).toEqual({
+        accountId: null,
+        days: null,
+      });
+    }
+  });
+
+  it('stops showing the account even if forgetting its copy fails', async () => {
+    const published: unknown[] = [];
+    const storage = createQfListeningSyncStorage(memoryStore());
+    storage.save = async () => {
+      throw new Error('disk full');
+    };
+    await expect(
+      purgeListeningDays(
+        {storage, publish: (...args) => void published.push(args)},
+        'a',
+      ),
+    ).rejects.toThrow('disk full');
+    expect(published).toEqual([[null, null]]);
   });
 });

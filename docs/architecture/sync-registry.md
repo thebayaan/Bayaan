@@ -95,13 +95,18 @@ last 30 each surah got at least a minute of listening. Only those days sync,
 never the minutes, reciters or anything else in the daily history. The
 account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
 own history for display. Listening history isn't tied to an account, so a
-device remembers the account it last synced for (`qf-listening-owner-v1`):
-the first account takes the device's whole history, and a different account
-only days after the switch. Sign-out forgets the account's copy; the device's
-own history stays. Code: `services/library/qfListeningDays.ts` and
+device remembers the account it last synced for (`qf-listening-owner-v1`),
+recorded at the start of every account sync round. Only a device with no sign
+of an earlier account (no owner, and no settings, library or play-count sync
+state from another account) gives the account its whole history; any other
+account only gets days after it took over. Every sign-out, revocation
+included, stops showing the account's days, and explicit sign-out forgets
+its copy; the device's own history stays. A document dated more than two
+days ahead (a fast clock) is only read, never overwritten, so two devices
+with skewed clocks don't keep rewriting it. Code: `services/library/qfListeningDays.ts` and
 `services/library/qfListeningSync.ts`. BFF allowlist:
-`src/routes/v1/qfLibraryDocuments.ts`. QF must enable the `progress`
-collection for the client first; until then sync skips it.
+`src/routes/v1/qfLibraryDocuments.ts`. The `progress` collection is approved;
+until QF enables it for the client, sync skips it.
 
 ### Bookmarks, notes and reading progress (QF `/v1/sync`)
 

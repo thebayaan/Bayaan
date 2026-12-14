@@ -13,6 +13,7 @@ import {
 } from './qfLibrarySync';
 import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
 import {
+  claimListeningShare,
   publishAccountListening,
   purgeListeningDays,
   qfListeningSyncStorage,
@@ -49,6 +50,17 @@ export async function syncAccountLibrary(
   api: BayaanSettingsApiClient,
   input: QfLibrarySyncInput,
 ): Promise<QfLibrarySyncResult> {
+  // @ai-start
+  // Claim the device's listening history first: library sync clears other
+  // accounts' sync state, which is the evidence the claim checks.
+  const listeningDeps = listeningSyncDeps();
+  await claimListeningShare(
+    listeningDeps.storage,
+    input.accountId,
+    listeningDeps.today(),
+  );
+  if (!input.isCurrent()) return {rerun: false, unavailable: []};
+  // @ai-end
   const library = await syncQfLibrary(
     {api, storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
     input,
@@ -67,7 +79,7 @@ export async function syncAccountLibrary(
   );
   // @ai-start
   if (!input.isCurrent()) return library;
-  const listening = await syncListeningDays({...listeningDeps(), api}, input);
+  const listening = await syncListeningDays({...listeningDeps, api}, input);
   return {
     ...library,
     rerun: library.rerun || installed.rerun || listening.rerun,
@@ -77,7 +89,7 @@ export async function syncAccountLibrary(
 
 // @ai-start
 /** Play counts read this device's history; see qfListeningAdapters.ts. */
-function listeningDeps() {
+function listeningSyncDeps() {
   const local =
     require('./qfListeningAdapters') as typeof import('./qfListeningAdapters');
   return {
@@ -91,14 +103,16 @@ function listeningDeps() {
 
 /** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
 export async function purgeAccountLibrary(accountId: string): Promise<void> {
-  await purgeSyncedLibrary(
-    {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
-    accountId,
-  );
   // @ai-start
+  // Play counts go first: a library failure must not leave the signed-out
+  // account's days showing in "On repeat".
   await purgeListeningDays(
     {storage: qfListeningSyncStorage, publish: publishAccountListening},
     accountId,
   );
   // @ai-end
+  await purgeSyncedLibrary(
+    {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
+    accountId,
+  );
 }

@@ -117,6 +117,50 @@ function hasPreferenceConflict(
   );
 }
 
+// @ai-start
+/**
+ * Fields a later version added to a document's allowlist
+ * (qfSettingsSnapshot.ts). A baseline saved by an older version lacks them,
+ * so the device's value would look like a local edit and overwrite another
+ * device's choice. Until the user edits one, the device's value is taken as
+ * already synced, and the next pull applies the account's value.
+ */
+const NEWLY_SYNCED_FIELDS: Partial<Record<SettingsDocumentKey, string[]>> = {
+  mushaf: [
+    'recitationHideText',
+    'recitationCheckMistakes',
+    'recitationMistakeHaptics',
+  ],
+};
+
+export function seedNewlySyncedFields(
+  state: PersistedSettingsSyncState,
+  current: SettingsDocuments,
+): void {
+  for (const [key, fields] of Object.entries(NEWLY_SYNCED_FIELDS) as [
+    SettingsDocumentKey,
+    string[],
+  ][]) {
+    const baseline = state.syncedLocalDocuments[key];
+    // No baseline: the document was never synced, so every field is new.
+    if (!baseline || Object.keys(baseline).length === 0) continue;
+    const pending = new Set(
+      (state.pending[key]?.changes ?? []).map(change => change.path[0]),
+    );
+    for (const field of fields) {
+      if (
+        Object.hasOwn(baseline, field) ||
+        pending.has(field) ||
+        !Object.hasOwn(current[key] ?? {}, field)
+      ) {
+        continue;
+      }
+      baseline[field] = current[key][field];
+    }
+  }
+}
+// @ai-end
+
 export class QfSettingsSyncCoordinator {
   private readonly storage: QfSettingsStorage;
   private readonly bridge: QfSettingsStoreBridge;
@@ -243,6 +287,11 @@ export class QfSettingsSyncCoordinator {
       if (generation !== this.generation) return;
       this.accountId = accountId;
       this.state = state;
+      // @ai-start
+      if (state.initialized) {
+        seedNewlySyncedFields(state, this.bridge.captureDocuments());
+      }
+      // @ai-end
       if (state.initialized && Object.keys(state.localDocuments).length > 0) {
         const deviceDocuments = this.bridge.captureDocuments();
         const devicePreferences = this.bridge.capturePreferences();

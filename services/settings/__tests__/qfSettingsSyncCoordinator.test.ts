@@ -1296,6 +1296,52 @@ describe('QfSettingsSyncCoordinator', () => {
     await resumed.value.deactivate();
   });
 
+  // @ai-start
+  test("an upgrade's newly synced fields take the account's value, not this device's", async () => {
+    const api = fakeApi();
+    const storage = new MemoryStorage();
+    const bridge = new MemoryBridge();
+    const initial = coordinator(api, storage, bridge);
+    await initial.value.activateLocal('account-a');
+    await initial.value.syncRemote('account-a', 'session-a');
+    await initial.value.deactivate();
+    // Another device, already upgraded, saved its memorisation choice.
+    const before = await api.getDocument('t', 'mushaf');
+    await api.putDocument('t', {
+      key: 'mushaf',
+      body: JSON.stringify({
+        value: {...before!.value, recitationHideText: true},
+        schemaVersion: 1,
+      }),
+      idempotencyKey: 'other-device',
+      etag: before!.etag,
+    });
+    api.puts.length = 0;
+    // This device upgrades: its old baseline lacks the new field.
+    bridge.currentDocuments.mushaf = {
+      showTranslation: true,
+      recitationHideText: false,
+    };
+    const resumed = coordinator(api, storage, bridge);
+    await resumed.value.activateLocal('account-a');
+    expect(storage.states.get('account-a')?.pending.mushaf).toBeUndefined();
+    await resumed.value.syncRemote('account-a', 'session-a');
+    expect(api.puts).toEqual([]);
+    expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+
+    // A real edit afterwards is local intent again.
+    bridge.changeDocument('mushaf', {
+      showTranslation: true,
+      recitationHideText: false,
+    });
+    await resumed.value.syncRemote('account-a', 'session-a');
+    expect(api.puts.map(put => JSON.parse(put.body).value)).toEqual([
+      {showTranslation: true, recitationHideText: false},
+    ]);
+    await resumed.value.deactivate();
+  });
+  // @ai-end
+
   test('explicit sign-out drains capture then removes only the departing account state', async () => {
     const api = fakeApi();
     const storage = new MemoryStorage();

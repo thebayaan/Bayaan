@@ -15,6 +15,7 @@ import {
   decodeListeningDays,
   emptyListeningDays,
   encodeListeningDays,
+  listeningDaysAsOf,
   listeningDaysSince,
   mergeListeningDays,
   sameListeningDays,
@@ -31,10 +32,12 @@ import {
  * go up on the next round.
  *
  * Listening history on a device is not tied to an account. A device remembers
- * the account it last synced for (its owner). The first account to sync on a
- * device takes its whole history, as library items made before sign-in are
- * merged into the first account. When a different account syncs, it only
- * takes days after the switch, so one person's listening never goes into
+ * the account it last synced for (its owner), recorded at the start of every
+ * account sync round, before anything else runs. Only a device with no sign
+ * of any earlier account (no owner and no settings, library or play-count
+ * sync state) gives its whole history to the account, as library items made
+ * before sign-in are merged into the first account. Any other account only
+ * takes days after it took over, so one person's listening never goes into
  * another's account; the switch day itself stays on the device.
  */
 
@@ -42,10 +45,20 @@ const COLLECTION = 'progress';
 const KEY = 'listening';
 const CACHE_PREFIX = 'qf-listening-sync-v1:';
 const OWNER_KEY = 'qf-listening-owner-v1';
+/** Other sync state on the device that shows an account signed in before. */
+const SYNC_STATE_PREFIXES = [
+  'qf-settings-sync-v1:',
+  'qf-library-sync-v1:',
+  CACHE_PREFIX,
+];
+const SETTINGS_DEVICE_CONTEXT_KEY = 'qf-settings-device-context-v1';
 /**
  * Calendar dates on two devices can be up to two days apart (time zones).
- * A document dated further ahead comes from a wrong clock; its days would
- * push everyone else's out of the window, so they are dropped instead.
+ * A document dated further ahead comes from a fast clock. Merging into it
+ * would push this device's days out of the window, and writing an earlier
+ * date would undo the fast device's, so the two would keep overwriting each
+ * other. This device leaves such a document alone and only reads it; its own
+ * days go up once the dates agree again.
  */
 const MAX_DAYS_AHEAD = 2;
 
@@ -81,6 +94,12 @@ export interface QfListeningSyncStorage {
   accounts(): Promise<string[]>;
   owner(): Promise<ListeningOwner | null>;
   setOwner(owner: ListeningOwner): Promise<void>;
+  /**
+   * Whether the device shows an account signed in before this one claimed
+   * it: another account's settings sync state or settings device owner, or
+   * any library or play-count sync state (written only after a claim).
+   */
+  hasEarlierAccount(accountId: string): Promise<boolean>;
 }
 
 export interface QfListeningSyncDeps {
@@ -109,11 +128,24 @@ function isUnavailable(error: BayaanSettingsApiError): boolean {
   );
 }
 
+/** The BFF or QF refused this document alone (as library sync treats it). */
+function isRejected(error: BayaanSettingsApiError): boolean {
+  return (
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 403, 404, 408, 409, 412, 428, 429].includes(error.status) &&
+    error.code !== 'QF_SETTINGS_DISABLED'
+  );
+}
+
 export async function syncListeningDays(
   deps: QfListeningSyncDeps,
   input: {accountId: string; sessionToken: string; isCurrent: () => boolean},
 ): Promise<QfListeningSyncResult> {
   const idle: QfListeningSyncResult = {rerun: false, unavailable: false};
+  const today = deps.today();
+  const since = await claimListeningShare(deps.storage, input.accountId, today);
+  if (!input.isCurrent()) return idle;
   // Another account's copy must not show under this one.
   for (const other of await deps.storage.accounts()) {
     if (other !== input.accountId) await deps.storage.save(other, null);
@@ -128,21 +160,18 @@ export async function syncListeningDays(
     const listed = await deps.api.listLibrary(input.sessionToken, COLLECTION);
     if (!input.isCurrent()) return idle;
     const document = listed.find(item => item.key === KEY);
-    const today = deps.today();
     const decoded =
       document && !document.readOnly
         ? decodeListeningDays(document.value)
         : undefined;
+    const ahead = decoded !== undefined && decoded.d > today + MAX_DAYS_AHEAD;
     // A newer schema elsewhere is never overwritten; this device shows its
-    // own days only until it understands the document.
-    const writable = !document || decoded !== undefined;
+    // own days only until it understands the document. Nor is a document
+    // from a fast clock (see MAX_DAYS_AHEAD); it is read as of today.
+    const writable = (!document || decoded !== undefined) && !ahead;
     const remote =
-      decoded && decoded.d > today + MAX_DAYS_AHEAD
-        ? emptyListeningDays(today)
-        : decoded;
+      decoded && ahead ? listeningDaysAsOf(decoded, today) : decoded;
 
-    const since = await accountShare(deps.storage, input.accountId, today);
-    if (!input.isCurrent()) return idle;
     const local = listeningDaysSince(deps.readLocal(today), since);
     const merged = mergeListeningDays(
       local,
@@ -173,20 +202,30 @@ export async function syncListeningDays(
   } catch (error) {
     if (!(error instanceof BayaanSettingsApiError)) throw error;
     if (isUnavailable(error)) return {rerun: false, unavailable: true};
+    if (isRejected(error)) {
+      // Only play counts are refused; the rest of the round goes on.
+      console.warn(`[QfListeningSync] ${COLLECTION}/${KEY} was rejected`);
+      return idle;
+    }
     throw appStateLifecycleError(error);
   }
 }
 
-/** The first day of device history this account may sync (see above). */
-async function accountShare(
+/**
+ * Records this account as the device's owner if it isn't already, and
+ * returns the first day of device history it may sync (see above). Runs at
+ * the start of every account sync round, before library sync, so the claim
+ * never depends on QF enabling `progress`.
+ */
+export async function claimListeningShare(
   storage: QfListeningSyncStorage,
   accountId: string,
   today: number,
 ): Promise<number> {
   const owner = await storage.owner();
   if (owner?.accountId === accountId) return owner.since;
-  // Recorded before anything is written, so a crash can't widen the share.
-  const since = owner ? today + 1 : 0;
+  const fresh = !owner && !(await storage.hasEarlierAccount(accountId));
+  const since = fresh ? 0 : today + 1;
   await storage.setOwner({accountId, since});
   return since;
 }
@@ -199,8 +238,9 @@ export async function purgeListeningDays(
   deps: Pick<QfListeningSyncDeps, 'storage' | 'publish'>,
   accountId: string,
 ): Promise<void> {
-  await deps.storage.save(accountId, null);
+  // Stop showing it first, so a storage failure can't leave it on screen.
   deps.publish(null, null);
+  await deps.storage.save(accountId, null);
 }
 
 export function createQfListeningSyncStorage(
@@ -253,6 +293,29 @@ export function createQfListeningSyncStorage(
     },
     async setOwner(owner) {
       await store.setItem(OWNER_KEY, JSON.stringify(owner));
+    },
+    async hasEarlierAccount(accountId) {
+      const keys = await store.getAllKeys();
+      for (const key of keys) {
+        const prefix = SYNC_STATE_PREFIXES.find(item => key.startsWith(item));
+        if (!prefix) continue;
+        // This account's own settings state is written by the settings
+        // lifecycle, which can run before the first claim.
+        if (prefix === 'qf-settings-sync-v1:' && key === prefix + accountId) {
+          continue;
+        }
+        return true;
+      }
+      try {
+        const raw = await store.getItem(SETTINGS_DEVICE_CONTEXT_KEY);
+        const owner = raw
+          ? (JSON.parse(raw) as {ownerAccountId?: unknown}).ownerAccountId
+          : undefined;
+        return typeof owner === 'string' && owner !== accountId;
+      } catch {
+        // Unreadable: assume another account, never a fresh device.
+        return true;
+      }
     },
   };
 }

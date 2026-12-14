@@ -122,6 +122,26 @@ export function mergeListeningDays(
   return {d, v};
 }
 
+/**
+ * The same days seen from day `d`: later days are dropped, and days that
+ * fall out of the window ending at `d` too.
+ */
+export function listeningDaysAsOf(
+  days: ListeningDays,
+  d: number,
+): ListeningDays {
+  if (d >= days.d) return mergeListeningDays(emptyListeningDays(d), days);
+  const back = days.d - d;
+  const v = new Map<number, number>();
+  if (back < LISTENING_WINDOW_DAYS) {
+    for (const [surah, mask] of days.v) {
+      const moved = mask >>> back;
+      if (moved) v.set(surah, moved);
+    }
+  }
+  return {d, v};
+}
+
 /** Days `since` and later only (an account's share of device history). */
 export function listeningDaysSince(
   days: ListeningDays,
