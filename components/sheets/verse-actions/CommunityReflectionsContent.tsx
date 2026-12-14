@@ -23,7 +23,10 @@ import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import branding from '@/config/branding';
-import type {CommunityReflection} from '@/types/CommunityReflection';
+import {
+  reflectionsFailureHints, // @ai
+  type CommunityReflection,
+} from '@/types/CommunityReflection';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {latinLetterSpacing} from '@/utils/rtl';
@@ -43,7 +46,7 @@ interface CommunityReflectionsContentProps {
 type FetchState =
   | {kind: 'loading'}
   | {kind: 'loaded'; data: CommunityReflection[]}
-  | {kind: 'error'};
+  | {kind: 'error'; final: boolean}; // @ai: final = Try again cannot help
 
 export const CommunityReflectionsContent: React.FC<
   CommunityReflectionsContentProps
@@ -76,9 +79,9 @@ export const CommunityReflectionsContent: React.FC<
         if (cancelled) return;
         setState({kind: 'loaded', data});
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (cancelled) return;
-        setState({kind: 'error'});
+        setState({kind: 'error', final: reflectionsFailureHints(cause).final}); // @ai
       });
     return () => {
       cancelled = true;
@@ -101,7 +104,10 @@ export const CommunityReflectionsContent: React.FC<
             <ActivityIndicator size="small" color={theme.colors.text} />
           </View>
         ) : state.kind === 'error' ? (
-          <LoadFailed onRetry={retry} styles={styles} /> // @ai
+          <LoadFailed
+            onRetry={state.final ? undefined : retry}
+            styles={styles}
+          /> // @ai
         ) : state.data.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Feather
@@ -136,14 +142,24 @@ export const CommunityReflectionsContent: React.FC<
 };
 
 // @ai-start
+/** A failed load; without `onRetry`, asking again this session cannot help. */
 function LoadFailed({
   onRetry,
   styles,
 }: {
-  onRetry: () => void;
+  onRetry?: () => void;
   styles: ReturnType<typeof createStyles>;
 }) {
   const {t} = useTranslation(['sheets', 'common']);
+  if (!onRetry) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>
+          {t('communityReflections.unavailable')}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.errorContainer}>
       <Text style={styles.errorText}>

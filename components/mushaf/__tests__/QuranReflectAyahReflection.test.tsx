@@ -324,6 +324,55 @@ it('asks again on the next visible wait after a failure', async () => {
   expect(texts(tree)).toContain('A Siddiqui');
 });
 
+it('asks once more when the provider says it can, while the row stays on screen', async () => {
+  const busy = Object.assign(new Error('reflections_paused'), {
+    retryInMs: 5_000,
+  });
+  mockProvider
+    .mockRejectedValueOnce(busy)
+    .mockResolvedValueOnce([reflection()]);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(visibleCard(1, true));
+  });
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  await dwell(4_999);
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  // The retry is due: the row asks after its usual wait.
+  await dwell(1);
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(2);
+  expect(texts(tree)).toContain('A Siddiqui');
+});
+
+it('drops the retry when the row leaves the screen or the failure is final', async () => {
+  mockProvider.mockRejectedValue(
+    Object.assign(new Error('reflections_paused'), {retryInMs: 5_000}),
+  );
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(visibleCard(1, true));
+  });
+  await dwell();
+  await act(async () => {
+    tree.update(visibleCard(1, false));
+  });
+  await dwell(60_000);
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+
+  mockProvider.mockReset();
+  mockProvider.mockRejectedValue(
+    Object.assign(new Error('reflections_401'), {final: true, retryInMs: 0}),
+  );
+  await act(async () => {
+    tree.update(visibleCard(1, true));
+  });
+  await dwell(60_000);
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
 it('does not ask again after an empty answer', async () => {
   mockProvider.mockResolvedValue([]);
   let tree!: TestRenderer.ReactTestRenderer;

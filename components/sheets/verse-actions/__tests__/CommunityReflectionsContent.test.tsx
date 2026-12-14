@@ -97,6 +97,19 @@ it('asks past the backoff when opened, and retries on request', async () => {
   expect(texts(tree.root)).toContain(reflection.body);
 });
 
+it('says so, without Try again, when asking again cannot help', async () => {
+  mockProvider.mockRejectedValueOnce(
+    Object.assign(new Error('reflections_401'), {final: true}),
+  );
+  const tree = await render();
+
+  expect(texts(tree.root)).toEqual([
+    '1:1',
+    "Reflections aren't available right now.",
+  ]);
+  expect(tree.root.findAllByProps({accessibilityRole: 'button'})).toEqual([]);
+});
+
 it('reads each reflection as text, with a separate labelled link', async () => {
   mockProvider.mockResolvedValue([reflection]);
   const tree = await render();

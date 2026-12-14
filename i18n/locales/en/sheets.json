@@ -334,7 +334,8 @@
     "openLabel": "Open {{author}}'s reflection",
     "open": "Open reflection",
     "lesson": "Lesson",
-    "openLessonLabel": "Open {{author}}'s lesson"
+    "openLessonLabel": "Open {{author}}'s lesson",
+    "unavailable": "Reflections aren't available right now."
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",

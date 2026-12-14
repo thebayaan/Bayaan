@@ -52,6 +52,35 @@ export interface CommunityReflectionsRequestOptions {
    */
   refresh?: boolean;
 }
+
+/**
+ * Optional hints a provider may put on the error it rejects with. Callers
+ * read both defensively: a provider that sets neither behaves as before.
+ */
+export interface CommunityReflectionsFailure extends Error {
+  /** Asking again this session will not help (e.g. the service refused us). */
+  final?: boolean;
+  /** Milliseconds until asking again (without `refresh`) can succeed. */
+  retryInMs?: number;
+}
+
+/** The hints on a provider's rejection, if it set any. */
+export function reflectionsFailureHints(cause: unknown): {
+  final: boolean;
+  retryInMs: number | null;
+} {
+  const failure =
+    typeof cause === 'object' && cause !== null
+      ? (cause as Partial<CommunityReflectionsFailure>)
+      : {};
+  return {
+    final: failure.final === true,
+    retryInMs:
+      typeof failure.retryInMs === 'number' && failure.retryInMs >= 0
+        ? failure.retryInMs
+        : null,
+  };
+}
 // @ai-end
 
 /**

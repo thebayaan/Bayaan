@@ -1,6 +1,7 @@
 // @ai-generated
 import {
   createQuranReflectProvider,
+  isQuranReflectConfigured,
   reflectionLanguage,
 } from '../quranReflectProvider';
 
@@ -204,6 +205,27 @@ describe('createQuranReflectProvider', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(4);
   });
 
+  it('says when a passive request can succeed again', async () => {
+    const clock = {now: 0};
+    const {provider} = setup(
+      [failure(503, 'QF_RATE_LIMITED', {'Retry-After': '120'})],
+      clock,
+    );
+    const retryIn = (call: Promise<unknown>) =>
+      call.then(
+        () => undefined,
+        (cause: {retryInMs?: number; final?: boolean}) => [
+          cause.retryInMs,
+          cause.final,
+        ],
+      );
+    // The ayah's failure lasts a minute, but the pause is longer.
+    expect(await retryIn(provider(1, 1))).toEqual([120_000, undefined]);
+    clock.now = 20_000;
+    expect(await retryIn(provider(1, 1))).toEqual([100_000, undefined]);
+    expect(await retryIn(provider(1, 2))).toEqual([100_000, undefined]);
+  });
+
   it('caps a long Retry-After at fifteen minutes', async () => {
     const clock = {now: 0};
     const {provider, fetchImpl} = setup(
@@ -229,7 +251,7 @@ describe('createQuranReflectProvider', () => {
     const {provider, fetchImpl} = setup([first], clock);
     await expect(provider(1, 1)).rejects.toThrow(message);
     clock.now = 24 * 60 * 60_000;
-    await expect(provider(1, 2)).rejects.toThrow(message);
+    await expect(provider(1, 2)).rejects.toMatchObject({message, final: true});
     await expect(provider(1, 1, 'en')).rejects.toThrow(message);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -287,7 +309,12 @@ describe('createQuranReflectProvider', () => {
   it('rejects without a backend address', async () => {
     mockAuthConfig.apiUrl = '';
     const provider = createQuranReflectProvider();
-    await expect(provider(1, 1)).rejects.toThrow('reflections_unconfigured');
+    await expect(provider(1, 1)).rejects.toMatchObject({
+      message: 'reflections_unconfigured',
+      final: true,
+    });
+    expect(isQuranReflectConfigured()).toBe(false);
     mockAuthConfig.apiUrl = 'https://bff.bayaan.test/';
+    expect(isQuranReflectConfigured()).toBe(true);
   });
 });

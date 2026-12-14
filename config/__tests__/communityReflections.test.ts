@@ -7,11 +7,15 @@
 const mockProvider = jest.fn();
 const MockComponent = () => null;
 let providerLoaded = false;
+let mockConfigured = true;
 let componentLoaded = false;
 
 jest.mock('@/services/reflections/quranReflectProvider', () => {
   providerLoaded = true;
-  return {quranReflectProvider: mockProvider};
+  return {
+    quranReflectProvider: mockProvider,
+    isQuranReflectConfigured: () => mockConfigured,
+  };
 });
 jest.mock('@/components/mushaf/QuranReflectAyahReflection', () => {
   componentLoaded = true;
@@ -25,4 +29,11 @@ it('loads the QuranReflect provider and inline component on first read', () => {
   expect(componentLoaded).toBe(false);
   expect(branding.communityReflectionsProvider).toBe(mockProvider);
   expect(branding.ayahCommunityReflectionsComponent).toBe(MockComponent);
+});
+
+it('turns the slots off when no backend is configured', () => {
+  mockConfigured = false;
+  expect(branding.communityReflectionsProvider).toBeUndefined();
+  expect(branding.ayahCommunityReflectionsComponent).toBeUndefined();
+  mockConfigured = true;
 });

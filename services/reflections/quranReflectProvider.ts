@@ -19,7 +19,8 @@
  * backend's Retry-After (or 30 seconds), and a refused API key or a backend
  * with reflections turned off stops requests for the rest of the session.
  * A request the reader made (`refresh`, from the popup) skips the minute and
- * the pause.
+ * the pause. Rejections say when asking again can succeed (`retryInMs`), or
+ * that it cannot this session (`final`: stopped, or no backend configured).
  *
  * The backend is the QF BFF: `branding.qfBffBase`, else
  * EXPO_PUBLIC_BAYAAN_API_URL (`bayaanAuthConfig.apiUrl`).
@@ -28,6 +29,7 @@ import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import {currentLanguage} from '@/i18n/language';
 import type {
   CommunityReflection,
+  CommunityReflectionsFailure,
   CommunityReflectionsProvider,
 } from '@/types/CommunityReflection';
 
@@ -111,6 +113,19 @@ async function failureFor(
   );
 }
 
+function finalFailure(error: Error): CommunityReflectionsFailure {
+  return Object.assign(error, {final: true});
+}
+
+function defaultBase(): string | null {
+  return bayaanAuthConfig.apiUrl.replace(/\/+$/, '') || null;
+}
+
+/** Whether Bayaan has a backend to ask; without one the slots stay off. */
+export function isQuranReflectConfigured(): boolean {
+  return defaultBase() !== null;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -155,15 +170,20 @@ export function createQuranReflectProvider(
 ): CommunityReflectionsProvider {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
-  const resolveBase =
-    options.resolveBase ??
-    (() => bayaanAuthConfig.apiUrl.replace(/\/+$/, '') || null);
+  const resolveBase = options.resolveBase ?? defaultBase;
   const apiKey =
     options.apiKey ?? (() => process.env.EXPO_PUBLIC_BAYAAN_API_KEY ?? '');
   const cache = new Map<string, CachedReflections>();
   const inFlight = new Map<string, Promise<CommunityReflection[]>>();
   let stopped: Error | null = null;
   let pausedUntil = 0;
+
+  /** The same failure, saying when a passive request can succeed again. */
+  function retryAt(error: Error, untilMs: number): CommunityReflectionsFailure {
+    return Object.assign(new Error(error.message), {
+      retryInMs: Math.max(0, untilMs - now()),
+    });
+  }
 
   function remember(key: string, entry: CachedReflections) {
     cache.delete(key);
@@ -178,8 +198,8 @@ export function createQuranReflectProvider(
     const error =
       cause instanceof Error ? cause : new Error('reflections_failed');
     if (error instanceof ReflectionsRequestError && error.stopSession) {
-      stopped = error;
-      return error;
+      stopped = finalFailure(error);
+      return stopped;
     }
     const pauseMs =
       error instanceof ReflectionsRequestError && error.retryAfterMs !== null
@@ -191,7 +211,7 @@ export function createQuranReflectProvider(
       reflections: null,
       error,
     });
-    return error;
+    return retryAt(error, Math.max(now() + FAILURE_TTL_MS, pausedUntil));
   }
 
   async function request(
@@ -236,19 +256,29 @@ export function createQuranReflectProvider(
     const refresh = requestOptions?.refresh === true;
     if (stopped) return Promise.reject(stopped);
     const base = resolveBase();
-    if (!base) return Promise.reject(new Error('reflections_unconfigured'));
+    if (!base) {
+      return Promise.reject(
+        finalFailure(new Error('reflections_unconfigured')),
+      );
+    }
     const verseKey = `${surahNumber}:${ayahNumber}`;
     const language = reflectionLanguage(locale);
     const key = `${verseKey}|${language}`;
     const cached = cache.get(key);
     if (cached && cached.expiresAt > now()) {
       if (cached.reflections) return Promise.resolve(cached.reflections);
-      if (!refresh) return Promise.reject(cached.error);
+      if (!refresh && cached.error) {
+        return Promise.reject(
+          retryAt(cached.error, Math.max(cached.expiresAt, pausedUntil)),
+        );
+      }
     }
     const pending = inFlight.get(key);
     if (pending) return pending;
     if (!refresh && pausedUntil > now()) {
-      return Promise.reject(new Error('reflections_paused'));
+      return Promise.reject(
+        retryAt(new Error('reflections_paused'), pausedUntil),
+      );
     }
     const next = request(base, verseKey, language)
       .then(

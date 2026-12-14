@@ -60,13 +60,19 @@ module.exports = {
   // Getters, so the modules load on first use and not while this file is
   // being evaluated: they import modules that import this file.
   // @ai-start
+  // Off (no toggle, card or action-sheet row) when no backend is configured.
   get communityReflectionsProvider() {
-    return require('../services/reflections/quranReflectProvider')
-      .quranReflectProvider;
+    const provider = require('../services/reflections/quranReflectProvider');
+    return provider.isQuranReflectConfigured()
+      ? provider.quranReflectProvider
+      : undefined;
   },
   get ayahCommunityReflectionsComponent() {
-    return require('../components/mushaf/QuranReflectAyahReflection')
-      .QuranReflectAyahReflection;
+    const provider = require('../services/reflections/quranReflectProvider');
+    return provider.isQuranReflectConfigured()
+      ? require('../components/mushaf/QuranReflectAyahReflection')
+          .QuranReflectAyahReflection
+      : undefined;
   },
   // @ai-end
 };

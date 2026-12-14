@@ -26,6 +26,7 @@ import {
 } from '@shopify/flash-list';
 // @ai-start
 import {
+  NO_ROWS_VISIBLE,
   RowVisibilityContext,
   RowVisibilityStore,
 } from '@/components/mushaf/reflectionsVisibility';
@@ -665,7 +666,10 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // @ai-start
   // RFC-018: the rows actually on screen, for the reflections slot. The
   // list draws far ahead (drawDistance), and a drawn row is not a seen one.
+  // The list stays mounted while the player is minimised or hidden, and
+  // still reports rows as viewable then, so none counts until it is open.
   const [rowVisibility] = useState(() => new RowVisibilityStore());
+  const playerOpen = usePlayerStore(s => s.sheetMode === 'full');
   const handleViewableItemsChanged = useCallback(
     ({viewableItems}: {viewableItems: ViewToken<EnhancedVerse>[]}) => {
       rowVisibility.setVisibleRows(viewableItems.map(token => token.key));
@@ -704,7 +708,8 @@ export const QuranView: React.FC<QuranViewProps> = ({
   return (
     <View style={styles.container}>
       {/* @ai */}
-      <RowVisibilityContext.Provider value={rowVisibility}>
+      <RowVisibilityContext.Provider
+        value={playerOpen ? rowVisibility : NO_ROWS_VISIBLE}>
         <FlashList
           ref={listRef}
           style={{width: contentWidth, height: '100%'}}

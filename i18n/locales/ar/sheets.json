@@ -382,7 +382,8 @@
     "openLabel": "افتح تدبّر {{author}}",
     "open": "افتح التدبّر",
     "lesson": "درس",
-    "openLessonLabel": "افتح درس {{author}}"
+    "openLessonLabel": "افتح درس {{author}}",
+    "unavailable": "التدبّرات غير متاحة حاليًا."
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",
