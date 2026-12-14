@@ -715,7 +715,28 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 lastPlayCommandUptimeNs = DispatchTime.now().uptimeNanoseconds
                 isPrimaryPlaybackActive = true
                 wasPlayingBeforeInterruption = false
-                playerFor(source).playImmediately(atRate: desiredPlaybackRate)
+                let player = playerFor(source)
+                // If a cold-launch restored paused item failed while offline (or was purged),
+                // transparently reload it from `activePrimaryURL` at `lastKnownPositionMs` when Play is tapped.
+                if (player.currentItem == nil || player.currentItem?.status == .failed),
+                   let reloadURL = activePrimaryURL
+                {
+                    loadGeneration &+= 1
+                    hasRetriedCurrentLoad = false
+                    hasConfirmedPlayingForCurrentLoad = false
+                    failureRetryTask?.cancel()
+                    failureRetryTask = nil
+                    activePrimaryStartMs = lastKnownPositionMs
+                    let item = AVPlayerItem(url: reloadURL)
+                    item.audioTimePitchAlgorithm = .timeDomain
+                    observePrimaryItemStatus(item, generation: loadGeneration)
+                    player.replaceCurrentItem(with: item)
+                    if lastKnownPositionMs > 0 {
+                        let target = CMTime(value: Int64(lastKnownPositionMs), timescale: 1000)
+                        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+                    }
+                }
+                player.playImmediately(atRate: desiredPlaybackRate)
             } else {
                 playerFor(source).play()
             }
@@ -1479,9 +1500,23 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     // Deferred initial seek surah when Repeat Studio starts on an uncached surah with `fromAyah > 1` (`MAJOR-4`).
     private var pendingRepeatStudioInitialSeekSurah: UInt16?
 
-    // Authoritative listening position persistence & auto-resume (`recentlyPlayedStore.ts` parity).
+    // Authoritative listening position persistence & auto-resume (`recentlyPlayedStore.ts` & `playerStore.ts` parity).
+    private struct PersistedMainPlayerSession: Codable, Sendable {
+        let tracks: [AudioTrack]
+        let currentIndex: UInt32
+        let positionMs: UInt64
+        let durationMs: UInt64
+        let playbackRate: Float
+        let repeatModeRaw: String
+        let updatedAtMs: Int64
+    }
+
     @ObservationIgnored
     private let historyPersistQueue = DispatchQueue(label: "com.bayaan.history.persist", qos: .utility)
+    @ObservationIgnored
+    private let sessionPersistenceDefaults: UserDefaults
+    @ObservationIgnored
+    private let sessionPersistenceKey: String
     @ObservationIgnored
     private var savedPositionsByKey: [String: UInt64] = [:]
     @ObservationIgnored
@@ -1492,13 +1527,21 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     private var lastHistoryPersistTrackId: String?
     @ObservationIgnored
     private var lastHistoryPersistWallMs: Int64 = 0
+    @ObservationIgnored
+    private var suppressLockScreenForSilentRestore: Bool = false
+    @ObservationIgnored
+    private var hasRestoredPersistedSession: Bool = false
 
     private final class PlayerTransitionCleanupBox: @unchecked Sendable {
         var coordinator: BayaanAudioSessionCoordinator?
         var token: UUID?
+        var willTerminateObserver: NSObjectProtocol?
         deinit {
             if let coordinator, let token {
                 coordinator.removeTransitionListener(token)
+            }
+            if let willTerminateObserver {
+                NotificationCenter.default.removeObserver(willTerminateObserver)
             }
         }
     }
@@ -1644,11 +1687,15 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         downloadExecutor: BayaanDownloadExecutor? = nil,
         audioSessionCoordinator: BayaanAudioSessionCoordinator = .shared,
         documentsDirectory: URL = BayaanAudioURLResolver.defaultDocumentsDirectory(),
-        bundledDataRoots: [URL] = BayaanAudioURLResolver.defaultBundledDataRoots()
+        bundledDataRoots: [URL] = BayaanAudioURLResolver.defaultBundledDataRoots(),
+        sessionPersistenceDefaults: UserDefaults = .standard,
+        sessionPersistenceKey: String = "bayaan.mainPlayerSession.v1"
     ) {
         self.engine = engine
         self.documentsDirectory = documentsDirectory
         self.bundledDataRoots = bundledDataRoots
+        self.sessionPersistenceDefaults = sessionPersistenceDefaults
+        self.sessionPersistenceKey = sessionPersistenceKey
         let resolvedBackend = backend ?? AVFoundationAudioBackend(
             audioSessionCoordinator: audioSessionCoordinator,
             documentsDirectory: documentsDirectory,
@@ -1675,6 +1722,17 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         transitionCleanup.token = audioSessionCoordinator.addTransitionListener { [weak self] transition in
             self?.applyUnifiedTransition(transition)
         }
+        #if os(iOS)
+        transitionCleanup.willTerminateObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.flushListeningProgress(synchronous: true)
+            }
+        }
+        #endif
 
         refreshLovedTracksFromEngine()
 
@@ -1906,6 +1964,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         for effect in transition.effects {
             switch effect {
             case let .coordinator(audioEffect):
+                if suppressLockScreenForSilentRestore, case .updateLockScreen = audioEffect {
+                    continue
+                }
                 if case let .pause(source) = audioEffect {
                     guard pausedSources.insert(source).inserted else { continue }
                 }
@@ -2579,6 +2640,12 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         default:
             break
         }
+        let wasMainBeforeStop: Bool = {
+            if case .stop = command {
+                return playbackState.activeSource == .main
+            }
+            return false
+        }()
         // Flush live listening position BEFORE pausing, stopping, or switching tracks so
         // resuming later ALWAYS picks up cleanly where the user left off.
         switch command {
@@ -2598,6 +2665,18 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             let transition = engine.audioDispatch(command: command)
             apply(transition)
         }
+        if wasMainBeforeStop {
+            clearPersistedMainSession()
+        } else {
+            switch command {
+            case .skipNext, .skipPrevious, .setRate, .setRepeatMode, .play, .pause, .togglePlayPause:
+                if !suppressLockScreenForSilentRestore && playbackState.activeSource == .main {
+                    persistMainSessionSnapshot()
+                }
+            default:
+                break
+            }
+        }
     }
 
     public func loadQueue(
@@ -2606,12 +2685,15 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         startIndex: UInt32 = 0,
         autoPlay: Bool = true,
         startPositionMs: UInt64 = 0,
-        allowAutoResume: Bool = true
+        allowAutoResume: Bool = true,
+        recordListeningPlay: Bool = true
     ) {
         let previousActiveSource = playbackState.activeSource
         if source == .main {
             // Save the outgoing track's progress before replacing the main queue.
-            persistCurrentTrackProgress(force: true)
+            if recordListeningPlay {
+                persistCurrentTrackProgress(force: true)
+            }
             queueTracks = tracks
         }
 
@@ -2656,13 +2738,16 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
         if source == .main {
             refreshQueueSnapshot(source: .main)
-            if let targetTrack {
+            if recordListeningPlay, let targetTrack {
                 persistTrackProgressRecord(
                     track: targetTrack,
                     positionMs: resolvedStartPositionMs,
                     durationMs: targetTrack.durationMs ?? 0,
                     incrementPlays: true
                 )
+            }
+            if !suppressLockScreenForSilentRestore {
+                persistMainSessionSnapshot(overridePositionMs: resolvedStartPositionMs)
             }
         } else if source == .mushaf && playbackState.activeSource == .mushaf {
             refreshQueueSnapshot(source: .mushaf)
@@ -2830,13 +2915,13 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         sheetCoordinator: BayaanSheetCoordinator?,
         onNeedReciterPicker: (() -> Void)? = nil
     ) {
-        let askPref = try? engine.getPreference(key: "settings.askEveryTime")
-        let askEveryTime = askPref.map { $0 != "0" } ?? true
-        let selectionRaw = try? engine.getPreference(key: "settings.defaultReciterSelection")
+        let askPref = (try? engine.getPreference(key: "settings.askEveryTime")) ?? nil
+        let askEveryTime = askPref != "0"
+        let selectionRaw = (try? engine.getPreference(key: "settings.defaultReciterSelection")) ?? nil
 
-        func openPicker() {
+        func openPicker(showChoiceMenu: Bool) {
             if let sheetCoordinator {
-                sheetCoordinator.present(.selectReciter(surahNumber: surah.id))
+                sheetCoordinator.present(.selectReciter(surahNumber: surah.id, showChoiceMenu: showChoiceMenu))
             } else if let onNeedReciterPicker {
                 onNeedReciterPicker()
             } else {
@@ -2848,45 +2933,55 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
 
         if askEveryTime {
-            openPicker()
+            openPicker(showChoiceMenu: true)
             return
         }
 
         switch selectionRaw {
+        case "browseAll", "searchFavorites":
+            openPicker(showChoiceMenu: false)
         case "useDefault":
             if !playSurahWithDefaultReciter(surah) {
-                openPicker()
+                openPicker(showChoiceMenu: true)
             }
         case "randomReciter":
-            if let allReciters = try? engine.listRecitersSortedByName(arabic: false) {
-                var picks: [(reciterId: String, reciterName: String, rewayahId: String, serverUrl: String, displayName: String)] = []
-                for rec in allReciters {
-                    guard let stream = rec.rewayat.first(where: { $0.surahList.contains(surah.id) || $0.surahTotal >= 114 })
-                            ?? rec.rewayat.first(where: { $0.surahList.isEmpty }) else {
-                        continue
-                    }
-                    picks.append((rec.id, rec.name, stream.id, stream.serverUrl, stream.displayName))
-                }
-                if let pick = picks.randomElement() {
-                    playSurah(
-                        surah,
-                        reciterId: pick.reciterId,
-                        reciterName: pick.reciterName,
-                        rewayahId: pick.rewayahId,
-                        audioBaseUrl: pick.serverUrl,
-                        rewayahSubtitle: pick.displayName
-                    )
-                    return
-                }
+            if !playSurahWithRandomReciter(surah) {
+                openPicker(showChoiceMenu: true)
             }
-            openPicker()
         default:
-            openPicker()
+            openPicker(showChoiceMenu: true)
         }
     }
 
     @discardableResult
-    private func playSurahWithDefaultReciter(_ surah: SurahMeta) -> Bool {
+    public func playSurahWithRandomReciter(_ surah: SurahMeta) -> Bool {
+        guard let allReciters = try? engine.listRecitersSortedByName(arabic: false) else {
+            return false
+        }
+        var picks: [(reciterId: String, reciterName: String, rewayahId: String, serverUrl: String, displayName: String)] = []
+        for rec in allReciters {
+            guard let stream = rec.rewayat.first(where: { $0.surahList.contains(surah.id) || $0.surahTotal >= 114 })
+                    ?? rec.rewayat.first(where: { $0.surahList.isEmpty }) else {
+                continue
+            }
+            picks.append((rec.id, rec.name, stream.id, stream.serverUrl, stream.displayName))
+        }
+        guard let pick = picks.randomElement() else {
+            return false
+        }
+        playSurah(
+            surah,
+            reciterId: pick.reciterId,
+            reciterName: pick.reciterName,
+            rewayahId: pick.rewayahId,
+            audioBaseUrl: pick.serverUrl,
+            rewayahSubtitle: pick.displayName
+        )
+        return true
+    }
+
+    @discardableResult
+    public func playSurahWithDefaultReciter(_ surah: SurahMeta) -> Bool {
         guard let settings = try? engine.getAppSettings(),
               let defId = settings.defaultReciterId,
               !defId.isEmpty,
@@ -2963,8 +3058,153 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         return 0
     }
 
-    public func flushListeningProgress() {
+    public func flushListeningProgress(synchronous: Bool = false) {
         persistCurrentTrackProgress(force: true)
+        if playbackState.activeSource == .main, playbackState.currentTrack != nil {
+            persistMainSessionSnapshot()
+        }
+        if synchronous {
+            historyPersistQueue.sync {}
+        }
+    }
+
+    /// Restores the last paused Quran `.main` queue, current track, exact position, duration,
+    /// playback rate, and repeat mode on cold launch (`develop-ref/services/player/store/playerStore.ts` 1:1).
+    /// Silently populates the MiniPlayer & FullPlayer WITHOUT starting playback, activating
+    /// `AVAudioSession`, or overwriting another app's Lock Screen until the user taps Play.
+    @discardableResult
+    public func restorePersistedSessionIfNeeded() -> Bool {
+        guard !hasRestoredPersistedSession else { return false }
+        hasRestoredPersistedSession = true
+        guard playbackState.currentTrack == nil, playbackState.activeSource == nil else {
+            return false
+        }
+        let rawData: Data? = {
+            if let defaultsData = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey) {
+                return defaultsData
+            }
+            if sessionPersistenceDefaults === UserDefaults.standard,
+               let prefJson = (try? engine.getPreference(key: sessionPersistenceKey)) ?? nil,
+               !prefJson.isEmpty
+            {
+                return prefJson.data(using: .utf8)
+            }
+            return nil
+        }()
+        guard let data = rawData,
+              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
+        else {
+            return false
+        }
+
+        let validTracks = session.tracks.filter { track in
+            track.source == .main
+                && !track.url.isEmpty
+                && !track.url.contains("supabase.co")
+        }
+        guard !validTracks.isEmpty else {
+            clearPersistedMainSession()
+            return false
+        }
+
+        let safeIdx = min(Int(session.currentIndex), validTracks.count - 1)
+        let targetTrack = validTracks[safeIdx]
+        let knownDuration = max(session.durationMs, targetTrack.durationMs ?? 0)
+        let nearEnd = knownDuration > 10_000 && session.positionMs + 3_000 >= knownDuration
+        let restoredPosMs: UInt64 = nearEnd ? 0 : session.positionMs
+        let restoredRate = min(2.0, max(0.5, session.playbackRate))
+
+        suppressLockScreenForSilentRestore = true
+        defer { suppressLockScreenForSilentRestore = false }
+
+        loadQueue(
+            source: .main,
+            tracks: validTracks,
+            startIndex: UInt32(safeIdx),
+            autoPlay: false,
+            startPositionMs: restoredPosMs,
+            allowAutoResume: false,
+            recordListeningPlay: false
+        )
+
+        if abs(restoredRate - 1.0) > 0.01 {
+            dispatch(.setRate(rate: restoredRate))
+        }
+        if let restoredRepeat = RepeatMode(rawValue: session.repeatModeRaw), restoredRepeat != .off {
+            dispatch(.setRepeatMode(mode: restoredRepeat))
+        }
+
+        if knownDuration > activeTrackDurationMs {
+            activeTrackDurationMs = knownDuration
+        }
+        livePositionMs = restoredPosMs
+        timeClock.update(positionMs: restoredPosMs, durationMs: effectiveDurationMs, immediate: true)
+
+        if let rewId = targetTrack.rewayahId, !rewId.isEmpty, let surah = targetTrack.surah {
+            loadLiveTimestamps(rewayahId: rewId, surah: surah)
+        }
+        return true
+    }
+
+    private func persistMainSessionSnapshot(overridePositionMs: UInt64? = nil) {
+        guard playbackState.activeSource == .main,
+              let track = playbackState.currentTrack,
+              track.source == .main
+        else { return }
+
+        let tracksToSave = queueTracks.isEmpty ? [track] : queueTracks
+        let safeIdx: UInt32 = {
+            if tracksToSave.indices.contains(Int(playbackState.queueIndex)) {
+                return playbackState.queueIndex
+            }
+            if let found = tracksToSave.firstIndex(where: { $0.id == track.id }) {
+                return UInt32(found)
+            }
+            return 0
+        }()
+
+        let rawPos: UInt64 = {
+            if let overridePositionMs { return overridePositionMs }
+            let backendPos = backend.currentPositionMs()
+            return backendPos > 0 ? backendPos : livePositionMs
+        }()
+        let durMs = max(effectiveDurationMs, track.durationMs ?? 0)
+        let clampedPos: UInt64 = (durMs > 10_000 && rawPos + 3_000 >= durMs) ? 0 : rawPos
+
+        let session = PersistedMainPlayerSession(
+            tracks: tracksToSave,
+            currentIndex: safeIdx,
+            positionMs: clampedPos,
+            durationMs: durMs,
+            playbackRate: currentPlaybackRate,
+            repeatModeRaw: currentRepeatMode.rawValue,
+            updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
+        )
+        if let data = try? JSONEncoder().encode(session) {
+            sessionPersistenceDefaults.set(data, forKey: sessionPersistenceKey)
+            if sessionPersistenceDefaults === UserDefaults.standard,
+               let jsonString = String(data: data, encoding: .utf8)
+            {
+                let engineRef = engine
+                let key = sessionPersistenceKey
+                let nowMs = session.updatedAtMs
+                historyPersistQueue.async {
+                    try? engineRef.setPreference(key: key, value: jsonString, updatedAtMs: nowMs)
+                }
+            }
+        }
+    }
+
+    private func clearPersistedMainSession() {
+        sessionPersistenceDefaults.removeObject(forKey: sessionPersistenceKey)
+        if sessionPersistenceDefaults === UserDefaults.standard {
+            let engineRef = engine
+            let key = sessionPersistenceKey
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+            historyPersistQueue.async {
+                try? engineRef.setPreference(key: key, value: "", updatedAtMs: nowMs)
+            }
+        }
     }
 
     private func persistCurrentTrackProgress(
@@ -3013,6 +3253,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             durationMs: durMs,
             incrementPlays: false
         )
+        persistMainSessionSnapshot(overridePositionMs: clampedPosMs)
     }
 
     private func persistTrackProgressRecord(
@@ -4530,7 +4771,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                     lockScreen = enriched
                     backend.execute(effect: .updateLockScreen(metadata: enriched, capabilities: capabilities))
                 }
-            } else if let source = playbackState.activeSource,
+            } else if playbackState.status != .paused,
+                      let source = playbackState.activeSource,
                       let transition = try? engine.audioUnifiedOnTrackReady(source: source, durationMs: durationMs) {
                 applyOwnedUnifiedTransition(transition)
             }
@@ -4682,6 +4924,9 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         var executed: [AudioEffect] = []
         executed.reserveCapacity(transition.effects.count)
         for effect in transition.effects {
+            if suppressLockScreenForSilentRestore, case .updateLockScreen = effect {
+                continue
+            }
             let effectiveEffect = applyingPendingInitialStartPosition(to: effect)
             backend.execute(effect: effectiveEffect)
             executed.append(effectiveEffect)

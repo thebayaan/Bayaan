@@ -432,6 +432,7 @@ public struct SelectPlaylistSheetView: View {
     public let track: PlaylistTrackItem
 
     @State private var showCreatePlaylist: Bool = false
+    @State private var measuredScrollHeight: CGFloat = 0
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -609,8 +610,18 @@ public struct SelectPlaylistSheetView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.bottom, BayaanScale.ms(28))
+                    .padding(.bottom, BayaanScale.ms(16))
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        guard newHeight > 0 else { return }
+                        if abs(measuredScrollHeight - newHeight) > 0.5 {
+                            measuredScrollHeight = newHeight
+                        }
+                    }
                 }
+                .frame(height: min(measuredScrollHeight > 0 ? measuredScrollHeight : 260, 480))
+                .scrollDisabled(measuredScrollHeight > 0 && measuredScrollHeight <= 480)
             }
         }
         .sheet(isPresented: sheetCoordinator == nil ? $showCreatePlaylist : Binding<Bool>.constant(false)) {

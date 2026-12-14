@@ -1565,6 +1565,58 @@ impl FfiHifzEngine {
         Ok(snap)
     }
 
+    /// Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+    /// (`services/recitation/v1/engine.ts::startFreeRecitation`):
+    ///
+    /// Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+    /// and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+    /// the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+    /// + 2-pass `secondLook` checking + auto page-turn.
+    #[allow(clippy::too_many_arguments)]
+    #[uniffi::method(default(check_mistakes = true))]
+    pub fn start_free_follow_session_v1(
+        &self,
+        hint_surah: Option<u16>,
+        hint_ayah: Option<u16>,
+        page_ayat: Vec<FfiHifzVerseRef>,
+        hide_text: bool,
+        enable_second_look: bool,
+        check_mistakes: bool,
+    ) -> Result<Vec<FfiHifzWordState>, BayaanError> {
+        let mut guard = self.lock_state()?;
+        let index = guard.ensure_identify_index(&self.reference);
+        let hint = match (hint_surah, hint_ayah) {
+            (Some(s), Some(a)) => Some((s, a)),
+            _ => None,
+        };
+        let page_pairs: Vec<(u16, u16)> = page_ayat.into_iter().map(|v| (v.surah, v.ayah)).collect();
+        let mut pipeline = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&self.reference),
+            index,
+            hint,
+            page_pairs,
+            hide_text,
+            check_mistakes,
+            enable_second_look,
+            Arc::clone(&guard.alternatives),
+            Arc::clone(&guard.v1_constants),
+            Arc::clone(&guard.follower_constants),
+        );
+        pipeline.set_clock_ms(0);
+        let snap = pipeline.snapshot().into_iter().map(Into::into).collect();
+        guard.active = Some(ActiveHifzSession::FollowAlong(Box::new(pipeline)));
+        guard.wall_clock = SessionWallClock::reset();
+        guard.lifecycle.start_listening(0);
+        Ok(snap)
+    }
+
+    /// Returns `true` when the active follow-along session is locked onto a passage (`false` while
+    /// still searching / "Finding your place…" in free-recitation mode).
+    pub fn is_follow_locked(&self) -> Result<bool, BayaanError> {
+        let guard = self.lock_state()?;
+        Ok(guard.follow_ref()?.is_locked())
+    }
+
     /// Returns whether mistake checking (`recitationCheckMistakes`) is enabled for the active
     /// follow-along take.
     pub fn is_check_mistakes(&self) -> Result<bool, BayaanError> {

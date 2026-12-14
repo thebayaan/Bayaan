@@ -2649,4 +2649,103 @@ final class DesignPlayerTests: XCTestCase {
             )
         }
     }
+
+    @MainActor
+    func testColdLaunchMainSessionRestoreAndStopClear() throws {
+        let suiteName = "com.bayaan.tests.coldLaunch.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = try makeTempDir(prefix: "cold_launch_restore")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = tempDir.appendingPathComponent("user.db").path
+
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+        let backend1 = RecordingPlayerBackend()
+        let player1 = BayaanAudioPlayer(
+            engine: engine1,
+            backend: backend1,
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.mainSession.v1"
+        )
+
+        let track1 = AudioTrack(
+            id: "rec-1-rew-1-1",
+            source: .main,
+            title: "Al-Fatihah",
+            subtitle: "Warsh",
+            artist: "Abdelaziz sheim",
+            artworkUrl: nil,
+            url: "https://server16.mp3quran.net/a_sheim/Rewayat-Warsh-A-n-Nafi/001.mp3",
+            durationMs: 59_000,
+            surah: 1,
+            ayah: nil,
+            localPath: nil,
+            reciterId: "rec-1",
+            rewayahId: "rew-1"
+        )
+        let track2 = AudioTrack(
+            id: "rec-1-rew-1-2",
+            source: .main,
+            title: "Al-Baqarah",
+            subtitle: "Warsh",
+            artist: "Abdelaziz sheim",
+            artworkUrl: nil,
+            url: "https://server16.mp3quran.net/a_sheim/Rewayat-Warsh-A-n-Nafi/002.mp3",
+            durationMs: 120_000,
+            surah: 2,
+            ayah: nil,
+            localPath: nil,
+            reciterId: "rec-1",
+            rewayahId: "rew-1"
+        )
+
+        player1.loadQueue(source: .main, tracks: [track1, track2], startIndex: 0, autoPlay: true)
+        player1.dispatch(.setRate(rate: 1.25))
+        player1.dispatch(.setRepeatMode(mode: .one))
+        player1.dispatch(.seekTo(positionMs: 18_500))
+        player1.flushListeningProgress(synchronous: true)
+
+        // Simulate cold relaunch with brand-new Rust engine + player sharing the same persisted defaults.
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let backend2 = RecordingPlayerBackend()
+        let player2 = BayaanAudioPlayer(
+            engine: engine2,
+            backend: backend2,
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.mainSession.v1"
+        )
+        XCTAssertFalse(player2.isMiniPlayerVisible)
+
+        let restored = player2.restorePersistedSessionIfNeeded()
+        XCTAssertTrue(restored, "Cold launch must restore saved .main session including mp3quran.net streams")
+        XCTAssertTrue(player2.isMiniPlayerVisible, "Restored paused session must display MiniPlayer")
+        XCTAssertEqual(player2.currentTrackSummary?.id, track1.id)
+        XCTAssertEqual(player2.currentQueueLen, 2)
+        XCTAssertEqual(player2.currentPlaybackStatus, .paused)
+        XCTAssertEqual(player2.timeClock.positionMs, 18_500)
+        XCTAssertEqual(player2.currentPlaybackRate, 1.25, accuracy: 0.01)
+        XCTAssertEqual(player2.currentRepeatMode, .one)
+        XCTAssertFalse(
+            backend2.recordedEffects.contains { if case .updateLockScreen = $0 { return true }; return false },
+            "Silent cold-launch restore must NOT hijack Lock Screen / Now Playing until user taps Play"
+        )
+
+        // Explicit .stop must clear persisted session so next cold launch starts clean.
+        player2.dispatch(.stop)
+        let engine3 = try UniFfiBayaanEngine(config: cfg)
+        let backend3 = RecordingPlayerBackend()
+        let player3 = BayaanAudioPlayer(
+            engine: engine3,
+            backend: backend3,
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.mainSession.v1"
+        )
+        XCTAssertFalse(player3.restorePersistedSessionIfNeeded(), "Explicit stop must clear persisted cold-launch session")
+        XCTAssertFalse(player3.isMiniPlayerVisible)
+    }
 }

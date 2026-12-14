@@ -33,6 +33,15 @@ public protocol HifzEngineBackend: AnyObject, Sendable {
         enableSecondLook: Bool,
         checkMistakes: Bool
     ) -> [HifzWordState]
+    func startFreeFollowSessionV1(
+        hint: VerseKey?,
+        pageAyat: [VerseKey],
+        hideText: Bool,
+        enableSecondLook: Bool,
+        checkMistakes: Bool
+    ) -> [HifzWordState]
+    func isFollowLocked() -> Bool
+    func followSnapshot() -> [HifzWordState]
     func feedPcmChunkLe(_ pcmI16Le: Data) -> HifzPcmStepLe
     func feedPcmChunkLe(_ pcmI16Le: Data, nowMs: UInt64) -> HifzPcmStepLe
     func drainTailWindows() -> HifzTailWindows
@@ -129,6 +138,29 @@ public extension HifzEngineBackend {
             hideText: hideText,
             enableSecondLook: enableSecondLook
         )
+    }
+
+    func startFreeFollowSessionV1(
+        hint: VerseKey?,
+        pageAyat: [VerseKey],
+        hideText: Bool,
+        enableSecondLook: Bool,
+        checkMistakes: Bool
+    ) -> [HifzWordState] {
+        _ = hint
+        _ = pageAyat
+        _ = hideText
+        _ = enableSecondLook
+        _ = checkMistakes
+        return []
+    }
+
+    func isFollowLocked() -> Bool {
+        true
+    }
+
+    func followSnapshot() -> [HifzWordState] {
+        []
     }
 
     func feedPcmChunkLe(_ pcmI16Le: Data, nowMs: UInt64) -> HifzPcmStepLe {
@@ -557,6 +589,9 @@ public struct HifzUiState: Sendable {
     public var showSummarySheet: Bool = false
     public var isJudgeEnabled: Bool = false
     public var isHeld: Bool = false
+    /// `true` once follow-along has locked onto the reader's starting ayah (`false` while in
+    /// whole-Quran free-recitation "Finding your place…" phase).
+    public var isLocked: Bool = false
 
     public init() {}
 }
@@ -772,6 +807,9 @@ public final class IosRecitationController {
     private var bootGeneration: UInt64 = 0
     private var activeBootTask: Task<Void, Never>?
     private var activePassage: [HifzPassageWord] = []
+    private var isFreeRecitationMode: Bool = false
+    private var freeRecitationHint: VerseKey?
+    private var freeRecitationPageAyat: [VerseKey] = []
     private var activeScript: MushafScript = .madani1421
     private var bannerCounter: UInt64 = 0
     private var sessionStartedAtMs: Int64 = 0
@@ -1000,6 +1038,9 @@ public final class IosRecitationController {
     ) {
         _ = advanceBootGeneration()
         let resolvedHide = hideText ?? uiState.hideText
+        isFreeRecitationMode = false
+        freeRecitationHint = nil
+        freeRecitationPageAyat = []
         activePassage = passageWords
         activeScript = script
         captureState.setScript(script)
@@ -1028,6 +1069,7 @@ public final class IosRecitationController {
         uiState.activeTakeChecksMistakes = uiState.checkMistakesEnabled
         checkMistakesForTake = uiState.checkMistakesEnabled
         uiState.words = initialWords
+        uiState.isLocked = true
         uiState.revealedThrough = nil
         uiState.activeMarks = []
         uiState.summary = HifzSessionSummary(totalWords: passageWords.count)
@@ -1038,6 +1080,58 @@ public final class IosRecitationController {
         uiState.statusText = localized(
             en: "Tap microphone to recite",
             ar: "اضغط على الميكروفون للتلاوة"
+        )
+        dismissedMarkIds.removeAll()
+        liveDismissedMarks.removeAll()
+        hapticNotifiedMarkIds.removeAll()
+        recordedPeeks.removeAll()
+    }
+
+    /// Prepares whole-Quran Free-Recitation follow-along matching `origin/develop`
+    /// (`services/recitation/v1/engine.ts::startFreeRecitation`): starts unlocked ("Finding your
+    /// place…") using the open page's ayahs strictly as a soft tie-breaker, emits zero mistakes
+    /// before lock, and auto-turns to the locked Surah/page once placed.
+    public func prepareFreeRecitation(
+        title: String,
+        hint: VerseKey?,
+        pageAyat: [VerseKey],
+        fallbackPassageWords: [HifzPassageWord] = [],
+        hideText: Bool? = nil,
+        currentPage: UInt16? = nil,
+        script: MushafScript = .madani1421
+    ) {
+        _ = advanceBootGeneration()
+        let resolvedHide = hideText ?? uiState.hideText
+        isFreeRecitationMode = true
+        freeRecitationHint = hint ?? pageAyat.first
+        freeRecitationPageAyat = pageAyat
+        activePassage = fallbackPassageWords
+        activeScript = script
+        captureState.setScript(script)
+
+        if let currentPage {
+            engine.setCurrentMushafPage(currentPage)
+        }
+
+        uiState.phase = .idle
+        uiState.lifecycleState = .idle
+        uiState.passageTitle = title
+        uiState.hideText = resolvedHide
+        uiState.activeTakeChecksMistakes = uiState.checkMistakesEnabled
+        checkMistakesForTake = uiState.checkMistakesEnabled
+        uiState.words = []
+        uiState.isLocked = false
+        uiState.revealedThrough = nil
+        uiState.activeMarks = []
+        uiState.summary = HifzSessionSummary(totalWords: 0)
+        uiState.activeBanner = nil
+        uiState.errorMessage = nil
+        uiState.showSummarySheet = false
+        uiState.isHeld = false
+        uiState.statusText = localized(
+            "reader:recitation.findingPlace",
+            en: "Finding your place…",
+            ar: "جارٍ تحديد موضعك…"
         )
         dismissedMarkIds.removeAll()
         liveDismissedMarks.removeAll()
@@ -1067,7 +1161,7 @@ public final class IosRecitationController {
             return
         }
 
-        guard !activePassage.isEmpty else {
+        guard isFreeRecitationMode || !activePassage.isEmpty else {
             uiState.phase = .error
             uiState.errorMessage = localized(
                 en: "No passage selected.",
@@ -1135,6 +1229,9 @@ public final class IosRecitationController {
         }
 
         let passage = activePassage
+        let freeMode = isFreeRecitationMode
+        let freeHint = freeRecitationHint
+        let freePageAyat = freeRecitationPageAyat
         let hideText = uiState.hideText
         let judgeLoaded = checkMistakes
             && modelManager.state.isJudgeReady
@@ -1142,41 +1239,58 @@ public final class IosRecitationController {
         let engineRef = engine
         let stateBox = captureState
 
-        let initialSnapshot: [HifzWordState] = await withCheckedContinuation { continuation in
+        let (initialSnapshot, startedLocked, startedOk): ([HifzWordState], Bool, Bool) = await withCheckedContinuation { continuation in
             pipelineQueue.async {
                 guard stateBox.currentBootGeneration() == myGen else {
-                    continuation.resume(returning: [])
+                    continuation.resume(returning: ([], false, false))
                     return
                 }
-                let snapshot = engineRef.startFollowSessionV1(
-                    passageWords: passage,
-                    hideText: hideText,
-                    enableSecondLook: judgeLoaded,
-                    checkMistakes: checkMistakes
-                )
-                if !snapshot.isEmpty {
+                let snapshot: [HifzWordState]
+                let locked: Bool
+                let ok: Bool
+                if freeMode {
+                    snapshot = engineRef.startFreeFollowSessionV1(
+                        hint: freeHint,
+                        pageAyat: freePageAyat,
+                        hideText: hideText,
+                        enableSecondLook: judgeLoaded,
+                        checkMistakes: checkMistakes
+                    )
+                    locked = engineRef.isFollowLocked()
+                    ok = true
+                } else {
+                    snapshot = engineRef.startFollowSessionV1(
+                        passageWords: passage,
+                        hideText: hideText,
+                        enableSecondLook: judgeLoaded,
+                        checkMistakes: checkMistakes
+                    )
+                    locked = !snapshot.isEmpty
+                    ok = !snapshot.isEmpty
+                }
+                if ok {
                     stateBox.setActiveEngineSessionGen(myGen)
                     if stateBox.currentBootGeneration() != myGen {
                         if stateBox.clearActiveEngineSessionIfMatching(myGen) {
                             _ = engineRef.finishSessionLe()
                             _ = engineRef.failOpenAllPendingJudgesLe()
                         }
-                        continuation.resume(returning: [])
+                        continuation.resume(returning: ([], false, false))
                         return
                     }
                 }
-                continuation.resume(returning: snapshot)
+                continuation.resume(returning: (snapshot, locked, ok))
             }
         }
 
         guard bootGeneration == myGen, !Task.isCancelled else {
-            if !initialSnapshot.isEmpty {
+            if startedOk {
                 await cleanupCancelledFollowAlongEngineSession(generation: myGen)
             }
             return
         }
 
-        guard !initialSnapshot.isEmpty else {
+        guard startedOk else {
             Self.logger.error("Follow-along session start returned empty word snapshot.")
             uiState.phase = .error
             uiState.lifecycleState = .error
@@ -1189,8 +1303,13 @@ public final class IosRecitationController {
         }
 
         let initialRevealed = engine.revealedThrough()
-        let sanitizedInitial = suppressPreLockCurrentIfNeeded(initialSnapshot, revealedThrough: initialRevealed)
-        uiState.words = mergeWordStates(current: uiState.words, updates: sanitizedInitial)
+        uiState.isLocked = startedLocked
+        if startedLocked {
+            let sanitizedInitial = suppressPreLockCurrentIfNeeded(initialSnapshot, revealedThrough: initialRevealed)
+            uiState.words = mergeWordStates(current: uiState.words, updates: sanitizedInitial)
+        } else {
+            uiState.words = []
+        }
         uiState.revealedThrough = initialRevealed
         uiState.activeMarks = checkMistakes ? engine.activeMarks() : []
         uiState.isJudgeEnabled = judgeLoaded
@@ -1225,11 +1344,17 @@ public final class IosRecitationController {
             )
             uiState.phase = .listening
             uiState.lifecycleState = .listening
-            uiState.statusText = localized(
-                "sheets:whichAyah.listening",
-                en: "Listening…",
-                ar: "جارٍ الاستماع…"
-            )
+            uiState.statusText = startedLocked
+                ? localized(
+                    "sheets:whichAyah.listening",
+                    en: "Listening…",
+                    ar: "جارٍ الاستماع…"
+                )
+                : localized(
+                    "reader:recitation.findingPlace",
+                    en: "Finding your place…",
+                    ar: "جارٍ تحديد موضعك…"
+                )
             startWatchdogTimer()
         } catch {
             activeMode = .none
@@ -1439,9 +1564,15 @@ public final class IosRecitationController {
     }
 
     public func peekNextWord() {
+        let wasLocked = uiState.isLocked
         let previousRevealed = uiState.revealedThrough
         let updates = engine.peekNextWord()
-        if !updates.isEmpty {
+        let nowLocked = engine.isFollowLocked()
+        if !wasLocked && nowLocked {
+            let fullSnap = engine.followSnapshot()
+            uiState.isLocked = true
+            uiState.words = hydrateArabicText(for: fullSnap.isEmpty ? updates : fullSnap)
+        } else if !updates.isEmpty {
             uiState.words = mergeWordStates(current: uiState.words, updates: updates)
         }
         let nextRevealed = engine.revealedThrough()
@@ -1468,9 +1599,15 @@ public final class IosRecitationController {
     }
 
     public func peekNextAyah() {
+        let wasLocked = uiState.isLocked
         let previousRevealed = uiState.revealedThrough
         let updates = engine.peekNextAyah()
-        if !updates.isEmpty {
+        let nowLocked = engine.isFollowLocked()
+        if !wasLocked && nowLocked {
+            let fullSnap = engine.followSnapshot()
+            uiState.isLocked = true
+            uiState.words = hydrateArabicText(for: fullSnap.isEmpty ? updates : fullSnap)
+        } else if !updates.isEmpty {
             uiState.words = mergeWordStates(current: uiState.words, updates: updates)
         }
         let nextRevealed = engine.revealedThrough()
@@ -2423,6 +2560,7 @@ public final class IosRecitationController {
 
             switch mode {
             case .followAlong:
+                let wasLocked = self.engine.isFollowLocked()
                 let step = self.engine.feedPcmChunkLe(pcmLe, nowMs: nowMs)
                 var diff: HifzStepDiffLe?
                 var autoTurn: HifzAutoPageTurn?
@@ -2440,6 +2578,17 @@ public final class IosRecitationController {
                         vocab: vocab,
                         nowMs: logitsNowMs
                     )
+                }
+
+                let nowLocked = self.engine.isFollowLocked()
+                let didJustLock = !wasLocked && nowLocked
+                let lockedFullSnapshot: [HifzWordState]? = didJustLock
+                    ? {
+                        let snap = self.engine.followSnapshot()
+                        return snap.isEmpty ? nil : snap
+                    }()
+                    : nil
+                if nowLocked && (didJustLock || diff != nil) {
                     autoTurn = self.engine.checkAutoPageTurn(script: scriptSnap)
                 }
 
@@ -2455,14 +2604,44 @@ public final class IosRecitationController {
                 Task { @MainActor [weak self] in
                     guard let self, self.activeMode == .followAlong else { return }
                     self.updateWaveform(level: step.level, isSpeech: step.isSpeech)
-                    if !step.wordUpdates.isEmpty {
+                    if didJustLock {
+                        self.uiState.isLocked = true
+                        self.uiState.statusText = self.localized(
+                            "sheets:whichAyah.listening",
+                            en: "Listening…",
+                            ar: "جارٍ الاستماع…"
+                        )
+                        if let lockedFullSnapshot {
+                            self.uiState.words = self.hydrateArabicText(for: lockedFullSnapshot)
+                        } else if let diff, !diff.wordUpdates.isEmpty {
+                            self.uiState.words = self.hydrateArabicText(for: diff.wordUpdates)
+                        } else if !step.wordUpdates.isEmpty {
+                            self.uiState.words = self.hydrateArabicText(for: step.wordUpdates)
+                        }
+                    } else if !step.wordUpdates.isEmpty {
                         let sanitizedStep = diff == nil
                             ? self.suppressPreLockCurrentIfNeeded(step.wordUpdates, revealedThrough: revealed)
                             : step.wordUpdates
                         self.uiState.words = self.mergeWordStates(current: self.uiState.words, updates: sanitizedStep)
                     }
                     if let diff {
-                        self.applyDiff(diff, emitHaptics: true)
+                        if didJustLock {
+                            self.uiState.summary = diff.summary
+                            if self.checkMistakesForTake, let latest = diff.newMistakes.last, !latest.dismissed {
+                                self.applyDiff(
+                                    HifzStepDiffLe(
+                                        wordUpdates: [],
+                                        newMistakes: diff.newMistakes,
+                                        judgeRequests: [],
+                                        restartedAt: diff.restartedAt,
+                                        summary: diff.summary
+                                    ),
+                                    emitHaptics: true
+                                )
+                            }
+                        } else {
+                            self.applyDiff(diff, emitHaptics: true)
+                        }
                     }
                     self.uiState.revealedThrough = revealed
                     self.uiState.activeMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
@@ -3049,6 +3228,47 @@ public final class IosRecitationController {
             accuracyPercent: summary.accuracyPercent,
             stopReason: reason
         )
+    }
+
+    /// Hydrates Arabic Uthmani word text for a newly locked free-recitation passage snapshot
+    /// (which may belong to any Surah/Page in the 6,236-ayah Quran, e.g. Al-Fatihah `1:1` locked
+    /// while opened on Page 106).
+    private func hydrateArabicText(for words: [HifzWordState]) -> [HifzWordState] {
+        guard !words.isEmpty else { return [] }
+        var verseCache: [VerseKey: [String]] = [:]
+        return words.map { w in
+            if !w.arabicText.isEmpty { return w }
+            let vk = VerseKey(surah: w.surah, ayah: w.ayah)
+            let tokens: [String]
+            if let cached = verseCache[vk] {
+                tokens = cached
+            } else {
+                let fetched: [String] = {
+                    if let appEngine {
+                        let wbw = appEngine.wbwForVerse(verseKey: vk, language: .en).map(\.textUthmani)
+                        if !wbw.isEmpty { return wbw }
+                        if let raw = try? appEngine.verseArabicText(rewayah: .hafs, verseKey: vk), !raw.isEmpty {
+                            return raw.split(whereSeparator: \.isWhitespace).map(String.init)
+                        }
+                    }
+                    return []
+                }()
+                verseCache[vk] = fetched
+                tokens = fetched
+            }
+            let idx = Int(w.wordInAyah)
+            let text = tokens.indices.contains(idx) ? tokens[idx] : ""
+            return HifzWordState(
+                index: w.index,
+                surah: w.surah,
+                ayah: w.ayah,
+                wordInAyah: w.wordInAyah,
+                arabicText: text,
+                status: w.status,
+                visibility: w.visibility,
+                peeked: w.peeked
+            )
+        }
     }
 
     private func mergeWordStates(current: [HifzWordState], updates: [HifzWordState]) -> [HifzWordState] {

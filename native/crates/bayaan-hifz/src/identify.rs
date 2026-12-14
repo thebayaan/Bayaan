@@ -254,6 +254,20 @@ impl IdentifyIndex {
         current: Option<(u16, u16)>,
         max_candidates: usize,
     ) -> Vec<usize> {
+        self.retrieve_candidates_with_page(reference, hyp, hint, &[], current, max_candidates)
+    }
+
+    /// Retrieves top candidate dense ayah indices for phoneme stream `hyp`, always including
+    /// every ayah visible on the open Mushaf page (`page_ayat`) alongside `hint` and `current`.
+    pub(crate) fn retrieve_candidates_with_page(
+        &self,
+        reference: &ReferenceIndex,
+        hyp: &[u8],
+        hint: Option<(u16, u16)>,
+        page_ayat: &[(u16, u16)],
+        current: Option<(u16, u16)>,
+        max_candidates: usize,
+    ) -> Vec<usize> {
         if self.ayah_count == 0 || hyp.is_empty() {
             return Vec::new();
         }
@@ -300,7 +314,15 @@ impl IdentifyIndex {
             .map(|(i, _)| i)
             .collect();
 
-        // Always include hint and current/next ayahs so re-ranking can resolve ties or continuations.
+        // Always include open-page ayahs, hint, and current/next ayahs so re-ranking can resolve
+        // ties or continuations cleanly without overpowering stronger out-of-page matches.
+        for &(ps, pa) in page_ayat {
+            if let Some(idx) = reference.ayah_index(ps, pa)
+                && !out.contains(&idx)
+            {
+                out.push(idx);
+            }
+        }
         for maybe in [
             hint.and_then(|(s, a)| reference.ayah_index(s, a)),
             current.and_then(|(s, a)| reference.ayah_index(s, a)),
@@ -316,6 +338,37 @@ impl IdentifyIndex {
             }
         }
         out
+    }
+
+    /// Ranks whole-Quran ayah candidates for free-recitation acquisition using confusable-aware
+    /// semi-global alignment, with `page_ayat` and `hint` acting strictly as soft tie-breakers.
+    pub(crate) fn rank_for_acquire(
+        &self,
+        reference: &ReferenceIndex,
+        hyp_ids: &[u8],
+        hint: Option<(u16, u16)>,
+        page_ayat: &[(u16, u16)],
+    ) -> Vec<VerifiedSpan> {
+        let cand_indices = self.retrieve_candidates_with_page(
+            reference,
+            hyp_ids,
+            hint,
+            page_ayat,
+            None,
+            TOP_RERANK_CANDIDATES,
+        );
+        let mut verified: Vec<VerifiedSpan> = cand_indices
+            .into_iter()
+            .filter_map(|idx| {
+                verify_ayah_candidate(reference, idx, hyp_ids, hint, page_ayat, None)
+            })
+            .collect();
+        verified.sort_by(|a, b| {
+            b.tie_score
+                .total_cmp(&a.tie_score)
+                .then_with(|| (a.surah, a.ayah).cmp(&(b.surah, b.ayah)))
+        });
+        verified
     }
 }
 
@@ -349,19 +402,21 @@ fn id_gap_cost(t: u8) -> f32 {
     if is_vowel(t) { 0.35 } else { 0.8 }
 }
 
-struct VerifiedSpan {
-    surah: u16,
-    ayah: u16,
-    confidence: f32,
-    tie_score: f32,
-    total_words: u16,
-    matched_indices: Vec<u16>,
+pub(crate) struct VerifiedSpan {
+    pub(crate) surah: u16,
+    pub(crate) ayah: u16,
+    pub(crate) confidence: f32,
+    pub(crate) tie_score: f32,
+    pub(crate) total_words: u16,
+    pub(crate) matched_indices: Vec<u16>,
+    /// Starting reference phoneme offset within `(surah, ayah)` (`<= 2` means start of ayah).
+    pub(crate) start_ref: usize,
     /// When the hypothesis continued into the immediately following ayah.
-    active_surah: u16,
-    active_ayah: u16,
-    active_word_index: u16,
-    active_total_words: u16,
-    active_matched_indices: Vec<u16>,
+    pub(crate) active_surah: u16,
+    pub(crate) active_ayah: u16,
+    pub(crate) active_word_index: u16,
+    pub(crate) active_total_words: u16,
+    pub(crate) active_matched_indices: Vec<u16>,
 }
 
 /// Evaluates `hyp` against `ayah_idx` (plus optional continuation into `ayah_idx + 1`) via
@@ -371,6 +426,7 @@ fn verify_ayah_candidate(
     ayah_idx: usize,
     hyp: &[u8],
     hint: Option<(u16, u16)>,
+    page_ayat: &[(u16, u16)],
     current: Option<(u16, u16)>,
 ) -> Option<VerifiedSpan> {
     let (surah, ayah, first_word, word_count) = reference.ayah_meta(ayah_idx)?;
@@ -453,12 +509,15 @@ fn verify_ayah_candidate(
         }
     }
 
-    // Prefer candidates that align starting near the beginning of the ayah and respect hint/current.
+    // Prefer candidates that align starting near the beginning of the ayah and respect
+    // open-page ayahs / hint / current strictly as soft tie-breakers (never inflating `confidence`).
     let mut bonus = 0.0f32;
     if best_start <= 2 {
         bonus += 0.015;
     }
-    if hint == Some((surah, ayah)) {
+    if page_ayat.contains(&(surah, ayah)) {
+        bonus += 0.025;
+    } else if hint == Some((surah, ayah)) {
         bonus += 0.02;
     } else if hint.is_some_and(|(hs, _)| hs == surah) {
         bonus += 0.005;
@@ -476,6 +535,7 @@ fn verify_ayah_candidate(
         tie_score: best_conf + bonus,
         total_words: word_count,
         matched_indices: primary_matched,
+        start_ref: best_start,
         active_surah,
         active_ayah,
         active_word_index,
@@ -756,23 +816,29 @@ impl AyahIdentifyEngine {
         let mut verified = self.rank_hypothesis(&hyp_ids);
         let mut trimmed_tail = false;
 
-        // If full sliding hypothesis no longer matches well (e.g. reader skipped an ayah,
-        // restarted, or jumped to another surah), re-check the recent tail so live tracking
-        // recovers cleanly instead of staying anchored to old prefix tokens.
-        let tail_len = 28usize;
-        if hyp_ids.len() > tail_len
-            && verified
-                .first()
-                .is_none_or(|b| b.confidence < LOCK_CONFIDENCE)
+        // If full sliding hypothesis no longer matches well (e.g. reader opened with Isti'adha/
+        // Basmala, skipped an ayah, restarted, or jumped to another surah), re-check recent
+        // suffixes so live tracking recovers cleanly instead of staying anchored to old prefix tokens.
+        let mut kept_tail_len = 28usize;
+        if verified
+            .first()
+            .is_none_or(|b| b.confidence < LOCK_CONFIDENCE)
         {
-            let tail_slice = &hyp_ids[hyp_ids.len() - tail_len..];
-            let tail_verified = self.rank_hypothesis(tail_slice);
-            if tail_verified
-                .first()
-                .is_some_and(|b| b.confidence >= LOCK_CONFIDENCE + 0.08)
-            {
-                verified = tail_verified;
-                trimmed_tail = true;
+            for &tail_len in &[28usize, 18usize, 12usize] {
+                if hyp_ids.len() <= tail_len {
+                    continue;
+                }
+                let tail_slice = &hyp_ids[hyp_ids.len() - tail_len..];
+                let tail_verified = self.rank_hypothesis(tail_slice);
+                if tail_verified
+                    .first()
+                    .is_some_and(|b| b.confidence >= LOCK_CONFIDENCE + 0.08)
+                {
+                    verified = tail_verified;
+                    trimmed_tail = true;
+                    kept_tail_len = tail_len;
+                    break;
+                }
             }
         }
 
@@ -825,7 +891,7 @@ impl AyahIdentifyEngine {
             // multi-ayah following keeps advancing smoothly.
             if (trimmed_tail || active != (best.surah, best.ayah)) && self.hyp.len() > 24 {
                 let keep = if trimmed_tail {
-                    tail_len.min(self.hyp.len())
+                    kept_tail_len.min(self.hyp.len())
                 } else {
                     20
                 };
@@ -870,6 +936,7 @@ impl AyahIdentifyEngine {
                     idx,
                     hyp_ids,
                     self.config.hint,
+                    &[],
                     self.current,
                 )
             })

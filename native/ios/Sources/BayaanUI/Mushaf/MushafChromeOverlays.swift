@@ -750,18 +750,18 @@ public struct MushafAudioOptionsSheetView: View {
         // Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark)
         let tertiaryColor = theme.isDark ? Color(bayaanHex: "#888888") : Color(bayaanHex: "#48646b")
         let metrics = windowMetrics()
-        let footerBottomPad = (isPad ? 0 : metrics.bottomSafe) + BayaanScale.ms(4)
+        let footerBottomPad = BayaanScale.ms(14)
         let dragHandleHeight = BayaanScale.ms(8) + 14.5
         let footerTotalHeight = 0.5 + BayaanScale.ms(12) + BayaanScale.ms(42) + footerBottomPad
         // `MushafPlayerOptionsSheet.tsx:737` sets `maxHeight: '85%'` inside RN ActionsSheet while
-        // `bottomSafe` sits outside the inner container (~763pt on 874pt iPhone 16 Pro, y ≈ 332-342px).
-        let phoneMaxFraction: CGFloat = min(0.878, 0.85 + (metrics.bottomSafe / max(metrics.height, 1)) * 0.72)
+        // native `UISheetPresentationController` owns the bottom safe area below our custom detent.
+        let phoneMaxFraction: CGFloat = 0.85
         let effectiveMaxCardHeight: CGFloat = isPad
             ? 760
-            : min(metrics.height - metrics.topSafe, metrics.height * phoneMaxFraction)
+            : min(metrics.height - metrics.topSafe - metrics.bottomSafe - 16, metrics.height * phoneMaxFraction - metrics.bottomSafe)
         let availableScrollHeight = max(
             180,
-            effectiveMaxCardHeight - dragHandleHeight - footerTotalHeight - (isPad ? 0 : metrics.bottomSafe)
+            effectiveMaxCardHeight - dragHandleHeight - footerTotalHeight
         )
         let measuredOrEstimated = scrollContentHeight > 0 ? scrollContentHeight : 606
         let cappedScrollHeight = min(measuredOrEstimated, availableScrollHeight)

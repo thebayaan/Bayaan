@@ -13402,6 +13402,12 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
     func isCheckMistakes() throws  -> Bool
     
     /**
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
+     */
+    func isFollowLocked() throws  -> Bool
+    
+    /**
      * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
     func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16) throws  -> Bool
@@ -13529,6 +13535,17 @@ public protocol FfiHifzEngineProtocol: AnyObject, Sendable {
      * `secondLook` assets over a cross-surah range.
      */
     func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UInt16, toAyah: UInt16, hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+    func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool) throws  -> [FfiHifzWordState]
     
     /**
      * Starts a whole-Quran "Which Ayah?" identification session (no passage pipeline required).
@@ -14050,6 +14067,19 @@ open func isCheckMistakes()throws  -> Bool  {
 }
     
     /**
+     * Returns `true` when the active follow-along session is locked onto a passage (`false` while
+     * still searching / "Finding your place…" in free-recitation mode).
+     */
+open func isFollowLocked()throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_is_follow_locked(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns whether `(surah, ayah, position_1based)` is revealed under `recitationHideText`.
      */
 open func isWordRevealed(surah: UInt16, ayah: UInt16, position1based: UInt16)throws  -> Bool  {
@@ -14382,6 +14412,30 @@ open func startFollowSessionV1(fromSurah: UInt16, fromAyah: UInt16, toSurah: UIn
         FfiConverterUInt16.lower(fromAyah),
         FfiConverterUInt16.lower(toSurah),
         FfiConverterUInt16.lower(toAyah),
+        FfiConverterBool.lower(hideText),
+        FfiConverterBool.lower(enableSecondLook),
+        FfiConverterBool.lower(checkMistakes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Starts a whole-Quran Free-Recitation follow-along session matching `origin/develop`
+     * (`services/recitation/v1/engine.ts::startFreeRecitation`):
+     *
+     * Starts unlocked ("Finding your place…") over all 6,236 ayahs using `hint_surah`/`hint_ayah`
+     * and `page_ayat` strictly as soft tie-breakers, emitting zero mistakes until locked onto
+     * the reader's actual starting ayah, then seamlessly transitioning into locked follow-along
+     * + 2-pass `secondLook` checking + auto page-turn.
+     */
+open func startFreeFollowSessionV1(hintSurah: UInt16?, hintAyah: UInt16?, pageAyat: [FfiHifzVerseRef], hideText: Bool, enableSecondLook: Bool, checkMistakes: Bool = true)throws  -> [FfiHifzWordState]  {
+    return try  FfiConverterSequenceTypeFfiHifzWordState.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_ffihifzengine_start_free_follow_session_v1(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionUInt16.lower(hintSurah),
+        FfiConverterOptionUInt16.lower(hintAyah),
+        FfiConverterSequenceTypeFfiHifzVerseRef.lower(pageAyat),
         FfiConverterBool.lower(hideText),
         FfiConverterBool.lower(enableSecondLook),
         FfiConverterBool.lower(checkMistakes),uniffiCallStatus
@@ -64943,6 +64997,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_check_mistakes() != 3410) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_follow_locked() != 31164) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_is_word_revealed() != 3630) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -65019,6 +65076,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_follow_session_v1() != 42027) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_free_follow_session_v1() != 35078) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_ffihifzengine_start_identify_session() != 3401) {

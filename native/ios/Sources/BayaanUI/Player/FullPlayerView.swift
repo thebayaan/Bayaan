@@ -794,6 +794,24 @@ public struct FullPlayerView: View {
                     .ignoresSafeArea()
             }
 
+            // Subtle top status-bar backdrop fade so scrolled Quran verses never collide
+            // with the clock, signal, or battery glyphs above the floating glass header.
+            VStack(spacing: 0) {
+                LinearGradient(
+                    colors: [
+                        theme.background,
+                        theme.background.opacity(0.92),
+                        theme.background.opacity(0.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: max(48, effectiveTopInset + BayaanScale.ms(24)))
+                Spacer(minLength: 0)
+            }
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+
             // Floating Top Header + Notices + Floating Bottom Controls (300ms Immersive fade)
             // Positioned identically to `PlayerContent/index.tsx:258, 361`:
             // header at `insets.top + @ms(4)`, bottom controls at absolute `bottom: @ms(20)`.
@@ -1020,7 +1038,7 @@ public struct FullPlayerView: View {
                 .disabled(!canSwitchReciter)
                 .accessibilityLabel(
                     canSwitchReciter
-                        ? tr("reader:playerBar.changeReciterButton", en: "Change Reciter", ar: "تغيير القارئ")
+                        ? tr("sheets:options.goToReciter", en: "Go to Reciter", ar: "الانتقال إلى القارئ")
                         : displayTitle
                 )
                 .accessibilityIdentifier("player_reciter_switcher_button")
@@ -2477,9 +2495,17 @@ public struct PlayerReciterSwitcherSheet: View {
     public let engine: any BayaanEngineProtocol
     public let surahNumber: UInt16
 
+    private struct StreamRowItem: Identifiable {
+        let id: String
+        let reciter: CatalogReciter
+        let stream: CatalogRewayatStream
+        let displayName: String
+        let subtitle: String
+    }
+
     @State private var query: String = ""
     @State private var cachedSurahMeta: SurahMeta?
-    @State private var cachedReciters: [CatalogReciter] = []
+    @State private var cachedItems: [StreamRowItem] = []
 
     public init(player: BayaanAudioPlayer, engine: any BayaanEngineProtocol, surahNumber: UInt16) {
         self.player = player
@@ -2501,15 +2527,116 @@ public struct PlayerReciterSwitcherSheet: View {
         cachedSurahMeta = try? engine.surah(number: surahNumber)
     }
 
+    private func localizedStreamSubtitle(_ stream: CatalogRewayatStream) -> String {
+        let fallbackName = stream.displayName.isEmpty ? stream.rawName : stream.displayName
+        let rewayahLabel = M5Formatting.localizedRewayahName(
+            slug: stream.slug,
+            fallback: fallbackName,
+            engine: engine,
+            language: language
+        )
+        let styleLabel = stream.rawStyle.isEmpty
+            ? M5Formatting.localizedRecitationStyle(stream.style, engine: engine, language: language)
+            : M5Formatting.localizedRecitationStyleRaw(stream.rawStyle, engine: engine, language: language)
+        if rewayahLabel.isEmpty { return styleLabel }
+        if styleLabel.isEmpty { return rewayahLabel }
+        return "\(rewayahLabel) · \(styleLabel)"
+    }
+
     @MainActor
     private func refreshCachedReciters() {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        cachedReciters = (try? engine.searchReciters(
+        let reciters = (try? engine.searchReciters(
             query: trimmed.isEmpty ? nil : trimmed,
             rewayahFilter: nil,
             styleFilter: nil,
             favoritesOnly: false
         )) ?? []
+
+        let activeRecId = player.playbackState.currentTrack?.reciterId
+        let activeRewId = player.playbackState.currentTrack?.rewayahId
+
+        var rows: [StreamRowItem] = []
+        rows.reserveCapacity(reciters.count)
+        for reciter in reciters {
+            let displayName = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+            let eligibleStreams = reciter.rewayat.filter { stream in
+                stream.surahList.isEmpty
+                    || stream.surahTotal >= 114
+                    || stream.surahList.contains(surahNumber)
+            }
+            for stream in eligibleStreams {
+                rows.append(
+                    StreamRowItem(
+                        id: "\(reciter.id)|\(stream.id)",
+                        reciter: reciter,
+                        stream: stream,
+                        displayName: displayName,
+                        subtitle: localizedStreamSubtitle(stream)
+                    )
+                )
+            }
+        }
+
+        // Pin active reciter+rewayah at top when not searching so the user immediately sees their current selection.
+        if trimmed.isEmpty, let activeRecId {
+            rows.sort { lhs, rhs in
+                let lhsActive = lhs.reciter.id == activeRecId && (activeRewId == nil || lhs.stream.id == activeRewId)
+                let rhsActive = rhs.reciter.id == activeRecId && (activeRewId == nil || rhs.stream.id == activeRewId)
+                if lhsActive != rhsActive { return lhsActive }
+                return false
+            }
+        }
+        cachedItems = rows
+    }
+
+    @MainActor
+    private func selectStream(_ reciter: CatalogReciter, _ stream: CatalogRewayatStream) {
+        #if os(iOS)
+        BayaanHaptics.impact(.light)
+        #endif
+        let allSurahs = engine.surahs()
+        let availableIds = Set(stream.surahList)
+        let queuedSurahs = availableIds.isEmpty
+            ? allSurahs
+            : allSurahs.filter { availableIds.contains($0.id) }
+        let tracks: [AudioTrack] = queuedSurahs.compactMap { s in
+            let padded = String(format: "%03d", s.id)
+            let cleanBase = stream.serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let urlStr = (try? engine.buildSurahAudioUrlFromServer(
+                serverUrl: stream.serverUrl,
+                rewayatId: stream.id,
+                surah: s.id
+            )) ?? "\(cleanBase)/\(padded).mp3"
+            return AudioTrack(
+                id: "\(reciter.id)-\(stream.id)-\(s.id)",
+                source: .main,
+                title: s.name,
+                subtitle: stream.displayName,
+                artist: reciter.name,
+                url: urlStr,
+                durationMs: UInt64(s.versesCount) * 8_000,
+                surah: s.id,
+                ayah: 1,
+                reciterId: reciter.id,
+                rewayahId: stream.id
+            )
+        }
+        if !tracks.isEmpty {
+            let startIdx = tracks.firstIndex(where: { $0.surah == surahNumber }) ?? 0
+            player.playPlaylist(tracks: tracks, startIndex: UInt32(startIdx), autoPlay: true)
+            player.loadLiveTimestamps(rewayahId: stream.id, surah: tracks[startIdx].surah ?? surahNumber)
+        } else if let surahMeta = cachedSurahMeta {
+            player.playSurah(
+                surahMeta,
+                reciterId: reciter.id,
+                reciterName: reciter.name,
+                rewayahId: stream.id,
+                audioBaseUrl: stream.serverUrl,
+                rewayahSubtitle: stream.displayName
+            )
+        }
+        closeSheet()
     }
 
     public var body: some View {
@@ -2533,12 +2660,12 @@ public struct PlayerReciterSwitcherSheet: View {
             en: "Search reciters...",
             ar: "ابحث عن قارئ…"
         )
-        let followAlongBadge = BayaanPlayerStudyL10n.t(
-            "collection:followAlongBadge",
+        let clearLabel = BayaanPlayerStudyL10n.t(
+            "common:actions.clear",
             engine: engine,
             language: language,
-            en: "Follow Along",
-            ar: "المتابعة مع التلاوة"
+            en: "Clear",
+            ar: "مسح"
         )
         let emptyLabel = BayaanPlayerStudyL10n.t(
             "sheets:reciterPicker.empty",
@@ -2547,7 +2674,6 @@ public struct PlayerReciterSwitcherSheet: View {
             en: "No reciters found",
             ar: "لم يُعثر على قرّاء"
         )
-        let reciters = cachedReciters
 
         PlayerFlushActionSheet(
             title: sheetTitle,
@@ -2555,101 +2681,105 @@ public struct PlayerReciterSwitcherSheet: View {
             fixedHeightFraction: 0.85,
             usesScrollFallback: false
         ) {
-            VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    BayaanIconView(.search, size: 16, color: theme.textSecondary)
+            VStack(spacing: BayaanScale.ms(8)) {
+                // Search bar matching `ReciterPickerSheet.tsx:160-174`
+                HStack(spacing: BayaanScale.ms(8)) {
+                    BayaanIconView(.search, size: BayaanScale.ms(16), color: theme.textSecondary)
                     TextField(searchPlaceholder, text: $query)
-                        .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(14.5), weight: .regular, language: language))
                         .foregroundStyle(theme.text)
+                        .autocorrectionDisabled(true)
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
                         .accessibilityIdentifier("reciter_switcher_search")
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: BayaanScale.ms(15)))
+                                .foregroundStyle(theme.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(clearLabel)
+                    }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.horizontal, 16)
-                .padding(.top, 12)
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.ms(10))
+                .background(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        .fill(theme.text.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
+                        .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
+                )
+                .padding(.horizontal, BayaanScale.ms(16))
+                .padding(.top, BayaanScale.ms(10))
 
                 ScrollView(showsIndicators: false) {
-                    if reciters.isEmpty {
+                    if cachedItems.isEmpty {
                         Text(emptyLabel)
-                            .font(BayaanFont.ui(size: 14, weight: .medium, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .medium, language: language))
                             .foregroundStyle(theme.textSecondary)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 32)
+                            .padding(.vertical, BayaanScale.ms(40))
                     } else {
-                        LazyVStack(spacing: 10) {
-                            ForEach(reciters.prefix(40)) { reciter in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    HStack(spacing: 10) {
-                                        Text(M5Formatting.reciterDisplayName(reciter, language: language))
-                                            .font(BayaanFont.ui(size: 15, weight: .bold, language: language))
-                                            .foregroundStyle(theme.text)
-                                        Spacer()
-                                        if reciter.hasFollowAlongTimestamps {
-                                            Label(followAlongBadge, systemImage: "scope")
-                                                .font(BayaanFont.ui(size: 11, weight: .semibold, language: language))
-                                                .foregroundStyle(theme.readableAccent())
-                                        }
-                                    }
+                        LazyVStack(spacing: BayaanScale.ms(6)) {
+                            ForEach(cachedItems) { item in
+                                let isSelected = activeReciterId == item.reciter.id
+                                    && (activeRewayahId == nil || activeRewayahId == item.stream.id)
+                                Button {
+                                    selectStream(item.reciter, item.stream)
+                                } label: {
+                                    HStack(spacing: BayaanScale.ms(12)) {
+                                        ReciterAvatarView(
+                                            name: item.reciter.name,
+                                            imageUrl: item.reciter.imageUrl,
+                                            size: BayaanScale.ms(46)
+                                        )
 
-                                    FlowRewayatButtons(
-                                        reciter: reciter,
-                                        activeReciterId: activeReciterId,
-                                        activeRewayahId: activeRewayahId,
-                                        engine: engine,
-                                        theme: theme,
-                                        language: language
-                                    ) { stream in
-                                        let allSurahs = engine.surahs()
-                                        let availableIds = Set(stream.surahList)
-                                        let queuedSurahs = availableIds.isEmpty
-                                            ? allSurahs
-                                            : allSurahs.filter { availableIds.contains($0.id) }
-                                        let tracks: [AudioTrack] = queuedSurahs.compactMap { s in
-                                            let padded = String(format: "%03d", s.id)
-                                            let cleanBase = stream.serverUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                                            let urlStr = (try? engine.buildSurahAudioUrlFromServer(
-                                                serverUrl: stream.serverUrl,
-                                                rewayatId: stream.id,
-                                                surah: s.id
-                                            )) ?? "\(cleanBase)/\(padded).mp3"
-                                            return AudioTrack(
-                                                id: "\(reciter.id)-\(stream.id)-\(s.id)",
-                                                source: .main,
-                                                title: s.name,
-                                                subtitle: stream.displayName,
-                                                artist: reciter.name,
-                                                url: urlStr,
-                                                durationMs: UInt64(s.versesCount) * 8_000,
-                                                surah: s.id,
-                                                ayah: 1,
-                                                reciterId: reciter.id,
-                                                rewayahId: stream.id
-                                            )
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.displayName)
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .semibold, language: language))
+                                                .foregroundStyle(theme.text)
+                                                .lineLimit(1)
+                                            if !item.subtitle.isEmpty {
+                                                Text(item.subtitle)
+                                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: language))
+                                                    .foregroundStyle(theme.textSecondary)
+                                                    .lineLimit(1)
+                                            }
                                         }
-                                        if !tracks.isEmpty {
-                                            let startIdx = tracks.firstIndex(where: { $0.surah == surahNumber }) ?? 0
-                                            player.playPlaylist(tracks: tracks, startIndex: UInt32(startIdx), autoPlay: true)
-                                            player.loadLiveTimestamps(rewayahId: stream.id, surah: tracks[startIdx].surah ?? surahNumber)
-                                        } else if let surahMeta {
-                                            player.playSurah(
-                                                surahMeta,
-                                                reciterId: reciter.id,
-                                                reciterName: reciter.name,
-                                                rewayahId: stream.id,
-                                                audioBaseUrl: stream.serverUrl,
-                                                rewayahSubtitle: stream.displayName
-                                            )
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                                        ZStack {
+                                            Circle()
+                                                .fill(isSelected ? theme.text.opacity(0.06) : Color.clear)
+                                                .frame(width: BayaanScale.ms(26), height: BayaanScale.ms(26))
+                                                .overlay(
+                                                    Circle()
+                                                        .strokeBorder(theme.text.opacity(0.12), lineWidth: 1.5)
+                                                )
+                                            if isSelected {
+                                                Image(systemName: "checkmark")
+                                                    .font(.system(size: BayaanScale.ms(12), weight: .bold))
+                                                    .foregroundStyle(theme.text)
+                                            }
                                         }
-                                        closeSheet()
                                     }
+                                    .padding(.vertical, BayaanScale.ms(6))
+                                    .padding(.horizontal, BayaanScale.ms(14))
+                                    .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous))
                                 }
-                                .padding(12)
-                                .background(theme.groupedCardColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("reciter_switcher_stream_\(item.reciter.id)_\(item.stream.id)")
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
+                        .padding(.horizontal, BayaanScale.ms(10))
+                        .padding(.top, BayaanScale.ms(4))
+                        .padding(.bottom, BayaanScale.ms(24))
                     }
                 }
             }
@@ -2660,6 +2790,7 @@ public struct PlayerReciterSwitcherSheet: View {
         }
         .onChange(of: surahNumber) { _, _ in
             refreshCachedSurahMeta()
+            refreshCachedReciters()
         }
         .onChange(of: query) { _, _ in
             refreshCachedReciters()
@@ -2667,41 +2798,6 @@ public struct PlayerReciterSwitcherSheet: View {
         .onChange(of: language) { _, _ in
             refreshCachedSurahMeta()
             refreshCachedReciters()
-        }
-    }
-}
-
-private struct FlowRewayatButtons: View {
-    let reciter: CatalogReciter
-    let activeReciterId: String?
-    let activeRewayahId: String?
-    let engine: any BayaanEngineProtocol
-    let theme: BayaanTheme
-    let language: LanguageCode
-    let onSelect: (CatalogRewayatStream) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(reciter.rewayat, id: \.id) { stream in
-                    let selected = activeReciterId == reciter.id && activeRewayahId == stream.id
-                    Button {
-                        onSelect(stream)
-                    } label: {
-                        Text(BayaanPlayerStudyL10n.localizedStreamName(stream, engine: engine, language: language))
-                            .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
-                            .foregroundStyle(selected ? theme.background : theme.text)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(
-                                selected ? theme.text : theme.text.opacity(0.06),
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(BayaanPressScaleStyle())
-                    .accessibilityIdentifier("reciter_switcher_stream_\(reciter.id)_\(stream.id)")
-                }
-            }
         }
     }
 }

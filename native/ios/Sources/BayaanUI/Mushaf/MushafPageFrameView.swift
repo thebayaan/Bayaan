@@ -340,12 +340,19 @@ public struct MushafPageFrameView: View {
             let effectiveLabelLeft = contentLeft + 8
             let effectiveLabelRight = effectiveOuterMargin + 8
 
-            // Exact `constants.ts:64-74` absolute label coordinates
+            // Exact `constants.ts:64-74` absolute label coordinates, clamped strictly above the
+            // 48pt floating glass bottom toolbar (`22..70pt` on Home-Indicator phones) so the page
+            // numeral (`1`, `106`, `604`) never clips behind the center pill on 6.1" notch iPhones
+            // (`safeTop = 47pt` on iPhone 14) or 6.3" Dynamic Island phones (`safeTop = 62pt`).
             let windowLabelTop = windowPaddingTop - 30
             let localLabelTop = max(bookTopInset + 4, windowLabelTop - globalMinY)
-            let windowPageNumBottom: CGFloat = isBook
+            let rawWindowPageNumBottom: CGFloat = isBook
                 ? bookEdgeVerticalAnchor + (windowPaddingBottom - bookEdgeVerticalAnchor) * 0.5 - 8
                 : windowPaddingBottom - 35
+            let minToolbarClearPageNumBottom: CGFloat = (!win.isTablet && !isCompactLandscape && !compact)
+                ? (win.safeBottom >= 20 ? 78 : 68)
+                : 0
+            let windowPageNumBottom = max(rawWindowPageNumBottom, minToolbarClearPageNumBottom)
             let localPageNumBottom = max(bookBottomInset + 2, windowPageNumBottom - bottomGapToWindow)
 
             let cardLeftInset: CGFloat = isBook && (useSymmetric || !isRightPage) ? 4 : 0
