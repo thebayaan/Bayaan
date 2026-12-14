@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * The inline QuranReflect card under an ayah: what it shows, that it shows
  * nothing until and unless there is a reflection, that a recycled row never
@@ -35,7 +36,10 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 
-import {QuranReflectAyahReflection} from '../QuranReflectAyahReflection';
+import {
+  FETCH_DELAY_MS,
+  QuranReflectAyahReflection,
+} from '../QuranReflectAyahReflection';
 
 function reflection(
   overrides: Partial<CommunityReflection> = {},
@@ -70,6 +74,13 @@ function texts(
     .map(node => [node.props.children].flat().join(''));
 }
 
+/** Lets the row dwell long enough to ask, then settles the answer. */
+async function dwell(ms = FETCH_DELAY_MS) {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
 async function render(surahNumber: number, ayahNumber: number) {
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -80,11 +91,56 @@ async function render(surahNumber: number, ayahNumber: number) {
       />,
     );
   });
+  await dwell();
   return tree;
 }
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockProvider.mockReset();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+it('asks only after the row has stayed for the delay', async () => {
+  mockProvider.mockResolvedValue([reflection()]);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <QuranReflectAyahReflection surahNumber={1} ayahNumber={1} />,
+    );
+  });
+  await dwell(FETCH_DELAY_MS - 1);
+  expect(mockProvider).not.toHaveBeenCalled();
+  await dwell(1);
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(texts(tree)).toContain('A Siddiqui');
+});
+
+it('sends nothing for rows scrolled past or recycled within the delay', async () => {
+  mockProvider.mockResolvedValue([reflection()]);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <QuranReflectAyahReflection surahNumber={2} ayahNumber={1} />,
+    );
+  });
+  for (let ayah = 2; ayah <= 5; ayah += 1) {
+    await dwell(100);
+    await act(async () => {
+      tree.update(
+        <QuranReflectAyahReflection surahNumber={2} ayahNumber={ayah} />,
+      );
+    });
+  }
+  await dwell(100);
+  await act(async () => {
+    tree.unmount();
+  });
+  await dwell(FETCH_DELAY_MS);
+  expect(mockProvider).not.toHaveBeenCalled();
 });
 
 it('shows the top reflection with its author and a QuranReflect link', async () => {
@@ -173,6 +229,7 @@ it("never shows the previous ayah's reflection in a recycled row", async () => {
       <QuranReflectAyahReflection surahNumber={2} ayahNumber={256} />,
     );
   });
+  await dwell();
   await act(async () => {
     first.resolve([reflection({body: 'Stale ayah 255'})]);
   });

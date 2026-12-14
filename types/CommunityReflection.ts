@@ -33,6 +33,17 @@ export interface CommunityReflection {
   language: string;
 }
 
+// @ai-start
+export interface CommunityReflectionsRequestOptions {
+  /**
+   * The reader asked for these reflections (opened the popup, pressed
+   * Retry): skip any backoff the provider applies after failures to the
+   * passive inline fetches, and ask again.
+   */
+  refresh?: boolean;
+}
+// @ai-end
+
 /**
  * Fetches reflections for a single ayah.
  *
@@ -41,10 +52,12 @@ export interface CommunityReflection {
  * @param locale      User's translation preference (e.g. 'en', 'ar'); the
  *                    provider may combine `${locale},en` to surface English
  *                    fallbacks. Undefined → provider's own default.
+ * @param options     See `CommunityReflectionsRequestOptions`.
  * @returns Possibly-empty array of reflections. Rejects on network/scope error.
  */
 export type CommunityReflectionsProvider = (
   surahNumber: number,
   ayahNumber: number,
   locale?: string,
+  options?: CommunityReflectionsRequestOptions, // @ai
 ) => Promise<CommunityReflection[]>;

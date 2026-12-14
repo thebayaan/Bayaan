@@ -59,6 +59,7 @@ module.exports = {
   //
   // Getters, so the modules load on first use and not while this file is
   // being evaluated: they import modules that import this file.
+  // @ai-start
   get communityReflectionsProvider() {
     return require('../services/reflections/quranReflectProvider')
       .quranReflectProvider;
@@ -67,4 +68,5 @@ module.exports = {
     return require('../components/mushaf/QuranReflectAyahReflection')
       .QuranReflectAyahReflection;
   },
+  // @ai-end
 };

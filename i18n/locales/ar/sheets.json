@@ -371,7 +371,7 @@
     "notAvailable": "التفسير غير متاح لهذه الآية"
   },
   "communityReflections": {
-    "loadFailed": "تعذّر تحميل التدبّرات. حاول مجددًا لاحقًا.",
+    "loadFailed": "تعذّر تحميل التدبّرات.",
     "empty": "لا توجد تدبّرات بعد",
     "count_zero": "لا توجد تدبّرات",
     "count_one": "تدبّر واحد",
@@ -379,7 +379,8 @@
     "count_few": "{{count}} تدبّرات",
     "count_many": "{{count}} تدبّرًا",
     "count_other": "{{count}} تدبّر",
-    "openLabel": "افتح تدبّر {{author}}"
+    "openLabel": "افتح تدبّر {{author}}",
+    "open": "افتح التدبّر"
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",

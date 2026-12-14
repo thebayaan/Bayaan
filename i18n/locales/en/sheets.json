@@ -327,11 +327,12 @@
     "notAvailable": "Tafseer not available for this verse"
   },
   "communityReflections": {
-    "loadFailed": "Couldn't load reflections. Try again later.",
+    "loadFailed": "Couldn't load reflections.",
     "empty": "No reflections yet",
     "count_one": "{{count}} reflection",
     "count_other": "{{count}} reflections",
-    "openLabel": "Open {{author}}'s reflection"
+    "openLabel": "Open {{author}}'s reflection",
+    "open": "Open reflection"
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",

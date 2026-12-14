@@ -53,6 +53,8 @@ export const CommunityReflectionsContent: React.FC<
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
   const [state, setState] = useState<FetchState>({kind: 'loading'});
+  const [attempt, setAttempt] = useState(0); // @ai
+  const retry = useCallback(() => setAttempt(n => n + 1), []); // @ai
 
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
@@ -66,8 +68,10 @@ export const CommunityReflectionsContent: React.FC<
     setState({kind: 'loading'});
     // `locale` is intentionally omitted: stock Bayaan has no reliable BCP-47
     // source (translation-edition ids don't map to language tags), so we lean
-    // on the contract's `undefined → provider's own default`.
-    provider(surahNumber, ayahNumber)
+    // on the contract's `undefined → provider's own default`. The reader
+    // opened this screen (or pressed Retry), so it skips any failure backoff
+    // the provider keeps for the passive inline cards.
+    provider(surahNumber, ayahNumber, undefined, {refresh: true}) // @ai
       .then(data => {
         if (cancelled) return;
         setState({kind: 'loaded', data});
@@ -79,7 +83,7 @@ export const CommunityReflectionsContent: React.FC<
     return () => {
       cancelled = true;
     };
-  }, [surahNumber, ayahNumber]);
+  }, [surahNumber, ayahNumber, attempt]); // @ai
 
   return (
     <View style={styles.container}>
@@ -97,9 +101,7 @@ export const CommunityReflectionsContent: React.FC<
             <ActivityIndicator size="small" color={theme.colors.text} />
           </View>
         ) : state.kind === 'error' ? (
-          <Text style={styles.emptyText}>
-            {t('communityReflections.loadFailed')}
-          </Text>
+          <LoadFailed onRetry={retry} styles={styles} /> // @ai
         ) : state.data.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Feather
@@ -133,6 +135,37 @@ export const CommunityReflectionsContent: React.FC<
   );
 };
 
+// @ai-start
+function LoadFailed({
+  onRetry,
+  styles,
+}: {
+  onRetry: () => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const {t} = useTranslation(['sheets', 'common']);
+  return (
+    <View style={styles.errorContainer}>
+      <Text style={styles.errorText}>
+        {t('communityReflections.loadFailed')}
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        hitSlop={8}
+        style={({pressed}) => [
+          styles.retryButton,
+          pressed && styles.retryButtonPressed,
+        ]}>
+        <Text style={styles.retryButtonText}>
+          {t('common:actions.tryAgain')}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+// @ai-end
+
 interface ReflectionRowProps {
   reflection: CommunityReflection;
   styles: ReturnType<typeof createStyles>;
@@ -148,12 +181,12 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
     if (isWebUrl) Linking.openURL(reflection.url);
   }, [isWebUrl, reflection.url]);
 
+  // @ai: the card opens the post for a tap, but screen readers skip it as a
+  // target (`accessible={false}`): they read the author and the reflection as
+  // text, then reach the separate labelled link.
   return (
     <Pressable
-      accessibilityRole="link"
-      accessibilityLabel={t('communityReflections.openLabel', {
-        author: reflection.author.name,
-      })}
+      accessible={false} // @ai
       disabled={!isWebUrl}
       style={({pressed}) => [
         styles.reflectionCard,
@@ -194,6 +227,22 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
             <Text style={styles.metaText}>{reflection.commentsCount}</Text>
           </View>
         )}
+        {/* @ai-start */}
+        {isWebUrl && (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={t('communityReflections.openLabel', {
+              author: reflection.author.name,
+            })}
+            hitSlop={moderateScale(8)}
+            onPress={handleOpen}
+            style={styles.openLink}>
+            <Text style={styles.openLinkText} numberOfLines={1}>
+              {t('communityReflections.open')}
+            </Text>
+          </Pressable>
+        )}
+        {/* @ai-end */}
       </View>
     </Pressable>
   );
@@ -241,14 +290,35 @@ const createStyles = (theme: Theme) =>
       color: Color(theme.colors.text).alpha(0.7).toString(),
       marginTop: verticalScale(4),
     },
-    emptyText: {
+    // @ai-start
+    errorContainer: {
+      paddingVertical: verticalScale(40),
+      paddingHorizontal: moderateScale(20),
+      alignItems: 'center',
+      gap: verticalScale(12),
+    },
+    errorText: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textTertiary,
       textAlign: 'center',
       lineHeight: moderateScale(19),
-      paddingVertical: verticalScale(40),
     },
+    retryButton: {
+      paddingHorizontal: moderateScale(14),
+      paddingVertical: verticalScale(6),
+      borderRadius: moderateScale(8),
+      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
+    },
+    retryButtonPressed: {
+      opacity: 0.7,
+    },
+    retryButtonText: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.text,
+    },
+    // @ai-end
     sectionLabel: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
@@ -293,9 +363,20 @@ const createStyles = (theme: Theme) =>
     },
     metaRow: {
       flexDirection: 'row',
+      alignItems: 'center',
       gap: moderateScale(14),
       marginTop: verticalScale(10),
     },
+    // @ai-start
+    openLink: {
+      marginStart: 'auto',
+    },
+    openLinkText: {
+      fontSize: moderateScale(11.5),
+      color: theme.colors.textSecondary,
+      fontFamily: 'Manrope-Medium',
+    },
+    // @ai-end
     metaItem: {
       flexDirection: 'row',
       alignItems: 'center',

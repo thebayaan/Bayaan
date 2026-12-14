@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Bayaan's RFC-018 inline render slot (`branding.ayahCommunityReflectionsComponent`):
  * the most popular reviewed QuranReflect reflection on an ayah, shown under
@@ -6,7 +7,9 @@
  * Hot-path contract (RFC-018 §3): it never blocks the row (nothing renders
  * until the provider answers, and nothing at all when the ayah has no
  * reflections or the request fails), and it ignores a late answer for an ayah
- * a recycled row no longer shows. The mount site wraps it in a silent error
+ * a recycled row no longer shows. It asks only once a row has stayed on
+ * screen for `FETCH_DELAY_MS`, so a fast scroll past many ayahs sends no
+ * requests. The mount site wraps it in a silent error
  * boundary.
  *
  * Screen readers read the excerpt as text; the link to the post is its own
@@ -23,6 +26,9 @@ import {latinLetterSpacing} from '@/utils/rtl';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import type {CommunityReflection} from '@/types/CommunityReflection';
+
+/** How long a row must stay mounted before it asks for its reflection. */
+export const FETCH_DELAY_MS = 400;
 
 interface QuranReflectAyahReflectionProps {
   surahNumber: number;
@@ -47,15 +53,20 @@ export const QuranReflectAyahReflection: React.FC<
     const provider = branding.communityReflectionsProvider;
     if (!provider) return;
     let current = true;
-    provider(surahNumber, ayahNumber)
-      .then(reflections => {
-        if (current) setLoaded({verseKey, reflection: reflections[0] ?? null});
-      })
-      .catch(() => {
-        if (current) setLoaded({verseKey, reflection: null});
-      });
+    const timer = setTimeout(() => {
+      provider(surahNumber, ayahNumber)
+        .then(reflections => {
+          if (current) {
+            setLoaded({verseKey, reflection: reflections[0] ?? null});
+          }
+        })
+        .catch(() => {
+          if (current) setLoaded({verseKey, reflection: null});
+        });
+    }, FETCH_DELAY_MS);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [surahNumber, ayahNumber, verseKey]);
 

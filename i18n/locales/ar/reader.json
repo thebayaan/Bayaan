@@ -145,8 +145,8 @@
     "errorMicSilent": "توقف الميكروفون. اضغط على الميكروفون للبدء من جديد."
   },
   "communityReflections": {
-    "title": "تأمّل",
+    "title": "تدبّر",
     "readOn": "اقرأ على QuranReflect",
-    "openLabel": "افتح تأمّل {{author}} على QuranReflect"
+    "openLabel": "افتح تدبّر {{author}} على QuranReflect"
   }
 }

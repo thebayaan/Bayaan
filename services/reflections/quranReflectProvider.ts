@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * RFC-018 provider for Bayaan: QuranReflect reflections on one ayah, read
  * through the Bayaan backend (`GET /v1/qf/reflections`), which holds the
@@ -17,9 +18,14 @@
  * is not asked again for a minute, any failure pauses every request for the
  * backend's Retry-After (or 30 seconds), and a refused API key or a backend
  * with reflections turned off stops requests for the rest of the session.
+ * A request the reader made (`refresh`, from the popup) skips the minute and
+ * the pause.
+ *
+ * The backend is the QF BFF: `branding.qfBffBase`, else
+ * EXPO_PUBLIC_BAYAAN_API_URL (`bayaanAuthConfig.apiUrl`).
  */
+import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import {currentLanguage} from '@/i18n/language';
-import {resolveContentApiBase} from '@/services/content/contentApi';
 import type {
   CommunityReflection,
   CommunityReflectionsProvider,
@@ -146,7 +152,9 @@ export function createQuranReflectProvider(
 ): CommunityReflectionsProvider {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
-  const resolveBase = options.resolveBase ?? resolveContentApiBase;
+  const resolveBase =
+    options.resolveBase ??
+    (() => bayaanAuthConfig.apiUrl.replace(/\/+$/, '') || null);
   const apiKey =
     options.apiKey ?? (() => process.env.EXPO_PUBLIC_BAYAAN_API_KEY ?? '');
   const cache = new Map<string, CachedReflections>();
@@ -221,7 +229,8 @@ export function createQuranReflectProvider(
     }
   }
 
-  return (surahNumber, ayahNumber, locale) => {
+  return (surahNumber, ayahNumber, locale, requestOptions) => {
+    const refresh = requestOptions?.refresh === true;
     if (stopped) return Promise.reject(stopped);
     const base = resolveBase();
     if (!base) return Promise.reject(new Error('reflections_unconfigured'));
@@ -230,13 +239,12 @@ export function createQuranReflectProvider(
     const key = `${verseKey}|${language}`;
     const cached = cache.get(key);
     if (cached && cached.expiresAt > now()) {
-      return cached.reflections
-        ? Promise.resolve(cached.reflections)
-        : Promise.reject(cached.error);
+      if (cached.reflections) return Promise.resolve(cached.reflections);
+      if (!refresh) return Promise.reject(cached.error);
     }
     const pending = inFlight.get(key);
     if (pending) return pending;
-    if (pausedUntil > now()) {
+    if (!refresh && pausedUntil > now()) {
       return Promise.reject(new Error('reflections_paused'));
     }
     const next = request(base, verseKey, language)

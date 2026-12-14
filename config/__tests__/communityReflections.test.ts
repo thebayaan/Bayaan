@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Bayaan wires its own RFC-018 provider and inline component, so the
  * community-reflections toggle, inline card and action-sheet row are on.

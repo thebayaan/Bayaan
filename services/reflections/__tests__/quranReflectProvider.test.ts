@@ -1,3 +1,4 @@
+// @ai-generated
 import {
   createQuranReflectProvider,
   reflectionLanguage,
@@ -5,6 +6,12 @@ import {
 
 jest.mock('@/config/branding', () => ({__esModule: true, default: {}}));
 jest.mock('@/i18n/language', () => ({currentLanguage: 'ar'}));
+const mockAuthConfig = {apiUrl: 'https://bff.bayaan.test/'};
+jest.mock('@/config/bayaanAuth', () => ({
+  get bayaanAuthConfig() {
+    return mockAuthConfig;
+  },
+}));
 
 const reflection = {
   id: '39454',
@@ -212,8 +219,60 @@ describe('createQuranReflectProvider', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the reader retry at once, past the failure cache and the pause', async () => {
+    const clock = {now: 0};
+    const {provider, fetchImpl} = setup(
+      [
+        failure(503, 'QF_RATE_LIMITED', {'Retry-After': '600'}),
+        failure(502),
+        page(),
+      ],
+      clock,
+    );
+    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
+    // Passive (inline) requests keep backing off.
+    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
+    await expect(provider(1, 2)).rejects.toThrow('reflections_paused');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    // The popup opening, then its Retry button.
+    await expect(provider(1, 1, undefined, {refresh: true})).rejects.toThrow(
+      'reflections_502',
+    );
+    await expect(provider(1, 1, undefined, {refresh: true})).resolves.toEqual([
+      reflection,
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    // A success is shared with the inline card.
+    await expect(provider(1, 1)).resolves.toEqual([reflection]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('still stops for the session on refresh after a refused key', async () => {
+    const {provider, fetchImpl} = setup([failure(401, 'UNAUTHORIZED')]);
+    await expect(provider(1, 1)).rejects.toThrow('reflections_401');
+    await expect(provider(1, 1, undefined, {refresh: true})).rejects.toThrow(
+      'reflections_401',
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the QF BFF base from the app's auth config", async () => {
+    const fetchImpl = jest.fn((_url: string) => page()());
+    const provider = createQuranReflectProvider({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      apiKey: () => 'key',
+    });
+    await provider(2, 255);
+    expect(fetchImpl.mock.calls[0][0]).toMatch(
+      /^https:\/\/bff\.bayaan\.test\/v1\/qf\/reflections\?/,
+    );
+  });
+
   it('rejects without a backend address', async () => {
-    const provider = createQuranReflectProvider({resolveBase: () => null});
+    mockAuthConfig.apiUrl = '';
+    const provider = createQuranReflectProvider();
     await expect(provider(1, 1)).rejects.toThrow('reflections_unconfigured');
+    mockAuthConfig.apiUrl = 'https://bff.bayaan.test/';
   });
 });
