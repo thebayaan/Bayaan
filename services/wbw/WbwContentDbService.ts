@@ -1,5 +1,6 @@
 // @ai-generated
 import * as SQLite from 'expo-sqlite';
+import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
 import type {WbwWordText} from '@/services/content/wbwSnapshot';
 
 // A synced word-by-word edition, keyed by its content key
@@ -72,7 +73,9 @@ class WbwContentDbService {
     words: WbwWordText[],
   ): Promise<void> {
     const db = await this.ready();
-    await db.withExclusiveTransactionAsync(async txn => {
+    // withQfSyncTransaction gives web, where expo-sqlite has no exclusive
+    // transactions, the same boundary on a private connection.
+    await withQfSyncTransaction(db, async txn => {
       await txn.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
         edition.key,
       ]);

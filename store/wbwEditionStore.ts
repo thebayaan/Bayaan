@@ -60,6 +60,10 @@ async function readInstalled(): Promise<InstalledWbwEdition[]> {
   );
 }
 
+// Numbers each read of the installed editions: a slower, older read must
+// not overwrite a newer one (a choose() install, or a later reload).
+let latestRead = 0;
+
 export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
   offered: null,
   installed: [],
@@ -67,10 +71,12 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
   failedId: null,
 
   load: async () => {
+    const read = ++latestRead;
     const offered = isEngineManagingWordByWord()
       ? await getOfferedContent('wbw_translation').catch(() => null)
       : null;
-    set({offered, installed: await readInstalled()});
+    const installed = await readInstalled();
+    if (read === latestRead) set({offered, installed});
   },
 
   choose: async (id: string) => {
@@ -92,7 +98,9 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
     set({installingId: id, failedId: null});
     try {
       await installContent(keyFor('wbw_translation', id));
-      set({installed: await readInstalled()});
+      const read = ++latestRead;
+      const installed = await readInstalled();
+      if (read === latestRead) set({installed});
       select();
     } catch (error) {
       console.warn('[WbwEditionStore] install failed', error);
