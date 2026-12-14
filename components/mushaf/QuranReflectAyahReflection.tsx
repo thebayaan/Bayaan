@@ -55,6 +55,10 @@ export const QuranReflectAyahReflection: React.FC<
 
   // The wait runs only while the row is on screen: a row drawn ahead of the
   // reader, or one scrolled away before the wait ends, asks for nothing.
+  // Only a successful answer (an empty one too) settles the ayah. A failure
+  // leaves it unanswered, so the next time the row is on screen it asks
+  // again; the provider's backoff keeps that from becoming a request storm,
+  // and an answer the popup fetched meanwhile comes from its cache.
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
     if (!provider || !isVisible || answered) return;
@@ -67,7 +71,7 @@ export const QuranReflectAyahReflection: React.FC<
           }
         })
         .catch(() => {
-          if (current) setLoaded({verseKey, reflection: null});
+          // Unanswered: render nothing now, ask on the next visible wait.
         });
     }, FETCH_DELAY_MS);
     return () => {

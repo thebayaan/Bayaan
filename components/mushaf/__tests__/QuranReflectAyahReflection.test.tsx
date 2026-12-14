@@ -7,11 +7,14 @@
 import React from 'react';
 import {Linking, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
-import type {CommunityReflection} from '@/types/CommunityReflection';
+import type {
+  CommunityReflection,
+  CommunityReflectionsRequestOptions,
+} from '@/types/CommunityReflection';
 
 const mockProvider = jest.fn<
   Promise<CommunityReflection[]>,
-  [number, number, string?]
+  [number, number, string?, CommunityReflectionsRequestOptions?]
 >();
 
 jest.mock('@/config/branding', () => ({
@@ -36,6 +39,7 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 
+import {createQuranReflectProvider} from '@/services/reflections/quranReflectProvider';
 import {
   FETCH_DELAY_MS,
   QuranReflectAyahReflection,
@@ -262,6 +266,125 @@ it('renders nothing while loading, for an ayah without reflections, or on failur
 
   mockProvider.mockRejectedValueOnce(new Error('reflections_503'));
   expect((await render(2, 257)).toJSON()).toBeNull();
+});
+
+function visibleCard(ayahNumber: number, isVisible: boolean) {
+  return (
+    <QuranReflectAyahReflection
+      surahNumber={1}
+      ayahNumber={ayahNumber}
+      isVisible={isVisible}
+    />
+  );
+}
+
+/** The row leaves the screen and comes back for a full wait. */
+async function scrollAwayAndBack(
+  tree: TestRenderer.ReactTestRenderer,
+  ayahNumber: number,
+) {
+  await act(async () => {
+    tree.update(visibleCard(ayahNumber, false));
+  });
+  await act(async () => {
+    tree.update(visibleCard(ayahNumber, true));
+  });
+  await dwell();
+}
+
+it('asks again on the next visible wait after a failure', async () => {
+  mockProvider
+    .mockRejectedValueOnce(new Error('reflections_503'))
+    .mockResolvedValueOnce([reflection()]);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(visibleCard(1, true));
+  });
+  await dwell();
+  expect(tree.toJSON()).toBeNull();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+
+  await scrollAwayAndBack(tree, 1);
+  expect(mockProvider).toHaveBeenCalledTimes(2);
+  expect(texts(tree)).toContain('A Siddiqui');
+});
+
+it('does not ask again after an empty answer', async () => {
+  mockProvider.mockResolvedValue([]);
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(visibleCard(1, true));
+  });
+  await dwell();
+  await scrollAwayAndBack(tree, 1);
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(tree.toJSON()).toBeNull();
+});
+
+it('retries after the pause, and shows what the popup fetched meanwhile', async () => {
+  const clock = {now: 0};
+  const responses: Array<() => Response> = [
+    // Ayah 1:1, inline: busy, pause every request for 60 s.
+    () =>
+      new Response(JSON.stringify({error: {code: 'QF_RATE_LIMITED'}}), {
+        status: 503,
+        headers: {'Retry-After': '60'},
+      }),
+    // Ayah 1:1, from the popup during the pause.
+    () =>
+      new Response(
+        JSON.stringify({data: {reflections: [reflection({body: 'Popup'})]}}),
+      ),
+    // Ayah 1:2, inline once the pause is over.
+    () =>
+      new Response(
+        JSON.stringify({data: {reflections: [reflection({body: 'Later'})]}}),
+      ),
+  ];
+  const fetchImpl = jest.fn(async () => {
+    const next = responses.shift();
+    if (!next) throw new Error('unexpected request');
+    return next();
+  });
+  const provider = createQuranReflectProvider({
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+    now: () => clock.now,
+    resolveBase: () => 'https://api.bayaan.test',
+    apiKey: () => 'key',
+  });
+  mockProvider.mockImplementation((surah, ayah, locale, options) =>
+    provider(surah, ayah, locale, options),
+  );
+
+  let first!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    first = TestRenderer.create(visibleCard(1, true));
+  });
+  await dwell();
+  expect(first.toJSON()).toBeNull();
+
+  // Another row during the pause: rejected without a request, unanswered.
+  let second!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    second = TestRenderer.create(visibleCard(2, true));
+  });
+  await dwell();
+  expect(second.toJSON()).toBeNull();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+  // The reader opens the popup on 1:1; its answer is cached.
+  await act(async () => {
+    await provider(1, 1, undefined, {refresh: true});
+  });
+  await scrollAwayAndBack(first, 1);
+  expect(texts(first)).toContain('Popup');
+  expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+  // After the pause, the next visible wait on 1:2 asks and shows it.
+  clock.now = 60_001;
+  await scrollAwayAndBack(second, 2);
+  expect(texts(second)).toContain('Later');
+  expect(fetchImpl).toHaveBeenCalledTimes(3);
 });
 
 it("never shows the previous ayah's reflection in a recycled row", async () => {
