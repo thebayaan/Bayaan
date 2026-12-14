@@ -43,7 +43,7 @@ import {
   type UnitRowWord,
 } from './VerseUnitRowContent';
 import {
-  OPEN_REFLECTION_ACTION,
+  openReflectionAction,
   ReflectionLinkContext,
   type ReflectionLink,
   type RegisterReflectionLink,
@@ -304,29 +304,43 @@ export const VerseItem = memo<VerseItemProps>(
     // @ai-start
     // RFC-018: VoiceOver reads this row as one element, so the inline
     // reflection's link cannot be reached inside it; the row offers it as a
-    // custom action instead (reflectionLinkAction.ts).
-    const [reflectionLink, setReflectionLink] = useState<ReflectionLink | null>(
-      null,
-    );
+    // custom action instead (reflectionLinkAction.ts), one per ayah card: a
+    // merged rewayah row holds a card for each Hafs verse it owns.
+    const [reflectionLinks, setReflectionLinks] = useState<
+      ReadonlyMap<string, ReflectionLink>
+    >(() => new Map());
     const registerReflectionLink = useCallback<RegisterReflectionLink>(link => {
-      setReflectionLink(link);
+      setReflectionLinks(current =>
+        new Map(current).set(openReflectionAction(link.verseKey), link),
+      );
       return () =>
-        setReflectionLink(current => (current === link ? null : current));
+        setReflectionLinks(current => {
+          const name = openReflectionAction(link.verseKey);
+          if (current.get(name) !== link) return current;
+          const next = new Map(current);
+          next.delete(name);
+          return next;
+        });
     }, []);
-    const reflectionActions = useMemo(
-      () =>
-        reflectionLink
-          ? [{name: OPEN_REFLECTION_ACTION, label: reflectionLink.label}]
-          : undefined,
-      [reflectionLink],
-    );
+    const reflectionActions = useMemo(() => {
+      if (reflectionLinks.size === 0) return undefined;
+      // Several cards: name the ayah, so the actions can be told apart.
+      const several = reflectionLinks.size > 1;
+      return [...reflectionLinks].map(([name, link]) => ({
+        name,
+        label: several
+          ? `${link.label} (${link.verseKey
+              .split(':')
+              .map(part => localizeDigits(part))
+              .join(':')})`
+          : link.label,
+      }));
+    }, [reflectionLinks]);
     const handleAccessibilityAction = useCallback(
       (event: AccessibilityActionEvent) => {
-        if (event.nativeEvent.actionName === OPEN_REFLECTION_ACTION) {
-          reflectionLink?.open();
-        }
+        reflectionLinks.get(event.nativeEvent.actionName)?.open();
       },
-      [reflectionLink],
+      [reflectionLinks],
     );
     // @ai-end
 

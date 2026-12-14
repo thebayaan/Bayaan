@@ -120,8 +120,8 @@ export const QuranReflectAyahReflection: React.FC<
   const registerLink = useContext(ReflectionLinkContext);
   useEffect(() => {
     if (!registerLink || !isWebUrl) return undefined;
-    return registerLink({label: openLabel, open: handleOpen});
-  }, [registerLink, isWebUrl, openLabel, handleOpen]);
+    return registerLink({verseKey, label: openLabel, open: handleOpen});
+  }, [registerLink, isWebUrl, verseKey, openLabel, handleOpen]);
 
   if (!reflection) return null;
 

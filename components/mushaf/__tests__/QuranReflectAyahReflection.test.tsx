@@ -511,8 +511,9 @@ it('hands its link to the verse row, for VoiceOver, while it shows one', async (
   await dwell();
   expect(register).toHaveBeenCalledTimes(1);
   const [link] = register.mock.calls[0] as unknown as [
-    {label: string; open: () => void},
+    {verseKey: string; label: string; open: () => void},
   ];
+  expect(link.verseKey).toBe('1:1');
   expect(link.label).toBe("Open A Siddiqui's lesson on QuranReflect");
   const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   act(() => link.open());

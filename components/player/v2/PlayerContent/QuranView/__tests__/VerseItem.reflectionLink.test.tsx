@@ -17,29 +17,36 @@ jest.mock('../WBWVerseView', () => ({
   WBWVerseView: () => null,
 }));
 
-// The slot stands in for the reflection card: once its reflection is shown,
-// it hands the row its link.
-const mockLink = {shown: false, open: jest.fn()};
+// The slot stands in for the reflection cards of a row: one card per key in
+// `mockLink.cards` (a merged rewayah row holds several), each handing the row
+// its link once shown.
+const mockLink: {cards: string[]; open: jest.Mock} = {
+  cards: [],
+  open: jest.fn(),
+};
 jest.mock('@/components/mushaf/AyahCommunityReflections', () => {
-  const {useContext, useEffect} = jest.requireActual('react');
+  const ReactActual = jest.requireActual('react');
   const {ReflectionLinkContext} = jest.requireActual(
     '@/components/mushaf/reflectionLinkAction',
   );
+  function Card({verseKey}: {verseKey: string}) {
+    const register = ReactActual.useContext(ReflectionLinkContext);
+    ReactActual.useEffect(
+      () =>
+        register({
+          verseKey,
+          label: "Open A Siddiqui's reflection on QuranReflect",
+          open: () => mockLink.open(verseKey),
+        }),
+      [register, verseKey],
+    );
+    return null;
+  }
   return {
-    AyahCommunityReflections: () => {
-      const register = useContext(ReflectionLinkContext);
-      useEffect(
-        () =>
-          mockLink.shown
-            ? register({
-                label: "Open A Siddiqui's reflection on QuranReflect",
-                open: mockLink.open,
-              })
-            : undefined,
-        [register],
-      );
-      return null;
-    },
+    AyahCommunityReflections: () =>
+      mockLink.cards.map(verseKey =>
+        ReactActual.createElement(Card, {key: verseKey, verseKey}),
+      ),
   };
 });
 
@@ -116,27 +123,37 @@ const VERSE = {
 let renderer: TestRenderer.ReactTestRenderer | null = null;
 const onVersePress = jest.fn();
 
-function row(): TestRenderer.ReactTestInstance {
+function verseItem(isActive = false) {
+  return (
+    <VerseItem
+      isActive={isActive}
+      verse={VERSE}
+      onVersePress={onVersePress}
+      textColor="#111111"
+      borderColor="#cccccc"
+      showTajweed={false}
+      arabicFontFamily="Uthmani"
+      transliterationFontSize={15}
+      translationFontSize={14}
+      arabicFontSize={24}
+      fontMgr={FONT_MGR}
+      dkFontFamily="DigitalKhattV2"
+      indexedTajweedData={null}
+      source="mushaf"
+    />
+  );
+}
+
+/** The row's outer Pressable, rendered (or re-rendered) with `isActive`. */
+function row(isActive = false): TestRenderer.ReactTestInstance {
+  let current = renderer;
   act(() => {
-    renderer = TestRenderer.create(
-      <VerseItem
-        verse={VERSE}
-        onVersePress={onVersePress}
-        textColor="#111111"
-        borderColor="#cccccc"
-        showTajweed={false}
-        arabicFontFamily="Uthmani"
-        transliterationFontSize={15}
-        translationFontSize={14}
-        arabicFontSize={24}
-        fontMgr={FONT_MGR}
-        dkFontFamily="DigitalKhattV2"
-        indexedTajweedData={null}
-        source="mushaf"
-      />,
-    );
+    if (current) current.update(verseItem(isActive));
+    else current = TestRenderer.create(verseItem(isActive));
   });
-  return renderer!.root.findAll(
+  if (!current) throw new Error('nothing rendered');
+  renderer = current;
+  return current.root.findAll(
     n => typeof n.props.onLongPress === 'function' && n.props.style,
   )[0];
 }
@@ -156,28 +173,57 @@ afterEach(() => {
   renderer = null;
 });
 
+const action = (verseRow: TestRenderer.ReactTestInstance, name: string) =>
+  act(() =>
+    verseRow.props.onAccessibilityAction({nativeEvent: {actionName: name}}),
+  );
+
 it('offers the reflection link as an action of the row', () => {
-  mockLink.shown = true;
+  mockLink.cards = ['2:255'];
   const verseRow = row();
   expect(verseRow.props.accessibilityActions).toEqual([
     {
-      name: 'openReflection',
+      name: 'openReflection:2:255',
       label: "Open A Siddiqui's reflection on QuranReflect",
     },
   ]);
-  act(() =>
-    verseRow.props.onAccessibilityAction({
-      nativeEvent: {actionName: 'openReflection'},
-    }),
-  );
-  expect(mockLink.open).toHaveBeenCalledTimes(1);
+  action(verseRow, 'openReflection:2:255');
+  expect(mockLink.open).toHaveBeenCalledWith('2:255');
 
   // The row's own tap still selects the verse.
   act(() => verseRow.props.onPress());
   expect(onVersePress).toHaveBeenCalledTimes(1);
 });
 
+it('offers one action per card in a merged row, each opening its own link', () => {
+  mockLink.cards = ['103:1', '103:2'];
+  let verseRow = row();
+  expect(verseRow.props.accessibilityActions).toEqual([
+    {
+      name: 'openReflection:103:1',
+      label: "Open A Siddiqui's reflection on QuranReflect (103:1)",
+    },
+    {
+      name: 'openReflection:103:2',
+      label: "Open A Siddiqui's reflection on QuranReflect (103:2)",
+    },
+  ]);
+  action(verseRow, 'openReflection:103:2');
+  action(verseRow, 'openReflection:103:1');
+  expect(mockLink.open.mock.calls).toEqual([['103:2'], ['103:1']]);
+
+  // One card goes away: the other's action stays.
+  mockLink.cards = ['103:2'];
+  verseRow = row(true);
+  expect(verseRow.props.accessibilityActions).toEqual([
+    {
+      name: 'openReflection:103:2',
+      label: "Open A Siddiqui's reflection on QuranReflect",
+    },
+  ]);
+});
+
 it('offers no action while no reflection is shown', () => {
-  mockLink.shown = false;
+  mockLink.cards = [];
   expect(row().props.accessibilityActions).toBeUndefined();
 });
