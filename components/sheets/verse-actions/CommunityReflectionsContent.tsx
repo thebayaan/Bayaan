@@ -24,12 +24,17 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import branding from '@/config/branding';
 import {
-  reflectionsFailureHints, // @ai
+  isFinalReflectionsFailure, // @ai
   type CommunityReflection,
 } from '@/types/CommunityReflection';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {latinLetterSpacing} from '@/utils/rtl';
+import {
+  isWebReflectionUrl,
+  LessonChip,
+  openReflectionLabelKey,
+} from '@/components/mushaf/reflectionCardParts';
 // @ai-end
 import {SheetScrollView} from './sheetGestures';
 
@@ -52,7 +57,8 @@ export const CommunityReflectionsContent: React.FC<
   CommunityReflectionsContentProps
 > = ({surahNumber, ayahNumber, label}) => {
   const {theme} = useTheme();
-  const {t} = useTranslation('sheets'); // @ai
+  const {t, i18n} = useTranslation('sheets'); // @ai
+  const language = i18n.language; // @ai
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
   const [state, setState] = useState<FetchState>({kind: 'loading'});
@@ -69,24 +75,22 @@ export const CommunityReflectionsContent: React.FC<
     }
     let cancelled = false;
     setState({kind: 'loading'});
-    // `locale` is intentionally omitted: stock Bayaan has no reliable BCP-47
-    // source (translation-edition ids don't map to language tags), so we lean
-    // on the contract's `undefined → provider's own default`. The reader
-    // opened this screen (or pressed Retry), so it skips any failure backoff
-    // the provider keeps for the passive inline cards.
-    provider(surahNumber, ayahNumber, undefined, {refresh: true}) // @ai
+    // @ai: the app's language, as the inline card asks, so both share the
+    // provider's cache. The reader opened this screen (or pressed Retry), so
+    // it skips any pause the provider keeps for the passive inline cards.
+    provider(surahNumber, ayahNumber, language, {refresh: true}) // @ai
       .then(data => {
         if (cancelled) return;
         setState({kind: 'loaded', data});
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        setState({kind: 'error', final: reflectionsFailureHints(cause).final}); // @ai
+        setState({kind: 'error', final: isFinalReflectionsFailure(cause)}); // @ai
       });
     return () => {
       cancelled = true;
     };
-  }, [surahNumber, ayahNumber, attempt]); // @ai
+  }, [surahNumber, ayahNumber, language, attempt]); // @ai
 
   return (
     <View style={styles.container}>
@@ -192,8 +196,7 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
   const {t} = useTranslation('sheets'); // @ai
   // Community-authored URL supplied by a fork's provider — only web schemes
   // may reach Linking.openURL (blocks intent://, javascript:, file:, …).
-  const isWebUrl = /^https?:\/\//i.test(reflection.url);
-  const isLesson = reflection.type === 'lesson'; // @ai
+  const isWebUrl = isWebReflectionUrl(reflection.url); // @ai
   const handleOpen = useCallback(() => {
     if (isWebUrl) Linking.openURL(reflection.url);
   }, [isWebUrl, reflection.url]);
@@ -222,12 +225,8 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
           />
         )}
         {/* @ai-start */}
-        {isLesson && (
-          <View style={styles.lessonChip}>
-            <Text style={styles.lessonChipText}>
-              {t('communityReflections.lesson')}
-            </Text>
-          </View>
+        {reflection.type === 'lesson' && (
+          <LessonChip label={t('communityReflections.lesson')} />
         )}
         {/* @ai-end */}
       </View>
@@ -257,12 +256,9 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
         {isWebUrl && (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={t(
-              isLesson
-                ? 'communityReflections.openLessonLabel'
-                : 'communityReflections.openLabel',
-              {author: reflection.author.name},
-            )}
+            accessibilityLabel={t(openReflectionLabelKey(reflection), {
+              author: reflection.author.name,
+            })}
             hitSlop={moderateScale(8)}
             onPress={handleOpen}
             style={styles.openLink}>
@@ -397,17 +393,6 @@ const createStyles = (theme: Theme) =>
       marginTop: verticalScale(10),
     },
     // @ai-start
-    lessonChip: {
-      paddingHorizontal: moderateScale(6),
-      paddingVertical: moderateScale(1),
-      borderRadius: moderateScale(6),
-      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
-    },
-    lessonChipText: {
-      fontSize: moderateScale(10.5),
-      fontFamily: 'Manrope-SemiBold',
-      color: theme.colors.textSecondary,
-    },
     openLink: {
       marginStart: 'auto',
     },

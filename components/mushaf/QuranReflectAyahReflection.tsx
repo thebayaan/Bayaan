@@ -34,9 +34,11 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {ReflectionLinkContext} from './reflectionLinkAction';
 import {
-  reflectionsFailureHints,
-  type CommunityReflection,
-} from '@/types/CommunityReflection';
+  isWebReflectionUrl,
+  LessonChip,
+  openReflectionLabelKey,
+} from './reflectionCardParts';
+import type {CommunityReflection} from '@/types/CommunityReflection';
 
 /** How long a row must stay on screen before it asks for its reflection. */
 export const FETCH_DELAY_MS = 400;
@@ -49,7 +51,8 @@ interface QuranReflectAyahReflectionProps {
 }
 
 interface Loaded {
-  verseKey: string;
+  /** The ayah and language it answers, e.g. "2:255|en". */
+  key: string;
   reflection: CommunityReflection | null;
 }
 
@@ -57,62 +60,48 @@ export const QuranReflectAyahReflection: React.FC<
   QuranReflectAyahReflectionProps
 > = ({surahNumber, ayahNumber, isVisible = true}) => {
   const {theme} = useTheme();
-  const {t} = useTranslation('reader');
+  const {t, i18n} = useTranslation('reader');
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
+  // The app's language: a change asks again instead of keeping the old one.
+  const language = i18n.language;
+  const key = `${verseKey}|${language}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const answered = loaded?.verseKey === verseKey;
+  const answered = loaded?.key === key;
 
   // The wait runs only while the row is on screen: a row drawn ahead of the
   // reader, or one scrolled away before the wait ends, asks for nothing.
   // Only a successful answer (an empty one too) settles the ayah. A failure
-  // leaves it unanswered: the next time the row is on screen it asks again,
-  // and a row that stays on screen (a page of the paged reader) asks once
-  // more when the provider says it will (`retryInMs`). The provider's
-  // backoff keeps that from becoming a request storm, and an answer the
-  // popup fetched meanwhile comes from its cache.
+  // leaves it unanswered, and the next time the row is on screen it asks
+  // again; the provider's pause keeps that from becoming a request storm, and
+  // an answer the popup fetched meanwhile comes from its cache.
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
     if (!provider || !isVisible || answered) return;
     let current = true;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
-      provider(surahNumber, ayahNumber)
+      provider(surahNumber, ayahNumber, language)
         .then(reflections => {
-          if (current) {
-            setLoaded({verseKey, reflection: reflections[0] ?? null});
-          }
+          if (current) setLoaded({key, reflection: reflections[0] ?? null});
         })
-        .catch((cause: unknown) => {
-          // Unanswered: render nothing now.
-          const {final, retryInMs} = reflectionsFailureHints(cause);
-          if (!current || final || retryInMs === null) return;
-          retryTimer = setTimeout(() => setAttempt(n => n + 1), retryInMs);
+        .catch(() => {
+          // Unanswered: render nothing now, ask on the next visible wait.
         });
     }, FETCH_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);
-      clearTimeout(retryTimer);
     };
-  }, [surahNumber, ayahNumber, verseKey, isVisible, answered, attempt]);
+  }, [surahNumber, ayahNumber, language, key, isVisible, answered]);
 
   // A recycled row keeps the previous ayah's state until its own answer lands.
-  const reflection = loaded?.verseKey === verseKey ? loaded.reflection : null;
-  // Only web links may reach Linking.openURL.
-  const isWebUrl = reflection ? /^https:\/\//i.test(reflection.url) : false;
+  const reflection = loaded?.key === key ? loaded.reflection : null;
+  const isWebUrl = reflection ? isWebReflectionUrl(reflection.url) : false;
   const handleOpen = useCallback(() => {
     if (reflection && isWebUrl) Linking.openURL(reflection.url);
   }, [isWebUrl, reflection]);
-  const isLesson = reflection?.type === 'lesson';
   const openLabel = reflection
-    ? t(
-        isLesson
-          ? 'communityReflections.openLessonLabel'
-          : 'communityReflections.openLabel',
-        {author: reflection.author.name},
-      )
+    ? t(openReflectionLabelKey(reflection), {author: reflection.author.name})
     : '';
 
   // The verse row is one element to VoiceOver, so it offers the link as an
@@ -134,12 +123,11 @@ export const QuranReflectAyahReflection: React.FC<
       disabled={!isWebUrl}
       onPress={handleOpen}
       style={({pressed}) => [styles.card, pressed && styles.cardPressed]}>
-      {isLesson ? (
-        <View style={styles.lessonChip}>
-          <Text style={styles.lessonChipText}>
-            {t('communityReflections.lesson')}
-          </Text>
-        </View>
+      {reflection.type === 'lesson' ? (
+        <LessonChip
+          label={t('communityReflections.lesson')}
+          style={styles.lessonChip}
+        />
       ) : (
         <Text style={styles.label}>{t('communityReflections.title')}</Text>
       )}
@@ -201,18 +189,7 @@ const createStyles = (theme: Theme) =>
     },
     lessonChip: {
       alignSelf: 'flex-start',
-      paddingHorizontal: moderateScale(7),
-      paddingVertical: moderateScale(2),
-      borderRadius: moderateScale(6),
-      backgroundColor: Color(theme.colors.text).alpha(0.08).toString(),
       marginBottom: verticalScale(6),
-    },
-    lessonChipText: {
-      fontSize: moderateScale(10.5),
-      fontFamily: 'Manrope-SemiBold',
-      color: theme.colors.textSecondary,
-      letterSpacing: latinLetterSpacing(1.2),
-      textTransform: 'uppercase',
     },
     body: {
       fontSize: moderateScale(13),

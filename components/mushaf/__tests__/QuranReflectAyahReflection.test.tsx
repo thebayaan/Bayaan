@@ -2,11 +2,12 @@
 /**
  * The inline QuranReflect card under an ayah: what it shows, that it shows
  * nothing until and unless there is a reflection, that a recycled row never
- * shows the previous ayah's reflection, and that only https links open.
+ * shows the previous ayah's reflection, and that only web links open.
  */
 import React from 'react';
 import {Linking, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
+import i18n from '@/i18n';
 import type {
   CommunityReflection,
   CommunityReflectionsRequestOptions,
@@ -203,7 +204,7 @@ it('shows the top reflection with its author and a QuranReflect link', async () 
   ]);
   const tree = await render(1, 1);
 
-  expect(mockProvider).toHaveBeenCalledWith(1, 1);
+  expect(mockProvider).toHaveBeenCalledWith(1, 1, 'en');
   expect(texts(tree)).toEqual([
     'Reflection',
     'Imagine sitting in a room that has no internet connection.',
@@ -310,7 +311,7 @@ async function scrollAwayAndBack(
 
 it('asks again on the next visible wait after a failure', async () => {
   mockProvider
-    .mockRejectedValueOnce(new Error('reflections_503'))
+    .mockRejectedValueOnce(new Error('Reflections 503'))
     .mockResolvedValueOnce([reflection()]);
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -325,53 +326,43 @@ it('asks again on the next visible wait after a failure', async () => {
   expect(texts(tree)).toContain('A Siddiqui');
 });
 
-it('asks once more when the provider says it can, while the row stays on screen', async () => {
-  const busy = Object.assign(new Error('reflections_paused'), {
-    retryInMs: 5_000,
-  });
-  mockProvider
-    .mockRejectedValueOnce(busy)
-    .mockResolvedValueOnce([reflection()]);
+it('does not retry on its own while the row stays on screen', async () => {
+  mockProvider.mockRejectedValue(new Error('Reflections paused'));
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = TestRenderer.create(visibleCard(1, true));
   });
   await dwell();
+  await dwell(60_000);
   expect(mockProvider).toHaveBeenCalledTimes(1);
-  await dwell(4_999);
-  expect(mockProvider).toHaveBeenCalledTimes(1);
-  // The retry is due: the row asks after its usual wait.
-  await dwell(1);
-  await dwell();
-  expect(mockProvider).toHaveBeenCalledTimes(2);
-  expect(texts(tree)).toContain('A Siddiqui');
+  expect(tree.toJSON()).toBeNull();
+  act(() => tree.unmount());
 });
 
-it('drops the retry when the row leaves the screen or the failure is final', async () => {
-  mockProvider.mockRejectedValue(
-    Object.assign(new Error('reflections_paused'), {retryInMs: 5_000}),
-  );
+it('asks again in the new language after a language change', async () => {
+  mockProvider.mockResolvedValue([reflection()]);
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = TestRenderer.create(visibleCard(1, true));
   });
   await dwell();
-  await act(async () => {
-    tree.update(visibleCard(1, false));
-  });
-  await dwell(60_000);
-  expect(mockProvider).toHaveBeenCalledTimes(1);
+  expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'en');
 
-  mockProvider.mockReset();
-  mockProvider.mockRejectedValue(
-    Object.assign(new Error('reflections_401'), {final: true, retryInMs: 0}),
-  );
-  await act(async () => {
-    tree.update(visibleCard(1, true));
-  });
-  await dwell(60_000);
-  expect(mockProvider).toHaveBeenCalledTimes(1);
-  act(() => tree.unmount());
+  mockProvider.mockResolvedValue([reflection({body: 'بالعربية'})]);
+  try {
+    await act(async () => {
+      await i18n.changeLanguage('ar');
+    });
+    // Until the new answer lands, the old language's reflection is gone.
+    expect(tree.toJSON()).toBeNull();
+    await dwell();
+    expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'ar');
+    expect(texts(tree)).toContain('بالعربية');
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  }
 });
 
 it('does not ask again after an empty answer', async () => {
@@ -412,7 +403,7 @@ it('retries after the pause, and shows what the popup fetched meanwhile', async 
     return next();
   });
   const provider = createQuranReflectProvider({
-    fetchImpl: fetchImpl as unknown as typeof fetch,
+    fetchImpl,
     now: () => clock.now,
     resolveBase: () => 'https://api.bayaan.test',
     apiKey: () => 'key',
@@ -478,7 +469,21 @@ it("never shows the previous ayah's reflection in a recycled row", async () => {
   expect(texts(tree)).not.toContain('Stale ayah 255');
 });
 
-it('does not open a link that is not https', async () => {
+it('opens http and https links alike', async () => {
+  mockProvider.mockResolvedValue([
+    reflection({url: 'http://quranreflect.com/posts/10023'}),
+  ]);
+  const tree = await render(1, 2);
+  const link = tree.root.findByProps({accessibilityRole: 'link'});
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  act(() => {
+    link.props.onPress();
+  });
+  expect(openURL).toHaveBeenCalledWith('http://quranreflect.com/posts/10023');
+  openURL.mockRestore();
+});
+
+it('does not open a link that is not a web link', async () => {
   mockProvider.mockResolvedValue([
     reflection({url: 'intent://quranreflect.com/posts/10023'}),
   ]);

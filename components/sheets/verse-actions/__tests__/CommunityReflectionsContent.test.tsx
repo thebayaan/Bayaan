@@ -73,13 +73,13 @@ beforeEach(() => {
   mockProvider.mockReset();
 });
 
-it('asks past the backoff when opened, and retries on request', async () => {
+it('asks past the pause in the app language, and retries on request', async () => {
   mockProvider
-    .mockRejectedValueOnce(new Error('reflections_paused'))
+    .mockRejectedValueOnce(new Error('Reflections 503'))
     .mockResolvedValueOnce([reflection]);
   const tree = await render();
 
-  expect(mockProvider).toHaveBeenCalledWith(1, 1, undefined, {refresh: true});
+  expect(mockProvider).toHaveBeenCalledWith(1, 1, 'en', {refresh: true});
   expect(texts(tree.root)).toEqual([
     '1:1',
     "Couldn't load reflections.",
@@ -91,15 +91,13 @@ it('asks past the backoff when opened, and retries on request', async () => {
     retry.props.onPress();
   });
   expect(mockProvider).toHaveBeenCalledTimes(2);
-  expect(mockProvider).toHaveBeenLastCalledWith(1, 1, undefined, {
-    refresh: true,
-  });
+  expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'en', {refresh: true});
   expect(texts(tree.root)).toContain(reflection.body);
 });
 
 it('says so, without Try again, when asking again cannot help', async () => {
   mockProvider.mockRejectedValueOnce(
-    Object.assign(new Error('reflections_401'), {final: true}),
+    Object.assign(new Error('Reflections 401'), {final: true}),
   );
   const tree = await render();
 

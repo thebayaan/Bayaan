@@ -1,7 +1,9 @@
 // @ai-generated
 import {
   createQuranReflectProvider,
+  DEFAULT_PAUSE_MS,
   isQuranReflectConfigured,
+  MAX_CONCURRENT_REQUESTS,
   reflectionLanguage,
 } from '../quranReflectProvider';
 
@@ -45,7 +47,7 @@ function setup(responses: Array<() => Promise<Response>>, clock = {now: 0}) {
     return next();
   });
   const provider = createQuranReflectProvider({
-    fetchImpl: fetchImpl as unknown as typeof fetch,
+    fetchImpl,
     now: () => clock.now,
     resolveBase: () => 'https://api.bayaan.test',
     apiKey: () => 'key',
@@ -53,18 +55,29 @@ function setup(responses: Array<() => Promise<Response>>, clock = {now: 0}) {
   return {provider, fetchImpl, clock};
 }
 
+function pageBody(reflections: unknown[] = [reflection]): string {
+  return JSON.stringify({
+    data: {
+      reflections,
+      language: 'en',
+      page: 1,
+      pages: 1,
+      total: reflections.length,
+    },
+  });
+}
+
 const page =
   (reflections: unknown[] = [reflection]) =>
   () =>
-    respond({
-      data: {
-        reflections,
-        language: 'en',
-        page: 1,
-        pages: 1,
-        total: reflections.length,
-      },
-    });
+    respond(pageBody(reflections));
+
+/** Lets pending requests and body reads settle. */
+async function flush(): Promise<void> {
+  for (let tick = 0; tick < 5; tick += 1) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+}
 
 const failure =
   (status: number, code = 'QF_UNAVAILABLE', headers = {}) =>
@@ -149,27 +162,39 @@ describe('createQuranReflectProvider', () => {
     await expect(provider(1, 1)).resolves.toEqual([reflection]);
   });
 
-  it('rejects on HTTP errors and malformed bodies', async () => {
+  it('rejects on HTTP errors and malformed bodies with typed codes', async () => {
     const clock = {now: 0};
     const {provider} = setup(
       [failure(502), () => respond('not json'), () => respond({data: {}})],
       clock,
     );
-    await expect(provider(1, 1)).rejects.toThrow('reflections_502');
-    clock.now += 60_001;
-    await expect(provider(1, 2)).rejects.toThrow('reflections_malformed');
-    clock.now += 60_001;
-    await expect(provider(1, 3)).rejects.toThrow('reflections_malformed');
+    await expect(provider(1, 1)).rejects.toMatchObject({
+      name: 'ReflectionsError',
+      code: 'unavailable',
+      status: 502,
+      final: false,
+    });
+    clock.now += DEFAULT_PAUSE_MS + 1;
+    await expect(provider(1, 2)).rejects.toMatchObject({code: 'malformed'});
+    clock.now += DEFAULT_PAUSE_MS + 1;
+    await expect(provider(1, 3)).rejects.toMatchObject({code: 'malformed'});
   });
 
-  it('keeps a failed ayah failed for a minute, then asks again', async () => {
+  it('rejects a response over the byte cap', async () => {
+    const {provider} = setup([
+      () =>
+        respond({data: {reflections: []}}, 200, {
+          'Content-Length': String(1024 * 1024),
+        }),
+    ]);
+    await expect(provider(1, 1)).rejects.toMatchObject({code: 'malformed'});
+  });
+
+  it('does not cache a failure: the ayah is asked again after the pause', async () => {
     const clock = {now: 0};
     const {provider, fetchImpl} = setup([failure(502), page()], clock);
-    await expect(provider(1, 1)).rejects.toThrow('reflections_502');
-    clock.now = 59_000;
-    await expect(provider(1, 1)).rejects.toThrow('reflections_502');
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    clock.now = 60_001;
+    await expect(provider(1, 1)).rejects.toMatchObject({status: 502});
+    clock.now = DEFAULT_PAUSE_MS + 1;
     await expect(provider(1, 1)).resolves.toEqual([reflection]);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
@@ -185,45 +210,27 @@ describe('createQuranReflectProvider', () => {
       ],
       clock,
     );
-    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
+    await expect(provider(1, 1)).rejects.toMatchObject({
+      code: 'unavailable',
+      status: 503,
+    });
     // Scrolling on while the backend is busy makes no requests.
     for (let ayah = 2; ayah <= 7; ayah += 1) {
-      await expect(provider(1, ayah)).rejects.toThrow('reflections_paused');
+      await expect(provider(1, ayah)).rejects.toMatchObject({code: 'paused'});
     }
     clock.now = 119_000;
-    await expect(provider(2, 1)).rejects.toThrow('reflections_paused');
+    await expect(provider(2, 1)).rejects.toMatchObject({code: 'paused'});
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
     clock.now = 120_001;
     await expect(provider(2, 1)).resolves.toEqual([reflection]);
-    // A failure without Retry-After pauses for 30 seconds.
-    await expect(provider(2, 2)).rejects.toThrow('Network request failed');
+    // A failure without Retry-After pauses every inline card for 30 seconds.
+    await expect(provider(2, 2)).rejects.toMatchObject({code: 'network'});
     clock.now = 150_000;
-    await expect(provider(2, 3)).rejects.toThrow('reflections_paused');
+    await expect(provider(2, 3)).rejects.toMatchObject({code: 'paused'});
     clock.now = 150_002;
     await expect(provider(2, 3)).resolves.toEqual([reflection]);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
-  });
-
-  it('says when a passive request can succeed again', async () => {
-    const clock = {now: 0};
-    const {provider} = setup(
-      [failure(503, 'QF_RATE_LIMITED', {'Retry-After': '120'})],
-      clock,
-    );
-    const retryIn = (call: Promise<unknown>) =>
-      call.then(
-        () => undefined,
-        (cause: {retryInMs?: number; final?: boolean}) => [
-          cause.retryInMs,
-          cause.final,
-        ],
-      );
-    // The ayah's failure lasts a minute, but the pause is longer.
-    expect(await retryIn(provider(1, 1))).toEqual([120_000, undefined]);
-    clock.now = 20_000;
-    expect(await retryIn(provider(1, 1))).toEqual([100_000, undefined]);
-    expect(await retryIn(provider(1, 2))).toEqual([100_000, undefined]);
   });
 
   it('caps a long Retry-After at fifteen minutes', async () => {
@@ -232,31 +239,31 @@ describe('createQuranReflectProvider', () => {
       [failure(503, 'QF_UNAVAILABLE', {'Retry-After': '86400'}), page()],
       clock,
     );
-    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
+    await expect(provider(1, 1)).rejects.toMatchObject({status: 503});
     clock.now = 15 * 60_000 + 1;
     await expect(provider(1, 2)).resolves.toEqual([reflection]);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it.each([
-    ['a refused API key', failure(401, 'UNAUTHORIZED'), 'reflections_401'],
-    ['a forbidden key', failure(403, 'FORBIDDEN'), 'reflections_403'],
+    ['a refused API key', failure(401, 'UNAUTHORIZED'), 'refused'],
+    ['a forbidden key', failure(403, 'FORBIDDEN'), 'refused'],
     [
       'reflections turned off',
       failure(503, 'QF_REFLECTIONS_DISABLED'),
-      'reflections_503',
+      'disabled',
     ],
-  ])('stops asking for the session after %s', async (_name, first, message) => {
+  ])('stops asking for the session after %s', async (_name, first, code) => {
     const clock = {now: 0};
     const {provider, fetchImpl} = setup([first], clock);
-    await expect(provider(1, 1)).rejects.toThrow(message);
+    await expect(provider(1, 1)).rejects.toMatchObject({code, final: true});
     clock.now = 24 * 60 * 60_000;
-    await expect(provider(1, 2)).rejects.toMatchObject({message, final: true});
-    await expect(provider(1, 1, 'en')).rejects.toThrow(message);
+    await expect(provider(1, 2)).rejects.toMatchObject({code, final: true});
+    await expect(provider(1, 1, 'en')).rejects.toMatchObject({code});
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('lets the reader retry at once, past the failure cache and the pause', async () => {
+  it('lets the reader retry at once, past the pause', async () => {
     const clock = {now: 0};
     const {provider, fetchImpl} = setup(
       [
@@ -266,16 +273,16 @@ describe('createQuranReflectProvider', () => {
       ],
       clock,
     );
-    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
+    await expect(provider(1, 1)).rejects.toMatchObject({status: 503});
     // Passive (inline) requests keep backing off.
-    await expect(provider(1, 1)).rejects.toThrow('reflections_503');
-    await expect(provider(1, 2)).rejects.toThrow('reflections_paused');
+    await expect(provider(1, 1)).rejects.toMatchObject({code: 'paused'});
+    await expect(provider(1, 2)).rejects.toMatchObject({code: 'paused'});
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
     // The popup opening, then its Retry button.
-    await expect(provider(1, 1, undefined, {refresh: true})).rejects.toThrow(
-      'reflections_502',
-    );
+    await expect(
+      provider(1, 1, undefined, {refresh: true}),
+    ).rejects.toMatchObject({status: 502});
     await expect(provider(1, 1, undefined, {refresh: true})).resolves.toEqual([
       reflection,
     ]);
@@ -287,17 +294,84 @@ describe('createQuranReflectProvider', () => {
 
   it('still stops for the session on refresh after a refused key', async () => {
     const {provider, fetchImpl} = setup([failure(401, 'UNAUTHORIZED')]);
-    await expect(provider(1, 1)).rejects.toThrow('reflections_401');
-    await expect(provider(1, 1, undefined, {refresh: true})).rejects.toThrow(
-      'reflections_401',
-    );
+    await expect(provider(1, 1)).rejects.toMatchObject({code: 'refused'});
+    await expect(
+      provider(1, 1, undefined, {refresh: true}),
+    ).rejects.toMatchObject({code: 'refused'});
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs at most three requests at once, the reader first', async () => {
+    const releases: Array<() => void> = [];
+    const order: string[] = [];
+    const fetchImpl = jest.fn((url: string) => {
+      order.push(new URL(url).searchParams.get('verse_key') ?? '');
+      return new Promise<Response>(resolve => {
+        releases.push(() => resolve(new Response(pageBody())));
+      });
+    });
+    const provider = createQuranReflectProvider({
+      fetchImpl,
+      now: () => 0,
+      resolveBase: () => 'https://api.bayaan.test',
+      apiKey: () => 'key',
+    });
+    const calls = [1, 2, 3, 4, 5].map(ayah => provider(1, ayah));
+    const popup = provider(2, 255, undefined, {refresh: true});
+    await flush();
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_CONCURRENT_REQUESTS);
+
+    releases.shift()?.();
+    await flush();
+    // The popup's request takes the freed slot ahead of the queued cards.
+    expect(order).toEqual(['1:1', '1:2', '1:3', '2:255']);
+    while (releases.length > 0) {
+      releases.shift()?.();
+      await flush();
+    }
+    await expect(Promise.all([...calls, popup])).resolves.toHaveLength(6);
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
+  });
+
+  it('drops queued passive requests once a failure pauses them', async () => {
+    const releases: Array<(response: Response) => void> = [];
+    const fetchImpl = jest.fn(
+      (_url: string) =>
+        new Promise<Response>(resolve => {
+          releases.push(resolve);
+        }),
+    );
+    const provider = createQuranReflectProvider({
+      fetchImpl,
+      now: () => 0,
+      resolveBase: () => 'https://api.bayaan.test',
+      apiKey: () => 'key',
+    });
+    const calls = [1, 2, 3, 4, 5].map(ayah =>
+      provider(1, ayah).catch((cause: {code?: string}) => cause.code),
+    );
+    await flush();
+    releases.shift()?.(
+      new Response(JSON.stringify({error: {code: 'QF_UNAVAILABLE'}}), {
+        status: 503,
+      }),
+    );
+    releases.shift()?.(new Response(pageBody()));
+    releases.shift()?.(new Response(pageBody()));
+    await expect(Promise.all(calls)).resolves.toEqual([
+      'unavailable',
+      [reflection],
+      [reflection],
+      'paused',
+      'paused',
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it("uses the QF BFF base from the app's auth config", async () => {
     const fetchImpl = jest.fn((_url: string) => page()());
     const provider = createQuranReflectProvider({
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl,
       apiKey: () => 'key',
     });
     await provider(2, 255);
@@ -310,7 +384,7 @@ describe('createQuranReflectProvider', () => {
     mockAuthConfig.apiUrl = '';
     const provider = createQuranReflectProvider();
     await expect(provider(1, 1)).rejects.toMatchObject({
-      message: 'reflections_unconfigured',
+      code: 'unconfigured',
       final: true,
     });
     expect(isQuranReflectConfigured()).toBe(false);

@@ -10,23 +10,33 @@
  * in that language, or the English ones when an ayah has none in it.
  *
  * Both reflection surfaces (the inline card under an ayah and the
- * long-press popup) call this for the same ayah, so results are cached here
+ * long-press popup) call this for the same ayah, so answers are cached here
  * by ayah and language, and concurrent calls share one request (RFC-018
- * makes provider caching load-bearing).
+ * makes provider caching load-bearing). At most `MAX_CONCURRENT_REQUESTS`
+ * run at once; the rest wait their turn, the popup's first.
  *
- * Failures must not turn scrolling into a request per ayah: a failed ayah
- * is not asked again for a minute, any failure pauses every request for the
- * backend's Retry-After (or 30 seconds), and a refused API key or a backend
- * with reflections turned off stops requests for the rest of the session.
- * A request the reader made (`refresh`, from the popup) skips the minute and
- * the pause. Rejections say when asking again can succeed (`retryInMs`), or
- * that it cannot this session (`final`: stopped, or no backend configured).
+ * Failures must not turn scrolling into a request per ayah, and the backend
+ * already caches, serves stale pages and sends Retry-After, so the provider
+ * keeps two states only:
  *
- * The backend is the QF BFF: `branding.qfBffBase`, else
+ * - `pausedUntil`: any failure pauses every passive request (the inline
+ *   cards) for the backend's Retry-After, or 30 seconds without one, at most
+ *   15 minutes. One failed ayah therefore pauses every inline card.
+ * - `stopped`: a refused API key, or a backend with reflections turned off,
+ *   stops requests for the rest of the session (`final`).
+ *
+ * A request the reader made (`refresh`, from the popup) skips the pause.
+ *
+ * The backend is the Quran Foundation BFF: `branding.qfBffBase`, else
  * EXPO_PUBLIC_BAYAAN_API_URL (`bayaanAuthConfig.apiUrl`).
  */
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import {currentLanguage} from '@/i18n/language';
+import {
+  BoundedHttpError,
+  boundedJsonRequest,
+  type BoundedFetch,
+} from '@/services/network/boundedHttp';
 import type {
   CommunityReflection,
   CommunityReflectionsFailure,
@@ -34,15 +44,16 @@ import type {
 } from '@/types/CommunityReflection';
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_RESPONSE_BYTES = 512 * 1024;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX_ENTRIES = 200;
 const PAGE_LIMIT = 10;
 const FALLBACK_LANGUAGE = 'en';
-const FAILURE_TTL_MS = 60_000;
-const DEFAULT_PAUSE_MS = 30_000;
+/** How long one failure without Retry-After pauses every inline card. */
+export const DEFAULT_PAUSE_MS = 30_000;
 const MAX_PAUSE_MS = 15 * 60_000;
-/** Backend answers that will not change during this session. */
-const SESSION_STOP_STATUSES = new Set([401, 403]);
+export const MAX_CONCURRENT_REQUESTS = 3;
+/** The backend's 503 body says reflections are off on that deployment. */
 const DISABLED_CODE = 'QF_REFLECTIONS_DISABLED';
 
 /** Language codes the backend maps to QuranReflect languages. */
@@ -67,58 +78,75 @@ const SUPPORTED_LANGUAGES = new Set([
   'zh',
 ]);
 
-interface CachedReflections {
-  expiresAt: number;
-  reflections: CommunityReflection[] | null;
-  error?: Error;
-}
+export type ReflectionsErrorCode =
+  /** No backend address is configured. */
+  | 'unconfigured'
+  /** The backend refused the API key (401 or 403). */
+  | 'refused'
+  /** The backend has reflections turned off. */
+  | 'disabled'
+  /** A passive request while the provider is paused after a failure. */
+  | 'paused'
+  /** Any other HTTP error (see `status`). */
+  | 'unavailable'
+  /** The request did not complete (network failure or timeout). */
+  | 'network'
+  /** The response was not a reflections page. */
+  | 'malformed';
 
-/** A failed request, with what it tells the provider about retrying. */
-class ReflectionsRequestError extends Error {
+/** Asking again this session cannot help. */
+const FINAL_CODES: ReadonlySet<ReflectionsErrorCode> = new Set([
+  'unconfigured',
+  'refused',
+  'disabled',
+]);
+
+export class ReflectionsError
+  extends Error
+  implements CommunityReflectionsFailure
+{
+  readonly final: boolean;
+
   constructor(
-    message: string,
-    readonly stopSession = false,
+    readonly code: ReflectionsErrorCode,
+    readonly status: number | null = null,
+    /** Set from the backend's Retry-After on a failed response. */
     readonly retryAfterMs: number | null = null,
   ) {
-    super(message);
-    this.name = 'ReflectionsRequestError';
+    super(status === null ? `Reflections ${code}` : `Reflections ${status}`);
+    this.name = 'ReflectionsError';
+    this.final = FINAL_CODES.has(code);
   }
 }
 
 function readRetryAfterMs(response: Response): number | null {
   const seconds = Number(response.headers.get('retry-after'));
-  return Number.isFinite(seconds) && seconds > 0
-    ? Math.min(seconds * 1000, MAX_PAUSE_MS)
-    : null;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
 }
 
-async function failureFor(
-  response: Response,
-): Promise<ReflectionsRequestError> {
-  const message = `reflections_${response.status}`;
-  if (SESSION_STOP_STATUSES.has(response.status)) {
-    return new ReflectionsRequestError(message, true);
+function failureFor(response: Response, body: unknown): ReflectionsError {
+  const {status} = response;
+  if (status === 401 || status === 403) {
+    return new ReflectionsError('refused', status);
   }
-  let code: unknown;
-  try {
-    const body: unknown = JSON.parse(await response.text());
-    code = isRecord(body) && isRecord(body.error) ? body.error.code : undefined;
-  } catch {
-    code = undefined;
-  }
-  return new ReflectionsRequestError(
-    message,
-    code === DISABLED_CODE,
+  const code =
+    isRecord(body) && isRecord(body.error) ? body.error.code : undefined;
+  if (code === DISABLED_CODE) return new ReflectionsError('disabled', status);
+  return new ReflectionsError(
+    'unavailable',
+    status,
     readRetryAfterMs(response),
   );
 }
 
-function finalFailure(error: Error): CommunityReflectionsFailure {
-  return Object.assign(error, {final: true});
-}
-
 function defaultBase(): string | null {
   return bayaanAuthConfig.apiUrl.replace(/\/+$/, '') || null;
+}
+
+/** expo/fetch streams response bodies, which the byte cap needs. */
+function expoFetch(input: string, init?: RequestInit): Promise<Response> {
+  const module = require('expo/fetch') as {fetch: BoundedFetch};
+  return module.fetch(input, init);
 }
 
 /** Whether Bayaan has a backend to ask; without one the slots stay off. */
@@ -159,7 +187,7 @@ export function reflectionLanguage(locale?: string): string {
 }
 
 export interface QuranReflectProviderOptions {
-  fetchImpl?: typeof fetch;
+  fetchImpl?: BoundedFetch;
   now?: () => number;
   resolveBase?: () => string | null;
   apiKey?: () => string;
@@ -168,50 +196,68 @@ export interface QuranReflectProviderOptions {
 export function createQuranReflectProvider(
   options: QuranReflectProviderOptions = {},
 ): CommunityReflectionsProvider {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? expoFetch;
   const now = options.now ?? Date.now;
   const resolveBase = options.resolveBase ?? defaultBase;
   const apiKey =
     options.apiKey ?? (() => process.env.EXPO_PUBLIC_BAYAAN_API_KEY ?? '');
-  const cache = new Map<string, CachedReflections>();
+  const cache = new Map<
+    string,
+    {expiresAt: number; reflections: CommunityReflection[]}
+  >();
   const inFlight = new Map<string, Promise<CommunityReflection[]>>();
-  let stopped: Error | null = null;
+  let stopped: ReflectionsError | null = null;
   let pausedUntil = 0;
+  let active = 0;
+  const waiting: Array<() => void> = [];
 
-  /** The same failure, saying when a passive request can succeed again. */
-  function retryAt(error: Error, untilMs: number): CommunityReflectionsFailure {
-    return Object.assign(new Error(error.message), {
-      retryInMs: Math.max(0, untilMs - now()),
+  /** Waits for one of the request slots; the reader's requests go first. */
+  function acquireSlot(first: boolean): Promise<void> {
+    if (active < MAX_CONCURRENT_REQUESTS) {
+      active += 1;
+      return Promise.resolve();
+    }
+    return new Promise(resolve => {
+      if (first) waiting.unshift(resolve);
+      else waiting.push(resolve);
     });
   }
 
-  function remember(key: string, entry: CachedReflections) {
+  function releaseSlot(): void {
+    const next = waiting.shift();
+    // The slot passes straight to the next request, so `active` stays.
+    if (next) next();
+    else active -= 1;
+  }
+
+  /** Why a request may not go out now, or null when it may. */
+  function blocked(refresh: boolean): ReflectionsError | null {
+    if (stopped) return stopped;
+    if (!refresh && pausedUntil > now()) {
+      return new ReflectionsError('paused');
+    }
+    return null;
+  }
+
+  function remember(key: string, reflections: CommunityReflection[]) {
     cache.delete(key);
     if (cache.size >= CACHE_MAX_ENTRIES) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
-    cache.set(key, entry);
+    cache.set(key, {expiresAt: now() + CACHE_TTL_MS, reflections});
   }
 
-  function recordFailure(key: string, cause: unknown): Error {
-    const error =
-      cause instanceof Error ? cause : new Error('reflections_failed');
-    if (error instanceof ReflectionsRequestError && error.stopSession) {
-      stopped = finalFailure(error);
-      return stopped;
+  function recordFailure(error: ReflectionsError): void {
+    if (error.final) {
+      stopped = error;
+      return;
     }
-    const pauseMs =
-      error instanceof ReflectionsRequestError && error.retryAfterMs !== null
-        ? error.retryAfterMs
-        : DEFAULT_PAUSE_MS;
+    const pauseMs = Math.min(
+      error.retryAfterMs ?? DEFAULT_PAUSE_MS,
+      MAX_PAUSE_MS,
+    );
     pausedUntil = Math.max(pausedUntil, now() + pauseMs);
-    remember(key, {
-      expiresAt: now() + FAILURE_TTL_MS,
-      reflections: null,
-      error,
-    });
-    return retryAt(error, Math.max(now() + FAILURE_TTL_MS, pausedUntil));
   }
 
   async function request(
@@ -225,71 +271,80 @@ export function createQuranReflectProvider(
       sort: 'popular',
       limit: String(PAGE_LIMIT),
     });
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let result: {response: Response; body: unknown};
     try {
-      const response = await fetchImpl(
+      result = await boundedJsonRequest(
+        fetchImpl,
         `${base}/v1/qf/reflections?${params.toString()}`,
+        {headers: {Authorization: `Bearer ${apiKey()}`}},
         {
-          headers: {Authorization: `Bearer ${apiKey()}`},
-          signal: controller.signal,
+          timeoutMs: REQUEST_TIMEOUT_MS,
+          maxResponseBytes: MAX_RESPONSE_BYTES,
+          // The backend says "reflections are off" in its 503 body.
+          readErrorBodyStatus: 503,
         },
       );
-      if (!response.ok) throw await failureFor(response);
-      let body: unknown;
-      try {
-        body = JSON.parse(await response.text());
-      } catch {
-        throw new Error('reflections_malformed');
-      }
-      const data = isRecord(body) && isRecord(body.data) ? body.data : null;
-      if (!data || !Array.isArray(data.reflections)) {
-        throw new Error('reflections_malformed');
-      }
-      return data.reflections.filter(isReflection);
+    } catch (cause) {
+      const code =
+        cause instanceof BoundedHttpError &&
+        (cause.code === 'invalid_json' || cause.code === 'response_too_large')
+          ? 'malformed'
+          : 'network';
+      throw new ReflectionsError(code);
+    }
+    const {response, body} = result;
+    if (!response.ok) throw failureFor(response, body);
+    const data = isRecord(body) && isRecord(body.data) ? body.data : null;
+    if (!data || !Array.isArray(data.reflections)) {
+      throw new ReflectionsError('malformed');
+    }
+    return data.reflections.filter(isReflection);
+  }
+
+  async function load(
+    base: string,
+    verseKey: string,
+    language: string,
+    refresh: boolean,
+  ): Promise<CommunityReflection[]> {
+    await acquireSlot(refresh);
+    try {
+      // A failure while this one waited may have paused or stopped requests.
+      const refusal = blocked(refresh);
+      if (refusal) throw refusal;
+      return await request(base, verseKey, language);
+    } catch (cause) {
+      const error =
+        cause instanceof ReflectionsError
+          ? cause
+          : new ReflectionsError('network');
+      if (error.code !== 'paused') recordFailure(error);
+      throw error;
     } finally {
-      clearTimeout(timer);
+      releaseSlot();
     }
   }
 
   return (surahNumber, ayahNumber, locale, requestOptions) => {
     const refresh = requestOptions?.refresh === true;
-    if (stopped) return Promise.reject(stopped);
     const base = resolveBase();
-    if (!base) {
-      return Promise.reject(
-        finalFailure(new Error('reflections_unconfigured')),
-      );
-    }
+    if (!base) return Promise.reject(new ReflectionsError('unconfigured'));
     const verseKey = `${surahNumber}:${ayahNumber}`;
     const language = reflectionLanguage(locale);
     const key = `${verseKey}|${language}`;
     const cached = cache.get(key);
     if (cached && cached.expiresAt > now()) {
-      if (cached.reflections) return Promise.resolve(cached.reflections);
-      if (!refresh && cached.error) {
-        return Promise.reject(
-          retryAt(cached.error, Math.max(cached.expiresAt, pausedUntil)),
-        );
-      }
+      return Promise.resolve(cached.reflections);
     }
     const pending = inFlight.get(key);
     if (pending) return pending;
-    if (!refresh && pausedUntil > now()) {
-      return Promise.reject(
-        retryAt(new Error('reflections_paused'), pausedUntil),
-      );
-    }
-    const next = request(base, verseKey, language)
-      .then(
-        reflections => {
-          remember(key, {expiresAt: now() + CACHE_TTL_MS, reflections});
-          return reflections;
-        },
-        (cause: unknown) => {
-          throw recordFailure(key, cause);
-        },
-      )
+    const refusal = blocked(refresh);
+    if (refusal) return Promise.reject(refusal);
+    const next = load(base, verseKey, language, refresh)
+      .then(reflections => {
+        remember(key, reflections);
+        return reflections;
+      })
       .finally(() => inFlight.delete(key));
     inFlight.set(key, next);
     return next;
