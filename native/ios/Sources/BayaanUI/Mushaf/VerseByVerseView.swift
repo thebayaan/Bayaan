@@ -344,7 +344,11 @@ public struct VerseByVerseView: View {
     ) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
+                // Use eager `VStack` instead of `LazyVStack` because each Mushaf page contains
+                // at most ~35 verses (median ~10): `LazyVStack` with `UIViewRepresentable` Arabic
+                // rows can under-estimate `contentSize` on live Classic -> List switch and clamp
+                // scrolling before reaching bottom verses & the bottom Next Page bar (`RE-12`).
+                VStack(spacing: 0) {
                     Color.clear
                         .frame(height: 0)
                         .id(Self.topScrollAnchorId)
