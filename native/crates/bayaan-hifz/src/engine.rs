@@ -15,7 +15,7 @@ use crate::aligner::{AlignEvent, Aligner, AlignerConfig, MistakeEvent, MistakeKi
 use crate::constants::{AlternativesTable, FollowerConstants, V1Constants};
 use crate::ctc::{CtcDecoder, DecodedToken, FRAME_MS};
 use crate::fbank::{self, Fbank, HOP, NUM_BINS, SAMPLE_RATE};
-use crate::identify::IdentifyIndex;
+use crate::identify::{IdentifyIndex, align_prefix_phrase, align_suffix_phrase};
 use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
@@ -194,13 +194,31 @@ const FREE_FOLLOW_MIN_AYAT: usize = 10;
 const FREE_FOLLOW_MAX_WORDS: usize = 1_500;
 /// Maximum hypothesis phonemes buffered during free-recitation acquisition.
 const MAX_ACQUIRE_TOKENS: usize = 128;
-/// Silence wait (ms) before locking bare Basmala (`1:1`) when the open page also contains a
-/// non-Fatihah Surah opening (`ayah == 1, surah != 1 && surah != 9`).
-const BASMALA_PAUSE_LOCK_MS: u64 = 950;
+/// Maximum recent phonemes kept while locked in free-recitation mode for live relocation /
+/// mid-take Basmala detection (`tracker.js::HEARD = 64`).
+const MAX_RECENT_LOCKED_TOKENS: usize = 64;
+/// Maximum per-phoneme edit cost for matching a leading Basmala prefix (`tracker.js::MAX_BASMALA_PER`).
+const FREE_BASMALA_PREFIX_MAX_COST: f32 = 0.30;
+/// Maximum per-phoneme edit cost for matching a leading Isti'adha prefix (`tracker.js::PHRASE_MAX_COST`).
+const FREE_ISTIADHA_PREFIX_MAX_COST: f32 = 0.32;
 /// Minimum raw DP confidence to lock free-recitation onto a Quran ayah.
 const FREE_LOCK_CONFIDENCE: f32 = 0.65;
-/// Strong confidence that locks even without a wide runner-up margin.
-const FREE_STRONG_CONFIDENCE: f32 = 0.76;
+/// Minimum runner-up tie-score separation required between distinct (non-twin) ayahs so shared
+/// openings (`الْحَمْدُ لِلَّهِ`, `يَا أَيُّهَا الَّذِينَ آمَنُوا`) wait for a disambiguating word.
+const FREE_MIN_SEPARATION: f32 = 0.045;
+/// Minimum raw DP confidence required to relocate off a locked Surah onto a distant Surah/ayah.
+const FREE_RELOCATE_CONFIDENCE: f32 = 0.72;
+/// Strong confidence allowing immediate relocation on a long suffix without waiting a second chunk.
+const FREE_RELOCATE_STRONG_CONFIDENCE: f32 = 0.80;
+
+/// Canonical Isti'adha (`أَعُوذُ بِٱللَّهِ مِنَ ٱلشَّيْطَـٰنِ ٱلرَّجِيمِ`) in `tilawa-atomic-v3`
+/// compact phoneme IDs.
+fn istiadha_phonemes() -> Vec<u8> {
+    "ءaعUذuبiلAهiمiنaشaيطAنiرaجIم"
+        .chars()
+        .filter_map(crate::tokens::id_of)
+        .collect()
+}
 
 /// Shared 16 kHz PCM -> VAD -> Kaldi fbank -> Tilawa `[1, 45, 80]` window frontend reused by
 /// [`HifzPipeline`], [`crate::identify::AyahIdentifyEngine`], and [`crate::practice::PracticeEngine`].
@@ -490,18 +508,30 @@ struct DeferredJudgeCheck {
     created_at_ms: u64,
 }
 
-/// Whole-Quran acquisition state active during Phase 1 ("Finding your place…") of a
-/// free-recitation follow-along session before the engine locks onto the reader's starting ayah.
+/// Persistent whole-Quran free-recitation context retained across lock, relocation, and
+/// tracking-loss cycles (`@tilawa/core-v1` `tracker.js` parity).
 #[derive(Debug)]
-struct AcquireState {
+struct FreeFollowContext {
     index: Arc<IdentifyIndex>,
     hint: Option<(u16, u16)>,
     page_ayat: Vec<(u16, u16)>,
     hide_text: bool,
     enable_second_look: bool,
+    /// Rolling window of recent decoded tokens while locked (for mid-take Basmala & relocation).
+    recent_tokens: Vec<DecodedToken>,
+    /// Candidate distant `(surah, ayah)` seen while local fit is weak, and consecutive hit streak.
+    relocate_candidate: Option<(u16, u16)>,
+    relocate_streak: u8,
+}
+
+/// Whole-Quran acquisition state active during Phase 1 ("Finding your place…") of a
+/// free-recitation follow-along session before the engine locks (or after lock is lost).
+#[derive(Debug)]
+struct AcquireState {
     buffered_tokens: Vec<DecodedToken>,
-    basmala_candidate_since_ms: Option<u64>,
-    last_token_ms: u64,
+    /// Set once a leading Basmala was heard so Surah openings (`ayah == 1` and `1:2`) receive a
+    /// gentle tie-breaker (`tracker.js::surahStart`).
+    saw_basmala: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -564,7 +594,10 @@ pub struct HifzPipeline {
     ctc: CtcDecoder,
     aligner: Aligner,
     session: HifzSession,
-    /// `Some(_)` while in Phase 1 ("Finding your place…") of free recitation; `None` once locked.
+    /// Persistent whole-Quran free-recitation context (retained after lock for live relocation
+    /// and tracking-loss recovery; `None` for fixed-passage sessions).
+    free_follow: Option<FreeFollowContext>,
+    /// `Some(_)` while searching ("Finding your place…") in free recitation; `None` once locked.
     acquire: Option<AcquireState>,
     tok_scratch: Vec<DecodedToken>,
     ev_scratch: Vec<AlignEvent>,
@@ -646,6 +679,7 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
+            free_follow: None,
             acquire: None,
             tok_scratch: Vec::with_capacity(64),
             ev_scratch: Vec::with_capacity(32),
@@ -697,6 +731,7 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
+            free_follow: None,
             acquire: None,
             tok_scratch: Vec::with_capacity(64),
             ev_scratch: Vec::with_capacity(32),
@@ -756,15 +791,19 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
-            acquire: Some(AcquireState {
+            free_follow: Some(FreeFollowContext {
                 index: identify_index,
                 hint: resolved_hint,
                 page_ayat,
                 hide_text,
                 enable_second_look,
+                recent_tokens: Vec::with_capacity(MAX_RECENT_LOCKED_TOKENS),
+                relocate_candidate: None,
+                relocate_streak: 0,
+            }),
+            acquire: Some(AcquireState {
                 buffered_tokens: Vec::with_capacity(MAX_ACQUIRE_TOKENS),
-                basmala_candidate_since_ms: None,
-                last_token_ms: 0,
+                saw_basmala: false,
             }),
             tok_scratch: Vec::with_capacity(64),
             ev_scratch: Vec::with_capacity(32),
@@ -940,8 +979,8 @@ impl HifzPipeline {
 
     /// Toggles the single `origin/develop` `recitationHideText` boolean.
     pub fn set_hide_text(&mut self, hidden: bool) -> Vec<WordState> {
-        if let Some(acq) = self.acquire.as_mut() {
-            acq.hide_text = hidden;
+        if let Some(ff) = self.free_follow.as_mut() {
+            ff.hide_text = hidden;
         }
         let mut diffs = Vec::new();
         self.session.set_hide_text(hidden, &mut diffs);
@@ -1074,20 +1113,9 @@ impl HifzPipeline {
         let mut judge_requests = Vec::new();
 
         if self.acquire.is_some() {
-            // While acquiring in free-recitation mode, check if a held Basmala (`1:1`) candidate
-            // paused cleanly (reader stopped after `بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ` rather than
-            // continuing into a Surah opening on the open page).
-            let audio_ms = self.audio_clock_ms();
-            let should_lock_basmala = self.acquire.as_ref().is_some_and(|acq| {
-                acq.basmala_candidate_since_ms.is_some()
-                    && (fe.triggered_pause
-                        || audio_ms.saturating_sub(acq.last_token_ms) >= BASMALA_PAUSE_LOCK_MS)
-            });
-            if should_lock_basmala {
-                let lock_diff = self.complete_acquire_lock((1, 1), 0, 0);
-                word_updates = lock_diff.word_updates;
-                judge_requests = lock_diff.judge_requests;
-            }
+            // While acquiring in free-recitation mode, NEVER prematurely lock bare Basmala onto
+            // Al-Fatihah `(1, 1)` on a breath pause — almost every reciter pauses briefly after
+            // saying Basmala before reciting any Surah (e.g. As-Saffat `37:1`, Al-Ma'idah `5:1`).
             return PcmStep {
                 level: fe.level,
                 is_speech: fe.is_speech,
@@ -1100,6 +1128,40 @@ impl HifzPipeline {
         }
 
         if fe.triggered_pause {
+            // Before settling pending aligner tokens on a pause in free-recitation mode, check
+            // whether the pending tokens actually belong to a different Surah (relocate!) or are
+            // severely mismatched (drop lock cleanly) rather than spraying false mistakes!
+            if self.free_follow.is_some()
+                && self.aligner.pending_hyp_len() >= 10
+                && self.aligner.last_avg_cost() > 0.48
+            {
+                if let Some(reloc_diff) = self.try_relocate_locked(true) {
+                    word_updates = reloc_diff.word_updates;
+                    judge_requests = reloc_diff.judge_requests;
+                    return PcmStep {
+                        level: fe.level,
+                        is_speech: fe.is_speech,
+                        snr_db: fe.snr_db,
+                        fbank_windows: fe.fbank_windows,
+                        window_count: fe.window_count,
+                        word_updates,
+                        judge_requests,
+                    };
+                }
+                if self.aligner.last_avg_cost() > 0.56 && self.aligner.last_exact_fraction() < 0.44
+                {
+                    let _ = self.drop_lock_to_acquire(false);
+                    return PcmStep {
+                        level: fe.level,
+                        is_speech: fe.is_speech,
+                        snr_db: fe.snr_db,
+                        fbank_windows: fe.fbank_windows,
+                        window_count: fe.window_count,
+                        word_updates,
+                        judge_requests,
+                    };
+                }
+            }
             self.ev_scratch.clear();
             self.aligner.on_pause(&mut self.ev_scratch);
             let audio_ms = self.audio_clock_ms();
@@ -1119,6 +1181,7 @@ impl HifzPipeline {
                 word_updates.push(u);
             }
         }
+        judge_requests.extend(expired.judge_requests);
         let audio_ms = self.audio_clock_ms();
         self.session.tick(audio_ms, &mut word_updates);
 
@@ -1136,17 +1199,40 @@ impl HifzPipeline {
     /// Expires any pending Pass-1 or Pass-2 judge checks whose age `>= CHECK_TIMEOUT_MS` (2000 ms),
     /// failing open for confirmed suspects so timeouts never hide real mistakes (and cleanly
     /// releasing borderline `unsure` suspects).
+    ///
+    /// NOTE: `deferred_checks` (waiting for trailing audio `hold_seconds`, `skipped.after_seconds`
+    /// = 4 s, or `first_word.wait_seconds` = 8 s BEFORE waking `quran-asr-small`) are NOT killed at
+    /// `CHECK_TIMEOUT_MS = 2000`; instead they are promoted to `quran-asr-small` once their own
+    /// audio wait budget elapses so the second-look judge always gets to cancel false positives!
     pub fn expire_timed_out_checks(&mut self, now_ms: u64) -> StepDiff {
         if self.use_external_clock {
             self.clock_ms = self.clock_ms.max(now_ms);
         }
-        let mut expired_deferred = Vec::new();
-        let mut d_i = 0;
-        while d_i < self.deferred_checks.len() {
-            if now_ms.saturating_sub(self.deferred_checks[d_i].created_at_ms) >= CHECK_TIMEOUT_MS {
-                expired_deferred.push(self.deferred_checks.remove(d_i));
-            } else {
-                d_i += 1;
+        // Promote any deferred checks whose audio wait window has already elapsed so the
+        // second-look model actually runs on them (e.g. if mic paused before `ready_at_sample`).
+        let mut promoted_words = Vec::new();
+        let mut promoted_reqs = Vec::new();
+        if !self.deferred_checks.is_empty() {
+            let hold_budget_ms =
+                (f64::from(self.follower_constants.second_judge.hold_seconds) * 1000.0).round()
+                    as u64
+                    + 1_500;
+            let skipped_budget_ms =
+                (self.v1_constants.skipped.after_seconds * 1000.0).round() as u64 + 1_500;
+            let first_word_budget_ms =
+                (self.v1_constants.first_word.wait_seconds * 1000.0).round() as u64 + 1_500;
+            let any_overdue = self.deferred_checks.iter().any(|d| {
+                let budget = if d.wait_past_word0 {
+                    first_word_budget_ms
+                } else if matches!(d.kind, PendingCheckKind::SkippedPassage { .. }) {
+                    skipped_budget_ms
+                } else {
+                    hold_budget_ms
+                };
+                now_ms.saturating_sub(d.created_at_ms) >= budget
+            });
+            if any_overdue {
+                self.promote_deferred_judge_checks(&mut promoted_words, &mut promoted_reqs, true);
             }
         }
         let mut expired_checks = Vec::new();
@@ -1158,25 +1244,28 @@ impl HifzPipeline {
                 i += 1;
             }
         }
-        if expired_deferred.is_empty() && expired_checks.is_empty() {
+        if expired_checks.is_empty() {
             return StepDiff {
-                word_updates: Vec::new(),
+                word_updates: promoted_words,
                 new_mistakes: Vec::new(),
-                judge_requests: Vec::new(),
+                judge_requests: promoted_reqs,
                 restarted_at: None,
                 summary: self.session.summary(),
             };
         }
         self.ev_scratch.clear();
-        for d in expired_deferred {
-            self.judge_stats.timeouts += 1;
-            self.fail_open_or_release_soft(d.event.index, &d.kind);
-        }
         for check in expired_checks {
             self.judge_stats.timeouts += 1;
             self.fail_open_or_release_soft(check.word_index, &check.kind);
         }
-        self.apply_events()
+        let mut diff = self.apply_events();
+        for u in promoted_words {
+            if !diff.word_updates.iter().any(|w| w.index == u.index) {
+                diff.word_updates.push(u);
+            }
+        }
+        diff.judge_requests.extend(promoted_reqs);
+        diff
     }
 
     /// Fails open every still-pending judge check AND any remaining held aligner suspects
@@ -1219,9 +1308,54 @@ impl HifzPipeline {
                 .try_acquire_lock(false)
                 .unwrap_or_else(|| self.noop_step_diff());
         }
+        let prev_loc = if self.free_follow.is_some() {
+            self.session.current_verse_location()
+        } else {
+            None
+        };
+        let at_expected_basmala = matches!(prev_loc, Some((1, 1, _)) | Some((27, 30, _)));
+        if self.free_follow.is_some() && !self.tok_scratch.is_empty() {
+            self.record_recent_locked_tokens();
+            // 1. Mid-take Basmala while locked (e.g. reader finished a Surah or switched Surahs
+            //    and said Basmala): check BEFORE `aligner.push_tokens` so `try_restart` cannot
+            //    snap back to passage index 0 (`1:1`) and hide the Basmala (`tracker.js:1236-1247`).
+            //    Skip when currently positioned on `1:1` (reciting Fatihah's opening Basmala) or
+            //    `27:30` (the only non-1:1 ayah in the Quran containing Basmala).
+            if !at_expected_basmala && self.recent_tail_ends_with_basmala() {
+                self.ev_scratch.clear();
+                return self.drop_lock_to_acquire(true);
+            }
+        }
         self.ev_scratch.clear();
         self.aligner
             .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
+        if self.free_follow.is_some() {
+            if at_expected_basmala
+                && !matches!(
+                    self.session.current_verse_location(),
+                    Some((1, 1, _)) | Some((27, 30, _))
+                )
+                && let Some(ff) = self.free_follow.as_mut()
+            {
+                ff.recent_tokens.clear();
+            }
+            // 2. Local fit degraded (`pending_hyp_len >= 10 && avg_cost > 0.45`): run whole-Quran
+            //    relocation search alongside local alignment (`tracker.js:1267-1303`).
+            if self.aligner.pending_hyp_len() >= 10 && self.aligner.last_avg_cost() > 0.45 {
+                if let Some(reloc_diff) = self.try_relocate_locked(false) {
+                    return reloc_diff;
+                }
+                if self.aligner.is_severely_mismatched() {
+                    self.ev_scratch.clear();
+                    return self.drop_lock_to_acquire(false);
+                }
+            } else if self.aligner.last_avg_cost() <= 0.40
+                && let Some(ff) = self.free_follow.as_mut()
+            {
+                ff.relocate_candidate = None;
+                ff.relocate_streak = 0;
+            }
+        }
         self.apply_events()
     }
 
@@ -2082,14 +2216,56 @@ impl HifzPipeline {
         self.apply_events_with_force(true)
     }
 
-    // ── Whole-Quran Free-Recitation Acquire -> Lock Helpers ─────────────────
+    // ── Whole-Quran Free-Recitation Acquire / Relocate / Unlock Helpers ─────
+
+    fn basmala_phonemes(&self) -> Vec<u8> {
+        let Some((b0, b1)) = self.reference.ayah_word_range(1, 1) else {
+            return Vec::new();
+        };
+        (b0..b1)
+            .flat_map(|g| self.reference.primary_form(g).iter().copied())
+            .collect()
+    }
+
+    /// Strips leading non-Quran opening phrases (`Isti'adha` and/or `Basmala`) from `hyp_ids`.
+    /// Returns `(after_opening_idx, basmala_start_idx, saw_istiadha)`.
+    fn strip_opening_phrases(&self, hyp_ids: &[u8]) -> (usize, Option<usize>, bool) {
+        let istiadha = istiadha_phonemes();
+        let basmala = self.basmala_phonemes();
+        let mut offset = 0usize;
+        let mut basmala_start = None;
+        let mut saw_istiadha = false;
+
+        for _ in 0..2 {
+            let rem = &hyp_ids[offset..];
+            if !saw_istiadha
+                && !istiadha.is_empty()
+                && let Some((_, end)) =
+                    align_prefix_phrase(&istiadha, rem, FREE_ISTIADHA_PREFIX_MAX_COST)
+            {
+                offset += end;
+                saw_istiadha = true;
+                continue;
+            }
+            if basmala_start.is_none()
+                && !basmala.is_empty()
+                && let Some((_, end)) =
+                    align_prefix_phrase(&basmala, rem, FREE_BASMALA_PREFIX_MAX_COST)
+            {
+                basmala_start = Some(offset);
+                offset += end;
+                continue;
+            }
+            break;
+        }
+
+        (offset, basmala_start, saw_istiadha)
+    }
 
     fn ingest_acquire_tokens(&mut self) {
-        let audio_ms = self.audio_clock_ms();
         let Some(acq) = self.acquire.as_mut() else {
             return;
         };
-        let mut added = false;
         for &t in &self.tok_scratch {
             if t.id == WORD_BOUNDARY {
                 continue;
@@ -2100,48 +2276,205 @@ impl HifzPipeline {
             {
                 last.end_frame = t.end_frame;
                 last.conf = last.conf.max(t.conf);
-                added = true;
                 continue;
             }
             acq.buffered_tokens.push(t);
-            added = true;
         }
         if acq.buffered_tokens.len() > MAX_ACQUIRE_TOKENS {
             let drop = acq.buffered_tokens.len() - MAX_ACQUIRE_TOKENS;
             acq.buffered_tokens.drain(..drop);
         }
-        if added {
-            acq.last_token_ms = audio_ms;
+    }
+
+    fn record_recent_locked_tokens(&mut self) {
+        let Some(ff) = self.free_follow.as_mut() else {
+            return;
+        };
+        for &t in &self.tok_scratch {
+            if t.id == WORD_BOUNDARY {
+                continue;
+            }
+            if let Some(last) = ff.recent_tokens.last_mut()
+                && last.id == t.id
+                && t.start_frame.saturating_sub(last.end_frame) <= 3
+            {
+                last.end_frame = t.end_frame;
+                last.conf = last.conf.max(t.conf);
+                continue;
+            }
+            ff.recent_tokens.push(t);
+        }
+        if ff.recent_tokens.len() > MAX_RECENT_LOCKED_TOKENS {
+            let drop = ff.recent_tokens.len() - MAX_RECENT_LOCKED_TOKENS;
+            ff.recent_tokens.drain(..drop);
         }
     }
 
+    fn recent_tail_ends_with_basmala(&self) -> bool {
+        let Some(ff) = self.free_follow.as_ref() else {
+            return false;
+        };
+        let basmala = self.basmala_phonemes();
+        if basmala.is_empty() || ff.recent_tokens.len() * 3 < basmala.len() * 2 {
+            return false;
+        }
+        let ids: Vec<u8> = ff.recent_tokens.iter().map(|t| t.id).collect();
+        align_suffix_phrase(&basmala, &ids, 0.28).is_some()
+    }
+
+    fn is_clear_winner(&self, ranked: &[crate::identify::VerifiedSpan], finishing: bool) -> bool {
+        let Some(best) = ranked.first() else {
+            return false;
+        };
+        if finishing {
+            return true;
+        }
+        let twins = self.reference.identical_ayat_of(best.surah, best.ayah);
+        let second_non_twin = ranked.iter().skip(1).find(|c| {
+            !(c.surah == best.surah && c.ayah == best.ayah)
+                && !twins.contains(&(c.surah, c.ayah))
+        });
+        second_non_twin.is_none_or(|s| best.tie_score - s.tie_score >= FREE_MIN_SEPARATION)
+    }
+
     fn try_acquire_lock(&mut self, finishing: bool) -> Option<StepDiff> {
-        let audio_ms = self.audio_clock_ms();
-        let (hyp_ids, hint, page_ayat, index) = {
+        let (hyp_ids, saw_basmala_prev, hint, page_ayat, index) = {
             let acq = self.acquire.as_ref()?;
+            let ff = self.free_follow.as_ref()?;
             let min_toks = if finishing { 5 } else { 8 };
             if acq.buffered_tokens.len() < min_toks {
                 return None;
             }
             (
                 acq.buffered_tokens.iter().map(|t| t.id).collect::<Vec<u8>>(),
-                acq.hint,
-                acq.page_ayat.clone(),
-                Arc::clone(&acq.index),
+                acq.saw_basmala,
+                ff.hint,
+                ff.page_ayat.clone(),
+                Arc::clone(&ff.index),
             )
         };
 
-        let page_has_non_fatihah_surah_start = page_ayat
-            .iter()
-            .any(|&(s, a)| a == 1 && s != 1 && s != 9);
+        let min_conf = if finishing { 0.62 } else { FREE_LOCK_CONFIDENCE };
+        let (after_opening, basmala_start, _saw_istiadha) = self.strip_opening_phrases(&hyp_ids);
+        let saw_basmala_any = basmala_start.is_some() || saw_basmala_prev;
+        if basmala_start.is_some()
+            && let Some(acq) = self.acquire.as_mut()
+        {
+            acq.saw_basmala = true;
+        }
 
-        let full_ranked = index.rank_for_acquire(&self.reference, &hyp_ids, hint, &page_ayat);
+        // Case 1: Leading Isti'adha and/or Basmala matched at the start of the buffer.
+        // NEVER lock onto Al-Fatihah `(1, 1)` from bare Basmala alone while listening — wait for
+        // either Al-Fatihah `1:2` OR any other Surah/ayah (e.g. As-Saffat `37:1`) to follow!
+        if after_opening > 0 {
+            let post = &hyp_ids[after_opening..];
+            let min_post = if finishing { 5 } else { 7 };
+            if post.len() < min_post {
+                if finishing && basmala_start.is_some() && page_ayat.contains(&(1, 1)) {
+                    return Some(self.complete_acquire_lock(
+                        (1, 1),
+                        0,
+                        basmala_start.unwrap_or(0),
+                    ));
+                }
+                return None;
+            }
+
+            let mut post_ranked = index.rank_for_acquire_with_opening(
+                &self.reference,
+                post,
+                hint,
+                &page_ayat,
+                saw_basmala_any,
+            );
+            let mut sub_offset = 0usize;
+            if post_ranked
+                .first()
+                .is_none_or(|b| b.confidence < min_conf)
+            {
+                for &tail_len in &[28usize, 18usize, 12usize] {
+                    if post.len() <= tail_len {
+                        continue;
+                    }
+                    let s_idx = post.len() - tail_len;
+                    let tail_ranked = index.rank_for_acquire_with_opening(
+                        &self.reference,
+                        &post[s_idx..],
+                        hint,
+                        &page_ayat,
+                        saw_basmala_any,
+                    );
+                    if tail_ranked.first().is_some_and(|b| {
+                        b.confidence >= FREE_LOCK_CONFIDENCE + 0.06
+                            && b.matched_indices.len() >= 2
+                            && b.start_ref <= 3
+                    }) {
+                        post_ranked = tail_ranked;
+                        sub_offset = s_idx;
+                        break;
+                    }
+                }
+            }
+
+            let best = post_ranked.first()?;
+            if best.confidence < min_conf {
+                return None;
+            }
+            // Repeated Basmala (reader said Basmala twice) still waits for the actual verse.
+            if best.surah == 1
+                && best.ayah == 1
+                && !(best.active_surah == 1
+                    && best.active_ayah == 2
+                    && best.active_matched_indices.len() >= 2)
+            {
+                if finishing && page_ayat.contains(&(1, 1)) {
+                    return Some(self.complete_acquire_lock(
+                        (1, 1),
+                        0,
+                        basmala_start.unwrap_or(0),
+                    ));
+                }
+                return None;
+            }
+            let enough_words = best.matched_indices.len() >= 2
+                || (best.total_words <= 2 && best.confidence >= 0.72)
+                || (finishing && !best.matched_indices.is_empty());
+            if !enough_words || !self.is_clear_winner(&post_ranked, finishing) {
+                return None;
+            }
+
+            // If Basmala was followed by confirmed Al-Fatihah `1:2` (`الْحَمْدُ لِلَّهِ رَبِّ...`),
+            // lock onto `(1, 1)` starting at `basmala_start` so BOTH `1:1` and `1:2` reveal cleanly!
+            if best.surah == 1 && best.ayah == 2 && basmala_start.is_some() && sub_offset == 0 {
+                return Some(self.complete_acquire_lock(
+                    (1, 1),
+                    0,
+                    basmala_start.unwrap_or(0),
+                ));
+            }
+            let start_word = if best.start_ref <= 2 {
+                0
+            } else {
+                best.matched_indices.first().copied().unwrap_or(0)
+            };
+            return Some(self.complete_acquire_lock(
+                (best.surah, best.ayah),
+                start_word,
+                after_opening + sub_offset,
+            ));
+        }
+
+        // Case 2: No complete opening phrase matched at index 0. Search full buffer + tail fallback.
+        let full_ranked = index.rank_for_acquire_with_opening(
+            &self.reference,
+            &hyp_ids,
+            hint,
+            &page_ayat,
+            saw_basmala_any,
+        );
         let mut chosen_ranked = full_ranked;
         let mut replay_start_tok = 0usize;
 
-        // If full buffer didn't reach lock confidence (e.g. reader started with Isti'adha or
-        // Surah-opening Basmala before the real ayah), check progressively shorter suffixes!
-        let min_conf = if finishing { 0.62 } else { FREE_LOCK_CONFIDENCE };
         if chosen_ranked
             .first()
             .is_none_or(|b| b.confidence < min_conf)
@@ -2151,11 +2484,12 @@ impl HifzPipeline {
                     continue;
                 }
                 let start_idx = hyp_ids.len() - tail_len;
-                let tail_ranked = index.rank_for_acquire(
+                let tail_ranked = index.rank_for_acquire_with_opening(
                     &self.reference,
                     &hyp_ids[start_idx..],
                     hint,
                     &page_ayat,
+                    saw_basmala_any,
                 );
                 if tail_ranked.first().is_some_and(|b| {
                     b.confidence >= FREE_LOCK_CONFIDENCE + 0.07
@@ -2169,58 +2503,26 @@ impl HifzPipeline {
             }
         }
 
-        // Special Basmala disambiguation: when the open page starts a non-Fatihah Surah (like
-        // Page 106 containing `5:1` Al-Ma'idah) and the reader opens with Basmala (`1:1`), check
-        // whether recent tail tokens already entered that Surah opening (`5:1`) before locking!
-        // Only treat Al-Fatihah `1:2` as confirmed continuation when `>= 2` words of `1:2` match
-        // (preventing 1 stray overlapping phoneme from prematurely locking `(1, 1)`).
-        if page_has_non_fatihah_surah_start
-            && chosen_ranked.first().is_some_and(|b| {
-                b.surah == 1
-                    && b.ayah == 1
-                    && !(b.active_ayah == 2 && b.active_matched_indices.len() >= 2)
-            })
-        {
-            if hyp_ids.len() >= 20 {
-                for &tail_len in &[22usize, 18usize, 14usize, 10usize] {
-                    if hyp_ids.len() <= tail_len {
-                        continue;
-                    }
-                    let start_idx = hyp_ids.len() - tail_len;
-                    let tail_ranked = index.rank_for_acquire(
-                        &self.reference,
-                        &hyp_ids[start_idx..],
-                        hint,
-                        &page_ayat,
-                    );
-                    if let Some(tb) = tail_ranked.first()
-                        && tb.surah != 1
-                        && tb.ayah == 1
-                        && page_ayat.contains(&(tb.surah, tb.ayah))
-                        && tb.confidence >= FREE_LOCK_CONFIDENCE + 0.05
-                        && tb.matched_indices.len() >= 2
-                        && tb.start_ref <= 3
-                    {
-                        return Some(self.complete_acquire_lock(
-                            (tb.surah, tb.ayah),
-                            0,
-                            start_idx,
-                        ));
-                    }
-                }
-            }
-            if !finishing {
-                if let Some(acq) = self.acquire.as_mut() {
-                    acq.basmala_candidate_since_ms.get_or_insert(audio_ms);
-                }
-                return None;
-            }
-        }
-
         let best = chosen_ranked.first()?;
         if best.confidence < min_conf {
             return None;
         }
+
+        // Universal bare-Basmala guard: NEVER lock onto Al-Fatihah `(1, 1)` from partial or bare
+        // Basmala alone (from ANY Mushaf page!) until Al-Fatihah `1:2` continues (or the take ends
+        // while the user is actually on Page 1).
+        if best.surah == 1
+            && best.ayah == 1
+            && !(best.active_surah == 1
+                && best.active_ayah == 2
+                && best.active_matched_indices.len() >= 2)
+        {
+            if finishing && page_ayat.contains(&(1, 1)) {
+                return Some(self.complete_acquire_lock((1, 1), 0, replay_start_tok));
+            }
+            return None;
+        }
+
         let enough_words = best.matched_indices.len() >= 2
             || (best.total_words <= 2 && best.confidence >= 0.72)
             || (finishing && !best.matched_indices.is_empty());
@@ -2228,17 +2530,7 @@ impl HifzPipeline {
             return None;
         }
 
-        // Guard against premature lock on ambiguous 2-word fragments shared across distinct ayahs
-        // (while never blocking identical-wording twins, where `page_ayat` picks the open page).
-        let twins = self.reference.identical_ayat_of(best.surah, best.ayah);
-        let second_non_twin = chosen_ranked.iter().skip(1).find(|c| {
-            !(c.surah == best.surah && c.ayah == best.ayah)
-                && !twins.contains(&(c.surah, c.ayah))
-        });
-        let clear_winner = finishing
-            || best.confidence >= FREE_STRONG_CONFIDENCE
-            || second_non_twin.is_none_or(|s| best.tie_score - s.tie_score >= 0.05);
-        if !clear_winner {
+        if !self.is_clear_winner(&chosen_ranked, finishing) {
             return None;
         }
 
@@ -2254,11 +2546,205 @@ impl HifzPipeline {
         ))
     }
 
+    /// Evaluates whole-Quran relocation while locked in free-recitation mode when local alignment
+    /// has degraded (`tracker.js:1267-1297` parity). Never relocates to an ayah within 2 ayahs of
+    /// the current locked cursor (those belong to the local aligner), never relocates to bare
+    /// Basmala `(1, 1)`, and requires decisive separation & improvement over local cost.
+    fn try_relocate_locked(&mut self, force_commit: bool) -> Option<StepDiff> {
+        let current_loc = self.session.current_verse_location()?;
+        let local_avg_cost = self.aligner.last_avg_cost();
+        let pending_len = self.aligner.pending_hyp_len();
+        let (recent_tokens, hint, page_ayat, index, hide_text, enable_second_look) = {
+            let ff = self.free_follow.as_ref()?;
+            if ff.recent_tokens.len() < 10 {
+                return None;
+            }
+            (
+                ff.recent_tokens.clone(),
+                ff.hint,
+                ff.page_ayat.clone(),
+                Arc::clone(&ff.index),
+                ff.hide_text,
+                ff.enable_second_look,
+            )
+        };
+
+        let all_ids: Vec<u8> = recent_tokens.iter().map(|t| t.id).collect();
+        let candidate_lens = [
+            pending_len.clamp(10, all_ids.len().min(48)),
+            28usize.min(all_ids.len()),
+            18usize.min(all_ids.len()),
+            12usize.min(all_ids.len()),
+        ];
+
+        let mut best_match: Option<((u16, u16), u16, usize, f32, usize)> = None;
+        for &tail_len in &candidate_lens {
+            if tail_len < 10 || tail_len > all_ids.len() {
+                continue;
+            }
+            let base_idx = all_ids.len() - tail_len;
+            let raw_tail = &all_ids[base_idx..];
+            let (after_open, basmala_start, _) = self.strip_opening_phrases(raw_tail);
+            let slice_offset = base_idx + after_open;
+            let search_slice = &all_ids[slice_offset..];
+            if search_slice.len() < 8 {
+                continue;
+            }
+            let ranked = index.rank_for_acquire_with_opening(
+                &self.reference,
+                search_slice,
+                hint,
+                &page_ayat,
+                basmala_start.is_some(),
+            );
+            let Some(top) = ranked.first() else {
+                continue;
+            };
+            // Never relocate onto bare Basmala `(1, 1)` without `1:2` continuation.
+            if top.surah == 1
+                && top.ayah == 1
+                && !(top.active_surah == 1
+                    && top.active_ayah == 2
+                    && top.active_matched_indices.len() >= 2)
+            {
+                continue;
+            }
+            // Nearby ayahs (`same surah && |delta| <= 2`) stay with the local aligner.
+            let is_near = top.surah == current_loc.0
+                && top.ayah.abs_diff(current_loc.1) <= 2;
+            if is_near {
+                continue;
+            }
+            let enough_words = top.matched_indices.len() >= 2
+                || (top.total_words <= 2 && top.confidence >= 0.75);
+            if !enough_words
+                || top.confidence < FREE_RELOCATE_CONFIDENCE
+                || top.start_ref > 3
+                || !self.is_clear_winner(&ranked, false)
+            {
+                continue;
+            }
+            // Destination must decisively outperform the degraded local alignment.
+            let dest_cost = 1.0 - top.confidence;
+            if dest_cost + 0.18 >= local_avg_cost {
+                continue;
+            }
+            let (dest_ayah, replay_idx) =
+                if top.surah == 1 && top.ayah == 2 && let Some(b_rel) = basmala_start {
+                    ((1, 1), base_idx + b_rel)
+                } else {
+                    ((top.surah, top.ayah), slice_offset)
+                };
+            let start_word = if top.start_ref <= 2 || dest_ayah == (1, 1) {
+                0
+            } else {
+                top.matched_indices.first().copied().unwrap_or(0)
+            };
+            let replace = best_match
+                .as_ref()
+                .is_none_or(|prev| top.confidence > prev.3);
+            if replace {
+                best_match = Some((
+                    dest_ayah,
+                    start_word,
+                    replay_idx,
+                    top.confidence,
+                    search_slice.len(),
+                ));
+            }
+        }
+
+        let Some((dest_ayah, start_word, replay_idx, conf, slice_len)) = best_match else {
+            if let Some(ff) = self.free_follow.as_mut() {
+                ff.relocate_candidate = None;
+                ff.relocate_streak = 0;
+            }
+            return None;
+        };
+
+        let streak = if let Some(ff) = self.free_follow.as_mut() {
+            if ff.relocate_candidate == Some(dest_ayah) {
+                ff.relocate_streak = ff.relocate_streak.saturating_add(1);
+            } else {
+                ff.relocate_candidate = Some(dest_ayah);
+                ff.relocate_streak = 1;
+            }
+            ff.relocate_streak
+        } else {
+            1
+        };
+
+        let should_commit = streak >= 2
+            || (slice_len >= 12 && conf >= FREE_RELOCATE_STRONG_CONFIDENCE)
+            || (force_commit && conf >= FREE_RELOCATE_CONFIDENCE + 0.02);
+        if !should_commit {
+            return None;
+        }
+
+        let replay = recent_tokens.get(replay_idx..).unwrap_or(&[]);
+        if let Some(ff) = self.free_follow.as_mut() {
+            ff.relocate_candidate = None;
+            ff.relocate_streak = 0;
+            ff.recent_tokens = replay.to_vec();
+        }
+        let mut diff = self.lock_onto_ayah(
+            dest_ayah,
+            start_word,
+            replay,
+            hide_text,
+            enable_second_look,
+        );
+        diff.restarted_at = Some(0);
+        Some(diff)
+    }
+
+    /// Drops lock cleanly back into `"Finding your place…"` acquiring state after tracking loss
+    /// or a mid-take Surah-boundary Basmala, cancelling untrustworthy pending suspects from the
+    /// misfit window (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`).
+    fn drop_lock_to_acquire(&mut self, saw_basmala: bool) -> StepDiff {
+        let (hide_text, enable_second_look, seed_tokens) = if let Some(ff) = self.free_follow.as_mut()
+        {
+            ff.relocate_candidate = None;
+            ff.relocate_streak = 0;
+            let seed = if saw_basmala {
+                ff.recent_tokens.clear();
+                Vec::new()
+            } else {
+                let keep = ff.recent_tokens.len().min(24);
+                let start = ff.recent_tokens.len() - keep;
+                ff.recent_tokens[start..].to_vec()
+            };
+            (ff.hide_text, ff.enable_second_look, seed)
+        } else {
+            (self.session.is_hide_text(), false, Vec::new())
+        };
+
+        let align_cfg = AlignerConfig {
+            check_mistakes: self.check_mistakes,
+            hold_for_judge: self.check_mistakes && enable_second_look,
+            resolve_on_restart: self.v1_constants.restart.on,
+            ..AlignerConfig::default()
+        };
+        self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
+        self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
+        self.ayah_entered_s.clear();
+        self.word_times_s.clear();
+        self.timeline_path.clear();
+        self.deferred_checks.clear();
+        self.pending_checks.clear();
+        self.first_take_ayah = None;
+        self.acquire = Some(AcquireState {
+            buffered_tokens: seed_tokens,
+            saw_basmala,
+        });
+        self.noop_step_diff()
+    }
+
     fn anchor_free_follow_to_hint(&mut self) {
         let target = self
-            .acquire
+            .free_follow
             .as_ref()
-            .and_then(|a| a.hint.or_else(|| a.page_ayat.first().copied()))
+            .and_then(|f| f.hint.or_else(|| f.page_ayat.first().copied()))
             .unwrap_or((1, 1));
         let _ = self.complete_acquire_lock(target, 0, usize::MAX);
     }
@@ -2272,6 +2758,35 @@ impl HifzPipeline {
         let Some(acq) = self.acquire.take() else {
             return self.noop_step_diff();
         };
+        let (hide_text, enable_second_look) = self
+            .free_follow
+            .as_ref()
+            .map(|f| (f.hide_text, f.enable_second_look))
+            .unwrap_or((self.session.is_hide_text(), false));
+        let replay = if replay_start_tok < acq.buffered_tokens.len() {
+            &acq.buffered_tokens[replay_start_tok..]
+        } else {
+            &[]
+        };
+        if let Some(ff) = self.free_follow.as_mut() {
+            ff.recent_tokens.clear();
+            let keep = replay.len().min(MAX_RECENT_LOCKED_TOKENS);
+            ff.recent_tokens
+                .extend_from_slice(&replay[replay.len() - keep..]);
+            ff.relocate_candidate = None;
+            ff.relocate_streak = 0;
+        }
+        self.lock_onto_ayah(locked, start_word_in_ayah, replay, hide_text, enable_second_look)
+    }
+
+    fn lock_onto_ayah(
+        &mut self,
+        locked: (u16, u16),
+        start_word_in_ayah: u16,
+        replay: &[DecodedToken],
+        hide_text: bool,
+        enable_second_look: bool,
+    ) -> StepDiff {
         let Some(start_ayah_idx) = self.reference.ayah_index(locked.0, locked.1) else {
             return self.noop_step_diff();
         };
@@ -2301,7 +2816,7 @@ impl HifzPipeline {
 
         let align_cfg = AlignerConfig {
             check_mistakes: self.check_mistakes,
-            hold_for_judge: self.check_mistakes && acq.enable_second_look,
+            hold_for_judge: self.check_mistakes && enable_second_look,
             resolve_on_restart: self.v1_constants.restart.on,
             ..AlignerConfig::default()
         };
@@ -2309,7 +2824,7 @@ impl HifzPipeline {
         if start_word_in_ayah > 0 {
             self.aligner.anchor_settled_at(usize::from(start_word_in_ayah));
         }
-        self.session = HifzSession::new_follow(&self.reference, first, end, acq.hide_text);
+        self.session = HifzSession::new_follow(&self.reference, first, end, hide_text);
         self.ayah_entered_s.clear();
         self.word_times_s.clear();
         self.timeline_path.clear();
@@ -2317,17 +2832,14 @@ impl HifzPipeline {
         self.pending_checks.clear();
         self.first_take_ayah = Some(locked);
 
-        // Replay the buffered tokens from `replay_start_tok` cleanly so opening words turn
-        // `Revealed`, `revealed_through` advances, and `word_frames` records true timestamps!
+        // Replay the buffered tokens cleanly so opening words turn `Revealed`, `revealed_through`
+        // advances, and `word_frames` records true timestamps!
         self.ev_scratch.clear();
-        if replay_start_tok < acq.buffered_tokens.len() {
-            let replay = &acq.buffered_tokens[replay_start_tok..];
-            if !replay.is_empty() {
-                self.aligner.push_tokens(replay, &mut self.ev_scratch);
-            }
+        if !replay.is_empty() {
+            self.aligner.push_tokens(replay, &mut self.ev_scratch);
         }
         let mut diff = self.apply_events();
-        // Deliver the FULL locked passage snapshot so UI replaces any open-page placeholder cleanly.
+        // Deliver the FULL locked passage snapshot so UI replaces any open-page or prior-surah words cleanly.
         diff.word_updates = self.session.snapshot();
         diff
     }
@@ -2911,21 +3423,12 @@ impl HifzPipeline {
                             &self.follower_constants.second_judge,
                         )
                     };
-                    let mut start = slice.start.max(oldest);
+                    let start = slice.start.max(oldest);
                     let end = slice.end.min(written);
-                    // On basmala/isti'adha-eligible first words, keep up to `first_word.wait_seconds`
-                    // (default 8 s) of opening context in the slice.
-                    if !is_added && self.may_open_with_basmala(at.surah, at.ayah, at.word) {
-                        let opening_window = (self
-                            .v1_constants
-                            .first_word
-                            .wait_seconds
-                            .max(f64::from(judge::rule::SLICE_SECONDS))
-                            * SAMPLE_RATE as f64)
-                            .round()
-                            .max(0.0) as usize;
-                        start = start.min(end.saturating_sub(opening_window).max(oldest));
-                    }
+                    // NOTE: Do NOT expand `start` backward by `first_word.wait_seconds` (8 s):
+                    // `judge_word_full` enforces `FIRST_WITHIN_FRAMES = 50` (2.0 s) from `start`
+                    // when `left` is empty (`j == 0`), so expanding `start` backward into leading
+                    // silence pushed word 0 past frame 50 and caused false confirmations (`checkMark.ts:221`).
                     let hold =
                         judge::heard_at_hold(t, self.follower_constants.second_judge.hold_seconds)
                             .max(end);
@@ -3265,17 +3768,24 @@ mod tests {
     }
 
     #[test]
-    fn free_follow_disambiguates_basmala_before_open_page_surah_start_vs_pause() {
+    fn free_follow_basmala_plus_breath_pause_never_false_locks_fatihah() {
         let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
         let id_idx = Arc::new(IdentifyIndex::build(&ref_idx));
 
-        // Case A: Opened on page with Surah start `114:1`, reader says Basmala (`1:1`) and pauses
-        // >= 1 second -> locks onto Al-Fatihah `(1, 1)` cleanly!
-        let mut pipe_pause = HifzPipeline::new_free_follow_v1(
+        let (b0, b1) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        let basmala_ph: Vec<u8> = (b0..b1)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+
+        // Case A: Opened on a mid-Surah page (NO surah start on page: `2:3..2:5`), reader says
+        // Basmala (`1:1`), pauses 1.5s for breath, and then starts `112:1` (Al-Ikhlas).
+        // MUST NOT false-lock onto Al-Fatihah `(1, 1)` during or after the breath pause, and MUST
+        // lock cleanly onto `(112, 1)` with ZERO mistakes once `112:1` is spoken!
+        let mut pipe_other = HifzPipeline::new_free_follow_v1(
             Arc::clone(&ref_idx),
             Arc::clone(&id_idx),
-            Some((114, 1)),
-            vec![(114, 1), (114, 2)],
+            Some((2, 3)),
+            vec![(2, 3), (2, 4), (2, 5)],
             false,
             true,
             false,
@@ -3283,25 +3793,35 @@ mod tests {
             Arc::new(V1Constants::default()),
             Arc::new(FollowerConstants::default()),
         );
-        let _ = pipe_pause.push_pcm(&voiced_pcm(1.0));
-        let (b0, b1) = ref_idx.ayah_word_range(1, 1).expect("1:1");
-        let basmala_ph: Vec<u8> = (b0..b1)
+        let _ = pipe_other.push_pcm(&voiced_pcm(1.0));
+        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_other.push_ctc_logits(chunk);
+        }
+        assert!(
+            !pipe_other.is_locked(),
+            "bare Basmala alone must NEVER prematurely lock Al-Fatihah"
+        );
+        let pause_step = pipe_other.push_pcm(&vec![0i16; (SAMPLE_RATE as f32 * 1.6) as usize]);
+        assert!(
+            !pipe_other.is_locked(),
+            "breath pause after Basmala must NEVER false-lock Al-Fatihah"
+        );
+        assert!(pause_step.word_updates.is_empty());
+        assert!(pipe_other.active_marks().is_empty());
+
+        let (i0, i1) = ref_idx.ayah_word_range(112, 1).expect("112:1");
+        let ikhlas_ph: Vec<u8> = (i0..i1)
             .flat_map(|g| ref_idx.primary_form(g).iter().copied())
             .collect();
-        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
-            let _ = pipe_pause.push_ctc_logits(chunk);
+        for chunk in ctc_logits_for(&ikhlas_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe_other.push_ctc_logits(chunk);
+            assert!(diff.new_mistakes.is_empty(), "{:?}", diff.new_mistakes);
         }
-        // Holds briefly while awaiting continuation vs pause
-        assert!(!pipe_pause.is_locked());
-        assert!(pipe_pause.active_marks().is_empty());
-        // Reader pauses for 1.1s -> locks onto `(1, 1)`
-        let pause_step = pipe_pause.push_pcm(&vec![0i16; (SAMPLE_RATE as f32 * 1.1) as usize]);
-        assert!(
-            pipe_pause.is_locked(),
-            "pause after bare Basmala must lock onto Al-Fatihah 1:1"
-        );
-        assert_eq!(pipe_pause.locked_ayah(), Some((1, 1)));
-        assert!(!pause_step.word_updates.is_empty());
+        assert!(pipe_other.is_locked(), "must lock onto 112:1 after Basmala + pause");
+        assert_eq!(pipe_other.locked_ayah(), Some((112, 1)));
+        let fin_other = pipe_other.finish();
+        assert_eq!(fin_other.summary.wrong, 0);
+        assert_eq!(fin_other.summary.skipped, 0);
 
         // Case B: Opened on page with Surah start `114:1`, reader says Basmala (`1:1`) and
         // immediately continues into `114:1` -> locks onto `(114, 1)` (NOT Page 1!) with 0 mistakes!
@@ -3318,7 +3838,7 @@ mod tests {
             Arc::new(FollowerConstants::default()),
         );
         let (n0, n1) = ref_idx.ayah_word_range(114, 1).expect("114:1");
-        let mut combined = basmala_ph;
+        let mut combined = basmala_ph.clone();
         for g in n0..n1 {
             combined.extend_from_slice(ref_idx.primary_form(g));
         }
@@ -3334,6 +3854,316 @@ mod tests {
         let fin = pipe_surah.finish();
         assert_eq!(fin.summary.wrong, 0);
         assert_eq!(fin.summary.skipped, 0);
+
+        // Case C: Opened on a non-Fatihah page, reader says Basmala + breath pause + Al-Fatihah
+        // `1:2` -> locks onto `(1, 1)` with BOTH `1:1` and `1:2` revealed and 0 mistakes!
+        let mut pipe_fatihah = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((2, 3)),
+            vec![(2, 3), (2, 4)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let _ = pipe_fatihah.push_pcm(&voiced_pcm(1.0));
+        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_fatihah.push_ctc_logits(chunk);
+        }
+        let _ = pipe_fatihah.push_pcm(&vec![0i16; (SAMPLE_RATE as f32 * 1.2) as usize]);
+        assert!(!pipe_fatihah.is_locked());
+        let (f20, f21) = ref_idx.ayah_word_range(1, 2).expect("1:2");
+        let fatihah2_ph: Vec<u8> = (f20..f21)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&fatihah2_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_fatihah.push_ctc_logits(chunk);
+        }
+        assert!(pipe_fatihah.is_locked());
+        assert_eq!(pipe_fatihah.locked_ayah(), Some((1, 1)));
+        let fin_f = pipe_fatihah.finish();
+        assert_eq!(fin_f.summary.wrong, 0);
+        assert_eq!(fin_f.summary.skipped, 0);
+        assert_eq!(pipe_fatihah.snapshot()[0].status, WordStatus::Revealed);
+    }
+
+    #[test]
+    fn free_follow_locked_on_fatihah_relocates_to_different_surah_with_zero_false_mistakes() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let id_idx = Arc::new(IdentifyIndex::build(&ref_idx));
+
+        // 1. Lock genuinely onto Al-Fatihah (`1:1` + `1:2`), then jump forward across Surahs
+        //    to `112:1` + `112:2` (even when `112:1` sits in the forward passage of `ref-mini`):
+        //    MUST land on Surah 112 with ZERO false mistakes!
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((1, 1)),
+            vec![(1, 1), (1, 2), (1, 3)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let (f0, f2) = ref_idx.passage_range((1, 1), (1, 2)).expect("1:1..1:2");
+        let fatihah_ph: Vec<u8> = (f0..f2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&fatihah_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.locked_ayah(), Some((1, 1)));
+
+        let (i0, i2) = ref_idx.passage_range((112, 1), (112, 2)).expect("112:1..112:2");
+        let ikhlas_ph: Vec<u8> = (i0..i2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&ikhlas_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe.push_ctc_logits(chunk);
+            assert!(
+                diff.new_mistakes.is_empty(),
+                "jumping to another Surah must NEVER emit false mistakes on old Surah: {:?}",
+                diff.new_mistakes
+            );
+        }
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.current_verse_location().map(|(s, _, _)| s), Some(112));
+        let fin = pipe.finish();
+        assert_eq!(fin.summary.wrong, 0);
+        assert_eq!(fin.summary.skipped, 0);
+        assert!(pipe.active_marks().is_empty());
+
+        // 2. Lock onto Surah 114 (`114:1` + `114:2`, at the end of `ref-mini` so `112:1` is
+        //    OUTSIDE the locked passage!), then recite `112:1` + `112:2` -> exercises whole-Quran
+        //    `try_relocate_locked` directly with ZERO false mistakes!
+        let mut pipe_reloc = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((114, 1)),
+            vec![(114, 1), (114, 2)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let (n0, n2) = ref_idx.passage_range((114, 1), (114, 2)).expect("114:1..114:2");
+        let nas12_ph: Vec<u8> = (n0..n2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&nas12_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_reloc.push_ctc_logits(chunk);
+        }
+        assert_eq!(pipe_reloc.locked_ayah(), Some((114, 1)));
+        for chunk in ctc_logits_for(&ikhlas_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe_reloc.push_ctc_logits(chunk);
+            assert!(
+                diff.new_mistakes.is_empty(),
+                "out-of-passage relocation must NEVER emit false mistakes: {:?}",
+                diff.new_mistakes
+            );
+        }
+        assert!(pipe_reloc.is_locked());
+        assert_eq!(
+            pipe_reloc.locked_ayah(),
+            Some((112, 1)),
+            "must relocate out-of-passage from 114:1 onto 112:1"
+        );
+        assert_eq!(
+            pipe_reloc.current_verse_location().map(|(s, _, _)| s),
+            Some(112)
+        );
+        let fin_reloc = pipe_reloc.finish();
+        assert_eq!(fin_reloc.summary.wrong, 0);
+        assert_eq!(fin_reloc.summary.skipped, 0);
+        assert!(pipe_reloc.active_marks().is_empty());
+
+        // 3. Also verify mid-take Basmala while locked drops lock cleanly and locks next Surah!
+        let mut pipe_b = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((1, 1)),
+            vec![(1, 1), (1, 2)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        for chunk in ctc_logits_for(&fatihah_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_b.push_ctc_logits(chunk);
+        }
+        assert_eq!(pipe_b.locked_ayah(), Some((1, 1)));
+        let (b0, b1) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        let basmala_ph: Vec<u8> = (b0..b1)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe_b.push_ctc_logits(chunk);
+            assert!(diff.new_mistakes.is_empty(), "{:?}", diff.new_mistakes);
+        }
+        assert!(
+            !pipe_b.is_locked(),
+            "mid-take Basmala when local fit is poor must drop lock to re-acquire next Surah"
+        );
+        let (n0, n1) = ref_idx.ayah_word_range(114, 1).expect("114:1");
+        let nas_ph: Vec<u8> = (n0..n1)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&nas_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe_b.push_ctc_logits(chunk);
+        }
+        assert!(pipe_b.is_locked());
+        assert_eq!(pipe_b.locked_ayah(), Some((114, 1)));
+        assert_eq!(pipe_b.finish().summary.wrong, 0);
+    }
+
+    #[test]
+    fn free_follow_full_quran_ali_imran_basmala_saffat_user_scenario() {
+        let ref_v3_path = std::env::var("BAYAAN_TILAWA_REF_V3_PATH")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| {
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .and_then(|p| p.parent())
+                    .map(|p| p.join("Bayaan/node_modules/@tilawa/core-v1/assets/ref-v3.json"))
+            });
+        let Some(ref_v3_path) = ref_v3_path.filter(|p| p.is_file()) else {
+            return;
+        };
+        let bytes = std::fs::read(&ref_v3_path).expect("read full ref-v3.json");
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(&bytes).expect("parse ref-v3"));
+        let id_idx = Arc::new(IdentifyIndex::build(&ref_idx));
+
+        // Exact user scenario: open on mid-Ali Imran (Page 63: 3:101..3:108, NO surah start),
+        // say Basmala (`1:1`), pause 1.5s for breath, then recite As-Saffat `37:1` + `37:2`!
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((3, 101)),
+            (101..=108).map(|a| (3, a)).collect(),
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let _ = pipe.push_pcm(&voiced_pcm(1.0));
+        let (b0, b1) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        let basmala_ph: Vec<u8> = (b0..b1)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe.push_ctc_logits(chunk);
+            assert!(diff.new_mistakes.is_empty());
+        }
+        assert!(
+            !pipe.is_locked(),
+            "Basmala on Ali Imran page must NOT false-lock onto Al-Fatihah"
+        );
+        let _ = pipe.push_pcm(&vec![0i16; (SAMPLE_RATE as f32 * 1.5) as usize]);
+        assert!(
+            !pipe.is_locked(),
+            "breath pause after Basmala on Ali Imran page must NOT false-lock onto Al-Fatihah"
+        );
+
+        let (s0, s2) = ref_idx.passage_range((37, 1), (37, 2)).expect("37:1..37:2");
+        let saffat_ph: Vec<u8> = (s0..s2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&saffat_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe.push_ctc_logits(chunk);
+            assert!(
+                diff.new_mistakes.is_empty(),
+                "reciting As-Saffat after Basmala must have 0 mistakes: {:?}",
+                diff.new_mistakes
+            );
+        }
+        assert!(pipe.is_locked(), "must lock onto As-Saffat 37:1");
+        assert_eq!(pipe.locked_ayah(), Some((37, 1)));
+        assert_eq!(pipe.current_verse_location().map(|(s, _, _)| s), Some(37));
+        let fin = pipe.finish();
+        assert_eq!(fin.summary.wrong, 0);
+        assert_eq!(fin.summary.skipped, 0);
+        assert!(pipe.active_marks().is_empty());
+
+        // Scenario 2: Already locked onto Al-Fatihah (`1:1` + `1:2`), user pauses then recites
+        // As-Saffat `37:1` + `37:2` -> MUST relocate cleanly to `(37, 1)` with ZERO false mistakes!
+        let mut pipe2 = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((3, 101)),
+            (101..=108).map(|a| (3, a)).collect(),
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let (f0, f2) = ref_idx.passage_range((1, 1), (1, 2)).expect("1:1..1:2");
+        let fatihah_ph: Vec<u8> = (f0..f2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&fatihah_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe2.push_ctc_logits(chunk);
+        }
+        assert_eq!(pipe2.locked_ayah(), Some((1, 1)));
+        for chunk in ctc_logits_for(&saffat_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe2.push_ctc_logits(chunk);
+            assert!(
+                diff.new_mistakes.is_empty(),
+                "switching from Fatihah to As-Saffat must NOT mark Fatihah wrong: {:?}",
+                diff.new_mistakes
+            );
+        }
+        assert_eq!(pipe2.locked_ayah(), Some((37, 1)));
+        assert_eq!(pipe2.current_verse_location().map(|(s, _, _)| s), Some(37));
+        let fin2 = pipe2.finish();
+        assert_eq!(fin2.summary.wrong, 0);
+        assert_eq!(fin2.summary.skipped, 0);
+        assert!(pipe2.active_marks().is_empty());
+
+        // Scenario 3: Shared opening `الْحَمْدُ لِلَّهِ` (`1:2`, `6:1`, `18:1`, `34:1`, `35:1`)
+        // waits for the disambiguating word and locks accurately onto `6:1` (Al-An'am)!
+        let mut pipe3 = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((3, 101)),
+            (101..=108).map(|a| (3, a)).collect(),
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let (a6_0, a6_1) = ref_idx.ayah_word_range(6, 1).expect("6:1");
+        let anam_opening: Vec<u8> = (a6_0..(a6_0 + 5).min(a6_1))
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        let mut with_basmala = basmala_ph;
+        with_basmala.extend_from_slice(&anam_opening);
+        for chunk in ctc_logits_for(&with_basmala).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe3.push_ctc_logits(chunk);
+        }
+        assert_eq!(
+            pipe3.locked_ayah(),
+            Some((6, 1)),
+            "Basmala + Al-An'am 6:1 opening must disambiguate from Fatihah 1:2 and lock onto 6:1"
+        );
     }
 
     #[test]
@@ -3471,6 +4301,74 @@ mod tests {
         assert!(
             (4.6..=5.2).contains(&resumed_s),
             "resumed CTC frame after 2.0s VAD pause must map to ~4.8s in ring, got {resumed_s:.3}s"
+        );
+    }
+
+    #[test]
+    fn deferred_second_look_checks_are_not_failed_open_at_2s_timeout_and_promote_to_judge() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("load"));
+        let mut pipe = HifzPipeline::new(
+            Arc::clone(&ref_idx),
+            (1, 1),
+            (1, 5),
+            PipelineConfig {
+                mode: HifzMode::HideAll,
+                check_mistakes: true,
+                enable_second_look: true,
+                hint_after_ms: 4_000,
+            },
+        )
+        .expect("pipe");
+
+        // Feed 1.2s of audio so the ring has valid audio and external clock starts at 1_000 ms.
+        let _ = pipe.push_pcm_at(&voiced_pcm(1.2), 1_000);
+
+        // Corrupt word 0 (on Fatihah `1:1`, `may_open_with_basmala` / word 0 waits up to 8s in
+        // `deferred_checks` before waking `quran-asr-small`).
+        let mut ph = Vec::new();
+        let mut w0 = ref_idx.primary_form(0).to_vec();
+        if let Some(first) = w0.first_mut() {
+            *first = if *first == 10 { 20 } else { 10 };
+        }
+        if let Some(second) = w0.get_mut(1) {
+            *second = if *second == 12 { 22 } else { 12 };
+        }
+        ph.extend_from_slice(&w0);
+        for g in 1..4u32 {
+            ph.extend_from_slice(ref_idx.primary_form(g));
+        }
+        let mut emitted = Vec::new();
+        for chunk in ctc_logits_for(&ph).chunks(VOCAB_SIZE * 8) {
+            let d = pipe.push_ctc_logits_at(chunk, 1_500);
+            emitted.extend(d.judge_requests);
+        }
+
+        // At +2.5s (past `CHECK_TIMEOUT_MS = 2000`, well before `first_word.wait_seconds = 8s`),
+        // `expire_timed_out_checks` MUST NOT fail-open a `deferred_check` into a confirmed mistake!
+        let early = pipe.expire_timed_out_checks(4_000);
+        assert!(
+            early.new_mistakes.is_empty(),
+            "deferred check must NEVER fail-open at 2s CHECK_TIMEOUT_MS: {:?}",
+            early.new_mistakes
+        );
+        assert_eq!(
+            pipe.judge_stats().failed_open,
+            0,
+            "deferred check must not increment failed_open before judge even runs"
+        );
+
+        // Once the full wait budget (> 8s + 1.5s) elapses, `expire_timed_out_checks` promotes it
+        // into a real `JudgeRequest` instead of blindly marking it red!
+        let late = pipe.expire_timed_out_checks(15_000);
+        emitted.extend(late.judge_requests);
+        assert!(
+            !emitted.is_empty(),
+            "overdue deferred check must promote to a real JudgeRequest for quran-asr-small"
+        );
+        assert_eq!(
+            pipe.judge_stats().failed_open,
+            0,
+            "promoted deferred check must still wait for quran-asr-small rather than failing open"
         );
     }
 }

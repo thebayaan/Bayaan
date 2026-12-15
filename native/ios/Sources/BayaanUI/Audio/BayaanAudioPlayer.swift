@@ -2847,46 +2847,60 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     public func playSurah(
         _ surah: SurahMeta,
-        reciterId: String = BayaanAudioPlayer.defaultReciterId,
-        reciterName: String = BayaanAudioPlayer.defaultReciterName,
-        rewayahId: String = BayaanAudioPlayer.defaultRewayahId,
-        audioBaseUrl: String = BayaanAudioPlayer.defaultAudioServer,
+        reciterId: String? = nil,
+        reciterName: String? = nil,
+        rewayahId: String? = nil,
+        audioBaseUrl: String? = nil,
         rewayahSubtitle: String? = nil,
         seekToAyah: UInt16? = nil,
         startPositionMs: UInt64 = 0
     ) {
+        let resolved = resolvePreferredReciter(
+            explicitReciterId: reciterId,
+            forSurah: surah.id,
+            preferTimestamps: false,
+            preferMushafReciter: false
+        )
+        let effectiveReciterId = (reciterId?.isEmpty == false) ? reciterId! : resolved.reciterId
+        let effectiveReciterName = (reciterName?.isEmpty == false) ? reciterName! : resolved.reciterName
+        let effectiveRewayahId = (rewayahId?.isEmpty == false) ? rewayahId! : resolved.rewayahId
+        let effectiveAudioBaseUrl = (audioBaseUrl?.isEmpty == false) ? audioBaseUrl! : resolved.audioBaseUrl
+
         let padded = String(format: "%03d", surah.id)
-        let cleanBase = audioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let cleanBase = effectiveAudioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
-            serverUrl: audioBaseUrl,
-            rewayatId: rewayahId,
+            serverUrl: effectiveAudioBaseUrl,
+            rewayatId: effectiveRewayahId,
             surah: surah.id
         )) ?? "\(cleanBase)/\(padded).mp3"
         let offlineURL = remoteUrlString.contains("?v=")
             ? nil
             : BayaanAudioURLResolver.resolveOfflineSurahURL(
                 surah: surah.id,
-                reciterId: reciterId,
-                rewayatId: rewayahId,
+                reciterId: effectiveReciterId,
+                rewayatId: effectiveRewayahId,
                 documentsDirectory: documentsDirectory
             )
-        let catalogRewayahName = resolveCatalogRewayahDisplayName(reciterId: reciterId, rewayahId: rewayahId)
+        let catalogRewayahName = resolveCatalogRewayahDisplayName(
+            reciterId: effectiveReciterId,
+            rewayahId: effectiveRewayahId
+        )
         let resolvedRewayahLabel = rewayahSubtitle ?? catalogRewayahName
         let track = AudioTrack(
-            id: "\(reciterId)-\(rewayahId)-\(surah.id)",
+            id: "\(effectiveReciterId)-\(effectiveRewayahId)-\(surah.id)",
             source: .main,
             title: surah.name,
             subtitle: resolvedRewayahLabel ?? surah.nameArabic,
-            artist: reciterName,
+            artist: effectiveReciterName,
             url: remoteUrlString,
             durationMs: UInt64(surah.versesCount) * 8_000,
             surah: surah.id,
             ayah: 1,
             localPath: offlineURL?.path,
-            reciterId: reciterId,
-            rewayahId: rewayahId
+            reciterId: effectiveReciterId,
+            rewayahId: effectiveRewayahId
         )
-        activeRewayatIdForTimings = rewayahId
+        activeRewayatIdForTimings = effectiveRewayahId
         activeReciterRewayahNameForTimings = resolvedRewayahLabel
         loadQueue(
             source: .main,
@@ -2897,7 +2911,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             allowAutoResume: seekToAyah == nil
         )
         loadLiveTimestamps(
-            rewayahId: rewayahId,
+            rewayahId: effectiveRewayahId,
             surah: surah.id,
             seekToAyah: seekToAyah,
             reciterRewayahName: resolvedRewayahLabel
@@ -3390,46 +3404,127 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         loadQueue(source: .main, tracks: tracks, startIndex: startIndex, autoPlay: autoPlay)
     }
 
+    /// Resolves the user's preferred reciter & audio stream in priority order:
+    /// 1. `explicitReciterId` (if supplied),
+    /// 2. Mushaf reciter preference (`ui.mushafPlayerReciterId`),
+    /// 3. App Default Reciter (`app_settings.default_reciter_id`),
+    /// 4. Built-in Mishary fallback strictly when no user preference is configured.
+    public func resolvePreferredReciter(
+        explicitReciterId: String? = nil,
+        forSurah surah: UInt16? = nil,
+        preferTimestamps: Bool = false,
+        preferMushafReciter: Bool = true
+    ) -> (reciterId: String, reciterName: String, rewayahId: String, audioBaseUrl: String) {
+        let savedSettings = try? engine.getAppSettings()
+        let savedMushafId = (try? engine.getPreference(key: MushafReaderStore.reciterPrefKey))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedDefaultId = savedSettings?.defaultReciterId?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let preferredRewayahId = savedSettings?.defaultRewayatId?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let orderedPrefs: [String?] = preferMushafReciter
+            ? [savedMushafId, savedDefaultId]
+            : [savedDefaultId, savedMushafId]
+        let candidates: [String] = ([explicitReciterId?.trimmingCharacters(in: .whitespacesAndNewlines)] + orderedPrefs)
+            .compactMap { val in
+                guard let val, !val.isEmpty else { return nil }
+                return val
+            }
+
+        let coversSurah: (CatalogRewayatStream) -> Bool = { stream in
+            guard let surah else { return true }
+            return stream.surahList.contains(surah) || stream.surahTotal >= 114 || stream.surahList.isEmpty
+        }
+
+        for candidateId in candidates {
+            if let rec = try? engine.reciter(id: candidateId) {
+                let stream: CatalogRewayatStream? = {
+                    if let preferredRewayahId, !preferredRewayahId.isEmpty,
+                       let exact = rec.rewayat.first(where: { $0.id == preferredRewayahId && coversSurah($0) }) {
+                        return exact
+                    }
+                    if preferTimestamps {
+                        return rec.rewayat.first(where: { $0.hasTimestamps && coversSurah($0) })
+                            ?? rec.rewayat.first(where: \.hasTimestamps)
+                            ?? rec.rewayat.first(where: coversSurah)
+                            ?? rec.rewayat.first
+                    }
+                    return rec.rewayat.first(where: coversSurah) ?? rec.rewayat.first
+                }()
+                if let stream, !stream.serverUrl.isEmpty {
+                    let isArabic = engine.currentLanguage() == .ar
+                    let resolvedName: String = {
+                        if let localized = try? engine.reciterDisplayName(reciterId: rec.id, arabic: isArabic) {
+                            let trimmed = localized.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !trimmed.isEmpty { return trimmed }
+                        }
+                        if isArabic, let ar = rec.nameArabic, !ar.isEmpty { return ar }
+                        return rec.name
+                    }()
+                    return (rec.id, resolvedName, stream.id, stream.serverUrl)
+                }
+            }
+        }
+
+        return (
+            BayaanAudioPlayer.defaultReciterId,
+            BayaanAudioPlayer.defaultReciterName,
+            BayaanAudioPlayer.defaultRewayahId,
+            BayaanAudioPlayer.defaultAudioServer
+        )
+    }
+
     public func playVerse(
         _ verseKey: VerseKey,
         surahName: String,
-        reciterId: String = BayaanAudioPlayer.defaultReciterId,
-        reciterName: String = BayaanAudioPlayer.defaultReciterName,
-        rewayahId: String = BayaanAudioPlayer.defaultRewayahId,
-        audioBaseUrl: String = BayaanAudioPlayer.defaultAudioServer
+        reciterId: String? = nil,
+        reciterName: String? = nil,
+        rewayahId: String? = nil,
+        audioBaseUrl: String? = nil
     ) {
-        let cleanBase = audioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let resolved = resolvePreferredReciter(
+            explicitReciterId: reciterId,
+            forSurah: verseKey.surah,
+            preferTimestamps: true
+        )
+        let effectiveReciterId = (reciterId?.isEmpty == false) ? reciterId! : resolved.reciterId
+        let effectiveReciterName = (reciterName?.isEmpty == false) ? reciterName! : resolved.reciterName
+        let effectiveRewayahId = (rewayahId?.isEmpty == false) ? rewayahId! : resolved.rewayahId
+        let effectiveAudioBaseUrl = (audioBaseUrl?.isEmpty == false) ? audioBaseUrl! : resolved.audioBaseUrl
+
+        let cleanBase = effectiveAudioBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let padded = String(format: "%03d", verseKey.surah)
         let remoteUrlString = (try? engine.buildSurahAudioUrlFromServer(
-            serverUrl: audioBaseUrl,
-            rewayatId: rewayahId,
+            serverUrl: effectiveAudioBaseUrl,
+            rewayatId: effectiveRewayahId,
             surah: verseKey.surah
         )) ?? "\(cleanBase)/\(padded).mp3"
         let offlineURL = remoteUrlString.contains("?v=")
             ? nil
             : BayaanAudioURLResolver.resolveOfflineSurahURL(
                 surah: verseKey.surah,
-                reciterId: reciterId,
-                rewayatId: rewayahId,
+                reciterId: effectiveReciterId,
+                rewayatId: effectiveRewayahId,
                 documentsDirectory: documentsDirectory
             )
         let track = AudioTrack(
-            id: "mushaf-\(reciterId)-\(rewayahId)-\(verseKey.surah)",
+            id: "mushaf-\(effectiveReciterId)-\(effectiveRewayahId)-\(verseKey.surah)",
             source: .mushaf,
             title: "\(surahName) \(verseKey.keyString)",
-            subtitle: reciterName,
-            artist: reciterName,
+            subtitle: effectiveReciterName,
+            artist: effectiveReciterName,
             url: remoteUrlString,
             durationMs: 0,
             surah: verseKey.surah,
             ayah: verseKey.ayah,
             localPath: offlineURL?.path,
-            reciterId: reciterId,
-            rewayahId: rewayahId
+            reciterId: effectiveReciterId,
+            rewayahId: effectiveRewayahId
         )
-        activeRewayatIdForTimings = rewayahId
+        activeRewayatIdForTimings = effectiveRewayahId
         loadQueue(source: .mushaf, tracks: [track], startIndex: 0, autoPlay: true)
-        loadLiveTimestamps(rewayahId: rewayahId, surah: verseKey.surah, seekToAyah: verseKey.ayah)
+        loadLiveTimestamps(rewayahId: effectiveRewayahId, surah: verseKey.surah, seekToAyah: verseKey.ayah)
     }
 
     // MARK: - Rust-Driven Mushaf Ayah-by-Ayah & Offline Cross-Surah Player
@@ -4654,16 +4749,21 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
            playbackState.currentTrack?.surah != resolved.surahNumber,
            let surahMeta = try? engine.surah(number: resolved.surahNumber) {
             let cur = playbackState.currentTrack
-            let rid = cur?.reciterId ?? BayaanAudioPlayer.defaultReciterId
-            let rname = (cur?.artist.isEmpty == false ? cur?.artist : nil) ?? BayaanAudioPlayer.defaultReciterName
-            let rwId = cur?.rewayahId ?? BayaanAudioPlayer.defaultRewayahId
+            let preferred = resolvePreferredReciter(
+                explicitReciterId: cur?.reciterId,
+                forSurah: resolved.surahNumber,
+                preferTimestamps: true
+            )
+            let rid = cur?.reciterId ?? preferred.reciterId
+            let rname = (cur?.artist.isEmpty == false ? cur?.artist : nil) ?? preferred.reciterName
+            let rwId = cur?.rewayahId ?? preferred.rewayahId
             let serverUrl: String = {
                 if let rec = try? engine.reciter(id: rid),
                    let stream = rec.rewayat.first(where: { $0.id == rwId }),
                    !stream.serverUrl.isEmpty {
                     return stream.serverUrl
                 }
-                return BayaanAudioPlayer.defaultAudioServer
+                return preferred.audioBaseUrl
             }()
             let isCachedLocally = engine.timestampsIsSurahCachedLocally(
                 rewayatId: rwId,

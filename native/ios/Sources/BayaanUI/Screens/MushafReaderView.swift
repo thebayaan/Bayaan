@@ -427,7 +427,7 @@ public struct MushafReaderView: View {
                 if currentPage != internalPage {
                     currentPage = internalPage
                 }
-                hifzController?.engine.setCurrentMushafPage(internalPage)
+                hifzController?.setCurrentMushafPage(internalPage)
                 syncReaderKeyboardLayer()
             }
             .onChange(of: script) { _, nextScript in
@@ -514,7 +514,9 @@ public struct MushafReaderView: View {
 
     private func handleReaderAppear() {
         store.refreshAnnotations()
+        store.syncPreferredReciter()
         store.onPageSettled(currentPage)
+        hifzController?.setCurrentMushafPage(store.currentPage)
         if let deepLinkTarget {
             applyDeepLinkTarget(deepLinkTarget)
         } else if let highlightVerse = initialHighlightVerse {
@@ -1351,30 +1353,61 @@ public struct MushafReaderView: View {
                 ar: "جارٍ تحديد موضعك…"
             )
         }
-        let followingPrefix = RecitationL10n.tr(
-            "sheets:whichAyah.following",
-            engine: engine,
-            language: language,
-            en: "Following the recitation",
-            ar: "يتابع التلاوة"
-        )
+        let currentWord: HifzWordState? = ui.words.last { $0.status == .current }
+        let progressedWord: HifzWordState? = currentWord ?? ui.words.last { word in
+            switch word.status {
+            case .revealed, .mistake, .skipped:
+                return true
+            case .pending, .current:
+                return false
+            }
+        }
+        let activeLocWord: HifzWordState? = progressedWord ?? ui.words.first
+        let positionLabel: String = {
+            if let w = activeLocWord {
+                let surahMeta = store.surahs.first { $0.id == w.surah }
+                let surahName: String = {
+                    if let meta = surahMeta {
+                        let candidate = language == .ar ? meta.nameArabic : meta.name
+                        if !candidate.isEmpty { return candidate }
+                    }
+                    let num = RecitationL10n.formatNumber(Int(w.surah), engine: engine, language: language)
+                    return language == .ar ? "سورة \(num)" : "Surah \(num)"
+                }()
+                let surahStr = RecitationL10n.formatNumber(Int(w.surah), engine: engine, language: language)
+                let ayahStr = RecitationL10n.formatNumber(Int(w.ayah), engine: engine, language: language)
+                return "\(surahName) \(surahStr):\(ayahStr)"
+            }
+            return RecitationL10n.tr(
+                "sheets:whichAyah.following",
+                engine: engine,
+                language: language,
+                en: "Following the recitation",
+                ar: "يتابع التلاوة"
+            )
+        }()
         let markCount = activeRecitationMarks.count
         if markCount > 0 {
             let countStr = RecitationL10n.formatNumber(markCount, engine: engine, language: language)
             return language == .ar
-                ? "\(followingPrefix) · \(countStr) للمراجعة"
-                : "\(followingPrefix) · \(countStr) to check"
+                ? "\(positionLabel) · \(countStr) للمراجعة"
+                : "\(positionLabel) · \(countStr) to check"
         }
-        let correctStr = RecitationL10n.formatNumber(ui.summary.correct, engine: engine, language: language)
-        let totalStr = RecitationL10n.formatNumber(max(1, ui.words.count), engine: engine, language: language)
-        return "\(followingPrefix) · \(correctStr)/\(totalStr)"
+        return positionLabel
     }
 
     private func wireRecitationAutoPageTurn() {
         hifzController?.onAutoPageTurn = { [store] turn in
-            if store.autoPageTurnEnabled && store.currentPage != turn.toPage {
-                store.onPageSettled(turn.toPage)
+            guard store.currentPage != turn.toPage else { return }
+            // Match RN `useMushafAutoPageTurn.ts:82-112`: live recitation always follows the
+            // reader across pages, unless the recited ayah is already visible on the open page.
+            if let layout = store.loadedPages[store.currentPage],
+               layout.lines.contains(where: { line in
+                   line.words.contains { $0.verseKey.surah == turn.surah && $0.verseKey.ayah == turn.ayah }
+               }) {
+                return
             }
+            store.onPageSettled(turn.toPage)
         }
     }
 
@@ -2243,7 +2276,10 @@ private final class MushafPagedReaderController: UIViewController, UICollectionV
             return
         }
 
-        if !isUserInteracting && clampedTarget != currentPage {
+        let activelyDragging = isUserInteracting
+            && (collectionView?.isDragging == true || collectionView?.isDecelerating == true)
+        if !activelyDragging && clampedTarget != currentPage {
+            isUserInteracting = false
             currentPage = clampedTarget
             if hasAppliedInitialOffset {
                 applyPageOffset(clampedTarget)

@@ -536,6 +536,8 @@ public final class MushafReaderStore {
 
     // MARK: - Multi-Translation & Audio Strip State
 
+    public static let reciterPrefKey = "ui.mushafPlayerReciterId"
+
     public var selectedTranslationIds: [String] = ["saheeh"]
     public private(set) var availableTranslations: [TranslationEditionModel] = []
     public private(set) var availableTafaseer: [TafseerEditionModel] = []
@@ -816,45 +818,13 @@ public final class MushafReaderStore {
                 self.availableReciters = reciters
             } else if let catalog = try? engine.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false) {
                 self.availableReciters = catalog.map { rec in
-                    let stream = rec.rewayat.first(where: \.hasTimestamps) ?? rec.rewayat.first
-                    let displayName: String = {
-                        if let localized = try? engine.reciterDisplayName(reciterId: rec.id, arabic: isArabicCatalog) {
-                            let trimmed = localized.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !trimmed.isEmpty {
-                                return trimmed
-                            }
-                        }
-                        if isArabicCatalog,
-                           let ar = rec.nameArabic?.trimmingCharacters(in: .whitespacesAndNewlines),
-                           !ar.isEmpty {
-                            return ar
-                        }
-                        return rec.name
-                    }()
-                    return ReciterOptionModel(
-                        id: rec.id,
-                        name: displayName,
-                        style: stream?.rawStyle ?? "Murattal",
-                        rewayahId: stream?.id ?? "hafs",
-                        audioServerUrl: stream?.serverUrl ?? "",
-                        hasTimestamps: stream?.hasTimestamps ?? false
-                    )
+                    Self.makeReciterOption(from: rec, engine: engine, isArabicCatalog: isArabicCatalog)
                 }
             } else {
                 self.availableReciters = []
             }
-            if let defaultMatch = self.availableReciters.first(where: { $0.id == BayaanAudioPlayer.defaultReciterId }) {
-                self.activeReciterId = defaultMatch.id
-            } else if let alafasy = self.availableReciters.first(where: {
-                $0.name.localizedCaseInsensitiveContains("afasy")
-                    || $0.name.localizedCaseInsensitiveContains("afasi")
-                    || $0.name.contains("العفاسي")
-            }) {
-                self.activeReciterId = alafasy.id
-            } else if let first = self.availableReciters.first {
-                self.activeReciterId = first.id
-            }
         }
+        self.syncPreferredReciter()
 
         if !deferInitialLoad {
             refreshAnnotations()
@@ -2223,7 +2193,107 @@ public final class MushafReaderStore {
         }
     }
 
+    private static func makeReciterOption(
+        from rec: CatalogReciter,
+        engine: any BayaanEngineProtocol,
+        isArabicCatalog: Bool,
+        preferredRewayahId: String? = nil,
+        forSurah surah: UInt16? = nil
+    ) -> ReciterOptionModel {
+        let coversSurah: (CatalogRewayatStream) -> Bool = { stream in
+            guard let surah else { return true }
+            return stream.surahList.contains(surah) || stream.surahTotal >= 114 || stream.surahList.isEmpty
+        }
+        let stream: CatalogRewayatStream? = {
+            if let preferredRewayahId, !preferredRewayahId.isEmpty,
+               let exact = rec.rewayat.first(where: { $0.id == preferredRewayahId && coversSurah($0) }) {
+                return exact
+            }
+            return rec.rewayat.first(where: { $0.hasTimestamps && coversSurah($0) })
+                ?? rec.rewayat.first(where: \.hasTimestamps)
+                ?? rec.rewayat.first(where: coversSurah)
+                ?? rec.rewayat.first
+        }()
+        let displayName: String = {
+            if let localized = try? engine.reciterDisplayName(reciterId: rec.id, arabic: isArabicCatalog) {
+                let trimmed = localized.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    return trimmed
+                }
+            }
+            if isArabicCatalog,
+               let ar = rec.nameArabic?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !ar.isEmpty {
+                return ar
+            }
+            return rec.name
+        }()
+        return ReciterOptionModel(
+            id: rec.id,
+            name: displayName,
+            style: stream?.rawStyle ?? "Murattal",
+            rewayahId: stream?.id ?? "hafs",
+            audioServerUrl: stream?.serverUrl ?? "",
+            hasTimestamps: stream?.hasTimestamps ?? false
+        )
+    }
+
+    /// Synchronizes `activeReciterId` with the user's configured Mushaf reciter preference
+    /// (`ui.mushafPlayerReciterId`) or app Default Reciter (`app_settings.default_reciter_id`),
+    /// hydrating the reciter into `availableReciters` when needed so Mushaf playback never falls
+    /// back to hardcoded Mishary when the user has selected another reciter (e.g. Al-Hussary).
+    public func syncPreferredReciter() {
+        let isArabicCatalog = language == .ar || engine.isLanguageRTL(language)
+        let savedMushafPref = (try? engine.getPreference(key: Self.reciterPrefKey))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedSettings = try? engine.getAppSettings()
+        let savedDefaultId = savedSettings?.defaultReciterId?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let preferredRewayahId = savedSettings?.defaultRewayatId?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let preferredCandidate: String? = {
+            if let pref = savedMushafPref, !pref.isEmpty {
+                return pref
+            }
+            if let defId = savedDefaultId, !defId.isEmpty {
+                return defId
+            }
+            if let activeTrackReciter = player.playbackState.currentTrack?.reciterId,
+               !activeTrackReciter.isEmpty {
+                return activeTrackReciter
+            }
+            return nil
+        }()
+
+        if let candidateId = preferredCandidate {
+            if !availableReciters.contains(where: { $0.id == candidateId }),
+               let rec = try? engine.reciter(id: candidateId) {
+                availableReciters.insert(
+                    Self.makeReciterOption(
+                        from: rec,
+                        engine: engine,
+                        isArabicCatalog: isArabicCatalog,
+                        preferredRewayahId: preferredRewayahId
+                    ),
+                    at: 0
+                )
+            }
+            activeReciterId = candidateId
+            return
+        }
+
+        if let defaultMatch = availableReciters.first(where: { $0.id == BayaanAudioPlayer.defaultReciterId }) {
+            activeReciterId = defaultMatch.id
+        } else if let first = availableReciters.first {
+            activeReciterId = first.id
+        } else {
+            activeReciterId = BayaanAudioPlayer.defaultReciterId
+        }
+    }
+
     public func playMushafFromVerse(_ verseKey: VerseKey) {
+        syncPreferredReciter()
         let isRTL = engine.isLanguageRTL(language)
         let surahMeta = surahs.first { $0.id == verseKey.surah }
         let surahName: String = {
@@ -2237,19 +2307,42 @@ public final class MushafReaderStore {
                 fallback: isRTL ? "سورة \(MushafMetadata.localizedDigits(Int(verseKey.surah), language: language))" : "Surah \(verseKey.surah)"
             )
         }()
-        let selected = availableReciters.first { $0.id == activeReciterId }
-        let reciterId = selected?.id ?? activeReciterId
+
+        let savedSettings = try? engine.getAppSettings()
+        let preferredRewayahId = savedSettings?.defaultRewayatId
+        let selected: ReciterOptionModel? = {
+            if let catalogRec = try? engine.reciter(id: activeReciterId) {
+                let option = Self.makeReciterOption(
+                    from: catalogRec,
+                    engine: engine,
+                    isArabicCatalog: isRTL,
+                    preferredRewayahId: preferredRewayahId,
+                    forSurah: verseKey.surah
+                )
+                if !option.audioServerUrl.isEmpty {
+                    return option
+                }
+            }
+            if let listed = availableReciters.first(where: { $0.id == activeReciterId }),
+               !listed.audioServerUrl.isEmpty {
+                return listed
+            }
+            return nil
+        }()
+
+        let fallbackResolved = player.resolvePreferredReciter(forSurah: verseKey.surah, preferTimestamps: true)
+        let reciterId = selected?.id ?? fallbackResolved.reciterId
         let reciterName = reciterDisplayName(
             for: reciterId,
-            fallbackName: selected?.name,
+            fallbackName: selected?.name ?? fallbackResolved.reciterName,
             language: language
         )
         let reciterRewayahId = (selected?.rewayahId.isEmpty == false)
             ? selected!.rewayahId
-            : BayaanAudioPlayer.defaultRewayahId
+            : fallbackResolved.rewayahId
         let audioServer = (selected?.audioServerUrl.isEmpty == false)
             ? selected!.audioServerUrl
-            : BayaanAudioPlayer.defaultAudioServer
+            : fallbackResolved.audioBaseUrl
 
         audioTimestampError = nil
         audioIgnoredStartVerseKey = nil
@@ -2350,7 +2443,19 @@ public final class MushafReaderStore {
     }
 
     public func selectReciter(_ reciterId: String) {
-        activeReciterId = reciterId
+        let trimmed = reciterId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        activeReciterId = trimmed
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: Self.reciterPrefKey, value: trimmed, updatedAtMs: nowMs)
+        let isArabicCatalog = language == .ar || engine.isLanguageRTL(language)
+        if !availableReciters.contains(where: { $0.id == trimmed }),
+           let rec = try? engine.reciter(id: trimmed) {
+            availableReciters.insert(
+                Self.makeReciterOption(from: rec, engine: engine, isArabicCatalog: isArabicCatalog),
+                at: 0
+            )
+        }
         if isAudioPlaying, let resumeVerse = activePlayingVerse {
             playMushafFromVerse(resumeVerse)
         }

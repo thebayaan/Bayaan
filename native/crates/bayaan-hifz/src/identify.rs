@@ -341,13 +341,15 @@ impl IdentifyIndex {
     }
 
     /// Ranks whole-Quran ayah candidates for free-recitation acquisition using confusable-aware
-    /// semi-global alignment, with `page_ayat` and `hint` acting strictly as soft tie-breakers.
-    pub(crate) fn rank_for_acquire(
+    /// semi-global alignment, with `page_ayat`, `hint`, and optional post-Basmala `prefer_surah_start`
+    /// acting strictly as soft tie-breakers (`tracker.js::surahStart`).
+    pub(crate) fn rank_for_acquire_with_opening(
         &self,
         reference: &ReferenceIndex,
         hyp_ids: &[u8],
         hint: Option<(u16, u16)>,
         page_ayat: &[(u16, u16)],
+        prefer_surah_start: bool,
     ) -> Vec<VerifiedSpan> {
         let cand_indices = self.retrieve_candidates_with_page(
             reference,
@@ -360,7 +362,15 @@ impl IdentifyIndex {
         let mut verified: Vec<VerifiedSpan> = cand_indices
             .into_iter()
             .filter_map(|idx| {
-                verify_ayah_candidate(reference, idx, hyp_ids, hint, page_ayat, None)
+                verify_ayah_candidate(
+                    reference,
+                    idx,
+                    hyp_ids,
+                    hint,
+                    page_ayat,
+                    None,
+                    prefer_surah_start,
+                )
             })
             .collect();
         verified.sort_by(|a, b| {
@@ -428,6 +438,7 @@ fn verify_ayah_candidate(
     hint: Option<(u16, u16)>,
     page_ayat: &[(u16, u16)],
     current: Option<(u16, u16)>,
+    prefer_surah_start: bool,
 ) -> Option<VerifiedSpan> {
     let (surah, ayah, first_word, word_count) = reference.ayah_meta(ayah_idx)?;
     if word_count == 0 || hyp.is_empty() {
@@ -450,7 +461,12 @@ fn verify_ayah_candidate(
         };
     append_ayah(ayah_idx, &mut ref_toks, &mut word_meta);
     let first_ayah_tok_len = ref_toks.len();
-    if hyp.len() + 4 > first_ayah_tok_len && ayah_idx + 1 < reference.ayah_count() {
+    if hyp.len() + 4 > first_ayah_tok_len
+        && ayah_idx + 1 < reference.ayah_count()
+        && reference
+            .ayah_meta(ayah_idx + 1)
+            .is_some_and(|(next_s, _, _, _)| next_s == surah)
+    {
         append_ayah(ayah_idx + 1, &mut ref_toks, &mut word_meta);
     }
     if ref_toks.is_empty() {
@@ -509,11 +525,21 @@ fn verify_ayah_candidate(
         }
     }
 
+    // If semi-global alignment landed strictly inside the appended continuation `ayah_idx + 1`
+    // without matching a single word of `(surah, ayah)` itself, discard this ghost predecessor
+    // so it can never tie against and block `ayah_idx + 1` from locking!
+    if primary_matched.is_empty() {
+        return None;
+    }
+
     // Prefer candidates that align starting near the beginning of the ayah and respect
     // open-page ayahs / hint / current strictly as soft tie-breakers (never inflating `confidence`).
     let mut bonus = 0.0f32;
     if best_start <= 2 {
         bonus += 0.015;
+    }
+    if prefer_surah_start && best_start <= 2 && (ayah == 1 || (surah == 1 && ayah == 2)) {
+        bonus += 0.02;
     }
     if page_ayat.contains(&(surah, ayah)) {
         bonus += 0.025;
@@ -591,6 +617,93 @@ fn semi_global_align(h: &[u8], r: &[u8]) -> (f32, usize, usize) {
         }
     }
     (best_cost, best_start, best_end)
+}
+
+/// Aligns an opening `phrase` (such as Isti'adha or Basmala) strictly at the start of `hyp`
+/// (allowing at most 2 stray onset phonemes), returning `(cost_per_phoneme, end_index_in_hyp)`
+/// when the full phrase fits within `max_cost_per` (`tracker.js::locate` & `onsetSpeech` parity).
+pub(crate) fn align_prefix_phrase(
+    phrase: &[u8],
+    hyp: &[u8],
+    max_cost_per: f32,
+) -> Option<(f32, usize)> {
+    let m = phrase.len();
+    if m < 4 || hyp.len() * 3 < m * 2 {
+        return None;
+    }
+    let hi = hyp.len().min((m * 8) / 5 + 4);
+    let r = &hyp[..hi];
+    let w = r.len();
+    let width = w + 1;
+    // Penalize skipping leading tokens of `hyp` so the phrase must truly sit at the onset.
+    let mut prev: Vec<f32> = (0..=w).map(|j| j as f32 * 0.55).collect();
+    let mut cur = vec![0.0f32; width];
+    let mut prev_start: Vec<u16> = (0..=w).map(|j| j as u16).collect();
+    let mut cur_start = vec![0u16; width];
+
+    for &pt in phrase {
+        cur[0] = prev[0] + id_gap_cost(pt);
+        cur_start[0] = prev_start[0];
+        for j in 1..=w {
+            let diag = prev[j - 1] + id_sub_cost(pt, r[j - 1]);
+            let ins = prev[j] + id_gap_cost(pt);
+            let del = cur[j - 1] + id_gap_cost(r[j - 1]);
+            let (mut best, mut st) = (diag, prev_start[j - 1]);
+            if ins < best {
+                best = ins;
+                st = prev_start[j];
+            }
+            if del < best {
+                best = del;
+                st = cur_start[j - 1];
+            }
+            cur[j] = best;
+            cur_start[j] = st;
+        }
+        std::mem::swap(&mut prev, &mut cur);
+        std::mem::swap(&mut prev_start, &mut cur_start);
+    }
+
+    let mut best_cost = f32::INFINITY;
+    let mut best_end = 0usize;
+    let mut best_start = 0usize;
+    for j in 0..=w {
+        if prev[j] < best_cost {
+            best_cost = prev[j];
+            best_end = j;
+            best_start = usize::from(prev_start[j]);
+        }
+    }
+    let cost_per = best_cost / m as f32;
+    let span = best_end.saturating_sub(best_start);
+    if best_start <= 2 && span * 3 >= m * 2 && cost_per <= max_cost_per {
+        Some((cost_per, best_end))
+    } else {
+        None
+    }
+}
+
+/// Checks whether `phrase` ends right at the tail of `hyp` (`tracker.js::hear` parity), returning
+/// `(cost_per_phoneme, start_index_in_hyp)` when matched cleanly.
+pub(crate) fn align_suffix_phrase(
+    phrase: &[u8],
+    hyp: &[u8],
+    max_cost_per: f32,
+) -> Option<(f32, usize)> {
+    let m = phrase.len();
+    if m < 4 || hyp.len() * 3 < m * 2 {
+        return None;
+    }
+    let lo = hyp.len().saturating_sub((m * 8) / 5 + 4);
+    let tail = &hyp[lo..];
+    let (cost, start, end) = semi_global_align(phrase, tail);
+    let cost_per = cost / m as f32;
+    let span = end.saturating_sub(start);
+    if end + 1 >= tail.len() && span * 3 >= m * 2 && cost_per <= max_cost_per {
+        Some((cost_per, lo + start))
+    } else {
+        None
+    }
 }
 
 // ── Streaming AyahIdentifyEngine ────────────────────────────────────────────
@@ -813,22 +926,42 @@ impl AyahIdentifyEngine {
         }
 
         let hyp_ids: Vec<u8> = self.hyp.iter().map(|t| t.id).collect();
-        let mut verified = self.rank_hypothesis(&hyp_ids);
-        let mut trimmed_tail = false;
+        // When not explicitly practicing `1:1` (`hint == Some((1, 1))`), handle leading Basmala
+        // cleanly so saying `بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ` before another Surah (e.g.
+        // As-Saffat `37:1`) does not prematurely lock "Which Ayah?" onto Al-Fatihah `1:1`.
+        let mut search_ids: &[u8] = &hyp_ids;
+        let mut stripped_basmala = false;
+        if self.matched.is_none()
+            && self.config.hint != Some((1, 1))
+            && let Some((b0, b1)) = self.reference.ayah_word_range(1, 1)
+        {
+            let basmala: Vec<u8> = (b0..b1)
+                .flat_map(|g| self.reference.primary_form(g).iter().copied())
+                .collect();
+            if let Some((_, end)) = align_prefix_phrase(&basmala, &hyp_ids, 0.30) {
+                let post = &hyp_ids[end..];
+                if post.len() >= 6 {
+                    search_ids = post;
+                    stripped_basmala = true;
+                }
+            }
+        }
+        let mut verified = self.rank_hypothesis(search_ids);
+        let mut trimmed_tail = stripped_basmala;
 
         // If full sliding hypothesis no longer matches well (e.g. reader opened with Isti'adha/
         // Basmala, skipped an ayah, restarted, or jumped to another surah), re-check recent
         // suffixes so live tracking recovers cleanly instead of staying anchored to old prefix tokens.
-        let mut kept_tail_len = 28usize;
+        let mut kept_tail_len = search_ids.len().min(28);
         if verified
             .first()
             .is_none_or(|b| b.confidence < LOCK_CONFIDENCE)
         {
             for &tail_len in &[28usize, 18usize, 12usize] {
-                if hyp_ids.len() <= tail_len {
+                if search_ids.len() <= tail_len {
                     continue;
                 }
-                let tail_slice = &hyp_ids[hyp_ids.len() - tail_len..];
+                let tail_slice = &search_ids[search_ids.len() - tail_len..];
                 let tail_verified = self.rank_hypothesis(tail_slice);
                 if tail_verified
                     .first()
@@ -841,6 +974,19 @@ impl AyahIdentifyEngine {
                 }
             }
         }
+
+        // Hold bare partial/complete Basmala `(1, 1)` until `1:2` continues or `finishing`
+        // (unless the caller explicitly hinted `(1, 1)` for Al-Fatihah practice).
+        let bare_basmala_hold = self.matched.is_none()
+            && !finishing
+            && self.config.hint != Some((1, 1))
+            && verified.first().is_some_and(|b| {
+                b.surah == 1
+                    && b.ayah == 1
+                    && !(b.active_surah == 1
+                        && b.active_ayah == 2
+                        && b.active_matched_indices.len() >= 2)
+            });
 
         let candidates: Vec<IdentifyCandidate> = verified
             .iter()
@@ -856,7 +1002,8 @@ impl AyahIdentifyEngine {
             .collect();
         self.last_candidates = candidates.clone();
 
-        if let Some(best) = verified.first()
+        if !bare_basmala_hold
+            && let Some(best) = verified.first()
             && best.confidence >= LOCK_CONFIDENCE
             && (best.matched_indices.len() >= 2
                 || best.total_words <= 2
@@ -938,6 +1085,7 @@ impl AyahIdentifyEngine {
                     self.config.hint,
                     &[],
                     self.current,
+                    false,
                 )
             })
             .collect();

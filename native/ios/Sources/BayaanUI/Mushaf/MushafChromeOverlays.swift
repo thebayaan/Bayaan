@@ -530,7 +530,7 @@ public struct MushafAudioOptionsSheetView: View {
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Bindable public var store: MushafReaderStore
 
-    private static let reciterPrefKey = "ui.mushafPlayerReciterId"
+    private static let reciterPrefKey = MushafReaderStore.reciterPrefKey
 
     private enum ExpandedAccordion: Equatable {
         case startVerse
@@ -1066,6 +1066,9 @@ public struct MushafAudioOptionsSheetView: View {
                         .frame(height: 0.5)
                     Button {
                         guard canPlay else { return }
+                        if let chosen = selectedReciterId, !chosen.isEmpty, store.activeReciterId != chosen {
+                            store.selectReciter(chosen)
+                        }
                         let start = VerseKey(surah: startSurah, ayah: startAyah)
                         let end = VerseKey(surah: endSurah, ayah: endAyah)
                         if verseRepeat != 1 || rangeRepeat != 1 || store.hasActiveAbRepeat {
@@ -1128,12 +1131,17 @@ public struct MushafAudioOptionsSheetView: View {
     }
 
     private func seedInitialReciter() {
+        store.syncPreferredReciter()
         if let saved = try? store.engine.getPreference(key: Self.reciterPrefKey), !saved.isEmpty {
             selectedReciterId = saved
             return
         }
-        if store.isAudioPlaying || store.hasActiveAbRepeat {
-            selectedReciterId = store.activeReciterId.isEmpty ? nil : store.activeReciterId
+        if let defaultId = (try? store.engine.getAppSettings())?.defaultReciterId, !defaultId.isEmpty {
+            selectedReciterId = defaultId
+            return
+        }
+        if !store.activeReciterId.isEmpty {
+            selectedReciterId = store.activeReciterId
             return
         }
         selectedReciterId = nil

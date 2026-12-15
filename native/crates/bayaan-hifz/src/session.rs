@@ -368,12 +368,14 @@ impl HifzSession {
         (0..self.len()).map(|i| self.state(i)).collect()
     }
 
-    /// Expected-next word index.
+    /// Expected-next word index (prefers an active `Current` word over earlier skipped `Pending`
+    /// words so forward jumps / cross-surah resyncs immediately update `current_verse_location`).
     #[must_use]
     pub fn cursor(&self) -> usize {
         self.status
             .iter()
-            .position(|s| matches!(s, WordStatus::Current | WordStatus::Pending))
+            .position(|s| *s == WordStatus::Current)
+            .or_else(|| self.status.iter().position(|s| *s == WordStatus::Pending))
             .unwrap_or(self.len())
     }
 

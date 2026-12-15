@@ -1136,7 +1136,7 @@ fn major3_v1_openings_before_interior_fits_added_insertion_and_skipped_passage()
         Arc::clone(&fc),
     )
     .expect("pipe_open");
-    let _ = pipe_open.push_pcm(&voiced_pcm(8.5));
+    let _ = pipe_open.push_pcm(&voiced_pcm(12.0));
     let (a2_start, a2_end) = ref_idx.ayah_word_range(1, 2).expect("1:2");
     let (a3_start, a3_end) = ref_idx.ayah_word_range(1, 3).expect("1:3");
     let wrong_tok = ref_idx.primary_form(ref_idx.ayah_word_range(112, 3).expect("112:3").0);

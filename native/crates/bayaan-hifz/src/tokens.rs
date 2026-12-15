@@ -13,6 +13,8 @@ pub const WORD_BOUNDARY: u8 = 1;
 /// First id of the short/long vowel tokens (`a i u A I U`).
 const FIRST_VOWEL: u8 = 31;
 const LAST_VOWEL: u8 = 36;
+/// Ghunnah / nasalization modifier token (`~`).
+pub const GHUNNAH: u8 = 37;
 
 /// Maps a compact-token char to its model id.
 #[must_use]
@@ -36,6 +38,13 @@ pub fn char_of(id: u8) -> Option<char> {
 #[must_use]
 pub fn is_vowel(id: u8) -> bool {
     (FIRST_VOWEL..=LAST_VOWEL).contains(&id)
+}
+
+/// Whether the id is a vowel or soft tajweed modifier (`a i u A I U ~`) that carries
+/// lower alignment deletion cost and never triggers a hard consonant-substitution defect.
+#[must_use]
+pub fn is_soft_token(id: u8) -> bool {
+    is_vowel(id) || id == GHUNNAH
 }
 
 /// Whether the id is a long vowel (`A I U`).
@@ -76,6 +85,7 @@ pub fn confusable(a: u8, b: u8) -> bool {
         ('ك', 'ق'),
         ('ش', 'س'),
         ('ں', 'ن'),
+        ('ں', 'م'),
         ('ض', 'ظ'),
     ];
     PAIRS.iter().any(|&(p, q)| {
