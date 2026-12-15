@@ -3700,4 +3700,62 @@ final class HifzShareDeepLinkTests: XCTestCase {
         XCTAssertEqual(turn?.fromPage, 531)
         XCTAssertEqual(turn?.toPage, 1, "Must automatically turn Mushaf from Page 531 to Page 1 (Al-Fatihah)")
     }
+
+    // Wave 6: Bare Basmala + breath pause MUST NEVER false-lock onto Al-Fatihah; mid-take Basmala
+    // drops lock cleanly and relocates to another Surah with auto page-turn and ZERO false mistakes.
+    func testFreeRecitationBasmalaPauseNeverFalseLocksFatihahAndRelocatesCleanly() throws {
+        let refBytes = Data(sampleCrossSurahRefJson.utf8)
+        let backend = try TestLiveRustHifzBackend(refBytes: refBytes)
+        backend.setCurrentMushafPage(531)
+        let initial = backend.startFreeFollowSessionV1(
+            hint: BayaanCoreModels.VerseKey(surah: 55, ayah: 13),
+            pageAyat: [
+                BayaanCoreModels.VerseKey(surah: 55, ayah: 13),
+                BayaanCoreModels.VerseKey(surah: 55, ayah: 16),
+            ],
+            hideText: false,
+            enableSecondLook: false,
+            checkMistakes: true
+        )
+        XCTAssertTrue(initial.isEmpty)
+        XCTAssertFalse(backend.isFollowLocked())
+
+        // 1. Reader says bare Basmala then takes a 2.0s breath pause -> MUST stay unlocked!
+        let basmalaPh = "بiسمi|لAهi|رaحمAنi|رaحIم"
+        let (basmalaLogits, basmalaFrames) = syntheticTilawaLogitsLe(compactPhonemes: basmalaPh)
+        let basDiff = backend.feedCtcLogitsLe(basmalaLogits, frames: basmalaFrames, vocab: 38, nowMs: 1_000)
+        XCTAssertFalse(backend.isFollowLocked(), "Bare Basmala must NEVER false-lock onto Al-Fatihah 1:1")
+        XCTAssertTrue(basDiff.newMistakes.isEmpty)
+
+        let pauseStep = backend.feedPcmChunkLe(ambientSilenceLe(ms: 2_000), nowMs: 3_000)
+        XCTAssertFalse(backend.isFollowLocked(), "Breath pause after bare Basmala must NEVER false-lock onto Al-Fatihah 1:1")
+        XCTAssertTrue(pauseStep.wordUpdates.isEmpty)
+
+        // 2. Reader recites Surah 55:13 -> locks cleanly onto 55:13 with 0 false mistakes!
+        let rahmanPh = "فaبiءaيi|ءAلAءi|رaبiكuمA|تuكaذiبAن"
+        let (rahLogits, rahFrames) = syntheticTilawaLogitsLe(compactPhonemes: rahmanPh)
+        let rahDiff = backend.feedCtcLogitsLe(rahLogits, frames: rahFrames, vocab: 38, nowMs: 4_500)
+        XCTAssertTrue(backend.isFollowLocked())
+        XCTAssertEqual(backend.followSnapshot().first?.surah, 55)
+        XCTAssertTrue(rahDiff.newMistakes.isEmpty)
+        XCTAssertTrue(backend.activeMarks().isEmpty)
+
+        // 3. Mid-take Basmala while locked on 55:13 drops lock cleanly (no false mistakes), then
+        //    Al-Fatihah 1:2 re-locks onto 1:1 and triggers auto page-turn 531 -> 1!
+        let midBasDiff = backend.feedCtcLogitsLe(basmalaLogits, frames: basmalaFrames, vocab: 38, nowMs: 6_000)
+        XCTAssertFalse(backend.isFollowLocked(), "Mid-take Basmala must drop lock cleanly to acquire next Surah")
+        XCTAssertTrue(midBasDiff.newMistakes.isEmpty)
+
+        let fatihah2Ph = "ءaلحaمدu|لiلAهi|رaبi|عAلaمIن"
+        let (f2Logits, f2Frames) = syntheticTilawaLogitsLe(compactPhonemes: fatihah2Ph)
+        let f2Diff = backend.feedCtcLogitsLe(f2Logits, frames: f2Frames, vocab: 38, nowMs: 7_500)
+        XCTAssertTrue(backend.isFollowLocked())
+        XCTAssertEqual(backend.followSnapshot().first?.surah, 1)
+        XCTAssertTrue(f2Diff.newMistakes.isEmpty)
+        XCTAssertTrue(backend.activeMarks().isEmpty)
+
+        let turn = backend.checkAutoPageTurn(script: .madani1421)
+        XCTAssertEqual(turn?.fromPage, 531)
+        XCTAssertEqual(turn?.toPage, 1, "Relocating from Surah 55 to Al-Fatihah must trigger auto page-turn 531 -> 1")
+    }
 }

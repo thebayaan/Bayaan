@@ -280,6 +280,11 @@ public final class AppSettingsStore {
             guard !isHydrating else { return }
             let resolved = defaultReciterId.isEmpty ? nil : defaultReciterId
             persist(AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: resolved))
+            if let resolved {
+                persistPreference(key: MushafReaderStore.reciterPrefKey, value: resolved)
+            } else {
+                _ = try? engine.deletePreference(key: MushafReaderStore.reciterPrefKey)
+            }
         }
     }
 

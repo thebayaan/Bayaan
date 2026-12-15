@@ -3257,4 +3257,107 @@ final class MushafStudyTests: XCTestCase {
         XCTAssertNil(store.selectedVerseForHighlight)
         XCTAssertTrue(store.selectedVerseKeysOnCanvas.isEmpty)
     }
+
+    @MainActor
+    func testMushafAndPlayerHonorDefaultReciterInsteadOfHardcodedMishary() async throws {
+        guard let assetsDir = locateStagedIosBayaanDataDir() else {
+            throw XCTSkip("Staged bayaan_data directory not available for default-reciter Mushaf test")
+        }
+        let rust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
+        let catalog = try rust.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false)
+        let hussary = try XCTUnwrap(
+            catalog.first(where: {
+                $0.id != BayaanAudioPlayer.defaultReciterId
+                    && ($0.name.localizedCaseInsensitiveContains("hussary")
+                        || $0.name.localizedCaseInsensitiveContains("husary")
+                        || ($0.nameArabic?.contains("الحصري") == true))
+                    && $0.rewayat.contains(where: { !$0.serverUrl.isEmpty })
+            }) ?? catalog.first(where: {
+                $0.id != BayaanAudioPlayer.defaultReciterId
+                    && $0.rewayat.contains(where: { !$0.serverUrl.isEmpty })
+            }),
+            "Catalog must contain a non-Mishary reciter (e.g. Al-Hussary)"
+        )
+        let secondReciter = try XCTUnwrap(
+            catalog.first(where: {
+                $0.id != BayaanAudioPlayer.defaultReciterId
+                    && $0.id != hussary.id
+                    && $0.rewayat.contains(where: { !$0.serverUrl.isEmpty })
+            }),
+            "Catalog must contain a second distinct non-Mishary reciter"
+        )
+
+        // 1. User configures Al-Hussary as Default Reciter (without ever touching Mushaf picker).
+        _ = try? rust.deletePreference(key: MushafReaderStore.reciterPrefKey)
+        try rust.updateAppSettings(
+            AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: hussary.id)
+        )
+
+        let adapter = LiveRustMushafStudyAdapter(rust: rust)
+        let player = BayaanAudioPlayer(engine: rust, backend: NoOpAudioBackend())
+        let store = MushafReaderStore(
+            engine: rust,
+            player: player,
+            dataSource: adapter,
+            initialPage: 1,
+            deferInitialLoad: true
+        )
+
+        XCTAssertEqual(
+            store.activeReciterId,
+            hussary.id,
+            "MushafReaderStore.init must honor saved defaultReciterId (Hussary) instead of forcing Mishary"
+        )
+
+        // 2. Playing from Mushaf plays Hussary (NOT Mishary).
+        store.playMushafFromVerse(BayaanCoreModels.VerseKey(surah: 1, ayah: 1))
+        XCTAssertEqual(
+            player.playbackState.currentTrack?.reciterId,
+            hussary.id,
+            "playMushafFromVerse must play user's default reciter (Hussary), never hardcoded Mishary"
+        )
+
+        // 3. Direct player.playVerse (e.g. VerseActionsSheet / Search 'Play from Here') plays Hussary.
+        player.playVerse(BayaanCoreModels.VerseKey(surah: 2, ayah: 255), surahName: "Al-Baqarah")
+        XCTAssertEqual(
+            player.playbackState.currentTrack?.reciterId,
+            hussary.id,
+            "BayaanAudioPlayer.playVerse with omitted reciter must honor user's default reciter (Hussary)"
+        )
+
+        // 4. Direct player.playSurah with omitted reciter plays Hussary.
+        if let fatihah = try? rust.surah(number: 1) {
+            player.playSurah(fatihah)
+            XCTAssertEqual(
+                player.playbackState.currentTrack?.reciterId,
+                hussary.id,
+                "BayaanAudioPlayer.playSurah with omitted reciter must honor user's default reciter (Hussary)"
+            )
+        }
+
+        // 5. Explicit Mushaf reciter pick persists across fresh MushafReaderStore instances.
+        store.selectReciter(secondReciter.id)
+        let reopenedStore = MushafReaderStore(
+            engine: rust,
+            player: player,
+            dataSource: adapter,
+            initialPage: 1,
+            deferInitialLoad: true
+        )
+        XCTAssertEqual(
+            reopenedStore.activeReciterId,
+            secondReciter.id,
+            "Explicit Mushaf selectReciter must persist across reopening Mushaf"
+        )
+
+        // 6. Changing Default Reciter via AppSettingsStore syncs Mushaf back to Hussary.
+        let settingsStore = AppSettingsStore(engine: rust)
+        settingsStore.defaultReciterId = hussary.id
+        reopenedStore.syncPreferredReciter()
+        XCTAssertEqual(
+            reopenedStore.activeReciterId,
+            hussary.id,
+            "Updating Settings -> Default Reciter must sync Mushaf's preferred reciter immediately"
+        )
+    }
 }

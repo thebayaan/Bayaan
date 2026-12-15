@@ -24,6 +24,7 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
 
     private let lock = NSLock()
     private var rustEngine: BayaanFFI.FfiHifzEngine?
+    private var pendingMushafPage: UInt16?
     private var passageWords: [HifzPassageWord] = []
     private var passageTextByCoord: [WordCoordKey: String] = [:]
     private var _lastErrorMessage: String?
@@ -43,7 +44,11 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
     public func loadReference(path: String) -> Bool {
         lock.withLock {
             do {
-                self.rustEngine = try BayaanFFI.FfiHifzEngine.newFromRefJson(path: path)
+                let engine = try BayaanFFI.FfiHifzEngine.newFromRefJson(path: path)
+                if let page = self.pendingMushafPage {
+                    try? engine.setCurrentMushafPage(page: page)
+                }
+                self.rustEngine = engine
                 self._lastErrorMessage = nil
                 return true
             } catch {
@@ -57,7 +62,11 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
     public func loadReference(bytes: Data) -> Bool {
         lock.withLock {
             do {
-                self.rustEngine = try BayaanFFI.FfiHifzEngine.newFromRefBytes(bytes: bytes)
+                let engine = try BayaanFFI.FfiHifzEngine.newFromRefBytes(bytes: bytes)
+                if let page = self.pendingMushafPage {
+                    try? engine.setCurrentMushafPage(page: page)
+                }
+                self.rustEngine = engine
                 self._lastErrorMessage = nil
                 return true
             } catch {
@@ -579,6 +588,7 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
 
     public func setCurrentMushafPage(_ page: UInt16) {
         lock.withLock {
+            self.pendingMushafPage = page
             try? rustEngine?.setCurrentMushafPage(page: page)
         }
     }
