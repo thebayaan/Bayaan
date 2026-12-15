@@ -95,12 +95,14 @@ last 30 each surah got at least a minute of listening. Only those days sync,
 never the minutes, reciters or anything else in the daily history. The
 account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
 own history for display. Listening history isn't tied to an account, so a
-device remembers the account it last synced for (`qf-listening-owner-v1`),
-recorded once at the start of every account sync round and released on every
-sign-out path. An account only gets the days after the day it claimed the
-device: earlier history, the claim day itself and anything played while
-signed out may belong to someone else, so they still count on this device but
-never reach the account. This means existing users' listening from before the
+device remembers the sign-in it last synced for (`qf-listening-owner-v1`:
+the account and a hash of the sign-in's session token), recorded once at the
+start of every account sync round. Every new sign-in, the same account's
+included, claims the device again, so nothing has to be cleaned up on
+sign-out. A sign-in only gets the days after the day it claimed the device:
+earlier history, the claim day itself and anything played while signed out
+may belong to someone else, so they still count on this device but never
+reach the account. This means existing users' listening from before the
 update stays on their devices. The account's copy shows as soon as it signs
 in, offline too, and only while it is the signed-in account; explicit
 sign-out forgets it. The device's own history stays. Devices merge by absolute day number: the merged
@@ -210,7 +212,9 @@ Do these in the same change as the feature.
    `services/database/migrations/`) so existing users keep their data. A new
    field on an existing settings document must also be registered, with its
    store default, in `NEWLY_SYNCED_DEFAULTS`
-   (`services/settings/qfSettingsNewFields.ts`); older baselines lack it.
+   (`services/settings/qfSettingsNewFields.ts`); older baselines and account
+   snapshots lack it. Switching accounts restores it to that default, so only
+   the account that made a choice before its first sync keeps it.
 6. **Merge, sign-out and accounts.** Decide how two devices' edits merge (per
    field, per item, union) and write it here. Remove synced copies on explicit
    sign-out and keep unsynced ones. Make sure another account's data on the

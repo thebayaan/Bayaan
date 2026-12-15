@@ -36,12 +36,14 @@ import {
  * go up on the next round.
  *
  * Listening history on a device is not tied to an account. A device remembers
- * the account it last synced for (its owner), recorded at the start of every
- * account sync round, and released whenever nobody is signed in. When an
- * account claims the device, it takes only the days after the claim day. The
- * history before it, and the claim day itself, may be someone else's
- * (another account, or no one signed in), so they stay on the device: they
- * still count in "On repeat" here, but never reach the account.
+ * the sign-in it last synced for (its owner): the account and a hash of that
+ * sign-in's session, recorded at the start of every account sync round. Each
+ * new sign-in, the same account's included, claims the device afresh and
+ * takes only the days after the claim day. The history before it, and the
+ * claim day itself, may be someone else's (another account, or someone
+ * listening while nobody was signed in), so they stay on the device: they
+ * still count in "On repeat" here, but never reach the account. Nothing has
+ * to be cleaned up on sign-out for this to hold.
  */
 
 const COLLECTION = 'progress' as const;
@@ -51,7 +53,9 @@ const OWNER_KEY = 'qf-listening-owner-v1';
 
 export interface ListeningOwner {
   accountId: string;
-  /** The first day this account's share of the device history starts. */
+  /** SHA-256 of the sign-in's Bayaan session token (see listeningSignIn). */
+  signIn: string;
+  /** The first day this sign-in's share of the device history starts. */
   since: number;
 }
 
@@ -63,7 +67,6 @@ export interface QfListeningSyncStorage {
   accounts(): Promise<string[]>;
   owner(): Promise<ListeningOwner | null>;
   setOwner(owner: ListeningOwner): Promise<void>;
-  releaseOwner(): Promise<void>;
 }
 
 export interface QfListeningSyncDeps {
@@ -159,24 +162,37 @@ export async function syncListeningDays(
 }
 
 /**
- * Records this account as the device's owner if it isn't already, and
+ * Identifies a sign-in without storing its secret: a hash of its Bayaan
+ * session token, which stays the same for the whole sign-in and is new on
+ * every sign-in.
+ */
+export function listeningSignIn(sessionToken: string): Promise<string> {
+  return Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    sessionToken,
+  );
+}
+
+/**
+ * Records this sign-in as the device's owner if it isn't already, and
  * returns the first day of device history it may sync: the day after the
  * claim (see above). Runs once at the start of every account sync round,
  * before library sync, so the claim never waits for QF to enable `progress`.
  */
 export async function claimListeningShare(
   storage: QfListeningSyncStorage,
-  accountId: string,
+  owner: Omit<ListeningOwner, 'since'>,
   today: number,
-  isSignedIn: () => boolean,
 ): Promise<number> {
-  const owner = await storage.owner();
-  if (owner?.accountId === accountId) return owner.since;
+  const current = await storage.owner();
+  if (
+    current?.accountId === owner.accountId &&
+    current.signIn === owner.signIn
+  ) {
+    return current.since;
+  }
   const since = today + 1;
-  await storage.setOwner({accountId, since});
-  // A sign-out that landed during the claim released the owner before this
-  // write put it back; release it again.
-  if (!isSignedIn()) await storage.releaseOwner();
+  await storage.setOwner({...owner, since});
   return since;
 }
 
@@ -233,9 +249,14 @@ export function createQfListeningSyncStorage(
         if (
           parsed &&
           typeof parsed.accountId === 'string' &&
+          typeof parsed.signIn === 'string' &&
           Number.isSafeInteger(parsed.since)
         ) {
-          return {accountId: parsed.accountId, since: parsed.since as number};
+          return {
+            accountId: parsed.accountId,
+            signIn: parsed.signIn,
+            since: parsed.since as number,
+          };
         }
       } catch {
         // Unreadable: claimed again, from the next day.
@@ -244,9 +265,6 @@ export function createQfListeningSyncStorage(
     },
     async setOwner(owner) {
       await store.setItem(OWNER_KEY, JSON.stringify(owner));
-    },
-    async releaseOwner() {
-      await store.removeItem(OWNER_KEY);
     },
   };
 }
@@ -266,12 +284,8 @@ interface AuthSnapshot {
 }
 
 /**
- * Follows the auth store, on every sign-in and sign-out path:
- * - When an account is signed in, its synced copy is shown at once, before
- *   (and without) any network round, so "On repeat" has it offline.
- * - When nobody is signed in, the device's owner is released. Listening
- *   while signed out then never reaches the next account to claim the
- *   device, the same account included.
+ * Shows a signed-in account's synced copy at once, before (and without) any
+ * network round, so "On repeat" has it offline.
  */
 export function followAuthForListening(
   authStore: {
@@ -283,16 +297,8 @@ export function followAuthForListening(
     publish: publishAccountListening,
   },
 ): () => void {
-  let signedOut = false;
   let hydrated: string | null = null;
   const check = (auth: AuthSnapshot) => {
-    const out = auth.status === 'signed_out' || auth.status === 'error';
-    if (out && !signedOut) {
-      deps.storage
-        .releaseOwner()
-        .catch(() => console.warn('[QfListeningSync] owner not released'));
-    }
-    signedOut = out;
     const account =
       auth.status === 'authenticated' ? auth.profile?.accountId ?? null : null;
     if (account === hydrated) return;

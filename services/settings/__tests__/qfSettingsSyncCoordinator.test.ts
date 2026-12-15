@@ -1415,6 +1415,46 @@ describe('QfSettingsSyncCoordinator', () => {
     expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
     await device.resumed.value.deactivate();
   });
+
+  test.each(['new', 'returning'] as const)(
+    "a %s account doesn't inherit the previous account's upgrade choice",
+    async kind => {
+      const storage = new MemoryStorage();
+      const bridge = new MemoryBridge();
+      const apis = {'account-a': fakeApi(), 'account-b': fakeApi()};
+      const session = async (account: keyof typeof apis) => {
+        const subject = coordinator(apis[account], storage, bridge);
+        await subject.value.activateLocal(account);
+        await subject.value.syncRemote(account, `session-${account}`);
+        return subject.value;
+      };
+      const [owner, next] =
+        kind === 'new'
+          ? (['account-a', 'account-b'] as const)
+          : (['account-b', 'account-a'] as const);
+      // Before the upgrade, the snapshots and the baseline lack the field.
+      if (kind === 'returning') await (await session(next)).deactivate();
+      await session(owner);
+      // The app stops while the owner is signed in, and the upgraded app
+      // starts with the owner's non-default choice.
+      bridge.listeners = [];
+      bridge.currentDocuments.mushaf = {
+        showTranslation: true,
+        recitationHideText: true,
+      };
+      const ownerSession = await session(owner);
+      expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+      await ownerSession.deactivate();
+      apis[next].puts.length = 0;
+
+      const nextSession = await session(next);
+      expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(false);
+      expect(
+        apis[next].puts.map(put => JSON.parse(put.body).value),
+      ).not.toContainEqual(expect.objectContaining({recitationHideText: true}));
+      await nextSession.deactivate();
+    },
+  );
   // @ai-end
 
   test('explicit sign-out drains capture then removes only the departing account state', async () => {

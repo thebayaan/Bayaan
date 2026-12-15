@@ -1,6 +1,5 @@
 // @ai-generated
 import type {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
-import {useBayaanAuthStore} from '@/store/bayaanAuthStore'; // @ai
 import {
   offeredContentStorage,
   syncInstalledContent,
@@ -16,6 +15,7 @@ import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
 import {readLocalListeningDays, todayDayNumber} from './qfListeningAdapters'; // @ai
 import {
   claimListeningShare,
+  listeningSignIn,
   publishAccountListening,
   purgeListeningDays,
   qfListeningSyncStorage,
@@ -67,15 +67,11 @@ export async function syncAccountLibrary(
   // on the first sync round even before QF enables `progress`.
   const since = await claimListeningShare(
     listeningDeps.storage,
-    input.accountId,
-    listeningDeps.today(),
-    () => {
-      const auth = useBayaanAuthStore.getState();
-      return (
-        auth.status === 'authenticated' &&
-        auth.profile?.accountId === input.accountId
-      );
+    {
+      accountId: input.accountId,
+      signIn: await listeningSignIn(input.sessionToken),
     },
+    listeningDeps.today(),
   );
   if (!input.isCurrent()) return {rerun: false, unavailable: []};
   // @ai-end

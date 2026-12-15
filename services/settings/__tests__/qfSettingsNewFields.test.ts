@@ -3,6 +3,7 @@ import {
   baselineWithoutUnsyncedNewFields,
   isUntouchedNewField,
   NEWLY_SYNCED_DEFAULTS,
+  withNewFieldDefaults,
 } from '@/services/settings/qfSettingsNewFields';
 import {RECITATION_PRACTICE_DEFAULTS} from '@/store/mushafSettingsStore';
 
@@ -76,5 +77,29 @@ describe('newly synced settings fields', () => {
     expect(baselineWithoutUnsyncedNewFields('audio', baseline, {})).toBe(
       baseline,
     );
+  });
+});
+
+describe('withNewFieldDefaults', () => {
+  it('fills a newly synced field a restored document lacks', () => {
+    expect(
+      withNewFieldDefaults({
+        mushaf: {showTranslation: false, recitationCheckMistakes: false},
+        audio: {shuffle: true},
+      }),
+    ).toEqual({
+      mushaf: {
+        ...RECITATION_PRACTICE_DEFAULTS,
+        showTranslation: false,
+        recitationCheckMistakes: false,
+      },
+      audio: {shuffle: true},
+    });
+  });
+
+  it('leaves out a document that is not restored', () => {
+    expect(withNewFieldDefaults({audio: {shuffle: true}})).toEqual({
+      audio: {shuffle: true},
+    });
   });
 });

@@ -2,6 +2,7 @@
 import {RECITATION_PRACTICE_DEFAULTS} from '@/store/mushafSettingsStore';
 import type {SettingsDocumentKey} from './bayaanSettingsApiClient';
 import type {SettingsChange} from './qfSettingsMerge';
+import type {SettingsDocuments} from './qfSettingsSnapshot';
 
 /**
  * Fields a later version added to an existing synced document's allowlist
@@ -59,6 +60,28 @@ export function baselineWithoutUnsyncedNewFields(
     if (!Object.hasOwn(synced, field) && result[field] !== value) {
       delete result[field];
     }
+  }
+  return result;
+}
+
+/**
+ * Documents to restore when the shared stores switch to another account's
+ * snapshot or the account-neutral baseline. Restoring applies only the fields
+ * a document has, so a newly synced field it lacks gets its default: the
+ * previous account's value must not stay in the stores, where it would read
+ * as this account's choice and upload. Only the account that made a choice
+ * keeps it on upgrade.
+ */
+export function withNewFieldDefaults(
+  documents: Partial<SettingsDocuments>,
+): Partial<SettingsDocuments> {
+  const result = {...documents};
+  for (const [key, defaults] of Object.entries(NEWLY_SYNCED_DEFAULTS) as [
+    SettingsDocumentKey,
+    Readonly<Record<string, unknown>>,
+  ][]) {
+    const document = result[key];
+    if (document) result[key] = {...defaults, ...document};
   }
   return result;
 }

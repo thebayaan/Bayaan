@@ -12,6 +12,7 @@ import {applySettingsChanges, settingsChanges} from './qfSettingsMerge';
 import {
   baselineWithoutUnsyncedNewFields,
   isUntouchedNewField,
+  withNewFieldDefaults,
 } from './qfSettingsNewFields';
 // @ai-end
 import {
@@ -228,7 +229,7 @@ export class QfSettingsSyncCoordinator {
         this.applyingRemote = true;
         try {
           await this.bridge.applyDocuments(
-            deviceContext.baselineDocuments,
+            withNewFieldDefaults(deviceContext.baselineDocuments), // @ai
             () => generation === this.generation,
           );
           if (generation !== this.generation) return;
@@ -266,8 +267,9 @@ export class QfSettingsSyncCoordinator {
             // another account's shared-store values are never its local edits.
             this.applyingRemote = true;
             try {
-              await this.bridge.applyDocuments(state.localDocuments, () =>
-                this.isCurrent(accountId, generation),
+              await this.bridge.applyDocuments(
+                withNewFieldDefaults(state.localDocuments), // @ai
+                () => this.isCurrent(accountId, generation),
               );
               if (!this.isCurrent(accountId, generation)) return;
               this.bridge.applyPreferences(

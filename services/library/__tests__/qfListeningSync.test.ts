@@ -241,14 +241,15 @@ function memoryStore() {
 }
 
 /**
- * A device with its own listening days. By default 'acct' claimed it long
- * ago, so all of them are its own; pass null for a device never claimed.
+ * A device with its own listening days. By default sign-in 's1' of 'acct'
+ * claimed it long ago, so all of them are its own; pass null for a device
+ * never claimed.
  */
 function device(
   api: QfListeningSyncDeps['api'],
   own: ListeningDays,
   today = DAY,
-  owner: ListeningOwner | null = {accountId: 'acct', since: 0},
+  owner: ListeningOwner | null = {accountId: 'acct', signIn: 's1', since: 0},
 ) {
   const published: (ListeningDays | null)[] = [];
   const store = memoryStore();
@@ -268,16 +269,15 @@ function device(
     setToday: (next: number) => void (today = next),
     owner: () => JSON.parse(store.map.get('qf-listening-owner-v1')!),
     // As syncAccountLibrary runs it: claim once, then sync with `since`.
-    sync: async (accountId = 'acct') =>
+    sync: async (accountId = 'acct', signIn = 's1') =>
       syncListeningDays(deps, {
         accountId,
         sessionToken: 't',
         isCurrent: () => true,
         since: await claimListeningShare(
           deps.storage,
-          accountId,
+          {accountId, signIn},
           today,
-          () => true,
         ),
       }),
   };
@@ -501,7 +501,11 @@ describe('syncListeningDays', () => {
     await a.sync('first');
     // Earlier days and the claim day stay on the device.
     expect(qf.puts).toEqual([]);
-    expect(a.owner()).toEqual({accountId: 'first', since: DAY + 1});
+    expect(a.owner()).toEqual({
+      accountId: 'first',
+      signIn: 's1',
+      since: DAY + 1,
+    });
     expect(a.published.at(-1)).toBeNull();
 
     a.setToday(DAY + 1);
@@ -514,18 +518,27 @@ describe('syncListeningDays', () => {
     const qf = server();
     const a = device(qf.api, days(DAY, [[1, 0b111]]), DAY, {
       accountId: 'first',
+      signIn: 's1',
       since: 0,
     });
     await a.sync('second');
     expect(qf.puts).toEqual([]);
-    expect(a.owner()).toEqual({accountId: 'second', since: DAY + 1});
+    expect(a.owner()).toEqual({
+      accountId: 'second',
+      signIn: 's1',
+      since: DAY + 1,
+    });
   });
 
   it('records the owner before QF enables play counts', async () => {
     const qf = server({enabled: ['settings']});
     const a = device(qf.api, days(DAY, [[1, 1]]), DAY, null);
     expect(await a.sync('first')).toEqual({rerun: false, unavailable: true});
-    expect(a.owner()).toEqual({accountId: 'first', since: DAY + 1});
+    expect(a.owner()).toEqual({
+      accountId: 'first',
+      signIn: 's1',
+      since: DAY + 1,
+    });
   });
 
   it('claims the device again after an unreadable owner', async () => {
@@ -534,7 +547,11 @@ describe('syncListeningDays', () => {
     a.store.map.set('qf-listening-owner-v1', '{bad');
     await a.sync();
     expect(qf.puts).toEqual([]);
-    expect(a.owner()).toEqual({accountId: 'acct', since: DAY + 1});
+    expect(a.owner()).toEqual({
+      accountId: 'acct',
+      signIn: 's1',
+      since: DAY + 1,
+    });
   });
 
   it("clears another account's copy before showing this one", async () => {
@@ -572,19 +589,14 @@ describe('signing in and out', () => {
   it("doesn't upload days played while signed out, even to the same account", async () => {
     const qf = server();
     const a = device(qf.api, days(DAY, [[1, 1]]));
-    unsubscribers.push(
-      followAuthForListening(useBayaanAuthStore, {
-        storage: createQfListeningSyncStorage(a.store),
-        publish: () => undefined,
-      }),
-    );
-    signIn('acct');
     await a.sync();
     expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
 
+    // Signing out cleans nothing up: the old sign-in's claim stays stored, as
+    // if removing it had failed.
     signOut();
     await settle();
-    expect(a.store.map.has('qf-listening-owner-v1')).toBe(false);
+    expect(a.owner()).toEqual({accountId: 'acct', signIn: 's1', since: 0});
     // Someone listens the next day while nobody is signed in.
     a.setToday(DAY + 1);
     a.setLocal(
@@ -601,50 +613,26 @@ describe('signing in and out', () => {
         [2, 0b10],
       ]),
     );
-    signIn('acct');
-    await a.sync();
+    // The new sign-in claims the device afresh.
+    await a.sync('acct', 's2');
     expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
-    expect(a.owner()).toEqual({accountId: 'acct', since: DAY + 3});
+    expect(a.owner()).toEqual({
+      accountId: 'acct',
+      signIn: 's2',
+      since: DAY + 3,
+    });
   });
 
-  it('does not recreate the owner when sign-out lands during a claim', async () => {
-    const store = memoryStore();
-    const storage = createQfListeningSyncStorage(store);
-    let signedIn = true;
-    const read = storage.owner;
-    storage.owner = async () => {
-      const owner = await read();
-      // Sign-out releases the owner after the claim read it.
-      signedIn = false;
-      await storage.releaseOwner();
-      return owner;
-    };
-    await claimListeningShare(storage, 'acct', DAY, () => signedIn);
-    expect(store.map.has('qf-listening-owner-v1')).toBe(false);
+  it('keeps its share when the same sign-in syncs again', async () => {
+    const qf = server();
+    const a = device(qf.api, days(DAY, []), DAY, null);
+    await a.sync('acct', 's1');
+    a.setToday(DAY + 1);
+    a.setLocal(days(DAY + 1, [[1, 1]]));
+    // An app restart keeps the sign-in, and with it the claim.
+    await a.sync('acct', 's1');
+    expect(absoluteDays(qf.value)).toEqual([[1, DAY + 1]]);
   });
-
-  it.each(['signed_out', 'error'] as const)(
-    'releases the owner when the status becomes %s',
-    async status => {
-      const store = memoryStore();
-      store.map.set(
-        'qf-listening-owner-v1',
-        JSON.stringify({accountId: 'acct', since: 0}),
-      );
-      signIn('acct');
-      unsubscribers.push(
-        followAuthForListening(useBayaanAuthStore, {
-          storage: createQfListeningSyncStorage(store),
-          publish: () => undefined,
-        }),
-      );
-      await settle();
-      expect(store.map.has('qf-listening-owner-v1')).toBe(true);
-      useBayaanAuthStore.setState({status, profile: null});
-      await settle();
-      expect(store.map.has('qf-listening-owner-v1')).toBe(false);
-    },
-  );
 
   it("shows the account's synced copy on sign-in, before any network round", async () => {
     const store = memoryStore();

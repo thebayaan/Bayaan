@@ -851,7 +851,6 @@ export const qfSyncLifecycle = new QfSyncLifecycle({
 });
 
 // @ai-start
-// Play counts: show the account's synced copy on sign-in, and release the
-// device's listening owner on every sign-out path.
+// Play counts: show the account's synced copy as soon as it signs in.
 followAuthForListening(useBayaanAuthStore);
 // @ai-end
