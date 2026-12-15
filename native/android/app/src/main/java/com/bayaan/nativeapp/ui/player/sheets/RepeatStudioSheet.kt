@@ -1,0 +1,331 @@
+package com.bayaan.nativeapp.ui.player.sheets
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.bayaan.core.ffi.FfiRepeatStudioRequest
+import com.bayaan.nativeapp.core.RepeatStudioUiState
+import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.toFfi
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.player.formatDigits
+import com.bayaan.nativeapp.ui.player.formatText
+import com.bayaan.nativeapp.ui.player.rememberRustSpeedPresets
+import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlin.math.abs
+
+/** Copy for [RepeatStudioSheet]; defaults are the English production strings. */
+@Immutable
+data class RepeatStudioStrings(
+    val title: String = "Repeat Settings",
+    val verseRange: String = "Verse range",
+    val from: String = "From",
+    val to: String = "To",
+    val playSpeed: String = "Play speed",
+    val eachVerse: String = "Play each verse",
+    val wholeRange: String = "Play the range",
+    val loop: String = "Loop",
+    val start: String = "Start",
+    val stop: String = "Stop",
+    val previousAyah: String = "Previous",
+    val nextAyah: String = "Next",
+)
+
+/** Canonical Repeat Studio pass presets: `1 time`, `2 times`, `3 times`, `0` (`Loop`). */
+private val RepeatStudioCountPresets: List<Int> = listOf(1, 2, 3, 0)
+
+/**
+ * Verse A–B Repeat Studio sheet matching `develop-ref/components/sheets/MushafRepeatOptionsSheet.tsx`
+ * & `VISUAL_SPEC_M8_M9_ANDROID.json`:
+ *
+ * - **ZERO duplicated Kotlin repeat state machine**: builds a typed [FfiRepeatStudioRequest] and
+ *   delegates 100% of execution, pass counting, and deferred `fromAyah > 1` seek arbitration to
+ *   Rust `RepeatStudioController` (or Mushaf repeat APIs when `activeChannel == MUSHAF`).
+ * - Clean `32.dp` top corners ([PlayerModalSheet]) directly on `colors.background` (no white card).
+ * - Subtitle formatted as `"SurahName surah:from-to"` (`MushafRepeatOptionsSheet.tsx:89-97`).
+ * - Flat `From` / `To` steppers under `"Verse range"`, all 7 Rust speed chips in ONE equal-weight
+ *   row (`0.5x..2x`, zero orphan wrap), localized `"1 time" / "2 times" / "3 times" / "Loop"` chips
+ *   under `"Play each verse"` and `"Play the range"`, and sticky footer with `0.5dp` hairline divider.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RepeatStudioSheet(
+    surahId: Int,
+    currentAyah: Int,
+    currentRate: Float,
+    repeatStudio: RepeatStudioUiState,
+    activeSource: AudioSourceKind?,
+    rewayatId: String?,
+    mushafRewayah: RewayahId?,
+    onStart: (FfiRepeatStudioRequest, Float) -> Unit,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    reciterRewayahName: String? = null,
+    language: LanguageCode = LanguageCode.EN,
+    strings: RepeatStudioStrings = RepeatStudioStrings(),
+) {
+    val colors = Bayaan.colors
+    val i18n = LocalBayaanStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dismiss = rememberAnimatedSheetDismiss(sheetState, onDismiss)
+    val numbering = language.numberingSystem
+
+    val surahMeta = remember(surahId) { RustQuranMetadata.surahById(surahId) }
+    val ayahCount = (surahMeta?.versesCount ?: 7).coerceAtLeast(1)
+    val activeForSurah = repeatStudio.isActive && repeatStudio.surah == surahId
+
+    var fromAyah by remember(surahId, activeForSurah) {
+        mutableIntStateOf(
+            (if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
+        )
+    }
+    var toAyah by remember(surahId, activeForSurah) {
+        mutableIntStateOf(
+            (if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
+        )
+    }
+    var verseRepeatCount by remember(surahId, activeForSurah) {
+        mutableIntStateOf(if (activeForSurah) repeatStudio.verseRepeatCount else 2)
+    }
+    var rangeRepeatCount by remember(surahId, activeForSurah) {
+        mutableIntStateOf(if (activeForSurah) repeatStudio.rangeRepeatCount else 1)
+    }
+    var selectedSpeed by remember(currentRate) {
+        mutableFloatStateOf(PlaybackSpeed.clamp(currentRate))
+    }
+
+    val speedPresets = rememberRustSpeedPresets()
+
+    // Exact MushafRepeatOptionsSheet.tsx:89-97 format: "Al-Baqarah 2:255-257" or "Al-Baqarah 2:255"
+    val subtitle = remember(surahMeta, surahId, fromAyah, toAyah, language) {
+        val surahName = if (language == LanguageCode.AR) {
+            surahMeta?.nameArabic ?: numbering.formatDigits(surahId)
+        } else {
+            surahMeta?.name ?: "Surah $surahId"
+        }
+        val ref = if (fromAyah == toAyah) {
+            numbering.formatText("$surahId:$fromAyah")
+        } else {
+            numbering.formatText("$surahId:$fromAyah-$toAyah")
+        }
+        "$surahName $ref"
+    }
+
+    val prevDesc = i18n.get("player:a11y.previous", fallback = strings.previousAyah)
+    val nextDesc = i18n.get("player:a11y.next", fallback = strings.nextAyah)
+
+    fun repeatCountLabel(count: Int): String = if (count == 0) {
+        i18n.get("sheets:repeat.loop", fallback = strings.loop)
+    } else {
+        i18n.plural(
+            key = "sheets:repeat.times",
+            count = count.toLong(),
+            params = mapOf("count" to numbering.formatDigits(count)),
+            fallback = if (count == 1) "1 time" else "$count times",
+        )
+    }
+
+    PlayerModalSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
+        sheetState = sheetState,
+        title = i18n.get("sheets:repeat.title", fallback = strings.title),
+        subtitle = subtitle,
+        showHeaderDivider = false,
+        bottomPadding = 20.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 6.dp),
+        ) {
+            // Flat Verse range From / To steppers directly on sheet background (MushafRepeatOptionsSheet.tsx:132-216)
+            SheetSectionLabel(i18n.get("sheets:repeat.verseRange", fallback = strings.verseRange))
+            RepeatAyahStepperRow(
+                label = i18n.get("sheets:repeat.from", fallback = strings.from),
+                valueText = numbering.formatDigits(fromAyah),
+                canDecrement = fromAyah > 1,
+                canIncrement = fromAyah < toAyah,
+                onDecrement = { fromAyah = (fromAyah - 1).coerceAtLeast(1) },
+                onIncrement = { fromAyah = (fromAyah + 1).coerceAtMost(toAyah) },
+                decrementDescription = prevDesc,
+                incrementDescription = nextDesc,
+            )
+            Spacer(Modifier.height(8.dp))
+            RepeatAyahStepperRow(
+                label = i18n.get("sheets:repeat.to", fallback = strings.to),
+                valueText = numbering.formatDigits(toAyah),
+                canDecrement = toAyah > fromAyah,
+                canIncrement = toAyah < ayahCount,
+                onDecrement = { toAyah = (toAyah - 1).coerceAtLeast(fromAyah) },
+                onIncrement = { toAyah = (toAyah + 1).coerceAtMost(ayahCount) },
+                decrementDescription = prevDesc,
+                incrementDescription = nextDesc,
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            // Play speed: ALL 7 Rust presets on ONE single equal-weight row (zero orphan wrap — A4-V07)
+            SheetSectionLabel(i18n.get("sheets:repeat.playSpeed", fallback = strings.playSpeed))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                speedPresets.forEach { preset ->
+                    SheetPillChip(
+                        label = PlaybackSpeed.format(preset, language),
+                        selected = abs(selectedSpeed - preset) < 0.01f,
+                        onClick = { selectedSpeed = preset },
+                        modifier = Modifier.weight(1f),
+                        height = 36.dp,
+                        textSize = 12f,
+                        horizontalPadding = 2.dp,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Play each verse (`1 time / 2 times / 3 times / Loop`, sheets:repeat.times)
+            SheetSectionLabel(i18n.get("sheets:repeat.eachVerse", fallback = strings.eachVerse))
+            SheetChipGrid(items = RepeatStudioCountPresets, columns = 4) { count, chipModifier ->
+                SheetPillChip(
+                    label = repeatCountLabel(count),
+                    selected = verseRepeatCount == count,
+                    onClick = { verseRepeatCount = count },
+                    modifier = chipModifier,
+                    height = 36.dp,
+                    textSize = 13f,
+                    horizontalPadding = 4.dp,
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // Play the range (`sheets:repeat.range`, exact MushafRepeatOptionsSheet.tsx:265)
+            SheetSectionLabel(i18n.get("sheets:repeat.range", fallback = strings.wholeRange))
+            SheetChipGrid(items = RepeatStudioCountPresets, columns = 4) { count, chipModifier ->
+                SheetPillChip(
+                    label = repeatCountLabel(count),
+                    selected = rangeRepeatCount == count,
+                    onClick = { rangeRepeatCount = count },
+                    modifier = chipModifier,
+                    height = 36.dp,
+                    textSize = 13f,
+                    horizontalPadding = 4.dp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Sticky footer top hairline divider (`MushafRepeatOptionsSheet.tsx:401-406`, A4-V07)
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = colors.text(0.10f),
+        )
+        Spacer(Modifier.height(12.dp))
+
+        // Sticky footer: Start (delegates to Rust RepeatStudioController / MushafPlaybackController)
+        SheetPrimaryButton(
+            label = i18n.get("sheets:repeat.start", fallback = strings.start),
+            leadingIcon = BayaanIcon.Play,
+            onClick = {
+                val targetSource = when (activeSource) {
+                    AudioSourceKind.MUSHAF -> AudioSourceKind.MUSHAF
+                    else -> AudioSourceKind.MAIN
+                }
+                val request = FfiRepeatStudioRequest(
+                    source = targetSource.toFfi(),
+                    surah = surahId.coerceIn(1, 114).toUShort(),
+                    fromAyah = fromAyah.coerceIn(1, ayahCount).toUShort(),
+                    toAyah = toAyah.coerceIn(fromAyah, ayahCount).toUShort(),
+                    verseRepeatCount = verseRepeatCount.coerceAtLeast(0).toUInt(),
+                    rangeRepeatCount = rangeRepeatCount.coerceAtLeast(0).toUInt(),
+                    rewayatId = rewayatId,
+                    reciterRewayahName = reciterRewayahName,
+                    mushafRewayah = mushafRewayah?.toFfi(),
+                    rawTimings = emptyList(),
+                    seekToStart = true,
+                )
+                onStart(request, selectedSpeed)
+                dismiss()
+            },
+        )
+
+        if (repeatStudio.isActive) {
+            SheetTextAction(
+                label = i18n.get("reader:toolbar.stop", fallback = strings.stop),
+                onClick = {
+                    onStop()
+                    dismiss()
+                },
+                destructive = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RepeatAyahStepperRow(
+    label: String,
+    valueText: String,
+    canDecrement: Boolean,
+    canIncrement: Boolean,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    decrementDescription: String,
+    incrementDescription: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
+            color = Bayaan.colors.text,
+        )
+        SheetStepper(
+            valueText = valueText,
+            canDecrement = canDecrement,
+            canIncrement = canIncrement,
+            onDecrement = onDecrement,
+            onIncrement = onIncrement,
+            decrementDescription = decrementDescription,
+            incrementDescription = incrementDescription,
+            valueMinWidth = 36.dp,
+        )
+    }
+}
