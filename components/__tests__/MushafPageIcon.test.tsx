@@ -39,6 +39,8 @@ interface MockLine {
 const mockSkia = {built: [] as MockBuilt[]};
 const mockFonts = {current: null as object | null};
 const mockSettings = {uthmaniFont: 'v2', mushafRenderer: 'dk_v2'};
+/** The text the data service serves the pages (its `pageText`). */
+const mockPageText = {current: 'uthmani' as 'uthmani' | 'indopak'};
 const mockData = {lines: [] as MockLine[]};
 const mockJust = {
   asks: [] as {
@@ -137,6 +139,10 @@ jest.mock('@/utils/rtl', () => ({
 // The text service is the real one, on the lines given here.
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
+    get pageText() {
+      return mockPageText.current;
+    },
+    subscribeCacheChanges: () => () => undefined,
     getPageLines: (page: number) =>
       mockData.lines.map((line, index) => ({
         page_number: page,
@@ -186,6 +192,7 @@ import {
 
 const V1 = 'DigitalKhattV1';
 const V2 = 'DigitalKhattV2';
+const INDOPAK = 'DigitalKhattIndoPak';
 const FONT_MGR = {fonts: 'loaded'};
 
 // Four words, the third a verse number: 11 characters and 3 spaces.
@@ -288,6 +295,7 @@ beforeEach(() => {
   mockFonts.current = FONT_MGR;
   mockSettings.uthmaniFont = 'v2';
   mockSettings.mushafRenderer = 'dk_v2';
+  mockPageText.current = 'uthmani';
   mockJust.asks = [];
   mockJust.results = [PLAIN, PLAIN, PLAIN, NARROWED];
   mockLayouts.stored = [];
@@ -434,6 +442,41 @@ describe.each([
     });
   },
 );
+
+describe('the page icon of the IndoPak text', () => {
+  it('asks for, stores and draws the layout of the IndoPak face, set the stock way', () => {
+    mockSettings.mushafRenderer = 'dk_indopak';
+    mockPageText.current = 'indopak';
+    setStockDrawingSupported(true);
+
+    renderIcon();
+
+    expect(mockJust.asks).toEqual([
+      {
+        page: 604,
+        ratio: FONTSIZE / STOCK_LINE_UNITS,
+        fontMgr: FONT_MGR,
+        fontFamily: INDOPAK,
+      },
+    ]);
+    expect(mockLayouts.stored).toEqual([[604, INDOPAK, mockJust.results]]);
+    const [, line] = mockSkia.built;
+    expect(line.texts).toEqual([RLO, ...LINE]);
+    for (const style of line.styles) {
+      expect(style.fontFamilies).toEqual([INDOPAK]);
+    }
+  });
+
+  it('keeps the Uthmani face while the pages are served the Uthmani text', () => {
+    // As while the IndoPak words load: the face follows the text served.
+    mockSettings.mushafRenderer = 'dk_indopak';
+    setStockDrawingSupported(true);
+
+    renderIcon();
+
+    expect(mockJust.asks.map(ask => ask.fontFamily)).toEqual([V2]);
+  });
+});
 
 describe('the page icon before the fonts are there', () => {
   it('asks for no layout and draws nothing', () => {

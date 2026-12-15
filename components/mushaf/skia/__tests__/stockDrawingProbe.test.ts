@@ -2,7 +2,7 @@
 /**
  * The check that this build's Skia draws a line of the stock layout right
  * (stockDrawingProbe.ts): four relations between widths of one line of text,
- * and what a failure does.
+ * checked for each family on the text it draws, and what a failure does.
  *
  * Skia's ParagraphBuilder is a model of SkParagraph here, in the terms the
  * stock layout rests on. In font units (1000 to the em): a letter is 510
@@ -16,7 +16,9 @@
  *  4. adds a block's `wordSpacing` after a space where the space and the
  *     block before it both carry one.
  * `mockSkia` breaks each of these in turn, 3 and 4 also for one only of the
- * two ways the probe cuts its line (a block a letter, a block a word).
+ * two ways the probe cuts its line (a block a letter, a block a word), and
+ * the first also for one family only. stockDrawingProbe.canvaskit.test.ts
+ * runs the check on a real Skia.
  */
 
 interface MockStyle {
@@ -40,6 +42,8 @@ interface MockBuilt {
 const mockSkia = {
   /** Font units the override takes. */
   overrideUnits: 0,
+  /** The one family the override takes them in, or null for every family. */
+  overrideFamily: null as string | null,
   /** Every advance set at a whole px, as hinted text is. */
   wholePixelAdvances: false,
   /** Px lost where one block meets the next: blocks shaped apart. */
@@ -60,10 +64,14 @@ const mockSkia = {
   built: [] as MockBuilt[],
 };
 
-function mockUnitsOf(char: string): number {
+function mockUnitsOf(char: string, family: string | undefined): number {
   const code = char.charCodeAt(0);
   if (char === ' ') return 100;
-  if (code === 0x202e) return mockSkia.overrideUnits;
+  if (code === 0x202e) {
+    const takesRoom =
+      mockSkia.overrideFamily === null || family === mockSkia.overrideFamily;
+    return takesRoom ? mockSkia.overrideUnits : 0;
+  }
   if (code === 0x06dd) return 1200;
   if (code >= 0x0660 && code <= 0x0669) return 0;
   if ((code >= 0x064b && code <= 0x065f) || code === 0x0670) return 0;
@@ -81,7 +89,8 @@ function mockWidthOf(blocks: MockBlock[]): number {
   blocks.forEach((block, index) => {
     const size = block.style.fontSize ?? 0;
     for (const char of block.text) {
-      const advance = (mockUnitsOf(char) * size) / 1000;
+      const advance =
+        (mockUnitsOf(char, block.style.fontFamilies?.[0]) * size) / 1000;
       width += mockSkia.wholePixelAdvances ? Math.round(advance) : advance;
     }
     if (
@@ -185,10 +194,12 @@ import {RLO, stockFamilies} from '@/services/mushaf/dkStockLayout';
 import {
   checkStockDrawing,
   probeStockDrawing,
+  probeTextOf,
   PROBE_TOLERANCE,
 } from '../stockDrawingProbe';
 
 const V2 = 'DigitalKhattV2';
+const INDOPAK = 'DigitalKhattIndoPak';
 const FONT_MGR = {fonts: 'loaded'} as never;
 
 const textOf = (built: MockBuilt) =>
@@ -198,6 +209,7 @@ let warn: jest.SpyInstance;
 
 beforeEach(() => {
   mockSkia.overrideUnits = 0;
+  mockSkia.overrideFamily = null;
   mockSkia.wholePixelAdvances = false;
   mockSkia.seamLoss = 0;
   mockSkia.seamLossAt = 'everyBlock';
@@ -218,9 +230,30 @@ describe('on a Skia that draws a stock line right', () => {
   });
 
   it('passes for every family of the stock layout, with no warning and no report', () => {
-    expect(probeStockDrawing(FONT_MGR)).toBe(true);
+    expect(probeStockDrawing(FONT_MGR)).toEqual([V2, INDOPAK]);
     expect(warn).not.toHaveBeenCalled();
     expect(mockCaptureMessage).not.toHaveBeenCalled();
+  });
+
+  it('checks each family on the text it draws', () => {
+    probeStockDrawing(FONT_MGR);
+
+    for (const family of [V2, INDOPAK]) {
+      const {line, word} = probeTextOf(family);
+      const built = mockSkia.built.filter(paragraph =>
+        paragraph.blocks.every(block =>
+          block.style.fontFamilies?.includes(family),
+        ),
+      );
+      // The word with and without the override, the line whole at two sizes
+      // and cut four ways.
+      expect(built).toHaveLength(8);
+      for (const paragraph of built) {
+        expect([word, RLO + word, RLO + line]).toContain(textOf(paragraph));
+      }
+    }
+    expect(probeTextOf(INDOPAK).line).not.toBe(probeTextOf(V2).line);
+    expect(probeTextOf(INDOPAK).line).toMatch(/ ۝٣ۙ /);
   });
 
   it('measures right-to-left paragraphs in the family and the fonts given, and gives each back', () => {
@@ -413,22 +446,47 @@ describe('on a Skia that does not', () => {
     ['blocks', {seamLoss: 0.5}],
     ['gaps', {gaps: 'none'}],
   ] as const)(
-    'keeps the older layout on a failed %s check: false, one warning, one report',
+    'keeps the older layout on a failed %s check: no family, a warning and a report for each',
     (check, broken) => {
       Object.assign(mockSkia, broken);
-      const failure = checkStockDrawing(FONT_MGR, V2);
-      expect(failure?.check).toBe(check);
+      const failures = [V2, INDOPAK].map(family =>
+        checkStockDrawing(FONT_MGR, family),
+      );
+      expect(failures.map(failure => failure?.check)).toEqual([check, check]);
 
-      expect(probeStockDrawing(FONT_MGR)).toBe(false);
+      expect(probeStockDrawing(FONT_MGR)).toEqual([]);
+
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(mockCaptureMessage).toHaveBeenCalledTimes(2);
+      [V2, INDOPAK].forEach((family, index) => {
+        expect(warn.mock.calls[index][0]).toContain(family);
+        expect(warn.mock.calls[index][1]).toEqual(failures[index]);
+        expect(mockCaptureMessage).toHaveBeenNthCalledWith(
+          index + 1,
+          'stock-drawing-unsupported',
+          {level: 'warning', extra: {fontFamily: family, ...failures[index]}},
+        );
+      });
+    },
+  );
+
+  it.each([V2, INDOPAK])(
+    'keeps the older layout for %s alone where only its line is drawn wrong',
+    family => {
+      mockSkia.overrideUnits = 300;
+      mockSkia.overrideFamily = family;
+
+      expect(probeStockDrawing(FONT_MGR)).toEqual(
+        [V2, INDOPAK].filter(other => other !== family),
+      );
 
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain(V2);
-      expect(warn.mock.calls[0][1]).toEqual(failure);
+      expect(warn.mock.calls[0][0]).toContain(family);
       expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
-      expect(mockCaptureMessage).toHaveBeenCalledWith(
-        'stock-drawing-unsupported',
-        {level: 'warning', extra: {fontFamily: V2, ...failure}},
-      );
+      expect(mockCaptureMessage.mock.calls[0][1].extra).toMatchObject({
+        fontFamily: family,
+        check: 'override',
+      });
     },
   );
 });
@@ -445,7 +503,7 @@ describe('where the failure cannot be reported', () => {
         throw new Error('no report');
       });
 
-      expect(probeStockDrawing(FONT_MGR)).toBe(false);
+      expect(probeStockDrawing(FONT_MGR)).toEqual([]);
     },
   );
 });
@@ -461,27 +519,30 @@ describe('on a Skia that throws', () => {
   it('keeps the older layout and reports the error, without throwing', () => {
     mockSkia.thrown = {value: new Error('no paragraph builder')};
 
-    expect(probeStockDrawing(FONT_MGR)).toBe(false);
+    expect(probeStockDrawing(FONT_MGR)).toEqual([]);
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][1]).toBe(mockSkia.thrown.value);
-    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
-    expect(mockCaptureMessage).toHaveBeenCalledWith(
-      'stock-drawing-unsupported',
-      {
-        level: 'warning',
-        extra: {fontFamily: V2, error: 'Error: no paragraph builder'},
-      },
-    );
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(2);
+    [V2, INDOPAK].forEach((family, index) => {
+      expect(warn.mock.calls[index][1]).toBe(mockSkia.thrown?.value);
+      expect(mockCaptureMessage).toHaveBeenNthCalledWith(
+        index + 1,
+        'stock-drawing-unsupported',
+        {
+          level: 'warning',
+          extra: {fontFamily: family, error: 'Error: no paragraph builder'},
+        },
+      );
+    });
   });
 
   it.each([undefined, null])('takes a thrown %p as a failure too', value => {
     mockSkia.thrown = {value};
 
-    expect(probeStockDrawing(FONT_MGR)).toBe(false);
+    expect(probeStockDrawing(FONT_MGR)).toEqual([]);
 
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(2);
     const [, report] = mockCaptureMessage.mock.calls[0];
     expect(report.extra.fontFamily).toBe(V2);
     expect(typeof report.extra.error).toBe('string');
@@ -490,7 +551,7 @@ describe('on a Skia that throws', () => {
 });
 
 it('probes the families the stock layout is meant for', () => {
-  expect(stockFamilies()).toEqual([V2]);
+  expect(stockFamilies()).toEqual([V2, INDOPAK]);
   probeStockDrawing(FONT_MGR);
   const families = new Set(
     mockSkia.built.flatMap(built =>

@@ -14,6 +14,11 @@
  * 1441 on the 1441H print's, in the same face as Madani 1421), with the
  * layout of the other lines.
  *
+ * The face a page draws follows the text it is served (pageText), not the
+ * renderer: under renderer dk_indopak the IndoPak face draws the IndoPak text
+ * and nothing else, so the Uthmani words served until the IndoPak text has
+ * loaded, or after it fails, are drawn in Madani 1421's face.
+ *
  * Both renderers also band the words a Quran search matched (the word flash,
  * chained after the recitation highlights in SkiaPage and in
  * MushafPageContent, the page of ContinuousMushafView).
@@ -37,6 +42,8 @@ import type {FixtureDb} from '@/services/mushaf/__fixtures__/rewayahOverlayFixtu
 type MockDKLine = DKLine;
 type MockRewayahId = RewayahId;
 type MockFixtureDb = FixtureDb;
+/** The text the fake data service serves the pages (its pageText). */
+const mockPageText = {current: 'uthmani' as 'uthmani' | 'indopak'};
 interface MockStyle {
   fontFamilies?: string[];
   fontFeatures?: {name: string; value: number}[];
@@ -200,6 +207,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   const service = {
     get rewayah() {
       return base.rewayah;
+    },
+    get pageText() {
+      return mockPageText.current;
     },
     get initialized() {
       return identity !== null;
@@ -661,6 +671,48 @@ describe.each([
     commit('warsh');
     commit('hafs');
     expect(mockSkia.canvasMounts).toBe(1);
+  });
+});
+
+describe.each([
+  ['SkiaPage', skiaPage],
+  ['ContinuousMushafView', continuousView],
+])('%s: the face follows the text served', (_name, view) => {
+  afterEach(() => {
+    mockPageText.current = 'uthmani';
+  });
+
+  const fonts = () => [...new Set(mockSkia.paragraphs.map(p => p.font))];
+
+  it('draws the IndoPak face for the IndoPak text only, under renderer dk_indopak', () => {
+    act(() => {
+      useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
+    });
+    // The IndoPak text has not loaded: the Uthmani words, in Madani 1421's
+    // face.
+    mount(view());
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    expect(fonts()).toEqual(['DigitalKhattV2']);
+
+    // It has loaded and is served.
+    mockSkia.paragraphs.length = 0;
+    act(() => {
+      mockPageText.current = 'indopak';
+      dk.notify();
+    });
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    expect(fonts()).toEqual(['DigitalKhattIndoPak']);
+    expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
+
+    // A read of it failed: the Uthmani words again, in Madani 1421's face.
+    mockSkia.paragraphs.length = 0;
+    act(() => {
+      mockPageText.current = 'uthmani';
+      dk.notify();
+    });
+    expect(mockSkia.paragraphs.length).toBeGreaterThan(0);
+    expect(fonts()).toEqual(['DigitalKhattV2']);
+    expect(mispairedParagraphs(mockSkia.paragraphs)).toEqual([]);
   });
 });
 

@@ -83,6 +83,8 @@ const mockPage = {
   /** The layout of each line; a line with none is not drawn. */
   layout: [] as unknown[],
   identity: 'hafs@1',
+  /** The text the page is served (getPageText): its face follows it. */
+  text: 'uthmani' as 'uthmani' | 'indopak',
   listeners: new Set<() => void>(),
 };
 /** Where each stand-in SkiaLine draws its paragraph (its xPos). */
@@ -262,7 +264,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       };
     },
   },
-  getRewayahFontFamily: () => 'DigitalKhattV2',
+  // Hafs has no family of its own: the page's comes from the font setting
+  // and the text served.
+  getRewayahFontFamily: () => null,
 }));
 jest.mock('@/services/mushaf/MushafLayoutCacheService', () => ({
   mushafLayoutCacheService: {setPageLayout: () => undefined},
@@ -441,6 +445,7 @@ jest.mock('../pageOverlays', () => ({
   computeLineCharRuleMaps: () => null,
   computeLineTajweedMaps: () => null,
   computePageDiffBackgrounds: () => null,
+  getPageText: () => mockPage.text,
   getPageTextIdentity: () => mockPage.identity,
   isRewayahDiffPaintEnabled: () => false,
   isTajweedEnabled: () => false,
@@ -496,6 +501,7 @@ import {buildRenderConstants} from '../continuousRenderConstants';
 import {calculateLineYPositions, getMushafLayout} from '../../constants';
 import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
 import {
+  INDOPAK_MIN_LINE_PITCH,
   STOCK_LINE_UNITS,
   setStockDrawingSupported,
 } from '@/services/mushaf/dkStockLayout';
@@ -590,6 +596,7 @@ beforeEach(() => {
   mockLineProps.clear();
   mockLayoutAsks.length = 0;
   mockLineInfoFamilies.length = 0;
+  mockPage.text = 'uthmani';
 });
 
 // The stock switch is state of dkStockLayout: no test may leave it on.
@@ -1086,6 +1093,55 @@ describe('the text geometry of a page', () => {
     }
   });
 
+  // Its marks reach further below a line than the Madani text's
+  // (INDOPAK_MIN_LINE_PITCH).
+  it('SkiaPage sizes the IndoPak face for 1.8 em between lines', () => {
+    const INDOPAK = 'DigitalKhattIndoPak';
+    setStockDrawingSupported(true);
+    mockPage.text = 'indopak';
+    renderer = mount(
+      <SkiaPage
+        pageNumber={PAGE}
+        textColor="#111111"
+        dividerColor="#666666"
+        {...PAGED}
+        baseLineHeight={38}
+      />,
+    );
+
+    // Lines 38 px apart leave the Madani text its full size (1.70 em), and
+    // the IndoPak text less.
+    const madani = dkPageGeometry(PAGED.contentWidth, true, 38);
+    expect(madani).toEqual(dkPageGeometry(PAGED.contentWidth, true));
+    const geometry = dkPageGeometry(
+      PAGED.contentWidth,
+      true,
+      38,
+      INDOPAK_MIN_LINE_PITCH,
+    );
+    expect(geometry.fontSize).toBeCloseTo(38 / 1.8, 9);
+    expect(geometry.fontSize).toBeLessThan(madani.fontSize);
+
+    expect(mockLineProps.size).toBe(LINE_COUNT);
+    for (const props of mockLineProps.values()) {
+      expect(props).toEqual({
+        pageWidth: PAGED.contentWidth,
+        fontSize: geometry.fontSize,
+        margin: geometry.margin,
+        fontFamily: INDOPAK,
+      });
+    }
+    // The same 16,400 units a line: the letter size changes, not the layout.
+    expect(mockLayoutAsks.length).toBeGreaterThan(0);
+    for (const ask of mockLayoutAsks) {
+      expect(ask).toEqual({
+        ratio: 1000 / STOCK_LINE_UNITS,
+        page: PAGE,
+        fontFamily: INDOPAK,
+      });
+    }
+  });
+
   it.each(PAGES)(
     '$name asks for the width of each line in the family it draws',
     ({render}) => {
@@ -1124,14 +1180,34 @@ describe('the surah titles of MushafPageContent', () => {
     mockPage.layout = mockPage.lines.map(() => ({}));
     mockPage.identity = 'hafs@1';
   }
+  /** The families set the stock way once the start-up check passes them
+   *  (dkStockLayout.ts): Madani 1421 and Madani 1441 draw in the first,
+   *  IndoPak's text in the second. */
+  const STOCK = [
+    {name: 'Madani 1421 and Madani 1441', fontFamily: 'DigitalKhattV2'},
+    {name: 'IndoPak', fontFamily: 'DigitalKhattIndoPak'},
+  ];
   /** The families, and the stock switch, of pages not set the stock way. */
-  const OLDER = [
+  const OLDER: {
+    name: string;
+    fontFamily: string;
+    stockOn: boolean | readonly string[];
+  }[] = [
     {name: 'Madani 1405', fontFamily: 'DigitalKhattV1', stockOn: true},
-    {name: 'IndoPak', fontFamily: 'DigitalKhattIndoPak', stockOn: true},
     {
       name: 'Madani 1421 with the stock layout off',
       fontFamily: 'DigitalKhattV2',
       stockOn: false,
+    },
+    {
+      name: 'IndoPak with the stock layout off',
+      fontFamily: 'DigitalKhattIndoPak',
+      stockOn: false,
+    },
+    {
+      name: 'IndoPak whose start-up check failed, beside Madani 1421 whose passed',
+      fontFamily: 'DigitalKhattIndoPak',
+      stockOn: ['DigitalKhattV2'],
     },
   ];
   const renderPage = (pageNumber: number, fontFamily: string) => (
@@ -1174,21 +1250,23 @@ describe('the surah titles of MushafPageContent', () => {
     renderer = undefined;
   });
 
-  // Page 2 is the first page with a page above it.
-  it.each([2, PAGE])(
-    'tells a title that opens page %i, in a family set the stock way, of the last line of the page above',
-    pageNumber => {
-      setStockDrawingSupported(true);
-      renderer = mount(renderPage(pageNumber, 'DigitalKhattV2'));
-      expect(mockHeaders.size).toBe(2);
-      expect(titles()).toEqual({opening: true, fourthLine: true});
-    },
-  );
+  describe.each(STOCK)('$name, set the stock way', ({fontFamily}) => {
+    // Page 2 is the first page with a page above it.
+    it.each([2, PAGE])(
+      'tells a title that opens page %i of the last line of the page above',
+      pageNumber => {
+        setStockDrawingSupported(true);
+        renderer = mount(renderPage(pageNumber, fontFamily));
+        expect(mockHeaders.size).toBe(2);
+        expect(titles()).toEqual({opening: true, fourthLine: true});
+      },
+    );
 
-  it('tells a title that opens page 1 of none: no page is above it', () => {
-    setStockDrawingSupported(true);
-    renderer = mount(renderPage(1, 'DigitalKhattV2'));
-    expect(titles()).toEqual({opening: false, fourthLine: true});
+    it('tells a title that opens page 1 of none: no page is above it', () => {
+      setStockDrawingSupported(true);
+      renderer = mount(renderPage(1, fontFamily));
+      expect(titles()).toEqual({opening: false, fourthLine: true});
+    });
   });
 
   it.each(OLDER)(
@@ -1200,10 +1278,7 @@ describe('the surah titles of MushafPageContent', () => {
     },
   );
 
-  it.each([
-    {name: 'Madani 1421', fontFamily: 'DigitalKhattV2', stockOn: true},
-    ...OLDER,
-  ])(
+  it.each([...STOCK.map(family => ({...family, stockOn: true})), ...OLDER])(
     '$name: tells a title on the second line of a page of the line above it',
     ({fontFamily, stockOn}) => {
       titleOnSecondLine();
@@ -1214,15 +1289,39 @@ describe('the surah titles of MushafPageContent', () => {
     },
   );
 
-  it('tells a title that opens a page anew when the page, on screen, switches family', () => {
-    // The vertical list is keyed by its width only (main.tsx): a switch of
-    // family draws the pages it has again, with the new family.
+  it.each(STOCK)(
+    'tells a title that opens a page anew when the page, on screen, switches family ($name)',
+    ({fontFamily}) => {
+      // The vertical list is keyed by its width only (main.tsx): a switch of
+      // family draws the pages it has again, with the new family.
+      setStockDrawingSupported(true);
+      renderer = mount(renderPage(PAGE, 'DigitalKhattV1'));
+      expect(titles().opening).toBe(false);
+      act(() => renderer?.update(renderPage(PAGE, fontFamily)));
+      expect(titles().opening).toBe(true);
+      act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattV1')));
+      expect(titles().opening).toBe(false);
+    },
+  );
+
+  it('tells a title that opens a page anew as the IndoPak text replaces the Uthmani words it waited on', () => {
+    // Under IndoPak the page draws the Uthmani words in DigitalKhattV2 until
+    // the IndoPak text has loaded, then that text in its own face: both are
+    // set the stock way when both pass the start-up check, and the title
+    // keeps its inset; where only DigitalKhattV2 passed, the IndoPak face
+    // keeps the older layout and the title its place at the top of its line.
     setStockDrawingSupported(true);
-    renderer = mount(renderPage(PAGE, 'DigitalKhattV1'));
-    expect(titles().opening).toBe(false);
-    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattV2')));
+    renderer = mount(renderPage(PAGE, 'DigitalKhattV2'));
     expect(titles().opening).toBe(true);
-    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattV1')));
+    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattIndoPak')));
+    expect(titles().opening).toBe(true);
+
+    act(() => renderer?.unmount());
+    mockHeaders.clear();
+    setStockDrawingSupported(['DigitalKhattV2']);
+    renderer = mount(renderPage(PAGE, 'DigitalKhattV2'));
+    expect(titles().opening).toBe(true);
+    act(() => renderer?.update(renderPage(PAGE, 'DigitalKhattIndoPak')));
     expect(titles().opening).toBe(false);
   });
 });

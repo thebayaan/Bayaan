@@ -10,6 +10,8 @@ import {slotTajweedSegments} from '@/utils/quranWordPositions';
  * The tajweed data is the Hafs QPC set (keyed by Hafs verse/word position), so
  * it is only ever painted on Hafs text: for any other rewayah in the active
  * DK words cache this returns null.
+ * @ai So too while the page lines draw DigitalKhatt's IndoPak text
+ * (renderer dk_indopak): its words are not the QPC words the rules index.
  *
  * For each line, we:
  * 1. Lay out the line's word slots with the shared span model (blank slots
@@ -25,6 +27,7 @@ export function getLineTajweedMap(
   indexedTajweedData: IndexedTajweedData,
 ): Map<number, string> | null {
   if (digitalKhattDataService.rewayah !== 'hafs') return null;
+  if (digitalKhattDataService.pageText === 'indopak') return null; // @ai
 
   const line = digitalKhattDataService.getPageLines(pageNumber)[lineIndex];
   const spans = getLineWordSpans(line, digitalKhattDataService);

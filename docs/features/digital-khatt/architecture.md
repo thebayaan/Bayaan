@@ -4,7 +4,7 @@ This document explains where Digital Khatt fits in the app, how it initializes, 
 
 ## Scope
 
-Digital Khatt applies only to the Uthmani Mushaf mode (`arabicFontFamily !== 'Indopak'`).
+Digital Khatt draws the mushaf page of the Madani 1405, Madani 1421, Madani 1441 and IndoPak options (`dk_v1`, `dk_v2`, `dk_1441`, `dk_indopak`), and Mushaf 1440's pages of a rewayah other than Hafs. Madani 1441 draws Madani 1421's face on the 1441H print's lines, and IndoPak draws DigitalKhatt's own IndoPak text in its IndoPak face: see the Madani 1441 and IndoPak sections of `stock-layout.md`.
 
 Main entrypoint:
 
@@ -22,10 +22,10 @@ Core implementation:
 
 At runtime, the stack is:
 
-1. `MushafViewer` decides Uthmani vs Indopak.
-2. In Uthmani mode, `UthmaniPageView` renders:
-   - `SkiaPage` for ayah + basmallah rows
-   - RN `Text` overlay for surah headers (`surah_name` rows)
+1. `MushafViewer` decides between Digital Khatt and Mushaf 1440 (`useDrawsQCF`).
+2. For Digital Khatt, the paged view's `DKPageView` renders `SkiaPage`, and the vertical view (`ContinuousMushafView`) renders `MushafPageContent`. Each draws a page in Skia:
+   - ayah and basmallah rows with `SkiaLine`
+   - surah headers (`surah_name` rows) with `SkiaSurahHeader`
 3. `SkiaPage` obtains page lines from `DigitalKhattDataService`.
 4. `SkiaPage` fetches per-line justification from `JustService` cache or computes it.
 5. Each line is drawn by `SkiaLine` as a Skia `Paragraph` with per-char feature overrides.

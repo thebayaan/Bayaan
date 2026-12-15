@@ -174,6 +174,7 @@ import {
   clampBandToSlot,
   clampRectToBand,
   fitWordSize,
+  fontSpaceWidth,
   isNaturalWidthLine,
   naturalJustification,
   justifiedLineStrut,
@@ -256,6 +257,23 @@ describe('justifiedSpace helpers', () => {
     // 1 px more is 10 more font size (the space is a tenth of the size).
     expect(justifiedSpaceFontSize(20, 150, 1)).toBeCloseTo(40);
     expect(justifiedSpaceFontSize(20, 150, -0.5)).toBeCloseTo(25);
+  });
+
+  it('sizes a space of the IndoPak face, whose own space is twice as wide', () => {
+    expect(fontSpaceWidth('DigitalKhattIndoPak')).toBe(200);
+    expect(fontSpaceWidth('DigitalKhattV2')).toBe(100);
+    expect(fontSpaceWidth('DigitalKhattV1')).toBe(100);
+    // SPACEWIDTH stands for the face's own space: its own size.
+    expect(justifiedSpaceFontSize(20, 100, 0, 200)).toBe(20);
+    // 50 units over it: a quarter wider than its 200.
+    expect(justifiedSpaceFontSize(20, 150, 0, 200)).toBe(25);
+    // A px at 20 px an em is 50 units: a quarter of the space again.
+    expect(justifiedSpaceFontSize(20, 100, 1, 200)).toBeCloseTo(25);
+    expect(justifiedSpaceFontSize(20, -400, 0, 200)).toBeGreaterThan(0);
+    // The Madani faces as before.
+    expect(
+      justifiedSpaceFontSize(20, 150, 0, fontSpaceWidth('DigitalKhattV2')),
+    ).toBe(justifiedSpaceFontSize(20, 150));
   });
 
   it('never takes a space to or below zero', () => {
@@ -393,6 +411,14 @@ describe('SkiaLine justified spaces', () => {
     }
     expect(p.chunks.map(c => c.text).join('')).toBe(LINE);
     expect(p.width).toBe(122);
+  });
+
+  it("sets each space of an IndoPak line over the face's own space", () => {
+    renderLine(WIDENED, {fontFamily: 'DigitalKhattIndoPak'});
+
+    // 150 and 300 units are 50 and 200 over SPACEWIDTH; the face's own space
+    // is 200 units: 1.25x and 2x the words' 20.
+    expect(spaceSizes(mockSkia.built[0])).toEqual([25, 25, 40]);
   });
 
   it('pins the line box with a forced strut at the words size', () => {

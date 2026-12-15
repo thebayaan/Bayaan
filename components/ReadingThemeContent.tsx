@@ -24,7 +24,12 @@ import {
 import {useTheme} from '@/hooks/useTheme';
 import {Theme, ThemeMode} from '@/utils/themeUtils';
 import Color from 'color';
-import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+// @ai-start
+import {
+  getDkFontFamily,
+  useMushafSettingsStore,
+} from '@/store/mushafSettingsStore';
+// @ai-end
 import {
   LIGHT_READING_THEMES,
   DARK_READING_THEMES,
@@ -171,12 +176,14 @@ export const ReadingThemeContent: React.FC<ReadingThemeContentProps> = ({
   // @ai-end
 
   // Skia font setup for the preview
-  const dkFontFamily =
-    mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : mushafRenderer === 'dk_v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2';
+  // @ai-start
+  // The preview's verses are the Uthmani words (getVerseText): in Madani 1421
+  // under IndoPak too, whose face draws the IndoPak text of the page only.
+  const dkFontFamily = getDkFontFamily(
+    mushafRenderer,
+    digitalKhattDataService.rewayah,
+  );
+  // @ai-end
   const fontsReady =
     mushafPreloadService.initialized && digitalKhattDataService.initialized;
   const subscribedFontMgr = useMushafFontMgr();

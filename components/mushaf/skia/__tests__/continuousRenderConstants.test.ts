@@ -5,7 +5,8 @@
  * width, the letter size, and the ratio a page is justified for) is
  * dkPageGeometry's: the older layout's numbers as they were, and for a family
  * set the stock way a line of 16,400 font units, its letters sized for the
- * distance between the lines the view draws.
+ * distance between the lines the view draws: the family's least line distance
+ * (stockMinLinePitch), 1.683 em, or 1.8 em for the IndoPak text.
  */
 
 // The reference constants live beside the text service, which loads the data
@@ -21,6 +22,7 @@ import {
 } from '../continuousRenderConstants';
 import {FONTSIZE, MARGIN, PAGE_WIDTH} from '@/services/mushaf/QuranTextService';
 import {
+  INDOPAK_MIN_LINE_PITCH,
   STOCK_LINE_UNITS,
   STOCK_MIN_LINE_PITCH,
 } from '@/services/mushaf/dkStockLayout';
@@ -172,6 +174,56 @@ describe('a family set the stock way', () => {
       expect(besideTheText(buildRenderConstants(metrics, true))).toEqual(
         besideTheText(buildRenderConstants(metrics)),
       );
+    },
+  );
+});
+
+describe('the IndoPak family, whose marks reach further below a line', () => {
+  it('sizes its letters for 1.8 em between lines on a phone, where the Madani text keeps its full size', () => {
+    const madani = buildRenderConstants(PHONE, true);
+    const indoPak = buildRenderConstants(PHONE, true, INDOPAK_MIN_LINE_PITCH);
+
+    // The lines of this screen: 37.7 px apart, 1.72 em of the full size.
+    const pitch = madani.baseLineHeight / madani.skiaFontSize;
+    expect(pitch).toBeGreaterThan(STOCK_MIN_LINE_PITCH);
+    expect(pitch).toBeLessThan(INDOPAK_MIN_LINE_PITCH);
+    expect(buildRenderConstants(PHONE, true, STOCK_MIN_LINE_PITCH)).toEqual(
+      madani,
+    );
+
+    expect(indoPak.skiaFontSize).toBeCloseTo(
+      indoPak.baseLineHeight / INDOPAK_MIN_LINE_PITCH,
+      9,
+    );
+    expect(indoPak.skiaFontSize).toBeLessThan(madani.skiaFontSize);
+    expect(indoPak.lineWidth).toBeLessThan(madani.lineWidth);
+    expect(unitsOnLine(indoPak)).toBeCloseTo(STOCK_LINE_UNITS, 6);
+    // The same ratio: one justification of a page serves both sizes.
+    expect(indoPak.fontSizeLineWidthRatio).toBe(madani.fontSizeLineWidthRatio);
+    expect(besideTheText(indoPak)).toEqual(besideTheText(madani));
+  });
+
+  it('keeps the size of the older layout as its floor, on a compact phone', () => {
+    // 33.5 px between lines: 1.8 em of 18.6 px, under the older 19.4.
+    const older = buildRenderConstants(COMPACT_PHONE);
+    const indoPak = buildRenderConstants(
+      COMPACT_PHONE,
+      true,
+      INDOPAK_MIN_LINE_PITCH,
+    );
+
+    expect(indoPak.baseLineHeight / INDOPAK_MIN_LINE_PITCH).toBeLessThan(
+      older.skiaFontSize,
+    );
+    expect(indoPak.skiaFontSize).toBe(older.skiaFontSize);
+  });
+
+  it.each(SCREENS)(
+    'leaves the older layout as it was, on %s',
+    (_screen, metrics) => {
+      expect(
+        buildRenderConstants(metrics, false, INDOPAK_MIN_LINE_PITCH),
+      ).toEqual(buildRenderConstants(metrics));
     },
   );
 });

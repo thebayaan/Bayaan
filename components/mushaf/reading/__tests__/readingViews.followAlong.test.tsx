@@ -330,10 +330,11 @@ describe.each(Object.keys(views))('%s', name => {
     expect(active()).toEqual([]);
   });
 
-  it('keeps the reader font for Hafs and never draws a rewayah with IndoPak', () => {
+  it('draws the Uthmani words in V2 under IndoPak, for Hafs and for a rewayah', () => {
     useMushafSettingsStore.setState({mushafRenderer: 'dk_indopak'});
     render();
-    expect(rows().get('2:1')!.dkFontFamily).toBe('DigitalKhattIndoPak');
+    // The IndoPak face draws only the mushaf page's IndoPak text.
+    expect(rows().get('2:1')!.dkFontFamily).toBe('DigitalKhattV2');
     act(() => renderer?.unmount());
     mockVerseItems.length = 0;
     // a state the settings gating forbids, e.g. restored from an old version

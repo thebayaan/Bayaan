@@ -7,7 +7,8 @@
  * `fontSizeLineWidthRatio` is part of the key every page layout is cached
  * under. The stock layout sets a line of STOCK_LINE_UNITS in the same column,
  * and sizes its letters (and the column) down where the page's lines are too
- * close to each other for them.
+ * close to each other for them: closer than the family's least line distance
+ * (stockMinLinePitch), 1.683 em, or 1.8 em for the IndoPak text.
  */
 
 // The reference constants live beside the text service, which loads the data
@@ -16,7 +17,11 @@ jest.mock('../DigitalKhattDataService', () => ({digitalKhattDataService: {}}));
 
 import {dkPageGeometry, type DkPageGeometry} from '../dkPageGeometry';
 import {FONTSIZE, MARGIN, PAGE_WIDTH} from '../QuranTextService';
-import {STOCK_LINE_UNITS, STOCK_MIN_LINE_PITCH} from '../dkStockLayout';
+import {
+  INDOPAK_MIN_LINE_PITCH,
+  STOCK_LINE_UNITS,
+  STOCK_MIN_LINE_PITCH,
+} from '../dkStockLayout';
 
 /** The expressions SkiaPage, the vertical view and the page icon each had. */
 function olderGeometry(contentWidth: number): DkPageGeometry {
@@ -192,5 +197,65 @@ describe('the stock layout, where the lines are closer than 1.683 em', () => {
     expect(below.fontSize).toBeCloseTo(full.fontSize, 5);
     expect(below.lineWidth).toBeCloseTo(full.lineWidth, 4);
     expect(below.margin).toBeCloseTo(full.margin, 4);
+  });
+});
+
+describe('the stock layout of a family that asks for more room between lines', () => {
+  // The IndoPak text, 1.8 em (stockMinLinePitch). 384 px wide: the older
+  // letters are 20.33 px, the full stock ones 22.31.
+  const WIDTH = 384;
+  const older = olderGeometry(WIDTH);
+  const full = dkPageGeometry(WIDTH, true);
+  const indoPak = (linePitch?: number) =>
+    dkPageGeometry(WIDTH, true, linePitch, INDOPAK_MIN_LINE_PITCH);
+
+  it('takes 1.683 em when no family distance is given', () => {
+    for (const linePitch of [undefined, 30, 36, 38, 40, 400]) {
+      expect(dkPageGeometry(WIDTH, true, linePitch)).toEqual(
+        dkPageGeometry(WIDTH, true, linePitch, STOCK_MIN_LINE_PITCH),
+      );
+    }
+  });
+
+  it('sizes the letters for 1.8 em between lines where 1.683 em leaves them their full size', () => {
+    // 38 px between lines: 1.70 em of the full size.
+    expect(38 / full.fontSize).toBeGreaterThan(STOCK_MIN_LINE_PITCH);
+    expect(38 / full.fontSize).toBeLessThan(INDOPAK_MIN_LINE_PITCH);
+    expect(dkPageGeometry(WIDTH, true, 38)).toEqual(full);
+
+    const pitched = indoPak(38);
+    expect(pitched.fontSize).toBeCloseTo(38 / 1.8, 9);
+    expect(pitched.fontSize).toBeLessThan(full.fontSize);
+    expect(pitched.fontSize).toBeGreaterThan(older.fontSize);
+    // The column narrows with them, in the middle of the content; the line
+    // holds 16,400 units, for the same ratio.
+    expect(unitsOnLine(pitched)).toBeCloseTo(STOCK_LINE_UNITS, 6);
+    expect(pitched.lineWidth).toBeLessThan(full.lineWidth);
+    expect(pitched.margin * 2 + pitched.lineWidth).toBeCloseTo(WIDTH, 9);
+    expect(pitched.fontSizeLineWidthRatio).toBe(full.fontSizeLineWidthRatio);
+  });
+
+  it('keeps the full size where the lines are 1.8 em apart or more', () => {
+    expect(indoPak()).toEqual(full);
+    expect(indoPak(full.fontSize * INDOPAK_MIN_LINE_PITCH + 0.01)).toEqual(
+      full,
+    );
+    expect(indoPak(400)).toEqual(full);
+  });
+
+  it('never sets the letters under the size of the older layout', () => {
+    // 36 px between lines: 1.8 em of 20 px, under the older 20.33.
+    expect(36 / INDOPAK_MIN_LINE_PITCH).toBeLessThan(older.fontSize);
+    for (const linePitch of [36, 30, 0.5]) {
+      expect(indoPak(linePitch).fontSize).toBe(older.fontSize);
+    }
+  });
+
+  it('leaves the older layout as it was', () => {
+    for (const width of WIDTHS) {
+      expect(dkPageGeometry(width, false, 38, INDOPAK_MIN_LINE_PITCH)).toEqual(
+        olderGeometry(width),
+      );
+    }
   });
 });

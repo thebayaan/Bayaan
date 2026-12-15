@@ -17,7 +17,12 @@ import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {GestureDetector} from 'react-native-gesture-handler';
 import {quranTextService} from '@/services/mushaf/QuranTextService'; // @ai
 import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry'; // @ai
-import {usesStockLayout} from '@/services/mushaf/dkStockLayout'; // @ai
+// @ai-start
+import {
+  stockMinLinePitch,
+  usesStockLayout,
+} from '@/services/mushaf/dkStockLayout';
+// @ai-end
 import {
   JustService,
   type JustResultByLine,
@@ -50,6 +55,7 @@ import {
   computeLineCharRuleMaps,
   computeLineTajweedMaps,
   computePageDiffBackgrounds,
+  getPageText, // @ai
   getPageTextIdentity, // @ai
   isRewayahDiffPaintEnabled,
   isTajweedEnabled,
@@ -185,13 +191,17 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // The font family comes first: where the text column sits and how large its
   // letters are depend on it (dkPageGeometry.ts).
   const uthmaniFont = useMushafSettingsStore(s => s.uthmaniFont);
-  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const rewayah = useMushafSettingsStore(s => s.rewayah);
+  // The IndoPak face draws the IndoPak text, and only that (getPageText).
+  const pageText = useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    getPageText,
+  );
   const fontFamily =
     getRewayahFontFamily(
       rewayah as Parameters<typeof getRewayahFontFamily>[0],
     ) ??
-    (mushafRenderer === 'dk_indopak'
+    (pageText === 'indopak'
       ? 'DigitalKhattIndoPak'
       : uthmaniFont === 'v1'
         ? 'DigitalKhattV1'
@@ -204,6 +214,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     CONTENT_WIDTH,
     usesStockLayout(fontFamily),
     BASE_LINE_HEIGHT,
+    stockMinLinePitch(fontFamily),
   );
   // @ai-end
 
@@ -356,12 +367,19 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   // @ai-end
 
   // Get page lines for layout calculation
+  // @ai-start
+  // A fresh array per text: the char-offset hooks memo on it. getPageLines
+  // gives the same array whatever text the lines draw (a rewayah, or the
+  // IndoPak text of renderer dk_indopak), so the mistake, hidden-text,
+  // recitation and word-flash overlays below would keep the old text's
+  // offsets on a page that stays mounted.
   const pageLines = useMemo<DKLine[]>(
-    () => digitalKhattDataService.getPageLines(pageNumber),
+    () => [...digitalKhattDataService.getPageLines(pageNumber)],
     // textIdentity: re-read after a data reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pageNumber, textIdentity], // @ai
+    [pageNumber, textIdentity],
   );
+  // @ai-end
 
   // Compute layout if not already cached (first-launch race condition fallback)
   // @ai-start

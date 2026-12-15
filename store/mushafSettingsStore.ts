@@ -72,27 +72,28 @@ export function isRendererCompatibleWithRewayah(
   return rewayah === 'hafs' || renderer !== 'dk_indopak';
 }
 
-export type DkFontFamily =
-  | 'DigitalKhattV1'
-  | 'DigitalKhattV2'
-  | 'DigitalKhattIndoPak';
+/** The faces getDkFontFamily gives. The IndoPak face is not one: only the
+ *  mushaf page draws it, for the IndoPak text (see below). */
+export type DkFontFamily = 'DigitalKhattV1' | 'DigitalKhattV2';
 
 /**
  * Skia font family for drawing `rewayah` text under the user's renderer.
  * Surfaces that can show a rewayah other than the active mushaf one (a
  * reciter's rewayah in the player, a bookmark saved in another rewayah) must
- * use this rather than mapping the renderer directly: IndoPak draws Hafs only.
+ * use this rather than mapping the renderer directly.
  * qcf_v2 has no DigitalKhatt face of its own: its pages draw another
  * rewayah, and every DigitalKhatt surface its text, in Madani 1421.
+ * IndoPak: the IndoPak face draws DigitalKhatt's IndoPak text, which only the
+ * mushaf page shows (it picks its face from
+ * DigitalKhattDataService.pageText); every surface this serves shows the
+ * Uthmani words, in Madani 1421. So the rewayah changes no face now; it is
+ * kept for the callers, which name the rewayah of the text they show.
  */
 export function getDkFontFamily(
   renderer: MushafRenderer,
-  rewayah: RewayahId,
+  _rewayah: RewayahId,
 ): DkFontFamily {
   if (renderer === 'dk_v1') return 'DigitalKhattV1';
-  if (renderer === 'dk_indopak' && rewayah === 'hafs') {
-    return 'DigitalKhattIndoPak';
-  }
   return 'DigitalKhattV2';
 }
 

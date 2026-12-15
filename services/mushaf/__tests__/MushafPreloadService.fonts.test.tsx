@@ -77,11 +77,12 @@ jest.mock('@shopify/react-native-skia', () => ({
 }));
 
 // The stock drawing check builds paragraphs, which this Skia stand-in has
-// not (stockDrawingProbe.test.ts runs it). `result` is what it finds; each
-// call keeps the families of the provider it was given, and whether the
-// service showed its fonts to a reader by then.
+// not (stockDrawingProbe.test.ts runs it). `result` is what it finds: the
+// families it finds drawn right. Each call keeps the families of the
+// provider it was given, and whether the service showed its fonts to a
+// reader by then.
 const mockProbe = {
-  result: true,
+  result: ['DigitalKhattV2', 'DigitalKhattIndoPak'] as readonly string[],
   service: null as Service | null,
   calls: [] as {families: string[]; fontsShown: boolean}[],
 };
@@ -228,7 +229,7 @@ function readers(service: Service, probe: {current: Provider | null}) {
 beforeEach(() => {
   mockFonts.reads = [];
   mockFonts.failures.clear();
-  mockProbe.result = true;
+  mockProbe.result = ['DigitalKhattV2', 'DigitalKhattIndoPak'];
   mockProbe.service = null;
   mockProbe.calls = [];
   mockData.initialized = false;
@@ -441,14 +442,25 @@ describe('the stock layout of a family, settled when the fonts load', () => {
     for (const render of renders.filter(seen => seen.fonts)) {
       expect(render.stock).toBe(true);
     }
-    // Only the family the stock layout is meant for.
+    // Only the families the stock layout is meant for.
     expect(usesStockLayout('DigitalKhattV1')).toBe(false);
-    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(false);
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(true);
+  });
+
+  it('is on for the families the check passes, and only those', async () => {
+    const {service, usesStockLayout} = load();
+    mockProbe.result = ['DigitalKhattIndoPak'];
+
+    await run(service.initialize());
+
+    expect(service.state).toBe('ready');
+    expect(usesStockLayout('DigitalKhattIndoPak')).toBe(true);
+    expect(usesStockLayout(V2)).toBe(false);
   });
 
   it('stays off where the check fails, and the fonts are ready all the same', async () => {
     const {service, useMushafFontMgr, usesStockLayout} = load();
-    mockProbe.result = false;
+    mockProbe.result = [];
 
     await run(service.initialize());
     const {probe} = mount(useMushafFontMgr);
@@ -506,7 +518,7 @@ describe('the stock layout of a family, settled when the fonts load', () => {
     expect(usesStockLayout(V2)).toBe(true);
 
     // A check now would find otherwise: it is not asked.
-    mockProbe.result = false;
+    mockProbe.result = [];
     await run(service.initialize());
 
     expect(service.state).toBe('ready');

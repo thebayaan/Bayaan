@@ -12,7 +12,8 @@
  *   reference pages move (page 254), under an identity of their own;
  * - every other font serves the 1421H lines under the identity of before
  *   (MUSHAF_TABLES_SHA256), Mushaf 1440 included: its word map is of those
- *   lines;
+ *   lines; IndoPak too, with its own words added to that identity once they
+ *   load (DigitalKhattDataService.indopak.test.ts);
  * - no verse, and no surah, changes page;
  * - every rewayah is served on the 1441H lines, and one committed as the
  *   font changes is served under the identity of the lines the pages are on;
@@ -57,6 +58,7 @@ jest.mock('expo-localization', () => ({
 import {
   dataIdentityKey,
   DigitalKhattDataService,
+  getIndoPakTextIdentityKey,
   getRewayahDataIdentity,
   getRewayahDataIdentityKey,
 } from '../DigitalKhattDataService';
@@ -125,6 +127,13 @@ function servedPages(service: DigitalKhattDataService) {
 function expectedPages(layout: MushafLineLayout) {
   const pages = buildMushafLayout(layout).pageLines;
   return Array.from({length: 604}, (_, i) => pages.get(i + 1));
+}
+
+async function until(condition: () => boolean, what: string): Promise<void> {
+  for (let tries = 0; tries < 2000 && !condition(); tries++) {
+    await new Promise(resolve => setTimeout(resolve, 1));
+  }
+  if (!condition()) throw new Error(`Timed out waiting for ${what}`);
 }
 
 let consoleSpies: jest.SpyInstance[] = [];
@@ -275,7 +284,7 @@ describeWithSqlite('the pages follow the font', () => {
     expect(servedPages(service)).toEqual(expectedPages('1421'));
   });
 
-  it.each(['dk_v1', 'dk_indopak', 'qcf_v2'] as MushafRenderer[])(
+  it.each(['dk_v1', 'qcf_v2'] as MushafRenderer[])(
     '%s changes nothing: the 1421H lines, the same identity, no announcement',
     renderer => {
       expect(service.servedLineLayout).toBe('1421');
@@ -298,6 +307,29 @@ describeWithSqlite('the pages follow the font', () => {
       expect(servedPages(service)).toEqual(expectedPages('1421'));
     },
   );
+
+  it('IndoPak keeps the 1421H lines and announces none; its text adds its words to their identity', async () => {
+    expect(service.servedLineLayout).toBe('1421');
+    const identity1421 = service.getLayoutIdentityKey();
+    const announced = jest.fn();
+    const off = service.onLineLayoutChange(announced);
+
+    choose('dk_indopak');
+    await until(() => service.pageText === 'indopak', 'the IndoPak words');
+
+    expect(service.servedLineLayout).toBe('1421');
+    const indopakKey = service.getLayoutIdentityKey() ?? '';
+    expect(indopakKey).toBe(getIndoPakTextIdentityKey());
+    expect(indopakKey.startsWith(`${identity1421}.indopak-`)).toBe(true);
+    expect(indopakKey).toMatch(/\.indopak-[0-9a-f]{8}$/);
+    expect(servedPages(service)).toEqual(expectedPages('1421'));
+
+    choose('dk_v1');
+    off();
+    expect(announced).not.toHaveBeenCalled();
+    expect(service.pageText).toBe('uthmani');
+    expect(service.getLayoutIdentityKey()).toBe(identity1421);
+  });
 });
 
 describeWithSqlite('Madani 1421 (dk_v2)', () => {

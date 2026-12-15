@@ -4,8 +4,8 @@
  * (dkStockLayout.ts, stockLine.ts).
  *
  * The stock layout rests on behaviour of SkParagraph that none of its
- * interfaces promises. It is checked here on one line of text that holds a
- * verse number:
+ * interfaces promises. It is checked here, for each family, on one line of
+ * the text that family draws, a line that holds a verse number:
  *  1. a RIGHT-TO-LEFT OVERRIDE takes no room;
  *  2. the line's width follows its font size (a line is justified at
  *     FONTSIZE and drawn at the screen's size, with no fit pass after);
@@ -18,8 +18,9 @@
  * drawn line is: a block a letter (the finest cut, as where every letter has
  * another colour than the one before it) and a block a word.
  * MushafPreloadService runs it once on the loaded fonts, before a page can
- * draw. Where a check fails, or Skia throws, every family keeps the older
- * layout (setStockDrawingSupported), and the failure is reported.
+ * draw. A family whose check fails, or where Skia throws, keeps the older
+ * layout (setStockDrawingSupported), and the failure is reported; the other
+ * families are set the stock way all the same.
  */
 import * as Sentry from '@sentry/react-native';
 import {
@@ -34,7 +35,11 @@ import {
   quranTextService,
   SPACEWIDTH,
 } from '@/services/mushaf/QuranTextService';
-import {RLO, stockFamilies} from '@/services/mushaf/dkStockLayout';
+import {
+  INDOPAK_FAMILY,
+  RLO,
+  stockFamilies,
+} from '@/services/mushaf/dkStockLayout';
 import {buildStockParagraph} from './stockLine';
 
 /** 2:3 and the start of 2:4, as page 2 sets them: a verse number between
@@ -44,11 +49,47 @@ const PROBE_LINE =
 /** One word of it. */
 const PROBE_WORD = 'يُؤْمِنُونَ';
 
+/**
+ * The same words in DigitalKhatt's IndoPak text (dk_words_indopak.db, slots
+ * 2:3:6 to 2:4:4), as escapes: the text has a shadda before a fatha, and
+ * combining grapheme joiners around a hamza and a madda, which an editor that
+ * normalises Unicode would change. The space after its verse number follows
+ * a pause mark, so it is a space between words.
+ */
+const INDOPAK_PROBE_WORDS = [
+  '\u0648\u064e\u0645\u0650\u0645\u0651\u064e\u0627',
+  '\u0631\u064e\u0632\u064e\u0642\u0652\u0646\u0670\u0647\u064f\u0645\u0652',
+  '\u064a\u064f\u0646\u0652\u0641\u0650\u0642\u064f\u0648\u0652\u0646\u064e',
+  '\u06dd\u0663\u06d9',
+  '\u0648\u064e\u0627\u0644\u0651\u064e\u0630\u0650\u064a\u0652\u0646\u064e',
+  '\u064a\u064f\u0648\u034f\u0654\u034f\u0652\u0645\u0650\u0646\u064f\u0648\u0652\u0646\u064e',
+  '\u0628\u0650\u0645\u064e\u0627\u034f\u0653',
+  '\u0627\u064f\u0646\u0652\u0632\u0650\u0644\u064e',
+];
+
+/** The line a family is checked on, and one word of it. */
+export interface ProbeText {
+  line: string;
+  word: string;
+}
+
+const MADANI_PROBE: ProbeText = {line: PROBE_LINE, word: PROBE_WORD};
+const INDOPAK_PROBE: ProbeText = {
+  line: INDOPAK_PROBE_WORDS.join(' '),
+  word: INDOPAK_PROBE_WORDS[5],
+};
+
+/** The text `fontFamily` is checked on: the text it draws. */
+export function probeTextOf(fontFamily: string): ProbeText {
+  return fontFamily === INDOPAK_FAMILY ? INDOPAK_PROBE : MADANI_PROBE;
+}
+
 /** Px per em the line is drawn at here: about a phone's text size in
  *  landscape, or a tablet's. A phone in portrait draws at about 20 to 25
  *  (dkPageGeometry). */
 const DRAW_SIZE = 40;
-/** The gap widths checked, in font units (the font's own space is SPACEWIDTH). */
+/** The gap widths checked, in font units: SPACEWIDTH is the font's own
+ *  space, whatever its width (stockLine.ts). */
 const SIMPLE_SPACING = 187.5;
 const AYA_SPACING = 262.25;
 /** Px a width may be off by. A width that fails is off by a whole gap, a
@@ -118,14 +159,15 @@ export function checkStockDrawing(
     return cut ? {check, cut, expected, measured} : {check, expected, measured};
   };
   const scale = DRAW_SIZE / FONTSIZE;
-  const line = quranTextService.stockLineOf(PROBE_LINE);
+  const probeText = probeTextOf(fontFamily);
+  const line = quranTextService.stockLineOf(probeText.line, fontFamily);
 
   // 1. The override takes no room.
-  const word = textWidth(fontMgr, fontFamily, PROBE_WORD, DRAW_SIZE);
+  const word = textWidth(fontMgr, fontFamily, probeText.word, DRAW_SIZE);
   const overridden = textWidth(
     fontMgr,
     fontFamily,
-    RLO + PROBE_WORD,
+    RLO + probeText.word,
     DRAW_SIZE,
   );
   // 2. The width follows the size.
@@ -178,12 +220,16 @@ export function checkStockDrawing(
 }
 
 /**
- * Whether every family of the stock layout is drawn right on this Skia.
- * A failure is reported once a font load: a warning, and a Sentry message
- * that names the check, so a build whose Skia changed is seen. Never throws:
- * the fonts it is run on must load whatever it finds.
+ * The families of the stock layout this Skia draws right, each checked on
+ * its own text. A failure is reported once a font load, for each family that
+ * fails: a warning, and a Sentry message that names the family and the
+ * check, so a build whose Skia changed is seen. Never throws: the fonts it is
+ * run on must load whatever it finds.
  */
-export function probeStockDrawing(fontMgr: SkTypefaceFontProvider): boolean {
+export function probeStockDrawing(
+  fontMgr: SkTypefaceFontProvider,
+): readonly string[] {
+  const drawnRight: string[] = [];
   for (const fontFamily of stockFamilies()) {
     let failure: StockDrawingFailure | null = null;
     let error: unknown;
@@ -192,7 +238,10 @@ export function probeStockDrawing(fontMgr: SkTypefaceFontProvider): boolean {
     } catch (thrown) {
       error = thrown ?? new Error('Stock drawing check threw');
     }
-    if (!failure && error === undefined) continue;
+    if (!failure && error === undefined) {
+      drawnRight.push(fontFamily);
+      continue;
+    }
     try {
       console.warn(
         `[StockDrawingProbe] ${fontFamily} keeps the older layout:`,
@@ -209,7 +258,6 @@ export function probeStockDrawing(fontMgr: SkTypefaceFontProvider): boolean {
       // A report that cannot be made changes nothing: the older layout is
       // kept all the same.
     }
-    return false;
   }
-  return true;
+  return drawnRight;
 }

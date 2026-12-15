@@ -43,6 +43,7 @@ Additional licensing:
 - **IBM Plex Sans Arabic** — SIL Open Font License 1.1, © 2017 IBM Corp. (https://github.com/IBM/plex)
 - **UthmanicHafs** / **Uthmani** — King Fahd Glorious Qur’an Printing Complex (used with permission)
 - **Digital Khatt** (`data/mushaf/digitalkhatt/DigitalKhattFont.otf`) — SIL Open Font License 1.1, © Amine Anane and contributors (https://github.com/DigitalKhatt/DigitalKhatt). The companion Hafs SQLite layout/word databases (`digital-khatt-*.db`) in the same directory are derivative works generated from the Digital Khatt project and are distributed under the same license.
+- **DigitalKhatt IndoPak** (`data/mushaf/indopak/DigitalKhattIndoPak.otf`) — SIL Open Font License 1.1 (the font's licence, name IDs 13 and 14: "This Font Software is licensed under the SIL Open Font License, Version 1.1.", at http://scripts.sil.org/OFL). Its copyright notice (name ID 0) begins "Copyright (c) 2024 Amine Anane" and names, after it, a second 2024 copyright holder, a company; the font file carries the full notice. From DigitalKhatt (https://github.com/DigitalKhatt). The mushaf page of the IndoPak option draws its text with it (see *IndoPak text and justification* below).
 - **surah_names / surah_names_2** — Custom glyphs bundled with this project
 
 ## Qur'an texts of the other rewayat
@@ -50,6 +51,39 @@ Additional licensing:
 The word text of the seven non-Hafs rewayah databases (`data/mushaf/digitalkhatt/dk_words_<id>.db`: Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi, Shu'bah), the highlight and verse-map files derived from it (`<id>-diff.json`, `<id>-versemap.json`), the per-word readings index built from those files (`dk_readings.db`, which repeats words of these texts) and the basmala files (`<id>-basmala.json`) come from the official Uthmanic riwayah texts of the **King Fahd Glorious Qur'an Printing Complex** (KFGQPC, https://qurancomplex.gov.sa), version 2.x; the basmala lines come from KFGQPC's signed Word typesetting of each riwayah. The exact files and their checksums are listed in `scripts/rewayah/sources/SOURCES.md` and `scripts/rewayah/sources/sources.lock.json`. The text is used as published; the only changes are the display adaptations listed in `docs/features/rewayat.md`, needed because the Digital Khatt font cannot draw some riwayah marks. The word rows and page layout these texts are placed into come from Digital Khatt (above).
 
 **Licence status.** KFGQPC offers these packages to developers on its developer page (https://qurancomplex.gov.sa/en/techquran/dev/). No licence or terms of use for the text was found in the packages. The end-user licence embedded in their riwayah fonts covers only those fonts, and Bayaan does not ship them. No written permission from KFGQPC for these texts is recorded in this repository yet. Until one is, this section records where the text comes from, not a licence grant. The same open question covers every file derived from them, `dk_readings.db` included. Details are in `scripts/rewayah/sources/SOURCES.md` (Licence status).
+
+## IndoPak text and justification (DigitalKhatt)
+
+The IndoPak option draws the mushaf page with DigitalKhatt's own IndoPak text and justifies its lines with DigitalKhatt's IndoPak justification rules, both from the digitalkhatt.org repository (https://github.com/DigitalKhatt/digitalkhatt.org, commit `4213fab9`):
+
+- **The text**: `ClientApp/src/app/services/quran_text_indopak_15.ts`, vendored as `scripts/indopak/sources/quran_text_indopak_15.json`: converted to JSON, its text unchanged. The IndoPak words database (`data/mushaf/digitalkhatt/dk_words_indopak.db`) is built from it by `scripts/indopak/build-indopak-words.mjs` and is distributed under the same licence; its word ids and verse keys are those of the Digital Khatt Hafs words database (above). Where it comes from, its checksums and the conversion are in `scripts/indopak/sources/SOURCES.md`.
+- **The justification rules**: the IndoPak rules of `ClientApp/src/app/components/hbmedina/just.service.ts` (`applySimpleJust`, with its letter patterns), ported into `services/mushaf/JustificationService.ts`. The development scripts in `scripts/indopak/` run that file and `harfbuzz.ts` from a checkout of the repository to check the port; neither is bundled.
+
+Both are under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2024 DigitalKhatt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Recitation follow-along model (Tilawa)
 

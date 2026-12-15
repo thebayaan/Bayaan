@@ -24,7 +24,7 @@ import {
 } from '@/services/mushaf/DigitalKhattDataService';
 import {parseAnchorKey} from '@/services/mushaf/RewayahVerseUnits'; // @ai
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
-import {getPageTextIdentity} from './pageOverlays'; // @ai
+import {getPageText, getPageTextIdentity} from './pageOverlays'; // @ai
 // @ai-start
 import {
   type MushafLayoutMetrics,
@@ -38,7 +38,10 @@ import {useDrawsQCF} from '../qcf/useDrawsQCF';
 import {qcfDataService} from '@/services/mushaf/QCFDataService';
 import {buildPageOffsets, pageItemLayout} from './continuousPageOffsets';
 import {buildRenderConstants} from './continuousRenderConstants';
-import {usesStockLayout} from '@/services/mushaf/dkStockLayout';
+import {
+  stockMinLinePitch,
+  usesStockLayout,
+} from '@/services/mushaf/dkStockLayout';
 // @ai-end
 
 const TOTAL_PAGES = 604;
@@ -90,11 +93,16 @@ const ContinuousMushafView = forwardRef<
     // depends on it (dkPageGeometry.ts).
     const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
     const rewayah = useMushafSettingsStore(s => s.rewayah);
+    // The IndoPak face draws the IndoPak text, and only that (getPageText).
+    const pageText = useSyncExternalStore(
+      digitalKhattDataService.subscribeCacheChanges,
+      getPageText,
+    );
     const fontFamily =
       getRewayahFontFamily(
         rewayah as Parameters<typeof getRewayahFontFamily>[0],
       ) ??
-      (mushafRenderer === 'dk_indopak'
+      (pageText === 'indopak'
         ? 'DigitalKhattIndoPak'
         : mushafRenderer === 'dk_v1'
           ? 'DigitalKhattV1'
@@ -102,9 +110,10 @@ const ContinuousMushafView = forwardRef<
     // Whether the family is set the stock way is settled when the fonts load
     // (dkStockLayout.ts), which can be after this view mounts.
     const stockLayout = usesStockLayout(fontFamily);
+    const minLinePitch = stockMinLinePitch(fontFamily);
     const render = useMemo(
-      () => buildRenderConstants(metrics, stockLayout),
-      [metrics, stockLayout],
+      () => buildRenderConstants(metrics, stockLayout, minLinePitch),
+      [metrics, stockLayout, minLinePitch],
     );
     // @ai-end
     const {lineWidth} = render;
