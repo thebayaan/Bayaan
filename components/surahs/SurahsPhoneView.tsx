@@ -41,6 +41,10 @@ import {
 import {ContinueReadingCard} from './ContinueReadingCard';
 import {SurahsTopRow} from './SurahsTopRow';
 
+// Within this of the top counts as the top (focusing the field can nudge
+// the list a little).
+const TOP_SLOP = 60;
+
 type SortOption = 'asc' | 'desc' | 'revelation';
 const SORTS: SortOption[] = ['asc', 'desc', 'revelation'];
 
@@ -70,6 +74,10 @@ export function SurahsPhoneView({
   const setSortOption = useSettings(state => state.setBrowseSortOption);
 
   const [searching, setSearching] = useState(false);
+  // Each search gets a fresh field: a late change event from the native
+  // input after Cancel used to put the old query back.
+  const [searchSession, setSearchSession] = useState(0);
+  const searchingRef = useRef(false);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const isQuery = deferredQuery.trim().length > 0;
@@ -84,16 +92,22 @@ export function SurahsPhoneView({
     if (scrollBeforeSearch.current === null) {
       scrollBeforeSearch.current = scrollY.current;
     }
+    searchingRef.current = true;
     setSearching(true);
   }, []);
+  const changeQuery = useCallback((text: string) => {
+    if (searchingRef.current) setQuery(text);
+  }, []);
   const stopSearching = useCallback(() => {
+    searchingRef.current = false;
     setSearching(false);
     setQuery('');
+    setSearchSession(n => n + 1);
     const offset = scrollBeforeSearch.current;
     scrollBeforeSearch.current = null;
     // Started at the top: with anchoring off the list is already back at the
     // top. Restoring the raw offset there left the card half under the bar.
-    if (offset !== null && offset > topOffset.current + 2) {
+    if (offset !== null && offset > topOffset.current + TOP_SLOP) {
       // After Cancel's bar animation and the full list's render.
       setTimeout(
         () => listRef.current?.scrollToOffset({offset, animated: false}),
@@ -146,6 +160,7 @@ export function SurahsPhoneView({
 
   const renderItem = useCallback(
     ({item}: ListRenderItemInfo<SurahListItem>) => {
+      if (!item) return null;
       if (item.type === 'juz-header') {
         return (
           <Text
@@ -245,9 +260,10 @@ export function SurahsPhoneView({
   const listHeader = (
     <View style={styles.listHeader}>
       <SurahsTopRow
+        key={searchSession}
         query={query}
         searching={searching}
-        onQueryChange={setQuery}
+        onQueryChange={changeQuery}
         onSearchFocus={startSearching}
         onSearchCancel={stopSearching}
         placeholder={t('reader:mushaf.searchSurahs')}
@@ -326,8 +342,9 @@ export function SurahsPhoneView({
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={empty}
-        keyExtractor={item => item.key}
-        getItemType={item => `${item.type}-${viewMode}`}
+        keyExtractor={(item, index) => item?.key ?? `missing-${index}`}
+        // Guarded: FlashList once passed undefined while search swapped the data.
+        getItemType={item => `${item?.type ?? 'none'}-${viewMode}`}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
