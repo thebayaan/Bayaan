@@ -2,8 +2,9 @@
 // Ayah of the day: which ayah a date gets. The list is the one the widgets
 // use (data/widgets/ayah-of-the-day.json, which their ayat.json is built
 // from), picked with their day math, so Home and the widgets show the same
-// ayah. When the backend serves the list (bayaan-backend, beside Bayaan
-// Now), only dailyAyahList changes; Home keeps asking useAyahOfTheDay.
+// ayah. The backend's Bayaan Now feed (bayaan-backend, GET /v1/bayaan-now)
+// carries the same shape as ayah_of_the_day: when the app reads it, only
+// dailyAyahSource changes, and Home keeps asking useAyahOfTheDay.
 import {ayahOfTheDayIndex} from '@/modules/bayaan-widgets/src/dayMath';
 
 export interface DailyAyah {
@@ -13,10 +14,18 @@ export interface DailyAyah {
   ayah: number;
 }
 
-const BUNDLED: readonly string[] = require('@/data/widgets/ayah-of-the-day.json');
+/** The backend's ayah_of_the_day: ordered verse keys, and dates pinned to a key. */
+export interface DailyAyahSource {
+  keys: readonly string[];
+  pinned?: readonly {date: string; key: string}[];
+}
 
-/** The list the pick comes from: for now the one that ships with the app. */
-export function dailyAyahList(): readonly string[] {
+const BUNDLED: DailyAyahSource = {
+  keys: require('@/data/widgets/ayah-of-the-day.json'),
+};
+
+/** Where the pick comes from: for now the list that ships with the app. */
+export function dailyAyahSource(): DailyAyahSource {
   return BUNDLED;
 }
 
@@ -30,11 +39,24 @@ export function parseVerseKey(key: string | undefined): DailyAyah | null {
   return {verseKey: `${surahId}:${ayah}`, surahId, ayah};
 }
 
-/** The ayah a list gives a local date, as the widgets pick it. */
+/** A local date as "YYYY-MM-DD", the way the feed pins one. */
+function localDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** The ayah a local date gets: a pinned one, else the widgets' pick. */
 export function pickDailyAyah(
   date: Date,
-  list: readonly string[] = dailyAyahList(),
+  source: DailyAyahSource = dailyAyahSource(),
 ): DailyAyah | null {
-  const index = ayahOfTheDayIndex(date, list.length);
-  return index < 0 ? null : parseVerseKey(list[index]);
+  const today = localDateKey(date);
+  const pinned = source.pinned?.find(pin => pin.date === today);
+  if (pinned) {
+    const ayah = parseVerseKey(pinned.key);
+    if (ayah) return ayah;
+  }
+  const index = ayahOfTheDayIndex(date, source.keys.length);
+  return index < 0 ? null : parseVerseKey(source.keys[index]);
 }

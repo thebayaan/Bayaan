@@ -2,14 +2,14 @@
 import {SURAHS} from '@/data/surahData';
 import {localDayNumber} from '@/modules/bayaan-widgets/src/dayMath';
 import {
-  dailyAyahList,
+  dailyAyahSource,
   parseVerseKey,
   pickDailyAyah,
 } from '@/services/ayahOfTheDay';
 
 describe('ayah of the day', () => {
   it('picks what the widgets pick for a date', () => {
-    const list = dailyAyahList();
+    const list = dailyAyahSource().keys;
     const date = new Date(2026, 11, 18, 9, 30); // a Friday morning
     const expected = list[localDayNumber(date) % list.length];
     expect(pickDailyAyah(date)?.verseKey).toBe(expected);
@@ -24,7 +24,7 @@ describe('ayah of the day', () => {
   });
 
   it('only lists ayat that exist', () => {
-    for (const key of dailyAyahList()) {
+    for (const key of dailyAyahSource().keys) {
       const ayah = parseVerseKey(key);
       expect(ayah).not.toBeNull();
       const surah = ayah ? SURAHS[ayah.surahId - 1] : undefined;
@@ -44,7 +44,29 @@ describe('ayah of the day', () => {
     expect(parseVerseKey(undefined)).toBeNull();
   });
 
+  it('gives a pinned date its ayah, and other days the pick from the list', () => {
+    const source = {
+      keys: ['1:1', '2:255', '112:1'],
+      pinned: [{date: '2026-12-18', key: '18:10'}],
+    };
+    expect(pickDailyAyah(new Date(2026, 11, 18, 21, 0), source)?.verseKey).toBe(
+      '18:10',
+    );
+    const other = new Date(2026, 11, 19, 9, 0);
+    expect(pickDailyAyah(other, source)?.verseKey).toBe(
+      source.keys[localDayNumber(other) % source.keys.length],
+    );
+  });
+
+  it('ignores a pin it cannot read', () => {
+    const date = new Date(2026, 11, 18, 9, 0);
+    const keys = ['1:1', '2:255', '112:1'];
+    expect(
+      pickDailyAyah(date, {keys, pinned: [{date: '2026-12-18', key: 'x'}]}),
+    ).toEqual(pickDailyAyah(date, {keys}));
+  });
+
   it('gives nothing for an empty list', () => {
-    expect(pickDailyAyah(new Date(), [])).toBeNull();
+    expect(pickDailyAyah(new Date(), {keys: []})).toBeNull();
   });
 });
