@@ -106,13 +106,14 @@ It also does not rank. The Surahs tab lists hits in the user's sort order, so `a
   - On iOS 26 glass the capsule is native glass (`GlassView` regular, the shared glass tint). Cancel is a round 44pt glass ✕ beside the field, like the native bar's close button.
   - On Android and older iOS the capsule uses a soft neutral fill (text colour at 7%), and Cancel is the word "Cancel".
   - In Arabic the whole row mirrors, so the magnifier sits on the right and Cancel on the left.
-  - Header search (U2, second row) puts the capsule in the header title area, on the same row as the header's other buttons. No screen draws its own rounded-rectangle field.
+  - Header search (U2, second row): in search mode the capsule REPLACES the whole top row, including the back button, the title and every header button. The ✕ or Cancel leaves search mode and brings the row back. The field never sits in a second row under a header (Osman, 2026-12-15). Only the iOS Search tab's native bar is exempt (U1b).
+  - No screen draws its own rounded-rectangle field.
 - **U2 (MUST)** Pick the entry by context:
 
   | Context | Entry | Example |
   |---|---|---|
   | Search is the screen's purpose | Always-visible `SearchField` (native bar on the iOS Search tab only, U1b) | Search tab, Browse surahs/reciters, pickers, default reciter |
-  | Search narrows a list that has its own header and actions | Header search button; the header becomes `SearchField` with Cancel, list stays in place | Collection, Surahs tab, **reciter page** |
+  | Search narrows a list that has its own header and actions | Header search button; the capsule replaces the whole top row (U1c), list stays in place | Collection, Surahs tab, **reciter page** |
   | Search is a mode inside a reader or sheet | Inline field, autofocus on open | Mushaf search, verse picker |
 
 - **U3 (MUST)** Idle, no-recents and no-results use one `SearchEmptyState` (the ghost-row panel style of `CollectionEmptyPanel`). No-results reads "Nothing matches “{query}”" plus a context hint that shows what this field understands (for example "Try a surah, reciter or 2:255").
