@@ -44,7 +44,7 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {irabDataService} from '@/services/irab/IrabDataService';
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import {quotableWord} from '@/services/irab/irabFormat'; // @ai
-import {reloadInstalledWordByWord} from '@/services/wbw/wbwEditionController'; // @ai
+import {wordByWordDataChanged} from '@/services/wbw/wbwEditionController'; // @ai
 import type {WordStudyPart} from '../verseUnitScreens';
 import {
   hafsWordText, // @ai
@@ -370,7 +370,8 @@ describe('useWordStudyData', () => {
       wbwOf('1:5').map(word => ({...word, translation: `u${word.position}`})),
     );
     const shown = probe.seen.length;
-    await act(() => reloadInstalledWordByWord());
+    // The real service signals after an install; its mock here cannot.
+    await act(async () => wordByWordDataChanged());
     await settle();
     expect(probe.seen.slice(shown).map(data => data.status)).not.toContain(
       'loading',

@@ -7,11 +7,22 @@
  */
 const mockSetTranslationEdition = jest.fn<void, [string]>();
 const mockInitialize = jest.fn(async () => undefined);
+// As WBWDataService: each open, reload and edition change calls the listener.
+let mockInvalidated: (() => void) | null = null;
 jest.mock('../WBWDataService', () => ({
   wbwDataService: {
-    setTranslationEdition: (id: string) => mockSetTranslationEdition(id),
-    initialize: () => mockInitialize(),
-    reloadSynced: jest.fn(async () => undefined),
+    setInvalidationListener: (listener: (() => void) | null) => {
+      mockInvalidated = listener;
+    },
+    setTranslationEdition: (id: string) => {
+      mockSetTranslationEdition(id);
+      mockInvalidated?.();
+    },
+    initialize: async () => {
+      await mockInitialize();
+      mockInvalidated?.();
+    },
+    reloadSynced: async () => mockInvalidated?.(),
   },
 }));
 
@@ -24,6 +35,7 @@ import {
   resetWbwEditionControllerForTesting,
   startWbwEditionController,
   subscribeWbwData,
+  wordByWordDataChanged,
 } from '../wbwEditionController';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 
@@ -48,13 +60,16 @@ it('follows the selection once, even when the database fails to open', async () 
   expect(getWbwDataVersion()).toBeGreaterThan(version);
 });
 
-it('signals the views when the database opens and after an install', async () => {
+it('signals the views when the database opens, after an install and on a new manifest', async () => {
   const listener = jest.fn();
   subscribeWbwData(listener);
   await startWbwEditionController();
-  expect(listener).toHaveBeenCalledTimes(1);
+  const opened = listener.mock.calls.length;
+  expect(opened).toBeGreaterThan(0);
   await reloadInstalledWordByWord();
-  expect(listener).toHaveBeenCalledTimes(2);
+  expect(listener).toHaveBeenCalledTimes(opened + 1);
+  wordByWordDataChanged();
+  expect(listener).toHaveBeenCalledTimes(opened + 2);
 });
 
 it('is in use with word-by-word mode on or once used this session', async () => {

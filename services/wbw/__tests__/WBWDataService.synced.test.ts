@@ -15,6 +15,8 @@ import {wbwDataService} from '../WBWDataService';
 import {
   getWbwDataVersion,
   reloadInstalledWordByWord,
+  resetWbwEditionControllerForTesting,
+  startWbwEditionController,
   subscribeWbwData,
 } from '../wbwEditionController';
 
@@ -33,16 +35,35 @@ const TRANSLITERATION = 'qf:word_by_word_transliterations:60';
 const meanings = async (verseKey: string) =>
   (await wbwDataService.getVerseWords(verseKey)).map(word => word.translation);
 
+const lazyOpen = jest.fn();
+
 beforeAll(async () => {
   registerAssetFile(require('../../../data/wbw/wbw-en.db'), WBW_DB);
+  // A lazy open (Word Study) with a listener registered, then the controller
+  // takes the signal over.
+  wbwDataService.setInvalidationListener(lazyOpen);
   await wbwDataService.initialize();
+  await startWbwEditionController();
 });
 
 afterAll(async () => {
+  resetWbwEditionControllerForTesting();
   await resetDatabases();
 });
 
 describe('WBWDataService with synced editions', () => {
+  it('signals the views on every open, reload and edition change, whoever calls it', async () => {
+    expect(lazyOpen).toHaveBeenCalled();
+    const listener = jest.fn();
+    const unsubscribe = subscribeWbwData(listener);
+    await wbwDataService.reloadSynced();
+    expect(listener).toHaveBeenCalledTimes(1);
+    wbwDataService.setTranslationEdition('104');
+    wbwDataService.setTranslationEdition('59');
+    expect(listener).toHaveBeenCalledTimes(3);
+    unsubscribe();
+  });
+
   it('shows the bundled English before anything is synced', async () => {
     expect(await meanings('1:1')).toEqual([
       'In (the) name',

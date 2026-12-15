@@ -49,12 +49,12 @@ function inUseNow(): void {
  */
 export async function startWbwEditionController(): Promise<void> {
   if (!stopFollowingSettings) {
+    // Each open, reload or edition change in the service bumps the version.
+    wbwDataService.setInvalidationListener(dataChanged);
     stopFollowingSettings = useMushafSettingsStore.subscribe(
       (state, previous) => {
-        if (state.wbwTranslationId !== previous.wbwTranslationId) {
+        if (state.wbwTranslationId !== previous.wbwTranslationId)
           wbwDataService.setTranslationEdition(state.wbwTranslationId);
-          dataChanged();
-        }
         if (state.showWBW && !previous.showWBW) inUseNow();
       },
     );
@@ -63,7 +63,6 @@ export async function startWbwEditionController(): Promise<void> {
     );
   }
   await wbwDataService.initialize();
-  dataChanged();
 }
 
 /** Word Study opened or an edition picked: its editions install now. */
@@ -85,6 +84,13 @@ export function onWordByWordInUse(listener: () => void): () => void {
 /** After content sync installed or removed an edition: the reader re-reads them. */
 export async function reloadInstalledWordByWord(): Promise<void> {
   await wbwDataService.reloadSynced();
+}
+
+/**
+ * Bumps the version signal from outside the words database: content sync
+ * loaded a new manifest (not a 304), so the picker re-reads its offers.
+ */
+export function wordByWordDataChanged(): void {
   dataChanged();
 }
 
@@ -111,6 +117,7 @@ export function useWbwDataVersion(): number {
 export function resetWbwEditionControllerForTesting(): void {
   stopFollowingSettings?.();
   stopFollowingSettings = null;
+  wbwDataService.setInvalidationListener(null);
   usedThisSession = false;
   versionListeners.clear();
   inUseListeners.clear();

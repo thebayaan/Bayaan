@@ -8,6 +8,7 @@ import {
   isWordByWordInUse,
   onWordByWordInUse,
   reloadInstalledWordByWord,
+  wordByWordDataChanged,
 } from '@/services/wbw/wbwEditionController'; // @ai
 
 // The app state content sync reads, wired here so contentSync itself does
@@ -24,6 +25,7 @@ const host: ContentSyncHost = {
   reloadWordByWord: reloadInstalledWordByWord,
   wordByWordInUse: isWordByWordInUse,
   onWordByWordInUse,
+  manifestChanged: wordByWordDataChanged,
   // @ai-end
 };
 

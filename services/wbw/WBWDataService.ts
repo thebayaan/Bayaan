@@ -50,6 +50,9 @@ class WBWDataService {
   // Bumped whenever what getVerseWords returns may change; a lookup that
   // started under an older generation does not fill the cache.
   private generation = 0;
+  // wbwEditionController's version signal, registered by the controller so
+  // this service does not import it.
+  private onInvalidate: (() => void) | null = null;
   // @ai-end
 
   get initialized(): boolean {
@@ -98,11 +101,17 @@ class WBWDataService {
   }
 
   // @ai-start
-  // The views follow through wbwEditionController's version signal, which
-  // changes after the controller calls these.
+  /** Called whenever the words may have changed (wbwEditionController). */
+  setInvalidationListener(listener: (() => void) | null): void {
+    this.onInvalidate = listener;
+  }
+
+  // Every path that opens, reloads or re-points the words ends here, so
+  // mounted views re-render whoever triggered it (a lazy open included).
   private invalidate(): void {
     this.generation += 1;
     this.cache.clear();
+    this.onInvalidate?.();
   }
 
   /** The meanings edition to show (a QF word_by_word_translations id). */

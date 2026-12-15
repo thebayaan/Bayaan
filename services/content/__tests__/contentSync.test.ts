@@ -29,6 +29,7 @@ interface MockState {
   wbwInUse: boolean;
   wbwUsed: boolean;
   wbwUsedListeners: (() => void)[];
+  manifestChanged: jest.Mock;
   network: string;
   // @ai-end
   downloaded: jest.Mock<Promise<{identifier: string}[]>, []>;
@@ -146,6 +147,7 @@ const host = {
       );
     };
   },
+  manifestChanged: () => mockState.manifestChanged(),
   // @ai-end
 };
 
@@ -281,6 +283,7 @@ beforeEach(() => {
     wbwInUse: true,
     wbwUsed: false,
     wbwUsedListeners: [],
+    manifestChanged: jest.fn(),
     network: 'wifi',
     // @ai-end
     api: {
@@ -1022,6 +1025,18 @@ describe('word by word', () => {
     expect(
       mockState.wbwInstallers.wbw_transliteration.install,
     ).not.toHaveBeenCalled();
+  });
+
+  it('tells the picker about a new manifest, but not about a 304', async () => {
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.manifestChanged).toHaveBeenCalledTimes(1);
+    mockState.api.fetchManifest.mockResolvedValue({status: 'not_modified'});
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(2);
+    expect(mockState.manifestChanged).toHaveBeenCalledTimes(1);
   });
 
   it('waits until the reader uses word by word', async () => {

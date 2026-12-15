@@ -73,6 +73,8 @@ export type ContentSyncHost = TranslationHost &
     wordByWordInUse: () => boolean;
     // Called each time word by word comes into use; returns unsubscribe.
     onWordByWordInUse: (listener: () => void) => () => void;
+    // A new manifest arrived (not a 304): the word-by-word picker re-reads it.
+    manifestChanged: () => void;
   };
 // @ai-end
 
@@ -243,18 +245,23 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   // A failed adoption after the first migration must not block the install.
   const migrated =
     adopted === true || (await attempt(active, () => isMigrated(active)));
-  const seen: {manifest: Manifest | null} = {manifest: null};
+  const seen: {manifest: Manifest | null; fresh: boolean} = {
+    manifest: null,
+    fresh: false,
+  };
   if (active.now() >= checkBlockedUntil) {
     const outcome = await attempt(active, () =>
       runContentCheck(active, {
-        onManifest: manifest => {
+        onManifest: (manifest, fresh) => {
           seen.manifest = manifest;
+          seen.fresh = fresh;
         },
       }),
     );
     if (outcome === 'error' || outcome === undefined) {
       checkBlockedUntil = active.now() + FAILED_CHECK_THROTTLE_MS;
     }
+    if (seen.fresh) host.manifestChanged(); // @ai
   }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai

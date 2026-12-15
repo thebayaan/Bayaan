@@ -27,7 +27,7 @@ jest.mock('@/services/wbw/WBWDataService', () => ({
 import {WbwTextOptions} from '../WbwTextOptions';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useWbwEditionStore} from '@/store/wbwEditionStore';
-import {reloadInstalledWordByWord} from '@/services/wbw/wbwEditionController';
+import {wordByWordDataChanged} from '@/services/wbw/wbwEditionController';
 import type {Theme} from '@/utils/themeUtils';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
@@ -191,14 +191,14 @@ it('relists the editions when content sync installs or withdraws one', async () 
   });
   render();
   await act(async () => {
-    await reloadInstalledWordByWord();
+    wordByWordDataChanged(); // as the real service signals after an install
   });
   expect(store.getState().installed).toEqual([
     {id: '1011', name: 'albanian wbw translation', language: 'Albanian'},
   ]);
   mockEditions.length = 0;
   await act(async () => {
-    await reloadInstalledWordByWord();
+    wordByWordDataChanged(); // as the real service signals after an install
   });
   expect(store.getState().installed).toEqual([]);
 });

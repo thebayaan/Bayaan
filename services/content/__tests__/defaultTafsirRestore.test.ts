@@ -184,6 +184,7 @@ async function start(): Promise<Loaded> {
     reloadWordByWord: async () => undefined, // @ai
     wordByWordInUse: () => false, // @ai
     onWordByWordInUse: () => () => undefined, // @ai
+    manifestChanged: () => undefined, // @ai
   });
   return loaded;
 }

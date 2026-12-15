@@ -318,7 +318,11 @@ export function kindsSignature(kinds: readonly ContentKind[]): string {
 
 export async function runContentCheck(
   deps: EngineDeps,
-  opts: {force?: boolean; onManifest?: (manifest: Manifest) => void} = {},
+  opts: {
+    force?: boolean;
+    // fresh: downloaded now (false: the cached manifest after a 304). @ai
+    onManifest?: (manifest: Manifest, fresh: boolean) => void;
+  } = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
   const kinds = KINDS.filter(kind => deps.installers[kind]);
@@ -342,7 +346,7 @@ export async function runContentCheck(
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
   if (!manifest) return 'not_modified';
-  opts.onManifest?.(manifest);
+  opts.onManifest?.(manifest, source.status === 'ok');
   if (manifest.paused) return 'paused';
 
   // On a 304 the cached manifest drives the same row processing, so deferred,
