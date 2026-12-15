@@ -102,6 +102,11 @@ It also does not rank. The Surahs tab lists hits in the user's sort order, so `a
 
 - **U1 (MUST)** One field component, `SearchField`, used everywhere on both platforms. Same height, fill, radius, `SearchIcon`, and the same clear glyph.
 - **U1b (MUST)** The only exception is the Search tab on iOS glass, which keeps the native `Stack.SearchBar` because the detached iOS 27 tab pill needs it (Osman, 2026-11-23). No other screen uses the native bar, Browse surahs included.
+- **U1c (MUST)** The field is a capsule that matches the native bar (search bars direction A, "Match the capsule", Osman 2026-12-14). It is 44pt tall with fully round ends, the magnifier at the start, and the placeholder in secondary text. The clear button is a circled ⓧ inside the field, and it only shows when there is text.
+  - On iOS 26 glass the capsule is native glass (`GlassView` regular, the shared glass tint). Cancel is a round 44pt glass ✕ beside the field, like the native bar's close button.
+  - On Android and older iOS the capsule uses a soft neutral fill (text colour at 7%), and Cancel is the word "Cancel".
+  - In Arabic the whole row mirrors, so the magnifier sits on the right and Cancel on the left.
+  - Header search (U2, second row) puts the capsule in the header title area, on the same row as the header's other buttons. No screen draws its own rounded-rectangle field.
 - **U2 (MUST)** Pick the entry by context:
 
   | Context | Entry | Example |
@@ -169,7 +174,7 @@ components/search/
 
 - [ ] Matching goes through `rankSurahs`, `rankReciters`, `rankList` or `createSearchIndex`.
 - [ ] The surface is in the table in §1.1 and its row in §2.4 is right.
-- [ ] Uses `SearchField` (or the native bar where §2.3 allows it).
+- [ ] Uses `SearchField` (or the native bar where §2.3 allows it), and does not restyle its capsule (U1c).
 - [ ] Entry pattern matches §2.3 U2.
 - [ ] No-results uses `SearchEmptyState` with a hint for this context.
 - [ ] Keyboard dismisses on drag; Clear and Cancel behave per B5.
