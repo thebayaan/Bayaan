@@ -50,6 +50,7 @@ interface MockState {
 
 let mockState: MockState;
 
+jest.mock('@/i18n/language', () => ({currentLanguage: 'it'}));
 jest.mock('expo-sqlite', () => ({openDatabaseAsync: jest.fn()}));
 // Only AppState is replaced; everything else falls through to the real module.
 jest.mock('react-native', () =>
@@ -607,6 +608,20 @@ describe('getOfferedTafsirIds', () => {
   });
 });
 
+it('auto-installs the Italian introductions and English fallback only when offered and allowed', async () => {
+  const it = 'qf:chapter_infos:155';
+  const en = 'qf:chapter_infos:58';
+  const sync = load();
+  mockState.api.fetchManifest.mockResolvedValue(
+    ok([entry(it), entry(en), entry('qf:chapter_infos:61')]),
+  );
+  await sync.initContentSync(host);
+  expect(
+    mockState.api.getDownloadTicket.mock.calls.map(call => call[0]),
+  ).toEqual([it, en]);
+  sync.teardownContentSync();
+});
+
 describe('translations', () => {
   const TRANSLATION_KEY = 'qf:translations:20';
 
@@ -618,6 +633,7 @@ describe('translations', () => {
       'translation',
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
+      'chapter_info',
     ]);
     sync.teardownContentSync();
 
@@ -631,6 +647,7 @@ describe('translations', () => {
       'tafsir',
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
+      'chapter_info',
     ]);
   });
 

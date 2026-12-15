@@ -1,6 +1,7 @@
 // Content freshness layer (spec 2026-10-05). Shapes match the backend manifest and envelope.
 
 export type ContentKind =
+  | 'chapter_info'
   | 'tafsir'
   | 'translation'
   | 'wbw_translation' // @ai

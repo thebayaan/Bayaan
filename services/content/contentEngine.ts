@@ -21,6 +21,7 @@ const KINDS: ContentKind[] = [
   'translation',
   'wbw_translation', // @ai
   'wbw_transliteration', // @ai
+  'chapter_info',
 ];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');

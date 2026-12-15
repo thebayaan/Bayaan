@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useMemo} from 'react';
+import React, {useCallback, useState} from 'react';
 import {View, Text, Pressable, StyleSheet, Dimensions} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -15,16 +15,12 @@ import ActionSheet, {
   useSheetWidth,
 } from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather, Ionicons} from '@expo/vector-icons';
 import {getReciterName} from '@/services/dataService';
 import Color from 'color';
 import {CircularProgress} from '@/components/CircularProgress';
 import {getReciterByIdSync} from '@/services/dataService';
-import RenderHtml, {
-  MixedStyleDeclaration,
-  RenderHTMLProps,
-  defaultSystemFonts,
-} from 'react-native-render-html';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {useSurahOptions} from './options/surahOptions'; // @ai
@@ -35,29 +31,7 @@ import {
 } from '@/i18n/format';
 // @ai-end
 
-// Import surah info data
-const surahInfo = require('@/data/surahInfo.json');
-
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
-const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
-  enableExperimentalMarginCollapsing: true,
-  enableExperimentalGhostLinesPrevention: true,
-  enableExperimentalBRCollapsing: true,
-  allowedStyles: [],
-  enableCSSInlineProcessing: true,
-  systemFonts: [
-    ...defaultSystemFonts,
-    'Manrope-Regular',
-    'Manrope-Medium',
-    'Manrope-Bold',
-  ],
-  baseStyle: {
-    color: 'inherit',
-    fontSize: 'inherit',
-    fontFamily: 'Manrope-Regular',
-  },
-};
 
 // @ai-start
 export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
@@ -69,37 +43,6 @@ export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
   const payload = props.payload;
   const [showSurahInfo, setShowSurahInfo] = useState(!!payload?.showInfo); // @ai
   const surah = payload?.surah;
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
-
-  const tagsStyles = useMemo(
-    () => ({
-      div: {
-        color: theme.colors.text,
-        fontSize: moderateScale(16),
-        fontFamily: 'Manrope-Regular',
-        lineHeight: moderateScale(24),
-      } as MixedStyleDeclaration,
-      p: {
-        marginBottom: moderateScale(16),
-      } as MixedStyleDeclaration,
-      a: {
-        color: theme.colors.primary,
-        textDecorationLine: 'underline',
-      } as MixedStyleDeclaration,
-      li: {
-        marginBottom: moderateScale(8),
-      } as MixedStyleDeclaration,
-      ul: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-      ol: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-    }),
-    [theme.colors.text, theme.colors.primary],
-  );
 
   const handleClose = useCallback(() => {
     SheetManager.hide('surah-options');
@@ -177,14 +120,10 @@ export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody
+                surahId={surah.id}
+                contentWidth={width - moderateScale(72)}
+              />
             </View>
           </SheetScrollView>
         </>
@@ -252,8 +191,8 @@ export const SurahOptionsSheet = (props: SheetProps<'surah-options'>) => {
                       percent: Math.round(downloadProgress * 100),
                     })
                   : isTrackDownloaded
-                    ? t('options.downloaded')
-                    : t('common:actions.download')}
+                  ? t('options.downloaded')
+                  : t('common:actions.download')}
               </Text>
             </Pressable>
 

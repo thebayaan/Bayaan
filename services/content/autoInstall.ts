@@ -12,6 +12,7 @@ import {
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
+import {chapterKeys} from './chapterInfo';
 import {reportInstall} from './installActivity';
 
 // The manifest lists the key as active and is not paused (the kill switch).
@@ -87,6 +88,27 @@ export async function installSelectedWordByWord(
     wanted.push([keyFor('wbw_translation', selectedId), 'wbw_translation']);
   if (deps.installers.wbw_transliteration)
     wanted.push([WBW_TRANSLITERATION_KEY, 'wbw_transliteration']);
+  await installOffered(deps, manifest, wanted);
+}
+
+export async function installChapterInfos(
+  deps: EngineDeps,
+  language: string,
+  manifest: Manifest | null,
+) {
+  if (!manifest || !deps.installers.chapter_info) return;
+  await installOffered(
+    deps,
+    manifest,
+    chapterKeys(language).map(key => [key, 'chapter_info']),
+  );
+}
+
+async function installOffered(
+  deps: EngineDeps,
+  manifest: Manifest,
+  wanted: Array<[string, ContentKind]>,
+) {
   for (const [key, kind] of wanted) {
     if (!manifestOffers(manifest, key)) continue;
     const bytes = manifest.resources.find(item => item.key === key)?.bytes;

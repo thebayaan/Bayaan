@@ -15,10 +15,13 @@ import type {
   Manifest,
 } from '@/types/content';
 import {
+  installChapterInfos,
   installSelectedTranslation,
   installSelectedWordByWord,
   manifestOffers,
 } from './autoInstall';
+import {currentLanguage} from '@/i18n/language';
+import {chapterInfoInstaller} from './chapterInfoInstaller';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -100,6 +103,7 @@ const INSTALLER_FACTORIES: Record<
   ContentKind,
   (host: ContentSyncHost) => ContentInstaller
 > = {
+  chapter_info: () => chapterInfoInstaller,
   tafsir: () => createTafsirInstaller(),
   translation: host => createTranslationInstaller({host}),
   wbw_translation: host => createWbwInstaller({kind: 'wbw_translation', host}), // @ai
@@ -265,6 +269,16 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai
+  // UI language changes take effect on the next launch (i18n/language).
+  await attempt(active, async () =>
+    installChapterInfos(
+      active,
+      currentLanguage,
+      (
+        await active.registry.getState()
+      ).manifest,
+    ),
+  );
   if (migrated !== true) return;
   // Without a manifest this cycle (skipped, 304 or failed) the install may
   // proceed: the backend refuses tickets for withdrawn keys.

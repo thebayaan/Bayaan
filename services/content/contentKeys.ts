@@ -4,6 +4,7 @@ import type {ContentKind} from '@/types/content';
 // `qf:<group>:<id>`, for example qf:translations:20 or qf:tafsirs:169.
 export const KEY_PREFIX: Readonly<Record<ContentKind, string>> = {
   tafsir: 'qf:tafsirs:',
+  chapter_info: 'qf:chapter_infos:',
   translation: 'qf:translations:',
   wbw_translation: 'qf:word_by_word_translations:', // @ai
   wbw_transliteration: 'qf:word_by_word_transliterations:', // @ai
