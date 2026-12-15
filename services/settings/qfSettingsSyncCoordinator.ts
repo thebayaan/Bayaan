@@ -121,9 +121,9 @@ function hasPreferenceConflict(
 /**
  * Fields a later version added to a document's allowlist
  * (qfSettingsSnapshot.ts). A baseline saved by an older version lacks them,
- * so the device's value would look like a local edit and overwrite another
- * device's choice. Until the user edits one, the device's value is taken as
- * already synced, and the next pull applies the account's value.
+ * so it cannot say whether the device's value is new. Until this session's
+ * first pull reads the account's document, they are not uploaded; then the
+ * account's value wins, and a document without them takes the device's.
  */
 const NEWLY_SYNCED_FIELDS: Partial<Record<SettingsDocumentKey, string[]>> = {
   mushaf: [
@@ -133,10 +133,13 @@ const NEWLY_SYNCED_FIELDS: Partial<Record<SettingsDocumentKey, string[]>> = {
   ],
 };
 
-export function seedNewlySyncedFields(
+type FieldsAwaitingPull = Partial<Record<SettingsDocumentKey, string[]>>;
+
+function fieldsAwaitingPull(
   state: PersistedSettingsSyncState,
-  current: SettingsDocuments,
-): void {
+): FieldsAwaitingPull {
+  const awaiting: FieldsAwaitingPull = {};
+  if (!state.initialized) return awaiting;
   for (const [key, fields] of Object.entries(NEWLY_SYNCED_FIELDS) as [
     SettingsDocumentKey,
     string[],
@@ -144,20 +147,10 @@ export function seedNewlySyncedFields(
     const baseline = state.syncedLocalDocuments[key];
     // No baseline: the document was never synced, so every field is new.
     if (!baseline || Object.keys(baseline).length === 0) continue;
-    const pending = new Set(
-      (state.pending[key]?.changes ?? []).map(change => change.path[0]),
-    );
-    for (const field of fields) {
-      if (
-        Object.hasOwn(baseline, field) ||
-        pending.has(field) ||
-        !Object.hasOwn(current[key] ?? {}, field)
-      ) {
-        continue;
-      }
-      baseline[field] = current[key][field];
-    }
+    const missing = fields.filter(field => !Object.hasOwn(baseline, field));
+    if (missing.length) awaiting[key] = missing;
   }
+  return awaiting;
 }
 // @ai-end
 
@@ -167,6 +160,8 @@ export class QfSettingsSyncCoordinator {
   private readonly debounceMs: number;
   private accountId: string | null = null;
   private state: PersistedSettingsSyncState | null = null;
+  /** See NEWLY_SYNCED_FIELDS. */ // @ai
+  private awaitingPull: FieldsAwaitingPull = {}; // @ai
   private unsubscribers: Array<() => void> = [];
   private captureTimer: ReturnType<typeof setTimeout> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -287,11 +282,7 @@ export class QfSettingsSyncCoordinator {
       if (generation !== this.generation) return;
       this.accountId = accountId;
       this.state = state;
-      // @ai-start
-      if (state.initialized) {
-        seedNewlySyncedFields(state, this.bridge.captureDocuments());
-      }
-      // @ai-end
+      this.awaitingPull = fieldsAwaitingPull(state); // @ai
       if (state.initialized && Object.keys(state.localDocuments).length > 0) {
         const deviceDocuments = this.bridge.captureDocuments();
         const devicePreferences = this.bridge.capturePreferences();
@@ -368,6 +359,7 @@ export class QfSettingsSyncCoordinator {
       if (generation !== this.generation) return;
       this.unsubscribe();
       this.state = null;
+      this.awaitingPull = {}; // @ai
     });
   }
 
@@ -642,10 +634,11 @@ export class QfSettingsSyncCoordinator {
     // An ambiguous delivery must be replayed byte-for-byte before the newer
     // device snapshot can become a separate mutation.
     if (state.pending[key]?.attempted) return;
+    const awaiting = this.awaitingPull[key] ?? []; // @ai
     const changes = settingsChanges(
       state.syncedLocalDocuments[key] ?? {},
       local,
-    );
+    ).filter(change => !awaiting.includes(change.path[0])); // @ai
     if (!changes.length) {
       delete state.pending[key];
       return;
@@ -864,6 +857,7 @@ export class QfSettingsSyncCoordinator {
     // Commit reconciliation evidence only after the chosen application has
     // succeeded, never after a failed cache load or an obsolete account await.
     state.pending = {};
+    this.awaitingPull = {}; // @ai
     state.readOnlyDocuments ??= {};
     for (const key of DOCUMENT_KEYS) {
       const document = documents[key];
@@ -1073,7 +1067,19 @@ export class QfSettingsSyncCoordinator {
         // ETag, read-only status and pending local intent unchanged.
         if (remote.failedDocuments.has(key)) continue;
         const document = remote.documents[key];
-        const changes = state.pending[key]?.changes ?? [];
+        // @ai-start
+        const awaiting = this.awaitingPull[key] ?? [];
+        const remoteFields = this.bridge.sanitizeDocument(
+          key,
+          document?.value ?? {},
+        );
+        // The account's value wins for a field an older baseline lacks.
+        const changes = (state.pending[key]?.changes ?? []).filter(
+          change =>
+            !awaiting.includes(change.path[0]) ||
+            !Object.hasOwn(remoteFields, change.path[0]),
+        );
+        // @ai-end
         const projected = this.projectDocument(
           key,
           document?.value ?? {},
@@ -1107,7 +1113,16 @@ export class QfSettingsSyncCoordinator {
         state.syncedDocuments[key] = document?.value ?? {};
         if (document) state.etags[key] = document.etag;
         else delete state.etags[key];
-        state.syncedLocalDocuments[key] = document ? applied : {};
+        // @ai-start
+        // A document without such a field takes this device's value: leave
+        // it out of the baseline so it uploads.
+        const baseline: Record<string, unknown> = document ? {...applied} : {};
+        for (const field of awaiting) {
+          if (!Object.hasOwn(remoteFields, field)) delete baseline[field];
+        }
+        state.syncedLocalDocuments[key] = baseline;
+        delete this.awaitingPull[key];
+        // @ai-end
         const local = this.bridge.captureDocuments()[key];
         this.queueDocument(key, local);
         this.captureCurrent();

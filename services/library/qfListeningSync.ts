@@ -10,12 +10,12 @@ import {
   appStateLifecycleError,
   isAppStateConflict,
 } from '@/services/sync/appStateErrors';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useAccountListeningStore} from './accountListeningStore';
 import {
   decodeListeningDays,
   emptyListeningDays,
   encodeListeningDays,
-  listeningDaysAsOf,
   listeningDaysSince,
   mergeListeningDays,
   sameListeningDays,
@@ -33,32 +33,20 @@ import {
  *
  * Listening history on a device is not tied to an account. A device remembers
  * the account it last synced for (its owner), recorded at the start of every
- * account sync round, before anything else runs. Only a device with no sign
- * of any earlier account (no owner and no settings, library or play-count
- * sync state) gives its whole history to the account, as library items made
- * before sign-in are merged into the first account. Any other account only
- * takes days after it took over, so one person's listening never goes into
- * another's account; the switch day itself stays on the device.
+ * account sync round. When an account claims the device, it takes only the
+ * days after the claim day. The history before it, and the claim day itself,
+ * may be someone else's (another account, or no one signed in), so they stay
+ * on the device: they still count in "On repeat" here, but never reach the
+ * account.
  */
 
 const COLLECTION = 'progress';
 const KEY = 'listening';
 const CACHE_PREFIX = 'qf-listening-sync-v1:';
 const OWNER_KEY = 'qf-listening-owner-v1';
-/** Other sync state on the device that shows an account signed in before. */
-const SYNC_STATE_PREFIXES = [
-  'qf-settings-sync-v1:',
-  'qf-library-sync-v1:',
-  CACHE_PREFIX,
-];
-const SETTINGS_DEVICE_CONTEXT_KEY = 'qf-settings-device-context-v1';
 /**
  * Calendar dates on two devices can be up to two days apart (time zones).
- * A document dated further ahead comes from a fast clock. Merging into it
- * would push this device's days out of the window, and writing an earlier
- * date would undo the fast device's, so the two would keep overwriting each
- * other. This device leaves such a document alone and only reads it; its own
- * days go up once the dates agree again.
+ * A document dated further ahead comes from a broken clock; see the sync.
  */
 const MAX_DAYS_AHEAD = 2;
 
@@ -94,12 +82,6 @@ export interface QfListeningSyncStorage {
   accounts(): Promise<string[]>;
   owner(): Promise<ListeningOwner | null>;
   setOwner(owner: ListeningOwner): Promise<void>;
-  /**
-   * Whether the device shows an account signed in before this one claimed
-   * it: another account's settings sync state or settings device owner, or
-   * any library or play-count sync state (written only after a claim).
-   */
-  hasEarlierAccount(accountId: string): Promise<boolean>;
 }
 
 export interface QfListeningSyncDeps {
@@ -164,13 +146,15 @@ export async function syncListeningDays(
       document && !document.readOnly
         ? decodeListeningDays(document.value)
         : undefined;
-    const ahead = decoded !== undefined && decoded.d > today + MAX_DAYS_AHEAD;
     // A newer schema elsewhere is never overwritten; this device shows its
-    // own days only until it understands the document. Nor is a document
-    // from a fast clock (see MAX_DAYS_AHEAD); it is read as of today.
-    const writable = (!document || decoded !== undefined) && !ahead;
+    // own days only until it understands the document.
+    const writable = !document || decoded !== undefined;
+    // A document dated more than two days ahead is from a broken clock. It
+    // is read as empty and overwritten with this device's days. That device
+    // and this one may then keep overwriting each other, but leaving the
+    // document alone would freeze sync on every other device, which is worse.
     const remote =
-      decoded && ahead ? listeningDaysAsOf(decoded, today) : decoded;
+      decoded && decoded.d > today + MAX_DAYS_AHEAD ? undefined : decoded;
 
     const local = listeningDaysSince(deps.readLocal(today), since);
     const merged = mergeListeningDays(
@@ -180,7 +164,7 @@ export async function syncListeningDays(
 
     let synced: ListeningDays | null = remote ?? null;
     let rerun = false;
-    if (writable && !sameListeningDays(merged, remote ?? null)) {
+    if (writable && !sameListeningDays(merged, decoded ?? null)) {
       try {
         await deps.api.putLibrary(input.sessionToken, {
           collection: COLLECTION,
@@ -213,9 +197,9 @@ export async function syncListeningDays(
 
 /**
  * Records this account as the device's owner if it isn't already, and
- * returns the first day of device history it may sync (see above). Runs at
- * the start of every account sync round, before library sync, so the claim
- * never depends on QF enabling `progress`.
+ * returns the first day of device history it may sync: the day after the
+ * claim (see above). Runs at the start of every account sync round, before
+ * library sync, so the claim never waits for QF to enable `progress`.
  */
 export async function claimListeningShare(
   storage: QfListeningSyncStorage,
@@ -224,8 +208,7 @@ export async function claimListeningShare(
 ): Promise<number> {
   const owner = await storage.owner();
   if (owner?.accountId === accountId) return owner.since;
-  const fresh = !owner && !(await storage.hasEarlierAccount(accountId));
-  const since = fresh ? 0 : today + 1;
+  const since = today + 1;
   await storage.setOwner({accountId, since});
   return since;
 }
@@ -286,36 +269,12 @@ export function createQfListeningSyncStorage(
           return {accountId: parsed.accountId, since: parsed.since as number};
         }
       } catch {
-        // Unreadable: treated as another account's below.
+        // Unreadable: claimed again, from the next day.
       }
-      // An unknown owner is never assumed to be this account.
-      return {accountId: '', since: Number.MAX_SAFE_INTEGER};
+      return null;
     },
     async setOwner(owner) {
       await store.setItem(OWNER_KEY, JSON.stringify(owner));
-    },
-    async hasEarlierAccount(accountId) {
-      const keys = await store.getAllKeys();
-      for (const key of keys) {
-        const prefix = SYNC_STATE_PREFIXES.find(item => key.startsWith(item));
-        if (!prefix) continue;
-        // This account's own settings state is written by the settings
-        // lifecycle, which can run before the first claim.
-        if (prefix === 'qf-settings-sync-v1:' && key === prefix + accountId) {
-          continue;
-        }
-        return true;
-      }
-      try {
-        const raw = await store.getItem(SETTINGS_DEVICE_CONTEXT_KEY);
-        const owner = raw
-          ? (JSON.parse(raw) as {ownerAccountId?: unknown}).ownerAccountId
-          : undefined;
-        return typeof owner === 'string' && owner !== accountId;
-      } catch {
-        // Unreadable: assume another account, never a fresh device.
-        return true;
-      }
     },
   };
 }
@@ -326,5 +285,15 @@ export function publishAccountListening(
   accountId: string | null,
   days: ListeningDays | null,
 ): void {
+  // A round still in flight when its account signs out must not show the
+  // account's days again. Clearing is always allowed.
+  if (accountId !== null) {
+    const auth = useBayaanAuthStore.getState();
+    if (
+      auth.status !== 'authenticated' ||
+      auth.profile?.accountId !== accountId
+    )
+      return;
+  }
   useAccountListeningStore.setState({accountId, days});
 }

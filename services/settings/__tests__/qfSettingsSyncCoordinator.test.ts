@@ -1297,7 +1297,7 @@ describe('QfSettingsSyncCoordinator', () => {
   });
 
   // @ai-start
-  test("an upgrade's newly synced fields take the account's value, not this device's", async () => {
+  async function upgradedDevice(remoteHideText?: boolean) {
     const api = fakeApi();
     const storage = new MemoryStorage();
     const bridge = new MemoryBridge();
@@ -1305,17 +1305,19 @@ describe('QfSettingsSyncCoordinator', () => {
     await initial.value.activateLocal('account-a');
     await initial.value.syncRemote('account-a', 'session-a');
     await initial.value.deactivate();
-    // Another device, already upgraded, saved its memorisation choice.
-    const before = await api.getDocument('t', 'mushaf');
-    await api.putDocument('t', {
-      key: 'mushaf',
-      body: JSON.stringify({
-        value: {...before!.value, recitationHideText: true},
-        schemaVersion: 1,
-      }),
-      idempotencyKey: 'other-device',
-      etag: before!.etag,
-    });
+    if (remoteHideText !== undefined) {
+      // Another device, already upgraded, saved its memorisation choice.
+      const before = await api.getDocument('t', 'mushaf');
+      await api.putDocument('t', {
+        key: 'mushaf',
+        body: JSON.stringify({
+          value: {...before!.value, recitationHideText: remoteHideText},
+          schemaVersion: 1,
+        }),
+        idempotencyKey: 'other-device',
+        etag: before!.etag,
+      });
+    }
     api.puts.length = 0;
     // This device upgrades: its old baseline lacks the new field.
     bridge.currentDocuments.mushaf = {
@@ -1326,6 +1328,11 @@ describe('QfSettingsSyncCoordinator', () => {
     await resumed.value.activateLocal('account-a');
     expect(storage.states.get('account-a')?.pending.mushaf).toBeUndefined();
     await resumed.value.syncRemote('account-a', 'session-a');
+    return {api, bridge, resumed};
+  }
+
+  test("an upgrade's newly synced field takes the account's value", async () => {
+    const {api, bridge, resumed} = await upgradedDevice(true);
     expect(api.puts).toEqual([]);
     expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
 
@@ -1338,6 +1345,15 @@ describe('QfSettingsSyncCoordinator', () => {
     expect(api.puts.map(put => JSON.parse(put.body).value)).toEqual([
       {showTranslation: true, recitationHideText: false},
     ]);
+    await resumed.value.deactivate();
+  });
+
+  test("an upgrade's newly synced field uploads when the account lacks it", async () => {
+    const {api, bridge, resumed} = await upgradedDevice();
+    expect(api.puts.map(put => JSON.parse(put.body).value)).toEqual([
+      {showTranslation: true, recitationHideText: false},
+    ]);
+    expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(false);
     await resumed.value.deactivate();
   });
   // @ai-end

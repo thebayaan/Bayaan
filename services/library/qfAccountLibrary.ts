@@ -51,8 +51,8 @@ export async function syncAccountLibrary(
   input: QfLibrarySyncInput,
 ): Promise<QfLibrarySyncResult> {
   // @ai-start
-  // Claim the device's listening history first: library sync clears other
-  // accounts' sync state, which is the evidence the claim checks.
+  // Claim the device's listening history first, so the claim is recorded
+  // on the first sync round even before QF enables `progress`.
   const listeningDeps = listeningSyncDeps();
   await claimListeningShare(
     listeningDeps.storage,
@@ -104,15 +104,19 @@ function listeningSyncDeps() {
 /** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
 export async function purgeAccountLibrary(accountId: string): Promise<void> {
   // @ai-start
-  // Play counts go first: a library failure must not leave the signed-out
-  // account's days showing in "On repeat".
-  await purgeListeningDays(
-    {storage: qfListeningSyncStorage, publish: publishAccountListening},
-    accountId,
-  );
+  // Each purge runs even if the other fails; the first failure is reported.
+  const results = await Promise.allSettled([
+    purgeListeningDays(
+      {storage: qfListeningSyncStorage, publish: publishAccountListening},
+      accountId,
+    ),
+    purgeSyncedLibrary(
+      {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
+      accountId,
+    ),
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+  }
   // @ai-end
-  await purgeSyncedLibrary(
-    {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
-    accountId,
-  );
 }

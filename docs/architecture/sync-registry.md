@@ -96,14 +96,17 @@ never the minutes, reciters or anything else in the daily history. The
 account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
 own history for display. Listening history isn't tied to an account, so a
 device remembers the account it last synced for (`qf-listening-owner-v1`),
-recorded at the start of every account sync round. Only a device with no sign
-of an earlier account (no owner, and no settings, library or play-count sync
-state from another account) gives the account its whole history; any other
-account only gets days after it took over. Every sign-out, revocation
-included, stops showing the account's days, and explicit sign-out forgets
-its copy; the device's own history stays. A document dated more than two
-days ahead (a fast clock) is only read, never overwritten, so two devices
-with skewed clocks don't keep rewriting it. Code: `services/library/qfListeningDays.ts` and
+recorded at the start of every account sync round. An account only gets the
+days after the day it claimed the device: earlier history, and the claim day
+itself, may belong to someone else, so they still count on this device but
+never reach the account. This means existing users' listening from before the
+update stays on their devices. Every sign-out, revocation included, stops
+showing the account's days, and explicit sign-out forgets its copy; the
+device's own history stays. A document dated more than two days ahead comes
+from a broken clock: it is read as empty and overwritten with this device's
+days. Two such devices may keep overwriting each other, which is better than
+one broken clock freezing sync for every other device. Code:
+`services/library/qfListeningDays.ts` and
 `services/library/qfListeningSync.ts`. BFF allowlist:
 `src/routes/v1/qfLibraryDocuments.ts`. The `progress` collection is approved;
 until QF enables it for the client, sync skips it.
@@ -141,6 +144,12 @@ then they stay on the device.
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and
 calibration state, so they stay on the device.
+
+A field added to a synced document later (the memorisation practice choices
+above) is missing from the baselines older builds saved. After the update,
+it isn't uploaded until the first pull reads the account's document: if the
+document has the field, the account's value is applied; if not, this
+device's value uploads.
 
 ## Device-only
 
