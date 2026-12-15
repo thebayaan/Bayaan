@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   FlashList,
   type FlashListRef,
@@ -237,10 +237,10 @@ export function SurahsPhoneView({
     </View>
   );
 
-  // Search shows the shared field at the top of the list.
+  // iOS searches in the bar; Android shows the shared field here.
   const listHeader = (
     <View style={styles.listHeader}>
-      {searching ? (
+      {searching && Platform.OS === 'android' ? (
         <CollectionSearchField
           value={query}
           onChangeText={setQuery}
@@ -248,7 +248,7 @@ export function SurahsPhoneView({
           placeholder={t('reader:mushaf.searchSurahs')}
           style={styles.searchField}
         />
-      ) : (
+      ) : searching ? null : (
         <>
           <ContinueReadingCard onLongPress={onSurahLongPress} />
           {sortChips}
@@ -299,6 +299,9 @@ export function SurahsPhoneView({
     <View style={styles.container}>
       <SurahsNativeHeader
         onSearchPress={startSearching}
+        onQueryChange={setQuery}
+        onSearchFocus={startSearching}
+        onSearchCancel={stopSearching}
         viewMode={viewMode}
         sortOption={sortOption}
         onViewModeChange={setViewMode}

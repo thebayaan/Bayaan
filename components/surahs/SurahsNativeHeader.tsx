@@ -17,22 +17,29 @@ const SORTS: ReciterSortOption[] = ['asc', 'desc', 'revelation'];
 /**
  * The Surahs tab's header on phones: the app's regular stack header (the
  * same expo-router bar as the other screens) with no title, only the
- * search and view/sort buttons on the right. Nothing is drawn behind it:
+ * native search field and the view/sort menu on the same row. Nothing is drawn behind it:
  * on iOS 26 the system's scroll edge blur is turned off, so rows scroll
- * plainly under the bar (Osman, 2026-12-14). Search shows the shared field
- * at the top of the list on every platform.
+ * plainly under the bar (Osman, 2026-12-14). Android searches with the
+ * shared field at the top of the list.
  *
  * Android has no SF Symbol menus here, so it gets search and a Grid/List
  * toggle; sort stays as chips in the list.
  */
 export function SurahsNativeHeader({
   onSearchPress,
+  onQueryChange,
+  onSearchFocus,
+  onSearchCancel,
   viewMode,
   sortOption,
   onViewModeChange,
   onSortChange,
 }: {
+  /** Android: shows the shared field at the top of the list. */
   onSearchPress: () => void;
+  onQueryChange: (text: string) => void;
+  onSearchFocus: () => void;
+  onSearchCancel: () => void;
   viewMode: ReciterViewMode;
   sortOption: ReciterSortOption;
   onViewModeChange: (mode: ReciterViewMode) => void;
@@ -107,12 +114,18 @@ export function SurahsNativeHeader({
       <Stack.Screen options={options} />
       {Platform.OS === 'ios' && (
         <>
+          {/* The native search field, on the same row as the menu (iOS 26
+              puts it in the bar; earlier iOS shows it inline there too). */}
+          <Stack.SearchBar
+            placement="integrated"
+            allowToolbarIntegration={false}
+            hideWhenScrolling={false}
+            placeholder={t('reader:mushaf.searchSurahs')}
+            onChangeText={event => onQueryChange(event.nativeEvent.text)}
+            onFocus={onSearchFocus}
+            onCancelButtonPress={onSearchCancel}
+          />
           <Stack.Toolbar placement="right">
-            <Stack.Toolbar.Button
-              icon="magnifyingglass"
-              accessibilityLabel={t('common:actions.search')}
-              onPress={onSearchPress}
-            />
             <Stack.Toolbar.Menu
               icon="line.3.horizontal.decrease"
               accessibilityLabel={t('player:reciterProfile.menu.label')}>
