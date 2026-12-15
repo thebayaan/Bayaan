@@ -62,6 +62,12 @@ public struct ReciterDetailView: View {
     @State private var showUploadFileImporter: Bool = false
     @State private var uploadImportError: String?
     @State private var editingUpload: UserAudioUpload?
+    @State private var cachedSurahById: [UInt16: SurahMeta] = [:]
+    @State private var cachedFilteredSurahIds: [UInt16] = []
+    @State private var cachedBuiltList: BuiltSurahListModel = BuiltSurahListModel(items: [], stickyIndices: [])
+    @State private var cachedOrderedSurahs: [SurahMeta] = []
+    @State private var cachedDownloadedSurahIds: Set<UInt16> = []
+    @State private var downloadedScanTask: Task<Void, Never>?
     @Namespace private var tabUnderlineNamespace
 
     public init(
@@ -104,7 +110,10 @@ public struct ReciterDetailView: View {
     }
 
     private var surahById: [UInt16: SurahMeta] {
-        Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+        if !cachedSurahById.isEmpty {
+            return cachedSurahById
+        }
+        return Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
     }
 
     private var reciterUploads: [UserAudioUpload] {
@@ -157,26 +166,34 @@ public struct ReciterDetailView: View {
         return matchedIds
     }
 
+    private var completedDownloadTaskSignature: Int {
+        guard let rew = activeRewayat else { return 0 }
+        var count = 0
+        for task in downloadExecutor.tasks.values
+        where task.state == .completed
+            && BayaanDownloadExecutor.matchesSurahTask(task, reciterId: resolvedReciter.id, rewayatId: rew.id)
+        {
+            count += 1
+        }
+        return count
+    }
+
     private var activeDownloadStats: (isDownloading: Bool, progress: Double, allDownloaded: Bool) {
         guard let rew = activeRewayat else { return (false, 0, false) }
-        let ids = filteredSurahIdsForActiveRewayat
+        let ids = cachedFilteredSurahIds.isEmpty ? filteredSurahIdsForActiveRewayat : cachedFilteredSurahIds
         guard !ids.isEmpty else { return (false, 0, false) }
 
-        var downloadedCount = 0
         var activeTasks: [DownloadStatusModel] = []
-        for task in downloadExecutor.tasks.values where task.kind == .surahAudio
-            && task.finalPath.contains("_\(resolvedReciter.id)")
-            && (task.state == .downloading || task.state == .pending || task.state == .verifying) {
+        for task in downloadExecutor.tasks.values
+        where (task.state == .downloading || task.state == .pending || task.state == .verifying)
+            && BayaanDownloadExecutor.matchesSurahTask(task, reciterId: resolvedReciter.id, rewayatId: rew.id)
+        {
             activeTasks.append(task)
         }
 
-        for sid in ids {
-            if downloadExecutor.localSurahAudioURLIfDownloaded(
-                reciterId: resolvedReciter.id,
-                rewayatId: rew.id,
-                surah: sid
-            ) != nil {
-                downloadedCount += 1
+        let downloadedCount = ids.reduce(into: 0) { acc, sid in
+            if cachedDownloadedSurahIds.contains(sid) {
+                acc += 1
             }
         }
 
@@ -186,6 +203,79 @@ public struct ReciterDetailView: View {
             return (true, min(1.0, max(0.02, combined)), false)
         }
         return (false, downloadedCount == ids.count ? 1.0 : 0.0, downloadedCount == ids.count)
+    }
+
+    @MainActor
+    private func rebuildCachedSurahList() {
+        if cachedSurahById.isEmpty {
+            cachedSurahById = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+        }
+        let ids = filteredSurahIdsForActiveRewayat
+        cachedFilteredSurahIds = ids
+
+        let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasActiveSearchResults = isSearching && searchedSurahIds != nil
+        let showJuz = viewMode == .list
+            && sortOption.sortModeKind.showsJuzHeaders
+            && !isSearching
+            && !lovedOnlyFilter
+        let built: BuiltSurahListModel = hasActiveSearchResults
+            ? engine.buildSurahListItemsPreservingOrder(
+                surahIds: ids,
+                isListView: viewMode == .list,
+                numColumns: 1,
+                juzHeaders: false
+            )
+            : engine.buildSurahListItems(
+                mode: sortOption.sortModeKind,
+                surahIdsOverride: ids,
+                isListView: viewMode == .list,
+                numColumns: 1,
+                juzHeaders: showJuz
+            )
+        cachedBuiltList = built
+        let lookup = cachedSurahById
+        cachedOrderedSurahs = built.items.flatMap { row -> [SurahMeta] in
+            switch row {
+            case .juzHeader: return []
+            case let .surahRow(rowIds, _, _, _): return rowIds.compactMap { lookup[$0] }
+            }
+        }
+    }
+
+    /// Scans `Documents` once off `@MainActor` for `{padded3}_{reciterId}[_{rewayatId}].mp3` files
+    /// so `body` / `rowStatus` / `activeDownloadStats` never execute 114x FFI + `stat()` calls per render (`D2-23`).
+    @MainActor
+    private func refreshDownloadedSurahsOffMain() {
+        downloadedScanTask?.cancel()
+        guard let rew = activeRewayat else {
+            cachedDownloadedSurahIds = []
+            return
+        }
+        let docsURL = downloadExecutor.documentsDirectory
+        let recId = resolvedReciter.id
+        let rewId = rew.id
+        downloadedScanTask = Task { @MainActor in
+            let found = await Task.detached(priority: .utility) { () -> Set<UInt16> in
+                let files = (try? FileManager.default.contentsOfDirectory(atPath: docsURL.path)) ?? []
+                let suffix = rewId.isEmpty ? "_\(recId).mp3" : "_\(recId)_\(rewId).mp3"
+                var result: Set<UInt16> = []
+                for filename in files where filename.hasSuffix(suffix) {
+                    let prefixLen = filename.count - suffix.count
+                    if prefixLen == 3,
+                       let sid = UInt16(filename.prefix(3)),
+                       (1...114).contains(sid)
+                    {
+                        result.insert(sid)
+                    }
+                }
+                return result
+            }.value
+            guard !Task.isCancelled else { return }
+            if resolvedReciter.id == recId && activeRewayat?.id == rewId {
+                cachedDownloadedSurahIds = found
+            }
+        }
     }
 
     public var body: some View {
@@ -317,10 +407,40 @@ public struct ReciterDetailView: View {
         }
         .onChange(of: searchText) { _, newValue in
             runProfileSurahSearch(newValue)
+            rebuildCachedSurahList()
+        }
+        .onChange(of: searchedSurahIds) { _, _ in
+            rebuildCachedSurahList()
+        }
+        .onChange(of: selectedTabIndex) { _, _ in
+            rebuildCachedSurahList()
+            refreshDownloadedSurahsOffMain()
+        }
+        .onChange(of: sortOption) { _, _ in
+            rebuildCachedSurahList()
+        }
+        .onChange(of: viewMode) { _, _ in
+            rebuildCachedSurahList()
+        }
+        .onChange(of: lovedOnlyFilter) { _, _ in
+            rebuildCachedSurahList()
+        }
+        .onChange(of: sortedRewayat) { _, _ in
+            rebuildCachedSurahList()
+            refreshDownloadedSurahsOffMain()
+        }
+        .onChange(of: collectionStore.lovedTracks) { _, _ in
+            if lovedOnlyFilter {
+                rebuildCachedSurahList()
+            }
+        }
+        .onChange(of: completedDownloadTaskSignature) { _, _ in
+            refreshDownloadedSurahsOffMain()
         }
         .onDisappear {
             activeSearchCancelToken?.cancel()
             surahSearchTask?.cancel()
+            downloadedScanTask?.cancel()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("reciter_detail_screen")
@@ -1207,28 +1327,10 @@ public struct ReciterDetailView: View {
 
     @ViewBuilder
     private func surahContent(viewportWidth: CGFloat, isTablet: Bool, tableColumns: Bool) -> some View {
-        let ids = filteredSurahIdsForActiveRewayat
-        let lookup = surahById
-        let isSearching = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasActiveSearchResults = isSearching && searchedSurahIds != nil
-        let showJuz = viewMode == .list
-            && sortOption.sortModeKind.showsJuzHeaders
-            && !isSearching
-            && !lovedOnlyFilter
-        let built: BuiltSurahListModel = hasActiveSearchResults
-            ? engine.buildSurahListItemsPreservingOrder(
-                surahIds: ids,
-                isListView: viewMode == .list,
-                numColumns: 1,
-                juzHeaders: false
-            )
-            : engine.buildSurahListItems(
-                mode: sortOption.sortModeKind,
-                surahIdsOverride: ids,
-                isListView: viewMode == .list,
-                numColumns: 1,
-                juzHeaders: showJuz
-            )
+        let ids = cachedFilteredSurahIds
+        let lookup = cachedSurahById
+        let built = cachedBuiltList
+        let orderedSurahs = cachedOrderedSurahs
 
         if ids.isEmpty {
             VStack(spacing: BayaanScale.ms(8)) {
@@ -1260,12 +1362,6 @@ public struct ReciterDetailView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, BayaanScale.ms(56))
         } else if viewMode == .card {
-            let orderedSurahs = built.items.flatMap { row -> [SurahMeta] in
-                switch row {
-                case .juzHeader: return []
-                case let .surahRow(rowIds, _, _, _): return rowIds.compactMap { lookup[$0] }
-                }
-            }
             let cols: [GridItem] = isTablet
                 ? [GridItem(.adaptive(minimum: BayaanScale.ms(150)), spacing: BayaanScale.ms(12))]
                 : [
@@ -1294,13 +1390,6 @@ public struct ReciterDetailView: View {
             }
             .padding(.horizontal, BayaanScale.ms(16))
         } else {
-            let orderedSurahs = built.items.flatMap { row -> [SurahMeta] in
-                switch row {
-                case .juzHeader: return []
-                case let .surahRow(rowIds, _, _, _): return rowIds.compactMap { lookup[$0] }
-                }
-            }
-
             if tableColumns {
                 SurahTableHeaderView(horizontalInset: 18)
             }
@@ -1345,24 +1434,35 @@ public struct ReciterDetailView: View {
         let isDownloaded: Bool
         let isDownloading: Bool
         let downloadProgress: Double
-        let localURL: URL?
     }
 
     private func rowStatus(for surah: SurahMeta) -> SurahRowStatus {
         let rew = activeRewayat
         let rewayahId = rew?.id ?? "hafs"
-        let localURL = downloadExecutor.localSurahAudioURLIfDownloaded(
-            reciterId: resolvedReciter.id,
-            rewayatId: rew?.id,
-            surah: surah.id
-        )
-        let paddedSurah = String(format: "%03d", surah.id)
+        let isDownloaded = cachedDownloadedSurahIds.contains(surah.id)
         let activeTask = downloadExecutor.tasks.values.first {
-            $0.kind == .surahAudio
-                && $0.finalPath.contains("\(paddedSurah)_\(resolvedReciter.id)")
-                && ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+            ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+                && BayaanDownloadExecutor.matchesSurahTask(
+                    $0,
+                    reciterId: resolvedReciter.id,
+                    rewayatId: rew?.id,
+                    surah: surah.id
+                )
         }
-        let isCurrent = player.playbackState.currentTrack?.id == "\(resolvedReciter.id)-\(rewayahId)-\(surah.id)"
+        let activeTrack = player.currentTrackSummary
+        let isCurrent: Bool = {
+            guard let activeTrack, activeTrack.source == .main else { return false }
+            if activeTrack.id == "\(resolvedReciter.id)-\(rewayahId)-\(surah.id)" {
+                return true
+            }
+            guard activeTrack.surah == surah.id,
+                  activeTrack.reciterId == resolvedReciter.id
+            else { return false }
+            if let activeRw = activeTrack.rewayahId, !activeRw.isEmpty, let rew {
+                return activeRw == rew.id
+            }
+            return rew == nil || (activeTrack.rewayahId ?? "").isEmpty
+        }()
         let isLoved = collectionStore.isLovedRecitation(
             surahNumber: surah.id,
             reciterId: resolvedReciter.id,
@@ -1372,10 +1472,9 @@ public struct ReciterDetailView: View {
             isCurrentTrack: isCurrent,
             isPlaying: isCurrent && player.isActivelyPlaying,
             isLoved: isLoved,
-            isDownloaded: localURL != nil,
+            isDownloaded: isDownloaded,
             isDownloading: activeTask != nil,
-            downloadProgress: activeTask?.progress ?? 0,
-            localURL: localURL
+            downloadProgress: activeTask?.progress ?? 0
         )
     }
 
@@ -1469,7 +1568,9 @@ public struct ReciterDetailView: View {
                             rewayatId: rew.id,
                             surahNumber: surah.id
                         )
+                        cachedDownloadedSurahIds.remove(surah.id)
                         downloadExecutor.refreshTasksFromEngine()
+                        refreshDownloadedSurahsOffMain()
                     } label: {
                         Label(
                             BayaanLocalizedText.t(
@@ -2045,6 +2146,9 @@ public struct ReciterDetailView: View {
             )
         }
 
+        rebuildCachedSurahList()
+        refreshDownloadedSurahsOffMain()
+
         // Handle `?t=<seconds>` deep-link recitation jump once (`app/reciter/[slug]/[surah].tsx:95-104`)
         if !hasHandledInitialDeepLink, let targetSurahId = deepLinkSurahId {
             hasHandledInitialDeepLink = true
@@ -2128,7 +2232,8 @@ public struct ReciterDetailView: View {
             autoPlay: true,
             startPositionMs: startPositionMs
         )
-        player.loadLiveTimestamps(rewayahId: rew.id, surah: surah.id)
+        let rewayahName = rew.displayName.isEmpty ? rew.rawName : rew.displayName
+        player.loadLiveTimestamps(rewayahId: rew.id, surah: surah.id, reciterRewayahName: rewayahName)
 
         // `BayaanAudioPlayer.loadQueue(source: .main)` asynchronously persists the track into Rust
         // `listening_history` while preserving saved `positionMs` (zero main-thread DB hitch, no clobber to 0).
@@ -2175,7 +2280,8 @@ public struct ReciterDetailView: View {
         guard let first = tracks.first else { return }
         player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
         if let sid = first.surah {
-            player.loadLiveTimestamps(rewayahId: rew.id, surah: sid)
+            let rewayahName = rew.displayName.isEmpty ? rew.rawName : rew.displayName
+            player.loadLiveTimestamps(rewayahId: rew.id, surah: sid, reciterRewayahName: rewayahName)
         }
     }
 
@@ -2206,29 +2312,25 @@ public struct ReciterDetailView: View {
         guard let rew = activeRewayat else { return }
         let stats = activeDownloadStats
         if stats.isDownloading {
-            // Cancel in-flight downloads for this reciter
-            for task in downloadExecutor.tasks.values where task.kind == .surahAudio
-                && task.finalPath.contains("_\(resolvedReciter.id)")
-                && !task.state.isTerminal {
+            // Cancel in-flight downloads strictly for this reciter + active rewayah (`D2-15`)
+            for task in downloadExecutor.tasks.values
+            where !task.state.isTerminal
+                && BayaanDownloadExecutor.matchesSurahTask(task, reciterId: resolvedReciter.id, rewayatId: rew.id)
+            {
                 downloadExecutor.cancel(taskId: task.taskId)
             }
             return
         }
         if stats.allDownloaded { return }
 
-        for sid in filteredSurahIdsForActiveRewayat {
-            if downloadExecutor.localSurahAudioURLIfDownloaded(
+        let idsToCheck = cachedFilteredSurahIds.isEmpty ? filteredSurahIdsForActiveRewayat : cachedFilteredSurahIds
+        for sid in idsToCheck where !cachedDownloadedSurahIds.contains(sid) {
+            _ = try? downloadExecutor.downloadSurah(
+                serverUrl: rew.serverUrl,
                 reciterId: resolvedReciter.id,
                 rewayatId: rew.id,
                 surah: sid
-            ) == nil {
-                _ = try? downloadExecutor.downloadSurah(
-                    serverUrl: rew.serverUrl,
-                    reciterId: resolvedReciter.id,
-                    rewayatId: rew.id,
-                    surah: sid
-                )
-            }
+            )
         }
     }
 

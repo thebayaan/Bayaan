@@ -31,11 +31,15 @@ public struct VerseRepeatStudioSheet: View {
             ?? player.activeVerseKey?.surah
             ?? player.playbackState.currentTrack?.surah
             ?? 1
-        let fromA = initialFromAyah
+        let maxAyah = max(UInt16(1), QuranCatalog.verseCount(forSurah: surah))
+        let sameSurahStudio = player.repeatStudio.surahNumber == surah
+        let rawFromA = initialFromAyah
             ?? player.activeVerseKey?.ayah
-            ?? player.repeatStudio.fromAyah
-        let toA = initialToAyah
-            ?? max(fromA, player.repeatStudio.toAyah)
+            ?? (sameSurahStudio ? player.repeatStudio.fromAyah : 1)
+        let fromA = min(max(UInt16(1), rawFromA), maxAyah)
+        let rawToA = initialToAyah
+            ?? (sameSurahStudio ? max(fromA, player.repeatStudio.toAyah) : fromA)
+        let toA = min(max(fromA, rawToA), maxAyah)
         self._config = State(
             initialValue: VerseRepeatStudioConfig(
                 surahNumber: surah,
@@ -132,20 +136,23 @@ public struct VerseRepeatStudioSheet: View {
                             )
                         }
 
-                        // Playback Speed
+                        // Playback Speed — horizontally scrollable so 7 speed chips never squeeze on narrow widths
                         VStack(alignment: .leading, spacing: 10) {
                             sectionLabel(tr("sheets:repeat.playSpeed", en: "Play speed", ar: "سرعة التشغيل"))
-                            HStack(spacing: 6) {
-                                ForEach(speedOptions, id: \.self) { speed in
-                                    let active = abs(config.rate - speed) < 0.01
-                                    chipButton(
-                                        title: ListeningFormatting.formattedSpeed(speed, language: language),
-                                        active: active,
-                                        identifier: "repeat_speed_\(speed)"
-                                    ) {
-                                        config.rate = speed
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(speedOptions, id: \.self) { speed in
+                                        let active = abs(config.rate - speed) < 0.01
+                                        speedChipButton(
+                                            title: ListeningFormatting.formattedSpeed(speed, language: language),
+                                            active: active,
+                                            identifier: "repeat_speed_\(speed)"
+                                        ) {
+                                            config.rate = speed
+                                        }
                                     }
                                 }
+                                .padding(.vertical, 1)
                             }
                         }
 
@@ -278,6 +285,31 @@ public struct VerseRepeatStudioSheet: View {
         .buttonStyle(.plain)
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1.0)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func speedChipButton(
+        title: String,
+        active: Bool,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
+                .foregroundStyle(active ? theme.background : theme.text)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .frame(minWidth: 52)
+                .background(
+                    active ? theme.text : theme.text.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+                )
+        }
+        .buttonStyle(BayaanPressScaleStyle())
+        .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
 

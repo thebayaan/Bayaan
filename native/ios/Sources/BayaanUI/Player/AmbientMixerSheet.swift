@@ -249,18 +249,16 @@ public struct AmbientMixerPanelContent: View {
     }
 
     private var activeSound: AmbientSoundTrack? {
-        guard mixer.isMasterEnabled else { return nil }
-        return mixer.activeTracks.first
+        if mixer.isMasterEnabled {
+            return mixer.activeTracks.first ?? mixer.preferredTrack
+        }
+        return mixer.preferredTrack
     }
 
-    /// Enforces strictly single active ambient sound matching `AmbientSoundsPanel.tsx:63-68`.
+    /// Enforces strictly single active ambient sound matching `AmbientSoundsPanel.tsx:63-68`,
+    /// mirroring actual `masterVolume` to Rust and persisting to `UserDb`.
     private func selectSingleTrack(_ track: AmbientSoundTrack) {
-        for other in AmbientSoundTrack.allCases where other != track {
-            if mixer.channel(for: other).isEnabled {
-                mixer.setTrackEnabled(other, enabled: false)
-            }
-        }
-        mixer.setTrackVolume(track, volume: 1.0)
+        mixer.selectSingleTrack(track)
     }
 
     public var body: some View {

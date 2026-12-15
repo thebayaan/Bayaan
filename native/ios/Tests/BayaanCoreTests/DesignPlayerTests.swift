@@ -300,7 +300,18 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(mixer.channel(for: .rain).volume, 0.8, accuracy: 0.001)
         XCTAssertEqual(mixer.effectiveGain(for: .rain), 0.8 * AmbientSoundsMixer.defaultMasterVolume, accuracy: 0.001)
 
+        // Closing the Ambient sheet while paused silences preview audio WITHOUT wiping the user's
+        // selected tracks so pressing Play later resumes them cleanly (`D2-02`).
         mixer.stopSamplingIfMainIdle(isMainActivelyPlaying: false)
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible)
+        XCTAssertEqual(mixer.effectiveGain(for: .rain), 0, accuracy: 0.0001)
+        XCTAssertEqual(Set(mixer.activeTracks), [.rain, .thunder])
+        mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertTrue(mixer.isAudible)
+        XCTAssertGreaterThan(mixer.effectiveGain(for: .rain), 0)
+        mixer.stopAll()
         XCTAssertFalse(mixer.isMasterEnabled)
         XCTAssertTrue(mixer.activeTracks.isEmpty)
 
@@ -2747,5 +2758,548 @@ final class DesignPlayerTests: XCTestCase {
         )
         XCTAssertFalse(player3.restorePersistedSessionIfNeeded(), "Explicit stop must clear persisted cold-launch session")
         XCTAssertFalse(player3.isMiniPlayerVisible)
+    }
+
+    // MARK: - 12. Batch 2A Persistence, Downloads & Audio Lifecycle Regression Tests
+
+    @MainActor
+    func testD2_01DisplayOptionsPersistenceAcrossRelaunch() throws {
+        let dir = try makeTempDir(prefix: "d2_01_display_opts")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+
+        let defaults = FullPlayerView.loadPersistedDisplayOptions(from: engine1)
+        XCTAssertTrue(defaults.showTranslation)
+        XCTAssertFalse(defaults.showWordByWord)
+        XCTAssertEqual(defaults.arabicFontSize, 26)
+
+        let updated = FullPlayerView.DisplayOptionsSnapshot(
+            showTranslation: false,
+            showWordByWord: true,
+            arabicFontSize: 32
+        )
+        FullPlayerView.savePersistedDisplayOptions(updated, to: engine1)
+
+        // Simulate full app relaunch with a fresh Rust engine pointing at the same SQLite DB.
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let restored = FullPlayerView.loadPersistedDisplayOptions(from: engine2)
+        XCTAssertEqual(restored, updated, "D2-01: Display options must survive cold relaunch via UserDb")
+    }
+
+    @MainActor
+    func testD2_02AmbientPersistenceRustVolumeSyncAndPausedSheetPreservation() throws {
+        let dir = try makeTempDir(prefix: "d2_02_ambient_persist")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+        let coord1 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let mixer1 = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord1)
+        mixer1.bindEngine(engine1)
+
+        // Select Ocean and set master volume to 0.65 -> Rust must receive scaled 0.65 (not 1.0).
+        mixer1.selectSingleTrack(.ocean)
+        mixer1.setMasterVolume(0.65)
+        let snap1 = try engine1.audioUnifiedSnapshotM4()
+        let oceanState = snap1.ambientMixer.tracks.first { $0.soundId == .ocean }
+        XCTAssertEqual(oceanState?.playing, true)
+        XCTAssertEqual(oceanState?.volume ?? 0, 0.65, accuracy: 0.01)
+
+        // Closing the Ambient sheet while main playback is paused silences preview WITHOUT wiping selection.
+        mixer1.stopSamplingIfMainIdle(isMainActivelyPlaying: false)
+        XCTAssertFalse(mixer1.isAudible)
+        XCTAssertTrue(mixer1.isPausedWithMain)
+        XCTAssertEqual(mixer1.effectiveGain(for: .ocean), 0, accuracy: 0.0001)
+        XCTAssertEqual(mixer1.activeTracks, [.ocean])
+        XCTAssertEqual(mixer1.preferredTrack, .ocean)
+
+        // Pressing Play later resumes the preserved ambient track cleanly.
+        mixer1.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertTrue(mixer1.isAudible)
+        XCTAssertEqual(mixer1.effectiveGain(for: .ocean), 0.65, accuracy: 0.01)
+
+        // Simulate cold relaunch: hydrated sound & volume are preserved (paused until user enables).
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let coord2 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let mixer2 = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord2)
+        mixer2.bindEngine(engine2)
+        XCTAssertFalse(mixer2.isMasterEnabled)
+        XCTAssertEqual(mixer2.preferredTrack, .ocean)
+        XCTAssertEqual(mixer2.masterVolume, 0.65, accuracy: 0.01)
+        mixer2.setMasterEnabled(true)
+        XCTAssertEqual(mixer2.activeTracks, [.ocean])
+
+        // Explicit Stop All ("None") clears persisted selection cleanly.
+        mixer2.stopAll()
+        XCTAssertNil(mixer2.preferredTrack)
+        let engine3 = try UniFfiBayaanEngine(config: cfg)
+        let mixer3 = AmbientSoundsMixer(
+            enableAudioHardware: false,
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        mixer3.bindEngine(engine3)
+        XCTAssertNil(mixer3.preferredTrack)
+    }
+
+    @MainActor
+    func testD2_03D2_04D2_05RepeatSpeedAndFollowAlongPersistAcrossStopAndRelaunch() throws {
+        let dir = try makeTempDir(prefix: "d2_03_04_05_prefs")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+        let player1 = BayaanAudioPlayer(
+            engine: engine1,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+
+        let t1 = makeMainTrack(id: "pref-1", title: "Al-Fatihah", surah: 1)
+        player1.loadQueue(source: .main, tracks: [t1], startIndex: 0, autoPlay: true)
+        player1.setPlaybackRate(1.5)
+        XCTAssertEqual(try engine1.getAppSettings().playbackSpeed, 1.5, accuracy: 0.01)
+
+        // Cycle repeat: .off -> .all -> .one
+        player1.cycleRepeatMode()
+        XCTAssertEqual(player1.currentRepeatMode, .all)
+        player1.cycleRepeatMode()
+        XCTAssertEqual(player1.currentRepeatMode, .one)
+
+        // Disable Follow Along
+        player1.followAlongEnabled = false
+
+        // Dismiss MiniPlayer (.stop) -> speed & repeat mode MUST survive!
+        player1.dispatch(.stop)
+        XCTAssertEqual(player1.currentPlaybackRate, 1.5, accuracy: 0.01)
+        XCTAssertEqual(player1.currentRepeatMode, .one)
+
+        // Cold relaunch on fresh engine + player -> all 3 settings hydrated!
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let player2 = BayaanAudioPlayer(
+            engine: engine2,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        XCTAssertEqual(player2.currentPlaybackRate, 1.5, accuracy: 0.01)
+        XCTAssertEqual(player2.currentRepeatMode, .one)
+        XCTAssertFalse(player2.followAlongEnabled)
+
+        // Starting a new queue must apply the persisted speed & repeat mode to Rust playback.
+        player2.loadQueue(source: .main, tracks: [t1], startIndex: 0, autoPlay: true)
+        XCTAssertEqual(player2.playbackState.playbackRate, 1.5, accuracy: 0.01)
+        XCTAssertEqual(player2.playbackState.repeatMode, .one)
+
+        // Mushaf speed change must also persist to `app_settings.playbackSpeed`.
+        _ = try? player2.mushafSetRate(1.75)
+        XCTAssertEqual(try engine2.getAppSettings().playbackSpeed, 1.75, accuracy: 0.01)
+
+        // Follow-along parser handles both RN JSON and simple strings.
+        XCTAssertEqual(BayaanAudioPlayer.parseFollowAlongPreference(#"{"state":{"followAlongEnabled":false},"version":0}"#), false)
+        XCTAssertEqual(BayaanAudioPlayer.parseFollowAlongPreference(#"{"state":{"followAlongEnabled":true}}"#), true)
+        XCTAssertEqual(BayaanAudioPlayer.parseFollowAlongPreference("0"), false)
+        XCTAssertEqual(BayaanAudioPlayer.parseFollowAlongPreference("1"), true)
+    }
+
+    @MainActor
+    func testD2_06SleepTimerWallClockDeadlinePersistenceAndAmbientFadeOut() throws {
+        let dir = try makeTempDir(prefix: "d2_06_sleep_timer")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+        let coord1 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let mixer1 = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord1)
+        let player1 = BayaanAudioPlayer(
+            engine: engine1,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: mixer1,
+            audioSessionCoordinator: coord1
+        )
+        var fakeNowMs = Int64(Date().timeIntervalSince1970 * 1000.0)
+        player1.clockMsProvider = { fakeNowMs }
+
+        let t1 = makeMainTrack(id: "sleep-1", title: "Al-Fatihah", surah: 1)
+        player1.loadQueue(source: .main, tracks: [t1], startIndex: 0, autoPlay: true)
+        mixer1.selectSingleTrack(.rain)
+        XCTAssertTrue(mixer1.isMasterEnabled)
+
+        player1.setSleepTimer(minutes: 5)
+        XCTAssertTrue(player1.isSleepTimerActive)
+        XCTAssertNotNil(player1.sleepTimerDeadline)
+        XCTAssertEqual(player1.sleepTimerRemainingSeconds, 300)
+
+        // Wall-clock sync advances by true elapsed wall time even under low-power throttling.
+        fakeNowMs += 90_000
+        player1.syncSleepTimerWithWallClock()
+        XCTAssertEqual(player1.sleepTimerRemainingSeconds, 210)
+
+        // Cold relaunch while deadline is still in the future restores remaining countdown.
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let coord2 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let player2 = BayaanAudioPlayer(
+            engine: engine2,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord2),
+            audioSessionCoordinator: coord2
+        )
+        XCTAssertTrue(player2.isSleepTimerActive, "Unexpired sleep timer must restore across relaunch")
+        if let rem = player2.sleepTimerRemainingSeconds {
+            XCTAssertGreaterThan(rem, 0)
+            XCTAssertLessThanOrEqual(rem, 300)
+        } else {
+            XCTFail("Expected non-nil remaining seconds after sleep timer restore")
+        }
+        player2.cancelSleepTimer()
+
+        // Re-arm and expire via wall-clock jump -> ambient mixer MUST run smooth fadeOut (fadeOutCount >= 1).
+        let fadeBefore = mixer1.fadeOutCount
+        player1.setSleepTimer(minutes: 1)
+        fakeNowMs += 61_000
+        player1.syncSleepTimerWithWallClock()
+        XCTAssertFalse(player1.isSleepTimerActive)
+        XCTAssertEqual(player1.playbackState.status, .paused)
+        XCTAssertFalse(mixer1.isMasterEnabled)
+        XCTAssertGreaterThan(mixer1.fadeOutCount, fadeBefore, "D2-06: Sleep timer expiry must invoke ambient fadeOut before disabling")
+
+        // Expired persisted deadline must be cleared on cold launch.
+        let expiredJson = #"{"mode":"countdown","minutes":5,"deadlineEpochMs":1000}"#
+        try engine1.setPreference(key: BayaanAudioPlayer.sleepTimerPrefKey, value: expiredJson, updatedAtMs: fakeNowMs)
+        let engine3 = try UniFfiBayaanEngine(config: cfg)
+        let player3 = BayaanAudioPlayer(
+            engine: engine3,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        XCTAssertFalse(player3.isSleepTimerActive)
+    }
+
+    @MainActor
+    func testD2_07QueueMutationsPersistAcrossRelaunchAndClearQueueClearsSession() throws {
+        let suiteName = "com.bayaan.tests.d2_07.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let dir = try makeTempDir(prefix: "d2_07_queue_persist")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine1 = try UniFfiBayaanEngine(config: cfg)
+        let player1 = BayaanAudioPlayer(
+            engine: engine1,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d2_07.session"
+        )
+
+        let t1 = makeMainTrack(id: "qm-1", title: "Al-Fatihah", surah: 1)
+        let t2 = makeMainTrack(id: "qm-2", title: "Al-Baqarah", surah: 2)
+        let t3 = makeMainTrack(id: "qm-3", title: "Ali 'Imran", surah: 3)
+        let t4 = makeMainTrack(id: "qm-4", title: "An-Nisa", surah: 4)
+
+        player1.loadQueue(source: .main, tracks: [t1], startIndex: 0, autoPlay: true)
+        player1.addToQueue([t3, t4], source: .main)
+        player1.playNext(t2, source: .main)
+        // Expected order: [qm-1, qm-2, qm-3, qm-4]
+        XCTAssertEqual(player1.queueTracks.map(\.id), ["qm-1", "qm-2", "qm-3", "qm-4"])
+
+        player1.removeQueueTrack(at: 3) // remove qm-4 -> [qm-1, qm-2, qm-3]
+        player1.jumpToQueueIndex(1, autoPlay: false) // current = qm-2
+
+        // Cold relaunch must restore the exact mutated queue & active track index!
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let player2 = BayaanAudioPlayer(
+            engine: engine2,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d2_07.session"
+        )
+        XCTAssertTrue(player2.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(player2.queueTracks.map(\.id), ["qm-1", "qm-2", "qm-3"])
+        XCTAssertEqual(player2.currentTrackSummary?.id, "qm-2")
+
+        // `clearQueue(source: .main)` must wipe the persisted session.
+        player2.clearQueue(source: .main)
+        let engine3 = try UniFfiBayaanEngine(config: cfg)
+        let player3 = BayaanAudioPlayer(
+            engine: engine3,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d2_07.session"
+        )
+        XCTAssertFalse(player3.restorePersistedSessionIfNeeded())
+    }
+
+    @MainActor
+    func testD1_01ResetPlayerCacheStateClearsAllPlayerCacheAndPrefs() throws {
+        let suiteName = "com.bayaan.tests.d1_01.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let dir = try makeTempDir(prefix: "d1_01_reset_cache")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d1_01.session"
+        )
+
+        let track = makeMainTrack(id: "cache-1", title: "Al-Fatihah", surah: 1)
+        player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+        player.dispatch(.seekTo(positionMs: 25_000))
+        player.setPlaybackRate(1.5)
+        player.dispatch(.setRepeatMode(mode: .one))
+        player.setSleepTimer(minutes: 10)
+        player.flushListeningProgress(synchronous: true)
+
+        XCTAssertNotNil(defaults.data(forKey: "test.d1_01.session"))
+        XCTAssertEqual(player.savedPositionMs(for: track), 25_000)
+
+        player.resetPlayerCacheState()
+
+        XCTAssertEqual(player.currentPlaybackStatus, .idle)
+        XCTAssertTrue(player.queueTracks.isEmpty)
+        XCTAssertFalse(player.isSleepTimerActive)
+        XCTAssertEqual(player.currentPlaybackRate, 1.0, accuracy: 0.01)
+        XCTAssertEqual(player.currentRepeatMode, .off)
+        XCTAssertEqual(try engine.getAppSettings().playbackSpeed, 1.0, accuracy: 0.01)
+        XCTAssertNil(defaults.data(forKey: "test.d1_01.session"))
+
+        // Clear listening history (as StorageSettingsView does right after resetPlayerCacheState)
+        _ = try engine.clearListeningHistory()
+        XCTAssertEqual(player.savedPositionMs(for: track), 0)
+        XCTAssertFalse(player.restorePersistedSessionIfNeeded())
+    }
+
+    @MainActor
+    func testD1_05ReadOnlyPreviewPlayerNeverOverwritesRealSessionOrSettings() throws {
+        let suiteName = "com.bayaan.tests.d1_05.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let dir = try makeTempDir(prefix: "d1_05_preview_readonly")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+        let realPlayer = BayaanAudioPlayer(
+            engine: engine,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d1_05.session"
+        )
+
+        let track = makeMainTrack(id: "real-1", title: "Al-Fatihah", surah: 1)
+        realPlayer.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+        realPlayer.dispatch(.seekTo(positionMs: 30_000))
+        realPlayer.setPlaybackRate(1.25)
+        realPlayer.dispatch(.setRepeatMode(mode: .all))
+        realPlayer.flushListeningProgress(synchronous: true)
+
+        // Spin up a throwaway read-only preview player (as MushafSettingsSubpageView does)
+        let previewPlayer = BayaanAudioPlayer(
+            engine: engine,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d1_05.session",
+            isReadOnlyPreview: true
+        )
+        previewPlayer.setPlaybackRate(0.5)
+        previewPlayer.followAlongEnabled = false
+        previewPlayer.dispatch(.stop)
+        previewPlayer.flushListeningProgress(synchronous: true)
+        previewPlayer.resetPlayerCacheState()
+
+        // Relaunch a fresh real player -> real position, rate, repeat & followAlong MUST be untouched!
+        let engine2 = try UniFfiBayaanEngine(config: cfg)
+        let restoredPlayer = BayaanAudioPlayer(
+            engine: engine2,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false),
+            sessionPersistenceDefaults: defaults,
+            sessionPersistenceKey: "test.d1_05.session"
+        )
+        XCTAssertTrue(restoredPlayer.restorePersistedSessionIfNeeded())
+        XCTAssertEqual(restoredPlayer.timeClock.positionMs, 30_000)
+        XCTAssertEqual(restoredPlayer.currentPlaybackRate, 1.25, accuracy: 0.01)
+        XCTAssertEqual(restoredPlayer.currentRepeatMode, .all)
+        XCTAssertTrue(restoredPlayer.followAlongEnabled)
+    }
+
+    @MainActor
+    func testD4_15DefaultReciterMissingSurahFallbackAndD4_23ArabicLocalizationAndD2_13StaleRewayahClear() throws {
+        let dir = try makeTempDir(prefix: "d4_15_23_d2_13")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+        let partialJson = #"[{"id":"rec-partial","name":"Partial Reciter","name_arabic":"القارئ الجزئي","slug":"partial-reciter","image_url":"https://cdn.thebayaan.com/reciters/partial.jpg","rewayat":[{"id":"rw-partial","name":"Hafs A'n Assem","style":"Murattal","server":"https://cdn.thebayaan.com/audio/partial/","surah_total":2,"surah_list":[1,112]}]}]"#
+        _ = try engine.loadRecitersJson(partialJson)
+        _ = try engine.updateAppSettings(
+            AppSettingsPatchModel(setDefaultReciter: true, defaultReciterId: "rec-partial")
+        )
+
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+
+        // D4-15: Default reciter does NOT recite Surah 36 -> must return false (picker fallback), never 404!
+        let surah36 = try engine.surah(number: 36)
+        XCTAssertFalse(player.playSurahWithDefaultReciter(surah36))
+        XCTAssertNil(player.currentTrackSummary)
+
+        // D4-23 & D2-22: When Arabic is active and surah IS covered, use Arabic Surah & Reciter names + artworkUrl!
+        engine.setLanguage(.ar)
+        let surah112 = try engine.surah(number: 112)
+        XCTAssertTrue(player.playSurahWithDefaultReciter(surah112))
+        XCTAssertEqual(player.currentTrackSummary?.surah, 112)
+        XCTAssertEqual(player.currentTrackSummary?.title, surah112.nameArabic)
+        XCTAssertEqual(player.currentTrackSummary?.artist, "القارئ الجزئي")
+        XCTAssertEqual(player.currentTrackSummary?.artworkUrl, "https://cdn.thebayaan.com/reciters/partial.jpg")
+        engine.setLanguage(.en)
+
+        // D2-13: Passing nil `reciterRewayahName` must CLEAR stale non-Hafs rewayah name from prior track!
+        player.loadLiveTimestamps(rewayahId: "rw-warsh", surah: 1, reciterRewayahName: "Warsh")
+        XCTAssertEqual(player.activeReciterRewayahNameForTimings, "Warsh")
+        player.loadLiveTimestamps(rewayahId: "rw-unremembered-hafs", surah: 1, reciterRewayahName: nil)
+        XCTAssertNil(player.activeReciterRewayahNameForTimings)
+    }
+
+    @MainActor
+    func testD2_15D2_16D2_17BoundedDownloadConcurrencyAndMultiRewayatMatching() throws {
+        // D2-15: Multi-rewayat surah task matching must distinguish rewayatId and reciterId prefixes.
+        let taskRec1Rw10 = DownloadStatusModel(
+            taskId: "surah:1:10:001",
+            kind: .surahAudio,
+            state: .downloading,
+            bytesDone: 50,
+            bytesTotal: 100,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: "/docs/001_1_10.mp3",
+            updatedAtMs: 0
+        )
+        let taskRec1Rw11 = DownloadStatusModel(
+            taskId: "surah:1:11:001",
+            kind: .surahAudio,
+            state: .downloading,
+            bytesDone: 20,
+            bytesTotal: 100,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: "/docs/001_1_11.mp3",
+            updatedAtMs: 0
+        )
+        let taskRec10Rw1 = DownloadStatusModel(
+            taskId: "surah:10:1:001",
+            kind: .surahAudio,
+            state: .downloading,
+            bytesDone: 20,
+            bytesTotal: 100,
+            attempt: 1,
+            retryAfterMs: nil,
+            errorCode: nil,
+            errorMessage: nil,
+            finalPath: "/docs/001_10_1.mp3",
+            updatedAtMs: 0
+        )
+        XCTAssertTrue(BayaanDownloadExecutor.matchesSurahTask(taskRec1Rw10, reciterId: "1", rewayatId: "10", surah: 1))
+        XCTAssertFalse(BayaanDownloadExecutor.matchesSurahTask(taskRec1Rw11, reciterId: "1", rewayatId: "10", surah: 1))
+        XCTAssertFalse(BayaanDownloadExecutor.matchesSurahTask(taskRec10Rw1, reciterId: "1", rewayatId: "10", surah: 1))
+        XCTAssertFalse(BayaanDownloadExecutor.matchesSurahTask(taskRec10Rw1, reciterId: "1", rewayatId: nil, surah: 1))
+
+        // D2-16 & D2-17: Enqueuing 8 transfers caps active URLSessionDownloadTasks at maxConcurrentTransfers = 3.
+        let docs = try makeTempDir(prefix: "d2_16_docs")
+        let caches = try makeTempDir(prefix: "d2_16_caches")
+        defer {
+            try? FileManager.default.removeItem(at: docs)
+            try? FileManager.default.removeItem(at: caches)
+        }
+        let engine = PreviewBayaanEngine()
+        let executor = BayaanDownloadExecutor(
+            engine: engine,
+            documentsDirectory: docs,
+            cachesDirectory: caches,
+            useBackgroundSession: false,
+            maxConcurrentTransfers: 3
+        )
+        defer { executor.invalidate() }
+
+        var specs: [DownloadSpecModel] = []
+        for idx in 1...8 {
+            let padded = String(format: "%03d", idx)
+            let finalPath = docs.appendingPathComponent("\(padded)_rec1_rw1.mp3").path
+            specs.append(
+                DownloadSpecModel(
+                    taskId: "surah:rec1:rw1:\(padded)",
+                    kind: .surahAudio,
+                    url: "https://example.invalid/\(padded).mp3",
+                    partPath: "\(finalPath).part",
+                    finalPath: finalPath,
+                    relativePath: "\(padded)_rec1_rw1.mp3",
+                    expectedBytes: nil,
+                    expectedSha256: nil,
+                    allowCellular: true,
+                    metadataJson: "{}"
+                )
+            )
+        }
+        let plan = DownloadPlanModel(
+            planId: "plan:bulk-concurrency",
+            kind: .surahAudio,
+            specs: specs,
+            totalExpectedBytes: nil,
+            legacyCleanupPatterns: []
+        )
+        try executor.execute(plan: plan)
+
+        XCTAssertEqual(executor.activeTransferCount, 3, "D2-16: Concurrency queue must cap active downloads at 3")
+        XCTAssertEqual(executor.pendingTransferCount, 5, "D2-16: Remaining 5 downloads must wait in bounded queue")
+
+        // Cancelling one active task immediately promotes one pending task while preserving the cap.
+        executor.cancel(taskId: "surah:rec1:rw1:001")
+        XCTAssertEqual(executor.activeTransferCount, 3)
+        XCTAssertEqual(executor.pendingTransferCount, 4)
+
+        // Pausing an active task also frees its slot cleanly and promotes another pending transfer.
+        executor.pause(taskId: "surah:rec1:rw1:002")
+        XCTAssertEqual(executor.activeTransferCount, 3)
+        XCTAssertEqual(executor.pendingTransferCount, 3)
     }
 }

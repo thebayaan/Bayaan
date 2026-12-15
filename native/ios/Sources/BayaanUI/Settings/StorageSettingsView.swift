@@ -558,10 +558,18 @@ public struct StorageSettingsView: View {
         isClearing = true
         defer { isClearing = false }
 
-        // Step 1: Stop player & clear player cache keys before emptying caches folder
-        player?.dispatch(.stop)
-        player?.clearQueue(source: .main)
+        // Step 1: Stop player & clear ALL player cache/session/position/rate/repeat/sleep-timer state
+        // before emptying the caches folder so nothing restores after Clear Cache.
         let engine = settingsStore.engine
+        if let player {
+            player.resetPlayerCacheState()
+        } else {
+            UserDefaults.standard.removeObject(forKey: BayaanAudioPlayer.sessionPersistenceKey)
+            _ = try? engine.deletePreference(key: BayaanAudioPlayer.sessionPersistenceKey)
+            _ = try? engine.deletePreference(key: BayaanAudioPlayer.repeatModePrefKey)
+            _ = try? engine.deletePreference(key: BayaanAudioPlayer.sleepTimerPrefKey)
+            _ = try? engine.updateAppSettings(AppSettingsPatchModel(playbackSpeed: 1.0))
+        }
         for key in engine.storageClearPlayerCacheKeys() {
             _ = try? engine.deletePreference(key: key)
         }

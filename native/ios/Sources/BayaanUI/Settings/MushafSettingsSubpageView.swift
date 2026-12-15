@@ -22,6 +22,7 @@ public struct MushafSettingsSubpageView: View {
     @Binding public var rewayah: RewayahId
     public let hideBackButtonInSplit: Bool
     public let onOpenReadingTheme: (() -> Void)?
+    public let onOpenRecitationModels: (() -> Void)?
 
     @State private var store: MushafReaderStore
 
@@ -33,7 +34,8 @@ public struct MushafSettingsSubpageView: View {
         script: Binding<MushafScript>,
         rewayah: Binding<RewayahId>,
         hideBackButtonInSplit: Bool = false,
-        onOpenReadingTheme: (() -> Void)? = nil
+        onOpenReadingTheme: (() -> Void)? = nil,
+        onOpenRecitationModels: (() -> Void)? = nil
     ) {
         self.settingsStore = settingsStore
         self._themeMode = themeMode
@@ -41,11 +43,14 @@ public struct MushafSettingsSubpageView: View {
         self._rewayah = rewayah
         self.hideBackButtonInSplit = hideBackButtonInSplit
         self.onOpenReadingTheme = onOpenReadingTheme
+        self.onOpenRecitationModels = onOpenRecitationModels
 
         let player = BayaanAudioPlayer(
             engine: engine,
             backend: SettingsSubpageReadOnlyAudioBackend(),
-            downloadExecutor: downloadExecutor
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            downloadExecutor: downloadExecutor,
+            isReadOnlyPreview: true
         )
         let readerStore = MushafReaderStore(
             engine: engine,
@@ -99,6 +104,7 @@ public struct MushafSettingsSubpageView: View {
             MushafSettingsSheetView(
                 store: store,
                 hifzController: IosRecitationController.activeShared,
+                onOpenRecitationModels: onOpenRecitationModels,
                 onSyncThemeMode: { mappedMode in
                     themeMode = mappedMode
                 },

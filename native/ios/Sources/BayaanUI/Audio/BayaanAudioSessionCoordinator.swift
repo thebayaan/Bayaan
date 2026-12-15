@@ -83,6 +83,7 @@ private final class AudioSessionObserverBox: @unchecked Sendable {
 private final class AudioSessionGenerationBox: @unchecked Sendable {
     private let lock = NSLock()
     private var current: UInt64 = 0
+    private var lastAppliedMode: AudioSessionModeKind?
 
     @discardableResult
     func advance() -> UInt64 {
@@ -96,6 +97,27 @@ private final class AudioSessionGenerationBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return current == generation
+    }
+
+    func recordAppliedHardwareMode(_ mode: AudioSessionModeKind?) {
+        lock.lock()
+        lastAppliedMode = mode
+        lock.unlock()
+    }
+
+    func appliedHardwareMode() -> AudioSessionModeKind? {
+        lock.lock()
+        defer { lock.unlock() }
+        return lastAppliedMode
+    }
+
+    @discardableResult
+    func invalidateHardwareState() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        lastAppliedMode = nil
+        current &+= 1
+        return current
     }
 }
 
@@ -134,6 +156,8 @@ public final class BayaanAudioSessionCoordinator {
     private let hardwareSessionQueue = DispatchQueue(label: "com.bayaan.audio.session", qos: .userInitiated)
     #endif
     private let enableHardwareSession: Bool
+    private var isActivationInFlight: Bool = false
+    private var pendingHardwareMode: AudioSessionModeKind?
     private var lastAppliedTransitionSeq: UInt64 = 0
     private var pendingOwnedEchoes: [(transition: UnifiedAudioTransition, recordedAtUptimeNs: UInt64)] = []
     private static let echoRetentionWindowNs: UInt64 = 5_000_000_000
@@ -197,19 +221,24 @@ public final class BayaanAudioSessionCoordinator {
     /// active in `mode` and does not require post-interruption/reset reactivation (preventing
     /// live `AVAudioEngine` mic tap disruption during active Tilawa capture).
     ///
-    /// On iOS with hardware sessions enabled, `.playback` and `.inactive` XPC calls to `mediaserverd`
-    /// execute asynchronously on a dedicated private serial queue with generation superseding so
-    /// Play/Pause/Stop taps never stall the main thread; `.micCapture` executes synchronously on the
-    /// same serial queue so `AVAudioEngine.start()` always sees `.playAndRecord` active cleanly.
-    public func apply(mode: AudioSessionModeKind, force: Bool = false) {
+    /// On iOS with hardware sessions enabled:
+    /// - `.micCapture`, and `.playback` when `synchronous == true` (e.g., immediately before
+    ///   `AVPlayer.playImmediately`), execute synchronously on `hardwareSessionQueue` so playback/capture
+    ///   never races an unactivated `AVAudioSession`.
+    /// - `.playback` (async) and `.inactive` execute asynchronously on `hardwareSessionQueue`,
+    ///   updating `isSessionActive` strictly AFTER hardware activation succeeds rather than optimistically.
+    public func apply(mode: AudioSessionModeKind, force: Bool = false, synchronous: Bool = false) {
         if !force && currentMode == mode {
             switch mode {
             case .inactive:
-                if !isSessionActive {
+                if !isSessionActive && !isActivationInFlight {
                     return
                 }
             case .playback, .micCapture:
-                if isSessionActive && !sessionNeedsReactivation {
+                if isSessionActive && !sessionNeedsReactivation && !isActivationInFlight {
+                    return
+                }
+                if !synchronous && mode == .playback && isActivationInFlight && pendingHardwareMode == .playback {
                     return
                 }
             }
@@ -224,8 +253,38 @@ public final class BayaanAudioSessionCoordinator {
         if enableHardwareSession {
             switch mode {
             case .micCapture:
+                isActivationInFlight = false
+                pendingHardwareMode = nil
+                let genBox = hardwareGenerationBox
                 let errorMessage = hardwareSessionQueue.sync {
-                    Self.applyHardwareSession(mode: .micCapture)
+                    if !force && genBox.appliedHardwareMode() == .micCapture {
+                        return nil as String?
+                    }
+                    let err = Self.applyHardwareSession(mode: .micCapture)
+                    genBox.recordAppliedHardwareMode(err == nil ? .micCapture : nil)
+                    return err
+                }
+                if let errorMessage {
+                    lastErrorMessage = errorMessage
+                    isSessionActive = false
+                    sessionNeedsReactivation = true
+                } else {
+                    isSessionActive = true
+                    sessionNeedsReactivation = false
+                }
+                return
+
+            case .playback where synchronous:
+                isActivationInFlight = false
+                pendingHardwareMode = nil
+                let genBox = hardwareGenerationBox
+                let errorMessage = hardwareSessionQueue.sync {
+                    if !force && genBox.appliedHardwareMode() == .playback {
+                        return nil as String?
+                    }
+                    let err = Self.applyHardwareSession(mode: .playback)
+                    genBox.recordAppliedHardwareMode(err == nil ? .playback : nil)
+                    return err
                 }
                 if let errorMessage {
                     lastErrorMessage = errorMessage
@@ -241,21 +300,42 @@ public final class BayaanAudioSessionCoordinator {
                 if mode == .inactive {
                     isSessionActive = false
                     sessionNeedsReactivation = false
+                    isActivationInFlight = false
+                    pendingHardwareMode = nil
                 } else {
-                    isSessionActive = true
-                    sessionNeedsReactivation = false
+                    // Do NOT mark `isSessionActive = true` before `AVAudioSession.setActive(true)`
+                    // actually completes so synchronous callers (`playImmediately`) never mistake
+                    // an in-flight async XPC call for an active hardware session.
+                    isActivationInFlight = true
+                    pendingHardwareMode = .playback
                 }
                 let genBox = hardwareGenerationBox
                 hardwareSessionQueue.async { [weak self] in
                     guard genBox.isCurrent(generation) else { return }
-                    let errorMessage = Self.applyHardwareSession(mode: mode)
-                    guard let errorMessage else { return }
+                    let errorMessage: String?
+                    if !force && genBox.appliedHardwareMode() == mode {
+                        errorMessage = nil
+                    } else {
+                        let err = Self.applyHardwareSession(mode: mode)
+                        genBox.recordAppliedHardwareMode(err == nil ? mode : nil)
+                        errorMessage = err
+                    }
                     Task { @MainActor [weak self] in
                         guard let self, self.hardwareGenerationBox.isCurrent(generation) else { return }
-                        self.lastErrorMessage = errorMessage
-                        if mode != .inactive {
+                        self.isActivationInFlight = false
+                        self.pendingHardwareMode = nil
+                        if let errorMessage {
+                            self.lastErrorMessage = errorMessage
+                            if mode != .inactive {
+                                self.isSessionActive = false
+                                self.sessionNeedsReactivation = true
+                            }
+                        } else if mode == .inactive {
                             self.isSessionActive = false
-                            self.sessionNeedsReactivation = true
+                            self.sessionNeedsReactivation = false
+                        } else {
+                            self.isSessionActive = true
+                            self.sessionNeedsReactivation = false
                         }
                     }
                 }
@@ -264,6 +344,8 @@ public final class BayaanAudioSessionCoordinator {
         }
         #endif
 
+        isActivationInFlight = false
+        pendingHardwareMode = nil
         if mode == .inactive {
             isSessionActive = false
             sessionNeedsReactivation = false
@@ -408,9 +490,11 @@ public final class BayaanAudioSessionCoordinator {
     public func handleSystemEvent(_ event: AudioSessionEvent) {
         switch event {
         case .interruptionBegan:
-            hardwareGenerationBox.advance()
+            hardwareGenerationBox.invalidateHardwareState()
             isInterrupted = true
             isSessionActive = false
+            isActivationInFlight = false
+            pendingHardwareMode = nil
             sessionNeedsReactivation = true
             onInterruptionBegan?()
             notifyListeners(.interruptionBegan)
@@ -426,9 +510,11 @@ public final class BayaanAudioSessionCoordinator {
             onOldDeviceUnavailable?()
             notifyListeners(.oldDeviceUnavailable)
         case .mediaServicesReset:
-            hardwareGenerationBox.advance()
+            hardwareGenerationBox.invalidateHardwareState()
             lastRouteChangeReason = "mediaServicesReset"
             isSessionActive = false
+            isActivationInFlight = false
+            pendingHardwareMode = nil
             sessionNeedsReactivation = true
             if currentMode != .inactive {
                 apply(mode: currentMode, force: true)

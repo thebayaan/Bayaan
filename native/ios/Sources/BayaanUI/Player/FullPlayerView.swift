@@ -30,6 +30,78 @@ public struct FullPlayerView: View {
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.dismiss) private var dismiss
 
+    public static let showTranslationPrefKey = "ui.playerShowTranslation"
+    public static let showWordByWordPrefKey = "ui.playerShowWordByWord"
+    public static let arabicFontSizePrefKey = "ui.playerArabicFontSize"
+
+    public struct DisplayOptionsSnapshot: Equatable, Sendable {
+        public var showTranslation: Bool
+        public var showWordByWord: Bool
+        public var arabicFontSize: CGFloat
+
+        public init(
+            showTranslation: Bool = true,
+            showWordByWord: Bool = false,
+            arabicFontSize: CGFloat = 26
+        ) {
+            self.showTranslation = showTranslation
+            self.showWordByWord = showWordByWord
+            self.arabicFontSize = min(36, max(18, arabicFontSize))
+        }
+    }
+
+    public static func loadPersistedDisplayOptions(from engine: any BayaanEngineProtocol) -> DisplayOptionsSnapshot {
+        let showTrans: Bool = {
+            guard let raw = (try? engine.getPreference(key: showTranslationPrefKey)) ?? nil else { return true }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if trimmed == "0" || trimmed == "false" { return false }
+            if trimmed == "1" || trimmed == "true" { return true }
+            return true
+        }()
+        let showWbw: Bool = {
+            guard let raw = (try? engine.getPreference(key: showWordByWordPrefKey)) ?? nil else { return false }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if trimmed == "1" || trimmed == "true" { return true }
+            if trimmed == "0" || trimmed == "false" { return false }
+            return false
+        }()
+        let fontSize: CGFloat = {
+            guard let raw = (try? engine.getPreference(key: arabicFontSizePrefKey)) ?? nil,
+                  let parsed = Double(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  parsed.isFinite
+            else { return 26 }
+            return CGFloat(min(36.0, max(18.0, parsed)))
+        }()
+        return DisplayOptionsSnapshot(
+            showTranslation: showTrans,
+            showWordByWord: showWbw,
+            arabicFontSize: fontSize
+        )
+    }
+
+    public static func savePersistedDisplayOptions(
+        _ options: DisplayOptionsSnapshot,
+        to engine: any BayaanEngineProtocol
+    ) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(
+            key: showTranslationPrefKey,
+            value: options.showTranslation ? "1" : "0",
+            updatedAtMs: nowMs
+        )
+        try? engine.setPreference(
+            key: showWordByWordPrefKey,
+            value: options.showWordByWord ? "1" : "0",
+            updatedAtMs: nowMs
+        )
+        let clampedFont = Int(min(36, max(18, options.arabicFontSize)).rounded())
+        try? engine.setPreference(
+            key: arabicFontSizePrefKey,
+            value: "\(clampedFont)",
+            updatedAtMs: nowMs
+        )
+    }
+
     public let player: BayaanAudioPlayer
     public let engine: any BayaanEngineProtocol
     public let mushafScript: MushafScript?
@@ -38,6 +110,7 @@ public struct FullPlayerView: View {
     public let onGoToReciter: ((String) -> Void)?
     public let onDownloadTrack: ((AudioTrack) -> Void)?
     public let onAddToCollection: ((AudioTrack) -> Void)?
+    public let onEditUploadTrack: ((AudioTrack) -> Void)?
     public let onDismiss: (() -> Void)?
     public let safeAreaTopInset: CGFloat?
     public let onInteractiveDragChanged: ((CGFloat) -> Void)?
@@ -45,15 +118,17 @@ public struct FullPlayerView: View {
 
     @State private var isImmersive: Bool = false
     @State private var showQueueInline: Bool = false
-    @State private var showTranslation: Bool = true
-    @State private var showWordByWord: Bool = false
-    @State private var arabicFontSize: CGFloat = 26
+    @State private var showTranslation: Bool
+    @State private var showWordByWord: Bool
+    @State private var arabicFontSize: CGFloat
     @State private var followAlongUserScrolled: Bool = false
 
     @State private var activeSheet: ActivePlayerSheet?
     @State private var selectedVerseStudyPayload: VerseSelectionPayload?
     @State private var shareActivityURL: URL?
     @State private var cachedMushafScript: MushafScript
+    @State private var cachedActiveTranslationIds: [String]
+    @State private var cachedTajweedEnabled: Bool
     @State private var cachedSurahMeta: SurahMeta?
     @State private var cachedResolvedRewayah: ResolvedTrackRewayahModel?
 
@@ -85,6 +160,7 @@ public struct FullPlayerView: View {
         safeAreaTopInset: CGFloat? = nil,
         onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
         onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
+        onEditUploadTrack: ((AudioTrack) -> Void)? = nil,
         onJumpToVerse: @escaping (VerseKey) -> Void
     ) {
         self.player = player
@@ -95,12 +171,33 @@ public struct FullPlayerView: View {
         self.onGoToReciter = onGoToReciter
         self.onDownloadTrack = onDownloadTrack
         self.onAddToCollection = onAddToCollection
+        self.onEditUploadTrack = onEditUploadTrack
         self.onDismiss = onDismiss
         self.safeAreaTopInset = safeAreaTopInset
         self.onInteractiveDragChanged = onInteractiveDragChanged
         self.onInteractiveDragEnded = onInteractiveDragEnded
         self.onJumpToVerse = onJumpToVerse
-        self._cachedMushafScript = State(initialValue: mushafScript ?? .madani1405)
+
+        let persistedDisplay = Self.loadPersistedDisplayOptions(from: engine)
+        self._showTranslation = State(initialValue: persistedDisplay.showTranslation)
+        self._showWordByWord = State(initialValue: persistedDisplay.showWordByWord)
+        self._arabicFontSize = State(initialValue: persistedDisplay.arabicFontSize)
+
+        let initialSettings = try? engine.getAppSettings()
+        let initialScript: MushafScript = {
+            if let mushafScript { return mushafScript }
+            if let settings = initialSettings {
+                if settings.updatedAtMs == 0 && settings.mushafScript == .madani1421 {
+                    return .madani1405
+                }
+                return settings.mushafScript
+            }
+            return .madani1405
+        }()
+        let initialTranslations = initialSettings?.activeTranslationIds.filter { !$0.isEmpty } ?? []
+        self._cachedMushafScript = State(initialValue: initialScript)
+        self._cachedActiveTranslationIds = State(initialValue: initialTranslations.isEmpty ? ["saheeh"] : initialTranslations)
+        self._cachedTajweedEnabled = State(initialValue: initialSettings?.tajweedEnabled ?? false)
         self._cachedSurahMeta = State(initialValue: nil)
         self._cachedResolvedRewayah = State(initialValue: nil)
     }
@@ -109,13 +206,17 @@ public struct FullPlayerView: View {
         mushafScript ?? cachedMushafScript
     }
 
+    private var activeTranslationIdsForDisplay: [String] {
+        let nonEmpty = cachedActiveTranslationIds.filter { !$0.isEmpty }
+        return nonEmpty.isEmpty ? ["saheeh"] : nonEmpty
+    }
+
     @MainActor
     private func refreshCachedMushafScript() {
+        let settings = try? engine.getAppSettings()
         if let mushafScript {
             cachedMushafScript = mushafScript
-            return
-        }
-        if let settings = try? engine.getAppSettings() {
+        } else if let settings {
             if settings.updatedAtMs == 0 && settings.mushafScript == .madani1421 {
                 cachedMushafScript = .madani1405
             } else {
@@ -124,6 +225,37 @@ public struct FullPlayerView: View {
         } else {
             cachedMushafScript = .madani1405
         }
+        if let settings {
+            let ids = settings.activeTranslationIds.filter { !$0.isEmpty }
+            cachedActiveTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+            cachedTajweedEnabled = settings.tajweedEnabled
+        }
+    }
+
+    @MainActor
+    private func refreshPersistedDisplayOptions() {
+        let loaded = Self.loadPersistedDisplayOptions(from: engine)
+        if showTranslation != loaded.showTranslation {
+            showTranslation = loaded.showTranslation
+        }
+        if showWordByWord != loaded.showWordByWord {
+            showWordByWord = loaded.showWordByWord
+        }
+        if abs(arabicFontSize - loaded.arabicFontSize) > 0.5 {
+            arabicFontSize = loaded.arabicFontSize
+        }
+    }
+
+    @MainActor
+    private func persistCurrentDisplayOptions() {
+        Self.savePersistedDisplayOptions(
+            DisplayOptionsSnapshot(
+                showTranslation: showTranslation,
+                showWordByWord: showWordByWord,
+                arabicFontSize: arabicFontSize
+            ),
+            to: engine
+        )
     }
 
     @MainActor
@@ -212,7 +344,11 @@ public struct FullPlayerView: View {
         let isDownloaded: Bool = {
             guard let track, !isUpload, track.source != .adhkar else { return false }
             if let local = track.localPath, !local.isEmpty { return true }
-            if let s = track.surah, let rid = track.reciterId {
+            if let s = track.surah, let rid = track.reciterId, !rid.isEmpty {
+                if let executor = player.downloadExecutor,
+                   executor.localSurahAudioURLIfDownloaded(reciterId: rid, rewayatId: track.rewayahId, surah: s) != nil {
+                    return true
+                }
                 return BayaanAudioURLResolver.resolveOfflineSurahURL(
                     surah: s,
                     reciterId: rid,
@@ -220,6 +356,18 @@ public struct FullPlayerView: View {
                 ) != nil
             }
             return false
+        }()
+
+        let activeDownloadTask: DownloadStatusModel? = {
+            guard let track, !isUpload, track.source != .adhkar,
+                  let surahNum = track.surah,
+                  let rid = track.reciterId, !rid.isEmpty,
+                  let executor = player.downloadExecutor
+            else { return nil }
+            return executor.tasks.values.first {
+                BayaanDownloadExecutor.matchesSurahTask($0, reciterId: rid, rewayatId: track.rewayahId, surah: surahNum)
+                    && ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+            }
         }()
 
         let addToCollectionHandler: (() -> Void)? = if surah == nil {
@@ -260,11 +408,56 @@ public struct FullPlayerView: View {
             nil
         }
 
-        let editDetailsHandler: (() -> Void)? = isUpload ? { transitionSheet(to: .options) } : nil
+        let editDetailsHandler: (() -> Void)? = if isUpload, let track {
+            {
+                dismissActiveSheet()
+                if let onEditUploadTrack {
+                    onEditUploadTrack(track)
+                } else {
+                    presentOrganizeSheetForUploadTrack(track)
+                }
+            }
+        } else {
+            nil
+        }
         let learnAboutSurahHandler: (() -> Void)? = surah != nil ? { transitionSheet(to: .surahInfo) } : nil
-        let downloadHandler: (() -> Void)? = (track?.source == .adhkar || isUpload) ? nil : {
-            if let track, let onDownloadTrack {
+        let canDownloadSurah = track != nil
+            && track?.source != .adhkar
+            && !isUpload
+            && track?.surah != nil
+            && !(track?.reciterId ?? "").isEmpty
+            && (onDownloadTrack != nil || player.downloadExecutor != nil)
+        let downloadHandler: (() -> Void)? = !canDownloadSurah ? nil : {
+            guard let track else { return }
+            if let onDownloadTrack {
                 onDownloadTrack(track)
+                return
+            }
+            guard let executor = player.downloadExecutor,
+                  let surahNum = track.surah,
+                  let rid = track.reciterId,
+                  !rid.isEmpty
+            else { return }
+            if let activeDownloadTask {
+                executor.cancel(taskId: activeDownloadTask.taskId)
+                return
+            }
+            guard !isDownloaded else { return }
+            let serverUrl = (try? engine.reciter(id: rid))?.rewayat
+                .first(where: { track.rewayahId == nil || $0.id == track.rewayahId })?.serverUrl
+            if let serverUrl, !serverUrl.isEmpty {
+                _ = try? executor.downloadSurah(
+                    serverUrl: serverUrl,
+                    reciterId: rid,
+                    rewayatId: track.rewayahId,
+                    surah: surahNum
+                )
+            } else {
+                _ = try? executor.downloadSurah(
+                    reciterId: rid,
+                    rewayatId: track.rewayahId,
+                    surah: surahNum
+                )
             }
         }
 
@@ -276,8 +469,8 @@ public struct FullPlayerView: View {
             isUserUpload: isUpload,
             isLoved: isLoved,
             isDownloaded: isDownloaded,
-            isDownloading: false,
-            downloadProgress: 0,
+            isDownloading: activeDownloadTask != nil,
+            downloadProgress: activeDownloadTask?.progress ?? 0,
             activeVerseKey: nil,
             onEditDetails: editDetailsHandler,
             onDownload: downloadHandler,
@@ -295,6 +488,52 @@ public struct FullPlayerView: View {
             onJumpToVerse: nil,
             engine: engine,
             language: language
+        )
+    }
+
+    @MainActor
+    private func presentOrganizeSheetForUploadTrack(_ track: AudioTrack) {
+        guard let sheetCoordinator else { return }
+        let uploadId = track.id.hasPrefix("upload-")
+            ? String(track.id.dropFirst("upload-".count))
+            : track.id
+        let record = (try? engine.listUserUploads())?.first(where: { $0.id == uploadId })
+        let localFilename = record?.localPath
+            ?? track.localPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+            ?? "\(uploadId).mp3"
+        let upload = UserAudioUpload(
+            id: record?.id ?? uploadId,
+            title: record?.title ?? track.title,
+            reciterName: track.artist,
+            surahId: record?.surahNumber ?? track.surah,
+            startAyah: record?.startVerse ?? track.ayah,
+            endAyah: record?.endVerse,
+            rewayahId: record?.rewayah ?? track.rewayahId ?? "hafs",
+            localFilename: localFilename,
+            fileSizeBytes: 0,
+            createdAtMs: record?.createdAtMs ?? Int64(Date().timeIntervalSince1970 * 1000),
+            originalFilename: record?.originalFilename ?? localFilename,
+            reciterId: record?.reciterId ?? track.reciterId,
+            customReciterId: record?.customReciterId,
+            style: record?.style,
+            uploadType: record?.uploadType,
+            category: record?.category,
+            recordingType: record?.recordingType,
+            durationMs: record?.durationMs ?? track.durationMs,
+            isPersonal: record?.isPersonal ?? true
+        )
+        sheetCoordinator.present(
+            .organizeRecitation(
+                upload: upload,
+                onSaved: nil,
+                onDeleted: {
+                    player.purgeDeletedUploads(
+                        uploadIds: [upload.id],
+                        filePaths: track.localPath.map { [$0] } ?? []
+                    )
+                }
+            ),
+            replaceActive: true
         )
     }
 
@@ -398,18 +637,16 @@ public struct FullPlayerView: View {
             case .displayOptions:
                 request = nil
             case .followAlongExplainer:
-                request = .followAlong(
-                    title: tr("sheets:followAlong.title", en: "Follow Along", ar: "المتابعة مع التلاوة"),
-                    onJumpToVerse: { key in
-                        sheetCoordinator.dismissActive()
-                        closePlayer()
-                        onJumpToVerse(key)
-                    }
-                )
+                // Always render the player's Follow Along unavailable explainer + "Change Reciter" CTA
+                // (never route to the Mushaf "Open in mushaf" sheet on iPad, `D5-10`).
+                request = nil
             case .queue:
                 request = nil
             }
             if let request {
+                if activeSheet != nil {
+                    activeSheet = nil
+                }
                 sheetCoordinator.present(request, replaceActive: replaceActive)
                 return
             }
@@ -443,8 +680,8 @@ public struct FullPlayerView: View {
                     pageNumber: nil,
                     studyService: nil,
                     themeSpec: themeSpec,
-                    selectedTranslationIds: ["saheeh"],
-                    tajweedEnabled: true,
+                    selectedTranslationIds: activeTranslationIdsForDisplay,
+                    tajweedEnabled: cachedTajweedEnabled,
                     rewayah: payload.rewayah,
                     mushafScript: activeMushafScript,
                     initialScreen: payload.initialScreen,
@@ -526,7 +763,9 @@ public struct FullPlayerView: View {
                                         cb(rid)
                                     }
                                 },
-                                onDismiss: { closePlayer() }
+                                onDismiss: { closePlayer() },
+                                activeTranslationIds: activeTranslationIdsForDisplay,
+                                tajweedEnabled: cachedTajweedEnabled
                             )
                             .padding(.top, safeAreaTopInset ?? 0)
                         }
@@ -562,8 +801,18 @@ public struct FullPlayerView: View {
         // global `Escape` hierarchy stay authoritative (`[M9-M1]`).
         .onAppear {
             refreshCachedMushafScript()
+            refreshPersistedDisplayOptions()
             refreshCachedSurahMeta()
             refreshCachedResolvedRewayah()
+        }
+        .onChange(of: showTranslation) { _, _ in
+            persistCurrentDisplayOptions()
+        }
+        .onChange(of: showWordByWord) { _, _ in
+            persistCurrentDisplayOptions()
+        }
+        .onChange(of: arabicFontSize) { _, _ in
+            persistCurrentDisplayOptions()
         }
         .onDisappear {
             sheetCoordinator?.clearInlineOverlay()
@@ -591,11 +840,20 @@ public struct FullPlayerView: View {
         .onChange(of: activeSheet == nil) { _, isNil in
             if isNil {
                 sheetCoordinator?.clearInlineOverlay()
+                refreshCachedMushafScript()
             }
         }
         .sheet(
             item: Binding(
-                get: { (!isPhoneIdiom && (sheetCoordinator == nil || activeSheet == .queue || activeSheet == .displayOptions)) ? activeSheet : nil },
+                get: {
+                    (!isPhoneIdiom
+                        && (sheetCoordinator == nil
+                            || activeSheet == .queue
+                            || activeSheet == .displayOptions
+                            || activeSheet == .followAlongExplainer))
+                        ? activeSheet
+                        : nil
+                },
                 set: { if !isPhoneIdiom { activeSheet = $0 } }
             )
         ) { sheet in
@@ -619,6 +877,8 @@ public struct FullPlayerView: View {
                 engine: engine,
                 player: player,
                 themeSpec: themeSpec,
+                selectedTranslationIds: activeTranslationIdsForDisplay,
+                tajweedEnabled: cachedTajweedEnabled,
                 mushafScript: activeMushafScript,
                 onJumpToVerse: { key in
                     selectedVerseStudyPayload = nil
@@ -763,6 +1023,8 @@ public struct FullPlayerView: View {
                     showTranslation: showTranslation,
                     showWordByWord: showWordByWord,
                     arabicFontSize: arabicFontSize,
+                    activeTranslationIds: activeTranslationIdsForDisplay,
+                    tajweedEnabled: cachedTajweedEnabled,
                     topInset: contentTopPadding,
                     bottomInset: contentBottomPadding,
                     engine: engine,
@@ -1199,7 +1461,7 @@ public struct FullPlayerView: View {
         let speedChanged = abs(player.currentPlaybackRate - 1.0) > 0.01
         let repeatActive = player.currentRepeatMode != .off || player.repeatStudio.isActive
         let timerActive = player.isSleepTimerActive
-        let ambientActive = player.ambientMixer.isMasterEnabled
+        let ambientActive = player.ambientMixer.isMasterEnabled || player.ambientMixer.preferredTrack != nil
         let surahControlsEnabled = supportsSurahControls
         let followAvail = surahControlsEnabled && player.isFollowAlongAvailable
         let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled && player.isActivelyPlaying
@@ -1584,6 +1846,8 @@ public struct PlayerQuranView: View {
     public let showTranslation: Bool
     public let showWordByWord: Bool
     public let arabicFontSize: CGFloat
+    public let activeTranslationIds: [String]
+    public let tajweedEnabled: Bool
     public let topInset: CGFloat
     public let bottomInset: CGFloat
     public let horizontalPadding: CGFloat?
@@ -1595,6 +1859,7 @@ public struct PlayerQuranView: View {
     public let onUserScrolledManually: (() -> Void)?
 
     @State private var rewayahVerses: [PlayerRewayahVerseModel] = []
+    @State private var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
 
     public init(
         surahNumber: UInt16,
@@ -1608,6 +1873,8 @@ public struct PlayerQuranView: View {
         showTranslation: Bool,
         showWordByWord: Bool = false,
         arabicFontSize: CGFloat = 26,
+        activeTranslationIds: [String] = ["saheeh"],
+        tajweedEnabled: Bool = false,
         topInset: CGFloat = 132,
         bottomInset: CGFloat = 276,
         horizontalPadding: CGFloat? = nil,
@@ -1629,6 +1896,8 @@ public struct PlayerQuranView: View {
         self.showTranslation = showTranslation
         self.showWordByWord = showWordByWord
         self.arabicFontSize = arabicFontSize
+        self.activeTranslationIds = activeTranslationIds
+        self.tajweedEnabled = tajweedEnabled
         self.topInset = topInset
         self.bottomInset = bottomInset
         self.horizontalPadding = horizontalPadding
@@ -1780,6 +2049,12 @@ public struct PlayerQuranView: View {
                     onUserScrolledManually?()
                 }
             )
+            .task {
+                if !bundledTranslationReady {
+                    await PlayerBundledTranslationLookup.shared.preloadAsync()
+                    bundledTranslationReady = true
+                }
+            }
             .task(id: "\(surahNumber)|\(displayedRewayah.rawValue)") {
                 guard displayedRewayah != .hafs else {
                     rewayahVerses = []
@@ -1910,18 +2185,7 @@ public struct PlayerQuranView: View {
         let anchorKey: VerseKey = verse.hafsAnchor.flatMap { try? VerseKey.parse($0) }
             ?? parsedHafsKeys.first
             ?? verse.verseKey
-        let translationRecord: PlayerVerseTranslationRecord? = showTranslation
-            ? PlayerBundledTranslationLookup.shared.lookupCombined(verseKeys: parsedHafsKeys) {
-                var parts: [String] = []
-                for hk in parsedHafsKeys {
-                    let text = engine.translationForVerse(verseKey: hk)
-                    if !text.isEmpty && !parts.contains(text) {
-                        parts.append(text)
-                    }
-                }
-                return parts.joined(separator: " ")
-            }
-            : nil
+        let translationRecords = showTranslation ? resolveTranslationRecords(for: parsedHafsKeys) : []
         let wbwByPos: [UInt16: WbwWord] = showWordByWord
             ? Dictionary(
                 engine.wbwForVerse(verseKey: anchorKey, language: language).map { ($0.position, $0) },
@@ -2036,9 +2300,13 @@ public struct PlayerQuranView: View {
                     .environment(\.layoutDirection, .rightToLeft)
             }
 
-            if showTranslation, let record = translationRecord {
-                PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
-                    .padding(.top, BayaanScale.vs(8))
+            if showTranslation && !translationRecords.isEmpty {
+                VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                    ForEach(Array(translationRecords.enumerated()), id: \.offset) { _, record in
+                        PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
+                    }
+                }
+                .padding(.top, BayaanScale.vs(8))
             }
         }
         .padding(.vertical, BayaanScale.vs(12))
@@ -2074,11 +2342,7 @@ public struct PlayerQuranView: View {
 
     private func verseRow(key: VerseKey, displayKey: VerseKey, isActive: Bool) -> some View {
         let words = engine.wbwForVerse(verseKey: key, language: language)
-        let translationRecord: PlayerVerseTranslationRecord? = showTranslation
-            ? PlayerBundledTranslationLookup.shared.lookup(verseKey: key) {
-                engine.translationForVerse(verseKey: key)
-            }
-            : nil
+        let translationRecords = showTranslation ? resolveTranslationRecords(for: [key]) : []
         // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
         let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayKey.ayah)))"
 
@@ -2181,9 +2445,13 @@ public struct PlayerQuranView: View {
                     .environment(\.layoutDirection, .rightToLeft)
             }
 
-            if showTranslation, let record = translationRecord {
-                PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
-                    .padding(.top, BayaanScale.vs(8))
+            if showTranslation && !translationRecords.isEmpty {
+                VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                    ForEach(Array(translationRecords.enumerated()), id: \.offset) { _, record in
+                        PlayerFormattedTranslationView(record: record, fontSize: BayaanScale.ms(18))
+                    }
+                }
+                .padding(.top, BayaanScale.vs(8))
             }
         }
         .padding(.vertical, BayaanScale.vs(12))
@@ -2212,6 +2480,88 @@ public struct PlayerQuranView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(displayKey.surah)_\(displayKey.ayah)")
+    }
+
+    private func resolveTranslationRecords(for verseKeys: [VerseKey]) -> [PlayerVerseTranslationRecord] {
+        // Trigger reactivity once bundled footnotes finish loading off `@MainActor`.
+        _ = bundledTranslationReady
+        guard !verseKeys.isEmpty else { return [] }
+        let editions: [String] = {
+            var seen: Set<String> = []
+            var ordered: [String] = []
+            for raw in activeTranslationIds {
+                let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !id.isEmpty, seen.insert(id).inserted {
+                    ordered.append(id)
+                }
+            }
+            return ordered.isEmpty ? ["saheeh"] : ordered
+        }()
+
+        var results: [PlayerVerseTranslationRecord] = []
+        results.reserveCapacity(editions.count)
+
+        for editionId in editions {
+            if editionId == "saheeh" {
+                let record: PlayerVerseTranslationRecord?
+                if verseKeys.count == 1, let only = verseKeys.first {
+                    record = PlayerBundledTranslationLookup.shared.lookup(verseKey: only) {
+                        engine.translationForVerse(verseKey: only)
+                    }
+                } else {
+                    record = PlayerBundledTranslationLookup.shared.lookupCombined(verseKeys: verseKeys) {
+                        var parts: [String] = []
+                        for hk in verseKeys {
+                            let text = engine.translationForVerse(verseKey: hk)
+                            if !text.isEmpty && !parts.contains(text) {
+                                parts.append(text)
+                            }
+                        }
+                        return parts.joined(separator: " ")
+                    }
+                }
+                if let record {
+                    results.append(record)
+                }
+            } else {
+                var htmlParts: [String] = []
+                var mergedFootnotes: [String: String] = [:]
+                var editionName = editionId
+                var isRTL = false
+                for key in verseKeys {
+                    if let fetched = try? engine.fetchVerseTranslations(
+                        surah: key.surah,
+                        ayah: key.ayah,
+                        editionIds: [editionId]
+                    ), let entry = fetched.first {
+                        let body = entry.rawText.isEmpty ? entry.text : entry.rawText
+                        if !body.isEmpty && !htmlParts.contains(body) {
+                            htmlParts.append(body)
+                        }
+                        if !entry.editionName.isEmpty {
+                            editionName = entry.editionName
+                        }
+                        if entry.direction == .rtl {
+                            isRTL = true
+                        }
+                        for (fnKey, fnVal) in entry.footnotes {
+                            mergedFootnotes[fnKey] = fnVal
+                        }
+                    }
+                }
+                if !htmlParts.isEmpty {
+                    results.append(
+                        PlayerVerseTranslationRecord(
+                            rawHtml: htmlParts.joined(separator: " "),
+                            footnotes: mergedFootnotes,
+                            editionName: editionName,
+                            isRTL: isRTL
+                        )
+                    )
+                }
+            }
+        }
+        return results
     }
 
     private func openWordStudy(verseKey: VerseKey, position: UInt16, wordStudyOnly: Bool) {
@@ -2480,6 +2830,21 @@ public struct PlayerDisplayOptionsContent: View {
                     .accessibilityIdentifier("display_option_font_size_slider")
             }
         }
+        .onChange(of: showTranslation) { _, _ in persistOptionsIfEngineAvailable() }
+        .onChange(of: showWordByWord) { _, _ in persistOptionsIfEngineAvailable() }
+        .onChange(of: arabicFontSize) { _, _ in persistOptionsIfEngineAvailable() }
+    }
+
+    private func persistOptionsIfEngineAvailable() {
+        guard let engine else { return }
+        FullPlayerView.savePersistedDisplayOptions(
+            FullPlayerView.DisplayOptionsSnapshot(
+                showTranslation: showTranslation,
+                showWordByWord: showWordByWord,
+                arabicFontSize: arabicFontSize
+            ),
+            to: engine
+        )
     }
 }
 
@@ -2608,12 +2973,15 @@ public struct PlayerReciterSwitcherSheet: View {
                 rewayatId: stream.id,
                 surah: s.id
             )) ?? "\(cleanBase)/\(padded).mp3"
+            let localizedArtist = M5Formatting.reciterDisplayName(reciter, engine: engine, language: language)
+            let localizedTitle = M5Formatting.surahDisplayName(s, language: language)
             return AudioTrack(
                 id: "\(reciter.id)-\(stream.id)-\(s.id)",
                 source: .main,
-                title: s.name,
+                title: localizedTitle,
                 subtitle: stream.displayName,
-                artist: reciter.name,
+                artist: localizedArtist,
+                artworkUrl: reciter.imageUrl,
                 url: urlStr,
                 durationMs: UInt64(s.versesCount) * 8_000,
                 surah: s.id,
@@ -2622,18 +2990,23 @@ public struct PlayerReciterSwitcherSheet: View {
                 rewayahId: stream.id
             )
         }
+        let rewayahName = stream.displayName.isEmpty ? stream.rawName : stream.displayName
         if !tracks.isEmpty {
             let startIdx = tracks.firstIndex(where: { $0.surah == surahNumber }) ?? 0
             player.playPlaylist(tracks: tracks, startIndex: UInt32(startIdx), autoPlay: true)
-            player.loadLiveTimestamps(rewayahId: stream.id, surah: tracks[startIdx].surah ?? surahNumber)
+            player.loadLiveTimestamps(
+                rewayahId: stream.id,
+                surah: tracks[startIdx].surah ?? surahNumber,
+                reciterRewayahName: rewayahName
+            )
         } else if let surahMeta = cachedSurahMeta {
             player.playSurah(
                 surahMeta,
                 reciterId: reciter.id,
-                reciterName: reciter.name,
+                reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
                 rewayahId: stream.id,
                 audioBaseUrl: stream.serverUrl,
-                rewayahSubtitle: stream.displayName
+                rewayahSubtitle: rewayahName
             )
         }
         closeSheet()
