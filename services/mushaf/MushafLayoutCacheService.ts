@@ -35,7 +35,10 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 // v14: the stock layout sets more lines as the reference pages do (narrower
 // verse gaps, the space inside 37:130's word, hamza subwords, lengthening on
 // narrowed lines), so its stored layouts are dropped.
-const SCHEMA_VERSION = 14;
+// v15: the IndoPak basmala line draws verse 1:1 without its end mark, and
+// Madani 1441's centred lines take widths measured on the 1441H pages, so
+// the stored layouts of those lines are dropped.
+const SCHEMA_VERSION = 15;
 // @ai-end
 const SCHEMA_VERSION_KEY = 'dk_schema_version';
 const KEY_PREFIX = 'dk';

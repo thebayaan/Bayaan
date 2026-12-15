@@ -120,7 +120,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
     const uthmani = hasNodeSqlite()
       ? wordsOf('dk_words')
       : {texts: new Map<number, string>(), ids: new Map<string, number>()};
-    const indopakBasmala = joined(indopak.texts, 1, 5);
+    const verse11 = joined(indopak.texts, 1, 5);
+    // A basmala line draws verse 1:1 without its end mark.
+    const indopakBasmala = joined(indopak.texts, 1, 4);
     let spies: jest.SpyInstance[] = [];
 
     beforeAll(async () => {
@@ -211,10 +213,12 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
           }
         }
       }
-      // Page 2 opens al-Baqarah with a basmala line; page 1's is verse 1:1.
+      // Page 2 opens al-Baqarah with a basmala line, drawn without the end
+      // mark; page 1's is verse 1:1, which keeps it.
       expect(basmalaLines).toBeGreaterThan(0);
-      expect(dk.getLineText(linesOf(1)[1])).toBe(indopakBasmala);
-      expect(indopakBasmala).toBe('بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ ۝');
+      expect(dk.getLineText(linesOf(1)[1])).toBe(verse11);
+      expect(verse11).toBe('بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ ۝');
+      expect(indopakBasmala).toBe('بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ');
     });
 
     it("serves IndoPak's own 610 pages, and the 604 Madani pages under every other font", async () => {
@@ -340,7 +344,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
         dk.onRewayahChange(rewayah => events.push(`text of ${rewayah}`)),
         dk.subscribeCacheChanges(() =>
           events.push(
-            `${dk.pageText} on ${dk.servedLineLayout}: ${dk.getLayoutIdentityKey()}`,
+            `${dk.pageText} on ${
+              dk.servedLineLayout
+            }: ${dk.getLayoutIdentityKey()}`,
           ),
         ),
       ];
@@ -382,7 +388,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
         dk.onRewayahChange(rewayah => events.push(`text of ${rewayah}`)),
         dk.subscribeCacheChanges(() =>
           events.push(
-            `${dk.pageText} on ${dk.servedLineLayout}: ${dk.getLayoutIdentityKey()}`,
+            `${dk.pageText} on ${
+              dk.servedLineLayout
+            }: ${dk.getLayoutIdentityKey()}`,
           ),
         ),
       ];

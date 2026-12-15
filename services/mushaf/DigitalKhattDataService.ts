@@ -194,6 +194,8 @@ const INDOPAK_TEXT = {
 // The verse whose words are the basmala the IndoPak text draws on every
 // basmala line (the build checks that its 112 basmala lines are this text).
 const INDOPAK_BASMALA_VERSE = '1:1';
+// The verse-end mark, the last slot of that verse in the IndoPak text.
+const INDOPAK_VERSE_END = '\u06dd';
 // @ai-end
 
 // @ai-start
@@ -1966,13 +1968,16 @@ export class DigitalKhattDataService {
     return this.indopakServed ? this.indopak : this.words;
   }
 
-  // The basmala the IndoPak text draws on a basmala line: its verse 1:1.
+  // The basmala the IndoPak text draws on a basmala line: its verse 1:1,
+  // without the verse's end mark (an empty ring there), as the reference
+  // pages draw it.
   private indopakBasmala(store: WordStore): string {
     const i = store.index.byKey.get(INDOPAK_BASMALA_VERSE);
     if (i === undefined) return '';
-    return layoutLineSlots(store.index.first[i], store.index.last[i], id =>
-      store.text(id),
-    ).text;
+    const first = store.index.first[i];
+    let last = store.index.last[i];
+    if (last > first && store.text(last).trim() === INDOPAK_VERSE_END) last--;
+    return layoutLineSlots(first, last, id => store.text(id)).text;
   }
   // @ai-end
 

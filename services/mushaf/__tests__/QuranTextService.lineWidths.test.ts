@@ -86,9 +86,9 @@ describe('QuranTextService line widths', () => {
 
     mockServedLineLayout = '1441';
     expect([width(528, 8), width(600, 9), width(602, 10)]).toEqual([
-      0.48, 0.64, 0.79,
+      0.45, 0.63, 0.73,
     ]);
-    expect(width(604, 14)).toBe(0.45);
+    expect(width(604, 14)).toBe(0.43);
   });
 
   it("gives IndoPak's own lines the reference's widths, in either family", () => {

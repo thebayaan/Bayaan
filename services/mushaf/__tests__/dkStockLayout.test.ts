@@ -251,13 +251,25 @@ describe('the widths of the centred lines', () => {
   });
 
   describe('on the lines of the 1441H print (Madani 1441)', () => {
-    // The three centred lines that begin one word later in the 1441H print:
-    // the 1421H line opens with the end mark of the verse before.
-    const DERIVED: [number, number, number, number][] = [
-      // page, line, 1441H width, 1421H width
-      [528, 9, 0.48, 0.52],
-      [600, 10, 0.64, 0.71],
-      [602, 11, 0.79, 0.86],
+    // The widths measured on the reference renderings of the 1441H pages.
+    const MEASURED: [string, number][] = [
+      ['255:2', 0.68],
+      ['528:9', 0.45],
+      ['534:6', 0.66],
+      ['545:6', 0.66],
+      ['586:1', 0.78],
+      ['593:2', 0.74],
+      ['594:5', 0.62],
+      ['600:10', 0.63],
+      ['602:5', 0.54],
+      ['602:11', 0.73],
+      ['602:15', 0.45],
+      ['603:10', 0.57],
+      ['603:15', 0.54],
+      ['604:4', 0.48],
+      ['604:9', 0.48],
+      ['604:14', 0.58],
+      ['604:15', 0.43],
     ];
 
     it('has a width for the same 30 lines, and for no other', () => {
@@ -272,12 +284,13 @@ describe('the widths of the centred lines', () => {
       expect(tabled).toEqual(CENTRED_LINES);
     });
 
-    it('keeps the 1421H width of the 27 lines that hold the same words', () => {
-      const derived = new Set(DERIVED.map(([page, line]) => `${page}:${line}`));
-      const kept = CENTRED_LINES.filter(key => !derived.has(key));
-      expect(kept).toHaveLength(27);
+    it('keeps the 1421H width of the 13 lines of pages 1 and 2', () => {
+      const measured = new Set(MEASURED.map(([key]) => key));
+      const kept = CENTRED_LINES.filter(key => !measured.has(key));
+      expect(kept).toHaveLength(13);
       for (const key of kept) {
         const [page, line] = key.split(':').map(Number);
+        expect(page).toBeLessThanOrEqual(2);
         expect({key, width: stockLineWidthRatio(page, line, '1441')}).toEqual({
           key,
           width: stockLineWidthRatio(page, line),
@@ -285,14 +298,17 @@ describe('the widths of the centred lines', () => {
       }
     });
 
-    it.each(DERIVED)(
-      'narrows page %i line %i to %f, from the 1421H line at %f less its leading verse-end mark',
-      (page, line, width1441, width1421) => {
-        expect(stockLineWidthRatio(page, line, '1441')).toBe(width1441);
-        expect(stockLineWidthRatio(page, line, '1421')).toBe(width1421);
-        expect(stockLineWidthRatio(page, line)).toBe(width1421);
-      },
-    );
+    it('draws each of the other 17 at its measured width, narrower than the 1421H line', () => {
+      expect(MEASURED).toHaveLength(17);
+      for (const [key, width] of MEASURED) {
+        const [page, line] = key.split(':').map(Number);
+        expect({key, width: stockLineWidthRatio(page, line, '1441')}).toEqual({
+          key,
+          width,
+        });
+        expect(width).toBeLessThan(stockLineWidthRatio(page, line, '1421'));
+      }
+    });
   });
 });
 
