@@ -349,7 +349,10 @@ public struct VerseByVerseView: View {
                         .frame(height: 0)
                         .id(Self.topScrollAnchorId)
 
-                    // Top metadata row (`ReadingPageView.tsx:511-522`): Surah left, Juz right
+                    // Top metadata row (`ReadingPageView.tsx:511-522`): Surah left, Juz right.
+                    // Fade out cleanly while the floating top chrome pills are visible so the static
+                    // header never collides behind the `<` Back / `[Share | Settings]` glass pills (`RC-07`).
+                    let isFloatingChromeShown = store.isChromeVisible && !store.isSearchMode
                     HStack {
                         Text(surahLabel)
                             .lineLimit(1)
@@ -362,6 +365,9 @@ public struct VerseByVerseView: View {
                     .foregroundStyle(theme.textSecondary)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 8)
+                    .opacity(isFloatingChromeShown ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.22), value: isFloatingChromeShown)
+                    .allowsHitTesting(false)
 
                     // Top page-turn navigation bar so List / Verse-by-Verse readers can seamlessly
                     // navigate backwards/forwards across all 604 pages without a single-page trap (`D3-04`).

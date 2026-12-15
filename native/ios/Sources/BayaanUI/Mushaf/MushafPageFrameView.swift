@@ -15,7 +15,7 @@ import UIKit
 /// - Exact 15-line vertical geometry (`paddingTop = compact ? 95 : 130`, `paddingBottom = compact ? 70 : 100`).
 public struct MushafPageFrameView: View {
     /// Exact `origin/develop` (`components/mushaf/constants.ts:190`) max single-page width on iPad.
-    public static let iPadMaxPageWidthSingle: CGFloat = 720
+    public nonisolated static let iPadMaxPageWidthSingle: CGFloat = 720
 
     @Environment(\.bayaanLanguage) private var language
     @State private var isCanvasZoomed: Bool = false
@@ -253,10 +253,89 @@ public struct MushafPageFrameView: View {
         }
     }
 
+    /// Computed scrollable geometry for compact phone landscape (`!isTablet && width > height`),
+    /// matching `origin/develop/components/mushaf/constants.ts:290-350` & `main.tsx:480-514`.
+    public struct PhoneLandscapeLayoutMetrics: Equatable, Sendable {
+        public let safeLeft: CGFloat
+        public let safeRight: CGFloat
+        public let safeHorizontalWidth: CGFloat
+        public let pageWidth: CGFloat
+        public let paddingHorizontal: CGFloat
+        public let paddingTop: CGFloat
+        public let paddingBottom: CGFloat
+        public let canvasHeight: CGFloat
+        public let cardHeight: CGFloat
+        public let shortTopOffset: CGFloat
+        public let baseLineHeight: CGFloat
+    }
+
+    /// Computes crisp, overlap-free vertical scroll geometry for iPhone landscape so 15 lines
+    /// maintain natural portrait line-height/font-size ratio (`~2.1×`), respect left/right
+    /// Dynamic Island / notch safe-area insets, and keep opening Pages 1–2 anchored at top.
+    public nonisolated static func computePhoneLandscapeMetrics(
+        viewportSize: CGSize,
+        safeTop: CGFloat,
+        safeBottom: CGFloat,
+        safeLeft: CGFloat,
+        safeRight: CGFloat,
+        pageNumber: UInt16,
+        lineCount: Int?
+    ) -> PhoneLandscapeLayoutMetrics {
+        let clampedLeft = max(0, safeLeft)
+        let clampedRight = max(0, safeRight)
+        let safeHorizontalWidth = max(1, viewportSize.width - clampedLeft - clampedRight)
+        let pageWidth = min(safeHorizontalWidth, Self.iPadMaxPageWidthSingle)
+        let paddingHorizontal: CGFloat = viewportSize.height < 700 ? 4 : 8
+        let paddingTop = max(safeTop + 56, 56)
+        let paddingBottom = max(safeBottom + 56, 56)
+
+        let contentWidth = max(1, pageWidth - paddingHorizontal * 2)
+        // Exact `constants.ts:329-333`: `fontSizeEst = contentWidth * 0.053`, `baseLineHeight = fontSizeEst * 2.1`
+        let estimatedFontSize = contentWidth * 0.053
+        let rnContentHeight = estimatedFontSize * 2.1 * 15.0
+        let rnCanvasHeight = rnContentHeight + paddingTop + paddingBottom
+        let aspectCanvasHeight = pageWidth * 1.62
+        let canvasHeight = max(viewportSize.height, max(aspectCanvasHeight, rnCanvasHeight))
+
+        let contentHeight = max(1, canvasHeight - paddingTop - paddingBottom)
+        let baseLineHeight = contentHeight / 15.0
+
+        let shortTopSlack: CGFloat
+        let cardHeight: CGFloat
+        if pageNumber <= 2 {
+            // Opening pages (1–2) vertically center ~8 lines inside `MushafPageCanvasView` (both DK & QCF).
+            // In scrollable phone landscape, trim that blank upper/lower slack so Al-Fatihah / Al-Baqarah
+            // start cleanly above the fold (`constants.ts:135-140` `centerShortPages = false`).
+            let resolvedLines = CGFloat(min(15, max(1, lineCount ?? 8)))
+            let slack = max(0, (contentHeight - resolvedLines * baseLineHeight) * 0.5)
+            shortTopSlack = slack
+            cardHeight = max(viewportSize.height, canvasHeight - slack * 2)
+        } else {
+            shortTopSlack = 0
+            cardHeight = canvasHeight
+        }
+
+        return PhoneLandscapeLayoutMetrics(
+            safeLeft: clampedLeft,
+            safeRight: clampedRight,
+            safeHorizontalWidth: safeHorizontalWidth,
+            pageWidth: pageWidth,
+            paddingHorizontal: paddingHorizontal,
+            paddingTop: paddingTop,
+            paddingBottom: paddingBottom,
+            canvasHeight: canvasHeight,
+            cardHeight: cardHeight,
+            shortTopOffset: -shortTopSlack,
+            baseLineHeight: baseLineHeight
+        )
+    }
+
     private struct WindowMetrics {
         let size: CGSize
         let safeTop: CGFloat
         let safeBottom: CGFloat
+        let safeLeft: CGFloat
+        let safeRight: CGFloat
         let isTablet: Bool
     }
 
@@ -273,10 +352,12 @@ public struct MushafPageFrameView: View {
             size: (winSize.width > 0 && winSize.height > 0) ? winSize : fallbackSize,
             safeTop: insets.top,
             safeBottom: insets.bottom,
+            safeLeft: insets.left,
+            safeRight: insets.right,
             isTablet: UIDevice.current.userInterfaceIdiom == .pad
         )
         #else
-        return WindowMetrics(size: fallbackSize, safeTop: 0, safeBottom: 0, isTablet: false)
+        return WindowMetrics(size: fallbackSize, safeTop: 0, safeBottom: 0, safeLeft: 0, safeRight: 0, isTablet: false)
         #endif
     }
 
@@ -287,19 +368,33 @@ public struct MushafPageFrameView: View {
         GeometryReader { proxy in
             let size = proxy.size
             let win = resolvedWindowMetrics(fallbackSize: size)
+            let isPhoneLandscape = !win.isTablet && (isCompactLandscape || size.width > size.height)
             let globalFrame = proxy.frame(in: .global)
             let globalMinY = max(0, globalFrame.minY)
             let bottomGapToWindow = max(0, win.size.height - globalFrame.maxY)
 
+            let landscapeMetrics: PhoneLandscapeLayoutMetrics? = isPhoneLandscape
+                ? Self.computePhoneLandscapeMetrics(
+                    viewportSize: size,
+                    safeTop: win.safeTop,
+                    safeBottom: win.safeBottom,
+                    safeLeft: win.safeLeft,
+                    safeRight: win.safeRight,
+                    pageNumber: pageNumber,
+                    lineCount: pageLayout?.lines.count
+                )
+                : nil
+
             let compact = win.size.height < 700
-            let paddingHorizontal: CGFloat = win.isTablet ? 24 : (compact ? 4 : 8)
+            let paddingHorizontal: CGFloat = landscapeMetrics?.paddingHorizontal
+                ?? (win.isTablet ? 24 : (compact ? 4 : 8))
 
             // Exact `origin/develop` `constants.ts:235-256` vertical gutters in window coordinates,
             // converted into local view coordinates so layout is 0px-invariant whether the parent
             // pager ignores safe areas or sits inside safe area insets.
             let windowPaddingTop: CGFloat = {
-                if isCompactLandscape {
-                    return max(win.safeTop + 12, win.safeTop + 43)
+                if let lm = landscapeMetrics {
+                    return lm.paddingTop
                 }
                 if win.isTablet {
                     // Clears floating iPad top Liquid Glass pills (`y = 24..78pt`) so top metadata
@@ -309,8 +404,8 @@ public struct MushafPageFrameView: View {
                 return compact ? 95 : 130
             }()
             let windowPaddingBottom: CGFloat = {
-                if isCompactLandscape {
-                    return max(win.safeBottom + 8, win.safeBottom + 43)
+                if let lm = landscapeMetrics {
+                    return lm.paddingBottom
                 }
                 if win.isTablet {
                     return max(max(win.safeBottom, 8) + 74, 43)
@@ -318,22 +413,27 @@ public struct MushafPageFrameView: View {
                 return compact ? 70 : 100
             }()
 
-            let localPaddingTop = max(0, windowPaddingTop - globalMinY)
-            let localPaddingBottom = max(0, windowPaddingBottom - bottomGapToWindow)
+            let localPaddingTop: CGFloat = landscapeMetrics?.paddingTop ?? max(0, windowPaddingTop - globalMinY)
+            let localPaddingBottom: CGFloat = landscapeMetrics?.paddingBottom ?? max(0, windowPaddingBottom - bottomGapToWindow)
 
             // Exact `PageEdgeDecoration.tsx:95-96` (`top: insets.top, bottom: insets.top`)
             let bookEdgeVerticalAnchor = max(win.safeTop, win.isTablet ? 12 : 0)
-            let bookTopInset = max(0, bookEdgeVerticalAnchor - globalMinY)
-            let bookBottomInset = max(0, bookEdgeVerticalAnchor - bottomGapToWindow)
+            let bookTopInset: CGFloat = isPhoneLandscape ? max(8, win.safeTop) : max(0, bookEdgeVerticalAnchor - globalMinY)
+            let bookBottomInset: CGFloat = isPhoneLandscape ? 8 : max(0, bookEdgeVerticalAnchor - bottomGapToWindow)
 
             // Exact `constants.ts:78-91,393-413` & `main.tsx:255-264` book-mode width cap & horizontal content shift.
             // On iPad single-page views (portrait / split-view), cap page width at `720pt` and center symmetrically
             // so `fontSize` never exceeds `lineHeight`. In iPad landscape dual-page spreads (`cappedPageWidth <= 640pt`),
             // `pageWidth == size.width` and `useSymmetric == false` preserves authentic facing book edges.
-            let pageWidth: CGFloat = win.isTablet ? min(size.width, Self.iPadMaxPageWidthSingle) : size.width
+            let pageWidth: CGFloat = landscapeMetrics?.pageWidth
+                ?? (win.isTablet ? min(size.width, Self.iPadMaxPageWidthSingle) : size.width)
+            let cardHeight: CGFloat = landscapeMetrics?.cardHeight ?? size.height
+            let canvasHeight: CGFloat = landscapeMetrics?.canvasHeight ?? size.height
+            let shortTopOffset: CGFloat = landscapeMetrics?.shortTopOffset ?? 0
             let contentWidth = max(1, pageWidth - paddingHorizontal * 2)
             let isCenteredSingleTablet = win.isTablet && pageWidth < size.width - 0.5
-            let useSymmetric = isBook && (symmetricEdges || isCenteredSingleTablet)
+            let isInsetLandscapeCard = isPhoneLandscape && pageWidth < size.width - 0.5
+            let useSymmetric = isBook && (symmetricEdges || isCenteredSingleTablet || isInsetLandscapeCard)
             let contentLeft: CGFloat = (isBook && !useSymmetric)
                 ? (isRightPage ? 2 : 14)
                 : paddingHorizontal
@@ -348,180 +448,200 @@ public struct MushafPageFrameView: View {
             // numeral (`1`, `106`, `604`) never clips behind the center pill on 6.1" notch iPhones
             // (`safeTop = 47pt` on iPhone 14) or 6.3" Dynamic Island phones (`safeTop = 62pt`).
             let windowLabelTop = windowPaddingTop - 30
-            let localLabelTop = max(bookTopInset + 4, windowLabelTop - globalMinY)
+            let localLabelTop: CGFloat = isPhoneLandscape
+                ? max(bookTopInset + 6, localPaddingTop - 30)
+                : max(bookTopInset + 4, windowLabelTop - globalMinY)
             let rawWindowPageNumBottom: CGFloat = isBook
                 ? bookEdgeVerticalAnchor + (windowPaddingBottom - bookEdgeVerticalAnchor) * 0.5 - 8
                 : windowPaddingBottom - 35
-            let minToolbarClearPageNumBottom: CGFloat = (!win.isTablet && !isCompactLandscape && !compact)
+            let minToolbarClearPageNumBottom: CGFloat = (!win.isTablet && !isPhoneLandscape && !compact)
                 ? (win.safeBottom >= 20 ? 78 : 68)
                 : 0
             let windowPageNumBottom = max(rawWindowPageNumBottom, minToolbarClearPageNumBottom)
-            let localPageNumBottom = max(bookBottomInset + 2, windowPageNumBottom - bottomGapToWindow)
+            let localPageNumBottom: CGFloat = isPhoneLandscape
+                ? max(bookBottomInset + 6, localPaddingBottom - 35)
+                : max(bookBottomInset + 2, windowPageNumBottom - bottomGapToWindow)
 
             let cardLeftInset: CGFloat = isBook && (useSymmetric || !isRightPage) ? 4 : 0
             let cardRightInset: CGFloat = isBook && (useSymmetric || isRightPage) ? 4 : 0
             let leftCornerR: CGFloat = isBook && (useSymmetric || !isRightPage) ? 40 : 0
             let rightCornerR: CGFloat = isBook && (useSymmetric || isRightPage) ? 40 : 0
 
+            let pageCard = ZStack(alignment: .topLeading) {
+                // 2. Book page surface card (`top: insets.top, bottom: insets.top, radius: 40pt`)
+                if isBook {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: leftCornerR,
+                        bottomLeadingRadius: leftCornerR,
+                        bottomTrailingRadius: rightCornerR,
+                        topTrailingRadius: rightCornerR,
+                        style: .continuous
+                    )
+                    .fill(pageCardColor)
+                    .padding(.leading, cardLeftInset)
+                    .padding(.trailing, cardRightInset)
+                    .padding(.top, bookTopInset)
+                    .padding(.bottom, bookBottomInset)
+
+                    if isCanvasZoomed {
+                        pageCardColor.ignoresSafeArea()
+                            .transition(.opacity)
+                    }
+                } else {
+                    pageCardColor.ignoresSafeArea()
+                }
+
+                // 3. Full-frame Mushaf Canvas (QCF 1440 or HarfBuzz Digital Khatt) drawn directly over page card
+                Group {
+                    if let layout = resolvedCanvasLayout {
+                        MushafPageCanvasView(
+                            pageLayout: layout,
+                            shapedPage: shapedPage,
+                            decorations: decorations,
+                            rustTajweedSpans: rustTajweedSpans,
+                            rewayahDiffs: rewayahDiffs,
+                            allahNameSpans: allahNameSpans,
+                            allahNameWordKeys: allahNameWordKeys,
+                            themeZebraVerses: themeZebraVerses,
+                            basmalaText: basmalaText,
+                            surahs: surahs,
+                            renderer: renderer,
+                            rewayah: rewayah,
+                            scriptOption: scriptOption,
+                            themeSpec: themeSpec,
+                            activePlayingVerse: activePlayingVerse,
+                            activeWordPosition: activeWordPosition,
+                            selectedVerse: selectedVerse,
+                            selectedVerseKeys: selectedVerseKeys,
+                            searchHighlightedVerse: searchHighlightedVerse,
+                            searchHighlightedWordPosition: searchHighlightedWordPosition,
+                            highlightsByVerse: highlightsByVerse,
+                            bookmarkedVerses: bookmarkedVerses,
+                            tajweedEnabled: tajweedEnabled,
+                            showRewayahDiffs: showRewayahDiffs,
+                            allahNameHighlightEnabled: allahNameHighlightEnabled,
+                            allahNamePalette: allahNamePalette,
+                            fontScale: fontScale,
+                            arabicTextWeight: arabicTextWeight,
+                            enablePinchZoom: enablePinchZoom && !isPhoneLandscape,
+                            showInnerPageBorder: !isBook,
+                            pagePaddingTop: localPaddingTop,
+                            pagePaddingBottom: localPaddingBottom,
+                            pagePaddingHorizontal: paddingHorizontal,
+                            contentLeft: contentLeft,
+                            drawsBackground: false,
+                            recitationWordStatuses: recitationWordStatuses,
+                            recitationMarks: recitationMarks,
+                            recitationFlaggedAyahs: recitationFlaggedAyahs,
+                            recitationHideText: recitationHideText,
+                            recitationRevealedWords: recitationRevealedWords,
+                            recitationRevealedThrough: recitationRevealedThrough,
+                            dataSource: dataSource,
+                            downloadExecutor: downloadExecutor,
+                            onTapWord: onTapWord,
+                            onTapNormalized: onTapNormalized,
+                            onLongPressNormalized: onLongPressNormalized,
+                            onToggleChrome: onToggleChrome,
+                            onTapRecitationMark: onTapRecitationMark,
+                            onDragSelectStart: onDragSelectStart,
+                            onDragSelectUpdate: onDragSelectUpdate,
+                            onDragSelectEnd: onDragSelectEnd,
+                            onDragSelectCancel: onDragSelectCancel,
+                            onViewportMeasured: onViewportMeasured,
+                            isActivePage: isCurrentPage,
+                            onZoomedChanged: handleCanvasZoomChanged
+                        )
+                    } else if isCurrentPage {
+                        ProgressView()
+                            .tint(themeSpec.accent)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onToggleChrome?()
+                            }
+                    } else {
+                        Color.clear
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onToggleChrome?()
+                            }
+                    }
+                }
+                .frame(width: pageWidth, height: canvasHeight)
+                .offset(y: shortTopOffset)
+                .frame(width: pageWidth, height: cardHeight, alignment: .top)
+                .clipped()
+
+                // 4. Stacked book-edge concentric paper borders + 2 darkened strips (`PageEdgeDecoration.tsx`)
+                if isBook {
+                    BookEdgeOverlayView(
+                        isRightPage: isRightPage,
+                        symmetric: useSymmetric,
+                        topInset: bookTopInset,
+                        bottomInset: bookBottomInset,
+                        borderColor: themeSpec.edgeBorderColor,
+                        outerStripColor: themeSpec.bookEdgeOuterStripColor,
+                        innerStripColor: themeSpec.bookEdgeInnerStripColor
+                    )
+                    .opacity(isCanvasZoomed ? 0 : 1)
+                    .allowsHitTesting(false)
+                }
+
+                // 5. Absolutely positioned page metadata labels (`main.tsx:382-422`)
+                //    Physical top-left: Surah name(s), physical top-right: "Juz N",
+                //    physical bottom-center: page numeral — 12pt @ 100% textSecondary.
+                //    Fade out top Surah/Juz labels whenever the floating top chrome overlay is shown
+                //    (since the floating center pill already displays Surah / Page · Juz · Rewayah) so
+                //    they never visually collide behind the glass pills on Dynamic Island iPhones.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(surahLabel)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    Text(juzLabel)
+                        .lineLimit(1)
+                }
+                .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                .foregroundStyle(themeSpec.textSecondary)
+                .padding(.leading, effectiveLabelLeft)
+                .padding(.trailing, effectiveLabelRight)
+                .padding(.top, localLabelTop)
+                .frame(width: pageWidth, alignment: .top)
+                .opacity((isCanvasZoomed || isChromeVisible) ? 0 : 1)
+                .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
+                .allowsHitTesting(false)
+
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Text(MushafMetadata.localizedDigits(Int(pageNumber), language: language))
+                        .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                        .foregroundStyle(themeSpec.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.bottom, localPageNumBottom)
+                }
+                .frame(width: pageWidth, height: cardHeight)
+                .opacity(isCanvasZoomed ? 0 : 1)
+                .allowsHitTesting(false)
+            }
+            .frame(width: pageWidth, height: cardHeight)
+
             ZStack(alignment: .center) {
                 // 1. Outer book-edge backdrop (`#dcdeda` Cream light, `#000000` dark)
                 outerBg.ignoresSafeArea()
 
-                ZStack(alignment: .topLeading) {
-                    // 2. Book page surface card (`top: insets.top, bottom: insets.top, radius: 40pt`)
-                    if isBook {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: leftCornerR,
-                            bottomLeadingRadius: leftCornerR,
-                            bottomTrailingRadius: rightCornerR,
-                            topTrailingRadius: rightCornerR,
-                            style: .continuous
-                        )
-                        .fill(pageCardColor)
-                        .padding(.leading, cardLeftInset)
-                        .padding(.trailing, cardRightInset)
-                        .padding(.top, bookTopInset)
-                        .padding(.bottom, bookBottomInset)
-
-                        if isCanvasZoomed {
-                            pageCardColor.ignoresSafeArea()
-                                .transition(.opacity)
-                        }
-                    } else {
-                        pageCardColor.ignoresSafeArea()
+                if let lm = landscapeMetrics {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        pageCard
+                            .frame(width: lm.safeHorizontalWidth, height: lm.cardHeight, alignment: .center)
+                            .padding(.leading, lm.safeLeft)
+                            .padding(.trailing, lm.safeRight)
+                            .frame(width: size.width, height: lm.cardHeight, alignment: .leading)
                     }
-
-                    // 3. Full-frame Mushaf Canvas (QCF 1440 or HarfBuzz Digital Khatt) drawn directly over page card
-                    Group {
-                        if let layout = resolvedCanvasLayout {
-                            MushafPageCanvasView(
-                                pageLayout: layout,
-                                shapedPage: shapedPage,
-                                decorations: decorations,
-                                rustTajweedSpans: rustTajweedSpans,
-                                rewayahDiffs: rewayahDiffs,
-                                allahNameSpans: allahNameSpans,
-                                allahNameWordKeys: allahNameWordKeys,
-                                themeZebraVerses: themeZebraVerses,
-                                basmalaText: basmalaText,
-                                surahs: surahs,
-                                renderer: renderer,
-                                rewayah: rewayah,
-                                scriptOption: scriptOption,
-                                themeSpec: themeSpec,
-                                activePlayingVerse: activePlayingVerse,
-                                activeWordPosition: activeWordPosition,
-                                selectedVerse: selectedVerse,
-                                selectedVerseKeys: selectedVerseKeys,
-                                searchHighlightedVerse: searchHighlightedVerse,
-                                searchHighlightedWordPosition: searchHighlightedWordPosition,
-                                highlightsByVerse: highlightsByVerse,
-                                bookmarkedVerses: bookmarkedVerses,
-                                tajweedEnabled: tajweedEnabled,
-                                showRewayahDiffs: showRewayahDiffs,
-                                allahNameHighlightEnabled: allahNameHighlightEnabled,
-                                allahNamePalette: allahNamePalette,
-                                fontScale: fontScale,
-                                arabicTextWeight: arabicTextWeight,
-                                enablePinchZoom: enablePinchZoom,
-                                showInnerPageBorder: !isBook,
-                                pagePaddingTop: localPaddingTop,
-                                pagePaddingBottom: localPaddingBottom,
-                                pagePaddingHorizontal: paddingHorizontal,
-                                contentLeft: contentLeft,
-                                drawsBackground: false,
-                                recitationWordStatuses: recitationWordStatuses,
-                                recitationMarks: recitationMarks,
-                                recitationFlaggedAyahs: recitationFlaggedAyahs,
-                                recitationHideText: recitationHideText,
-                                recitationRevealedWords: recitationRevealedWords,
-                                recitationRevealedThrough: recitationRevealedThrough,
-                                dataSource: dataSource,
-                                downloadExecutor: downloadExecutor,
-                                onTapWord: onTapWord,
-                                onTapNormalized: onTapNormalized,
-                                onLongPressNormalized: onLongPressNormalized,
-                                onToggleChrome: onToggleChrome,
-                                onTapRecitationMark: onTapRecitationMark,
-                                onDragSelectStart: onDragSelectStart,
-                                onDragSelectUpdate: onDragSelectUpdate,
-                                onDragSelectEnd: onDragSelectEnd,
-                                onDragSelectCancel: onDragSelectCancel,
-                                onViewportMeasured: onViewportMeasured,
-                                isActivePage: isCurrentPage,
-                                onZoomedChanged: handleCanvasZoomChanged
-                            )
-                        } else if isCurrentPage {
-                            ProgressView()
-                                .tint(themeSpec.accent)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    onToggleChrome?()
-                                }
-                        } else {
-                            Color.clear
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    onToggleChrome?()
-                                }
-                        }
-                    }
-                    .frame(width: pageWidth, height: size.height)
-
-                    // 4. Stacked book-edge concentric paper borders + 2 darkened strips (`PageEdgeDecoration.tsx`)
-                    if isBook {
-                        BookEdgeOverlayView(
-                            isRightPage: isRightPage,
-                            symmetric: useSymmetric,
-                            topInset: bookTopInset,
-                            bottomInset: bookBottomInset,
-                            borderColor: themeSpec.edgeBorderColor,
-                            outerStripColor: themeSpec.bookEdgeOuterStripColor,
-                            innerStripColor: themeSpec.bookEdgeInnerStripColor
-                        )
-                        .opacity(isCanvasZoomed ? 0 : 1)
-                        .allowsHitTesting(false)
-                    }
-
-                    // 5. Absolutely positioned page metadata labels (`main.tsx:382-422`)
-                    //    Physical top-left: Surah name(s), physical top-right: "Juz N",
-                    //    physical bottom-center: page numeral — 12pt @ 100% textSecondary.
-                    //    Fade out top Surah/Juz labels whenever the floating top chrome overlay is shown
-                    //    (since the floating center pill already displays Surah / Page · Juz · Rewayah) so
-                    //    they never visually collide behind the glass pills on Dynamic Island iPhones.
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(surahLabel)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        Text(juzLabel)
-                            .lineLimit(1)
-                    }
-                    .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                    .foregroundStyle(themeSpec.textSecondary)
-                    .padding(.leading, effectiveLabelLeft)
-                    .padding(.trailing, effectiveLabelRight)
-                    .padding(.top, localLabelTop)
-                    .frame(width: pageWidth, alignment: .top)
-                    .opacity((isCanvasZoomed || isChromeVisible) ? 0 : 1)
-                    .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
-                    .allowsHitTesting(false)
-
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        Text(MushafMetadata.localizedDigits(Int(pageNumber), language: language))
-                            .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                            .foregroundStyle(themeSpec.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.bottom, localPageNumBottom)
-                    }
-                    .frame(width: pageWidth, height: size.height)
-                    .opacity(isCanvasZoomed ? 0 : 1)
-                    .allowsHitTesting(false)
+                    .frame(width: size.width, height: size.height)
+                } else {
+                    pageCard
                 }
-                .frame(width: pageWidth, height: size.height)
             }
             .frame(width: size.width, height: size.height)
         }

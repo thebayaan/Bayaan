@@ -5,6 +5,24 @@ import SwiftUI
 import UIKit
 #endif
 
+// MARK: - Deepened Light-Mode Active Surah Title Gradient (`RC-13`)
+
+/// WCAG AA (`>= 4.5:1` against Light Cream `#FBFBF8`) jewel-toned gradient stops matching the
+/// hue sequence of `M5GradientPalette.colorsHex` so active Surah titles remain crisp and legible
+/// in Light Mode while Dark Mode retains luminous `M5GradientText` pastels.
+public enum SurahActiveTitlePalette {
+    public static let lightColorsHex: [String] = [
+        "#B91C1C", "#0F766E", "#0369A1", "#15803D", "#B45309", "#4338CA",
+        "#047857", "#92400E", "#BE185D", "#1D4ED8", "#166534", "#9A3412",
+    ]
+
+    public static func lightPair(for seed: Int) -> [Color] {
+        let idx1 = abs(seed) % lightColorsHex.count
+        let idx2 = abs(seed + 4) % lightColorsHex.count
+        return [Color(bayaanHex: lightColorsHex[idx1]), Color(bayaanHex: lightColorsHex[idx2])]
+    }
+}
+
 // MARK: - Exact 1:1 `SurahItem.tsx` Row (`VISUAL_SPEC_M5_M6_M7.json`)
 
 /// Exact 1:1 native SwiftUI port of `develop-ref/components/SurahItem.tsx`:
@@ -117,7 +135,20 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: BayaanScale.ms(4)) {
                     if isCurrentTrack {
-                        M5GradientText(titleText, font: titleFont, seed: Int(surah.id), lineLimit: 1)
+                        if theme.isDarkMode {
+                            M5GradientText(titleText, font: titleFont, seed: Int(surah.id), lineLimit: 1)
+                        } else {
+                            Text(titleText)
+                                .font(titleFont)
+                                .lineLimit(1)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: SurahActiveTitlePalette.lightPair(for: Int(surah.id)),
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                        }
                     } else {
                         Text(titleText)
                             .font(titleFont)

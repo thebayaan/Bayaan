@@ -431,6 +431,7 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
                     }
                 },
                 onSyncThemeMode: onSyncThemeMode,
+                showDragIndicator: false,
                 onSyncReadingTheme: onSyncReadingTheme
             )
             .environment(\.bayaanLanguage, lang)

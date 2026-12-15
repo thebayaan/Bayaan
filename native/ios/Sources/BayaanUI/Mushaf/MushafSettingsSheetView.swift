@@ -22,6 +22,7 @@ public struct MushafSettingsSheetView: View {
     public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
     public let onOpenReadingTheme: (() -> Void)?
     public let isPushed: Bool
+    public let showDragIndicator: Bool
     private let externalAppearanceMode: Binding<BayaanAppearanceSegment>?
 
     private static let defaultSaheehBasmalaRaw =
@@ -41,6 +42,7 @@ public struct MushafSettingsSheetView: View {
         onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil,
         onOpenReadingTheme: (() -> Void)? = nil,
         isPushed: Bool = false,
+        showDragIndicator: Bool = true,
         appearanceMode: Binding<BayaanAppearanceSegment>? = nil,
         onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     ) {
@@ -51,6 +53,7 @@ public struct MushafSettingsSheetView: View {
         self.onSyncReadingTheme = onSyncReadingTheme
         self.onOpenReadingTheme = onOpenReadingTheme
         self.isPushed = isPushed
+        self.showDragIndicator = showDragIndicator
         self.externalAppearanceMode = appearanceMode
     }
 
@@ -488,7 +491,7 @@ public struct MushafSettingsSheetView: View {
             BayaanActionSheetContainer(
                 backgroundColor: theme.background,
                 textColor: theme.text,
-                showDragIndicator: true,
+                showDragIndicator: showDragIndicator,
                 showHairlineBorder: true,
                 fixedHeightFraction: 0.82,
                 dismissAccessibilityIdentifier: "mushaf_settings_done",

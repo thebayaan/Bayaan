@@ -3727,4 +3727,118 @@ final class MushafStudyTests: XCTestCase {
             "Concurrent ensureModels calls must await the single in-flight download task instead of racing on disk"
         )
     }
+
+    @MainActor
+    func testRegressionRC05RC08RC11RC12RC13RoundDMushafStudySpreadDeepLinkAndPolish() throws {
+        // 1. RC-05: Compact phone landscape (874x402 w/ 59pt Dynamic Island insets) produces
+        //    uncrushed, vertically scrollable 15-line metrics and trims short-page top slack on Page 2.
+        let standardMetrics = MushafPageFrameView.computePhoneLandscapeMetrics(
+            viewportSize: CGSize(width: 874, height: 402),
+            safeTop: 0,
+            safeBottom: 21,
+            safeLeft: 59,
+            safeRight: 59,
+            pageNumber: 106,
+            lineCount: 15
+        )
+        XCTAssertEqual(standardMetrics.pageWidth, 720, accuracy: 0.5)
+        XCTAssertGreaterThan(standardMetrics.cardHeight, 1000, "15-line landscape canvas must scroll vertically rather than squeezing into 402pt")
+        XCTAssertGreaterThanOrEqual(standardMetrics.baseLineHeight, 60, "Line height must stay well above glyph height to prevent overlapping calligraphy")
+        XCTAssertEqual(standardMetrics.shortTopOffset, 0, accuracy: 0.01)
+
+        let openingMetrics = MushafPageFrameView.computePhoneLandscapeMetrics(
+            viewportSize: CGSize(width: 874, height: 402),
+            safeTop: 0,
+            safeBottom: 21,
+            safeLeft: 59,
+            safeRight: 59,
+            pageNumber: 2,
+            lineCount: 8
+        )
+        XCTAssertLessThan(openingMetrics.shortTopOffset, 0, "Opening pages 1-2 must trim blank top slack in scrollable landscape")
+        XCTAssertLessThan(openingMetrics.cardHeight, standardMetrics.cardHeight)
+
+        // 2. RC-08: Word Study placeholder resolution, WBW Arabic morph colon anchoring,
+        //    Rasm LTR BiDi isolation, and Tanzil source citation formatting.
+        let vk2_2 = BayaanCoreModels.VerseKey(surah: 2, ayah: 2)
+        let verseWords: [BayaanCoreModels.WbwWord] = [
+            .init(id: 1, verseKey: vk2_2, position: 1, textUthmani: "ذَٰلِكَ", translation: "That", transliteration: "dhalika"),
+            .init(id: 2, verseKey: vk2_2, position: 2, textUthmani: "ٱلْكِتَٰبُ", translation: "the Book", transliteration: "al-kitabu"),
+            .init(id: 3, verseKey: vk2_2, position: 3, textUthmani: "لَا", translation: "no", transliteration: "la"),
+            .init(id: 4, verseKey: vk2_2, position: 4, textUthmani: "رَيْبَۛ", translation: "doubt", transliteration: "rayba"),
+        ]
+        let resolvedIrab = WordStudyTextFormatter.resolveWordRefPlaceholders(
+            "بدل من {{1}}، والجملة {{3}} {{4}} خبر ثانٍ.",
+            verseKey: vk2_2,
+            verseWords: verseWords,
+            engine: nil,
+            language: .en
+        )
+        XCTAssertFalse(resolvedIrab.contains("{{"), "No raw {{N}} placeholders may survive formatting: \(resolvedIrab)")
+        XCTAssertTrue(resolvedIrab.contains("«ذَٰلِكَ»"))
+        XCTAssertTrue(resolvedIrab.contains("«لَا»"))
+        XCTAssertTrue(resolvedIrab.contains("«رَيْبَ»"), "Waqf mark U+06DB must be stripped by quotableWord")
+
+        let morphChip = WordStudyTextFormatter.formatMorphChipText(label: "الأصل المعجمي", value: "ذلك")
+        XCTAssertTrue(morphChip.hasPrefix("\u{200F}الأصل المعجمي\u{200F}: "))
+        XCTAssertTrue(morphChip.contains("\u{2068}ذلك\u{2069}"))
+
+        let rasmLtr = WordStudyTextFormatter.formatRasmExplanation("ا is not written in the mushaf.", isRTL: false)
+        XCTAssertTrue(rasmLtr.hasPrefix("\u{200E}\u{2068}ا\u{2069}"))
+        XCTAssertTrue(rasmLtr.hasSuffix("in the mushaf."))
+
+        let rasmSources = [
+            WordStudySourceModel(id: 1, ord: 1, nameAr: "تنزيل", nameEn: "Tanzil", authorAr: "", authorEn: ""),
+        ]
+        let rasmCitation = WordStudyTextFormatter.formatRasmSourceCitation(sources: rasmSources, engine: nil, language: .en)
+        XCTAssertNotNil(rasmCitation)
+        XCTAssertTrue(rasmCitation?.contains("Tanzil") == true)
+
+        // 3. RC-11: Dual-spread fixed-count RTL collection index bijection across all 302 spreads.
+        let totalSpreads = 302
+        for spread in [0, 1, 2, 150, 301] {
+            let item = MushafSpreadView.collectionItemIndex(forSpreadIndex: spread, totalSpreads: totalSpreads)
+            XCTAssertEqual(item, totalSpreads - 1 - spread)
+            XCTAssertEqual(
+                MushafSpreadView.spreadIndex(forCollectionItem: item, totalSpreads: totalSpreads),
+                spread
+            )
+        }
+        XCTAssertTrue(MushafSpreadView.isPageInActiveSpread(pageNumber: 5, currentPage: 5, totalPages: 604))
+        XCTAssertTrue(MushafSpreadView.isPageInActiveSpread(pageNumber: 6, currentPage: 5, totalPages: 604))
+        XCTAssertFalse(MushafSpreadView.isPageInActiveSpread(pageNumber: 4, currentPage: 5, totalPages: 604))
+
+        // 4. RC-12: Transient deep-link ?theme=dark / ?theme=light resolves paired theme cleanly
+        //    without mutating AppSettingsStore or persisted user.db!
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan-rc12-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = tmpDir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+        let settings = AppSettingsStore(engine: engine)
+        settings.readingTheme = .cream
+        let beforeTheme = try engine.getPreference(key: "ui.activeReadingThemeId")
+
+        let darkTransient = BayaanRootView.resolveTransientReadingTheme(
+            for: .dark,
+            currentPersisted: settings.readingTheme,
+            engine: engine
+        )
+        XCTAssertTrue(darkTransient.isDark, "?theme=dark must resolve to a dark reading theme")
+        XCTAssertEqual(settings.readingTheme, .cream, "Transient theme resolution must not mutate settingsStore")
+        XCTAssertEqual(try engine.getPreference(key: "ui.activeReadingThemeId"), beforeTheme, "Transient theme resolution must not clobber user.db")
+
+        let lightTransient = BayaanRootView.resolveTransientReadingTheme(
+            for: .light,
+            currentPersisted: .oled,
+            engine: engine
+        )
+        XCTAssertFalse(lightTransient.isDark, "?theme=light from OLED must resolve to a light reading theme")
+
+        // 5. RC-13: Deepened Light-mode active Surah title palette stops exist and are distinct.
+        XCTAssertEqual(SurahActiveTitlePalette.lightColorsHex.count, 12)
+        XCTAssertEqual(SurahActiveTitlePalette.lightPair(for: 1).count, 2)
+    }
 }

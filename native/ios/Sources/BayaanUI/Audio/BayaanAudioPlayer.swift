@@ -1579,8 +1579,16 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     @ObservationIgnored private var persistedPlaybackRate: Float = 1.0
     @ObservationIgnored private var persistedRepeatMode: RepeatMode = .off
     @ObservationIgnored private var isHydratingPreferences: Bool = false
+    private struct LoadedTimestampsKey: Equatable {
+        let surah: UInt16
+        let rewayahId: String
+        let reciterId: String?
+    }
+
     private var timestampsTask: Task<Void, Never>?
     private var sampleSurahsTask: Task<Void, Never>?
+    @ObservationIgnored private var lastRequestedTimestampsKey: LoadedTimestampsKey?
+    @ObservationIgnored private var timestampsLoadGeneration: UInt64 = 0
     private var activeRewayatIdForTimings: String?
     @ObservationIgnored public private(set) var activeReciterRewayahNameForTimings: String?
     private var activeMushafReciterId: String?
@@ -2082,6 +2090,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             return
         }
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: false)
+        reloadMainTimestampsIfTrackChanged(for: transition)
     }
 
     /// Synchronously applies a player-originated [`UnifiedAudioTransition`] with strict M3 ordering:
@@ -2099,6 +2108,27 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         isApplyingOwnTransition = false
 
         executeUnifiedPlayerEffects(transition, resetLastEffectsWhenEmpty: true)
+        reloadMainTimestampsIfTrackChanged(for: transition)
+    }
+
+    /// Reloads Follow-Along timestamps whenever a `.main` transition advances or skips to a new
+    /// `(surah, rewayahId, reciterId)` (e.g. `.skipNext`, `.skipPrevious`, EOF auto-advance,
+    /// queue removal, or lock-screen skip), preserving generation cancellation safety on rapid skips.
+    private func reloadMainTimestampsIfTrackChanged(for transition: UnifiedAudioTransition) {
+        guard transition.playbackState.activeSource == .main,
+              !transition.mushafState.active,
+              let track = transition.playbackState.currentTrack,
+              track.source == .main,
+              let surah = track.surah,
+              let rw = track.rewayahId,
+              !rw.isEmpty
+        else {
+            return
+        }
+        let key = LoadedTimestampsKey(surah: surah, rewayahId: rw, reciterId: track.reciterId)
+        guard lastRequestedTimestampsKey != key else { return }
+        let rwName = track.reciterId.flatMap { resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rw) }
+        loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil, reciterRewayahName: rwName)
     }
 
     private func syncPublishedState(from transition: UnifiedAudioTransition) {
@@ -2255,6 +2285,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     }
 
     private func resetTrackTimingState() {
+        timestampsLoadGeneration &+= 1
+        lastRequestedTimestampsKey = nil
         timestampsTask?.cancel()
         timestampsTask = nil
         sampleSurahsTask?.cancel()
@@ -4165,6 +4197,13 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
     }
 
+    /// Surfaces a user-facing notice banner through `PlayerNoticesOverlayHost`
+    /// (e.g. download failures initiated from FullPlayer options).
+    public func postNotice(_ notice: AudioNoticeModel) {
+        activeNotice = notice
+        onNoticeEmitted?(notice)
+    }
+
     public func dismissActiveNotice() {
         activeNotice = nil
     }
@@ -4254,6 +4293,20 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         seekToAyah: UInt16? = nil,
         reciterRewayahName: String? = nil
     ) {
+        timestampsLoadGeneration &+= 1
+        let generation = timestampsLoadGeneration
+        let matchedReciterId: String? = {
+            guard let track = playbackState.currentTrack,
+                  track.surah == surah,
+                  track.rewayahId == rewayahId
+            else { return nil }
+            return track.reciterId
+        }()
+        lastRequestedTimestampsKey = LoadedTimestampsKey(
+            surah: surah,
+            rewayahId: rewayahId,
+            reciterId: matchedReciterId
+        )
         timestampsTask?.cancel()
         sampleSurahsTask?.cancel()
         activeRewayatIdForTimings = rewayahId
@@ -4306,7 +4359,8 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
             guard let executor,
                   let json = try? await executor.fetchTimestampsJSON(rewayahId: rewayahId, surah: surah),
                   !Task.isCancelled,
-                  let self
+                  let self,
+                  self.timestampsLoadGeneration == generation
             else { return }
             _ = engineRef
             self.applyCdnTimestampsJson(
@@ -4328,9 +4382,22 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         seekToAyah: UInt16? = nil,
         reciterRewayahName: String? = nil
     ) {
+        timestampsLoadGeneration &+= 1
         timestampsTask?.cancel()
         timestampsTask = nil
         activeRewayatIdForTimings = rewayahId
+        if playbackState.activeSource == .main,
+           !mushafState.active,
+           let track = playbackState.currentTrack,
+           track.surah == surah,
+           track.rewayahId == rewayahId
+        {
+            lastRequestedTimestampsKey = LoadedTimestampsKey(
+                surah: surah,
+                rewayahId: rewayahId,
+                reciterId: track.reciterId
+            )
+        }
         activeReciterRewayahNameForTimings = resolveReciterRewayahNameForTimings(
             explicit: reciterRewayahName,
             rewayahId: rewayahId
@@ -4932,8 +4999,11 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
                let surah = track.surah,
                let rw = track.rewayahId,
                !rw.isEmpty {
-                let rwName = track.reciterId.flatMap { resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rw) }
-                loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil, reciterRewayahName: rwName)
+                let key = LoadedTimestampsKey(surah: surah, rewayahId: rw, reciterId: track.reciterId)
+                if lastRequestedTimestampsKey != key {
+                    let rwName = track.reciterId.flatMap { resolveCatalogRewayahDisplayName(reciterId: $0, rewayahId: rw) }
+                    loadLiveTimestamps(rewayahId: rw, surah: surah, seekToAyah: nil, reciterRewayahName: rwName)
+                }
             }
         } else {
             loadQueue(source: targetSource, tracks: queueTracks, startIndex: UInt32(index), autoPlay: autoPlay)

@@ -436,8 +436,10 @@ public final class AmbientSoundsMixer {
         hydrateSavedPreferenceIfNeeded(from: engine)
     }
 
-    /// Reads persisted/migrated Fixed Key #5 (`ambient-store`) from Rust `UserDb` without
-    /// auto-starting audio playback (`store/ambientStore.ts:102`).
+    /// Reads persisted/migrated Fixed Key #5 (`ambient-store`) from Rust `UserDb` and stages
+    /// the saved track paused-with-main (`isMasterEnabled = true`, `isPausedWithMain = true`,
+    /// `channel.volume = 1.0`) so hardware stays silent on cold launch (`store/ambientStore.ts:102`)
+    /// while resuming cleanly at exact `masterVolume` (never squared) once Quran playback starts.
     private func hydrateSavedPreferenceIfNeeded(from engine: any BayaanEngineProtocol) {
         guard !hasHydratedPreferences else { return }
         hasHydratedPreferences = true
@@ -474,12 +476,14 @@ public final class AmbientSoundsMixer {
            let track = AmbientSoundTrack(rawValue: soundName)
         {
             preferredTrack = track
-            if let vol = savedVolume {
-                var ch = channel(for: track)
-                ch.volume = vol
-                ch.isEnabled = false
-                channels[track] = ch
-            }
+            var ch = channel(for: track)
+            // Keep per-channel gain at unity so `effectiveGain == 1.0 * masterVolume` (never squared).
+            ch.volume = 1.0
+            ch.isEnabled = true
+            channels[track] = ch
+            isMasterEnabled = !isPausedForMic
+            isPausedWithMain = true
+            fadeMultiplier = 1.0
         } else {
             preferredTrack = nil
         }
@@ -676,8 +680,10 @@ public final class AmbientSoundsMixer {
 
     public func setMasterVolume(_ volume: Float) {
         masterVolume = min(1.0, max(0.0, volume))
-        for track in activeTracks {
-            mirrorTrackToRust(channel(for: track))
+        if !isPausedWithMain {
+            for track in activeTracks {
+                mirrorTrackToRust(channel(for: track))
+            }
         }
         persistPreferenceToEngine()
         syncHardware()
@@ -689,9 +695,9 @@ public final class AmbientSoundsMixer {
             let fallbackTrack = preferredTrack ?? .rain
             var ch = channel(for: fallbackTrack)
             ch.isEnabled = true
+            ch.volume = 1.0
             channels[fallbackTrack] = ch
             preferredTrack = fallbackTrack
-            mirrorTrackToRust(ch)
         }
         isPausedWithMain = false
         fadeMultiplier = 1.0
@@ -770,6 +776,9 @@ public final class AmbientSoundsMixer {
         if isPrimaryPlaying {
             if isPausedWithMain && isMasterEnabled && !activeTracks.isEmpty {
                 isPausedWithMain = false
+                for track in activeTracks {
+                    mirrorTrackToRust(channel(for: track))
+                }
                 fadeIn(durationMs: Self.defaultFadeDurationMs)
             }
             return

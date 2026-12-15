@@ -131,6 +131,7 @@ public struct FullPlayerView: View {
     @State private var cachedTajweedEnabled: Bool
     @State private var cachedSurahMeta: SurahMeta?
     @State private var cachedResolvedRewayah: ResolvedTrackRewayahModel?
+    @State private var trackedDownloadTaskIds: Set<String> = []
 
     public enum ActivePlayerSheet: String, Identifiable {
         case speed
@@ -336,6 +337,62 @@ public struct FullPlayerView: View {
         Set(player.currentMappedAyah?.unitKeys ?? [])
     }
 
+    private var trackedDownloadStates: [String: DownloadTaskState] {
+        guard !trackedDownloadTaskIds.isEmpty, let executor = player.downloadExecutor else {
+            return [:]
+        }
+        var states: [String: DownloadTaskState] = [:]
+        for taskId in trackedDownloadTaskIds {
+            if let state = executor.tasks[taskId]?.state {
+                states[taskId] = state
+            }
+        }
+        return states
+    }
+
+    @MainActor
+    private func handleTrackedDownloadStateChanges(_ states: [String: DownloadTaskState]) {
+        for (taskId, state) in states {
+            switch state {
+            case .failed:
+                trackedDownloadTaskIds.remove(taskId)
+                let failedSurah = player.downloadExecutor?.tasks[taskId].flatMap {
+                    BayaanDownloadExecutor.surahNumber(fromSurahTask: $0)
+                } ?? currentTrack?.surah
+                postDownloadFailureNotice(taskId: taskId, surah: failedSurah)
+            case .completed, .cancelled:
+                trackedDownloadTaskIds.remove(taskId)
+            case .pending, .downloading, .paused, .verifying:
+                break
+            }
+        }
+    }
+
+    @MainActor
+    private func postDownloadFailureNotice(taskId: String, surah: UInt16?) {
+        let title = tr(
+            "player:download.failedTitle",
+            en: "Download failed",
+            ar: "فشل التحميل"
+        )
+        let message = tr(
+            "player:download.failedHint",
+            en: "Couldn't download this surah. Check your internet connection and try again.",
+            ar: "تعذّر تحميل هذه السورة. تحقق من اتصالك بالإنترنت وحاول مرة أخرى."
+        )
+        let stamp = Int64(Date().timeIntervalSince1970 * 1000)
+        player.postNotice(
+            AudioNoticeModel(
+                kind: .mushafUntrackedSurah,
+                preset: .error,
+                title: title,
+                message: message,
+                surah: surah,
+                dedupeKey: "download-failed|\(taskId)|\(stamp)"
+            )
+        )
+    }
+
     private var playerOptionsPayload: PlayerOptionsPayload {
         let track = currentTrack
         let surah = currentSurahMeta
@@ -431,6 +488,17 @@ public struct FullPlayerView: View {
             guard let track else { return }
             if let onDownloadTrack {
                 onDownloadTrack(track)
+                if let executor = player.downloadExecutor,
+                   let surahNum = track.surah,
+                   let rid = track.reciterId,
+                   !rid.isEmpty,
+                   let matched = executor.tasks.values.first(where: {
+                       BayaanDownloadExecutor.matchesSurahTask($0, reciterId: rid, rewayatId: track.rewayahId, surah: surahNum)
+                           && ($0.state == .downloading || $0.state == .pending || $0.state == .verifying)
+                   })
+                {
+                    trackedDownloadTaskIds.insert(matched.taskId)
+                }
                 return
             }
             guard let executor = player.downloadExecutor,
@@ -439,23 +507,39 @@ public struct FullPlayerView: View {
                   !rid.isEmpty
             else { return }
             if let activeDownloadTask {
+                trackedDownloadTaskIds.remove(activeDownloadTask.taskId)
                 executor.cancel(taskId: activeDownloadTask.taskId)
                 return
             }
             guard !isDownloaded else { return }
             let serverUrl = (try? engine.reciter(id: rid))?.rewayat
                 .first(where: { track.rewayahId == nil || $0.id == track.rewayahId })?.serverUrl
-            if let serverUrl, !serverUrl.isEmpty {
-                _ = try? executor.downloadSurah(
-                    serverUrl: serverUrl,
-                    reciterId: rid,
-                    rewayatId: track.rewayahId,
-                    surah: surahNum
-                )
-            } else {
-                _ = try? executor.downloadSurah(
-                    reciterId: rid,
-                    rewayatId: track.rewayahId,
+            do {
+                let plan: DownloadPlanModel
+                if let serverUrl, !serverUrl.isEmpty {
+                    plan = try executor.downloadSurah(
+                        serverUrl: serverUrl,
+                        reciterId: rid,
+                        rewayatId: track.rewayahId,
+                        surah: surahNum
+                    )
+                } else {
+                    plan = try executor.downloadSurah(
+                        reciterId: rid,
+                        rewayatId: track.rewayahId,
+                        surah: surahNum
+                    )
+                }
+                for spec in plan.specs {
+                    if executor.tasks[spec.taskId]?.state == .failed {
+                        postDownloadFailureNotice(taskId: spec.taskId, surah: surahNum)
+                    } else {
+                        trackedDownloadTaskIds.insert(spec.taskId)
+                    }
+                }
+            } catch {
+                postDownloadFailureNotice(
+                    taskId: "surah-init-\(rid)-\(surahNum)",
                     surah: surahNum
                 )
             }
@@ -843,6 +927,9 @@ public struct FullPlayerView: View {
                 refreshCachedMushafScript()
             }
         }
+        .onChange(of: trackedDownloadStates) { _, newStates in
+            handleTrackedDownloadStateChanges(newStates)
+        }
         .sheet(
             item: Binding(
                 get: {
@@ -969,28 +1056,17 @@ public struct FullPlayerView: View {
 
             // Edge-to-edge QuranView, AdhkarNowPlaying, UploadPlaceholder, or inline QueueList (`PlayerContent/index.tsx:204-249`)
             if showQueueInline {
-                ZStack(alignment: .top) {
-                    PlayerQueueListView(
-                        player: player,
-                        topInset: contentTopPadding,
-                        bottomInset: contentBottomPadding,
-                        onGoToReciter: onGoToReciter.map { cb in
-                            { rid in
-                                closePlayer()
-                                cb(rid)
-                            }
+                PlayerQueueListView(
+                    player: player,
+                    topInset: contentTopPadding,
+                    bottomInset: contentBottomPadding,
+                    onGoToReciter: onGoToReciter.map { cb in
+                        { rid in
+                            closePlayer()
+                            cb(rid)
                         }
-                    )
-
-                    // Top status-bar scrim fading scrolled queue rows cleanly (`PlayerContent/index.tsx:218-228`)
-                    LinearGradient(
-                        colors: [theme.background, theme.background.opacity(0)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: topSafeInset + BayaanScale.ms(12))
-                    .allowsHitTesting(false)
-                }
+                    }
+                )
                 .ignoresSafeArea()
             } else if isUntagged, let track = currentTrack {
                 PlayerUploadPlaceholderView(
@@ -1056,21 +1132,27 @@ public struct FullPlayerView: View {
                     .ignoresSafeArea()
             }
 
-            // Subtle top status-bar backdrop fade so scrolled Quran verses never collide
-            // with the clock, signal, or battery glyphs above the floating glass header.
+            // Top status-bar & floating-header backdrop mask: solid `theme.background` through
+            // the full `topSafeInset` so scrolled Arabic/English verses NEVER bleed behind the
+            // iOS status bar (`9:41`, signal, battery), then fading softly down behind the
+            // floating glass header capsule.
             VStack(spacing: 0) {
+                theme.background
+                    .frame(height: max(0, topSafeInset))
                 LinearGradient(
-                    colors: [
-                        theme.background,
-                        theme.background.opacity(0.92),
-                        theme.background.opacity(0.0),
+                    stops: [
+                        .init(color: theme.background, location: 0.0),
+                        .init(color: theme.background.opacity(0.92), location: 0.35),
+                        .init(color: theme.background.opacity(0.45), location: 0.72),
+                        .init(color: theme.background.opacity(0.0), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: max(48, effectiveTopInset + BayaanScale.ms(24)))
+                .frame(height: BayaanScale.ms(44))
                 Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 

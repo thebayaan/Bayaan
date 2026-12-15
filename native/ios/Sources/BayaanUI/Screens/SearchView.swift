@@ -198,7 +198,7 @@ public struct SearchView: View {
         .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarBackground(isBottomGlassSearch ? .hidden : .automatic, for: .navigationBar)
         #endif
         .onAppear {
             syncSearchBarMountState(active: isTabActive)
@@ -479,7 +479,7 @@ private struct SearchScrollPreservationModifier: ViewModifier {
     let state: SearchViewState
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if isEnabled, #available(iOS 18.0, macOS 15.0, *) {
             content.modifier(
                 IOS18SearchScrollPreservationModifier(
                     isEnabled: isEnabled,
@@ -609,9 +609,7 @@ private struct SearchViewInnerContent: View {
     }
 
     private var activeScrollContext: SearchScrollContext {
-        if !trimmedQuery.isEmpty { return .results }
-        if state.isInSearchMode { return .idle }
-        return .explore
+        !trimmedQuery.isEmpty ? .results : .explore
     }
 
     private var surahById: [UInt16: SurahMeta] {
@@ -644,10 +642,17 @@ private struct SearchViewInnerContent: View {
                     if !trimmedQuery.isEmpty {
                         activeSearchResultsBody(viewportWidth: viewportWidth, isTablet: isTablet)
                             .padding(.top, BayaanScale.ms(8))
-                    } else if state.isInSearchMode {
-                        searchIdleBody(viewportWidth: viewportWidth)
-                            .transition(.opacity)
                     } else {
+                        // Keep Recite to Search, Recent Searches (when non-empty), and ExploreBentoView
+                        // directly reachable whenever the search query is empty — even while iOS 26
+                        // `Tab(role: .search)` reports `envIsSearching == true` (`RC-10`).
+                        reciteToSearchRow
+
+                        if !state.recentItems.isEmpty {
+                            recentSearchesSection
+                                .padding(.bottom, BayaanScale.ms(8))
+                        }
+
                         ExploreBentoView(
                             engine: engine,
                             player: player,
@@ -702,54 +707,6 @@ private struct SearchViewInnerContent: View {
         }
         .onChange(of: state.selectedRootLemmaId) { _, newLemmaId in
             reloadLemmaFilteredHits(lemmaId: newLemmaId)
-        }
-    }
-
-    // MARK: - Idle Search Mode (`ReciteToSearchRow` + Typed Rust Recents or Feather `@ms(36)` Empty State)
-
-    @ViewBuilder
-    private func searchIdleBody(viewportWidth: CGFloat) -> some View {
-        reciteToSearchRow
-
-        if !state.recentItems.isEmpty {
-            recentSearchesSection
-        } else {
-            // Exact `origin/develop/components/search/SearchView.tsx:794-824,967-981` empty state (Gate 2V R5 match)
-            VStack(spacing: BayaanScale.ms(5)) {
-                M5FeatherIconView(
-                    .search,
-                    size: BayaanScale.ms(36),
-                    color: theme.textSecondary.opacity(0.45),
-                    lineWidth: 2.0
-                )
-                Text(
-                    BayaanLocalizedText.t(
-                        engine,
-                        "home:search.noRecent",
-                        language: language,
-                        en: "No recent searches",
-                        ar: "لا توجد عمليات بحث حديثة"
-                    )
-                )
-                    .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.80))
-                    .padding(.top, BayaanScale.ms(14))
-                Text(
-                    BayaanLocalizedText.t(
-                        engine,
-                        "home:search.noRecentHint",
-                        language: language,
-                        en: "Your search history will appear here",
-                        ar: "سيظهر سجل البحث هنا"
-                    )
-                )
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.64))
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, max(120, viewportWidth * 0.35))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("search_empty_state")
         }
     }
 

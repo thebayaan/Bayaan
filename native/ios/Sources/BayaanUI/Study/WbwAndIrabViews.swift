@@ -5,6 +5,236 @@ import SwiftUI
 import UIKit
 #endif
 
+// MARK: - Word Study Text & BiDi Formatting Helpers (`irabFormat.ts`, `IrabContent.tsx`, `RasmSection.tsx`)
+
+/// Pure formatting helpers for Word Study I'rab word-reference placeholder substitution,
+/// Arabic morphology chip BiDi ordering, and Rasm explanation / source citations.
+public enum WordStudyTextFormatter {
+    /// Returns `true` when `text` contains any Arabic-script Unicode scalar.
+    public nonisolated static func containsArabicScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            let v = scalar.value
+            return (0x0600...0x06FF).contains(v)
+                || (0x0750...0x077F).contains(v)
+                || (0x08A0...0x08FF).contains(v)
+                || (0xFB50...0xFDFF).contains(v)
+                || (0xFE70...0xFEFF).contains(v)
+        }
+    }
+
+    /// Strips pause (waqf) marks (`U+06D6`–`U+06DB`), rub el hizb (`U+06DE`), and sajdah (`U+06E9`)
+    /// while preserving `U+06DC` (small high seen), matching `irabFormat.ts:quotableWord`.
+    public nonisolated static func quotableWord(_ text: String) -> String {
+        var filtered = String.UnicodeScalarView()
+        filtered.reserveCapacity(text.unicodeScalars.count)
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            if (0x06D6...0x06DB).contains(v) || v == 0x06DE || v == 0x06E9 {
+                continue
+            }
+            filtered.append(scalar)
+        }
+        let cleaned = String(filtered)
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned
+    }
+
+    /// Resolves `{{W}}` (same-verse) and `{{S:A:W}}` (cross-verse) word-reference placeholders
+    /// from `verseWords` or `engine.wbwForVerse(...)`, matching `irabFormat.ts:splitRefs`
+    /// and `IrabContent.tsx:refText`.
+    @MainActor
+    public static func resolveWordRefPlaceholders(
+        _ text: String,
+        verseKey: VerseKey,
+        verseWords: [WbwWord],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode = .en
+    ) -> String {
+        guard text.contains("{{") else { return text }
+        guard let regex = try? NSRegularExpression(pattern: #"\{\{(?:(\d+):(\d+):)?(\d+)\}\}"#) else {
+            return text
+        }
+        let nsText = text as NSString
+        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
+        guard !matches.isEmpty else { return text }
+
+        var externalVerseCache: [VerseKey: [WbwWord]] = [:]
+        var result = ""
+        result.reserveCapacity(text.count + matches.count * 12)
+        var cursor = 0
+
+        for match in matches {
+            let fullRange = match.range
+            if fullRange.location > cursor {
+                result.append(nsText.substring(with: NSRange(location: cursor, length: fullRange.location - cursor)))
+            }
+
+            let surahRange = match.range(at: 1)
+            let ayahRange = match.range(at: 2)
+            let posRange = match.range(at: 3)
+
+            let refVerseKey: VerseKey
+            if surahRange.location != NSNotFound,
+               ayahRange.location != NSNotFound,
+               let s = UInt16(nsText.substring(with: surahRange)),
+               let a = UInt16(nsText.substring(with: ayahRange))
+            {
+                refVerseKey = VerseKey(surah: s, ayah: a)
+            } else {
+                refVerseKey = verseKey
+            }
+
+            let position = posRange.location != NSNotFound
+                ? (UInt16(nsText.substring(with: posRange)) ?? 0)
+                : 0
+
+            let rawWordText: String? = {
+                guard position > 0 else { return nil }
+                if refVerseKey == verseKey {
+                    if let local = verseWords.first(where: { $0.position == position })?.textUthmani,
+                       !local.isEmpty
+                    {
+                        return local
+                    }
+                }
+                if let cached = externalVerseCache[refVerseKey] {
+                    return cached.first(where: { $0.position == position })?.textUthmani
+                }
+                guard let engine else { return nil }
+                let fetched = engine.wbwForVerse(verseKey: refVerseKey, language: nil)
+                externalVerseCache[refVerseKey] = fetched
+                return fetched.first(where: { $0.position == position })?.textUthmani
+            }()
+
+            let quoted: String
+            if let rawWordText {
+                let cleaned = quotableWord(rawWordText)
+                if !cleaned.isEmpty {
+                    quoted = "«\(cleaned)»"
+                } else {
+                    quoted = fallbackWordLabel(position: position, engine: engine, language: language)
+                }
+            } else {
+                quoted = fallbackWordLabel(position: position, engine: engine, language: language)
+            }
+
+            if refVerseKey == verseKey {
+                result.append(quoted)
+            } else {
+                let refLabel = ListeningFormatting.localizeDigits(refVerseKey.keyString, language: language)
+                let otherRef = BayaanPlayerStudyL10n.tWith(
+                    "sheets:irab.otherVerseRef",
+                    params: [
+                        TranslationParam(key: "word", value: quoted),
+                        TranslationParam(key: "verse", value: refLabel),
+                    ],
+                    engine: engine,
+                    language: language,
+                    en: "\(quoted) (\(refLabel))",
+                    ar: "\(quoted) (\(refLabel))"
+                )
+                result.append("\u{2068}\(otherRef)\u{2069}")
+            }
+
+            cursor = fullRange.location + fullRange.length
+        }
+
+        if cursor < nsText.length {
+            result.append(nsText.substring(from: cursor))
+        }
+        return result
+    }
+
+    @MainActor
+    private static func fallbackWordLabel(
+        position: UInt16,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let digits = ListeningFormatting.localizeDigits("\(position)", language: language)
+        return BayaanPlayerStudyL10n.tWith(
+            "sheets:irab.wordN",
+            params: [TranslationParam(key: "n", value: digits)],
+            engine: engine,
+            language: language,
+            en: "word \(digits)",
+            ar: "الكلمة \(digits)"
+        )
+    }
+
+    /// Formats a `label: value` morphology chip so Arabic-script chips keep natural RTL colon binding
+    /// (`الأصل المعجمي: ذلك`) instead of inverting in an English LTR UI (`ذلك :الأصل المعجمي`).
+    public nonisolated static func formatMorphChipText(label: String, value: String) -> String {
+        if containsArabicScript(label) || containsArabicScript(value) {
+            return "\u{200F}\(label)\u{200F}: \u{2068}\(value)\u{2069}"
+        }
+        return "\(label): \(value)"
+    }
+
+    /// Keeps LTR Rasm explanation sentences starting with Arabic letters (e.g. `"ا is not written in the mushaf."`)
+    /// anchored in LTR base direction so trailing punctuation never jumps to the left edge.
+    public nonisolated static func formatRasmExplanation(_ text: String, isRTL: Bool) -> String {
+        guard !isRTL, !text.isEmpty else { return text }
+        guard containsArabicScript(text) else { return text }
+        var output = "\u{200E}"
+        output.reserveCapacity(text.count + 8)
+        var inArabicRun = false
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            let isArabic = (0x0600...0x06FF).contains(v)
+                || (0x0750...0x077F).contains(v)
+                || (0x08A0...0x08FF).contains(v)
+                || (0xFB50...0xFDFF).contains(v)
+                || (0xFE70...0xFEFF).contains(v)
+            if isArabic && !inArabicRun {
+                output.append("\u{2068}")
+                inArabicRun = true
+            } else if !isArabic && inArabicRun {
+                output.append("\u{2069}")
+                inArabicRun = false
+            }
+            output.unicodeScalars.append(scalar)
+        }
+        if inArabicRun {
+            output.append("\u{2069}")
+        }
+        return output
+    }
+
+    /// Formats the canonical Rasm source attribution matching `RasmSection.tsx:75-77`.
+    @MainActor
+    public static func formatRasmSourceCitation(
+        sources: [WordStudySourceModel],
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String? {
+        guard let src = sources.sorted(by: { ($0.ord, $0.id) < ($1.ord, $1.id) }).first else {
+            return nil
+        }
+        let name = language.isRTL
+            ? (src.nameAr.isEmpty ? src.nameEn : src.nameAr)
+            : (src.nameEn.isEmpty ? src.nameAr : src.nameEn)
+        let author = language.isRTL
+            ? (src.authorAr.isEmpty ? src.authorEn : src.authorAr)
+            : (src.authorEn.isEmpty ? src.authorAr : src.authorEn)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAuthor = author.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { return nil }
+        let via = trimmedAuthor.isEmpty ? trimmedName : "\(trimmedName) — \(trimmedAuthor)"
+        let isolatedVia = "\u{2068}\(via)\u{2069}"
+        return BayaanPlayerStudyL10n.tWith(
+            "sheets:wordStudy.rasm.sources",
+            params: [TranslationParam(key: "source", value: isolatedVia)],
+            engine: engine,
+            language: language,
+            en: "Standard spelling from \(isolatedVia).",
+            ar: "الرسم الإملائي من \(isolatedVia)."
+        )
+    }
+}
+
 // MARK: - Word-by-Word Study View (`origin/develop` WBWContent.tsx)
 
 /// Interactive Word-by-Word drill-in screen:
@@ -170,9 +400,23 @@ public struct WordByWordStudyView: View {
                         if let morph = selectedIrab?.morph, !morph.isEmpty {
                             RtlFlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
                                 ForEach(morph) { fact in
-                                    Text("\(fact.label): \(fact.value)")
-                                        .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                                    let resolvedValue = WordStudyTextFormatter.resolveWordRefPlaceholders(
+                                        fact.value,
+                                        verseKey: verseKey,
+                                        verseWords: words,
+                                        engine: engine,
+                                        language: language
+                                    )
+                                    let isArabicChip = WordStudyTextFormatter.containsArabicScript(fact.label)
+                                        || WordStudyTextFormatter.containsArabicScript(resolvedValue)
+                                    let chipText = WordStudyTextFormatter.formatMorphChipText(
+                                        label: fact.label,
+                                        value: resolvedValue
+                                    )
+                                    Text(chipText)
+                                        .font(BayaanFont.ui(size: 12, weight: .regular, language: isArabicChip ? .ar : language))
                                         .foregroundStyle(themeSpec.text)
+                                        .environment(\.layoutDirection, isArabicChip ? .rightToLeft : (language.isRTL ? .rightToLeft : .leftToRight))
                                         .padding(.horizontal, 9)
                                         .padding(.vertical, 4)
                                         .background(themeSpec.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -792,27 +1036,44 @@ public struct WordStudyContentView: View {
                         }
 
                         if let lemmaFact {
+                            let resolvedLemma = WordStudyTextFormatter.resolveWordRefPlaceholders(
+                                lemmaFact.value,
+                                verseKey: store.verseKey,
+                                verseWords: activeWords,
+                                engine: store.engine,
+                                language: language
+                            )
                             HStack {
                                 Text(lemmaFact.label)
                                     .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
-                                Text(lemmaFact.value)
+                                Text(resolvedLemma)
                                     .font(BayaanFont.ui(size: 14, weight: .semibold, language: .ar))
                                     .foregroundStyle(themeSpec.text)
+                                    .environment(\.layoutDirection, .rightToLeft)
                             }
                         }
 
                         let visibleOthers = morphShowMore ? otherFacts : Array(otherFacts.prefix(rootFact == nil && lemmaFact == nil ? 2 : 0))
                         ForEach(visibleOthers) { fact in
+                            let resolvedFactValue = WordStudyTextFormatter.resolveWordRefPlaceholders(
+                                fact.value,
+                                verseKey: store.verseKey,
+                                verseWords: activeWords,
+                                engine: store.engine,
+                                language: language
+                            )
+                            let isArabicValue = WordStudyTextFormatter.containsArabicScript(resolvedFactValue)
                             HStack {
                                 Text(fact.label)
                                     .font(BayaanFont.ui(size: 12.5, weight: .semibold, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.80))
                                 Spacer()
-                                Text(fact.value)
-                                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
+                                Text(resolvedFactValue)
+                                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: isArabicValue ? .ar : language))
                                     .foregroundStyle(themeSpec.text)
+                                    .environment(\.layoutDirection, isArabicValue ? .rightToLeft : (language.isRTL ? .rightToLeft : .leftToRight))
                             }
                         }
 
@@ -912,7 +1173,20 @@ public struct WordStudyContentView: View {
                         .foregroundStyle(themeSpec.textSecondary.opacity(0.70))
                         .frame(maxWidth: .infinity, alignment: .leading)
 
+                    let rasmSourcesList: [WordStudySourceModel] = store.rasmSources.isEmpty
+                        ? Array(store.rasmSourcesById.values)
+                        : store.rasmSources
+                    let rasmCitation = WordStudyTextFormatter.formatRasmSourceCitation(
+                        sources: rasmSourcesList,
+                        engine: store.engine,
+                        language: language
+                    )
                     ForEach(wordRasm) { note in
+                        let rawExplanation = note.localizedExplanation(engine: store.engine, language: language)
+                        let formattedExplanation = WordStudyTextFormatter.formatRasmExplanation(
+                            rawExplanation,
+                            isRTL: language.isRTL
+                        )
                         VStack(alignment: .leading, spacing: 6) {
                             Text(note.kind.localizedLabel(engine: store.engine, language: language))
                                 .font(BayaanFont.ui(size: 11.5, weight: .semibold, language: language))
@@ -922,34 +1196,46 @@ public struct WordStudyContentView: View {
                                 .background(themeSpec.text.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                             HStack {
-                                Text(note.mushaf)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 20))
-                                    .foregroundStyle(themeSpec.text)
-                                Spacer()
                                 Text(mushafLabel)
                                     .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                                Spacer()
+                                Text(note.mushaf)
+                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 20))
+                                    .foregroundStyle(themeSpec.text)
+                                    .environment(\.layoutDirection, .rightToLeft)
                             }
                             HStack {
-                                Text(note.standard.isEmpty ? note.imlaei : note.standard)
-                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
-                                    .foregroundStyle(themeSpec.text)
-                                Spacer()
                                 Text(standardLabel)
                                     .font(BayaanFont.ui(size: 11.5, weight: .regular, language: language))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.75))
+                                Spacer()
+                                Text(note.standard.isEmpty ? note.imlaei : note.standard)
+                                    .font(MushafFontLoader.shared.arabicReadingFont(size: 18))
+                                    .foregroundStyle(themeSpec.text)
+                                    .environment(\.layoutDirection, .rightToLeft)
                             }
-                            Text(note.localizedExplanation(engine: store.engine, language: language))
+                            Text(formattedExplanation)
                                 .font(BayaanFont.ui(size: 12.5, weight: .regular, language: language))
                                 .foregroundStyle(themeSpec.textSecondary)
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+
+                            if let rasmCitation {
+                                Text(rasmCitation)
+                                    .font(BayaanFont.ui(size: 11, weight: .regular, language: language))
+                                    .foregroundStyle(themeSpec.textSecondary.opacity(0.72))
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+                                    .accessibilityIdentifier("word_study_rasm_source")
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
                         .background(themeSpec.background.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .environment(\.layoutDirection, .rightToLeft)
+                        .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
                     }
                 }
             }
@@ -1000,7 +1286,14 @@ public struct WordStudyContentView: View {
                             if idx > 0 {
                                 Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1)
                             }
-                            Text(passage.text)
+                            let resolvedPassage = WordStudyTextFormatter.resolveWordRefPlaceholders(
+                                passage.text,
+                                verseKey: store.verseKey,
+                                verseWords: activeWords,
+                                engine: store.engine,
+                                language: language
+                            )
+                            Text(resolvedPassage)
                                 .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
                                 .lineSpacing(6)
                                 .foregroundStyle(themeSpec.text)
@@ -1127,13 +1420,20 @@ public struct WordStudyContentView: View {
     }
 
     private func irabEntryRow(_ entry: IrabEntryModel) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let resolvedText = WordStudyTextFormatter.resolveWordRefPlaceholders(
+            entry.text,
+            verseKey: store.verseKey,
+            verseWords: activeWords,
+            engine: store.engine,
+            language: language
+        )
+        return VStack(alignment: .leading, spacing: 3) {
             if !entry.label.isEmpty {
                 Text(entry.label)
                     .font(BayaanFont.ui(size: 11.5, weight: .bold, language: .ar))
                     .foregroundStyle(themeSpec.text)
             }
-            Text(entry.text)
+            Text(resolvedText)
                 .font(BayaanFont.ui(size: CGFloat(15 * min(max(0.85, store.fontScale), 1.4)), weight: .regular, language: .ar))
                 .foregroundStyle(themeSpec.text)
                 .multilineTextAlignment(.leading)
@@ -1375,7 +1675,14 @@ public struct IrabStudyView: View {
                             Text(passage.bookNameAr)
                                 .font(BayaanFont.ui(size: 14, weight: .bold, language: .ar))
                                 .foregroundStyle(themeSpec.text)
-                            Text(passage.text)
+                            let resolvedPassage = WordStudyTextFormatter.resolveWordRefPlaceholders(
+                                passage.text,
+                                verseKey: verseKey,
+                                verseWords: words,
+                                engine: engine,
+                                language: language
+                            )
+                            Text(resolvedPassage)
                                 .font(BayaanFont.ui(size: 15, weight: .regular, language: .ar))
                                 .foregroundStyle(themeSpec.text)
                                 .multilineTextAlignment(.leading)

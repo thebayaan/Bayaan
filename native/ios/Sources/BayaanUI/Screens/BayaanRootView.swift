@@ -462,7 +462,9 @@ public struct BayaanRootView: View {
     @State private var deepLinkNavigationNonce: Int = 0
     @State private var shareCardVerse: VerseKey?
     @State private var mushafShareCardVerse: VerseKey?
-    @State private var isApplyingTransientDeepLinkHint: Bool = false
+    @State private var transientDeepLinkTheme: BayaanReadingTheme? = nil
+    @State private var transientDeepLinkRewayah: RewayahId? = nil
+    @State private var transientDeepLinkRevision: Int = 0
     @State private var isSidebarCollapsed: Bool = false
     @State private var selectedTabletCollectionCategory: CollectionCategoryKind?
     @State private var collectionInitialCategory: CollectionCategoryKind?
@@ -472,6 +474,36 @@ public struct BayaanRootView: View {
 
     private var readingThemeID: BayaanReadingThemeID {
         BayaanReadingThemeID(rawValue: settingsStore.readingTheme.rawValue) ?? .default
+    }
+
+    private var effectiveMushafReadingTheme: BayaanReadingTheme {
+        transientDeepLinkTheme ?? settingsStore.readingTheme
+    }
+
+    private var effectiveMushafReadingThemeID: BayaanReadingThemeID {
+        BayaanReadingThemeID(rawValue: effectiveMushafReadingTheme.rawValue) ?? readingThemeID
+    }
+
+    private var effectiveMushafThemeMode: BayaanThemeMode {
+        effectiveMushafReadingTheme.themeMode
+    }
+
+    private var effectiveMushafRewayah: RewayahId {
+        transientDeepLinkRewayah ?? rewayah
+    }
+
+    /// Pure helper computing the transient reading theme for a `?theme=dark|light` deep-link hint
+    /// without mutating `settingsStore.readingTheme`, `themeMode`, or `user.db` (`RC-12`).
+    public static func resolveTransientReadingTheme(
+        for mode: ReadingThemeMode,
+        currentPersisted: BayaanReadingTheme,
+        engine: any BayaanEngineProtocol
+    ) -> BayaanReadingTheme {
+        let targetIsDark = (mode == .dark)
+        if currentPersisted.isDark == targetIsDark {
+            return currentPersisted
+        }
+        return currentPersisted.switchedMode(to: mode, using: engine)
     }
 
     private var primaryAccent: BayaanPrimaryAccent {
@@ -842,7 +874,6 @@ public struct BayaanRootView: View {
                 }
             }
             .onChange(of: themeMode) { _, newMode in
-                guard !isApplyingTransientDeepLinkHint else { return }
                 if settingsStore.readingTheme.themeMode != newMode,
                    let mapped = BayaanReadingTheme(rawValue: newMode.readingThemeID.rawValue) {
                     settingsStore.readingTheme = mapped
@@ -1026,10 +1057,16 @@ public struct BayaanRootView: View {
                 sheetCoordinator.activeChildCoordinator = isOpen ? mushafSheetCoordinator : nil
                 if isOpen {
                     settingsStore.lastReadPage = currentPage
+                    #if os(iOS)
+                    // Dismiss any active keyboard (e.g. iPad Search) so it never floats over Mushaf (`RC-13`).
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    #endif
                 } else {
                     mushafSheetCoordinator.dismissAll()
                     mushafDeepLinkTarget = nil
                     mushafShareCardVerse = nil
+                    transientDeepLinkTheme = nil
+                    transientDeepLinkRewayah = nil
                 }
                 if hasEvaluatedColdMushafRestore {
                     settingsStore.lastScreenWasMushaf = isOpen
@@ -1238,7 +1275,10 @@ public struct BayaanRootView: View {
     /// instantiated while `showMushafModal == false` (`[R3-B1]`).
     @ViewBuilder
     private var hostedMushafModalContent: some View {
+        let activeMushafTheme = effectiveMushafReadingTheme
+        let activeMushafThemeID = effectiveMushafReadingThemeID
         mushafContent
+            .id(transientDeepLinkRevision)
             .modifier(
                 BayaanRootSheetHostModifier(
                     coordinator: mushafSheetCoordinator,
@@ -1268,15 +1308,16 @@ public struct BayaanRootView: View {
                             downloadExecutor: downloadExecutor,
                             initialPage: currentPage,
                             initialScript: script,
-                            initialRewayah: rewayah,
-                            initialThemeMode: themeMode,
-                            initialReadingThemeId: ReadingThemeId(rawValue: settingsStore.readingTheme.rawValue),
+                            initialRewayah: effectiveMushafRewayah,
+                            initialThemeMode: effectiveMushafThemeMode,
+                            initialReadingThemeId: ReadingThemeId(rawValue: activeMushafTheme.rawValue),
                             initialTajweedEnabled: settingsStore.tajweedEnabled,
                             initialReadingMode: settingsStore.readingMode,
                             deferInitialLoad: true
                         )
                     },
                     onSyncThemeMode: { mode in
+                        transientDeepLinkTheme = nil
                         themeMode = mode
                     }
                 )
@@ -1292,14 +1333,30 @@ public struct BayaanRootView: View {
             .sheet(item: $mushafShareCardVerse) { verseKey in
                 if let custom = slots.shareCardView {
                     custom(verseKey)
-                        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+                        .bayaanTheme(
+                            readingTheme: activeMushafThemeID,
+                            accent: primaryAccent,
+                            language: language,
+                            appearanceMode: activeMushafTheme.isDark ? .dark : .light
+                        )
                 } else {
                     defaultShareCardView(for: verseKey)
-                        .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+                        .bayaanTheme(
+                            readingTheme: activeMushafThemeID,
+                            accent: primaryAccent,
+                            language: language,
+                            appearanceMode: activeMushafTheme.isDark ? .dark : .light
+                        )
                 }
             }
-            .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+            .bayaanTheme(
+                readingTheme: activeMushafThemeID,
+                accent: primaryAccent,
+                language: language,
+                appearanceMode: activeMushafTheme.isDark ? .dark : .light
+            )
             .environment(\.bayaanLanguage, language)
+            .preferredColorScheme(activeMushafTheme.isDark ? .dark : .light)
     }
 
     @ViewBuilder
@@ -1407,7 +1464,6 @@ public struct BayaanRootView: View {
         }
         .tint(theme.text)
         .tabBarMinimizeBehavior(.onScrollDown)
-        .tabViewSearchActivation(.searchTabSelection)
 
         let showPhoneMiniPlayer = !showFullPlayer && player.isMiniPlayerVisible && selectedTab != .mushaf
         if #available(iOS 26.1, *) {
@@ -1625,15 +1681,28 @@ public struct BayaanRootView: View {
                 }
             )
 
-            if selectedTab == .settings {
+            switch selectedTab {
+            case .settings:
                 tabContent(for: .settings, windowWidth: width, isTabletShell: true)
                     .id("tab-settings")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            case .search:
+                NavigationStack {
+                    tabContent(for: .search, windowWidth: width, isTabletShell: true)
+                }
+                .id("tab-search")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .collection:
+                NavigationStack {
+                    tabContent(for: .collection, windowWidth: width, isTabletShell: true)
+                }
+                .id("collection-\(selectedTabletCollectionCategory?.rawValue ?? "home")-\(collectionResetToken)")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            default:
                 NavigationStack {
                     tabContent(for: selectedTab, windowWidth: width, isTabletShell: true)
                 }
-                .id(selectedTab == .collection ? "collection-\(selectedTabletCollectionCategory?.rawValue ?? "home")-\(collectionResetToken)" : "tab-\(selectedTab)")
+                .id("tab-\(selectedTab)")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -1850,12 +1919,31 @@ public struct BayaanRootView: View {
                 player: player,
                 currentPage: $currentPage,
                 script: $script,
-                rewayah: $rewayah,
-                themeMode: $themeMode,
+                rewayah: Binding(
+                    get: { effectiveMushafRewayah },
+                    set: { nextRewayah in
+                        transientDeepLinkRewayah = nil
+                        if rewayah != nextRewayah {
+                            rewayah = nextRewayah
+                        }
+                        if settingsStore.rewayah != nextRewayah {
+                            settingsStore.rewayah = nextRewayah
+                        }
+                    }
+                ),
+                themeMode: Binding(
+                    get: { effectiveMushafThemeMode },
+                    set: { nextMode in
+                        transientDeepLinkTheme = nil
+                        if themeMode != nextMode {
+                            themeMode = nextMode
+                        }
+                    }
+                ),
                 studyService: studyService,
                 hifzController: hifzController,
                 downloadExecutor: downloadExecutor,
-                initialReadingThemeId: ReadingThemeId(rawValue: settingsStore.readingTheme.rawValue),
+                initialReadingThemeId: ReadingThemeId(rawValue: effectiveMushafReadingTheme.rawValue),
                 initialTajweedEnabled: settingsStore.tajweedEnabled,
                 initialReadingMode: settingsStore.readingMode,
                 deepLinkTarget: mushafDeepLinkTarget,
@@ -1876,6 +1964,7 @@ public struct BayaanRootView: View {
                     }
                 },
                 onSyncReadingTheme: { nextTheme in
+                    transientDeepLinkTheme = nil
                     if settingsStore.readingTheme != nextTheme {
                         settingsStore.readingTheme = nextTheme
                     }
@@ -2112,10 +2201,13 @@ public struct BayaanRootView: View {
     }
 
     private func applyThemeHint(_ mode: ReadingThemeMode) {
-        // Apply shared-link theme hints transiently without overwriting the user's persisted app-wide theme (`D4-27`).
-        isApplyingTransientDeepLinkHint = true
-        defer { isApplyingTransientDeepLinkHint = false }
-        themeMode = mode == .dark ? .dark : .light
+        // Apply shared-link theme hints strictly via transient reader state without ever mutating
+        // `settingsStore.readingTheme`, `themeMode`, or `user.db` (`RC-12`, `D4-27`).
+        transientDeepLinkTheme = Self.resolveTransientReadingTheme(
+            for: mode,
+            currentPersisted: settingsStore.readingTheme,
+            engine: engine
+        )
     }
 
     private func scheduleColdLaunchMushafRestoreIfNeeded() {
@@ -2196,14 +2288,17 @@ public struct BayaanRootView: View {
         shareCardVerse = nil
         mushafShareCardVerse = nil
 
+        let previousTransientTheme = transientDeepLinkTheme
+        let previousTransientRewayah = transientDeepLinkRewayah
+        transientDeepLinkTheme = nil
+        transientDeepLinkRewayah = nil
+
         if let themeHint = resolved.themeHint {
             applyThemeHint(themeHint == .dark ? .dark : .light)
         }
         if let rewayahHint = resolved.rewayahHint {
-            // Apply shared-link rewayah hint transiently to the active reader without clobbering persisted user preferences (`D4-27`).
-            isApplyingTransientDeepLinkHint = true
-            rewayah = rewayahHint
-            isApplyingTransientDeepLinkHint = false
+            // Apply shared-link rewayah hint strictly via transient reader state without clobbering persisted preferences (`RC-12`, `D4-27`).
+            transientDeepLinkRewayah = rewayahHint
         }
 
         switch resolved.destination {
@@ -2273,6 +2368,14 @@ public struct BayaanRootView: View {
                 focusWord: resolvedFocusWord,
                 rewayahHint: resolved.rewayahHint
             )
+            if showMushafModal
+                && (transientDeepLinkTheme != previousTransientTheme || transientDeepLinkRewayah != previousTransientRewayah)
+            {
+                transientDeepLinkRevision &+= 1
+            }
+            #if os(iOS)
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            #endif
             // Single-instance Mushaf reuse: update `currentPage` / `mushafDeepLinkTarget` in-place if already presented.
             showMushafModal = true
         case let .quran(surah, ayah):
@@ -2290,6 +2393,14 @@ public struct BayaanRootView: View {
                     focusWord: resolved.focusWord,
                     rewayahHint: resolved.rewayahHint
                 )
+                if showMushafModal
+                    && (transientDeepLinkTheme != previousTransientTheme || transientDeepLinkRewayah != previousTransientRewayah)
+                {
+                    transientDeepLinkRevision &+= 1
+                }
+                #if os(iOS)
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
                 showMushafModal = true
             }
         case let .adhkar(category, dhikrId):
@@ -2768,6 +2879,13 @@ public struct BayaanRootView: View {
     }
 
     private func jumpToVerse(_ verseKey: VerseKey) {
+        if !showMushafModal {
+            transientDeepLinkTheme = nil
+            transientDeepLinkRewayah = nil
+        }
+        #if os(iOS)
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        #endif
         let resolvedPage = try? engine.pageForVerse(script: script, verseKey: verseKey)
         if let resolvedPage {
             currentPage = resolvedPage

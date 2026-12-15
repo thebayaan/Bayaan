@@ -2822,16 +2822,24 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertTrue(mixer1.isAudible)
         XCTAssertEqual(mixer1.effectiveGain(for: .ocean), 0.65, accuracy: 0.01)
 
-        // Simulate cold relaunch: hydrated sound & volume are preserved (paused until user enables).
+        // Simulate cold relaunch: hydrated sound & volume are preserved paused-with-main so hardware
+        // stays silent on launch (`isAudible == false`), channel volume stays 1.0 (never squared),
+        // and starting Quran playback resumes at exact `masterVolume` (`0.65`).
         let engine2 = try UniFfiBayaanEngine(config: cfg)
         let coord2 = BayaanAudioSessionCoordinator(enableHardwareSession: false)
         let mixer2 = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord2)
         mixer2.bindEngine(engine2)
-        XCTAssertFalse(mixer2.isMasterEnabled)
+        XCTAssertTrue(mixer2.isMasterEnabled)
+        XCTAssertTrue(mixer2.isPausedWithMain)
+        XCTAssertFalse(mixer2.isAudible)
         XCTAssertEqual(mixer2.preferredTrack, .ocean)
         XCTAssertEqual(mixer2.masterVolume, 0.65, accuracy: 0.01)
-        mixer2.setMasterEnabled(true)
+        XCTAssertEqual(mixer2.channel(for: .ocean).volume, 1.0, accuracy: 0.001)
+        XCTAssertEqual(mixer2.effectiveGain(for: .ocean), 0, accuracy: 0.0001)
+        mixer2.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertTrue(mixer2.isAudible)
         XCTAssertEqual(mixer2.activeTracks, [.ocean])
+        XCTAssertEqual(mixer2.effectiveGain(for: .ocean), 0.65, accuracy: 0.01)
 
         // Explicit Stop All ("None") clears persisted selection cleanly.
         mixer2.stopAll()
@@ -3301,5 +3309,308 @@ final class DesignPlayerTests: XCTestCase {
         executor.pause(taskId: "surah:rec1:rw1:002")
         XCTAssertEqual(executor.activeTransferCount, 3)
         XCTAssertEqual(executor.pendingTransferCount, 3)
+    }
+
+    // MARK: - 13. Round D Audio & Downloads Regression Tests (RC-01, RC-02, RC-03, RC-06)
+
+    @MainActor
+    func testRC01AmbientColdRelaunchHydrationResumesWithPrimaryAndNeverSquaresVolume() throws {
+        let dir = try makeTempDir(prefix: "rc01_ambient_hydrate")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+        try engine.setPreference(
+            key: AmbientSoundsMixer.preferenceKey,
+            value: #"{"currentSound":"forest","volume":0.9,"pauseWithMain":true}"#,
+            updatedAtMs: 1_700_000_000_000
+        )
+
+        let coord = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let mixer = AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord)
+        mixer.bindEngine(engine)
+
+        // Hydrated state keeps per-channel volume at 1.0 (never squared), marks track enabled &
+        // paused-with-main so hardware stays completely silent while Quran playback is idle.
+        XCTAssertEqual(mixer.preferredTrack, .forest)
+        XCTAssertEqual(mixer.masterVolume, 0.9, accuracy: 0.001)
+        XCTAssertEqual(
+            mixer.channel(for: .forest).volume,
+            1.0,
+            accuracy: 0.001,
+            "RC-01: Hydrated channel volume must stay 1.0 so gain is never squared"
+        )
+        XCTAssertTrue(mixer.channel(for: .forest).isEnabled)
+        XCTAssertEqual(mixer.activeTracks, [.forest])
+        XCTAssertTrue(mixer.isMasterEnabled)
+        XCTAssertTrue(mixer.isPausedWithMain)
+        XCTAssertFalse(mixer.isAudible, "RC-01: Hardware must remain silent on cold relaunch while idle")
+        XCTAssertEqual(mixer.effectiveGain(for: .forest), 0, accuracy: 0.0001)
+
+        // Starting Quran playback cleanly resumes Forest at exact 0.9 gain (NOT 0.81!) and mirrors to Rust.
+        mixer.syncWithPrimaryPlayback(isPrimaryPlaying: true)
+        XCTAssertFalse(mixer.isPausedWithMain)
+        XCTAssertTrue(mixer.isAudible, "RC-01: syncWithPrimaryPlayback(true) must start hydrated Forest playback")
+        XCTAssertEqual(
+            mixer.effectiveGain(for: .forest),
+            0.9,
+            accuracy: 0.001,
+            "RC-01: Effective gain must equal masterVolume (0.9), NOT squared (0.81)"
+        )
+        let rustSnap = try engine.audioUnifiedSnapshotM4()
+        let forestTrack = rustSnap.ambientMixer.tracks.first { $0.soundId == .forest }
+        XCTAssertEqual(forestTrack?.enabled, true)
+        XCTAssertEqual(forestTrack?.playing, true)
+        XCTAssertEqual(forestTrack?.volume ?? 0, 0.9, accuracy: 0.01)
+
+        // Single-track selection + master volume change also keeps channel volume at 1.0 (zero squaring).
+        mixer.selectSingleTrack(.rain)
+        mixer.setMasterVolume(0.75)
+        XCTAssertEqual(mixer.channel(for: .rain).volume, 1.0, accuracy: 0.001)
+        XCTAssertEqual(mixer.effectiveGain(for: .rain), 0.75, accuracy: 0.001)
+    }
+
+    @MainActor
+    func testRC02RC06DownloadExecutorQcfForegroundRoutingAndBackgroundXpcFallback() async throws {
+        // Verify daemon/XPC failure classification catches Simulator/unsigned background rejections
+        // while keeping normal network errors on standard retry paths.
+        XCTAssertTrue(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSCocoaErrorDomain, code: 4097))
+        XCTAssertTrue(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorUnknown))
+        XCTAssertTrue(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorBackgroundSessionWasDisconnected))
+        XCTAssertTrue(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorBackgroundSessionInUseByAnotherProcess))
+        XCTAssertTrue(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorBackgroundSessionRequiresSharedContainer))
+        XCTAssertFalse(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet))
+        XCTAssertFalse(BayaanDownloadExecutor.isBackgroundSessionTransportFailure(domain: NSURLErrorDomain, code: NSURLErrorTimedOut))
+
+        let tempDir = try makeTempDir(prefix: "rc02_rc06_downloads")
+        let docsDir = tempDir.appendingPathComponent("Documents", isDirectory: true)
+        let cachesDir = tempDir.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: docsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cachesDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        // (a) QCF 1440 page fonts route directly to the foreground URLSession even when
+        //     `useBackgroundSession: true`, avoiding nsurlsessiond latency/rejection.
+        let engine1 = try UniFfiBayaanEngine.inMemory()
+        let qcfExecutor = BayaanDownloadExecutor(
+            engine: engine1,
+            documentsDirectory: docsDir,
+            cachesDirectory: cachesDir,
+            useBackgroundSession: true,
+            backgroundSessionIdentifier: "com.bayaan.tests.rc06.qcf.\(UUID().uuidString)"
+        )
+        defer { qcfExecutor.invalidate() }
+        XCTAssertTrue(qcfExecutor.usesBackgroundSession)
+        XCTAssertFalse(qcfExecutor.backgroundSessionUnavailable)
+        XCTAssertFalse(
+            qcfExecutor.shouldUseBackgroundSession(for: .qcfFont),
+            "RC-06: QCF page fonts must always route through foregroundSession"
+        )
+        XCTAssertTrue(qcfExecutor.shouldUseBackgroundSession(for: .surahAudio))
+
+        let fontPayload = Data("qcf-v4-page-001-bytes".utf8)
+        let sourceFontURL = tempDir.appendingPathComponent("p1-source.ttf")
+        try fontPayload.write(to: sourceFontURL)
+        let finalFontPath = docsDir.appendingPathComponent("qcf-fonts/p1-v4.ttf").path
+        let qcfSpec = DownloadSpecModel(
+            taskId: "qcf:p1",
+            kind: .qcfFont,
+            url: sourceFontURL.absoluteString,
+            partPath: finalFontPath + ".part",
+            finalPath: finalFontPath,
+            relativePath: "qcf-fonts/p1-v4.ttf",
+            expectedBytes: UInt64(fontPayload.count),
+            expectedSha256: AssetBootstrapManager.sha256Hex(of: fontPayload),
+            allowCellular: true,
+            metadataJson: "{}"
+        )
+        let qcfCommitted = expectation(description: "QCF font commits via foregroundSession")
+        qcfExecutor.onFileCommitted = { spec, committedURL in
+            if spec.taskId == qcfSpec.taskId && committedURL.path == finalFontPath {
+                qcfCommitted.fulfill()
+            }
+        }
+        try qcfExecutor.execute(spec: qcfSpec)
+        XCTAssertEqual(
+            qcfExecutor.activeSessionIsBackground(forTaskId: qcfSpec.taskId),
+            false,
+            "RC-06: QCF font download task must execute on foreground lane"
+        )
+        await fulfillment(of: [qcfCommitted], timeout: 5.0)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: finalFontPath)), fontPayload)
+
+        // (b) Background XPC error (NSCocoaErrorDomain Code=4097) automatically marks background
+        //     session unavailable and immediately re-routes the Surah transfer to foregroundSession.
+        let engine2 = try UniFfiBayaanEngine.inMemory()
+        let bgExecutor = BayaanDownloadExecutor(
+            engine: engine2,
+            documentsDirectory: docsDir,
+            cachesDirectory: cachesDir,
+            useBackgroundSession: true,
+            backgroundSessionIdentifier: "com.bayaan.tests.rc02.bg.\(UUID().uuidString)"
+        )
+        defer { bgExecutor.invalidate() }
+
+        let remoteSurahFinalPath = docsDir.appendingPathComponent("001_rec1_rw1.mp3").path
+        let remoteSurahSpec = DownloadSpecModel(
+            taskId: "surah:rec1:rw1:001",
+            kind: .surahAudio,
+            url: "https://example.invalid/001.mp3",
+            partPath: remoteSurahFinalPath + ".part",
+            finalPath: remoteSurahFinalPath,
+            relativePath: "001_rec1_rw1.mp3",
+            expectedBytes: nil,
+            expectedSha256: nil,
+            allowCellular: true,
+            metadataJson: "{}"
+        )
+        try bgExecutor.execute(spec: remoteSurahSpec)
+        XCTAssertEqual(bgExecutor.activeSessionIsBackground(forTaskId: remoteSurahSpec.taskId), true)
+
+        let xpcError = NSError(
+            domain: NSCocoaErrorDomain,
+            code: 4097,
+            userInfo: [NSLocalizedDescriptionKey: "connection to service named com.apple.nsurlsessiond was invalidated"]
+        )
+        bgExecutor.simulateSessionTransportErrorForTesting(taskId: remoteSurahSpec.taskId, error: xpcError)
+
+        XCTAssertTrue(
+            bgExecutor.backgroundSessionUnavailable,
+            "RC-02: Background XPC 4097 must mark backgroundSessionUnavailable = true"
+        )
+        XCTAssertEqual(
+            bgExecutor.activeSessionIsBackground(forTaskId: remoteSurahSpec.taskId),
+            false,
+            "RC-02: Failed background transfer must immediately fail over to foregroundSession"
+        )
+        XCTAssertEqual(bgExecutor.tasks[remoteSurahSpec.taskId]?.state, .downloading)
+        XCTAssertEqual(bgExecutor.tasks[remoteSurahSpec.taskId]?.attempt, 1)
+        XCTAssertFalse(bgExecutor.shouldUseBackgroundSession(for: .surahAudio))
+        bgExecutor.cancel(taskId: remoteSurahSpec.taskId)
+
+        // Subsequent Surah download succeeds cleanly on the foreground fallback session.
+        let surahPayload = Data("fake-mp3-surah-002-payload".utf8)
+        let sourceSurahURL = tempDir.appendingPathComponent("002-source.mp3")
+        try surahPayload.write(to: sourceSurahURL)
+        let finalSurahPath = docsDir.appendingPathComponent("002_rec1_rw1.mp3").path
+        let localSurahSpec = DownloadSpecModel(
+            taskId: "surah:rec1:rw1:002",
+            kind: .surahAudio,
+            url: sourceSurahURL.absoluteString,
+            partPath: finalSurahPath + ".part",
+            finalPath: finalSurahPath,
+            relativePath: "002_rec1_rw1.mp3",
+            expectedBytes: UInt64(surahPayload.count),
+            expectedSha256: AssetBootstrapManager.sha256Hex(of: surahPayload),
+            allowCellular: true,
+            metadataJson: "{}"
+        )
+        let surahCommitted = expectation(description: "Surah audio commits via foreground fallback session")
+        bgExecutor.onFileCommitted = { spec, committedURL in
+            if spec.taskId == localSurahSpec.taskId && committedURL.path == finalSurahPath {
+                surahCommitted.fulfill()
+            }
+        }
+        try bgExecutor.execute(spec: localSurahSpec)
+        XCTAssertEqual(bgExecutor.activeSessionIsBackground(forTaskId: localSurahSpec.taskId), false)
+        await fulfillment(of: [surahCommitted], timeout: 5.0)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: finalSurahPath)), surahPayload)
+
+        // (c) Verify BayaanAudioPlayer.postNotice surfaces download-failure error notice cleanly.
+        let noticePlayer = BayaanAudioPlayer(
+            engine: engine2,
+            backend: RecordingPlayerBackend(),
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false),
+            audioSessionCoordinator: BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        )
+        let dlFailureNotice = AudioNoticeModel(
+            kind: .mushafUntrackedSurah,
+            preset: .error,
+            title: "Download failed",
+            message: "Couldn't download this surah. Check your internet connection and try again.",
+            surah: 1,
+            dedupeKey: "download-failed|surah:rec1:rw1:001"
+        )
+        noticePlayer.postNotice(dlFailureNotice)
+        XCTAssertEqual(noticePlayer.activeNotice, dlFailureNotice)
+        XCTAssertEqual(noticePlayer.playbackFailureCounter, 0)
+    }
+
+    @MainActor
+    func testRC03SkipNextAndSkipPreviousReloadFollowAlongTimestamps() throws {
+        let dir = try makeTempDir(prefix: "rc03_skip_timestamps")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        var cfg = BayaanFFI.defaultEngineConfig()
+        cfg.userDbPath = dir.appendingPathComponent("user.db").path
+        let engine = try UniFfiBayaanEngine(config: cfg)
+
+        let rewayahId = "rw-skip-test"
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: rewayahId,
+            surah: 1,
+            json: makeSurahTimingsJson(surah: 1, ayahs: 7),
+            source: "r2"
+        )
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: rewayahId,
+            surah: 2,
+            json: makeSurahTimingsJson(surah: 2, ayahs: 286),
+            source: "r2"
+        )
+        _ = try engine.timestampsCacheSurahJson(
+            rewayatId: rewayahId,
+            surah: 3,
+            json: makeSurahTimingsJson(surah: 3, ayahs: 200),
+            source: "r2"
+        )
+
+        let coord = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let backend = RecordingPlayerBackend()
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord),
+            audioSessionCoordinator: coord
+        )
+
+        let tracks = [
+            makeMainTrack(id: "skip-1", title: "Al-Fatihah", surah: 1, rewayahId: rewayahId, reciterId: "alafasy"),
+            makeMainTrack(id: "skip-2", title: "Al-Baqarah", surah: 2, rewayahId: rewayahId, reciterId: "alafasy"),
+            makeMainTrack(id: "skip-3", title: "Ali 'Imran", surah: 3, rewayahId: rewayahId, reciterId: "alafasy"),
+        ]
+        player.loadQueue(source: .main, tracks: tracks, startIndex: 0, autoPlay: true)
+        XCTAssertEqual(player.currentTrackSummary?.surah, 1)
+        XCTAssertTrue(player.isFollowAlongAvailable, "Surah 1 Follow Along must be available on load")
+        XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 1)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 7)
+
+        // RC-03: Skipping Next (Surah 1 -> Surah 2) MUST reload Surah 2 timestamps immediately!
+        player.dispatch(.skipNext)
+        XCTAssertEqual(player.currentTrackSummary?.surah, 2)
+        XCTAssertTrue(player.isFollowAlongAvailable, "RC-03: Follow Along must stay available after dispatch(.skipNext)")
+        XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 2)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 286)
+
+        // Rapid Next (Surah 2 -> Surah 3) and Prev (Surah 3 -> Surah 2) keep Follow Along live!
+        player.dispatch(.skipNext)
+        XCTAssertEqual(player.currentTrackSummary?.surah, 3)
+        XCTAssertTrue(player.isFollowAlongAvailable)
+        XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 3)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 200)
+
+        player.dispatch(.skipPrevious)
+        XCTAssertEqual(player.currentTrackSummary?.surah, 2)
+        XCTAssertTrue(player.isFollowAlongAvailable, "RC-03: Follow Along must stay available after dispatch(.skipPrevious)")
+        XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 2)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 286)
+
+        // Natural EOF track advance (Surah 2 -> Surah 3) also reloads Follow Along timestamps!
+        player.audioBackendDidFinishCurrentItem()
+        XCTAssertEqual(player.currentTrackSummary?.surah, 3)
+        XCTAssertTrue(player.isFollowAlongAvailable, "RC-03: Follow Along must reload on EOF track advance")
+        XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 3)
+        XCTAssertEqual(player.currentSurahTimestamps.count, 200)
     }
 }

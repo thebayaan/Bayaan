@@ -18,6 +18,21 @@ public struct ExploreBentoView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.bayaanZoomNamespace) private var inheritedZoomNamespace
     @Namespace private var fallbackExploreZoomNamespace
+    @State private var activeDestination: ExploreDestination?
+
+    private enum ExploreDestination: Identifiable, Hashable {
+        case allReciters(sourceID: String)
+        case allSurahs(sourceID: String)
+        case systemPlaylist(id: String, sourceID: String)
+
+        var id: String {
+            switch self {
+            case .allReciters: return "all-reciters"
+            case .allSurahs: return "all-surahs"
+            case let .systemPlaylist(id, _): return "playlist-\(id)"
+            }
+        }
+    }
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer?
@@ -166,6 +181,9 @@ public struct ExploreBentoView: View {
         .padding(.vertical, BayaanScale.ms(8))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("search_explore_bento")
+        .navigationDestination(item: $activeDestination) { destination in
+            destinationView(for: destination)
+        }
     }
 
     private func phoneMasonryLayout(gap: CGFloat) -> some View {
@@ -216,14 +234,27 @@ public struct ExploreBentoView: View {
     private func tileNavigationLink(tile: BentoTile, height: CGFloat?, isTablet: Bool) -> some View {
         let sourceID = "explore-tile-\(tile.id)"
         let zoomNamespace = activeZoomNamespace
-        NavigationLink {
-            destinationView(for: tile)
-                .bayaanZoomDestination(sourceID: sourceID, in: zoomNamespace)
+        let destination: ExploreDestination = {
+            switch tile.kind {
+            case .allReciters:
+                return .allReciters(sourceID: sourceID)
+            case .allSurahs:
+                return .allSurahs(sourceID: sourceID)
+            case let .systemPlaylist(meta):
+                return .systemPlaylist(id: meta.id, sourceID: sourceID)
+            }
+        }()
+        Button {
+            #if os(iOS)
+            BayaanHaptics.impact(.light)
+            #endif
+            activeDestination = destination
         } label: {
             bentoTileCard(tile: tile, height: height, isTablet: isTablet)
+                .contentShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
+                .bayaanZoomSource(id: sourceID, in: zoomNamespace, cornerRadius: BayaanScale.ms(20))
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.97))
-        .bayaanZoomSource(id: sourceID, in: zoomNamespace, cornerRadius: BayaanScale.ms(20))
         .accessibilityIdentifier(accessibilityId(for: tile))
     }
 
@@ -284,23 +315,27 @@ public struct ExploreBentoView: View {
     }
 
     @ViewBuilder
-    private func destinationView(for tile: BentoTile) -> some View {
-        switch tile.kind {
-        case .allReciters:
-            if let player {
-                BrowseAllRecitersView(
-                    engine: engine,
-                    player: player,
-                    collectionStore: collectionStore,
-                    downloadExecutor: downloadExecutor,
-                    onOpenSurahInMushaf: onOpenSurahInMushaf
-                )
-            } else {
-                Text(language == .ar ? "مشغل الصوت غير متاح" : "Audio player unavailable")
-                    .foregroundStyle(theme.textSecondary)
+    private func destinationView(for destination: ExploreDestination) -> some View {
+        let zoomNamespace = activeZoomNamespace
+        switch destination {
+        case let .allReciters(sourceID):
+            Group {
+                if let player {
+                    BrowseAllRecitersView(
+                        engine: engine,
+                        player: player,
+                        collectionStore: collectionStore,
+                        downloadExecutor: downloadExecutor,
+                        onOpenSurahInMushaf: onOpenSurahInMushaf
+                    )
+                } else {
+                    Text(language == .ar ? "مشغل الصوت غير متاح" : "Audio player unavailable")
+                        .foregroundStyle(theme.textSecondary)
+                }
             }
+            .bayaanZoomDestination(sourceID: sourceID, in: zoomNamespace)
 
-        case .allSurahs:
+        case let .allSurahs(sourceID):
             BrowseAllSurahsView(
                 engine: engine,
                 player: player,
@@ -308,16 +343,25 @@ public struct ExploreBentoView: View {
                 downloadExecutor: downloadExecutor,
                 onOpenSurahInMushaf: onOpenSurahInMushaf
             )
+            .bayaanZoomDestination(sourceID: sourceID, in: zoomNamespace)
 
-        case let .systemPlaylist(meta):
-            SystemPlaylistDetailView(
-                playlist: meta,
-                engine: engine,
-                player: player,
-                collectionStore: collectionStore,
-                downloadExecutor: downloadExecutor,
-                onOpenSurahInMushaf: onOpenSurahInMushaf
-            )
+        case let .systemPlaylist(id, sourceID):
+            Group {
+                if let meta = engine.getSystemPlaylist(id: id) ?? playlists.first(where: { $0.id == id }) {
+                    SystemPlaylistDetailView(
+                        playlist: meta,
+                        engine: engine,
+                        player: player,
+                        collectionStore: collectionStore,
+                        downloadExecutor: downloadExecutor,
+                        onOpenSurahInMushaf: onOpenSurahInMushaf
+                    )
+                } else {
+                    Text(language == .ar ? "القائمة غير متاحة" : "Playlist unavailable")
+                        .foregroundStyle(theme.textSecondary)
+                }
+            }
+            .bayaanZoomDestination(sourceID: sourceID, in: zoomNamespace)
         }
     }
 }
