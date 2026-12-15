@@ -1,6 +1,6 @@
-# Bayaan Native (Rust Core + Native Swift iOS)
+# Bayaan Native (Rust Core + Native Swift iOS + Native Kotlin Android)
 
-This directory contains the ground-up native architecture of **Bayaan** built around a **shared Rust core (`UniFFI`)** powering a thin native **Swift 6 / SwiftUI / UIKit / AVFoundation** iOS app.
+This directory contains the ground-up native architecture of **Bayaan** built around a **shared Rust core (`UniFFI`)** powering thin native **Swift 6 / SwiftUI / UIKit / AVFoundation** (iOS) and **Kotlin / Jetpack Compose / Material 3 / Media3 / Glance** (Android) apps.
 
 > **Isolation Guarantee:** Everything in `native/` is completely self-contained and does **not** modify or affect the existing React Native / Expo app, its Metro/Babel/TypeScript/ESLint/Jest configuration, or its `ios/` / `android/` directories.
 
@@ -15,10 +15,10 @@ native/
 │   ├── bayaan-quran/          # 114 surahs, 8 Digital Khatt Rewayat, normalizer, nav parser
 │   ├── bayaan-i18n/           # 20-language localization engine, plurals, digits, RTL rules
 │   ├── bayaan-db/             # SQLite adapters (search, i'rab, word study, WBW, timestamps, WAL UserDb, RN v2 migrator)
-│   ├── bayaan-mushaf/         # 604p Madani / 610p IndoPak / QCF layout + bounded LRU page cache
+│   ├── bayaan-mushaf/         # 604p Madani / 604p IndoPak / QCF V4 layout + bounded LRU page cache
 │   ├── bayaan-audio/          # Multi-source audio arbiter FSM (Main / Mushaf / Adhkar / Ambient) + LockScreenMetadata
 │   ├── bayaan-hifz/           # Offline Tilawa 2.0 DSP (fbank), VAD, CTC aligner, Which Ayah & Practice engines
-│   ├── bayaan-content/        # Home shelves, Adhkar v9 engine, reciters/catalogs, downloads, tafseer/translations, widgets & CarPlay planners
+│   ├── bayaan-content/        # Home shelves, Adhkar v9 engine, reciters/catalogs, downloads, tafseer/translations, widgets & Car planners
 │   └── bayaan-ffi/            # Zero-panic UniFFI facade (`BayaanEngine`) + `uniffi-bindgen` CLI
 ├── ios/
 │   ├── Package.swift          # Swift 6 packages (`BayaanCoreModels`, `BayaanFFI`, `BayaanRustBridge`, `BayaanUI`)
@@ -27,13 +27,17 @@ native/
 │   ├── BayaanWidgets/         # Home/Lock Screen widgets, Control Center, Live Activities
 │   ├── ShareExtension/        # Native Share Extension
 │   ├── Sources/               # SwiftUI / UIKit presentation layer & UniFFI bridge
-│   └── Tests/                 # 143 SwiftPM + live Rust UniFFI integration tests
-├── docs/                      # Architecture, verified schemas, UI spec, reviewer guide
+│   └── Tests/                 # 145 SwiftPM + live Rust UniFFI integration tests
+├── android/
+│   ├── settings.gradle.kts    # Gradle 8.11.1 / AGP 8.9 / Kotlin 2.1.20 (`:app`, opt-in `:benchmark`)
+│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, 599 tests
+│   └── benchmark/             # Physical-device Macrobenchmark module (`ColdStartupBenchmark`, `MushafScrollBenchmark`)
+├── docs/                      # Architecture, verified schemas, UI spec, Android parity matrix, reviewer guide
 ├── licenses/                  # Third-party license notices (GPL-3.0, NPL-1.2, MIT)
-└── scripts/                   # Asset staging, ORT staging, UniFFI bindgen, XCFramework build, Zero-RN audit
+└── scripts/                   # Asset staging (iOS & Android), ORT staging, UniFFI bindgen, XCFramework build, Zero-RN audits
 ```
 
-## Quick Start (macOS + Xcode)
+## Quick Start
 
 All commands below are run from inside `native/`:
 
@@ -49,7 +53,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-### 2. Run Swift 6 ↔ Live Rust UniFFI Integration Tests (143 tests)
+### 2. Run Swift 6 ↔ Live Rust UniFFI Integration Tests (iOS)
 
 ```bash
 ./scripts/sync-assets.sh
@@ -76,15 +80,35 @@ Prerequisites: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `
 open ios/Bayaan.xcodeproj
 ```
 
-### 4. Source-Tree Zero-RN Audit
+### 4. Build & Verify the Native Android App (Linux / Android SDK 36 + NDK r27)
+
+Prerequisites: JDK 17, Android SDK 35/36, NDK r27 (`27.2.12479018`), `rustup target add aarch64-linux-android x86_64-linux-android`, and `cargo-ndk`.
+
+```bash
+# Cross-compile 16 KB page-size aligned Rust JNI libraries (arm64-v8a & x86_64)
+CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+cargo ndk --platform 24 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs \
+  build --manifest-path crates/bayaan-ffi/Cargo.toml --release --no-default-features --lib
+
+# Stage offline databases, fonts, locales, catalogs, licenses & audio
+./scripts/stage-android-assets.sh --profile phone
+
+# Run unit, live-JNI, Robolectric & Roborazzi tests or build Release APK/AAB
+(cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease bundleRelease)
+```
+
+### 5. Source-Tree Zero-RN Audits (iOS & Android)
 
 ```bash
 ./scripts/audit-zero-rn.sh
+./scripts/audit-android-zero-rn.sh --source-only
 ```
 
 ## Documentation
 
 - [Architecture Overview](docs/ARCHITECTURE.md)
 - [Verified SQLite & Data Schemas](docs/SCHEMAS.md)
+- [Android Feature Parity Matrix](docs/ANDROID_PARITY_MATRIX.md)
 - [Reviewer Guide](docs/REVIEW_GUIDE.md)
 - [UI Design Specification](docs/UI_DESIGN_SPEC.md)
