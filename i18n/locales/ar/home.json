@@ -306,5 +306,123 @@
     "160": "تفسير ابن كثير",
     "818": "تذكير القرآن",
     "159": "بيان القرآن"
+  },
+  "seeAll": "عرض الكل",
+  "now": {
+    "reason": {
+      "friday": "الجمعة",
+      "morning": "هذا الصباح",
+      "midday": "بعد الظهر",
+      "evening": "هذا المساء",
+      "bedtime": "قبل النوم",
+      "upNext": "التالي",
+      "occasion": "اليوم",
+      "night": "الثلث الأخير من الليل",
+      "lastHour": "آخر ساعة من الجمعة",
+      "qadr": "العشر الأواخر",
+      "arafah": "يوم عرفة",
+      "ashura": "يوم عاشوراء"
+    },
+    "play": "تشغيل",
+    "pause": "إيقاف مؤقت",
+    "resume": "متابعة",
+    "start": "ابدأ",
+    "read": "اقرأ {{title}}",
+    "openHint": "يفتحها للقراءة",
+    "line": {
+      "friday": "نورٌ ما بين الجمعتين",
+      "upNext": "بعد السورة التي أتممتها"
+    },
+    "adhkar": {
+      "morning": "أذكار الصباح",
+      "evening": "أذكار المساء",
+      "sleep": "أذكار النوم",
+      "generic": "الأذكار",
+      "dua": "ادعُ"
+    },
+    "adhkarLine": "استمع أو اقرأ معها",
+    "playlistLine_zero": "قائمة تشغيل",
+    "playlistLine_one": "قائمة · سورة واحدة",
+    "playlistLine_two": "قائمة · سورتان",
+    "playlistLine_few": "قائمة · {{formatted}} سور",
+    "playlistLine_many": "قائمة · {{formatted}} سورة",
+    "playlistLine_other": "قائمة · {{formatted}} سورة",
+    "sleepTimer_zero": "مؤقت النوم",
+    "sleepTimer_one": "مؤقت نوم دقيقة واحدة",
+    "sleepTimer_two": "مؤقت نوم دقيقتين",
+    "sleepTimer_few": "مؤقت نوم {{formatted}} دقائق",
+    "sleepTimer_many": "مؤقت نوم {{formatted}} دقيقة",
+    "sleepTimer_other": "مؤقت نوم {{formatted}} دقيقة",
+    "day": {
+      "ramadan": "{{formatted}} رمضان",
+      "eidFitr": "عيد الفطر",
+      "dhulHijjah": "خير أيام الدنيا",
+      "eidAdha": "عيد الأضحى",
+      "newYear": "١ محرم {{year}}",
+      "whiteDays": "الأيام البيض",
+      "fasting": "صائم اليوم؟"
+    },
+    "title": {
+      "night": "قيام الليل",
+      "lastHour": "ادعُ",
+      "qadr": "تحرَّ ليلة القدر",
+      "arafah": "ادعُ حتى الغروب",
+      "ashura": "موسى والبحر"
+    },
+    "duaLine": "أدعية من القرآن"
+  },
+  "jump": {
+    "continueReadingPlain": "تابع القراءة"
+  },
+  "reciters": {
+    "title": "قرّاؤك"
+  },
+  "find": {
+    "allReciters": "كل القرّاء"
+  },
+  "collections": {
+    "newToQuran": "جديد على القرآن",
+    "reciterCount_zero": "لا قرّاء",
+    "reciterCount_one": "قارئ واحد",
+    "reciterCount_two": "قارئان",
+    "reciterCount_few": "{{formatted}} قرّاء",
+    "reciterCount_many": "{{formatted}} قارئًا",
+    "reciterCount_other": "{{formatted}} قارئ",
+    "rewayatCount_zero": "لا روايات",
+    "rewayatCount_one": "رواية واحدة",
+    "rewayatCount_two": "روايتان",
+    "rewayatCount_few": "{{formatted}} روايات",
+    "rewayatCount_many": "{{formatted}} رواية",
+    "rewayatCount_other": "{{formatted}} رواية"
+  },
+  "door": {
+    "openMushaf": "افتح المصحف",
+    "startAt": "ابدأ ب{{surah}}",
+    "readingLine": "{{surah}} · صفحة {{page}}",
+    "pageLine": "صفحة {{page}}",
+    "allAdhkar": "كل الأذكار",
+    "hisn": "حصن المسلم"
+  },
+  "sections": {
+    "continueListening": "متابعة الاستماع",
+    "yourPlaylists": "قوائم التشغيل"
+  },
+  "aotd": {
+    "title": "آية اليوم",
+    "listen": "استمع",
+    "listenLine": "استمع إلى الآية"
+  },
+  "voices": {
+    "title": "اكتشف صوتًا",
+    "moreOptions": "خيارات إضافية",
+    "chips": {
+      "featured": "مميّزون",
+      "startHere": "ابدأ من هنا",
+      "tajweed": "التجويد",
+      "memorization": "الحفظ",
+      "followAlong": "المتابعة مع التلاوة",
+      "exclusives": "حصريات",
+      "rewayat": "الروايات"
+    }
   }
 }

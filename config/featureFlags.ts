@@ -21,6 +21,13 @@ export const featureFlags = {
   multiTranslation: true,
   tafsir: true,
   sleepTimer: true,
+  // @ai-start
+  // The redesigned phone Home (components/home: Surprise button, Bayaan Now,
+  // doors, Continue listening, Ayah of the day, shelves). Off until it ships;
+  // the shelves Home (RecitersView) shows instead. True turns it on for every build; otherwise the "home-redesign"
+  // PostHog flag can turn it on remotely (services/remoteFlags).
+  homeRedesign: false,
+  // @ai-end
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

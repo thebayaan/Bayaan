@@ -274,5 +274,107 @@
     "160": "Tafsir Ibn Kathir",
     "818": "Tazkir ul Quran",
     "159": "Bayan ul Quran"
+  },
+  "seeAll": "See all",
+  "now": {
+    "reason": {
+      "friday": "Friday",
+      "morning": "This morning",
+      "midday": "This afternoon",
+      "evening": "This evening",
+      "bedtime": "Before sleep",
+      "upNext": "Up next",
+      "occasion": "Today",
+      "night": "Last third of the night",
+      "lastHour": "The last hour of Friday",
+      "qadr": "The last ten nights",
+      "arafah": "Day of Arafah",
+      "ashura": "Day of Ashura"
+    },
+    "play": "Play",
+    "pause": "Pause",
+    "resume": "Resume",
+    "start": "Start",
+    "read": "Read {{title}}",
+    "openHint": "Opens it to read",
+    "line": {
+      "friday": "A light from one Friday to the next",
+      "upNext": "After the one you finished"
+    },
+    "adhkar": {
+      "morning": "Morning adhkar",
+      "evening": "Evening adhkar",
+      "sleep": "Adhkar before sleep",
+      "generic": "Adhkar",
+      "dua": "Make dua"
+    },
+    "adhkarLine": "Listen, or read along",
+    "playlistLine_one": "Playlist · {{formatted}} surah",
+    "playlistLine_other": "Playlist · {{formatted}} surahs",
+    "sleepTimer_one": "{{formatted}} min sleep timer",
+    "sleepTimer_other": "{{formatted}} min sleep timer",
+    "day": {
+      "ramadan": "Ramadan {{formatted}}",
+      "eidFitr": "Eid al-Fitr",
+      "dhulHijjah": "The best ten days",
+      "eidAdha": "Eid al-Adha",
+      "newYear": "1 Muharram {{year}}",
+      "whiteDays": "The white days",
+      "fasting": "Fasting today?"
+    },
+    "title": {
+      "night": "Stand in the night",
+      "lastHour": "Make dua",
+      "qadr": "Seek Laylat al-Qadr",
+      "arafah": "Make dua until sunset",
+      "ashura": "Musa and the sea"
+    },
+    "duaLine": "Duas from the Quran"
+  },
+  "jump": {
+    "continueReadingPlain": "Continue reading"
+  },
+  "reciters": {
+    "title": "Your reciters"
+  },
+  "find": {
+    "allReciters": "All reciters"
+  },
+  "collections": {
+    "newToQuran": "New to Quran",
+    "reciterCount_one": "{{formatted}} reciter",
+    "reciterCount_other": "{{formatted}} reciters",
+    "rewayatCount_one": "{{formatted}} rewayah",
+    "rewayatCount_other": "{{formatted}} rewayat"
+  },
+  "door": {
+    "openMushaf": "Open the Mushaf",
+    "startAt": "Start at {{surah}}",
+    "readingLine": "{{surah}} · page {{page}}",
+    "pageLine": "Page {{page}}",
+    "allAdhkar": "All adhkar",
+    "hisn": "Hisnul Muslim"
+  },
+  "sections": {
+    "continueListening": "Continue listening",
+    "yourPlaylists": "Your playlists"
+  },
+  "aotd": {
+    "title": "Ayah of the day",
+    "listen": "Listen",
+    "listenLine": "Listen to the ayah"
+  },
+  "voices": {
+    "title": "Find a voice",
+    "moreOptions": "More options",
+    "chips": {
+      "featured": "Featured",
+      "startHere": "Start here",
+      "tajweed": "Tajweed",
+      "memorization": "Memorization",
+      "followAlong": "Follow along",
+      "exclusives": "Exclusives",
+      "rewayat": "Rewayat"
+    }
   }
 }
