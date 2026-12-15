@@ -76,7 +76,10 @@ import {
   CollectionHeaderActions,
   CollectionScreenHeader,
 } from '@/components/collection/CollectionScreenHeader';
-import {SearchField} from '@/components/search/SearchField';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
@@ -436,6 +439,7 @@ export default function UploadsScreen() {
   );
   // @ai-end
 
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('common:terms.uploads'),
     scrollY,
@@ -597,33 +601,8 @@ export default function UploadsScreen() {
   }
 
   // @ai-start
-  const listHeader = searching ? (
-    <SearchField
-      value={query}
-      onChangeText={setQuery}
-      onCancel={() => {
-        setSearching(false);
-        setQuery('');
-      }}
-      placeholder={t('collectionScreen.search.placeholderIn', {
-        name: t('common:terms.uploads'),
-      })}
-      resultLabel={
-        query.trim()
-          ? t('common:search.countOfTotal', {
-              shown: visibleRecitations.length,
-              total: recitations.length,
-              name: t('common:terms.uploads').toLowerCase(),
-            })
-          : undefined
-      }
-      style={{
-        paddingHorizontal: GRID_PADDING,
-        paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-        paddingBottom: moderateScale(12),
-      }}
-    />
-  ) : (
+  // @ai: in search mode the field is the top row, not a list header
+  const listHeader = searching ? undefined : (
     <CollectionScreenHeader
       category="uploads"
       preview={null}
@@ -679,31 +658,57 @@ export default function UploadsScreen() {
   return (
     <View style={styles.container}>
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              top: insets.top + moderateScale(10),
-            },
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                top: insets.top + moderateScale(10),
+              },
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('common:terms.uploads'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visibleRecitations.length,
+                  total: recitations.length,
+                  name: t('common:terms.uploads').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
         data={visibleRecitations} // @ai
         renderItem={renderItem}
@@ -731,12 +736,13 @@ export default function UploadsScreen() {
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('common:terms.uploads')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('common:terms.uploads')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }

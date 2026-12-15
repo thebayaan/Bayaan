@@ -20,6 +20,7 @@ import {
 // @ai-end
 import {Theme} from '@/utils/themeUtils';
 import {flipX} from '@/utils/rtl';
+import {SearchField} from '@/components/search/SearchField'; // @ai
 import type {CollectionCategory} from '@/components/collection/TabletCollectionHome';
 import {
   CollectionPreview,
@@ -61,6 +62,11 @@ interface CollectionHomeListProps {
  * group in one rounded card. Each row keeps today's tinted icon and says
  * what's inside instead of only how many items there are.
  */
+// @ai: the preview capsule never edits
+function ignoreText(_text: string): void {
+  return undefined;
+}
+
 export function CollectionHomeList({
   categories,
   onAdd,
@@ -87,6 +93,7 @@ export function CollectionHomeList({
         search
       ) : (
         <View style={styles.titleRow}>
+          {/* @ai: the same capsule as every search field, as a tap target */}
           <Pressable
             onPress={onStartSearch}
             accessibilityRole="search"
@@ -95,14 +102,13 @@ export function CollectionHomeList({
               styles.searchPill,
               pressed && styles.pressed,
             ]}>
-            <Feather
-              name="search"
-              size={moderateScale(16)}
-              color={theme.colors.textSecondary}
+            <SearchField
+              value=""
+              onChangeText={ignoreText}
+              editable={false}
+              pointerEvents="none"
+              placeholder={t('collectionScreen.search.placeholder')}
             />
-            <Text style={styles.searchPlaceholder} numberOfLines={1}>
-              {t('collectionScreen.search.placeholder')}
-            </Text>
           </Pressable>
           <Pressable
             onPress={onAdd}
@@ -198,26 +204,12 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       gap: '10@ms',
     },
-    searchPill: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: '8@ms',
-      height: '40@ms',
-      borderRadius: '12@ms',
-      paddingHorizontal: '12@ms',
-      backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
-    },
-    searchPlaceholder: {
-      flex: 1,
-      fontFamily: theme.fonts.regular,
-      fontSize: '15@ms',
-      color: theme.colors.textSecondary,
-    },
+    searchPill: {flex: 1}, // @ai
+    // @ai: as tall as the search capsule beside it
     addButton: {
-      width: '38@ms',
-      height: '38@ms',
-      borderRadius: '19@ms',
+      width: '44@ms',
+      height: '44@ms',
+      borderRadius: '22@ms',
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: Color(theme.colors.text).alpha(0.07).string(),

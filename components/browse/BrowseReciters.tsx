@@ -66,7 +66,10 @@ import {SearchIcon} from '@/components/ActionIcons';
 import {NativeMenu} from '@/components/native/NativeMenu';
 import {nativeMenusAvailable} from '@/components/native/nativeMenus';
 import type {NativeMenuEntry} from '@/components/native/menuTypes';
-import {SearchField} from '@/components/search/SearchField';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {getReciterCollection} from '@/data/reciterCollections';
 import {
@@ -214,6 +217,7 @@ export default function BrowseReciters({
     setQuery('');
     Keyboard.dismiss();
   }, []);
+  useHideHeaderWhileSearching(searching); // @ai
 
   const clearFilters = useCallback(() => {
     setRewayah(null);
@@ -859,15 +863,6 @@ export default function BrowseReciters({
           {headerActions}
         </View>
       ) : null}
-      {searching ? (
-        <SearchField
-          value={query}
-          onChangeText={setQuery}
-          onCancel={stopSearching}
-          placeholder={t('browse.searchReciters')}
-          style={styles.searchField}
-        />
-      ) : null}
       {chips}
     </View>
   );
@@ -888,12 +883,21 @@ export default function BrowseReciters({
 
   return (
     <View ref={rootRef} style={styles.container} onLayout={measureScreenBottom}>
-      {!USE_GLASS ? (
+      {!USE_GLASS && !searching ? ( // @ai
         <Header
           title={screenTitle}
           onBack={onBack}
           showBlur
           containerStyle={{zIndex: 2}}
+        />
+      ) : null}
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching ? (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={stopSearching}
+          placeholder={t('browse.searchReciters')}
         />
       ) : null}
       <FlashList
@@ -915,7 +919,9 @@ export default function BrowseReciters({
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
         contentContainerStyle={{
-          paddingTop: USE_GLASS ? 0 : insets.top + moderateScale(56),
+          // @ai: in search mode the list starts under the search row
+          paddingTop:
+            USE_GLASS || searching ? 0 : insets.top + moderateScale(56),
           paddingBottom: Math.max(moderateScale(80), bottomInset),
         }}
         drawDistance={moderateScale(400)}
@@ -997,11 +1003,6 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(28),
       fontFamily: 'Manrope-ExtraBold',
       color: theme.colors.text,
-    },
-    searchField: {
-      paddingHorizontal: moderateScale(16),
-      paddingTop: moderateScale(4),
-      paddingBottom: moderateScale(4),
     },
     chips: {
       flexDirection: 'row',

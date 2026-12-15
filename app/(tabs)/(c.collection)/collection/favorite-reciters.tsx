@@ -38,7 +38,10 @@ import {
   CollectionHeaderActions,
   CollectionScreenHeader,
 } from '@/components/collection/CollectionScreenHeader';
-import {SearchField} from '@/components/search/SearchField';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
@@ -86,6 +89,7 @@ export default function FavoriteRecitersScreen() {
   );
   // @ai-end
 
+  useHideHeaderWhileSearching(showSearch); // @ai
   useCollectionNativeHeader({
     title: t('favoriteRecitersScreen.title'),
     scrollY,
@@ -379,9 +383,50 @@ export default function FavoriteRecitersScreen() {
   // input on every keystroke and drops focus.
   const renderListHeader = (): React.ReactElement => {
     // @ai-start
-    if (showSearch) {
-      return (
-        <SearchField
+    // @ai: in search mode the field is the top row, not a list header
+    if (showSearch) return <></>;
+    return (
+      <CollectionScreenHeader
+        category="reciters"
+        preview={null}
+        title={t('favoriteRecitersScreen.title')}
+        meta={t('common:counts.reciters', {count: favoriteReciters.length})}
+        actions={renderHeaderRight()}
+      />
+    );
+    // @ai-end
+  };
+
+  return (
+    <View style={styles.container}>
+      {/* Not at the stack root: nothing to go back to. @ai */}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !showSearch && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
+
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {showSearch && (
+        <SearchHeader
           value={searchQuery}
           onChangeText={setSearchQuery}
           onCancel={() => {
@@ -398,51 +443,9 @@ export default function FavoriteRecitersScreen() {
                 })
               : undefined
           }
-          style={{
-            paddingHorizontal: GRID_PADDING,
-            paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-            paddingBottom: moderateScale(12),
-          }}
+          horizontalInset={GRID_PADDING}
         />
-      );
-    }
-    return (
-      <CollectionScreenHeader
-        category="reciters"
-        preview={null}
-        title={t('favoriteRecitersScreen.title')}
-        meta={t('common:counts.reciters', {count: favoriteReciters.length})}
-        actions={renderHeaderRight()}
-      />
-    );
-    // @ai-end
-  };
-
-  return (
-    <View style={styles.container}>
-      {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
       )}
-
       <RNAnimated.FlatList
         data={filteredReciters}
         renderItem={renderItem}
@@ -470,12 +473,13 @@ export default function FavoriteRecitersScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('favoriteRecitersScreen.title')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !showSearch && ( // @ai
+          <CollectionStickyHeader
+            title={t('favoriteRecitersScreen.title')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }
