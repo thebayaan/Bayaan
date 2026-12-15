@@ -24,6 +24,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import {SearchField} from '@/components/search/SearchField'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
+import {useKeyboardHeight} from '@/hooks/useKeyboardHeight'; // @ai
 import {useTranslation} from 'react-i18next';
 import {moderateScale as ms} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
@@ -164,6 +165,7 @@ export function VersePicker({
 }: VersePickerProps) {
   const {theme} = useTheme();
   const {t} = useTranslation('sheets');
+  const keyboardHeight = useKeyboardHeight(); // @ai
   const c = useListenColors(theme);
   const n = env.numbering;
   const [mode, setMode] = useState<'numbers' | 'text'>('numbers');
@@ -647,8 +649,9 @@ export function VersePicker({
         />
       )}
       {/* While typing, a suggestion is the action; the footer would cover
-          the suggestions above the keyboard. */}
-      {!query && (
+          the suggestions above the keyboard. With the keyboard up it would
+          cover the verse grid, so it waits for the keyboard to go. @ai */}
+      {!query && keyboardHeight === 0 && (
         <FloatingAction
           label={t('mushafPlayer.useVerses', {count})}
           icon={null}
