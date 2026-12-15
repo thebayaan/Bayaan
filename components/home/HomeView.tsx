@@ -1,32 +1,26 @@
 // @ai-generated
-// The Home tab on phones, ordered by what people do when they open the app
-// (PostHog, 30 days): what fits this moment first, then picking up where
-// they left off (53% resume), their own reciters, something new, adhkar,
-// rewayat, the reciter collections and their playlists. iPad keeps
-// RecitersView's shelves.
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from 'react-native';
+// The Home tab on phones. A surprise first, then what fits this moment
+// (Bayaan Now), two doors to read (the Mushaf and the adhkar), picking up
+// what was playing, the listener's reciters, the ayah of the day, adhkar,
+// a way to find a new voice, and their playlists. It scrolls plainly under
+// the clock. iPad keeps RecitersView's shelves.
+import React, {useEffect, useMemo} from 'react';
+import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {moderateScale} from '@/utils/scale';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {useSettings} from '@/hooks/useSettings';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
-import {BayaanNowCard, HERO_HEIGHT} from './BayaanNowCard';
-import {JumpBackIn} from './JumpBackIn';
-import {FindSomethingNew, YourReciters} from './DiscoverSections';
-import {
-  AdhkarShelf,
-  CollectionsPanel,
-  PlaylistsShelf,
-  RewayahShelf,
-} from './HomeShelves';
+import {SurpriseButton} from './SurpriseButton';
+import {BayaanNowHero} from './BayaanNowHero';
+import {HomeDoors} from './HomeDoors';
+import {ContinueListening} from './ContinueListening';
+import {YourReciters} from './YourReciters';
+import {AyahOfTheDay} from './AyahOfTheDay';
+import {FindAVoice} from './FindAVoice';
+import {AdhkarShelf, PlaylistsShelf} from './HomeShelves';
 
 const ALL_ROWS: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
@@ -46,20 +40,6 @@ const ALL_ROWS: readonly HomeRow[] = [
 export function HomeView() {
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
-  // The cover reaches up behind the clock, past the content's top padding.
-  const skyInset = insets.top + moderateScale(8);
-  // While the cover is under the clock, the clock is white.
-  const [pastSky, setPastSky] = useState(false);
-  const onScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      // With the glass layout the offset starts at -insets.top.
-      const offset =
-        e.nativeEvent.contentOffset.y + (USE_GLASS ? insets.top : 0);
-      const past = offset > HERO_HEIGHT * 0.6;
-      setPastSky(prev => (prev === past ? prev : past));
-    },
-    [insets.top],
-  );
   const {incrementRecitersViewOpenCount} = useSettings();
 
   // The "New to Quran" prompt counts Home opens, as the old Home did.
@@ -78,6 +58,7 @@ export function HomeView() {
       ),
     [],
   );
+  const adhkar = enabled.has('adhkar') && isFeatureEnabled('adhkar');
   // RFC-008: a fork's own top region takes Bayaan Now's place.
   const ForkTop = branding.listenTabTopComponent;
 
@@ -96,20 +77,19 @@ export function HomeView() {
             ]
       }
       contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
-      onScroll={ForkTop ? undefined : onScroll}
-      scrollEventThrottle={32}
       showsVerticalScrollIndicator={false}>
-      {ForkTop ? (
-        <ForkTop />
-      ) : (
-        <BayaanNowCard topInset={skyInset} lightClock={!pastSky} />
-      )}
-      {enabled.has('continue-listening') ? <JumpBackIn /> : null}
+      <SurpriseButton />
+      <View style={styles.gap}>
+        {ForkTop ? <ForkTop /> : <BayaanNowHero />}
+      </View>
+      <View style={styles.gap}>
+        <HomeDoors showAdhkar={adhkar} besideHero={!ForkTop} />
+      </View>
+      {enabled.has('continue-listening') ? <ContinueListening /> : null}
       {enabled.has('favorites') ? <YourReciters /> : null}
-      <FindSomethingNew />
-      {enabled.has('adhkar') ? <AdhkarShelf /> : null}
-      {enabled.has('rewayat') ? <RewayahShelf /> : null}
-      <CollectionsPanel enabled={enabled} />
+      <AyahOfTheDay />
+      {adhkar ? <AdhkarShelf /> : null}
+      <FindAVoice enabled={enabled} />
       {enabled.has('playlists') ? <PlaylistsShelf /> : null}
       <View style={styles.end} />
     </ScrollView>
@@ -122,6 +102,9 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingTop: moderateScale(8),
+  },
+  gap: {
+    marginTop: moderateScale(23),
   },
   end: {
     height: moderateScale(36),

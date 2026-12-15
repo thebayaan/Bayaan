@@ -1,8 +1,8 @@
 // @ai-generated
-// The pictures behind Bayaan Now: one scene for each time of day, day of
-// the week and special date. The images ship with the app
-// (components/home/sceneImages); the backend can name a scene or send an
-// image of its own.
+// Names for the look of a Bayaan Now moment: one scene for each time of
+// day, day of the week and special date. The app ships no pictures for
+// them (Home draws a tint, components/home/heroArt); the backend can still
+// name a scene or send an image of its own.
 
 export const SCENE_IDS = [
   'tahajjud',

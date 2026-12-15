@@ -1,12 +1,14 @@
 // @ai-generated
-// How a Bayaan Now card looks and what it does: its words and scene, whether what it plays is already playing, and where its body
-// leads.
+// What the Bayaan Now part of Home says and does for a moment: its title,
+// one line under it, the reciter of a surah, whether what it plays is
+// already playing, and where Read leads. Words the backend sends for the
+// moment stand in for the ones written here.
 import {useCallback} from 'react';
 import {shallow} from 'zustand/shallow';
 import {useTranslation} from 'react-i18next';
 import * as Haptics from 'expo-haptics';
 import {useRouter} from 'expo-router';
-import {RECITERS} from '@/data/reciterData';
+import {RECITERS, type Reciter} from '@/data/reciterData';
 import {SURAHS} from '@/data/surahData';
 import {getSystemPlaylistById} from '@/data/systemPlaylists';
 import {
@@ -21,40 +23,12 @@ import {useAdhkarStore} from '@/store/adhkarStore';
 import {getSuperCategoryDisplayTitle} from '@/utils/adhkarUtils';
 import {
   NOW_ADHKAR,
-  sceneFor,
   type NowMoment,
   type NowReason,
 } from '@/services/bayaanNow/moments';
 import {playMoment} from '@/services/bayaanNow/playMoment';
-import {localize, type NowLook} from '@/services/bayaanNow/look';
-import type {SceneId} from '@/services/bayaanNow/scenes';
+import {localize} from '@/services/bayaanNow/look';
 import {ignoreHaptics} from './homeKit';
-
-/** The reasons that only say what time it is: their label comes from the scene. */
-const TIME_SCENE_LABEL: Partial<
-  Record<
-    SceneId,
-    | 'now.scene.tahajjud'
-    | 'now.scene.fajr'
-    | 'now.scene.duha'
-    | 'now.scene.afternoon'
-    | 'now.scene.maghrib'
-    | 'now.scene.bedtime'
-  >
-> = {
-  tahajjud: 'now.scene.tahajjud',
-  fajr: 'now.scene.fajr',
-  duha: 'now.scene.duha',
-  afternoon: 'now.scene.afternoon',
-  maghrib: 'now.scene.maghrib',
-  bedtime: 'now.scene.bedtime',
-};
-const TIME_REASONS: ReadonlySet<NowReason> = new Set<NowReason>([
-  'morning',
-  'midday',
-  'evening',
-  'bedtime',
-]);
 
 /** Moments whose title says why rather than what plays. */
 const REASON_TITLE: Partial<
@@ -88,18 +62,21 @@ const ADHKAR_TITLE_KEY: Record<
 };
 
 export interface MomentView {
+  /** Why it shows now ("Friday", "Before sleep"), for screen readers. */
   reason: string;
-  /** Its own scene or image, else the one sceneFor picks. */
-  look: NowLook;
   title: string;
+  /** One line under the title; empty when there is nothing worth saying. */
   subtitle: string;
-  /** A short note after the subtitle (the sleep timer). */
-  badge: string | null;
+  /** Who recites a surah moment. */
+  reciter: Reciter | null;
   playLabel: string;
   status: 'idle' | 'playing' | 'paused';
   /** Plays it, or pauses and resumes it once it is playing. */
   onPlay: () => void;
-  /** Opens it to read: the surah in the Mushaf, the adhkar, or the playlist. */
+  /** Opens it to read: the surah in the Mushaf, or the adhkar. */
+  onRead: (() => void) | null;
+  readLabel: string;
+  /** Opens it: to read, or a playlist's page. */
   onOpen: () => void;
   accessibilityLabel: string;
 }
@@ -142,7 +119,7 @@ function usePlaybackStatus(moment: NowMoment): MomentView['status'] {
   }
 }
 
-export function useMomentView(moment: NowMoment, now: Date): MomentView {
+export function useMomentView(moment: NowMoment): MomentView {
   const {t, i18n} = useTranslation('home');
   const router = useRouter();
   const {play, pause} = usePlayerActions();
@@ -177,7 +154,6 @@ export function useMomentView(moment: NowMoment, now: Date): MomentView {
     switch (moment.kind) {
       case 'surah':
       case 'bedtime':
-        // Not playing it means reading it: open the surah in the Mushaf.
         router.push({
           pathname: '/mushaf',
           params: {surah: String(moment.surahId)},
@@ -199,12 +175,7 @@ export function useMomentView(moment: NowMoment, now: Date): MomentView {
 
   const language = i18n.language;
   const content = moment.content;
-  const look: NowLook = moment.look ?? {
-    kind: 'scene',
-    scene: sceneFor(moment, now),
-  };
-  const reason =
-    localize(content?.label, language) ?? momentLabel(moment, look, t);
+  const reason = localize(content?.label, language) ?? momentLabel(moment, t);
   const playLabel =
     status === 'playing'
       ? t('now.pause')
@@ -216,35 +187,35 @@ export function useMomentView(moment: NowMoment, now: Date): MomentView {
 
   let title = '';
   let subtitle = '';
-  let badge: string | null = null;
+  let reciter: Reciter | null = null;
+  /** What Read names: the surah, else the title. */
+  let readName = '';
 
   switch (moment.kind) {
     case 'surah':
     case 'bedtime': {
       const surah = SURAHS[moment.surahId - 1];
-      const reciter = RECITERS.find(r => r.id === moment.reciterId);
-      title = surah ? getSurahDisplayName(surah) : '';
-      const name = reciter ? getReciterDisplayName(reciter) : '';
-      if (moment.kind === 'bedtime') {
-        badge = t('now.sleepTimer', {
-          count: moment.sleepMinutes,
-          formatted: localizeDigits(moment.sleepMinutes),
-        });
-      }
+      reciter = RECITERS.find(r => r.id === moment.reciterId) ?? null;
+      const surahName = surah ? getSurahDisplayName(surah) : '';
+      readName = surahName;
       const reasonTitle = REASON_TITLE[moment.reason];
       if (reasonTitle) {
         // "Stand in the night", with the surah it plays under it.
-        subtitle = t('now.surahLine', {surah: title, reciter: name});
         title = t(reasonTitle);
+        subtitle = surahName;
       } else {
+        title = surahName;
         subtitle =
           moment.kind === 'bedtime'
-            ? name
+            ? t('now.sleepTimer', {
+                count: moment.sleepMinutes,
+                formatted: localizeDigits(moment.sleepMinutes),
+              })
             : moment.reason === 'friday'
-              ? t('now.fridaySurah', {reciter: name})
+              ? t('now.line.friday')
               : moment.reason === 'upNext'
-                ? t('now.upNextSurah', {reciter: name})
-                : name;
+                ? t('now.line.upNext')
+                : '';
       }
       break;
     }
@@ -279,24 +250,29 @@ export function useMomentView(moment: NowMoment, now: Date): MomentView {
 
   title = localize(content?.title, language) ?? title;
   subtitle = localize(content?.subtitle, language) ?? subtitle;
+  const readable = moment.kind !== 'playlist';
+  const reciterName = reciter ? getReciterDisplayName(reciter) : '';
   return {
     reason,
-    look,
     title,
     subtitle,
-    badge,
+    reciter,
     playLabel,
     status,
     onPlay,
+    onRead: readable ? onOpen : null,
+    readLabel: t('now.read', {title: readName || title}),
     onOpen,
-    accessibilityLabel: `${reason}. ${title}. ${subtitle}`,
+    accessibilityLabel: [reason, title, subtitle, reciterName]
+      .filter(Boolean)
+      .join('. '),
   };
 }
 
 type T = ReturnType<typeof useTranslation<'home'>>['t'];
 
-/** The small label: the special day, else why it is showing, else the hour. */
-function momentLabel(moment: NowMoment, look: NowLook, t: T): string {
+/** Why it is showing: the special day, else the moment's reason. */
+function momentLabel(moment: NowMoment, t: T): string {
   const day = moment.day;
   if (day) {
     switch (day.kind) {
@@ -307,10 +283,6 @@ function momentLabel(moment: NowMoment, look: NowLook, t: T): string {
       default:
         return t(`now.day.${day.kind}`);
     }
-  }
-  if (TIME_REASONS.has(moment.reason) && look.kind === 'scene') {
-    const key = TIME_SCENE_LABEL[look.scene];
-    if (key) return t(key);
   }
   return t(`now.reason.${moment.reason}`);
 }

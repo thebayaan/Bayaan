@@ -261,7 +261,6 @@
   },
   "seeAll": "See all",
   "now": {
-    "label": "Bayaan Now",
     "reason": {
       "friday": "Friday",
       "morning": "This morning",
@@ -280,10 +279,12 @@
     "pause": "Pause",
     "resume": "Resume",
     "start": "Start",
-    "open": "Open {{title}}",
+    "read": "Read {{title}}",
     "openHint": "Opens it to read",
-    "fridaySurah": "{{reciter}} · the Friday surah",
-    "upNextSurah": "{{reciter}} · after the one you finished",
+    "line": {
+      "friday": "A light from one Friday to the next",
+      "upNext": "After the one you finished"
+    },
     "adhkar": {
       "morning": "Morning adhkar",
       "evening": "Evening adhkar",
@@ -296,14 +297,6 @@
     "playlistLine_other": "Playlist · {{formatted}} surahs",
     "sleepTimer_one": "{{formatted}} min sleep timer",
     "sleepTimer_other": "{{formatted}} min sleep timer",
-    "scene": {
-      "tahajjud": "Last third of the night",
-      "fajr": "Before sunrise",
-      "duha": "Mid-morning",
-      "afternoon": "This afternoon",
-      "maghrib": "As the sun sets",
-      "bedtime": "Before you sleep"
-    },
     "day": {
       "ramadan": "Ramadan {{formatted}}",
       "eidFitr": "Eid al-Fitr",
@@ -320,39 +313,52 @@
       "arafah": "Make dua until sunset",
       "ashura": "Musa and the sea"
     },
-    "surahLine": "{{surah}} · {{reciter}}",
-    "duaLine": "Duas from the Quran",
-    "then": "Then"
+    "duaLine": "Duas from the Quran"
   },
   "jump": {
-    "title": "Jump back in",
-    "mushafPage": "Mushaf · page {{page}}",
-    "continueReading": "Continue reading {{surah}}",
     "continueReadingPlain": "Continue reading"
   },
   "reciters": {
-    "title": "Your reciters",
-    "emptyHeading": "Keep your reciters close",
-    "emptyMessage": "Star a reciter and they’ll be here, one tap away.",
-    "emptyLink": "Browse all reciters"
+    "title": "Your reciters"
   },
   "find": {
-    "title": "Find something new",
-    "allReciters": "All reciters",
-    "reciterCount_one": "{{formatted}} reciter",
-    "reciterCount_other": "{{formatted}} reciters",
-    "everyVoice": "Every voice in one place",
-    "surprise": "Surprise me",
-    "surpriseLine": "Any surah, any reciter",
-    "reciterOfTheDay": "Reciter of the day",
-    "playSurah": "Play {{surah}}"
+    "allReciters": "All reciters"
   },
   "collections": {
-    "title": "Collections",
     "newToQuran": "New to Quran",
     "reciterCount_one": "{{formatted}} reciter",
     "reciterCount_other": "{{formatted}} reciters",
     "rewayatCount_one": "{{formatted}} rewayah",
     "rewayatCount_other": "{{formatted}} rewayat"
+  },
+  "door": {
+    "openMushaf": "Open the Mushaf",
+    "startAt": "Start at {{surah}}",
+    "readingLine": "{{surah}} · page {{page}}",
+    "pageLine": "Page {{page}}",
+    "allAdhkar": "All adhkar",
+    "hisn": "Hisnul Muslim"
+  },
+  "sections": {
+    "continueListening": "Continue listening",
+    "yourPlaylists": "Your playlists"
+  },
+  "aotd": {
+    "title": "Ayah of the day",
+    "listen": "Listen",
+    "listenLine": "Listen to the ayah"
+  },
+  "voices": {
+    "title": "Find a voice",
+    "moreOptions": "More options",
+    "chips": {
+      "featured": "Featured",
+      "startHere": "Start here",
+      "tajweed": "Tajweed",
+      "memorization": "Memorization",
+      "followAlong": "Follow along",
+      "exclusives": "Exclusives",
+      "rewayat": "Rewayat"
+    }
   }
 }

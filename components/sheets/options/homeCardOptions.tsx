@@ -80,8 +80,10 @@ export function useHomeCardOptions(
       ? state.recitations.find(r => r.id === userRecitationId)
       : undefined,
   );
-  const actionReciterId = isUpload ? upload?.reciterId ?? undefined : reciterId;
-  const actionSurahId = isUpload ? upload?.surahNumber ?? undefined : surahId;
+  const actionReciterId = isUpload
+    ? (upload?.reciterId ?? undefined)
+    : reciterId;
+  const actionSurahId = isUpload ? (upload?.surahNumber ?? undefined) : surahId;
   const canAddToQueue = !isUpload || upload !== undefined;
   const canUseReciter = actionReciterId !== undefined;
   const canUseRecitation =
@@ -318,7 +320,8 @@ export function useHomeCardOptions(
 // The menu closes itself when a row is chosen.
 const noop = () => undefined;
 
-function HomeCardMenu({
+/** The options as a native menu; Home's ••• buttons pass trigger "tap". @ai */
+export function HomeCardMenu({
   payload,
   ...props
 }: OptionsMenuProps & {payload: HomeCardOptionsPayload}) {

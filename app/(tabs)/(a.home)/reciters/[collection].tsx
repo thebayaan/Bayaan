@@ -1,6 +1,6 @@
 // @ai-generated
 // One of Home's reciter collections (Featured, Best for Tajweed…) as a
-// grouped list, opened from Home's Collections panel.
+// grouped list, opened from Home's Find a voice.
 import React, {useLayoutEffect, useMemo} from 'react';
 import {ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useLocalSearchParams, useNavigation, useRouter} from 'expo-router';

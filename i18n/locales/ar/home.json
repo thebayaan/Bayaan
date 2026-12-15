@@ -297,7 +297,6 @@
   },
   "seeAll": "عرض الكل",
   "now": {
-    "label": "بيان الآن",
     "reason": {
       "friday": "الجمعة",
       "morning": "هذا الصباح",
@@ -316,10 +315,12 @@
     "pause": "إيقاف مؤقت",
     "resume": "متابعة",
     "start": "ابدأ",
-    "open": "افتح {{title}}",
+    "read": "اقرأ {{title}}",
     "openHint": "يفتحها للقراءة",
-    "fridaySurah": "{{reciter}} · من سنن يوم الجمعة",
-    "upNextSurah": "{{reciter}} · بعد السورة التي أتممتها",
+    "line": {
+      "friday": "نورٌ ما بين الجمعتين",
+      "upNext": "بعد السورة التي أتممتها"
+    },
     "adhkar": {
       "morning": "أذكار الصباح",
       "evening": "أذكار المساء",
@@ -340,14 +341,6 @@
     "sleepTimer_few": "مؤقت نوم {{formatted}} دقائق",
     "sleepTimer_many": "مؤقت نوم {{formatted}} دقيقة",
     "sleepTimer_other": "مؤقت نوم {{formatted}} دقيقة",
-    "scene": {
-      "tahajjud": "الثلث الأخير من الليل",
-      "fajr": "قبل الشروق",
-      "duha": "وقت الضحى",
-      "afternoon": "بعد الظهر",
-      "maghrib": "مع الغروب",
-      "bedtime": "قبل أن تنام"
-    },
     "day": {
       "ramadan": "{{formatted}} رمضان",
       "eidFitr": "عيد الفطر",
@@ -364,39 +357,18 @@
       "arafah": "ادعُ حتى الغروب",
       "ashura": "موسى والبحر"
     },
-    "surahLine": "{{surah}} · {{reciter}}",
-    "duaLine": "أدعية من القرآن",
-    "then": "ثم"
+    "duaLine": "أدعية من القرآن"
   },
   "jump": {
-    "title": "تابع من حيث توقفت",
-    "mushafPage": "المصحف · صفحة {{page}}",
-    "continueReading": "تابع قراءة {{surah}}",
     "continueReadingPlain": "تابع القراءة"
   },
   "reciters": {
-    "title": "قرّاؤك",
-    "emptyHeading": "اجعل قرّاءك في متناولك",
-    "emptyMessage": "ضع نجمة على قارئ ليظهر هنا بلمسة واحدة.",
-    "emptyLink": "تصفّح كل القرّاء"
+    "title": "قرّاؤك"
   },
   "find": {
-    "title": "اكتشف شيئًا جديدًا",
-    "allReciters": "كل القرّاء",
-    "reciterCount_zero": "لا قرّاء",
-    "reciterCount_one": "قارئ واحد",
-    "reciterCount_two": "قارئان",
-    "reciterCount_few": "{{formatted}} قرّاء",
-    "reciterCount_many": "{{formatted}} قارئًا",
-    "reciterCount_other": "{{formatted}} قارئ",
-    "everyVoice": "كل الأصوات في مكان واحد",
-    "surprise": "فاجئني",
-    "surpriseLine": "أي سورة، بأي قارئ",
-    "reciterOfTheDay": "قارئ اليوم",
-    "playSurah": "شغّل {{surah}}"
+    "allReciters": "كل القرّاء"
   },
   "collections": {
-    "title": "مجموعات",
     "newToQuran": "جديد على القرآن",
     "reciterCount_zero": "لا قرّاء",
     "reciterCount_one": "قارئ واحد",
@@ -410,5 +382,35 @@
     "rewayatCount_few": "{{formatted}} روايات",
     "rewayatCount_many": "{{formatted}} رواية",
     "rewayatCount_other": "{{formatted}} رواية"
+  },
+  "door": {
+    "openMushaf": "افتح المصحف",
+    "startAt": "ابدأ ب{{surah}}",
+    "readingLine": "{{surah}} · صفحة {{page}}",
+    "pageLine": "صفحة {{page}}",
+    "allAdhkar": "كل الأذكار",
+    "hisn": "حصن المسلم"
+  },
+  "sections": {
+    "continueListening": "متابعة الاستماع",
+    "yourPlaylists": "قوائم التشغيل"
+  },
+  "aotd": {
+    "title": "آية اليوم",
+    "listen": "استمع",
+    "listenLine": "استمع إلى الآية"
+  },
+  "voices": {
+    "title": "اكتشف صوتًا",
+    "moreOptions": "خيارات إضافية",
+    "chips": {
+      "featured": "مميّزون",
+      "startHere": "ابدأ من هنا",
+      "tajweed": "التجويد",
+      "memorization": "الحفظ",
+      "followAlong": "المتابعة مع التلاوة",
+      "exclusives": "حصريات",
+      "rewayat": "الروايات"
+    }
   }
 }

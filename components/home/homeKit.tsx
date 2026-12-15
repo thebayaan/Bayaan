@@ -1,6 +1,6 @@
 // @ai-generated
 // Small pieces the Home tab's sections share: an SF Symbol with an Android
-// fallback, a glass surface, a round reciter photo, a section title and a
+// fallback, Home's colours, a round reciter photo, a section title and a
 // pressable that gives under the finger.
 import React, {useSyncExternalStore} from 'react';
 import {
@@ -16,7 +16,6 @@ import {
 } from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {SymbolView, type SFSymbol} from 'expo-symbols';
-import {GlassView} from 'expo-glass-effect';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -24,17 +23,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
-import {
-  USE_GLASS,
-  useGlassColorScheme,
-  useGlassTint,
-} from '@/hooks/useGlassProps';
 import {moderateScale} from '@/utils/scale';
-import {latinLetterSpacing} from '@/utils/rtl';
 import {ReciterImage} from '@/components/ReciterImage';
 import {getRecitersVersion, type Reciter} from '@/data/reciterData';
 import {useReciterStore} from '@/store/reciterStore';
-import {groupedSeparatorColor} from '@/components/settings/SettingsList';
+import {
+  groupedCardColor,
+  groupedSeparatorColor,
+} from '@/components/settings/SettingsList';
 
 /**
  * Changes each time the reciter catalogue (a plain array that fills after
@@ -58,12 +54,15 @@ export const HOME_SYMBOLS = {
   sleep: ['moon.zzz.fill', 'moon'],
   crescent: ['moon.fill', 'moon'],
   book: ['book.closed.fill', 'book-open'],
-  shuffle: ['shuffle', 'shuffle'],
-  sparkles: ['sparkles', 'star'],
+  /** Read: an open book. */
+  read: ['book', 'book-open'],
+  /** The doors' outlined symbols, beside the Surahs tab's icon. */
+  sunLine: ['sun.max', 'sun'],
+  moonLine: ['moon', 'moon'],
+  sleepLine: ['moon.zzz', 'moon'],
+  library: ['books.vertical', 'book'],
+  more: ['ellipsis', 'more-horizontal'],
   playlist: ['music.note.list', 'list'],
-  people: ['person.2.fill', 'users'],
-  timer: ['timer', 'clock'],
-  friday: ['building.columns.fill', 'sun'],
 } as const satisfies Record<string, readonly [SFSymbol, FeatherName]>;
 
 export type HomeSymbolName = keyof typeof HOME_SYMBOLS;
@@ -99,54 +98,6 @@ export function HomeSymbol({
           : undefined
       }
     />
-  );
-}
-
-/**
- * A surface of tinted glass on iOS 26, and a soft wash with a hairline
- * elsewhere, so a pill or a circle reads the same on every device.
- */
-export function GlassSurface({
-  style,
-  children,
-  interactive,
-}: {
-  style?: StyleProp<ViewStyle>;
-  children?: React.ReactNode;
-  interactive?: boolean;
-}) {
-  const {theme} = useTheme();
-  const scheme = useGlassColorScheme();
-  const tint = useGlassTint();
-  if (USE_GLASS) {
-    return (
-      <GlassView
-        glassEffectStyle="regular"
-        colorScheme={scheme}
-        tintColor={tint}
-        isInteractive={interactive}
-        style={[styles.glassBase, style]}>
-        {children}
-      </GlassView>
-    );
-  }
-  return (
-    <View
-      style={[
-        styles.glassBase,
-        {
-          backgroundColor: theme.isDarkMode
-            ? 'rgba(255,255,255,0.12)'
-            : 'rgba(255,255,255,0.62)',
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.isDarkMode
-            ? 'rgba(255,255,255,0.16)'
-            : 'rgba(0,0,0,0.08)',
-        },
-        style,
-      ]}>
-      {children}
-    </View>
   );
 }
 
@@ -249,10 +200,28 @@ export function PressScale({
 
 /** Space above a section title, and from the title to its content. */
 export const SECTION_TOP = moderateScale(30);
-export const SECTION_TITLE_GAP = moderateScale(12);
+export const SECTION_TITLE_GAP = moderateScale(13);
 export const HOME_MARGIN = moderateScale(16);
 
-/** A section's title, with an optional action at its end. */
+/**
+ * Home's colours, from the theme: secondary text, the solid card the
+ * Settings panels use, the faint fill of a round button and of a chip.
+ */
+export function useHomeColors() {
+  const {theme} = useTheme();
+  return {
+    text: theme.colors.text,
+    secondary: theme.isDarkMode
+      ? 'rgba(255,255,255,0.58)'
+      : theme.colors.textTertiary,
+    card: groupedCardColor(theme),
+    circle: Color(theme.colors.text).alpha(0.1).string(),
+    chip: Color(theme.colors.text).alpha(0.07).string(),
+    background: theme.colors.background,
+  };
+}
+
+/** A section's title, as the shelves Home has them, with an optional action. */
 export function HomeSectionTitle({
   title,
   action,
@@ -262,34 +231,23 @@ export function HomeSectionTitle({
   action?: string;
   onAction?: () => void;
 }) {
-  const {theme} = useTheme();
+  const colors = useHomeColors();
   return (
     <View style={styles.sectionHeader}>
       <Text
         accessibilityRole="header"
-        style={[styles.sectionTitle, {color: theme.colors.text}]}
+        style={[styles.sectionTitle, {color: colors.text}]}
         numberOfLines={1}>
         {title}
       </Text>
       {action && onAction ? (
         <Pressable
           onPress={onAction}
-          hitSlop={10}
-          accessibilityRole="button"
-          style={styles.action}>
-          <Text
-            style={[
-              styles.actionText,
-              {color: Color(theme.colors.text).alpha(0.5).string()},
-            ]}>
+          hitSlop={{top: 12, bottom: 12, left: 16, right: 8}}
+          accessibilityRole="button">
+          <Text style={[styles.actionText, {color: colors.secondary}]}>
             {action}
           </Text>
-          <HomeSymbol
-            name="chevron"
-            size={moderateScale(11)}
-            color={Color(theme.colors.text).alpha(0.4).string()}
-            weight="bold"
-          />
         </Pressable>
       ) : null}
     </View>
@@ -304,10 +262,6 @@ export function secondaryText(text: string, dark: boolean): string {
 }
 
 const styles = StyleSheet.create({
-  glassBase: {
-    overflow: 'hidden',
-    borderCurve: 'continuous',
-  },
   fill: {
     width: '100%',
     height: '100%',
@@ -320,25 +274,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: moderateScale(20),
+    paddingHorizontal: HOME_MARGIN,
     marginTop: SECTION_TOP,
     marginBottom: SECTION_TITLE_GAP,
     gap: moderateScale(12),
   },
   sectionTitle: {
     flexShrink: 1,
-    fontFamily: 'Manrope-Bold',
-    fontSize: moderateScale(21),
-    letterSpacing: latinLetterSpacing(-0.2),
+    fontFamily: 'Manrope-SemiBold',
+    fontSize: moderateScale(18),
     textAlign: 'left',
   },
-  action: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: moderateScale(3),
-  },
   actionText: {
-    fontFamily: 'Manrope-SemiBold',
-    fontSize: moderateScale(14),
+    fontFamily: 'Manrope-Medium',
+    fontSize: moderateScale(13),
   },
 });
