@@ -167,6 +167,29 @@ describe('OAuth callback route', () => {
     });
   });
 
+  it('returns a cancelled sign-in to Settings signed out, with no error', async () => {
+    mockUseLinkingURL.mockReturnValue(
+      'bayaan://oauth/callback?error=access_denied&state=state-A',
+    );
+    const {BayaanAuthError} = jest.requireMock(
+      '@/services/auth/bayaanAuthService',
+    );
+    mockHandleCallbackUrl.mockRejectedValueOnce(
+      new BayaanAuthError('access_denied', 'Sign-in was cancelled'),
+    );
+
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+      await Promise.resolve();
+    });
+
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'signed_out',
+      errorCode: null,
+    });
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+
   it.each(['success', 'error'])(
     'ignores obsolete callback %s after shared ownership changes',
     async result => {

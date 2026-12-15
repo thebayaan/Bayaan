@@ -325,10 +325,16 @@ describe('QfAccountCard', () => {
       await signInButton.props.onPress();
     });
 
+    // A cancel is not an error: signed out, no message, button ready.
     expect(useBayaanAuthStore.getState()).toMatchObject({
-      status: 'error',
-      errorCode: 'access_denied',
+      status: 'signed_out',
+      errorCode: null,
     });
+    expect(
+      renderedScreen.root.findAllByProps({
+        children: 'Could not sign in. Please try again.',
+      }),
+    ).toHaveLength(0);
     await expect(getPendingBayaanAuthState()).resolves.toBeNull();
     expect(findButton(renderedScreen).props.disabled).toBe(false);
     expect(

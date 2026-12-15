@@ -892,7 +892,7 @@ describe('Bayaan BFF auth service', () => {
       'bayaan://oauth/callback?handoff=handoff-123&state=state-123',
     );
     const rejection = expect(callback).rejects.toMatchObject({
-      code: 'access_denied',
+      code: 'superseded',
     });
     for (let i = 0; i < 100 && !release; i++) await Promise.resolve();
     expect(release).toBeDefined();
@@ -967,13 +967,13 @@ describe('Bayaan BFF auth service', () => {
       await saveReached;
       const logout = service.logout();
       await expect(service.handleCallbackUrl(url)).rejects.toMatchObject({
-        code: 'access_denied',
+        code: 'superseded',
       });
       releaseSave();
       const outcomes = await Promise.all([signingIn, delivered, duplicate]);
       expect(outcomes).toEqual(
         Array(3).fill({
-          error: expect.objectContaining({code: 'access_denied'}),
+          error: expect.objectContaining({code: 'superseded'}),
         }),
       );
       await logout;
@@ -1072,16 +1072,16 @@ describe('Bayaan BFF auth service', () => {
       expect(logoutSettled).toBe(false);
       expect(events).toEqual([]);
       await expect(service.signIn()).rejects.toMatchObject({
-        code: 'access_denied',
+        code: 'superseded',
       });
       await expect(service.handleCallbackUrl(url)).rejects.toMatchObject({
-        code: 'access_denied',
+        code: 'superseded',
       });
       releaseSave();
       await pendingDeleteReached;
       expect(await Promise.all([callback, duplicate])).toEqual(
         Array(2).fill({
-          error: expect.objectContaining({code: 'access_denied'}),
+          error: expect.objectContaining({code: 'superseded'}),
         }),
       );
       const result = await outcome;
@@ -1207,12 +1207,12 @@ describe('Bayaan BFF auth service', () => {
       const url =
         'bayaan://oauth/callback?handoff=old-handoff&state=cancelled-state';
       await expect(service.handleCallbackUrl(url)).rejects.toMatchObject({
-        code: 'access_denied',
+        code: 'superseded',
       });
       releaseSave();
       await logout;
       expect(await signingIn).toMatchObject({
-        code: rejectWrite ? 'network_error' : 'access_denied',
+        code: rejectWrite ? 'network_error' : 'superseded',
       });
       expect(mockOpenBrowserAsync).not.toHaveBeenCalled();
       expect(mockSecureStore.has('bayaan_qf_pending_state_v1')).toBe(false);
@@ -1289,7 +1289,7 @@ describe('Bayaan BFF auth service', () => {
     ).rejects.toMatchObject({code: 'missing_state'});
     expect(global.fetch).toHaveBeenCalledTimes(1);
     releaseBrowser({type: 'cancel'});
-    expect(await signingIn).toMatchObject({code: 'access_denied'});
+    expect(await signingIn).toMatchObject({code: 'superseded'});
   });
 
   it('does not wait for an open browser or let its cancelled completion unlock a newer sign-in', async () => {
@@ -1319,7 +1319,7 @@ describe('Bayaan BFF auth service', () => {
       await Promise.resolve();
     expect(releases).toHaveLength(2);
     releases[0]({type: 'cancel'});
-    expect(await cancelled).toMatchObject({code: 'access_denied'});
+    expect(await cancelled).toMatchObject({code: 'superseded'});
     expect(service.signIn()).toBe(fresh);
     await expect(getPendingBayaanAuthState()).resolves.toMatchObject({
       state: 'state-123',
@@ -1349,7 +1349,7 @@ describe('Bayaan BFF auth service', () => {
     await service.handleCallbackUrl(url);
     const duplicate = service.handleCallbackUrl(url);
     const rejection = expect(duplicate).rejects.toMatchObject({
-      code: 'access_denied',
+      code: 'superseded',
     });
     const logout = service.logout();
     await rejection;

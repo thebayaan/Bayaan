@@ -65,12 +65,19 @@ export function QfAccountCard() {
       const session = await bayaanAuthService.signIn();
       useBayaanAuthStore.getState().setAuthenticated(session.profile, attempt);
     } catch (error) {
-      setError(
-        error instanceof BayaanAuthError ? error.code : 'sign_in_failed',
-        attempt,
-      );
+      const code =
+        error instanceof BayaanAuthError ? error.code : 'sign_in_failed';
+      // @ai-start
+      // Cancel on the consent screen or closing the browser is a normal
+      // outcome: stay signed out with the button, and show no error.
+      if (code === 'access_denied') {
+        setSignedOut(attempt);
+        return;
+      }
+      // @ai-end
+      setError(code, attempt);
     }
-  }, [setError, setSigningIn]);
+  }, [setError, setSignedOut, setSigningIn]);
 
   const signOut = useCallback(async () => {
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;

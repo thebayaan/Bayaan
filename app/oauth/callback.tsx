@@ -17,6 +17,14 @@ const CALLBACK_URL_WAIT_MS = 2_000;
 function reportCallbackFailure(code: string, attempt: number): void {
   const auth = useBayaanAuthStore.getState();
   if (auth.status === 'authenticated') return;
+  // @ai-start
+  // The user pressed Cancel on the consent screen: back to Settings, still
+  // signed out, with no error message.
+  if (code === 'access_denied') {
+    auth.setSignedOut(attempt);
+    return;
+  }
+  // @ai-end
   auth.setError(code, attempt);
 }
 
