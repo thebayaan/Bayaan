@@ -54,17 +54,29 @@ of its page's QCF V4 font, placed on the print's own lines.
 opens; `c: 1` a centred line; `w` the words as `[id, "surah:ayah:word",
 glyph code]`. A word's id is the Digital Khatt word slot id of the same word.
 
-The build script reads the glyph codes from `data/mushaf/qcf/qpc-quran-script.db`
-and the line breaks from the Quran Foundation API (mushaf 19, the layout the
-V4 glyphs were drawn for). The API joins بَعْدَ مَا into one word in 2:181,
-8:6 and 13:37, so words are matched by glyph code, not by location. Centred
-lines come from the 1421H layout DB, checked against 1441H. The script fails
-on any mismatch; the result places every one of the 83,668 words once, in
-order.
+<!-- @ai-start -->
+Refresh both layouts offline with local Content Sync JSON snapshots (Node
+22.13+). Append `--check` to compare without writing. Do not commit the raw
+snapshots. The Madani generator caches its validated page codes in
+`data/mushaf/digitalkhatt/qf-mushaf-1.txt` for ordinary rewayah regeneration
+and release checks without the snapshot.
 
 ```bash
-node scripts/build-qcf-1441-layout.mjs --cache-dir /tmp/qcf-1441-api
+node scripts/build-qcf-1441-layout.mjs --snapshot /path/to/snap-19.raw
+node scripts/rewayah/gen-mushaf-tables.mjs --snapshot /path/to/snap-1.raw
+node scripts/rewayah/gen-manifest.mjs --check
 ```
+
+`scripts/qf-mushaf.mjs` uses `mushaf_line` for headings, basmalas and
+centring, and `mushaf_word` for placement and QCF glyphs. It expands بَعْدَ مَا
+at 2:181, 8:6 and 13:37 into two Digital Khatt slots, preserving all 83,668
+slots, and keeps the print centres missing from the snapshots. The QCF script
+also preserves the existing glyph boundary at 40:77:4–5. Any remaining change
+to the Madani page codes or QCF payload fails generation. Review affected
+lines against the print before updating the corresponding SHA-256 pin
+(Madani: newline-separated page strings without a trailing newline; QCF:
+compact JSON). Never update a pin just to make a check pass.
+<!-- @ai-end -->
 
 Page fonts are not bundled: `QCFFontLoader` downloads
 `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p{page}.ttf`

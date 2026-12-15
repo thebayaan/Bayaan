@@ -186,7 +186,7 @@ describe('rewayahDataManifest (contract C4)', () => {
       );
       writeFileSync(path.join(assetDir, 'a.db'), 'first version');
       writeFileSync(
-        path.join(assetDir, 'digital-khatt-15-lines.db'),
+        path.join(assetDir, 'qf-mushaf-1.txt'), // @ai
         'the layout source',
       );
       writeTables('tables 1');
@@ -202,9 +202,7 @@ describe('rewayahDataManifest (contract C4)', () => {
           .digest('hex')} ${file}`;
       writeFileSync(
         path.join(root, 'services', 'mushaf', 'mushafTables.generated.ts'),
-        [source('digital-khatt-15-lines.db'), source('a.db'), data, ''].join(
-          '\n',
-        ),
+        [source('qf-mushaf-1.txt'), source('a.db'), data, ''].join('\n'),
       );
     }
     const run = (...args: string[]) =>
@@ -230,7 +228,8 @@ describe('rewayahDataManifest (contract C4)', () => {
       expect(stale.stderr).toContain('rewayahDataManifest.ts is stale');
     });
 
-    it.each(['digital-khatt-15-lines.db', 'a.db'])(
+    it.each(['qf-mushaf-1.txt', 'a.db'])(
+      // @ai
       'fails every run once %s changes, until the tables are generated again',
       file => {
         expect(run().status).toBe(0);
@@ -326,7 +325,7 @@ describe('MUSHAF_TABLES_SHA256', () => {
 
   // The full check: the tables are what the DBs give now.
   (hasNodeSqlite() ? it : it.skip)(
-    'names tables that gen-mushaf-tables.mjs generates from the DBs',
+    'names tables generated from the snapshot projection and word DBs',
     () => {
       const result = spawnSync(
         process.execPath,

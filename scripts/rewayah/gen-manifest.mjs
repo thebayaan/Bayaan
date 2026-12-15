@@ -4,8 +4,8 @@
  * Digital Khatt SQLite asset that DigitalKhattDataService bundles (every
  * rewayah words DB, including digital-khatt-v2.db for Hafs), and of the data
  * of services/mushaf/mushafTables.generated.ts, the generated verse index and
- * page lines. It fails when one of the DBs the tables were generated from (the
- * words DBs and digital-khatt-15-lines.db) changed since: then run
+ * page lines. It fails when one of the inputs to the tables (the
+ * words DBs and qf-mushaf-1.txt) changed since: then run
  * gen-mushaf-tables.mjs first.
  *
  * Why: the app copies each bundled DB to an on-device file named
@@ -47,7 +47,7 @@ const SERVICE_FILE = 'services/mushaf/DigitalKhattDataService.ts';
 const MANIFEST_FILE = 'services/mushaf/rewayahDataManifest.ts';
 const ASSET_DIR = 'data/mushaf/digitalkhatt';
 const TABLES_FILE = 'services/mushaf/mushafTables.generated.ts';
-const LAYOUT_SOURCE = 'digital-khatt-15-lines.db';
+const LAYOUT_SOURCE = 'qf-mushaf-1.txt'; // @ai
 // A source line of TABLES_FILE: `//   <sha256> <file>`.
 const TABLES_SOURCE_RE = /^\/\/ {3}([0-9a-f]{64}) (\S+)$/gm;
 // @ai-start
@@ -104,7 +104,7 @@ function pushEntry(lines, file, value) {
 
 /**
  * Fails when TABLES_FILE was generated from other files than the bundled words
- * DBs and the layout DB, or from another version of one of them.
+ * DBs and the snapshot projection, or from another version of one of them.
  */
 function checkTablesSources(tablesSource, entries) {
   const recorded = new Map(
