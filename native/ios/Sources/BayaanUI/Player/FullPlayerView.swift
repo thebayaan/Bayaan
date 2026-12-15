@@ -1038,7 +1038,9 @@ public struct FullPlayerView: View {
             && !followAlongUserScrolled
 
         let isDismissDragEnabled = activeSheet == nil
-        let dismissDrag = DragGesture(minimumDistance: 16)
+        // Use `.global` coordinate space so translating the player container during interactive
+        // swipe-down does not shift the drag origin and stall dismissal (`RF-01`).
+        let dismissDrag = DragGesture(minimumDistance: 16, coordinateSpace: .global)
             .onChanged { value in
                 guard isDismissDragEnabled else { return }
                 guard abs(value.translation.height) > abs(value.translation.width) else { return }
@@ -1212,6 +1214,7 @@ public struct FullPlayerView: View {
                     .font(.system(size: closeIconSize, weight: .medium))
                     .foregroundStyle(theme.text)
             }
+            .frame(width: pillSize, height: pillSize)
             .accessibilityLabel(tr("player:a11y.closePlayer", en: "Close player", ar: "إغلاق المشغّل"))
             .accessibilityIdentifier("player_close_button")
 
@@ -1278,6 +1281,10 @@ public struct FullPlayerView: View {
             interactive: false,
             showBorder: true
         )
+        // Prevent iOS 26 `.glassEffect` on the outer header capsule from coalescing
+        // `player_close_button`'s accessibility frame to the full header width (`RF-01`).
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player_header_bar")
     }
 
     // MARK: - Bottom Floating @ms(38) Liquid Glass Controls Card (`TrackInfo` + `ProgressBar` + `Controls` + 7 `ControlButtons`)
