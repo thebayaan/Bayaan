@@ -39,22 +39,6 @@ export function lettersOf(word: string): string {
   return out;
 }
 
-let textByKey: Map<string, string> | null = null;
-
-function ayahText(key: string): string | undefined {
-  if (!textByKey) {
-    const raw = require('@/data/quran.json') as Record<
-      string,
-      {verse_key: string; text: string}
-    >;
-    textByKey = new Map();
-    for (const entry of Object.values(raw)) {
-      textByKey.set(entry.verse_key, entry.text);
-    }
-  }
-  return textByKey.get(key);
-}
-
 /**
  * The letters of each word of an ayah, in the engine's word numbers, or null
  * for an ayah that has none to give. The ayah number and the rub, stop and
@@ -63,7 +47,11 @@ function ayahText(key: string): string | undefined {
 export function ayahLetters(surah: number, ayah: number): string[] | null {
   const key = `${surah}:${ayah}`;
   if (ENGINE_SPLITS.has(key)) return null;
-  const text = ayahText(key);
+  // @ai-start
+  const {hafsText} =
+    require('@/services/content/hafsText') as typeof import('@/services/content/hafsText');
+  const text = hafsText(key);
+  // @ai-end
   if (!text) return null;
   const words = text.split(/\s+/).map(lettersOf).filter(Boolean);
   return words.length > 0 ? words : null;

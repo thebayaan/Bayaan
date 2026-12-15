@@ -1,4 +1,5 @@
-import {QuranData, Verse} from '@/types/quran';
+import type {Verse} from '@/types/quran'; // @ai
+import {quranData} from '@/services/content/hafsText'; // @ai
 import {
   getBundledTranslation,
   isBundledTranslation,
@@ -9,9 +10,6 @@ import type {BundledTranslationId} from '@/types/translation';
 import {translationDbService} from '@/services/translation/TranslationDbService';
 import {DEFAULT_TRANSLATION_ID} from '@/services/translation/translationRemap';
 import {notifyEnhancedVersesRebuilt} from '@/utils/enhancedVersesVersion'; // @ai
-
-// Import data with type safety - loaded once at module scope
-const quranData = require('@/data/quran.json') as QuranData;
 
 export interface TransliterationVerse {
   t: string;

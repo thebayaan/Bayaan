@@ -188,27 +188,14 @@ export function waitForRewayahText(
   });
 }
 
-let hafsJsonByKey: Map<string, string> | null = null;
-
-/**
- * Hafs text from the bundled Quran JSON, used only when a Hafs request cannot
- * be served from the DigitalKhatt words DB.
- */
+// @ai-start
+/** Offline Hafs fallback only when the DigitalKhatt words DB cannot serve a request. */
 export function getBundledHafsVerseText(verseKey: string): string {
-  if (!hafsJsonByKey) {
-    const raw = require('@/data/quran.json') as Record<
-      string,
-      {verse_key?: string; text?: string}
-    >;
-    hafsJsonByKey = new Map();
-    for (const entry of Object.values(raw)) {
-      if (entry?.verse_key && entry.text) {
-        hafsJsonByKey.set(entry.verse_key, entry.text);
-      }
-    }
-  }
-  return hafsJsonByKey.get(verseKey) ?? '';
+  const {hafsText} =
+    require('@/services/content/hafsText') as typeof import('@/services/content/hafsText');
+  return hafsText(verseKey) ?? '';
 }
+// @ai-end
 
 /** What a caller gets once loading has failed or timed out (at once for a
  *  Hafs request whose words failed to load). */

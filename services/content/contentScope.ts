@@ -17,10 +17,12 @@ export function managedKinds(): ContentKind[] {
   // @ai-start
   // Word-by-word meanings and transliterations ride along with tafsir: the
   // bundled English stays the fallback, so no fork provider replaces them.
-  const wordByWord: ContentKind[] = ['wbw_translation', 'wbw_transliteration'];
+  const extras: ContentKind[] = ['wbw_translation', 'wbw_transliteration'];
+  if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED === 'true')
+    extras.push('hafs_text');
   return branding.translationProvider
-    ? ['tafsir', ...wordByWord]
-    : ['tafsir', 'translation', ...wordByWord];
+    ? ['tafsir', ...extras]
+    : ['tafsir', 'translation', ...extras];
   // @ai-end
 }
 

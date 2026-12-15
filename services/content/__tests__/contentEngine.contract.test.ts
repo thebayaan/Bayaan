@@ -53,6 +53,7 @@ function fakeInstaller(kind: ContentKind): jest.Mocked<ContentInstaller> {
 function setup(manifest: Manifest) {
   const registry = createMemoryContentRegistry();
   const installers = {
+    hafs_text: fakeInstaller('hafs_text'), // @ai
     tafsir: fakeInstaller('tafsir'),
     translation: fakeInstaller('translation'),
     wbw_translation: fakeInstaller('wbw_translation'), // @ai
@@ -103,6 +104,17 @@ describe('content engine against backend contract fixtures', () => {
       expect(sha256Hex(text)).toBe(entry?.sha256);
     }
   });
+
+  // @ai-start
+  it('keeps older catalogs syncing when the backend rejects the Hafs kind', async () => {
+    const {deps} = setup(loadManifest('manifest.json'));
+    const fetchManifest = jest.mocked(deps.api.fetchManifest);
+    fetchManifest.mockResolvedValueOnce({status: 'error', reason: 'http_400'});
+    expect(await runContentCheck(deps)).toBe('applied');
+    expect(fetchManifest.mock.calls[0][0]).toContain('hafs_text');
+    expect(fetchManifest.mock.calls[1][0]).not.toContain('hafs_text');
+  });
+  // @ai-end
 
   it('installs every resource listed in the active manifest', async () => {
     const manifest = loadManifest('manifest.json');

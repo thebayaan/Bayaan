@@ -607,6 +607,40 @@ describe('getOfferedTafsirIds', () => {
   });
 });
 
+// @ai-start
+it('requests and installs the Hafs edition independently of word by word when enabled', async () => {
+  const flag = process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+  process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
+  const key = 'qf:quran_core:1';
+  const install = jest.fn().mockResolvedValue(undefined);
+  jest.doMock('../hafsText', () => ({
+    HAFS_KEY: key,
+    hasInstalledHafs: () => install.mock.calls.length > 0,
+    hafsInstaller: {
+      kind: 'hafs_text',
+      supportsSchemaVersion: () => true,
+      install,
+    },
+  }));
+  try {
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.api.fetchManifest.mock.calls[0][0]).toContain('hafs_text');
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      kind: 'hafs_text',
+      version: 3,
+    });
+    sync.teardownContentSync();
+  } finally {
+    jest.dontMock('../hafsText');
+    if (flag === undefined) delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+    else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
+  }
+});
+// @ai-end
+
 describe('translations', () => {
   const TRANSLATION_KEY = 'qf:translations:20';
 

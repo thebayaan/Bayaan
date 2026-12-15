@@ -5,7 +5,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import type {QuranData} from '@/types/quran';
+import {quranData} from '@/services/content/hafsText'; // @ai
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
@@ -36,9 +36,6 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
-
-// ─── Data loading (module scope, runs once) ───────────────────────────────
-const quranData = require('@/data/quran.json') as QuranData;
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -117,7 +114,7 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   const unitModel = unitStart?.model ?? null;
   const initialIndex = unitStart
     ? unitStart.unit.index
-    : (verseKeyToIndex[initialVerseKey] ?? 0);
+    : verseKeyToIndex[initialVerseKey] ?? 0;
   const total = unitModel ? unitModel.units.length : TOTAL_VERSES;
   // @ai-end
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -203,8 +200,8 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
     // QF ids carry no language ("20"): read it from the download.
     const language = isBundledTranslation(selectedTranslationId)
       ? BUNDLED_TRANSLATIONS[selectedTranslationId].language
-      : (downloadedMeta.find(m => m.identifier === selectedTranslationId)
-          ?.language ?? 'unknown');
+      : downloadedMeta.find(m => m.identifier === selectedTranslationId)
+          ?.language ?? 'unknown';
     analyticsService.trackTranslationViewed({
       translation_id: selectedTranslationId,
       language,

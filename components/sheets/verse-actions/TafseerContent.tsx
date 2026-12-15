@@ -10,7 +10,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {lightHaptics} from '@/utils/haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {StackedVolumesIcon} from '@/components/Icons';
-import type {QuranData} from '@/types/quran';
+import {quranData} from '@/services/content/hafsText'; // @ai
 import {useTafseerStore} from '@/store/tafseerStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 import {
@@ -33,9 +33,6 @@ import {
 } from './verseUnitScreens';
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
-
-// ─── Data loading (module scope, runs once) ───────────────────────────────
-const quranData = require('@/data/quran.json') as QuranData;
 
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
@@ -105,7 +102,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
   const unitModel = unitStart?.model ?? null;
   const initialIndex = unitStart
     ? unitStart.unit.index
-    : (verseKeyToIndex[initialVerseKey] ?? 0);
+    : verseKeyToIndex[initialVerseKey] ?? 0;
   const total = unitModel ? unitModel.units.length : TOTAL_VERSES;
   // @ai-end
   const [currentIndex, setCurrentIndex] = useState(initialIndex);

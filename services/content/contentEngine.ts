@@ -21,6 +21,7 @@ const KINDS: ContentKind[] = [
   'translation',
   'wbw_translation', // @ai
   'wbw_transliteration', // @ai
+  'hafs_text', // @ai
 ];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
@@ -295,6 +296,23 @@ async function loadManifest(
   cached: Manifest | null,
 ): Promise<ManifestSource> {
   const result = await deps.api.fetchManifest(kinds, etag);
+  // @ai-start
+  // A backend predating this optional kind rejects the whole request. Retry
+  // without it rather than block tafsir, translations or word by word.
+  if (
+    result.status === 'error' &&
+    result.reason === 'http_400' &&
+    kinds.includes('hafs_text') &&
+    kinds.length > 1
+  ) {
+    return loadManifest(
+      deps,
+      kinds.filter(kind => kind !== 'hafs_text'),
+      null,
+      null,
+    );
+  }
+  // @ai-end
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
     await deps.registry.setState({
