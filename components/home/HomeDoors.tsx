@@ -82,14 +82,18 @@ function Door({
       accessibilityLabel={`${title}. ${subtitle}`}
       style={[styles.door, {backgroundColor: colors.card}]}>
       {icon}
-      <Text style={[styles.title, {color: colors.text}]} numberOfLines={1}>
-        {title}
-      </Text>
-      <Text
-        style={[styles.subtitle, {color: colors.secondary}]}
-        numberOfLines={1}>
-        {subtitle}
-      </Text>
+      {/* A long title ("Adhkar before sleep") takes a second line; the words
+          sit at the bottom so both doors' lines still meet. */}
+      <View style={styles.words}>
+        <Text style={[styles.title, {color: colors.text}]} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text
+          style={[styles.subtitle, {color: colors.secondary}]}
+          numberOfLines={1}>
+          {subtitle}
+        </Text>
+      </View>
     </PressScale>
   );
 }
@@ -238,13 +242,17 @@ const styles = StyleSheet.create({
     borderRadius: PANEL_RADIUS,
     borderCurve: 'continuous',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  words: {
+    marginTop: moderateScale(11),
+    maxWidth: '100%',
   },
   icon: {
     width: ICON,
     height: ICON,
   },
   title: {
-    marginTop: moderateScale(11),
     maxWidth: '100%',
     fontFamily: 'Manrope-Bold',
     fontSize: moderateScale(15),
