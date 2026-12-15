@@ -4,7 +4,6 @@ import {
   Pressable,
   Text,
   View,
-  type AccessibilityActionEvent, // @ai
   type LayoutChangeEvent,
 } from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
@@ -42,12 +41,8 @@ import {
   VerseRowReflections,
   type UnitRowWord,
 } from './VerseUnitRowContent';
-import {
-  openReflectionAction,
-  ReflectionLinkContext,
-  type ReflectionLink,
-  type RegisterReflectionLink,
-} from '@/components/mushaf/reflectionLinkAction';
+import {ReflectionLinkContext} from '@/components/mushaf/reflectionLinkAction';
+import {useReflectionLinkActions} from '@/components/mushaf/useReflectionLinkActions';
 // @ai-end
 import {
   getEffectiveTranslationId,
@@ -301,48 +296,8 @@ export const VerseItem = memo<VerseItemProps>(
     const [selectedUnitWord, setSelectedUnitWord] =
       useState<UnitRowWord | null>(null);
 
-    // @ai-start
-    // RFC-018: VoiceOver reads this row as one element, so the inline
-    // reflection's link cannot be reached inside it; the row offers it as a
-    // custom action instead (reflectionLinkAction.ts), one per ayah card: a
-    // merged rewayah row holds a card for each Hafs verse it owns.
-    const [reflectionLinks, setReflectionLinks] = useState<
-      ReadonlyMap<string, ReflectionLink>
-    >(() => new Map());
-    const registerReflectionLink = useCallback<RegisterReflectionLink>(link => {
-      setReflectionLinks(current =>
-        new Map(current).set(openReflectionAction(link.verseKey), link),
-      );
-      return () =>
-        setReflectionLinks(current => {
-          const name = openReflectionAction(link.verseKey);
-          if (current.get(name) !== link) return current;
-          const next = new Map(current);
-          next.delete(name);
-          return next;
-        });
-    }, []);
-    const reflectionActions = useMemo(() => {
-      if (reflectionLinks.size === 0) return undefined;
-      // Several cards: name the ayah, so the actions can be told apart.
-      const several = reflectionLinks.size > 1;
-      return [...reflectionLinks].map(([name, link]) => ({
-        name,
-        label: several
-          ? `${link.label} (${link.verseKey
-              .split(':')
-              .map(part => localizeDigits(part))
-              .join(':')})`
-          : link.label,
-      }));
-    }, [reflectionLinks]);
-    const handleAccessibilityAction = useCallback(
-      (event: AccessibilityActionEvent) => {
-        reflectionLinks.get(event.nativeEvent.actionName)?.open();
-      },
-      [reflectionLinks],
-    );
-    // @ai-end
+    // RFC-018: the inline reflection's link, as an action of this row.
+    const reflectionLinks = useReflectionLinkActions(); // @ai
 
     // Reset footnote and word highlight when cell is recycled by FlashList
     useEffect(() => {
@@ -731,8 +686,8 @@ export const VerseItem = memo<VerseItemProps>(
         style={containerStyle}
         onPress={handlePress}
         onLongPress={handleLongPress}
-        accessibilityActions={reflectionActions} // @ai
-        onAccessibilityAction={handleAccessibilityAction}>
+        accessibilityActions={reflectionLinks.accessibilityActions} // @ai
+        onAccessibilityAction={reflectionLinks.onAccessibilityAction}>
         {/* @ai — the unnumbered basmala row: no number, no actions */}
         {isUnnumbered ? null : (
           <View style={styles.verseInfoContainer}>
@@ -860,15 +815,15 @@ export const VerseItem = memo<VerseItemProps>(
         )}
         {/* ---> End Conditional Rendering <--- */}
         {/* RFC-018 — inline community-reflections slot, directly under the
-         *  Arabic line. Default-noop for Bayaan (no
-         *  branding.ayahCommunityReflectionsComponent wired → returns null).
+         *  Arabic line (Bayaan: the QuranReflect card; nothing without
+         *  branding.ayahCommunityReflectionsComponent).
          *  Mounted unconditionally here, which means it appears in ALL THREE
          *  VerseItem callers (player QuranView, ContinuousListView,
-         *  ReadingPageView) — intentional: a fork's reflections surface in
-         *  every verse-list context. The noop + the toggle/provider gates
-         *  inside the component keep it free for forks that don't opt in. */}
+         *  ReadingPageView) — intentional: reflections surface in every
+         *  verse-list context. With the toggle off (the default) a row pays
+         *  one store subscription; see AyahCommunityReflections.tsx. */}
         {/* @ai — the card hands its link to this row (a11y action) */}
-        <ReflectionLinkContext.Provider value={registerReflectionLink}>
+        <ReflectionLinkContext.Provider value={reflectionLinks.register}>
           <VerseRowReflections // @ai — a verse row: per Hafs verse it owns
             unitRow={unitRow} // @ai
             surahNumber={verse.surah_number}
