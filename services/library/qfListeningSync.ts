@@ -185,6 +185,8 @@ export async function claimListeningShare(
   today: number,
 ): Promise<number> {
   const current = await storage.owner();
+  // Accepted: listening while the UI shows signed out but the stored session
+  // survives counts for that sign-in, since restoring it is the same sign-in.
   if (
     current?.accountId === owner.accountId &&
     current.signIn === owner.signIn

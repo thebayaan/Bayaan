@@ -100,9 +100,13 @@ the account and a hash of the sign-in's session token), recorded once at the
 start of every account sync round. Every new sign-in, the same account's
 included, claims the device again, so nothing has to be cleaned up on
 sign-out. A sign-in only gets the days after the day it claimed the device:
-earlier history, the claim day itself and anything played while signed out
-may belong to someone else, so they still count on this device but never
-reach the account. This means existing users' listening from before the
+earlier history, the claim day itself and anything played under an earlier
+sign-in or with no stored session may belong to someone else, so they still
+count on this device but never reach the account. A share ends when the
+stored session ends (the next sign-in), not at every sign-out the UI shows:
+if the session survives in SecureStore (a failed callback, or a session clear
+that failed offline), the next launch restores the same sign-in, and
+listening in between counts for it. This means existing users' listening from before the
 update stays on their devices. The account's copy shows as soon as it signs
 in, offline too, and only while it is the signed-in account; explicit
 sign-out forgets it. The device's own history stays. Devices merge by absolute day number: the merged
