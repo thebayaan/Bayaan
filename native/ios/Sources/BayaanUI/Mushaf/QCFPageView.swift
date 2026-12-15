@@ -1327,6 +1327,9 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }()
 
         ctx.saveGState()
+        // CoreGraphics `saveGState()` does NOT save/restore `textMatrix`: reset to `.identity` so
+        // preceding `NSAttributedString.draw` (e.g. `drawBasmala`) never offsets QCF glyphs (`RC-06`).
+        ctx.textMatrix = .identity
         ctx.setShouldSmoothFonts(false)
         ctx.translateBy(x: 0, y: line.baseline)
         ctx.scaleBy(x: 1.0, y: -1.0)
@@ -1496,6 +1499,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
         if let dividerFont = banner.dividerFont, banner.dividerGlyph != 0 {
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.translateBy(x: centerX, y: centerY)
             ctx.scaleBy(x: 1, y: -0.85)
             ctx.setFillColor(dividerColor)
@@ -1510,6 +1514,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
             ctx.saveGState()
+            ctx.textMatrix = .identity
             ctx.translateBy(x: centerX, y: centerY)
             ctx.scaleBy(x: 1, y: -1)
             var gid = banner.nameGlyph
@@ -1553,7 +1558,11 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             attributes: [.font: ct, .foregroundColor: textColor, .paragraphStyle: para]
         )
         let sz = attr.size()
+        ctx.saveGState()
         attr.draw(in: CGRect(x: centerX - sz.width * 0.5, y: yTop + (lineHeight - sz.height) * 0.5, width: sz.width + 4, height: sz.height + 4))
+        ctx.restoreGState()
+        // `NSAttributedString.draw(in:)` mutates CoreGraphics `textMatrix`, which `restoreGState` does NOT undo.
+        ctx.textMatrix = .identity
     }
 }
 #endif

@@ -845,6 +845,7 @@ public final class StudioShareCardRenderer: Sendable {
                     let baselineY = CGFloat(divRect.y) + CTFontGetAscent(divFont)
                     let drawX = CGFloat(divRect.x) + (CGFloat(divRect.width) - adv.width) * 0.5
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     ctx.setFillColor(dividerColor)
                     ctx.translateBy(x: 0, y: baselineY)
                     ctx.scaleBy(x: 1, y: -1)
@@ -879,6 +880,7 @@ public final class StudioShareCardRenderer: Sendable {
                     ctx.saveGState()
                     ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     ctx.translateBy(x: centerX, y: divCenterY)
                     ctx.scaleBy(x: 1, y: -1)
                     var g = gid
@@ -1051,6 +1053,7 @@ public final class StudioShareCardRenderer: Sendable {
         var positions = spec.glyphs.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
 
         ctx.saveGState()
+        ctx.textMatrix = .identity
         ctx.translateBy(x: startX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
         ctx.setFillColor(color)

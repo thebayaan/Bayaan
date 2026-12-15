@@ -169,6 +169,7 @@ internal enum DigitalKhattBasmalaGlyphs {
         var positions = spec.glyphs.map { CGPoint(x: $0.x * scale, y: $0.y * scale) }
 
         ctx.saveGState()
+        ctx.textMatrix = .identity
         ctx.translateBy(x: startX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
         ctx.setFillColor(color)
@@ -871,6 +872,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let pageSize = pageAttr.size()
         let pageY = bounds.height - max(28, padBottom * 0.55)
         pageAttr.draw(at: CGPoint(x: (bounds.width - pageSize.width) * 0.5, y: pageY))
+        ctx.textMatrix = .identity
     }
 
     /// Computes exact glyph-run horizontal bounds for a single word (excluding trailing justified
@@ -1287,6 +1289,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                     let drawX = xOrigin + (lineWidth - scaledAdv.width) * 0.5
 
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     // Match Skia centered-page Yoga pixel rounding on opening pages 1-2 (`-1/3 pt`);
                     // full 15-line pages (`pageNumber > 2`) start at integer `padTop` with zero ornament shift (`[R4-03]`).
                     let ornamentYOffset: CGFloat = pageNumber <= 2 ? -(1.0 / 3.0) : 0
@@ -1323,6 +1326,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 ctx.saveGState()
                 ctx.beginTransparencyLayer(in: layerRect, auxiliaryInfo: nil)
                 ctx.saveGState()
+                ctx.textMatrix = .identity
                 // Match Skia `SkParagraph` centering rounding (`+1px @3x` = `+1/3 pt` down in screen Y).
                 ctx.translateBy(x: centerX, y: centerY + (1.0 / 3.0))
                 ctx.scaleBy(x: 1.0, y: -1.0)
@@ -1420,6 +1424,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         }
 
         ctx.saveGState()
+        ctx.textMatrix = .identity
         ctx.translateBy(x: slot.xShift, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
 

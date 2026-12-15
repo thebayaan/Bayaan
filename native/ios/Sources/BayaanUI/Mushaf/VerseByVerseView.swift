@@ -1393,6 +1393,7 @@ private final class ReadingSurahDividerCanvasUIView: UIView {
                     let drawX = xOrigin + (width - sAdv.width) * 0.5
 
                     ctx.saveGState()
+                    ctx.textMatrix = .identity
                     ctx.translateBy(x: centerX, y: centerY)
                     ctx.scaleBy(x: 1.0, y: 0.85)
                     ctx.translateBy(x: -centerX, y: -centerY)
@@ -1424,6 +1425,7 @@ private final class ReadingSurahDividerCanvasUIView: UIView {
                 ctx.saveGState()
                 ctx.beginTransparencyLayer(in: bounds, auxiliaryInfo: nil)
                 ctx.saveGState()
+                ctx.textMatrix = .identity
                 ctx.translateBy(x: centerX, y: centerY)
                 ctx.scaleBy(x: 1.0, y: -1.0)
                 ctx.setFillColor(nameColor.cgColor)
