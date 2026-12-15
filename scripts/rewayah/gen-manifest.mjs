@@ -13,8 +13,8 @@
  * then run gen-mushaf-tables-1441.mjs first.
  * @ai And for services/mushaf/mushafTablesIndoPak.generated.ts, IndoPak's own
  * pages and their line widths: it fails when the IndoPak layout DB, the
- * vendored widths or the data of mushafTables.generated.ts changed since that
- * module was generated: then run gen-mushaf-tables-indopak.mjs first.
+ * vendored or the measured widths or the data of mushafTables.generated.ts
+ * changed since that module was generated: then run gen-mushaf-tables-indopak.mjs first.
  *
  * Why: the app copies each bundled DB to an on-device file named
  * `<base>.<first 8 hex chars of sha256>.db`. A changed asset therefore gets a
@@ -67,13 +67,15 @@ const QCF_PAGES_FILE = 'data/mushaf/qcf/qcf-pages.json';
 // @ai-end
 // @ai-start
 // IndoPak's own pages and their line widths (gen-mushaf-tables-indopak.mjs),
-// made from the IndoPak layout DB and the vendored widths, and checked
+// made from the IndoPak layout DB and the vendored and measured widths, and checked
 // against TABLES_FILE. Its source lines have the form of TABLES_FILE's.
 const TABLES_INDOPAK_FILE = 'services/mushaf/mushafTablesIndoPak.generated.ts';
 const INDOPAK_LAYOUT_DB_FILE =
   'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
 const INDOPAK_WIDTHS_FILE =
   'scripts/indopak/sources/indopak_15_line_widths.json';
+const INDOPAK_MEASURED_WIDTHS_FILE =
+  'scripts/indopak/sources/indopak_15_line_widths_measured.json';
 // @ai-end
 // @ai-start
 // Bundled DBs the tables are not made from: the auxiliary DBs, which
@@ -202,12 +204,16 @@ function check1441Sources(tables1441Source, tablesSource) {
 // @ai-start
 /**
  * Fails when TABLES_INDOPAK_FILE was generated from another IndoPak layout DB
- * or other widths, or checked against other data of TABLES_FILE, than the
+ * or other widths (vendored or measured), or checked against other data of TABLES_FILE, than the
  * files here now.
  */
 function checkIndoPakSources(tablesIndoPakSource, tablesSource) {
   const current = new Map();
-  for (const file of [INDOPAK_LAYOUT_DB_FILE, INDOPAK_WIDTHS_FILE]) {
+  for (const file of [
+    INDOPAK_LAYOUT_DB_FILE,
+    INDOPAK_WIDTHS_FILE,
+    INDOPAK_MEASURED_WIDTHS_FILE,
+  ]) {
     const absPath = path.join(REPO_ROOT, file);
     if (!existsSync(absPath)) fail(`${file} not found`);
     current.set(path.basename(file), hashOfFile(absPath, 'sha256'));

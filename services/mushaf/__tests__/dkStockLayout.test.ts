@@ -312,8 +312,7 @@ describe('the widths of the centred lines', () => {
   });
 });
 
-// Every width of the two Madani tables as they were before IndoPak's own
-// lines were a line layout: 'indopak' leaves them as they are.
+// Every width of the two Madani tables: 'indopak' leaves them as they are.
 const MADANI_WIDTHS: Readonly<
   Record<'1421' | '1441', Readonly<Record<string, number>>>
 > = {
@@ -363,23 +362,23 @@ const MADANI_WIDTHS: Readonly<
     '2:6': 0.9,
     '2:7': 0.79,
     '2:8': 0.45,
-    '255:2': 0.74,
-    '528:9': 0.48,
-    '534:6': 0.7,
-    '545:6': 0.72,
-    '586:1': 0.8,
-    '593:2': 0.77,
-    '594:5': 0.65,
-    '600:10': 0.64,
-    '602:5': 0.6,
-    '602:11': 0.79,
-    '602:15': 0.49,
-    '603:10': 0.58,
-    '603:15': 0.56,
-    '604:4': 0.52,
-    '604:9': 0.51,
-    '604:14': 0.6,
-    '604:15': 0.45,
+    '255:2': 0.68,
+    '528:9': 0.45,
+    '534:6': 0.66,
+    '545:6': 0.66,
+    '586:1': 0.78,
+    '593:2': 0.74,
+    '594:5': 0.62,
+    '600:10': 0.63,
+    '602:5': 0.54,
+    '602:11': 0.73,
+    '602:15': 0.45,
+    '603:10': 0.57,
+    '603:15': 0.54,
+    '604:4': 0.48,
+    '604:9': 0.48,
+    '604:14': 0.58,
+    '604:15': 0.43,
   },
 };
 
@@ -414,15 +413,15 @@ describe("the widths of IndoPak's own lines", () => {
   it.each([
     [1, 2, 0.56],
     [2, 2, 0.56],
-    [255, 4, 0.9],
-    [498, 7, 0.7],
-    [610, 10, 0.7],
+    [255, 4, 0.77],
+    [467, 2, 0.83],
+    [610, 10, 0.68],
   ])('page %i line %i is %f of the line', (page, line, ratio) => {
     expect(stockLineWidthRatio(page, line, 'indopak')).toBe(ratio);
   });
 
-  it('are 1 on a line with no width of its own: 467:2, which the DB centres, and 604:15', () => {
-    expect(stockLineWidthRatio(467, 2, 'indopak')).toBe(1);
+  it('are 1 on a line with no width of its own: 498:7, which the DB does not centre, and 604:15', () => {
+    expect(stockLineWidthRatio(498, 7, 'indopak')).toBe(1);
     expect(stockLineWidthRatio(604, 15, 'indopak')).toBe(1);
     expect(stockLineWidthRatio(604, 15, '1421')).toBe(0.45);
   });

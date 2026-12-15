@@ -644,30 +644,30 @@ describe('a line of the stock layout', () => {
       expect(mockRuler.built).toHaveLength(0);
     });
 
-    it('narrows 498:7, a line wider than its width of 0.7, sideways', () => {
-      // 498:7 is 0.7 of the line: 11,480 units. 29 letters and 4 spaces are
+    it('narrows 467:2, a line wider than its width of 0.83, sideways', () => {
+      // 467:2 is 0.83 of the line: 13,612 units. 29 letters and 4 spaces are
       // 14,900.
       const text = words(6, 6, 6, 6, 5);
-      setPage(498, {text, number: 7});
+      setPage(467, {text, number: 2});
 
-      const [narrowed] = layoutOf(498);
-      expect(narrowed.xScale).toBeCloseTo(11480 / 14900, 12);
+      const [narrowed] = layoutOf(467);
+      expect(narrowed.xScale).toBeCloseTo(13612 / 14900, 12);
       expect(narrowed.xScale).toBeLessThan(1);
       expect(narrowed.fontSizeRatio).toBe(1);
       expect(narrowed.fontFeatures.size).toBe(0);
       expect(drawnUnits(text, narrowed) * (narrowed.xScale ?? NaN)).toBeCloseTo(
-        0.7 * STOCK_LINE_UNITS,
+        0.83 * STOCK_LINE_UNITS,
         6,
       );
     });
 
-    it('justifies 467:2, which has no width there, to the whole line', () => {
+    it('justifies 498:7, which has no width there, to the whole line', () => {
       // 31 letters and 5 spaces: 16,000 units. The 400 missing are 80 a
       // space.
       const text = words(5, 5, 5, 5, 5, 6);
-      setPage(467, {text, number: 2});
+      setPage(498, {text, number: 7});
 
-      const [filled] = layoutOf(467);
+      const [filled] = layoutOf(498);
       expect(filled.simpleSpacing).toBeCloseTo(180, 9);
       expect(filled.xScale).toBe(1);
       expect(drawnUnits(text, filled)).toBeCloseTo(STOCK_LINE_UNITS, 6);

@@ -52,12 +52,13 @@ const OUT_FILE = path.join(
   'services/mushaf/__fixtures__/indopakJustifierGolden.json',
 );
 // Whole pages: 1-3 (pages 1 and 2 with their widths, 2:2's basmala
-// among them, and a full page), 50 (an ordinary page), 369 (the most
-// narrowed line), 467 (467:2: centred in the line table but given no
-// width by the reference, so a full line), 498 (498:7: a full line the
-// reference gives 0.7), 548 (the most narrowed short line), 573 (a line
-// at 0.3), 604, 609 and 610 (the last Madani page number, and pages only
-// IndoPak has; 610 holds 10 lines).
+// among them, and a full page), 50 (an ordinary page), 369 (a much
+// narrowed full line), 467 (467:2: centred in the line table, which the
+// reference gives no width and the measured widths 0.83), 498 (498:7: a
+// full line the reference gives 0.7 and the measured widths none), 548 (a
+// narrowed short line), 573 (573:12, at 0.15 the most narrowed line), 604,
+// 609 and 610 (the last Madani page number, and pages only IndoPak has;
+// 610 holds 10 lines).
 const WHOLE_PAGES = new Set([
   1, 2, 3, 50, 369, 467, 498, 548, 573, 604, 609, 610,
 ]);

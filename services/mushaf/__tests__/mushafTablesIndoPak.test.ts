@@ -3,8 +3,10 @@
  * IndoPak's own 610 pages and the widths of their short lines
  * (mushafTablesIndoPak.generated.ts), read raw: the line codes of
  * PAGE_LINES_INDOPAK, in the code of mushafTables.generated.ts, and
- * INDOPAK_LINE_WIDTHS against the widths vendored from digitalkhatt.org
- * (scripts/indopak/sources/indopak_15_line_widths.json), both against the
+ * INDOPAK_LINE_WIDTHS against the widths measured on reference renderings
+ * of the pages (scripts/indopak/sources/indopak_15_line_widths_measured.json),
+ * and the widths vendored from digitalkhatt.org
+ * (scripts/indopak/sources/indopak_15_line_widths.json) against the
  * source's values, written out below; then decoded as the app decodes them
  * (loadPageLineRows('indopak'), buildMushafLayout('indopak')). Only the
  * generator's runs and the check of the DB's centred lines need the layout DB
@@ -36,6 +38,8 @@ import {verseIndexOfWord} from '../wordStore';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const GENERATOR = 'scripts/rewayah/gen-mushaf-tables-indopak.mjs';
 const WIDTHS_FILE = 'scripts/indopak/sources/indopak_15_line_widths.json';
+const MEASURED_FILE =
+  'scripts/indopak/sources/indopak_15_line_widths_measured.json';
 // The generator's other inputs.
 const LAYOUT_DB = 'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
 const TABLES_FILE = 'services/mushaf/mushafTables.generated.ts';
@@ -183,17 +187,18 @@ describe("IndoPak's own pages", () => {
     ]);
   });
 
-  it('centre 42 ayah lines, 1:2 among them', () => {
+  it('centre 43 ayah lines, 1:2 and 467:2 among them', () => {
     const centred = [...codes]
       .filter(([, code]) => isCentred(code))
       .map(([key]) => key);
-    expect(centred).toHaveLength(42);
+    expect(centred).toHaveLength(43);
     expect(centred).toContain('1:2');
+    expect(centred).toContain('467:2');
   });
 });
 
 describe('the widths of their short lines', () => {
-  it('are the 42 vendored from digitalkhatt.org, and the 14 of its rule for pages 1 and 2, sorted by page, then line', () => {
+  it('are the 42 measured on reference renderings, and the 14 of the rule for pages 1 and 2, sorted by page, then line', () => {
     expect(widthKeys).toHaveLength(56);
     expect(widthKeys).toEqual(
       [...widthKeys].sort(
@@ -205,13 +210,35 @@ describe('the widths of their short lines', () => {
     ) as Record<string, number>;
     expect(Object.keys(vendored)).toHaveLength(42);
     expect(vendored).toEqual(SOURCE_WIDTHS);
+    const measured = JSON.parse(
+      readFileSync(path.join(REPO_ROOT, MEASURED_FILE), 'utf8'),
+    ) as Record<string, number | null>;
+    // Every vendored line and 467:2; 498:7 with no width.
+    expect(Object.keys(measured).sort()).toEqual(
+      [...Object.keys(vendored), '467:2'].sort(),
+    );
+    expect(measured['498:7']).toBeNull();
     const afterPage2 = widthKeys.filter(key => pageOf(key) > 2);
-    expect(afterPage2).toEqual(Object.keys(vendored));
     expect(
       Object.fromEntries(
         afterPage2.map(key => [key, INDOPAK_LINE_WIDTHS[key]]),
       ),
-    ).toEqual(vendored);
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(measured).filter(([, width]) => width !== null),
+      ),
+    );
+    // In hundredths, and on 34 of the 41 vendored lines with a width
+    // narrower than the vendored one.
+    for (const key of afterPage2) {
+      const width = INDOPAK_LINE_WIDTHS[key];
+      expect(Math.round(width * 100) / 100).toBe(width);
+    }
+    expect(
+      afterPage2.filter(
+        key => key in vendored && INDOPAK_LINE_WIDTHS[key] < vendored[key],
+      ),
+    ).toHaveLength(34);
     // The rule (qurantext.service.ts:173-184): line 2 at 0.7 * 0.8, written
     // 0.56, and lines 3 to 8 at 0.7, on pages 1 and 2.
     const rule: Record<string, number> = {};
@@ -228,23 +255,21 @@ describe('the widths of their short lines', () => {
     ).toEqual(rule);
   });
 
-  it('sit after page 2 on the lines the codes centre and on 498:7; 2:2 is a basmala, and 467:2 has none', () => {
+  it('sit after page 2 on the lines the codes centre, and only there; 2:2 is a basmala', () => {
     expect(widthKeys.filter(key => !codes.has(key))).toEqual([]);
     // The basmala of page 2: the source justifies it as text, like 1:2.
     expect(codes.get('2:2')).toBe('*');
-    // The DB centres 467:2, which has no width: a full line.
-    expect(codes.get('467:2')).toMatch(/^[A-O]$/);
-    expect(widthKeys).not.toContain('467:2');
-    // The DB does not centre 498:7, which has a width.
+    // The DB centres 467:2: the reference pages draw it at 0.83.
+    expect(codes.get('467:2')).toMatch(/^[a-o]$/);
+    expect(INDOPAK_LINE_WIDTHS['467:2']).toBe(0.83);
+    // The DB does not centre 498:7: the reference pages draw it whole.
     expect(codes.get('498:7')).toMatch(/^[A-O]$/);
-    expect(INDOPAK_LINE_WIDTHS['498:7']).toBe(0.7);
-    // After page 2, every other width is on a centred line, and every
-    // centred line has a width.
+    expect(widthKeys).not.toContain('498:7');
     expect(
       widthKeys.filter(
         key => pageOf(key) > 2 && !isCentred(codes.get(key) ?? '#'),
       ),
-    ).toEqual(['498:7']);
+    ).toEqual([]);
     expect(
       [...codes]
         .filter(
@@ -257,7 +282,7 @@ describe('the widths of their short lines', () => {
 });
 
 // The ayah lines the layout DB centres (is_centered = 1), page by page: 43.
-// The generator keeps 42 of them centred: not 467:2, which has no width.
+// The generator keeps all of them centred.
 const DB_CENTRED_AYAH_LINES = [
   '1:2',
   '255:4',
@@ -399,12 +424,10 @@ describe("IndoPak's own pages, as the app decodes them", () => {
     expect(ayah610[ayah610.length - 1].last_word_id).toBe(83_668);
   });
 
-  it("centre 42 ayah rows: the DB's centred lines but 467:2", () => {
+  it("centre 43 ayah rows: the DB's centred lines", () => {
     const centred = ayahRows.filter(row => row.is_centered === 1).map(rowKey);
-    expect(centred).toHaveLength(42);
-    expect(centred).toEqual(
-      DB_CENTRED_AYAH_LINES.filter(key => key !== '467:2'),
-    );
+    expect(centred).toHaveLength(43);
+    expect(centred).toEqual(DB_CENTRED_AYAH_LINES);
   });
 
   (hasNodeSqlite() ? it : it.skip)(
@@ -452,7 +475,13 @@ describe("IndoPak's own pages, as the app decodes them", () => {
     let repo = '';
     beforeEach(() => {
       repo = mkdtempSync(path.join(os.tmpdir(), 'indopak-tables-'));
-      for (const file of [GENERATOR, LAYOUT_DB, WIDTHS_FILE, TABLES_FILE]) {
+      for (const file of [
+        GENERATOR,
+        LAYOUT_DB,
+        WIDTHS_FILE,
+        MEASURED_FILE,
+        TABLES_FILE,
+      ]) {
         mkdirSync(path.dirname(path.join(repo, file)), {recursive: true});
         copyFileSync(path.join(REPO_ROOT, file), path.join(repo, file));
       }
@@ -519,6 +548,28 @@ describe("IndoPak's own pages, as the app decodes them", () => {
       expect(result.status).toBe(1);
       expect(result.stderr).toContain(
         `[gen-mushaf-tables-indopak] ${WIDTHS_FILE}: 50:2 is a basmallah line, not an ayah line`,
+      );
+    });
+
+    it('refuses measured widths that leave out a line, or take a line away but 498:7', () => {
+      const file = path.join(repo, MEASURED_FILE);
+      const measured = JSON.parse(readFileSync(file, 'utf8'));
+      const {'467:2': _left, ...without} = measured;
+      writeFileSync(file, JSON.stringify(without, null, 2) + '\n');
+      let result = generate();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `[gen-mushaf-tables-indopak] ${MEASURED_FILE}: not the lines of ${WIDTHS_FILE} and 467:2`,
+      );
+
+      writeFileSync(
+        file,
+        JSON.stringify({...measured, '255:4': null}, null, 2) + '\n',
+      );
+      result = generate();
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `[gen-mushaf-tables-indopak] ${MEASURED_FILE}: 255:4: no width, but only 498:7 has none`,
       );
     });
   },

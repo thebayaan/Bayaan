@@ -4,11 +4,12 @@
 // code of mushafTables.generated.ts, whose verse index they share, and the
 // widths of their short lines. services/mushaf/mushafTables.ts decodes the
 // lines on first use; dkStockLayout.ts reads the widths.
-// Generated from these files (sha256: the layout DB, the widths, and the
+// Generated from these files (sha256: the layout DB, the two widths, and the
 // data of mushafTables.generated.ts without its header); gen-manifest.mjs
 // fails when one of them changes:
 //   3b11a70d542541cfd6987e7b45117f7559d8cc67a834e12cc628ce634f6a1921 qudratullah-indopak-15-lines.db
 //   71f91122a8f7e1adcf099547ca20efcc3a397bc5e5a5dcae1ecac65acdb36e66 indopak_15_line_widths.json
+//   282dcc735216f47c2378e02562a77868c6ad50abe9b8e84b7e70b6223f4f823d indopak_15_line_widths_measured.json
 //   b332b2c8769d2b5417964021462f7f81f4fdc391b74cace69d7d0909dda8f6ad mushafTables.generated.ts
 
 // One string for each page, one character for each line: # a surah
@@ -480,7 +481,7 @@ export const PAGE_LINES_INDOPAK: readonly string[] = [
   'JIJJIHKJJJJJIJJ',
   'JJIHHHIKGIIHKGG',
   'JKIIJIIHIHHHHGI',
-  'II#*JIMJHGJIFIH',
+  'Ii#*JIMJHGJIFIH',
   'HGHIHIGJHJJJJJI',
   'KHIJHIIIIHHIHII',
   'HIIIHIHIIJJIIHI',
@@ -627,7 +628,8 @@ export const PAGE_LINES_INDOPAK: readonly string[] = [
 ];
 
 // The width of a line as a share of the full line, "page:line" (both from 1):
-// digitalkhatt.org's indoPak15LineWidths (42) and its rule for pages 1-2 (14).
+// measured on reference renderings of the pages (42), and digitalkhatt.org's
+// rule for pages 1-2 (14).
 export const INDOPAK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '1:2': 0.56,
   '1:3': 0.7,
@@ -643,46 +645,46 @@ export const INDOPAK_LINE_WIDTHS: Readonly<Record<string, number>> = {
   '2:6': 0.7,
   '2:7': 0.7,
   '2:8': 0.7,
-  '255:4': 0.9,
-  '312:4': 0.6,
-  '331:12': 0.7,
-  '349:15': 0.9,
-  '396:8': 0.7,
-  '417:15': 0.8,
-  '440:7': 0.5,
-  '452:11': 0.8,
-  '495:11': 0.8,
-  '498:7': 0.7,
-  '510:15': 0.6,
-  '523:8': 0.8,
-  '528:11': 0.7,
-  '531:7': 0.7,
-  '548:15': 0.5,
-  '554:9': 0.7,
-  '569:10': 0.8,
-  '573:12': 0.3,
-  '576:2': 0.5,
-  '577:15': 0.5,
-  '580:5': 0.7,
-  '581:15': 0.5,
-  '584:2': 0.3,
-  '590:10': 0.8,
-  '591:11': 0.5,
-  '592:8': 0.7,
-  '594:2': 0.8,
-  '595:3': 0.6,
-  '596:4': 0.7,
-  '596:15': 0.6,
-  '598:9': 0.8,
-  '599:15': 0.5,
+  '255:4': 0.77,
+  '312:4': 0.64,
+  '331:12': 0.62,
+  '349:15': 0.78,
+  '396:8': 0.62,
+  '417:15': 0.73,
+  '440:7': 0.39,
+  '452:11': 0.77,
+  '467:2': 0.83,
+  '495:11': 0.68,
+  '510:15': 0.49,
+  '523:8': 0.66,
+  '528:11': 0.66,
+  '531:7': 0.72,
+  '548:15': 0.56,
+  '554:9': 0.59,
+  '569:10': 0.72,
+  '573:12': 0.15,
+  '576:2': 0.42,
+  '577:15': 0.44,
+  '580:5': 0.56,
+  '581:15': 0.38,
+  '584:2': 0.24,
+  '590:10': 0.63,
+  '591:11': 0.37,
+  '592:8': 0.51,
+  '594:2': 0.79,
+  '595:3': 0.57,
+  '596:4': 0.68,
+  '596:15': 0.44,
+  '598:9': 0.78,
+  '599:15': 0.49,
   '602:2': 0.5,
   '602:15': 0.5,
-  '605:10': 0.5,
-  '606:2': 0.5,
-  '606:9': 0.8,
-  '606:15': 0.7,
-  '609:11': 0.7,
-  '609:15': 0.7,
+  '605:10': 0.43,
+  '606:2': 0.49,
+  '606:9': 0.73,
+  '606:15': 0.73,
+  '609:11': 0.65,
+  '609:15': 0.56,
   '610:5': 0.5,
-  '610:10': 0.7,
+  '610:10': 0.68,
 };

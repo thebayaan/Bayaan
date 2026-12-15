@@ -57,10 +57,11 @@ const PAGES = [1, 2, 3, 50, 604, 605, 609, 610];
 // Every line text of IndoPak's 610 pages under dk_indopak, once the IndoPak
 // words have loaded: how many, and the SHA-256 of their JSON (printed with
 // BASELINE_PRINT=1 once IndoPak's own pages were served, with INDOPAK_OWN_PAGES
-// true).
+// true; printed again when the basmala lines lost verse 1:1's end mark, the
+// one change: 0a394ad3 before).
 const PINNED_LINES = {
   lineCount: 9131,
-  lines: '0a394ad33a64855e5bf2577a3f2ed60537a002fbb3513c9f7a61e585777ac1c3',
+  lines: '23ccaae2d5e702c7c9ccd6de628880caafb47a81769c9ebe9384b1d88f8644cc',
 };
 
 function readAll(base: string, sql: string): Record<string, unknown>[] {
@@ -155,7 +156,9 @@ const linesOf = (page: number): DKLine[] => dk.getPageLines(page);
       const indopakKey = dk.getLayoutIdentityKey();
       expect(indopakKey).toBe(getIndoPakTextIdentityKey());
       expect(indopakKey).toBe(
-        `${getRewayahDataIdentityKey('hafs', 'indopak')}.${indopakKey?.split('.').pop()}`,
+        `${getRewayahDataIdentityKey('hafs', 'indopak')}.${indopakKey
+          ?.split('.')
+          .pop()}`,
       );
       expect(indopakKey).toMatch(/\.indopak-[0-9a-f]{8}$/);
       const indopakVersion = dk.getCacheVersion();

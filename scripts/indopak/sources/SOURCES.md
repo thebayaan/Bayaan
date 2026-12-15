@@ -93,14 +93,28 @@ and 2 have no entry: the source sets their lines 2 to 8 by a rule (line 2 at
 0.7 × 0.8, lines 3 to 8 at 0.7), which `gen-mushaf-tables-indopak.mjs`
 applies itself, writing line 2's width as 0.56.
 
+### The measured widths
+
+`indopak_15_line_widths_measured.json` is not vendored: it holds the widths
+of the same lines measured on reference renderings of all 610 pages of this
+IndoPak layout in the DigitalKhatt IndoPak typeface (2026-12-15), and the
+app draws these in place of the vendored ones. Each is the line's ink width
+as a share of a full line's, to a hundredth. The rendered pages draw most of
+these lines narrower than the vendored widths say (255:4 at 0.77, not 0.9);
+they centre 467:2 (at 0.83) and draw 498:7 as a full line, so 498:7 is
+written `null`. It names the 42 vendored lines and 467:2, and nothing else.
+With these widths every centred line meets the rendered
+pages to within 0.5% of the line width, word by word.
+
 `gen-mushaf-tables-indopak.mjs` writes the widths, with the pages and lines
 of `data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db`, into
 `services/mushaf/mushafTablesIndoPak.generated.ts`. It fails unless every
-width is on an ayah line (or on 2:2, the basmala of page 2) and, after page
-2, the lines the DB centres are the lines with a width, but for two: 467:2,
-centred in the DB with no width, which the tables leave uncentred, so that it
-is justified to the full line, as the source does, and 498:7, not centred in
-the DB, which keeps its width of 0.7, as in the source.
+vendored width is on an ayah line (or on 2:2, the basmala of page 2) and,
+after page 2, the lines the DB centres are the lines with a vendored width,
+but for two: 467:2, centred in the DB with no width, and 498:7, not centred
+in the DB, with a width of 0.7. The measured widths settle both, as above:
+after page 2 the tables give a width to the lines the DB centres, and only
+to them, and centre them.
 
 ## The pages and line breaks
 

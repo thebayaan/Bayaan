@@ -91,20 +91,20 @@ describe('QuranTextService line widths', () => {
     expect(width(604, 14)).toBe(0.43);
   });
 
-  it("gives IndoPak's own lines the reference's widths, in either family", () => {
+  it("gives IndoPak's own lines their measured widths, in either family", () => {
     mockServedLineLayout = 'indopak';
-    // 255:4: 0.9 in INDOPAK_LINE_WIDTHS, the reference's; no Madani table
-    // has it.
+    // 255:4: 0.77 in INDOPAK_LINE_WIDTHS, measured on the reference
+    // renderings; no Madani table has it.
     const width = (fontFamily?: string) =>
       quranTextService.getLineInfo(255, 3, fontFamily).lineWidthRatio;
     setStockDrawingSupported(true);
-    expect(width('DigitalKhattIndoPak')).toBe(0.9);
-    expect(width('DigitalKhattV2')).toBe(0.9);
+    expect(width('DigitalKhattIndoPak')).toBe(0.77);
+    expect(width('DigitalKhattV2')).toBe(0.77);
     // The older path reads the same widths.
     setStockDrawingSupported(false);
-    expect(width('DigitalKhattIndoPak')).toBe(0.9);
-    expect(width('DigitalKhattV2')).toBe(0.9);
-    expect(width()).toBe(0.9);
+    expect(width('DigitalKhattIndoPak')).toBe(0.77);
+    expect(width('DigitalKhattV2')).toBe(0.77);
+    expect(width()).toBe(0.77);
     // The Madani widths are not read on them.
     expect(quranTextService.getLineInfo(600, 9).lineWidthRatio).toBe(1);
 

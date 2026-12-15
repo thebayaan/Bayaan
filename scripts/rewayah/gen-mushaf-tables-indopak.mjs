@@ -18,10 +18,13 @@
  *  - scripts/indopak/sources/indopak_15_line_widths.json, the widths
  *    digitalkhatt.org gives the short lines, which
  *    scripts/indopak/vendor-indopak-text.mjs writes (see SOURCES.md there);
+ *  - scripts/indopak/sources/indopak_15_line_widths_measured.json, the
+ *    widths of the same lines measured on reference renderings of the 610
+ *    pages (see SOURCES.md there), which the app draws in their place;
  *  - the verse index in the data of mushafTables.generated.ts, so run this
  *    script after gen-mushaf-tables.mjs, then gen-manifest.mjs.
- * The module records the sha256 of the DB, of the widths and of the data of
- * mushafTables.generated.ts. gen-manifest.mjs fails when one of them changed
+ * The module records the sha256 of the DB, of both widths files and of the
+ * data of mushafTables.generated.ts. gen-manifest.mjs fails when one of them changed
  * (so every release build does, see package.json), and records the sha256 of
  * the module without its header (the comment lines that name those files) as
  * MUSHAF_TABLES_INDOPAK_SHA256. services/mushaf/__tests__/ holds the checks:
@@ -43,14 +46,18 @@
  *    and nowhere else;
  *  - every width is on an ayah line, but for the basmala of page 2;
  *  - outside pages 1 and 2, the ayah lines the DB centres are the lines with
- *    a width, but for 467:2 (centred, with no width) and 498:7 (a width, not
- *    centred).
+ *    a vendored width, but for 467:2 (centred, with no width) and 498:7 (a
+ *    width, not centred);
+ *  - the measured widths name every one of those lines, 467:2 with a width
+ *    and 498:7 with none (null): the reference pages centre 467:2 and draw
+ *    498:7 as a full line. So after pages 1 and 2 the lines with a width are
+ *    the lines the DB centres.
  *
  * Pages 1 and 2 have no entry in the widths: they take the widths the source
  * gives them by a rule (qurantext.service.ts:173-184), line 2 at 0.7 x 0.8,
- * written 0.56, and lines 3 to 8 at 0.7. A line is centred where the DB
- * centres it and it has a width, so 467:2 is justified to the full line, as
- * the source does.
+ * written 0.56, and lines 3 to 8 at 0.7. After them every width is the
+ * measured one. A line is centred where the DB centres it and it has a
+ * width.
  *
  * Needs Node >= 22.13 (node:sqlite). No other dependency.
  */
@@ -67,6 +74,8 @@ const REPO_ROOT = path.resolve(
 );
 const SOURCE_DB = 'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
 const WIDTHS_FILE = 'scripts/indopak/sources/indopak_15_line_widths.json';
+const MEASURED_FILE =
+  'scripts/indopak/sources/indopak_15_line_widths_measured.json';
 const TABLES_FILE = 'services/mushaf/mushafTables.generated.ts';
 const OUT_FILE = 'services/mushaf/mushafTablesIndoPak.generated.ts';
 
@@ -267,24 +276,30 @@ function readPages(rows, tables) {
   return pages;
 }
 
-/** The vendored widths, {"page:line": width}, as a Map. */
-function readWidths(text) {
+/**
+ * The widths of a widths file, {"page:line": width}, as a Map. With
+ * `allowNull`, a width may be null: the line has none.
+ */
+function readWidths(text, file = WIDTHS_FILE, allowNull = false) {
   let data;
   try {
     data = JSON.parse(text);
   } catch (error) {
-    fail(`${WIDTHS_FILE}: ${error.message}`);
+    fail(`${file}: ${error.message}`);
   }
   if (data === null || typeof data !== 'object' || Array.isArray(data)) {
-    fail(`${WIDTHS_FILE}: not an object`);
+    fail(`${file}: not an object`);
   }
   const widths = new Map();
   for (const [key, width] of Object.entries(data)) {
     if (!/^[1-9]\d*:[1-9]\d*$/.test(key)) {
-      fail(`${WIDTHS_FILE}: ${key} is not "page:line"`);
+      fail(`${file}: ${key} is not "page:line"`);
     }
-    if (typeof width !== 'number' || !(width > 0 && width <= 1)) {
-      fail(`${WIDTHS_FILE}: ${key}: ${width} is not a share of a line`);
+    if (
+      !(width === null && allowNull) &&
+      (typeof width !== 'number' || !(width > 0 && width <= 1))
+    ) {
+      fail(`${file}: ${key}: ${width} is not a share of a line`);
     }
     widths.set(key, width);
   }
@@ -297,10 +312,10 @@ const byPageThenLine = (a, b) => pageOf(a) - pageOf(b) || lineOf(a) - lineOf(b);
 
 /**
  * Every width, "page:line" to a share of the line, sorted by page, then
- * line: the vendored ones, checked against the lines, and the rule's for
- * pages 1 and 2.
+ * line: the measured ones, in place of the vendored ones, both checked
+ * against the lines, and the rule's for pages 1 and 2.
  */
-function lineWidths(pages, vendored) {
+function lineWidths(pages, vendored, measured) {
   const lineAt = key => pages[pageOf(key) - 1]?.[lineOf(key) - 1];
   for (const key of vendored.keys()) {
     if (FIRST_PAGES.includes(pageOf(key))) {
@@ -331,7 +346,26 @@ function lineWidths(pages, vendored) {
     fail(`lines with a width, not centred: ${notCentred.join(' ') || 'none'}`);
   }
 
-  const widths = new Map(vendored);
+  // Every vendored line and 467:2 measured; 498:7, and only it, with none.
+  const expected = [...vendored.keys(), ...CENTRED_WITHOUT_WIDTH]
+    .sort(byPageThenLine)
+    .join(' ');
+  if ([...measured.keys()].sort(byPageThenLine).join(' ') !== expected) {
+    fail(`${MEASURED_FILE}: not the lines of ${WIDTHS_FILE} and 467:2`);
+  }
+  for (const [key, width] of measured) {
+    if ((width === null) !== WIDTH_NOT_CENTRED.includes(key)) {
+      fail(
+        `${MEASURED_FILE}: ${key}: ${width === null ? 'no width' : width}, ` +
+          `but only ${WIDTH_NOT_CENTRED.join(' ')} has none`,
+      );
+    }
+    if (width !== null && Math.round(width * 100) / 100 !== width) {
+      fail(`${MEASURED_FILE}: ${key}: ${width} is not in hundredths`);
+    }
+  }
+
+  const widths = new Map([...measured].filter(([, width]) => width !== null));
   for (const page of FIRST_PAGES) {
     for (let line = 2; line <= FIRST_PAGES_LAST_LINE; line++) {
       const key = `${page}:${line}`;
@@ -368,7 +402,7 @@ function pageLineCodes(pages, widths) {
   );
 }
 
-function render(codes, widths, vendoredCount, sources) {
+function render(codes, widths, measuredCount, sources) {
   return [
     '// AUTO-GENERATED by scripts/rewayah/gen-mushaf-tables-indopak.mjs. Do not edit by hand.',
     '//',
@@ -376,7 +410,7 @@ function render(codes, widths, vendoredCount, sources) {
     '// code of mushafTables.generated.ts, whose verse index they share, and the',
     '// widths of their short lines. services/mushaf/mushafTables.ts decodes the',
     '// lines on first use; dkStockLayout.ts reads the widths.',
-    '// Generated from these files (sha256: the layout DB, the widths, and the',
+    '// Generated from these files (sha256: the layout DB, the two widths, and the',
     '// data of mushafTables.generated.ts without its header); gen-manifest.mjs',
     '// fails when one of them changes:',
     ...sources.map(([file, hash]) => `//   ${hash} ${path.basename(file)}`),
@@ -388,7 +422,8 @@ function render(codes, widths, vendoredCount, sources) {
     '];',
     '',
     '// The width of a line as a share of the full line, "page:line" (both from 1):',
-    `// digitalkhatt.org's indoPak15LineWidths (${vendoredCount}) and its rule for pages 1-2 (${widths.size - vendoredCount}).`,
+    `// measured on reference renderings of the pages (${measuredCount}), and digitalkhatt.org's`,
+    `// rule for pages 1-2 (${widths.size - measuredCount}).`,
     'export const INDOPAK_LINE_WIDTHS: Readonly<Record<string, number>> = {',
     ...[...widths].map(([key, width]) => `  '${key}': ${width},`),
     '};',
@@ -401,19 +436,27 @@ function main() {
   const unknown = args.filter(a => a !== '--check');
   if (unknown.length > 0) fail(`unknown argument(s): ${unknown.join(' ')}`);
 
-  for (const file of [SOURCE_DB, WIDTHS_FILE, TABLES_FILE]) {
+  for (const file of [SOURCE_DB, WIDTHS_FILE, MEASURED_FILE, TABLES_FILE]) {
     if (!existsSync(path.join(REPO_ROOT, file))) fail(`${file} not found`);
   }
   const dbBytes = readFileSync(path.join(REPO_ROOT, SOURCE_DB));
   const widthsBytes = readFileSync(path.join(REPO_ROOT, WIDTHS_FILE));
+  const measuredBytes = readFileSync(path.join(REPO_ROOT, MEASURED_FILE));
   const tablesSource = readFileSync(path.join(REPO_ROOT, TABLES_FILE), 'utf8');
 
   const pages = readPages(readRows(), readTables(tablesSource));
   const vendored = readWidths(widthsBytes.toString('utf8'));
-  const widths = lineWidths(pages, vendored);
-  const rendered = render(pageLineCodes(pages, widths), widths, vendored.size, [
+  const measured = readWidths(
+    measuredBytes.toString('utf8'),
+    MEASURED_FILE,
+    true,
+  );
+  const widths = lineWidths(pages, vendored, measured);
+  const measuredCount = [...measured.values()].filter(w => w !== null).length;
+  const rendered = render(pageLineCodes(pages, widths), widths, measuredCount, [
     [SOURCE_DB, sha256(dbBytes)],
     [WIDTHS_FILE, sha256(widthsBytes)],
+    [MEASURED_FILE, sha256(measuredBytes)],
     [TABLES_FILE, sha256(dataOf(tablesSource))],
   ]);
   const outPath = path.join(REPO_ROOT, OUT_FILE);

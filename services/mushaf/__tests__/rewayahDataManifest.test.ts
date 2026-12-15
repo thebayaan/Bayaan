@@ -174,11 +174,14 @@ describe('rewayahDataManifest (contract C4)', () => {
   });
 
   describe('in a copy of the scripts', () => {
-    // IndoPak's sources: the layout DB of its pages, and the vendored widths.
+    // IndoPak's sources: the layout DB of its pages, the vendored widths and
+    // the measured ones.
     const INDOPAK_LAYOUT =
       'data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db';
     const INDOPAK_WIDTHS =
       'scripts/indopak/sources/indopak_15_line_widths.json';
+    const INDOPAK_MEASURED_WIDTHS =
+      'scripts/indopak/sources/indopak_15_line_widths_measured.json';
     let root = '';
     let assetDir = '';
     let script = '';
@@ -196,6 +199,7 @@ describe('rewayahDataManifest (contract C4)', () => {
       for (const [file, content] of [
         [INDOPAK_LAYOUT, 'the IndoPak layout'],
         [INDOPAK_WIDTHS, 'the IndoPak widths'],
+        [INDOPAK_MEASURED_WIDTHS, 'the measured IndoPak widths'],
       ]) {
         mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
         writeFileSync(path.join(root, file), content);
@@ -279,9 +283,11 @@ describe('rewayahDataManifest (contract C4)', () => {
           'mushafTablesIndoPak.generated.ts',
         ),
         [
-          ...[INDOPAK_LAYOUT, INDOPAK_WIDTHS].map(
+          ...[INDOPAK_LAYOUT, INDOPAK_WIDTHS, INDOPAK_MEASURED_WIDTHS].map(
             file =>
-              `//   ${hashOf(readFileSync(path.join(root, file)))} ${path.basename(file)}`,
+              `//   ${hashOf(
+                readFileSync(path.join(root, file)),
+              )} ${path.basename(file)}`,
           ),
           `//   ${hashOf(tables)} mushafTables.generated.ts`,
           '',
@@ -440,7 +446,7 @@ describe('rewayahDataManifest (contract C4)', () => {
       );
     });
 
-    it.each([INDOPAK_LAYOUT, INDOPAK_WIDTHS])(
+    it.each([INDOPAK_LAYOUT, INDOPAK_WIDTHS, INDOPAK_MEASURED_WIDTHS])(
       'fails every run once %s changes, until the IndoPak lines are generated again',
       file => {
         expect(run().status).toBe(0);
@@ -454,7 +460,9 @@ describe('rewayahDataManifest (contract C4)', () => {
         for (const stale of [run(), run('--check')]) {
           expect(stale.status).toBe(1);
           expect(stale.stderr).toContain(
-            `mushafTablesIndoPak.generated.ts is stale: ${path.basename(file)} changed`,
+            `mushafTablesIndoPak.generated.ts is stale: ${path.basename(
+              file,
+            )} changed`,
           );
         }
 

@@ -66,4 +66,4 @@ export const MUSHAF_TABLES_1441_SHA256 =
 // without its header): IndoPak's own 610 pages and their line widths. It
 // names that layout in the data identity keys in the same way.
 export const MUSHAF_TABLES_INDOPAK_SHA256 =
-  '3ff81c3a21df7cd1c274107183fc069916931deb448fd6808fe829a05ecfa1af';
+  'd6022b3a91d336f37a297dd58649bb3a617a2e7865ff7e42762d91edc7b10b2e';
