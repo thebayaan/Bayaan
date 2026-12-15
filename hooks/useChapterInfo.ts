@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {currentLanguage} from '@/i18n/language';
+import {chapterLanguage} from '@/services/content/chapterLanguage';
 import {bundledChapter, type ChapterInfo} from '@/services/content/chapterInfo';
 import {
   installedChapter,
@@ -9,7 +9,7 @@ import {
 // Reading a sheet never starts an install. Show the bundle while SQLite opens.
 export function useChapterInfo(
   chapter: number,
-  language: string = currentLanguage,
+  language: string = chapterLanguage,
 ): ChapterInfo | null {
   const [result, setResult] = useState<{
     chapter: number;

@@ -50,8 +50,19 @@ interface MockState {
 
 let mockState: MockState;
 
-jest.mock('@/i18n/language', () => ({currentLanguage: 'it'}));
-jest.mock('expo-sqlite', () => ({openDatabaseAsync: jest.fn()}));
+jest.mock('@/i18n/language', () => ({
+  currentLanguage: 'en',
+  getLanguagePreference: () => 'system',
+}));
+jest.mock('expo-localization', () => ({
+  getLocales: () => [{languageCode: 'it'}],
+}));
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: async () => ({
+    execAsync: jest.fn(),
+    getAllAsync: async () => [],
+  }),
+}));
 // Only AppState is replaced; everything else falls through to the real module.
 jest.mock('react-native', () =>
   Object.create(jest.requireActual('react-native'), {

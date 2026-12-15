@@ -1,6 +1,11 @@
 import * as SQLite from 'expo-sqlite';
 import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
-import type {ContentInstaller, ContentMeta, QfSnapshot} from '@/types/content';
+import type {
+  ContentInstaller,
+  ContentMeta,
+  Manifest,
+  QfSnapshot,
+} from '@/types/content';
 import {chapterKeys, type ChapterInfo} from './chapterInfo';
 import {keyFor} from './contentKeys';
 
@@ -82,6 +87,28 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
       throw new Error('incomplete_chapter_info');
   }
   return rows;
+}
+
+// A crash can commit the payload before content_local records the install.
+// The engine cannot see that copy to purge it; reconcile on successful checks.
+export async function purgeUnlistedChapters(manifest: Manifest) {
+  if (manifest.paused) return;
+  const active = new Set(
+    manifest.resources
+      .filter(
+        entry => entry.kind === 'chapter_info' && entry.status === 'active',
+      )
+      .map(entry => entry.key),
+  );
+  const stored = await (
+    await database()
+  ).getAllAsync<{resource_key: string}>(
+    'SELECT DISTINCT resource_key FROM chapter_infos',
+  );
+  for (const {resource_key} of stored) {
+    if (!active.has(resource_key))
+      await chapterInfoInstaller.remove(resource_key);
+  }
 }
 
 const DELETE = 'DELETE FROM chapter_infos WHERE resource_key = ?';

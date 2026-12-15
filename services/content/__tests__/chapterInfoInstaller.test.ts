@@ -3,12 +3,18 @@ import {
   chapterInfoInstaller as installer,
   installedChapter,
   onChapterChange,
+  purgeUnlistedChapters,
 } from '../chapterInfoInstaller';
 import type {ContentEnvelope} from '@/types/content';
 
 let mockRows = new Map<string, ChapterInfo>();
 const mockDb = {
   execAsync: jest.fn(),
+  async getAllAsync() {
+    return [...new Set([...mockRows.keys()].map(id => id.split('/')[0]))].map(
+      resource_key => ({resource_key}),
+    );
+  },
   async getFirstAsync(_: string, [key, chapter]: [string, number]) {
     return mockRows.get(`${key}/${chapter}`) ?? null;
   },
@@ -84,6 +90,21 @@ it('credits the installed English edition for both Italian gaps and refreshes on
   expect(mockRows.size).toBe(0);
   expect(changed).toHaveBeenCalledTimes(4);
   stop();
+});
+
+it('removes an unregistered copy on withdrawal, not while paused', async () => {
+  const en = edition(58);
+  await installer.install(en.key, en, undefined);
+  const manifest = {
+    format: 1 as const,
+    generated_at: 'x',
+    paused: true,
+    resources: [],
+  };
+  await purgeUnlistedChapters(manifest);
+  expect(mockRows.size).toBe(114);
+  await purgeUnlistedChapters({...manifest, paused: false});
+  expect(mockRows.size).toBe(0);
 });
 
 it('rejects a wrong edition, new gap or duplicate before deleting an installed copy', async () => {
