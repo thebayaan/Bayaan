@@ -1381,6 +1381,25 @@ describe('QfSettingsSyncCoordinator', () => {
     await device.resumed.value.deactivate();
   });
 
+  test('a non-default value set during the pull still uploads', async () => {
+    const device = await upgradedDevice({local: false});
+    const read = device.api.getDocument.getMockImplementation()!;
+    device.api.getDocument.mockImplementation(async (token, key) => {
+      if (key === 'mushaf') {
+        device.bridge.currentDocuments.mushaf = {
+          ...device.bridge.currentDocuments.mushaf,
+          recitationHideText: true,
+        };
+      }
+      return read(token, key);
+    });
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
+    ]);
+    await device.resumed.value.deactivate();
+  });
+
   test('a flush before the pull keeps a non-default value', async () => {
     const device = await upgradedDevice({
       remote: false,

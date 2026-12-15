@@ -5,15 +5,15 @@ import {
   useAccountListeningStore,
 } from '@/services/library/accountListeningStore';
 import {
+  addsListeningDays,
   dayNumber,
   dayStart,
   decodeListeningDays,
   encodeListeningDays,
+  listeningDaysAt,
   listeningDaysFromDaily,
   listeningDaysSince,
-  mergeListeningDays,
   playCountsFromListeningDays,
-  sameListeningDays,
   type ListeningDays,
 } from '@/services/library/qfListeningDays';
 import {
@@ -77,7 +77,7 @@ describe('listening days', () => {
     expect(dayStart(DAY)).toBe(new Date(2026, 11, 14).getTime());
   });
 
-  it('merges by union over the newer window, so nothing is double counted', () => {
+  it('merges by absolute day over a window, so nothing is double counted', () => {
     const a = days(DAY, [
       [18, 0b101],
       [36, 1 << 29],
@@ -86,7 +86,7 @@ describe('listening days', () => {
       [18, 0b1],
       [67, 1 << 29],
     ]);
-    const merged = mergeListeningDays(a, b);
+    const merged = listeningDaysAt(DAY, a, b);
     // b's day DAY-1 is bit 1 in a's frame; 67's day fell out of the window.
     expect(encodeListeningDays(merged)).toEqual({
       d: DAY,
@@ -95,18 +95,22 @@ describe('listening days', () => {
         [36, 1 << 29],
       ],
     });
-    expect(mergeListeningDays(merged, b)).toEqual(merged);
-    expect(mergeListeningDays(b, a)).toEqual(merged);
+    expect(listeningDaysAt(DAY, merged, b)).toEqual(merged);
+    expect(listeningDaysAt(DAY, b, a)).toEqual(merged);
   });
 
-  it('compares the days, not when the document was written', () => {
+  it('finds added days by absolute day, not by when it was written', () => {
     expect(
-      sameListeningDays(days(DAY, [[1, 0b10]]), days(DAY - 1, [[1, 1]])),
-    ).toBe(true);
-    expect(
-      sameListeningDays(days(DAY, [[1, 0b11]]), days(DAY - 1, [[1, 1]])),
+      addsListeningDays(days(DAY, [[1, 0b10]]), days(DAY - 1, [[1, 1]])),
     ).toBe(false);
-    expect(sameListeningDays(days(DAY, []), null)).toBe(true);
+    expect(
+      addsListeningDays(days(DAY, [[1, 0b11]]), days(DAY - 1, [[1, 1]])),
+    ).toBe(true);
+    // Fewer days, or only a newer date, adds nothing.
+    expect(
+      addsListeningDays(days(DAY + 1, [[1, 0b100]]), days(DAY, [[1, 0b11]])),
+    ).toBe(false);
+    expect(addsListeningDays(days(DAY, []), null)).toBe(false);
   });
 
   it('keeps only the days from a given day on', () => {
@@ -168,6 +172,10 @@ describe('listening days', () => {
     expect(bytes).toBeLessThan(2_200);
   });
 });
+
+function encodeOrNull(value: ListeningDays | null) {
+  return value && encodeListeningDays(value);
+}
 
 /** An in-memory App State `progress` collection shared by devices. */
 function server(options: {enabled?: string[]} = {}) {
@@ -300,7 +308,16 @@ describe('syncListeningDays', () => {
       };
       return listed;
     };
+    b.store.map.set(
+      'qf-listening-sync-v1:acct',
+      JSON.stringify({d: DAY, v: [[5, 1]]}),
+    );
     expect(await b.sync()).toEqual({rerun: true, unavailable: false});
+    // The cached copy stays; the remote that lost the race is never shown.
+    expect(b.store.map.get('qf-listening-sync-v1:acct')).toBe(
+      JSON.stringify({d: DAY, v: [[5, 1]]}),
+    );
+    expect(b.published.map(encodeOrNull)).toEqual([{d: DAY, v: [[5, 1]]}]);
     qf.api.listLibrary = original;
     expect(await b.sync()).toEqual({rerun: false, unavailable: false});
     expect(qf.value).toEqual({
@@ -385,28 +402,66 @@ describe('syncListeningDays', () => {
     expect(qf.puts).toHaveLength(1);
   });
 
-  it.each([5, 400])(
-    "a device %i days ahead can't wipe a correct device's days",
-    async skew => {
-      const qf = server();
-      const right = device(qf.api, days(DAY, [[2, 0b11]]), DAY);
-      const fast = device(qf.api, days(DAY + skew, [[1, 1]]), DAY + skew);
+  it("never moves the document's date backward", async () => {
+    const qf = server();
+    const right = device(qf.api, days(DAY, [[2, 0b11]]), DAY);
+    const fast = device(qf.api, days(DAY + 5, [[1, 1]]), DAY + 5);
+    await right.sync();
+    await fast.sync();
+    await right.sync();
+    // Five days ahead, the window still holds both devices' days.
+    expect(absolute(qf.value)).toEqual([
+      [1, DAY + 5],
+      [2, DAY - 1],
+      [2, DAY],
+    ]);
+    expect(decodeListeningDays(qf.value)!.d).toBe(DAY + 5);
+    expect(qf.puts).toHaveLength(2);
+  });
+
+  it('settles with a device far ahead instead of rewriting forever', async () => {
+    const qf = server();
+    const right = device(qf.api, days(DAY, [[2, 1]]), DAY);
+    const fast = device(qf.api, days(DAY + 400, [[1, 1]]), DAY + 400);
+    for (let round = 0; round < 3; round++) {
       await right.sync();
       await fast.sync();
-      await right.sync();
-      const pairs = absolute(qf.value);
-      expect(pairs).toContainEqual([2, DAY]);
-      expect(pairs).toContainEqual([2, DAY - 1]);
-      if (skew <= 7) {
-        // Within the cap, the two settle on both devices' days.
-        expect(pairs).toContainEqual([1, DAY + skew]);
-        const settled = qf.puts.length;
-        await fast.sync();
-        await right.sync();
-        expect(qf.puts).toHaveLength(settled);
-      }
-    },
-  );
+    }
+    // The accepted cost: the correct device's days fall out of the window,
+    // but it still shows them from its own history.
+    expect(absolute(qf.value)).toEqual([[1, DAY + 400]]);
+    expect(qf.puts).toHaveLength(2);
+  });
+
+  it('does not write when only the date would change', async () => {
+    const qf = server();
+    qf.document = {etag: '"old"', value: {d: DAY - 3, v: [[9, 1]]}};
+    const a = device(qf.api, days(DAY, [[9, 0b1000]]));
+    await a.sync();
+    expect(qf.puts).toEqual([]);
+    expect(encodeListeningDays(a.published.at(-1)!)).toEqual({
+      d: DAY,
+      v: [[9, 0b1000]],
+    });
+  });
+
+  it("shows this device's days at today, even under a document dated ahead", () => {
+    jest.isolateModules(() => {
+      jest.doMock('@/services/analytics/LocalAggregationStore', () => ({
+        localAggregationStore: {
+          getDailyAggregate: (date: string) =>
+            date === '2026-12-14' ? {date, surahs: {1: 2 * MINUTE}} : null,
+        },
+      }));
+      const adapters =
+        require('@/services/library/qfListeningAdapters') as typeof import('@/services/library/qfListeningAdapters');
+      const {useAccountListeningStore: store} =
+        require('@/services/library/accountListeningStore') as typeof import('@/services/library/accountListeningStore');
+      store.setState({accountId: 'a', days: days(DAY + 40, [[9, 1]])});
+      const shown = adapters.listeningDaysForDisplay(new Date(2026, 11, 14));
+      expect(encodeListeningDays(shown)).toEqual({d: DAY, v: [[1, 1]]});
+    });
+  });
 
   it.each([1, 2])(
     'two devices %i days apart stop writing after one round each',

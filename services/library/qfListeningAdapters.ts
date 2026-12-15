@@ -5,8 +5,8 @@ import {useAccountListeningStore} from './accountListeningStore';
 import {
   dayNumber,
   LISTENING_WINDOW_DAYS,
+  listeningDaysAt,
   listeningDaysFromDaily,
-  mergeListeningDays,
   type ListeningDays,
 } from './qfListeningDays';
 
@@ -59,11 +59,17 @@ export function readLocalListeningDays(today: number): ListeningDays {
   return listeningDaysFromDaily(recentDailyListening(now), today);
 }
 
-/** What "On repeat" counts: this device's days and the account's. */
+/**
+ * What "On repeat" counts: this device's days and the account's, over the
+ * window ending today, so a document dated ahead can't push this device's
+ * days out.
+ */
 export function listeningDaysForDisplay(now: Date): ListeningDays {
   const today = todayDayNumber(now);
-  return mergeListeningDays(
+  const account = useAccountListeningStore.getState().days;
+  return listeningDaysAt(
+    today,
     listeningDaysFromDaily(recentDailyListening(now), today),
-    useAccountListeningStore.getState().days,
+    ...(account ? [account] : []),
   );
 }

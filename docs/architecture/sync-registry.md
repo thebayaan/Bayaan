@@ -103,10 +103,13 @@ never reach the account. This means existing users' listening from before the
 update stays on their devices. Every sign-out, revocation included, stops
 showing the account's days, and explicit sign-out forgets its copy; the
 device's own history stays. Devices merge by absolute day number: the merged
-document is dated the later of its date and this device's, but never more than
-7 days past this device's, and keeps the days in the 30 days ending then. A
-device whose clock is more than 7 days ahead and a correct one may keep
-rewriting each other's date, which is better than freezing sync. Code:
+document is dated the later of its date and this device's (it never moves
+backward), keeps the days in the 30 days ending then, and is written only when
+it adds a day the document lacks. A 412 keeps the cached copy until the next
+round. "On repeat" counts this device's days and the account's over the 30
+days ending today. A device whose clock is far ahead can push other devices'
+days out of the document's window; they still count on their own devices.
+Code:
 `services/library/qfListeningDays.ts` and
 `services/library/qfListeningSync.ts`. BFF allowlist:
 `src/routes/v1/qfLibraryDocuments.ts`. The `progress` collection is approved;
@@ -150,7 +153,10 @@ A field added to a synced document later (the memorisation practice choices
 above) is missing from the baselines older builds saved. After the update, a
 device still at the field's default doesn't upload it, so the pull applies the
 account's value. A device with a non-default value uploads it, so it wins over
-the account's value; that is acceptable for three toggles.
+the account's value; that is acceptable for three toggles. Until the account's
+document has the field, a non-default value stays out of the baseline after a
+pull or upload, so it still uploads. Switching one back to the default before
+the first pull, offline after the update, is replaced by the account's value.
 
 ## Device-only
 

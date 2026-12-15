@@ -13,11 +13,11 @@ import {
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useAccountListeningStore} from './accountListeningStore';
 import {
+  addsListeningDays,
   decodeListeningDays,
   encodeListeningDays,
   listeningDaysAt,
   listeningDaysSince,
-  sameListeningDays,
   type ListeningDays,
 } from './qfListeningDays';
 
@@ -25,8 +25,10 @@ import {
  * Syncs play counts (see qfListeningDays.ts for the document) through the
  * `progress` App State collection. Each round lists the document, takes the
  * union with this device's own listening days and writes it back with its
- * precondition when that adds a day. A 412 means another device wrote first:
- * the next round lists again and takes the union again, so nothing is lost.
+ * precondition only when that adds a day the document lacks. The document's
+ * date never moves backward. A 412 means another device wrote first: the
+ * cached copy stays, and the next round lists again and takes the union
+ * again, so nothing is lost.
  * Offline, nothing is queued: this device's days stay in its own history and
  * go up on the next round.
  *
@@ -43,8 +45,6 @@ const COLLECTION = 'progress';
 const KEY = 'listening';
 const CACHE_PREFIX = 'qf-listening-sync-v1:';
 const OWNER_KEY = 'qf-listening-owner-v1';
-/** How far ahead of this device's date a merge may date the document. */
-const MAX_DAYS_AHEAD = 7;
 
 export interface QfListeningSyncApi {
   getAppStateCollections(sessionToken: string): Promise<string[]>;
@@ -148,24 +148,18 @@ export async function syncListeningDays(
     const remote = decoded ?? null;
 
     // The union of both sides' days, by absolute day number, over the window
-    // ending at the document's date, or this device's if that is later. The
-    // date never moves more than MAX_DAYS_AHEAD past this device's, so a
-    // document from a fast clock keeps this device's recent days. A device
-    // whose clock is more than that ahead and a correct one can keep
-    // rewriting each other's date; that is accepted, as refusing to write
-    // would freeze sync on the correct one.
+    // ending at the document's date, or this device's if that is later, so a
+    // slow device never drops the account's days. A document from a clock far
+    // ahead leaves this device's days out of its window until the dates
+    // agree again; that is accepted, as the alternative is moving the date
+    // backward over another device's days.
     const local = listeningDaysSince(deps.readLocal(today), since);
-    const date = remote
-      ? Math.min(Math.max(remote.d, today), today + MAX_DAYS_AHEAD)
-      : today;
+    const date = remote ? Math.max(remote.d, today) : today;
     const merged = listeningDaysAt(date, local, ...(remote ? [remote] : []));
-    const changed = remote
-      ? merged.d !== remote.d || !sameListeningDays(merged, remote)
-      : merged.v.size > 0;
 
-    let synced: ListeningDays | null = remote;
-    let rerun = false;
-    if (writable && changed) {
+    // What is cached and shown: never the raw document, only the merge.
+    const synced = writable && (remote || merged.v.size) ? merged : null;
+    if (writable && addsListeningDays(merged, remote)) {
       try {
         await deps.api.putLibrary(input.sessionToken, {
           collection: COLLECTION,
@@ -174,16 +168,17 @@ export async function syncListeningDays(
           idempotencyKey: Crypto.randomUUID(),
           ...(document ? {etag: document.etag} : {}),
         });
-        synced = merged;
       } catch (error) {
         if (!isAppStateConflict(error)) throw error;
-        rerun = true;
+        // Another device wrote first: the cached copy stays until the next
+        // round.
+        return {rerun: true, unavailable: false};
       }
     }
-    if (!input.isCurrent()) return {rerun, unavailable: false};
+    if (!input.isCurrent()) return idle;
     await deps.storage.save(input.accountId, synced);
     if (input.isCurrent()) deps.publish(input.accountId, synced);
-    return {rerun, unavailable: false};
+    return idle;
   } catch (error) {
     if (!(error instanceof BayaanSettingsApiError)) throw error;
     if (isUnavailable(error)) return {rerun: false, unavailable: true};

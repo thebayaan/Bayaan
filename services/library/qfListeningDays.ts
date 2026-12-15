@@ -74,13 +74,6 @@ function isSurah(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 114;
 }
 
-/** A mask moved `days` newer; days that leave the window drop off. */
-function shift(mask: number, days: number): number {
-  if (days >= LISTENING_WINDOW_DAYS) return 0;
-  // Only the low 30 bits are kept, so the 32-bit shift loses nothing kept.
-  return (mask << days) & FULL_MASK;
-}
-
 export function emptyListeningDays(d: number): ListeningDays {
   return {d, v: new Map()};
 }
@@ -103,23 +96,6 @@ export function listeningDaysFromDaily(
     }
   }
   return {d: today, v};
-}
-
-/** Every day either side has, over the window ending at the newer `d`. */
-export function mergeListeningDays(
-  left: ListeningDays,
-  right: ListeningDays | null,
-): ListeningDays {
-  if (!right) return left;
-  const d = Math.max(left.d, right.d);
-  const v = new Map<number, number>();
-  for (const side of [left, right]) {
-    for (const [surah, mask] of side.v) {
-      const moved = shift(mask, d - side.d);
-      if (moved) v.set(surah, (v.get(surah) ?? 0) | moved);
-    }
-  }
-  return {d, v};
 }
 
 /** Each listened day as an absolute `[surah, day number]` pair. */
@@ -166,18 +142,17 @@ export function listeningDaysSince(
   return {d: days.d, v};
 }
 
-/**
- * The same absolute listened days, even when the documents were written on
- * different days.
- */
-export function sameListeningDays(
-  left: ListeningDays,
-  right: ListeningDays | null,
+/** Whether `next` has a listened day `base` lacks, by absolute day number. */
+export function addsListeningDays(
+  next: ListeningDays,
+  base: ListeningDays | null,
 ): boolean {
   const key = ([surah, day]: [number, number]) => `${surah}:${day}`;
-  const a = new Set([...listenedDays(left)].map(key));
-  const b = new Set(right ? [...listenedDays(right)].map(key) : []);
-  return a.size === b.size && [...a].every(item => b.has(item));
+  const have = new Set(base ? [...listenedDays(base)].map(key) : []);
+  for (const pair of listenedDays(next)) {
+    if (!have.has(key(pair))) return true;
+  }
+  return false;
 }
 
 export function encodeListeningDays(days: ListeningDays): ListeningDaysValue {
