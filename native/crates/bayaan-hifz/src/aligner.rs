@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use crate::ctc::DecodedToken;
 use crate::reference::ReferenceIndex;
-use crate::tokens::{WORD_BOUNDARY, confusable, is_vowel};
+use crate::tokens::{GHUNNAH, WORD_BOUNDARY, confusable, is_soft_token, is_vowel};
 
 /// Display status of one passage word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -141,16 +141,22 @@ fn sub_cost(h: u8, r: u8) -> f32 {
     if h == r {
         0.0
     } else if confusable(h, r) {
-        0.4
+        0.35
     } else if is_vowel(h) && is_vowel(r) {
-        0.6
+        0.55
     } else {
         1.0
     }
 }
 
 fn gap_cost(t: u8) -> f32 {
-    if is_vowel(t) { 0.35 } else { 0.8 }
+    if t == GHUNNAH {
+        0.25
+    } else if is_vowel(t) {
+        0.35
+    } else {
+        0.8
+    }
 }
 
 /// Per-reference-position evidence after a traceback.
@@ -169,8 +175,8 @@ impl Mark {
     fn weight(self) -> f32 {
         match self {
             Self::Exact => 1.0,
-            Self::Close => 0.45,
-            Self::MissingVowel => 0.40,
+            Self::Close => 0.65,
+            Self::MissingVowel => 0.55,
             _ => 0.0,
         }
     }
@@ -277,7 +283,7 @@ impl Dp {
                         && matches!(self.marks[j], Mark::Exact | Mark::Close);
                     self.marks[j - 1] = if collapsed_geminate {
                         Mark::Exact
-                    } else if is_vowel(rt) {
+                    } else if is_soft_token(rt) {
                         Mark::MissingVowel
                     } else {
                         Mark::Missing
@@ -334,6 +340,10 @@ pub struct Aligner {
     last_end_frame: u32,
     /// Words whose tentative status was published but are not settled.
     tentative_to: usize,
+    /// Latest DP average edit cost per pending hypothesis token (`0.0` = exact, `> 0.55` = poor).
+    last_avg_cost: f32,
+    /// Latest fraction of pending hypothesis tokens aligned as `Exact` or `Close` (`0..=1`).
+    last_exact_fraction: f32,
 }
 
 impl Aligner {
@@ -370,7 +380,34 @@ impl Aligner {
             mistakes: Vec::new(),
             last_end_frame: 0,
             tentative_to: 0,
+            last_avg_cost: 0.0,
+            last_exact_fraction: 1.0,
         }
+    }
+
+    /// Latest average DP edit cost per pending hypothesis token (`0.0` = clean, `> 0.55` = poor).
+    #[must_use]
+    pub(crate) fn last_avg_cost(&self) -> f32 {
+        self.last_avg_cost
+    }
+
+    /// Latest fraction of pending hypothesis tokens matched (`Exact` or `Close`).
+    #[must_use]
+    pub(crate) fn last_exact_fraction(&self) -> f32 {
+        self.last_exact_fraction
+    }
+
+    /// Number of unconsumed hypothesis tokens currently buffered in the aligner.
+    #[must_use]
+    pub(crate) fn pending_hyp_len(&self) -> usize {
+        self.hyp.len()
+    }
+
+    /// True when the aligner has accumulated a substantial unconsumed hypothesis tail that
+    /// clearly does not match the locked passage (matching Tilawa `LOST_AFTER = 24`).
+    #[must_use]
+    pub(crate) fn is_severely_mismatched(&self) -> bool {
+        self.hyp.len() >= 22 && self.last_avg_cost > 0.56 && self.last_exact_fraction < 0.44
     }
 
     /// Number of passage words.
@@ -425,7 +462,8 @@ impl Aligner {
     pub fn cursor(&self) -> usize {
         self.status
             .iter()
-            .position(|s| matches!(s, WordStatus::Current | WordStatus::Pending))
+            .position(|s| *s == WordStatus::Current)
+            .or_else(|| self.status.iter().position(|s| *s == WordStatus::Pending))
             .unwrap_or(self.status.len())
     }
 
@@ -774,6 +812,22 @@ impl Aligner {
         }
         let aligned = self.dp.hyp_pos.iter().filter(|&&p| p != u32::MAX).count();
         let hyp_quality = aligned as f32 / m as f32;
+        let exact_hits = self
+            .dp
+            .hyp_pos
+            .iter()
+            .filter(|&&p| {
+                p != u32::MAX
+                    && self
+                        .dp
+                        .marks
+                        .get(p as usize)
+                        .is_some_and(|mk| mk.matched())
+            })
+            .count();
+        let exact_fraction = exact_hits as f32 / m as f32;
+        self.last_avg_cost = avg_cost;
+        self.last_exact_fraction = exact_fraction;
         if avg_cost > 0.7 && !settle_all {
             // Garbage / unrelated speech: wait for more evidence without judging any word.
             return;
@@ -896,12 +950,23 @@ impl Aligner {
             };
             decisions.push((w, outcome, unsure_conf));
         }
-        // A long run of bad words with very poor overall quality is unrelated noise, not mistakes.
+        // A long run of bad words with very poor overall quality is unrelated noise or a
+        // different Surah, not genuine mistakes on the locked passage. Guard both streaming AND
+        // pause/finish (`settle_all`) against cascading false mistakes across 2+ consecutive words
+        // when ZERO words in the batch matched cleanly.
         if !settle_all
             && decisions.len() >= 3
             && batch_bad * 2 > decisions.len()
             && hyp_quality < 0.25
         {
+            return;
+        }
+        if settle_all
+            && decisions.len() >= 2
+            && batch_bad == decisions.len()
+            && (avg_cost > 0.56 || exact_fraction < 0.42)
+        {
+            self.hyp.clear();
             return;
         }
         for (w, outcome, unsure_conf) in decisions {
@@ -940,9 +1005,15 @@ impl Aligner {
             self.detect_added(base, cut, out);
             self.hyp.drain(..cut.min(self.hyp.len()));
             self.settled = new_settled;
+            if self.hyp.is_empty() {
+                self.last_avg_cost = 0.0;
+                self.last_exact_fraction = 1.0;
+            }
         }
         if settle_all {
             self.hyp.clear();
+            self.last_avg_cost = 0.0;
+            self.last_exact_fraction = 1.0;
         }
         // Expected-next marker.
         let next = cursor.max(self.settled);
@@ -999,7 +1070,7 @@ impl Aligner {
         }
         let inner_defect = (lo..hi).any(|p| {
             let rt = self.ref_tokens[p];
-            if is_vowel(rt) {
+            if is_soft_token(rt) {
                 return false;
             }
             matches!(
@@ -1011,7 +1082,7 @@ impl Aligner {
         // `START_PENALTY (0.15) + gap_cost (0.80) < sub_cost (1.00)` caused DP to leave `ws..lo`
         // outside the span and place the substituted leading consonant as an unaligned insertion!
         let leading_sub = ws < lo
-            && (ws..lo).any(|p| !is_vowel(self.ref_tokens[p]))
+            && (ws..lo).any(|p| !is_soft_token(self.ref_tokens[p]))
             && self.unaligned_tokens_in_slot(w, base) >= 1;
         if !inner_defect && !leading_sub {
             return false;
@@ -1037,10 +1108,14 @@ impl Aligner {
         let owned_cons: Vec<u8> = self.hyp_ids[f..=l]
             .iter()
             .copied()
-            .filter(|&p| !is_vowel(p))
+            .filter(|&p| !is_soft_token(p))
             .collect();
         for form in self.reference.forms(self.first_global + w as u32).skip(1) {
-            let form_cons: Vec<u8> = form.iter().copied().filter(|&p| !is_vowel(p)).collect();
+            let form_cons: Vec<u8> = form
+                .iter()
+                .copied()
+                .filter(|&p| !is_soft_token(p))
+                .collect();
             if owned_cons.len() == form_cons.len()
                 && owned_cons
                     .iter()
@@ -1198,7 +1273,13 @@ impl Aligner {
             } else {
                 let abs_pos = base + p as usize;
                 if run >= 4 && had_prev {
-                    found = Some((run_start, run, abs_pos, last_aligned_pos));
+                    let run_cons = self.hyp[run_start..run_start + run]
+                        .iter()
+                        .filter(|h| !is_soft_token(h.id))
+                        .count();
+                    if run_cons >= 2 {
+                        found = Some((run_start, run, abs_pos, last_aligned_pos));
+                    }
                 }
                 run = 0;
                 had_prev = true;
@@ -1281,6 +1362,23 @@ impl Aligner {
         }
     }
 
+    /// Maps a resync alignment start position `abs_start` to its passage word index, snapping
+    /// forward to `w + 1` when `abs_start` merely grazed the trailing `<= 2` phonemes of word `w`
+    /// (preventing a cross-ayah/cross-surah jump from falsely marking the preceding word `Wrong`).
+    fn snap_resync_target(&self, abs_start: usize) -> usize {
+        let w = self.word_of(abs_start);
+        if w + 1 < self.status.len() {
+            let w_start = self.word_off[w] as usize;
+            let w_end = self.word_off[w + 1] as usize;
+            let rem = w_end.saturating_sub(abs_start);
+            let w_len = w_end.saturating_sub(w_start);
+            if abs_start > w_start && rem <= 2 && rem * 2 < w_len {
+                return w + 1;
+            }
+        }
+        w
+    }
+
     /// Tries to explain the pending tail by an earlier position (the reader restarted).
     fn try_restart(&mut self, forward_avg: f32, out: &mut Vec<AlignEvent>) -> bool {
         if self.settled == 0 {
@@ -1299,7 +1397,7 @@ impl Aligner {
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let target = self.word_of(lo + res.start);
+            let target = self.snap_resync_target(lo + res.start);
             self.restart_at(target, from, out);
             return true;
         }
@@ -1344,7 +1442,7 @@ impl Aligner {
         let span_tokens = res.end.saturating_sub(res.start);
         let cand = res.cost / tail as f32;
         if cand <= 0.3 && span_tokens * 10 >= tail * 7 && cand + 0.15 < forward_avg {
-            let target = self.word_of(lo + res.start);
+            let target = self.snap_resync_target(lo + res.start);
             if target < self.settled {
                 self.restart_at(target, from, out);
                 return true;
@@ -1409,6 +1507,13 @@ impl Aligner {
 
     fn restart_at(&mut self, target: usize, keep_from: usize, out: &mut Vec<AlignEvent>) {
         let n = self.status.len();
+        // Clear any stale `Current` markers prior to a forward jump so `cursor()` and
+        // `current_verse_location()` immediately follow the jumped-to target word!
+        for w in 0..target.min(n) {
+            if self.status[w] == WordStatus::Current {
+                self.set_status(w, WordStatus::Pending, out);
+            }
+        }
         // Words at/after the target become pending again; earlier mistakes may be resolved
         // when the reader re-recites them correctly.
         let upto = self.tentative_to.max(self.settled).min(n);
@@ -1435,29 +1540,36 @@ impl Aligner {
     }
 }
 
-/// `1 - levenshtein / max_len` over phoneme ids.
+/// Confusable- and vowel-weighted similarity `1 - cost / max_weight` over phoneme ids
+/// (used for `waqf` / `iso` / `we` alternative pronunciation forms so natural vowel-length
+/// or pausal differences never trigger false mistakes).
 fn similarity(a: &[u8], b: &[u8]) -> f32 {
     let (n, m) = (a.len(), b.len());
-    if n == 0 || m == 0 {
+    if n == 0 || m == 0 || n >= 64 || m >= 64 {
         return 0.0;
     }
-    let mut prev: [u8; 64] = [0; 64];
-    let mut cur: [u8; 64] = [0; 64];
-    if m >= 64 || n >= 64 {
-        return 0.0;
-    }
-    for (j, p) in prev.iter_mut().enumerate().take(m + 1) {
-        *p = j as u8;
+    let mut prev: [f32; 64] = [0.0; 64];
+    let mut cur: [f32; 64] = [0.0; 64];
+    for j in 1..=m {
+        prev[j] = prev[j - 1] + gap_cost(b[j - 1]);
     }
     for i in 1..=n {
-        cur[0] = i as u8;
+        cur[0] = prev[0] + gap_cost(a[i - 1]);
         for j in 1..=m {
-            let c = u8::from(a[i - 1] != b[j - 1]);
-            cur[j] = (prev[j - 1] + c).min(prev[j] + 1).min(cur[j - 1] + 1);
+            let diag = prev[j - 1] + sub_cost(a[i - 1], b[j - 1]);
+            let ins = prev[j] + gap_cost(a[i - 1]);
+            let del = cur[j - 1] + gap_cost(b[j - 1]);
+            cur[j] = diag.min(ins).min(del);
         }
         std::mem::swap(&mut prev, &mut cur);
     }
-    1.0 - f32::from(prev[m]) / n.max(m) as f32
+    let norm = a
+        .iter()
+        .map(|&t| gap_cost(t))
+        .sum::<f32>()
+        .max(b.iter().map(|&t| gap_cost(t)).sum::<f32>())
+        .max(1.0);
+    (1.0 - prev[m] / norm).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
