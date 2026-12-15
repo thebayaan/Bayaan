@@ -90,9 +90,8 @@ export function SurahsPhoneView({
     setQuery('');
     const offset = scrollBeforeSearch.current;
     scrollBeforeSearch.current = null;
-    // Started at the top: leave it to the system, which puts the list back
-    // under the bar once Cancel's animation ends. Restoring the raw offset
-    // there left the Continue reading card half under the bar.
+    // Started at the top: with anchoring off the list is already back at the
+    // top. Restoring the raw offset there left the card half under the bar.
     if (offset !== null && offset > topOffset.current + 2) {
       // After Cancel's bar animation and the full list's render.
       setTimeout(
@@ -314,6 +313,11 @@ export function SurahsPhoneView({
       <FlashList
         ref={listRef}
         data={data}
+        // Search swaps every row. FlashList's default anchoring kept the last
+        // result (Ya-Sin, Juz 22) in place when the full list came back, so
+        // Cancel from the top landed mid-list. Cancel restores the position
+        // itself.
+        maintainVisibleContentPosition={{disabled: true}}
         onScroll={event => {
           if (scrollBeforeSearch.current === null) {
             const y = event.nativeEvent.contentOffset.y;
