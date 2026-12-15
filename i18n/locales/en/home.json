@@ -50,7 +50,7 @@
     "reciterOptions": "Options for {{name}}"
   },
   "search": {
-    "placeholder": "Search surahs, reciters or ayahs",
+    "placeholder": "Surahs, reciters, ayahs",
     "recentSearches": "Recent searches",
     "noRecent": "No recent searches",
     "noRecentHint": "Your search history will appear here",

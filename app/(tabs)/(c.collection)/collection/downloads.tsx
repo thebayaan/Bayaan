@@ -269,7 +269,9 @@ export default function DownloadsScreen() {
     title: t('common:terms.downloads'),
     scrollY,
     hasContent: downloads.length > 0,
-    headerRight: downloads.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      downloads.length > 0 && !searching ? renderHeaderRight : undefined,
   });
 
   const styles = useMemo(

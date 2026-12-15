@@ -657,7 +657,9 @@ const LovedScreen = () => {
     title: t('collectionScreen.loved'),
     scrollY,
     hasContent: lovedData.length > 0, // @ai
-    headerRight: lovedData.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      lovedData.length > 0 && !searching ? renderHeaderRight : undefined,
   });
 
   // @ai-start

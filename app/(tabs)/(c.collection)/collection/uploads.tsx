@@ -440,7 +440,9 @@ export default function UploadsScreen() {
     title: t('common:terms.uploads'),
     scrollY,
     hasContent: recitations.length > 0,
-    headerRight: recitations.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      recitations.length > 0 && !searching ? renderHeaderRight : undefined,
   });
 
   const handleOrganize = useCallback((item: UploadedRecitation) => {

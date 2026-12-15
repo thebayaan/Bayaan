@@ -121,7 +121,9 @@ const NotesScreen = () => {
     title: t('collectionScreen.notes'),
     scrollY,
     hasContent: notes.length > 0 && !loading,
-    headerRight: notes.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      notes.length > 0 && !searching ? renderHeaderRight : undefined,
   });
   // @ai-end
 
