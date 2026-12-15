@@ -5,9 +5,13 @@
 // in the reader later moves no page and flashes no verse again.
 import {useEffect, useState} from 'react';
 import {useMushafData, type MushafDataState} from '@/hooks/useMushafData';
+import {getServedPageEdition} from '@/hooks/useServedPageEdition';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {convertPage, isPage} from '@/services/mushaf/pageEditions';
 import {isRewayahId} from '@/services/rewayah/RewayahIdentity';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
+import {hafsKeyOf, parsePageEdition} from '@/utils/pageEditionParams';
 import {parseFlashWords} from '@/utils/search/quranHitParams';
 
 /** The /mushaf params that say where it opens (see MushafScreenParams). */
@@ -18,14 +22,30 @@ export type MushafOpenParams = {
   anchor?: string;
   rewayah?: string;
   words?: string;
+  /** The page edition of `page`; none for a Madani page (page-edition
+   *  decision 1, stock-layout.md). */
+  edition?: string;
 };
 
 export type MushafOpenTarget = {
+  /** A page of `edition`. */
   page: number;
   /**
+   * The page edition served when the target was worked out, which `page`
+   * numbers: a link's page of the other edition is converted to it.
+   */
+  edition: PageEdition;
+  /**
+   * The verse ('S:A') that converted the link's page, which keeps it exact
+   * when the edition served changes before the reader opens (a settings
+   * load at launch): none when the page needed no conversion.
+   */
+  pageAnchor?: string;
+  /**
    * The surah asked for, when the page comes from it. A page can hold the end
-   * of one surah and the start of another (or three, on 601-604), so the page
-   * alone cannot name the surah for the header.
+   * of one surah and the start of another (or three, on Madani 601-604 and
+   * IndoPak 607 and 609; four on IndoPak 608), so the page alone cannot name
+   * the surah for the header.
    */
   surahId?: number;
   /** The verse to flash: the surah and ayah params. */
@@ -60,8 +80,35 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
   const verseKey = surah && ayah ? `${surah}:${ayah}` : undefined;
   const flash = parseFlashWords(params.words);
   const words = verseKey && flash.length ? flash : undefined;
+  // The page is a page of the link's edition, a Madani page when it names
+  // none (page-edition decision 1, stock-layout.md). The reader flashes the
+  // verse and opens the player options on the page it shows, so a page of the
+  // other edition is converted here: by the link's verse when it names one,
+  // else to the page that holds most of its words. A number that is no page of
+  // the link's edition (Madani 605-610) goes to the verse, the surah or page 1
+  // below.
+  const served = getServedPageEdition();
   const p = page ? parseInt(page, 10) : NaN;
-  if (p >= 1 && p <= 604) return {page: p, verseKey, anchor, words};
+  const linkEdition = parsePageEdition(params.edition) ?? 'madani';
+  if (isPage(p, linkEdition)) {
+    if (linkEdition === served) {
+      return {page: p, edition: served, verseKey, anchor, words};
+    }
+    const converted = convertPage(
+      p,
+      linkEdition,
+      served,
+      hafsKeyOf(anchor) ?? hafsKeyOf(verseKey),
+    );
+    return {
+      page: converted.page,
+      edition: served,
+      pageAnchor: converted.anchor ?? undefined,
+      verseKey,
+      anchor,
+      words,
+    };
+  }
   const dk = digitalKhattDataService;
   const s = surah ? parseInt(surah, 10) : NaN;
   const surahStart = dk.getSurahStartPages()[s];
@@ -74,7 +121,9 @@ export function resolveTarget(params: MushafOpenParams): MushafOpenTarget {
     key && words ? dk.getPageForWord(key, Math.min(...words)) : 0;
   const versePage = key ? dk.getPageForVerse(key) : 0;
   return {
+    // The data service's pages: the edition served.
     page: wordPage || versePage || surahStart || 1,
+    edition: served,
     surahId,
     verseKey,
     anchor,

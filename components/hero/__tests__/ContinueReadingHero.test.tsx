@@ -3,6 +3,7 @@
  * "Continue reading" names the surah the reader named, not the first surah
  * on the last-read page (which is the surah before, for every surah that
  * starts on a shared page: open Ya-Sin, go back, and the card said Fatir).
+ * A page of IndoPak's own pages is named and opened as an IndoPak page.
  */
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
@@ -34,28 +35,58 @@ jest.mock('../SurahsHero', () => ({
   SurahHeroSection: () => null,
 }));
 
-let mockLastRead: {page: number | null; surahId: number | null} = {
+type Edition = 'madani' | 'indopak';
+let mockLastRead: {
+  page: number | null;
+  surahId: number | null;
+  edition?: Edition;
+} = {
   page: null,
   surahId: null,
 };
 jest.mock('@/services/mushaf/MushafSessionStore', () => ({
   mushafSessionStore: {
     getLastReadPage: () => mockLastRead.page,
-    getLastReadSurahId: () => mockLastRead.surahId,
+    getLastReadEdition: () => mockLastRead.edition ?? 'madani',
+    // As the store: the surah saved with the page, for the page's edition.
+    getLastReadSurahId: (edition: Edition = 'madani') =>
+      edition === (mockLastRead.edition ?? 'madani')
+        ? mockLastRead.surahId
+        : null,
   },
 }));
+// The reader's page -> surah map, once the data has loaded, and the page
+// edition it numbers.
 let mockPageToSurah: Record<number, number> | null = null;
+let mockServed: Edition = 'madani';
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     get initialized() {
       return mockPageToSurah !== null;
     },
+    get servedPageEdition() {
+      return mockServed;
+    },
     getPageToSurah: () => mockPageToSurah ?? {},
   },
 }));
+// The real page editions, with headerSurahOfPage watched (calling through):
+// it builds the layout of an edition's pages on first use, which a Madani
+// page never needs.
+jest.mock('@/services/mushaf/pageEditions', () => {
+  const actual = jest.requireActual<
+    typeof import('@/services/mushaf/pageEditions')
+  >('@/services/mushaf/pageEditions');
+  return {...actual, headerSurahOfPage: jest.fn(actual.headerSurahOfPage)};
+});
 
 import {ContinueReadingHero} from '../ContinueReadingHero';
 import {SurahHeroSection} from '../SurahsHero';
+import {headerSurahOfPage} from '@/services/mushaf/pageEditions';
+
+const headerSurah = headerSurahOfPage as jest.MockedFunction<
+  typeof headerSurahOfPage
+>;
 
 const YA_SIN = 36;
 
@@ -72,12 +103,15 @@ const card = (renderer: ReactTestRenderer) =>
     surah: {id: number};
     title: string;
     resumePage?: number;
+    resumeEdition?: Edition;
   };
 
 beforeEach(() => {
   mockFocus = null;
   mockLastRead = {page: null, surahId: null};
   mockPageToSurah = null;
+  mockServed = 'madani';
+  headerSurah.mockClear();
 });
 
 describe('ContinueReadingHero', () => {
@@ -111,6 +145,86 @@ describe('ContinueReadingHero', () => {
     act(() => mockFocus?.());
     expect(card(renderer).surah.id).toBe(YA_SIN);
     expect(card(renderer).resumePage).toBe(440);
+  });
+
+  it('opens a Madani page as a Madani page', () => {
+    mockLastRead = {page: 440, surahId: YA_SIN};
+    expect(card(render()).resumeEdition).toBe('madani');
+  });
+
+  it("names the surah an IndoPak page's header names, and opens that IndoPak page", () => {
+    // IndoPak 609 starts An-Nasr, Al-Masad and Al-Ikhlas; no page 609 is
+    // Madani, so the bundled surah list cannot name it.
+    mockLastRead = {page: 609, surahId: null, edition: 'indopak'};
+    const props = card(render());
+    expect(props.surah.id).toBe(112);
+    expect(props.title).toBe('hero.continueReading');
+    expect(props.resumePage).toBe(609);
+    expect(props.resumeEdition).toBe('indopak');
+  });
+
+  it("names an IndoPak page's surah while the reader serves Madani pages", () => {
+    mockLastRead = {page: 609, surahId: null, edition: 'indopak'};
+    mockPageToSurah = {604: 114};
+    expect(card(render()).surah.id).toBe(112);
+  });
+
+  it("names an IndoPak page's surah at launch, IndoPak served but the data not loaded yet", () => {
+    // The reader's map is empty until the data loads, so it names no page.
+    mockLastRead = {page: 609, surahId: null, edition: 'indopak'};
+    mockServed = 'indopak';
+    const props = card(render());
+    expect(props.surah.id).toBe(112);
+    expect(props.title).toBe('hero.continueReading');
+  });
+
+  it('names the surah saved with an IndoPak page', () => {
+    // IndoPak 610 starts Al-Falaq and An-Nas; the reader was on Al-Falaq.
+    mockLastRead = {page: 610, surahId: 113, edition: 'indopak'};
+    const props = card(render());
+    expect(props.surah.id).toBe(113);
+    expect(props.resumeEdition).toBe('indopak');
+  });
+
+  it("names a Madani page's surah from the Madani pages while IndoPak is served", () => {
+    // The reader's map numbers IndoPak pages: its 604 heads Al-Bayyinah.
+    mockLastRead = {page: 604, surahId: null};
+    mockServed = 'indopak';
+    mockPageToSurah = {604: 98};
+    const props = card(render());
+    expect(props.surah.id).toBe(114);
+    expect(props.resumeEdition).toBe('madani');
+  });
+
+  it('names a Madani page without building the layout of a page edition', () => {
+    // The data still loading, then IndoPak served: the bundled surah list
+    // names the page.
+    mockLastRead = {page: 440, surahId: null};
+    expect(card(render()).surah.id).toBe(YA_SIN);
+    mockLastRead = {page: 604, surahId: null};
+    mockServed = 'indopak';
+    mockPageToSurah = {604: 98};
+    expect(card(render()).surah.id).toBe(114);
+    expect(headerSurah).not.toHaveBeenCalled();
+    // An IndoPak page, Madani served, is named by its own header.
+    mockLastRead = {page: 609, surahId: null, edition: 'indopak'};
+    mockServed = 'madani';
+    mockPageToSurah = {604: 114};
+    expect(card(render()).surah.id).toBe(112);
+    expect(headerSurah).toHaveBeenCalledWith(609, 'indopak');
+  });
+
+  it('re-reads the edition with the page when the tab regains focus', () => {
+    mockLastRead = {page: 30, surahId: 2};
+    const renderer = render();
+    expect(card(renderer).resumeEdition).toBe('madani');
+    mockLastRead = {page: 610, surahId: 113, edition: 'indopak'};
+    act(() => mockFocus?.());
+    expect(card(renderer)).toMatchObject({
+      surah: {id: 113},
+      resumePage: 610,
+      resumeEdition: 'indopak',
+    });
   });
 
   it('shows the surah of the day when nothing was read', () => {

@@ -48,7 +48,9 @@ export function getPageTextIdentity(): string | null {
  * The text the page lines draw (DigitalKhattDataService.pageText), read like
  * getPageTextIdentity. The renderers draw it in the IndoPak face while it is
  * 'indopak', and the rewayah's words in a Madani one otherwise: under
- * renderer dk_indopak, until the IndoPak text has loaded, or where it fails.
+ * renderer dk_indopak, until the IndoPak text has loaded (on the 1421H
+ * lines, with INDOPAK_OWN_PAGES false; IndoPak's own lines draw a blank page
+ * while they wait for it: usePageTextPending), or where it fails.
  */
 export function getPageText(): DkPageText {
   return digitalKhattDataService.pageText;
@@ -57,7 +59,9 @@ export function getPageText(): DkPageText {
 
 /** Hafs (QPC) tajweed is only ever painted on Hafs text.
  *  @ai Never on DigitalKhatt's IndoPak text (renderer dk_indopak), whose
- *  words are not the Uthmani words the QPC rules are mapped onto. */
+ *  words are not the Uthmani words the QPC rules are mapped onto, nor on
+ *  IndoPak's own lines, whatever they draw: the IndoPak text, the
+ *  placeholder, or the Uthmani words after a failed load. */
 export function isTajweedEnabled(
   showTajweed: boolean,
   textRewayah: RewayahId,
@@ -66,7 +70,8 @@ export function isTajweedEnabled(
   return (
     showTajweed &&
     textRewayah === 'hafs' &&
-    digitalKhattDataService.pageText !== 'indopak'
+    digitalKhattDataService.pageText !== 'indopak' &&
+    (digitalKhattDataService.servedLineLayout ?? '1421') !== 'indopak'
   );
   // @ai-end
 }

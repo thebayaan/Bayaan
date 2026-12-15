@@ -10,7 +10,11 @@
  *  - a bookmark chip opens its bookmark as the Bookmarks list does: its
  *    rewayah restored first, then exactly its verse selected;
  *  - Hafs on screen: results, navigation calls and history entries are
- *    exactly those of before.
+ *    exactly those of before;
+ *  - IndoPak's own pages served: page and juz numbers are IndoPak's, a
+ *    Recent reads chip or history entry of a Madani page opens (and names)
+ *    the IndoPak page that holds most of it, and a page entry made there
+ *    keeps its edition; a Madani page entry is stored as before.
  */
 import React, {act} from 'react';
 import {FlatList, Text} from 'react-native';
@@ -24,10 +28,14 @@ import type {QuranResultRowViewProps} from '@/components/search/quran/QuranResul
 import type {QuranRoot} from '@/services/search/QuranSearchDataService';
 import type {QuranVerseHit} from '@/utils/search/quranSearch';
 import {useMushafWordFlashStore} from '@/store/mushafWordFlashStore';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 // @ai-end
 
 let mockShownRewayah: RewayahId = 'hafs';
 let mockUnitsReady = true;
+// The page edition the data service serves (useServedPageEdition reads it).
+let mockServedEdition: PageEdition = 'madani'; // @ai
 const mockPages: Record<string, number> = {
   '106:4': 602,
   '1:7': 1,
@@ -39,6 +47,11 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     get rewayah() {
       return mockShownRewayah;
     },
+    // @ai-start
+    get servedPageEdition() {
+      return mockServedEdition;
+    },
+    // @ai-end
     getPageForVerse: (key: string) => mockPages[key],
     getPageForWord: (key: string) => mockPages[key], // @ai
   },
@@ -169,6 +182,7 @@ interface Callbacks {
   onNavigateToVerse: jest.Mock;
   onNavigateToPage: jest.Mock;
   onNavigateToSurah: jest.Mock;
+  onResumeChain: jest.Mock; // @ai
 }
 
 async function renderSearch(autoFocusSearch = true): Promise<{
@@ -179,13 +193,13 @@ async function renderSearch(autoFocusSearch = true): Promise<{
     onNavigateToVerse: jest.fn(),
     onNavigateToPage: jest.fn(),
     onNavigateToSurah: jest.fn(),
+    onResumeChain: jest.fn(), // @ai
   };
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     renderer = TestRenderer.create(
       <MushafSearchView
         {...calls}
-        onResumeChain={jest.fn()}
         onClose={jest.fn()}
         surahStartPages={{}}
         pageToSurah={{}}
@@ -248,6 +262,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockShownRewayah = 'hafs';
   mockUnitsReady = true;
+  mockServedEdition = 'madani'; // @ai
   mockRestore.mockClear();
   mockChipsProps = {};
   // @ai-start
@@ -868,6 +883,158 @@ describe('Quran text search: the Ayahs section', () => {
       jest.advanceTimersByTime(250);
     });
     expect(listOrder(renderer)).toEqual(['Ar-Rahman', 'quran-loading']);
+  });
+});
+// @ai-end
+
+// @ai-start
+describe("IndoPak's own pages served: IndoPak page numbers", () => {
+  beforeEach(() => {
+    mockServedEdition = 'indopak';
+  });
+
+  afterEach(() => {
+    useMushafSettingsStore.setState({recentPages: []});
+  });
+
+  /** A Recent reads chip by the page it names, and its press. */
+  function chip(renderer: TestRenderer.ReactTestRenderer, page: string) {
+    const text: unknown = Text;
+    const [label] = renderer.root.findAll(
+      n => n.type === text && [n.props.children].flat().join('') === page,
+    );
+    if (!label) throw new Error(`no chip names ${page}`);
+    let node: TestRenderer.ReactTestInstance | null = label;
+    while (node && typeof node.props.onPress !== 'function') node = node.parent;
+    if (!node) throw new Error(`the chip naming ${page} has no press`);
+    return node.props.onPress as () => void;
+  }
+
+  it('"page 610" is a page, "page 611" is not', async () => {
+    const {renderer, calls} = await renderSearch();
+    await search(renderer, 'page 611');
+    expect(results(renderer)).toEqual([]);
+    await search(renderer, '611');
+    expect(results(renderer)).toEqual([]);
+    await search(renderer, 'page 610');
+    const [result] = results(renderer);
+    expect(result.primary).toBe('Page 610');
+    await act(async () => result.press());
+    expect(calls.onNavigateToPage.mock.calls).toEqual([[610]]);
+  });
+
+  it('"juz 30" opens its first IndoPak page, 586', async () => {
+    const {renderer, calls} = await renderSearch();
+    await search(renderer, 'juz 30');
+    const [result] = results(renderer);
+    await act(async () => result.press());
+    expect(calls.onNavigateToPage.mock.calls).toEqual([[586]]);
+  });
+
+  it('"juz" lists the IndoPak start pages; "30" is Juz 30 there, and "610" a page', async () => {
+    const {renderer, calls} = await renderSearch();
+    await search(renderer, 'juz');
+    // The results list holds all thirty; it draws the first ten.
+    const [list] = renderer.root.findAll(
+      n =>
+        Array.isArray(n.props.data) &&
+        typeof n.props.renderItem === 'function' &&
+        n.props.ListEmptyComponent !== undefined,
+    );
+    const listed = list.props.data as {juz?: number; page?: number}[];
+    expect(listed).toHaveLength(30);
+    expect([listed[29].juz, listed[29].page]).toEqual([30, 586]);
+    // Juz 7 starts on IndoPak 122 (Madani 121).
+    const [juz7] = results(renderer).filter(row => row.primary === 'Juz 7');
+    await act(async () => juz7.press());
+    await search(renderer, '30');
+    const juz = results(renderer).find(result => result.primary === 'Juz 30');
+    if (!juz) throw new Error('"30" gave no juz');
+    await act(async () => juz.press());
+    await search(renderer, '610');
+    const pages = results(renderer);
+    expect(pages.map(result => result.primary)).toEqual(['Page 610']);
+    await act(async () => pages[0].press());
+    expect(calls.onNavigateToPage.mock.calls).toEqual([[122], [586], [610]]);
+  });
+
+  it('keeps one history entry per juz, and per page it opens, whichever edition made it', async () => {
+    await AsyncStorage.setItem(
+      HISTORY_KEY,
+      JSON.stringify([
+        {type: 'page', label: 'Page 604', page: 604, timestamp: 3},
+        {type: 'page', label: 'Page 293', page: 293, timestamp: 2},
+        {type: 'juz', label: "Juz 'Amma", juz: 30, page: 582, timestamp: 1},
+      ]),
+    );
+    const {renderer} = await renderSearch();
+    for (const query of ['juz 30', 'page 610', 'page 293']) {
+      await search(renderer, query);
+      await act(async () => results(renderer)[0].press());
+    }
+    const stored = await storedHistory();
+    expect(
+      stored.map(({type, page, edition}) => [type, page, edition]),
+    ).toEqual([
+      ['page', 293, 'indopak'],
+      ['page', 610, 'indopak'],
+      ['juz', 586, 'indopak'],
+      // Madani 293 opens IndoPak 292: another page, so another entry.
+      ['page', 293, undefined],
+    ]);
+  });
+
+  it('a Madani Recent reads chip names and resumes the IndoPak page', async () => {
+    useMushafSettingsStore.setState({
+      recentPages: [{surahId: 113, page: 604, timestamp: 1}],
+    });
+    const {renderer, calls} = await renderSearch(false);
+    await act(async () => chip(renderer, 'Page 610')());
+    expect(calls.onResumeChain.mock.calls).toEqual([[0, 610]]);
+  });
+
+  it('stores a page entry made here with its edition', async () => {
+    const {renderer} = await renderSearch();
+    await search(renderer, 'page 609');
+    await act(async () => results(renderer)[0].press());
+    await search(renderer, 'juz 30');
+    await act(async () => results(renderer)[0].press());
+    const [juz, page] = await storedHistory();
+    expect(page).toMatchObject({type: 'page', page: 609, edition: 'indopak'});
+    expect(juz).toMatchObject({
+      type: 'juz',
+      juz: 30,
+      page: 586,
+      edition: 'indopak',
+    });
+  });
+
+  it('replays Madani entries on their IndoPak page, named so', async () => {
+    await AsyncStorage.setItem(
+      HISTORY_KEY,
+      JSON.stringify([
+        {type: 'page', label: 'Page 604', page: 604, timestamp: 2},
+        {type: 'juz', label: 'Juz Amma', juz: 30, page: 582, timestamp: 1},
+      ]),
+    );
+    const {renderer, calls} = await renderSearch();
+    const rows = historyRows(renderer);
+    expect(rows.map(row => row.label)).toEqual(['Page 610', 'Juz Amma']);
+    await act(async () => rows[0].press());
+    await act(async () => rows[1].press());
+    expect(calls.onNavigateToPage.mock.calls).toEqual([[610], [586]]);
+  });
+
+  it('Madani served: page 604 is the last, and its entry has no edition', async () => {
+    mockServedEdition = 'madani';
+    const {renderer, calls} = await renderSearch();
+    await search(renderer, 'page 605');
+    expect(results(renderer)).toEqual([]);
+    await search(renderer, 'page 604');
+    await act(async () => results(renderer)[0].press());
+    expect(calls.onNavigateToPage.mock.calls).toEqual([[604]]);
+    const [entry] = await storedHistory();
+    expect(Object.keys(entry)).toEqual(['type', 'label', 'timestamp', 'page']);
   });
 });
 // @ai-end

@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // @ai-generated
 /**
- * Compares JustService with DigitalKhatt's reference justifier on every ayah
- * line of a range of pages, all 604 by default, and prints each line where
- * the two differ. The reference justifies the lines (reference-justifier.mjs),
- * then JustificationService.indopak.golden.test.ts justifies the same lines
- * on CanvasKit, as it does the fixture's, with INDOPAK_JUSTIFIER_CASES naming
+ * Compares JustService with DigitalKhatt's reference justifier on every line
+ * the stock layout justifies, on a range of IndoPak's pages (all of them by
+ * default), and prints each line where the two differ. The reference
+ * justifies the lines (reference-justifier.mjs), then
+ * JustificationService.indopak.golden.test.ts justifies the same lines on
+ * CanvasKit, as it does the fixture's, with INDOPAK_JUSTIFIER_CASES naming
  * them and INDOPAK_JUSTIFIER_DIFFS the file it writes the differences to.
  *
- *   node scripts/indopak/compare-justifier.mjs <digitalkhatt.org checkout> <harfbuzzjs 0.4.5 folder> [--pages 1-604]
+ *   node scripts/indopak/compare-justifier.mjs <digitalkhatt.org checkout> <harfbuzzjs 0.4.5 folder> [--pages first-last]
  *
  * The pages go to Jest RUN_PAGES at a time, one run after another. Exits
- * with 1 when a line differs or a run fails.
+ * with 1 when a line differs or a run fails. The reference checkout must be
+ * clean at REFERENCE_COMMIT (reference-justifier.mjs): the script refuses any
+ * other.
  *
  * Plain Node (>= 22.13), this repo's typescript and jest, nothing else.
  */
@@ -21,8 +24,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {loadReferenceJustifier} from './reference-justifier.mjs';
-import {FONT_FILE, WORDS_DB, indoPakLines} from './indopak-lines.mjs';
+import {
+  checkReferenceCheckout,
+  loadReferenceJustifier,
+} from './reference-justifier.mjs';
+import {
+  FONT_FILE,
+  WORDS_DB,
+  indoPakLines,
+  indoPakPageCount,
+  tablesSha256,
+} from './indopak-lines.mjs';
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -36,9 +48,9 @@ const RUN_PAGES = 120;
 const sha256 = file =>
   createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
-function parseArgs(argv) {
+function parseArgs(argv, pageCount) {
   const positional = [];
-  let pages = [1, 604];
+  let pages = [1, pageCount];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--pages') {
       const match = /^(\d+)-(\d+)$/.exec(argv[++i] ?? '');
@@ -50,7 +62,13 @@ function parseArgs(argv) {
   }
   const [checkout, harfbuzzjs] = positional;
   const [first, last] = pages;
-  if (!checkout || !harfbuzzjs || first < 1 || last > 604 || first > last) {
+  if (
+    !checkout ||
+    !harfbuzzjs ||
+    first < 1 ||
+    last > pageCount ||
+    first > last
+  ) {
     return null;
   }
   return {checkout, harfbuzzjs, first, last};
@@ -83,13 +101,15 @@ function differencesOf(cases, dir, name) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const pageCount = indoPakPageCount();
+  const args = parseArgs(process.argv.slice(2), pageCount);
   if (!args) {
     console.error(
-      'usage: compare-justifier.mjs <digitalkhatt.org checkout> <harfbuzzjs folder> [--pages first-last]',
+      `usage: compare-justifier.mjs <digitalkhatt.org checkout> <harfbuzzjs folder> [--pages first-last] (1-${pageCount} by default)`,
     );
     process.exit(1);
   }
+  checkReferenceCheckout(args.checkout);
   const reference = await loadReferenceJustifier({
     checkout: args.checkout,
     harfbuzzjs: args.harfbuzzjs,
@@ -98,6 +118,7 @@ async function main() {
   const source = {
     fontSha256: sha256(FONT_FILE),
     wordsSha256: sha256(WORDS_DB),
+    tablesSha256: tablesSha256(),
     spaceWidth: reference.spaceWidth,
   };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'indopak-justifier-'));

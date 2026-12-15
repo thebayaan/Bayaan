@@ -8,7 +8,7 @@ If you are a new developer (or an AI agent), read these files in order:
 2. `data-pipeline.md` - SQLite assets, in-memory models, and page/surah mapping
 3. `rendering-pipeline.md` - page/line rendering flow from React to Skia
 4. `justification-engine.md` - Kashida/feature expansion logic in `JustificationService`
-5. `stock-layout.md` - the layout of Madani 1421, Madani 1441 and IndoPak (DigitalKhatt's reference layout): where it differs, its start-up check and its fallback, the 1441H print's lines that Madani 1441 is set on, and IndoPak's text and justification rules
+5. `stock-layout.md` - the layout of Madani 1421, Madani 1441 and IndoPak (DigitalKhatt's reference layout): where it differs, its start-up check and its fallback, the 1441H print's lines that Madani 1441 is set on, and IndoPak's text, justification rules and own 610 pages
 6. `debugging-playbook.md` - symptom-based troubleshooting and instrumentation
 7. `development-guide.md` - safe change workflow, performance constraints, and checklists
 
@@ -22,7 +22,7 @@ If you are a new developer (or an AI agent), read these files in order:
   - then final spacing fill,
   - or font-size shrink if line overflows.
 - Madani 1421 (`DigitalKhattV2`) and IndoPak (`DigitalKhattIndoPak`) take another branch of all three: 16,400 units to a line, the line shaped as one run, an overfull line narrowed sideways. IndoPak draws DigitalKhatt's own IndoPak text and lengthens its letters by DigitalKhatt's IndoPak rules. See `stock-layout.md`.
-- Madani 1441 (`dk_1441`) is Madani 1421's face and layout on the line breaks of the 1441H print (`mushafLineLayout.ts`, `mushafTables1441.generated.ts`); every other font, IndoPak included, keeps the 1421H lines. See `stock-layout.md`.
+- Madani 1441 (`dk_1441`) is Madani 1421's face and layout on the line breaks of the 1441H print (`mushafLineLayout.ts`, `mushafTables1441.generated.ts`); IndoPak (`dk_indopak`, Hafs) is set on its own 610 pages (`mushafTablesIndoPak.generated.ts`), numbered apart from the 604 Madani pages (`PageEdition`); every other font keeps the 1421H lines. See `stock-layout.md`.
 - Results are cached in AsyncStorage keys prefixed with `dk_layout_`.
 - `surah_name` rows are intentionally not Skia-rendered; they are RN `Text` overlays using `SURAH_HEADERS`.
 

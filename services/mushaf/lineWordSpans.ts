@@ -5,7 +5,7 @@ import type {DKLine, DKWordInfo} from './DigitalKhattDataService';
  * and per-word character spans (Release 1 slot model).
  *
  * Every rewayah words DB keeps the Hafs word ids, verse keys and the shared
- * Hafs 604-page layout; only `words.text` differs. A slot's text is:
+ * Hafs layout (@ai); only `words.text` differs. A slot's text is:
  *   - '' (blank): a Hafs word or verse-end marker this rewayah does not have.
  *     It renders nothing and contributes NO separator;
  *   - one token; or

@@ -10,8 +10,6 @@ import {basmalaLineSurahs} from './RewayahBasmalaService';
 import {verseIndexOfWord} from './wordStore';
 // @ai-end
 
-const TOTAL_PAGES = 604;
-
 // @ai-start
 export interface MushafLayout {
   pageLines: Map<number, DKLine[]>;
@@ -60,13 +58,17 @@ export function buildMushafLayout(
   const surahIds = Object.keys(surahStartPages)
     .map(Number)
     .sort((a, b) => surahStartPages[a] - surahStartPages[b]);
+  // @ai-start
+  // The last surah ends on the last page of the rows, the layout's last page.
+  const lastPage = rows.length > 0 ? rows[rows.length - 1].page_number : 0;
+  // @ai-end
   for (let i = 0; i < surahIds.length; i++) {
     const surahId = surahIds[i];
     const startPage = surahStartPages[surahId];
+    // @ai-start
     const endPage =
-      i < surahIds.length - 1
-        ? surahStartPages[surahIds[i + 1]] - 1
-        : TOTAL_PAGES;
+      i < surahIds.length - 1 ? surahStartPages[surahIds[i + 1]] - 1 : lastPage;
+    // @ai-end
     for (let page = startPage; page <= endPage; page++) {
       if (!pageToSurah[page]) pageToSurah[page] = surahId;
     }

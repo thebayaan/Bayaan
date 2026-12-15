@@ -68,4 +68,17 @@ describe('a navigation request', () => {
       requestId: id,
     });
   });
+
+  it('names the page edition of its page, none for a Madani page', () => {
+    store().navigateTo({page: 609, edition: 'indopak'});
+    expect(store()).toMatchObject({targetPage: 609, targetEdition: 'indopak'});
+    store().navigateTo({page: 42});
+    expect(store()).toMatchObject({targetPage: 42, targetEdition: null});
+  });
+
+  it('clears the edition once carried out', () => {
+    store().navigateTo({page: 609, edition: 'indopak'});
+    store().clear();
+    expect(store().targetEdition).toBeNull();
+  });
 });

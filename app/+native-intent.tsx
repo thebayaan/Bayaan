@@ -4,8 +4,10 @@
 // open reader (Translations, say), the link pushed a second reader. The link
 // routes go to the open reader (components/mushaf/ReaderLinkRedirect.tsx),
 // so a warm query link that holds only the params of a link route goes
-// through that route. A cold link opens one reader either way: it stays as
-// it is.
+// through that route: mushaf?page=N, with its page edition when it names one
+// (mushaf?page=N&edition=indopak goes to mushaf/N?edition=indopak), and
+// mushaf?surah=S, with or without its ayah. A cold link opens one reader
+// either way: it stays as it is.
 export function redirectSystemPath({
   path,
   initial,
@@ -19,10 +21,19 @@ export function redirectSystemPath({
   const params = new Map(
     query.split('&').map(pair => pair.split('=') as [string, string]),
   );
-  if (![...params.values()].every(value => /^\d+$/.test(value))) return path;
-  const {page, surah, ayah} = Object.fromEntries(params);
-  if (page && params.size === 1) return `${prefix}mushaf/${page}`;
-  if (surah && params.size === (ayah ? 2 : 1)) {
+  // Numbers, and an edition the reader knows.
+  const known = [...params].every(([key, value]) =>
+    key === 'edition'
+      ? value === 'madani' || value === 'indopak'
+      : /^\d+$/.test(value),
+  );
+  if (!known) return path;
+  const {page, surah, ayah, edition} = Object.fromEntries(params);
+  const others = params.size - (edition ? 1 : 0);
+  if (page && others === 1) {
+    return `${prefix}mushaf/${page}${edition ? `?edition=${edition}` : ''}`;
+  }
+  if (surah && !edition && params.size === (ayah ? 2 : 1)) {
     return `${prefix}quran/${surah}${ayah ? `?ayah=${ayah}` : ''}`;
   }
   return path;

@@ -36,6 +36,11 @@ import {
  * same page after the reader turned away moves the reader back. While the
  * reader is not `ready`, the viewer is not mounted yet: it mounts on the
  * page of the latest params by itself.
+ *
+ * resolveTarget gives the page in the page edition served (a link to a page
+ * of the other edition is converted there), and the request names that
+ * edition, so the viewer converts it again only if the edition served has
+ * changed in between.
  */
 export function useReaderLinkPage(
   params: MushafOpenParams,
@@ -57,10 +62,12 @@ export function useReaderLinkPage(
     if (route.params === handled.current) return;
     handled.current = route.params;
     if (!ready) return;
-    const {page, surahId, verseKey, anchor, words} = resolveTarget(params);
+    const {page, edition, surahId, verseKey, anchor, words} =
+      resolveTarget(params);
     const unitSelection = anchor ? selectionForAnchor(anchor) : null;
     useMushafNavigationStore.getState().navigateTo({
       page,
+      edition,
       surahId,
       verseKey: unitSelection ? undefined : verseKey,
     });

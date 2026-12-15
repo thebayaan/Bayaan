@@ -19,6 +19,8 @@
  * the touch point inside the line's paragraph), the tap (a word marked while
  * reciting opens it, any other tap is the page's own), the long-press and
  * iOS drag-select gestures, and the playback and selection colours.
+ * SkiaPage centres IndoPak's last page (610) as it centres pages 1 and 2, and
+ * its hit test finds the lines where they are drawn.
  *
  * A line of the stock layout (dkStockLayout.ts) registers its paragraph with
  * how it is read (stockLine.ts): the paragraph holds an override character
@@ -55,6 +57,7 @@ interface MockSkiaLineProps {
   fontSize?: number;
   margin?: number;
   fontFamily?: string;
+  yPos?: number;
   textIdentity?: string | null;
   onParagraphReady?: (
     lineIndex: number,
@@ -85,6 +88,8 @@ const mockPage = {
   identity: 'hafs@1',
   /** The text the page is served (getPageText): its face follows it. */
   text: 'uthmani' as 'uthmani' | 'indopak',
+  /** The page edition served (servedPageEdition). */
+  edition: 'madani' as 'madani' | 'indopak',
   listeners: new Set<() => void>(),
 };
 /** Where each stand-in SkiaLine draws its paragraph (its xPos). */
@@ -112,6 +117,8 @@ const mockLineProps = new Map<
   number,
   {pageWidth?: number; fontSize?: number; margin?: number; fontFamily?: string}
 >();
+/** Where each stand-in SkiaLine was last drawn (its yPos), by line index. */
+const mockLineTops = new Map<number, number | undefined>();
 /** The layouts the pages asked JustService for. */
 const mockLayoutAsks: {ratio: number; page: number; fontFamily: string}[] = [];
 /** The family of each quranTextService.getLineInfo call. */
@@ -255,6 +262,9 @@ jest.mock('@/services/mushaf/JustificationService', () => ({
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     rewayah: 'hafs',
+    get servedPageEdition() {
+      return mockPage.edition;
+    },
     getPageLines: () => mockPage.lines,
     getBasmalaSurah: () => null,
     subscribeCacheChanges: (listener: () => void) => {
@@ -393,11 +403,13 @@ jest.mock('../SkiaLine', () => {
     fontSize,
     margin,
     fontFamily,
+    yPos,
     textIdentity,
     onParagraphReady,
     onParagraphDisposed,
   }: MockSkiaLineProps) => {
     mockLineProps.set(lineIndex, {pageWidth, fontSize, margin, fontFamily});
+    mockLineTops.set(lineIndex, yPos);
     const paragraph = ReactActual.useMemo(
       () =>
         quranTextService.getLineText(pageNumber, lineIndex)
@@ -594,9 +606,11 @@ function hitAt(point: {x: number; y: number}) {
 beforeEach(() => {
   mockStock.lines.clear();
   mockLineProps.clear();
+  mockLineTops.clear();
   mockLayoutAsks.length = 0;
   mockLineInfoFamilies.length = 0;
   mockPage.text = 'uthmani';
+  mockPage.edition = 'madani';
 });
 
 // The stock switch is state of dkStockLayout: no test may leave it on.
@@ -832,6 +846,85 @@ describe.each(LAYOUTS)('the hit test of $name', ({render, frame}) => {
       lineIndex: 2,
       charIndex: 7,
     });
+  });
+});
+
+// IndoPak's last page holds ten lines, and is centred as pages 1 and 2 are
+// (calculateLineYPositions' centreShortPage): only on IndoPak's own pages,
+// and only where short pages are centred. The hit test reads the same line
+// positions as the drawing.
+describe("the lines of IndoPak's last page in SkiaPage", () => {
+  const TEN = 10;
+  const atTop = Array.from({length: TEN}, (_, i) => i * PAGED.baseLineHeight);
+  const centred = atTop.map(
+    y => y + (PAGED.contentHeight - TEN * PAGED.baseLineHeight) / 2,
+  );
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+
+  /** Mounts the page; gives where each of its lines is drawn (yPos). */
+  function drawn(pageNumber: number, centerShortPages = true): unknown[] {
+    act(() => renderer?.unmount());
+    renderer = mount(
+      <SkiaPage
+        pageNumber={pageNumber}
+        textColor="#111111"
+        dividerColor="#666666"
+        centerShortPages={centerShortPages}
+        {...PAGED}
+      />,
+    );
+    return Array.from({length: TEN}, (_, i) => mockLineTops.get(i));
+  }
+
+  /** The line a touch 3 pt below `lineTop` finds. */
+  function touchAt(lineTop: number) {
+    return hitAt({
+      x: PAGED.paddingHorizontal + 20,
+      y: PAGED.paddingTop + lineTop + 3,
+    });
+  }
+
+  beforeEach(() => {
+    mockPage.lines = Array.from({length: TEN}, () => ({
+      line_type: 'ayah' as const,
+      surah_number: 114,
+    }));
+    mockPage.texts = Array.from({length: TEN}, (_, i) => `line ${i + 1}`);
+    mockPage.layout = Array.from({length: TEN}, () => ({}));
+    mockPage.identity = 'hafs@1';
+    mockParagraphReads.length = 0;
+  });
+
+  afterEach(() => {
+    act(() => renderer?.unmount());
+    renderer = undefined;
+  });
+
+  it("centres IndoPak's page 610, and a touch finds each line where it is drawn", () => {
+    mockPage.edition = 'indopak';
+    expect(centred[0]).toBeGreaterThan(0);
+    expect(drawn(610)).toEqual(centred);
+    for (let lineIndex = 0; lineIndex < TEN; lineIndex++) {
+      expect(touchAt(centred[lineIndex])).toEqual({lineIndex, charIndex: 7});
+    }
+    // Above the centred block there is no text.
+    expect(touchAt(0)).toBeNull();
+  });
+
+  it('leaves Madani page 604 and IndoPak page 609 at the top', () => {
+    mockPage.edition = 'madani';
+    expect(drawn(604)).toEqual(atTop);
+    expect(touchAt(0)).toEqual({lineIndex: 0, charIndex: 7});
+
+    mockPage.edition = 'indopak';
+    expect(drawn(609)).toEqual(atTop);
+    expect(touchAt(0)).toEqual({lineIndex: 0, charIndex: 7});
+  });
+
+  it("leaves IndoPak's page 610 at the top where short pages are not centred", () => {
+    mockPage.edition = 'indopak';
+    expect(drawn(610, false)).toEqual(atTop);
+    expect(touchAt(0)).toEqual({lineIndex: 0, charIndex: 7});
   });
 });
 

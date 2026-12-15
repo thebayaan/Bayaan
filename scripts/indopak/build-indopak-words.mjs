@@ -4,8 +4,9 @@
  * Builds data/mushaf/digitalkhatt/dk_words_indopak.db: DigitalKhatt's IndoPak
  * text (sources/quran_text_indopak_15.json, MIT, see sources/SOURCES.md) in
  * the words schema of the Hafs words DB (digital-khatt-v2.db). Renderer
- * dk_indopak draws it on the page lines: the same word ids, verse keys and
- * 604-page Madani layout as Hafs; only `words.text` differs.
+ * dk_indopak draws it on IndoPak's own 610 pages (PAGE_LINES_INDOPAK, made
+ * from the same layout DB this build checks the text against): the same word
+ * ids and verse keys as Hafs; only `words.text` differs.
  *
  *   node scripts/indopak/build-indopak-words.mjs           # write the DB
  *   node scripts/indopak/build-indopak-words.mjs --check   # exit 1 if stale

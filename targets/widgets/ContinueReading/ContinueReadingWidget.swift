@@ -45,10 +45,12 @@ struct ContinueReadingView: View {
   let entry: ContinueReadingEntry
 
   // @ai-start
-  private static let mushafPages = 604
-
+  // A page of another edition than the Madani one is shown and opened as
+  // such (ContinueReadingLogic).
+  private var page: Int { ContinueReadingLogic.shownPage(entry.lastRead) }
+  private var pageCount: Int { ContinueReadingLogic.pageCount(entry.lastRead) }
+  private var link: String { ContinueReadingLogic.link(entry.lastRead) }
   // @ai-end
-  private var page: Int { entry.lastRead?.page ?? 1 }
   private var surah: StaticSurah? { StaticData.surah(entry.lastRead?.surahId ?? 1) }
   private var surahName: String { entry.lastRead?.surahName ?? surah?.name ?? "Al-Fatihah" }
   // @ai-start
@@ -62,7 +64,7 @@ struct ContinueReadingView: View {
       .containerBackground(for: .widget) {
         if family == .accessoryRectangular { Color.clear } else { style.background } // @ai
       }
-      .widgetURL(AppLinks.url("mushaf/\(page)"))
+      .widgetURL(AppLinks.url(link)) // @ai
   }
 
   @ViewBuilder private var content: some View {
@@ -71,7 +73,7 @@ struct ContinueReadingView: View {
         Text("Page \(page)").font(.headline).widgetAccentable()
         // @ai-start
         Text(detail).font(.caption).lineLimit(1)
-        ProgressView(value: Double(page), total: Double(Self.mushafPages)).tint(.white)
+        ProgressView(value: Double(page), total: Double(pageCount)).tint(.white)
         // @ai-end
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,13 +124,13 @@ struct ContinueReadingView: View {
   /// How far through the mushaf this page is.
   private var progress: some View {
     VStack(alignment: .leading, spacing: 5) {
-      ProgressView(value: Double(page), total: Double(Self.mushafPages))
+      ProgressView(value: Double(page), total: Double(pageCount))
         .progressViewStyle(.linear)
         .tint(style.primary)
         .frame(height: 5)
         .background(Capsule().fill(style.rule))
         .clipShape(Capsule())
-      Text("Page \(page) of \(Self.mushafPages)").font(.caption2.weight(.semibold)).foregroundStyle(style.secondary)
+      Text("Page \(page) of \(pageCount)").font(.caption2.weight(.semibold)).foregroundStyle(style.secondary)
     }
   }
 

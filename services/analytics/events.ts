@@ -1,3 +1,5 @@
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout'; // @ai
+
 export const ANALYTICS_EVENTS = {
   // Listening
   PLAYBACK_STARTED: 'playback_started',
@@ -112,12 +114,16 @@ export interface MushafPageOpenedProps {
   page_number: number;
   surah_id: number;
   juz_number: number;
+  // The page edition that numbers page_number and juz_number. @ai
+  page_edition: PageEdition; // @ai
 }
 
 export interface MushafPageReadProps {
   page_number: number;
   duration_ms: number;
   surah_id: number;
+  // The page edition that numbers page_number. @ai
+  page_edition: PageEdition; // @ai
 }
 
 export interface MushafSessionEndedProps {

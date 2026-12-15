@@ -85,6 +85,13 @@ export type MushafScreenParams = {
   // the screen opens the page of the first of them (useMushafOpenTarget).
   words?: string;
   // @ai-end
+  // @ai-start
+  // The page edition of `page`: 'indopak' for a page of IndoPak's own
+  // pages. With none, `page` is a Madani page (page-edition decision 1,
+  // stock-layout.md). The screen converts a page of the other edition to the
+  // one served.
+  edition?: string;
+  // @ai-end
 };
 
 export default function MushafScreen() {
@@ -288,6 +295,8 @@ function MushafReader({
       {USE_GLASS && !covered && <MushafToolbar />}
       <MushafViewer
         pageNumber={page}
+        pageEdition={target.edition}
+        initialAnchor={target.pageAnchor}
         initialSurahId={target.surahId}
         initialVerseKey={verseKey}
         onFirstContent={onFirstContent}
@@ -531,7 +540,6 @@ export function MushafToolbar() {
     </Stack.Toolbar>
   );
 }
-// @ai-end
 
 const styles = StyleSheet.create({
   container: {
