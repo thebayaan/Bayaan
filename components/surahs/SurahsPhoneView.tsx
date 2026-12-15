@@ -40,6 +40,7 @@ import {
 } from '@/components/settings/SettingsList';
 import {ContinueReadingCard} from './ContinueReadingCard';
 import {SurahsTopRow} from './SurahsTopRow';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 
 // Within this of the top counts as the top (focusing the field can nudge
 // the list a little).
@@ -283,35 +284,12 @@ export function SurahsPhoneView({
     </View>
   );
 
+  // The shared empty state, with the same hint as Browse surahs.
   const empty = isQuery ? (
-    <View style={styles.empty}>
-      <View
-        style={[
-          styles.emptyIcon,
-          {backgroundColor: Color(theme.colors.text).alpha(0.06).string()},
-        ]}>
-        <Feather
-          name="search"
-          size={moderateScale(26)}
-          color={Color(theme.colors.text).alpha(0.5).string()}
-        />
-      </View>
-      <Text
-        style={[
-          styles.emptyTitle,
-          {color: theme.colors.text, fontFamily: theme.fonts.extraBold},
-        ]}
-        accessibilityRole="header">
-        {t('browse.noResultsTitle', {query: deferredQuery.trim()})}
-      </Text>
-      <Text
-        style={[
-          styles.emptyBody,
-          {color: theme.colors.textSecondary, fontFamily: theme.fonts.medium},
-        ]}>
-        {t('browse.noResultsBody')}
-      </Text>
-    </View>
+    <SearchEmptyState
+      query={deferredQuery}
+      hint={t('browse.searchSurahsHint')}
+    />
   ) : null;
 
   // iOS 26 insets the list for the status bar and tab bar itself;
@@ -390,24 +368,4 @@ const styles = StyleSheet.create({
     borderRadius: moderateScale(16),
   },
   sortChipText: {fontSize: moderateScale(12.5)},
-  empty: {
-    alignItems: 'center',
-    paddingTop: moderateScale(70),
-    paddingHorizontal: moderateScale(32),
-    gap: moderateScale(8),
-  },
-  emptyIcon: {
-    width: moderateScale(64),
-    height: moderateScale(64),
-    borderRadius: moderateScale(32),
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: moderateScale(6),
-  },
-  emptyTitle: {fontSize: moderateScale(17), textAlign: 'center'},
-  emptyBody: {
-    fontSize: moderateScale(13.5),
-    textAlign: 'center',
-    lineHeight: moderateScale(19),
-  },
 });
