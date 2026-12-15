@@ -181,9 +181,9 @@ async function start(): Promise<Loaded> {
     setSelectedTranslationId: () => undefined,
     reloadTranslations: async () => undefined,
     selectedWbwTranslationId: () => '59', // @ai
-    setSelectedWbwTranslationId: () => undefined, // @ai
     reloadWordByWord: async () => undefined, // @ai
     wordByWordInUse: () => false, // @ai
+    onWordByWordInUse: () => () => undefined, // @ai
   });
   return loaded;
 }

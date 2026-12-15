@@ -22,7 +22,7 @@ import {
 import Color from 'color';
 import type {DKWordInfo} from '@/services/mushaf/DigitalKhattDataService';
 import {wbwDataService, type WBWWord} from '@/services/wbw/WBWDataService';
-import {useWbwDataVersion} from '@/services/wbw/useWbwDataVersion'; // @ai
+import {useWbwDataVersion} from '@/services/wbw/wbwEditionController'; // @ai
 import {alignDkWithWbw} from '@/services/wbw/wordAlignment'; // @ai
 import {useRewayahWords} from '@/hooks/useRewayahWords';
 import {useTheme} from '@/hooks/useTheme';

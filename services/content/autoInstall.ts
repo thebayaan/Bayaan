@@ -6,8 +6,8 @@ import {
 } from '@/services/wbw/wbwEditions'; // @ai
 import type {ContentKind, Manifest} from '@/types/content';
 import {
-  WIFI_THRESHOLD_BYTES,
   installResource,
+  networkAllowsAutoInstall,
   retryIsDue,
   type EngineDeps,
 } from './contentEngine';
@@ -70,15 +70,14 @@ export async function installSelectedTranslation(
  * offers them; after that the check keeps them current. English (59) never
  * installs: the bundled wbw-en.db is the same text. An edition over the
  * engine's Wi-Fi threshold waits for Wi-Fi, like any engine-chosen update.
- * Until then, and offline, the reader shows the bundled words. Null when
- * the manifest is unknown.
+ * Until then, and offline, the reader shows the bundled words.
  */
 export async function installSelectedWordByWord(
   deps: EngineDeps,
   selectedId: string,
   manifest: Manifest | null,
-): Promise<InstallOnceOutcome[] | null> {
-  if (!manifest) return null;
+): Promise<void> {
+  if (!manifest) return;
   const wanted: Array<[string, ContentKind]> = [];
   if (
     deps.installers.wbw_translation &&
@@ -88,16 +87,11 @@ export async function installSelectedWordByWord(
     wanted.push([keyFor('wbw_translation', selectedId), 'wbw_translation']);
   if (deps.installers.wbw_transliteration)
     wanted.push([WBW_TRANSLITERATION_KEY, 'wbw_transliteration']);
-  const outcomes: InstallOnceOutcome[] = [];
   for (const [key, kind] of wanted) {
     if (!manifestOffers(manifest, key)) continue;
     const bytes = manifest.resources.find(item => item.key === key)?.bytes;
-    if ((bytes ?? 0) > WIFI_THRESHOLD_BYTES && !(await deps.isOnWifi())) {
-      outcomes.push('pending');
-      continue;
-    }
-    outcomes.push(await installOnce(deps, key, kind));
+    if (!(await networkAllowsAutoInstall(bytes, deps.isOnWifi))) continue;
+    await installOnce(deps, key, kind);
   }
-  return outcomes;
 }
 // @ai-end

@@ -14,11 +14,7 @@ import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
-import {
-  WbwLanguageAccordion,
-  useActiveWbwLanguage,
-} from '@/components/settings/WbwLanguageAccordion'; // @ai
-import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions'; // @ai
+import {WbwTextOptions} from '@/components/settings/WbwTextOptions'; // @ai
 import {Feather} from '@expo/vector-icons';
 import {
   MushafPagePillIcon,
@@ -794,13 +790,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     scrollDirection,
     setScrollDirection,
     showWBW,
-    wbwShowTranslation,
-    wbwShowTransliteration,
     showThemes,
     showCommunityReflections,
     toggleWBW,
-    toggleWBWTranslation,
-    toggleWBWTransliteration,
     toggleAllahNameHighlight,
     toggleThemes,
     toggleCommunityReflections,
@@ -818,14 +810,6 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
   } = useMushafSettingsStore();
 
   const verseKey = '1:1';
-  // @ai-start
-  // The word-by-word meanings toggle names the language they are shown in.
-  const wbwLanguage = useActiveWbwLanguage();
-  const wbwMeaningsLabel =
-    wbwLanguage.id === DEFAULT_WBW_TRANSLATION_ID
-      ? t('mushafSettings.englishMeanings')
-      : t('mushafSettings.meaningsInLanguage', {language: wbwLanguage.title});
-  // @ai-end
   const isQCF1440 = mushafRenderer === 'qcf_v2';
   const hafsOnlyFontDescription = t('mushafSettings.hafsOnlyFont', {
     rewayah: getRewayahShortLabel(rewayah),
@@ -1129,48 +1113,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <View style={styles.divider} />
           </>
         )}
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{checked: wbwShowTranslation}}
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
-          onPress={toggleWBWTranslation}>
-          <Text style={styles.settingRowLabel}>
-            {wbwMeaningsLabel /* @ai */}
-          </Text>
-          {wbwShowTranslation && (
-            <Feather
-              name="check"
-              size={moderateScale(18)}
-              color={Color(theme.colors.text).alpha(0.7).toString()}
-            />
-          )}
-        </Pressable>
-        <View style={styles.divider} />
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{checked: wbwShowTransliteration}}
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
-          onPress={toggleWBWTransliteration}>
-          <Text style={styles.settingRowLabel}>
-            {t('mushafSettings.transliteration')}
-          </Text>
-          {wbwShowTransliteration && (
-            <Feather
-              name="check"
-              size={moderateScale(18)}
-              color={Color(theme.colors.text).alpha(0.7).toString()}
-            />
-          )}
-        </Pressable>
-        {/* @ai-start */}
-        <WbwLanguageAccordion styles={styles} theme={theme} />
-        {/* @ai-end */}
+        {/* Meanings and transliteration rows, and the meanings language. @ai */}
+        <WbwTextOptions styles={styles} theme={theme} />
       </View>
 
       {/* Translation/Transliteration Section (shown in player context OR list view mode) */}

@@ -11,10 +11,8 @@ import {
   wbwContentDbService,
   type WbwEdition,
 } from '@/services/wbw/WbwContentDbService';
-import {subscribeManifestLoaded} from '@/services/content/manifestEvents';
-import {subscribeWbwDataVersion} from '@/services/wbw/useWbwDataVersion';
 import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
-import {noteWordByWordUsed} from '@/services/wbw/wbwUsage';
+import {noteWordByWordUsed} from '@/services/wbw/wbwEditionController';
 import {useMushafSettingsStore} from './mushafSettingsStore';
 
 // A meanings edition on this device, by QF id.
@@ -27,8 +25,10 @@ export interface InstalledWbwEdition {
 
 /**
  * What the word-by-word meanings picker lists, not persisted: the editions
- * the cached manifest offers and the ones on this device. The choice itself
- * is mushafSettingsStore.wbwTranslationId, synced with the other settings.
+ * the cached manifest offers and the ones on this device. The picker loads
+ * it on mount and whenever the word-by-word data changes
+ * (useWbwLanguagePicker). The choice itself is
+ * mushafSettingsStore.wbwTranslationId, synced with the other settings.
  */
 interface WbwEditionState {
   // Null until a manifest is known, or when the engine does not sync them.
@@ -111,15 +111,3 @@ export const useWbwEditionStore = create<WbwEditionState>()((set, get) => ({
     }
   },
 }));
-
-// An install or withdrawal by content sync changes what the picker lists,
-// and so does a manifest check offering other languages: reload on both.
-// Overlapping reloads keep only the newest result (see load).
-function reload(): void {
-  useWbwEditionStore
-    .getState()
-    .load()
-    .catch(() => undefined);
-}
-subscribeWbwDataVersion(reload);
-subscribeManifestLoaded(reload);

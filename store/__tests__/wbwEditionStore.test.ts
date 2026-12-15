@@ -23,7 +23,6 @@ jest.mock('@/services/wbw/WbwContentDbService', () => ({
 }));
 
 import {useWbwEditionStore} from '../wbwEditionStore';
-import {notifyManifestLoaded} from '@/services/content/manifestEvents';
 
 const ALBANIAN: Edition = {
   key: 'qf:word_by_word_translations:1011',
@@ -72,22 +71,4 @@ it('a load started before a pick does not undo the picked install', async () => 
   expect(useWbwEditionStore.getState().installed.map(e => e.id)).toEqual([
     '1011',
   ]);
-});
-
-it('relists the offered languages after each manifest check', async () => {
-  useWbwEditionStore.setState({offered: null});
-  mockOffered.current = [
-    {
-      key: ALBANIAN.key,
-      id: '1011',
-      meta: {name: ALBANIAN.name, language: 'albanian'},
-      bytes: 72_772,
-    },
-  ];
-  notifyManifestLoaded();
-  await flush();
-  expect(mockReads).toHaveLength(1);
-  mockReads[0]([]);
-  await flush();
-  expect(useWbwEditionStore.getState().offered).toEqual(mockOffered.current);
 });

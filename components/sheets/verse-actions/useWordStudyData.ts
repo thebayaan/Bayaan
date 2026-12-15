@@ -25,8 +25,10 @@ import {
 } from '@/services/irab/irabFormat';
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat'; // @ai
 import {wbwDataService} from '@/services/wbw/WBWDataService';
-import {noteWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
-import {useWbwDataVersion} from '@/services/wbw/useWbwDataVersion'; // @ai
+import {
+  noteWordByWordUsed,
+  useWbwDataVersion,
+} from '@/services/wbw/wbwEditionController'; // @ai
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import type {VerseWordStudy} from '@/services/wordStudy/wordStudyFormat';
 import type {WordStudyPart} from './verseUnitScreens';

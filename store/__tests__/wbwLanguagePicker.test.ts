@@ -18,7 +18,7 @@ const OFFERED = [
   offer('59', 'english', 'English wbw translation', 900_000),
   offer('104', 'urdu'),
   offer('100', 'indonesian'),
-  offer('1008', 'divehi, dhivehi, maldivian'),
+  offer('1008', 'divehi'), // the backend normalizes QF's "divehi, dhivehi, maldivian" @ai
 ];
 
 function build(input: {

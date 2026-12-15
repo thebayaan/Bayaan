@@ -19,7 +19,11 @@ const mockDk = {ready: true, words: new Map<string, DKWordInfo[]>()};
 const mockWbw = new Map<string, WBWWord[]>();
 
 jest.mock('@/services/wbw/WBWDataService', () => ({
-  wbwDataService: {initialize: jest.fn(), getVerseWords: jest.fn()},
+  wbwDataService: {
+    initialize: jest.fn(),
+    getVerseWords: jest.fn(),
+    reloadSynced: jest.fn(async () => undefined), // @ai
+  },
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
@@ -40,7 +44,7 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {irabDataService} from '@/services/irab/IrabDataService';
 import {wordStudyDataService} from '@/services/wordStudy/WordStudyDataService';
 import {quotableWord} from '@/services/irab/irabFormat'; // @ai
-import {bumpWbwDataVersion} from '@/services/wbw/useWbwDataVersion'; // @ai
+import {reloadInstalledWordByWord} from '@/services/wbw/wbwEditionController'; // @ai
 import type {WordStudyPart} from '../verseUnitScreens';
 import {
   hafsWordText, // @ai
@@ -366,7 +370,7 @@ describe('useWordStudyData', () => {
       wbwOf('1:5').map(word => ({...word, translation: `u${word.position}`})),
     );
     const shown = probe.seen.length;
-    act(() => bumpWbwDataVersion());
+    await act(() => reloadInstalledWordByWord());
     await settle();
     expect(probe.seen.slice(shown).map(data => data.status)).not.toContain(
       'loading',

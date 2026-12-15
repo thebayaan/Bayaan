@@ -15,7 +15,6 @@ const CANONICAL_NAMES: Readonly<Record<string, string>> =
 const CONTENT_ONLY_NAMES: Readonly<Record<string, string>> = {
   azeri: 'Azerbaijani',
   divehi: 'Dhivehi',
-  'divehi, dhivehi, maldivian': 'Dhivehi', // QF's word-by-word language name @ai
   farsi: 'Persian',
   sinhalese: 'Sinhala',
   ber: 'Amazigh',

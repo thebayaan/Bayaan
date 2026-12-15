@@ -21,7 +21,46 @@ interface EditionRow {
   word_count: number;
 }
 
-const BATCH_SIZE = 300; // 3 bind values a row, under SQLite's 999 limit.
+// 4 bind values a row: 800 a statement, under SQLite's default 999 limit.
+const BATCH_SIZE = 200;
+
+/**
+ * The schema version (PRAGMA user_version). A change to the tables bumps it
+ * and adds a step to migrate(), which runs each missing step in order, so an
+ * installed edition survives an app update (the content registry, not this
+ * file, records it as installed, and would not download it again).
+ */
+const SCHEMA_VERSION = 1;
+
+async function migrate(db: SQLite.SQLiteDatabase): Promise<void> {
+  const row = await db.getFirstAsync<{user_version: number}>(
+    'PRAGMA user_version',
+  );
+  const version = row?.user_version ?? 0;
+  if (version >= SCHEMA_VERSION) return;
+  await withQfSyncTransaction(db, async txn => {
+    if (version < 1) {
+      await txn.runAsync(`
+        CREATE TABLE IF NOT EXISTS wbw_synced_editions (
+          edition_key TEXT PRIMARY KEY NOT NULL,
+          name TEXT NOT NULL,
+          language TEXT NOT NULL,
+          direction TEXT NOT NULL DEFAULT 'ltr',
+          word_count INTEGER NOT NULL,
+          installed_at INTEGER NOT NULL
+        )`);
+      await txn.runAsync(`
+        CREATE TABLE IF NOT EXISTS wbw_synced_words (
+          edition_key TEXT NOT NULL,
+          verse_key TEXT NOT NULL,
+          position INTEGER NOT NULL,
+          text TEXT NOT NULL,
+          PRIMARY KEY (edition_key, verse_key, position)
+        )`);
+    }
+    await txn.runAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
+}
 
 /**
  * The word-by-word meanings and transliterations installed by content sync
@@ -37,24 +76,8 @@ class WbwContentDbService {
     this.opening ??= (async () => {
       try {
         const db = await SQLite.openDatabaseAsync('wbw-content.db');
-        await db.execAsync(`
-          PRAGMA journal_mode = WAL;
-          CREATE TABLE IF NOT EXISTS wbw_synced_editions (
-            edition_key TEXT PRIMARY KEY NOT NULL,
-            name TEXT NOT NULL,
-            language TEXT NOT NULL,
-            direction TEXT NOT NULL DEFAULT 'ltr',
-            word_count INTEGER NOT NULL,
-            installed_at INTEGER NOT NULL
-          );
-          CREATE TABLE IF NOT EXISTS wbw_synced_words (
-            edition_key TEXT NOT NULL,
-            verse_key TEXT NOT NULL,
-            position INTEGER NOT NULL,
-            text TEXT NOT NULL,
-            PRIMARY KEY (edition_key, verse_key, position)
-          );
-        `);
+        await db.execAsync('PRAGMA journal_mode = WAL;');
+        await migrate(db);
         this.db = db;
         return db;
       } catch (error) {
@@ -65,16 +88,15 @@ class WbwContentDbService {
     return this.opening;
   }
 
-  // Replaces the edition's words and its row in one exclusive transaction:
-  // on its own connection, so a reader's query on the shared handle can
-  // neither join it nor see half an edition.
+  // Writes go through withQfSyncTransaction: an exclusive transaction on its
+  // own connection, so a reader's query on the shared handle can neither
+  // join it nor see half an edition (on web too, where expo-sqlite has no
+  // exclusive transactions).
   async saveEdition(
     edition: Omit<WbwEdition, 'wordCount'>,
     words: WbwWordText[],
   ): Promise<void> {
     const db = await this.ready();
-    // withQfSyncTransaction gives web, where expo-sqlite has no exclusive
-    // transactions, the same boundary on a private connection.
     await withQfSyncTransaction(db, async txn => {
       await txn.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
         edition.key,
@@ -110,11 +132,11 @@ class WbwContentDbService {
 
   async deleteEdition(key: string): Promise<void> {
     const db = await this.ready();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
+    await withQfSyncTransaction(db, async txn => {
+      await txn.runAsync('DELETE FROM wbw_synced_words WHERE edition_key = ?', [
         key,
       ]);
-      await db.runAsync(
+      await txn.runAsync(
         'DELETE FROM wbw_synced_editions WHERE edition_key = ?',
         [key],
       );

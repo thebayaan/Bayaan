@@ -49,8 +49,6 @@ import {
 } from './translationInstaller';
 import {migrateLegacyTranslations} from './translationMigration';
 import {createWbwInstaller, type WbwHost} from './wbwInstaller'; // @ai
-import {onWordByWordUsed, wasWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
-import {notifyManifestLoaded} from './manifestEvents'; // @ai
 
 export {
   isEngineManagingTafsir,
@@ -66,10 +64,15 @@ export const FAILED_CHECK_THROTTLE_MS = 3_600_000;
 // (services/startContentSync) so neither this module nor its installers
 // import the settings or translation stores.
 // @ai-start
+// The word-by-word part comes from services/wbw/wbwEditionController.
 export type ContentSyncHost = TranslationHost &
   WbwHost & {
-    // Word-by-word mode is on, so the reader shows word-by-word now.
+    // The reader's word-by-word meanings edition (a QF id).
+    selectedWbwTranslationId: () => string;
+    // Word-by-word mode is on, or word by word was used this session.
     wordByWordInUse: () => boolean;
+    // Called each time word by word comes into use; returns unsubscribe.
+    onWordByWordInUse: (listener: () => void) => () => void;
   };
 // @ai-end
 
@@ -220,7 +223,7 @@ async function installWordByWord(
   active: EngineDeps,
   host: ContentSyncHost,
 ): Promise<void> {
-  if (!host.wordByWordInUse() && !wasWordByWordUsed()) return;
+  if (!host.wordByWordInUse()) return;
   const {manifest} = await active.registry.getState();
   await installSelectedWordByWord(
     active,
@@ -252,8 +255,6 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
     if (outcome === 'error' || outcome === undefined) {
       checkBlockedUntil = active.now() + FAILED_CHECK_THROTTLE_MS;
     }
-    // A new catalog (the word-by-word picker lists what it offers). @ai
-    if (seen.manifest) notifyManifestLoaded(); // @ai
   }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai
@@ -276,7 +277,7 @@ export async function initContentSync(host: ContentSyncHost): Promise<void> {
   // @ai-start
   // Word by word used (Word Study opened, mode turned on, an edition
   // picked): install its editions now rather than at the next foreground.
-  stopFollowingWordByWord = onWordByWordUsed(() => {
+  stopFollowingWordByWord = host.onWordByWordInUse(() => {
     if (deps === active)
       serialize(async () => {
         await attempt(active, () => installWordByWord(active, host));

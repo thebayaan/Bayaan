@@ -1,7 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import {keyFor} from '@/services/content/contentKeys'; // @ai
 import {wbwContentDbService} from './WbwContentDbService'; // @ai
-import {bumpWbwDataVersion} from './useWbwDataVersion'; // @ai
 import {
   DEFAULT_WBW_TRANSLATION_ID,
   WBW_TRANSLITERATION_KEY,
@@ -99,11 +98,11 @@ class WBWDataService {
   }
 
   // @ai-start
-  // The views follow through useWbwDataVersion.
+  // The views follow through wbwEditionController's version signal, which
+  // changes after the controller calls these.
   private invalidate(): void {
     this.generation += 1;
     this.cache.clear();
-    bumpWbwDataVersion();
   }
 
   /** The meanings edition to show (a QF word_by_word_translations id). */
@@ -154,29 +153,25 @@ class WBWDataService {
     if (!this.db) return [];
     const generation = this.generation; // @ai
 
-    const rows = await this.db.getAllAsync<{
-      position: number;
-      text_uthmani: string;
-      translation: string;
-      transliteration: string;
-      audio_url: string;
-    }>(
-      'SELECT position, text_uthmani, translation, transliteration, audio_url FROM words WHERE verse_key = ? ORDER BY position',
-      [verseKey],
-    );
-
     // @ai-start
-    // The chosen edition replaces the English meanings for a verse it
-    // covers; a verse it has no words for keeps the bundled English, so no
-    // verse mixes two languages.
-    const meanings = await this.syncedTexts(
-      keyFor('wbw_translation', this.translationId),
-      verseKey,
-    );
-    const transliterations = await this.syncedTexts(
-      WBW_TRANSLITERATION_KEY,
-      verseKey,
-    );
+    // The bundled rows and the synced texts are independent reads. The
+    // chosen edition replaces the English meanings for a verse it covers; a
+    // verse it has no words for keeps the bundled English, so no verse mixes
+    // two languages.
+    const [rows, meanings, transliterations] = await Promise.all([
+      this.db.getAllAsync<{
+        position: number;
+        text_uthmani: string;
+        translation: string;
+        transliteration: string;
+        audio_url: string;
+      }>(
+        'SELECT position, text_uthmani, translation, transliteration, audio_url FROM words WHERE verse_key = ? ORDER BY position',
+        [verseKey],
+      ),
+      this.syncedTexts(keyFor('wbw_translation', this.translationId), verseKey),
+      this.syncedTexts(WBW_TRANSLITERATION_KEY, verseKey),
+    ]);
     const words: WBWWord[] = rows.map(row => ({
       position: row.position,
       textUthmani: row.text_uthmani || '',

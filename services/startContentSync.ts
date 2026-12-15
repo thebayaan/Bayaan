@@ -4,8 +4,11 @@ import {
 } from '@/services/content/contentSync';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
-import {wbwDataService} from '@/services/wbw/WBWDataService'; // @ai
-import {noteWordByWordUsed} from '@/services/wbw/wbwUsage'; // @ai
+import {
+  isWordByWordInUse,
+  onWordByWordInUse,
+  reloadInstalledWordByWord,
+} from '@/services/wbw/wbwEditionController'; // @ai
 
 // The app state content sync reads, wired here so contentSync itself does
 // not import the stores.
@@ -18,24 +21,11 @@ const host: ContentSyncHost = {
   // @ai-start
   selectedWbwTranslationId: () =>
     useMushafSettingsStore.getState().wbwTranslationId,
-  setSelectedWbwTranslationId: id =>
-    useMushafSettingsStore.getState().setWbwTranslationId(id),
-  reloadWordByWord: () => wbwDataService.reloadSynced(),
-  wordByWordInUse: () => useMushafSettingsStore.getState().showWBW,
+  reloadWordByWord: reloadInstalledWordByWord,
+  wordByWordInUse: isWordByWordInUse,
+  onWordByWordInUse,
   // @ai-end
 };
-
-// @ai-start
-// Turning word-by-word mode on counts as using it: its editions install now.
-let followingWordByWordMode = false;
-function followWordByWordMode(): void {
-  if (followingWordByWordMode) return;
-  followingWordByWordMode = true;
-  useMushafSettingsStore.subscribe((state, previous) => {
-    if (state.showWBW && !previous.showWBW) noteWordByWordUsed();
-  });
-}
-// @ai-end
 
 /**
  * Starts content sync once app initialization (including the tafseer DB) has
@@ -45,12 +35,10 @@ export function startContentSyncAfterInit(
   initPromise: Promise<unknown>,
 ): Promise<void> {
   return initPromise.then(
-    () => {
-      followWordByWordMode(); // @ai
-      return initContentSync(host).catch((error: unknown) => {
+    () =>
+      initContentSync(host).catch((error: unknown) => {
         console.warn('[ContentSync] init failed', error);
-      });
-    },
+      }),
     (error: unknown) => {
       console.warn('[ContentSync] not started: app init failed', error);
     },

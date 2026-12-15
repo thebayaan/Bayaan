@@ -5,7 +5,6 @@ import {
   WIFI_THRESHOLD_BYTES,
   installResource,
   removeResource,
-  resetRefusedKindsForTesting,
   runContentCheck,
   type EngineDeps,
 } from '../contentEngine';
@@ -1086,64 +1085,3 @@ describe('manifest kinds', () => {
     expect(api.fetchManifest).not.toHaveBeenCalled();
   });
 });
-
-// @ai-start
-describe('runContentCheck against a backend without word-by-word kinds', () => {
-  const WBW = 'qf:word_by_word_transliterations:60';
-  const refused: ManifestResult = {status: 'error', reason: 'http_400'};
-
-  beforeEach(() => resetRefusedKindsForTesting());
-
-  function withWordByWord(result: ManifestResult) {
-    const env = setup(result);
-    const wbw: jest.Mocked<ContentInstaller> = {
-      kind: 'wbw_transliteration',
-      supportsSchemaVersion: jest.fn((_version: number) => true),
-      install: jest.fn().mockResolvedValue(undefined),
-      remove: jest.fn().mockResolvedValue(undefined),
-      onWithdrawn: jest.fn().mockResolvedValue(undefined),
-    };
-    env.deps.installers.wbw_transliteration = wbw;
-    return {...env, wbw};
-  }
-
-  it('asks again without them, keeps their copies, and skips them for the session', async () => {
-    const {deps, api, registry, wbw, installer, setServed, advance} =
-      withWordByWord(manifest([active(3)]));
-    await registry.upsert({
-      ...emptyRow(KEY, 'tafsir'),
-      version: 2,
-      installed_at: 1,
-    });
-    await registry.upsert({
-      ...emptyRow(WBW, 'wbw_transliteration'),
-      version: 1,
-      installed_at: 1,
-    });
-    api.fetchManifest
-      .mockResolvedValueOnce(refused)
-      .mockResolvedValue(manifest([active(3)]));
-    setServed(3);
-
-    expect(await runContentCheck(deps)).toBe('applied');
-    expect(api.fetchManifest.mock.calls.map(call => call[0])).toEqual([
-      ['tafsir', 'wbw_transliteration'],
-      ['tafsir'],
-    ]);
-    expect(installer.install).toHaveBeenCalledTimes(1);
-    // Absent only because it was not asked for: not purged.
-    expect(wbw.remove).not.toHaveBeenCalled();
-    expect(await registry.get(WBW)).toMatchObject({version: 1});
-
-    advance(DAY_MS);
-    await runContentCheck(deps);
-    expect(api.fetchManifest.mock.calls[2][0]).toEqual(['tafsir']);
-  });
-
-  it('a 400 without them stays an error', async () => {
-    const {deps, api} = setup(refused);
-    expect(await runContentCheck(deps)).toBe('error');
-    expect(api.fetchManifest).toHaveBeenCalledTimes(1);
-  });
-});
-// @ai-end

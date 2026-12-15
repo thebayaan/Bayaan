@@ -11,8 +11,7 @@ import {useTranslationStore} from '@/store/translationStore'; // @ai
 import {whenSplashHidden} from '@/utils/splashHidden';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useTafseerStore} from '@/store/tafseerStore';
-import {wbwDataService} from '@/services/wbw/WBWDataService';
-import {followSelectedWbwEdition} from '@/services/wbw/selectedWbwEdition'; // @ai
+import {startWbwEditionController} from '@/services/wbw/wbwEditionController'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
@@ -475,10 +474,8 @@ appInitializer.registerService({
   priority: 10,
   critical: false,
   initialize: async () => {
-    // Before opening: a failed open here, then a lazy open later, still
-    // shows the selected edition. @ai
-    followSelectedWbwEdition(); // @ai
-    await wbwDataService.initialize();
+    // Follows the chosen meanings edition, then opens the words. @ai
+    await startWbwEditionController(); // @ai
   },
 });
 

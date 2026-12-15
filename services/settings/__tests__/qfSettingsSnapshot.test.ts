@@ -164,23 +164,9 @@ describe('QF settings snapshot mapping', () => {
   });
 
   // @ai-start
-  test('leaves the word-by-word edition out until another language is chosen', async () => {
-    useMushafSettingsStore.setState({
-      wbwTranslationId: '59',
-      wbwTranslationShared: false,
-    });
-    expect(captureSettingsDocuments().mushaf).not.toHaveProperty(
-      'wbwTranslationId',
-    );
-    // A document that carries the field (another device chose one): written
-    // from now on, English included, so switching back reaches the others.
-    await applySettingsDocuments({mushaf: {wbwTranslationId: '59'}});
-    expect(captureSettingsDocuments().mushaf.wbwTranslationId).toBe('59');
-    useMushafSettingsStore.setState({wbwTranslationShared: false});
-    useMushafSettingsStore.getState().setWbwTranslationId('104');
+  test('always writes the word-by-word edition, English included', () => {
     useMushafSettingsStore.getState().setWbwTranslationId('59');
     expect(captureSettingsDocuments().mushaf.wbwTranslationId).toBe('59');
-    useMushafSettingsStore.setState({wbwTranslationShared: false});
   });
 
   test('syncs the word-by-word meanings edition, even one not on this device', async () => {

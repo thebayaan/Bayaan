@@ -1,8 +1,9 @@
 // @ai-generated
 /**
- * The word-by-word meanings language picker in Mushaf settings: hidden while
- * only the bundled English exists; an edition on the device is chosen at
- * once, another downloads first, and a failed download keeps the choice.
+ * The word-by-word text rows of Mushaf settings and their meanings language
+ * picker: hidden while only the bundled English exists; an edition on the
+ * device is chosen at once, another downloads first, and a failed download
+ * keeps the choice.
  */
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -19,11 +20,14 @@ jest.mock('@/services/wbw/WbwContentDbService', () => ({
   wbwContentDbService: {getEditions: async () => mockEditions},
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+jest.mock('@/services/wbw/WBWDataService', () => ({
+  wbwDataService: {reloadSynced: async () => undefined},
+}));
 
-import {WbwLanguageAccordion} from '../WbwLanguageAccordion';
+import {WbwTextOptions} from '../WbwTextOptions';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useWbwEditionStore} from '@/store/wbwEditionStore';
-import {bumpWbwDataVersion} from '@/services/wbw/useWbwDataVersion';
+import {reloadInstalledWordByWord} from '@/services/wbw/wbwEditionController';
 import type {Theme} from '@/utils/themeUtils';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
@@ -32,6 +36,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const styles = StyleSheet.create({
   settingRow: {},
   settingRowPressed: {},
+  settingRowLabel: {},
   radioRow: {},
   radioRowPressed: {},
   radioRowDisabled: {},
@@ -82,7 +87,7 @@ afterEach(() => {
 function render(): TestRenderer.ReactTestInstance {
   act(() => {
     renderer = TestRenderer.create(
-      <WbwLanguageAccordion styles={styles} theme={theme} />,
+      <WbwTextOptions styles={styles} theme={theme} />,
     );
   });
   if (!renderer) throw new Error('nothing rendered');
@@ -122,9 +127,23 @@ function expand(root: TestRenderer.ReactTestInstance): Promise<void> {
   );
 }
 
+const buttons = (root: TestRenderer.ReactTestInstance) =>
+  root.findAll(
+    n =>
+      n.props.accessibilityRole === 'button' &&
+      typeof n.props.onPress === 'function',
+  );
+
 it('is hidden while only the bundled English is offered or installed', () => {
   useWbwEditionStore.setState({offered: null, installed: []});
-  expect(render().children).toHaveLength(0);
+  const root = render();
+  expect(buttons(root)).toHaveLength(0);
+  expect(texts(root)).toContain('English Meanings');
+});
+
+it('names the meanings row after the edition shown', () => {
+  useMushafSettingsStore.setState({wbwTranslationId: '104'});
+  expect(texts(render()).join(' ')).toContain('Urdu');
 });
 
 it('lists the languages and chooses one on the device at once', async () => {
@@ -170,15 +189,16 @@ it('relists the editions when content sync installs or withdraws one', async () 
     name: 'albanian wbw translation',
     language: 'Albanian',
   });
+  render();
   await act(async () => {
-    bumpWbwDataVersion();
+    await reloadInstalledWordByWord();
   });
   expect(store.getState().installed).toEqual([
     {id: '1011', name: 'albanian wbw translation', language: 'Albanian'},
   ]);
   mockEditions.length = 0;
   await act(async () => {
-    bumpWbwDataVersion();
+    await reloadInstalledWordByWord();
   });
   expect(store.getState().installed).toEqual([]);
 });

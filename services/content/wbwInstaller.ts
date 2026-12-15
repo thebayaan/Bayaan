@@ -1,6 +1,5 @@
 // @ai-generated
 import {wbwContentDbService} from '@/services/wbw/WbwContentDbService';
-import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
 import type {ContentInstaller, ContentMeta} from '@/types/content';
 import {idFromKey} from './contentKeys';
 import {resolveEditionMeta} from './editionMeta';
@@ -12,12 +11,8 @@ type WbwDb = Pick<
 >;
 
 // The app state a word-by-word install touches, supplied by the caller so
-// this module does not import the settings store or the reader's service.
+// this module does not import the reader's service.
 export interface WbwHost {
-  // The reader's word-by-word meanings edition (a QF id).
-  selectedWbwTranslationId: () => string;
-  // Moves that selection (a withdrawn edition falls back to English).
-  setSelectedWbwTranslationId: (id: string) => void;
   // Shows the installed editions in the reader.
   reloadWordByWord: () => Promise<void>;
 }
@@ -59,11 +54,11 @@ export function createWbwInstaller(deps: {
       await db.deleteEdition(key);
       await host.reloadWordByWord();
     },
-    async onWithdrawn(key) {
-      // The engine already removed the rows; the bundled English shows again.
-      if (kind !== 'wbw_translation') return;
-      if (host.selectedWbwTranslationId() !== idFromKey(key)) return;
-      host.setSelectedWbwTranslationId(DEFAULT_WBW_TRANSLATION_ID);
+    async onWithdrawn() {
+      // Nothing to do: the engine already removed the rows, and the reader
+      // and the picker show the bundled English for a missing edition. The
+      // selection stays, so the edition shows again if it is republished
+      // (resetting it would overwrite the choice on every device).
     },
   };
 }

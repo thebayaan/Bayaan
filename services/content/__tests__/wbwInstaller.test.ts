@@ -17,13 +17,8 @@ function envelope(): ContentEnvelope {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
-function setup(selected = '59', editions: WbwEdition[] = []) {
-  const state = {selected};
+function setup(editions: WbwEdition[] = []) {
   const host: jest.Mocked<WbwHost> = {
-    selectedWbwTranslationId: jest.fn(() => state.selected),
-    setSelectedWbwTranslationId: jest.fn((id: string) => {
-      state.selected = id;
-    }),
     reloadWordByWord: jest.fn(async () => undefined),
   };
   const db = {
@@ -34,7 +29,7 @@ function setup(selected = '59', editions: WbwEdition[] = []) {
     deleteEdition: jest.fn(async (_key: string) => undefined),
     getEditions: jest.fn(async () => editions),
   };
-  return {state, host, db};
+  return {host, db};
 }
 
 describe('createWbwInstaller', () => {
@@ -63,7 +58,7 @@ describe('createWbwInstaller', () => {
   });
 
   it('keeps the installed name when the manifest has none', async () => {
-    const {host, db} = setup('59', [
+    const {host, db} = setup([
       {
         key: KEY,
         name: 'Saved name',
@@ -106,23 +101,12 @@ describe('createWbwInstaller', () => {
     expect(host.reloadWordByWord).toHaveBeenCalled();
   });
 
-  it('a withdrawn selected meanings edition falls back to the bundled English', async () => {
-    const {state, host, db} = setup('104');
+  it('a withdrawal changes nothing: the selection stays on every device', async () => {
+    const {host, db} = setup();
     const installer = createWbwInstaller({kind: 'wbw_translation', host, db});
-    await installer.onWithdrawn('qf:word_by_word_translations:100');
-    expect(state.selected).toBe('104');
     await installer.onWithdrawn('qf:word_by_word_translations:104');
-    expect(state.selected).toBe('59');
-  });
-
-  it('a withdrawn transliteration leaves the meanings selection alone', async () => {
-    const {state, host, db} = setup('60');
-    await createWbwInstaller({
-      kind: 'wbw_transliteration',
-      host,
-      db,
-    }).onWithdrawn('qf:word_by_word_transliterations:60');
-    expect(state.selected).toBe('60');
-    expect(host.setSelectedWbwTranslationId).not.toHaveBeenCalled();
+    expect(db.deleteEdition).not.toHaveBeenCalled();
+    expect(db.saveEdition).not.toHaveBeenCalled();
+    expect(host.reloadWordByWord).not.toHaveBeenCalled();
   });
 });

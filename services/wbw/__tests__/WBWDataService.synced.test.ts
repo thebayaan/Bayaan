@@ -5,10 +5,18 @@
  * (verse, position); anything they do not cover keeps the bundled English.
  */
 import path from 'path';
-import {registerAssetFile, resetDatabases} from '@/test-utils/mockExpoSqlite';
+import {
+  expoSqliteModule,
+  registerAssetFile,
+  resetDatabases,
+} from '@/test-utils/mockExpoSqlite';
 import {wbwContentDbService} from '../WbwContentDbService';
 import {wbwDataService} from '../WBWDataService';
-import {getWbwDataVersion, subscribeWbwDataVersion} from '../useWbwDataVersion';
+import {
+  getWbwDataVersion,
+  reloadInstalledWordByWord,
+  subscribeWbwData,
+} from '../wbwEditionController';
 
 jest.mock(
   'expo-sqlite',
@@ -53,7 +61,7 @@ describe('WBWDataService with synced editions', () => {
       ],
     );
     const version = getWbwDataVersion();
-    await wbwDataService.reloadSynced();
+    await reloadInstalledWordByWord();
     expect(getWbwDataVersion()).toBeGreaterThan(version);
     expect(await meanings('1:1')).toEqual([
       'In the name (synced)',
@@ -63,6 +71,13 @@ describe('WBWDataService with synced editions', () => {
     ]);
     // A verse the edition has no words for keeps the bundled English.
     expect((await meanings('103:1'))[0]).toBe('By the time');
+  });
+
+  it('versions wbw-content.db with PRAGMA user_version', async () => {
+    const db = await expoSqliteModule.openDatabaseAsync('wbw-content.db');
+    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({
+      user_version: 1,
+    });
   });
 
   it('a chosen edition not on the device shows the bundled English', async () => {
@@ -77,7 +92,7 @@ describe('WBWDataService with synced editions', () => {
 
   it('shows the chosen edition once installed, and tells the views', async () => {
     const listener = jest.fn();
-    const unsubscribe = subscribeWbwDataVersion(listener);
+    const unsubscribe = subscribeWbwData(listener);
     await wbwContentDbService.saveEdition(
       {key: URDU, name: 'Urdu', language: 'Urdu', direction: 'rtl'},
       [
@@ -85,7 +100,7 @@ describe('WBWDataService with synced editions', () => {
         {verseKey: '1:1', position: 1, text: 'شروع'},
       ],
     );
-    await wbwDataService.reloadSynced();
+    await reloadInstalledWordByWord();
     expect(listener).toHaveBeenCalled();
     unsubscribe();
     expect(wbwDataService.getVerseWordsCached('103:1')).toBeNull();

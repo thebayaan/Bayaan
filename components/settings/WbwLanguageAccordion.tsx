@@ -1,5 +1,5 @@
 // @ai-generated
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -12,13 +12,8 @@ import {useTranslation} from 'react-i18next';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {moderateScale} from '@/utils/scale';
-import {currentLanguage} from '@/i18n/language';
-import i18n from '@/i18n';
-import {decimalSeparator} from '@/i18n/format';
-import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
-import {useWbwEditionStore} from '@/store/wbwEditionStore';
-import {buildWbwLanguagePicker} from '@/store/wbwLanguagePicker';
 import type {Theme} from '@/utils/themeUtils';
+import type {WbwLanguagePickerState} from './useWbwLanguagePicker';
 
 type ViewKey =
   | 'settingRow'
@@ -32,43 +27,16 @@ type ViewKey =
   | 'radioTextContainer'
   | 'divider';
 type TextKey =
+  | 'settingRowLabel'
   | 'radioLabel'
   | 'radioLabelSelected'
   | 'radioDescription'
   | 'accordionHeaderEyebrow'
   | 'accordionHeaderTitle';
 
-// A download size in megabytes, as the downloads screens write it (without
-// storageService, which loads native device modules).
-function formatSize(bytes: number): string {
-  const megabytes = Math.max(0.1, Math.round(bytes / 104_857.6) / 10);
-  return i18n.t('content:units.mb', {
-    value: String(megabytes).replace('.', decimalSeparator()),
-  });
-}
-
 export type WbwLanguageStyles = Readonly<
   Record<ViewKey, ViewStyle> & Record<TextKey, TextStyle>
 >;
-
-/** The word-by-word meanings edition shown now, its language named in the UI language. */
-export function useActiveWbwLanguage(): {id: string; title: string} {
-  const selectedId = useMushafSettingsStore(s => s.wbwTranslationId);
-  const offered = useWbwEditionStore(s => s.offered);
-  const installed = useWbwEditionStore(s => s.installed);
-  const picker = useMemo(
-    () =>
-      buildWbwLanguagePicker({
-        offered,
-        installed,
-        selectedId,
-        uiLanguage: currentLanguage,
-        formatSize,
-      }),
-    [offered, installed, selectedId],
-  );
-  return {id: picker.activeId, title: picker.activeTitle};
-}
 
 /**
  * The word-by-word meanings language: the bundled English and the editions
@@ -77,28 +45,11 @@ export function useActiveWbwLanguage(): {id: string; title: string} {
 export const WbwLanguageAccordion: React.FC<{
   styles: WbwLanguageStyles;
   theme: Theme;
-}> = ({styles, theme}) => {
+  language: WbwLanguagePickerState;
+}> = ({styles, theme, language}) => {
   const {t} = useTranslation('settings');
   const [expanded, setExpanded] = useState(false);
-  const selectedId = useMushafSettingsStore(s => s.wbwTranslationId);
-  const {offered, installed, installingId, failedId, load, choose} =
-    useWbwEditionStore();
-
-  useEffect(() => {
-    load().catch(() => undefined);
-  }, [load]);
-
-  const picker = useMemo(
-    () =>
-      buildWbwLanguagePicker({
-        offered,
-        installed,
-        selectedId,
-        uiLanguage: currentLanguage,
-        formatSize,
-      }),
-    [offered, installed, selectedId],
-  );
+  const {picker, installingId, failedId, choose} = language;
   if (picker.rows.length < 2) return null;
   const failed = picker.rows.find(row => row.id === failedId);
   const muted = Color(theme.colors.text).alpha(0.4).toString();
