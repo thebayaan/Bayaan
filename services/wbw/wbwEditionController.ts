@@ -53,9 +53,17 @@ export async function startWbwEditionController(): Promise<void> {
     wbwDataService.setInvalidationListener(dataChanged);
     stopFollowingSettings = useMushafSettingsStore.subscribe(
       (state, previous) => {
-        if (state.wbwTranslationId !== previous.wbwTranslationId)
+        const editionChanged =
+          state.wbwTranslationId !== previous.wbwTranslationId;
+        if (editionChanged)
           wbwDataService.setTranslationEdition(state.wbwTranslationId);
-        if (state.showWBW && !previous.showWBW) inUseNow();
+        // A new edition (for example from another device) installs now if
+        // word by word is in use, not at the next foreground cycle.
+        if (
+          (state.showWBW && !previous.showWBW) ||
+          (editionChanged && isWordByWordInUse())
+        )
+          inUseNow();
       },
     );
     wbwDataService.setTranslationEdition(

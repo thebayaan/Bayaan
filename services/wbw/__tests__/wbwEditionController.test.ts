@@ -72,6 +72,20 @@ it('signals the views when the database opens, after an install and on a new man
   expect(listener).toHaveBeenCalledTimes(opened + 2);
 });
 
+it('installs a newly chosen edition at once while word by word is in use', async () => {
+  await startWbwEditionController();
+  const listener = jest.fn();
+  onWordByWordInUse(listener);
+
+  useMushafSettingsStore.setState({wbwTranslationId: '131'});
+  expect(listener).not.toHaveBeenCalled();
+
+  useMushafSettingsStore.setState({showWBW: true});
+  expect(listener).toHaveBeenCalledTimes(1);
+  useMushafSettingsStore.setState({wbwTranslationId: '59'});
+  expect(listener).toHaveBeenCalledTimes(2);
+});
+
 it('is in use with word-by-word mode on or once used this session', async () => {
   await startWbwEditionController();
   const listener = jest.fn();
