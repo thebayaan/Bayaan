@@ -21,6 +21,7 @@ import {qfReadingSessionService} from './qfReadingSessionService';
 import {syncQfHighlights, type QfHighlightSyncResult} from './qfHighlightSync';
 import type {QfLibrarySyncResult} from '@/services/library/qfLibrarySync';
 import {syncAccountLibrary} from '@/services/library/qfAccountLibrary';
+import {followAuthForListening} from '@/services/library/qfListeningSync'; // @ai
 import {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
 import {mushafSyncedReadingService} from '@/services/mushaf/MushafSyncedReadingService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
@@ -848,3 +849,8 @@ export const qfSyncLifecycle = new QfSyncLifecycle({
     syncQfHighlights({api: appStateApi, store: qfSyncDatabaseService}, input),
   syncLibrary: input => syncAccountLibrary(appStateApi, input),
 });
+
+// @ai-start
+// Play counts: show the account's synced copy as soon as it signs in.
+followAuthForListening(useBayaanAuthStore);
+// @ai-end

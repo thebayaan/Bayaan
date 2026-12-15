@@ -12,6 +12,15 @@ import {
   type QfLibrarySyncResult,
 } from './qfLibrarySync';
 import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
+import {readLocalListeningDays, todayDayNumber} from './qfListeningAdapters'; // @ai
+import {
+  claimListeningShare,
+  listeningSignIn,
+  publishAccountListening,
+  purgeListeningDays,
+  qfListeningSyncStorage,
+  syncListeningDays,
+} from './qfListeningSync';
 
 /**
  * Library sync wired to this device's stores: what the annotation lifecycle
@@ -35,11 +44,37 @@ function libraryAdapters(): QfLibraryLocalAdapter[] {
   return adapters;
 }
 
-/** Syncs the library collections, then the installed content list. */
+// @ai-start
+/** Play counts read this device's history; see qfListeningAdapters.ts. */
+const listeningDeps = {
+  storage: qfListeningSyncStorage,
+  today: () => todayDayNumber(),
+  readLocal: readLocalListeningDays,
+  publish: publishAccountListening,
+};
+// @ai-end
+
+/**
+ * Syncs the library collections, then the installed content list, then play
+ * counts.
+ */
 export async function syncAccountLibrary(
   api: BayaanSettingsApiClient,
   input: QfLibrarySyncInput,
 ): Promise<QfLibrarySyncResult> {
+  // @ai-start
+  // Claim the device's listening history first, so the claim is recorded
+  // on the first sync round even before QF enables `progress`.
+  const since = await claimListeningShare(
+    listeningDeps.storage,
+    {
+      accountId: input.accountId,
+      signIn: await listeningSignIn(input.sessionToken),
+    },
+    listeningDeps.today(),
+  );
+  if (!input.isCurrent()) return {rerun: false, unavailable: []};
+  // @ai-end
   const library = await syncQfLibrary(
     {api, storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
     input,
@@ -56,13 +91,34 @@ export async function syncAccountLibrary(
     },
     input,
   );
-  return {...library, rerun: library.rerun || installed.rerun};
+  // @ai-start
+  if (!input.isCurrent()) return library;
+  const listening = await syncListeningDays(
+    {...listeningDeps, api},
+    {...input, since},
+  );
+  return {
+    rerun: library.rerun || installed.rerun || listening.rerun,
+    unavailable: listening.unavailable
+      ? [...library.unavailable, 'progress']
+      : library.unavailable,
+  };
+  // @ai-end
 }
 
-/** On explicit sign-out: see purgeSyncedLibrary. */
-export function purgeAccountLibrary(accountId: string): Promise<void> {
-  return purgeSyncedLibrary(
-    {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
-    accountId,
-  );
+/** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
+export async function purgeAccountLibrary(accountId: string): Promise<void> {
+  // @ai-start
+  // Each purge runs even if the other fails; the first failure is reported.
+  const results = await Promise.allSettled([
+    purgeListeningDays(listeningDeps, accountId),
+    purgeSyncedLibrary(
+      {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
+      accountId,
+    ),
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') throw result.reason;
+  }
+  // @ai-end
 }

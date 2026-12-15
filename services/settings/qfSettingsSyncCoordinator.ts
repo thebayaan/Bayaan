@@ -8,6 +8,13 @@ import {
 } from './bayaanSettingsApiClient';
 import type {SettingsDocuments} from './qfSettingsSnapshot';
 import {applySettingsChanges, settingsChanges} from './qfSettingsMerge';
+// @ai-start
+import {
+  baselineWithoutUnsyncedNewFields,
+  isUntouchedNewField,
+  withNewFieldDefaults,
+} from './qfSettingsNewFields';
+// @ai-end
 import {
   qfSettingsStoreBridge,
   type QfSettingsStoreBridge,
@@ -222,7 +229,7 @@ export class QfSettingsSyncCoordinator {
         this.applyingRemote = true;
         try {
           await this.bridge.applyDocuments(
-            deviceContext.baselineDocuments,
+            withNewFieldDefaults(deviceContext.baselineDocuments), // @ai
             () => generation === this.generation,
           );
           if (generation !== this.generation) return;
@@ -260,8 +267,9 @@ export class QfSettingsSyncCoordinator {
             // another account's shared-store values are never its local edits.
             this.applyingRemote = true;
             try {
-              await this.bridge.applyDocuments(state.localDocuments, () =>
-                this.isCurrent(accountId, generation),
+              await this.bridge.applyDocuments(
+                withNewFieldDefaults(state.localDocuments), // @ai
+                () => this.isCurrent(accountId, generation),
               );
               if (!this.isCurrent(accountId, generation)) return;
               this.bridge.applyPreferences(
@@ -593,9 +601,9 @@ export class QfSettingsSyncCoordinator {
     // An ambiguous delivery must be replayed byte-for-byte before the newer
     // device snapshot can become a separate mutation.
     if (state.pending[key]?.attempted) return;
-    const changes = settingsChanges(
-      state.syncedLocalDocuments[key] ?? {},
-      local,
+    const baseline = state.syncedLocalDocuments[key] ?? {}; // @ai
+    const changes = settingsChanges(baseline, local).filter(
+      change => !isUntouchedNewField(key, baseline, change), // @ai
     );
     if (!changes.length) {
       delete state.pending[key];
@@ -955,7 +963,11 @@ export class QfSettingsSyncCoordinator {
       }
       state.etags[key] = etag;
       state.syncedDocuments[key] = uploaded;
-      state.syncedLocalDocuments[key] = baseline;
+      state.syncedLocalDocuments[key] = baselineWithoutUnsyncedNewFields(
+        key,
+        baseline,
+        uploaded,
+      ); // @ai
       delete state.pending[key];
       state.localDocuments[key] = this.bridge.captureDocuments()[key];
       this.queueDocument(key, state.localDocuments[key]!);
@@ -1058,7 +1070,9 @@ export class QfSettingsSyncCoordinator {
         state.syncedDocuments[key] = document?.value ?? {};
         if (document) state.etags[key] = document.etag;
         else delete state.etags[key];
-        state.syncedLocalDocuments[key] = document ? applied : {};
+        state.syncedLocalDocuments[key] = document
+          ? baselineWithoutUnsyncedNewFields(key, applied, document.value) // @ai
+          : {};
         const local = this.bridge.captureDocuments()[key];
         this.queueDocument(key, local);
         this.captureCurrent();
