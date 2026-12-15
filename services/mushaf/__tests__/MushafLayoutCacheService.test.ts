@@ -443,7 +443,7 @@ describe('MushafLayoutCacheService', () => {
   });
 
   it("keeps the layouts of Hafs on IndoPak's own lines, in the Uthmani text and in the IndoPak one", () => {
-    store().set('dk_schema_version', 14);
+    store().set('dk_schema_version', 15);
     const hafs = 'hafs@aaaaaaaa.bbbbbbbb';
     const hafsIndoPak = 'hafs@aaaaaaaa.ffffffff';
     dk().current.set('hafs', hafs);
@@ -467,7 +467,7 @@ describe('MushafLayoutCacheService', () => {
   });
 
   it("drops the layouts of another rewayah on IndoPak's own lines: none of its pages is set on them", () => {
-    store().set('dk_schema_version', 14);
+    store().set('dk_schema_version', 15);
     // An identity the data service would give Warsh on those lines, if asked.
     const warshIndoPak = 'warsh@aaaaaaaa.ffffffff';
     dk().current.set('warsh+indopak', warshIndoPak);
