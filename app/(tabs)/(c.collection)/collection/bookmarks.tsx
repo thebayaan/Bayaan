@@ -130,7 +130,9 @@ const BookmarksScreen = () => {
     title: t('common:terms.bookmarks'),
     scrollY,
     hasContent: bookmarks.length > 0 && !loading,
-    headerRight: bookmarks.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      bookmarks.length > 0 && !searching ? renderHeaderRight : undefined,
   });
   // @ai-end
 

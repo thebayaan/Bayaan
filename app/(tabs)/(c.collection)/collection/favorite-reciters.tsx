@@ -90,7 +90,11 @@ export default function FavoriteRecitersScreen() {
     title: t('favoriteRecitersScreen.title'),
     scrollY,
     hasContent: favoriteReciters.length > 0,
-    headerRight: favoriteReciters.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      favoriteReciters.length > 0 && !showSearch
+        ? renderHeaderRight
+        : undefined,
   });
 
   // @ai-start

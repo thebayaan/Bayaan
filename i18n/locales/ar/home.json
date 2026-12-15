@@ -54,7 +54,7 @@
     "reciterOptions": "خيارات {{name}}"
   },
   "search": {
-    "placeholder": "ابحث عن سورة أو قارئ أو آية",
+    "placeholder": "سور، قرّاء، آيات",
     "recentSearches": "عمليات البحث الأخيرة",
     "noRecent": "لا توجد عمليات بحث حديثة",
     "noRecentHint": "سيظهر سجل البحث هنا",

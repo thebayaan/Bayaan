@@ -123,7 +123,9 @@ export default function PlaylistsScreen() {
     title: t('common:terms.playlists'),
     scrollY,
     hasContent: playlists.length > 0,
-    headerRight: playlists.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      playlists.length > 0 && !searching ? renderHeaderRight : undefined,
   });
   // @ai-end
 
