@@ -70,6 +70,8 @@ public final class AppSettingsStore {
     @ObservationIgnored private var isSyncingSystemAppearance = false
     @ObservationIgnored private var injectedSystemIsDark: Bool?
     @ObservationIgnored private var appearanceObserverToken: UUID?
+    @ObservationIgnored private var pendingSelfEchoCount: Int = 0
+    @ObservationIgnored private var lastSelfWriteUptimeNs: UInt64 = 0
 
     /// Canonical 14 reading themes (7 light + 7 dark) loaded from Rust.
     public private(set) var allReadingThemes: [ReadingThemeDefinition]
@@ -485,9 +487,10 @@ public final class AppSettingsStore {
         self.allahHighlight = snapshot.allahNameHighlightColor
         self.readingMode = hydratedReadingMode
         self.pageDesign = snapshot.pageDesign == "fullscreen" ? .fullscreen : .book
-        self.scrollDirection = (snapshot.scrollDirection == "vertical" || scrollDirectionPref == "vertical")
-            ? "vertical"
-            : "horizontal"
+        self.scrollDirection = Self.resolveScrollDirection(
+            snapshot: snapshot,
+            scrollDirectionPref: scrollDirectionPref
+        )
         self.arabicFontScale = snapshot.arabicFontScale
         self.translationFontScale = snapshot.translationFontScale
         self.arabicTextWeight = Self.parseTextWeight(snapshot.arabicTextWeight)
@@ -582,6 +585,7 @@ public final class AppSettingsStore {
     /// Updates the reading-aid toggles isolated to the currently active UI language (`en` vs `ar`).
     @discardableResult
     public func updateReadingAids(_ patch: ReadingAidsPatchModel) -> ReadingAidsSettingsModel {
+        recordSelfWrite()
         if let updated = try? engine.updateReadingAidsForLanguage(language, patch: patch) {
             readingAids = updated
             return updated
@@ -808,18 +812,39 @@ public final class AppSettingsStore {
         try? engine.whatsNewMarkSeen(version: version)
     }
 
+    /// Targeted refresh for `EngineEvent.userDataChanged(domains)` that skips unrelated domains
+    /// and suppresses immediate self-echo reloads triggered by writes originating in this store.
+    public func refreshIfNeeded(
+        domains: Set<UserDataDomain>,
+        deviceLocaleTags: [String] = Locale.preferredLanguages,
+        systemIsDark: Bool? = nil,
+        force: Bool = false
+    ) {
+        guard force || domains.contains(.settings) || domains.contains(.analytics) else {
+            return
+        }
+        if !force && consumeSelfEchoIfFresh() {
+            return
+        }
+        refreshFromEngine(deviceLocaleTags: deviceLocaleTags, systemIsDark: systemIsDark)
+    }
+
     /// Reloads observable properties from Rust `UserDb` (e.g., on `EngineEvent.userDataChanged([.settings])`).
     public func refreshFromEngine(
         deviceLocaleTags: [String] = Locale.preferredLanguages,
         systemIsDark: Bool? = nil
     ) {
-        let nextThemes = engine.readingThemeDefinitions()
-        if allReadingThemes != nextThemes {
-            allReadingThemes = nextThemes
+        if allReadingThemes.isEmpty {
+            let nextThemes = engine.readingThemeDefinitions()
+            if allReadingThemes != nextThemes {
+                allReadingThemes = nextThemes
+            }
         }
-        let nextLangConfigs = engine.languageConfigs()
-        if supportedLanguageConfigs != nextLangConfigs {
-            supportedLanguageConfigs = nextLangConfigs
+        if supportedLanguageConfigs.isEmpty {
+            let nextLangConfigs = engine.languageConfigs()
+            if supportedLanguageConfigs != nextLangConfigs {
+                supportedLanguageConfigs = nextLangConfigs
+            }
         }
         guard let snapshot = try? engine.getAppSettings() else { return }
         let session = try? engine.getMushafSessionState()
@@ -895,9 +920,10 @@ public final class AppSettingsStore {
         if readingMode != hydratedReadingMode { readingMode = hydratedReadingMode }
         let nextPageDesign: MushafPageDesign = snapshot.pageDesign == "fullscreen" ? .fullscreen : .book
         if pageDesign != nextPageDesign { pageDesign = nextPageDesign }
-        let nextScrollDir = (snapshot.scrollDirection == "vertical" || scrollDirectionPref == "vertical")
-            ? "vertical"
-            : "horizontal"
+        let nextScrollDir = Self.resolveScrollDirection(
+            snapshot: snapshot,
+            scrollDirectionPref: scrollDirectionPref
+        )
         if scrollDirection != nextScrollDir { scrollDirection = nextScrollDir }
         if arabicFontScale != snapshot.arabicFontScale { arabicFontScale = snapshot.arabicFontScale }
         if translationFontScale != snapshot.translationFontScale { translationFontScale = snapshot.translationFontScale }
@@ -952,6 +978,23 @@ public final class AppSettingsStore {
 
     // MARK: - Private Rust Write Helpers
 
+    /// Prefers authoritative `snapshot.scrollDirection` from `app:settings:v1` once initialized,
+    /// falling back to legacy `ui.mushafScrollDirection` only when `snapshot.updatedAtMs == 0`.
+    private static func resolveScrollDirection(
+        snapshot: AppSettingsSnapshotModel,
+        scrollDirectionPref: String?
+    ) -> String {
+        let raw: String
+        if snapshot.updatedAtMs > 0 {
+            raw = snapshot.scrollDirection
+        } else if let pref = scrollDirectionPref, !pref.isEmpty {
+            raw = pref
+        } else {
+            raw = snapshot.scrollDirection
+        }
+        return raw == "vertical" ? "vertical" : "horizontal"
+    }
+
     /// Resolves the active `BayaanReadingTheme` consistently across both `init` and `refreshFromEngine()`,
     /// unconditionally pairing via Rust `switchReadingThemeMode` whenever the stored theme polarity does
     /// not match the effective Light/Dark target (including `.system` mode against `osIsDark`; `M8-R2-B1`).
@@ -977,7 +1020,7 @@ public final class AppSettingsStore {
         if let activePref = activeThemePref, let parsed = BayaanReadingTheme(rawValue: activePref) {
             rawTheme = parsed
         } else if wantDark {
-            if let parsedDark = BayaanReadingTheme(rawValue: darkThemeId), parsedDark != .navy {
+            if let parsedDark = BayaanReadingTheme(rawValue: darkThemeId), parsedDark.isDark {
                 rawTheme = parsedDark
             } else {
                 rawTheme = BayaanReadingTheme(rawValue: lightThemeId) ?? .cream
@@ -1027,16 +1070,39 @@ public final class AppSettingsStore {
         }
     }
 
+    private func recordSelfWrite() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        if now &- lastSelfWriteUptimeNs > 300_000_000 {
+            pendingSelfEchoCount = 0
+        }
+        pendingSelfEchoCount &+= 1
+        lastSelfWriteUptimeNs = now
+    }
+
+    private func consumeSelfEchoIfFresh() -> Bool {
+        guard pendingSelfEchoCount > 0 else { return false }
+        let elapsed = DispatchTime.now().uptimeNanoseconds &- lastSelfWriteUptimeNs
+        if elapsed <= 300_000_000 {
+            pendingSelfEchoCount -= 1
+            return true
+        }
+        pendingSelfEchoCount = 0
+        return false
+    }
+
     private func persist(_ patch: AppSettingsPatchModel) {
+        recordSelfWrite()
         _ = try? engine.updateAppSettings(patch)
     }
 
     private func persistPreference(key: String, value: String) {
+        recordSelfWrite()
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         try? engine.setPreference(key: key, value: value, updatedAtMs: nowMs)
     }
 
     private func persistMushafSession() {
+        recordSelfWrite()
         let clampedPage = max(1, min(mushafScript.totalPages, lastReadPage))
         let state = MushafSessionStateModel(
             script: mushafScript,

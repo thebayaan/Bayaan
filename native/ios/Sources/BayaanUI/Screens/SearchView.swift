@@ -83,6 +83,7 @@ private final class SearchViewState {
         searchTask = nil
         lemmaFilterTask?.cancel()
         lemmaFilterTask = nil
+        isSearchingInFlight = false
     }
 }
 
@@ -368,7 +369,15 @@ public struct SearchView: View {
                     let localized = language == .ar ? meta.nameArabic : meta.name
                     if !localized.isEmpty { return localized }
                 }
-                return "Surah \(verseKey.surah)"
+                let formattedNum = engine.formatNumber(Int64(verseKey.surah))
+                return BayaanLocalizedText.tWith(
+                    engine,
+                    "common:labels.surahNumber",
+                    params: [TranslationParam(key: "number", value: formattedNum)],
+                    language: language,
+                    en: "Surah \(verseKey.surah)",
+                    ar: "سورة \(formattedNum)"
+                )
             }()
             player.playVerse(verseKey, surahName: surahName)
         }
@@ -671,6 +680,11 @@ private struct SearchViewInnerContent: View {
         .task {
             await hydrateRecentsAndCatalog()
         }
+        .onAppear {
+            if !trimmedQuery.isEmpty && state.searchResult == nil && !state.isSearchingInFlight {
+                scheduleUniversalSearch(for: queryText)
+            }
+        }
         .onChange(of: envIsSearching) { _, nowSearching in
             if !nowSearching && trimmedQuery.isEmpty && isSearchPresented {
                 isSearchPresented = false
@@ -705,7 +719,7 @@ private struct SearchViewInnerContent: View {
                 M5FeatherIconView(
                     .search,
                     size: BayaanScale.ms(36),
-                    color: theme.textSecondary.opacity(0.12),
+                    color: theme.textSecondary.opacity(0.45),
                     lineWidth: 2.0
                 )
                 Text(
@@ -718,7 +732,7 @@ private struct SearchViewInnerContent: View {
                     )
                 )
                     .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.35))
+                    .foregroundStyle(theme.textSecondary.opacity(0.80))
                     .padding(.top, BayaanScale.ms(14))
                 Text(
                     BayaanLocalizedText.t(
@@ -730,7 +744,7 @@ private struct SearchViewInnerContent: View {
                     )
                 )
                     .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .medium, language: language))
-                    .foregroundStyle(theme.textSecondary.opacity(0.20))
+                    .foregroundStyle(theme.textSecondary.opacity(0.64))
             }
             .frame(maxWidth: .infinity)
             .padding(.top, max(120, viewportWidth * 0.35))
@@ -973,7 +987,11 @@ private struct SearchViewInnerContent: View {
                         onSelectVerse: { openVerseFromSearch($0) },
                         onSelectRoot: { selectRootCandidate($0) },
                         onShowMoreVerses: { state.visibleQuranCount += M5SearchLayoutConstants.quranPageSize },
-                        onOpenSurahInMushaf: { onOpenVerse(VerseKey(surah: $0, ayah: 1)) }
+                        onOpenSurahInMushaf: { onOpenVerse(VerseKey(surah: $0, ayah: 1)) },
+                        onPlaySurah: { surah in
+                            recordRecentSurah(surah)
+                            player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
+                        }
                     )
                 } else {
                     phoneUniversalResultsList(result: result, surahLookup: lookup, hideCatalogHits: isRootOutcome)
@@ -1003,11 +1021,7 @@ private struct SearchViewInnerContent: View {
                                     && player?.playbackState.currentTrack?.surah == surah.id,
                                 showOptionsButton: false,
                                 accessibilityIdPrefix: "search_surah_row",
-                                onPress: { openSurahFromSearch(surah) },
-                                onLongPress: {
-                                    recordRecentSurah(surah)
-                                    player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
-                                }
+                                onPress: { openSurahFromSearch(surah) }
                             )
                             .contextMenu {
                                 Button {
@@ -1037,6 +1051,21 @@ private struct SearchViewInnerContent: View {
                                             ar: "تشغيل الآن"
                                         ),
                                         systemImage: "play.fill"
+                                    )
+                                }
+                                Button {
+                                    let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                                    M5ShareSheetPresenter.present(items: [url])
+                                } label: {
+                                    Label(
+                                        BayaanLocalizedText.t(
+                                            engine,
+                                            "common:actions.share",
+                                            language: language,
+                                            en: "Share",
+                                            ar: "مشاركة"
+                                        ),
+                                        systemImage: "square.and.arrow.up"
                                     )
                                 }
                             }
@@ -1203,7 +1232,7 @@ private struct SearchViewInnerContent: View {
             M5FeatherIconView(
                 .search,
                 size: BayaanScale.ms(34),
-                color: theme.textSecondary.opacity(0.22)
+                color: theme.textSecondary.opacity(0.45)
             )
             Text(
                 BayaanLocalizedText.t(
@@ -1215,7 +1244,7 @@ private struct SearchViewInnerContent: View {
                 )
             )
                 .font(BayaanFont.ui(size: BayaanScale.ms(15), weight: .semibold, language: language))
-                .foregroundStyle(theme.textSecondary.opacity(0.65))
+                .foregroundStyle(theme.textSecondary.opacity(0.80))
             Text(
                 BayaanLocalizedText.t(
                     engine,
@@ -1226,7 +1255,7 @@ private struct SearchViewInnerContent: View {
                 )
             )
                 .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .regular, language: language))
-                .foregroundStyle(theme.textSecondary.opacity(0.45))
+                .foregroundStyle(theme.textSecondary.opacity(0.64))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, BayaanScale.ms(64))
@@ -1300,7 +1329,11 @@ private struct SearchViewInnerContent: View {
                     }
                 }.value
 
-            guard !Task.isCancelled, !token.isCancelled, let payload else { return }
+            guard !Task.isCancelled, !token.isCancelled else { return }
+            guard let payload else {
+                viewState.isSearchingInFlight = false
+                return
+            }
             for (k, v) in payload.1 {
                 viewState.recitersById[k] = v
             }

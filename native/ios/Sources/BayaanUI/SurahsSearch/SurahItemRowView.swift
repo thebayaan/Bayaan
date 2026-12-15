@@ -197,7 +197,7 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             }
 
             // Right options / now-playing indicator zone (`minWidth: ms(50), maxWidth: ms(70)`)
-            if showOptionsButton || isCurrentTrack {
+            if (showOptionsButton && hasInteractiveOptions) || isCurrentTrack {
                 trailingControl
                     .frame(minWidth: BayaanScale.ms(50), maxWidth: BayaanScale.ms(70), alignment: .center)
                     .padding(.trailing, BayaanScale.ms(6))
@@ -214,17 +214,14 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
             #endif
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.45) {
-            if let onLongPress {
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                onLongPress()
-            }
-        }
+        .modifier(SurahItemOptionalLongPressModifier(onLongPress: onLongPress))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(titleText), \(secondaryText)")
         .accessibilityIdentifier("\(accessibilityIdPrefix)_\(surah.id)")
+    }
+
+    private var hasInteractiveOptions: Bool {
+        OptionsMenuContent.self != EmptyView.self || onOptionsPress != nil
     }
 
     private var revelationPill: some View {
@@ -290,8 +287,25 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                     : "Options for \(surah.name)"
             )
             .accessibilityIdentifier("\(accessibilityIdPrefix)_options_\(surah.id)")
+        } else if isCurrentTrack {
+            PlayerNowPlayingIndicator(isPlaying: isPlaying, surahId: Int(surah.id))
+        }
+    }
+}
+
+private struct SurahItemOptionalLongPressModifier: ViewModifier {
+    let onLongPress: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onLongPress {
+            content.onLongPressGesture(minimumDuration: 0.45) {
+                #if os(iOS)
+                BayaanHaptics.impact(.medium)
+                #endif
+                onLongPress()
+            }
         } else {
-            iconView
+            content
         }
     }
 }
@@ -307,7 +321,7 @@ public extension SurahItemRowView where OptionsMenuContent == EmptyView {
         isDownloading: Bool = false,
         downloadProgress: Double = 0,
         rewayatName: String? = nil,
-        showOptionsButton: Bool = true,
+        showOptionsButton: Bool? = nil,
         tableColumns: Bool = false,
         horizontalInset: CGFloat? = nil,
         accessibilityIdPrefix: String = "surah_row",
@@ -325,7 +339,7 @@ public extension SurahItemRowView where OptionsMenuContent == EmptyView {
             isDownloading: isDownloading,
             downloadProgress: downloadProgress,
             rewayatName: rewayatName,
-            showOptionsButton: showOptionsButton,
+            showOptionsButton: showOptionsButton ?? (onOptionsPress != nil),
             tableColumns: tableColumns,
             horizontalInset: horizontalInset,
             accessibilityIdPrefix: accessibilityIdPrefix,

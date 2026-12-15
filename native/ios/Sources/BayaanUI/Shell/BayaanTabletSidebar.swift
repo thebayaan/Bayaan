@@ -338,7 +338,6 @@ public struct BayaanTabletSidebar<DockedPlayer: View>: View {
             withAnimation(.easeInOut(duration: 0.2)) {
                 isCollapsed.toggle()
             }
-            BayaanTabletSidebarMetrics.saveCollapsed(isCollapsed, engine: engine)
         } label: {
             BayaanSidebarFeatherIcon(kind: .sidebar, size: 20, color: theme.text)
                 .compositingGroup()

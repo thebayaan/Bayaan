@@ -638,6 +638,7 @@ public enum TabletSearchScope: String, CaseIterable, Identifiable, Sendable {
 public struct TabletSearchResultsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     public let viewportWidth: CGFloat
     public let catalogHits: [UnifiedCatalogHitModel]
@@ -659,6 +660,7 @@ public struct TabletSearchResultsView: View {
     public let onSelectRoot: (QuranRootModel) -> Void
     public let onShowMoreVerses: () -> Void
     public let onOpenSurahInMushaf: (UInt16) -> Void
+    public let onPlaySurah: ((SurahMeta) -> Void)?
 
     @State private var scope: TabletSearchScope = .all
 
@@ -682,7 +684,8 @@ public struct TabletSearchResultsView: View {
         onSelectVerse: @escaping (SearchHit) -> Void,
         onSelectRoot: @escaping (QuranRootModel) -> Void = { _ in },
         onShowMoreVerses: @escaping () -> Void,
-        onOpenSurahInMushaf: @escaping (UInt16) -> Void
+        onOpenSurahInMushaf: @escaping (UInt16) -> Void,
+        onPlaySurah: ((SurahMeta) -> Void)? = nil
     ) {
         self.viewportWidth = viewportWidth
         self.catalogHits = catalogHits
@@ -704,6 +707,7 @@ public struct TabletSearchResultsView: View {
         self.onSelectRoot = onSelectRoot
         self.onShowMoreVerses = onShowMoreVerses
         self.onOpenSurahInMushaf = onOpenSurahInMushaf
+        self.onPlaySurah = onPlaySurah
     }
 
     private var hasAyahs: Bool {
@@ -790,12 +794,7 @@ public struct TabletSearchResultsView: View {
                             moreScope: surahHits.count > 4 ? .surahs : nil
                         )
                         ForEach(Array(surahHits.prefix(4))) { surah in
-                            SurahItemRowView(
-                                surah: surah,
-                                engine: engine,
-                                accessibilityIdPrefix: "tablet_search_surah",
-                                onPress: { onSelectSurah(surah) }
-                            )
+                            tabletSurahRow(surah)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -812,12 +811,7 @@ public struct TabletSearchResultsView: View {
                         )
                         .padding(.horizontal, BayaanScale.ms(24))
                         ForEach(Array(surahHits.prefix(4))) { surah in
-                            SurahItemRowView(
-                                surah: surah,
-                                engine: engine,
-                                accessibilityIdPrefix: "tablet_search_surah",
-                                onPress: { onSelectSurah(surah) }
-                            )
+                            tabletSurahRow(surah)
                         }
                     }
                 }
@@ -940,15 +934,76 @@ public struct TabletSearchResultsView: View {
         ]
         return LazyVGrid(columns: cols, spacing: 4) {
             ForEach(surahHits) { surah in
-                SurahItemRowView(
-                    surah: surah,
-                    engine: engine,
-                    accessibilityIdPrefix: "tablet_search_surah",
-                    onPress: { onSelectSurah(surah) }
-                )
+                tabletSurahRow(surah)
             }
         }
         .padding(.horizontal, BayaanScale.ms(18))
+    }
+
+    private func tabletSurahRow(_ surah: SurahMeta) -> some View {
+        let isCurrent = player?.playbackState.currentTrack?.surah == surah.id
+        let isPlaying = (player?.isActivelyPlaying ?? false) && isCurrent
+        return SurahItemRowView(
+            surah: surah,
+            engine: engine,
+            isCurrentTrack: isCurrent,
+            isPlaying: isPlaying,
+            showOptionsButton: true,
+            accessibilityIdPrefix: "tablet_search_surah",
+            onPress: { onSelectSurah(surah) }
+        ) {
+            Button {
+                onSelectSurah(surah)
+            } label: {
+                Label(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "sheets:whichAyah.openMushaf",
+                        language: language,
+                        en: "Open in mushaf",
+                        ar: "افتح في المصحف"
+                    ),
+                    systemImage: "book.pages"
+                )
+            }
+
+            if let player {
+                Button {
+                    if let onPlaySurah {
+                        onPlaySurah(surah)
+                    } else {
+                        player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
+                    }
+                } label: {
+                    Label(
+                        BayaanLocalizedText.t(
+                            engine,
+                            "sheets:options.playNow",
+                            language: language,
+                            en: "Play Now",
+                            ar: "تشغيل الآن"
+                        ),
+                        systemImage: "play.fill"
+                    )
+                }
+            }
+
+            Button {
+                let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                M5ShareSheetPresenter.present(items: [url])
+            } label: {
+                Label(
+                    BayaanLocalizedText.t(
+                        engine,
+                        "common:actions.share",
+                        language: language,
+                        en: "Share",
+                        ar: "مشاركة"
+                    ),
+                    systemImage: "square.and.arrow.up"
+                )
+            }
+        }
     }
 
     private func ayahsListBody(maxItems: Int, isAllScopePreview: Bool) -> some View {

@@ -342,6 +342,7 @@ public struct SystemPlaylistDetailView: View {
     @State private var compatibleReciters: [CatalogReciter] = []
     @State private var showReciterPicker: Bool = false
     @State private var isLoadingReciter: Bool = true
+    @State private var cachedSurahsById: [UInt16: SurahMeta] = [:]
 
     public init(
         playlist: SystemPlaylistLocalizedMetaModel,
@@ -379,7 +380,9 @@ public struct SystemPlaylistDetailView: View {
     }
 
     private var playlistSurahs: [SurahMeta] {
-        let byId = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+        let byId = cachedSurahsById.isEmpty
+            ? Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+            : cachedSurahsById
         return playlist.surahIds.compactMap { byId[$0] }
     }
 
@@ -475,6 +478,9 @@ public struct SystemPlaylistDetailView: View {
             #endif
         }
         .task(id: playlist.id) {
+            if cachedSurahsById.isEmpty {
+                cachedSurahsById = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+            }
             await loadDefaultReciter()
         }
         .sheet(isPresented: sheetCoordinator == nil ? $showReciterPicker : Binding<Bool>.constant(false)) {
@@ -858,8 +864,9 @@ public struct SystemPlaylistDetailView: View {
     }
 
     private func playPlaylist(shuffled: Bool, startIndex: Int) {
-        guard let player, let reciter = resolvedReciter, let rew = resolvedRewayah else {
-            showReciterPicker = true
+        guard let player else { return }
+        guard let reciter = resolvedReciter, let rew = resolvedRewayah else {
+            presentReciterPicker()
             return
         }
         #if os(iOS)
@@ -921,18 +928,6 @@ public struct SystemPlaylistDetailView: View {
         if let sid = active.surah {
             player.loadLiveTimestamps(rewayahId: rew.id, surah: sid)
         }
-        collectionStore.recordListening(
-            ListeningHistoryEntry(
-                id: active.id,
-                title: active.title,
-                subtitle: active.artist,
-                reciterId: reciter.id,
-                surahId: active.surah,
-                rewayahId: rew.id,
-                audioUrl: active.url,
-                timestampMs: Int64(Date().timeIntervalSince1970 * 1000)
-            )
-        )
     }
 }
 
@@ -943,9 +938,13 @@ public struct SystemPlaylistDetailView: View {
 /// - 3-way sort pills (`Asc` / `Desc` / `Rev`) + Card / List toggle backed by Rust `buildSurahListItems`
 /// - Suppresses Juz headers while searching
 public struct BrowseAllSurahsView: View {
+    private static let viewModePrefKey = "browseViewMode"
+    private static let sortOptionPrefKey = "browseSortOption"
+
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
 
     public let engine: any BayaanEngineProtocol
     public let player: BayaanAudioPlayer?
@@ -956,6 +955,8 @@ public struct BrowseAllSurahsView: View {
     @State private var searchQuery: String = ""
     @State private var sortOption: SurahBrowseSortOption = .asc
     @State private var viewMode: SurahBrowseViewMode = .list
+    @State private var hasLoadedPrefs: Bool = false
+    @State private var cachedSurahMap: [UInt16: SurahMeta] = [:]
     @State private var filteredSurahIds: [UInt16]? = nil
     @State private var searchTask: Task<Void, Never>?
     @State private var activeCancelToken: (any EngineCancellationToken)?
@@ -975,7 +976,7 @@ public struct BrowseAllSurahsView: View {
     }
 
     private var surahMap: [UInt16: SurahMeta] {
-        Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+        cachedSurahMap
     }
 
     private var isSearching: Bool {
@@ -1035,12 +1036,18 @@ public struct BrowseAllSurahsView: View {
 
                     LazyVGrid(columns: gridCols, spacing: BayaanScale.ms(12)) {
                         ForEach(orderedSurahs) { surah in
+                            let isCurrent = player?.playbackState.currentTrack?.surah == surah.id
                             SurahGridCardView(
                                 surah: surah,
                                 theme: theme,
                                 language: language,
+                                engine: engine,
+                                isCurrentTrack: isCurrent,
+                                isPlaying: isCurrent && (player?.isActivelyPlaying ?? false),
                                 onTap: { handleSurahTap(surah) },
-                                onPlayAudio: { player?.playSurah(surah) }
+                                onPlayAudio: {
+                                    player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
+                                }
                             )
                         }
                     }
@@ -1073,7 +1080,7 @@ public struct BrowseAllSurahsView: View {
                                         onLongPress: { onOpenSurahInMushaf?(surah.id) }
                                     ) {
                                         Button {
-                                            player?.playSurah(surah)
+                                            player?.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
                                         } label: {
                                             Label(
                                                 BayaanLocalizedText.t(
@@ -1135,6 +1142,12 @@ public struct BrowseAllSurahsView: View {
                 ar: "ابحث عن سورة…"
             )
         )
+        .onAppear {
+            if cachedSurahMap.isEmpty {
+                cachedSurahMap = Dictionary(uniqueKeysWithValues: engine.surahs().map { ($0.id, $0) })
+            }
+            loadPersistedPreferences()
+        }
         .onChange(of: searchQuery) { _, newValue in
             runSurahSearch(newValue)
         }
@@ -1155,6 +1168,7 @@ public struct BrowseAllSurahsView: View {
                         withAnimation(.easeInOut(duration: 0.16)) {
                             sortOption = option
                         }
+                        persistSortOption(option)
                     } label: {
                         HStack(spacing: BayaanScale.ms(4)) {
                             M5FeatherIconView(
@@ -1182,7 +1196,9 @@ public struct BrowseAllSurahsView: View {
 
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
-                    viewMode = (viewMode == .card) ? .list : .card
+                    let next: SurahBrowseViewMode = (viewMode == .card) ? .list : .card
+                    viewMode = next
+                    persistViewMode(next)
                 }
             } label: {
                 M5FeatherIconView(
@@ -1214,10 +1230,33 @@ public struct BrowseAllSurahsView: View {
 
     private func handleSurahTap(_ surah: SurahMeta) {
         if let player {
-            player.playSurah(surah)
+            player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator)
         } else {
             onOpenSurahInMushaf?(surah.id)
         }
+    }
+
+    private func loadPersistedPreferences() {
+        guard !hasLoadedPrefs else { return }
+        hasLoadedPrefs = true
+        if let rawMode = try? engine.getPreference(key: Self.viewModePrefKey),
+           let parsedMode = SurahBrowseViewMode(rawValue: rawMode) {
+            viewMode = parsedMode
+        }
+        if let rawSort = try? engine.getPreference(key: Self.sortOptionPrefKey),
+           let parsedSort = SurahBrowseSortOption(rawValue: rawSort) {
+            sortOption = parsedSort
+        }
+    }
+
+    private func persistViewMode(_ mode: SurahBrowseViewMode) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: Self.viewModePrefKey, value: mode.rawValue, updatedAtMs: nowMs)
+    }
+
+    private func persistSortOption(_ option: SurahBrowseSortOption) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        try? engine.setPreference(key: Self.sortOptionPrefKey, value: option.rawValue, updatedAtMs: nowMs)
     }
 
     private func runSurahSearch(_ raw: String) {

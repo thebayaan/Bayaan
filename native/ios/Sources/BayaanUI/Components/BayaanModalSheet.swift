@@ -386,7 +386,7 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
             hasCompletedInitialAppear = true
-            applyConfigurationIfNeeded(fromWillAppear: false)
+            applyConfigurationIfNeeded(fromWillAppear: false, allowNegativeDetection: true)
         }
 
         override func viewDidDisappear(_ animated: Bool) {
@@ -448,13 +448,27 @@ private struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
             return min(cap, 340)
         }
 
-        func applyConfigurationIfNeeded(fromWillAppear: Bool = false) {
+        func applyConfigurationIfNeeded(
+            fromWillAppear: Bool = false,
+            allowNegativeDetection: Bool = false
+        ) {
             let hostingVC = findSheetHostingController()
             let hasSystemSheet = hostingVC != nil
-            if lastReportedSystemSheet != hasSystemSheet {
-                lastReportedSystemSheet = hasSystemSheet
+            // Never emit `false` from `didMove(toParent:)` / `updateUIViewController` / `viewWillAppear`
+            // before UIKit attaches `presentingViewController` — emitting premature `false` flips
+            // `isInsideSystemSheet` (`true -> false -> true`) and destroys child `@State` twice.
+            // Only confirm absence of a system sheet once `viewDidAppear` has run.
+            if hasSystemSheet {
+                if lastReportedSystemSheet != true {
+                    lastReportedSystemSheet = true
+                    DispatchQueue.main.async { [weak self] in
+                        self?.onDetectSystemSheet?(true)
+                    }
+                }
+            } else if allowNegativeDetection && lastReportedSystemSheet != false {
+                lastReportedSystemSheet = false
                 DispatchQueue.main.async { [weak self] in
-                    self?.onDetectSystemSheet?(hasSystemSheet)
+                    self?.onDetectSystemSheet?(false)
                 }
             }
 
@@ -944,26 +958,51 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         .frame(maxWidth: 560)
 
         let metrics = activeWindowMetrics(fallbackHeight: 760, fallbackBottomSafe: 0)
+        let availableMaxHeight = min(
+            760,
+            max(320, metrics.height - metrics.topSafe - metrics.bottomSafe - 48)
+        )
         let tabletTargetHeight: CGFloat? = fixedHeightFraction.map { fraction in
-            min(760, metrics.height * fraction)
+            min(availableMaxHeight, max(240, metrics.height * fraction))
         }
+        let tabletMaxHeight: CGFloat = {
+            if let maxHeightFraction {
+                return min(availableMaxHeight, max(240, metrics.height * maxHeightFraction))
+            }
+            return availableMaxHeight
+        }()
 
-        let card = Group {
+        let sizedCard = Group {
             if let tabletTargetHeight {
                 cardStack
                     .frame(idealHeight: tabletTargetHeight, maxHeight: tabletTargetHeight, alignment: .top)
             } else {
-                BayaanMaxHeightCapLayout(maxHeight: 760) {
+                BayaanMaxHeightCapLayout(maxHeight: tabletMaxHeight) {
                     cardStack
                 }
             }
         }
-        .background(backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(textColor.opacity(0.08), lineWidth: 0.5)
-        )
+
+        let hostedInsideFormSheet = !isInHierarchy && isInsideSystemSheet
+        let card = Group {
+            if hostedInsideFormSheet {
+                // UIKit's form-sheet platter already supplies the 20pt rounded chrome and elevation;
+                // avoid applying a redundant outer 20pt rounded border inside the system platter.
+                sizedCard
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .background(backgroundColor.ignoresSafeArea())
+            } else {
+                sizedCard
+                    .background(backgroundColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay {
+                        if showHairlineBorder {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(textColor.opacity(0.08), lineWidth: 0.5)
+                        }
+                    }
+            }
+        }
 
         return Group {
             if isInHierarchy {

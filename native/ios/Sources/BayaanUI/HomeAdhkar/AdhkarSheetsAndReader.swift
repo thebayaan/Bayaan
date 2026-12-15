@@ -422,8 +422,9 @@ public struct AdhkarAudioControlsView: View {
     @State private var clockPositionSec: Double = 0
     @State private var clockDurationSec: Double = 0
     @State private var clockToken: UUID?
-    @State private var isScrubbing: Bool = false
+    @GestureState private var isScrubbing: Bool = false
     @State private var scrubPositionSec: Double = 0
+    @State private var hasAudio: Bool
 
     public init(
         listId: String,
@@ -447,14 +448,9 @@ public struct AdhkarAudioControlsView: View {
         self.onOpenCopy = onOpenCopy
         self.onShare = onShare
         self.onOpenLayout = onOpenLayout
-    }
-
-    private var hasAudio: Bool {
-        let superId: String? = listId == "saved" ? nil : listId
-        if let resolved = try? engine.resolveAdhkarAudioDetailed(superId: superId, dhikrId: dhikr.id) {
-            return (resolved.audioFile?.isEmpty == false) || (resolved.remoteUrl?.isEmpty == false)
-        }
-        return dhikr.audioUrl?.isEmpty == false
+        self._hasAudio = State(
+            initialValue: (dhikr.audioFile?.isEmpty == false) || (dhikr.audioUrl?.isEmpty == false)
+        )
     }
 
     private var isCurrentTrack: Bool {
@@ -508,9 +504,13 @@ public struct AdhkarAudioControlsView: View {
                     .contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0)
+                            .updating($isScrubbing) { _, state, _ in
+                                if canScrub {
+                                    state = true
+                                }
+                            }
                             .onChanged { value in
                                 guard canScrub else { return }
-                                isScrubbing = true
                                 let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
                                 scrubPositionSec = ratio * effectiveDuration
                             }
@@ -518,7 +518,6 @@ public struct AdhkarAudioControlsView: View {
                                 guard canScrub else { return }
                                 let ratio = min(1.0, max(0.0, Double(value.location.x / width)))
                                 let target = ratio * effectiveDuration
-                                isScrubbing = false
                                 clockPositionSec = target
                                 coordinator.seek(toSeconds: target, engine: engine, player: player)
                             }
@@ -674,8 +673,31 @@ public struct AdhkarAudioControlsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .center)
         }
+        .task(id: "\(listId)|\(dhikr.id)") {
+            let eng = engine
+            let superId: String? = listId == "saved" ? nil : listId
+            let dhikrId = dhikr.id
+            let fallback = (dhikr.audioFile?.isEmpty == false) || (dhikr.audioUrl?.isEmpty == false)
+            let resolved: Bool = await Task.detached(priority: .userInitiated) {
+                if let detailed = try? eng.resolveAdhkarAudioDetailed(superId: superId, dhikrId: dhikrId) {
+                    return (detailed.audioFile?.isEmpty == false) || (detailed.remoteUrl?.isEmpty == false)
+                }
+                return fallback
+            }.value
+            guard !Task.isCancelled else { return }
+            if hasAudio != resolved {
+                hasAudio = resolved
+            }
+        }
         .onAppear {
+            seedFromCoordinatorSession()
             attachTimeClock()
+        }
+        .onChange(of: coordinator.sessionRevision) { _, _ in
+            seedFromCoordinatorSession()
+        }
+        .onChange(of: isCurrentTrack) { _, _ in
+            seedFromCoordinatorSession()
         }
         .onDisappear {
             detachTimeClock()
@@ -684,11 +706,37 @@ public struct AdhkarAudioControlsView: View {
         .accessibilityIdentifier("dhikr_audio_controls")
     }
 
+    private func seedFromCoordinatorSession() {
+        guard isCurrentTrack, let session = coordinator.session else {
+            clockPositionSec = 0
+            clockDurationSec = 0
+            return
+        }
+        let expectedTrackId = "adhkar:\(dhikr.id)"
+        if player.activeChannel == .adhkar,
+           (player.currentTrackSummary == nil || player.currentTrackSummary?.id == expectedTrackId)
+        {
+            let liveMs = player.playbackState.positionMs
+            let posMs = liveMs > 0 ? liveMs : player.timeClock.positionMs
+            let durMs = max(player.effectiveDurationMs, player.timeClock.durationMs)
+            clockPositionSec = posMs > 0 ? Double(posMs) / 1000.0 : session.positionSec
+            clockDurationSec = durMs > 0 ? Double(durMs) / 1000.0 : (session.durationSec ?? 0)
+        } else {
+            clockPositionSec = session.positionSec
+            clockDurationSec = session.durationSec ?? 0
+        }
+    }
+
     private func attachTimeClock() {
         guard clockToken == nil else { return }
+        let expectedTrackId = "adhkar:\(dhikr.id)"
         clockToken = player.timeClock.addObserver { posMs, durMs in
-            if player.activeChannel == .adhkar {
-                clockPositionSec = Double(posMs) / 1000.0
+            guard isCurrentTrack,
+                  player.activeChannel == .adhkar,
+                  (player.currentTrackSummary == nil || player.currentTrackSummary?.id == expectedTrackId)
+            else { return }
+            clockPositionSec = Double(posMs) / 1000.0
+            if durMs > 0 {
                 clockDurationSec = Double(durMs) / 1000.0
             }
         }
@@ -732,6 +780,7 @@ public struct DhikrReaderPagerScreen: View {
     @State private var showLayoutSheet = false
     @State private var showCopySheet = false
     @State private var copiedToastVisible = false
+    @State private var copiedToastTask: Task<Void, Never>?
 
     public init(
         listId: String,
@@ -805,10 +854,13 @@ public struct DhikrReaderPagerScreen: View {
     }
 
     private func showCopiedToast() {
+        copiedToastTask?.cancel()
         withAnimation(.easeInOut(duration: 0.2)) {
             copiedToastVisible = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        copiedToastTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
                 copiedToastVisible = false
             }
@@ -969,6 +1021,10 @@ public struct DhikrReaderPagerScreen: View {
         .onAppear {
             settings.hydrate(engine: engine, language: language)
             coordinator.hydrateIfNeeded(engine: engine)
+        }
+        .onDisappear {
+            copiedToastTask?.cancel()
+            copiedToastTask = nil
         }
         .onChange(of: currentIndex) { _, newIndex in
             guard newIndex >= 0 && newIndex < items.count else { return }
@@ -1482,6 +1538,9 @@ public struct AdhkarCategoryDetailView: View {
                 selectedReaderIndex = idx
             }
         }
+        .onChange(of: language) { _, next in
+            settings.applyLanguage(next)
+        }
         .onChange(of: player.currentPlaybackStatus) { _, _ in
             coordinator.syncFromPlayer(player: player, engine: engine)
         }
@@ -1767,6 +1826,9 @@ public struct SavedAdhkarListView: View {
                 hasAutoOpenedInitial = true
                 selectedReaderIndex = idx
             }
+        }
+        .onChange(of: language) { _, next in
+            settings.applyLanguage(next)
         }
         .onChange(of: collectionStore.savedAdhkarIds) { _, _ in
             reloadSavedItems()

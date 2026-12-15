@@ -23,7 +23,9 @@ public final class BayaanAssetResolver: @unchecked Sendable {
 
     private let lock = NSLock()
     private var hasScannedDefaultRoots = false
-    private var scannedRootPaths: Set<String> = []
+    private var scannedFontRootPaths: Set<String> = []
+    private var scannedReciterRootPaths: Set<String> = []
+    private var scannedAdhkarRootPaths: Set<String> = []
     private var registeredFontPaths: Set<String> = []
     private var rootDirs: [URL] = []
     private var reciterImageIndex: [String: URL] = [:]
@@ -34,6 +36,12 @@ public final class BayaanAssetResolver: @unchecked Sendable {
 
     private init() {
         imageCache.countLimit = 260
+        imageCache.totalCostLimit = 24 * 1024 * 1024 // 24 MB decoded image bitmap ceiling
+    }
+
+    /// Purges in-memory decoded portrait and Adhkar bitmap caches under iOS memory pressure.
+    public func clearMemoryCaches() {
+        imageCache.removeAllObjects()
     }
 
     /// Scans any newly discovered `Bundle.main/bayaan_data`, Application Support `bayaan_data`,
@@ -73,23 +81,26 @@ public final class BayaanAssetResolver: @unchecked Sendable {
         for root in uniqueRoots where !rootDirs.contains(where: { $0.path == root.path }) {
             rootDirs.append(root)
         }
-        let unscannedRoots = uniqueRoots.filter { !scannedRootPaths.contains($0.path) }
-        for root in unscannedRoots {
-            scannedRootPaths.insert(root.path)
+        let unscannedFontRoots = uniqueRoots.filter { !scannedFontRootPaths.contains($0.path) }
+        for root in unscannedFontRoots {
+            scannedFontRootPaths.insert(root.path)
         }
-        if !unscannedRoots.isEmpty {
-            indexRootsLocked(unscannedRoots)
+        if !unscannedFontRoots.isEmpty {
+            indexFontsLocked(unscannedFontRoots)
         }
         let fontsToRegister = fontFileIndex.values.filter { !registeredFontPaths.contains($0.standardizedFileURL.path) }
         for url in fontsToRegister {
             registeredFontPaths.insert(url.standardizedFileURL.path)
         }
+        let hasPendingMediaScan = uniqueRoots.contains {
+            !scannedReciterRootPaths.contains($0.path) || !scannedAdhkarRootPaths.contains($0.path)
+        }
         lock.unlock()
 
         // Synchronously register compact UI fonts needed on Frame 1 (`Manrope`, `IBMPlexSansArabic`,
-        // `surah_names.ttf`); register heavy Mushaf/QCF/secondary fonts (~12.4 MB) off-main-thread
-        // on `.utility` QoS. `cgFont(filename:)` reads directly from `fontFileIndex` on demand so
-        // immediate Mushaf deep links still render at 100% fidelity with zero delay.
+        // `surah_names.ttf`); register heavy Mushaf/QCF/secondary fonts (~12.4 MB) and scan
+        // non-critical `reciter-images/` & `adhkar-images/` directories off-main-thread on `.utility` QoS
+        // so cold-launch Frame 1 never blocks on 241+ filesystem/string operations.
         var criticalFonts: [URL] = []
         var deferredFonts: [URL] = []
         for url in fontsToRegister {
@@ -107,11 +118,15 @@ public final class BayaanAssetResolver: @unchecked Sendable {
         for url in criticalFonts {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
-        if !deferredFonts.isEmpty {
+        if !deferredFonts.isEmpty || hasPendingMediaScan {
             let fontsToDefer = deferredFonts
-            DispatchQueue.global(qos: .utility).async {
+            DispatchQueue.global(qos: .utility).async { [weak self] in
                 for url in fontsToDefer {
                     CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+                }
+                if hasPendingMediaScan {
+                    self?.ensureReciterImagesIndexed()
+                    self?.ensureAdhkarImagesIndexed()
                 }
             }
         }
@@ -126,10 +141,9 @@ public final class BayaanAssetResolver: @unchecked Sendable {
         }
     }
 
-    private func indexRootsLocked(_ roots: [URL]) {
+    private func indexFontsLocked(_ roots: [URL]) {
         let fm = FileManager.default
         for root in roots {
-            // Fonts
             let fontsDir = root.appendingPathComponent("fonts", isDirectory: true)
             if let files = try? fm.contentsOfDirectory(at: fontsDir, includingPropertiesForKeys: nil) {
                 for url in files {
@@ -141,32 +155,77 @@ public final class BayaanAssetResolver: @unchecked Sendable {
                     }
                 }
             }
-            // Reciter portraits (241 real images)
+        }
+    }
+
+    private func ensureReciterImagesIndexed() {
+        lock.lock()
+        let pendingRoots = rootDirs.filter { !scannedReciterRootPaths.contains($0.path) }
+        lock.unlock()
+        guard !pendingRoots.isEmpty else { return }
+
+        let fm = FileManager.default
+        var discovered: [(String, URL)] = []
+        for root in pendingRoots {
             let recitersDir = root.appendingPathComponent("reciter-images", isDirectory: true)
             if let files = try? fm.contentsOfDirectory(at: recitersDir, includingPropertiesForKeys: nil) {
                 for url in files {
                     let stem = url.deletingPathExtension().lastPathComponent
-                    let norm = Self.normalizeKey(stem)
-                    if reciterImageIndex[norm] == nil {
-                        reciterImageIndex[norm] = url
-                    }
-                    let rawLower = stem.lowercased()
-                    if reciterImageIndex[rawLower] == nil {
-                        reciterImageIndex[rawLower] = url
-                    }
+                    discovered.append((Self.normalizeKey(stem), url))
+                    discovered.append((stem.lowercased(), url))
                 }
             }
-            // Adhkar artwork
+        }
+
+        lock.lock()
+        for (key, url) in discovered where reciterImageIndex[key] == nil {
+            reciterImageIndex[key] = url
+        }
+        for root in pendingRoots {
+            scannedReciterRootPaths.insert(root.path)
+        }
+        lock.unlock()
+    }
+
+    private func ensureAdhkarImagesIndexed() {
+        lock.lock()
+        let pendingRoots = rootDirs.filter { !scannedAdhkarRootPaths.contains($0.path) }
+        lock.unlock()
+        guard !pendingRoots.isEmpty else { return }
+
+        let fm = FileManager.default
+        var discovered: [(String, URL)] = []
+        for root in pendingRoots {
             let adhkarDir = root.appendingPathComponent("adhkar-images", isDirectory: true)
             if let files = try? fm.contentsOfDirectory(at: adhkarDir, includingPropertiesForKeys: nil) {
                 for url in files {
                     let stem = url.deletingPathExtension().lastPathComponent.lowercased()
-                    if adhkarImageIndex[stem] == nil {
-                        adhkarImageIndex[stem] = url
-                    }
+                    discovered.append((stem, url))
                 }
             }
         }
+
+        lock.lock()
+        for (key, url) in discovered where adhkarImageIndex[key] == nil {
+            adhkarImageIndex[key] = url
+        }
+        for root in pendingRoots {
+            scannedAdhkarRootPaths.insert(root.path)
+        }
+        lock.unlock()
+    }
+
+    private static func estimatedBitmapCost(_ image: BayaanPlatformImage, fallbackPixelSize: Int) -> Int {
+        #if os(iOS)
+        if let cg = image.cgImage {
+            return max(1, cg.bytesPerRow * cg.height)
+        }
+        #elseif os(macOS)
+        if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+            return max(1, cg.bytesPerRow * cg.height)
+        }
+        #endif
+        return max(1, fallbackPixelSize * fallbackPixelSize * 4)
     }
 
     public static func normalizeKey(_ raw: String) -> String {
@@ -247,6 +306,7 @@ public final class BayaanAssetResolver: @unchecked Sendable {
     /// Resolves the on-disk portrait URL without decoding image bytes.
     public func reciterPortraitURL(slug: String? = nil, id: String? = nil, name: String? = nil) -> URL? {
         ensureDefaultRootsRegistered()
+        ensureReciterImagesIndexed()
         let candidates = [slug, id, name]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
@@ -285,7 +345,8 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             guard let img = Self.decodeThumbnail(at: url, maxPixelSize: maxPixelSize) else {
                 return nil
             }
-            self?.imageCache.setObject(img, forKey: cacheKey)
+            let cost = Self.estimatedBitmapCost(img, fallbackPixelSize: maxPixelSize)
+            self?.imageCache.setObject(img, forKey: cacheKey, cost: cost)
             return img
         }.value
     }
@@ -298,12 +359,14 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             return cached
         }
         guard let img = Self.decodeThumbnail(at: url, maxPixelSize: maxPixelSize) else { return nil }
-        imageCache.setObject(img, forKey: cacheKey)
+        let cost = Self.estimatedBitmapCost(img, fallbackPixelSize: maxPixelSize)
+        imageCache.setObject(img, forKey: cacheKey, cost: cost)
         return img
     }
 
     private func adhkarImageURL(named stem: String) -> URL? {
         ensureDefaultRootsRegistered()
+        ensureAdhkarImagesIndexed()
         let key = stem.lowercased()
         return lock.withLock {
             adhkarImageIndex[key] ?? adhkarImageIndex[Self.normalizeKey(stem)]
@@ -318,7 +381,8 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             return cached
         }
         guard let img = Self.decodeThumbnail(at: url, maxPixelSize: maxPixelSize) else { return nil }
-        imageCache.setObject(img, forKey: cacheKey)
+        let cost = Self.estimatedBitmapCost(img, fallbackPixelSize: maxPixelSize)
+        imageCache.setObject(img, forKey: cacheKey, cost: cost)
         return img
     }
 
@@ -332,7 +396,8 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             guard let img = Self.decodeThumbnail(at: url, maxPixelSize: maxPixelSize) else {
                 return nil
             }
-            self?.imageCache.setObject(img, forKey: cacheKey)
+            let cost = Self.estimatedBitmapCost(img, fallbackPixelSize: maxPixelSize)
+            self?.imageCache.setObject(img, forKey: cacheKey, cost: cost)
             return img
         }.value
     }
@@ -390,6 +455,7 @@ public final class BayaanAssetResolver: @unchecked Sendable {
 
     public var reciterPortraitCount: Int {
         ensureDefaultRootsRegistered()
+        ensureReciterImagesIndexed()
         lock.lock()
         defer { lock.unlock() }
         return Set(reciterImageIndex.values).count

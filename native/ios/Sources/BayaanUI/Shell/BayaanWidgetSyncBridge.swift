@@ -203,6 +203,196 @@ public enum BayaanWidgetAppGroup {
     public static let darwinCommandQueuedName = "com.bayaan.app.widgetCommandQueued"
 }
 
+// MARK: - UAF-Proof Darwin & NotificationCenter Observer Box (`D6-01`)
+
+/// Lock-protected weak bridge registry keyed by opaque pointer bit-pattern so Darwin
+/// C callbacks NEVER dereference a raw `Unmanaged` pointer to a potentially deallocated
+/// `BayaanWidgetSyncBridge`.
+private final class WidgetDarwinObserverRegistry: @unchecked Sendable {
+    static let shared = WidgetDarwinObserverRegistry()
+
+    private struct WeakBridgeRef {
+        weak var bridge: BayaanWidgetSyncBridge?
+    }
+
+    private let lock = NSLock()
+    private var entries: [UInt: WeakBridgeRef] = [:]
+
+    func register(token: UInt, bridge: BayaanWidgetSyncBridge) {
+        lock.lock()
+        entries[token] = WeakBridgeRef(bridge: bridge)
+        lock.unlock()
+    }
+
+    func unregister(token: UInt) {
+        lock.lock()
+        entries.removeValue(forKey: token)
+        lock.unlock()
+    }
+
+    func bridge(for token: UInt) -> BayaanWidgetSyncBridge? {
+        lock.lock()
+        let resolved = entries[token]?.bridge
+        lock.unlock()
+        return resolved
+    }
+}
+
+/// Sendable registration token owned by `BayaanWidgetSyncBridge` (`@ObservationIgnored`) that
+/// unconditionally removes BOTH `CFNotificationCenterGetDarwinNotifyCenter()` and
+/// `NotificationCenter.default` observers in `stopObserving()` AND `deinit`.
+private final class WidgetNotificationObserverBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var notificationObserver: NSObjectProtocol?
+    private var darwinObserverRegistered: Bool = false
+
+    func startObserving(bridge: BayaanWidgetSyncBridge) {
+        lock.lock()
+        let needsNotification = (notificationObserver == nil)
+        let needsDarwin = !darwinObserverRegistered
+        if needsDarwin {
+            darwinObserverRegistered = true
+        }
+        lock.unlock()
+
+        if needsNotification {
+            let observer = NotificationCenter.default.addObserver(
+                forName: BayaanWidgetAppGroup.commandQueuedNotification,
+                object: nil,
+                queue: .main
+            ) { [weak bridge] _ in
+                Task { @MainActor [weak bridge] in
+                    await bridge?.drainQueuedCommandsAsync()
+                }
+            }
+            lock.lock()
+            if notificationObserver == nil {
+                notificationObserver = observer
+                lock.unlock()
+            } else {
+                lock.unlock()
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+
+        #if os(iOS)
+        if needsDarwin {
+            let observerPtr = Unmanaged.passUnretained(self).toOpaque()
+            let token = UInt(bitPattern: observerPtr)
+            WidgetDarwinObserverRegistry.shared.register(token: token, bridge: bridge)
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterAddObserver(
+                center,
+                observerPtr,
+                { _, observerPtr, _, _, _ in
+                    guard let observerPtr else { return }
+                    let token = UInt(bitPattern: observerPtr)
+                    guard let bridge = WidgetDarwinObserverRegistry.shared.bridge(for: token) else {
+                        return
+                    }
+                    Task { @MainActor in
+                        await bridge.drainQueuedCommandsAsync()
+                    }
+                },
+                BayaanWidgetAppGroup.darwinCommandQueuedName as CFString,
+                nil,
+                .deliverImmediately
+            )
+        }
+        #endif
+    }
+
+    func stopObserving() {
+        lock.lock()
+        let observer = notificationObserver
+        notificationObserver = nil
+        let hadDarwin = darwinObserverRegistered
+        darwinObserverRegistered = false
+        lock.unlock()
+
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+
+        #if os(iOS)
+        if hadDarwin {
+            let observerPtr = Unmanaged.passUnretained(self).toOpaque()
+            let token = UInt(bitPattern: observerPtr)
+            WidgetDarwinObserverRegistry.shared.unregister(token: token)
+            let center = CFNotificationCenterGetDarwinNotifyCenter()
+            CFNotificationCenterRemoveObserver(
+                center,
+                observerPtr,
+                CFNotificationName(BayaanWidgetAppGroup.darwinCommandQueuedName as CFString),
+                nil
+            )
+        }
+        #endif
+    }
+
+    deinit {
+        stopObserving()
+    }
+}
+
+#if os(iOS) && canImport(UIKit)
+/// Ensures `UIApplication.endBackgroundTask(_:)` is called at most once across completion and expiration.
+private final class WidgetBackgroundTaskGuard: @unchecked Sendable {
+    private let lock = NSLock()
+    private var taskId: UIBackgroundTaskIdentifier = .invalid
+    private var workTask: Task<Void, Never>?
+    private var ended: Bool = false
+
+    func setTaskId(_ id: UIBackgroundTaskIdentifier) {
+        lock.lock()
+        if ended {
+            lock.unlock()
+            if id != .invalid {
+                Task { @MainActor in
+                    UIApplication.shared.endBackgroundTask(id)
+                }
+            }
+            return
+        }
+        taskId = id
+        lock.unlock()
+    }
+
+    func bind(workTask: Task<Void, Never>) {
+        lock.lock()
+        let alreadyEnded = ended
+        if !alreadyEnded {
+            self.workTask = workTask
+        }
+        lock.unlock()
+        if alreadyEnded {
+            workTask.cancel()
+        }
+    }
+
+    func end(cancelWork: Bool) {
+        lock.lock()
+        guard !ended else {
+            lock.unlock()
+            return
+        }
+        ended = true
+        let id = taskId
+        taskId = .invalid
+        let toCancel = cancelWork ? workTask : nil
+        workTask = nil
+        lock.unlock()
+
+        toCancel?.cancel()
+        if id != .invalid {
+            Task { @MainActor in
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        }
+    }
+}
+#endif
+
 // MARK: - WidgetKit & Live Activity Sync Bridge
 
 /// Thin Swift bridge connecting Wave 2 Rust `buildWidgetSnapshot`, `drainPendingWidgetTasbeehDetailed`,
@@ -241,6 +431,8 @@ public final class BayaanWidgetSyncBridge {
     private let defaults: UserDefaults?
 
     private static let artworkRetryBackoffSeconds: TimeInterval = 600 // 10 minutes (`ARTWORK_RETRY_MS`)
+    private nonisolated static let queueLockQueue = DispatchQueue(label: "com.bayaan.widgets.queueLock", qos: .utility)
+
     private var lastWrittenSnapshotJson: String?
     private var lastWrittenContentJson: String?
     private var lastWrittenCatalogJson: String?
@@ -248,6 +440,8 @@ public final class BayaanWidgetSyncBridge {
     private var artworkFailures: [String: Date] = [:]
     private var artworkInFlight: Set<String> = []
     private var debounceTask: Task<Void, Never>?
+    private var lifecycleTask: Task<Void, Never>?
+    private var artworkPrefetchTask: Task<Void, Never>?
     private var syncGeneration: UInt64 = 0
     private var isDrainingCommands: Bool = false
 
@@ -257,9 +451,20 @@ public final class BayaanWidgetSyncBridge {
         let writtenContentJson: String?
         let writtenCatalogJson: String?
     }
+
+    private struct ArtworkPrefetchJob: Sendable {
+        let filename: String
+        let url: URL
+    }
+
+    private struct ArtworkPrefetchPlan: Sendable {
+        let artworkDir: URL
+        let wroteLocalArtwork: Bool
+        let remoteJobs: [ArtworkPrefetchJob]
+    }
+
     private var needsAnotherCommandDrain: Bool = false
-    private var notificationObserver: NSObjectProtocol?
-    private var darwinObserverRegistered: Bool = false
+    @ObservationIgnored private let observerBox = WidgetNotificationObserverBox()
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -284,52 +489,112 @@ public final class BayaanWidgetSyncBridge {
             ?? BayaanAppGroupLiveActivityPayloadDriver(directoryURL: dir)
     }
 
+    deinit {
+        observerBox.stopObserving()
+    }
+
     public func startObserving() {
-        if notificationObserver == nil {
-            notificationObserver = NotificationCenter.default.addObserver(
-                forName: BayaanWidgetAppGroup.commandQueuedNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.drainQueuedCommands()
-                }
-            }
-        }
-        registerDarwinNotificationIfNeeded()
+        observerBox.startObserving(bridge: self)
     }
 
     public func stopObserving() {
         debounceTask?.cancel()
         debounceTask = nil
-        if let observer = notificationObserver {
-            NotificationCenter.default.removeObserver(observer)
-            notificationObserver = nil
-        }
-        unregisterDarwinNotificationIfNeeded()
+        lifecycleTask?.cancel()
+        lifecycleTask = nil
+        artworkPrefetchTask?.cancel()
+        artworkPrefetchTask = nil
+        observerBox.stopObserving()
     }
 
     // MARK: - App Lifecycle Entrypoints
 
-    /// Full foreground/boot synchronization:
+    /// Full foreground/boot synchronization (runs App Group queue lock I/O, Tasbeeh reconciliation,
+    /// snapshot builds, and artwork JPEG caching off `@MainActor` so MainActor never blocks):
     /// 1. Drain pending Tasbeeh taps from WidgetKit AppIntents into Rust `UserDb`.
     /// 2. Drain queued playback/bedtime/adhkar widget commands (60s staleness window in Rust).
-    /// 3. Write updated Rust widget snapshots atomically & reload timelines.
-    /// 4. Prefetch reciter artwork requested by widgets.
+    /// 3. Drain pending widget analytics events (gated on analytics consent).
+    /// 4. Write updated Rust widget snapshots atomically & reload timelines.
+    /// 5. Prefetch reciter artwork requested by widgets off-main.
     public func handleAppBecameActive() {
-        drainPendingTasbeeh()
-        drainQueuedCommands()
-        _ = drainPendingEvents()
-        scheduleAsyncSync(changedKinds: nil, delayMilliseconds: 0, reloadAll: true) { [weak self] in
-            self?.prefetchPendingArtwork()
+        lifecycleTask?.cancel()
+        lifecycleTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.drainPendingTasbeehAsync()
+            guard !Task.isCancelled else { return }
+            await self.drainQueuedCommandsAsync()
+            guard !Task.isCancelled else { return }
+            _ = await self.drainPendingEventsAsync()
+            guard !Task.isCancelled else { return }
+            self.scheduleAsyncSync(changedKinds: nil, delayMilliseconds: 0, reloadAll: true) { [weak self] in
+                self?.prefetchPendingArtwork()
+            }
         }
     }
 
-    /// Background/resign flush so Lock Screen / StandBy / Home Screen widgets stay current.
+    /// Background/resign flush off `@MainActor` wrapped in `UIApplication.beginBackgroundTask`
+    /// so Lock Screen / StandBy / Home Screen widgets stay current without risking main-thread
+    /// watchdog kills or `0xdead10cc`.
     public func handleAppDidEnterBackground() {
         debounceTask?.cancel()
         debounceTask = nil
-        syncSnapshots(changedKinds: nil, reloadAll: false)
+        lifecycleTask?.cancel()
+        lifecycleTask = nil
+        artworkPrefetchTask?.cancel()
+        artworkPrefetchTask = nil
+
+        syncGeneration &+= 1
+        let targetGeneration = syncGeneration
+        let engineRef = self.engine
+        let suiteName = self.appGroupSuiteName
+        let overrideContainer = self.overrideContainerURL
+        let configuredControlId = self.configuredPlaySurahControlId
+        let adhkarEnabled = self.adhkarFeatureEnabled
+        let bedtimeEnabled = self.bedtimeFeatureEnabled
+        let prevSnapshotJson = self.lastWrittenSnapshotJson
+        let prevContentJson = self.lastWrittenContentJson
+        let prevCatalogJson = self.lastWrittenCatalogJson
+        let time = LocalTimeContext.now()
+
+        #if os(iOS) && canImport(UIKit)
+        let guardRef = WidgetBackgroundTaskGuard()
+        let bgTaskId = UIApplication.shared.beginBackgroundTask(
+            withName: "com.bayaan.widgets.backgroundSync"
+        ) {
+            guardRef.end(cancelWork: true)
+        }
+        guardRef.setTaskId(bgTaskId)
+
+        let work = Task { @MainActor [weak self] in
+            defer { guardRef.end(cancelWork: false) }
+            let result = await Task.detached(priority: .utility) {
+                Self.buildPersistAndReloadOffMain(
+                    engine: engineRef,
+                    suiteName: suiteName,
+                    overrideContainerURL: overrideContainer,
+                    configuredPlaySurahControlId: configuredControlId,
+                    adhkarFeatureEnabled: adhkarEnabled,
+                    bedtimeFeatureEnabled: bedtimeEnabled,
+                    prevSnapshotJson: prevSnapshotJson,
+                    prevContentJson: prevContentJson,
+                    prevCatalogJson: prevCatalogJson,
+                    changedKinds: nil,
+                    reloadAll: false,
+                    time: time
+                )
+            }.value
+            guard !Task.isCancelled, let self, self.syncGeneration == targetGeneration, let result else {
+                return
+            }
+            self.applyOffMainSnapshotResult(result)
+        }
+        guardRef.bind(workTask: work)
+        #else
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            _ = await self.syncSnapshotsAsync(changedKinds: nil, reloadAll: false, time: time)
+        }
+        #endif
     }
 
     /// Debounced snapshot write triggered by playback, reading progress, collection, or settings changes.
@@ -393,24 +658,72 @@ public final class BayaanWidgetSyncBridge {
 
             guard !Task.isCancelled, self.syncGeneration == targetGeneration else { return }
             if let result {
-                self.lastBuiltSnapshot = result.snapshot
-                self.lastSnapshotGeneratedAtMs = result.snapshot.generatedAtMs
-                if let written = result.writtenSnapshotJson {
-                    self.lastWrittenSnapshotJson = written
-                }
-                if let written = result.writtenContentJson {
-                    self.lastWrittenContentJson = written
-                }
-                if let written = result.writtenCatalogJson {
-                    self.lastWrittenCatalogJson = written
-                }
-                self.syncLiveActivities(from: result.snapshot)
+                self.applyOffMainSnapshotResult(result)
             }
             onComplete?()
         }
     }
 
+    private func applyOffMainSnapshotResult(_ result: OffMainSnapshotSyncResult) {
+        lastBuiltSnapshot = result.snapshot
+        lastSnapshotGeneratedAtMs = result.snapshot.generatedAtMs
+        if let written = result.writtenSnapshotJson {
+            lastWrittenSnapshotJson = written
+        }
+        if let written = result.writtenContentJson {
+            lastWrittenContentJson = written
+        }
+        if let written = result.writtenCatalogJson {
+            lastWrittenCatalogJson = written
+        }
+        syncLiveActivities(from: result.snapshot)
+    }
+
     // MARK: - Rust Snapshot Sync (`buildWidgetSnapshot` + `widgetExpandReloadCascades`)
+
+    /// Async off-main snapshot build, atomic App Group write, and WidgetKit/ControlCenter reload
+    /// (recommended for `BGAppRefreshTask` and non-blocking callers).
+    @discardableResult
+    public func syncSnapshotsAsync(
+        changedKinds: [WidgetKindModel]? = nil,
+        reloadAll: Bool = false,
+        time: LocalTimeContext = .now()
+    ) async -> WidgetSnapshotModel? {
+        syncGeneration &+= 1
+        let targetGeneration = syncGeneration
+        let engineRef = self.engine
+        let suiteName = self.appGroupSuiteName
+        let overrideContainer = self.overrideContainerURL
+        let configuredControlId = self.configuredPlaySurahControlId
+        let adhkarEnabled = self.adhkarFeatureEnabled
+        let bedtimeEnabled = self.bedtimeFeatureEnabled
+        let prevSnapshotJson = self.lastWrittenSnapshotJson
+        let prevContentJson = self.lastWrittenContentJson
+        let prevCatalogJson = self.lastWrittenCatalogJson
+
+        let result = await Task.detached(priority: .utility) {
+            Self.buildPersistAndReloadOffMain(
+                engine: engineRef,
+                suiteName: suiteName,
+                overrideContainerURL: overrideContainer,
+                configuredPlaySurahControlId: configuredControlId,
+                adhkarFeatureEnabled: adhkarEnabled,
+                bedtimeFeatureEnabled: bedtimeEnabled,
+                prevSnapshotJson: prevSnapshotJson,
+                prevContentJson: prevContentJson,
+                prevCatalogJson: prevCatalogJson,
+                changedKinds: changedKinds,
+                reloadAll: reloadAll,
+                time: time
+            )
+        }.value
+
+        guard !Task.isCancelled, self.syncGeneration == targetGeneration, let result else {
+            return nil
+        }
+        applyOffMainSnapshotResult(result)
+        return result.snapshot
+    }
 
     @discardableResult
     public func syncSnapshots(
@@ -436,21 +749,7 @@ public final class BayaanWidgetSyncBridge {
             return nil
         }
 
-        lastBuiltSnapshot = result.snapshot
-        lastSnapshotGeneratedAtMs = result.snapshot.generatedAtMs
-        if let written = result.writtenSnapshotJson {
-            lastWrittenSnapshotJson = written
-        }
-        if let written = result.writtenContentJson {
-            lastWrittenContentJson = written
-        }
-        if let written = result.writtenCatalogJson {
-            lastWrittenCatalogJson = written
-        }
-
-        // Update Live Activities (NowPlaying & AdhkarSession) directly from Rust bundle.
-        syncLiveActivities(from: result.snapshot)
-
+        applyOffMainSnapshotResult(result)
         return result.snapshot
     }
 
@@ -601,21 +900,67 @@ public final class BayaanWidgetSyncBridge {
 
     // MARK: - Drain Pending Widget Tasbeeh (`drainPendingWidgetTasbeehDetailed`)
 
+    /// Off-main Tasbeeh reconciliation: acquires bounded non-blocking `flock(LOCK_EX | LOCK_NB)` on
+    /// `queueLockQueue`, runs Rust reconciliation off `@MainActor`, and hops back only to publish state.
+    @discardableResult
+    public func drainPendingTasbeehAsync(
+        time: LocalTimeContext = .now()
+    ) async -> TasbeehReconciliationReportModel? {
+        let suiteName = appGroupSuiteName
+        let overrideContainer = overrideContainerURL
+        let engineRef = engine
+
+        let pendingJson: String? = await Self.withQueueLockAsync(
+            suiteName: suiteName,
+            overrideContainerURL: overrideContainer
+        ) {
+            guard let defaults = UserDefaults(suiteName: suiteName) else { return nil }
+            let raw = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
+            defaults.removeObject(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
+            return raw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? raw : nil
+        } ?? nil
+
+        guard let pendingJson else { return nil }
+        let report = await Task.detached(priority: .utility) {
+            try? engineRef.drainPendingWidgetTasbeehDetailed(pendingJson: pendingJson, time: time)
+        }.value
+
+        guard let report else {
+            _ = await Self.withQueueLockAsync(
+                suiteName: suiteName,
+                overrideContainerURL: overrideContainer
+            ) {
+                guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+                let existing = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
+                if existing?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
+                    defaults.set(pendingJson, forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
+                }
+            }
+            return nil
+        }
+
+        lastTasbeehReconciliation = report
+        if report.appliedIncrements > 0 || report.resetsApplied > 0 {
+            scheduleSync(changedKinds: [.tasbeeh, .bayaanNow], delayMilliseconds: 0)
+        }
+        return report
+    }
+
     @discardableResult
     public func drainPendingTasbeeh(time: LocalTimeContext = .now()) -> TasbeehReconciliationReportModel? {
-        // Atomically read-and-clear inside a single `flock` (`BayaanWidgetsModule.swift:34-41, 108`)
-        // to eliminate the TOCTOU lost-update race when a widget tap arrives during reconciliation.
+        // Atomically read-and-clear inside a bounded non-blocking `flock` (`LOCK_EX | LOCK_NB`)
+        // to eliminate both the TOCTOU lost-update race and main-thread watchdog deadlocks.
         let pendingJson: String? = withQueueLock {
             guard let defaults else { return nil }
             let raw = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
             defaults.removeObject(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
             return raw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? raw : nil
-        }
+        } ?? nil
 
         guard let pendingJson else { return nil }
         guard let report = try? engine.drainPendingWidgetTasbeehDetailed(pendingJson: pendingJson, time: time) else {
             // Restore unapplied entries safely without clobbering any newer taps written concurrently.
-            withQueueLock {
+            _ = withQueueLock {
                 guard let defaults else { return }
                 let existing = defaults.string(forKey: BayaanWidgetAppGroup.pendingTasbeehKey)
                 if existing?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
@@ -628,12 +973,43 @@ public final class BayaanWidgetSyncBridge {
         lastTasbeehReconciliation = report
 
         if report.appliedIncrements > 0 || report.resetsApplied > 0 {
-            syncSnapshots(changedKinds: [.tasbeeh, .bayaanNow], reloadAll: false, time: time)
+            scheduleSync(changedKinds: [.tasbeeh, .bayaanNow], delayMilliseconds: 0)
         }
         return report
     }
 
     // MARK: - Drain Pending Widget Analytics Events (`widgets.pendingEvents`, `M9-M2`)
+
+    @discardableResult
+    public func drainPendingEventsAsync() async -> [WidgetPendingEventModel] {
+        guard isAnalyticsReadyToCapture?() ?? false else {
+            return []
+        }
+        let suiteName = appGroupSuiteName
+        let overrideContainer = overrideContainerURL
+        let engineRef = engine
+
+        let rawJson: String? = await Self.withQueueLockAsync(
+            suiteName: suiteName,
+            overrideContainerURL: overrideContainer
+        ) {
+            guard let defaults = UserDefaults(suiteName: suiteName) else { return nil }
+            let raw = defaults.string(forKey: BayaanWidgetAppGroup.pendingEventsKey)
+            defaults.removeObject(forKey: BayaanWidgetAppGroup.pendingEventsKey)
+            return raw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? raw : nil
+        } ?? nil
+
+        guard let rawJson else { return [] }
+        let events = await Task.detached(priority: .utility) {
+            engineRef.widgetParsePendingEvents(rawJson: rawJson)
+        }.value
+        guard !events.isEmpty else { return [] }
+        lastPendingEventsDrainedCount += events.count
+        for event in events {
+            onWidgetPendingEvent?(event)
+        }
+        return events
+    }
 
     /// Drains queued widget completion analytics events (e.g. `adhkar_session_completed`) once
     /// analytics consent hydration is complete (`syncConfiguredWidgets.ts:167-181`).
@@ -647,7 +1023,7 @@ public final class BayaanWidgetSyncBridge {
             let raw = defaults.string(forKey: BayaanWidgetAppGroup.pendingEventsKey)
             defaults.removeObject(forKey: BayaanWidgetAppGroup.pendingEventsKey)
             return raw?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? raw : nil
-        }
+        } ?? nil
         guard let rawJson else { return [] }
         let events = engine.widgetParsePendingEvents(rawJson: rawJson)
         guard !events.isEmpty else { return [] }
@@ -660,7 +1036,80 @@ public final class BayaanWidgetSyncBridge {
 
     // MARK: - Drain Queued Widget Commands (`planWidgetCommandDrain`)
 
-    /// Re-entrant drain of `widgets.commandQueue` using POSIX `flock(queue.lock)` and Rust's
+    private struct ExtractedWidgetCommands: Sendable {
+        let rawJson: String
+        let handledThrough: Int64
+    }
+
+    /// Off-main re-entrant drain of `widgets.commandQueue`: acquires non-blocking `flock` on
+    /// `queueLockQueue`, plans drain in Rust off-main, executes playback commands on `@MainActor`,
+    /// then advances `commandsHandledThrough` watermark off-main strictly after execution.
+    public func drainQueuedCommandsAsync(nowMs: Int64? = nil) async {
+        if isDrainingCommands {
+            needsAnotherCommandDrain = true
+            return
+        }
+        isDrainingCommands = true
+
+        repeat {
+            needsAnotherCommandDrain = false
+            let suiteName = appGroupSuiteName
+            let overrideContainer = overrideContainerURL
+            let engineRef = engine
+
+            let extracted: ExtractedWidgetCommands? = await Self.withQueueLockAsync(
+                suiteName: suiteName,
+                overrideContainerURL: overrideContainer
+            ) {
+                guard let defaults = UserDefaults(suiteName: suiteName) else { return nil }
+                let raw = defaults.string(forKey: BayaanWidgetAppGroup.commandQueueKey) ?? ""
+                guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                let handled = Int64(defaults.double(forKey: BayaanWidgetAppGroup.commandsHandledThroughKey))
+                defaults.removeObject(forKey: BayaanWidgetAppGroup.commandQueueKey)
+                return ExtractedWidgetCommands(rawJson: raw, handledThrough: handled)
+            } ?? nil
+
+            guard let extracted else { continue }
+            let currentMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000.0)
+            let plan = await Task.detached(priority: .utility) {
+                engineRef.planWidgetCommandDrain(
+                    commandsJson: extracted.rawJson,
+                    nowMs: currentMs,
+                    maxAgeMs: BayaanWidgetAppGroup.commandMaxAgeMs
+                )
+            }.value
+
+            for command in plan.commands {
+                execute(command: command)
+            }
+            lastCommandsExecutedCount += plan.commands.count
+
+            let nextWatermark = max(extracted.handledThrough, plan.handledThroughMs)
+            if nextWatermark > extracted.handledThrough {
+                _ = await Self.withQueueLockAsync(
+                    suiteName: suiteName,
+                    overrideContainerURL: overrideContainer
+                ) {
+                    guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+                    let current = defaults.double(forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
+                    if Double(nextWatermark) > current {
+                        defaults.set(Double(nextWatermark), forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
+                    }
+                }
+            }
+
+            if plan.forceContinueListeningReload {
+                let cascade = engine.widgetExpandReloadCascades(kinds: [.continueListening])
+                scheduleSync(changedKinds: cascade.widgets, delayMilliseconds: 0)
+            } else if !plan.commands.isEmpty {
+                scheduleSync(delayMilliseconds: 150)
+            }
+        } while needsAnotherCommandDrain
+
+        isDrainingCommands = false
+    }
+
+    /// Re-entrant drain of `widgets.commandQueue` using bounded non-blocking POSIX `flock` and Rust's
     /// `planWidgetCommandDrain` (60s staleness drop + monotonic `commandsHandledThrough` watermark).
     public func drainQueuedCommands(nowMs: Int64? = nil) {
         if isDrainingCommands {
@@ -676,14 +1125,14 @@ public final class BayaanWidgetSyncBridge {
             }
         }
 
-        let extracted: (rawJson: String, handledThrough: Int64)? = withQueueLock {
+        let extracted: ExtractedWidgetCommands? = withQueueLock {
             guard let defaults else { return nil }
             let raw = defaults.string(forKey: BayaanWidgetAppGroup.commandQueueKey) ?? ""
             guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let handled = Int64(defaults.double(forKey: BayaanWidgetAppGroup.commandsHandledThroughKey))
             defaults.removeObject(forKey: BayaanWidgetAppGroup.commandQueueKey)
-            return (raw, handled)
-        }
+            return ExtractedWidgetCommands(rawJson: raw, handledThrough: handled)
+        } ?? nil
 
         guard let extracted else { return }
         let currentMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1000.0)
@@ -699,7 +1148,7 @@ public final class BayaanWidgetSyncBridge {
         let nextWatermark = max(extracted.handledThrough, plan.handledThroughMs)
         defer {
             if nextWatermark > extracted.handledThrough {
-                withQueueLock {
+                _ = withQueueLock {
                     guard let defaults else { return }
                     let current = defaults.double(forKey: BayaanWidgetAppGroup.commandsHandledThroughKey)
                     if Double(nextWatermark) > current {
@@ -716,7 +1165,7 @@ public final class BayaanWidgetSyncBridge {
 
         if plan.forceContinueListeningReload {
             let cascade = engine.widgetExpandReloadCascades(kinds: [.continueListening])
-            syncSnapshots(changedKinds: cascade.widgets, reloadAll: false)
+            scheduleSync(changedKinds: cascade.widgets, delayMilliseconds: 0)
         } else if !plan.commands.isEmpty {
             scheduleSync(delayMilliseconds: 150)
         }
@@ -991,125 +1440,157 @@ public final class BayaanWidgetSyncBridge {
 
     /// Reads `widgets.artworkRequests` JSON string via Rust `widgetParseArtworkRequests`, combines
     /// with default surahs (`[1, 18, 36, 56, 67]`) and active snapshot tracks, and caches missing
-    /// 300×300 JPEG (0.85) artwork files into `<AppGroup>/widgets/artwork/` (`M9-M2`).
+    /// 300×300 JPEG (0.85) artwork files into `<AppGroup>/widgets/artwork/` strictly off `@MainActor`.
     public func prefetchPendingArtwork() {
         #if os(iOS) && canImport(UIKit)
-        let rawJson: String = withQueueLock {
-            guard let defaults else { return "{}" }
-            return defaults.string(forKey: BayaanWidgetAppGroup.artworkRequestsKey) ?? "{}"
-        }
-        let parsedRequests = engine.widgetParseArtworkRequests(rawJson: rawJson)
-        guard let dir = Self.resolveWidgetsDirectory(
-            suiteName: appGroupSuiteName,
-            overrideContainerURL: overrideContainerURL
-        ) else { return }
-        let artworkDir = dir.appendingPathComponent(BayaanWidgetAppGroup.artworkSubdirectory, isDirectory: true)
-        try? FileManager.default.createDirectory(at: artworkDir, withIntermediateDirectories: true)
+        let engineRef = self.engine
+        let suiteName = self.appGroupSuiteName
+        let overrideContainer = self.overrideContainerURL
+        let lastListenedSurah = self.lastBuiltSnapshot?.lastListened?.surahNumber
+        let currentTrackSurah = self.player?.playbackState.currentTrack?.surah
+        let lastListenedReciter = self.lastBuiltSnapshot?.lastListened?.reciterId
+        let activeTrackReciter = self.player?.playbackState.currentTrack?.reciterId
 
-        var targetSurahs = Set(engine.widgetDefaultArtworkSurahIds())
-        targetSurahs.formUnion(parsedRequests.surahIds)
-        if let lastSurah = lastBuiltSnapshot?.lastListened?.surahNumber, (1...114).contains(lastSurah) {
-            targetSurahs.insert(lastSurah)
-        }
-        if let currentSurah = player?.playbackState.currentTrack?.surah, (1...114).contains(currentSurah) {
-            targetSurahs.insert(currentSurah)
-        }
+        artworkPrefetchTask?.cancel()
+        artworkPrefetchTask = Task { @MainActor [weak self] in
+            let plan: ArtworkPrefetchPlan? = await Task.detached(priority: .utility) {
+                let rawJson: String = Self.runWithQueueLockOffMainSync(
+                    suiteName: suiteName,
+                    overrideContainerURL: overrideContainer,
+                    maxWaitMs: 200
+                ) {
+                    guard let defaults = UserDefaults(suiteName: suiteName) else { return "{}" }
+                    return defaults.string(forKey: BayaanWidgetAppGroup.artworkRequestsKey) ?? "{}"
+                } ?? "{}"
 
-        var targetReciters = Set(parsedRequests.reciterIds)
-        if let lastReciter = lastBuiltSnapshot?.lastListened?.reciterId, !lastReciter.isEmpty {
-            targetReciters.insert(lastReciter)
-        }
-        if let activeReciter = player?.playbackState.currentTrack?.reciterId, !activeReciter.isEmpty {
-            targetReciters.insert(activeReciter)
-        }
-        if let defaultReciter = (try? engine.getAppSettings())?.defaultReciterId, !defaultReciter.isEmpty {
-            targetReciters.insert(defaultReciter)
-        }
+                let parsedRequests = engineRef.widgetParseArtworkRequests(rawJson: rawJson)
+                guard let dir = Self.resolveWidgetsDirectory(
+                    suiteName: suiteName,
+                    overrideContainerURL: overrideContainer
+                ) else { return nil }
+                let artworkDir = dir.appendingPathComponent(
+                    BayaanWidgetAppGroup.artworkSubdirectory,
+                    isDirectory: true
+                )
+                try? FileManager.default.createDirectory(at: artworkDir, withIntermediateDirectories: true)
 
-        var jobs: [(filename: String, url: URL)] = []
-        var wroteLocalArtwork = false
+                var targetSurahs = Set(engineRef.widgetDefaultArtworkSurahIds())
+                targetSurahs.formUnion(parsedRequests.surahIds)
+                if let lastSurah = lastListenedSurah, (1...114).contains(lastSurah) {
+                    targetSurahs.insert(lastSurah)
+                }
+                if let currentSurah = currentTrackSurah, (1...114).contains(currentSurah) {
+                    targetSurahs.insert(currentSurah)
+                }
 
-        for surahId in targetSurahs.sorted() {
-            let filename = engine.widgetSurahArtworkFilename(surahId: surahId)
-            let targetFile = artworkDir.appendingPathComponent(filename)
-            guard !FileManager.default.fileExists(atPath: targetFile.path) else { continue }
-            if let urlStr = engine.carBuildSurahArtworkUrl(baseOverride: nil, surahId: surahId),
-               let url = URL(string: urlStr)
-            {
-                jobs.append((filename, url))
+                var targetReciters = Set(parsedRequests.reciterIds)
+                if let lastReciter = lastListenedReciter, !lastReciter.isEmpty {
+                    targetReciters.insert(lastReciter)
+                }
+                if let activeReciter = activeTrackReciter, !activeReciter.isEmpty {
+                    targetReciters.insert(activeReciter)
+                }
+                if let defaultReciter = (try? engineRef.getAppSettings())?.defaultReciterId,
+                   !defaultReciter.isEmpty
+                {
+                    targetReciters.insert(defaultReciter)
+                }
+
+                var jobs: [ArtworkPrefetchJob] = []
+                var wroteLocalArtwork = false
+                let fm = FileManager.default
+
+                for surahId in targetSurahs.sorted() {
+                    let filename = engineRef.widgetSurahArtworkFilename(surahId: surahId)
+                    let targetFile = artworkDir.appendingPathComponent(filename)
+                    guard !fm.fileExists(atPath: targetFile.path) else { continue }
+                    if let urlStr = engineRef.carBuildSurahArtworkUrl(baseOverride: nil, surahId: surahId),
+                       let url = URL(string: urlStr)
+                    {
+                        jobs.append(ArtworkPrefetchJob(filename: filename, url: url))
+                    }
+                }
+
+                for reciterId in targetReciters.sorted() {
+                    let filename = engineRef.widgetReciterArtworkFilename(reciterId: reciterId)
+                    let targetFile = artworkDir.appendingPathComponent(filename)
+                    guard !fm.fileExists(atPath: targetFile.path) else { continue }
+                    guard let reciter = try? engineRef.reciter(id: reciterId) else { continue }
+
+                    // Fast offline path: decode, crop, JPEG-encode, and atomically write off-main.
+                    if let bundled = BayaanAssetResolver.shared.reciterPortraitImage(
+                        slug: reciter.slug,
+                        id: reciter.id,
+                        name: reciter.name,
+                        maxPixelSize: 300
+                    ),
+                       let jpeg = Self.aspectFillJPEG300(bundled)
+                    {
+                        if (try? jpeg.write(to: targetFile, options: .atomic)) != nil {
+                            wroteLocalArtwork = true
+                            continue
+                        }
+                    }
+
+                    if let rawUrl = reciter.imageUrl,
+                       !rawUrl.hasPrefix("data:"),
+                       let url = URL(string: rawUrl)
+                    {
+                        jobs.append(ArtworkPrefetchJob(filename: filename, url: url))
+                    }
+                }
+
+                return ArtworkPrefetchPlan(
+                    artworkDir: artworkDir,
+                    wroteLocalArtwork: wroteLocalArtwork,
+                    remoteJobs: jobs
+                )
+            }.value
+
+            guard !Task.isCancelled, let self, let plan else { return }
+
+            if plan.wroteLocalArtwork {
+                self.scheduleSync(
+                    changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
+                    delayMilliseconds: 100
+                )
             }
-        }
 
-        for reciterId in targetReciters.sorted() {
-            let filename = engine.widgetReciterArtworkFilename(reciterId: reciterId)
-            let targetFile = artworkDir.appendingPathComponent(filename)
-            guard !FileManager.default.fileExists(atPath: targetFile.path) else { continue }
-            guard let reciter = try? engine.reciter(id: reciterId) else { continue }
-
-            // Fast offline path: crop bundled reciter portrait directly into App Group artwork cache.
-            if let bundled = BayaanAssetResolver.shared.reciterPortraitImage(
-                slug: reciter.slug,
-                id: reciter.id,
-                name: reciter.name,
-                maxPixelSize: 300
-            ),
-               let jpeg = Self.aspectFillJPEG300(bundled)
-            {
-                if (try? jpeg.write(to: targetFile, options: .atomic)) != nil {
-                    wroteLocalArtwork = true
+            let now = Date()
+            for job in plan.remoteJobs {
+                let urlKey = job.url.absoluteString
+                if let failedAt = self.artworkFailures[urlKey],
+                   now.timeIntervalSince(failedAt) < Self.artworkRetryBackoffSeconds
+                {
                     continue
                 }
-            }
+                guard !self.artworkInFlight.contains(urlKey) else { continue }
+                self.artworkInFlight.insert(urlKey)
+                let targetFile = plan.artworkDir.appendingPathComponent(job.filename)
+                let requestURL = job.url
 
-            if let rawUrl = reciter.imageUrl,
-               !rawUrl.hasPrefix("data:"),
-               let url = URL(string: rawUrl)
-            {
-                jobs.append((filename, url))
-            }
-        }
+                Task { @MainActor [weak self] in
+                    let succeeded: Bool = await Task.detached(priority: .utility) {
+                        guard let (data, response) = try? await URLSession.shared.data(from: requestURL),
+                              let http = response as? HTTPURLResponse,
+                              (200 ... 299).contains(http.statusCode),
+                              let image = UIImage(data: data),
+                              let cropped = Self.aspectFillJPEG300(image)
+                        else { return false }
+                        return (try? cropped.write(to: targetFile, options: .atomic)) != nil
+                    }.value
 
-        if wroteLocalArtwork {
-            scheduleSync(
-                changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
-                delayMilliseconds: 100
-            )
-        }
-
-        let now = Date()
-        for job in jobs {
-            let urlKey = job.url.absoluteString
-            if let failedAt = artworkFailures[urlKey],
-               now.timeIntervalSince(failedAt) < Self.artworkRetryBackoffSeconds
-            {
-                continue
-            }
-            guard !artworkInFlight.contains(urlKey) else { continue }
-            artworkInFlight.insert(urlKey)
-            let targetFile = artworkDir.appendingPathComponent(job.filename)
-            let requestURL = job.url
-
-            Task { @MainActor [weak self] in
-                let succeeded: Bool = await Task.detached(priority: .utility) {
-                    guard let (data, response) = try? await URLSession.shared.data(from: requestURL),
-                          let http = response as? HTTPURLResponse,
-                          (200 ... 299).contains(http.statusCode),
-                          let image = UIImage(data: data),
-                          let cropped = Self.aspectFillJPEG300(image)
-                    else { return false }
-                    return (try? cropped.write(to: targetFile, options: .atomic)) != nil
-                }.value
-
-                guard let self else { return }
-                self.artworkInFlight.remove(urlKey)
-                if succeeded {
-                    self.artworkFailures.removeValue(forKey: urlKey)
-                    self.scheduleSync(
-                        changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
-                        delayMilliseconds: 150
-                    )
-                } else {
-                    self.artworkFailures[urlKey] = Date()
+                    guard let self else { return }
+                    self.artworkInFlight.remove(urlKey)
+                    if succeeded {
+                        self.artworkFailures.removeValue(forKey: urlKey)
+                        self.scheduleSync(
+                            changedKinds: [.quickSurah, .pinnedReciter, .continueReading, .continueListening],
+                            delayMilliseconds: 150
+                        )
+                    } else {
+                        self.artworkFailures[urlKey] = Date()
+                    }
                 }
             }
         }
@@ -1153,9 +1634,35 @@ public final class BayaanWidgetSyncBridge {
             .appendingPathComponent(BayaanWidgetAppGroup.widgetsSubdirectory, isDirectory: true)
     }
 
-    private func withQueueLock<T>(_ body: () -> T) -> T {
-        guard let dir = Self.resolveWidgetsDirectory(
-            suiteName: appGroupSuiteName,
+    /// Bounded non-blocking `flock(LOCK_EX | LOCK_NB)` helper executed on `queueLockQueue`
+    /// so suspended widget extensions can NEVER deadlock `@MainActor` or trigger `0xdead10cc`.
+    private nonisolated static func withQueueLockAsync<T: Sendable>(
+        suiteName: String,
+        overrideContainerURL: URL?,
+        maxWaitMs: Int = 200,
+        _ body: @escaping @Sendable () -> T
+    ) async -> T? {
+        await withCheckedContinuation { continuation in
+            queueLockQueue.async {
+                let result = runWithQueueLockOffMainSync(
+                    suiteName: suiteName,
+                    overrideContainerURL: overrideContainerURL,
+                    maxWaitMs: maxWaitMs,
+                    body
+                )
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
+    private nonisolated static func runWithQueueLockOffMainSync<T>(
+        suiteName: String,
+        overrideContainerURL: URL?,
+        maxWaitMs: Int,
+        _ body: () -> T
+    ) -> T? {
+        guard let dir = resolveWidgetsDirectory(
+            suiteName: suiteName,
             overrideContainerURL: overrideContainerURL
         ) else {
             return body()
@@ -1164,12 +1671,36 @@ public final class BayaanWidgetSyncBridge {
         let lockPath = dir.appendingPathComponent(BayaanWidgetAppGroup.lockFilename).path
         let fd = open(lockPath, O_CREAT | O_RDWR, 0o600)
         guard fd >= 0 else { return body() }
-        defer {
-            flock(fd, LOCK_UN)
-            close(fd)
+        defer { close(fd) }
+
+        let stepMs = 5
+        let maxAttempts = max(1, maxWaitMs / stepMs)
+        var acquired = false
+        for attempt in 0 ..< maxAttempts {
+            if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+                acquired = true
+                break
+            }
+            let err = errno
+            if err != EWOULDBLOCK && err != EAGAIN && err != EINTR {
+                break
+            }
+            if attempt + 1 < maxAttempts {
+                usleep(useconds_t(stepMs * 1_000))
+            }
         }
-        flock(fd, LOCK_EX)
+        guard acquired else { return nil }
+        defer { flock(fd, LOCK_UN) }
         return body()
+    }
+
+    private func withQueueLock<T>(_ body: () -> T) -> T? {
+        Self.runWithQueueLockOffMainSync(
+            suiteName: appGroupSuiteName,
+            overrideContainerURL: overrideContainerURL,
+            maxWaitMs: 20,
+            body
+        )
     }
 
     @discardableResult
@@ -1186,45 +1717,5 @@ public final class BayaanWidgetSyncBridge {
         } catch {
             return false
         }
-    }
-
-    // MARK: - Darwin Cross-Process Notification (AppIntent -> App)
-
-    private func registerDarwinNotificationIfNeeded() {
-        #if os(iOS)
-        guard !darwinObserverRegistered else { return }
-        darwinObserverRegistered = true
-        let center = CFNotificationCenterGetDarwinNotifyCenter()
-        let observer = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
-        CFNotificationCenterAddObserver(
-            center,
-            observer,
-            { _, observerPtr, _, _, _ in
-                guard let observerPtr else { return }
-                let bridge = Unmanaged<BayaanWidgetSyncBridge>.fromOpaque(observerPtr).takeUnretainedValue()
-                Task { @MainActor in
-                    bridge.drainQueuedCommands()
-                }
-            },
-            BayaanWidgetAppGroup.darwinCommandQueuedName as CFString,
-            nil,
-            .deliverImmediately
-        )
-        #endif
-    }
-
-    private func unregisterDarwinNotificationIfNeeded() {
-        #if os(iOS)
-        guard darwinObserverRegistered else { return }
-        darwinObserverRegistered = false
-        let center = CFNotificationCenterGetDarwinNotifyCenter()
-        let observer = UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
-        CFNotificationCenterRemoveObserver(
-            center,
-            observer,
-            CFNotificationName(BayaanWidgetAppGroup.darwinCommandQueuedName as CFString),
-            nil
-        )
-        #endif
     }
 }

@@ -195,16 +195,21 @@ public final class CatalogSyncService {
 
         // 1. Optional Remote Killswitch (`services/dataService.ts:31-50`).
         //    When unconfigured (`nil`), skips with zero network calls.
+        let engineRef = self.engine
         if recheckKillswitch,
            let ksUrlString = apiPlan.killswitchUrl,
            let ksUrl = URL(string: ksUrlString) {
             let timeout = TimeInterval(apiPlan.killswitchTimeoutMs) / 1000.0
             if let response = try? await transport(ksUrl, [:], timeout) {
                 let status = UInt16(clamping: max(0, response.statusCode))
-                if let ksResult = try? engine.catalogEvaluateKillswitchResponse(
-                    httpStatus: status,
-                    body: response.body
-                ), !ksResult.useBackendApi {
+                let body = response.body
+                let ksResult = await Task.detached(priority: .utility) {
+                    try? engineRef.catalogEvaluateKillswitchResponse(
+                        httpStatus: status,
+                        body: body
+                    )
+                }.value
+                if let ksResult, !ksResult.useBackendApi {
                     return CatalogSyncOutcome(
                         backendEnabled: false,
                         fallbackApplied: ksResult.fallbackApplied,
@@ -234,17 +239,24 @@ public final class CatalogSyncService {
             let timeout = TimeInterval(pollPlan.timeoutMs) / 1000.0
             if let response = try? await transport(endpointUrl, [:], timeout) {
                 let status = UInt16(clamping: max(0, response.statusCode))
-                if let decision = try? engine.catalogEvaluateVersionPollResponse(
-                    httpStatus: status,
-                    body: response.body
-                ), decision.shouldRefetch, let remoteVersion = decision.remoteVersion {
+                let body = response.body
+                let decision = await Task.detached(priority: .utility) {
+                    try? engineRef.catalogEvaluateVersionPollResponse(
+                        httpStatus: status,
+                        body: body
+                    )
+                }.value
+                if let decision, decision.shouldRefetch, let remoteVersion = decision.remoteVersion {
                     var refetchSucceeded = true
                     if let versionedUrlString = decision.versionedUrl,
                        let versionedUrl = URL(string: versionedUrlString) {
                         let fetchTimeout = TimeInterval(apiPlan.refreshTimeoutMs) / 1000.0
                         if let catalogResponse = try? await transport(versionedUrl, [:], fetchTimeout),
                            (200..<300).contains(catalogResponse.statusCode),
-                           let loaded = try? engine.loadRecitersJson(catalogResponse.body) {
+                           let loaded = await Self.loadRecitersJsonOffMain(
+                               engine: engineRef,
+                               body: catalogResponse.body
+                           ) {
                             lastReciterCount = loaded
                             apiPagesFetched += 1
                         } else {
@@ -322,6 +334,7 @@ public final class CatalogSyncService {
         var fetched = 0
         var latestCount: UInt32?
 
+        let engineRef = self.engine
         while page <= 50 {
             guard let pageUrlString = engine.catalogBuildRecitersApiPageUrl(
                 apiBaseUrl: apiBaseUrl,
@@ -331,21 +344,41 @@ public final class CatalogSyncService {
                 return (fetched, latestCount, fetched > 0)
             }
             guard let response = try? await transport(pageUrl, headers, timeout),
-                  (200..<300).contains(response.statusCode),
-                  let count = try? engine.loadRecitersJson(response.body) else {
+                  (200..<300).contains(response.statusCode) else {
+                return (fetched, latestCount, false)
+            }
+            let currentPage = page
+            let pageBody = response.body
+            let (loadedCount, nextPage) = await Task.detached(priority: .utility) { () -> (UInt32?, UInt32?) in
+                guard let count = try? engineRef.loadRecitersJson(pageBody) else {
+                    return (nil, nil)
+                }
+                let next = engineRef.catalogParseRecitersApiNextPage(
+                    pageJson: pageBody,
+                    currentPage: currentPage
+                )
+                return (count, next)
+            }.value
+            guard let count = loadedCount else {
                 return (fetched, latestCount, false)
             }
             fetched += 1
             latestCount = count
-            guard let nextPage = engine.catalogParseRecitersApiNextPage(
-                pageJson: response.body,
-                currentPage: page
-            ) else {
+            guard let nextPage else {
                 break
             }
             page = nextPage
         }
 
         return (fetched, latestCount, fetched > 0)
+    }
+
+    private nonisolated static func loadRecitersJsonOffMain(
+        engine: any BayaanEngineProtocol,
+        body: String
+    ) async -> UInt32? {
+        await Task.detached(priority: .utility) {
+            try? engine.loadRecitersJson(body)
+        }.value
     }
 }

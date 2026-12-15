@@ -186,6 +186,21 @@ public final class AdhkarLayoutSettingsStore {
         applyLanguage(language)
     }
 
+    /// Resets in-memory hydration & reading-aid state and re-hydrates from Rust `UserDb`.
+    /// Call after cache/data resets so one-shot `hasHydrated` never keeps stale in-memory prefs.
+    public func resetAndRehydrate(engine: any BayaanEngineProtocol, language: LanguageCode? = nil) {
+        let targetLanguage = language ?? activeLanguage
+        hasHydrated = false
+        readingAidsByLanguage = [:]
+        arabicFontSize = Self.actualFontSize(forDisplayValue: 5)
+        translationFontSize = Self.actualFontSize(forDisplayValue: 3)
+        transliterationFontSize = Self.actualFontSize(forDisplayValue: 2)
+        let defaults = Self.defaultReadingAids(for: targetLanguage)
+        showTranslation = defaults.showTranslation
+        showTransliteration = defaults.showTransliteration
+        hydrate(engine: engine, language: targetLanguage)
+    }
+
     public func applyLanguage(_ language: LanguageCode) {
         activeLanguage = language
         let scoped = readingAidsByLanguage[language.rawValue] ?? Self.defaultReadingAids(for: language)
@@ -264,6 +279,10 @@ public final class AdhkarPlaybackCoordinator {
     @ObservationIgnored private var activeTrackToken: UInt64 = 0
     @ObservationIgnored private var lastSkipResumeToken: UInt64 = 0
     @ObservationIgnored private weak var boundPlayer: BayaanAudioPlayer?
+    @ObservationIgnored private var clockObserverToken: UUID?
+    @ObservationIgnored private var lastKnownAdhkarTrackId: String?
+    @ObservationIgnored private var lastKnownAdhkarPositionSec: Double = 0
+    @ObservationIgnored private var lastKnownAdhkarDurationSec: Double?
 
     public init() {}
 
@@ -272,8 +291,22 @@ public final class AdhkarPlaybackCoordinator {
     /// regardless of which screen is currently mounted.
     public func bindGlobalPlayer(_ player: BayaanAudioPlayer, engine: any BayaanEngineProtocol) {
         guard boundPlayer !== player else { return }
+        if let previousPlayer = boundPlayer, let token = clockObserverToken {
+            previousPlayer.timeClock.removeObserver(token)
+            clockObserverToken = nil
+        }
         boundPlayer = player
         hydrateIfNeeded(engine: engine)
+        clockObserverToken = player.timeClock.addObserver { [weak self, weak player] posMs, durMs in
+            guard let self, let player, player.activeChannel == .adhkar else { return }
+            if let trackId = player.currentTrackSummary?.id, trackId.hasPrefix("adhkar:") {
+                self.lastKnownAdhkarTrackId = trackId
+            }
+            self.lastKnownAdhkarPositionSec = Double(posMs) / 1000.0
+            if durMs > 0 {
+                self.lastKnownAdhkarDurationSec = Double(durMs) / 1000.0
+            }
+        }
         let prevHandler = player.onUnifiedStateChanged
         player.onUnifiedStateChanged = { [weak self] updatedPlayer in
             prevHandler?(updatedPlayer)
@@ -347,6 +380,27 @@ public final class AdhkarPlaybackCoordinator {
         }
     }
 
+    /// Resets in-memory session & hydration state and re-hydrates cleanly from Rust `UserDb`.
+    /// Call after cache/data resets so one-shot `hasHydrated` never traps stale session state.
+    public func resetAndRehydrate(engine: any BayaanEngineProtocol) {
+        hasHydrated = false
+        session = nil
+        armedRepeatDhikrIds = []
+        activeTrackToken = 0
+        lastSkipResumeToken = 0
+        lastObservedStatus = .idle
+        lastObservedTrackId = nil
+        lastObservedChannel = .idle
+        lastKnownAdhkarTrackId = nil
+        lastKnownAdhkarPositionSec = 0
+        lastKnownAdhkarDurationSec = nil
+        if let player = boundPlayer, player.activeChannel == .adhkar {
+            player.dispatch(.stop)
+        }
+        sessionRevision += 1
+        hydrateIfNeeded(engine: engine)
+    }
+
     private func persistSession(engine: any BayaanEngineProtocol) {
         guard let session else {
             _ = try? engine.deletePreference(key: Self.sessionPrefKey)
@@ -378,9 +432,16 @@ public final class AdhkarPlaybackCoordinator {
         }
         let previous = session
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let next = engine.adhkarReduceSession(
+        let reduced = engine.adhkarReduceSession(
             state: previous,
             event: .pressPlayAll(queue: queue),
+            nowMs: nowMs
+        )
+        let next = saveLivePositionIfPausing(
+            previous: previous,
+            next: reduced,
+            engine: engine,
+            player: player,
             nowMs: nowMs
         )
         applyReduction(previous: previous, next: next, engine: engine, player: player)
@@ -400,9 +461,16 @@ public final class AdhkarPlaybackCoordinator {
         let loopSingle = armedRepeatDhikrIds.contains(dhikrId)
         let previous = session
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let next = engine.adhkarReduceSession(
+        let reduced = engine.adhkarReduceSession(
             state: previous,
             event: .pressCard(queue: queue, index: UInt32(itemIndex), loopSingle: loopSingle),
+            nowMs: nowMs
+        )
+        let next = saveLivePositionIfPausing(
+            previous: previous,
+            next: reduced,
+            engine: engine,
+            player: player,
             nowMs: nowMs
         )
         applyReduction(previous: previous, next: next, engine: engine, player: player)
@@ -411,7 +479,14 @@ public final class AdhkarPlaybackCoordinator {
     public func toggle(engine: any BayaanEngineProtocol, player: BayaanAudioPlayer) {
         guard let previous = session else { return }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        let next = engine.adhkarReduceSession(state: previous, event: .toggle, nowMs: nowMs)
+        let reduced = engine.adhkarReduceSession(state: previous, event: .toggle, nowMs: nowMs)
+        let next = saveLivePositionIfPausing(
+            previous: previous,
+            next: reduced,
+            engine: engine,
+            player: player,
+            nowMs: nowMs
+        )
         applyReduction(previous: previous, next: next, engine: engine, player: player, resumeRestored: true)
     }
 
@@ -483,16 +558,85 @@ public final class AdhkarPlaybackCoordinator {
         if player.activeChannel == .adhkar {
             player.dispatch(.seekTo(positionMs: clampedMs))
         }
-        let durationSec = player.timeClock.durationMs > 0
-            ? Double(player.timeClock.durationMs) / 1000.0
+        let durMs = max(player.effectiveDurationMs, player.timeClock.durationMs)
+        let durationSec = durMs > 0
+            ? Double(durMs) / 1000.0
             : previous.durationSec
+        let clampedSec = max(0, seconds)
+        if let item = currentItem {
+            lastKnownAdhkarTrackId = "adhkar:\(item.dhikrId)"
+        }
+        lastKnownAdhkarPositionSec = clampedSec
+        if let durationSec {
+            lastKnownAdhkarDurationSec = durationSec
+        }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         session = engine.adhkarReduceSession(
             state: previous,
-            event: .positionSaved(positionSec: max(0, seconds), durationSec: durationSec),
+            event: .positionSaved(positionSec: clampedSec, durationSec: durationSec),
             nowMs: nowMs
         )
+        sessionRevision += 1
         persistSession(engine: engine)
+    }
+
+    private func currentAdhkarPosition(
+        for targetSession: AdhkarPlaybackSessionModel,
+        previousStatus: AdhkarPlaybackStatusModel,
+        player: BayaanAudioPlayer
+    ) -> (positionSec: Double, durationSec: Double?)? {
+        guard !targetSession.items.isEmpty else { return nil }
+        let idx = min(Int(targetSession.index), targetSession.items.count - 1)
+        let expectedTrackId = "adhkar:\(targetSession.items[idx].dhikrId)"
+
+        if player.activeChannel == .adhkar,
+           (player.currentTrackSummary == nil || player.currentTrackSummary?.id == expectedTrackId)
+        {
+            let liveMs = player.playbackState.positionMs
+            let clockMs = player.timeClock.positionMs
+            let posMs = liveMs > 0 ? liveMs : clockMs
+            let durMs = max(player.effectiveDurationMs, player.timeClock.durationMs)
+            // Guard against clobbering a restored position with 0 while AVPlayer is still loading.
+            let posSec = (posMs == 0 && previousStatus == .loading && targetSession.positionSec > 0)
+                ? targetSession.positionSec
+                : (Double(posMs) / 1000.0)
+            let durSec: Double? = durMs > 0 ? (Double(durMs) / 1000.0) : targetSession.durationSec
+            return (posSec, durSec)
+        }
+
+        if lastKnownAdhkarTrackId == expectedTrackId, lastKnownAdhkarPositionSec > 0 {
+            let durSec = lastKnownAdhkarDurationSec ?? targetSession.durationSec
+            return (lastKnownAdhkarPositionSec, durSec)
+        }
+
+        return nil
+    }
+
+    private func saveLivePositionIfPausing(
+        previous: AdhkarPlaybackSessionModel?,
+        next: AdhkarPlaybackSessionModel?,
+        engine: any BayaanEngineProtocol,
+        player: BayaanAudioPlayer,
+        nowMs: Int64
+    ) -> AdhkarPlaybackSessionModel? {
+        guard let previous,
+              let next,
+              previous.trackToken == next.trackToken,
+              previous.status != .paused,
+              next.status == .paused,
+              let captured = currentAdhkarPosition(
+                  for: next,
+                  previousStatus: previous.status,
+                  player: player
+              )
+        else {
+            return next
+        }
+        return engine.adhkarReduceSession(
+            state: next,
+            event: .positionSaved(positionSec: captured.positionSec, durationSec: captured.durationSec),
+            nowMs: nowMs
+        ) ?? next
     }
 
     /// Synchronizes external player transitions (other audio taking focus, lock-screen pause/play,
@@ -512,9 +656,16 @@ public final class AdhkarPlaybackCoordinator {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
 
         // Another audio source (Main Quran / Mushaf) claimed focus -> pause Adhkar session in Rust
-        // (covers both `.playing` and `.loading` per Rust `adhkar.rs:2519-2525`).
+        // (covers both `.playing` and `.loading` per Rust `adhkar.rs:2519-2525`) and preserve last position.
         if channel != .adhkar && channel != .idle && current.status != .paused {
-            session = engine.adhkarReduceSession(state: current, event: .otherAudioStarted, nowMs: nowMs)
+            let pausedState = engine.adhkarReduceSession(state: current, event: .otherAudioStarted, nowMs: nowMs)
+            session = saveLivePositionIfPausing(
+                previous: current,
+                next: pausedState,
+                engine: engine,
+                player: player,
+                nowMs: nowMs
+            )
             sessionRevision += 1
             persistSession(engine: engine)
             return
@@ -538,6 +689,9 @@ public final class AdhkarPlaybackCoordinator {
                     current = skippedState
                     session = skippedState
                     activeTrackToken = skippedState.trackToken
+                    lastKnownAdhkarTrackId = trackId
+                    lastKnownAdhkarPositionSec = 0
+                    lastKnownAdhkarDurationSec = nil
                     sessionRevision += 1
                     persistSession(engine: engine)
 
@@ -590,13 +744,13 @@ public final class AdhkarPlaybackCoordinator {
             && (current.status == .playing
                 || (current.status == .loading && prevStatus != .paused && lastSkipResumeToken != current.trackToken))
         {
-            let posSec = Double(player.timeClock.positionMs) / 1000.0
-            let durSec = player.timeClock.durationMs > 0 ? Double(player.timeClock.durationMs) / 1000.0 : current.durationSec
             let pauseEvent: AdhkarSessionEventModel = current.status == .playing ? .playerPaused : .otherAudioStarted
             let pausedState = engine.adhkarReduceSession(state: current, event: pauseEvent, nowMs: nowMs)
-            session = engine.adhkarReduceSession(
-                state: pausedState,
-                event: .positionSaved(positionSec: posSec, durationSec: durSec),
+            session = saveLivePositionIfPausing(
+                previous: current,
+                next: pausedState,
+                engine: engine,
+                player: player,
                 nowMs: nowMs
             )
             sessionRevision += 1
@@ -631,6 +785,9 @@ public final class AdhkarPlaybackCoordinator {
 
         guard let next else {
             lastSkipResumeToken = 0
+            lastKnownAdhkarTrackId = nil
+            lastKnownAdhkarPositionSec = 0
+            lastKnownAdhkarDurationSec = nil
             if player.activeChannel == .adhkar {
                 player.dispatch(.stop)
             }
@@ -708,6 +865,10 @@ public final class AdhkarPlaybackCoordinator {
         let startPositionMs: UInt64 = (session.positionSec > 0.5 && (session.status == .loading || session.status == .playing))
             ? UInt64(session.positionSec * 1000.0)
             : 0
+
+        lastKnownAdhkarTrackId = "adhkar:\(activeItem.dhikrId)"
+        lastKnownAdhkarPositionSec = Double(startPositionMs) / 1000.0
+        lastKnownAdhkarDurationSec = session.durationSec
 
         _ = try? player.startAdhkarSession(
             categoryId: session.listId,

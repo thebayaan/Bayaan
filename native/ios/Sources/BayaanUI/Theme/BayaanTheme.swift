@@ -675,6 +675,27 @@ public struct BayaanTheme: Hashable, Sendable {
     public func readableAccentForIcon(backgrounds: [BayaanRGBA]? = nil) -> Color {
         readableAccent(backgrounds: backgrounds, contrast: Self.iconContrastMinimum)
     }
+
+    /// WCAG AA (`>= 4.5:1`) foreground ink guaranteed readable over a solid `primary` CTA fill
+    /// across all 18 selectable accent colors (including Amber, Lime, Cyan, Blue, and Rose).
+    public var onPrimaryRGBA: BayaanRGBA {
+        let white = BayaanRGBA(r: 1.0, g: 1.0, b: 1.0)
+        if white.contrastRatio(against: primaryRGBA) >= Self.textContrastMinimum {
+            return white
+        }
+        let darkInk = BayaanRGBA(hex: "#06151C")
+        if darkInk.contrastRatio(against: primaryRGBA) >= Self.textContrastMinimum {
+            return darkInk
+        }
+        let pureBlack = BayaanRGBA(r: 0.0, g: 0.0, b: 0.0)
+        return pureBlack.contrastRatio(against: primaryRGBA) >= white.contrastRatio(against: primaryRGBA)
+            ? pureBlack
+            : white
+    }
+
+    public var onPrimary: Color {
+        onPrimaryRGBA.color
+    }
 }
 
 // MARK: - Legacy Compatibility Wrapper (`BayaanThemeMode` + `BayaanPalette`)
@@ -708,8 +729,8 @@ public enum BayaanThemeMode: String, CaseIterable, Codable, Sendable, Identifiab
 
     public var preferredColorScheme: ColorScheme? {
         switch self {
-        case .dark: return .dark
-        case .light, .sepia, .parchment: return .light
+        case .dark, .sepia: return .dark
+        case .light, .parchment: return .light
         }
     }
 }

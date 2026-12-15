@@ -91,7 +91,8 @@ public enum BayaanRegisteredSheetRequest {
         store: MushafReaderStore? = nil,
         hifzController: IosRecitationController? = nil,
         onOpenRecitationModels: (() -> Void)? = nil,
-        onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil
+        onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     )
     // 12. adhkar-layout
     case adhkarLayout(settings: AdhkarLayoutSettingsStore? = nil)
@@ -295,6 +296,8 @@ public final class BayaanSheetCoordinator {
     public weak var activeChildCoordinator: BayaanSheetCoordinator?
     private var pendingQueue: [BayaanPresentedSheetItem] = []
     private var lastDismissedItem: BayaanPresentedSheetItem?
+    private var isDismissingActiveSheet: Bool = false
+    private var pendingDrainTask: Task<Void, Never>?
     /// Tracks an inline/flush overlay (such as iPhone `FullPlayerView`'s flush bottom sheet)
     /// so global `Escape`, `hasActiveSheet`, and `activeSheetId` remain unified across idioms (`[M9-M6]`).
     private var activeInlineOverlay: (sheetId: BayaanRegisteredSheetId, dismiss: @MainActor () -> Void)?
@@ -342,28 +345,52 @@ public final class BayaanSheetCoordinator {
         engine.shellClassifySheetId(wireId)
     }
 
-    /// Presents a sheet immediately if none is open, or enqueues it behind the active sheet
-    /// so UIKit never drops or collides concurrent modal presentations.
+    /// Presents a sheet immediately if none is open or dismissing, or enqueues it behind the active
+    /// or dismissing sheet so UIKit never drops or deadlocks concurrent modal presentations.
     public func present(
         _ request: BayaanRegisteredSheetRequest,
         replaceActive: Bool = false,
         onDismiss: (@MainActor () -> Void)? = nil
     ) {
         let item = BayaanPresentedSheetItem(request: request, onDismiss: onDismiss)
-        if activeSheet == nil {
-            activate(item)
-        } else if replaceActive {
-            pendingQueue.insert(item, at: 0)
-            dismissActive()
-        } else {
-            pendingQueue.append(item)
+        if activeSheet != nil {
+            if replaceActive {
+                pendingQueue.insert(item, at: 0)
+                dismissActive()
+            } else {
+                pendingQueue.append(item)
+            }
+            return
         }
+
+        if isDismissingActiveSheet || pendingDrainTask != nil {
+            if replaceActive {
+                pendingQueue.insert(item, at: 0)
+            } else {
+                pendingQueue.append(item)
+            }
+            return
+        }
+
+        activate(item)
+    }
+
+    /// Replaces the currently active sheet (or jumps to the front of the queue if a dismissal is
+    /// already in progress) without double-dismissing.
+    public func replaceActive(
+        with request: BayaanRegisteredSheetRequest,
+        onDismiss: (@MainActor () -> Void)? = nil
+    ) {
+        present(request, replaceActive: true, onDismiss: onDismiss)
     }
 
     /// Dismisses the currently presented sheet. Any queued sheet presents automatically on dismiss.
     public func dismissActive() {
         guard let closing = activeSheet else { return }
         lastDismissedItem = closing
+        isDismissingActiveSheet = true
+        pendingDrainTask?.cancel()
+        pendingDrainTask = nil
         if closing.sheetId == .verseActions {
             BayaanKeyCommandRegistry.shared.setVerseActionsSuppression(active: false)
             BayaanKeyCommandRegistry.shared.removeLayer(.wordStudy)
@@ -371,13 +398,15 @@ public final class BayaanSheetCoordinator {
         activeSheet = nil
     }
 
-    /// Dismisses the active sheet and drops any queued sheets behind it.
+    /// Dismisses the active sheet and cancels/drops any pending or scheduled queued sheets.
     public func dismissAll() {
         activeChildCoordinator?.dismissAll()
         if let inline = activeInlineOverlay {
             activeInlineOverlay = nil
             inline.dismiss()
         }
+        pendingDrainTask?.cancel()
+        pendingDrainTask = nil
         pendingQueue.removeAll()
         dismissActive()
     }
@@ -406,14 +435,31 @@ public final class BayaanSheetCoordinator {
         }
         let dismissedCallback = lastDismissedItem?.onDismiss
         lastDismissedItem = nil
-        dismissedCallback?()
 
-        guard activeSheet == nil, !pendingQueue.isEmpty else { return }
-        let next = pendingQueue.removeFirst()
-        Task { @MainActor [weak self] in
+        // Keep `isDismissingActiveSheet = true` while running `onDismiss` so any synchronous
+        // `present(...)` invoked inside the callback enqueues cleanly instead of colliding with UIKit.
+        isDismissingActiveSheet = true
+        dismissedCallback?()
+        isDismissingActiveSheet = false
+
+        schedulePendingDrainIfNeeded()
+    }
+
+    private func schedulePendingDrainIfNeeded() {
+        guard activeSheet == nil, !isDismissingActiveSheet, !pendingQueue.isEmpty else { return }
+        pendingDrainTask?.cancel()
+        pendingDrainTask = Task { @MainActor [weak self] in
             // Let UIKit complete its dismissal transaction cleanly before presenting the next sheet.
+            // Keep the next item in `pendingQueue` (peek, not pop) until activation so concurrent
+            // `present(...)` calls never drop it and `dismissAll()` cancels cleanly with zero ghost sheets.
             try? await Task.sleep(for: .milliseconds(160))
-            guard let self, self.activeSheet == nil else { return }
+            guard !Task.isCancelled, let self else { return }
+            self.pendingDrainTask = nil
+            guard self.activeSheet == nil,
+                  !self.isDismissingActiveSheet,
+                  !self.pendingQueue.isEmpty
+            else { return }
+            let next = self.pendingQueue.removeFirst()
             self.activate(next)
         }
     }
@@ -444,6 +490,8 @@ public extension EnvironmentValues {
 /// Attaches the single root `.sheet` host for all 32 registered sheets.
 public struct BayaanRootSheetHostModifier: ViewModifier {
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanPalette) private var palette
+    @Environment(\.bayaanSystemColorScheme) private var systemColorScheme
     @Environment(\.bayaanLanguage) private var language
     @Bindable public var coordinator: BayaanSheetCoordinator
     public let engine: any BayaanEngineProtocol
@@ -492,9 +540,13 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
             ) { presented in
                 sheetContent(for: presented.request)
                     .environment(\.bayaanTheme, theme)
+                    .environment(\.bayaanPalette, palette)
+                    .environment(\.bayaanSystemColorScheme, systemColorScheme)
                     .environment(\.bayaanLanguage, language)
                     .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
                     .environment(\.bayaanSheetCoordinator, coordinator)
+                    .preferredColorScheme(theme.isDarkMode ? .dark : .light)
+                    .tint(theme.readableAccent())
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bayaan_sheet_\(presented.sheetId.rawValue)")
             }
@@ -535,9 +587,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                     player: player,
                     engine: engine,
                     onBrowseAllReciters: {
-                        coordinator.present(
-                            .selectReciter(surahNumber: surahNumber, showChoiceMenu: false),
-                            replaceActive: true
+                        coordinator.replaceActive(
+                            with: .selectReciter(surahNumber: surahNumber, showChoiceMenu: false)
                         )
                     }
                 )
@@ -576,20 +627,22 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
         case .sleepTimer:
             SleepTimerSheet(player: player)
 
-        case let .mushafLayout(store, hifzController, onOpenRecitationModels, onSyncOverride):
+        case let .mushafLayout(store, hifzController, onOpenRecitationModels, onSyncOverride, onSyncReadingTheme):
             if let store {
                 MushafSettingsSheetView(
                     store: store,
                     hifzController: hifzController,
                     onOpenRecitationModels: onOpenRecitationModels,
-                    onSyncThemeMode: onSyncOverride ?? onSyncThemeMode
+                    onSyncThemeMode: onSyncOverride ?? onSyncThemeMode,
+                    onSyncReadingTheme: onSyncReadingTheme
                 )
             } else {
                 LazyMushafLayoutSheetHost(
                     makeStore: onOpenMushafStore,
                     hifzController: hifzController,
                     onOpenRecitationModels: onOpenRecitationModels,
-                    onSyncThemeMode: onSyncOverride ?? onSyncThemeMode
+                    onSyncThemeMode: onSyncOverride ?? onSyncThemeMode,
+                    onSyncReadingTheme: onSyncReadingTheme
                 )
             }
 
@@ -780,6 +833,7 @@ private struct LazyMushafLayoutSheetHost: View {
     let hifzController: IosRecitationController?
     let onOpenRecitationModels: (() -> Void)?
     let onSyncThemeMode: (BayaanThemeMode) -> Void
+    let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
 
     @State private var store: MushafReaderStore?
 
@@ -790,7 +844,8 @@ private struct LazyMushafLayoutSheetHost: View {
                     store: store,
                     hifzController: hifzController,
                     onOpenRecitationModels: onOpenRecitationModels,
-                    onSyncThemeMode: onSyncThemeMode
+                    onSyncThemeMode: onSyncThemeMode,
+                    onSyncReadingTheme: onSyncReadingTheme
                 )
             } else {
                 Color.clear
@@ -940,10 +995,20 @@ public struct BayaanSelectReciterChoiceSheetView: View {
         if let meta = try? engine.surah(number: surahNumber) {
             return meta
         }
+        let num = BayaanSheetHostL10n.formatInt(Int(surahNumber), engine: engine, language: language)
+        let localizedFallback = BayaanSheetHostL10n.tWith(
+            engine,
+            "common:labels.surahNumber",
+            params: [TranslationParam(key: "number", value: num)],
+            language: language,
+            en: "Surah \(num)",
+            ar: "سورة \(num)"
+        )
+        let arabicNum = BayaanSheetHostL10n.formatInt(Int(surahNumber), engine: engine, language: .ar)
         return SurahMeta(
             id: surahNumber,
-            name: "Surah \(surahNumber)",
-            nameArabic: "",
+            name: localizedFallback,
+            nameArabic: "سورة \(arabicNum)",
             translatedNameEnglish: "",
             revelationPlace: .makkah,
             versesCount: QuranCatalog.verseCount(forSurah: surahNumber),
@@ -1015,8 +1080,9 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                         #endif
                         persistChoicePreferenceIfNeeded("useDefault")
                         let surah = resolveSurahMeta()
-                        dismiss()
-                        if !player.playSurahWithDefaultReciter(surah) {
+                        if player.playSurahWithDefaultReciter(surah) {
+                            dismiss()
+                        } else {
                             onBrowseAllReciters()
                         }
                     }
@@ -1031,8 +1097,9 @@ public struct BayaanSelectReciterChoiceSheetView: View {
                         #endif
                         persistChoicePreferenceIfNeeded("randomReciter")
                         let surah = resolveSurahMeta()
-                        dismiss()
-                        if !player.playSurahWithRandomReciter(surah) {
+                        if player.playSurahWithRandomReciter(surah) {
+                            dismiss()
+                        } else {
                             onBrowseAllReciters()
                         }
                     }
@@ -1869,7 +1936,7 @@ public struct BayaanFollowAlongSheetView: View {
                                 RoundedRectangle(cornerRadius: BayaanScale.ms(12), style: .continuous)
                                     .fill(theme.primary)
                             )
-                            .foregroundStyle(.white)
+                            .foregroundStyle(theme.onPrimary)
                         }
                         .buttonStyle(.plain)
                         .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))

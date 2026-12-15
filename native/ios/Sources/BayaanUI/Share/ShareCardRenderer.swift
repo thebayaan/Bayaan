@@ -717,15 +717,45 @@ public final class StudioShareCardRenderer: Sendable {
         return ShareCardRenderer.encodePNG(result.image)
     }
 
-    /// Exports an exact `1080px`-wide PNG into `<Caches>/bayaan-share.png` for `UIActivityViewController` sharing.
-    /// Zero `PHPhotoLibrary` usage.
+    /// Writes PNG bytes to a unique per-export temporary URL (`bayaan-share-<uuid>.png`)
+    /// so repeated/concurrent shares never collide and write failures never return a stale file.
+    public static func writePNGToUniqueTempURL(_ pngData: Data) -> URL? {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("bayaan-share-cards", isDirectory: true)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let existing = try? fm.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: [.contentModificationDateKey],
+                options: .skipsHiddenFiles
+            ) {
+                let cutoff = Date().addingTimeInterval(-3600)
+                for file in existing {
+                    let modDate = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                        ?? .distantPast
+                    if modDate < cutoff {
+                        try? fm.removeItem(at: file)
+                    }
+                }
+            }
+            let outputURL = dir.appendingPathComponent("bayaan-share-\(UUID().uuidString.lowercased()).png")
+            try pngData.write(to: outputURL, options: .atomic)
+            return outputURL
+        } catch {
+            return nil
+        }
+    }
+
+    /// Exports an exact `1080px`-wide PNG into a unique per-render temporary file URL for
+    /// `UIActivityViewController` sharing. Returns `nil` on render or write failure (zero `PHPhotoLibrary`).
     public func writeExportPNGToCache(
         input: StudioShareCardInput,
         isDarkMode: Bool,
         showBasmallah: Bool,
         showWatermark: Bool,
         watermarkText: String = "made with Bayaan",
-        digitalKhattFontFilename: String = "DigitalKhattFont.otf"
+        digitalKhattFontFilename: String = "DigitalKhattFont.otf",
+        arabicFontURL: URL? = nil
     ) -> URL? {
         let exportOptions = StudioShareCardRenderOptions(
             canvasWidth: StudioShareCardRenderOptions.exportCanvasWidth,
@@ -733,18 +763,11 @@ public final class StudioShareCardRenderer: Sendable {
             showBasmallah: showBasmallah,
             showWatermark: showWatermark,
             watermarkText: watermarkText,
-            digitalKhattFontFilename: digitalKhattFontFilename
+            digitalKhattFontFilename: digitalKhattFontFilename,
+            arabicFontURL: arabicFontURL
         )
         guard let pngData = renderPNGData(input: input, options: exportOptions) else { return nil }
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let outputURL = caches.appendingPathComponent("bayaan-share.png")
-        do {
-            try pngData.write(to: outputURL, options: .atomic)
-            return outputURL
-        } catch {
-            return nil
-        }
+        return Self.writePNGToUniqueTempURL(pngData)
     }
 
     // MARK: - Rust Planner Delegation
