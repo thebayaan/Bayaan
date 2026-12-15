@@ -121,6 +121,9 @@ jest.mock('@/providers/BayaanAuthProvider', () => ({
 jest.mock('@/components/auth/QfSyncLifecycleBridge', () => ({
   QfSyncLifecycleBridge: () => null,
 }));
+jest.mock('@/components/notifications/ReminderNotificationsBridge', () => ({
+  ReminderNotificationsBridge: () => null,
+}));
 jest.mock('@/hooks/useAccountScopeSettled', () => ({
   useAccountScopeSettled: () => true,
 }));

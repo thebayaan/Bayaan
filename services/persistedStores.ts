@@ -26,6 +26,7 @@ import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {usePlayCountStore} from '@/store/playCountStore';
 import {useDefaultReciterPick} from '@/store/reciterStore';
+import {useRemindersStore} from '@/store/remindersStore';
 import {useTafseerStore} from '@/store/tafseerStore';
 import {useThemeStore} from '@/store/themeStore';
 import {useFollowAlongChoice} from '@/store/timestampStore';
@@ -44,6 +45,7 @@ export const PERSISTED_STORES: readonly PersistedStore[] = [
   useMushafSettingsStore,
   usePlayCountStore,
   useDefaultReciterPick,
+  useRemindersStore,
   useTafseerStore,
   useThemeStore,
   useFollowAlongChoice,
