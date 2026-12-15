@@ -134,6 +134,23 @@ describe('rewayahDataManifest (contract C4)', () => {
     expect(names.has('dk_layout')).toBe(false);
   });
 
+  it.each([
+    'data/mushaf/digitalkhatt/qf-mushaf-1.txt',
+    'services/mushaf/mushafTables.generated.ts',
+    'services/mushaf/rewayahDataManifest.ts',
+  ])('preserves the bytes of %s on checkout with core.autocrlf', file => {
+    const git = (...args: string[]) =>
+      execFileSync('git', args, {cwd: REPO_ROOT});
+    const checkout = git(
+      '-c',
+      'core.autocrlf=true',
+      'cat-file',
+      '--filters',
+      `:${file}`,
+    );
+    expect(checkout.equals(git('cat-file', 'blob', `:${file}`))).toBe(true);
+  });
+
   it('is byte-identical to what gen-manifest.mjs generates', () => {
     // Throws (non-zero exit) when the committed manifest is stale.
     const out = execFileSync(
