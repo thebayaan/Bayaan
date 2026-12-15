@@ -14,10 +14,9 @@ import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useAccountListeningStore} from './accountListeningStore';
 import {
   decodeListeningDays,
-  emptyListeningDays,
   encodeListeningDays,
+  listeningDaysAt,
   listeningDaysSince,
-  mergeListeningDays,
   sameListeningDays,
   type ListeningDays,
 } from './qfListeningDays';
@@ -44,11 +43,8 @@ const COLLECTION = 'progress';
 const KEY = 'listening';
 const CACHE_PREFIX = 'qf-listening-sync-v1:';
 const OWNER_KEY = 'qf-listening-owner-v1';
-/**
- * Calendar dates on two devices can be up to two days apart (time zones).
- * A document dated further ahead comes from a broken clock; see the sync.
- */
-const MAX_DAYS_AHEAD = 2;
+/** How far ahead of this device's date a merge may date the document. */
+const MAX_DAYS_AHEAD = 7;
 
 export interface QfListeningSyncApi {
   getAppStateCollections(sessionToken: string): Promise<string[]>;
@@ -149,22 +145,27 @@ export async function syncListeningDays(
     // A newer schema elsewhere is never overwritten; this device shows its
     // own days only until it understands the document.
     const writable = !document || decoded !== undefined;
-    // A document dated more than two days ahead is from a broken clock. It
-    // is read as empty and overwritten with this device's days. That device
-    // and this one may then keep overwriting each other, but leaving the
-    // document alone would freeze sync on every other device, which is worse.
-    const remote =
-      decoded && decoded.d > today + MAX_DAYS_AHEAD ? undefined : decoded;
+    const remote = decoded ?? null;
 
+    // The union of both sides' days, by absolute day number, over the window
+    // ending at the document's date, or this device's if that is later. The
+    // date never moves more than MAX_DAYS_AHEAD past this device's, so a
+    // document from a fast clock keeps this device's recent days. A device
+    // whose clock is more than that ahead and a correct one can keep
+    // rewriting each other's date; that is accepted, as refusing to write
+    // would freeze sync on the correct one.
     const local = listeningDaysSince(deps.readLocal(today), since);
-    const merged = mergeListeningDays(
-      local,
-      remote ?? emptyListeningDays(today),
-    );
+    const date = remote
+      ? Math.min(Math.max(remote.d, today), today + MAX_DAYS_AHEAD)
+      : today;
+    const merged = listeningDaysAt(date, local, ...(remote ? [remote] : []));
+    const changed = remote
+      ? merged.d !== remote.d || !sameListeningDays(merged, remote)
+      : merged.v.size > 0;
 
-    let synced: ListeningDays | null = remote ?? null;
+    let synced: ListeningDays | null = remote;
     let rerun = false;
-    if (writable && !sameListeningDays(merged, decoded ?? null)) {
+    if (writable && changed) {
       try {
         await deps.api.putLibrary(input.sessionToken, {
           collection: COLLECTION,

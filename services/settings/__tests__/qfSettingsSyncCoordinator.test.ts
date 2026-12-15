@@ -1297,7 +1297,15 @@ describe('QfSettingsSyncCoordinator', () => {
   });
 
   // @ai-start
-  async function upgradedDevice(remoteHideText?: boolean) {
+  /**
+   * A device whose baseline was saved before `recitationHideText` synced
+   * (default false), upgraded and activated, but not yet synced.
+   */
+  async function upgradedDevice(input: {
+    remote?: boolean;
+    local: boolean;
+    showTranslation?: boolean;
+  }) {
     const api = fakeApi();
     const storage = new MemoryStorage();
     const bridge = new MemoryBridge();
@@ -1305,13 +1313,13 @@ describe('QfSettingsSyncCoordinator', () => {
     await initial.value.activateLocal('account-a');
     await initial.value.syncRemote('account-a', 'session-a');
     await initial.value.deactivate();
-    if (remoteHideText !== undefined) {
+    if (input.remote !== undefined) {
       // Another device, already upgraded, saved its memorisation choice.
       const before = await api.getDocument('t', 'mushaf');
       await api.putDocument('t', {
         key: 'mushaf',
         body: JSON.stringify({
-          value: {...before!.value, recitationHideText: remoteHideText},
+          value: {...before!.value, recitationHideText: input.remote},
           schemaVersion: 1,
         }),
         idempotencyKey: 'other-device',
@@ -1319,42 +1327,74 @@ describe('QfSettingsSyncCoordinator', () => {
       });
     }
     api.puts.length = 0;
-    // This device upgrades: its old baseline lacks the new field.
     bridge.currentDocuments.mushaf = {
-      showTranslation: true,
-      recitationHideText: false,
+      showTranslation: input.showTranslation ?? true,
+      recitationHideText: input.local,
     };
     const resumed = coordinator(api, storage, bridge);
     await resumed.value.activateLocal('account-a');
-    expect(storage.states.get('account-a')?.pending.mushaf).toBeUndefined();
-    await resumed.value.syncRemote('account-a', 'session-a');
-    return {api, bridge, resumed};
+    const sync = () => resumed.value.syncRemote('account-a', 'session-a');
+    const uploaded = () => api.puts.map(put => JSON.parse(put.body).value);
+    return {api, storage, bridge, resumed, sync, uploaded};
   }
 
-  test("an upgrade's newly synced field takes the account's value", async () => {
-    const {api, bridge, resumed} = await upgradedDevice(true);
-    expect(api.puts).toEqual([]);
-    expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
-
+  test("an upgraded device at the default adopts the account's value", async () => {
+    const device = await upgradedDevice({remote: true, local: false});
+    expect(
+      device.storage.states.get('account-a')?.pending.mushaf,
+    ).toBeUndefined();
+    await device.sync();
+    expect(device.api.puts).toEqual([]);
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
     // A real edit afterwards is local intent again.
-    bridge.changeDocument('mushaf', {
+    device.bridge.changeDocument('mushaf', {
       showTranslation: true,
       recitationHideText: false,
     });
-    await resumed.value.syncRemote('account-a', 'session-a');
-    expect(api.puts.map(put => JSON.parse(put.body).value)).toEqual([
+    await device.sync();
+    expect(device.uploaded()).toEqual([
       {showTranslation: true, recitationHideText: false},
     ]);
-    await resumed.value.deactivate();
+    await device.resumed.value.deactivate();
   });
 
-  test("an upgrade's newly synced field uploads when the account lacks it", async () => {
-    const {api, bridge, resumed} = await upgradedDevice();
-    expect(api.puts.map(put => JSON.parse(put.body).value)).toEqual([
-      {showTranslation: true, recitationHideText: false},
+  test('an upgraded device with a non-default value uploads it', async () => {
+    const device = await upgradedDevice({local: true});
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
     ]);
-    expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(false);
-    await resumed.value.deactivate();
+    await device.resumed.value.deactivate();
+  });
+
+  test('an edit made after activation, before the first pull, uploads', async () => {
+    const device = await upgradedDevice({remote: false, local: false});
+    device.bridge.changeDocument('mushaf', {
+      showTranslation: true,
+      recitationHideText: true,
+    });
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
+    ]);
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+    await device.resumed.value.deactivate();
+  });
+
+  test('a flush before the pull keeps a non-default value', async () => {
+    const device = await upgradedDevice({
+      remote: false,
+      local: true,
+      showTranslation: false,
+    });
+    await device.sync();
+    const remote = await device.api.getDocument('t', 'mushaf');
+    expect(remote!.value).toEqual({
+      showTranslation: false,
+      recitationHideText: true,
+    });
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+    await device.resumed.value.deactivate();
   });
   // @ai-end
 

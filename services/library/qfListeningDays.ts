@@ -122,6 +122,34 @@ export function mergeListeningDays(
   return {d, v};
 }
 
+/** Each listened day as an absolute `[surah, day number]` pair. */
+function* listenedDays(days: ListeningDays): Generator<[number, number]> {
+  for (const [surah, mask] of days.v) {
+    for (let back = 0; back < LISTENING_WINDOW_DAYS; back++) {
+      if (mask & (1 << back)) yield [surah, days.d - back];
+    }
+  }
+}
+
+/**
+ * Every listened day of the sources that falls in the window ending at `d`.
+ * Days are matched by their absolute day number, whatever each source's date.
+ */
+export function listeningDaysAt(
+  d: number,
+  ...sources: ListeningDays[]
+): ListeningDays {
+  const v = new Map<number, number>();
+  for (const source of sources) {
+    for (const [surah, day] of listenedDays(source)) {
+      const back = d - day;
+      if (back < 0 || back >= LISTENING_WINDOW_DAYS) continue;
+      v.set(surah, (v.get(surah) ?? 0) | (1 << back));
+    }
+  }
+  return {d, v};
+}
+
 /** Days `since` and later only (an account's share of device history). */
 export function listeningDaysSince(
   days: ListeningDays,
@@ -138,20 +166,18 @@ export function listeningDaysSince(
   return {d: days.d, v};
 }
 
-/** The same days, even when the documents were written on different days. */
+/**
+ * The same absolute listened days, even when the documents were written on
+ * different days.
+ */
 export function sameListeningDays(
   left: ListeningDays,
   right: ListeningDays | null,
 ): boolean {
-  if (!right) return left.v.size === 0;
-  const d = Math.max(left.d, right.d);
-  const a = mergeListeningDays(emptyListeningDays(d), left);
-  const b = mergeListeningDays(emptyListeningDays(d), right);
-  if (a.v.size !== b.v.size) return false;
-  for (const [surah, mask] of a.v) {
-    if (b.v.get(surah) !== mask) return false;
-  }
-  return true;
+  const key = ([surah, day]: [number, number]) => `${surah}:${day}`;
+  const a = new Set([...listenedDays(left)].map(key));
+  const b = new Set(right ? [...listenedDays(right)].map(key) : []);
+  return a.size === b.size && [...a].every(item => b.has(item));
 }
 
 export function encodeListeningDays(days: ListeningDays): ListeningDaysValue {

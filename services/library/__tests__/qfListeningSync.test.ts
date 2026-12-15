@@ -337,24 +337,76 @@ describe('syncListeningDays', () => {
     expect(qf.puts).toEqual([]);
   });
 
-  it('overwrites a document dated more than two days ahead', async () => {
+  /** The document's days as absolute `[surah, day]` pairs. */
+  function absolute(value: unknown): [number, number][] {
+    const decoded = decodeListeningDays(value)!;
+    const pairs: [number, number][] = [];
+    for (const [surah, mask] of decoded.v) {
+      for (let back = 0; back < 30; back++) {
+        if (mask & (1 << back)) pairs.push([surah, decoded.d - back]);
+      }
+    }
+    return pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  }
+
+  it("still adds this device's days to a document dated ahead", async () => {
+    const qf = server();
+    qf.document = {etag: '"ahead"', value: {d: DAY + 5, v: [[9, 1]]}};
+    const a = device(qf.api, days(DAY, [[1, 1]]));
+    expect(await a.sync()).toEqual({rerun: false, unavailable: false});
+    expect(absolute(qf.value)).toEqual([
+      [1, DAY],
+      [9, DAY + 5],
+    ]);
+    expect(encodeListeningDays(a.published.at(-1)!)).toEqual(qf.value);
+  });
+
+  it("keeps the account's days on a device three days behind", async () => {
     const qf = server();
     qf.document = {
-      etag: '"future"',
+      etag: '"right"',
       value: {
-        d: DAY + 5,
+        d: DAY + 3,
         v: [
-          [9, 0b100000],
-          [10, 0b1],
+          [9, 0b1],
+          [10, 0b1000],
         ],
       },
     };
-    const a = device(qf.api, days(DAY, [[1, 1]]));
-    expect(await a.sync()).toEqual({rerun: false, unavailable: false});
-    // The fake server only accepts the write with the document's ETag.
-    expect(qf.puts).toEqual([{d: DAY, v: [[1, 1]]}]);
-    expect(encodeListeningDays(a.published.at(-1)!)).toEqual(qf.value);
+    const slow = device(qf.api, days(DAY, [[1, 1]]));
+    await slow.sync();
+    expect(absolute(qf.value)).toEqual([
+      [1, DAY],
+      [9, DAY + 3],
+      [10, DAY],
+    ]);
+    // Nothing new on the next round.
+    await slow.sync();
+    expect(qf.puts).toHaveLength(1);
   });
+
+  it.each([5, 400])(
+    "a device %i days ahead can't wipe a correct device's days",
+    async skew => {
+      const qf = server();
+      const right = device(qf.api, days(DAY, [[2, 0b11]]), DAY);
+      const fast = device(qf.api, days(DAY + skew, [[1, 1]]), DAY + skew);
+      await right.sync();
+      await fast.sync();
+      await right.sync();
+      const pairs = absolute(qf.value);
+      expect(pairs).toContainEqual([2, DAY]);
+      expect(pairs).toContainEqual([2, DAY - 1]);
+      if (skew <= 7) {
+        // Within the cap, the two settle on both devices' days.
+        expect(pairs).toContainEqual([1, DAY + skew]);
+        const settled = qf.puts.length;
+        await fast.sync();
+        await right.sync();
+        expect(qf.puts).toHaveLength(settled);
+      }
+    },
+  );
 
   it.each([1, 2])(
     'two devices %i days apart stop writing after one round each',
@@ -366,20 +418,11 @@ describe('syncListeningDays', () => {
         await right.sync();
         await fast.sync();
       }
-      const settled = qf.puts.length;
-      expect(settled).toBeLessThanOrEqual(2);
-      for (let round = 0; round < 3; round++) {
-        await right.sync();
-        await fast.sync();
-      }
-      expect(qf.puts).toHaveLength(settled);
-      expect(qf.value).toEqual({
-        d: DAY + skew,
-        v: [
-          [1, 1],
-          [2, 1 << skew],
-        ],
-      });
+      expect(qf.puts).toHaveLength(2);
+      expect(absolute(qf.value)).toEqual([
+        [1, DAY + skew],
+        [2, DAY],
+      ]);
     },
   );
 
