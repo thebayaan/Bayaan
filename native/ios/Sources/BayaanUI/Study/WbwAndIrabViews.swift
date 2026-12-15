@@ -542,7 +542,7 @@ public struct WordStudyContentView: View {
 
     @ViewBuilder
     private var wholeVerseCompactCards: some View {
-        let irabByPos = Dictionary(uniqueKeysWithValues: activeIrabWords.map { ($0.position, $0) })
+        let irabByPos = Dictionary(activeIrabWords.map { ($0.position, $0) }, uniquingKeysWith: { first, _ in first })
         ForEach(orderedPositions, id: \.self) { pos in
             let wbw = activeWords.first { $0.position == pos }
             let irab = irabByPos[pos]
@@ -603,9 +603,9 @@ public struct WordStudyContentView: View {
         let wordRasm = activeRasmNotes.filter { r in
             currentPosition >= r.wordFrom && currentPosition <= r.wordTo
         }
-        let sourcesById = Dictionary(
-            uniqueKeysWithValues: (store.gharibSources + store.rasmSources).map { ($0.id, $0) }
-        )
+        // `gharib-v1.db` and `rasm-v1.db` are independent SQLite databases whose `sources.id`
+        // both start at 1. Never combine them into `Dictionary(uniqueKeysWithValues:)`!
+        let gharibSourcesById = store.gharibSourcesById
 
         let headerArabic = focusedWord?.textUthmani ?? "الكلمة \(MushafMetadata.toEasternArabicDigits(Int(currentPosition)))"
         let headerSpans = (effectiveTajweed && focusedWord != nil)
@@ -885,7 +885,7 @@ public struct WordStudyContentView: View {
                                 .padding(.vertical, 3)
                                 .bayaanPointerHover(cornerRadius: 6)
                             }
-                            if let src = sourcesById[entry.sourceId] {
+                            if let src = gharibSourcesById[entry.sourceId] {
                                 Text("\(src.nameAr) — \(src.authorAr)")
                                     .font(BayaanFont.ui(size: 11, weight: .regular, language: .ar))
                                     .foregroundStyle(themeSpec.textSecondary.opacity(0.72))

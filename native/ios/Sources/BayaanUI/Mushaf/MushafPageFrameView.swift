@@ -54,6 +54,7 @@ public struct MushafPageFrameView: View {
     public let enablePinchZoom: Bool
     public let isCompactLandscape: Bool
     public let isCurrentPage: Bool
+    public let isChromeVisible: Bool
     public let recitationWordStatuses: [String: HifzWordStatus]
     public let recitationMarks: [RecitationMistakeSelection]
     public let recitationFlaggedAyahs: Set<VerseKey>
@@ -109,6 +110,7 @@ public struct MushafPageFrameView: View {
         enablePinchZoom: Bool = true,
         isCompactLandscape: Bool = false,
         isCurrentPage: Bool = true,
+        isChromeVisible: Bool = false,
         recitationWordStatuses: [String: HifzWordStatus] = [:],
         recitationMarks: [RecitationMistakeSelection] = [],
         recitationFlaggedAyahs: Set<VerseKey> = [],
@@ -163,6 +165,7 @@ public struct MushafPageFrameView: View {
         self.enablePinchZoom = enablePinchZoom
         self.isCompactLandscape = isCompactLandscape
         self.isCurrentPage = isCurrentPage
+        self.isChromeVisible = isChromeVisible
         self.recitationWordStatuses = recitationWordStatuses
         self.recitationMarks = recitationMarks
         self.recitationFlaggedAyahs = recitationFlaggedAyahs
@@ -485,6 +488,9 @@ public struct MushafPageFrameView: View {
                     // 5. Absolutely positioned page metadata labels (`main.tsx:382-422`)
                     //    Physical top-left: Surah name(s), physical top-right: "Juz N",
                     //    physical bottom-center: page numeral — 12pt @ 100% textSecondary.
+                    //    Fade out top Surah/Juz labels whenever the floating top chrome overlay is shown
+                    //    (since the floating center pill already displays Surah / Page · Juz · Rewayah) so
+                    //    they never visually collide behind the glass pills on Dynamic Island iPhones.
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(surahLabel)
                             .lineLimit(1)
@@ -499,7 +505,8 @@ public struct MushafPageFrameView: View {
                     .padding(.trailing, effectiveLabelRight)
                     .padding(.top, localLabelTop)
                     .frame(width: pageWidth, alignment: .top)
-                    .opacity(isCanvasZoomed ? 0 : 1)
+                    .opacity((isCanvasZoomed || isChromeVisible) ? 0 : 1)
+                    .animation(.easeInOut(duration: 0.25), value: isChromeVisible)
                     .allowsHitTesting(false)
 
                     VStack(spacing: 0) {

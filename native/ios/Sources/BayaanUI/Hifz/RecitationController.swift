@@ -596,6 +596,39 @@ public struct HifzUiState: Sendable {
     public init() {}
 }
 
+/// Isolated high-frequency (~23 Hz) microphone meter state so waveform pill animations
+/// update without invalidating `HifzUiState` observers such as `MushafReaderView.body`.
+@MainActor
+@Observable
+public final class HifzAudioMeterState {
+    public var isSpeechActive: Bool = false
+    public var micLevel: Float = 0
+    public var waveformBars: [Float] = Array(repeating: 0, count: HifzUiState.waveformBarCount)
+
+    public init() {}
+
+    public func update(level: Float, isSpeech: Bool) {
+        if isSpeechActive != isSpeech {
+            isSpeechActive = isSpeech
+        }
+        micLevel = level
+        var bars = waveformBars
+        if !bars.isEmpty {
+            bars.removeFirst()
+            bars.append(min(max(level, 0.05), 1.0))
+            waveformBars = bars
+        }
+    }
+
+    public func reset() {
+        if isSpeechActive { isSpeechActive = false }
+        if micLevel != 0 { micLevel = 0 }
+        if waveformBars.contains(where: { $0 != 0 }) {
+            waveformBars = Array(repeating: 0, count: HifzUiState.waveformBarCount)
+        }
+    }
+}
+
 // MARK: - Priority Judge Queue (`CHECK_QUEUE_CAP = 4`, Pass-2 Head Priority)
 
 private final class SecondLookPriorityQueue: @unchecked Sendable {
@@ -756,6 +789,10 @@ private final class CaptureStateBox: @unchecked Sendable {
         lock.withLock { referencesLoaded = true }
     }
 
+    func resetReferencesLoaded() {
+        lock.withLock { referencesLoaded = false }
+    }
+
     func setLockedAnchor(_ anchor: (surah: UInt16, ayah: UInt16, wordInAyah: UInt16)?) {
         lock.withLock { currentLockedAnchor = anchor }
     }
@@ -800,12 +837,13 @@ public final class IosRecitationController {
     public nonisolated let engine: any HifzEngineBackend
     public nonisolated let inference: any RecitationInferenceBackend
     public nonisolated let config: OnnxInferenceConfig
-    public let appEngine: (any BayaanEngineProtocol)?
+    public nonisolated let appEngine: (any BayaanEngineProtocol)?
     public let audioSessionCoordinator: BayaanAudioSessionCoordinator?
     public nonisolated let recitationLog: (any RecitationLogDataSource)?
 
     public private(set) var activeMode: ActiveRecitationMode = .none
     public private(set) var uiState = HifzUiState()
+    public let audioMeter = HifzAudioMeterState()
     public private(set) var identifyState = IdentifyUiState()
     public private(set) var practiceState = PracticeUiState()
     public private(set) var recentTakes: [RecitationTakeSummaryModel] = []
@@ -929,6 +967,7 @@ public final class IosRecitationController {
         uiState.micLevel = 0
         uiState.isHeld = false
         uiState.waveformBars = Array(repeating: 0, count: HifzUiState.waveformBarCount)
+        audioMeter.reset()
         uiState.statusText = localized(
             en: "Tap microphone to recite",
             ar: "اضغط على الميكروفون للتلاوة"
@@ -1531,6 +1570,7 @@ public final class IosRecitationController {
         uiState.micLevel = 0
         uiState.isHeld = false
         uiState.waveformBars = Array(repeating: 0, count: HifzUiState.waveformBarCount)
+        audioMeter.reset()
         uiState.phase = .completed
         uiState.lifecycleState = .idle
         uiState.statusText = localized(
@@ -1602,8 +1642,10 @@ public final class IosRecitationController {
         let nowLocked = engine.isFollowLocked()
         if !wasLocked && nowLocked {
             let fullSnap = engine.followSnapshot()
+            let rawWords = fullSnap.isEmpty ? updates : fullSnap
             uiState.isLocked = true
-            uiState.words = hydrateArabicText(for: fullSnap.isEmpty ? updates : fullSnap)
+            uiState.words = rawWords
+            scheduleArabicTextHydration(for: rawWords)
         } else if !updates.isEmpty {
             uiState.words = mergeWordStates(current: uiState.words, updates: updates)
         }
@@ -1637,8 +1679,10 @@ public final class IosRecitationController {
         let nowLocked = engine.isFollowLocked()
         if !wasLocked && nowLocked {
             let fullSnap = engine.followSnapshot()
+            let rawWords = fullSnap.isEmpty ? updates : fullSnap
             uiState.isLocked = true
-            uiState.words = hydrateArabicText(for: fullSnap.isEmpty ? updates : fullSnap)
+            uiState.words = rawWords
+            scheduleArabicTextHydration(for: rawWords)
         } else if !updates.isEmpty {
             uiState.words = mergeWordStates(current: uiState.words, updates: updates)
         }
@@ -1900,10 +1944,93 @@ public final class IosRecitationController {
         }
     }
 
-    public func deleteDownloadedModels() {
-        stopAll(reason: .modelRemoved)
+    public func stopAllAsync(reason: HifzStopReason = .user) async {
+        _ = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
+        switch activeMode {
+        case .followAlong:
+            await stopFollowAlongInternal(reason: reason)
+        case .identify:
+            await stopWhichAyahInternal(reason: reason)
+        case .practice:
+            await stopPracticeInternal(reason: reason)
+        case .none:
+            audioCapture.stopCapture()
+            captureState.setMode(.none, isHeld: false)
+            _ = secondLookQueue.deactivate()
+        }
+        await drainWorkerQueuesAsync()
+    }
+
+    private func drainWorkerQueuesAsync() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            pipelineQueue.async {
+                continuation.resume()
+            }
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            judgeQueue.async {
+                continuation.resume()
+            }
+        }
+    }
+
+    public func deleteDownloadedModelsAsync() async {
+        await stopAllAsync(reason: .modelRemoved)
+        captureState.resetReferencesLoaded()
         inference.close()
         modelManager.deleteDownloadedModels()
+    }
+
+    public func deleteDownloadedModels() {
+        _ = advanceBootGeneration()
+        resetAllPendingBootStatesIfNeeded()
+        switch activeMode {
+        case .followAlong:
+            let shouldFinish = !isStoppingFollowAlong
+            if shouldFinish { beginStopFollowAlongSync() }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if shouldFinish {
+                    await self.finishFollowAlongStopAsync(reason: .modelRemoved)
+                }
+                await self.drainWorkerQueuesAsync()
+                self.captureState.resetReferencesLoaded()
+                self.inference.close()
+                self.modelManager.deleteDownloadedModels()
+            }
+        case .identify:
+            let shouldFinish = !isStoppingIdentify
+            if shouldFinish { beginStopIdentifySync() }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if shouldFinish {
+                    await self.finishWhichAyahStopAsync(reason: .modelRemoved)
+                }
+                await self.drainWorkerQueuesAsync()
+                self.captureState.resetReferencesLoaded()
+                self.inference.close()
+                self.modelManager.deleteDownloadedModels()
+            }
+        case .practice:
+            let shouldFinish = !isStoppingPractice
+            if shouldFinish { beginStopPracticeSync() }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if shouldFinish {
+                    await self.finishPracticeStopAsync(reason: .modelRemoved)
+                }
+                await self.drainWorkerQueuesAsync()
+                self.captureState.resetReferencesLoaded()
+                self.inference.close()
+                self.modelManager.deleteDownloadedModels()
+            }
+        case .none:
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.deleteDownloadedModelsAsync()
+            }
+        }
     }
 
     // MARK: - Whole-Quran "Which Ayah?" Identify (`AyahIdentifyService.ts`)
@@ -2482,21 +2609,77 @@ public final class IosRecitationController {
         }
     }
 
+    #if os(iOS)
+    private final class BackgroundTaskTokenBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+        func set(_ id: UIBackgroundTaskIdentifier) {
+            lock.withLock { identifier = id }
+        }
+
+        func take() -> UIBackgroundTaskIdentifier {
+            lock.withLock {
+                let current = identifier
+                identifier = .invalid
+                return current
+            }
+        }
+    }
+    #endif
+
+    private func runInBackgroundTask(
+        name: String,
+        operation: @escaping @MainActor () async -> Void
+    ) {
+        #if os(iOS)
+        let box = BackgroundTaskTokenBox()
+        let id = UIApplication.shared.beginBackgroundTask(withName: name) {
+            Task { @MainActor in
+                let expired = box.take()
+                if expired != .invalid {
+                    UIApplication.shared.endBackgroundTask(expired)
+                }
+            }
+        }
+        box.set(id)
+        Task { @MainActor in
+            defer {
+                let finished = box.take()
+                if finished != .invalid {
+                    UIApplication.shared.endBackgroundTask(finished)
+                }
+            }
+            await operation()
+        }
+        #else
+        Task { @MainActor in
+            await operation()
+        }
+        #endif
+    }
+
     public func handleAppDidEnterBackground() {
         _ = advanceBootGeneration()
         resetAllPendingBootStatesIfNeeded()
         switch activeMode {
         case .followAlong:
-            Task { @MainActor [weak self] in
-                await self?.stopFollowAlongInternal(reason: .background)
+            guard !isStoppingFollowAlong else { return }
+            beginStopFollowAlongSync()
+            runInBackgroundTask(name: "BayaanHifzFollowAlongStop") { [weak self] in
+                await self?.finishFollowAlongStopAsync(reason: .background)
             }
         case .identify:
-            Task { @MainActor [weak self] in
-                await self?.stopWhichAyahInternal(reason: .background)
+            guard !isStoppingIdentify else { return }
+            beginStopIdentifySync()
+            runInBackgroundTask(name: "BayaanHifzIdentifyStop") { [weak self] in
+                await self?.finishWhichAyahStopAsync(reason: .background)
             }
         case .practice:
-            Task { @MainActor [weak self] in
-                await self?.stopPracticeInternal(reason: .background)
+            guard !isStoppingPractice else { return }
+            beginStopPracticeSync()
+            runInBackgroundTask(name: "BayaanHifzPracticeStop") { [weak self] in
+                await self?.finishPracticeStopAsync(reason: .background)
             }
         case .none:
             break
@@ -2631,13 +2814,18 @@ public final class IosRecitationController {
                         }
                     }
                 } else if wasLocked && nowLocked {
-                    let candidateFirst = diff?.wordUpdates.first ?? step.wordUpdates.first
-                    if let cand = candidateFirst,
-                       cand.index == 0,
-                       prevAnchor == nil
-                        || prevAnchor?.surah != cand.surah
-                        || prevAnchor?.ayah != cand.ayah
-                        || prevAnchor?.wordInAyah != cand.wordInAyah {
+                    let relocationCandidate: HifzWordState? = [
+                        diff?.wordUpdates.first(where: { $0.index == 0 }),
+                        step.wordUpdates.first(where: { $0.index == 0 }),
+                    ]
+                    .compactMap { $0 }
+                    .first { cand in
+                        prevAnchor == nil
+                            || prevAnchor?.surah != cand.surah
+                            || prevAnchor?.ayah != cand.ayah
+                            || prevAnchor?.wordInAyah != cand.wordInAyah
+                    }
+                    if relocationCandidate != nil {
                         let snap = self.engine.followSnapshot()
                         if let first = snap.first,
                            prevAnchor == nil
@@ -2665,6 +2853,19 @@ public final class IosRecitationController {
                 let marks = self.engine.activeMarks()
                 let stats = self.engine.judgeStats()
 
+                let didReplacePassage = didJustLock || didRelocate
+                let hydratedReplacementWords: [HifzWordState]?
+                if didReplacePassage {
+                    let rawReplacement: [HifzWordState]? = lockedFullSnapshot
+                        ?? diff.flatMap { $0.wordUpdates.isEmpty ? nil : $0.wordUpdates }
+                        ?? (step.wordUpdates.isEmpty ? nil : step.wordUpdates)
+                    hydratedReplacementWords = rawReplacement.map {
+                        Self.hydrateArabicTextOffMain(for: $0, appEngine: self.appEngine)
+                    }
+                } else {
+                    hydratedReplacementWords = nil
+                }
+
                 Task { @MainActor [weak self] in
                     guard let self, self.activeMode == .followAlong else { return }
                     self.updateWaveform(level: step.level, isSpeech: step.isSpeech)
@@ -2680,10 +2881,11 @@ public final class IosRecitationController {
                             en: "Finding your place…",
                             ar: "جارٍ تحديد موضعك…"
                         )
-                        self.uiState.judgeStats = stats
+                        if self.uiState.judgeStats != stats {
+                            self.uiState.judgeStats = stats
+                        }
                         return
                     }
-                    let didReplacePassage = didJustLock || didRelocate
                     if didReplacePassage {
                         self.uiState.isLocked = true
                         if didRelocate {
@@ -2694,12 +2896,8 @@ public final class IosRecitationController {
                             en: "Listening…",
                             ar: "جارٍ الاستماع…"
                         )
-                        if let lockedFullSnapshot {
-                            self.uiState.words = self.hydrateArabicText(for: lockedFullSnapshot)
-                        } else if let diff, !diff.wordUpdates.isEmpty {
-                            self.uiState.words = self.hydrateArabicText(for: diff.wordUpdates)
-                        } else if !step.wordUpdates.isEmpty {
-                            self.uiState.words = self.hydrateArabicText(for: step.wordUpdates)
+                        if let hydratedReplacementWords {
+                            self.uiState.words = hydratedReplacementWords
                         }
                     } else if !step.wordUpdates.isEmpty {
                         let sanitizedStep = diff == nil
@@ -2728,9 +2926,16 @@ public final class IosRecitationController {
                     } else if didReplacePassage {
                         self.uiState.summary = HifzSessionSummary(totalWords: self.uiState.words.count)
                     }
-                    self.uiState.revealedThrough = revealed
-                    self.uiState.activeMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
-                    self.uiState.judgeStats = stats
+                    if self.uiState.revealedThrough != revealed {
+                        self.uiState.revealedThrough = revealed
+                    }
+                    let filteredMarks = self.checkMistakesForTake ? self.filterDismissedMarks(marks) : []
+                    if self.uiState.activeMarks != filteredMarks {
+                        self.uiState.activeMarks = filteredMarks
+                    }
+                    if self.uiState.judgeStats != stats {
+                        self.uiState.judgeStats = stats
+                    }
                     if let autoTurn {
                         self.onAutoPageTurn?(autoTurn)
                     }
@@ -3075,13 +3280,9 @@ public final class IosRecitationController {
     }
 
     private func updateWaveform(level: Float, isSpeech: Bool) {
-        uiState.isSpeechActive = isSpeech
-        uiState.micLevel = level
-        var bars = uiState.waveformBars
-        if !bars.isEmpty {
-            bars.removeFirst()
-            bars.append(min(max(level, 0.05), 1.0))
-            uiState.waveformBars = bars
+        audioMeter.update(level: level, isSpeech: isSpeech)
+        if uiState.isSpeechActive != isSpeech {
+            uiState.isSpeechActive = isSpeech
         }
     }
 
@@ -3319,10 +3520,12 @@ public final class IosRecitationController {
         )
     }
 
-    /// Hydrates Arabic Uthmani word text for a newly locked free-recitation passage snapshot
-    /// (which may belong to any Surah/Page in the 6,236-ayah Quran, e.g. Al-Fatihah `1:1` locked
-    /// while opened on Page 106).
-    private func hydrateArabicText(for words: [HifzWordState]) -> [HifzWordState] {
+    /// Hydrates Arabic Uthmani word text OFF `@MainActor` for a newly locked free-recitation
+    /// passage snapshot (which may belong to any Surah/Page in the 6,236-ayah Quran).
+    private nonisolated static func hydrateArabicTextOffMain(
+        for words: [HifzWordState],
+        appEngine: (any BayaanEngineProtocol)?
+    ) -> [HifzWordState] {
         guard !words.isEmpty else { return [] }
         var verseCache: [VerseKey: [String]] = [:]
         return words.map { w in
@@ -3357,6 +3560,45 @@ public final class IosRecitationController {
                 visibility: w.visibility,
                 peeked: w.peeked
             )
+        }
+    }
+
+    private func scheduleArabicTextHydration(for words: [HifzWordState]) {
+        guard words.contains(where: { $0.arabicText.isEmpty }), let engineRef = appEngine else { return }
+        let modeAtStart = activeMode
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let hydrated = Self.hydrateArabicTextOffMain(for: words, appEngine: engineRef)
+            var textByCoord: [String: String] = [:]
+            textByCoord.reserveCapacity(hydrated.count)
+            for w in hydrated where !w.arabicText.isEmpty {
+                textByCoord["\(w.surah):\(w.ayah):\(w.wordInAyah)"] = w.arabicText
+            }
+            guard !textByCoord.isEmpty else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.activeMode == modeAtStart, !self.uiState.words.isEmpty else { return }
+                var changed = false
+                let merged = self.uiState.words.map { w -> HifzWordState in
+                    guard w.arabicText.isEmpty,
+                          let text = textByCoord["\(w.surah):\(w.ayah):\(w.wordInAyah)"]
+                    else {
+                        return w
+                    }
+                    changed = true
+                    return HifzWordState(
+                        index: w.index,
+                        surah: w.surah,
+                        ayah: w.ayah,
+                        wordInAyah: w.wordInAyah,
+                        arabicText: text,
+                        status: w.status,
+                        visibility: w.visibility,
+                        peeked: w.peeked
+                    )
+                }
+                if changed {
+                    self.uiState.words = merged
+                }
+            }
         }
     }
 

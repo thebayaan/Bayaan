@@ -287,13 +287,6 @@ public struct MushafPageCanvasView: View {
             let nominalSlots = isShortCenteredPage ? max(8, lines.count) : max(15, lines.count)
             let lineHeight = contentHeight / CGFloat(max(1, nominalSlots))
             let baseFontSize = min(max(13, lineHeight * 0.48 * CGFloat(min(max(0.75, fontScale), 1.6))), 34)
-            let mushafFont = MushafFontLoader.shared.font(
-                for: scriptOption,
-                rewayah: rewayah,
-                pageNumber: pageLayout.pageNumber,
-                size: baseFontSize,
-                weight: arabicTextWeight.swiftUIWeight
-            )
 
             let hasHarfBuzzGlyphs: Bool = {
                 guard let shapedPage, shapedPage.isShaped else { return false }
@@ -430,6 +423,13 @@ public struct MushafPageCanvasView: View {
                     )
                     .frame(width: size.width, height: size.height)
                 } else {
+                    let mushafFont = MushafFontLoader.shared.font(
+                        for: scriptOption,
+                        rewayah: rewayah,
+                        pageNumber: pageLayout.pageNumber,
+                        size: baseFontSize,
+                        weight: arabicTextWeight.swiftUIWeight
+                    )
                     fallbackSwiftUILines(
                         size: size,
                         outerInset: outerInset,
@@ -443,6 +443,13 @@ public struct MushafPageCanvasView: View {
                     )
                 }
                 #else
+                let mushafFont = MushafFontLoader.shared.font(
+                    for: scriptOption,
+                    rewayah: rewayah,
+                    pageNumber: pageLayout.pageNumber,
+                    size: baseFontSize,
+                    weight: arabicTextWeight.swiftUIWeight
+                )
                 fallbackSwiftUILines(
                     size: size,
                     outerInset: outerInset,
@@ -1250,6 +1257,15 @@ public struct MushafZoomScrollContainer<Content: View>: UIViewRepresentable {
 
     public static func dismantleUIView(_ uiView: UIScrollView, coordinator: Coordinator) {
         uiView.delegate = nil
+        if let doubleTap = coordinator.doubleTapRecognizer {
+            doubleTap.delegate = nil
+            uiView.removeGestureRecognizer(doubleTap)
+        }
+        coordinator.doubleTapRecognizer = nil
+        coordinator.hostingController.willMove(toParent: nil)
+        coordinator.hostingController.view.removeFromSuperview()
+        coordinator.hostingController.removeFromParent()
+        coordinator.zoomContentView.removeFromSuperview()
         coordinator.onZoomedChanged = nil
         coordinator.scrollView = nil
     }

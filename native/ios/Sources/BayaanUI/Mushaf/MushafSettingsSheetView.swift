@@ -19,22 +19,15 @@ public struct MushafSettingsSheetView: View {
     public let hifzController: IosRecitationController?
     public let onOpenRecitationModels: (() -> Void)?
     public let onSyncThemeMode: ((BayaanThemeMode) -> Void)?
+    public let onSyncReadingTheme: ((BayaanReadingTheme) -> Void)?
     public let onOpenReadingTheme: (() -> Void)?
     public let isPushed: Bool
     private let externalAppearanceMode: Binding<BayaanAppearanceSegment>?
 
-    private static let appearanceModePrefKey = "ui.themeAppearanceMode"
-    private static let scrollDirectionPrefKey = "ui.mushafScrollDirection"
-    private static let transliterationFontSizePrefKey = "ui.mushafTransliterationFontSize"
-    private static let translationFontSizePrefKey = "ui.mushafTranslationFontSize"
     private static let defaultSaheehBasmalaRaw =
         "In the name of Allāh,<sup foot_note=\"195932\">1</sup> the Entirely Merciful, the Especially Merciful.<sup foot_note=\"195933\">2</sup>"
 
     @State private var showReadingTheme: Bool = false
-    @State private var localAppearanceMode: BayaanAppearanceSegment
-    @State private var isVerticalScroll: Bool
-    @State private var transliterationFontSizeLevel: Int
-    @State private var translationFontSizeLevel: Int
     @State private var rewayahAccordionExpanded: Bool = false
     @State private var showDiffLegend: Bool = false
     @State private var showClearHistoryAlert: Bool = false
@@ -48,35 +41,17 @@ public struct MushafSettingsSheetView: View {
         onSyncThemeMode: ((BayaanThemeMode) -> Void)? = nil,
         onOpenReadingTheme: (() -> Void)? = nil,
         isPushed: Bool = false,
-        appearanceMode: Binding<BayaanAppearanceSegment>? = nil
+        appearanceMode: Binding<BayaanAppearanceSegment>? = nil,
+        onSyncReadingTheme: ((BayaanReadingTheme) -> Void)? = nil
     ) {
         self.store = store
         self.hifzController = hifzController
         self.onOpenRecitationModels = onOpenRecitationModels
         self.onSyncThemeMode = onSyncThemeMode
+        self.onSyncReadingTheme = onSyncReadingTheme
         self.onOpenReadingTheme = onOpenReadingTheme
         self.isPushed = isPushed
         self.externalAppearanceMode = appearanceMode
-
-        let savedSettings = try? store.engine.getAppSettings()
-        let savedAppearance = savedSettings.flatMap { BayaanAppearanceSegment(rawValue: $0.appearanceMode) }
-            ?? (try? store.engine.getPreference(key: Self.appearanceModePrefKey))
-                .flatMap(BayaanAppearanceSegment.init(rawValue:))
-            ?? .system
-        self._localAppearanceMode = State(initialValue: appearanceMode?.wrappedValue ?? savedAppearance)
-
-        let savedScroll = savedSettings?.scrollDirection
-            ?? (try? store.engine.getPreference(key: Self.scrollDirectionPrefKey))
-            ?? "horizontal"
-        self._isVerticalScroll = State(initialValue: savedScroll == "vertical")
-
-        let savedTranslitLevel = (try? store.engine.getPreference(key: Self.transliterationFontSizePrefKey))
-            .flatMap(Int.init) ?? 3
-        self._transliterationFontSizeLevel = State(initialValue: max(1, min(10, savedTranslitLevel)))
-
-        let savedTransLevel = (try? store.engine.getPreference(key: Self.translationFontSizePrefKey))
-            .flatMap(Int.init) ?? 3
-        self._translationFontSizeLevel = State(initialValue: max(1, min(10, savedTransLevel)))
     }
 
     /// Exact canonical `origin/develop` `constants/readingThemes.ts:29-239` names.
@@ -290,34 +265,56 @@ public struct MushafSettingsSheetView: View {
     }
 
     private var activeAppearanceMode: BayaanAppearanceSegment {
-        externalAppearanceMode?.wrappedValue ?? localAppearanceMode
+        externalAppearanceMode?.wrappedValue ?? store.appearanceMode
     }
 
     private var appearanceModeBinding: Binding<BayaanAppearanceSegment> {
         Binding(
-            get: { externalAppearanceMode?.wrappedValue ?? localAppearanceMode },
+            get: { externalAppearanceMode?.wrappedValue ?? store.appearanceMode },
             set: { next in
-                localAppearanceMode = next
+                store.setAppearanceMode(next)
                 externalAppearanceMode?.wrappedValue = next
-                _ = try? store.engine.updateAppSettings(
-                    AppSettingsPatchModel(appearanceMode: next.rawValue)
-                )
+
+                let targetIsDark: Bool
+                switch next {
+                case .system:
+                    targetIsDark = BayaanAppearanceController.shared.currentSystemIsDark()
+                case .light:
+                    targetIsDark = false
+                case .dark:
+                    targetIsDark = true
+                }
+
+                let resolved: ReadingThemeId
+                if store.readingThemeId.isDark != targetIsDark {
+                    if let currentBayaan = BayaanReadingTheme(rawValue: store.readingThemeId.rawValue) {
+                        let paired = currentBayaan.switchedMode(
+                            to: targetIsDark ? .dark : .light,
+                            using: store.engine
+                        )
+                        resolved = ReadingThemeId.fromId(paired.rawValue) ?? (targetIsDark ? .darkNavy : .cream)
+                    } else {
+                        resolved = targetIsDark ? .darkNavy : .cream
+                    }
+                    store.setReadingTheme(resolved)
+                } else {
+                    resolved = store.readingThemeId
+                }
+
+                onSyncThemeMode?(resolved.mappedThemeMode)
+                if let bayaanTheme = BayaanReadingTheme(rawValue: resolved.rawValue) {
+                    onSyncReadingTheme?(bayaanTheme)
+                }
             }
         )
     }
 
+    private var isVerticalScroll: Bool {
+        store.isVerticalScroll
+    }
+
     private func setVerticalScroll(_ vertical: Bool) {
-        isVerticalScroll = vertical
-        let wireValue = vertical ? "vertical" : "horizontal"
-        _ = try? store.engine.updateAppSettings(
-            AppSettingsPatchModel(scrollDirection: wireValue)
-        )
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.scrollDirectionPrefKey,
-            value: wireValue,
-            updatedAtMs: nowMs
-        )
+        store.setScrollDirection(vertical ? "vertical" : "horizontal")
     }
 
     /// Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark).
@@ -427,34 +424,24 @@ public struct MushafSettingsSheetView: View {
         store.setFontScale(Float(scale))
     }
 
+    private var transliterationFontSizeLevel: Int {
+        store.transliterationFontSizeLevel
+    }
+
+    private var translationFontSizeLevel: Int {
+        store.translationFontSizeLevel
+    }
+
     private func setTransliterationFontSizeLevel(_ level: Int) {
-        let clamped = max(1, min(10, level))
-        transliterationFontSizeLevel = clamped
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.transliterationFontSizePrefKey,
-            value: String(clamped),
-            updatedAtMs: nowMs
-        )
+        store.setTransliterationFontSizeLevel(level)
     }
 
     private func setTranslationFontSizeLevel(_ level: Int) {
-        let clamped = max(1, min(10, level))
-        translationFontSizeLevel = clamped
-        let scale = Float(Self.actualFontSize(forDisplayLevel: clamped)) / 18.0
-        _ = try? store.engine.updateAppSettings(
-            AppSettingsPatchModel(translationFontScale: scale)
-        )
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? store.engine.setPreference(
-            key: Self.translationFontSizePrefKey,
-            value: String(clamped),
-            updatedAtMs: nowMs
-        )
+        store.setTranslationFontSizeLevel(level)
     }
 
     private static func actualFontSize(forDisplayLevel level: Int) -> CGFloat {
-        CGFloat(10 + (max(1, min(10, level)) - 1) * 4)
+        MushafReaderStore.actualFontSize(forDisplayLevel: level)
     }
 
     private var readingThemeBinding: Binding<BayaanReadingThemeID> {
@@ -464,6 +451,9 @@ public struct MushafSettingsSheetView: View {
                 if let mapped = ReadingThemeId.fromId(next.rawValue) {
                     store.setReadingTheme(mapped)
                     onSyncThemeMode?(mapped.mappedThemeMode)
+                    if let bayaanTheme = BayaanReadingTheme(rawValue: mapped.rawValue) {
+                        onSyncReadingTheme?(bayaanTheme)
+                    }
                 }
             }
         )
@@ -1326,6 +1316,7 @@ public struct MushafSettingsSheetView: View {
             )
         }
         .onAppear {
+            store.syncPersistedSettingsFromEngine()
             refreshQcfStatsIfNeeded()
         }
     }

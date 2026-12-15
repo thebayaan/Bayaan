@@ -412,6 +412,8 @@ public struct RecitationMistakeSheetView: View {
     public let onDismissMark: ((RecitationMistakeSelection) -> Void)?
 
     @State private var heldTracking: Bool = false
+    @State private var cachedFullAyah: String = ""
+    @State private var cachedIsolatedWord: String = ""
 
     public init(
         mark: RecitationMistakeSelection,
@@ -453,20 +455,10 @@ public struct RecitationMistakeSheetView: View {
             engine: eng,
             language: language
         )
-        let fullAyah = recitationHafsVerseText(
-            verseKey: mark.verseKey,
-            engine: eng,
-            studyService: studyService
-        )
+        let fullAyah = cachedFullAyah
         let isolatedWord = mark.isAddedMark
             ? ""
-            : recitationHafsWordText(
-                verseKey: mark.verseKey,
-                wordPosition1Based: mark.wordPosition,
-                fallback: mark.arabicText,
-                engine: eng,
-                studyService: studyService
-            )
+            : (cachedIsolatedWord.isEmpty ? mark.arabicText : cachedIsolatedWord)
 
         BayaanActionSheetContainer(
             backgroundColor: palette.canvas,
@@ -503,6 +495,31 @@ public struct RecitationMistakeSheetView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        }
+        .task(id: "\(mark.verseKey.keyString):\(mark.wordPosition):\(mark.isAddedMark)") {
+            let vk = mark.verseKey
+            let wordPos = mark.wordPosition
+            let isAdded = mark.isAddedMark
+            let fallback = mark.arabicText
+            let engRef = resolvedEngine
+            let dsRef = studyService
+            let loaded: (String, String) = await Task.detached(priority: .userInitiated) {
+                let ayah = recitationHafsVerseText(verseKey: vk, engine: engRef, studyService: dsRef)
+                let word = isAdded
+                    ? ""
+                    : recitationHafsWordText(
+                        verseKey: vk,
+                        wordPosition1Based: wordPos,
+                        fallback: fallback,
+                        engine: engRef,
+                        studyService: dsRef
+                    )
+                return (ayah, word)
+            }.value
+            if !Task.isCancelled {
+                cachedFullAyah = loaded.0
+                cachedIsolatedWord = loaded.1
+            }
         }
         .onAppear {
             heldTracking = controller?.holdRecitationTracking() ?? false
@@ -1291,6 +1308,7 @@ public struct RecitationPracticeSheetView: View {
 
     @State private var peeking: Bool = false
     @State private var askDownloadFirst: Bool = false
+    @State private var cachedFirstAyahText: String = ""
 
     public init(
         controller: IosRecitationController,
@@ -1346,9 +1364,7 @@ public struct RecitationPracticeSheetView: View {
         let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let state = controller.practiceState
         let eng = resolvedEngine
-        let firstAyahText: String = target.firstExpectedVerse.map {
-            recitationHafsVerseText(verseKey: $0, engine: eng, studyService: studyService)
-        } ?? ""
+        let firstAyahText = cachedFirstAyahText
 
         BayaanActionSheetContainer(
             backgroundColor: palette.canvas,
@@ -1401,6 +1417,20 @@ public struct RecitationPracticeSheetView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+        }
+        .task(id: target.firstExpectedVerse?.keyString ?? "") {
+            guard let vk = target.firstExpectedVerse else {
+                cachedFirstAyahText = ""
+                return
+            }
+            let engRef = resolvedEngine
+            let dsRef = studyService
+            let text = await Task.detached(priority: .userInitiated) {
+                recitationHafsVerseText(verseKey: vk, engine: engRef, studyService: dsRef)
+            }.value
+            if !Task.isCancelled {
+                cachedFirstAyahText = text
+            }
         }
         .onAppear {
             let isReady = controller.modelManager.refresh().isV1BundleReady
@@ -1850,6 +1880,8 @@ public struct WhichAyahSheetView: View {
 
     @State private var askDownloadFirst: Bool? = nil
     @State private var pulseActive: Bool = false
+    @State private var cachedFoundVerseKey: VerseKey? = nil
+    @State private var cachedFoundVerseText: String = ""
 
     public init(
         controller: IosRecitationController,
@@ -1982,6 +2014,25 @@ public struct WhichAyahSheetView: View {
                 )
             }
             .frame(maxWidth: .infinity)
+        }
+        .task(id: (controller.identifyState.current ?? controller.identifyState.match)?.keyString ?? "") {
+            guard let current = controller.identifyState.current ?? controller.identifyState.match else {
+                cachedFoundVerseKey = nil
+                cachedFoundVerseText = ""
+                return
+            }
+            if cachedFoundVerseKey == current && !cachedFoundVerseText.isEmpty {
+                return
+            }
+            let engRef = resolvedEngine
+            let dsRef = studyService
+            let text = await Task.detached(priority: .userInitiated) {
+                recitationHafsVerseText(verseKey: current, engine: engRef, studyService: dsRef)
+            }.value
+            if !Task.isCancelled {
+                cachedFoundVerseKey = current
+                cachedFoundVerseText = text
+            }
         }
         .onAppear {
             let needs = controller.modelManager.needsDownload(includeSecondLook: true)
@@ -2319,7 +2370,7 @@ public struct WhichAyahSheetView: View {
         if let current = state.current ?? state.match {
             let surahName = recitationSurahDisplayName(current.surah, engine: eng, language: language)
             let ayahStr = RecitationL10n.formatNumber(Int(current.ayah), engine: eng, language: language)
-            let verseText = recitationHafsVerseText(verseKey: current, engine: eng, studyService: studyService)
+            let verseText = (cachedFoundVerseKey == current) ? cachedFoundVerseText : ""
 
             VStack(spacing: BayaanScale.ms(14)) {
                 // Clean Surah · Ayah pill badge

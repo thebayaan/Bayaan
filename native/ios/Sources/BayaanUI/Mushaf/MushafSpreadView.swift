@@ -15,6 +15,7 @@ public struct MushafSpreadView: View {
     public let isRecitationActive: Bool
     public let recitationWordStatuses: [String: HifzWordStatus]
     public let recitationMarks: [RecitationMistakeSelection]
+    public let recitationFlaggedAyahs: Set<VerseKey>
     public let recitationRevealedWords: Set<String>
     public let recitationRevealedThrough: HifzRevealedThrough?
 
@@ -24,12 +25,14 @@ public struct MushafSpreadView: View {
         recitationWordStatuses: [String: HifzWordStatus] = [:],
         recitationMarks: [RecitationMistakeSelection] = [],
         recitationRevealedWords: Set<String> = [],
-        recitationRevealedThrough: HifzRevealedThrough? = nil
+        recitationRevealedThrough: HifzRevealedThrough? = nil,
+        recitationFlaggedAyahs: Set<VerseKey> = []
     ) {
         self.store = store
         self.isRecitationActive = isRecitationActive
         self.recitationWordStatuses = recitationWordStatuses
         self.recitationMarks = recitationMarks
+        self.recitationFlaggedAyahs = recitationFlaggedAyahs
         self.recitationRevealedWords = recitationRevealedWords
         self.recitationRevealedThrough = recitationRevealedThrough
     }
@@ -75,6 +78,7 @@ public struct MushafSpreadView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            .scrollDisabled(store.activeDragSelection != nil)
             .environment(\.layoutDirection, .rightToLeft)
             .ignoresSafeArea()
             #else
@@ -180,8 +184,10 @@ public struct MushafSpreadView: View {
             enablePinchZoom: false,
             isCompactLandscape: false,
             isCurrentPage: isActiveSpreadPage,
+            isChromeVisible: store.isChromeVisible && !store.isSearchMode,
             recitationWordStatuses: recitationWordStatuses,
             recitationMarks: recitationMarks,
+            recitationFlaggedAyahs: recitationFlaggedAyahs,
             recitationHideText: mask.hideText,
             recitationRevealedWords: mask.revealedWords,
             recitationRevealedThrough: mask.revealedThrough,

@@ -363,6 +363,13 @@ public struct VerseByVerseView: View {
                     .padding(.horizontal, 4)
                     .padding(.bottom, 8)
 
+                    // Top page-turn navigation bar so List / Verse-by-Verse readers can seamlessly
+                    // navigate backwards/forwards across all 604 pages without a single-page trap (`D3-04`).
+                    if store.currentPage > 1 {
+                        listPageNavigationBar(theme: theme, proxy: proxy, position: "top")
+                            .padding(.bottom, 8)
+                    }
+
                     ForEach(store.verseByVerseItems) { row in
                         VStack(spacing: 0) {
                             if row.isSurahStart {
@@ -382,12 +389,9 @@ public struct VerseByVerseView: View {
                         .id(row.id)
                     }
 
-                    // Bottom page numeral (`ReadingPageView.tsx:536`)
-                    Text(localizedDigits("\(store.currentPage)"))
-                        .font(BayaanFont.ui(size: 12, weight: .regular, language: activeLanguage))
-                        .foregroundStyle(theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 12)
+                    // Bottom Previous / Page N / Next navigation controls (`D3-04`)
+                    listPageNavigationBar(theme: theme, proxy: proxy, position: "bottom")
+                        .padding(.top, 14)
                 }
                 .padding(.horizontal, horizontalPad)
             }
@@ -403,6 +407,11 @@ public struct VerseByVerseView: View {
             .onAppear {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
+            .onChange(of: store.currentPage) { _, _ in
+                if store.searchHighlightedVerse == nil && store.activePlayingVerse == nil {
+                    proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+                }
+            }
             .onChange(of: store.activePlayingVerse) { _, nextKey in
                 scrollToTargetIfLoaded(nextKey, using: proxy)
             }
@@ -416,6 +425,84 @@ public struct VerseByVerseView: View {
                 scrollToTargetIfLoaded(store.searchHighlightedVerse ?? store.activePlayingVerse, using: proxy)
             }
         }
+    }
+
+    @ViewBuilder
+    private func listPageNavigationBar(
+        theme: MushafReadingThemeSpec,
+        proxy: ScrollViewProxy,
+        position: String
+    ) -> some View {
+        let canGoPrev = store.currentPage > 1
+        let canGoNext = store.currentPage < store.totalPages
+        let prevLabel = t("common:keyboard.previousPage", fallbackEn: "Previous Page", fallbackAr: "الصفحة السابقة")
+        let nextLabel = t("common:keyboard.nextPage", fallbackEn: "Next Page", fallbackAr: "الصفحة التالية")
+        let pageDigits = localizedDigits("\(store.currentPage)")
+        let totalDigits = localizedDigits("\(store.totalPages)")
+
+        HStack(spacing: 12) {
+            Button {
+                guard canGoPrev else { return }
+                let target = max(1, store.currentPage - 1)
+                store.onPageSettled(target)
+                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: isRTL ? "chevron.right" : "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(prevLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(canGoPrev ? theme.text : theme.textSecondary.opacity(0.35))
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.vs(7))
+                .background(
+                    theme.text.opacity(canGoPrev ? 0.06 : 0.025),
+                    in: Capsule(style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoPrev)
+            .accessibilityIdentifier("reading_list_\(position)_prev_page")
+
+            Spacer(minLength: 4)
+
+            Text("\(pageDigits) / \(totalDigits)")
+                .font(BayaanFont.ui(size: 12, weight: .medium, language: activeLanguage))
+                .foregroundStyle(theme.textSecondary)
+                .lineLimit(1)
+                .accessibilityIdentifier("reading_list_\(position)_page_indicator")
+
+            Spacer(minLength: 4)
+
+            Button {
+                guard canGoNext else { return }
+                let target = min(store.totalPages, store.currentPage + 1)
+                store.onPageSettled(target)
+                proxy.scrollTo(Self.topScrollAnchorId, anchor: .top)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(nextLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12.5), weight: .semibold, language: activeLanguage))
+                        .lineLimit(1)
+                    Image(systemName: isRTL ? "chevron.left" : "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(canGoNext ? theme.text : theme.textSecondary.opacity(0.35))
+                .padding(.horizontal, BayaanScale.ms(12))
+                .padding(.vertical, BayaanScale.vs(7))
+                .background(
+                    theme.text.opacity(canGoNext ? 0.06 : 0.025),
+                    in: Capsule(style: .continuous)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(!canGoNext)
+            .accessibilityIdentifier("reading_list_\(position)_next_page")
+        }
+        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        .padding(.horizontal, 4)
     }
 
     /// Resolves the Reading List row identifier matching `verseKey` (including merged Rewayah units
@@ -636,7 +723,8 @@ public struct VerseByVerseView: View {
         }()
 
         let arabicSize = BayaanScale.ms(26) * CGFloat(min(max(0.75, store.fontScale), 1.8))
-        let translationSize = BayaanScale.ms(18) * CGFloat(min(max(0.8, store.fontScale), 1.5))
+        let translationSize = BayaanScale.ms(store.translationFontSizePt)
+        let transliterationSize = BayaanScale.ms(store.transliterationFontSizePt)
         let fontFilename = BayaanSurahHeaderGlyphs.fontFilename(for: store.renderer, rewayah: store.rewayah)
         let wordTokens = interactiveWordTokens(for: row)
         let unitKeys = row.unitKey.map { [$0] } ?? []
@@ -800,9 +888,9 @@ public struct VerseByVerseView: View {
                     )
                 }
                 .padding(.top, BayaanScale.vs(8))
-            } else if store.rewayah == .hafs && store.wbwShowTransliteration && !row.transliteration.isEmpty {
+            } else if store.rewayah == .hafs && store.showTransliterationInVerseMode && !row.transliteration.isEmpty {
                 Text(row.transliteration)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(14), weight: .regular).italic())
+                    .font(BayaanFont.ui(size: transliterationSize, weight: .regular).italic())
                     .foregroundStyle(theme.textSecondary.opacity(0.85))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, BayaanScale.vs(8))

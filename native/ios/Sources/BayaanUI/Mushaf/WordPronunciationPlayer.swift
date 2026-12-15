@@ -18,6 +18,9 @@ public final class WordPronunciationPlayer {
 
     private var player: AVPlayer?
     private var endObserver: NSObjectProtocol?
+    private var failedObserver: NSObjectProtocol?
+    private var stalledObserver: NSObjectProtocol?
+    private var itemStatusObservation: NSKeyValueObservation?
     private weak var activeEngine: (any BayaanEngineProtocol)?
 
     public init() {}
@@ -45,22 +48,41 @@ public final class WordPronunciationPlayer {
         }
 
         stopAVPlayerOnly()
-        guard let remoteURL = URL(string: url) else { return transition }
+        guard let remoteURL = URL(string: url) else {
+            notifyWordEndedToEngine()
+            return transition
+        }
         let item = AVPlayerItem(url: remoteURL)
         let avPlayer = AVPlayer(playerItem: item)
         self.player = avPlayer
 
+        let handleTerminalItemEvent: @Sendable (Notification) -> Void = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.finishWordPlayback()
+            }
+        }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
-            queue: .main
-        ) { [weak self] _ in
+            queue: .main,
+            using: handleTerminalItemEvent
+        )
+        failedObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main,
+            using: handleTerminalItemEvent
+        )
+        stalledObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled,
+            object: item,
+            queue: .main,
+            using: handleTerminalItemEvent
+        )
+        itemStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
+            guard observedItem.status == .failed else { return }
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let eng = self.activeEngine, let endTransition = try? eng.audioOnWordEnded() {
-                    BayaanAudioSessionCoordinator.shared.applyOwnedEffects(from: endTransition)
-                }
-                self.stopAVPlayerOnly()
+                self?.finishWordPlayback()
             }
         }
         avPlayer.play()
@@ -80,11 +102,40 @@ public final class WordPronunciationPlayer {
         stopAVPlayerOnly()
     }
 
+    private func finishWordPlayback() {
+        guard player != nil
+            || endObserver != nil
+            || failedObserver != nil
+            || stalledObserver != nil
+            || itemStatusObservation != nil
+        else {
+            return
+        }
+        stopAVPlayerOnly()
+        notifyWordEndedToEngine()
+    }
+
+    private func notifyWordEndedToEngine() {
+        if let eng = activeEngine, let endTransition = try? eng.audioOnWordEnded() {
+            BayaanAudioSessionCoordinator.shared.applyOwnedEffects(from: endTransition)
+        }
+    }
+
     private func stopAVPlayerOnly() {
         if let observer = endObserver {
             NotificationCenter.default.removeObserver(observer)
             endObserver = nil
         }
+        if let observer = failedObserver {
+            NotificationCenter.default.removeObserver(observer)
+            failedObserver = nil
+        }
+        if let observer = stalledObserver {
+            NotificationCenter.default.removeObserver(observer)
+            stalledObserver = nil
+        }
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
         player?.pause()
         player = nil
     }

@@ -2172,15 +2172,23 @@ public final class LiveRustMushafStudyDataSource: MushafStudyDataSource, @unchec
             )
         }
         // Populate classical I'rab, Gharib, and Rasm source citations directly from Rust DBs.
-        var seenIds: Set<UInt32> = []
+        // Each SQLite DB (`gharib-v1.db`, `rasm-v1.db`, `irab-v1.db`) has its own independent
+        // `id` sequence starting at 1, so deduplicate strictly per `(sourceKind, id)` so no
+        // Rasm or I'rab source citation is ever silently dropped on ID collision with Gharib.
+        // Keep Gharib sources first so any legacy ID-only lookup resolves Gharib deterministically.
+        struct SourceDedupKey: Hashable {
+            let kind: UInt8
+            let id: UInt32
+        }
+        var seenKeys: Set<SourceDedupKey> = []
         var sources: [WordStudySourceModel] = []
-        for s in getGharibSources() where seenIds.insert(s.id).inserted {
+        for s in getGharibSources() where seenKeys.insert(SourceDedupKey(kind: 0, id: s.id)).inserted {
             sources.append(s)
         }
-        for s in getRasmSources() where seenIds.insert(s.id).inserted {
+        for s in getRasmSources() where seenKeys.insert(SourceDedupKey(kind: 1, id: s.id)).inserted {
             sources.append(s)
         }
-        for (idx, passage) in irabPassages.enumerated() where seenIds.insert(passage.bookId).inserted {
+        for (idx, passage) in irabPassages.enumerated() where seenKeys.insert(SourceDedupKey(kind: 2, id: passage.bookId)).inserted {
             sources.append(
                 WordStudySourceModel(
                     id: passage.bookId,
