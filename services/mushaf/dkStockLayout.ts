@@ -157,27 +157,33 @@ const STOCK_LINE_WIDTHS: Readonly<Record<string, number>> = {
 
 /**
  * The same widths for the lines of the 1441H print (Madani 1441), which
- * centres the same 30 lines. 27 hold the same words as in the 1421H layout
- * and keep their widths. The other three begin one word later: the 1421H
- * line opens with the end mark of the verse before (۝٦١, ۝٩, ۝٥), which the
- * 1441H print sets at the end of the line above. No rendering of these lines
- * in this typeface exists to measure, so their widths are derived: each is
- * the width of the line's words set with the spaces of the 1421H line at its
- * width, unnarrowed, to a hundredth; that is the 1421H line less the mark and
- * the space after it. The print bears them out to within two hundredths: its
- * own widths of these lines (0.5194, 0.7131 and 0.8494 of a full line of the
- * page), times 0.924, the middle ratio of a stock width to the print width
- * over the 14 centred lines after page 2 whose words did not move (the upper
- * of the two middle values; they run from 0.869 to 0.971), give 0.480, 0.659
- * and 0.785. With every print width taken to three decimals, as first
- * reported, these lines are 0.519, 0.713 and 0.849, the ratio is 0.9236, and
- * they give 0.479, 0.659 and 0.784: only the rounding of the inputs differs.
+ * centres the same 30 lines. Its pages draw them narrower than the 1421H
+ * layout does, so the 17 after page 2 take widths of their own, measured on
+ * reference renderings of all 604 pages of the 1441H print in this
+ * typeface (2026-12-15): each is the line's ink width as a share of a full
+ * line, to a hundredth. With them every centred line meets the reference
+ * to within 0.5% of the line width, word by word. The 13 lines of pages 1
+ * and 2 keep their 1421H widths.
  */
 const STOCK_LINE_WIDTHS_1441: Readonly<Record<string, number>> = {
   ...STOCK_LINE_WIDTHS,
-  '528:9': 0.48,
-  '600:10': 0.64,
-  '602:11': 0.79,
+  '255:2': 0.68,
+  '528:9': 0.45,
+  '534:6': 0.66,
+  '545:6': 0.66,
+  '586:1': 0.78,
+  '593:2': 0.74,
+  '594:5': 0.62,
+  '600:10': 0.63,
+  '602:5': 0.54,
+  '602:11': 0.73,
+  '602:15': 0.45,
+  '603:10': 0.57,
+  '603:15': 0.54,
+  '604:4': 0.48,
+  '604:9': 0.48,
+  '604:14': 0.58,
+  '604:15': 0.43,
 };
 
 /** A stock line's width as a share of the full line: 1 unless the table of
