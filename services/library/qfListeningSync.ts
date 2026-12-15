@@ -168,11 +168,15 @@ export async function claimListeningShare(
   storage: QfListeningSyncStorage,
   accountId: string,
   today: number,
+  isSignedIn: () => boolean,
 ): Promise<number> {
   const owner = await storage.owner();
   if (owner?.accountId === accountId) return owner.since;
   const since = today + 1;
   await storage.setOwner({accountId, since});
+  // A sign-out that landed during the claim released the owner before this
+  // write put it back; release it again.
+  if (!isSignedIn()) await storage.releaseOwner();
   return since;
 }
 

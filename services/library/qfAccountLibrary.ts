@@ -1,5 +1,6 @@
 // @ai-generated
 import type {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore'; // @ai
 import {
   offeredContentStorage,
   syncInstalledContent,
@@ -68,6 +69,13 @@ export async function syncAccountLibrary(
     listeningDeps.storage,
     input.accountId,
     listeningDeps.today(),
+    () => {
+      const auth = useBayaanAuthStore.getState();
+      return (
+        auth.status === 'authenticated' &&
+        auth.profile?.accountId === input.accountId
+      );
+    },
   );
   if (!input.isCurrent()) return {rerun: false, unavailable: []};
   // @ai-end

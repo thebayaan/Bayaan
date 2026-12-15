@@ -273,7 +273,12 @@ function device(
         accountId,
         sessionToken: 't',
         isCurrent: () => true,
-        since: await claimListeningShare(deps.storage, accountId, today),
+        since: await claimListeningShare(
+          deps.storage,
+          accountId,
+          today,
+          () => true,
+        ),
       }),
   };
 }
@@ -600,6 +605,22 @@ describe('signing in and out', () => {
     await a.sync();
     expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
     expect(a.owner()).toEqual({accountId: 'acct', since: DAY + 3});
+  });
+
+  it('does not recreate the owner when sign-out lands during a claim', async () => {
+    const store = memoryStore();
+    const storage = createQfListeningSyncStorage(store);
+    let signedIn = true;
+    const read = storage.owner;
+    storage.owner = async () => {
+      const owner = await read();
+      // Sign-out releases the owner after the claim read it.
+      signedIn = false;
+      await storage.releaseOwner();
+      return owner;
+    };
+    await claimListeningShare(storage, 'acct', DAY, () => signedIn);
+    expect(store.map.has('qf-listening-owner-v1')).toBe(false);
   });
 
   it.each(['signed_out', 'error'] as const)(
