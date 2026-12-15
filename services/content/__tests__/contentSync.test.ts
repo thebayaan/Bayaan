@@ -5,6 +5,7 @@ import {
 } from '../contentApi';
 import {
   createMemoryContentRegistry,
+  emptyRow, // @ai
   type ContentRegistry,
 } from '../contentRegistry';
 import {kindForKey} from '../contentKeys'; // @ai
@@ -608,21 +609,82 @@ describe('getOfferedTafsirIds', () => {
 });
 
 // @ai-start
-it('requests and installs the Hafs edition independently of word by word when enabled', async () => {
-  const flag = process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
-  process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
+describe('automatic Hafs installs', () => {
   const key = 'qf:quran_core:1';
   const install = jest.fn().mockResolvedValue(undefined);
-  jest.doMock('../hafsText', () => ({
-    HAFS_KEY: key,
-    hasInstalledHafs: () => install.mock.calls.length > 0,
-    hafsInstaller: {
-      kind: 'hafs_text',
-      supportsSchemaVersion: () => true,
-      install,
-    },
-  }));
-  try {
+  const remove = jest.fn().mockResolvedValue(undefined);
+  let installed = false;
+  const flag = process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+  beforeEach(() => {
+    installed = false;
+    install.mockClear();
+    remove.mockClear();
+    process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
+    jest.doMock('../hafsText', () => ({
+      HAFS_KEY: key,
+      hasInstalledHafs: () => installed || install.mock.calls.length > 0,
+      hafsInstaller: {
+        kind: 'hafs_text',
+        supportsSchemaVersion: () => true,
+        install,
+        remove,
+        onWithdrawn: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+  });
+  afterEach(() => {
+    jest.dontMock('../hafsText');
+    if (flag === undefined) delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+    else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
+  });
+
+  it('keeps installed text through a reduced manifest and silently handles a real withdrawal', async () => {
+    installed = true;
+    const row = {...emptyRow(key, 'hafs_text'), version: 3};
+    await mockState.registry.upsert(row);
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
+      .mockResolvedValueOnce(ok([entry(KEY)]))
+      .mockResolvedValue(ok([entry(KEY), entry(key, 'withdrawn')]));
+    const sync = load();
+    await sync.initContentSync(host);
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(2);
+    expect(await mockState.registry.get(key)).toEqual(row);
+    expect(remove).not.toHaveBeenCalled();
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    expect(mockState.notify).not.toHaveBeenCalled();
+    sync.teardownContentSync();
+  });
+
+  it('keeps the retry deadline when a registered cache is unreadable', async () => {
+    const retry = {failures: 2, next_retry_at: mockState.now + HOUR};
+    await mockState.registry.upsert({
+      ...emptyRow(key, 'hafs_text'),
+      version: 3,
+      ...retry,
+    });
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      version: 0,
+      ...retry,
+    });
+    expect(install).not.toHaveBeenCalled();
+    mockState.now += HOUR;
+    foreground();
+    await settle();
+    expect(install).toHaveBeenCalledTimes(1);
+    sync.teardownContentSync();
+  });
+
+  it('requests and installs the Hafs edition independently of word by word when enabled', async () => {
     mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
     const sync = load();
     await sync.initContentSync(host);
@@ -633,11 +695,7 @@ it('requests and installs the Hafs edition independently of word by word when en
       version: 3,
     });
     sync.teardownContentSync();
-  } finally {
-    jest.dontMock('../hafsText');
-    if (flag === undefined) delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
-    else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
-  }
+  });
 });
 // @ai-end
 

@@ -1,6 +1,10 @@
 import type {ContentApi} from './contentApi';
 import {keyFor, kindForKey} from './contentKeys';
-import {emptyRow, type ContentRegistry} from './contentRegistry';
+import {
+  emptyRow,
+  type ContentRegistry,
+  type ContentState,
+} from './contentRegistry'; // @ai
 import type {
   ContentEnvelope,
   ContentInstaller,
@@ -205,7 +209,8 @@ async function purge(
   await installer.onWithdrawn(row.key);
   // A legacy copy the catalog no longer lists was never withdrawn by its
   // publisher, so it is removed without the withdrawal notice.
-  const silent = row.legacy && entry?.status !== 'withdrawn';
+  const silent =
+    row.kind === 'hafs_text' || (row.legacy && entry?.status !== 'withdrawn'); // @ai
   if (!silent && !row.withdrawal_notified) {
     deps.notify({
       key: row.key,
@@ -286,17 +291,27 @@ export async function networkAllowsAutoInstall(
 
 type ManifestSource =
   | {status: 'error'}
-  | {status: 'not_modified'; manifest: Manifest | null}
-  | {status: 'ok'; manifest: Manifest};
+  | {status: 'not_modified'; manifest: Manifest | null; kinds: ContentKind[]} // @ai
+  | {status: 'ok'; manifest: Manifest; kinds: ContentKind[]}; // @ai
+
+// @ai-start
+// A reduced catalog is current for scheduling, but only its own request can
+// reuse its ETag. Probe for Hafs support again on the next daily check.
+const HAFS_UNSUPPORTED = '!hafs_text,';
+// @ai-end
 
 async function loadManifest(
   deps: EngineDeps,
   kinds: ContentKind[],
-  etag: string | null,
-  cached: Manifest | null,
-): Promise<ManifestSource> {
-  const result = await deps.api.fetchManifest(kinds, etag);
   // @ai-start
+  state: ContentState | null,
+  fallback = false,
+): Promise<ManifestSource> {
+  const signature = (fallback ? HAFS_UNSUPPORTED : '') + kindsSignature(kinds);
+  const same = state?.manifestKinds === signature;
+  const etag = same ? state.manifestEtag : null;
+  const cached = same ? state.manifest : null;
+  const result = await deps.api.fetchManifest(kinds, etag);
   // A backend predating this optional kind rejects the whole request. Retry
   // without it rather than block tafsir, translations or word by word.
   if (
@@ -308,8 +323,8 @@ async function loadManifest(
     return loadManifest(
       deps,
       kinds.filter(kind => kind !== 'hafs_text'),
-      null,
-      null,
+      state,
+      true,
     );
   }
   // @ai-end
@@ -318,15 +333,16 @@ async function loadManifest(
     await deps.registry.setState({
       manifestEtag: result.etag,
       manifest: result.manifest,
-      manifestKinds: kindsSignature(kinds),
+      manifestKinds: signature, // @ai
       lastCheckedAt: deps.now(),
     });
-    return {status: 'ok', manifest: result.manifest};
+    return {status: 'ok', manifest: result.manifest, kinds}; // @ai
   }
   // A 304 without a cached body: refetch once without If-None-Match.
-  if (!cached && etag !== null) return loadManifest(deps, kinds, null, null);
+  if (!cached && etag !== null)
+    return loadManifest(deps, kinds, null, fallback); // @ai
   await deps.registry.setState({lastCheckedAt: deps.now()});
-  return {status: 'not_modified', manifest: cached};
+  return {status: 'not_modified', manifest: cached, kinds}; // @ai
 }
 
 // How the requested kinds are recorded next to the cached manifest.
@@ -347,7 +363,15 @@ export async function runContentCheck(
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
-  const kindsChanged = state.manifestKinds !== kindsSignature(kinds);
+  // @ai-start
+  const fallbackMatches =
+    kinds.includes('hafs_text') &&
+    state.manifestKinds ===
+      HAFS_UNSUPPORTED +
+        kindsSignature(kinds.filter(kind => kind !== 'hafs_text'));
+  const kindsChanged =
+    !fallbackMatches && state.manifestKinds !== kindsSignature(kinds);
+  // @ai-end
   if (
     !opts.force &&
     !kindsChanged &&
@@ -355,12 +379,7 @@ export async function runContentCheck(
   )
     return 'skipped_recent';
 
-  const source = await loadManifest(
-    deps,
-    kinds,
-    kindsChanged ? null : state.manifestEtag,
-    kindsChanged ? null : state.manifest,
-  );
+  const source = await loadManifest(deps, kinds, state); // @ai
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
   if (!manifest) return 'not_modified';
@@ -377,7 +396,8 @@ export async function runContentCheck(
   }
   for (const row of await deps.registry.list()) {
     const installer = deps.installers[row.kind];
-    if (!installer || row.user_removed) continue;
+    if (!installer || row.user_removed || !source.kinds.includes(row.kind))
+      continue; // @ai
     try {
       await applyRow(deps, installer, row, entries.get(row.key), onWifi);
     } catch (error) {

@@ -82,6 +82,16 @@ it('selects one exact edition per launch without replacing bundled metadata', as
   expect(load().hasInstalledHafs()).toBe(false);
 });
 
+it('keeps Second Look word numbers on the bundle when synced text differs', () => {
+  mockCache = JSON.stringify(rows);
+  expect(load().hafsText('1:1')).toBe(changed);
+  const {ayahLetters, lettersOf} =
+    require('@/services/recitation/secondLook/ayahLetters') as typeof import('@/services/recitation/secondLook/ayahLetters');
+  expect(ayahLetters(1, 1)).toEqual(
+    Object.values(bundled)[0].text.split(/\s+/).map(lettersOf).filter(Boolean),
+  );
+});
+
 it('rejects incomplete or damaged downloads without replacing a good copy', async () => {
   const saved = JSON.stringify(rows);
   mockCache = saved;

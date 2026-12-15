@@ -244,8 +244,13 @@ async function installHafs(active: EngineDeps): Promise<void> {
   if (!installer) return;
   const {HAFS_KEY, hasInstalledHafs} =
     require('./hafsText') as typeof import('./hafsText');
-  const {manifest} = await active.registry.getState();
-  if (!manifest || manifest.paused) return;
+  const {manifest, manifestKinds} = await active.registry.getState();
+  if (
+    !manifest ||
+    manifest.paused ||
+    !manifestKinds?.split(',').includes('hafs_text')
+  )
+    return;
   const entry = manifest.resources.find(item => item.key === HAFS_KEY);
   if (!entry || entry.status === 'withdrawn') {
     // Also cover a crash between replacing the cache and updating the registry.
@@ -257,7 +262,13 @@ async function installHafs(active: EngineDeps): Promise<void> {
   if (row?.user_removed || (row?.version && hasInstalledHafs())) return;
   if (!(await networkAllowsAutoInstall(entry.bytes, active.isOnWifi))) return;
   // An unreadable or lost cache must not leave the registry permanently current.
-  if (row?.version) await active.registry.delete(HAFS_KEY);
+  if (row?.version)
+    await active.registry.upsert({
+      ...row,
+      version: 0,
+      sha256: null,
+      installed_at: null,
+    });
   await installOnce(active, HAFS_KEY, 'hafs_text');
 }
 // @ai-end

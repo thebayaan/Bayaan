@@ -112,7 +112,16 @@ describe('content engine against backend contract fixtures', () => {
     fetchManifest.mockResolvedValueOnce({status: 'error', reason: 'http_400'});
     expect(await runContentCheck(deps)).toBe('applied');
     expect(fetchManifest.mock.calls[0][0]).toContain('hafs_text');
-    expect(fetchManifest.mock.calls[1][0]).not.toContain('hafs_text');
+    const reduced = fetchManifest.mock.calls[1][0];
+    expect(reduced).not.toContain('hafs_text');
+    expect(await runContentCheck(deps)).toBe('skipped_recent');
+    expect(fetchManifest).toHaveBeenCalledTimes(2);
+    fetchManifest
+      .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
+      .mockResolvedValueOnce({status: 'not_modified'});
+    expect(await runContentCheck(deps, {force: true})).toBe('not_modified');
+    expect(fetchManifest.mock.calls[2][1]).toBeNull();
+    expect(fetchManifest).toHaveBeenLastCalledWith(reduced, '"contract"');
   });
   // @ai-end
 
