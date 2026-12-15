@@ -76,6 +76,8 @@ export function SurahsPhoneView({
   // back there on Cancel instead of staying where the last result was.
   const listRef = useRef<FlashListRef<SurahListItem>>(null);
   const scrollY = useRef(0);
+  // The offset at rest at the very top (negative under an inset bar).
+  const topOffset = useRef(Number.POSITIVE_INFINITY);
   const scrollBeforeSearch = useRef<number | null>(null);
   const startSearching = useCallback(() => {
     if (scrollBeforeSearch.current === null) {
@@ -88,12 +90,14 @@ export function SurahsPhoneView({
     setQuery('');
     const offset = scrollBeforeSearch.current;
     scrollBeforeSearch.current = null;
-    if (offset !== null) {
-      // After the full list has rendered again.
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() =>
-          listRef.current?.scrollToOffset({offset, animated: false}),
-        ),
+    // Started at the top: leave it to the system, which puts the list back
+    // under the bar once Cancel's animation ends. Restoring the raw offset
+    // there left the Continue reading card half under the bar.
+    if (offset !== null && offset > topOffset.current + 2) {
+      // After Cancel's bar animation and the full list's render.
+      setTimeout(
+        () => listRef.current?.scrollToOffset({offset, animated: false}),
+        400,
       );
     }
   }, []);
@@ -312,7 +316,9 @@ export function SurahsPhoneView({
         data={data}
         onScroll={event => {
           if (scrollBeforeSearch.current === null) {
-            scrollY.current = event.nativeEvent.contentOffset.y;
+            const y = event.nativeEvent.contentOffset.y;
+            scrollY.current = y;
+            if (y < topOffset.current) topOffset.current = y;
           }
         }}
         scrollEventThrottle={32}
