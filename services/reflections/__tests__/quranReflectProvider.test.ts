@@ -180,14 +180,21 @@ describe('createQuranReflectProvider', () => {
     await expect(provider(1, 3)).rejects.toMatchObject({code: 'malformed'});
   });
 
-  it('rejects a response over the byte cap', async () => {
+  it("caps responses at the backend's 2 MiB feed cap", async () => {
     const {provider} = setup([
       () =>
         respond({data: {reflections: []}}, 200, {
-          'Content-Length': String(1024 * 1024),
+          'Content-Length': String(2 * 1024 * 1024 + 1),
+        }),
+      () =>
+        respond(pageBody(), 200, {
+          'Content-Length': String(2 * 1024 * 1024),
         }),
     ]);
     await expect(provider(1, 1)).rejects.toMatchObject({code: 'malformed'});
+    await expect(
+      provider(1, 1, undefined, {refresh: true}),
+    ).resolves.toHaveLength(1);
   });
 
   it('does not cache a failure: the ayah is asked again after the pause', async () => {
@@ -390,5 +397,136 @@ describe('createQuranReflectProvider', () => {
     expect(isQuranReflectConfigured()).toBe(false);
     mockAuthConfig.apiUrl = 'https://bff.bayaan.test/';
     expect(isQuranReflectConfigured()).toBe(true);
+  });
+
+  /** A provider whose requests wait until released, one per call. */
+  function heldProvider(clock = {now: 0}) {
+    const releases: Array<(response: Response) => void> = [];
+    const order: string[] = [];
+    const fetchImpl = jest.fn((url: string) => {
+      order.push(new URL(url).searchParams.get('verse_key') ?? '');
+      return new Promise<Response>(resolve => {
+        releases.push(resolve);
+      });
+    });
+    const provider = createQuranReflectProvider({
+      fetchImpl,
+      now: () => clock.now,
+      resolveBase: () => 'https://api.bayaan.test',
+      apiKey: () => 'key',
+    });
+    return {provider, fetchImpl, releases, order, clock};
+  }
+
+  it("moves an ayah's queued inline request to the front for the popup, past the pause", async () => {
+    const {provider, fetchImpl, releases, order} = heldProvider();
+    const running = [1, 2, 3].map(ayah =>
+      provider(1, ayah).catch((cause: {code?: string}) => cause.code),
+    );
+    const queuedCard = provider(1, 4).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    const otherCard = provider(1, 5).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    const lastCard = provider(1, 6).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    await flush();
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_CONCURRENT_REQUESTS);
+
+    // The reader opens 1:6's popup while its card's request is queued last.
+    const popup = provider(1, 6, undefined, {refresh: true});
+    // A failure pauses passive requests before any slot frees.
+    releases.shift()?.(
+      new Response(JSON.stringify({error: {code: 'QF_UNAVAILABLE'}}), {
+        status: 503,
+      }),
+    );
+    await flush();
+    expect(order).toEqual(['1:1', '1:2', '1:3', '1:6']);
+    releases.shift()?.(new Response(pageBody()));
+    releases.shift()?.(new Response(pageBody()));
+    releases.shift()?.(new Response(pageBody()));
+    await expect(popup).resolves.toEqual([reflection]);
+    await expect(lastCard).resolves.toEqual([reflection]);
+    await expect(queuedCard).resolves.toBe('paused');
+    await expect(otherCard).resolves.toBe('paused');
+    await expect(Promise.all(running)).resolves.toEqual([
+      'unavailable',
+      [reflection],
+      [reflection],
+    ]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it('drops a queued inline request once every card asking for it aborts', async () => {
+    const {provider, fetchImpl, releases, order} = heldProvider();
+    [1, 2, 3].forEach(ayah => {
+      provider(1, ayah).catch(() => undefined);
+    });
+    const first = new AbortController();
+    const second = new AbortController();
+    const left = provider(1, 4, undefined, {signal: first.signal}).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    const stillShown = provider(1, 4, undefined, {signal: second.signal});
+    const gone = new AbortController();
+    const dropped = provider(1, 5, undefined, {signal: gone.signal}).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    await flush();
+
+    first.abort();
+    gone.abort();
+    await expect(dropped).resolves.toBe('aborted');
+    for (let index = 0; index < 4; index += 1) {
+      releases.shift()?.(new Response(pageBody()));
+      await flush();
+    }
+    await expect(stillShown).resolves.toEqual([reflection]);
+    await expect(left).resolves.toEqual([reflection]);
+    expect(order).toEqual(['1:1', '1:2', '1:3', '1:4']);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    // An abort is not a failure: nothing is paused.
+    releases.length = 0;
+    const next = provider(1, 7);
+    await flush();
+    releases.shift()?.(new Response(pageBody()));
+    await expect(next).resolves.toEqual([reflection]);
+  });
+
+  it('tells a failed caller when the pause ends, with one shared signal', async () => {
+    jest.useFakeTimers();
+    try {
+      const clock = {now: 0};
+      const {provider} = setup([failure(503), page()], clock);
+      type Failure = {code?: string; resumed?: Promise<void>};
+      const failed = (await provider(1, 1).catch(
+        (cause: Failure) => cause,
+      )) as Failure;
+      const paused = (await provider(1, 2).catch(
+        (cause: Failure) => cause,
+      )) as Failure;
+      expect(paused).toMatchObject({code: 'paused'});
+      expect(failed.resumed).toBeInstanceOf(Promise);
+      expect(paused.resumed).toBe(failed.resumed);
+
+      let resumed = false;
+      void failed.resumed?.then(() => {
+        resumed = true;
+      });
+      clock.now = DEFAULT_PAUSE_MS - 1;
+      jest.advanceTimersByTime(DEFAULT_PAUSE_MS - 1);
+      await Promise.resolve();
+      expect(resumed).toBe(false);
+      clock.now = DEFAULT_PAUSE_MS;
+      jest.advanceTimersByTime(1);
+      await Promise.resolve();
+      expect(resumed).toBe(true);
+      await expect(provider(1, 2)).resolves.toEqual([reflection]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

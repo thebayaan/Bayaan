@@ -14,11 +14,12 @@ import type {Theme} from '@/utils/themeUtils';
 import type {CommunityReflection} from '@/types/CommunityReflection';
 
 /**
- * Only web links may reach Linking.openURL: the URL comes from a provider,
- * so this blocks intent://, javascript:, file: and the like.
+ * Only https links may reach Linking.openURL, from the card and the popup
+ * alike: the URL comes from a provider, so this blocks http:, intent://,
+ * javascript:, file: and the like.
  */
 export function isWebReflectionUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url);
+  return /^https:\/\//i.test(url);
 }
 
 /**

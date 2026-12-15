@@ -38,7 +38,10 @@ import {
   LessonChip,
   openReflectionLabelKey,
 } from './reflectionCardParts';
-import type {CommunityReflection} from '@/types/CommunityReflection';
+import {
+  reflectionsResumeSignal,
+  type CommunityReflection,
+} from '@/types/CommunityReflection';
 
 /** How long a row must stay on screen before it asks for its reflection. */
 export const FETCH_DELAY_MS = 400;
@@ -67,32 +70,41 @@ export const QuranReflectAyahReflection: React.FC<
   const language = i18n.language;
   const key = `${verseKey}|${language}`;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // Bumped when the provider's pause ends, to ask again while still shown.
+  const [attempt, setAttempt] = useState(0);
   const answered = loaded?.key === key;
 
   // The wait runs only while the row is on screen: a row drawn ahead of the
   // reader, or one scrolled away before the wait ends, asks for nothing.
   // Only a successful answer (an empty one too) settles the ayah. A failure
-  // leaves it unanswered, and the next time the row is on screen it asks
-  // again; the provider's pause keeps that from becoming a request storm, and
-  // an answer the popup fetched meanwhile comes from its cache.
+  // leaves it unanswered: the row asks again the next time it is on screen,
+  // or, if it stays on screen (the paged reader), when the provider's pause
+  // ends (`resumed`). The pause keeps that from becoming a request storm, and
+  // an answer the popup fetched meanwhile comes from its cache. Leaving the
+  // screen aborts the request, so a queued one is never sent.
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
     if (!provider || !isVisible || answered) return;
     let current = true;
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      provider(surahNumber, ayahNumber, language)
+      provider(surahNumber, ayahNumber, language, {signal: controller.signal})
         .then(reflections => {
           if (current) setLoaded({key, reflection: reflections[0] ?? null});
         })
-        .catch(() => {
-          // Unanswered: render nothing now, ask on the next visible wait.
+        .catch((cause: unknown) => {
+          // Unanswered: render nothing now; ask again as above.
+          reflectionsResumeSignal(cause)?.then(() => {
+            if (current) setAttempt(value => value + 1);
+          });
         });
     }, FETCH_DELAY_MS);
     return () => {
       current = false;
       clearTimeout(timer);
+      controller.abort();
     };
-  }, [surahNumber, ayahNumber, language, key, isVisible, answered]);
+  }, [surahNumber, ayahNumber, language, key, isVisible, answered, attempt]);
 
   // A recycled row keeps the previous ayah's state until its own answer lands.
   const reflection = loaded?.key === key ? loaded.reflection : null;

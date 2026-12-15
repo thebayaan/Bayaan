@@ -204,7 +204,9 @@ it('shows the top reflection with its author and a QuranReflect link', async () 
   ]);
   const tree = await render(1, 1);
 
-  expect(mockProvider).toHaveBeenCalledWith(1, 1, 'en');
+  expect(mockProvider).toHaveBeenCalledWith(1, 1, 'en', {
+    signal: expect.any(AbortSignal),
+  });
   expect(texts(tree)).toEqual([
     'Reflection',
     'Imagine sitting in a room that has no internet connection.',
@@ -346,7 +348,9 @@ it('asks again in the new language after a language change', async () => {
     tree = TestRenderer.create(visibleCard(1, true));
   });
   await dwell();
-  expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'en');
+  expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'en', {
+    signal: expect.any(AbortSignal),
+  });
 
   mockProvider.mockResolvedValue([reflection({body: 'بالعربية'})]);
   try {
@@ -356,7 +360,9 @@ it('asks again in the new language after a language change', async () => {
     // Until the new answer lands, the old language's reflection is gone.
     expect(tree.toJSON()).toBeNull();
     await dwell();
-    expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'ar');
+    expect(mockProvider).toHaveBeenLastCalledWith(1, 1, 'ar', {
+      signal: expect.any(AbortSignal),
+    });
     expect(texts(tree)).toContain('بالعربية');
   } finally {
     await act(async () => {
@@ -469,18 +475,92 @@ it("never shows the previous ayah's reflection in a recycled row", async () => {
   expect(texts(tree)).not.toContain('Stale ayah 255');
 });
 
-it('opens http and https links alike', async () => {
+it('opens https links only, not http ones', async () => {
   mockProvider.mockResolvedValue([
     reflection({url: 'http://quranreflect.com/posts/10023'}),
   ]);
   const tree = await render(1, 2);
-  const link = tree.root.findByProps({accessibilityRole: 'link'});
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  act(() => {
-    link.props.onPress();
+  expect(tree.root.findAllByProps({accessibilityRole: 'link'})).toHaveLength(0);
+  const card = tree.root.findByProps({accessible: false});
+  expect(card.props.disabled).toBe(true);
+});
+
+it('aborts its request when the row leaves the screen or unmounts', async () => {
+  mockProvider.mockReturnValue(new Promise(() => undefined));
+  let tree!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = TestRenderer.create(
+      <QuranReflectAyahReflection surahNumber={1} ayahNumber={1} />,
+    );
   });
-  expect(openURL).toHaveBeenCalledWith('http://quranreflect.com/posts/10023');
-  openURL.mockRestore();
+  await dwell();
+  const first = mockProvider.mock.calls[0]?.[3]?.signal;
+  expect(first?.aborted).toBe(false);
+  await act(async () => {
+    tree.update(
+      <QuranReflectAyahReflection
+        surahNumber={1}
+        ayahNumber={1}
+        isVisible={false}
+      />,
+    );
+  });
+  expect(first?.aborted).toBe(true);
+
+  await act(async () => {
+    tree.update(<QuranReflectAyahReflection surahNumber={1} ayahNumber={1} />);
+  });
+  await dwell();
+  const second = mockProvider.mock.calls[1]?.[3]?.signal;
+  await act(async () => {
+    tree.unmount();
+  });
+  expect(second?.aborted).toBe(true);
+});
+
+it('asks again when the pause ends while the row stays on screen', async () => {
+  let resume!: () => void;
+  const resumed = new Promise<void>(resolve => {
+    resume = resolve;
+  });
+  mockProvider
+    .mockRejectedValueOnce(Object.assign(new Error('paused'), {resumed}))
+    .mockResolvedValueOnce([reflection({body: 'After the pause'})]);
+  const tree = await render(1, 3);
+  expect(tree.toJSON()).toBeNull();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    resume();
+  });
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(2);
+  expect(texts(tree)).toContain('After the pause');
+});
+
+it('does not ask again after the pause once the row has left the screen', async () => {
+  let resume!: () => void;
+  const resumed = new Promise<void>(resolve => {
+    resume = resolve;
+  });
+  mockProvider.mockRejectedValueOnce(
+    Object.assign(new Error('paused'), {resumed}),
+  );
+  const tree = await render(1, 4);
+  await act(async () => {
+    tree.update(
+      <QuranReflectAyahReflection
+        surahNumber={1}
+        ayahNumber={4}
+        isVisible={false}
+      />,
+    );
+  });
+  await act(async () => {
+    resume();
+  });
+  await dwell();
+  expect(mockProvider).toHaveBeenCalledTimes(1);
 });
 
 it('does not open a link that is not a web link', async () => {

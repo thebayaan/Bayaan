@@ -169,3 +169,12 @@ it('offers no link for a reflection without a web address', async () => {
   expect(tree.root.findAllByProps({accessibilityRole: 'link'})).toHaveLength(0);
   expect(tree.root.findByProps({accessible: false}).props.disabled).toBe(true);
 });
+
+it('offers no link for an http address, like the inline card', async () => {
+  mockProvider.mockResolvedValue([
+    {...reflection, url: 'http://quranreflect.com/posts/10023'},
+  ]);
+  const tree = await render();
+  expect(tree.root.findAllByProps({accessibilityRole: 'link'})).toHaveLength(0);
+  expect(tree.root.findByProps({accessible: false}).props.disabled).toBe(true);
+});

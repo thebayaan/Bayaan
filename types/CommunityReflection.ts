@@ -51,6 +51,12 @@ export interface CommunityReflectionsRequestOptions {
    * passive inline fetches, and ask again.
    */
   refresh?: boolean;
+  /**
+   * A passive caller (the inline card) aborts this when it no longer needs
+   * the answer (it unmounted or left the screen). A provider may then drop
+   * the request if it has not started; the call may reject.
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -60,6 +66,11 @@ export interface CommunityReflectionsRequestOptions {
 export interface CommunityReflectionsFailure extends Error {
   /** Asking again this session will not help (e.g. the service refused us). */
   final?: boolean;
+  /**
+   * The provider is pausing requests after a failure: this resolves when
+   * the pause ends, and a caller still showing the ayah may ask again then.
+   */
+  resumed?: Promise<void>;
 }
 
 /** Whether a provider's rejection says asking again cannot help. */
@@ -69,6 +80,13 @@ export function isFinalReflectionsFailure(cause: unknown): boolean {
     cause !== null &&
     (cause as Partial<CommunityReflectionsFailure>).final === true
   );
+}
+
+/** When a rejected caller may ask again, if the provider said. */
+export function reflectionsResumeSignal(cause: unknown): Promise<void> | null {
+  if (typeof cause !== 'object' || cause === null) return null;
+  const {resumed} = cause as Partial<CommunityReflectionsFailure>;
+  return resumed instanceof Promise ? resumed : null;
 }
 // @ai-end
 

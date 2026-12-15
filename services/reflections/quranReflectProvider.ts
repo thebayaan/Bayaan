@@ -25,7 +25,13 @@
  * - `stopped`: a refused API key, or a backend with reflections turned off,
  *   stops requests for the rest of the session (`final`).
  *
- * A request the reader made (`refresh`, from the popup) skips the pause.
+ * A request the reader made (`refresh`, from the popup) skips the pause,
+ * and moves an ayah's queued passive request to the front of the queue
+ * instead of waiting behind it. A passive caller may pass an `AbortSignal`:
+ * once every caller of a queued request has aborted (its card unmounted or
+ * left the screen), the request leaves the queue unsent. A failure during a
+ * pause carries `resumed`, which resolves when the pause ends, so a card
+ * still on screen asks again then (one timer per provider, none per card).
  *
  * The backend is the Quran Foundation BFF: `branding.qfBffBase`, else
  * EXPO_PUBLIC_BAYAAN_API_URL (`bayaanAuthConfig.apiUrl`).
@@ -44,7 +50,8 @@ import type {
 } from '@/types/CommunityReflection';
 
 const REQUEST_TIMEOUT_MS = 10_000;
-const MAX_RESPONSE_BYTES = 512 * 1024;
+/** The backend caps a feed page at 2 MiB; so does the app. */
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX_ENTRIES = 200;
 const PAGE_LIMIT = 10;
@@ -92,7 +99,9 @@ export type ReflectionsErrorCode =
   /** The request did not complete (network failure or timeout). */
   | 'network'
   /** The response was not a reflections page. */
-  | 'malformed';
+  | 'malformed'
+  /** Every caller of a queued passive request left before it started. */
+  | 'aborted';
 
 /** Asking again this session cannot help. */
 const FINAL_CODES: ReadonlySet<ReflectionsErrorCode> = new Set([
@@ -117,6 +126,9 @@ export class ReflectionsError
     this.name = 'ReflectionsError';
     this.final = FINAL_CODES.has(code);
   }
+
+  /** Set on a failure during a pause: resolves when the pause ends. */
+  resumed?: Promise<void>;
 }
 
 function readRetryAfterMs(response: Response): number | null {
@@ -186,6 +198,24 @@ export function reflectionLanguage(locale?: string): string {
   return SUPPORTED_LANGUAGES.has(primary) ? primary : FALLBACK_LANGUAGE;
 }
 
+interface Waiter {
+  resolve: () => void;
+  reject: (error: ReflectionsError) => void;
+}
+
+/** One ayah's request, shared by every caller asking while it runs. */
+interface Load {
+  promise: Promise<CommunityReflection[]>;
+  /** The reader asked for it: it skips the pause and queues first. */
+  refresh: boolean;
+  /** Set while it waits for a slot. */
+  waiter: Waiter | null;
+  /** A caller without an AbortSignal holds it until it settles. */
+  pinned: boolean;
+  /** Callers with a signal that has not aborted. */
+  holders: number;
+}
+
 export interface QuranReflectProviderOptions {
   fetchImpl?: BoundedFetch;
   now?: () => number;
@@ -205,29 +235,111 @@ export function createQuranReflectProvider(
     string,
     {expiresAt: number; reflections: CommunityReflection[]}
   >();
-  const inFlight = new Map<string, Promise<CommunityReflection[]>>();
   let stopped: ReflectionsError | null = null;
   let pausedUntil = 0;
+  let resume: Promise<void> | null = null;
   let active = 0;
-  const waiting: Array<() => void> = [];
+  const waiting: Waiter[] = [];
+  const inFlight = new Map<string, Load>();
 
   /** Waits for one of the request slots; the reader's requests go first. */
-  function acquireSlot(first: boolean): Promise<void> {
+  function acquireSlot(load: Load): Promise<void> {
     if (active < MAX_CONCURRENT_REQUESTS) {
       active += 1;
       return Promise.resolve();
     }
-    return new Promise(resolve => {
-      if (first) waiting.unshift(resolve);
-      else waiting.push(resolve);
+    return new Promise((resolve, reject) => {
+      const waiter: Waiter = {
+        resolve: () => {
+          load.waiter = null;
+          resolve();
+        },
+        reject: error => {
+          load.waiter = null;
+          reject(error);
+        },
+      };
+      load.waiter = waiter;
+      if (load.refresh) waiting.unshift(waiter);
+      else waiting.push(waiter);
     });
+  }
+
+  function unqueue(waiter: Waiter): void {
+    const index = waiting.indexOf(waiter);
+    if (index >= 0) waiting.splice(index, 1);
   }
 
   function releaseSlot(): void {
     const next = waiting.shift();
     // The slot passes straight to the next request, so `active` stays.
-    if (next) next();
+    if (next) next.resolve();
     else active -= 1;
+  }
+
+  /** The reader asked for an ayah whose passive request is queued. */
+  function promote(load: Load): void {
+    load.refresh = true;
+    const {waiter} = load;
+    if (!waiter) return;
+    unqueue(waiter);
+    waiting.unshift(waiter);
+  }
+
+  /** Counts a caller; one without a signal holds the request for good. */
+  function hold(load: Load, signal: AbortSignal | undefined): void {
+    if (!signal) {
+      load.pinned = true;
+      return;
+    }
+    if (signal.aborted) return;
+    load.holders += 1;
+    signal.addEventListener(
+      'abort',
+      () => {
+        load.holders -= 1;
+        const {waiter} = load;
+        if (waiter && !load.refresh && !load.pinned && load.holders === 0) {
+          unqueue(waiter);
+          waiter.reject(new ReflectionsError('aborted'));
+        }
+      },
+      {once: true},
+    );
+  }
+
+  /** Resolves when the current pause ends; one timer however many wait. */
+  function whenResumed(): Promise<void> {
+    resume ??= new Promise(resolve => {
+      const check = () => {
+        const remaining = pausedUntil - now();
+        if (remaining > 0) {
+          setTimeout(check, remaining);
+          return;
+        }
+        resume = null;
+        resolve();
+      };
+      setTimeout(check, Math.max(0, pausedUntil - now()));
+    });
+    return resume;
+  }
+
+  /** Lets a caller still showing the ayah ask again when the pause ends. */
+  function withResume(
+    promise: Promise<CommunityReflection[]>,
+  ): Promise<CommunityReflection[]> {
+    return promise.catch((cause: unknown) => {
+      if (
+        cause instanceof ReflectionsError &&
+        !cause.final &&
+        cause.code !== 'aborted' &&
+        pausedUntil > now()
+      ) {
+        cause.resumed = whenResumed();
+      }
+      throw cause;
+    });
   }
 
   /** Why a request may not go out now, or null when it may. */
@@ -302,15 +414,16 @@ export function createQuranReflectProvider(
   }
 
   async function load(
+    entry: Load,
     base: string,
     verseKey: string,
     language: string,
-    refresh: boolean,
   ): Promise<CommunityReflection[]> {
-    await acquireSlot(refresh);
+    // An abandoned queued request rejects here, before it holds a slot.
+    await acquireSlot(entry);
     try {
       // A failure while this one waited may have paused or stopped requests.
-      const refusal = blocked(refresh);
+      const refusal = blocked(entry.refresh);
       if (refusal) throw refusal;
       return await request(base, verseKey, language);
     } catch (cause) {
@@ -327,6 +440,7 @@ export function createQuranReflectProvider(
 
   return (surahNumber, ayahNumber, locale, requestOptions) => {
     const refresh = requestOptions?.refresh === true;
+    const signal = requestOptions?.signal;
     const base = resolveBase();
     if (!base) return Promise.reject(new ReflectionsError('unconfigured'));
     const verseKey = `${surahNumber}:${ayahNumber}`;
@@ -337,17 +451,34 @@ export function createQuranReflectProvider(
       return Promise.resolve(cached.reflections);
     }
     const pending = inFlight.get(key);
-    if (pending) return pending;
+    if (pending) {
+      // The reader does not wait behind a queued passive request (nor get
+      // its "paused" refusal): it becomes the reader's request instead.
+      if (refresh) promote(pending);
+      hold(pending, signal);
+      return withResume(pending.promise);
+    }
+    if (signal?.aborted) {
+      return Promise.reject(new ReflectionsError('aborted'));
+    }
     const refusal = blocked(refresh);
-    if (refusal) return Promise.reject(refusal);
-    const next = load(base, verseKey, language, refresh)
+    if (refusal) return withResume(Promise.reject(refusal));
+    const entry: Load = {
+      promise: Promise.resolve([]),
+      refresh,
+      waiter: null,
+      pinned: false,
+      holders: 0,
+    };
+    hold(entry, signal);
+    entry.promise = load(entry, base, verseKey, language)
       .then(reflections => {
         remember(key, reflections);
         return reflections;
       })
       .finally(() => inFlight.delete(key));
-    inFlight.set(key, next);
-    return next;
+    inFlight.set(key, entry);
+    return withResume(entry.promise);
   };
 }
 
