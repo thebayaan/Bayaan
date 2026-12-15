@@ -1,6 +1,13 @@
 // @ai-generated
 import React, {useMemo} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import {useRouter} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
@@ -21,6 +28,14 @@ import {
 import {Theme} from '@/utils/themeUtils';
 import {flipX} from '@/utils/rtl';
 import {SearchField} from '@/components/search/SearchField'; // @ai
+// @ai-start: the + is a glass circle beside the glass search capsule
+import {GlassView} from 'expo-glass-effect';
+import {
+  USE_GLASS,
+  useGlassColorScheme,
+  useGlassTint,
+} from '@/hooks/useGlassProps';
+// @ai-end
 import type {CollectionCategory} from '@/components/collection/TabletCollectionHome';
 import {
   CollectionPreview,
@@ -110,18 +125,23 @@ export function CollectionHomeList({
               placeholder={t('collectionScreen.search.placeholder')}
             />
           </Pressable>
-          <Pressable
-            onPress={onAdd}
-            hitSlop={6}
-            style={({pressed}) => [styles.addButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel={t('collectionScreen.addToCollection')}>
-            <Feather
-              name="plus"
-              size={moderateScale(19)}
-              color={theme.colors.text}
-            />
-          </Pressable>
+          <AddButtonSurface style={styles.addButton}>
+            <Pressable
+              onPress={onAdd}
+              hitSlop={6}
+              style={({pressed}) => [
+                styles.addPress,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t('collectionScreen.addToCollection')}>
+              <Feather
+                name="plus"
+                size={moderateScale(19)}
+                color={theme.colors.text}
+              />
+            </Pressable>
+          </AddButtonSurface>
         </View>
       )}
 
@@ -212,7 +232,16 @@ const createStyles = (theme: Theme) =>
       borderRadius: '22@ms',
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
+      overflow: 'hidden',
+      backgroundColor: USE_GLASS
+        ? 'transparent'
+        : Color(theme.colors.text).alpha(0.07).string(),
+    },
+    addPress: {
+      flex: 1,
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     pressed: {opacity: 0.6},
     // @ai-start: the Settings grouped-list look
@@ -257,3 +286,38 @@ const createStyles = (theme: Theme) =>
       backgroundColor: groupedSeparatorColor(theme), // @ai
     },
   });
+
+// @ai-start
+/** The + button's circle: native glass on iOS 26, a soft fill elsewhere. */
+function AddButtonSurface({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  if (!USE_GLASS) return <View style={style}>{children}</View>;
+  return <GlassAddSurface style={style}>{children}</GlassAddSurface>;
+}
+
+function GlassAddSurface({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const colorScheme = useGlassColorScheme();
+  const tintColor = useGlassTint();
+  return (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme={colorScheme}
+      tintColor={tintColor}
+      isInteractive
+      style={style}>
+      {children}
+    </GlassView>
+  );
+}
+// @ai-end
