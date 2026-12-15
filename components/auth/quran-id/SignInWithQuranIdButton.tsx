@@ -1,7 +1,6 @@
 // @ai-generated
-import React, {useEffect, useState} from 'react';
+import React, {useState} from 'react';
 import {
-  AccessibilityInfo,
   ActivityIndicator,
   Pressable,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {useTranslation} from 'react-i18next';
+import {useReducedMotion} from 'react-native-reanimated';
 import {useTheme} from '@/hooks/useTheme';
 import {QuranIdArt} from './QuranIdArt';
 import type {QuranIdArtKey} from './quranIdArt';
@@ -38,7 +38,8 @@ interface SignInWithQuranIdButtonProps {
   /**
    * green: light surfaces and dark mode (the default). dark: light surfaces
    * where green competes. white: green, dark or busy surfaces. black:
-   * monochrome only. In dark mode, dark and black become green and white.
+   * monochrome only. The kit says never to put dark or black on a dark
+   * surface, so in dark mode they fall back to green and white.
    */
   variant?: QuranIdButtonVariant;
   /** lg 48pt (default), md 40pt, sm 32pt. */
@@ -50,32 +51,13 @@ interface SignInWithQuranIdButtonProps {
   testID?: string;
 }
 
-function useReduceMotion(): boolean {
-  const [reduceMotion, setReduceMotion] = useState(false);
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then(enabled => {
-        if (active) setReduceMotion(enabled);
-      })
-      .catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener(
-      'reduceMotionChanged',
-      setReduceMotion,
-    );
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-  return reduceMotion;
-}
-
 /**
  * The official "Sign in with Quran ID" button from the Quran Foundation
  * partner kit. The label is part of the artwork, so it is never set in an app
  * font, translated or restyled; only the press, disabled and loading states
- * are drawn around it.
+ * are drawn around it. The button keeps the kit's clear space (half the pill
+ * height) free on every side through its own margin, so callers should not
+ * add spacing of their own around it.
  */
 export const SignInWithQuranIdButton: React.FC<
   SignInWithQuranIdButtonProps
@@ -90,13 +72,17 @@ export const SignInWithQuranIdButton: React.FC<
 }) => {
   const {t} = useTranslation('common');
   const {theme, isDarkMode} = useTheme();
-  const reduceMotion = useReduceMotion();
+  // Read once at app start, like the app's other reduced-motion checks; a
+  // change in system settings applies after a restart.
+  const reduceMotion = useReducedMotion();
   const [focused, setFocused] = useState(false);
   const height = QURAN_ID_BUTTON_HEIGHT[size];
-  const art = ART[resolveQuranIdVariant(variant, Boolean(isDarkMode))];
+  const art = ART[resolveQuranIdVariant(variant, isDarkMode)];
   const inactive = disabled || loading;
-  // Keep the hit area at 44pt without growing the pill.
+  // Keep the hit area at 44pt without growing the pill. The tap padding sits
+  // inside the clear space, so the margin makes up only the rest of it.
   const padding = quranIdTapPadding(size);
+  const clearSpace = quranIdClearSpace(size);
   const ringInset = -(QURAN_ID_FOCUS_RING.offset + QURAN_ID_FOCUS_RING.width);
 
   return (
@@ -112,7 +98,15 @@ export const SignInWithQuranIdButton: React.FC<
       accessibilityLabel={t('quranId.signIn')}
       accessibilityLanguage="en"
       accessibilityState={{disabled: inactive, busy: loading}}
-      style={[styles.target, {paddingVertical: padding}, style]}>
+      style={[
+        styles.target,
+        {
+          paddingVertical: padding,
+          marginVertical: clearSpace - padding,
+          marginHorizontal: clearSpace,
+        },
+        style,
+      ]}>
       {({pressed}) => {
         const showPressed = pressed && !inactive;
         return (
@@ -164,7 +158,7 @@ export const SignInWithQuranIdButton: React.FC<
                 size="small"
                 color={theme.colors.text}
                 // Outside the pill's clear space, which nothing may enter.
-                style={[styles.spinner, {marginLeft: quranIdClearSpace(size)}]}
+                style={[styles.spinner, {marginLeft: clearSpace}]}
               />
             ) : null}
           </View>

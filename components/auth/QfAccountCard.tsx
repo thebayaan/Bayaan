@@ -18,18 +18,12 @@ import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
-import {QuranIdMark} from './quran-id/QuranIdMark'; // @ai
-import {SignInWithQuranIdButton} from './quran-id/SignInWithQuranIdButton'; // @ai
-import {quranIdClearSpace, quranIdTapPadding} from './quran-id/quranIdTokens'; // @ai
+// @ai-start
+import {QuranIdMark} from './quran-id/QuranIdMark';
+import {SignInWithQuranIdButton} from './quran-id/SignInWithQuranIdButton';
 
 // Side of the Quran ID mark beside the card title.
-const MARK_SIZE = 20; // @ai
-// @ai-start
-const SIGN_IN_SIZE = 'md';
-// The kit keeps half the button height clear around the pill. The button
-// already pads itself to the tap target, so only the rest is margin.
-const SIGN_IN_CLEARANCE =
-  quranIdClearSpace(SIGN_IN_SIZE) - quranIdTapPadding(SIGN_IN_SIZE);
+const MARK_SIZE = 20;
 // @ai-end
 
 // How long sign-out waits for queued edits to reach QF before purging.
@@ -175,10 +169,8 @@ export function QfAccountCard() {
             <Text style={styles.error}>{t('qfAccount.signInFailed')}</Text>
           ) : null}
           <SignInWithQuranIdButton
-            size={SIGN_IN_SIZE}
-            style={styles.signInButton}
+            size="md"
             onPress={signIn}
-            disabled={status === 'signing_in'}
             loading={status === 'signing_in'}
           />
         </>
@@ -220,13 +212,6 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Medium',
       color: theme.colors.error,
     },
-    // @ai-start
-    signInButton: {
-      marginTop: SIGN_IN_CLEARANCE,
-      // The card's own padding already counts towards the space below.
-      marginBottom: Math.max(0, SIGN_IN_CLEARANCE - moderateScale(14)),
-    },
-    // @ai-end
     button: {
       marginTop: moderateScale(12),
       alignItems: 'center',

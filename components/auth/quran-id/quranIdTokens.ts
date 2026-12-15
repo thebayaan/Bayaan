@@ -45,8 +45,9 @@ export const QURAN_ID_PRESSED_SCALE = 0.985;
 export const QURAN_ID_DISABLED_OPACITY = 0.5;
 
 /**
- * Dark and Black almost disappear on dark surfaces (1.14:1 and 1.22:1), so the
- * kit swaps them for Green and White in dark mode, as its entry card does.
+ * Dark and Black almost disappear on dark surfaces (1.14:1 and 1.22:1). The
+ * kit says never to use them there and recommends Green on dark (White is the
+ * alternative), so in dark mode this falls back to those two.
  */
 export function resolveQuranIdVariant(
   variant: QuranIdButtonVariant,

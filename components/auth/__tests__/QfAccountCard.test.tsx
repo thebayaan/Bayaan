@@ -91,9 +91,13 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 
+jest.mock('react-native-reanimated', () => ({
+  useReducedMotion: () => false,
+}));
+
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {Alert, StyleSheet} from 'react-native';
+import {Alert} from 'react-native';
 import {QfAccountCard} from '../QfAccountCard';
 import {QfSyncStatusRow} from '../QfSyncStatusRow';
 import {useQfSyncStore} from '@/store/qfSyncStore';
@@ -115,24 +119,17 @@ import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecyc
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 // @ai-start
-// The card's one button. SignInWithQuranIdButton passes onPress down to its
-// own Pressable, so count only press handlers with no pressable ancestor.
+// The card's one button: the Quran ID sign-in button by its testID when the
+// card is signed out, otherwise its only press handler (sign-out, retry).
 function findButton(screen: renderer.ReactTestRenderer) {
-  const hasOnPress = (node: renderer.ReactTestInstance) =>
-    typeof node.props.onPress === 'function';
-  const insidePressable = (node: renderer.ReactTestInstance) => {
-    for (let up = node.parent; up; up = up.parent) {
-      if (hasOnPress(up)) return true;
-    }
-    return false;
-  };
-  const buttons = screen.root.findAll(
-    node => hasOnPress(node) && !insidePressable(node),
+  const [signIn] = screen.root.findAll(
+    node =>
+      node.props.testID === 'sign-in-with-quran-id' &&
+      typeof node.props.onPress === 'function',
   );
-  if (buttons.length !== 1) {
-    throw new Error(`Expected one pressable button, found ${buttons.length}`);
-  }
-  return buttons[0];
+  return (
+    signIn ?? screen.root.find(node => typeof node.props.onPress === 'function')
+  );
 }
 // @ai-end
 
@@ -339,10 +336,6 @@ describe('QfAccountCard', () => {
         accessibilityLabel: 'Sign in with Quran ID',
       }).length,
     ).toBeGreaterThan(0);
-    // Half the 40pt pill clear above it: 18pt margin plus 2pt tap padding.
-    expect(
-      StyleSheet.flatten(findButton(renderedScreen).props.style).marginTop,
-    ).toBe(18);
     await act(async () => {
       renderedScreen.unmount();
     });

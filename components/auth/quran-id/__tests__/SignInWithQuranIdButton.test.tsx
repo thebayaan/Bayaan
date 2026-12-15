@@ -1,5 +1,10 @@
 // @ai-generated
 const mockTheme = {isDarkMode: false};
+const mockMotion = {reduced: false};
+
+jest.mock('react-native-reanimated', () => ({
+  useReducedMotion: () => mockMotion.reduced,
+}));
 
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
@@ -197,6 +202,38 @@ describe('SignInWithQuranIdButton', () => {
       {scale: 0.985},
     ]);
   });
+
+  it('darkens the pill without shrinking it when reduce motion is on', async () => {
+    mockMotion.reduced = true;
+    try {
+      const pressed = await renderPressed(await render({size: 'md'}));
+      expect(
+        pressed.root.findAllByProps({testID: 'sign-in-with-quran-id-pressed'}),
+      ).not.toHaveLength(0);
+      expect(
+        StyleSheet.flatten(artWrapper(pressed).props.style)?.transform,
+      ).toBeUndefined();
+    } finally {
+      mockMotion.reduced = false;
+    }
+  });
+
+  it.each([
+    ['lg', 24, 24],
+    ['md', 20, 18],
+    ['sm', 16, 10],
+  ] as const)(
+    'keeps half the %s pill height clear on every side',
+    async (size, clear, vertical) => {
+      const style = StyleSheet.flatten(
+        pressable(await render({size})).props.style,
+      );
+      // The tap padding inside the button counts towards the clear space.
+      expect(style.marginVertical + style.paddingVertical).toBe(clear);
+      expect(style.marginVertical).toBe(vertical);
+      expect(style.marginHorizontal).toBe(clear);
+    },
+  );
 
   it('keeps the spinner outside the clear space of half the pill height', async () => {
     const tree = await render({size: 'md', loading: true});
