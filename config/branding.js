@@ -9,6 +9,19 @@
  *
  * See docs/rfcs/007-app-layer-multi-tenancy.md for the design rationale.
  */
+// @ai-start
+/** Replaces a lazy getter on `target` with its resolved, plain value. */
+function resolveOnce(target, name, value) {
+  Object.defineProperty(target, name, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: false,
+  });
+  return value;
+}
+// @ai-end
+
 module.exports = {
   appName: 'Bayaan',
   appSlug: 'Bayaan',
@@ -58,21 +71,31 @@ module.exports = {
   // docs/rfcs/018-community-reflections-provider.md).
   //
   // Getters, so the modules load on first use and not while this file is
-  // being evaluated: they import modules that import this file.
+  // being evaluated: they import modules that import this file. The first
+  // read replaces each getter with its plain value, so every verse row that
+  // reads them later pays no require() or URL check.
   // @ai-start
   // Off (no toggle, card or action-sheet row) when no backend is configured.
   get communityReflectionsProvider() {
     const provider = require('../services/reflections/quranReflectProvider');
-    return provider.isQuranReflectConfigured()
-      ? provider.quranReflectProvider
-      : undefined;
+    return resolveOnce(
+      this,
+      'communityReflectionsProvider',
+      provider.isQuranReflectConfigured()
+        ? provider.quranReflectProvider
+        : undefined,
+    );
   },
   get ayahCommunityReflectionsComponent() {
     const provider = require('../services/reflections/quranReflectProvider');
-    return provider.isQuranReflectConfigured()
-      ? require('../components/mushaf/QuranReflectAyahReflection')
-          .QuranReflectAyahReflection
-      : undefined;
+    return resolveOnce(
+      this,
+      'ayahCommunityReflectionsComponent',
+      provider.isQuranReflectConfigured()
+        ? require('../components/mushaf/QuranReflectAyahReflection')
+            .QuranReflectAyahReflection
+        : undefined,
+    );
   },
   // @ai-end
 };

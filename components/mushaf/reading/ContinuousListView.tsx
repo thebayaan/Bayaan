@@ -12,7 +12,7 @@ import {FlashList, type FlashListRef} from '@shopify/flash-list';
 // @ai-start
 import {
   RowVisibilityContext,
-  RowVisibilityStore,
+  useListRowVisibility,
 } from '../reflectionsVisibility';
 // @ai-end
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -325,7 +325,7 @@ const ContinuousListView = forwardRef<
       },
       scrollToSurah: (surahId: number, animated = false) => {
         const index = unitList // @ai
-          ? (unitList.indexOfSurah(surahId) ?? 0)
+          ? unitList.indexOfSurah(surahId) ?? 0
           : getSurahIndex(surahId);
         flashListRef.current?.scrollToIndex({index, animated});
       },
@@ -429,7 +429,8 @@ const ContinuousListView = forwardRef<
     }, [initialPage, unitList]);
 
     // RFC-018: the rows on screen, for the reflections slot.
-    const [rowVisibility] = useState(() => new RowVisibilityStore()); // @ai
+    const rowVisibility = useListRowVisibility(); // @ai
+    const onRowsViewable = rowVisibility.onViewableItemsChanged; // @ai
 
     // Track viewable items for surah/page updates
     const onViewableItemsChanged = useCallback(
@@ -438,7 +439,7 @@ const ContinuousListView = forwardRef<
       }: {
         viewableItems: Array<{item: ContinuousListItem; key: string}>;
       }) => {
-        rowVisibility.setVisibleRows(viewableItems.map(token => token.key)); // @ai
+        onRowsViewable({viewableItems}); // @ai
         if (viewableItems.length === 0) return;
         const firstItem = viewableItems[0].item;
         if (firstItem.type === 'surah_header') {
@@ -461,7 +462,7 @@ const ContinuousListView = forwardRef<
         onCurrentSurahChange,
         onCurrentPageChange,
         loadAnnotationsForSurah,
-        rowVisibility, // @ai
+        onRowsViewable, // @ai
       ],
     );
 
@@ -595,12 +596,16 @@ const ContinuousListView = forwardRef<
 
     return (
       // @ai — the slot's visibility (RFC-018)
-      <RowVisibilityContext.Provider value={rowVisibility}>
+      <RowVisibilityContext.Provider value={rowVisibility.visibility}>
         <FlashList
           ref={flashListRef}
           data={unitList ? unitList.items : items} // @ai
           renderItem={renderItem}
-          extraData={`${(unitList ? bandKeys : playbackVerseKeys).join(',')}-${selectedKeys.join(',')}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${versesVersion}`} // @ai
+          extraData={`${(unitList ? bandKeys : playbackVerseKeys).join(
+            ',',
+          )}-${selectedKeys.join(
+            ',',
+          )}-${arabicTextWeight}-${showAllahNameHighlight}-${allahNameHighlightColor}-${versesVersion}`} // @ai
           getItemType={getItemType}
           keyExtractor={keyExtractor}
           initialScrollIndex={initialScrollIndex}

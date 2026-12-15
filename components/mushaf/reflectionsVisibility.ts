@@ -8,8 +8,9 @@
  * publishes what is actually visible here and the slot receives it as its
  * `isVisible` prop.
  *
- * - A FlashList feeds a `RowVisibilityStore` from `onViewableItemsChanged`,
- *   keyed by the list's row keys (`verse.verse_key`).
+ * - A FlashList calls `useListRowVisibility()`, which feeds a
+ *   `RowVisibilityStore` from `onViewableItemsChanged`, keyed by the list's
+ *   row keys (`verse.verse_key`).
  * - The paged reader marks a whole page visible or not (`ALL_ROWS_VISIBLE`,
  *   `NO_ROWS_VISIBLE`).
  * - Without a provider (no list publishes visibility) every row counts as
@@ -18,7 +19,13 @@
  * Rows read it through a subscription, so a scroll re-renders only the
  * slots whose visibility changed, not the memoised verse rows.
  */
-import {createContext, useContext, useSyncExternalStore} from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 export interface RowVisibility {
   isVisible(rowKey: string): boolean;
@@ -76,4 +83,32 @@ export function useRowVisible(rowKey: string): boolean {
   return useSyncExternalStore(visibility.subscribe, () =>
     visibility.isVisible(rowKey),
   );
+}
+
+export interface ListRowVisibility {
+  /** The value for `RowVisibilityContext.Provider` around the list. */
+  visibility: RowVisibility;
+  /** The list's `onViewableItemsChanged`, or call it from the list's own. */
+  onViewableItemsChanged: (info: {
+    viewableItems: ReadonlyArray<{key: string}>;
+  }) => void;
+}
+
+/**
+ * A FlashList's row visibility. While `active` is false (e.g. the list stays
+ * mounted behind a minimised player) no row counts as visible.
+ */
+export function useListRowVisibility(active = true): ListRowVisibility {
+  const [store] = useState(() => new RowVisibilityStore());
+  const onViewableItemsChanged = useCallback<
+    ListRowVisibility['onViewableItemsChanged']
+  >(
+    ({viewableItems}) =>
+      store.setVisibleRows(viewableItems.map(token => token.key)),
+    [store],
+  );
+  return {
+    visibility: active ? store : NO_ROWS_VISIBLE,
+    onViewableItemsChanged,
+  };
 }

@@ -18,10 +18,11 @@ jest.mock('@/config/branding', () => ({
     },
   },
 }));
+let mockToggle = true;
 jest.mock('@/store/mushafSettingsStore', () => ({
   useMushafSettingsStore: (
     select: (state: {showCommunityReflections: boolean}) => unknown,
-  ) => select({showCommunityReflections: true}),
+  ) => select({showCommunityReflections: mockToggle}),
 }));
 
 import {AyahCommunityReflections} from '../AyahCommunityReflections';
@@ -29,6 +30,8 @@ import {
   NO_ROWS_VISIBLE,
   RowVisibilityContext,
   RowVisibilityStore,
+  useListRowVisibility,
+  type ListRowVisibility,
   type RowVisibility,
 } from '../reflectionsVisibility';
 
@@ -55,6 +58,20 @@ function slot(visibility: RowVisibility | null, rowKey?: string) {
 
 beforeEach(() => {
   mockSlotProps.length = 0;
+  mockToggle = true;
+});
+
+it('subscribes to nothing but the toggle while it is off', () => {
+  mockToggle = false;
+  const store = new RowVisibilityStore();
+  const subscribe = jest.spyOn(store, 'subscribe');
+  let tree!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    tree = TestRenderer.create(slot(store, '2:255'));
+  });
+  expect(subscribe).not.toHaveBeenCalled();
+  expect(mockSlotProps).toHaveLength(0);
+  expect(tree.toJSON()).toBeNull();
 });
 
 it('counts a row as visible where no list publishes visibility', () => {
@@ -98,4 +115,39 @@ it('notifies only when the visible rows change', () => {
   store.setVisibleRows([]);
   expect(listener).toHaveBeenCalledTimes(2);
   expect(store.isVisible('1:2')).toBe(false);
+});
+
+describe('useListRowVisibility', () => {
+  function Probe({
+    active,
+    onValue,
+  }: {
+    active?: boolean;
+    onValue: (value: ListRowVisibility) => void;
+  }) {
+    onValue(useListRowVisibility(active));
+    return null;
+  }
+
+  it("publishes the list's viewable rows by key, and none while inactive", () => {
+    let value!: ListRowVisibility;
+    let tree!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(<Probe onValue={v => (value = v)} />);
+    });
+    const {visibility, onViewableItemsChanged} = value;
+    act(() => onViewableItemsChanged({viewableItems: [{key: '1:1'}]}));
+    expect(value.visibility.isVisible('1:1')).toBe(true);
+    expect(value.visibility).toBe(visibility);
+    expect(value.onViewableItemsChanged).toBe(onViewableItemsChanged);
+
+    act(() => {
+      tree.update(<Probe active={false} onValue={v => (value = v)} />);
+    });
+    expect(value.visibility).toBe(NO_ROWS_VISIBLE);
+    act(() => {
+      tree.update(<Probe active onValue={v => (value = v)} />);
+    });
+    expect(value.visibility.isVisible('1:1')).toBe(true);
+  });
 });

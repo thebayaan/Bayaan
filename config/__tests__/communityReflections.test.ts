@@ -2,7 +2,8 @@
 /**
  * Bayaan wires its own RFC-018 provider and inline component, so the
  * community-reflections toggle, inline card and action-sheet row are on.
- * Both load on first read, not while config/branding.js is evaluated.
+ * Both load on first read, not while config/branding.js is evaluated, and
+ * that read leaves plain values behind.
  */
 const mockProvider = jest.fn();
 const MockComponent = () => null;
@@ -31,9 +32,25 @@ it('loads the QuranReflect provider and inline component on first read', () => {
   expect(branding.ayahCommunityReflectionsComponent).toBe(MockComponent);
 });
 
+it('resolves each slot once, to a plain value', () => {
+  const descriptor = (name: string) =>
+    Object.getOwnPropertyDescriptor(branding, name);
+  expect(descriptor('communityReflectionsProvider')).toMatchObject({
+    value: mockProvider,
+  });
+  expect(descriptor('ayahCommunityReflectionsComponent')).toMatchObject({
+    value: MockComponent,
+  });
+  expect(descriptor('communityReflectionsProvider')?.get).toBeUndefined();
+});
+
 it('turns the slots off when no backend is configured', () => {
   mockConfigured = false;
-  expect(branding.communityReflectionsProvider).toBeUndefined();
-  expect(branding.ayahCommunityReflectionsComponent).toBeUndefined();
+  jest.isolateModules(() => {
+    // CommonJS: the module object is the branding itself.
+    const fresh = require('@/config/branding') as typeof branding;
+    expect(fresh.communityReflectionsProvider).toBeUndefined();
+    expect(fresh.ayahCommunityReflectionsComponent).toBeUndefined();
+  });
   mockConfigured = true;
 });

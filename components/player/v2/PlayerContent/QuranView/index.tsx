@@ -19,16 +19,11 @@ import {Surah} from '@/types/quran';
 import {VerseItem} from './VerseItem';
 import BasmalaHeader from './BasmalaHeader';
 import SurahDivider, {computeDividerTotalHeight} from './SurahDivider';
-import {
-  FlashList,
-  type FlashListRef,
-  type ViewToken,
-} from '@shopify/flash-list';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
 // @ai-start
 import {
-  NO_ROWS_VISIBLE,
   RowVisibilityContext,
-  RowVisibilityStore,
+  useListRowVisibility,
 } from '@/components/mushaf/reflectionsVisibility';
 import {VERTICAL_READER_VIEWABILITY} from '@/components/mushaf/constants';
 // @ai-end
@@ -668,14 +663,8 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // list draws far ahead (drawDistance), and a drawn row is not a seen one.
   // The list stays mounted while the player is minimised or hidden, and
   // still reports rows as viewable then, so none counts until it is open.
-  const [rowVisibility] = useState(() => new RowVisibilityStore());
   const playerOpen = usePlayerStore(s => s.sheetMode === 'full');
-  const handleViewableItemsChanged = useCallback(
-    ({viewableItems}: {viewableItems: ViewToken<EnhancedVerse>[]}) => {
-      rowVisibility.setVisibleRows(viewableItems.map(token => token.key));
-    },
-    [rowVisibility],
-  );
+  const rowVisibility = useListRowVisibility(playerOpen);
   // @ai-end
 
   const effectivePaddingTop = Math.max(
@@ -708,8 +697,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
   return (
     <View style={styles.container}>
       {/* @ai */}
-      <RowVisibilityContext.Provider
-        value={playerOpen ? rowVisibility : NO_ROWS_VISIBLE}>
+      <RowVisibilityContext.Provider value={rowVisibility.visibility}>
         <FlashList
           ref={listRef}
           style={{width: contentWidth, height: '100%'}}
@@ -761,7 +749,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
           bounces={true}
           overScrollMode="never"
           drawDistance={1500}
-          onViewableItemsChanged={handleViewableItemsChanged} // @ai
+          onViewableItemsChanged={rowVisibility.onViewableItemsChanged} // @ai
           viewabilityConfig={VERTICAL_READER_VIEWABILITY} // @ai
           onScrollBeginDrag={() => {
             // @ai — the active row (a non-Hafs track: the band's first verse)
