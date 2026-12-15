@@ -2792,10 +2792,45 @@ extension BayaanCoreModels.UserUploadRecord {
     }
 }
 
+private enum CanonicalMadaniPageLookup {
+    private static let juzStartPages: [UInt16] = [
+        1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
+        201, 222, 242, 262, 282, 302, 322, 342, 362, 382,
+        402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
+    ]
+
+    private static let hizbStartPages: [UInt16] = [
+        1, 12, 22, 32, 42, 52, 62, 72, 82, 92,
+        102, 112, 121, 132, 142, 152, 162, 173, 182, 192,
+        201, 212, 222, 232, 242, 252, 262, 272, 282, 292,
+        302, 312, 322, 332, 342, 352, 362, 372, 382, 392,
+        402, 412, 422, 432, 442, 452, 462, 472, 482, 492,
+        502, 512, 522, 532, 542, 553, 562, 572, 582, 591,
+    ]
+
+    static func juzForPage(_ pageNumber: UInt16) -> UInt8 {
+        let clamped = min(max(1, pageNumber), 604)
+        var juz: UInt8 = 1
+        for (idx, start) in juzStartPages.enumerated() {
+            if clamped >= start { juz = UInt8(idx + 1) } else { break }
+        }
+        return juz
+    }
+
+    static func hizbForPage(_ pageNumber: UInt16) -> UInt8 {
+        let clamped = min(max(1, pageNumber), 604)
+        var hizb: UInt8 = 1
+        for (idx, start) in hizbStartPages.enumerated() {
+            if clamped >= start { hizb = UInt8(idx + 1) } else { break }
+        }
+        return hizb
+    }
+}
+
 private extension BayaanFFI.SurahMeta {
     func toCoreModel() -> BayaanCoreModels.SurahMeta {
         let place: BayaanCoreModels.RevelationPlace = revelationPlace == .makkah ? .makkah : .madinah
-        let juz = UInt8(min(30, max(1, Int(startPage - 1) / 20 + 1)))
+        let juz = CanonicalMadaniPageLookup.juzForPage(startPage)
         return BayaanCoreModels.SurahMeta(
             id: id,
             name: name,
@@ -2817,8 +2852,8 @@ private extension BayaanFFI.PageLayout {
             pageNumber: pageNumber,
             script: script.toCoreModel(),
             rewayah: rewayah.toCoreModel(),
-            juzNumber: juzNumber ?? 1,
-            hizbNumber: hizbNumber ?? 1,
+            juzNumber: juzNumber ?? CanonicalMadaniPageLookup.juzForPage(pageNumber),
+            hizbNumber: hizbNumber ?? CanonicalMadaniPageLookup.hizbForPage(pageNumber),
             lines: lines.map { line in
                 let lt: BayaanCoreModels.MushafLineType = switch line.lineType {
                 case .ayah: .ayah

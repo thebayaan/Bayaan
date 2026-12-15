@@ -243,7 +243,7 @@ public struct MushafFloatingHeaderView: View {
                             .font(BayaanFont.ui(size: BayaanScale.ms(16), weight: .semibold, language: activeLanguage))
                             .foregroundStyle(themeSpec.text)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.80)
+                            .minimumScaleFactor(0.82)
                         BayaanExtendedIconView(
                             .ioniconsChevronDown,
                             size: BayaanScale.ms(14),
@@ -254,13 +254,14 @@ public struct MushafFloatingHeaderView: View {
                         .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
                         .foregroundStyle(themeSpec.textSecondary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.78)
+                        .minimumScaleFactor(0.82)
                 }
                 .padding(.horizontal, BayaanScale.ms(14))
                 .padding(.vertical, BayaanScale.ms(6))
                 .contentShape(RoundedRectangle(cornerRadius: pillRadius, style: .continuous))
             }
             .buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .mushafLiquidGlass(
                 in: RoundedRectangle(cornerRadius: pillRadius, style: .continuous),
                 isDark: themeSpec.isDark,

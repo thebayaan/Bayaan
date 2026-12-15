@@ -1249,19 +1249,12 @@ public struct BayaanCustomReciterPickerSheetView: View {
     }
 
     private func rewayatSubtitle(for reciter: CatalogReciter) -> String? {
-        let rewayatCount = reciter.rewayat.count
-        guard rewayatCount > 0 else { return nil }
-        if rewayatCount == 1, let first = reciter.rewayat.first {
-            let fallback = first.displayName.isEmpty ? first.rawName : first.displayName
-            let localized = M5Formatting.localizedRewayahName(
-                slug: first.slug,
-                fallback: fallback,
-                engine: engine,
-                language: language
-            )
-            return localized.isEmpty ? nil : localized
-        }
-        return M5Formatting.rewayatCountLabel(rewayatCount, engine: engine, language: language)
+        let subtitle = M5Formatting.reciterRewayatSubtitle(
+            reciter,
+            engine: engine,
+            language: language
+        )
+        return subtitle.isEmpty ? nil : subtitle
     }
 
     public var body: some View {

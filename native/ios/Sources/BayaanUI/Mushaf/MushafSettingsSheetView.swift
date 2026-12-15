@@ -580,6 +580,13 @@ public struct MushafSettingsSheetView: View {
             get: { store.showRewayahDiffs },
             set: { store.setShowRewayahDiffs($0) }
         )
+        let transliterationBinding = Binding<Bool>(
+            get: { isHafs && store.showTransliterationInVerseMode },
+            set: { next in
+                guard isHafs else { return }
+                store.showTransliterationInVerseMode = next
+            }
+        )
         let readingThemeTitle = t("settings:layout.readingTheme", fallback: "Reading Theme")
         let madani1421Label = t("settings:mushafSettings.fonts.dkV2.label", fallback: "Madani 1421")
 
@@ -817,17 +824,19 @@ public struct MushafSettingsSheetView: View {
                             HStack {
                                 Text(t("settings:mushafSettings.transliteration", fallback: "Transliteration"))
                                     .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                    .foregroundStyle(theme.text.opacity(0.85))
+                                    .foregroundStyle(theme.text.opacity(isHafs ? 0.85 : 0.35))
                                 Spacer()
-                                Toggle("", isOn: $store.showTransliterationInVerseMode)
+                                Toggle("", isOn: transliterationBinding)
                                     .labelsHidden()
                                     .tint(theme.text.opacity(0.65))
                                     .scaleEffect(0.80)
+                                    .disabled(!isHafs)
+                                    .opacity(isHafs ? 1.0 : 0.45)
                                     .accessibilityIdentifier("settings_show_transliteration_toggle")
                             }
                             .padding(.vertical, BayaanScale.vs(8))
 
-                            if store.showTransliterationInVerseMode {
+                            if isHafs && store.showTransliterationInVerseMode {
                                 BayaanSheetCardDivider(textColor: theme.text, hairline: true)
                                 fontSizeStepperRow(
                                     label: t("settings:mushafSettings.fontSize", fallback: "Font Size"),
@@ -928,19 +937,14 @@ public struct MushafSettingsSheetView: View {
                                         .foregroundStyle(textTertiaryColor(for: theme))
                                 }
                                 Spacer()
-                                if selected {
-                                    BayaanExtendedIconView(
-                                        .featherCheck,
-                                        size: BayaanScale.ms(18),
-                                        color: theme.text.opacity(0.70)
-                                    )
-                                }
                             }
                             .padding(.horizontal, BayaanScale.ms(14))
                             .padding(.vertical, BayaanScale.vs(12))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                        .accessibilityIdentifier("settings_text_weight_\(weight.rawValue)")
                     }
                 }
 
@@ -1346,6 +1350,25 @@ public struct MushafSettingsSheetView: View {
         .contentShape(Rectangle())
     }
 
+    private nonisolated static func stepperIconCanvas(isPlus: Bool, color: Color) -> Canvas<EmptyView> {
+        let renderer: @Sendable (inout GraphicsContext, CGSize) -> Void = { ctx, size in
+            let s = min(size.width, size.height) / 24.0
+            var p = Path()
+            if isPlus {
+                p.move(to: CGPoint(x: 12 * s, y: 5 * s))
+                p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
+            }
+            p.move(to: CGPoint(x: 5 * s, y: 12 * s))
+            p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
+            ctx.stroke(
+                p,
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
+            )
+        }
+        return Canvas(renderer: renderer)
+    }
+
     private func fontSizeStepperRow(
         label: String,
         level: Int,
@@ -1360,17 +1383,10 @@ public struct MushafSettingsSheetView: View {
             Spacer()
             HStack(spacing: BayaanScale.ms(8)) {
                 Button(action: onDecrement) {
-                    Canvas { ctx, size in
-                        let s = min(size.width, size.height) / 24.0
-                        var p = Path()
-                        p.move(to: CGPoint(x: 5 * s, y: 12 * s))
-                        p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                        ctx.stroke(
-                            p,
-                            with: .color(level <= 1 ? theme.textSecondary.opacity(0.30) : theme.text),
-                            style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
-                        )
-                    }
+                    Self.stepperIconCanvas(
+                        isPlus: false,
+                        color: level <= 1 ? theme.textSecondary.opacity(0.30) : theme.text
+                    )
                     .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
                     .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
                     .background(theme.text.opacity(0.04), in: Circle())
@@ -1386,19 +1402,10 @@ public struct MushafSettingsSheetView: View {
                     .frame(minWidth: BayaanScale.ms(24))
 
                 Button(action: onIncrement) {
-                    Canvas { ctx, size in
-                        let s = min(size.width, size.height) / 24.0
-                        var p = Path()
-                        p.move(to: CGPoint(x: 12 * s, y: 5 * s))
-                        p.addLine(to: CGPoint(x: 12 * s, y: 19 * s))
-                        p.move(to: CGPoint(x: 5 * s, y: 12 * s))
-                        p.addLine(to: CGPoint(x: 19 * s, y: 12 * s))
-                        ctx.stroke(
-                            p,
-                            with: .color(level >= 10 ? theme.textSecondary.opacity(0.30) : theme.text),
-                            style: StrokeStyle(lineWidth: 2.0 * s, lineCap: .round, lineJoin: .round)
-                        )
-                    }
+                    Self.stepperIconCanvas(
+                        isPlus: true,
+                        color: level >= 10 ? theme.textSecondary.opacity(0.30) : theme.text
+                    )
                     .frame(width: BayaanScale.ms(16), height: BayaanScale.ms(16))
                     .frame(width: BayaanScale.ms(32), height: BayaanScale.ms(32))
                     .background(theme.text.opacity(0.04), in: Circle())
@@ -1840,6 +1847,7 @@ public struct MushafSettingsSheetView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isHafs)
+        .accessibilityAddTraits(effectiveOn ? [.isSelected] : [])
         .accessibilityIdentifier("settings_tajweed_toggle")
     }
 

@@ -2,6 +2,7 @@ import BayaanCoreModels
 import BayaanFFI
 import BayaanRustBridge
 import BayaanUI
+import SwiftUI
 import XCTest
 
 // MARK: - Live Rust Adapter Bridging UniFfiBayaanEngine -> MushafStudyDataSource (Full M2 Coverage)
@@ -3840,5 +3841,97 @@ final class MushafStudyTests: XCTestCase {
         // 5. RC-13: Deepened Light-mode active Surah title palette stops exist and are distinct.
         XCTAssertEqual(SurahActiveTitlePalette.lightColorsHex.count, 12)
         XCTAssertEqual(SurahActiveTitlePalette.lightPair(for: 1).count, 2)
+    }
+
+    func testRegressionRE01RE02RE06RE10RoundEIconIsolationJuzLookupMedallionGlueAndReciterFormatting() async {
+        // 1. RE-01: BayaanIconView & BayaanExtendedIconView nonisolated Canvas builders execute safely
+        //    off @MainActor (Task.detached) without hitting Swift 6 MainActor isolation assertions.
+        let builtOffMain = await Task.detached(priority: .userInitiated) { () -> Bool in
+            let primaryLayers = BayaanIcon.heart.resolvedPaths(filled: true)
+            let primaryRenderer: @Sendable (inout GraphicsContext, CGSize) -> Void =
+                BayaanIconView.makeLayerRenderer(
+                    layers: primaryLayers,
+                    rawScale: 1.0,
+                    size: 22,
+                    color: .primary,
+                    secondaryColor: nil
+                )
+            _ = primaryRenderer
+            _ = BayaanIconView.makeLayerCanvas(
+                for: .heart,
+                size: 22,
+                color: .primary,
+                secondaryColor: nil,
+                filled: true
+            )
+            _ = BayaanIconView.makeLayerCanvas(
+                for: .makkah,
+                size: 20,
+                color: .primary,
+                secondaryColor: .secondary,
+                filled: false
+            )
+            let extLayers = BayaanExtendedIcon.featherBookmark.resolvedPaths()
+            _ = BayaanExtendedIconView.makeLayerCanvas(
+                for: .featherBookmark,
+                size: 20,
+                color: .primary,
+                secondaryColor: nil
+            )
+            return !primaryLayers.isEmpty && !extLayers.isEmpty
+        }.value
+        XCTAssertTrue(builtOffMain, "Icon Canvas builders must execute cleanly on background threads off @MainActor")
+
+        // 2. RE-02: Canonical MushafMetadata Juz lookup never falls back to Juz 1 on mid-Mushaf pages.
+        XCTAssertEqual(MushafMetadata.juzForPage(1), 1)
+        XCTAssertEqual(MushafMetadata.juzForPage(50), 3)
+        XCTAssertEqual(MushafMetadata.juzForPage(106), 6)
+        XCTAssertEqual(MushafMetadata.juzForPage(50, script: .qcfV2), 3)
+        XCTAssertEqual(MushafMetadata.juzForPage(106, script: .qcfV2), 6)
+        XCTAssertEqual(MushafMetadata.juzForPage(604, script: .qcfV2), 30)
+
+        // 3. RE-06: Reading List ayah-end medallion uses non-breaking joiner (\u{00A0}) and
+        //    Page 2 (Al-Baqarah) disables wide basm=1 stretching while Pages 3+ enable it.
+        XCTAssertTrue(VerseByVerseView.ayahMedallionJoiner.contains("\u{00A0}"))
+        let glued = VerseByVerseView.joinedArabicVerseText(
+            words: ["ذَٰلِكَ", "ٱلْكِتَٰبُ", "لَا", "رَيْبَ", "فِيهِ"],
+            ayahMedallionText: "\u{06DD}٢"
+        )
+        XCTAssertTrue(
+            glued.contains("فِيهِ\u{00A0}"),
+            "Ayah-end medallion must be glued to the last word with NBSP to prevent orphan trailing lines: \(glued)"
+        )
+        XCTAssertFalse(
+            glued.contains("فِيهِ \u{06DD}"),
+            "Breakable ASCII space before ayah-end medallion must not be emitted"
+        )
+        XCTAssertFalse(VerseByVerseView.shouldUseBasmOpentypeFeature(pageNumber: 1, surahId: 1))
+        XCTAssertFalse(VerseByVerseView.shouldUseBasmOpentypeFeature(pageNumber: 2, surahId: 2))
+        XCTAssertTrue(VerseByVerseView.shouldUseBasmOpentypeFeature(pageNumber: 50, surahId: 3))
+        XCTAssertTrue(VerseByVerseView.shouldUseBasmOpentypeFeature(pageNumber: 604, surahId: 112))
+
+        // 4. RE-10: Reciters singular/plural formatting & unique rewayat count consistency.
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(1, engine: nil, language: .en), "1 reciter found")
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(0, engine: nil, language: .en), "0 reciters found")
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(2, engine: nil, language: .en), "2 reciters found")
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(1, engine: nil, language: .ar), "قارئ واحد")
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(2, engine: nil, language: .ar), "قارئان")
+        XCTAssertEqual(M5Formatting.recitersFoundLabel(5, engine: nil, language: .ar), "5 قرّاء")
+
+        let multiStyleHafsReciter = CatalogReciter(
+            id: "rec-test",
+            name: "Test Reciter",
+            slug: "test-reciter",
+            rewayat: [
+                CatalogRewayatStream(id: "r1", reciterId: "rec-test", rawName: "Hafs A'n Assem", slug: "hafs", displayName: "Hafs", rawStyle: "murattal", style: .murattal, serverUrl: "https://example.com/1/"),
+                CatalogRewayatStream(id: "r2", reciterId: "rec-test", rawName: "Hafs A'n Assem", slug: "hafs", displayName: "Hafs", rawStyle: "mojawwad", style: .mojawwad, serverUrl: "https://example.com/2/"),
+                CatalogRewayatStream(id: "r3", reciterId: "rec-test", rawName: "Warsh A'n Nafi'", slug: "warsh", displayName: "Warsh", rawStyle: "murattal", style: .murattal, serverUrl: "https://example.com/3/"),
+            ]
+        )
+        XCTAssertEqual(M5Formatting.countUniqueRewayat(for: multiStyleHafsReciter), 2)
+        XCTAssertEqual(
+            M5Formatting.browseReciterCardSubtitle(multiStyleHafsReciter, engine: nil, language: .en),
+            "2 rewayat available"
+        )
     }
 }

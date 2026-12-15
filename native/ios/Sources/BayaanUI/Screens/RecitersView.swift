@@ -266,9 +266,11 @@ public struct BrowseAllRecitersView: View {
             if hasAnyActiveFilter && !isTablet {
                 HStack {
                     Text(
-                        language == .ar
-                            ? "\(M5Formatting.formatInt(displayedReciters.count, engine: engine)) قارئ"
-                            : "\(displayedReciters.count) reciters found"
+                        M5Formatting.recitersFoundLabel(
+                            displayedReciters.count,
+                            engine: engine,
+                            language: language
+                        )
                     )
                     .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .medium, language: language))
                     .foregroundStyle(theme.textTertiary)

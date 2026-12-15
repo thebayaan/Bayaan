@@ -522,7 +522,7 @@ public struct HomeView: View {
 
         return VStack(alignment: .leading, spacing: 0) {
             // Shelf Header
-            HStack(alignment: .center) {
+            HStack(alignment: .center, spacing: BayaanScale.ms(8)) {
                 Text(shelfTitle)
                     .font(BayaanFont.ui(
                         size: isTablet ? 20 : BayaanScale.ms(18),
@@ -530,9 +530,11 @@ public struct HomeView: View {
                         language: language
                     ))
                     .foregroundStyle(theme.text)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.78)
+                    .layoutPriority(1)
 
-                Spacer()
+                Spacer(minLength: BayaanScale.ms(8))
 
                 if shelf.kind == .continueListening && !shelf.listeningHistory.isEmpty {
                     Button {
@@ -545,6 +547,8 @@ public struct HomeView: View {
                                 language: language
                             ))
                             .foregroundStyle(theme.textSecondary.opacity(0.5))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("home_shelf_clear_recent")
@@ -560,6 +564,8 @@ public struct HomeView: View {
                                 language: language
                             ))
                             .foregroundStyle(theme.textSecondary.opacity(0.5))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("home_shelf_adhkar_see_more")

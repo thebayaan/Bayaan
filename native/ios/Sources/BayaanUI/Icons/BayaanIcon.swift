@@ -127,42 +127,104 @@ public struct BayaanIconView: View {
         self.filled = filled
     }
 
-    public var body: some View {
-        let spec = BayaanIconRegistry.spec(for: icon, filled: filled)
-        let layers = icon.resolvedPaths(filled: filled)
+    /// Returns a `@Sendable` `nonisolated` `Canvas` renderer closure capturing only value types.
+    ///
+    /// Constructed outside `@MainActor`-isolated `View.body` so Swift 6 emits zero `@MainActor`
+    /// isolation checks on the closure, preventing `_dispatch_assert_queue_fail` (`SIGTRAP`) when
+    /// iOS 26 `ViewGraphDisplayLink.asyncThread` evaluates icon graphics off the main queue.
+    public nonisolated static func makeLayerRenderer(
+        layers: [(layer: BayaanIconLayer, path: Path)],
+        rawScale: CGFloat,
+        size: CGFloat,
+        color: Color,
+        secondaryColor: Color?
+    ) -> @Sendable (inout GraphicsContext, CGSize) -> Void {
         let scaleFactor = size / 24.0
-        let rawScale = spec.scale
+        return { context, rectSize in
+            guard rectSize.width > 0, rectSize.height > 0 else { return }
+            let sx = rectSize.width / 24.0
+            let sy = rectSize.height / 24.0
+            let fitScale = min(sx, sy)
+            let dx = (rectSize.width - 24.0 * fitScale) / 2.0
+            let dy = (rectSize.height - 24.0 * fitScale) / 2.0
+            let transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: fitScale, y: fitScale)
 
-        ZStack {
-            ForEach(Array(layers.enumerated()), id: \.offset) { _, entry in
+            for entry in layers {
                 let layer = entry.layer
-                let shape = BayaanIconLayerShape(normalizedPath: entry.path)
+                let scaledPath = entry.path.applying(transform)
                 let layerColor = layer.usesSecondaryColor ? (secondaryColor ?? color) : color
                 let strokeW = layer.strokeWidth * rawScale * scaleFactor
 
-                ZStack {
-                    if layer.isFilled {
-                        let fillOpacity = layer.fillOpacity ?? layer.opacity
-                        shape.fill(
-                            layerColor.opacity(fillOpacity),
-                            style: FillStyle(eoFill: layer.isEvenOdd)
+                if layer.isFilled {
+                    let fillOpacity = layer.fillOpacity ?? layer.opacity
+                    context.fill(
+                        scaledPath,
+                        with: .color(layerColor.opacity(fillOpacity)),
+                        style: FillStyle(eoFill: layer.isEvenOdd)
+                    )
+                }
+                if layer.isStroked {
+                    let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
+                    context.stroke(
+                        scaledPath,
+                        with: .color(layerColor.opacity(layer.opacity)),
+                        style: StrokeStyle(
+                            lineWidth: max(0.35, strokeW),
+                            lineCap: layer.lineCap,
+                            lineJoin: layer.lineJoin,
+                            dash: scaledDash
                         )
-                    }
-                    if layer.isStroked {
-                        let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
-                        shape.stroke(
-                            layerColor.opacity(layer.opacity),
-                            style: StrokeStyle(
-                                lineWidth: max(0.35, strokeW),
-                                lineCap: layer.lineCap,
-                                lineJoin: layer.lineJoin,
-                                dash: scaledDash
-                            )
-                        )
-                    }
+                    )
                 }
             }
         }
+    }
+
+    /// Builds a `nonisolated` SwiftUI `Canvas` rendering all normalized `24x24` SVG layers.
+    public nonisolated static func makeLayerCanvas(
+        layers: [(layer: BayaanIconLayer, path: Path)],
+        rawScale: CGFloat,
+        size: CGFloat,
+        color: Color,
+        secondaryColor: Color?
+    ) -> Canvas<EmptyView> {
+        let renderer = makeLayerRenderer(
+            layers: layers,
+            rawScale: rawScale,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor
+        )
+        return Canvas(renderer: renderer)
+    }
+
+    /// Resolves `icon` layers and builds a `nonisolated` `Canvas` safely callable off `@MainActor`.
+    public nonisolated static func makeLayerCanvas(
+        for icon: BayaanIcon,
+        size: CGFloat,
+        color: Color,
+        secondaryColor: Color? = nil,
+        filled: Bool = false
+    ) -> Canvas<EmptyView> {
+        let spec = BayaanIconRegistry.spec(for: icon, filled: filled)
+        let layers = icon.resolvedPaths(filled: filled)
+        return makeLayerCanvas(
+            layers: layers,
+            rawScale: spec.scale,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor
+        )
+    }
+
+    public var body: some View {
+        Self.makeLayerCanvas(
+            for: icon,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor,
+            filled: filled
+        )
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
@@ -262,42 +324,48 @@ public struct BayaanExtendedIconView: View {
         self.secondaryColor = secondaryColor
     }
 
-    public var body: some View {
+    /// Builds a `nonisolated` SwiftUI `Canvas` rendering all normalized `24x24` extended SVG layers.
+    public nonisolated static func makeLayerCanvas(
+        layers: [(layer: BayaanIconLayer, path: Path)],
+        rawScale: CGFloat,
+        size: CGFloat,
+        color: Color,
+        secondaryColor: Color?
+    ) -> Canvas<EmptyView> {
+        BayaanIconView.makeLayerCanvas(
+            layers: layers,
+            rawScale: rawScale,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor
+        )
+    }
+
+    /// Resolves `icon` layers and builds a `nonisolated` `Canvas` safely callable off `@MainActor`.
+    public nonisolated static func makeLayerCanvas(
+        for icon: BayaanExtendedIcon,
+        size: CGFloat,
+        color: Color,
+        secondaryColor: Color? = nil
+    ) -> Canvas<EmptyView> {
         let spec = BayaanExtendedIconRegistry.spec(for: icon)
         let layers = icon.resolvedPaths()
-        let scaleFactor = size / 24.0
-        let rawScale = spec.scale
+        return makeLayerCanvas(
+            layers: layers,
+            rawScale: spec.scale,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor
+        )
+    }
 
-        ZStack {
-            ForEach(Array(layers.enumerated()), id: \.offset) { _, entry in
-                let layer = entry.layer
-                let shape = BayaanIconLayerShape(normalizedPath: entry.path)
-                let layerColor = layer.usesSecondaryColor ? (secondaryColor ?? color) : color
-                let strokeW = layer.strokeWidth * rawScale * scaleFactor
-
-                ZStack {
-                    if layer.isFilled {
-                        let fillOpacity = layer.fillOpacity ?? layer.opacity
-                        shape.fill(
-                            layerColor.opacity(fillOpacity),
-                            style: FillStyle(eoFill: layer.isEvenOdd)
-                        )
-                    }
-                    if layer.isStroked {
-                        let scaledDash = layer.dash.map { $0 * rawScale * scaleFactor }
-                        shape.stroke(
-                            layerColor.opacity(layer.opacity),
-                            style: StrokeStyle(
-                                lineWidth: max(0.35, strokeW),
-                                lineCap: layer.lineCap,
-                                lineJoin: layer.lineJoin,
-                                dash: scaledDash
-                            )
-                        )
-                    }
-                }
-            }
-        }
+    public var body: some View {
+        Self.makeLayerCanvas(
+            for: icon,
+            size: size,
+            color: color,
+            secondaryColor: secondaryColor
+        )
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }

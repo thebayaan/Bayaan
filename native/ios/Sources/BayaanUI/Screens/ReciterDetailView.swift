@@ -677,7 +677,8 @@ public struct ReciterDetailView: View {
 
     private var reciterMetaSummary: String {
         let surahCount = M5Formatting.countUniqueSurahs(for: resolvedReciter)
-        let rewayatCount = max(sortedRewayat.count, resolvedReciter.rewayat.count)
+        let streams = sortedRewayat.isEmpty ? resolvedReciter.rewayat : sortedRewayat
+        let rewayatCount = M5Formatting.countUniqueRewayat(in: streams)
         var parts: [String] = []
         if surahCount > 0 {
             parts.append(M5Formatting.surahCountLabel(surahCount, engine: engine, language: language))
@@ -1213,7 +1214,7 @@ public struct ReciterDetailView: View {
         .accessibilityIdentifier(accessibilityId)
     }
 
-    // MARK: - Controls Bar (`h: ms(40)` — Asc/Desc/Rev text-only + Always-Filled Loved Heart + Grid/List Toggle)
+    // MARK: - Controls Bar (`h: ms(40)` — Asc/Desc/Rev text-only + Loved Heart Filter + Grid/List Toggle)
 
     private var controlsBar: some View {
         HStack(spacing: 0) {
@@ -1247,7 +1248,7 @@ public struct ReciterDetailView: View {
             Spacer(minLength: 0)
 
             HStack(spacing: 0) {
-                // Loved-only Heart Filter Toggle (always-filled HeartIcon `ms(22)`, active on both Rewayat & My Uploads tabs)
+                // Loved-only Heart Filter Toggle (outline when inactive, filled red when active)
                 Button {
                     #if os(iOS)
                     BayaanHaptics.impact(.light)
@@ -1267,7 +1268,7 @@ public struct ReciterDetailView: View {
                         .heart,
                         size: BayaanScale.ms(22),
                         color: lovedOnlyFilter ? theme.error : theme.textSecondary,
-                        filled: true
+                        filled: lovedOnlyFilter
                     )
                     .scaleEffect(lovedHeartScale)
                     .padding(.horizontal, BayaanScale.ms(6))

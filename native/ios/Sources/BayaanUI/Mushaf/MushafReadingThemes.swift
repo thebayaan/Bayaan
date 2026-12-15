@@ -481,6 +481,10 @@ public enum BayaanHighlightPalette {
             $0.hex.caseInsensitiveCompare(cleaned) == .orderedSame
                 || $0.key.caseInsensitiveCompare(cleaned) == .orderedSame
         }) {
+            if match.key == "yellow" && !isDark {
+                // Warm amber-yellow keeps stored hex `#FFF3B0` intact while giving clear visibility on Cream paper (`RE-05`).
+                return Color(argb: 0xFFFDE047).opacity(0.45)
+            }
             return match.swatchColor.opacity(0.30)
         }
         let raw = cleaned.hasPrefix("#") ? String(cleaned.dropFirst()) : cleaned

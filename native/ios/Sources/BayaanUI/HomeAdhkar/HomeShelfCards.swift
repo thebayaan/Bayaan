@@ -131,6 +131,8 @@ public struct HomeFollowAlongBadgeView: View {
                 .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
                 .foregroundStyle(fg)
                 .lineLimit(1)
+                .minimumScaleFactor(0.70)
+                .allowsTightening(true)
         }
         .padding(.horizontal, BayaanScale.ms(6))
         .padding(.vertical, BayaanScale.ms(2))
@@ -138,7 +140,6 @@ public struct HomeFollowAlongBadgeView: View {
             onDarkImage ? Color.white.opacity(0.18) : theme.text.opacity(0.06),
             in: RoundedRectangle(cornerRadius: BayaanScale.ms(6), style: .continuous)
         )
-        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -395,6 +396,7 @@ public struct HomeRecentReciterCardView: View {
                 .tracking(BayaanTypographyRegistry.safeTracking(-0.3, for: language))
                 .foregroundStyle(theme.text)
                 .lineLimit(1)
+                .minimumScaleFactor(0.80)
                 .padding(.top, BayaanScale.ms(4))
                 .padding(.bottom, BayaanScale.ms(4))
 
@@ -405,6 +407,7 @@ public struct HomeRecentReciterCardView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(-0.2, for: language))
                     .foregroundStyle(theme.text.opacity(0.70))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.80)
 
                 HStack(spacing: BayaanScale.ms(4)) {
                     Group {
@@ -754,6 +757,7 @@ public struct HomeBrowseReciterCardView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanZoomNamespace) private var zoomNamespace
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public let reciter: CatalogReciter
     public let isFeatured: Bool
@@ -825,22 +829,45 @@ public struct HomeBrowseReciterCardView: View {
                     .tracking(BayaanTypographyRegistry.safeTracking(-0.2, for: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.80)
 
-                HStack(spacing: BayaanScale.ms(4)) {
-                    if !rewayatSubtitle.isEmpty {
-                        Text(rewayatSubtitle)
-                            .font(BayaanFont.ui(
-                                size: BayaanScale.ms(9),
-                                weight: .regular,
-                                language: language
-                            ))
-                            .foregroundStyle(theme.textSecondary)
-                            .lineLimit(1)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: BayaanScale.ms(3)) {
+                        if !rewayatSubtitle.isEmpty {
+                            Text(rewayatSubtitle)
+                                .font(BayaanFont.ui(
+                                    size: BayaanScale.ms(9),
+                                    weight: .regular,
+                                    language: language
+                                ))
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                        }
+
+                        if reciter.hasFollowAlongTimestamps {
+                            HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        }
                     }
+                } else {
+                    HStack(spacing: BayaanScale.ms(4)) {
+                        if !rewayatSubtitle.isEmpty {
+                            Text(rewayatSubtitle)
+                                .font(BayaanFont.ui(
+                                    size: BayaanScale.ms(9),
+                                    weight: .regular,
+                                    language: language
+                                ))
+                                .foregroundStyle(theme.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.80)
+                        }
 
-                    if reciter.hasFollowAlongTimestamps {
-                        HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
-                            .layoutPriority(1)
+                        if reciter.hasFollowAlongTimestamps {
+                            HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                                .layoutPriority(1)
+                        }
                     }
                 }
             }
@@ -848,7 +875,7 @@ public struct HomeBrowseReciterCardView: View {
             .padding(.vertical, BayaanScale.ms(5))
             .frame(maxWidth: .infinity, minHeight: captionHeight, alignment: .leading)
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
+        .frame(minWidth: size.width, maxWidth: size.width, minHeight: size.height, alignment: .top)
         .m5GlassCard(
             cornerRadius: radius,
             fallbackFill: theme.text.opacity(0.04),
@@ -953,17 +980,24 @@ public struct HomeCircularReciterCardView: View {
                     .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .medium, language: language))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .multilineTextAlignment(.center)
+                    .frame(maxWidth: columnWidth)
 
                 if reciter.hasFollowAlongTimestamps {
                     HomeFollowAlongBadgeView(onDarkImage: false, engine: engine)
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .frame(maxWidth: columnWidth)
                 } else {
                     Text(reciterRoleLabel)
                         .font(BayaanFont.ui(size: BayaanScale.ms(8.5), weight: .regular, language: language))
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: columnWidth)
                 }
             }
+            .frame(maxWidth: columnWidth)
         }
         .frame(width: columnWidth)
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace)

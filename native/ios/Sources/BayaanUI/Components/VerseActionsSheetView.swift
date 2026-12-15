@@ -396,24 +396,27 @@ public struct VerseActionsSheetView: View {
                 }
                 cardDivider
                 menuRow(
-                    label: store.activeHighlight != nil
-                        ? tr("sheets:highlight.remove", en: "Remove Highlight", ar: "إزالة التظليل")
-                        : tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
+                    label: tr("sheets:verseActions.highlight", en: "Highlight", ar: "تظليل"),
                     identifier: "verse_action_highlight",
                     iconView: {
-                        if store.activeHighlight != nil {
-                            BayaanSheetVectorIcon(.featherMinusCircle, size: BayaanScale.ms(18), color: themeSpec.text)
-                        } else {
-                            BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
+                        BayaanIconView(.highlight, size: BayaanScale.ms(18), color: themeSpec.text)
+                    },
+                    trailingView: {
+                        if let active = store.activeHighlight {
+                            Circle()
+                                .fill(activeHighlightSwatchColor(for: active.colorHex))
+                                .frame(width: BayaanScale.ms(14), height: BayaanScale.ms(14))
+                                .overlay(
+                                    Circle().strokeBorder(
+                                        themeSpec.text.opacity(themeSpec.isDark ? 0.35 : 0.28),
+                                        lineWidth: 1.25
+                                    )
+                                )
+                                .accessibilityHidden(true)
                         }
                     }
                 ) {
-                    if store.activeHighlight != nil {
-                        store.clearHighlight()
-                        dismiss()
-                    } else {
-                        store.openScreen(.highlight)
-                    }
+                    store.openScreen(.highlight)
                 }
                 cardDivider
                 menuRow(
@@ -776,7 +779,9 @@ public struct VerseActionsSheetView: View {
                             .frame(width: BayaanScale.ms(44), height: BayaanScale.ms(44))
                             .overlay(
                                 Circle().strokeBorder(
-                                    isSelected ? themeSpec.text.opacity(0.40) : themeSpec.text.opacity(0.08),
+                                    isSelected
+                                        ? themeSpec.text.opacity(0.55)
+                                        : themeSpec.text.opacity(themeSpec.isDark ? 0.18 : 0.22),
                                     lineWidth: isSelected ? 2.5 : 1.5
                                 )
                             )
@@ -795,6 +800,8 @@ public struct VerseActionsSheetView: View {
                             language: uiLanguage
                         )
                     )
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    .accessibilityIdentifier("verse_highlight_swatch_\(swatch.key)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -822,6 +829,7 @@ public struct VerseActionsSheetView: View {
                     .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("verse_highlight_remove")
             }
         }
     }
@@ -1208,10 +1216,37 @@ public struct VerseActionsSheetView: View {
         )
     }
 
+    private func activeHighlightSwatchColor(for colorHex: String) -> Color {
+        let cleaned = colorHex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let match = BayaanHighlightPalette.swatches.first(where: {
+            $0.hex.caseInsensitiveCompare(cleaned) == .orderedSame
+                || $0.key.caseInsensitiveCompare(cleaned) == .orderedSame
+        }) {
+            return match.swatchColor
+        }
+        return Color(hexString: cleaned) ?? BayaanHighlightPalette.swatches[0].swatchColor
+    }
+
     private func menuRow<IconView: View>(
         label: String,
         identifier: String? = nil,
         @ViewBuilder iconView: () -> IconView,
+        action: @escaping () -> Void
+    ) -> some View {
+        menuRow(
+            label: label,
+            identifier: identifier,
+            iconView: iconView,
+            trailingView: { EmptyView() },
+            action: action
+        )
+    }
+
+    private func menuRow<IconView: View, TrailingView: View>(
+        label: String,
+        identifier: String? = nil,
+        @ViewBuilder iconView: () -> IconView,
+        @ViewBuilder trailingView: () -> TrailingView,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -1222,6 +1257,7 @@ public struct VerseActionsSheetView: View {
                     .foregroundStyle(themeSpec.text)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                trailingView()
             }
             .padding(.horizontal, BayaanScale.ms(14))
             .padding(.vertical, BayaanScale.ms(11))

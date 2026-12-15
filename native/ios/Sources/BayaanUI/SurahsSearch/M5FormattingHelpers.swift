@@ -86,6 +86,25 @@ public enum M5Formatting {
         return count == 1 ? "\(num) surah" : "\(num) surahs"
     }
 
+    /// Formats the active filter result count in Browse Reciters (`"1 reciter found"` / `"4 reciters found"`
+    /// in English, and proper singular/dual/few/many Arabic forms).
+    public static func recitersFoundLabel(
+        _ count: Int,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let num = engine.map { formatInt(count, engine: $0) } ?? "\(count)"
+        if language == .ar {
+            if count == 0 { return "لا يوجد قرّاء" }
+            if count == 1 { return "قارئ واحد" }
+            if count == 2 { return "قارئان" }
+            let mod100 = abs(count) % 100
+            if (3...10).contains(mod100) { return "\(num) قرّاء" }
+            return "\(num) قارئ"
+        }
+        return count == 1 ? "\(num) reciter found" : "\(num) reciters found"
+    }
+
     // MARK: - Canonical 21-Slug Rewayat & Recitation Style Localization
 
     private static let canonicalRewayahFallbackNames: [String: (en: String, ar: String)] = [
@@ -518,16 +537,12 @@ public enum M5Formatting {
         engine: any BayaanEngineProtocol,
         language: LanguageCode
     ) -> String {
-        if reciter.rewayat.count == 1, let only = reciter.rewayat.first {
-            let fallback = only.displayName.isEmpty ? only.rawName : only.displayName
-            return localizedRewayahName(
-                slug: only.slug,
-                fallback: fallback,
-                engine: engine,
-                language: language
-            )
+        let uniqueNames = uniqueRewayatNames(in: reciter.rewayat, engine: engine, language: language)
+        if uniqueNames.count == 1, let only = uniqueNames.first {
+            return only
         }
-        return rewayatCountLabel(reciter.rewayat.count, engine: engine, language: language)
+        let count = uniqueNames.isEmpty ? reciter.rewayat.count : uniqueNames.count
+        return rewayatCountLabel(count, engine: engine, language: language)
     }
 
     public static func systemPlaylistDuration(
@@ -568,16 +583,16 @@ public enum M5Formatting {
         return styleLabel.isEmpty ? base : "\(base) · \(styleLabel)"
     }
 
-    /// Unique rewayah subtitle for `BrowseReciterCard` matching `BrowseReciterCard.tsx:162-199`:
-    /// `> 1` unique rewayah names -> `"<N> rewayat available"`, else single localized rewayah display name.
-    public static func browseReciterCardSubtitle(
-        _ reciter: CatalogReciter,
-        engine: (any BayaanEngineProtocol)?,
-        language: LanguageCode
-    ) -> String {
+    /// Deduplicates `streams` by canonical rewayah (merging Murattal / Mujawwad / Muallim style
+    /// variants of the same rewayah so cards, collection rows, and reciter detail agree on the true count).
+    public static func uniqueRewayatNames(
+        in streams: [CatalogRewayatStream],
+        engine: (any BayaanEngineProtocol)? = nil,
+        language: LanguageCode = .en
+    ) -> [String] {
         var uniqueLocalizedNames: [String] = []
         var seen = Set<String>()
-        for rew in reciter.rewayat {
+        for rew in streams {
             let rawFallback = rew.displayName.isEmpty ? rew.rawName : rew.displayName
             let canonicalKey = canonicalRewayahLocaleKey(for: rew.slug.isEmpty ? rew.rawName : rew.slug)
             let dedupeKey = canonicalKey.isEmpty
@@ -594,6 +609,30 @@ public enum M5Formatting {
                 )
             }
         }
+        return uniqueLocalizedNames
+    }
+
+    public static func countUniqueRewayat(in streams: [CatalogRewayatStream]) -> Int {
+        let count = uniqueRewayatNames(in: streams).count
+        return count > 0 ? count : streams.count
+    }
+
+    public static func countUniqueRewayat(for reciter: CatalogReciter) -> Int {
+        countUniqueRewayat(in: reciter.rewayat)
+    }
+
+    /// Unique rewayah subtitle for `BrowseReciterCard` matching `BrowseReciterCard.tsx:162-199`:
+    /// `> 1` unique rewayah names -> `"<N> rewayat available"`, else single localized rewayah display name.
+    public static func browseReciterCardSubtitle(
+        _ reciter: CatalogReciter,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> String {
+        let uniqueLocalizedNames = uniqueRewayatNames(
+            in: reciter.rewayat,
+            engine: engine,
+            language: language
+        )
         if uniqueLocalizedNames.count > 1 {
             let count = uniqueLocalizedNames.count
             let countStr = engine.map { formatInt(count, engine: $0) } ?? "\(count)"

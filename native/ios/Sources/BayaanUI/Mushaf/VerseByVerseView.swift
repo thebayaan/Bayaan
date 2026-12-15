@@ -511,6 +511,28 @@ public struct VerseByVerseView: View {
         .padding(.horizontal, 4)
     }
 
+    /// Non-breaking joiner gluing the ayah-end rosette (`U+06DD` + digits) to the final word so
+    /// CoreText / SwiftUI line breaking never strands the medallion alone on a blank trailing line.
+    nonisolated public static let ayahMedallionJoiner: String = "\u{00A0}\u{2060}"
+
+    /// Joins Arabic verse words with ordinary spaces and glues any ayah-end medallion to the final
+    /// word using `ayahMedallionJoiner` (`\u{00A0}\u{2060}`).
+    nonisolated public static func joinedArabicVerseText(
+        words: [String],
+        ayahMedallionText: String?
+    ) -> String {
+        let body = words.joined(separator: " ")
+        guard let medallion = ayahMedallionText, !medallion.isEmpty else { return body }
+        return body.isEmpty ? medallion : "\(body)\(ayahMedallionJoiner)\(medallion)"
+    }
+
+    /// Matches Mushaf typography (`shaper.rs:1727`, `decorations.rs:579`, `SkiaLine.tsx:138`):
+    /// Pages 1–2 (Al-Fatihah and Al-Baqarah) render a compact natural centered Basmalah rather
+    /// than the wide kashida-stretched `basm=1` calligraphic form used on Surahs 3–114.
+    nonisolated public static func shouldUseBasmOpentypeFeature(pageNumber: UInt16, surahId: UInt16) -> Bool {
+        pageNumber > 2 && surahId != 2
+    }
+
     /// Resolves the Reading List row identifier matching `verseKey` (including merged Rewayah units
     /// whose `hafsKeys` contain `verseKey`, while excluding the unnumbered Fatiha Basmala `1:0`).
     nonisolated public static func targetRowId(
@@ -581,7 +603,11 @@ public struct VerseByVerseView: View {
                     fontSize: BayaanScale.ms(26),
                     width: width,
                     textColor: theme.text,
-                    arabicTextWeight: store.arabicTextWeight
+                    arabicTextWeight: store.arabicTextWeight,
+                    useBasmFeature: Self.shouldUseBasmOpentypeFeature(
+                        pageNumber: store.currentPage,
+                        surahId: surahId
+                    )
                 )
             }
         }
@@ -1498,7 +1524,10 @@ private struct ReadingListArabicTextView: View {
         )
         .frame(width: model.availableWidth, height: measuredH)
         #else
-        let joined = words.map(\.text).joined(separator: " ") + (ayahMedallionText.map { " \($0)" } ?? "")
+        let joined = VerseByVerseView.joinedArabicVerseText(
+            words: words.map(\.text),
+            ayahMedallionText: ayahMedallionText
+        )
         Text(joined)
             .font(MushafFontLoader.shared.arabicReadingFont(size: fontSize))
             .foregroundStyle(textColor)
@@ -1615,7 +1644,7 @@ private enum ReadingListArabicLayoutEngine {
 
         if let medallion = model.ayahMedallionText, !medallion.isEmpty {
             if result.length > 0 {
-                result.append(spaceAttr)
+                result.append(NSAttributedString(string: VerseByVerseView.ayahMedallionJoiner, attributes: baseAttrs))
             }
             result.append(NSAttributedString(string: medallion, attributes: baseAttrs))
         }
@@ -1651,10 +1680,22 @@ private enum ReadingListArabicLayoutEngine {
         var lines: [(line: CTLine, range: CFRange, xOrigin: CGFloat, baselineY: CGFloat)] = []
         var startIdx: CFIndex = 0
         var lineIndex = 0
+        let hasMedallion = model.ayahMedallionText?.isEmpty == false
+        let lastWordRange = wordRanges.last?.range
 
         while startIdx < totalLen {
             let count = CTTypesetterSuggestLineBreak(typesetter, startIdx, maxW)
-            let safeCount = max(1, count)
+            var safeCount = max(1, count)
+            // Defense-in-depth: never strand the ayah-end medallion alone on a trailing line
+            // without the preceding word, even if CoreText suggests a break before `U+06DD`.
+            if hasMedallion,
+               let lastWordRange,
+               startIdx + safeCount < totalLen,
+               startIdx + safeCount >= lastWordRange.location + lastWordRange.length,
+               lastWordRange.location > startIdx
+            {
+                safeCount = lastWordRange.location - startIdx
+            }
             let range = CFRangeMake(startIdx, safeCount)
             let line = CTTypesetterCreateLine(typesetter, range)
             let xOrigin = CGFloat(CTLineGetPenOffsetForFlush(line, model.isCentered ? 0.5 : 1.0, Double(model.availableWidth)))
@@ -1843,6 +1884,7 @@ private struct ReadingBasmalaHeaderView: View {
     let width: CGFloat
     let textColor: Color
     let arabicTextWeight: MushafTextWeight
+    let useBasmFeature: Bool
 
     private var strokeWidth: CGFloat {
         switch arabicTextWeight {
@@ -1868,7 +1910,8 @@ private struct ReadingBasmalaHeaderView: View {
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: UIColor(textColor),
-            strokeWidth: strokeWidth
+            strokeWidth: strokeWidth,
+            useBasmFeature: useBasmFeature
         )
         .frame(width: width, height: computedHeight)
         #else
@@ -1888,6 +1931,7 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
     let fontSize: CGFloat
     let textColor: UIColor
     let strokeWidth: CGFloat
+    let useBasmFeature: Bool
 
     func makeUIView(context: Context) -> ReadingBasmalaCanvasUIView {
         let view = ReadingBasmalaCanvasUIView()
@@ -1904,7 +1948,8 @@ private struct ReadingBasmalaCanvasRepresentable: UIViewRepresentable {
             fontFilename: fontFilename,
             fontSize: fontSize,
             textColor: textColor,
-            strokeWidth: strokeWidth
+            strokeWidth: strokeWidth,
+            useBasmFeature: useBasmFeature
         )
     }
 }
@@ -1915,32 +1960,23 @@ private final class ReadingBasmalaCanvasUIView: UIView {
     private var fontSize: CGFloat = 26
     private var textColor: UIColor = .label
     private var strokeWidth: CGFloat = 0
+    private var useBasmFeature: Bool = true
 
     func configure(
         text: String,
         fontFilename: String,
         fontSize: CGFloat,
         textColor: UIColor,
-        strokeWidth: CGFloat
+        strokeWidth: CGFloat,
+        useBasmFeature: Bool
     ) {
         self.text = text
         self.fontFilename = fontFilename
         self.fontSize = fontSize
         self.textColor = textColor
         self.strokeWidth = strokeWidth
+        self.useBasmFeature = useBasmFeature
         setNeedsDisplay()
-    }
-
-    private static func fontWithBasmFeature(_ baseFont: CTFont) -> CTFont {
-        let featureSetting: [CFString: Any] = [
-            kCTFontOpenTypeFeatureTag: "basm",
-            kCTFontOpenTypeFeatureValue: 1,
-        ]
-        let attrs: [CFString: Any] = [
-            kCTFontFeatureSettingsAttribute: [featureSetting],
-        ]
-        let descriptor = CTFontDescriptorCreateWithAttributes(attrs as CFDictionary)
-        return CTFontCreateCopyWithAttributes(baseFont, CTFontGetSize(baseFont), nil, descriptor)
     }
 
     override func draw(_ rect: CGRect) {
@@ -1953,35 +1989,57 @@ private final class ReadingBasmalaCanvasUIView: UIView {
         let baselineY = max(0, (bounds.height - (asc + desc)) * 0.5) + asc
         let centerX = bounds.width * 0.5
 
-        if DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text),
-           DigitalKhattBasmalaGlyphs.draw(
-               ctx: ctx,
-               fontFilename: fontFilename,
-               fontSize: fontSize,
-               centerX: centerX,
-               baselineY: baselineY,
-               color: textColor.cgColor,
-               strokeWidth: strokeWidth
-           )
+        if useBasmFeature,
+           DigitalKhattBasmalaGlyphs.isCanonicalHafsBasmala(text),
+           let spec = DigitalKhattBasmalaGlyphs.table(for: fontFilename)
         {
-            return
+            let naturalWidth = spec.totalAdvance * (fontSize / 1000.0)
+            let maxWidth = max(1, bounds.width * 0.94)
+            let effectiveFontSize = naturalWidth > maxWidth
+                ? fontSize * (maxWidth / naturalWidth)
+                : fontSize
+            if DigitalKhattBasmalaGlyphs.draw(
+                ctx: ctx,
+                fontFilename: fontFilename,
+                fontSize: effectiveFontSize,
+                centerX: centerX,
+                baselineY: baselineY,
+                color: textColor.cgColor,
+                strokeWidth: strokeWidth
+            ) {
+                return
+            }
         }
 
-        // Non-Hafs alternate Basmala spelling fallback using CoreText `basm=1`
-        let basmFont = Self.fontWithBasmFeature(ctFont)
+        // Clean compact centered Digital Khatt Basmala without CoreText `basm=1`
+        // (used on Page 2 / Al-Baqarah matching Mushaf typography, and for non-Hafs spellings where
+        // CoreText mishandles Digital Khatt's negative GPOS advances when `basm=1` is enabled).
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.baseWritingDirection = .rightToLeft
-        let attr = NSAttributedString(
+        var drawFont = ctFont
+        var attr = NSAttributedString(
             string: text,
-            attributes: [.font: basmFont, .foregroundColor: textColor, .paragraphStyle: para]
+            attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
         )
-        let line = CTLineCreateWithAttributedString(attr)
+        var line = CTLineCreateWithAttributedString(attr)
+        let naturalLineWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        let maxLineWidth = max(1, bounds.width * 0.96)
+        if naturalLineWidth > maxLineWidth {
+            let scaledSize = fontSize * (maxLineWidth / naturalLineWidth)
+            drawFont = ReadingListArabicLayoutEngine.resolveFont(filename: fontFilename, size: scaledSize)
+            attr = NSAttributedString(
+                string: text,
+                attributes: [.font: drawFont, .foregroundColor: textColor, .paragraphStyle: para]
+            )
+            line = CTLineCreateWithAttributedString(attr)
+        }
         let penX = CGFloat(CTLineGetPenOffsetForFlush(line, 0.5, Double(bounds.width)))
         ctx.saveGState()
         ctx.translateBy(x: penX, y: baselineY)
         ctx.scaleBy(x: 1.0, y: -1.0)
         ctx.textMatrix = .identity
+        ctx.setFillColor(textColor.cgColor)
         if strokeWidth > 0 {
             ctx.setLineWidth(strokeWidth)
             ctx.setLineJoin(.round)

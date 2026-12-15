@@ -799,15 +799,19 @@ impl MushafReader {
                     script
                 };
 
-                if effective_script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, effective_script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
-                    let words_path = resolve_words_db_path(&dir.root, effective_script, rewayah)?;
-                    let words_conn = dir.checkout_path(&words_path)?;
+                    let words_conn = resolve_words_db_path(&dir.root, effective_script, rewayah)
+                        .or_else(|_| {
+                            resolve_words_db_path(&dir.root, MushafScript::Madani1421, rewayah)
+                        })
+                        .ok()
+                        .and_then(|p| dir.checkout_path(&p).ok());
                     return build_page_from_qcf_json(
                         &qcf_data,
-                        Some(&words_conn),
+                        words_conn.as_deref(),
                         effective_script,
                         rewayah,
                         page_number,
@@ -948,7 +952,7 @@ impl MushafReader {
                 query_layout_info(&conn, script)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -990,7 +994,7 @@ impl MushafReader {
                 query_page_for_word_id(&layout_conn, first_word_id, verse_key)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1158,7 +1162,7 @@ impl MushafReader {
                 query_page_line_count(&conn, page_number)
             }
             ReaderBackend::AssetsDir(dir) => {
-                if script == MushafScript::Madani1441
+                if uses_qcf_json_layout(&dir.root, script)
                     && let Some(qcf_path) = dir.resolve_qcf_pages_path()
                 {
                     let qcf_data = dir.load_qcf_pages(&qcf_path)?;
@@ -1306,6 +1310,11 @@ fn open_readonly_sqlite(path: &Path) -> BayaanResult<Connection> {
     Connection::open_with_flags(path, flags).map_err(|e| BayaanError::DatabaseError {
         message: format!("failed to open '{}': {e}", path.display()),
     })
+}
+
+fn uses_qcf_json_layout(root: &Path, script: MushafScript) -> bool {
+    script == MushafScript::Madani1441
+        || (script == MushafScript::QcfV2 && resolve_layout_db_path(root, script).is_err())
 }
 
 fn resolve_layout_db_path(root: &Path, script: MushafScript) -> BayaanResult<PathBuf> {
@@ -2411,6 +2420,28 @@ mod tests {
             reader
                 .page_for_verse(MushafScript::Madani1441, VerseKey { surah: 1, ayah: 2 })
                 .expect("page for verse 1:2"),
+            1
+        );
+
+        // RE-02: QcfV2 must also use staged qcf-pages.json when qpc-mushaf-layout.db is absent
+        // (iOS bundle layout), returning accurate Juz/Hizb/layout metadata instead of failing.
+        let info_qcf = reader.layout_info(MushafScript::QcfV2).expect("qcfv2 info");
+        assert_eq!(info_qcf.name, "KFGQPC V4 layout (1441H print)");
+        let page_qcf = reader
+            .load_page(MushafScript::QcfV2, RewayahId::Hafs, 1)
+            .expect("qcfv2 p1");
+        assert_eq!(page_qcf.lines.len(), 3);
+        assert_eq!(page_qcf.juz_number, Some(1));
+        assert_eq!(
+            reader
+                .page_line_count(MushafScript::QcfV2, 1)
+                .expect("qcfv2 line count"),
+            3
+        );
+        assert_eq!(
+            reader
+                .page_for_verse(MushafScript::QcfV2, VerseKey { surah: 1, ayah: 2 })
+                .expect("qcfv2 page for verse 1:2"),
             1
         );
 

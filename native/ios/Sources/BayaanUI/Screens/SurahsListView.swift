@@ -781,72 +781,80 @@ private struct ContinueReadingHeroCard: View {
             ?? M5Formatting.revelationLabel(surah.revelationPlace, language: language)
 
         Button(action: onTap) {
-            ZStack {
-                baseBg
-                SurahGradientMesh(palette: meshPalette, isDark: isDark)
-
-                VStack(spacing: 0) {
-                    HStack(alignment: .center) {
-                        Text(kicker)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                            .tracking(track)
-                            .foregroundStyle(kickerColor)
-
-                        Spacer()
-
-                        BayaanIconView(
-                            surah.revelationPlace == .makkah ? .makkah : .madinah,
-                            size: surah.revelationPlace == .makkah ? BayaanScale.ms(20) : BayaanScale.ms(12),
-                            color: titleColor,
-                            secondaryColor: baseBg
-                        )
-                    }
-                    .padding(.bottom, BayaanScale.ms(2))
-
-                    Text(BayaanSurahCalligraphy.glyph(for: surah.id))
-                        .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(30)))
-                        .foregroundStyle(titleColor)
-                        .shadow(color: .black.opacity(0.20), radius: 4, y: 1)
+            VStack(spacing: 0) {
+                HStack(alignment: .center) {
+                    Text(kicker)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
+                        .tracking(track)
+                        .foregroundStyle(kickerColor)
                         .lineLimit(1)
-                        .padding(.bottom, BayaanScale.ms(3))
+                        .minimumScaleFactor(0.80)
 
-                    Text(displayName)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
-                        .foregroundStyle(titleColor)
-                        .lineLimit(1)
-                        .padding(.bottom, BayaanScale.ms(1))
+                    Spacer(minLength: BayaanScale.ms(6))
 
-                    Text(meaning)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                        .foregroundStyle(subtitleColor)
-                        .lineLimit(1)
-                        .padding(.bottom, BayaanScale.ms(3))
-
-                    HStack(spacing: BayaanScale.ms(16)) {
-                        HStack(spacing: BayaanScale.ms(4)) {
-                            Text(M5Formatting.formatInt(Int(surah.versesCount), engine: engine))
-                                .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                                .foregroundStyle(titleColor)
-                            Text(language == .ar ? "آية" : "VERSES")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
-                                .foregroundStyle(kickerColor)
-                        }
-                        HStack(spacing: BayaanScale.ms(4)) {
-                            Text(M5Formatting.formatInt(Int(surah.id), engine: engine))
-                                .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                                .foregroundStyle(titleColor)
-                            Text(language == .ar ? "رقم" : "NUMBER")
-                                .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
-                                .foregroundStyle(kickerColor)
-                        }
-                    }
-
-                    Spacer(minLength: 0)
+                    BayaanIconView(
+                        surah.revelationPlace == .makkah ? .makkah : .madinah,
+                        size: surah.revelationPlace == .makkah ? BayaanScale.ms(20) : BayaanScale.ms(12),
+                        color: titleColor,
+                        secondaryColor: baseBg
+                    )
                 }
-                .padding(BayaanScale.ms(10))
+                .padding(.bottom, BayaanScale.ms(2))
+
+                Text(BayaanSurahCalligraphy.glyph(for: surah.id))
+                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(30)))
+                    .foregroundStyle(titleColor)
+                    .shadow(color: .black.opacity(0.20), radius: 4, y: 1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .padding(.bottom, BayaanScale.ms(3))
+
+                Text(displayName)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+                    .padding(.bottom, BayaanScale.ms(1))
+
+                Text(meaning)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
+                    .foregroundStyle(subtitleColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+                    .padding(.bottom, BayaanScale.ms(3))
+
+                HStack(spacing: BayaanScale.ms(16)) {
+                    HStack(spacing: BayaanScale.ms(4)) {
+                        Text(M5Formatting.formatInt(Int(surah.versesCount), engine: engine))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
+                            .foregroundStyle(titleColor)
+                            .lineLimit(1)
+                        Text(language == .ar ? "آية" : "VERSES")
+                            .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
+                            .foregroundStyle(kickerColor)
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: BayaanScale.ms(4)) {
+                        Text(M5Formatting.formatInt(Int(surah.id), engine: engine))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
+                            .foregroundStyle(titleColor)
+                            .lineLimit(1)
+                        Text(language == .ar ? "رقم" : "NUMBER")
+                            .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
+                            .foregroundStyle(kickerColor)
+                            .lineLimit(1)
+                    }
+                }
+                .minimumScaleFactor(0.80)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: BayaanScale.ms(150))
+            .padding(BayaanScale.ms(10))
+            .frame(maxWidth: .infinity, minHeight: BayaanScale.ms(150), alignment: .top)
+            .background {
+                ZStack {
+                    baseBg
+                    SurahGradientMesh(palette: meshPalette, isDark: isDark)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.98))
@@ -911,50 +919,56 @@ private struct ContinueListeningHeroCard: View {
         )
 
         Button(action: onTap) {
-            ZStack {
-                baseBg
-                SurahGradientMesh(palette: meshPalette, isDark: isDark)
-
-                VStack(spacing: BayaanScale.ms(4)) {
-                    HStack {
-                        Text(language == .ar ? "متابعة الاستماع" : "CONTINUE LISTENING")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .bold, language: language))
-                            .tracking(track)
-                            .foregroundStyle(kickerColor)
-
-                        Spacer()
-
-                        BayaanIconView(.play, size: BayaanScale.ms(14), color: titleColor)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    Text(primaryTitle)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
-                        .foregroundStyle(titleColor)
+            VStack(spacing: BayaanScale.ms(4)) {
+                HStack {
+                    Text(language == .ar ? "متابعة الاستماع" : "CONTINUE LISTENING")
+                        .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .bold, language: language))
+                        .tracking(track)
+                        .foregroundStyle(kickerColor)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.80)
 
-                    if !reciterName.isEmpty {
-                        Text(reciterName)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
-                            .foregroundStyle(subtitleColor)
-                            .lineLimit(1)
-                    }
+                    Spacer(minLength: BayaanScale.ms(6))
 
-                    if !remainingLabel.isEmpty {
-                        Text(remainingLabel)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
-                            .foregroundStyle(kickerColor)
-                            .padding(.top, BayaanScale.ms(2))
-                    }
-
-                    Spacer(minLength: 0)
+                    BayaanIconView(.play, size: BayaanScale.ms(14), color: titleColor)
                 }
-                .padding(.horizontal, BayaanScale.ms(14))
-                .padding(.vertical, BayaanScale.ms(10))
+
+                Spacer(minLength: BayaanScale.ms(4))
+
+                Text(primaryTitle)
+                    .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+
+                if !reciterName.isEmpty {
+                    Text(reciterName)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                }
+
+                if !remainingLabel.isEmpty {
+                    Text(remainingLabel)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
+                        .foregroundStyle(kickerColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.80)
+                        .padding(.top, BayaanScale.ms(2))
+                }
+
+                Spacer(minLength: BayaanScale.ms(4))
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: BayaanScale.ms(150))
+            .padding(.horizontal, BayaanScale.ms(14))
+            .padding(.vertical, BayaanScale.ms(10))
+            .frame(maxWidth: .infinity, minHeight: BayaanScale.ms(150))
+            .background {
+                ZStack {
+                    baseBg
+                    SurahGradientMesh(palette: meshPalette, isDark: isDark)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
         }
         .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.98))

@@ -2253,21 +2253,11 @@ public struct CollectionFavoriteRecitersView: View {
 
     private func reciterRow(_ reciter: CatalogReciter) -> some View {
         let displayName = language == .ar ? (reciter.nameArabic ?? reciter.name) : reciter.name
-        let rewayatSummary: String = {
-            if reciter.rewayat.count == 1, let only = reciter.rewayat.first {
-                return collectionRewayahEntryDisplayName(
-                    slug: only.slug,
-                    rawFallback: only.displayName,
-                    engine: engine,
-                    language: language
-                )
-            }
-            return collectionRewayatCountLabel(
-                count: reciter.rewayat.count,
-                engine: engine,
-                language: language
-            )
-        }()
+        let rewayatSummary = M5Formatting.reciterRewayatSubtitle(
+            reciter,
+            engine: engine,
+            language: language
+        )
 
         let optionsPayload = CollectionOptionsPayload(
             title: displayName,
