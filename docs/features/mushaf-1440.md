@@ -76,10 +76,11 @@ serves all three variants.
 `FONT_REVISION` names the revision of the files on the host; change it when
 they change. Each page then moves to the new revision the next time it is
 shown: its older file (an earlier revision, or QUL's `p{page}-v4.ttf`) is
-deleted only once the new one is saved, and is shown instead while the new one
-cannot be downloaded, so an offline reader keeps every cached page. Anything
-else in `qcf-fonts/` that isn't the current revision is deleted, such as the
-1421H glyph fonts (`QCF2xxx.ttf`) earlier releases downloaded.
+deleted only once a typeface has been made from the new one, with no other
+load of the page running, and is shown instead while the new one cannot be
+downloaded or loaded, so an offline reader keeps every cached page. Files in
+`qcf-fonts/` that are no page font are deleted, such as the 1421H glyph fonts
+(`QCF2xxx.ttf`) earlier releases downloaded and unfinished downloads.
 
 ## Layout
 
