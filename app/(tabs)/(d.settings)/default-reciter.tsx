@@ -1,19 +1,37 @@
 // @ai-generated
-import React, {useState, useCallback, useMemo, useRef} from 'react';
+import React, {
+  useState,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   View,
   Text,
   ScrollView,
   SectionList,
   StyleSheet,
+  Pressable,
   useWindowDimensions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
+import {useNavigation} from 'expo-router';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {moderateScale} from '@/utils/scale';
 import {SearchField} from '@/components/search/SearchField'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
+// @ai-start
+import {
+  SearchHeader,
+  SEARCH_HEADER_ROW_HEIGHT,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader';
+// @ai-end
 import {RECITERS, Reciter} from '@/data/reciterData';
 import {useReciterStore} from '@/store/reciterStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
@@ -66,7 +84,7 @@ export default function DefaultReciterScreen() {
   const {t} = useTranslation(['settings', 'home']);
   const {t: tCommon} = useTranslation('common');
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const {width, height} = useWindowDimensions();
+  const {width} = useWindowDimensions();
   const expanded = width >= EXPANDED_MIN_WIDTH;
   const columns = expanded ? 2 : 1;
   const bottomInset = useBottomInset();
@@ -95,8 +113,39 @@ export default function DefaultReciterScreen() {
     setUndo(next);
   }, []);
   const listRef = useRef<SectionList<Reciter[], ReciterSection>>(null);
-  const searchY = useRef(0);
-  const [searchFocused, setSearchFocused] = useState(false);
+  // @ai-start
+  // Tapping the field opens search mode: the capsule replaces the header row
+  // and results start right under it, so nothing scrolls under the header.
+  const [searching, setSearching] = useState(false);
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  useHideHeaderWhileSearching(searching, true);
+  const stopSearching = useCallback(() => {
+    setSearching(false);
+    setQuery('');
+  }, []);
+  // Once the list scrolls under the glass header, the header gets a blurred
+  // background so the hero doesn't show through behind the title.
+  const [scrolled, setScrolled] = useState(false);
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const next =
+        e.nativeEvent.contentOffset.y + e.nativeEvent.contentInset.top > 4;
+      setScrolled(prev => (prev === next ? prev : next));
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    if (!USE_GLASS) return;
+    navigation.setOptions({
+      headerBlurEffect: scrolled
+        ? theme.isDarkMode
+          ? 'systemChromeMaterialDark'
+          : 'systemChromeMaterialLight'
+        : undefined,
+    });
+  }, [navigation, scrolled, theme.isDarkMode]);
+  // @ai-end
 
   // Only reciters with the full Quran can be the default.
   const complete = useMemo(
@@ -182,16 +231,6 @@ export default function DefaultReciterScreen() {
     preview.stop();
   }, [preview, setDefaultReciter, showUndo]);
 
-  // Lift the search field to the top so it and its results clear the keyboard.
-  const handleSearchFocus = useCallback(() => {
-    setSearchFocused(true);
-    requestAnimationFrame(() => {
-      listRef.current
-        ?.getScrollResponder()
-        ?.scrollTo({y: searchY.current - headerHeight, animated: true});
-    });
-  }, [headerHeight]);
-
   const dismissUndo = useCallback(() => showUndo(null), [showUndo]);
 
   const handleSelectRewayat = useCallback(
@@ -223,7 +262,8 @@ export default function DefaultReciterScreen() {
     />
   ) : null;
 
-  const listHeader = (
+  // @ai-start
+  const listHeader = searching ? undefined : (
     <View style={styles.header}>
       {!expanded && hero}
       {!expanded && (
@@ -231,37 +271,37 @@ export default function DefaultReciterScreen() {
           <PlaybackModeSwitch />
         </View>
       )}
-      {!query.trim() && (
-        <View style={expanded ? undefined : styles.block}>
-          <FavoritesShelf
-            reciters={favoriteReciters}
-            currentId={defaultReciter.id}
-            onPick={handlePick}
-            avatarSize={expanded ? 72 : moderateScale(60)}
-          />
-        </View>
-      )}
+      <View style={expanded ? undefined : styles.block}>
+        <FavoritesShelf
+          reciters={favoriteReciters}
+          currentId={defaultReciter.id}
+          onPick={handlePick}
+          avatarSize={expanded ? 72 : moderateScale(60)}
+        />
+      </View>
       <View style={styles.allHeader}>
         <Text style={styles.sectionTitle}>{t('defaultReciter.all')}</Text>
         <Text style={styles.count}>
           {t('defaultReciter.fullQuranCount', {count: complete.length})}
         </Text>
       </View>
-      <View
-        onLayout={e => {
-          searchY.current = e.nativeEvent.layout.y;
-        }}>
+      {/* A tap target that opens search mode. */}
+      <Pressable
+        onPress={() => setSearching(true)}
+        accessibilityRole="search"
+        accessibilityLabel={t('defaultReciter.searchPlaceholder')}>
         <SearchField
-          onFocus={handleSearchFocus}
-          onBlur={() => setSearchFocused(false)}
+          editable={false}
+          pointerEvents="none"
           placeholder={t('defaultReciter.searchPlaceholder')}
-          value={query}
+          value=""
           onChangeText={setQuery}
           style={styles.search}
         />
-      </View>
+      </Pressable>
     </View>
   );
+  // @ai-end
 
   const list = (
     <SectionList
@@ -304,20 +344,28 @@ export default function DefaultReciterScreen() {
       automaticallyAdjustKeyboardInsets
       contentInsetAdjustmentBehavior="automatic"
       showsVerticalScrollIndicator={false}
+      onScroll={handleScroll} // @ai
+      scrollEventThrottle={32} // @ai
       contentContainerStyle={[
         styles.listContent,
-        // While searching, leave room to scroll the field to the top even
-        // when there are few results.
-        {
-          paddingBottom:
-            bottomInset + moderateScale(80) + (searchFocused ? height : 0),
-        },
+        {paddingBottom: bottomInset + moderateScale(80)}, // @ai
       ]}
     />
   );
 
   return (
     <View style={styles.container}>
+      {/* @ai-start */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={stopSearching}
+          placeholder={t('defaultReciter.searchPlaceholder')}
+          horizontalInset={expanded ? 32 : undefined}
+        />
+      )}
+      {/* @ai-end */}
       {expanded ? (
         <View style={styles.split}>
           <ScrollView
@@ -343,7 +391,14 @@ export default function DefaultReciterScreen() {
           // first results, so the pill moves above the keyboard.
           {...(keyboardHeight > 0
             ? {bottom: keyboardHeight + moderateScale(8)}
-            : {top: headerHeight + moderateScale(8)})}
+            : {
+                // @ai: under the search row while searching
+                top: searching
+                  ? insets.top +
+                    moderateScale(SEARCH_HEADER_ROW_HEIGHT) +
+                    moderateScale(16)
+                  : headerHeight + moderateScale(8),
+              })}
           onUndo={handleUndo}
           onDismiss={dismissUndo}
         />

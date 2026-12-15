@@ -36,6 +36,10 @@ jest.mock('@/components/collection/CollectionScreenHeader', () => ({
 jest.mock('@/components/search/SearchField', () => ({
   SearchField: () => null,
 }));
+jest.mock('@/components/search/SearchHeader', () => ({
+  SearchHeader: () => null,
+  useHideHeaderWhileSearching: () => undefined,
+})); // @ai
 jest.mock('@/hooks/useCollectionPreviews', () => ({
   useCollectionPreviews: () => ({}),
   usePlaylistCovers: () => ({}),

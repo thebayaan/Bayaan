@@ -5,6 +5,10 @@ import {useRouter, useNavigation} from 'expo-router';
 import {rankSurahs} from '@/utils/search/catalog'; // @ai
 import {SearchField} from '@/components/search/SearchField'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 // @ai-end
 import {moderateScale, verticalScale, ScaledSheet} from '@/utils/scale';
 import {SURAHS, Surah} from '@/data/surahData';
@@ -553,18 +557,15 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
     ItemSeparatorComponent: ItemSeparator,
   };
 
-  // iOS search mode: the field sits at the top of the list, under the header.
-  const listHeader = !headerControls ? undefined : searching ? (
-    <SearchField
-      value={searchQuery}
-      onChangeText={setSearchQuery}
-      onCancel={stopSearching}
-      placeholder={t('browse.searchSurahs')}
-      style={styles.searchField}
-    />
-  ) : (
+  // @ai-start
+  // iOS search mode: the capsule replaces the header row, above both lists.
+  // Inside the lists it was mounted twice (card and list views) and both
+  // instances autofocused.
+  useHideHeaderWhileSearching(headerControls && searching);
+  const listHeader = headerControls ? (
     <View style={styles.panelTopGap} />
-  );
+  ) : undefined;
+  // @ai-end
 
   const searchEmpty =
     isSearching && displaySurahs.length === 0 ? (
@@ -595,6 +596,16 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
             style={styles.searchField}
           />
         )}
+        {/* @ai-start */}
+        {headerControls && searching && (
+          <SearchHeader
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onCancel={stopSearching}
+            placeholder={t('browse.searchSurahs')}
+          />
+        )}
+        {/* @ai-end */}
         {/* Android: inline options row (normal flow) */}
         {!isGlass && renderOptionsRow()}
 

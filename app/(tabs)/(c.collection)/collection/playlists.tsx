@@ -43,7 +43,10 @@ import {
   CollectionHeaderActions,
   CollectionScreenHeader,
 } from '@/components/collection/CollectionScreenHeader';
-import {SearchField} from '@/components/search/SearchField';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahMosaic} from '@/components/collection/CollectionArt';
 import {
@@ -119,6 +122,7 @@ export default function PlaylistsScreen() {
     [searching, t],
   );
 
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('common:terms.playlists'),
     scrollY,
@@ -446,33 +450,8 @@ export default function PlaylistsScreen() {
   }
 
   // @ai-start
-  const listHeader = searching ? (
-    <SearchField
-      value={query}
-      onChangeText={setQuery}
-      onCancel={() => {
-        setSearching(false);
-        setQuery('');
-      }}
-      placeholder={t('collectionScreen.search.placeholderIn', {
-        name: t('common:terms.playlists'),
-      })}
-      resultLabel={
-        query.trim()
-          ? t('common:search.countOfTotal', {
-              shown: visiblePlaylists.length,
-              total: playlists.length,
-              name: t('common:terms.playlists').toLowerCase(),
-            })
-          : undefined
-      }
-      style={{
-        paddingHorizontal: GRID_PADDING,
-        paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-        paddingBottom: moderateScale(12),
-      }}
-    />
-  ) : (
+  // @ai: in search mode the field is the top row, not a list header
+  const listHeader = searching ? undefined : (
     <CollectionScreenHeader
       category="playlists"
       preview={null}
@@ -489,28 +468,54 @@ export default function PlaylistsScreen() {
   return (
     <View style={styles.container}>
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('common:terms.playlists'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visiblePlaylists.length,
+                  total: playlists.length,
+                  name: t('common:terms.playlists').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
         key={view} // @ai a FlatList can't change its columns in place
         data={visiblePlaylists} // @ai
@@ -549,12 +554,13 @@ export default function PlaylistsScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('common:terms.playlists')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('common:terms.playlists')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }

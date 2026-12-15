@@ -67,7 +67,10 @@ import {NavigationButtons} from './components/NavigationButtons';
 import {ReciterViewMenu} from './components/ReciterViewMenu'; // @ai
 import {nativeMenusAvailable} from '@/components/native/nativeMenus'; // @ai
 import {SurahList, SurahListTableHeader} from './components/SurahList'; // @ai
-import {SearchField} from '@/components/search/SearchField'; // @ai
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
 import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {RewayatTabBar} from './components/RewayatTabBar';
 import {UploadsTabContent} from './components/UploadsTabContent';
@@ -380,7 +383,13 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const [stickyTitleHeight, setStickyTitleHeight] = useState(0);
 
   // iOS: offset below transparent native header; Android: below custom sticky title
-  const stickyPinOffset = isGlass ? headerHeight : stickyTitleHeight;
+  // @ai: in search mode the capsule row replaces the header, so the tabs pin
+  // to the top of the scroll view.
+  const stickyPinOffset = showSearch
+    ? 0
+    : isGlass
+      ? headerHeight
+      : stickyTitleHeight;
   // @ai-start
   const heroColumnTopInset = heroColumnTop({
     isGlass,
@@ -543,15 +552,15 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   };
 
   // @ai-start
+  // Search mode hides the hero and the header row, so results start right
+  // under the search capsule.
   const openInlineSearch = useCallback(() => {
     setShowSearch(true);
-    const snapPoint = Math.max(0, collapsibleHeight - stickyPinOffset);
-    if (snapPoint > 0 && currentScrollYRef.current < snapPoint) {
-      requestAnimationFrame(() => {
-        outerScrollRef.current?.scrollTo({y: snapPoint, animated: true});
-      });
-    }
-  }, [collapsibleHeight, stickyPinOffset]);
+    requestAnimationFrame(() => {
+      outerScrollRef.current?.scrollTo({y: 0, animated: false});
+    });
+  }, []);
+  useHideHeaderWhileSearching(showSearch);
 
   const closeInlineSearch = useCallback(() => {
     setShowSearch(false);
@@ -1319,6 +1328,26 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       onLayout={handleProfileLayout} // @ai
       style={styles.container}>
       <StatusBar style={theme.isDarkMode ? 'light' : 'dark'} />
+      {/* @ai-start */}
+      {/* Search mode: the capsule replaces the header row. */}
+      {showSearch && (
+        <SearchHeader
+          value={searchQuery}
+          onChangeText={handleSearch}
+          onCancel={closeInlineSearch}
+          placeholder={t('reciterProfile.searchPlaceholder')}
+          horizontalInset={isTablet ? pageMargin : undefined}
+          resultLabel={
+            searchQuery.trim() && activeTab !== 'uploads'
+              ? t('common:search.countOfTotal', {
+                  shown: filteredSurahs.length,
+                  total: totalSurahsInSelectedRewayat,
+                })
+              : undefined
+          }
+        />
+      )}
+      {/* @ai-end */}
       {/* Main content — list stays in place while inline search narrows it (U2) */}
       <View style={[{flex: 1}, heroColumn && {flexDirection: 'row'}]}>
         <>
@@ -1386,7 +1415,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
               pointerEvents="box-none">
               {/* @ai: with the hero in its column, only its top inset stays
                * here, so the tab bar starts level with the photo. */}
-              {heroColumn ? (
+              {showSearch ? null : heroColumn ? ( // @ai: search hides the hero
                 <View style={{height: heroColumnTopInset}} />
               ) : isTablet ? (
                 tabletHero
@@ -1427,31 +1456,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
               }}
               pointerEvents="box-none">
               <View style={{backgroundColor: theme.colors.background}}>
-                {showSearch && (
-                  <View
-                    style={{
-                      paddingHorizontal: isTablet
-                        ? pageMargin
-                        : moderateScale(16),
-                      paddingTop: moderateScale(8),
-                      paddingBottom: moderateScale(6),
-                    }}>
-                    <SearchField
-                      value={searchQuery}
-                      onChangeText={handleSearch}
-                      onCancel={closeInlineSearch}
-                      placeholder={t('reciterProfile.searchPlaceholder')}
-                      resultLabel={
-                        searchQuery.trim() && activeTab !== 'uploads'
-                          ? t('common:search.countOfTotal', {
-                              shown: filteredSurahs.length,
-                              total: totalSurahsInSelectedRewayat,
-                            })
-                          : undefined
-                      }
-                    />
-                  </View>
-                )}
                 {tabs.length > 0 && (
                   <RewayatTabBar
                     tabs={tabs}
@@ -1678,7 +1682,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           </RNAnimated.ScrollView>
 
           {/* Sticky title bar — fades in as outer scroll collapses header (Android only) */}
-          {!isGlass && (
+          {!isGlass && !showSearch && (
             <RNAnimated.View
               pointerEvents="none"
               onLayout={e => setStickyTitleHeight(e.nativeEvent.layout.height)}
@@ -1706,7 +1710,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
               </Text>
             </RNAnimated.View>
           )}
-          {!isGlass && (
+          {!isGlass && !showSearch && (
             <NavigationButtons
               insets={insets}
               iconsOpacity={iconsOpacity}
