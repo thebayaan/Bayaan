@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation. Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the Community reflections toggle (`showCommunityReflections`). Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -114,7 +114,6 @@ then they stay on the device.
 | --- | --- | --- |
 | `store/timestampStore.ts` | `followAlongEnabled` (Follow Along on or off, `follow-along-store`) | `settings/audio` |
 | `store/mushafSettingsStore.ts` | `recitationCheckMistakes`, `recitationMistakeHaptics`, `recitationHideText` | `settings/mushaf` |
-| `store/mushafSettingsStore.ts` | `showCommunityReflections` (QuranReflect reflections under each ayah) | `settings/mushaf` |
 | `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts` | Reading aids per UI language (`readingAidsInOtherLanguages`) | A per-language field in `settings/mushaf` and `settings/adhkar` |
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and

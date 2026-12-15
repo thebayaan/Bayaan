@@ -132,6 +132,7 @@ export const qfSettingsStoreBridge: QfSettingsStoreBridge = {
           state.darkThemeId,
           state.rewayah,
           state.showRewayahDiffs,
+          state.showCommunityReflections,
         ),
       onChange,
     ),
