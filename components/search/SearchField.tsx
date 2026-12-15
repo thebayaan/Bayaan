@@ -54,17 +54,18 @@ import {moderateScale, ScaledSheet} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {SearchIcon} from '@/components/ActionIcons';
 
-export interface SearchFieldProps extends Omit<
-  TextInputProps,
-  | 'value'
-  | 'onChangeText'
-  | 'style'
-  | 'autoCorrect'
-  | 'autoCapitalize'
-  | 'returnKeyType'
-  | 'keyboardAppearance'
-  | 'clearButtonMode'
-> {
+export interface SearchFieldProps
+  extends Omit<
+    TextInputProps,
+    | 'value'
+    | 'onChangeText'
+    | 'style'
+    | 'autoCorrect'
+    | 'autoCapitalize'
+    | 'returnKeyType'
+    | 'keyboardAppearance'
+    | 'clearButtonMode'
+  > {
   value: string;
   onChangeText: (text: string) => void;
   /**
@@ -130,7 +131,12 @@ export const SearchField = forwardRef<TextInputInstance, SearchFieldProps>(
 
     const handleClear = useCallback(() => {
       setText('');
-      onChangeText('');
+      // @ai: the screen gets the empty query one tick later, in its own
+      // commit. Clearing can mount a whole list at once (114 rows on a
+      // reciter page), and that big commit can sit unmounted until the next
+      // touch. Sharing it, the field stayed full and the next keystroke
+      // brought the old text back. The small commit clears the field now.
+      setTimeout(() => onChangeText(''), 0);
       // Clear empties the text and keeps focus (B5).
       inputRef.current?.focus();
     }, [onChangeText]);

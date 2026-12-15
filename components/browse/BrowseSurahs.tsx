@@ -52,6 +52,7 @@ import {tintedHeaderRight} from '@/components/TintedHeader';
 import {SearchIcon} from '@/components/ActionIcons';
 // @ai-end
 
+const NO_SURAHS: Surah[] = []; // @ai
 const isGlass = USE_GLASS;
 // iOS with native menus: search is a header button that opens a search mode,
 // and view and sort live in one header menu, as on the Collection screens.
@@ -626,7 +627,10 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
               viewMode !== 'card' && styles.hiddenView,
             ]}>
             <FlatList
-              data={displaySurahs}
+              // @ai: the hidden card view gets no rows. It used to mount all
+              // 114 cards on every clear, a commit big enough to sit unmounted
+              // until the next touch, so clear looked dead.
+              data={viewMode === 'card' ? displaySurahs : NO_SURAHS}
               renderItem={renderCardItem}
               keyExtractor={item => `card-${item.id}`}
               contentInsetAdjustmentBehavior={isGlass ? 'automatic' : 'never'}

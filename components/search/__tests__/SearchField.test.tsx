@@ -128,14 +128,22 @@ describe('SearchField', () => {
         n =>
           n.props.testID === 'search-field-clear' && typeof n.type !== 'string',
       );
+      jest.useFakeTimers();
       act(() => {
         clearBtn.props.onPress();
+      });
+      // @ai: the field empties at once; the screen hears it one tick later.
+      expect(findInput(renderer!).props.value).toBe('');
+      expect(onChangeText).not.toHaveBeenCalled();
+      act(() => {
+        jest.runAllTimers();
       });
       expect(onChangeText).toHaveBeenCalledWith('');
       expect(onCancel).not.toHaveBeenCalled();
       expect(focusSpy).toHaveBeenCalledTimes(1);
       expect(findInput(renderer!).props.value).toBe('');
     } finally {
+      jest.useRealTimers();
       focusSpy.mockRestore();
     }
   });
