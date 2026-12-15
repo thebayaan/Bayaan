@@ -518,18 +518,19 @@ describe('a line of the stock layout', () => {
   });
 
   it("sets it on the width of the 1441H print's line where the pages are set on those lines", () => {
-    // Madani 1441. 600:10 is 0.64 of the line there: 10,496 units.
+    // Madani 1441. 600:10 is 0.63 of the line there: 10,332 units.
     mockData.lineLayout = '1441';
     setPage(600, {text: words(6, 6, 6, 6, 6), number: 10});
-    // 602:5 has the same words on both prints' lines, and the same width.
+    // 602:5 is 0.54 of it there, narrower than on the 1421H lines: 8,856
+    // units, less than the 9,800 its 19 letters and 3 spaces take.
     const short = words(5, 5, 5, 4);
     setPage(602, {text: short, number: 5});
 
     const [narrowed] = layoutOf(600);
-    expect(narrowed.xScale).toBeCloseTo(10496 / 15400, 12);
+    expect(narrowed.xScale).toBeCloseTo(10332 / 15400, 12);
 
-    const [filled] = layoutOf(602);
-    expect(drawnUnits(short, filled)).toBeCloseTo(0.6 * STOCK_LINE_UNITS, 6);
+    const [shortNarrowed] = layoutOf(602);
+    expect(shortNarrowed.xScale).toBeCloseTo(8856 / 9800, 12);
   });
 
   it('measures a line whole, however far it is over its own width', () => {
