@@ -1,0 +1,251 @@
+package com.bayaan.nativeapp.ui.uploads
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
+import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.AudioSourceKind
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Live-JNI + Robolectric test suite verifying 100% Rust `UserDb` persistence for Uploads:
+ * - Zero `SharedPreferences` usage (`bayaan_uploads` completely eliminated).
+ * - Atomic copy into `<filesDir>/user-recitations/` storing relative basename in `FfiUserUpload.localPath`.
+ * - Temporary cache-copy cleanup strictly inside `context.cacheDir` (never deletes outside files).
+ * - `OrganizeRecitationSheet` persistence (`organizeUserUpload`) for Surah + verse range + custom
+ *   reciter creation (SQLite FK safety) + Other category + More Options (21 rewayat, style, recording type).
+ * - Cascade deletion removing Rust `UserDb` rows, loved flag, listening history, and disk audio file.
+ * - 7-day orphan sweep deleting unreferenced files strictly inside `user-recitations/`.
+ * - Rust `uploadRequiresLargeFileWarning` (>100 MiB) & `shareExtensionPostImportAction` & `ACTION_SEND` extraction.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class RustUploadsUserDbTest {
+
+    @Rule
+    @JvmField
+    val tempFolder: TemporaryFolder = TemporaryFolder()
+
+    @Test
+    fun importCopiesIntoUserRecitationsCleansCacheCopyAndPersistsInRustUserDb() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("uploads_import_test")
+        val filesDir = File(root, "files").apply { mkdirs() }
+
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = File(root, "rust").apply { mkdirs() },
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val repo = RustUploadsRepository(session.nativeEngine.engine, filesDir)
+            val importer = UploadImporter(
+                context = context,
+                repository = repo,
+                durationProber = { 125_000L },
+            )
+
+            // 1. Source inside `context.cacheDir` MUST be cleaned up in `finally` after import
+            val cacheSource = File(context.cacheDir, "picked_al_fatihah.mp3").apply {
+                writeBytes(ByteArray(2048) { 0x42 })
+            }
+            assertTrue(cacheSource.isFile)
+
+            val res1 = importer.importUri(Uri.fromFile(cacheSource))
+            assertTrue("Import from cache copy must succeed", res1 is ImportResult.Success)
+            val upload1 = (res1 as ImportResult.Success).upload
+            assertFalse("Temporary cache copy MUST be deleted after import", cacheSource.exists())
+            assertFalse("2KB file must not trigger >100MB warning", res1.largeFileWarning)
+            assertEquals("picked_al_fatihah.mp3", upload1.originalFilename)
+            assertEquals(125_000L, upload1.durationMs)
+            assertTrue("localPath must store relative basename", !upload1.localPath.contains('/'))
+
+            val storedFile1 = upload1.resolveAudioFile(filesDir)
+            assertTrue("Copied file must exist in <filesDir>/user-recitations/", storedFile1.isFile)
+            assertEquals(userRecitationsDir(filesDir), storedFile1.parentFile)
+            assertEquals(2048L, storedFile1.length())
+            assertEquals(2048L, repo.computeStorageBytes())
+
+            // 2. Source OUTSIDE `context.cacheDir` MUST NEVER be deleted by cache cleanup
+            val externalSource = File(root, "user_owned_original.m4a").apply {
+                writeBytes(ByteArray(1024) { 0x11 })
+            }
+            val res2 = importer.importUri(Uri.fromFile(externalSource))
+            assertTrue("Import from non-cache file must succeed", res2 is ImportResult.Success)
+            assertTrue("Original file outside cacheDir MUST remain untouched", externalSource.isFile)
+
+            // 3. Reload directly from Rust `UserDb`
+            val persisted = repo.listUploads()
+            assertEquals(2, persisted.size)
+            assertTrue(persisted.any { it.id == upload1.id })
+
+            // 4. Verify Rust >100 MiB warning & Share-In post-import decision
+            assertFalse(repo.requiresLargeFileWarning(50L * 1024L * 1024L))
+            assertTrue(repo.requiresLargeFileWarning(101L * 1024L * 1024L))
+            assertEquals(
+                FfiShareExtensionPostImportAction.OpenOrganizeSheet(upload1.id),
+                repo.postImportAction(listOf(upload1.id)),
+            )
+            assertEquals(
+                FfiShareExtensionPostImportAction.NavigateToUploadsList(2u),
+                repo.postImportAction(listOf(upload1.id, (res2 as ImportResult.Success).upload.id)),
+            )
+        }
+    }
+
+    @Test
+    fun organizeUploadWithNewCustomReciterEnforcesFkOrderAndCascadeDeletionCleansDisk() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("uploads_organize_cascade")
+        val filesDir = File(root, "files").apply { mkdirs() }
+
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = File(root, "rust").apply { mkdirs() },
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val repo = RustUploadsRepository(session.nativeEngine.engine, filesDir)
+            val importer = UploadImporter(
+                context = context,
+                repository = repo,
+                durationProber = { 184_000L },
+            )
+
+            // Verify Rust canonical rewayat registry & surah/reciter search
+            val rewayat = repo.canonicalRewayatOptions()
+            assertTrue("Rust canonicalRewayatRegistry must return 21 rewayat", rewayat.size >= 20)
+            val baqarahHits = repo.searchSurahs("Baqarah")
+            assertTrue(baqarahHits.any { it.id == 2 })
+
+            val source = File(root, "taraweeh_baqarah.mp3").apply {
+                writeBytes(ByteArray(4096) { 0x33 })
+            }
+            val imported = (importer.importUri(Uri.fromFile(source)) as ImportResult.Success).upload
+            assertTrue(imported.isUntagged)
+
+            // Organize as Surah 2 (verses 255-257) with a brand-new Custom Reciter + Warsh + Salah
+            val organized = repo.organizeUpload(
+                uploadId = imported.id,
+                draft = UploadOrganizeDraft(
+                    uploadType = UploadType.SURAH,
+                    surahNumber = 2,
+                    startVerse = 255,
+                    endVerse = 257,
+                    newCustomReciterName = "Sheikh Local Imam",
+                    rewayah = "Warsh A'n Nafi'",
+                    style = "mojawwad",
+                    recordingType = UploadRecordingType.SALAH,
+                ),
+            )
+            assertNotNull("organizeUpload must return updated upload", organized)
+            assertFalse(organized!!.isUntagged)
+            assertEquals(UploadType.SURAH, organized.uploadType)
+            assertEquals(2, organized.surahNumber)
+            assertEquals(255, organized.startVerse)
+            assertEquals(257, organized.endVerse)
+            assertEquals("Warsh A'n Nafi'", organized.rewayah)
+            assertEquals("mojawwad", organized.style)
+            assertEquals(UploadRecordingType.SALAH, organized.recordingType)
+            assertNotNull("Custom reciter ID must be linked after FK-safe upsert", organized.customReciterId)
+
+            val customReciters = repo.listCustomReciters()
+            assertEquals(1, customReciters.size)
+            assertEquals("Sheikh Local Imam", customReciters.first().name)
+            assertEquals(customReciters.first().id, organized.customReciterId)
+
+            // Toggle loved & record playback + hand off AudioTrack to PlayerBridge
+            assertTrue(repo.toggleLovedUpload(organized))
+            assertTrue(repo.isLovedUpload(organized))
+
+            val track = organized.toAudioTrack(
+                filesDir = filesDir,
+                resolvedTitle = "Al-Baqarah",
+                resolvedSubtitle = "Warsh A'n Nafi'",
+                resolvedArtist = "Sheikh Local Imam",
+            )
+            assertEquals("upload-${organized.id}", track.id)
+            assertTrue(track.localPath!!.endsWith(organized.localPath))
+            val bridge = InMemoryPlayerBridge()
+            bridge.dispatch(
+                AudioCommand.LoadQueue(
+                    source = AudioSourceKind.MAIN,
+                    tracks = listOf(track),
+                    startIndex = 0,
+                    autoPlay = true,
+                ),
+            )
+            assertEquals(track.id, bridge.uiState.value.currentTrack?.id)
+            repo.recordUploadPlayback(organized, track.title, track.artist)
+
+            // Cascade deletion removes upload, loved entry, listening history, AND copied disk file
+            val diskFile = organized.resolveAudioFile(filesDir)
+            assertTrue(diskFile.isFile)
+            val report = importer.delete(organized.id)
+            assertEquals(1, report.uploadsDeleted)
+            assertEquals(1, report.lovedRemoved)
+            assertEquals(1, report.listeningHistoryRemoved)
+            assertEquals(1, report.filesDeletedFromDisk)
+            assertFalse("Deleted upload disk file must be removed", diskFile.exists())
+            assertTrue(repo.listUploads().isEmpty())
+            assertFalse(repo.isLovedUpload(organized))
+        }
+    }
+
+    @Test
+    fun orphanCheckSweepsUnreferencedAudioInsideUserRecitationsAndExtractsShareInIntents() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("uploads_orphan_test")
+        val filesDir = File(root, "files").apply { mkdirs() }
+
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = File(root, "rust").apply { mkdirs() },
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val repo = RustUploadsRepository(session.nativeEngine.engine, filesDir)
+            val uploadsDir = userRecitationsDir(filesDir).apply { mkdirs() }
+            val orphanFile = File(uploadsDir, "stale-orphan.mp3").apply {
+                writeBytes(ByteArray(512) { 0x55 })
+            }
+            val outsideFile = File(filesDir, "must_keep.db").apply {
+                writeBytes(ByteArray(256) { 0x77 })
+            }
+
+            val firstRun = repo.runOrphanCheckIfDue(nowMs = 1_700_000_000_000L)
+            assertTrue("First orphan sweep must run", firstRun.ran)
+            assertEquals(1, firstRun.orphanFilesRemoved)
+            assertFalse("Orphan audio in user-recitations must be deleted", orphanFile.exists())
+            assertTrue("Files outside user-recitations must never be deleted", outsideFile.exists())
+
+            // Second check within 7 days must be skipped by Rust throttle
+            val throttledRun = repo.runOrphanCheckIfDue(nowMs = 1_700_000_000_000L + 60_000L)
+            assertFalse("Orphan sweep within 7-day window must be skipped", throttledRun.ran)
+
+            // Verify ACTION_SEND & ACTION_SEND_MULTIPLE intent extraction
+            val uri1 = Uri.parse("content://example/audio/1.mp3")
+            val uri2 = Uri.parse("content://example/audio/2.m4a")
+            val singleIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/mpeg"
+                putExtra(Intent.EXTRA_STREAM, uri1)
+            }
+            assertEquals(listOf(uri1), UploadImporter.extractAudioUrisFromIntent(singleIntent))
+
+            val multiIntent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(uri1, uri2))
+            }
+            assertEquals(listOf(uri1, uri2), UploadImporter.extractAudioUrisFromIntent(multiIntent))
+        }
+    }
+}

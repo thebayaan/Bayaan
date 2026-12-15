@@ -1,0 +1,1586 @@
+package com.bayaan.nativeapp.ui.study
+
+import androidx.compose.runtime.Immutable
+import com.bayaan.core.ffi.FfiCancellationToken
+import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.ShareCardPresentationRequest
+import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.GharibEntry
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RasmNote
+import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.SimilarVerseMatch
+import com.bayaan.nativeapp.core.model.TafseerEdition
+import com.bayaan.nativeapp.core.model.TranslationEdition
+import com.bayaan.nativeapp.core.model.VerseHighlight
+import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.model.VerseNote
+import com.bayaan.nativeapp.core.model.WbwWord
+import com.bayaan.nativeapp.core.model.WordStudyBundle
+import com.bayaan.nativeapp.core.model.WordStudySource
+import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+
+/**
+ * All drill-in screens inside Bayaan's `origin/develop@e7495f2e` `VerseActionsSheet`:
+ * - `MENU` displays the 4 grouped vertical cards (`LISTEN`, `STUDY`, `EXPLORE`, `SHARE`).
+ * - Bookmarks are strictly flat 1-tap (matching `origin/develop@e7495f2e`).
+ * - `SIMILAR_VERSES` (`'similar'` / `similarVerses`) and `SHARED_PHRASES` (`'phrases'` /
+ *   `studySharedPhrases` Mutashabihat) are strictly TWO DISTINCT screens.
+ * - `WORD_STUDY` hosts BOTH internal tabs (`WORDS` and lazy `BOOKS` classical I'rab), plus
+ *   dedicated drill-ins for `GHARIB`, `RASM`, `READINGS` (Qira'at / 8 Rewayat), and `ROOT_SEARCH`.
+ */
+enum class VerseSheetScreen(
+    val titleKey: String,
+    val fallbackTitle: String,
+) {
+    MENU("", ""),
+    HIGHLIGHT("sheets:verseActions.highlight", "Highlight"),
+    NOTE("sheets:verseActions.addNote", "Add Note"),
+    COPY("sheets:copy.optionsTitle", "Copy"),
+    TRANSLATION("sheets:verseActions.translation", "Translation"),
+    TAFSEER("sheets:verseActions.tafseer", "Tafseer"),
+    WORD_BY_WORD("sheets:verseActions.wordByWord", "Word by Word"),
+    WORD_STUDY("sheets:verseActions.wordStudy", "Word Study"),
+    GHARIB("sheets:wordStudy.gharib.title", "Arabic meaning"),
+    RASM("sheets:wordStudy.rasm.title", "Rasm"),
+    READINGS("sheets:wordReadings.title", "Readings"),
+    SIMILAR_VERSES("sheets:verseActions.similarVerses", "Similar Verses"),
+    SHARED_PHRASES("sheets:verseActions.sharedPhrases", "Shared Phrases"),
+    AYAH_THEMES("sheets:verseActions.theme", "Theme"),
+    ROOT_SEARCH("sheets:verseActions.rootSearch", "Root search");
+
+    val title: String get() = fallbackTitle
+
+    /** True for full-height (85% screen fraction) exploration sub-screens (`VerseActionsSheet.tsx`). */
+    val isFullHeight: Boolean
+        get() = when (this) {
+            TRANSLATION,
+            TAFSEER,
+            WORD_BY_WORD,
+            WORD_STUDY,
+            GHARIB,
+            RASM,
+            READINGS,
+            AYAH_THEMES,
+            ROOT_SEARCH,
+            -> true
+            MENU,
+            HIGHLIGHT,
+            NOTE,
+            COPY,
+            SIMILAR_VERSES,
+            SHARED_PHRASES,
+            -> false
+        }
+}
+
+@Immutable
+data class VerseStudyUiState(
+    val verseKey: VerseKey,
+    val selectionVerseKeys: List<VerseKey> = listOf(verseKey),
+    val rewayah: RewayahId = RewayahId.HAFS,
+    val wordStudyOnly: Boolean = false,
+    val activeScreen: VerseSheetScreen = VerseSheetScreen.MENU,
+    val wordStudyTab: WordStudyInternalTab = WordStudyInternalTab.WORDS,
+    val wordStudyShowAll: Boolean = false,
+    val wordStudyFromWbw: Boolean = false,
+    val returnScreenAfterDetail: VerseSheetScreen? = null,
+    val arabicText: String = "",
+    val verseArabicByKey: Map<VerseKey, String> = emptyMap(),
+    val verseTransliteration: String = "",
+    val highlightSwatches: List<HighlightSwatchOption> = StudyHighlightPalette.defaults,
+    // 1. Translations
+    val translations: List<RichVerseTranslation> = emptyList(),
+    val availableTranslations: List<TranslationEdition> = emptyList(),
+    val selectedTranslationIds: List<String> = listOf("saheeh"),
+    val translationsLoaded: Boolean = false,
+    val isLoadingTranslations: Boolean = false,
+    // 2. Tafseer
+    val tafseer: RichVerseTafseer? = null,
+    val availableTafaseer: List<TafseerEdition> = emptyList(),
+    val selectedTafseerId: String = "169",
+    val tafseerLoaded: Boolean = false,
+    val isLoadingTafseer: Boolean = false,
+    // 3 & 4. Word Study ('words' & lazy 'books'), WBW, Gharib, Rasm, Readings (Qira'at)
+    val wbwWords: List<WbwWord> = emptyList(),
+    val wordStudy: WordStudyBundle? = null,
+    val wordStudyWordsTab: WordStudyWordsTabData? = null,
+    val wordStudyBooksTab: WordStudyBooksTabData? = null,
+    val rewayahReadings: List<WordReadingSlot> = emptyList(),
+    val gharibSources: List<WordStudySource> = emptyList(),
+    val rasmSources: List<WordStudySource> = emptyList(),
+    val selectedWordPosition: Int? = null,
+    val wbwLoaded: Boolean = false,
+    val isLoadingWbw: Boolean = false,
+    val wordStudyWordsLoaded: Boolean = false,
+    val isLoadingWordStudyWords: Boolean = false,
+    val wordStudyBooksLoaded: Boolean = false,
+    val isLoadingWordStudyBooks: Boolean = false,
+    val gharibLoaded: Boolean = false,
+    val isLoadingGharib: Boolean = false,
+    val rasmLoaded: Boolean = false,
+    val isLoadingRasm: Boolean = false,
+    val readingsLoaded: Boolean = false,
+    val isLoadingReadings: Boolean = false,
+    // 7. Two DISTINCT similarity screens ('similar' vs 'phrases')
+    val hasSimilarVerses: Boolean = false,
+    val similarMatches: List<SimilarVerseMatch> = emptyList(),
+    val similarLoaded: Boolean = false,
+    val isLoadingSimilar: Boolean = false,
+    val hasSharedPhrases: Boolean = false,
+    val sharedPhraseGroups: List<SharedPhraseGroup> = emptyList(),
+    val sharedPhrasesLoaded: Boolean = false,
+    val isLoadingSharedPhrases: Boolean = false,
+    val similarArabicPreviews: Map<VerseKey, String> = emptyMap(),
+    // 8. Ayah Themes (strictly from Rust themesForVerse)
+    val ayahThemes: List<AyahThemePassage> = emptyList(),
+    val ayahThemesLoaded: Boolean = false,
+    val isLoadingAyahThemes: Boolean = false,
+    // 10. Root Explorer (searchRoot / searchRootById)
+    val rootTarget: RootSearchTarget? = null,
+    val rootSearchResult: RootSearchResult? = null,
+    val selectedRootLemmaId: Long? = null,
+    val rootArabicPreviews: Map<VerseKey, String> = emptyMap(),
+    val isLoadingRootSearch: Boolean = false,
+    // 11. Flat Bookmarks, 5-swatch Highlights, Multi-verse Notes
+    val isBookmarked: Boolean = false,
+    val activeHighlight: VerseHighlight? = null,
+    val annotationsHydrated: Boolean = false,
+    val existingNote: VerseNote? = null,
+    val noteDraft: String = "",
+    val fontScale: Float = 1.0f,
+    val isLoadingHub: Boolean = true,
+) {
+    val effectiveSelectionKeys: List<VerseKey>
+        get() = selectionVerseKeys.distinct().ifEmpty { listOf(verseKey) }
+
+    val isRange: Boolean
+        get() = effectiveSelectionKeys.size > 1
+
+    val selectionStartVerse: VerseKey
+        get() = effectiveSelectionKeys.first()
+
+    val selectionEndVerse: VerseKey
+        get() = effectiveSelectionKeys.last()
+
+    val rangeLabel: String
+        get() {
+            val keys = effectiveSelectionKeys
+            if (keys.size <= 1) return verseKey.asKeyString()
+            val first = keys.first()
+            val last = keys.last()
+            return if (first.surah == last.surah) {
+                "${first.surah}:${first.ayah}–${last.ayah}"
+            } else {
+                "${first.asKeyString()} – ${last.asKeyString()}"
+            }
+        }
+
+    val confirmedRasmNotes: List<RasmNote>
+        get() = (wordStudyWordsTab?.rasmNotes ?: wordStudy?.rasmNotes)
+            .orEmpty()
+            .filter { it.basis.isShown }
+
+    val gharibEntries: List<GharibEntry>
+        get() = (wordStudyWordsTab?.gharibEntries ?: wordStudy?.gharibEntries).orEmpty()
+
+    val primaryTranslationText: String?
+        get() = translations.firstOrNull()?.text
+
+    val orderedWordPositions: List<Int>
+        get() {
+            val fromWbw = wbwWords.map { it.position }
+            if (fromWbw.isNotEmpty()) return fromWbw
+            return (wordStudyWordsTab?.irabWords ?: wordStudy?.irabWords)
+                .orEmpty()
+                .map { it.position }
+                .distinct()
+                .sorted()
+        }
+
+    /** True when Android hardware/gesture Back should dismiss the sheet rather than step back. */
+    val backClosesSheet: Boolean
+        get() = activeScreen == VerseSheetScreen.MENU ||
+            (wordStudyOnly && activeScreen == VerseSheetScreen.WORD_STUDY)
+}
+
+/**
+ * Lazily-loaded, [FfiCancellationToken]-cancellable state controller driving `VerseActionsSheet`
+ * and all 11 Rust-backed Study sub-screens.
+ *
+ * Every study query flows strictly through Rust via [BayaanRepository] with flat 1-tap bookmarks.
+ */
+class VerseStudyStateController(
+    initialVerseKey: VerseKey,
+    initialWordPosition: Int? = null,
+    initialSelectedTranslationIds: List<String> = emptyList(),
+    initialSelectionVerseKeys: List<VerseKey> = listOf(initialVerseKey),
+    initialRewayah: RewayahId? = null,
+    initialScreen: VerseSheetScreen? = null,
+    wordStudyOnly: Boolean = false,
+    private val repository: BayaanRepository,
+    private val gateway: VerseStudyGateway = RustVerseStudyGateway(repository = repository),
+) : Closeable {
+
+    private val initialPrefs = repository.observePreferences().value
+    private val resolvedRewayah = initialRewayah ?: initialPrefs.rewayah
+    private val resolvedTranslations = initialSelectedTranslationIds
+        .filter { it.isNotBlank() }
+        .ifEmpty {
+            initialPrefs.activeTranslationIds
+                .filter { it.isNotBlank() }
+                .ifEmpty { listOf(initialPrefs.translationEditionId.ifBlank { "saheeh" }) }
+        }
+    private val resolvedInitialScreen = when {
+        wordStudyOnly -> VerseSheetScreen.WORD_STUDY
+        initialScreen != null -> initialScreen
+        initialWordPosition != null -> VerseSheetScreen.WORD_STUDY
+        else -> VerseSheetScreen.MENU
+    }
+
+    private val _state = MutableStateFlow(
+        VerseStudyUiState(
+            verseKey = initialVerseKey,
+            selectionVerseKeys = initialSelectionVerseKeys.distinct().ifEmpty { listOf(initialVerseKey) },
+            rewayah = resolvedRewayah,
+            wordStudyOnly = wordStudyOnly,
+            activeScreen = resolvedInitialScreen,
+            selectedWordPosition = initialWordPosition,
+            selectedTranslationIds = resolvedTranslations,
+            selectedTafseerId = initialPrefs.tafseerEditionId.ifBlank { "169" },
+        ),
+    )
+    val state: StateFlow<VerseStudyUiState> = _state.asStateFlow()
+
+    /** Active per-slot Rust [FfiCancellationToken] handles so superseded loads abort cooperatively. */
+    private val activeTokens = ConcurrentHashMap<String, CancellationHandle>()
+
+    private var activeScript: MushafScript = initialPrefs.mushafScript
+    private var activeLanguage: LanguageCode = initialPrefs.language
+
+    // ── Cooperative FfiCancellationToken Slot Management ──────────────────────
+
+    private class CancellationHandle(
+        val ffiToken: FfiCancellationToken?,
+    ) : Closeable {
+        private val cancelled = AtomicBoolean(false)
+
+        fun cancel() {
+            if (cancelled.compareAndSet(false, true)) {
+                runCatching { ffiToken?.cancel() }
+            }
+        }
+
+        val isCancelled: Boolean
+            get() = cancelled.get() || runCatching { ffiToken?.isCancelled() == true }.getOrDefault(false)
+
+        override fun close() {
+            cancel()
+            runCatching { ffiToken?.close() }
+        }
+    }
+
+    private fun acquireToken(slot: String): CancellationHandle {
+        val fresh = CancellationHandle(runCatching { FfiCancellationToken() }.getOrNull())
+        activeTokens.put(slot, fresh)?.close()
+        return fresh
+    }
+
+    private fun releaseToken(slot: String, handle: CancellationHandle) {
+        if (activeTokens.remove(slot, handle)) {
+            runCatching { handle.ffiToken?.close() }
+        }
+    }
+
+    /** Cancels and releases every in-flight Rust [FfiCancellationToken] (call on sheet dismiss). */
+    fun cancelAll() {
+        val snapshot = activeTokens.keys.toList()
+        for (key in snapshot) {
+            activeTokens.remove(key)?.close()
+        }
+    }
+
+    override fun close() {
+        cancelAll()
+    }
+
+    // ── Lightweight Hub Hydration (NO eager loading of unopened study tabs!) ──
+
+    /**
+     * Loads ONLY the lightweight hub context (verse Arabic text, flat bookmark/highlight/note state,
+     * highlight swatches, and single-verse `similar`/`phrases` availability gates) — plus the active
+     * sub-screen if the sheet opened directly on a sub-screen (e.g. `WORD_STUDY`).
+     */
+    suspend fun loadForVerse(
+        verseKey: VerseKey = _state.value.verseKey,
+        script: MushafScript = repository.observePreferences().value.mushafScript,
+        rewayah: RewayahId = _state.value.rewayah,
+        language: LanguageCode = repository.observePreferences().value.language,
+    ) {
+        activeScript = script
+        activeLanguage = language
+        cancelAll()
+
+        val handle = acquireToken(SLOT_HUB)
+        val selectionKeys = _state.value.effectiveSelectionKeys.let { keys ->
+            if (verseKey in keys) keys else listOf(verseKey)
+        }
+        val isRange = selectionKeys.size > 1
+        val wordStudyOnly = _state.value.wordStudyOnly
+
+        _state.update { current ->
+            current.copy(
+                verseKey = verseKey,
+                selectionVerseKeys = selectionKeys,
+                rewayah = rewayah,
+                isLoadingHub = true,
+                translationsLoaded = false,
+                tafseerLoaded = false,
+                wbwLoaded = false,
+                wordStudyWordsLoaded = false,
+                wordStudyBooksLoaded = false,
+                gharibLoaded = false,
+                rasmLoaded = false,
+                readingsLoaded = false,
+                similarLoaded = false,
+                sharedPhrasesLoaded = false,
+                ayahThemesLoaded = false,
+                wordStudyWordsTab = null,
+                wordStudyBooksTab = null,
+                wordStudy = null,
+                wbwWords = emptyList(),
+                rewayahReadings = emptyList(),
+                similarMatches = emptyList(),
+                sharedPhraseGroups = emptyList(),
+                similarArabicPreviews = emptyMap(),
+                ayahThemes = emptyList(),
+                translations = emptyList(),
+                tafseer = null,
+            )
+        }
+
+        try {
+            coroutineScope {
+                val arabicDeferred = selectionKeys.map { vk ->
+                    async {
+                        vk to gateway.getVerseArabicText(vk, script, rewayah, handle.ffiToken)
+                    }
+                }
+                val paletteDef = async { gateway.getHighlightPalette(handle.ffiToken) }
+                val noteDef = async { repository.getNoteForVerse(verseKey) }
+                val bookmarksDef = async { repository.observeBookmarks().first() }
+                val highlightsDef = async { repository.observeHighlights().first() }
+                val similarGateDef = async {
+                    if (!wordStudyOnly && !isRange) {
+                        gateway.hasSimilarVerses(verseKey, handle.ffiToken)
+                    } else {
+                        false
+                    }
+                }
+                val phrasesGateDef = async {
+                    if (!wordStudyOnly && !isRange) {
+                        gateway.hasSharedPhrases(verseKey, handle.ffiToken)
+                    } else {
+                        false
+                    }
+                }
+
+                val arabicByKey = arabicDeferred.awaitAll().toMap()
+                val joinedArabic = selectionKeys
+                    .mapNotNull { arabicByKey[it]?.takeIf { t -> t.isNotBlank() } }
+                    .joinToString(" ")
+                val swatches = paletteDef.await()
+                val loadedNote = noteDef.await()
+                val allBookmarks = bookmarksDef.await()
+                val allHighlights = highlightsDef.await()
+                val hasSimilar = similarGateDef.await()
+                val hasPhrases = phrasesGateDef.await()
+
+                if (handle.isCancelled) return@coroutineScope
+
+                val isBookmarkedNow = selectionKeys.any { vk -> allBookmarks.any { it.verseKey == vk } }
+                val activeHl = allHighlights.firstOrNull { it.verseKey == verseKey && it.colorHex.isNotBlank() }
+
+                _state.update { current ->
+                    current.copy(
+                        verseKey = verseKey,
+                        selectionVerseKeys = selectionKeys,
+                        rewayah = rewayah,
+                        arabicText = joinedArabic,
+                        verseArabicByKey = arabicByKey,
+                        highlightSwatches = swatches,
+                        existingNote = loadedNote,
+                        noteDraft = loadedNote?.body.orEmpty(),
+                        isBookmarked = isBookmarkedNow,
+                        activeHighlight = activeHl,
+                        annotationsHydrated = true,
+                        hasSimilarVerses = hasSimilar,
+                        hasSharedPhrases = hasPhrases,
+                        isLoadingHub = false,
+                    )
+                }
+            }
+
+            // If opened directly on a sub-screen (e.g. Word Study from Reading List/Player), load it lazily now.
+            val currentScreen = _state.value.activeScreen
+            if (currentScreen != VerseSheetScreen.MENU) {
+                loadActiveScreenIfNeeded(currentScreen)
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_HUB, handle)
+            _state.update { it.copy(isLoadingHub = false) }
+        }
+    }
+
+    // ── Per-Sub-Screen Lazy & Cancellable Loaders (All 11 Study Sub-Screens) ──
+
+    suspend fun loadActiveScreenIfNeeded(screen: VerseSheetScreen = _state.value.activeScreen) {
+        when (screen) {
+            VerseSheetScreen.TRANSLATION -> ensureTranslationsLoaded()
+            VerseSheetScreen.TAFSEER -> ensureTafseerLoaded()
+            VerseSheetScreen.WORD_BY_WORD -> ensureWbwLoaded()
+            VerseSheetScreen.WORD_STUDY -> {
+                if (_state.value.wordStudyTab == WordStudyInternalTab.BOOKS) {
+                    ensureWordStudyBooksLoaded()
+                } else {
+                    ensureWordStudyWordsLoaded()
+                }
+            }
+            VerseSheetScreen.GHARIB -> ensureGharibLoaded()
+            VerseSheetScreen.RASM -> ensureRasmLoaded()
+            VerseSheetScreen.READINGS -> ensureReadingsLoaded()
+            VerseSheetScreen.SIMILAR_VERSES -> ensureSimilarVersesLoaded()
+            VerseSheetScreen.SHARED_PHRASES -> ensureSharedPhrasesLoaded()
+            VerseSheetScreen.AYAH_THEMES -> ensureAyahThemesLoaded()
+            VerseSheetScreen.COPY -> ensureCopyContextLoaded()
+            VerseSheetScreen.ROOT_SEARCH -> {
+                val target = _state.value.rootTarget
+                if (target != null && _state.value.rootSearchResult == null) {
+                    if (target.rootId != null) {
+                        loadRootSearchById(target.rootId, _state.value.selectedRootLemmaId)
+                    } else {
+                        loadRootSearch(target.rootText, target.initialLemma)
+                    }
+                }
+            }
+            VerseSheetScreen.MENU,
+            VerseSheetScreen.HIGHLIGHT,
+            VerseSheetScreen.NOTE,
+            -> Unit
+        }
+    }
+
+    /** Sub-screen 1: Multi-edition Translations (lazily & cancellably loaded). */
+    suspend fun ensureTranslationsLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.translationsLoaded || snapshot.isLoadingTranslations)) return
+        val handle = acquireToken(SLOT_TRANSLATION)
+        _state.update { it.copy(isLoadingTranslations = true) }
+        try {
+            val keys = snapshot.effectiveSelectionKeys
+            val editionIds = snapshot.selectedTranslationIds
+            coroutineScope {
+                val catalogDef = async {
+                    if (snapshot.availableTranslations.isNotEmpty() && !force) {
+                        snapshot.availableTranslations
+                    } else {
+                        gateway.getAvailableTranslations(handle.ffiToken)
+                    }
+                }
+                val transDef = async {
+                    VerseTranslationAggregator.aggregate(keys, editionIds) { vk, ids ->
+                        gateway.getParallelTranslations(vk, ids, handle.ffiToken)
+                    }
+                }
+                val catalog = catalogDef.await()
+                val loaded = transDef.await()
+                if (handle.isCancelled) return@coroutineScope
+                _state.update { current ->
+                    current.copy(
+                        availableTranslations = catalog,
+                        translations = loaded,
+                        translationsLoaded = true,
+                        isLoadingTranslations = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_TRANSLATION, handle)
+            _state.update { it.copy(isLoadingTranslations = false) }
+        }
+    }
+
+    /** Sub-screen 2: Tafseer (114-chapter / verse editions with AST sections). */
+    suspend fun ensureTafseerLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.tafseerLoaded || snapshot.isLoadingTafseer)) return
+        val handle = acquireToken(SLOT_TAFSEER)
+        _state.update { it.copy(isLoadingTafseer = true) }
+        try {
+            val key = snapshot.verseKey
+            val tafseerId = snapshot.selectedTafseerId
+            coroutineScope {
+                val catalogDef = async {
+                    if (snapshot.availableTafaseer.isNotEmpty() && !force) {
+                        snapshot.availableTafaseer
+                    } else {
+                        gateway.getAvailableTafaseer(handle.ffiToken)
+                    }
+                }
+                val tafDef = async { gateway.getVerseTafseer(key, tafseerId, handle.ffiToken) }
+                val catalog = catalogDef.await()
+                val loaded = tafDef.await()
+                if (handle.isCancelled) return@coroutineScope
+                _state.update { current ->
+                    current.copy(
+                        availableTafaseer = catalog,
+                        tafseer = loaded,
+                        tafseerLoaded = true,
+                        isLoadingTafseer = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_TAFSEER, handle)
+            _state.update { it.copy(isLoadingTafseer = false) }
+        }
+    }
+
+    /** Sub-screen 3a: Word by Word (Hafs tokens + transliteration + gloss). */
+    suspend fun ensureWbwLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.wbwLoaded || snapshot.isLoadingWbw)) return
+        if (!force && snapshot.wordStudyWordsLoaded && snapshot.wbwWords.isNotEmpty()) {
+            _state.update { it.copy(wbwLoaded = true) }
+            return
+        }
+        val handle = acquireToken(SLOT_WBW)
+        _state.update { it.copy(isLoadingWbw = true) }
+        try {
+            val key = snapshot.verseKey
+            coroutineScope {
+                val wbwDef = async { gateway.getWbwWords(key, activeLanguage, handle.ffiToken) }
+                val irabDef = async { gateway.getIrabForVerse(key, handle.ffiToken) }
+                val translitDef = async {
+                    if (snapshot.rewayah == RewayahId.HAFS) {
+                        gateway.getVerseTransliteration(key, handle.ffiToken)
+                    } else {
+                        ""
+                    }
+                }
+                val loadedWbw = wbwDef.await()
+                val loadedIrab = irabDef.await()
+                val loadedTranslit = translitDef.await()
+                if (handle.isCancelled) return@coroutineScope
+                _state.update { current ->
+                    val existingBundle = current.wordStudy
+                    val updatedBundle = existingBundle?.copy(irabWords = loadedIrab) ?: WordStudyBundle(
+                        verseKey = key,
+                        irabWords = loadedIrab,
+                        irabPassages = emptyList(),
+                        gharibEntries = emptyList(),
+                        rasmNotes = emptyList(),
+                        sources = emptyList(),
+                    )
+                    current.copy(
+                        wbwWords = loadedWbw,
+                        wordStudy = updatedBundle,
+                        verseTransliteration = loadedTranslit.ifBlank { current.verseTransliteration },
+                        selectedWordPosition = current.selectedWordPosition ?: loadedWbw.firstOrNull()?.position,
+                        wbwLoaded = true,
+                        isLoadingWbw = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_WBW, handle)
+            _state.update { it.copy(isLoadingWbw = false) }
+        }
+    }
+
+    /** Sub-screen 3b: Word Study `'words'` tab (WBW + I'rab + Gharib + Rasm + Readings in one Rust call). */
+    suspend fun ensureWordStudyWordsLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.wordStudyWordsLoaded || snapshot.isLoadingWordStudyWords)) return
+        val handle = acquireToken(SLOT_WORDS_TAB)
+        _state.update { it.copy(isLoadingWordStudyWords = true) }
+        try {
+            val key = snapshot.verseKey
+            coroutineScope {
+                val wordsTabDef = async {
+                    gateway.getWordStudyWordsTab(key, activeLanguage, handle.ffiToken)
+                }
+                val gharibSourcesDef = async {
+                    if (snapshot.gharibSources.isNotEmpty() && !force) {
+                        snapshot.gharibSources
+                    } else {
+                        gateway.getGharibSources(handle.ffiToken)
+                    }
+                }
+                val rasmSourcesDef = async {
+                    if (snapshot.rasmSources.isNotEmpty() && !force) {
+                        snapshot.rasmSources
+                    } else {
+                        gateway.getRasmSources(handle.ffiToken)
+                    }
+                }
+                val tab = wordsTabDef.await()
+                val gSources = gharibSourcesDef.await()
+                val rSources = rasmSourcesDef.await()
+                if (handle.isCancelled) return@coroutineScope
+
+                val resolvedWbw = tab.wbwWords.ifEmpty {
+                    gateway.getWbwWords(key, activeLanguage, handle.ffiToken)
+                }
+                val readings = tab.rewayahReadings.ifEmpty {
+                    gateway.getVerseReadings(key, handle.ffiToken)
+                }
+                if (handle.isCancelled) return@coroutineScope
+
+                _state.update { current ->
+                    val allPositions = resolvedWbw.map { it.position }
+                        .ifEmpty { tab.irabWords.map { it.position }.distinct().sorted() }
+                    val validSelected = current.selectedWordPosition?.takeIf { it in allPositions }
+                        ?: allPositions.firstOrNull()
+                    val bundle = WordStudyBundle(
+                        verseKey = key,
+                        irabWords = tab.irabWords,
+                        irabPassages = current.wordStudyBooksTab?.books?.flatMap { it.passages }.orEmpty(),
+                        gharibEntries = tab.gharibEntries,
+                        rasmNotes = tab.rasmNotes,
+                        sources = (gSources + rSources).distinctBy { it.id },
+                    )
+                    current.copy(
+                        wbwWords = resolvedWbw,
+                        wordStudyWordsTab = tab.copy(wbwWords = resolvedWbw, rewayahReadings = readings),
+                        wordStudy = bundle,
+                        rewayahReadings = readings,
+                        gharibSources = gSources,
+                        rasmSources = rSources,
+                        verseTransliteration = if (current.rewayah == RewayahId.HAFS && tab.transliteration.isNotBlank()) {
+                            tab.transliteration
+                        } else {
+                            current.verseTransliteration
+                        },
+                        selectedWordPosition = validSelected,
+                        wbwLoaded = true,
+                        wordStudyWordsLoaded = true,
+                        gharibLoaded = true,
+                        rasmLoaded = true,
+                        readingsLoaded = true,
+                        isLoadingWordStudyWords = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_WORDS_TAB, handle)
+            _state.update { it.copy(isLoadingWordStudyWords = false) }
+        }
+    }
+
+    /** Sub-screen 4: Word Study `'books'` tab (Classical I'rab Books — loaded lazily on tab switch!). */
+    suspend fun ensureWordStudyBooksLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.wordStudyBooksLoaded || snapshot.isLoadingWordStudyBooks)) return
+        val handle = acquireToken(SLOT_BOOKS_TAB)
+        _state.update { it.copy(isLoadingWordStudyBooks = true) }
+        try {
+            val keys = snapshot.effectiveSelectionKeys
+            val booksTab = gateway.getWordStudyBooksTab(keys, handle.ffiToken)
+            if (handle.isCancelled) return
+            _state.update { current ->
+                val allPassages = booksTab.books.flatMap { it.passages }
+                val updatedBundle = current.wordStudy?.copy(irabPassages = allPassages)
+                    ?: WordStudyBundle(
+                        verseKey = current.verseKey,
+                        irabWords = current.wordStudyWordsTab?.irabWords.orEmpty(),
+                        irabPassages = allPassages,
+                        gharibEntries = current.gharibEntries,
+                        rasmNotes = current.wordStudyWordsTab?.rasmNotes.orEmpty(),
+                        sources = (current.gharibSources + current.rasmSources).distinctBy { it.id },
+                    )
+                current.copy(
+                    wordStudyBooksTab = booksTab,
+                    wordStudy = updatedBundle,
+                    wordStudyBooksLoaded = true,
+                    isLoadingWordStudyBooks = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_BOOKS_TAB, handle)
+            _state.update { it.copy(isLoadingWordStudyBooks = false) }
+        }
+    }
+
+    /** Sub-screen 5: Gharib al-Quran (rare vocabulary via Rust `gharibForVerse`). */
+    suspend fun ensureGharibLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.gharibLoaded || snapshot.isLoadingGharib)) return
+        val handle = acquireToken(SLOT_GHARIB)
+        _state.update { it.copy(isLoadingGharib = true) }
+        try {
+            val key = snapshot.verseKey
+            coroutineScope {
+                val entriesDef = async { gateway.getGharibForVerse(key, handle.ffiToken) }
+                val sourcesDef = async {
+                    if (snapshot.gharibSources.isNotEmpty() && !force) {
+                        snapshot.gharibSources
+                    } else {
+                        gateway.getGharibSources(handle.ffiToken)
+                    }
+                }
+                val entries = entriesDef.await()
+                val sources = sourcesDef.await()
+                if (handle.isCancelled) return@coroutineScope
+                _state.update { current ->
+                    val existing = current.wordStudy
+                    val updatedBundle = existing?.copy(
+                        gharibEntries = entries,
+                        sources = (sources + current.rasmSources).distinctBy { it.id },
+                    ) ?: WordStudyBundle(
+                        verseKey = key,
+                        irabWords = emptyList(),
+                        irabPassages = emptyList(),
+                        gharibEntries = entries,
+                        rasmNotes = emptyList(),
+                        sources = sources,
+                    )
+                    current.copy(
+                        wordStudy = updatedBundle,
+                        gharibSources = sources,
+                        gharibLoaded = true,
+                        isLoadingGharib = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_GHARIB, handle)
+            _state.update { it.copy(isLoadingGharib = false) }
+        }
+    }
+
+    /** Sub-screen 6: Rasm al-Uthmani (orthography via Rust `rasmForVerse` with UTF-16 marks). */
+    suspend fun ensureRasmLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.rasmLoaded || snapshot.isLoadingRasm)) return
+        val handle = acquireToken(SLOT_RASM)
+        _state.update { it.copy(isLoadingRasm = true) }
+        try {
+            val key = snapshot.verseKey
+            coroutineScope {
+                val notesDef = async { gateway.getRasmForVerse(key, handle.ffiToken) }
+                val sourcesDef = async {
+                    if (snapshot.rasmSources.isNotEmpty() && !force) {
+                        snapshot.rasmSources
+                    } else {
+                        gateway.getRasmSources(handle.ffiToken)
+                    }
+                }
+                val notes = notesDef.await()
+                val sources = sourcesDef.await()
+                if (handle.isCancelled) return@coroutineScope
+                _state.update { current ->
+                    val existing = current.wordStudy
+                    val updatedBundle = existing?.copy(
+                        rasmNotes = notes,
+                        sources = (current.gharibSources + sources).distinctBy { it.id },
+                    ) ?: WordStudyBundle(
+                        verseKey = key,
+                        irabWords = emptyList(),
+                        irabPassages = emptyList(),
+                        gharibEntries = emptyList(),
+                        rasmNotes = notes,
+                        sources = sources,
+                    )
+                    current.copy(
+                        wordStudy = updatedBundle,
+                        rasmSources = sources,
+                        rasmLoaded = true,
+                        isLoadingRasm = false,
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_RASM, handle)
+            _state.update { it.copy(isLoadingRasm = false) }
+        }
+    }
+
+    /** Sub-screen 7a: DISTINCT Similar Verses (`'similar'` via Rust `studySimilarVerses` / `similarVerses`). */
+    suspend fun ensureSimilarVersesLoaded(
+        minScore: Int = 0,
+        force: Boolean = false,
+    ) {
+        val snapshot = _state.value
+        if (!force && (snapshot.similarLoaded || snapshot.isLoadingSimilar)) return
+        val handle = acquireToken(SLOT_SIMILAR)
+        _state.update { it.copy(isLoadingSimilar = true) }
+        try {
+            val key = snapshot.verseKey
+            val rewayah = snapshot.rewayah
+            val matches = gateway.getSimilarVerseMatches(key, minScore, handle.ffiToken)
+                .filter { it.matchedVerseKey != key }
+            if (handle.isCancelled) return
+
+            val previews = loadArabicPreviewsCancellably(
+                keys = matches.take(25).map { it.matchedVerseKey },
+                existing = _state.value.similarArabicPreviews,
+                rewayah = rewayah,
+                handle = handle,
+            )
+            if (handle.isCancelled) return
+
+            _state.update { current ->
+                current.copy(
+                    similarMatches = matches,
+                    hasSimilarVerses = matches.isNotEmpty(),
+                    similarArabicPreviews = current.similarArabicPreviews + previews,
+                    similarLoaded = true,
+                    isLoadingSimilar = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_SIMILAR, handle)
+            _state.update { it.copy(isLoadingSimilar = false) }
+        }
+    }
+
+    /** Sub-screen 7b: DISTINCT Shared Phrases (`'phrases'` via Rust `studySharedPhrases` Mutashabihat). */
+    suspend fun ensureSharedPhrasesLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.sharedPhrasesLoaded || snapshot.isLoadingSharedPhrases)) return
+        val handle = acquireToken(SLOT_PHRASES)
+        _state.update { it.copy(isLoadingSharedPhrases = true) }
+        try {
+            val key = snapshot.verseKey
+            val rewayah = snapshot.rewayah
+            val (groups, loadedWbw) = coroutineScope {
+                val groupsDef = async { gateway.getSharedPhrases(key, handle.ffiToken) }
+                val wbwDef = async {
+                    if (snapshot.wbwWords.isEmpty() && rewayah == RewayahId.HAFS) {
+                        gateway.getWbwWords(key, activeLanguage, handle.ffiToken)
+                    } else {
+                        snapshot.wbwWords
+                    }
+                }
+                groupsDef.await() to wbwDef.await()
+            }
+            if (handle.isCancelled) return
+
+            val previewKeys = groups
+                .flatMap { it.matches }
+                .map { it.matchedVerseKey }
+                .filter { it != key }
+                .distinct()
+                .take(30)
+            val previews = loadArabicPreviewsCancellably(
+                keys = previewKeys,
+                existing = _state.value.similarArabicPreviews,
+                rewayah = rewayah,
+                handle = handle,
+            )
+            if (handle.isCancelled) return
+
+            _state.update { current ->
+                current.copy(
+                    wbwWords = current.wbwWords.ifEmpty { loadedWbw },
+                    sharedPhraseGroups = groups,
+                    hasSharedPhrases = groups.any { g -> g.matches.any { it.matchedVerseKey != key } },
+                    similarArabicPreviews = current.similarArabicPreviews + previews,
+                    sharedPhrasesLoaded = true,
+                    isLoadingSharedPhrases = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_PHRASES, handle)
+            _state.update { it.copy(isLoadingSharedPhrases = false) }
+        }
+    }
+
+    /** Sub-screen 8: Ayah Themes (strictly from Rust `themesForVerse` — ZERO hardcoded catalog). */
+    suspend fun ensureAyahThemesLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.ayahThemesLoaded || snapshot.isLoadingAyahThemes)) return
+        val handle = acquireToken(SLOT_THEMES)
+        _state.update { it.copy(isLoadingAyahThemes = true) }
+        try {
+            val themes = gateway.getThemesForVerse(snapshot.verseKey, handle.ffiToken)
+                .filter { it.themeTitle.isNotBlank() }
+            if (handle.isCancelled) return
+            _state.update { current ->
+                current.copy(
+                    ayahThemes = themes,
+                    ayahThemesLoaded = true,
+                    isLoadingAyahThemes = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_THEMES, handle)
+            _state.update { it.copy(isLoadingAyahThemes = false) }
+        }
+    }
+
+    /** Sub-screen 9: Qira'at / 8 Rewayat Differences (strictly from Rust `mushafVerseReadings`). */
+    suspend fun ensureReadingsLoaded(force: Boolean = false) {
+        val snapshot = _state.value
+        if (!force && (snapshot.readingsLoaded || snapshot.isLoadingReadings)) return
+        val handle = acquireToken(SLOT_READINGS)
+        _state.update { it.copy(isLoadingReadings = true) }
+        try {
+            val readings = gateway.getVerseReadings(snapshot.verseKey, handle.ffiToken)
+            if (handle.isCancelled) return
+            _state.update { current ->
+                current.copy(
+                    rewayahReadings = readings,
+                    readingsLoaded = true,
+                    isLoadingReadings = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_READINGS, handle)
+            _state.update { it.copy(isLoadingReadings = false) }
+        }
+    }
+
+    /** Sub-screen 10: Root Explorer — opened from tappable root chip in WordCard Morphology. */
+    suspend fun openRootSearch(
+        rootText: String,
+        initialLemma: String? = null,
+    ) {
+        val cleaned = rootText.trim()
+        if (cleaned.isEmpty()) return
+        _state.update { current ->
+            current.copy(
+                rootTarget = RootSearchTarget(
+                    rootText = cleaned,
+                    rootId = null,
+                    initialLemma = initialLemma?.trim()?.takeIf { it.isNotEmpty() },
+                    returnVerseKey = current.verseKey,
+                    returnWordPosition = current.selectedWordPosition,
+                ),
+                rootSearchResult = null,
+                selectedRootLemmaId = null,
+                rootArabicPreviews = emptyMap(),
+                activeScreen = VerseSheetScreen.ROOT_SEARCH,
+            )
+        }
+        loadRootSearch(cleaned, initialLemma)
+    }
+
+    /** Direct Root Explorer entry by Rust root ID (`searchRootById`). */
+    suspend fun openRootSearchById(
+        rootId: Long,
+        lemmaId: Long? = null,
+        rootLabel: String = "",
+    ) {
+        _state.update { current ->
+            current.copy(
+                rootTarget = RootSearchTarget(
+                    rootText = rootLabel,
+                    rootId = rootId,
+                    initialLemma = null,
+                    returnVerseKey = current.verseKey,
+                    returnWordPosition = current.selectedWordPosition,
+                ),
+                rootSearchResult = null,
+                selectedRootLemmaId = lemmaId,
+                rootArabicPreviews = emptyMap(),
+                activeScreen = VerseSheetScreen.ROOT_SEARCH,
+            )
+        }
+        loadRootSearchById(rootId, lemmaId)
+    }
+
+    private suspend fun loadRootSearch(rootText: String, initialLemma: String?) {
+        val handle = acquireToken(SLOT_ROOT)
+        _state.update { it.copy(isLoadingRootSearch = true) }
+        try {
+            var resolved = gateway.searchRoot(rootText, handle.ffiToken)
+            if (resolved == null) {
+                val compact = rootText.replace(" ", "")
+                val allRoots = gateway.searchAllRoots(handle.ffiToken)
+                val matched = allRoots.firstOrNull {
+                    it.root == rootText || it.root.replace(" ", "") == compact
+                }
+                if (matched != null) {
+                    resolved = gateway.searchRootById(matched.id, null, handle.ffiToken)
+                }
+            }
+            if (handle.isCancelled) return
+
+            if (resolved == null) {
+                _state.update { it.copy(rootSearchResult = null, isLoadingRootSearch = false) }
+                return
+            }
+
+            val lemmas = resolved.lemmas.ifEmpty {
+                gateway.searchRootLemmas(resolved.root.id, handle.ffiToken)
+            }
+            val matchedLemma = initialLemma?.trim()?.takeIf { it.isNotEmpty() }?.let { wanted ->
+                lemmas.firstOrNull { it.lemma?.trim() == wanted }
+            }
+            val finalResult = if (matchedLemma != null) {
+                gateway.searchRootById(resolved.root.id, matchedLemma.id, handle.ffiToken) ?: resolved
+            } else {
+                resolved
+            }
+            if (handle.isCancelled) return
+
+            val previews = loadArabicPreviewsCancellably(
+                keys = finalResult.hits.take(30).map { it.verseKey },
+                existing = _state.value.rootArabicPreviews,
+                rewayah = RewayahId.HAFS,
+                handle = handle,
+            )
+            if (handle.isCancelled) return
+
+            _state.update { current ->
+                current.copy(
+                    rootSearchResult = finalResult.copy(lemmas = lemmas),
+                    selectedRootLemmaId = matchedLemma?.id,
+                    rootArabicPreviews = current.rootArabicPreviews + previews,
+                    isLoadingRootSearch = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_ROOT, handle)
+            _state.update { it.copy(isLoadingRootSearch = false) }
+        }
+    }
+
+    private suspend fun loadRootSearchById(rootId: Long, lemmaId: Long?) {
+        val handle = acquireToken(SLOT_ROOT)
+        _state.update { it.copy(isLoadingRootSearch = true, selectedRootLemmaId = lemmaId) }
+        try {
+            val result = gateway.searchRootById(rootId, lemmaId, handle.ffiToken)
+            if (handle.isCancelled) return
+            if (result == null) {
+                _state.update { it.copy(isLoadingRootSearch = false) }
+                return
+            }
+            val lemmas = result.lemmas.ifEmpty {
+                _state.value.rootSearchResult?.lemmas.orEmpty()
+                    .ifEmpty { gateway.searchRootLemmas(rootId, handle.ffiToken) }
+            }
+            val previews = loadArabicPreviewsCancellably(
+                keys = result.hits.take(30).map { it.verseKey },
+                existing = _state.value.rootArabicPreviews,
+                rewayah = RewayahId.HAFS,
+                handle = handle,
+            )
+            if (handle.isCancelled) return
+
+            _state.update { current ->
+                current.copy(
+                    rootTarget = current.rootTarget?.copy(
+                        rootText = result.root.root,
+                        rootId = result.root.id,
+                    ),
+                    rootSearchResult = result.copy(lemmas = lemmas),
+                    selectedRootLemmaId = lemmaId,
+                    rootArabicPreviews = current.rootArabicPreviews + previews,
+                    isLoadingRootSearch = false,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } finally {
+            releaseToken(SLOT_ROOT, handle)
+            _state.update { it.copy(isLoadingRootSearch = false) }
+        }
+    }
+
+    /** Filters the open Root Explorer occurrences by lemma via Rust `searchRootById(rootId, lemmaId)`. */
+    suspend fun filterRootByLemmaId(lemmaId: Long?) {
+        val rootId = _state.value.rootSearchResult?.root?.id
+            ?: _state.value.rootTarget?.rootId
+            ?: return
+        loadRootSearchById(rootId = rootId, lemmaId = lemmaId)
+    }
+
+    /** Loads additional Arabic verse previews when paging Root Explorer results. */
+    suspend fun ensureRootPreviewsFor(keys: List<VerseKey>) {
+        val missing = keys.distinct().filter { it !in _state.value.rootArabicPreviews }
+        if (missing.isEmpty()) return
+        val handle = acquireToken(SLOT_ROOT_PREVIEW)
+        try {
+            val loaded = loadArabicPreviewsCancellably(
+                keys = missing,
+                existing = _state.value.rootArabicPreviews,
+                rewayah = RewayahId.HAFS,
+                handle = handle,
+            )
+            if (!handle.isCancelled && loaded.isNotEmpty()) {
+                _state.update { it.copy(rootArabicPreviews = it.rootArabicPreviews + loaded) }
+            }
+        } finally {
+            releaseToken(SLOT_ROOT_PREVIEW, handle)
+        }
+    }
+
+    /** Sub-screen 11: Copy & Verse Context — ensures translation + Hafs transliteration are loaded. */
+    suspend fun ensureCopyContextLoaded() {
+        ensureTranslationsLoaded()
+        val snapshot = _state.value
+        if (snapshot.rewayah == RewayahId.HAFS && snapshot.verseTransliteration.isBlank()) {
+            val handle = acquireToken(SLOT_COPY)
+            try {
+                val translit = snapshot.effectiveSelectionKeys
+                    .map { vk -> gateway.getVerseTransliteration(vk, handle.ffiToken).trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" ")
+                if (!handle.isCancelled && translit.isNotEmpty()) {
+                    _state.update { it.copy(verseTransliteration = translit) }
+                }
+            } finally {
+                releaseToken(SLOT_COPY, handle)
+            }
+        }
+    }
+
+    private suspend fun loadArabicPreviewsCancellably(
+        keys: List<VerseKey>,
+        existing: Map<VerseKey, String>,
+        rewayah: RewayahId,
+        handle: CancellationHandle,
+    ): Map<VerseKey, String> {
+        val out = linkedMapOf<VerseKey, String>()
+        for (vk in keys.distinct()) {
+            if (handle.isCancelled) break
+            if (vk in existing) continue
+            val text = gateway.getVerseArabicText(vk, activeScript, rewayah, handle.ffiToken)
+            if (text.isNotBlank()) {
+                out[vk] = text
+            }
+        }
+        return out
+    }
+
+    // ── Drill-In Navigation & Exact Android Back-Button Stepping ──────────────
+
+    fun openScreen(
+        screen: VerseSheetScreen,
+        wordPosition: Int? = null,
+        fromWbw: Boolean = false,
+        returnTo: VerseSheetScreen? = null,
+    ) {
+        if (_state.value.wordStudyOnly &&
+            screen != VerseSheetScreen.WORD_STUDY &&
+            screen != VerseSheetScreen.ROOT_SEARCH
+        ) {
+            return
+        }
+        _state.update { current ->
+            val nextReturn = when (screen) {
+                VerseSheetScreen.READINGS,
+                VerseSheetScreen.GHARIB,
+                VerseSheetScreen.RASM -> returnTo
+                else -> null
+            }
+            current.copy(
+                activeScreen = screen,
+                selectedWordPosition = wordPosition ?: current.selectedWordPosition,
+                wordStudyFromWbw = when (screen) {
+                    VerseSheetScreen.WORD_STUDY -> fromWbw
+                    VerseSheetScreen.ROOT_SEARCH -> current.wordStudyFromWbw
+                    VerseSheetScreen.READINGS,
+                    VerseSheetScreen.GHARIB,
+                    VerseSheetScreen.RASM -> if (returnTo == VerseSheetScreen.WORD_STUDY) current.wordStudyFromWbw else false
+                    else -> false
+                },
+                returnScreenAfterDetail = nextReturn,
+            )
+        }
+    }
+
+    fun selectWordStudyTab(tab: WordStudyInternalTab) {
+        _state.update { it.copy(wordStudyTab = tab) }
+    }
+
+    fun setWordStudyShowAll(showAll: Boolean) {
+        _state.update { it.copy(wordStudyShowAll = showAll) }
+    }
+
+    /**
+     * Exact `origin/develop` Back-button stepping (`VerseActionsSheet.tsx:868-905`):
+     * 1. `ROOT_SEARCH` -> `WORD_STUDY` (restoring the tapped word) -> returns `true`
+     * 2. `READINGS`/`GHARIB`/`RASM` drilled in from `WORD_STUDY` -> `WORD_STUDY` -> returns `true`
+     * 3. `WORD_STUDY` opened from `WORD_BY_WORD` -> `WORD_BY_WORD` -> returns `true`
+     * 4. `wordStudyOnly` (e.g. unnumbered Fatiha Basmala) -> returns `false` (dismisses sheet)
+     * 5. Any other sub-screen -> `MENU` (Actions Hub) -> returns `true`
+     * 6. `MENU` (Actions Hub) -> returns `false` (dismisses sheet)
+     */
+    fun navigateBack(): Boolean {
+        val current = _state.value
+        return when {
+            current.activeScreen == VerseSheetScreen.ROOT_SEARCH -> {
+                _state.update {
+                    it.copy(
+                        activeScreen = VerseSheetScreen.WORD_STUDY,
+                        selectedWordPosition = it.rootTarget?.returnWordPosition ?: it.selectedWordPosition,
+                    )
+                }
+                true
+            }
+            current.returnScreenAfterDetail != null -> {
+                _state.update {
+                    it.copy(
+                        activeScreen = current.returnScreenAfterDetail,
+                        returnScreenAfterDetail = null,
+                    )
+                }
+                true
+            }
+            current.activeScreen == VerseSheetScreen.WORD_STUDY && current.wordStudyFromWbw -> {
+                _state.update {
+                    it.copy(
+                        activeScreen = VerseSheetScreen.WORD_BY_WORD,
+                        wordStudyFromWbw = false,
+                    )
+                }
+                true
+            }
+            current.wordStudyOnly -> false
+            current.activeScreen != VerseSheetScreen.MENU -> {
+                _state.update { it.copy(activeScreen = VerseSheetScreen.MENU) }
+                true
+            }
+            else -> false
+        }
+    }
+
+    fun navigateBackToMenu() {
+        navigateBack()
+    }
+
+    fun setFontScale(scale: Float) {
+        _state.update { it.copy(fontScale = scale.coerceIn(0.8f, 1.6f)) }
+    }
+
+    fun selectWord(position: Int) {
+        _state.update { it.copy(selectedWordPosition = position, wordStudyShowAll = false) }
+    }
+
+    /** Steps current word in reading order (+1 = Next Word / physical Left; -1 = Prev Word / physical Right). */
+    fun stepWord(delta: Int): WbwWord? {
+        val current = _state.value
+        val positions = current.orderedWordPositions
+        if (positions.isEmpty()) return null
+        val curPos = current.selectedWordPosition ?: positions.first()
+        val curIdx = positions.indexOf(curPos).coerceAtLeast(0)
+        val nextIdx = curIdx + delta
+        if (nextIdx !in positions.indices) return null
+        val nextPos = positions[nextIdx]
+        _state.update { it.copy(selectedWordPosition = nextPos, wordStudyShowAll = false) }
+        return current.wbwWords.firstOrNull { it.position == nextPos }
+    }
+
+    // ── Multi-Edition Translations & Tafseer Persistence (Rust UserDb) ────────
+
+    suspend fun toggleTranslationEdition(editionId: String) {
+        val currentIds = _state.value.selectedTranslationIds
+        val updated = if (editionId in currentIds) {
+            if (currentIds.size > 1) currentIds.filterNot { it == editionId } else currentIds
+        } else {
+            currentIds + editionId
+        }
+        if (updated == currentIds) return
+        _state.update { it.copy(selectedTranslationIds = updated) }
+        repository.updateAppSettings(appSettingsPatch(activeTranslationIds = updated))
+        ensureTranslationsLoaded(force = true)
+    }
+
+    suspend fun reorderTranslationEdition(fromIndex: Int, toIndex: Int) {
+        val updated = _state.value.selectedTranslationIds.toMutableList()
+        if (fromIndex !in updated.indices || toIndex !in updated.indices || fromIndex == toIndex) return
+        val moved = updated.removeAt(fromIndex)
+        updated.add(toIndex, moved)
+        _state.update { it.copy(selectedTranslationIds = updated) }
+        repository.updateAppSettings(appSettingsPatch(activeTranslationIds = updated))
+        ensureTranslationsLoaded(force = true)
+    }
+
+    suspend fun selectTafseerEdition(editionId: String) {
+        _state.update { it.copy(selectedTafseerId = editionId) }
+        repository.updateAppSettings(
+            appSettingsPatch(
+                setActiveTafseer = true,
+                activeTafseerId = editionId,
+            ),
+        )
+        ensureTafseerLoaded(force = true)
+    }
+
+    suspend fun stepToAdjacentVerse(delta: Int): VerseKey? {
+        val current = _state.value.verseKey
+        val next = adjacentVerseKey(current, delta) ?: return null
+        _state.update {
+            it.copy(
+                verseKey = next,
+                selectionVerseKeys = listOf(next),
+                selectedWordPosition = null,
+            )
+        }
+        loadForVerse(
+            verseKey = next,
+            script = activeScript,
+            rewayah = _state.value.rewayah,
+            language = activeLanguage,
+        )
+        return next
+    }
+
+    // ── Annotations (Flat 1-Tap Bookmarks, 5 Pastel Highlights, Multi-Verse Notes) ─
+
+    /**
+     * Flat 1-tap bookmark toggle persisted directly through Rust `UserDb` (`BayaanRepository`).
+     * Zero bookmark folders (`origin/develop@e7495f2e` parity).
+     */
+    suspend fun toggleBookmark(pageNumber: Int): Boolean {
+        val snapshot = _state.value
+        val keys = snapshot.effectiveSelectionKeys
+        val currentlyBookmarked = snapshot.isBookmarked
+        val existingSet = repository.observeBookmarks().first().map { it.verseKey }.toSet()
+
+        if (currentlyBookmarked) {
+            for (vk in keys) {
+                if (vk in existingSet) {
+                    repository.toggleBookmark(verseKey = vk, pageNumber = pageNumber, label = null)
+                }
+            }
+            _state.update { it.copy(isBookmarked = false, annotationsHydrated = true) }
+            return false
+        } else {
+            for (vk in keys) {
+                if (vk !in existingSet) {
+                    repository.toggleBookmark(verseKey = vk, pageNumber = pageNumber, label = null)
+                }
+            }
+            _state.update { it.copy(isBookmarked = true, annotationsHydrated = true) }
+            return true
+        }
+    }
+
+    suspend fun setHighlightColor(hexOrKey: String) {
+        val snapshot = _state.value
+        val resolvedHex = StudyHighlightPalette.resolveHex(hexOrKey, snapshot.highlightSwatches)
+        var primaryHighlight: VerseHighlight? = null
+        for (vk in snapshot.effectiveSelectionKeys) {
+            val saved = repository.setHighlight(vk, resolvedHex)
+            if (vk == snapshot.verseKey || primaryHighlight == null) {
+                primaryHighlight = saved
+            }
+        }
+        _state.update { it.copy(activeHighlight = primaryHighlight, annotationsHydrated = true) }
+    }
+
+    suspend fun clearHighlight(highlightId: String? = _state.value.activeHighlight?.id) {
+        val snapshot = _state.value
+        val keys = snapshot.effectiveSelectionKeys.toSet()
+        val allHighlights = repository.observeHighlights().first()
+        val idsToRemove = buildSet {
+            if (!highlightId.isNullOrBlank()) add(highlightId)
+            allHighlights.filter { it.verseKey in keys }.forEach { add(it.id) }
+        }
+        for (id in idsToRemove) {
+            repository.removeHighlight(id)
+        }
+        _state.update { it.copy(activeHighlight = null, annotationsHydrated = true) }
+    }
+
+    fun updateNoteDraft(draft: String) {
+        _state.update { it.copy(noteDraft = draft) }
+    }
+
+    /**
+     * Persists a single-verse or multi-verse note directly in Rust `UserDb` via `BayaanRepository`.
+     * Multi-verse selections store their full ordered key span in `tags` (`verse_keys:s:a,...`).
+     */
+    suspend fun saveNote(tags: List<String> = emptyList()): VerseNote? {
+        val snapshot = _state.value
+        val body = snapshot.noteDraft.trim()
+        if (body.isEmpty()) return null
+        val mergedTags = buildList {
+            addAll(tags)
+            if (snapshot.isRange) {
+                val rangeTag = "verse_keys:${snapshot.effectiveSelectionKeys.joinToString(",") { it.asKeyString() }}"
+                if (rangeTag !in this) add(rangeTag)
+            }
+        }
+        val saved = repository.saveNote(snapshot.selectionStartVerse, body, mergedTags)
+        _state.update { it.copy(existingNote = saved, noteDraft = saved.body) }
+        return saved
+    }
+
+    suspend fun deleteNote() {
+        val id = _state.value.existingNote?.id ?: return
+        repository.deleteNote(id)
+        _state.update { it.copy(existingNote = null, noteDraft = "") }
+    }
+
+    // ── Clipboard, ShareCardPresenter Seam, Word Audio & Tajweed Helpers ──────
+
+    fun formatForClipboard(
+        preset: CopyFormatPreset,
+        rewayah: RewayahId = _state.value.rewayah,
+        isArabicUi: Boolean = false,
+    ): String {
+        val current = _state.value
+        val endAyah = current.effectiveSelectionKeys
+            .lastOrNull { it.surah == current.selectionStartVerse.surah }
+            ?.ayah ?: current.selectionStartVerse.ayah
+        return VerseClipboardFormatter.formatPreset(
+            preset = preset,
+            verseKey = current.selectionStartVerse,
+            arabicText = current.arabicText,
+            translationText = current.primaryTranslationText,
+            rewayah = rewayah,
+            ayahEnd = endAyah,
+            rewayahLabel = gateway.rewayahShortLabel(rewayah, isArabicUi),
+        )
+    }
+
+    fun makeShareCardRequest(readingThemeId: String, isArabicUi: Boolean = false): ShareCardPresentationRequest {
+        val current = _state.value
+        val start = current.selectionStartVerse
+        val end = current.effectiveSelectionKeys
+            .lastOrNull { it.surah == start.surah }
+            ?.ayah ?: start.ayah
+        val surah = RustQuranMetadata.surahById(start.surah)
+        val surahName = if (isArabicUi) {
+            surah?.nameArabic ?: "سورة ${start.surah}"
+        } else {
+            surah?.name ?: "Surah ${start.surah}"
+        }
+        val cleanTranslation = current.primaryTranslationText
+            ?.let { VerseClipboardFormatter.stripHtmlTags(it) }
+            ?.takeIf { it.isNotBlank() }
+        return ShareCardPresentationRequest(
+            surahNumber = start.surah,
+            surahName = surahName,
+            ayahStart = start.ayah,
+            ayahEnd = end,
+            arabicText = current.arabicText,
+            translationText = cleanTranslation,
+            rewayah = current.rewayah,
+            readingThemeId = readingThemeId,
+        )
+    }
+
+    /**
+     * Resolves 1-based word-only Hafs WBW audio URL via Rust `wordAudioUrl`.
+     * Strictly returns `null` for non-Hafs rewayat or verse-end / stop markers.
+     */
+    fun resolveWordAudioUrl(word: WbwWord, isAyahEnd: Boolean = false): String? =
+        gateway.resolveWordAudioUrl(
+            verseKey = word.verseKey,
+            wordPosition = word.position,
+            rewayah = _state.value.rewayah,
+            wordText = word.textUthmani ?: word.textIndoPak,
+            isAyahEnd = isAyahEnd,
+        )
+
+    fun verseTajweedSpans(
+        verseKey: VerseKey = _state.value.verseKey,
+        text: String = _state.value.arabicText,
+        isDarkMode: Boolean,
+    ): List<TajweedColorSpan> = gateway.getVerseTajweedSpans(
+        verseKey = verseKey,
+        text = text,
+        isDarkMode = isDarkMode,
+        rewayah = _state.value.rewayah,
+    )
+
+    fun wordTajweedSpans(
+        word: WbwWord,
+        isDarkMode: Boolean,
+    ): List<TajweedColorSpan> = gateway.getWordTajweedSpans(
+        verseKey = word.verseKey,
+        wordPosition = word.position,
+        text = word.textUthmani ?: word.textIndoPak.orEmpty(),
+        isDarkMode = isDarkMode,
+        rewayah = _state.value.rewayah,
+    )
+
+    fun rewayahShortLabel(rewayah: RewayahId, isArabicUi: Boolean): String =
+        gateway.rewayahShortLabel(rewayah, isArabicUi)
+
+    companion object {
+        private const val SLOT_HUB = "hub"
+        private const val SLOT_TRANSLATION = "translation"
+        private const val SLOT_TAFSEER = "tafseer"
+        private const val SLOT_WBW = "wbw"
+        private const val SLOT_WORDS_TAB = "words_tab"
+        private const val SLOT_BOOKS_TAB = "books_tab"
+        private const val SLOT_GHARIB = "gharib"
+        private const val SLOT_RASM = "rasm"
+        private const val SLOT_READINGS = "readings"
+        private const val SLOT_SIMILAR = "similar"
+        private const val SLOT_PHRASES = "phrases"
+        private const val SLOT_THEMES = "themes"
+        private const val SLOT_ROOT = "root"
+        private const val SLOT_ROOT_PREVIEW = "root_preview"
+        private const val SLOT_COPY = "copy"
+
+        fun adjacentVerseKey(current: VerseKey, delta: Int): VerseKey? {
+            if (delta == 0) return current
+            return if (delta > 0) {
+                val maxAyah = RustQuranMetadata.maxAyahForSurah(current.surah) ?: return null
+                when {
+                    current.ayah < maxAyah -> VerseKey(current.surah, current.ayah + 1)
+                    current.surah < 114 -> VerseKey(current.surah + 1, 1)
+                    else -> null
+                }
+            } else {
+                when {
+                    current.ayah > 1 -> VerseKey(current.surah, current.ayah - 1)
+                    current.surah > 1 -> {
+                        val prevSurah = current.surah - 1
+                        val lastAyah = RustQuranMetadata.maxAyahForSurah(prevSurah) ?: 1
+                        VerseKey(prevSurah, lastAyah)
+                    }
+                    else -> null
+                }
+            }
+        }
+    }
+}

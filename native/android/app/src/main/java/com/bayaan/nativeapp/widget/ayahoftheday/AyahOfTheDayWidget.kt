@@ -1,0 +1,267 @@
+package com.bayaan.nativeapp.widget.ayahoftheday
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import com.bayaan.nativeapp.widget.AppBrand
+import com.bayaan.nativeapp.widget.ArabicBitmap
+import com.bayaan.nativeapp.widget.GlanceState
+import com.bayaan.nativeapp.widget.PlaybackOverrideState
+import com.bayaan.nativeapp.widget.WidgetAyahView
+import com.bayaan.nativeapp.widget.WidgetEngineGateway
+import com.bayaan.nativeapp.widget.WidgetText
+import com.bayaan.nativeapp.widget.WidgetTrack
+import com.bayaan.nativeapp.widget.WidgetWireModels
+import com.bayaan.nativeapp.widget.ui.ArabicText
+import com.bayaan.nativeapp.widget.ui.Eyebrow
+import com.bayaan.nativeapp.widget.ui.PrimaryButton
+import com.bayaan.nativeapp.widget.ui.ReadingColors
+import com.bayaan.nativeapp.widget.ui.WidgetSizes
+import com.bayaan.nativeapp.widget.ui.appLink
+import com.bayaan.nativeapp.widget.ui.commandAction
+import com.bayaan.nativeapp.widget.ui.isNightMode
+import com.bayaan.nativeapp.widget.ui.playOrPause
+import com.bayaan.nativeapp.widget.ui.playTrackCommand
+import com.bayaan.nativeapp.widget.ui.playingTrack
+import com.bayaan.nativeapp.widget.ui.readingButtonGlyphArgb
+
+class AyahOfTheDayWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(
+        setOf(
+            WidgetSizes.SMALL,
+            WidgetSizes.SMALL_TALL,
+            WidgetSizes.MEDIUM,
+            WidgetSizes.MEDIUM_TALL,
+            WidgetSizes.LARGE,
+        ),
+    )
+    override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
+        provideContent {
+            val inputs = GlanceState.current(currentState(), stored)
+            val playing = playingTrack(context, WidgetWireModels.decodeSnapshot(inputs.snapshotJson))
+            val ayah = remember(inputs.situationalJson, inputs.pushedAt) {
+                WidgetWireModels.decodeSituational(inputs.situationalJson)?.ayahOfTheDay
+            }
+            Content(context, ayah, playing)
+        }
+    }
+
+    @Composable
+    private fun Content(context: Context, ayah: WidgetAyahView?, playing: WidgetTrack?) {
+        val size = LocalSize.current
+        val root = GlanceModifier.fillMaxSize().background(ReadingColors.BACKGROUND).cornerRadius(20.dp)
+        if (ayah == null) {
+            Box(root, contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Open ${AppBrand.name(context)}",
+                    style = TextStyle(color = ReadingColors.PRIMARY, fontWeight = FontWeight.Medium),
+                )
+            }
+            return
+        }
+        val open = appLink(context, "quran/${ayah.surahId}?ayah=${ayah.ayah}")
+        val isPlaying = PlaybackOverrideState.matches(playing, ayah.surahId, null)
+        val listen = playOrPause(
+            context = context,
+            playing = isPlaying,
+            play = commandAction(
+                context = context,
+                command = playTrackCommand(ayah.surahId, null, null, ayah.ayah),
+                key = "ayah/${ayah.key}",
+            ),
+        )
+        val ink = if (isNightMode(context)) 0xFFF4F3EC.toInt() else 0xFF06151C.toInt()
+        val width = size.width.value
+        val glyphArgb = readingButtonGlyphArgb(context)
+        when {
+            size.height >= WidgetSizes.LARGE.height -> Column(
+                modifier = root.padding(20.dp).clickable(open),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Eyebrow("Ayah of the Day", ReadingColors.LABEL)
+                Spacer(GlanceModifier.defaultWeight())
+                ArabicText(
+                    context = context,
+                    text = ayah.arabic,
+                    font = ArabicBitmap.QURAN_FONT,
+                    widthDp = width - 40f,
+                    maxHeightDp = 110f,
+                    maxSp = 28f,
+                    minSp = 14f,
+                    maxLines = 4,
+                    center = true,
+                    wholeLines = true,
+                    color = ink,
+                )
+                Spacer(GlanceModifier.height(10.dp))
+                Text(
+                    text = ayah.translation,
+                    maxLines = 3,
+                    style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 13.sp, textAlign = TextAlign.Center),
+                )
+                Spacer(GlanceModifier.defaultWeight())
+                Footer(context, ayah, isPlaying, listen, 38, glyphArgb)
+            }
+
+            size.width >= WidgetSizes.MEDIUM.width -> Column(root.padding(14.dp).clickable(open)) {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("Ayah of the Day · ${WidgetText.reference(ayah.surahName, ayah.key)}", ReadingColors.LABEL)
+                    Spacer(GlanceModifier.defaultWeight())
+                    PrimaryButton(
+                        context = context,
+                        playing = isPlaying,
+                        description = "Listen",
+                        action = listen,
+                        sizeDp = 30,
+                        fill = ReadingColors.BUTTON,
+                        glyphArgb = glyphArgb,
+                    )
+                }
+                Spacer(GlanceModifier.height(4.dp))
+                val short = WidgetSizes.isShort(size)
+                val arabicHeight = (size.height.value - (if (short) SHORT_CHROME_DP else MEDIUM_CHROME_DP)).coerceAtLeast(24f)
+                ArabicText(
+                    context = context,
+                    text = ayah.arabic,
+                    font = ArabicBitmap.QURAN_FONT,
+                    widthDp = width - 28f,
+                    maxHeightDp = arabicHeight,
+                    maxSp = 24f,
+                    minSp = 11f,
+                    maxLines = 3,
+                    center = true,
+                    wholeLines = true,
+                    color = ink,
+                )
+                if (!short) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    Text(
+                        text = ayah.translation,
+                        maxLines = 2,
+                        style = TextStyle(color = ReadingColors.SECONDARY, fontSize = 12.sp, textAlign = TextAlign.Center),
+                        modifier = GlanceModifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            else -> Column(
+                modifier = root.padding(12.dp).clickable(open),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(GlanceModifier.defaultWeight())
+                ArabicText(
+                    context = context,
+                    text = ayah.arabic,
+                    font = ArabicBitmap.QURAN_FONT,
+                    widthDp = width - 24f,
+                    maxHeightDp = (size.height.value - 64f).coerceAtLeast(24f),
+                    maxSp = 26f,
+                    minSp = 10f,
+                    maxLines = 5,
+                    center = true,
+                    color = ink,
+                )
+                Spacer(GlanceModifier.defaultWeight())
+                SmallFooter(context, ayah, isPlaying, listen, glyphArgb)
+            }
+        }
+    }
+
+    @Composable
+    private fun Footer(
+        context: Context,
+        ayah: WidgetAyahView,
+        isPlaying: Boolean,
+        listen: Action,
+        buttonDp: Int,
+        glyphArgb: Int,
+    ) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = WidgetText.reference(ayah.surahName, ayah.key),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight(),
+                style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+            )
+            PrimaryButton(
+                context = context,
+                playing = isPlaying,
+                description = "Listen",
+                action = listen,
+                sizeDp = buttonDp,
+                fill = ReadingColors.BUTTON,
+                glyphArgb = glyphArgb,
+            )
+        }
+    }
+
+    @Composable
+    private fun SmallFooter(
+        context: Context,
+        ayah: WidgetAyahView,
+        isPlaying: Boolean,
+        listen: Action,
+        glyphArgb: Int,
+    ) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(GlanceModifier.defaultWeight()) {
+                Text(
+                    text = WidgetText.shortSurahName(ayah.surahName, 9),
+                    maxLines = 1,
+                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                )
+                Text(
+                    text = ayah.key,
+                    maxLines = 1,
+                    style = TextStyle(color = ReadingColors.LABEL, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                )
+            }
+            PrimaryButton(
+                context = context,
+                playing = isPlaying,
+                description = "Listen",
+                action = listen,
+                sizeDp = 28,
+                fill = ReadingColors.BUTTON,
+                glyphArgb = glyphArgb,
+            )
+        }
+    }
+
+    private companion object {
+        const val MEDIUM_CHROME_DP = 104f
+        const val SHORT_CHROME_DP = 64f
+    }
+}
