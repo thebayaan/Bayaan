@@ -49,10 +49,13 @@ export function SurahInfoBody({surahId, contentWidth}: SurahInfoBodyProps) {
   const direction = info?.direction;
   const tagsStyles = useMemo<MixedStyleRecord>(() => {
     const rtl = direction === 'rtl';
+    // React Native mirrors left and right in an RTL app layout, so the list
+    // indent, like textAlign below, follows the content against the app.
+    const start = direction === appDirection;
     const list = {
       marginBottom: moderateScale(16),
-      paddingLeft: rtl ? 0 : moderateScale(16),
-      paddingRight: rtl ? moderateScale(16) : 0,
+      paddingLeft: start ? moderateScale(16) : 0,
+      paddingRight: start ? 0 : moderateScale(16),
     };
     return {
       div: {

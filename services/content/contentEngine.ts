@@ -23,6 +23,8 @@ const KINDS: ContentKind[] = [
   'wbw_transliteration', // @ai
   'chapter_info',
 ];
+// Kinds an older backend may not know yet.
+const OPTIONAL_KINDS: readonly ContentKind[] = ['chapter_info'];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 
@@ -296,6 +298,14 @@ async function loadManifest(
   cached: Manifest | null,
 ): Promise<ManifestSource> {
   const result = await deps.api.fetchManifest(kinds, etag);
+  // A backend from before a newer kind rejects the whole request (400): keep
+  // every other kind syncing. The cached signature then differs, so each check
+  // asks for the full set again and picks the new kind up once it is deployed.
+  if (result.status === 'error' && result.reason === 'http_400') {
+    const known = kinds.filter(kind => !OPTIONAL_KINDS.includes(kind));
+    if (known.length < kinds.length && known.length > 0)
+      return loadManifest(deps, known, null, null);
+  }
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
     await deps.registry.setState({

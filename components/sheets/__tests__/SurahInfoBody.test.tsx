@@ -90,3 +90,12 @@ test('omits the credit line when the source is empty', async () => {
 test('renders nothing when no introduction is available', async () => {
   expect((await render(null)).toJSON()).toBeNull();
 });
+
+test('indents lists on the content start side, against the app direction', async () => {
+  const {root} = await render({...fallback, direction: 'rtl'});
+  // App LTR, content RTL: React Native leaves paddingRight on the right.
+  expect(root.findByType(RenderHtml).props.tagsStyles.ul).toMatchObject({
+    paddingLeft: 0,
+    paddingRight: expect.any(Number),
+  });
+});

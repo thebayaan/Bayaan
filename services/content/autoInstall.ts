@@ -12,7 +12,7 @@ import {
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
-import {chapterKeys} from './chapterInfo';
+import {chapterInstallKeys} from './chapterInfo';
 import {reportInstall} from './installActivity';
 
 // The manifest lists the key as active and is not paused (the kill switch).
@@ -96,12 +96,23 @@ export async function installChapterInfos(
   language: string,
   manifest: Manifest | null,
 ) {
-  if (!manifest || !deps.installers.chapter_info) return;
+  const installer = deps.installers.chapter_info;
+  if (!manifest || !installer || manifest.paused) return;
+  const wanted = chapterInstallKeys(language, key =>
+    manifestOffers(manifest, key),
+  );
   await installOffered(
     deps,
     manifest,
-    chapterKeys(language).map(key => [key, 'chapter_info']),
+    wanted.map(key => [key, 'chapter_info']),
   );
+  // An edition for an earlier language is never read again. Drop it, rather
+  // than keep updating it forever; switching back installs it again.
+  for (const row of await deps.registry.list()) {
+    if (row.kind !== 'chapter_info' || wanted.includes(row.key)) continue;
+    await installer.remove(row.key);
+    await deps.registry.delete(row.key);
+  }
 }
 
 async function installOffered(

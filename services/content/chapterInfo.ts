@@ -12,11 +12,29 @@ const editions: Record<string, number[]> = {
   sw: [1029, 1124],
 };
 
+const ENGLISH = keyFor('chapter_info', '58');
+
+/** Every key the reader may find installed for a language, in order. */
 export function chapterKeys(language: string): string[] {
   const ids = editions[language] ?? [];
   return [...new Set([...ids, 58])].map(id =>
     keyFor('chapter_info', String(id)),
   );
+}
+
+/**
+ * What to install: only the first offered edition of the language (each
+ * environment offers its own id, and an id may be another author elsewhere),
+ * plus English 58 for the gaps.
+ */
+export function chapterInstallKeys(
+  language: string,
+  offered: (key: string) => boolean,
+): string[] {
+  const own = (editions[language] ?? [])
+    .map(id => keyFor('chapter_info', String(id)))
+    .find(offered);
+  return own && own !== ENGLISH ? [own, ENGLISH] : [ENGLISH];
 }
 
 export interface ChapterInfo {
