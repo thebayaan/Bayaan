@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Enable shell/Perfetto profiling strictly for the opt-in `benchmark` buildType
+        (Jetpack Macrobenchmark / Baseline Profile measurements on non-rooted Android 10-16).
+        Never merged into production `release` manifests (origin/develop parity).
+    -->
+    <application>
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+    </application>
+
+</manifest>
