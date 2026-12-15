@@ -4,16 +4,18 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// Control Center, Lock Screen and Action button: "Which ayah?" without
-/// opening Bayaan. ListenForAyahIntent listens in the app process, in the
-/// background, with a Live Activity; it opens the app only if iOS refuses.
+/// Control Center, Lock Screen and Action button: "Which ayah?". It opens
+/// Bayaan, whose card at the top names the ayah and then shows it in the Mushaf.
+/// ListenForAyahIntent (listening without opening the app) did nothing on a
+/// phone: iOS will not start a Live Activity or recording for an app that is
+/// not in the foreground, and the extension cannot continue in the app.
 @available(iOS 18.0, *)
 struct WhichAyahControl: ControlWidget {
   static let kind = "WhichAyahControl"
 
   var body: some ControlWidgetConfiguration {
     StaticControlConfiguration(kind: Self.kind) {
-      ControlWidgetButton(action: ListenForAyahIntent()) {
+      ControlWidgetButton(action: WhichAyahIntent()) {
         Label("Which Ayah?", systemImage: "waveform.badge.magnifyingglass")
       }
     }
