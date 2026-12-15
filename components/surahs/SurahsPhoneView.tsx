@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {
   FlashList,
   type FlashListRef,
@@ -14,6 +14,7 @@ import {
 } from '@shopify/flash-list';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {useSettings} from '@/hooks/useSettings';
@@ -38,16 +39,15 @@ import {
   groupedHeaderStyle,
 } from '@/components/settings/SettingsList';
 import {ContinueReadingCard} from './ContinueReadingCard';
-import {SurahsNativeHeader} from './SurahsNativeHeader';
-import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
+import {SurahsTopRow} from './SurahsTopRow';
 
 type SortOption = 'asc' | 'desc' | 'revelation';
 const SORTS: SortOption[] = ['asc', 'desc', 'revelation'];
 
 /**
- * The Surahs tab on phones (direction A, picked 2026-12-07): the system
- * navigation bar (large title, native search, view/sort menu; Osman asked
- * for regular headers, nothing drawn behind them), a Continue reading card
+ * The Surahs tab on phones (direction A, picked 2026-12-07): no header.
+ * The shared search capsule and the view/sort button lead the list and
+ * scroll plainly under the clock, then a Continue reading card
  * once something has been read, then
  * one Settings-style panel per juz. A tap opens the Mushaf; each row's play
  * button (and a long press) plays it. Grid view keeps the surah cards.
@@ -62,6 +62,7 @@ export function SurahsPhoneView({
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common', 'reader']);
   const bottomInset = useBottomInset();
+  const insets = useSafeAreaInsets();
 
   const viewMode = useSettings(state => state.browseViewMode);
   const setViewMode = useSettings(state => state.setBrowseViewMode);
@@ -240,19 +241,24 @@ export function SurahsPhoneView({
     </View>
   );
 
-  // iOS searches in the bar; Android shows the shared field here.
+  // The search capsule and view/sort button lead the list (no header).
   const listHeader = (
     <View style={styles.listHeader}>
-      {searching && Platform.OS === 'android' ? (
-        <CollectionSearchField
-          value={query}
-          onChangeText={setQuery}
-          onCancel={stopSearching}
-          placeholder={t('reader:mushaf.searchSurahs')}
-          style={styles.searchField}
-        />
-      ) : searching ? null : (
+      <SurahsTopRow
+        query={query}
+        searching={searching}
+        onQueryChange={setQuery}
+        onSearchFocus={startSearching}
+        onSearchCancel={stopSearching}
+        placeholder={t('reader:mushaf.searchSurahs')}
+        viewMode={viewMode}
+        sortOption={sortOption}
+        onViewModeChange={setViewMode}
+        onSortChange={setSortOption}
+      />
+      {searching ? null : (
         <>
+          <View style={styles.cardGap} />
           <ContinueReadingCard onLongPress={onSurahLongPress} />
           {sortChips}
         </>
@@ -292,24 +298,15 @@ export function SurahsPhoneView({
     </View>
   ) : null;
 
-  // The system header and tab bar inset the list on iOS 26; elsewhere the
-  // header is opaque and only the tab bar needs room.
+  // iOS 26 insets the list for the status bar and tab bar itself;
+  // elsewhere both are padded by hand.
   const contentStyle = {
+    paddingTop: USE_GLASS ? 0 : insets.top,
     paddingBottom: USE_GLASS ? moderateScale(16) : bottomInset,
   };
 
   return (
     <View style={styles.container}>
-      <SurahsNativeHeader
-        onSearchPress={startSearching}
-        onQueryChange={setQuery}
-        onSearchFocus={startSearching}
-        onSearchCancel={stopSearching}
-        viewMode={viewMode}
-        sortOption={sortOption}
-        onViewModeChange={setViewMode}
-        onSortChange={setSortOption}
-      />
       <FlashList
         ref={listRef}
         data={data}
@@ -335,7 +332,7 @@ export function SurahsPhoneView({
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={contentStyle}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
         drawDistance={moderateScale(300)}
       />
     </View>
@@ -345,7 +342,7 @@ export function SurahsPhoneView({
 const styles = StyleSheet.create({
   container: {flex: 1},
   listHeader: {paddingTop: moderateScale(8)},
-  searchField: {paddingHorizontal: PANEL_MARGIN},
+  cardGap: {height: moderateScale(8)},
   headerGap: {height: moderateScale(4)},
   panelHeader: {
     paddingHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,
