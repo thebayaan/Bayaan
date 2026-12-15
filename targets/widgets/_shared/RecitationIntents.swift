@@ -36,8 +36,15 @@ struct WhichAyahIntent: AppIntent {
 /// queues the command and waits until JS has started listening; the audio
 /// background mode keeps the app alive after that. If iOS refuses the card
 /// or the recording, Bayaan opens instead and listens in the foreground.
+///
+/// It is also a LiveActivityIntent. A control's intent runs in the widget
+/// extension unless it is one of the kinds iOS runs in the app (open-app,
+/// audio playback, foreground-continuable, Live Activity, push-to-talk);
+/// AudioRecordingIntent is not on that list, so without this the control ran
+/// here in the extension, did nothing, and returned. LiveActivityIntent also
+/// lets the app start the card while it is in the background.
 @available(iOS 18.0, *)
-struct ListenForAyahIntent: AudioRecordingIntent {
+struct ListenForAyahIntent: AudioRecordingIntent, LiveActivityIntent {
   static var title: LocalizedStringResource = "Which Ayah?"
   static var description = IntentDescription(
     "Listen to a recitation and find the ayah, without opening Bayaan.")
