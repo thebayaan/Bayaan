@@ -64,6 +64,14 @@ jobs:
         if: steps.scope.outputs.skip != 'true'
         run: npm ci --no-audit --no-fund
 
+      # @ai-start
+      # The Quran ID artwork is generated from the partner kit's SVGs in
+      # assets/quran-id/svg. Blocking: the kit forbids redrawing it.
+      - name: Quran ID art matches the kit
+        if: steps.scope.outputs.skip != 'true'
+        run: node scripts/generate-quran-id-art.mjs --check
+      # @ai-end
+
       # Prettier and ESLint are non-blocking while we work down pre-existing
       # formatting and lint debt. Both steps surface issues but don't fail the
       # job. TODO: once the codebase is clean, flip `continue-on-error: false`.
