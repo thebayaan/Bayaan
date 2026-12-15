@@ -68,12 +68,18 @@ node scripts/build-qcf-1441-layout.mjs --cache-dir /tmp/qcf-1441-api
 
 Page fonts are not bundled: `QCFFontLoader` downloads
 `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p{page}.ttf`
-on first use into `documentDirectory/qcf-fonts/p{page}-v4qf.ttf`. This is
-Quran Foundation's copy of the QCF V4 tajweed fonts: the same font QUL
-publishes, in a newer revision (some pages were updated). One file serves all
-three variants. Fonts that earlier releases downloaded are deleted: the 1421H
-glyph fonts (`QCF2xxx.ttf`) and the QUL copy of the V4 fonts
-(`p{page}-v4.ttf`).
+on first use into `documentDirectory/qcf-fonts/p{page}-{FONT_REVISION}.ttf`.
+This is Quran Foundation's copy of the QCF V4 tajweed fonts, the files
+Quran.com uses: the same font QUL publishes, with some pages updated. One file
+serves all three variants.
+
+`FONT_REVISION` names the revision of the files on the host; change it when
+they change. Each page then moves to the new revision the next time it is
+shown: its older file (an earlier revision, or QUL's `p{page}-v4.ttf`) is
+deleted only once the new one is saved, and is shown instead while the new one
+cannot be downloaded, so an offline reader keeps every cached page. Anything
+else in `qcf-fonts/` that isn't the current revision is deleted, such as the
+1421H glyph fonts (`QCF2xxx.ttf`) earlier releases downloaded.
 
 ## Layout
 

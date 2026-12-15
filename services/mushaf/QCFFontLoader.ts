@@ -21,18 +21,26 @@ import {Skia, type SkTypeface} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from './QCFColorPalette';
 
 const TOTAL_PAGES = 604;
-// Quran Foundation's copy of the KFGQPC QCF V4 tajweed page fonts. It is the
-// same font QUL publishes, in a newer revision (some pages were updated), so
-// it is cached under its own file name (p{page}-v4qf.ttf).
+// Quran Foundation's copy of the KFGQPC QCF V4 tajweed page fonts (the files
+// Quran.com uses).
 const REMOTE_BASE =
   'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
+/**
+ * The revision of the fonts at REMOTE_BASE, which names the cached files
+ * (p{page}-{FONT_REVISION}.ttf). Change it when the files there change: each
+ * page then moves to the new revision the next time it is shown, and its older
+ * file is kept until the new one is saved (an offline reader keeps every page).
+ */
+const FONT_REVISION = '2026-06';
 const LOCAL_DIR = `${FileSystem.documentDirectory}qcf-fonts/`;
-// Fonts earlier releases downloaded here: the 1421H glyphs (QCF V2), and the
-// QUL copy of the V4 tajweed fonts (p{page}-v4.ttf), replaced by the newer
-// Quran Foundation revision.
-const LEGACY_FILE = /^(QCF2\d{3}|p\d{1,3}-v4)\.ttf(\.download)?$/;
+/** A page font of any revision, e.g. p12-v4.ttf (an earlier release's). */
+const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
 /** Typefaces kept in memory (a handful of pages in three variants). */
 const MAX_TYPEFACES = 24;
+
+function fontFileName(page: number): string {
+  return `p${page}-${FONT_REVISION}.ttf`;
+}
 
 export type QCFFontVariant = 'v4' | 'v4-dark' | 'v4-mono';
 
@@ -60,7 +68,7 @@ class QCFFontLoader {
   private inFlight = new Map<string, Promise<SkTypeface>>();
   private downloads = new Map<number, Promise<string>>();
   private dirEnsured = false;
-  private legacySwept = false;
+  private olderFonts: Promise<Map<number, string[]>> | null = null;
 
   isReady(page: number, variant: QCFFontVariant = 'v4-mono'): boolean {
     return this.typefaces.has(qcfFontFamilyForPage(page, variant));
@@ -137,7 +145,8 @@ class QCFFontLoader {
     page: number,
     variant: QCFFontVariant,
   ): Promise<SkTypeface> {
-    this.sweepLegacyFonts();
+    // Reads the font folder (once) and starts its sweep.
+    this.olderFontsByPage();
     const localUri = await this.downloadIfNeeded(page);
     try {
       const data =
@@ -158,6 +167,8 @@ class QCFFontLoader {
       await FileSystem.deleteAsync(localUri, {idempotent: true}).catch(
         () => undefined,
       );
+      // If it was the page's older file, there is none to fall back to now.
+      (await this.olderFontsByPage()).delete(page);
       throw error;
     }
   }
@@ -171,7 +182,7 @@ class QCFFontLoader {
   }
 
   private async download(page: number): Promise<string> {
-    const localUri = `${LOCAL_DIR}p${page}-v4qf.ttf`;
+    const localUri = `${LOCAL_DIR}${fontFileName(page)}`;
 
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
@@ -192,9 +203,25 @@ class QCFFontLoader {
       await FileSystem.deleteAsync(temporaryUri, {idempotent: true}).catch(
         () => undefined,
       );
+      // Until the current revision is saved, the page's older file is shown.
+      const older = (await this.olderFontsByPage()).get(page)?.[0];
+      if (older) return older;
       throw error;
     }
+    await this.deleteOlderFonts(page);
     return localUri;
+  }
+
+  // The page's current revision is saved, so its older files can go.
+  private async deleteOlderFonts(page: number): Promise<void> {
+    const olderFonts = await this.olderFontsByPage();
+    const uris = olderFonts.get(page) ?? [];
+    olderFonts.delete(page);
+    for (const uri of uris) {
+      await FileSystem.deleteAsync(uri, {idempotent: true}).catch(
+        () => undefined,
+      );
+    }
   }
 
   private async ensureLocalDir(): Promise<void> {
@@ -206,20 +233,46 @@ class QCFFontLoader {
     this.dirEnsured = true;
   }
 
-  // Frees the space of the fonts earlier releases downloaded (LEGACY_FILE).
-  private sweepLegacyFonts(): void {
-    if (this.legacySwept) return;
-    this.legacySwept = true;
+  /**
+   * Page fonts of other revisions, by page, whose page has no file of the
+   * current revision yet. The folder is read once (only the current revision
+   * is written afterwards). Everything else that isn't the current revision is
+   * deleted in the background: older page fonts whose page has its current
+   * file, the 1421H glyph fonts (QCF2xxx.ttf) earlier releases downloaded, and
+   * unfinished downloads. An unfinished download of the current revision is
+   * kept: one may be in progress, and the next download overwrites it.
+   */
+  private olderFontsByPage(): Promise<Map<number, string[]>> {
+    this.olderFonts ??= this.scanFonts().catch(() => new Map());
+    return this.olderFonts;
+  }
+
+  private async scanFonts(): Promise<Map<number, string[]>> {
+    const files = (await FileSystem.readDirectoryAsync(LOCAL_DIR)) ?? [];
+    const names = new Set(files);
+    const older = new Map<number, string[]>();
+    const unused: string[] = [];
+    for (const name of files) {
+      const match = PAGE_FONT.exec(name.replace(/\.download$/, ''));
+      if (match?.[2] === FONT_REVISION) continue;
+      const page = Number(match?.[1]);
+      if (
+        match?.[0] === name &&
+        page >= 1 &&
+        page <= TOTAL_PAGES &&
+        !names.has(fontFileName(page))
+      ) {
+        older.set(page, [...(older.get(page) ?? []), `${LOCAL_DIR}${name}`]);
+      } else {
+        unused.push(`${LOCAL_DIR}${name}`);
+      }
+    }
     (async () => {
-      const files = await FileSystem.readDirectoryAsync(LOCAL_DIR);
-      for (const name of files ?? []) {
-        if (LEGACY_FILE.test(name)) {
-          await FileSystem.deleteAsync(`${LOCAL_DIR}${name}`, {
-            idempotent: true,
-          });
-        }
+      for (const uri of unused) {
+        await FileSystem.deleteAsync(uri, {idempotent: true});
       }
     })().catch(() => undefined);
+    return older;
   }
 }
 
