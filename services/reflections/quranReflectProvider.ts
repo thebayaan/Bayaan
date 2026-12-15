@@ -126,9 +126,6 @@ export class ReflectionsError
     this.name = 'ReflectionsError';
     this.final = FINAL_CODES.has(code);
   }
-
-  /** Set on a failure during a pause: resolves when the pause ends. */
-  resumed?: Promise<void>;
 }
 
 function readRetryAfterMs(response: Response): number | null {
@@ -205,6 +202,8 @@ interface Waiter {
 
 /** One ayah's request, shared by every caller asking while it runs. */
 interface Load {
+  /** Its `inFlight` key: ayah and language. */
+  key: string;
   promise: Promise<CommunityReflection[]>;
   /** The reader asked for it: it skips the pause and queues first. */
   refresh: boolean;
@@ -301,6 +300,9 @@ export function createQuranReflectProvider(
         const {waiter} = load;
         if (waiter && !load.refresh && !load.pinned && load.holders === 0) {
           unqueue(waiter);
+          // Now, not when the rejection settles: a caller in the same tick
+          // (the popup) must start a fresh request, not join this one.
+          if (inFlight.get(load.key) === load) inFlight.delete(load.key);
           waiter.reject(new ReflectionsError('aborted'));
         }
       },
@@ -336,7 +338,12 @@ export function createQuranReflectProvider(
         cause.code !== 'aborted' &&
         pausedUntil > now()
       ) {
-        cause.resumed = whenResumed();
+        // `resumed` (CommunityReflectionsFailure) resolves when the pause
+        // ends. A getter, so the timer runs only once a caller reads it.
+        Object.defineProperty(cause, 'resumed', {
+          configurable: true,
+          get: whenResumed,
+        });
       }
       throw cause;
     });
@@ -464,6 +471,7 @@ export function createQuranReflectProvider(
     const refusal = blocked(refresh);
     if (refusal) return withResume(Promise.reject(refusal));
     const entry: Load = {
+      key,
       promise: Promise.resolve([]),
       refresh,
       waiter: null,
@@ -476,7 +484,9 @@ export function createQuranReflectProvider(
         remember(key, reflections);
         return reflections;
       })
-      .finally(() => inFlight.delete(key));
+      .finally(() => {
+        if (inFlight.get(key) === entry) inFlight.delete(key);
+      });
     inFlight.set(key, entry);
     return withResume(entry.promise);
   };

@@ -529,4 +529,26 @@ describe('createQuranReflectProvider', () => {
       jest.useRealTimers();
     }
   });
+
+  it('starts a fresh request when the popup asks in the tick its last card aborts', async () => {
+    const {provider, fetchImpl, releases, order} = heldProvider();
+    [1, 2, 3].forEach(ayah => {
+      provider(1, ayah).catch(() => undefined);
+    });
+    const card = new AbortController();
+    const dropped = provider(1, 4, undefined, {signal: card.signal}).catch(
+      (cause: {code?: string}) => cause.code,
+    );
+    await flush();
+
+    card.abort();
+    const popup = provider(1, 4, undefined, {refresh: true});
+    await expect(dropped).resolves.toBe('aborted');
+    releases.shift()?.(new Response(pageBody()));
+    await flush();
+    expect(order).toEqual(['1:1', '1:2', '1:3', '1:4']);
+    releases.pop()?.(new Response(pageBody()));
+    await expect(popup).resolves.toEqual([reflection]);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
 });
