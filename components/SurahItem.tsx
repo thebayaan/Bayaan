@@ -12,7 +12,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {surahGlyphMap} from '@/utils/surahGlyphMap';
 import {Surah} from '@/data/surahData';
-import {HeartIcon} from '@/components/Icons';
+import {HeartIcon, PlayIcon} from '@/components/Icons'; // @ai
 import {Feather, Ionicons} from '@expo/vector-icons';
 import Color from 'color';
 import {MakkahIcon, MadinahIcon} from '@/components/Icons';
@@ -86,6 +86,11 @@ interface SurahItemProps {
    * meaning and verses). @ai
    */
   panel?: boolean;
+  /**
+   * A round play button at the row's end (Surahs tab panels), for screens
+   * where a tap reads instead of playing. @ai
+   */
+  onPlayPress?: (item: Surah) => void;
 }
 
 // @ai-start
@@ -104,6 +109,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     tableColumns = false, // @ai
     optionsMenu, // @ai
     panel = false, // @ai
+    onPlayPress, // @ai
   }) => {
     const {theme} = useTheme();
     const {t} = useTranslation(['home', 'common']);
@@ -382,6 +388,27 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
         </RowMenu>
         {/* @ai-end */}
 
+        {/* @ai-start: round play button (onPlayPress) */}
+        {onPlayPress && (
+          <Pressable
+            style={styles.playButtonZone}
+            onPress={() => onPlayPress(item)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('common:actions.play')}, ${displayName}`}>
+            {({pressed}) => (
+              <View
+                style={[
+                  styles.playButton,
+                  pressed && styles.playButtonPressed,
+                ]}>
+                <PlayIcon size={moderateScale(13)} color={theme.colors.text} />
+              </View>
+            )}
+          </Pressable>
+        )}
+        {/* @ai-end */}
+
         {/* Right zone - Options action */}
         {onOptionsPress && (
           <Pressable
@@ -538,6 +565,23 @@ const createStyles = (theme: Theme) =>
       paddingEnd: moderateScale(8),
     },
     // @ai-end
+    playButtonZone: {
+      paddingStart: moderateScale(8),
+      paddingEnd: PANEL_ROW_PADDING,
+      alignSelf: 'stretch',
+      justifyContent: 'center',
+    },
+    playButton: {
+      width: moderateScale(32),
+      height: moderateScale(32),
+      borderRadius: moderateScale(16),
+      alignItems: 'center',
+      justifyContent: 'center',
+      // Optically centred: the triangle's weight sits left of its box.
+      paddingStart: moderateScale(2),
+      backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
+    },
+    playButtonPressed: {opacity: 0.6},
     playZoneHost: {
       flex: 1,
     },

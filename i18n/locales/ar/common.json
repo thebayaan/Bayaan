@@ -127,6 +127,10 @@
     "downloading": "جارٍ التنزيل…",
     "downloaded": "تم التنزيل"
   },
+  "search": {
+    "nothingMatches": "لا شيء يطابق «{{query}}»",
+    "countOfTotal": "{{shown}} من {{total}}"
+  },
   "app": {
     "sharedAudio": "ملف صوتي مُشارك",
     "fileImported": "تم استيراد الملف",

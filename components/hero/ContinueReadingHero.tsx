@@ -24,21 +24,16 @@ interface ContinueReadingHeroProps {
 
 const SECTION_HEIGHT = moderateScale(150);
 
-/**
- * Hero section for the Surahs tab.
- * Shows "Continue Reading" with the last-read surah if the user has history,
- * otherwise falls back to Surah of the Day.
- */
 // @ai-start
-export function ContinueReadingHero({
-  onSurahLongPress,
-}: ContinueReadingHeroProps) {
-  const {t} = useTranslation('home');
-  const {isTablet} = useResponsive();
-  // iPad shows Continue listening beside it once something has been played.
-  const showListening = useRecentlyPlayedStore(
-    state => isTablet && findResumableIndex(state.recentTracks) >= 0,
-  );
+/**
+ * The surah the reader last showed and its page, re-read whenever the
+ * screen regains focus; Surah of the Day when nothing has been read.
+ */
+export function useContinueReading(): {
+  surah: Surah;
+  page: number | null;
+  resumed: boolean;
+} {
   // MMKV reads aren't reactive, and this component is typically cached
   // inside a memoized FlashList header — so re-read the session value
   // every time the Surahs tab regains focus (e.g. after backing out of
@@ -71,10 +66,35 @@ export function ContinueReadingHero({
       )
     : undefined;
 
-  const displaySurah = lastReadSurah ?? surahOfTheDay;
-  const title = lastReadSurah
-    ? t('hero.continueReading')
-    : t('hero.surahOfTheDay');
+  return {
+    surah: lastReadSurah ?? surahOfTheDay,
+    page: lastReadSurah ? lastReadPage : null,
+    resumed: !!lastReadSurah,
+  };
+}
+// @ai-end
+
+/**
+ * Hero section for the Surahs tab.
+ * Shows "Continue Reading" with the last-read surah if the user has history,
+ * otherwise falls back to Surah of the Day.
+ */
+// @ai-start
+export function ContinueReadingHero({
+  onSurahLongPress,
+}: ContinueReadingHeroProps) {
+  const {t} = useTranslation('home');
+  const {isTablet} = useResponsive();
+  // iPad shows Continue listening beside it once something has been played.
+  const showListening = useRecentlyPlayedStore(
+    state => isTablet && findResumableIndex(state.recentTracks) >= 0,
+  );
+  const {
+    surah: displaySurah,
+    page: lastReadPage,
+    resumed,
+  } = useContinueReading();
+  const title = resumed ? t('hero.continueReading') : t('hero.surahOfTheDay');
 
   const cardStyle: ViewStyle = useMemo(
     () => ({width: '100%', height: SECTION_HEIGHT}),
