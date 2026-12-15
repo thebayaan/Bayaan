@@ -12,6 +12,7 @@ import {
   type QfLibrarySyncResult,
 } from './qfLibrarySync';
 import {qfLibrarySyncStorage} from './qfLibrarySyncStorage';
+import {readLocalListeningDays, todayDayNumber} from './qfListeningAdapters'; // @ai
 import {
   claimListeningShare,
   publishAccountListening,
@@ -42,6 +43,16 @@ function libraryAdapters(): QfLibraryLocalAdapter[] {
   return adapters;
 }
 
+// @ai-start
+/** Play counts read this device's history; see qfListeningAdapters.ts. */
+const listeningDeps = {
+  storage: qfListeningSyncStorage,
+  today: () => todayDayNumber(),
+  readLocal: readLocalListeningDays,
+  publish: publishAccountListening,
+};
+// @ai-end
+
 /**
  * Syncs the library collections, then the installed content list, then play
  * counts.
@@ -53,8 +64,7 @@ export async function syncAccountLibrary(
   // @ai-start
   // Claim the device's listening history first, so the claim is recorded
   // on the first sync round even before QF enables `progress`.
-  const listeningDeps = listeningSyncDeps();
-  await claimListeningShare(
+  const since = await claimListeningShare(
     listeningDeps.storage,
     input.accountId,
     listeningDeps.today(),
@@ -79,37 +89,25 @@ export async function syncAccountLibrary(
   );
   // @ai-start
   if (!input.isCurrent()) return library;
-  const listening = await syncListeningDays({...listeningDeps, api}, input);
+  const listening = await syncListeningDays(
+    {...listeningDeps, api},
+    {...input, since},
+  );
   return {
-    ...library,
     rerun: library.rerun || installed.rerun || listening.rerun,
+    unavailable: listening.unavailable
+      ? [...library.unavailable, 'progress']
+      : library.unavailable,
   };
   // @ai-end
 }
-
-// @ai-start
-/** Play counts read this device's history; see qfListeningAdapters.ts. */
-function listeningSyncDeps() {
-  const local =
-    require('./qfListeningAdapters') as typeof import('./qfListeningAdapters');
-  return {
-    storage: qfListeningSyncStorage,
-    today: local.todayDayNumber,
-    readLocal: local.readLocalListeningDays,
-    publish: publishAccountListening,
-  };
-}
-// @ai-end
 
 /** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
 export async function purgeAccountLibrary(accountId: string): Promise<void> {
   // @ai-start
   // Each purge runs even if the other fails; the first failure is reported.
   const results = await Promise.allSettled([
-    purgeListeningDays(
-      {storage: qfListeningSyncStorage, publish: publishAccountListening},
-      accountId,
-    ),
+    purgeListeningDays(listeningDeps, accountId),
     purgeSyncedLibrary(
       {storage: qfLibrarySyncStorage, adapters: libraryAdapters()},
       accountId,

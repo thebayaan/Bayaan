@@ -7,11 +7,13 @@ import {
   type SettingsDocumentKey,
 } from './bayaanSettingsApiClient';
 import type {SettingsDocuments} from './qfSettingsSnapshot';
+import {applySettingsChanges, settingsChanges} from './qfSettingsMerge';
+// @ai-start
 import {
-  applySettingsChanges,
-  settingsChanges,
-  type SettingsChange,
-} from './qfSettingsMerge';
+  baselineWithoutUnsyncedNewFields,
+  isUntouchedNewField,
+} from './qfSettingsNewFields';
+// @ai-end
 import {
   qfSettingsStoreBridge,
   type QfSettingsStoreBridge,
@@ -120,69 +122,6 @@ function hasPreferenceConflict(
       JSON.stringify(item.value),
   );
 }
-
-// @ai-start
-/**
- * Fields a later version added to a document's allowlist
- * (qfSettingsSnapshot.ts), with their store defaults. A baseline saved by an
- * older version lacks them.
- */
-const NEWLY_SYNCED_DEFAULTS: Partial<
-  Record<SettingsDocumentKey, Record<string, unknown>>
-> = {
-  mushaf: {
-    recitationHideText: false,
-    recitationCheckMistakes: true,
-    recitationMistakeHaptics: true,
-  },
-};
-
-/**
- * A newly synced field the baseline lacks, still at its default, is not a
- * change: the pull applies the account's value, if any. A non-default device
- * value uploads, so on upgrade it wins over the account's value. That is
- * acceptable for three toggles.
- */
-// Accepted: switching one back to its default before the first pull (only
-// offline, on upgrade) is replaced by the account's value.
-function isUntouchedNewField(
-  key: SettingsDocumentKey,
-  baseline: Record<string, unknown>,
-  change: SettingsChange,
-): boolean {
-  const defaults = NEWLY_SYNCED_DEFAULTS[key];
-  const field = change.path[0];
-  return (
-    defaults !== undefined &&
-    change.path.length === 1 &&
-    Object.hasOwn(defaults, field) &&
-    !Object.hasOwn(baseline, field) &&
-    !change.remove &&
-    change.value === defaults[field]
-  );
-}
-
-/**
- * A baseline after a pull or upload, leaving out a newly synced field the
- * document lacks while the device holds a non-default value, so that value
- * is still a change and uploads.
- */
-function baselineWithoutUnsyncedNewFields(
-  key: SettingsDocumentKey,
-  baseline: Record<string, unknown>,
-  synced: Record<string, unknown>,
-): Record<string, unknown> {
-  const defaults = NEWLY_SYNCED_DEFAULTS[key];
-  if (!defaults) return baseline;
-  const result = {...baseline};
-  for (const [field, value] of Object.entries(defaults)) {
-    if (!Object.hasOwn(synced, field) && result[field] !== value) {
-      delete result[field];
-    }
-  }
-  return result;
-}
-// @ai-end
 
 export class QfSettingsSyncCoordinator {
   private readonly storage: QfSettingsStorage;

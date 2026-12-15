@@ -96,13 +96,14 @@ never the minutes, reciters or anything else in the daily history. The
 account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
 own history for display. Listening history isn't tied to an account, so a
 device remembers the account it last synced for (`qf-listening-owner-v1`),
-recorded at the start of every account sync round. An account only gets the
-days after the day it claimed the device: earlier history, and the claim day
-itself, may belong to someone else, so they still count on this device but
+recorded once at the start of every account sync round and released on every
+sign-out path. An account only gets the days after the day it claimed the
+device: earlier history, the claim day itself and anything played while
+signed out may belong to someone else, so they still count on this device but
 never reach the account. This means existing users' listening from before the
-update stays on their devices. Every sign-out, revocation included, stops
-showing the account's days, and explicit sign-out forgets its copy; the
-device's own history stays. Devices merge by absolute day number: the merged
+update stays on their devices. The account's copy shows as soon as it signs
+in, offline too, and only while it is the signed-in account; explicit
+sign-out forgets it. The device's own history stays. Devices merge by absolute day number: the merged
 document is dated the later of its date and this device's (it never moves
 backward), keeps the days in the 30 days ending then, and is written only when
 it adds a day the document lacks. A 412 keeps the cached copy until the next
@@ -152,7 +153,7 @@ calibration state, so they stay on the device.
 A field added to a synced document later (the memorisation practice choices
 above) is missing from the baselines older builds saved. After the update, a
 device still at the field's default doesn't upload it, so the pull applies the
-account's value. A device with a non-default value uploads it, so it wins over
+account's value (`services/settings/qfSettingsNewFields.ts`). A device with a non-default value uploads it, so it wins over
 the account's value; that is acceptable for three toggles. Until the account's
 document has the field, a non-default value stays out of the baseline after a
 pull or upload, so it still uploads. Switching one back to the default before
@@ -206,7 +207,10 @@ Do these in the same change as the feature.
    or bump the document's `schemaVersion`. Older apps then see the document as
    read-only and must not write it back. Migrate local data the old app stored
    (a Zustand `version` and `migrate`, or a SQLite migration in
-   `services/database/migrations/`) so existing users keep their data.
+   `services/database/migrations/`) so existing users keep their data. A new
+   field on an existing settings document must also be registered, with its
+   store default, in `NEWLY_SYNCED_DEFAULTS`
+   (`services/settings/qfSettingsNewFields.ts`); older baselines lack it.
 6. **Merge, sign-out and accounts.** Decide how two devices' edits merge (per
    field, per item, union) and write it here. Remove synced copies on explicit
    sign-out and keep unsynced ones. Make sure another account's data on the

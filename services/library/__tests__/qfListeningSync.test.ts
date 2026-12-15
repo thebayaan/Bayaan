@@ -1,9 +1,7 @@
 // @ai-generated
 import {BayaanSettingsApiError} from '@/services/settings/bayaanSettingsApiClient';
-import {
-  clearAccountListeningOnSignOut,
-  useAccountListeningStore,
-} from '@/services/library/accountListeningStore';
+import {useAccountListeningStore} from '@/services/library/accountListeningStore';
+import {listeningDaysForDisplay} from '@/services/library/qfListeningAdapters';
 import {
   addsListeningDays,
   dayNumber,
@@ -17,8 +15,9 @@ import {
   type ListeningDays,
 } from '@/services/library/qfListeningDays';
 import {
+  claimListeningShare,
   createQfListeningSyncStorage,
-  publishAccountListening,
+  followAuthForListening,
   purgeListeningDays,
   syncListeningDays,
   type ListeningOwner,
@@ -27,6 +26,16 @@ import {
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 jest.mock('expo-crypto', () => ({randomUUID: () => 'uuid'}));
+/** This device's daily history, by date (see qfListeningAdapters.ts). */
+const mockDaily = new Map<string, Record<string, number>>();
+jest.mock('@/services/analytics/LocalAggregationStore', () => ({
+  localAggregationStore: {
+    getDailyAggregate: (date: string) => {
+      const surahs = mockDaily.get(date);
+      return surahs ? {date, surahs} : null;
+    },
+  },
+}));
 
 const MINUTE = 60_000;
 const DAY = dayNumber('2026-12-14')!;
@@ -173,8 +182,16 @@ describe('listening days', () => {
   });
 });
 
-function encodeOrNull(value: ListeningDays | null) {
-  return value && encodeListeningDays(value);
+/** The document's days as absolute `[surah, day]` pairs. */
+function absoluteDays(value: unknown): [number, number][] {
+  const decoded = decodeListeningDays(value)!;
+  const pairs: [number, number][] = [];
+  for (const [surah, mask] of decoded.v) {
+    for (let back = 0; back < 30; back++) {
+      if (mask & (1 << back)) pairs.push([surah, decoded.d - back]);
+    }
+  }
+  return pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 }
 
 /** An in-memory App State `progress` collection shared by devices. */
@@ -250,11 +267,13 @@ function device(
     setLocal: (next: ListeningDays) => void (local = next),
     setToday: (next: number) => void (today = next),
     owner: () => JSON.parse(store.map.get('qf-listening-owner-v1')!),
-    sync: (accountId = 'acct') =>
+    // As syncAccountLibrary runs it: claim once, then sync with `since`.
+    sync: async (accountId = 'acct') =>
       syncListeningDays(deps, {
         accountId,
         sessionToken: 't',
         isCurrent: () => true,
+        since: await claimListeningShare(deps.storage, accountId, today),
       }),
   };
 }
@@ -317,7 +336,7 @@ describe('syncListeningDays', () => {
     expect(b.store.map.get('qf-listening-sync-v1:acct')).toBe(
       JSON.stringify({d: DAY, v: [[5, 1]]}),
     );
-    expect(b.published.map(encodeOrNull)).toEqual([{d: DAY, v: [[5, 1]]}]);
+    expect(b.published).toEqual([]);
     qf.api.listLibrary = original;
     expect(await b.sync()).toEqual({rerun: false, unavailable: false});
     expect(qf.value).toEqual({
@@ -354,24 +373,12 @@ describe('syncListeningDays', () => {
     expect(qf.puts).toEqual([]);
   });
 
-  /** The document's days as absolute `[surah, day]` pairs. */
-  function absolute(value: unknown): [number, number][] {
-    const decoded = decodeListeningDays(value)!;
-    const pairs: [number, number][] = [];
-    for (const [surah, mask] of decoded.v) {
-      for (let back = 0; back < 30; back++) {
-        if (mask & (1 << back)) pairs.push([surah, decoded.d - back]);
-      }
-    }
-    return pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  }
-
   it("still adds this device's days to a document dated ahead", async () => {
     const qf = server();
     qf.document = {etag: '"ahead"', value: {d: DAY + 5, v: [[9, 1]]}};
     const a = device(qf.api, days(DAY, [[1, 1]]));
     expect(await a.sync()).toEqual({rerun: false, unavailable: false});
-    expect(absolute(qf.value)).toEqual([
+    expect(absoluteDays(qf.value)).toEqual([
       [1, DAY],
       [9, DAY + 5],
     ]);
@@ -392,7 +399,7 @@ describe('syncListeningDays', () => {
     };
     const slow = device(qf.api, days(DAY, [[1, 1]]));
     await slow.sync();
-    expect(absolute(qf.value)).toEqual([
+    expect(absoluteDays(qf.value)).toEqual([
       [1, DAY],
       [9, DAY + 3],
       [10, DAY],
@@ -410,7 +417,7 @@ describe('syncListeningDays', () => {
     await fast.sync();
     await right.sync();
     // Five days ahead, the window still holds both devices' days.
-    expect(absolute(qf.value)).toEqual([
+    expect(absoluteDays(qf.value)).toEqual([
       [1, DAY + 5],
       [2, DAY - 1],
       [2, DAY],
@@ -429,7 +436,7 @@ describe('syncListeningDays', () => {
     }
     // The accepted cost: the correct device's days fall out of the window,
     // but it still shows them from its own history.
-    expect(absolute(qf.value)).toEqual([[1, DAY + 400]]);
+    expect(absoluteDays(qf.value)).toEqual([[1, DAY + 400]]);
     expect(qf.puts).toHaveLength(2);
   });
 
@@ -445,24 +452,6 @@ describe('syncListeningDays', () => {
     });
   });
 
-  it("shows this device's days at today, even under a document dated ahead", () => {
-    jest.isolateModules(() => {
-      jest.doMock('@/services/analytics/LocalAggregationStore', () => ({
-        localAggregationStore: {
-          getDailyAggregate: (date: string) =>
-            date === '2026-12-14' ? {date, surahs: {1: 2 * MINUTE}} : null,
-        },
-      }));
-      const adapters =
-        require('@/services/library/qfListeningAdapters') as typeof import('@/services/library/qfListeningAdapters');
-      const {useAccountListeningStore: store} =
-        require('@/services/library/accountListeningStore') as typeof import('@/services/library/accountListeningStore');
-      store.setState({accountId: 'a', days: days(DAY + 40, [[9, 1]])});
-      const shown = adapters.listeningDaysForDisplay(new Date(2026, 11, 14));
-      expect(encodeListeningDays(shown)).toEqual({d: DAY, v: [[1, 1]]});
-    });
-  });
-
   it.each([1, 2])(
     'two devices %i days apart stop writing after one round each',
     async skew => {
@@ -474,7 +463,7 @@ describe('syncListeningDays', () => {
         await fast.sync();
       }
       expect(qf.puts).toHaveLength(2);
-      expect(absolute(qf.value)).toEqual([
+      expect(absoluteDays(qf.value)).toEqual([
         [1, DAY + skew],
         [2, DAY],
       ]);
@@ -556,69 +545,141 @@ describe('syncListeningDays', () => {
   });
 });
 
-describe('signing out', () => {
+describe('signing in and out', () => {
+  function signIn(accountId: string) {
+    useBayaanAuthStore.setState({
+      status: 'authenticated',
+      profile: {accountId} as never,
+    });
+  }
+  const signOut = () =>
+    useBayaanAuthStore.setState({status: 'signed_out', profile: null});
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  const unsubscribers: (() => void)[] = [];
+
   afterEach(() => {
+    unsubscribers.splice(0).forEach(unsubscribe => unsubscribe());
     useAccountListeningStore.setState({accountId: null, days: null});
     useBayaanAuthStore.getState().resetForTesting();
+    mockDaily.clear();
   });
 
-  it('stops showing the account on every sign-out path', () => {
-    let state = {status: 'authenticated', profile: {accountId: 'a'}};
-    const listeners: ((next: typeof state) => void)[] = [];
-    const auth = {
-      getState: () => state,
-      subscribe: (listener: (next: typeof state) => void) => {
-        listeners.push(listener);
-        return () => undefined;
-      },
-    };
-    const set = (next: {
-      status: string;
-      profile: {accountId: string} | null;
-    }) => {
-      state = next as typeof state;
-      listeners.forEach(listener => listener(state));
-    };
-    clearAccountListeningOnSignOut(auth);
-    const shown = days(DAY, [[1, 1]]);
+  it("doesn't upload days played while signed out, even to the same account", async () => {
+    const qf = server();
+    const a = device(qf.api, days(DAY, [[1, 1]]));
+    unsubscribers.push(
+      followAuthForListening(useBayaanAuthStore, {
+        storage: createQfListeningSyncStorage(a.store),
+        publish: () => undefined,
+      }),
+    );
+    signIn('acct');
+    await a.sync();
+    expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
 
-    for (const next of [
-      {status: 'signed_out', profile: null},
-      {status: 'error', profile: null},
-      {status: 'authenticated', profile: {accountId: 'b'}},
-    ]) {
-      useAccountListeningStore.setState({accountId: 'a', days: shown});
-      set({status: 'authenticated', profile: {accountId: 'a'}});
-      expect(useAccountListeningStore.getState().days).toBe(shown);
-      set(next);
-      expect(useAccountListeningStore.getState()).toEqual({
-        accountId: null,
-        days: null,
-      });
-    }
+    signOut();
+    await settle();
+    expect(a.store.map.has('qf-listening-owner-v1')).toBe(false);
+    // Someone listens the next day while nobody is signed in.
+    a.setToday(DAY + 1);
+    a.setLocal(
+      days(DAY + 1, [
+        [1, 0b11],
+        [2, 1],
+      ]),
+    );
+    // The same account signs in again the day after.
+    a.setToday(DAY + 2);
+    a.setLocal(
+      days(DAY + 2, [
+        [1, 0b110],
+        [2, 0b10],
+      ]),
+    );
+    signIn('acct');
+    await a.sync();
+    expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
+    expect(a.owner()).toEqual({accountId: 'acct', since: DAY + 3});
   });
 
-  it('never shows an account that is no longer signed in', () => {
-    const shown = days(DAY, [[1, 1]]);
-    const signIn = (accountId: string) =>
-      useBayaanAuthStore.setState({
-        status: 'authenticated',
-        profile: {accountId} as never,
-      });
-    signIn('b');
-    // A round for 'a' finishing after 'b' signed in.
-    publishAccountListening('a', shown);
-    expect(useAccountListeningStore.getState().accountId).toBeNull();
-    publishAccountListening('b', shown);
-    expect(useAccountListeningStore.getState()).toEqual({
-      accountId: 'b',
-      days: shown,
+  it.each(['signed_out', 'error'] as const)(
+    'releases the owner when the status becomes %s',
+    async status => {
+      const store = memoryStore();
+      store.map.set(
+        'qf-listening-owner-v1',
+        JSON.stringify({accountId: 'acct', since: 0}),
+      );
+      signIn('acct');
+      unsubscribers.push(
+        followAuthForListening(useBayaanAuthStore, {
+          storage: createQfListeningSyncStorage(store),
+          publish: () => undefined,
+        }),
+      );
+      await settle();
+      expect(store.map.has('qf-listening-owner-v1')).toBe(true);
+      useBayaanAuthStore.setState({status, profile: null});
+      await settle();
+      expect(store.map.has('qf-listening-owner-v1')).toBe(false);
+    },
+  );
+
+  it("shows the account's synced copy on sign-in, before any network round", async () => {
+    const store = memoryStore();
+    store.map.set(
+      'qf-listening-sync-v1:acct',
+      JSON.stringify({d: DAY, v: [[9, 1]]}),
+    );
+    const published: unknown[] = [];
+    unsubscribers.push(
+      followAuthForListening(useBayaanAuthStore, {
+        storage: createQfListeningSyncStorage(store),
+        publish: (account, value) =>
+          void published.push([account, value && encodeListeningDays(value)]),
+      }),
+    );
+    signIn('acct');
+    await settle();
+    expect(published).toEqual([['acct', {d: DAY, v: [[9, 1]]}]]);
+  });
+
+  it("counts the account's days only while it is the signed-in account", () => {
+    mockDaily.set('2026-12-14', {1: 2 * MINUTE});
+    const now = new Date(2026, 11, 14);
+    useAccountListeningStore.setState({
+      accountId: 'a',
+      days: days(DAY, [[9, 0b10]]),
     });
-    // Clearing is always allowed; a late round after sign-out is not.
-    useBayaanAuthStore.setState({status: 'signed_out', profile: null});
-    publishAccountListening(null, null);
-    publishAccountListening('b', shown);
-    expect(useAccountListeningStore.getState().accountId).toBeNull();
+    signIn('a');
+    expect(encodeListeningDays(listeningDaysForDisplay(now))).toEqual({
+      d: DAY,
+      v: [
+        [1, 1],
+        [9, 0b10],
+      ],
+    });
+    signIn('b');
+    expect(encodeListeningDays(listeningDaysForDisplay(now))).toEqual({
+      d: DAY,
+      v: [[1, 1]],
+    });
+    signOut();
+    expect(encodeListeningDays(listeningDaysForDisplay(now))).toEqual({
+      d: DAY,
+      v: [[1, 1]],
+    });
+  });
+
+  it("shows this device's days at today, even under a document dated ahead", () => {
+    mockDaily.set('2026-12-14', {1: 2 * MINUTE});
+    useAccountListeningStore.setState({
+      accountId: 'a',
+      days: days(DAY + 40, [[9, 1]]),
+    });
+    signIn('a');
+    const shown = listeningDaysForDisplay(new Date(2026, 11, 14));
+    expect(encodeListeningDays(shown)).toEqual({d: DAY, v: [[1, 1]]});
   });
 
   it.each(['listening', 'library'])(
@@ -636,6 +697,10 @@ describe('signing out', () => {
         jest.doMock('@/services/library/qfListeningSync', () => ({
           ...jest.requireActual('@/services/library/qfListeningSync'),
           purgeListeningDays: purge('listening'),
+        }));
+        jest.doMock('@/services/library/qfListeningAdapters', () => ({
+          todayDayNumber: () => DAY,
+          readLocalListeningDays: () => days(DAY, []),
         }));
         jest.doMock('@/services/library/qfLibraryAdapters', () => ({
           createLibraryAdapter: () => ({}),

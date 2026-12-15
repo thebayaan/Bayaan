@@ -21,12 +21,7 @@ import {qfReadingSessionService} from './qfReadingSessionService';
 import {syncQfHighlights, type QfHighlightSyncResult} from './qfHighlightSync';
 import type {QfLibrarySyncResult} from '@/services/library/qfLibrarySync';
 import {syncAccountLibrary} from '@/services/library/qfAccountLibrary';
-// @ai-start
-import {
-  clearAccountListeningOnSignOut,
-  useAccountListeningStore,
-} from '@/services/library/accountListeningStore';
-// @ai-end
+import {followAuthForListening} from '@/services/library/qfListeningSync'; // @ai
 import {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
 import {mushafSyncedReadingService} from '@/services/mushaf/MushafSyncedReadingService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
@@ -834,8 +829,6 @@ export const qfSyncLifecycle = new QfSyncLifecycle({
   database: qfSyncDatabaseService,
   getSession: getBayaanSession,
   onSessionRevoked: async (accountId, sessionToken) => {
-    // "On repeat" stops showing the revoked account's days at once. // @ai
-    useAccountListeningStore.setState({accountId: null, days: null}); // @ai
     if (sessionToken) {
       await bayaanAuthService.revokeSession(accountId, sessionToken, () =>
         useBayaanAuthStore.getState().setSignedOut(),
@@ -858,6 +851,7 @@ export const qfSyncLifecycle = new QfSyncLifecycle({
 });
 
 // @ai-start
-// Every other sign-out path (Settings, an expired session, another account).
-clearAccountListeningOnSignOut(useBayaanAuthStore);
+// Play counts: show the account's synced copy on sign-in, and release the
+// device's listening owner on every sign-out path.
+followAuthForListening(useBayaanAuthStore);
 // @ai-end

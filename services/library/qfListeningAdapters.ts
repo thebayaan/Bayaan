@@ -1,6 +1,7 @@
 // @ai-generated
 import {localAggregationStore} from '@/services/analytics/LocalAggregationStore';
 import type {DailySurahListening} from '@/services/car/snapshot/personalized';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useAccountListeningStore} from './accountListeningStore';
 import {
   dayNumber,
@@ -60,13 +61,20 @@ export function readLocalListeningDays(today: number): ListeningDays {
 }
 
 /**
- * What "On repeat" counts: this device's days and the account's, over the
- * window ending today, so a document dated ahead can't push this device's
- * days out.
+ * What "On repeat" counts: this device's days and the signed-in account's,
+ * over the window ending today, so a document dated ahead can't push this
+ * device's days out. Another account's days are never counted.
  */
 export function listeningDaysForDisplay(now: Date): ListeningDays {
   const today = todayDayNumber(now);
-  const account = useAccountListeningStore.getState().days;
+  const auth = useBayaanAuthStore.getState();
+  const shown = useAccountListeningStore.getState();
+  const account =
+    auth.status === 'authenticated' &&
+    shown.accountId !== null &&
+    shown.accountId === auth.profile?.accountId
+      ? shown.days
+      : null;
   return listeningDaysAt(
     today,
     listeningDaysFromDaily(recentDailyListening(now), today),

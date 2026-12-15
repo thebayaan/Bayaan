@@ -1,17 +1,20 @@
 // @ai-generated
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import {
-  BayaanSettingsApiError,
-  type DocumentCollection,
-  type RemoteLibraryDocument,
-} from '@/services/settings/bayaanSettingsApiClient';
+import {BayaanSettingsApiError} from '@/services/settings/bayaanSettingsApiClient';
 import {
   appStateLifecycleError,
   isAppStateConflict,
+  isAppStateUnavailable,
+  isRejectedDocument,
 } from '@/services/sync/appStateErrors';
-import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import type {BayaanAuthStatus} from '@/store/bayaanAuthStore';
 import {useAccountListeningStore} from './accountListeningStore';
+import {
+  forgetOtherAccounts,
+  type AppStateDocumentApi,
+  type QfLibrarySyncInput,
+} from './qfLibrarySync';
 import {
   addsListeningDays,
   decodeListeningDays,
@@ -34,35 +37,17 @@ import {
  *
  * Listening history on a device is not tied to an account. A device remembers
  * the account it last synced for (its owner), recorded at the start of every
- * account sync round. When an account claims the device, it takes only the
- * days after the claim day. The history before it, and the claim day itself,
- * may be someone else's (another account, or no one signed in), so they stay
- * on the device: they still count in "On repeat" here, but never reach the
- * account.
+ * account sync round, and released whenever nobody is signed in. When an
+ * account claims the device, it takes only the days after the claim day. The
+ * history before it, and the claim day itself, may be someone else's
+ * (another account, or no one signed in), so they stay on the device: they
+ * still count in "On repeat" here, but never reach the account.
  */
 
-const COLLECTION = 'progress';
+const COLLECTION = 'progress' as const;
 const KEY = 'listening';
 const CACHE_PREFIX = 'qf-listening-sync-v1:';
 const OWNER_KEY = 'qf-listening-owner-v1';
-
-export interface QfListeningSyncApi {
-  getAppStateCollections(sessionToken: string): Promise<string[]>;
-  listLibrary(
-    sessionToken: string,
-    collection: DocumentCollection,
-  ): Promise<RemoteLibraryDocument[]>;
-  putLibrary(
-    sessionToken: string,
-    input: {
-      collection: DocumentCollection;
-      key: string;
-      value: unknown;
-      idempotencyKey: string;
-      etag?: string;
-    },
-  ): Promise<string>;
-}
 
 export interface ListeningOwner {
   accountId: string;
@@ -78,10 +63,11 @@ export interface QfListeningSyncStorage {
   accounts(): Promise<string[]>;
   owner(): Promise<ListeningOwner | null>;
   setOwner(owner: ListeningOwner): Promise<void>;
+  releaseOwner(): Promise<void>;
 }
 
 export interface QfListeningSyncDeps {
-  api: QfListeningSyncApi;
+  api: AppStateDocumentApi<typeof COLLECTION>;
   storage: QfListeningSyncStorage;
   /** Today's local day number. */
   today(): number;
@@ -98,39 +84,20 @@ export interface QfListeningSyncResult {
   unavailable: boolean;
 }
 
-function isUnavailable(error: BayaanSettingsApiError): boolean {
-  return (
-    error.status === 403 ||
-    error.status === 404 ||
-    error.code === 'QF_SETTINGS_DISABLED'
-  );
-}
-
-/** The BFF or QF refused this document alone (as library sync treats it). */
-function isRejected(error: BayaanSettingsApiError): boolean {
-  return (
-    error.status >= 400 &&
-    error.status < 500 &&
-    ![401, 403, 404, 408, 409, 412, 428, 429].includes(error.status) &&
-    error.code !== 'QF_SETTINGS_DISABLED'
-  );
-}
-
+/**
+ * One round for an account. `since` is the account's share of the device
+ * history, from claimListeningShare at the start of the account's round.
+ */
 export async function syncListeningDays(
   deps: QfListeningSyncDeps,
-  input: {accountId: string; sessionToken: string; isCurrent: () => boolean},
+  input: QfLibrarySyncInput & {since: number},
 ): Promise<QfListeningSyncResult> {
   const idle: QfListeningSyncResult = {rerun: false, unavailable: false};
   const today = deps.today();
-  const since = await claimListeningShare(deps.storage, input.accountId, today);
+  await forgetOtherAccounts(deps.storage, input.accountId, other =>
+    deps.storage.save(other, null),
+  );
   if (!input.isCurrent()) return idle;
-  // Another account's copy must not show under this one.
-  for (const other of await deps.storage.accounts()) {
-    if (other !== input.accountId) await deps.storage.save(other, null);
-  }
-  const cached = await deps.storage.load(input.accountId);
-  if (!input.isCurrent()) return idle;
-  deps.publish(input.accountId, cached);
 
   try {
     const enabled = await deps.api.getAppStateCollections(input.sessionToken);
@@ -153,7 +120,7 @@ export async function syncListeningDays(
     // ahead leaves this device's days out of its window until the dates
     // agree again; that is accepted, as the alternative is moving the date
     // backward over another device's days.
-    const local = listeningDaysSince(deps.readLocal(today), since);
+    const local = listeningDaysSince(deps.readLocal(today), input.since);
     const date = remote ? Math.max(remote.d, today) : today;
     const merged = listeningDaysAt(date, local, ...(remote ? [remote] : []));
 
@@ -181,8 +148,8 @@ export async function syncListeningDays(
     return idle;
   } catch (error) {
     if (!(error instanceof BayaanSettingsApiError)) throw error;
-    if (isUnavailable(error)) return {rerun: false, unavailable: true};
-    if (isRejected(error)) {
+    if (isAppStateUnavailable(error)) return {rerun: false, unavailable: true};
+    if (isRejectedDocument(error)) {
       // Only play counts are refused; the rest of the round goes on.
       console.warn(`[QfListeningSync] ${COLLECTION}/${KEY} was rejected`);
       return idle;
@@ -194,8 +161,8 @@ export async function syncListeningDays(
 /**
  * Records this account as the device's owner if it isn't already, and
  * returns the first day of device history it may sync: the day after the
- * claim (see above). Runs at the start of every account sync round, before
- * library sync, so the claim never waits for QF to enable `progress`.
+ * claim (see above). Runs once at the start of every account sync round,
+ * before library sync, so the claim never waits for QF to enable `progress`.
  */
 export async function claimListeningShare(
   storage: QfListeningSyncStorage,
@@ -211,7 +178,9 @@ export async function claimListeningShare(
 
 /**
  * On explicit sign-out: forgets the account's synced copy and stops showing
- * it. This device's own listening history stays, as it did before sync.
+ * it. This is the only place a copy is forgotten; "On repeat" ignores a
+ * shown copy that is not the signed-in account's. This device's own
+ * listening history stays, as it did before sync.
  */
 export async function purgeListeningDays(
   deps: Pick<QfListeningSyncDeps, 'storage' | 'publish'>,
@@ -272,6 +241,9 @@ export function createQfListeningSyncStorage(
     async setOwner(owner) {
       await store.setItem(OWNER_KEY, JSON.stringify(owner));
     },
+    async releaseOwner() {
+      await store.removeItem(OWNER_KEY);
+    },
   };
 }
 
@@ -281,15 +253,58 @@ export function publishAccountListening(
   accountId: string | null,
   days: ListeningDays | null,
 ): void {
-  // A round still in flight when its account signs out must not show the
-  // account's days again. Clearing is always allowed.
-  if (accountId !== null) {
-    const auth = useBayaanAuthStore.getState();
-    if (
-      auth.status !== 'authenticated' ||
-      auth.profile?.accountId !== accountId
-    )
-      return;
-  }
   useAccountListeningStore.setState({accountId, days});
+}
+
+interface AuthSnapshot {
+  status: BayaanAuthStatus;
+  profile: {accountId: string} | null;
+}
+
+/**
+ * Follows the auth store, on every sign-in and sign-out path:
+ * - When an account is signed in, its synced copy is shown at once, before
+ *   (and without) any network round, so "On repeat" has it offline.
+ * - When nobody is signed in, the device's owner is released. Listening
+ *   while signed out then never reaches the next account to claim the
+ *   device, the same account included.
+ */
+export function followAuthForListening(
+  authStore: {
+    getState(): AuthSnapshot;
+    subscribe(listener: (state: AuthSnapshot) => void): () => void;
+  },
+  deps: Pick<QfListeningSyncDeps, 'storage' | 'publish'> = {
+    storage: qfListeningSyncStorage,
+    publish: publishAccountListening,
+  },
+): () => void {
+  let signedOut = false;
+  let hydrated: string | null = null;
+  const check = (auth: AuthSnapshot) => {
+    const out = auth.status === 'signed_out' || auth.status === 'error';
+    if (out && !signedOut) {
+      deps.storage
+        .releaseOwner()
+        .catch(() => console.warn('[QfListeningSync] owner not released'));
+    }
+    signedOut = out;
+    const account =
+      auth.status === 'authenticated' ? auth.profile?.accountId ?? null : null;
+    if (account === hydrated) return;
+    hydrated = account;
+    if (!account) return;
+    deps.storage
+      .load(account)
+      .then(days => {
+        // A sync round may have shown a newer copy meanwhile.
+        const shown = useAccountListeningStore.getState().accountId;
+        if (hydrated === account && shown !== account) {
+          deps.publish(account, days);
+        }
+      })
+      .catch(() => undefined);
+  };
+  check(authStore.getState());
+  return authStore.subscribe(check);
 }

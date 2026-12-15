@@ -18,6 +18,7 @@ import {PlaylistItem} from '@/services/database/DatabaseService';
 import {buildCarSnapshot} from '@/services/car/snapshot/buildCarSnapshot';
 // @ai-start
 import {useAccountListeningStore} from '@/services/library/accountListeningStore';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {listeningDaysForDisplay} from '@/services/library/qfListeningAdapters';
 import {playCountsFromListeningDays} from '@/services/library/qfListeningDays';
 // @ai-end
@@ -229,6 +230,10 @@ export function startCarSnapshotService(): CarSnapshotService {
     scheduleOnChange(usePlaylistsStore, s => s.playlists),
     scheduleOnChange(useReciterStore, s => s.defaultReciter),
     scheduleOnChange(useAccountListeningStore, s => s.days), // @ai
+    // "On repeat" counts the account's days only while it is signed in. // @ai
+    scheduleOnChange(useBayaanAuthStore, s =>
+      s.status === 'authenticated' ? s.profile?.accountId ?? null : null,
+    ), // @ai
     scheduleOnChange(useUploadsStore, s =>
       uploadsKey(s.recitations, s.customReciters),
     ),
