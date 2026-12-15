@@ -63,8 +63,12 @@ import {
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahCover} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -79,7 +83,7 @@ import {
   useCollectionViewStore,
 } from '@/store/collectionViewStore';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankCollectionItems} from '@/utils/search/filterList';
 // @ai-end
 // @ai-end
 
@@ -192,16 +196,10 @@ export default function DownloadsScreen() {
   const visibleData = useMemo(
     () =>
       searching && query.trim()
-        ? sortedData.filter(d =>
-            matchesQuery(query, [
-              d.surah ? getSurahDisplayName(d.surah) : '',
-              d.surah?.name,
-              d.surah?.translated_name_english,
-              d.reciter ? getReciterDisplayName(d.reciter) : '',
-              d.reciter?.name,
-              d.download.surahId,
-            ]),
-          )
+        ? rankCollectionItems(sortedData, query, {
+            getSurah: d => d.surah,
+            getReciter: d => d.reciter,
+          })
         : sortedData,
     [sortedData, searching, query],
   );
@@ -270,11 +268,14 @@ export default function DownloadsScreen() {
   );
   // @ai-end
 
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('common:terms.downloads'),
     scrollY,
     hasContent: downloads.length > 0,
-    headerRight: downloads.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      downloads.length > 0 && !searching ? renderHeaderRight : undefined,
   });
 
   const styles = useMemo(
@@ -747,28 +748,12 @@ export default function DownloadsScreen() {
     />
   );
   const listHeader = searching ? (
+    // @ai: the field is the top row; the scope control starts the list
     <View
       style={{
         paddingHorizontal: GRID_PADDING,
-        paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
         paddingBottom: moderateScale(12),
       }}>
-      <CollectionSearchField
-        value={query}
-        onChangeText={setQuery}
-        onCancel={() => {
-          setSearching(false);
-          setQuery('');
-        }}
-        placeholder={t('collectionScreen.search.placeholderIn', {
-          name: t('common:terms.downloads'),
-        })}
-        resultLabel={
-          query.trim()
-            ? t('collectionScreen.search.matches', {count: visibleData.length})
-            : undefined
-        }
-      />
       {groupingControl}
     </View>
   ) : (
@@ -947,28 +932,54 @@ export default function DownloadsScreen() {
   return (
     <View style={styles.container}>
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('common:terms.downloads'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visibleData.length,
+                  total: sortedData.length,
+                  name: t('common:terms.downloads').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
         key={`${grouping}-${view}`} // @ai columns can't change in place
         data={groupedItems}
@@ -980,6 +991,14 @@ export default function DownloadsScreen() {
             : `track-${item.downloadData.download.reciterId}-${item.downloadData.download.surahId}-${item.downloadData.download.rewayatId}`
         }
         ListHeaderComponent={listHeader}
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintTracks')}
+            />
+          ) : undefined
+        }
         numColumns={columns}
         columnWrapperStyle={
           columns > 1
@@ -1005,12 +1024,13 @@ export default function DownloadsScreen() {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('common:terms.downloads')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('common:terms.downloads')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 }

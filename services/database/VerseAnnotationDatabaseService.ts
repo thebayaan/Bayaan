@@ -367,6 +367,7 @@ class VerseAnnotationDatabaseService {
         // other error (disk full, locked DB, etc.) so callers can fail
         // loudly instead of silently corrupting subsequent INSERTs.
         const msg = err instanceof Error ? err.message : String(err);
+        // eslint-disable-next-line no-restricted-syntax -- SQLite error string check, not user search
         if (!msg.toLowerCase().includes('duplicate column')) throw err;
       }
       await this.db.execAsync(

@@ -353,6 +353,8 @@ export default function SurahsView({
         getItemType={getItemType}
         stickyHeaderIndices={stickyIndices}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={contentPadding}
         contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
         drawDistance={moderateScale(300)}

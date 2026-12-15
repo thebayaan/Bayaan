@@ -17,12 +17,13 @@ import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import {SearchInput} from '@/components/SearchInput';
+import {SearchField} from '@/components/search/SearchField'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {ReciterImage} from '@/components/ReciterImage';
 import {useTranslation} from 'react-i18next';
 import {
   createSearchIndex,
-  type SearchField,
+  type SearchField as SearchIndexField,
 } from '@/utils/search/createSearchIndex';
 import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 
@@ -65,7 +66,7 @@ interface ReciterPickerSheetProps {
   // @ai-end
 }
 
-const PICKER_FIELDS: readonly SearchField<ReciterPickerItem>[] = [
+const PICKER_FIELDS: readonly SearchIndexField<ReciterPickerItem>[] = [
   {get: item => item.name, weight: 1},
   {get: item => item.searchTerms, weight: 0.9},
   {get: item => item.rewayahTerms ?? [], weight: 0.9, articleSpellings: false},
@@ -88,7 +89,7 @@ export function ReciterPickerSheet({
   const {theme} = useTheme();
   const sheetBottomPadding = useSheetBottomPadding(moderateScale(40)); // @ai
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const {t} = useTranslation(['sheets', 'common']);
+  const {t} = useTranslation(['sheets', 'common', 'home']);
   const [searchQuery, setSearchQuery] = useState('');
 
   const searchIndex = useMemo(
@@ -98,13 +99,14 @@ export function ReciterPickerSheet({
   const deferredQuery = useDeferredValue(searchQuery);
   // @ai-start
   const [filter, setFilter] = useState<string | null>(null);
-  const searched = useMemo(
-    () =>
-      deferredQuery.trim()
-        ? searchIndex.search(deferredQuery).map(hit => hit.item)
-        : items,
-    [items, searchIndex, deferredQuery],
-  );
+  const searched = useMemo(() => {
+    if (!deferredQuery.trim()) return items;
+    const hits = searchIndex.search(deferredQuery);
+    if (hits.length > 0) return hits.map(hit => hit.item);
+    return searchIndex
+      .search(deferredQuery, undefined, {allowOneMissingWord: true})
+      .map(hit => hit.item);
+  }, [items, searchIndex, deferredQuery]);
   const filteredItems = useMemo(
     () =>
       filter && filterOf
@@ -290,18 +292,10 @@ export function ReciterPickerSheet({
 
       <View style={styles.container}>
         <View style={styles.searchContainer}>
-          <SearchInput
+          <SearchField
             placeholder={t('reciterPicker.searchPlaceholder')}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            backgroundColor={Color(theme.colors.text).alpha(0.04).toString()}
-            borderColor={Color(theme.colors.text).alpha(0.06).toString()}
-            iconColor={theme.colors.textSecondary}
-            textColor={theme.colors.text}
-            showCancelButton={false}
-            containerStyle={styles.searchInputContainer}
-            autoCapitalize="none"
-            keyboardAppearance={theme.isDarkMode ? 'dark' : 'light'}
           />
         </View>
 
@@ -319,6 +313,7 @@ export function ReciterPickerSheet({
           windowSize={5}
           removeClippedSubviews={Platform.OS === 'android'}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           ListHeaderComponent={listHeader} // @ai
           ListFooterComponent={
             footerNote ? (
@@ -326,9 +321,17 @@ export function ReciterPickerSheet({
             ) : undefined
           } // @ai
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>{t('reciterPicker.empty')}</Text>
-            </View>
+            deferredQuery.trim() ? (
+              <SearchEmptyState
+                query={deferredQuery}
+                hint={t('home:browse.noResultsBody')}
+                compact
+              />
+            ) : (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>{t('reciterPicker.empty')}</Text>
+              </View>
+            )
           }
         />
       </View>

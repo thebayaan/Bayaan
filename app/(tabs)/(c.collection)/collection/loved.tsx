@@ -67,8 +67,12 @@ import {
 import {
   CollectionHeaderActions,
   CollectionScreenHeader,
-  CollectionSearchField,
 } from '@/components/collection/CollectionScreenHeader';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {SurahCover} from '@/components/collection/CollectionArt';
 import {
   CollectionGridTile,
@@ -78,7 +82,7 @@ import {
 } from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
-import {matchesQuery} from '@/utils/collectionSearch';
+import {rankCollectionItems} from '@/utils/search/filterList';
 // @ai-end
 
 interface LovedTrack {
@@ -201,16 +205,10 @@ const LovedScreen = () => {
   const visibleData = useMemo(
     () =>
       searching && query.trim()
-        ? lovedData.filter(d =>
-            matchesQuery(query, [
-              d.surah ? getSurahDisplayName(d.surah) : '',
-              d.surah?.name,
-              d.surah?.translated_name_english,
-              d.reciter ? getReciterDisplayName(d.reciter) : '',
-              d.reciter?.name,
-              d.track.surahId,
-            ]),
-          )
+        ? rankCollectionItems(lovedData, query, {
+            getSurah: d => d.surah,
+            getReciter: d => d.reciter,
+          })
         : lovedData,
     [lovedData, searching, query],
   );
@@ -658,11 +656,14 @@ const LovedScreen = () => {
   );
   // @ai-end
 
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('collectionScreen.loved'),
     scrollY,
     hasContent: lovedData.length > 0, // @ai
-    headerRight: lovedData.length > 0 ? renderHeaderRight : undefined,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      lovedData.length > 0 && !searching ? renderHeaderRight : undefined,
   });
 
   // @ai-start
@@ -722,33 +723,7 @@ const LovedScreen = () => {
   // @ai-end
 
   const ListHeaderComponent = useCallback(() => {
-    if (searching) {
-      return (
-        <CollectionSearchField
-          value={query}
-          onChangeText={setQuery}
-          onCancel={() => {
-            setSearching(false);
-            setQuery('');
-          }}
-          placeholder={t('collectionScreen.search.placeholderIn', {
-            name: t('collectionScreen.loved'),
-          })}
-          resultLabel={
-            query.trim()
-              ? t('collectionScreen.search.matches', {
-                  count: visibleData.length,
-                })
-              : undefined
-          }
-          style={{
-            paddingHorizontal: GRID_PADDING,
-            paddingTop: USE_GLASS ? moderateScale(8) : insets.top + 8,
-            paddingBottom: moderateScale(12),
-          }}
-        />
-      );
-    }
+    if (searching) return null; // @ai: the field is the top row
     return (
       <CollectionScreenHeader
         category="loved"
@@ -809,8 +784,6 @@ const LovedScreen = () => {
     );
   }, [
     searching,
-    query,
-    visibleData.length,
     lovedData.length,
     reciterCount,
     downloadState,
@@ -818,7 +791,6 @@ const LovedScreen = () => {
     handleShuffle,
     handleBulkDownload,
     renderHeaderRight,
-    insets.top,
     theme,
     t,
   ]);
@@ -903,28 +875,54 @@ const LovedScreen = () => {
       <StatusBar barStyle="default" />
 
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <BackIcon
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('collectionScreen.loved'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visibleData.length,
+                  total: lovedData.length,
+                  name: t('collectionScreen.loved').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       {/* @ai-start */}
       <SurahOptionsProvider build={buildOptions}>
         <RNAnimated.FlatList
@@ -932,7 +930,15 @@ const LovedScreen = () => {
           data={visibleData} // @ai
           renderItem={renderItem}
           keyExtractor={getItemKey}
-          ListHeaderComponent={ListHeaderComponent()} // @ai an element, so typing keeps focus
+          ListHeaderComponent={ListHeaderComponent() ?? undefined} // @ai an element
+          ListEmptyComponent={
+            searching && query.trim() ? (
+              <SearchEmptyState
+                query={query}
+                hint={t('collectionScreen.search.hintTracks')}
+              />
+            ) : undefined
+          } // @ai
           numColumns={view === 'grid' ? 3 : 1} // @ai
           columnWrapperStyle={
             view === 'grid' ? styles.gridRow : undefined // @ai
@@ -953,12 +959,13 @@ const LovedScreen = () => {
         />
       </SurahOptionsProvider>
       {/* @ai-end */}
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('collectionScreen.loved')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('collectionScreen.loved')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 };

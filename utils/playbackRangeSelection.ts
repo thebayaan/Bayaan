@@ -11,8 +11,12 @@
  */
 
 import {SURAHS} from '@/data/surahData';
-import {rankSurahs} from '@/utils/search/catalog';
-import {normalizeSearchText} from '@/utils/search/normalize';
+import type {VerseTarget} from '@/components/mushaf/mushafSearchVerses';
+import {
+  JUZ_START_PAGES as SHARED_JUZ_START_PAGES,
+  MUSHAF_PAGE_COUNT as SHARED_MUSHAF_PAGE_COUNT,
+} from '@/utils/search/constants';
+import {parseQuranReference} from '@/utils/search/references';
 import type {RangePickerNumbering} from '@/utils/playbackRangePicker';
 
 // Same as pickerVerseCount (utils/playbackRangePicker.ts), which pulls in the
@@ -22,13 +26,10 @@ function pickerVerseCount(n: RangePickerNumbering, surah: number): number {
   return SURAHS[surah - 1]?.verses_count ?? 1;
 }
 
-export const MUSHAF_PAGE_COUNT = 604;
+export const MUSHAF_PAGE_COUNT = SHARED_MUSHAF_PAGE_COUNT;
 
 // First page of each juz in the 604-page Madani layout.
-export const JUZ_START_PAGES: readonly number[] = [
-  1, 22, 42, 62, 82, 102, 121, 142, 162, 182, 201, 222, 242, 262, 282, 302, 322,
-  342, 362, 382, 402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
-];
+export const JUZ_START_PAGES: readonly number[] = SHARED_JUZ_START_PAGES;
 
 export interface VerseRange {
   start: string;
@@ -243,26 +244,6 @@ export interface RangeSuggestion {
   number?: number;
 }
 
-// Verses people look for by name, as Hafs keys.
-const NAMED_VERSES: Record<string, string> = {
-  kursi: '2:255',
-  'ayat al kursi': '2:255',
-  'ayatul kursi': '2:255',
-  الكرسي: '2:255',
-  'ايه الكرسي': '2:255',
-};
-
-const JUZ_NAMES: Record<string, number> = {
-  amma: 30,
-  'juz amma': 30,
-  tabarak: 29,
-  'juz tabarak': 29,
-  عم: 30,
-  'جزء عم': 30,
-  تبارك: 29,
-  'جزء تبارك': 29,
-};
-
 function verseSuggestions(env: RangeEnv, key: string): RangeSuggestion[] {
   const n = env.numbering;
   if (!isValidKey(n, key)) return [];
@@ -303,87 +284,81 @@ function pickerKeyForHafs(
   return n.units.unitsForHafsKey(hafsKey)[0]?.key ?? null;
 }
 
+function pickerTarget(n: RangePickerNumbering, key: string): VerseTarget {
+  return {
+    verseKey: key,
+    rewayah: n.rewayah,
+    pageVerseKey: key,
+    anchor: key,
+  };
+}
+
 /**
- * Suggestions for a typed reference, best first. Understands "2:255",
- * "2:255-257", "2:255-3:5", "baqarah 255", "mulk 1-10", "juz 30", "amma",
- * "page 42", "kursi", a surah name or number. Numbers are in the pickers'
- * numbering.
+ * Suggestions for a typed reference, best first. Delegates parsing to the
+ * shared `parseQuranReference` parser and expands each match into playback
+ * range suggestions in the pickers' numbering.
  */
 export function parseRangeQuery(
   env: RangeEnv,
   query: string,
 ): RangeSuggestion[] {
   const n = env.numbering;
-  const q = normalizeSearchText(query).replace(/[–—]/g, '-');
-  if (!q) return [];
+  const refs = parseQuranReference(query, {
+    resolveVerse: (surah, ayah) => {
+      const key = `${surah}:${ayah}`;
+      return isValidKey(n, key) ? pickerTarget(n, key) : null;
+    },
+    resolveHafsAnchor: hafsKey => {
+      const key = pickerKeyForHafs(n, hafsKey);
+      return key && isValidKey(n, key) ? pickerTarget(n, key) : null;
+    },
+    includeSurahNames: true,
+    includePlainNumber: true,
+    includeJuzList: false,
+    maxSurahCandidates: 3,
+  });
 
-  // 2:255-3:5
-  let m = q.match(/^(\d+)\s*:\s*(\d+)\s*-\s*(\d+)\s*:\s*(\d+)$/);
-  if (m) return rangeSuggestion(env, `${m[1]}:${m[2]}`, `${m[3]}:${m[4]}`);
-  // 2:255-257
-  m = q.match(/^(\d+)\s*:\s*(\d+)\s*-\s*(\d+)$/);
-  if (m) return rangeSuggestion(env, `${m[1]}:${m[2]}`, `${m[1]}:${m[3]}`);
-  // 2:255
-  m = q.match(/^(\d+)\s*:\s*(\d+)$/);
-  if (m) return verseSuggestions(env, `${m[1]}:${m[2]}`);
-
-  // page 42
-  m = q.match(/^(?:page|pg|p|صفحه|ص)\s*(\d+)$/);
-  if (m) {
-    const page = Number(m[1]);
-    const range =
-      page >= 1 && page <= MUSHAF_PAGE_COUNT ? pageRange(env, page) : null;
-    return range ? [{kind: 'page', range, number: page}] : [];
-  }
-
-  // juz 30, amma
-  m = q.match(/^(?:juz|jz|j|الجزء|جزء|ج)\s*(\d+)$/);
-  const juz = m ? Number(m[1]) : JUZ_NAMES[q];
-  if (juz) {
-    const range = juzRange(env, juz);
-    return range ? [{kind: 'juz', range, number: juz}] : [];
-  }
-
-  // kursi
-  const named = NAMED_VERSES[q];
-  if (named) {
-    const key = pickerKeyForHafs(n, named);
-    return key ? verseSuggestions(env, key) : [];
-  }
-
-  // 18, 18 1-10, mulk 1-10, baqarah 255
-  m = q.match(/^(.*?)\s*(\d+)?\s*(?:-\s*(\d+))?$/);
-  const namePart = m?.[1]?.trim() ?? '';
-  const from = m?.[2] ? Number(m[2]) : null;
-  const to = m?.[3] ? Number(m[3]) : null;
-
-  let surahs: number[];
-  if (!namePart && from !== null && to === null) {
-    // A bare number is a surah.
-    return from >= 1 && from <= 114
-      ? [{kind: 'surah', range: surahRange(n, from)}]
-      : [];
-  } else if (namePart) {
-    surahs = rankSurahs(namePart)
-      .slice(0, 3)
-      .map(s => s.id);
-  } else {
-    return [];
-  }
+  if (refs.length === 0) return [];
 
   const out: RangeSuggestion[] = [];
-  for (const surah of surahs) {
-    if (from === null) {
-      out.push({kind: 'surah', range: surahRange(n, surah)});
-    } else if (to === null) {
-      out.push(...verseSuggestions(env, `${surah}:${from}`).slice(0, 2));
-    } else {
-      out.push(
-        ...rangeSuggestion(env, `${surah}:${from}`, `${surah}:${to}`).slice(
-          0,
-          1,
-        ),
-      );
+  const multiple = refs.length > 1;
+  let surahCount = 0;
+
+  for (const ref of refs) {
+    switch (ref.kind) {
+      case 'range': {
+        const suggestions = rangeSuggestion(
+          env,
+          ref.startTarget.verseKey,
+          ref.endTarget.verseKey,
+        );
+        out.push(...(multiple ? suggestions.slice(0, 1) : suggestions));
+        break;
+      }
+      case 'verse': {
+        const suggestions = verseSuggestions(env, ref.target.verseKey);
+        out.push(...(multiple ? suggestions.slice(0, 2) : suggestions));
+        break;
+      }
+      case 'page': {
+        const range = pageRange(env, ref.page);
+        if (range) out.push({kind: 'page', range, number: ref.page});
+        break;
+      }
+      case 'juz': {
+        const range = juzRange(env, ref.juz);
+        if (range) out.push({kind: 'juz', range, number: ref.juz});
+        break;
+      }
+      case 'surah': {
+        if (surahCount < 3) {
+          surahCount++;
+          out.push({kind: 'surah', range: surahRange(n, ref.surah.id)});
+        }
+        break;
+      }
+      default:
+        break;
     }
   }
   return out;

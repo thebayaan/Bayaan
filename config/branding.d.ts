@@ -71,6 +71,62 @@ export type SearchFilterDimension =
   | 'has-photo' // Reciter.image_url present
   | 'recitation-style'; // Reciter.rewayat[].style — canonical slugs 'murattal'|'mojawwad'|'moalim' per data/rewayat-slugs.json (already bespoke; here for future migration)
 
+// @ai-start
+/** RFC-024 — result kinds in the unified search model. */
+export type SearchResultKind =
+  | 'reciter'
+  | 'surah'
+  | 'recitation'
+  | 'ayah'
+  | 'collection';
+
+/**
+ * RFC-024 — data-only tenant filter declaration (safe for Node evaluation in
+ * `app.config.js`). The search filter registry compiles each declaration into
+ * a live `SearchFilter` and records any invalid entries in `registry.problems`.
+ */
+export type FilterDeclaration =
+  | {
+      id: string;
+      labelKey: string;
+      on: SearchResultKind[];
+      side?: 'reciter' | 'unit';
+      field: string;
+    }
+  | {
+      id: string;
+      labelKey: string;
+      on: SearchResultKind[];
+      side?: 'reciter' | 'unit';
+      flag: string;
+    }
+  | {
+      id: string;
+      labelKey: string;
+      on: SearchResultKind[];
+      sets: {
+        id: string;
+        labelKey: string;
+        memberNames?: string[];
+        memberIds?: string[];
+      }[];
+    };
+
+/**
+ * RFC-024 — optional tenant search configuration (`branding.search`).
+ * Undefined keeps the built-in sources and filters unchanged.
+ */
+export interface TenantSearchConfig {
+  filters?: FilterDeclaration[];
+  /** Source ids hidden for this tenant, e.g. `['ayah-theme']`. */
+  hiddenSources?: string[];
+  /** Catalog rewaya name -> canonical RewayahId or `'other:<slug>'`. */
+  rewayaAliases?: Record<string, string>;
+  /** Custom i18n label key per rewaya value id or raw catalog name. */
+  rewayaLabelKeys?: Record<string, string>;
+}
+// @ai-end
+
 /** App identity values that vary across forks. */
 export interface Branding {
   appName: string;
@@ -151,6 +207,17 @@ export interface Branding {
    *
    * @example
    * searchFilters: ['rewaya', 'has-surah', 'has-photo']
+   */
+  /**
+   * RFC-024 — unified search configuration (data-only filter declarations,
+   * hidden sources, rewaya aliases and label overrides). Undefined keeps the
+   * built-in filters and sources unchanged. Bayaan ships undefined. @ai
+   */
+  search?: TenantSearchConfig;
+  /**
+   * RFC-012 — kept as an alias for RFC-024: limits and orders the built-in
+   * filters (`has-surah` -> `surah`, `has-photo` -> `hasPhoto`,
+   * `recitation-style` -> `style`).
    */
   searchFilters?: SearchFilterDimension[];
   /**

@@ -39,7 +39,7 @@ import {
   localizeDigits,
 } from '@/i18n/format';
 import {useCollectionPreviews} from '@/hooks/useCollectionPreviews';
-import {CollectionSearchField} from '@/components/collection/CollectionScreenHeader';
+import {SearchHeader} from '@/components/search/SearchHeader'; // @ai
 import {CollectionSearchResults} from '@/components/collection/CollectionSearchResults';
 import type {VerseBookmark, VerseNote} from '@/types/verse-annotations';
 // @ai-end
@@ -286,6 +286,18 @@ export default function CollectionScreen() {
 
   return (
     <View style={styles.container} collapsable={false}>
+      {/* @ai: search mode, the capsule is the top row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholder')}
+        />
+      )}
       <ScrollView
         style={styles.content}
         scrollEventThrottle={16}
@@ -294,9 +306,12 @@ export default function CollectionScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{
-          paddingTop: USE_GLASS
-            ? moderateScale(16)
-            : insets.top + moderateScale(16),
+          // @ai: under the search row while searching
+          paddingTop: searching
+            ? 0
+            : USE_GLASS
+              ? moderateScale(16)
+              : insets.top + moderateScale(16),
           paddingBottom: bottomPadding,
         }}>
         <CollectionHomeList
@@ -304,17 +319,7 @@ export default function CollectionScreen() {
           onAdd={handleAddPress}
           searching={searching}
           onStartSearch={() => setSearching(true)}
-          search={
-            <CollectionSearchField
-              value={query}
-              onChangeText={setQuery}
-              onCancel={() => {
-                setSearching(false);
-                setQuery('');
-              }}
-              placeholder={t('collectionScreen.search.placeholder')}
-            />
-          }
+          search={null} // @ai: the field is the top row (SearchHeader)
           results={<CollectionSearchResults query={deferredQuery} />}
         />
       </ScrollView>

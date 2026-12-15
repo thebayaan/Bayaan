@@ -109,12 +109,12 @@ jest.mock('@/components/LoadingIndicator', () => ({
 jest.mock('@/components/sheets/options/surahOptions', () => ({
   SurahOptionsProvider: ({children}: {children: React.ReactNode}) => children,
 }));
-jest.mock('@/components/SearchInput', () => {
+jest.mock('@/components/search/SearchField', () => {
   const ReactActual = jest.requireActual('react');
   return {
-    SearchInput: ReactActual.forwardRef(
+    SearchField: ReactActual.forwardRef(
       (props: Record<string, unknown>, _ref: unknown) =>
-        ReactActual.createElement('SearchInput', props),
+        ReactActual.createElement('SearchField', props),
     ),
   };
 });
@@ -354,7 +354,7 @@ async function openMushafSearch(query: string) {
   });
   const root = (renderer as TestRenderer.ReactTestRenderer).root;
   const input = root.find(
-    n => (n.type as unknown) === 'SearchInput' && n.props.editable !== false,
+    n => (n.type as unknown) === 'SearchField' && n.props.editable !== false,
   );
   await act(async () => {
     (input.props.onChangeText as (text: string) => void)(query);

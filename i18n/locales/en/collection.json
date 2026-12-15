@@ -59,6 +59,12 @@
       "matches_other": "{{count}} matches",
       "noResults": "Nothing matches “{{query}}”",
       "hint": "Try a surah, a reciter, a verse like 2:255, or words from your notes",
+      "hintVerses": "Try a surah name, number, or verse like 2:255",
+      "hintNotes": "Try a surah, a verse like 2:255, or words from your notes",
+      "hintTracks": "Try a surah name, number, or reciter",
+      "hintPlaylists": "Try a playlist name or a surah inside it",
+      "hintUploads": "Try a surah name, reciter, title, or filename",
+      "hintReciters": "Check the spelling, or try the name in Arabic",
       "includes": "Includes {{name}}",
       "all": "All",
       "seeAll": "See all {{total}} in {{name}}"

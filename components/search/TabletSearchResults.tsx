@@ -43,6 +43,10 @@ import {
   QuranResultRowView,
   type QuranResultRowViewProps,
 } from '@/components/search/quran/QuranResultRowView';
+import {
+  SearchScopePills,
+  type SearchScopePillItem,
+} from '@/components/search/SearchScopePills';
 // @ai-end
 
 export type SearchScope = 'all' | 'reciters' | 'surahs' | 'ayahs'; // @ai: ayahs
@@ -154,6 +158,8 @@ interface TabletSearchResultsProps {
   /** The Quran results (the Ayahs scope and the All scope's Ayahs section). */
   quranRows?: readonly QuranResultRow[];
   onQuranRowAction?: Omit<QuranResultRowViewProps, 'row'>;
+  /** Direct Quran reference matches (e.g. "2:255", "page 42", "kursi"). */
+  goToSection?: React.ReactNode;
   // @ai-end
   bottomPadding: number;
   style?: StyleProp<ViewStyle>;
@@ -176,6 +182,7 @@ export function TabletSearchResults({
   // @ai-start
   quranRows = NO_QURAN_ROWS,
   onQuranRowAction = NO_QURAN_ACTION,
+  goToSection,
   // @ai-end
   bottomPadding,
   style,
@@ -230,15 +237,15 @@ export function TabletSearchResults({
   // that fill it exactly can overflow by a fraction and wrap a row early.
   const reciterTileWidth = reciterGrid && Math.floor(reciterGrid.itemWidth);
 
-  const scopes: {key: SearchScope; label: string; count?: number}[] = [
-    {key: 'all', label: t('search.all')},
+  const scopes: SearchScopePillItem<SearchScope>[] = [
+    {id: 'all', label: t('search.all')},
     {
-      key: 'reciters',
+      id: 'reciters',
       label: t('common:terms.reciters'),
       count: grouped.reciters.length,
     },
     {
-      key: 'surahs',
+      id: 'surahs',
       label: t('common:terms.surahs'),
       count: grouped.surahs.length,
     },
@@ -246,7 +253,7 @@ export function TabletSearchResults({
   // @ai-start
   if (hasAyahs) {
     scopes.push({
-      key: 'ayahs',
+      id: 'ayahs',
       label: t('common:terms.ayahs'),
       count: quranHeader?.ayahCount,
     });
@@ -328,36 +335,19 @@ export function TabletSearchResults({
       style={[styles.fill, style]}
       contentContainerStyle={[styles.content, {paddingBottom: bottomPadding}]}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       onScrollBeginDrag={() => onScrollBeginDrag()} // @ai
       showsVerticalScrollIndicator={false}>
-      <View style={styles.scopes} accessibilityRole="tablist">
-        {scopes.map(s => {
-          const selected = s.key === scope;
-          return (
-            <Pressable
-              key={s.key}
-              onPress={() => setScope(s.key)}
-              accessibilityRole="tab"
-              accessibilityState={{selected}}
-              style={[styles.chip, selected && styles.chipSelected]}>
-              <Text
-                style={[styles.chipText, selected && styles.chipTextSelected]}>
-                {s.label}
-              </Text>
-              {s.count !== undefined && (
-                <Text
-                  style={[
-                    styles.chipText,
-                    styles.chipCount,
-                    selected && styles.chipTextSelected,
-                  ]}>
-                  {localizeDigits(s.count)}
-                </Text>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
+      <SearchScopePills
+        items={scopes}
+        selectedId={scope}
+        onSelect={setScope}
+        contentContainerStyle={styles.scopes}
+      />
+
+      {scope === 'all' && goToSection ? (
+        <View style={styles.section}>{goToSection}</View>
+      ) : null}
 
       {scope === 'all' && grouped.top && (
         <>
@@ -770,33 +760,8 @@ const createStyles = (theme: Theme) => {
       paddingHorizontal: PANE_MARGIN,
     },
     scopes: {
-      flexDirection: 'row',
-      gap: moderateScale(8),
+      paddingHorizontal: 0,
       paddingBottom: moderateScale(8),
-    },
-    chip: {
-      height: moderateScale(34),
-      paddingHorizontal: moderateScale(14),
-      borderRadius: moderateScale(17),
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: moderateScale(6),
-      backgroundColor: faint,
-    },
-    chipSelected: {
-      backgroundColor: theme.colors.text,
-    },
-    chipText: {
-      fontSize: moderateScale(14),
-      fontFamily: theme.fonts.semiBold,
-      color: theme.colors.text,
-    },
-    chipTextSelected: {
-      color: theme.colors.background,
-    },
-    chipCount: {
-      fontFamily: theme.fonts.medium,
-      opacity: 0.6,
     },
     section: {
       marginTop: moderateScale(20),
