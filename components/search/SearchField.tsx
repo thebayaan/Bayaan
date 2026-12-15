@@ -14,6 +14,11 @@
  *  - Clear (×) empties the text and keeps focus (B5).
  *  - Cancel empties, blurs, dismisses the keyboard, and leaves search mode (B5).
  *  - Always-visible fields omit `onCancel` and render no Cancel button (B5).
+ *
+ * Look (search bars direction A, "Match the capsule", Osman 2026-12-14): a
+ * 44pt capsule shaped like Apple's native bar on the Search tab. On iOS 26
+ * glass it is a glass capsule and Cancel is a round glass ✕ beside it; on
+ * Android and older iOS it is a soft neutral capsule with a "Cancel" word.
  */
 import React, {
   forwardRef,
@@ -38,7 +43,13 @@ import {
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
+import {GlassView} from 'expo-glass-effect';
 import {useTheme} from '@/hooks/useTheme';
+import {
+  USE_GLASS,
+  useGlassColorScheme,
+  useGlassTint,
+} from '@/hooks/useGlassProps';
 import {moderateScale, ScaledSheet} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {SearchIcon} from '@/components/ActionIcons';
@@ -139,7 +150,7 @@ export const SearchField = forwardRef<TextInputInstance, SearchFieldProps>(
     return (
       <View style={style} pointerEvents={pointerEvents}>
         <View style={styles.searchRow}>
-          <View style={[styles.field, fieldStyle]}>
+          <Capsule style={[styles.field, fieldStyle]}>
             <SearchIcon
               size={moderateScale(16)}
               color={theme.colors.textSecondary}
@@ -175,8 +186,24 @@ export const SearchField = forwardRef<TextInputInstance, SearchFieldProps>(
                 />
               </Pressable>
             ) : null}
-          </View>
-          {onCancel ? (
+          </Capsule>
+          {onCancel && USE_GLASS ? (
+            <Capsule style={styles.closeCircle}>
+              <Pressable
+                onPress={handleCancel}
+                hitSlop={4}
+                style={styles.closePress}
+                accessibilityRole="button"
+                accessibilityLabel={t('actions.cancel')}
+                testID="search-field-cancel">
+                <Feather
+                  name="x"
+                  size={moderateScale(18)}
+                  color={theme.colors.text}
+                />
+              </Pressable>
+            </Capsule>
+          ) : onCancel ? (
             <Pressable
               onPress={handleCancel}
               hitSlop={8}
@@ -196,23 +223,74 @@ export const SearchField = forwardRef<TextInputInstance, SearchFieldProps>(
 
 SearchField.displayName = 'SearchField';
 
+/** Height of the capsule and of the round ✕ beside it on glass. */
+const CAPSULE_HEIGHT = 44;
+
+/**
+ * The capsule surface: native glass on iOS 26, otherwise a plain view that
+ * takes the soft fill from `styles.field`.
+ */
+function Capsule({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  if (!USE_GLASS) return <View style={style}>{children}</View>;
+  return <GlassCapsule style={style}>{children}</GlassCapsule>;
+}
+
+function GlassCapsule({
+  style,
+  children,
+}: {
+  style: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const colorScheme = useGlassColorScheme();
+  const tintColor = useGlassTint();
+  return (
+    <GlassView
+      glassEffectStyle="regular"
+      colorScheme={colorScheme}
+      tintColor={tintColor}
+      isInteractive
+      style={[style, glassStyles.clearFill]}>
+      {children}
+    </GlassView>
+  );
+}
+
+const glassStyles = {clearFill: {backgroundColor: 'transparent'}} as const;
+
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     searchRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: '12@ms',
+      gap: '10@ms',
     },
     field: {
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
       gap: '8@ms',
-      height: '40@ms',
-      borderRadius: '12@ms',
-      borderCurve: 'continuous',
-      paddingHorizontal: '12@ms',
+      height: moderateScale(CAPSULE_HEIGHT),
+      borderRadius: moderateScale(CAPSULE_HEIGHT) / 2,
+      paddingHorizontal: '14@ms',
       backgroundColor: Color(theme.colors.text).alpha(0.07).string(),
+    },
+    closeCircle: {
+      width: moderateScale(CAPSULE_HEIGHT),
+      height: moderateScale(CAPSULE_HEIGHT),
+      borderRadius: moderateScale(CAPSULE_HEIGHT) / 2,
+      overflow: 'hidden',
+    },
+    closePress: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     input: {
       flex: 1,
