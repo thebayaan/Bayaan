@@ -1,0 +1,446 @@
+package com.bayaan.nativeapp.ui.settings
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tablet
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiWhatsNewLaunchDecision
+import com.bayaan.core.ffi.FfiWhatsNewPageSpec
+import com.bayaan.nativeapp.BuildConfig
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Evaluates whether the 21-page What's New / Onboarding modal should present after an 800ms
+ * post-launch delay, strictly delegating eligibility & version tracking to Rust
+ * `BayaanEngine.settingsEvaluateWhatsNewForCurrentUser` & `whatsNewMarkSeen`.
+ */
+object WhatsNewController {
+    const val POST_LAUNCH_DELAY_MS: Long = 800L
+
+    /** Runs Rust's canonical launch decision and handles `SilentMarkSeen` automatically. */
+    fun evaluateLaunch(
+        engine: BayaanEngine,
+        currentVersion: String = BuildConfig.VERSION_NAME,
+    ): FfiWhatsNewLaunchDecision {
+        val decision = engine.settingsEvaluateWhatsNewForCurrentUser(currentVersion)
+        if (decision is FfiWhatsNewLaunchDecision.SilentMarkSeen) {
+            runCatching { engine.whatsNewMarkSeen(currentVersion) }
+        }
+        return decision
+    }
+
+    /** Returns all 21 onboarding/whats-new pages from Rust (`settingsWhatsNewAllPages`). */
+    fun allPages(engine: BayaanEngine): List<FfiWhatsNewPageSpec> =
+        engine.settingsWhatsNewAllPages()
+
+    /** Persists [currentVersion] as seen in Rust `UserDb`. */
+    fun markSeen(
+        engine: BayaanEngine?,
+        currentVersion: String = BuildConfig.VERSION_NAME,
+    ) {
+        runCatching { engine?.whatsNewMarkSeen(currentVersion) }
+    }
+}
+
+/**
+ * Drop-in host composable that schedules the 800ms post-launch Rust evaluation and renders
+ * [WhatsNewModal] whenever Rust returns `FfiWhatsNewLaunchDecision.ShowModal(pages)`.
+ */
+@Composable
+fun WhatsNewLaunchHost(
+    engine: BayaanEngine?,
+    currentVersion: String = BuildConfig.VERSION_NAME,
+    delayMs: Long = WhatsNewController.POST_LAUNCH_DELAY_MS,
+) {
+    val scope = rememberCoroutineScope()
+    var modalPages by remember { mutableStateOf<List<FfiWhatsNewPageSpec>?>(null) }
+    var resolvedAppName by remember { mutableStateOf("Bayaan") }
+
+    LaunchedEffect(engine, currentVersion) {
+        val eng = engine ?: return@LaunchedEffect
+        delay(delayMs)
+        val (decision, appName) = withContext(Dispatchers.IO) {
+            val dec = runCatching { WhatsNewController.evaluateLaunch(eng, currentVersion) }.getOrNull()
+            val name = runCatching { eng.settingsAboutMetadata().appName }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Bayaan"
+            dec to name
+        }
+        resolvedAppName = appName
+        if (decision is FfiWhatsNewLaunchDecision.ShowModal && decision.pages.isNotEmpty()) {
+            modalPages = decision.pages
+        }
+    }
+
+    val pages = modalPages
+    if (pages != null) {
+        WhatsNewModal(
+            pages = pages,
+            appName = resolvedAppName,
+            onDismiss = {
+                modalPages = null
+                scope.launch(Dispatchers.IO) {
+                    WhatsNewController.markSeen(engine, currentVersion)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Full-screen What's New / Onboarding modal matching `develop-ref/components/modals/WhatsNewOnboarding/`
+ * (`index.tsx`, `OnboardingPage.tsx`, `DotIndicator.tsx`):
+ * - `Skip` button top-trailing (`settings:onboarding.skip`)
+ * - RTL-native `HorizontalPager` over Rust-hydrated [FfiWhatsNewPageSpec] pages (up to 21 pages)
+ * - `100.dp` gradient icon circles using Rust `gradientStartHex` / `gradientEndHex`
+ * - Shrink-to-fit animated dot indicator (`WhatsNewDotIndicator`)
+ * - Full-width pill CTA (`common:actions.next` -> `settings:onboarding.getStarted`)
+ */
+@Composable
+fun WhatsNewModal(
+    pages: List<FfiWhatsNewPageSpec>,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    appName: String = "Bayaan",
+) {
+    if (pages.isEmpty()) return
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        WhatsNewModalContent(
+            pages = pages,
+            appName = appName,
+            onDismiss = onDismiss,
+            modifier = modifier,
+        )
+    }
+}
+
+/** Testable surface body for [WhatsNewModal] (also usable inline in Compose tests). */
+@Composable
+fun WhatsNewModalContent(
+    pages: List<FfiWhatsNewPageSpec>,
+    appName: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (pages.isEmpty()) return
+    val strings = LocalBayaanStrings.current
+    val colors = Bayaan.colors
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { pages.size })
+    val isLastPage = pagerState.currentPage >= pages.lastIndex
+    val appNameParams = remember(appName) { mapOf("appName" to appName) }
+
+    Surface(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("whats_new_modal"),
+        color = colors.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top bar with trailing Skip button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("whats_new_skip_button"),
+                ) {
+                    Text(
+                        text = strings.get("settings:onboarding.skip"),
+                        style = Bayaan.type.style(14.5f, FontWeight.SemiBold),
+                        color = colors.text(0.65f),
+                    )
+                }
+            }
+
+            // Swipable pages
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { pageIndex ->
+                val spec = pages[pageIndex]
+                val title = if (spec.interpolatesAppName) {
+                    strings.format(spec.titleI18nKey, appNameParams)
+                } else {
+                    strings.get(spec.titleI18nKey)
+                }
+                val subtitle = spec.subtitleI18nKey?.takeIf { it.isNotBlank() }?.let { key ->
+                    if (spec.interpolatesAppName) strings.format(key, appNameParams) else strings.get(key)
+                }
+                val description = if (spec.interpolatesAppName) {
+                    strings.format(spec.descriptionI18nKey, appNameParams)
+                } else {
+                    strings.get(spec.descriptionI18nKey)
+                }
+                val startColor = parseHexColor(spec.gradientStartHex, colors.readablePrimary)
+                val endColor = parseHexColor(spec.gradientEndHex, colors.accent)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 420.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(100.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(listOf(startColor, endColor)),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = resolveWhatsNewIcon(spec.icon, spec.customIconName),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(44.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(28.dp))
+                        Text(
+                            text = title,
+                            style = Bayaan.type.style(24f, FontWeight.Bold, lineHeight = 31f),
+                            color = colors.text,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("whats_new_page_title_$pageIndex"),
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = subtitle,
+                                style = Bayaan.type.style(15f, FontWeight.SemiBold),
+                                color = colors.readablePrimary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = description,
+                            style = Bayaan.type.style(15f, FontWeight.Normal, lineHeight = 23f),
+                            color = colors.text(0.68f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            // Shrink-to-fit animated dot indicator
+            WhatsNewDotIndicator(
+                pageCount = pages.size,
+                currentPage = pagerState.currentPage,
+                modifier = Modifier
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+                    .testTag("whats_new_dot_indicator"),
+            )
+
+            // Primary Next / Get Started pill CTA
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.text)
+                        .clickable(role = Role.Button) {
+                            if (isLastPage) {
+                                onDismiss()
+                            } else {
+                                scope.launch {
+                                    pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                                }
+                            }
+                        }
+                        .padding(vertical = 15.dp)
+                        .testTag("whats_new_cta_button"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isLastPage) {
+                            strings.get("settings:onboarding.getStarted")
+                        } else {
+                            strings.get("common:actions.next")
+                        },
+                        style = Bayaan.type.style(15.5f, FontWeight.SemiBold),
+                        color = colors.background,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Animated shrink-to-fit dot indicator (`develop-ref/components/modals/WhatsNewOnboarding/DotIndicator.tsx`)
+ * scaling gracefully across up to 21 pages without horizontal overflow.
+ */
+@Composable
+fun WhatsNewDotIndicator(
+    pageCount: Int,
+    currentPage: Int,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Bayaan.colors
+    val compact = pageCount > 12
+    val dotHeight = if (compact) 6.dp else 7.dp
+    val inactiveWidth = if (compact) 6.dp else 7.dp
+    val activeWidth = if (compact) 18.dp else 22.dp
+    val gap = if (compact) 5.dp else 7.dp
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(pageCount) { index ->
+            val selected = index == currentPage
+            val width by animateDpAsState(
+                targetValue = if (selected) activeWidth else inactiveWidth,
+                label = "dot_width_$index",
+            )
+            val color by animateColorAsState(
+                targetValue = if (selected) colors.text else colors.text(0.22f),
+                label = "dot_color_$index",
+            )
+            Box(
+                modifier = Modifier
+                    .width(width)
+                    .height(dotHeight)
+                    .clip(CircleShape)
+                    .background(color),
+            )
+        }
+    }
+}
+
+/** Maps Rust `FfiWhatsNewPageSpec.icon` / `FfiChangelogHighlight.icon` tokens onto Material vector icons. */
+internal fun resolveWhatsNewIcon(
+    icon: String,
+    customIconName: String?,
+): ImageVector {
+    val key = (customIconName?.takeIf { it.isNotBlank() } ?: icon).lowercase()
+    return when {
+        "mushaf" in key || "book" in key || "quran" in key -> Icons.AutoMirrored.Outlined.MenuBook
+        "mic" in key || "recit" in key -> Icons.Outlined.Mic
+        "headphone" in key || "audio" in key || "musical" in key || "volume" in key -> Icons.Outlined.Headphones
+        "download" in key || "cloud" in key || "offline" in key -> Icons.Outlined.CloudDownload
+        "repeat" in key || "sync" in key || "loop" in key -> Icons.Outlined.Repeat
+        "playlist" in key || "list" in key -> Icons.AutoMirrored.Outlined.PlaylistPlay
+        "bookmark" in key || "note" in key -> Icons.Outlined.BookmarkBorder
+        "search" in key -> Icons.Outlined.Search
+        "share" in key -> Icons.Outlined.Share
+        "palette" in key || "color" in key || "theme" in key -> Icons.Outlined.Palette
+        "globe" in key || "language" in key -> Icons.Outlined.Language
+        "translate" in key || "tafseer" in key || "study" in key -> Icons.Outlined.Translate
+        "car" in key || "auto" in key -> Icons.Outlined.DirectionsCar
+        "tablet" in key || "ipad" in key -> Icons.Outlined.Tablet
+        "widget" in key || "grid" in key -> Icons.Outlined.Widgets
+        "upload" in key -> Icons.Outlined.UploadFile
+        "moon" in key || "sleep" in key || "timer" in key -> Icons.Outlined.Bedtime
+        "leaf" in key || "ambient" in key || "rain" in key -> Icons.Outlined.Spa
+        "speed" in key -> Icons.Outlined.Speed
+        "wave" in key || "pulse" in key -> Icons.Outlined.GraphicEq
+        "library" in key -> Icons.AutoMirrored.Outlined.LibraryBooks
+        else -> Icons.Outlined.AutoAwesome
+    }
+}
