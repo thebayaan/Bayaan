@@ -159,6 +159,8 @@ pub struct HifzSession {
     hide_text: bool,
     /// Monotonic forward reveal cursor (`reveal.ts::RevealedThrough`).
     revealed_through: Option<RevealedThrough>,
+    /// Initial word anchor for mid-ayah free-recitation locks (`0` for passage start).
+    anchor: usize,
     meta: Vec<WordMeta>,
     status: Vec<WordStatus>,
     peeked: Vec<bool>,
@@ -197,6 +199,7 @@ impl HifzSession {
             mode,
             hide_text: true,
             revealed_through: None,
+            anchor: 0,
             meta,
             status,
             peeked: vec![false; n],
@@ -221,6 +224,47 @@ impl HifzSession {
         let mut s = Self::new(reference, first, end, HifzMode::HideAll);
         s.hide_text = hide_text;
         s
+    }
+
+    /// Anchors the initial active cursor at `word_idx` for a mid-ayah free-recitation lock
+    /// (matching [`crate::aligner::Aligner::anchor_settled_at`]), leaving words `< word_idx`
+    /// as `Pending` so `cursor()` and `current_verse_location()` start and advance from `word_idx`.
+    pub(crate) fn anchor_at(&mut self, word_idx: usize) {
+        let clamped = word_idx.min(self.status.len());
+        self.anchor = clamped;
+        if clamped == 0 {
+            return;
+        }
+        for s in self.status.iter_mut().take(clamped) {
+            *s = WordStatus::Pending;
+        }
+        if let Some(s) = self.status.get_mut(clamped) {
+            *s = WordStatus::Current;
+        }
+    }
+
+    /// Seeds monotonic `revealed_through` when transitioning segments within the same take so
+    /// Hide-Text progress is never wiped across Surah transitions or window continuations.
+    pub(crate) fn set_revealed_through(&mut self, revealed: Option<RevealedThrough>) {
+        self.revealed_through = revealed;
+    }
+
+    /// Total peek actions (`peek_words + peek_ayahs`) recorded in this session segment.
+    #[must_use]
+    pub(crate) fn peek_count(&self) -> u32 {
+        self.peek_words.saturating_add(self.peek_ayahs)
+    }
+
+    /// All mistake log entries (active, resolved, and dismissed) recorded in this session segment.
+    #[must_use]
+    pub(crate) fn all_log_entries(&self) -> &[MistakeLogEntry] {
+        &self.log
+    }
+
+    /// Number of non-dismissed mistake log entries currently recorded in this session segment.
+    #[must_use]
+    pub(crate) fn active_log_len(&self) -> usize {
+        self.log.iter().filter(|e| !e.dismissed).count()
     }
 
     /// Whether unrecited text is currently hidden (`recitationHideText`).
@@ -369,13 +413,20 @@ impl HifzSession {
     }
 
     /// Expected-next word index (prefers an active `Current` word over earlier skipped `Pending`
-    /// words so forward jumps / cross-surah resyncs immediately update `current_verse_location`).
+    /// words so forward jumps / mid-ayah locks / cross-surah resyncs immediately update
+    /// `current_verse_location`, and never falls back before `self.anchor`).
     #[must_use]
     pub fn cursor(&self) -> usize {
         self.status
             .iter()
             .position(|s| *s == WordStatus::Current)
-            .or_else(|| self.status.iter().position(|s| *s == WordStatus::Pending))
+            .or_else(|| {
+                let start = self.anchor.min(self.status.len());
+                self.status[start..]
+                    .iter()
+                    .position(|s| *s == WordStatus::Pending)
+                    .map(|rel| start + rel)
+            })
             .unwrap_or(self.len())
     }
 
@@ -472,6 +523,13 @@ impl HifzSession {
                 AlignEvent::Restart { index } => {
                     // Words from the restart point are fresh again (and any peek is spent).
                     let start = index as usize;
+                    self.anchor = self.anchor.min(start);
+                    for i in 0..start.min(self.status.len()) {
+                        if self.status[i] == WordStatus::Current {
+                            self.status[i] = WordStatus::Pending;
+                            note(i, &mut touched);
+                        }
+                    }
                     for i in start..self.status.len() {
                         if self.status[i] != WordStatus::Pending && i != start {
                             self.status[i] = WordStatus::Pending;

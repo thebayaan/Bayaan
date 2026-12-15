@@ -473,7 +473,8 @@ fn verify_ayah_candidate(
         return None;
     }
 
-    let (cost, start_ref, end_ref) = semi_global_align(hyp, &ref_toks);
+    let (cost, start_ref, end_ref) =
+        semi_global_align_bounded(hyp, &ref_toks, first_ayah_tok_len);
     let norm_cost = cost / hyp.len() as f32;
     let base_conf = (1.0 - norm_cost).clamp(0.0, 1.0);
 
@@ -488,11 +489,14 @@ fn verify_ayah_candidate(
             if let Some(&(_, _, _, _, _, w0_end)) = word_meta.first() {
                 alt_ref.extend_from_slice(&ref_toks[w0_end..]);
             }
-            let (alt_cost, a_start, a_end) = semi_global_align(hyp, &alt_ref);
+            let delta = alt_form.len() as isize - word_meta[0].5 as isize;
+            let alt_first_len =
+                usize::try_from((first_ayah_tok_len as isize + delta).max(1)).unwrap_or(1);
+            let (alt_cost, a_start, a_end) =
+                semi_global_align_bounded(hyp, &alt_ref, alt_first_len);
             let alt_conf = (1.0 - alt_cost / hyp.len() as f32).clamp(0.0, 1.0);
             if alt_conf > best_conf {
                 best_conf = alt_conf;
-                let delta = alt_form.len() as isize - word_meta[0].5 as isize;
                 best_start = a_start;
                 best_end = usize::try_from((a_end as isize - delta).max(0)).unwrap_or(end_ref);
             }
@@ -525,11 +529,23 @@ fn verify_ayah_candidate(
         }
     }
 
-    // If semi-global alignment landed strictly inside the appended continuation `ayah_idx + 1`
-    // without matching a single word of `(surah, ayah)` itself, discard this ghost predecessor
-    // so it can never tie against and block `ayah_idx + 1` from locking!
-    if primary_matched.is_empty() {
+    // Reject ghost matches that lived entirely inside the appended continuation ayah (or merely
+    // grazed < half of the final word of `ayah_idx` while matching `ayah_idx + 1`).
+    if primary_matched.is_empty() || best_start >= first_ayah_tok_len {
         return None;
+    }
+    if (active_surah != surah || active_ayah != ayah) && primary_matched.len() == 1 {
+        let only_wi = primary_matched[0];
+        if let Some(&(_, _, _, _, w_start, w_end)) = word_meta
+            .iter()
+            .find(|&&(ws, wa, wi, _, _, _)| ws == surah && wa == ayah && wi == only_wi)
+        {
+            let overlap = best_end.min(w_end).saturating_sub(best_start.max(w_start));
+            let w_len = w_end.saturating_sub(w_start).max(1);
+            if overlap * 2 < w_len {
+                return None;
+            }
+        }
     }
 
     // Prefer candidates that align starting near the beginning of the ayah and respect
@@ -570,16 +586,19 @@ fn verify_ayah_candidate(
     })
 }
 
-/// Semi-global alignment: free start in `r`, free end in `r`, full `h` consumed.
+/// Semi-global alignment: free start in `r[..max_start]`, free end in `r`, full `h` consumed.
 /// Returns `(min_cost, start_in_r, end_in_r)`.
-fn semi_global_align(h: &[u8], r: &[u8]) -> (f32, usize, usize) {
+fn semi_global_align_bounded(h: &[u8], r: &[u8], max_start: usize) -> (f32, usize, usize) {
     let (m, w) = (h.len(), r.len());
     if m == 0 || w == 0 {
         return (m as f32, 0, 0);
     }
     let width = w + 1;
-    let mut prev = vec![0.0f32; width];
-    let mut cur = vec![0.0f32; width];
+    let start_limit = max_start.min(w);
+    let mut prev: Vec<f32> = (0..=w)
+        .map(|j| if j < start_limit { 0.0 } else { f32::INFINITY })
+        .collect();
+    let mut cur = vec![f32::INFINITY; width];
     let mut prev_start: Vec<u16> = (0..=w).map(|j| j as u16).collect();
     let mut cur_start = vec![0u16; width];
 
@@ -617,6 +636,12 @@ fn semi_global_align(h: &[u8], r: &[u8]) -> (f32, usize, usize) {
         }
     }
     (best_cost, best_start, best_end)
+}
+
+/// Semi-global alignment: free start in `r`, free end in `r`, full `h` consumed.
+/// Returns `(min_cost, start_in_r, end_in_r)`.
+fn semi_global_align(h: &[u8], r: &[u8]) -> (f32, usize, usize) {
+    semi_global_align_bounded(h, r, r.len().saturating_add(1))
 }
 
 /// Aligns an opening `phrase` (such as Isti'adha or Basmala) strictly at the start of `hyp`
@@ -928,7 +953,9 @@ impl AyahIdentifyEngine {
         let hyp_ids: Vec<u8> = self.hyp.iter().map(|t| t.id).collect();
         // When not explicitly practicing `1:1` (`hint == Some((1, 1))`), handle leading Basmala
         // cleanly so saying `بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ` before another Surah (e.g.
-        // As-Saffat `37:1`) does not prematurely lock "Which Ayah?" onto Al-Fatihah `1:1`.
+        // As-Saffat `37:1`) strips the Basmala once post-Basmala phonemes arrive, while bare
+        // Basmala still surfaces `1:1` in `verse_candidates` without prematurely locking
+        // (`bare_basmala_hold` below).
         let mut search_ids: &[u8] = &hyp_ids;
         let mut stripped_basmala = false;
         if self.matched.is_none()
@@ -947,6 +974,25 @@ impl AyahIdentifyEngine {
             }
         }
         let mut verified = self.rank_hypothesis(search_ids);
+        // If Basmala was followed by Al-Fatihah `1:2`, re-rank the full Basmala + `1:2` span so
+        // `1:1` locks cleanly with active progress on `1:2`.
+        if stripped_basmala
+            && verified
+                .first()
+                .is_some_and(|b| b.surah == 1 && b.ayah == 2 && b.confidence >= LOCK_CONFIDENCE)
+        {
+            let full_verified = self.rank_hypothesis(&hyp_ids);
+            if full_verified.first().is_some_and(|b| {
+                b.surah == 1
+                    && b.ayah == 1
+                    && b.active_surah == 1
+                    && b.active_ayah == 2
+                    && b.confidence >= LOCK_CONFIDENCE
+            }) {
+                verified = full_verified;
+                stripped_basmala = false;
+            }
+        }
         let mut trimmed_tail = stripped_basmala;
 
         // If full sliding hypothesis no longer matches well (e.g. reader opened with Isti'adha/

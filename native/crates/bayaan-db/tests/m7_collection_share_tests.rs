@@ -33,8 +33,8 @@ use bayaan_db::user_v2::{
     parse_share_extension_payload, pick_next_playlist_color, share_extension_post_import_action,
     upload_requires_large_file_warning, validate_playlist_name,
 };
-use bayaan_db::{DownloadedSurah, FavoriteReciter, UserDb, UserPlaylist};
-use bayaan_models::{Bookmark, LocalTimeContext, RewayahId, VerseKey};
+use bayaan_db::{DownloadedSurah, FavoriteReciter, FavoriteSurah, UserDb, UserPlaylist};
+use bayaan_models::{BayaanError, Bookmark, LocalTimeContext, RewayahId, VerseKey};
 use rusqlite::Connection;
 
 fn migration_root() -> Option<PathBuf> {
@@ -1443,4 +1443,115 @@ fn downloaded_surahs_per_reciter_clear_all_and_collection_counts() {
     assert_eq!(removed_all.len(), 1);
     assert_eq!(removed_all[0].reciter_id, "husary");
     assert_eq!(db.count_downloaded_surahs().expect("0 left"), 0);
+}
+
+#[test]
+fn non_surah_uploaded_audio_love_is_loved_list_unlove_and_cascade_delete() {
+    let db = UserDb::open_in_memory().expect("open memory db");
+
+    // Seed two non-surah ("other") uploads with `surah_number: None` (stored as 0 in favorite_surahs).
+    for (id, file, title) in [
+        ("upload-123", "dua_qunoot.mp3", "Dua Al-Qunoot"),
+        ("upload-456", "khutbah.mp3", "Friday Khutbah"),
+    ] {
+        db.upsert_user_upload(&UserUpload {
+            id: id.to_owned(),
+            local_path: file.to_owned(),
+            original_filename: file.to_owned(),
+            title: Some(title.to_owned()),
+            reciter_id: None,
+            custom_reciter_id: None,
+            surah_number: None,
+            start_verse: None,
+            end_verse: None,
+            duration_ms: Some(180_000),
+            upload_type: Some(UserUploadType::Other),
+            category: Some(UserUploadCategory::Dua),
+            rewayah: None,
+            style: None,
+            recording_type: None,
+            is_personal: true,
+            created_at_ms: 1_000,
+            updated_at_ms: 1_000,
+        })
+        .expect("seed non-surah upload");
+    }
+
+    // 1. Catalogue tracks (no upload_id or whitespace-only upload_id) MUST still reject surah 0.
+    assert!(matches!(
+        db.is_loved_recitation(0, Some("mishary"), Some("hafs"), None),
+        Err(BayaanError::InvalidSurah { surah: 0 })
+    ));
+    assert!(matches!(
+        db.toggle_loved_recitation(0, Some("mishary"), Some("hafs"), Some("   "), 2_000),
+        Err(BayaanError::InvalidSurah { surah: 0 })
+    ));
+    // Non-zero out-of-range surah number on an upload MUST still reject.
+    assert!(matches!(
+        db.toggle_loved_recitation(115, None, None, Some("upload-123"), 2_000),
+        Err(BayaanError::InvalidSurah { surah: 115 })
+    ));
+
+    // 2. Non-surah upload (`surah_number = 0, user_recitation_id = Some("upload-123")`):
+    //    initially not loved -> love -> is_loved -> list_loved -> unlove -> is_loved(false).
+    assert!(
+        !db.is_loved_recitation(0, None, None, Some("upload-123"))
+            .expect("is_loved initially false")
+    );
+    assert!(
+        db.toggle_loved_recitation(0, None, None, Some("upload-123"), 2_100)
+            .expect("love non-surah upload")
+    );
+    assert!(
+        db.is_loved_recitation(0, None, None, Some("upload-123"))
+            .expect("is_loved true after toggle")
+    );
+    // Second non-surah upload via `add_favorite_surah` coexists cleanly with surah_number = 0.
+    db.add_favorite_surah(&FavoriteSurah {
+        id: "fav-upload:upload-456".to_owned(),
+        surah_number: 0,
+        reciter_id: None,
+        rewayat_id: None,
+        user_recitation_id: Some("upload-456".to_owned()),
+        created_at_ms: 2_200,
+    })
+    .expect("add_favorite_surah non-surah upload");
+
+    let loved = db.list_favorite_surahs().expect("list loved");
+    assert_eq!(loved.len(), 2);
+    assert_eq!(loved[0].user_recitation_id.as_deref(), Some("upload-456"));
+    assert_eq!(loved[0].surah_number, 0);
+    assert_eq!(loved[1].user_recitation_id.as_deref(), Some("upload-123"));
+    assert_eq!(loved[1].surah_number, 0);
+
+    // Unlove upload-123 leaves upload-456 untouched.
+    assert!(
+        !db.toggle_loved_recitation(0, None, None, Some("upload-123"), 2_300)
+            .expect("unlove non-surah upload")
+    );
+    assert!(
+        !db.is_loved_recitation(0, None, None, Some("upload-123"))
+            .expect("is_loved false after unlove")
+    );
+    assert!(
+        db.is_loved_recitation(0, None, None, Some("upload-456"))
+            .expect("other upload stays loved")
+    );
+
+    // Re-love upload-123, then cascade-delete it and confirm loved row + upload row are cleaned.
+    assert!(
+        db.toggle_loved_recitation(0, None, None, Some("upload-123"), 2_400)
+            .expect("re-love non-surah upload")
+    );
+    let report = db
+        .delete_user_uploads_cascade(&["upload-123"])
+        .expect("cascade delete non-surah upload");
+    assert_eq!(report.uploads_deleted, 1);
+    assert_eq!(report.loved_removed, 1);
+    assert_eq!(report.file_paths_to_delete, vec!["dua_qunoot.mp3"]);
+    assert!(
+        !db.is_loved_recitation(0, None, None, Some("upload-123"))
+            .expect("is_loved false after cascade delete")
+    );
+    assert_eq!(db.list_favorite_surahs().expect("1 loved remains").len(), 1);
 }

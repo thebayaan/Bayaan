@@ -278,6 +278,7 @@ pub struct PracticeEngine {
     recited: Vec<(u16, u16, f32)>,
     flags: Vec<PracticeCorrectionFlag>,
     target_completed_at_ms: Option<u64>,
+    should_stop_reason: Option<PracticeStopReason>,
 }
 
 impl PracticeEngine {
@@ -350,7 +351,44 @@ impl PracticeEngine {
             recited: Vec::new(),
             flags: Vec::new(),
             target_completed_at_ms: None,
+            should_stop_reason: None,
         })
+    }
+
+    fn effective_timeout_ms(&self) -> u64 {
+        if self.target.timeout_ms == 0 {
+            PRACTICE_TIMEOUT_MS
+        } else {
+            self.target.timeout_ms
+        }
+    }
+
+    fn compute_stop_reason(&self, now_ms: u64) -> Option<PracticeStopReason> {
+        if let Some(done_at) = self.target_completed_at_ms
+            && now_ms.saturating_sub(done_at) >= COMPLETE_GRACE_MS
+        {
+            Some(PracticeStopReason::Completed)
+        } else if now_ms >= PRACTICE_MAX_MS {
+            Some(PracticeStopReason::Completed)
+        } else if !self.placed && now_ms >= self.effective_timeout_ms() {
+            Some(PracticeStopReason::NotFound)
+        } else {
+            None
+        }
+    }
+
+    /// Non-`None` once silence timeout (`PRACTICE_TIMEOUT_MS`), completion grace
+    /// (`COMPLETE_GRACE_MS`), or maximum duration (`PRACTICE_MAX_MS`) has been reached.
+    #[must_use]
+    pub fn should_stop_reason(&self) -> Option<PracticeStopReason> {
+        self.should_stop_reason
+    }
+
+    /// Returns `true` when the practice session timed out (`PRACTICE_TIMEOUT_MS`) without placing
+    /// any recitation.
+    #[must_use]
+    pub fn is_timed_out(&self) -> bool {
+        self.should_stop_reason == Some(PracticeStopReason::NotFound)
     }
 
     /// Current 1-based retry attempt number.
@@ -401,6 +439,7 @@ impl PracticeEngine {
         self.recited.clear();
         self.flags.clear();
         self.target_completed_at_ms = None;
+        self.should_stop_reason = None;
 
         if self.target.mode == PracticeMode::Correction
             && let Some(from) = self.target.from
@@ -425,16 +464,60 @@ impl PracticeEngine {
     }
 
     /// Pushes 16 kHz mono `i16` PCM samples and returns Tilawa `[1, 45, 80]` fbank windows.
+    ///
+    /// Also enforces `PRACTICE_TIMEOUT_MS` (default 25 s), `COMPLETE_GRACE_MS`, and
+    /// `PRACTICE_MAX_MS` on continuous silence when VAD emits zero Tilawa windows.
     pub fn push_pcm(&mut self, pcm: &[i16]) -> PcmStep {
         let fe = self.frontend.push_pcm(pcm);
+        let now_ms = self.frontend.audio_clock_ms();
         let mut word_updates = Vec::new();
         if fe.triggered_pause
             && let (Some(aligner), Some(session)) = (self.aligner.as_mut(), self.session.as_mut())
         {
             self.ev_scratch.clear();
             aligner.on_pause(&mut self.ev_scratch);
-            let now_ms = self.frontend.audio_clock_ms();
             session.apply(&self.ev_scratch, now_ms, &mut word_updates);
+            if !word_updates.is_empty() {
+                let snap = session.snapshot();
+                let mut per_ayah: Vec<(u16, u16, usize, usize, Vec<u16>)> = Vec::new();
+                for w in &snap {
+                    let entry = match per_ayah.last_mut() {
+                        Some(e) if e.0 == w.surah && e.1 == w.ayah => e,
+                        _ => {
+                            per_ayah.push((w.surah, w.ayah, 0, 0, Vec::new()));
+                            let last = per_ayah.len() - 1;
+                            &mut per_ayah[last]
+                        }
+                    };
+                    entry.2 += 1;
+                    if w.status == WordStatus::Revealed {
+                        entry.3 += 1;
+                        entry.4.push(w.word_in_ayah);
+                    }
+                }
+                for &(s, a, total, revealed, ref indices) in &per_ayah {
+                    if !indices.is_empty() {
+                        self.placed = true;
+                        self.current = Some((s, a));
+                    }
+                    let complete = total > 0
+                        && (revealed == total
+                            || (revealed * 4 >= total * 3
+                                && indices.last().copied().unwrap_or(0) as usize + 1 == total));
+                    if complete {
+                        let conf = revealed as f32 / total as f32;
+                        if self.record_recited_ayah(s, a, conf)
+                            && self.ends_target(s, a)
+                            && self.target_completed_at_ms.is_none()
+                        {
+                            self.target_completed_at_ms = Some(now_ms);
+                        }
+                    }
+                }
+            }
+        }
+        if self.should_stop_reason.is_none() {
+            self.should_stop_reason = self.compute_stop_reason(now_ms);
         }
         PcmStep {
             level: fe.level,
@@ -711,17 +794,10 @@ impl PracticeEngine {
             }
         }
 
-        let should_stop_reason = if let Some(done_at) = self.target_completed_at_ms
-            && now_ms.saturating_sub(done_at) >= COMPLETE_GRACE_MS
-        {
-            Some(PracticeStopReason::Completed)
-        } else if now_ms >= PRACTICE_MAX_MS {
-            Some(PracticeStopReason::Completed)
-        } else if !self.placed && now_ms >= self.target.timeout_ms {
-            Some(PracticeStopReason::NotFound)
-        } else {
-            None
-        };
+        let should_stop_reason = self
+            .should_stop_reason
+            .or_else(|| self.compute_stop_reason(now_ms));
+        self.should_stop_reason = should_stop_reason;
 
         PracticeUpdate {
             word_updates,

@@ -537,3 +537,51 @@ fn coordinator_dedup_progress_throttling_retry_backoff_and_orphan_sweep() {
     let _ = std::fs::remove_dir_all(&docs);
     let _ = std::fs::remove_dir_all(&caches);
 }
+
+#[test]
+fn cancelled_download_cannot_be_resurrected_by_late_completed_failed_or_started_callbacks() {
+    let docs = unique_temp_dir("cancel_no_resurrect");
+    let coord = DownloadCoordinator::new();
+    let plan = plan_qcf_font_download(&docs, 77).expect("plan p77");
+    let spec = plan.specs[0].clone();
+
+    coord.enqueue(spec.clone(), 1_000).expect("enqueue");
+    coord.mark_started(&spec.task_id, 1_010).expect("start");
+
+    // Cancel first, then simulate stale platform executor writing .part and calling on_completed / on_failed / mark_started.
+    let cancelled = coord.cancel(&spec.task_id, 1_020).expect("cancel");
+    assert_eq!(cancelled.state, DownloadState::Cancelled);
+
+    std::fs::create_dir_all(Path::new(&spec.part_path).parent().expect("parent")).expect("mkdir");
+    std::fs::write(&spec.part_path, b"late-payload-bytes").expect("write late part");
+
+    let (action, st_after_complete) = coord
+        .on_completed(&spec.task_id, Some(18), 1_030)
+        .expect("late on_completed");
+    assert!(matches!(
+        action,
+        DownloadCommitAction::DeleteCorruptAndFail { .. }
+    ));
+    assert_eq!(st_after_complete.state, DownloadState::Cancelled);
+    assert!(
+        !Path::new(&spec.final_path).exists(),
+        "late on_completed after cancel must not create final_path"
+    );
+    assert!(
+        !Path::new(&spec.part_path).exists(),
+        "late on_completed after cancel must clean up stray .part file"
+    );
+
+    let (decision, st_after_fail) = coord
+        .on_failed(&spec.task_id, Some(503), "io_commit", "late fail", 1_040)
+        .expect("late on_failed");
+    assert!(matches!(decision, DownloadRetryDecision::GiveUp { .. }));
+    assert_eq!(st_after_fail.state, DownloadState::Cancelled);
+
+    let st_after_start = coord
+        .mark_started(&spec.task_id, 1_050)
+        .expect("late mark_started");
+    assert_eq!(st_after_start.state, DownloadState::Cancelled);
+
+    let _ = std::fs::remove_dir_all(&docs);
+}

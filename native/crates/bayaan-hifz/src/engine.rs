@@ -8,10 +8,10 @@
 //! and run the ONNX Runtime forward pass on the pre-computed `[1, 45, 80]` (Tilawa) and
 //! `[1, T, 80]` (`quran-asr-small`) feature tensors returned by this pipeline.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::aligner::{AlignEvent, Aligner, AlignerConfig, MistakeEvent, MistakeKind};
+use crate::aligner::{AlignEvent, Aligner, AlignerConfig, MistakeEvent, MistakeKind, WordStatus};
 use crate::constants::{AlternativesTable, FollowerConstants, V1Constants};
 use crate::ctc::{CtcDecoder, DecodedToken, FRAME_MS};
 use crate::fbank::{self, Fbank, HOP, NUM_BINS, SAMPLE_RATE};
@@ -20,10 +20,12 @@ use crate::judge::{
     self, Answer, CHECK_QUEUE_CAP, CHECK_TIMEOUT_MS, JudgeOptions, LEAST_LETTERS,
     MAX_SKIPPED_WORDS_MARKED, MIN_MEL_FRAMES, MODEL_FRAME_SECONDS, SlicePlaces,
 };
-use crate::marks::{RecitationWordMark, RevealedThrough};
+use crate::marks::{RecitationWordMark, RevealedThrough, WordMarkKind, advance_revealed};
 use crate::reference::ReferenceIndex;
 use crate::ring::PcmRing;
-use crate::session::{HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState};
+use crate::session::{
+    AyahSummary, HifzMode, HifzSession, MistakeLogEntry, SessionSummary, WordState,
+};
 use crate::tokens::WORD_BOUNDARY;
 use crate::vad::{Vad, VadConfig};
 
@@ -192,6 +194,9 @@ const FREE_FOLLOW_MAX_AYAT: usize = 60;
 const FREE_FOLLOW_MIN_AYAT: usize = 10;
 /// Soft word cap for a free-recitation follow passage so snapshots remain lightweight.
 const FREE_FOLLOW_MAX_WORDS: usize = 1_500;
+/// Remaining unsettled-word runway before rolling a locked free-recitation passage window forward
+/// so streaming alignment never hits `aligner.settled >= n` and freezes past 60 ayahs / 1,500 words.
+const FREE_FOLLOW_EXTEND_MARGIN_WORDS: usize = 20;
 /// Maximum hypothesis phonemes buffered during free-recitation acquisition.
 const MAX_ACQUIRE_TOKENS: usize = 128;
 /// Maximum recent phonemes kept while locked in free-recitation mode for live relocation /
@@ -508,6 +513,106 @@ struct DeferredJudgeCheck {
     created_at_ms: u64,
 }
 
+/// Accumulated take-wide recitation history preserved across free-recitation Surah transitions,
+/// relocations, mid-take Basmala re-acquisitions, and automatic 60-ayah / 1,500-word window
+/// continuations so prior recited ayahs, mistakes, peeks, and Hide-Text progress are never wiped.
+#[derive(Debug, Default)]
+struct TakeArchive {
+    /// Settled/attempted word outcomes keyed by `(surah, ayah, word_in_ayah)`: `(status, peeked)`.
+    word_outcomes: HashMap<(u16, u16, u16), (WordStatus, bool)>,
+    /// First-seen order of archived `(surah, ayah)` pairs.
+    ayah_order: Vec<(u16, u16)>,
+    /// Total peek actions (`peek_words + peek_ayahs`) accumulated from archived segments.
+    peeks: u32,
+    /// Mistake log entries (active, resolved, and dismissed) archived from prior segments.
+    mistake_log: Vec<MistakeLogEntry>,
+    /// Visible/resolved canvas mistake marks archived from prior segments.
+    marks: Vec<RecitationWordMark>,
+    /// Monotonic `revealed_through` preserved across segment transitions.
+    revealed_through: Option<RevealedThrough>,
+}
+
+impl TakeArchive {
+    fn is_empty(&self) -> bool {
+        self.word_outcomes.is_empty()
+            && self.peeks == 0
+            && self.mistake_log.is_empty()
+            && self.marks.is_empty()
+            && self.revealed_through.is_none()
+    }
+
+    fn upsert_log_entry(&mut self, entry: MistakeLogEntry) {
+        let key = (
+            entry.surah,
+            entry.ayah,
+            entry.word_in_ayah,
+            entry.kind == MistakeKind::Added,
+        );
+        if let Some(existing) = self.mistake_log.iter_mut().find(|e| {
+            (
+                e.surah,
+                e.ayah,
+                e.word_in_ayah,
+                e.kind == MistakeKind::Added,
+            ) == key
+        }) {
+            *existing = entry;
+        } else {
+            self.mistake_log.push(entry);
+        }
+    }
+
+    fn upsert_mark(&mut self, mark: RecitationWordMark) {
+        let key = (
+            mark.surah,
+            mark.ayah,
+            mark.word,
+            mark.kind == WordMarkKind::Added,
+        );
+        if let Some(existing) = self.marks.iter_mut().find(|m| {
+            (m.surah, m.ayah, m.word, m.kind == WordMarkKind::Added) == key
+        }) {
+            *existing = mark;
+        } else {
+            self.marks.push(mark);
+        }
+    }
+
+    fn dismiss_coord(&mut self, surah: u16, ayah: u16, word_in_ayah: u16, added: bool) -> bool {
+        let mut changed = false;
+        for e in &mut self.mistake_log {
+            if e.surah == surah
+                && e.ayah == ayah
+                && e.word_in_ayah == word_in_ayah
+                && (e.kind == MistakeKind::Added) == added
+                && !e.dismissed
+            {
+                e.dismissed = true;
+                e.resolved = false;
+                changed = true;
+            }
+        }
+        let before = self.marks.len();
+        self.marks.retain(|m| {
+            !(m.surah == surah
+                && m.ayah == ayah
+                && m.word == word_in_ayah
+                && (m.kind == WordMarkKind::Added) == added)
+        });
+        if self.marks.len() != before {
+            changed = true;
+        }
+        if !added
+            && let Some((status, _)) = self.word_outcomes.get_mut(&(surah, ayah, word_in_ayah))
+            && matches!(*status, WordStatus::Mistake | WordStatus::Skipped)
+        {
+            *status = WordStatus::Revealed;
+            changed = true;
+        }
+        changed
+    }
+}
+
 /// Persistent whole-Quran free-recitation context retained across lock, relocation, and
 /// tracking-loss cycles (`@tilawa/core-v1` `tracker.js` parity).
 #[derive(Debug)]
@@ -519,6 +624,10 @@ struct FreeFollowContext {
     enable_second_look: bool,
     /// Rolling window of recent decoded tokens while locked (for mid-take Basmala & relocation).
     recent_tokens: Vec<DecodedToken>,
+    /// Tokens temporarily held while a mid-take Basmala prefix (`بِسْمِ...`) is streaming in, so
+    /// `Aligner::try_restart` cannot prematurely snap back to `1:1` and wipe earlier ayahs before
+    /// the full Basmala completes (`drop_lock_to_acquire`). Flushed immediately if speech diverges.
+    pending_basmala_tokens: Vec<DecodedToken>,
     /// Candidate distant `(surah, ayah)` seen while local fit is weak, and consecutive hit streak.
     relocate_candidate: Option<(u16, u16)>,
     relocate_streak: u8,
@@ -594,6 +703,8 @@ pub struct HifzPipeline {
     ctc: CtcDecoder,
     aligner: Aligner,
     session: HifzSession,
+    /// Take-wide archived progress from earlier locked segments in free-recitation mode.
+    take_archive: TakeArchive,
     /// Persistent whole-Quran free-recitation context (retained after lock for live relocation
     /// and tracking-loss recovery; `None` for fixed-passage sessions).
     free_follow: Option<FreeFollowContext>,
@@ -679,6 +790,7 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
+            take_archive: TakeArchive::default(),
             free_follow: None,
             acquire: None,
             tok_scratch: Vec::with_capacity(64),
@@ -731,6 +843,7 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
+            take_archive: TakeArchive::default(),
             free_follow: None,
             acquire: None,
             tok_scratch: Vec::with_capacity(64),
@@ -791,6 +904,7 @@ impl HifzPipeline {
             ctc: CtcDecoder::new(),
             aligner,
             session,
+            take_archive: TakeArchive::default(),
             free_follow: Some(FreeFollowContext {
                 index: identify_index,
                 hint: resolved_hint,
@@ -798,6 +912,7 @@ impl HifzPipeline {
                 hide_text,
                 enable_second_look,
                 recent_tokens: Vec::with_capacity(MAX_RECENT_LOCKED_TOKENS),
+                pending_basmala_tokens: Vec::with_capacity(32),
                 relocate_candidate: None,
                 relocate_streak: 0,
             }),
@@ -937,10 +1052,140 @@ impl HifzPipeline {
         self.session.snapshot()
     }
 
-    /// Current session summary.
+    /// Current session summary (combining any archived prior segments from the same free-recitation
+    /// take with the currently active passage segment so Surah transitions and window continuations
+    /// never lose previously recited ayahs, mistakes, or peeks).
     #[must_use]
     pub fn summary(&self) -> SessionSummary {
-        self.session.summary()
+        if self.take_archive.is_empty() {
+            return self.session.summary();
+        }
+        let mut word_outcomes = self.take_archive.word_outcomes.clone();
+        let mut ayah_order = self.take_archive.ayah_order.clone();
+        let mut seen_ayahs: HashSet<(u16, u16)> = ayah_order.iter().copied().collect();
+        let mut live_ayahs: HashSet<(u16, u16)> = HashSet::new();
+
+        for i in 0..self.session.len() {
+            let st = self.session.state(i);
+            live_ayahs.insert((st.surah, st.ayah));
+            if matches!(
+                st.status,
+                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
+            ) {
+                word_outcomes.insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+                if seen_ayahs.insert((st.surah, st.ayah)) {
+                    ayah_order.push((st.surah, st.ayah));
+                }
+            }
+        }
+
+        let mut per_ayah_words: HashMap<(u16, u16), Vec<(WordStatus, bool)>> = HashMap::new();
+        let (mut clean, mut peeked, mut wrong, mut skipped) = (0u32, 0u32, 0u32, 0u32);
+        for (&(surah, ayah, _), &(status, is_peeked)) in &word_outcomes {
+            match status {
+                WordStatus::Revealed if is_peeked => peeked += 1,
+                WordStatus::Revealed => clean += 1,
+                WordStatus::Mistake => wrong += 1,
+                WordStatus::Skipped => skipped += 1,
+                _ => {}
+            }
+            per_ayah_words
+                .entry((surah, ayah))
+                .or_default()
+                .push((status, is_peeked));
+        }
+
+        let mut ayahs = Vec::with_capacity(ayah_order.len());
+        let mut archived_only_words = 0u32;
+        for (surah, ayah) in ayah_order {
+            let Some(entries) = per_ayah_words.get(&(surah, ayah)) else {
+                continue;
+            };
+            let ayah_words = self
+                .reference
+                .words_in_ayah(surah, ayah)
+                .unwrap_or(entries.len() as u16)
+                .max(entries.len() as u16);
+            if !live_ayahs.contains(&(surah, ayah)) {
+                archived_only_words = archived_only_words.saturating_add(u32::from(ayah_words));
+            }
+            let (mut a_correct, mut a_mistakes, mut a_peeked) = (0u16, 0u16, 0u16);
+            for &(status, is_peeked) in entries {
+                match status {
+                    WordStatus::Revealed if is_peeked => a_peeked = a_peeked.saturating_add(1),
+                    WordStatus::Revealed => a_correct = a_correct.saturating_add(1),
+                    WordStatus::Mistake | WordStatus::Skipped => {
+                        a_mistakes = a_mistakes.saturating_add(1)
+                    }
+                    _ => {}
+                }
+            }
+            if a_correct + a_mistakes + a_peeked > 0 {
+                ayahs.push(AyahSummary {
+                    surah,
+                    ayah,
+                    words: ayah_words,
+                    correct: a_correct,
+                    mistakes: a_mistakes,
+                    peeked: a_peeked,
+                });
+            }
+        }
+
+        let attempted = clean + peeked + wrong + skipped;
+        let total_words = (self.session.len() as u32)
+            .saturating_add(archived_only_words)
+            .max(attempted);
+        let accuracy_percent = if attempted == 0 {
+            0.0
+        } else {
+            (clean as f32 + 0.5 * peeked as f32) / attempted as f32 * 100.0
+        };
+        let progress = if total_words == 0 {
+            0.0
+        } else {
+            (attempted as f32 / total_words as f32).clamp(0.0, 1.0)
+        };
+
+        let mut combined_log: Vec<MistakeLogEntry> = self
+            .take_archive
+            .mistake_log
+            .iter()
+            .filter(|e| !e.dismissed)
+            .copied()
+            .collect();
+        for &e in self.session.all_log_entries() {
+            let key = (e.surah, e.ayah, e.word_in_ayah, e.kind == MistakeKind::Added);
+            if e.dismissed {
+                combined_log.retain(|x| {
+                    (x.surah, x.ayah, x.word_in_ayah, x.kind == MistakeKind::Added) != key
+                });
+                continue;
+            }
+            if let Some(slot) = combined_log.iter_mut().find(|x| {
+                (x.surah, x.ayah, x.word_in_ayah, x.kind == MistakeKind::Added) == key
+            }) {
+                *slot = e;
+            } else {
+                combined_log.push(e);
+            }
+        }
+
+        SessionSummary {
+            total_words,
+            attempted,
+            correct: clean,
+            wrong,
+            skipped,
+            peeks: self
+                .take_archive
+                .peeks
+                .saturating_add(self.session.peek_count()),
+            accuracy_percent,
+            progress,
+            ayahs,
+            mistake_log: combined_log,
+        }
     }
 
     /// Current masking mode.
@@ -958,7 +1203,14 @@ impl HifzPipeline {
     /// Current forward reveal cursor (`reveal.ts::RevealedThrough`).
     #[must_use]
     pub fn revealed_through(&self) -> Option<RevealedThrough> {
-        self.session.revealed_through()
+        match (
+            self.take_archive.revealed_through,
+            self.session.revealed_through(),
+        ) {
+            (Some(a), Some(b)) => Some(advance_revealed(Some(a), b)),
+            (Some(a), None) => Some(a),
+            (None, b) => b,
+        }
     }
 
     /// Current `(surah, ayah, word_in_ayah)` of the active recitation cursor (`None` while
@@ -971,10 +1223,60 @@ impl HifzPipeline {
         self.session.current_verse_location()
     }
 
-    /// Active visible mistake marks for canvas rendering & `mark_at_char`.
+    /// Active visible mistake marks for canvas rendering & `mark_at_char` (preserving marks from
+    /// earlier locked segments in the same free-recitation take).
     #[must_use]
     pub fn active_marks(&self) -> Vec<RecitationWordMark> {
-        self.session.active_marks()
+        if self.take_archive.marks.is_empty() {
+            return self.session.active_marks();
+        }
+        let mut dismissed_keys: HashSet<(u16, u16, u16, bool)> = self
+            .take_archive
+            .mistake_log
+            .iter()
+            .filter(|e| e.dismissed)
+            .map(|e| (e.surah, e.ayah, e.word_in_ayah, e.kind == MistakeKind::Added))
+            .collect();
+        for e in self.session.all_log_entries() {
+            if e.dismissed {
+                dismissed_keys.insert((
+                    e.surah,
+                    e.ayah,
+                    e.word_in_ayah,
+                    e.kind == MistakeKind::Added,
+                ));
+            }
+        }
+        let mut out: Vec<RecitationWordMark> = self
+            .take_archive
+            .marks
+            .iter()
+            .filter(|m| !dismissed_keys.contains(&(m.surah, m.ayah, m.word, m.kind == WordMarkKind::Added)))
+            .copied()
+            .collect();
+        for m in self.session.active_marks() {
+            let key = (m.surah, m.ayah, m.word, m.kind == WordMarkKind::Added);
+            if dismissed_keys.contains(&key) {
+                continue;
+            }
+            if let Some(slot) = out
+                .iter_mut()
+                .find(|x| (x.surah, x.ayah, x.word, x.kind == WordMarkKind::Added) == key)
+            {
+                *slot = m;
+            } else {
+                out.push(m);
+            }
+        }
+        out.sort_by(|a, b| {
+            (a.surah, a.ayah, a.word, a.kind == WordMarkKind::Added).cmp(&(
+                b.surah,
+                b.ayah,
+                b.word,
+                b.kind == WordMarkKind::Added,
+            ))
+        });
+        out
     }
 
     /// Toggles the single `origin/develop` `recitationHideText` boolean.
@@ -1061,16 +1363,23 @@ impl HifzPipeline {
             .dismiss_kind(word_index, added, &mut self.ev_scratch);
         let mut diff = self.apply_events();
         let mut extra_updates = Vec::new();
-        if self
+        let dismissed_live = self
             .session
-            .dismiss_mistake_with_kind(word_index, added, &mut extra_updates)
-        {
+            .dismiss_mistake_with_kind(word_index, added, &mut extra_updates);
+        let dismissed_archive = if (word_index as usize) < self.session.len() {
+            let st = self.session.state(word_index as usize);
+            self.take_archive
+                .dismiss_coord(st.surah, st.ayah, st.word_in_ayah, added)
+        } else {
+            false
+        };
+        if dismissed_live || dismissed_archive {
             for u in extra_updates {
                 if !diff.word_updates.iter().any(|w| w.index == u.index) {
                     diff.word_updates.push(u);
                 }
             }
-            diff.summary = self.session.summary();
+            diff.summary = self.summary();
         }
         diff
     }
@@ -1084,8 +1393,7 @@ impl HifzPipeline {
             .any(|c| c.word_index == word_index && !c.kind.is_added())
             || self
                 .session
-                .summary()
-                .mistake_log
+                .all_log_entries()
                 .iter()
                 .any(|e| e.index == word_index && e.kind != MistakeKind::Added && !e.dismissed);
         self.dismiss_mistake_with_kind(word_index, !has_regular)
@@ -1094,7 +1402,22 @@ impl HifzPipeline {
     /// Returns all mistakes explicitly dismissed by the reader during this take.
     #[must_use]
     pub fn dismissed_mistakes(&self) -> Vec<MistakeLogEntry> {
-        self.session.dismissed_mistakes()
+        let mut out: Vec<MistakeLogEntry> = self
+            .take_archive
+            .mistake_log
+            .iter()
+            .filter(|e| e.dismissed)
+            .copied()
+            .collect();
+        for e in self.session.dismissed_mistakes() {
+            let key = (e.surah, e.ayah, e.word_in_ayah, e.kind == MistakeKind::Added);
+            if !out.iter().any(|x| {
+                (x.surah, x.ayah, x.word_in_ayah, x.kind == MistakeKind::Added) == key
+            }) {
+                out.push(e);
+            }
+        }
+        out
     }
 
     /// Pushes raw 16 kHz mono `i16` PCM samples from the microphone at monotonic wall clock `now_ms`.
@@ -1150,7 +1473,7 @@ impl HifzPipeline {
                 }
                 if self.aligner.last_avg_cost() > 0.56 && self.aligner.last_exact_fraction() < 0.44
                 {
-                    let _ = self.drop_lock_to_acquire(false);
+                    let _ = self.drop_lock_to_acquire(None);
                     return PcmStep {
                         level: fe.level,
                         is_speech: fe.is_speech,
@@ -1163,6 +1486,7 @@ impl HifzPipeline {
                 }
             }
             self.ev_scratch.clear();
+            self.flush_pending_basmala_into_aligner();
             self.aligner.on_pause(&mut self.ev_scratch);
             let audio_ms = self.audio_clock_ms();
             self.record_timeline_events(audio_ms);
@@ -1170,6 +1494,10 @@ impl HifzPipeline {
                 .apply(&self.ev_scratch, audio_ms, &mut word_updates);
             self.enqueue_suspects_from_events();
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, true);
+            if let Some(roll_diff) = self.maybe_extend_free_follow_window() {
+                word_updates = roll_diff.word_updates;
+                judge_requests = roll_diff.judge_requests;
+            }
         } else if !self.deferred_checks.is_empty() {
             self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, false);
         }
@@ -1214,9 +1542,7 @@ impl HifzPipeline {
         let mut promoted_reqs = Vec::new();
         if !self.deferred_checks.is_empty() {
             let hold_budget_ms =
-                (f64::from(self.follower_constants.second_judge.hold_seconds) * 1000.0).round()
-                    as u64
-                    + 1_500;
+                (self.follower_constants.second_judge.hold_seconds * 1000.0).round() as u64 + 1_500;
             let skipped_budget_ms =
                 (self.v1_constants.skipped.after_seconds * 1000.0).round() as u64 + 1_500;
             let first_word_budget_ms =
@@ -1250,7 +1576,7 @@ impl HifzPipeline {
                 new_mistakes: Vec::new(),
                 judge_requests: promoted_reqs,
                 restarted_at: None,
-                summary: self.session.summary(),
+                summary: self.summary(),
             };
         }
         self.ev_scratch.clear();
@@ -1314,21 +1640,41 @@ impl HifzPipeline {
             None
         };
         let at_expected_basmala = matches!(prev_loc, Some((1, 1, _)) | Some((27, 30, _)));
+        let mut align_tokens: Option<Vec<DecodedToken>> = None;
         if self.free_follow.is_some() && !self.tok_scratch.is_empty() {
             self.record_recent_locked_tokens();
             // 1. Mid-take Basmala while locked (e.g. reader finished a Surah or switched Surahs
             //    and said Basmala): check BEFORE `aligner.push_tokens` so `try_restart` cannot
-            //    snap back to passage index 0 (`1:1`) and hide the Basmala (`tracker.js:1236-1247`).
+            //    snap back to passage index 0 (`1:1`) and wipe earlier ayahs (`tracker.js:1236-1247`).
             //    Skip when currently positioned on `1:1` (reciting Fatihah's opening Basmala) or
             //    `27:30` (the only non-1:1 ayah in the Quran containing Basmala).
-            if !at_expected_basmala && self.recent_tail_ends_with_basmala() {
+            if !at_expected_basmala
+                && let Some(basmala_start) = self.recent_tail_ends_with_basmala()
+            {
                 self.ev_scratch.clear();
-                return self.drop_lock_to_acquire(true);
+                return self.drop_lock_to_acquire(Some(basmala_start));
+            }
+            if !at_expected_basmala {
+                let to_align = self.filter_or_hold_basmala_prefix();
+                if to_align.is_empty() {
+                    return self.noop_step_diff();
+                }
+                align_tokens = Some(to_align);
+            }
+            // Safety rollover BEFORE feeding incoming tokens if the previous window already hit
+            // `settled >= word_count` (ensuring `aligner.rs:777` never discards incoming tokens).
+            if self.aligner.word_count() > 0 && self.aligner.settled() >= self.aligner.word_count()
+            {
+                let _ = self.maybe_extend_free_follow_window();
             }
         }
         self.ev_scratch.clear();
-        self.aligner
-            .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
+        if let Some(ref toks) = align_tokens {
+            self.aligner.push_tokens(toks, &mut self.ev_scratch);
+        } else {
+            self.aligner
+                .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
+        }
         if self.free_follow.is_some() {
             if at_expected_basmala
                 && !matches!(
@@ -1345,9 +1691,9 @@ impl HifzPipeline {
                 if let Some(reloc_diff) = self.try_relocate_locked(false) {
                     return reloc_diff;
                 }
-                if self.aligner.is_severely_mismatched() {
+                if !self.is_near_free_follow_window_end() && self.aligner.is_severely_mismatched() {
                     self.ev_scratch.clear();
-                    return self.drop_lock_to_acquire(false);
+                    return self.drop_lock_to_acquire(None);
                 }
             } else if self.aligner.last_avg_cost() <= 0.40
                 && let Some(ff) = self.free_follow.as_mut()
@@ -1356,7 +1702,16 @@ impl HifzPipeline {
                 ff.relocate_streak = 0;
             }
         }
-        self.apply_events()
+        let diff = self.apply_events();
+        if let Some(mut roll_diff) = self.maybe_extend_free_follow_window() {
+            if !diff.new_mistakes.is_empty() {
+                let mut merged = diff.new_mistakes;
+                merged.extend(roll_diff.new_mistakes);
+                roll_diff.new_mistakes = merged;
+            }
+            return roll_diff;
+        }
+        diff
     }
 
     fn noop_step_diff(&self) -> StepDiff {
@@ -1365,7 +1720,7 @@ impl HifzPipeline {
             new_mistakes: Vec::new(),
             judge_requests: Vec::new(),
             restarted_at: None,
-            summary: self.session.summary(),
+            summary: self.summary(),
         }
     }
 
@@ -1832,7 +2187,7 @@ impl HifzPipeline {
             new_mistakes: Vec::new(),
             judge_requests: vec![req.clone()],
             restarted_at: None,
-            summary: self.session.summary(),
+            summary: self.summary(),
         };
         JudgeStep {
             diff,
@@ -2208,6 +2563,7 @@ impl HifzPipeline {
             return diff;
         }
         self.ev_scratch.clear();
+        self.flush_pending_basmala_into_aligner();
         if !self.tok_scratch.is_empty() {
             self.aligner
                 .push_tokens(&self.tok_scratch, &mut self.ev_scratch);
@@ -2236,7 +2592,7 @@ impl HifzPipeline {
         let mut basmala_start = None;
         let mut saw_istiadha = false;
 
-        for _ in 0..2 {
+        for _ in 0..3 {
             let rem = &hyp_ids[offset..];
             if !saw_istiadha
                 && !istiadha.is_empty()
@@ -2247,8 +2603,7 @@ impl HifzPipeline {
                 saw_istiadha = true;
                 continue;
             }
-            if basmala_start.is_none()
-                && !basmala.is_empty()
+            if !basmala.is_empty()
                 && let Some((_, end)) =
                     align_prefix_phrase(&basmala, rem, FREE_BASMALA_PREFIX_MAX_COST)
             {
@@ -2310,16 +2665,112 @@ impl HifzPipeline {
         }
     }
 
-    fn recent_tail_ends_with_basmala(&self) -> bool {
-        let Some(ff) = self.free_follow.as_ref() else {
-            return false;
-        };
+    fn recent_tail_ends_with_basmala(&self) -> Option<usize> {
+        let ff = self.free_follow.as_ref()?;
         let basmala = self.basmala_phonemes();
         if basmala.is_empty() || ff.recent_tokens.len() * 3 < basmala.len() * 2 {
-            return false;
+            return None;
         }
         let ids: Vec<u8> = ff.recent_tokens.iter().map(|t| t.id).collect();
-        align_suffix_phrase(&basmala, &ids, 0.28).is_some()
+        align_suffix_phrase(&basmala, &ids, 0.28).map(|(_, start)| start)
+    }
+
+    fn next_words_start_with_bism(&self) -> bool {
+        let basmala = self.basmala_phonemes();
+        if basmala.len() < 4 {
+            return false;
+        }
+        let bism_prefix = &basmala[..4];
+        let cursor = self.aligner.cursor();
+        let n = self.aligner.word_count();
+        for w in cursor..(cursor + 2).min(n) {
+            let form = self
+                .reference
+                .primary_form(self.aligner.first_global() + w as u32);
+            if form.len() >= 4 && form[..4] == *bism_prefix {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn matches_basmala_prefix(basmala: &[u8], cand_ids: &[u8]) -> bool {
+        if basmala.len() < 4 || cand_ids.len() < 3 || cand_ids.len() > basmala.len() + 2 {
+            return false;
+        }
+        if cand_ids.len() == 3 {
+            cand_ids == &basmala[..3]
+        } else {
+            align_prefix_phrase(cand_ids, basmala, 0.30).is_some()
+        }
+    }
+
+    fn flush_pending_basmala_into_aligner(&mut self) {
+        let held = self
+            .free_follow
+            .as_mut()
+            .map(|ff| std::mem::take(&mut ff.pending_basmala_tokens))
+            .unwrap_or_default();
+        if !held.is_empty() {
+            self.aligner.push_tokens(&held, &mut self.ev_scratch);
+        }
+    }
+
+    /// Holds streaming mid-take Basmala prefix tokens (`بِسْمِ...`) until the full Basmala
+    /// completes (triggering `drop_lock_to_acquire`) or speech diverges (flushing immediately
+    /// into `aligner`). Prevents `Aligner::try_restart` on `1:1..` from snapping back to index 0
+    /// mid-Basmala and wiping earlier recited ayahs.
+    fn filter_or_hold_basmala_prefix(&mut self) -> Vec<DecodedToken> {
+        let basmala = self.basmala_phonemes();
+        if basmala.len() < 4 {
+            return self.tok_scratch.clone();
+        }
+        let incoming: Vec<DecodedToken> = self
+            .tok_scratch
+            .iter()
+            .copied()
+            .filter(|t| t.id != WORD_BOUNDARY)
+            .collect();
+        if incoming.is_empty() {
+            return Vec::new();
+        }
+        let expecting_bism = self.next_words_start_with_bism();
+        let Some(ff) = self.free_follow.as_mut() else {
+            return incoming;
+        };
+
+        if !ff.pending_basmala_tokens.is_empty() {
+            for &t in &incoming {
+                if let Some(last) = ff.pending_basmala_tokens.last_mut()
+                    && last.id == t.id
+                    && t.start_frame.saturating_sub(last.end_frame) <= 3
+                {
+                    last.end_frame = t.end_frame;
+                    last.conf = last.conf.max(t.conf);
+                    continue;
+                }
+                ff.pending_basmala_tokens.push(t);
+            }
+            let cand_ids: Vec<u8> = ff.pending_basmala_tokens.iter().map(|t| t.id).collect();
+            if Self::matches_basmala_prefix(&basmala, &cand_ids) {
+                return Vec::new();
+            }
+            return std::mem::take(&mut ff.pending_basmala_tokens);
+        }
+
+        if expecting_bism {
+            return incoming;
+        }
+        for s in 0..incoming.len() {
+            if incoming[s].id == basmala[0] && incoming.len() - s >= 3 {
+                let cand_ids: Vec<u8> = incoming[s..].iter().map(|t| t.id).collect();
+                if Self::matches_basmala_prefix(&basmala, &cand_ids) {
+                    ff.pending_basmala_tokens.extend_from_slice(&incoming[s..]);
+                    return incoming[..s].to_vec();
+                }
+            }
+        }
+        incoming
     }
 
     fn is_clear_winner(&self, ranked: &[crate::identify::VerifiedSpan], finishing: bool) -> bool {
@@ -2331,8 +2782,7 @@ impl HifzPipeline {
         }
         let twins = self.reference.identical_ayat_of(best.surah, best.ayah);
         let second_non_twin = ranked.iter().skip(1).find(|c| {
-            !(c.surah == best.surah && c.ayah == best.ayah)
-                && !twins.contains(&(c.surah, c.ayah))
+            (c.surah, c.ayah) != (best.surah, best.ayah) && !twins.contains(&(c.surah, c.ayah))
         });
         second_non_twin.is_none_or(|s| best.tie_score - s.tie_score >= FREE_MIN_SEPARATION)
     }
@@ -2577,7 +3027,8 @@ impl HifzPipeline {
             12usize.min(all_ids.len()),
         ];
 
-        let mut best_match: Option<((u16, u16), u16, usize, f32, usize)> = None;
+        type RelocMatch = ((u16, u16), u16, usize, f32, usize);
+        let mut best_match: Option<RelocMatch> = None;
         for &tail_len in &candidate_lens {
             if tail_len < 10 || tail_len > all_ids.len() {
                 continue;
@@ -2685,6 +3136,7 @@ impl HifzPipeline {
         if let Some(ff) = self.free_follow.as_mut() {
             ff.relocate_candidate = None;
             ff.relocate_streak = 0;
+            ff.pending_basmala_tokens.clear();
             ff.recent_tokens = replay.to_vec();
         }
         let mut diff = self.lock_onto_ayah(
@@ -2698,17 +3150,144 @@ impl HifzPipeline {
         Some(diff)
     }
 
+    /// Archives all settled/attempted words, mistakes, dismissed entries, peeks, active marks, and
+    /// monotonic `revealed_through` from the current `self.session` into `self.take_archive`
+    /// before switching segments (mid-take Basmala, Surah relocation, or window continuation).
+    fn archive_current_session(&mut self) {
+        if let Some(r) = self.session.revealed_through() {
+            self.take_archive.revealed_through = Some(advance_revealed(
+                self.take_archive.revealed_through,
+                r,
+            ));
+        }
+        if self.session.is_empty() {
+            return;
+        }
+        for i in 0..self.session.len() {
+            let st = self.session.state(i);
+            if matches!(
+                st.status,
+                WordStatus::Revealed | WordStatus::Mistake | WordStatus::Skipped
+            ) {
+                if !self.take_archive.ayah_order.contains(&(st.surah, st.ayah)) {
+                    self.take_archive.ayah_order.push((st.surah, st.ayah));
+                }
+                self.take_archive
+                    .word_outcomes
+                    .insert((st.surah, st.ayah, st.word_in_ayah), (st.status, st.peeked));
+            }
+        }
+        self.take_archive.peeks = self
+            .take_archive
+            .peeks
+            .saturating_add(self.session.peek_count());
+        for &entry in self.session.all_log_entries() {
+            self.take_archive.upsert_log_entry(entry);
+            if entry.dismissed {
+                self.take_archive.dismiss_coord(
+                    entry.surah,
+                    entry.ayah,
+                    entry.word_in_ayah,
+                    entry.kind == MistakeKind::Added,
+                );
+            }
+        }
+        for mark in self.session.active_marks() {
+            self.take_archive.upsert_mark(mark);
+        }
+    }
+
+    fn is_near_free_follow_window_end(&self) -> bool {
+        if self.free_follow.is_none() || self.acquire.is_some() {
+            return false;
+        }
+        let n = self.aligner.word_count();
+        if n == 0 {
+            return false;
+        }
+        let end_global = self.aligner.first_global() + n as u32;
+        if end_global >= self.reference.word_count() as u32 {
+            return false;
+        }
+        let settled = self.aligner.settled();
+        let remaining = n.saturating_sub(settled);
+        let margin = FREE_FOLLOW_EXTEND_MARGIN_WORDS.min(n / 2).max(1);
+        settled > 0 && remaining <= margin
+    }
+
+    /// Automatically extends a locked free-recitation follow-along session onto the next Quran
+    /// window when `aligner.settled()` nears or reaches the end of the current 60-ayah / 1,500-word
+    /// window, archiving prior progress and replaying any pending hypothesis tail so tracking
+    /// never freezes across long continuous recitations.
+    fn maybe_extend_free_follow_window(&mut self) -> Option<StepDiff> {
+        if !self.is_near_free_follow_window_end() {
+            return None;
+        }
+        let n = self.aligner.word_count();
+        let first_global = self.aligner.first_global();
+        let end_global = first_global + n as u32;
+        let settled = self.aligner.settled();
+        let remaining = n.saturating_sub(settled);
+
+        // If we still have comfortable runway (> 8 words) and second-look checks are in flight,
+        // wait briefly so the judge can finalize them naturally before rolling the window.
+        if remaining > 8 && (!self.pending_checks.is_empty() || !self.deferred_checks.is_empty()) {
+            return None;
+        }
+
+        let (target_ayah, start_word_in_ayah) = if settled < n {
+            let wref = self.reference.word_ref(first_global + settled as u32)?;
+            if self.first_take_ayah == Some((wref.surah, wref.ayah)) {
+                return None;
+            }
+            ((wref.surah, wref.ayah), wref.word_in_ayah)
+        } else {
+            let wref = self.reference.word_ref(end_global)?;
+            ((wref.surah, wref.ayah), 0)
+        };
+
+        // Finalize any still-open judge checks on the outgoing window before archiving so real
+        // mistakes near the boundary are preserved (while soft-held suspects release cleanly).
+        if !self.deferred_checks.is_empty() || !self.pending_checks.is_empty() {
+            let _ = self.fail_open_all_pending();
+        }
+
+        let pending_tokens = self.aligner.pending_hyp_tokens();
+        let (hide_text, enable_second_look) = self
+            .free_follow
+            .as_ref()
+            .map(|f| (f.hide_text, f.enable_second_look))
+            .unwrap_or((self.session.is_hide_text(), false));
+        if let Some(ff) = self.free_follow.as_mut() {
+            ff.relocate_candidate = None;
+            ff.relocate_streak = 0;
+        }
+        Some(self.lock_onto_ayah(
+            target_ayah,
+            start_word_in_ayah,
+            &pending_tokens,
+            hide_text,
+            enable_second_look,
+        ))
+    }
+
     /// Drops lock cleanly back into `"Finding your place…"` acquiring state after tracking loss
-    /// or a mid-take Surah-boundary Basmala, cancelling untrustworthy pending suspects from the
-    /// misfit window (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`).
-    fn drop_lock_to_acquire(&mut self, saw_basmala: bool) -> StepDiff {
+    /// or a mid-take Surah-boundary Basmala, archiving all prior take progress and cancelling
+    /// untrustworthy pending suspects from the misfit window
+    /// (`RecitationTrackingService.ts::dropWhatTheReaderLeftBehind`).
+    fn drop_lock_to_acquire(&mut self, basmala_start: Option<usize>) -> StepDiff {
+        self.archive_current_session();
+        let saw_basmala = basmala_start.is_some();
         let (hide_text, enable_second_look, seed_tokens) = if let Some(ff) = self.free_follow.as_mut()
         {
             ff.relocate_candidate = None;
             ff.relocate_streak = 0;
-            let seed = if saw_basmala {
+            ff.pending_basmala_tokens.clear();
+            let seed = if let Some(start) = basmala_start {
+                let slice_start = start.min(ff.recent_tokens.len());
+                let basmala_toks = ff.recent_tokens[slice_start..].to_vec();
                 ff.recent_tokens.clear();
-                Vec::new()
+                basmala_toks
             } else {
                 let keep = ff.recent_tokens.len().min(24);
                 let start = ff.recent_tokens.len() - keep;
@@ -2727,6 +3306,8 @@ impl HifzPipeline {
         };
         self.aligner = Aligner::new(Arc::clone(&self.reference), 0, 0, align_cfg);
         self.session = HifzSession::new_follow(&self.reference, 0, 0, hide_text);
+        self.session
+            .set_revealed_through(self.take_archive.revealed_through);
         self.ayah_entered_s.clear();
         self.word_times_s.clear();
         self.timeline_path.clear();
@@ -2770,6 +3351,7 @@ impl HifzPipeline {
         };
         if let Some(ff) = self.free_follow.as_mut() {
             ff.recent_tokens.clear();
+            ff.pending_basmala_tokens.clear();
             let keep = replay.len().min(MAX_RECENT_LOCKED_TOKENS);
             ff.recent_tokens
                 .extend_from_slice(&replay[replay.len() - keep..]);
@@ -2814,6 +3396,8 @@ impl HifzPipeline {
             return self.noop_step_diff();
         };
 
+        self.archive_current_session();
+
         let align_cfg = AlignerConfig {
             check_mistakes: self.check_mistakes,
             hold_for_judge: self.check_mistakes && enable_second_look,
@@ -2821,10 +3405,14 @@ impl HifzPipeline {
             ..AlignerConfig::default()
         };
         self.aligner = Aligner::new(Arc::clone(&self.reference), first, end, align_cfg);
-        if start_word_in_ayah > 0 {
-            self.aligner.anchor_settled_at(usize::from(start_word_in_ayah));
-        }
         self.session = HifzSession::new_follow(&self.reference, first, end, hide_text);
+        if start_word_in_ayah > 0 {
+            let anchor = usize::from(start_word_in_ayah);
+            self.aligner.anchor_settled_at(anchor);
+            self.session.anchor_at(anchor);
+        }
+        self.session
+            .set_revealed_through(self.take_archive.revealed_through);
         self.ayah_entered_s.clear();
         self.word_times_s.clear();
         self.timeline_path.clear();
@@ -3080,7 +3668,7 @@ impl HifzPipeline {
     }
 
     fn apply_events_with_force(&mut self, force_deferred: bool) -> StepDiff {
-        let prev_log_len = self.session.summary().mistake_log.len();
+        let prev_live_log_len = self.session.active_log_len();
         let audio_ms = self.audio_clock_ms();
         self.record_timeline_events(audio_ms);
         let mut word_updates = Vec::new();
@@ -3115,12 +3703,18 @@ impl HifzPipeline {
             .apply(&self.ev_scratch, audio_ms, &mut word_updates);
         self.enqueue_suspects_from_events();
         self.promote_deferred_judge_checks(&mut word_updates, &mut judge_requests, force_deferred);
-        let summary = self.session.summary();
-        let new_mistakes = summary
-            .mistake_log
-            .get(prev_log_len..)
+        let live_mistakes: Vec<MistakeLogEntry> = self
+            .session
+            .all_log_entries()
+            .iter()
+            .filter(|e| !e.dismissed)
+            .copied()
+            .collect();
+        let new_mistakes = live_mistakes
+            .get(prev_live_log_len..)
             .unwrap_or(&[])
             .to_vec();
+        let summary = self.summary();
         StepDiff {
             word_updates,
             new_mistakes,
@@ -3228,7 +3822,7 @@ impl HifzPipeline {
                             .map(|p| self.mark_time_s(p, t_from_frames))
                             .unwrap_or(t_from_frames)
                             .min(audio_s);
-                        base_t + f64::from(self.follower_constants.second_judge.hold_seconds)
+                        base_t + self.follower_constants.second_judge.hold_seconds
                     }
                 };
                 (target_s * SAMPLE_RATE as f64).round().max(0.0) as usize
@@ -4369,6 +4963,402 @@ mod tests {
             pipe.judge_stats().failed_open,
             0,
             "promoted deferred check must still wait for quran-asr-small rather than failing open"
+        );
+    }
+
+    /// Helper building a valid `ref-v3.json` corpus with `num_ayahs` distinct ayahs of
+    /// `words_per_ayah` phonetically distinct words each (for D3-11 window rollover tests).
+    fn synthetic_long_corpus_json(surah: u16, num_ayahs: u16, words_per_ayah: usize) -> Vec<u8> {
+        const CONS: [char; 12] = ['ب', 'ج', 'د', 'ر', 'ف', 'ل', 'م', 'ن', 'و', 'ي', 'ح', 'ك'];
+        const VOWS: [char; 3] = ['a', 'i', 'u'];
+        let mut ayahs_json = Vec::with_capacity(usize::from(num_ayahs));
+        for a in 1..=num_ayahs {
+            let mut w_list = Vec::with_capacity(words_per_ayah);
+            let mut p_parts = Vec::with_capacity(words_per_ayah);
+            let mut offsets = Vec::with_capacity(words_per_ayah);
+            let mut cursor = 0usize;
+            for w in 0..words_per_ayah {
+                let code = usize::from(a) * 131 + w * 17 + 5;
+                let c0 = CONS[code % CONS.len()];
+                let c1 = CONS[(code / 12 + 3) % CONS.len()];
+                let c2 = CONS[(code / 144 + 7) % CONS.len()];
+                let v0 = VOWS[w % VOWS.len()];
+                let v1 = VOWS[(usize::from(a) + w) % VOWS.len()];
+                let v2 = VOWS[(usize::from(a) + 2) % VOWS.len()];
+                let ph = format!("{c0}{v0}{c1}{v1}{c2}{v2}");
+                let ar = format!("{c0}{c1}{c2}");
+                offsets.push(cursor);
+                cursor += ph.chars().count() + 1;
+                w_list.push(format!("\"{ar}\""));
+                p_parts.push(ph);
+            }
+            let p_joined = p_parts.join("|");
+            let o_joined = offsets
+                .iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(",");
+            ayahs_json.push(format!(
+                r#"{{"s":{surah},"a":{a},"w":[{}],"p":"{p_joined}","o":[{o_joined}]}}"#,
+                w_list.join(",")
+            ));
+        }
+        format!(
+            r#"{{"version":"ref-v3","inventory":{{"id":"tilawa-atomic-v3","size":38,"compact_tokens":"|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"}},"ayahs":[{}]}}"#,
+            ayahs_json.join(",")
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn d3_10_mid_ayah_free_lock_advances_cursor_and_verse_location_across_ayahs() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let id_idx = Arc::new(IdentifyIndex::build(&ref_idx));
+        // `2:4` has 12 words in `MINI`. Start reciting MID-AYAH at word 4 (`إِلَيْكَ`..end of `2:4`),
+        // then continue into `2:5`. Before fixing D3-10, `session.status[0]` stayed `Current`
+        // forever so `session.cursor()` and `current_verse_location()` froze at `(2, 4, 0)`!
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            id_idx,
+            Some((2, 3)),
+            vec![(2, 3), (2, 4), (2, 5)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+
+        let (a4_start, a4_end) = ref_idx.ayah_word_range(2, 4).expect("2:4");
+        assert!(a4_end - a4_start >= 10);
+        let mid_start = a4_start + 4;
+        let mid_ph: Vec<u8> = (mid_start..a4_end)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&mid_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        assert!(pipe.is_locked(), "must lock mid-ayah on 2:4");
+        assert_eq!(pipe.locked_ayah(), Some((2, 4)));
+        let loc_after_a4 = pipe
+            .current_verse_location()
+            .expect("locked verse location");
+        assert!(
+            loc_after_a4 != (2, 4, 0),
+            "mid-ayah lock MUST NOT freeze current_verse_location at word 0; got {loc_after_a4:?}"
+        );
+        // Word 0 of 2:4 must remain Pending (neither Current nor Skipped).
+        assert_eq!(pipe.snapshot()[0].status, WordStatus::Pending);
+
+        // Continue into first half of 2:5 -> `current_verse_location()` must advance into 2:5!
+        let (a5_start, a5_end) = ref_idx.ayah_word_range(2, 5).expect("2:5");
+        let a5_mid = (a5_start + 4).min(a5_end);
+        let a5_first_half: Vec<u8> = (a5_start..a5_mid)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&a5_first_half).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        let loc_in_a5 = pipe
+            .current_verse_location()
+            .expect("verse location in 2:5");
+        assert_eq!(
+            (loc_in_a5.0, loc_in_a5.1),
+            (2, 5),
+            "cursor must advance across ayah boundary from mid-ayah 2:4 into 2:5, got {loc_in_a5:?}"
+        );
+        // Finish rest of 2:5 -> cursor advances smoothly through end of 2:5 / into next ayah.
+        let a5_second_half: Vec<u8> = (a5_mid..a5_end)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&a5_second_half).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        let loc_after_a5 = pipe
+            .current_verse_location()
+            .expect("verse location after 2:5");
+        assert!(
+            loc_after_a5 > loc_in_a5,
+            "cursor must keep advancing past mid-2:5 ({loc_in_a5:?}), got {loc_after_a5:?}"
+        );
+        let fin = pipe.finish();
+        assert_eq!(fin.summary.wrong, 0);
+        assert_eq!(fin.summary.skipped, 0);
+    }
+
+    #[test]
+    fn d3_11_free_follow_continues_past_60_ayah_and_1500_word_window_caps() {
+        // 1. 72 ayahs * 4 words = 288 words -> exceeds `FREE_FOLLOW_MAX_AYAT = 60`!
+        let bytes_ayah_cap = synthetic_long_corpus_json(2, 72, 4);
+        let ref_60 = Arc::new(ReferenceIndex::from_json_bytes(&bytes_ayah_cap).expect("ref 72"));
+        let id_60 = Arc::new(IdentifyIndex::build(&ref_60));
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_60),
+            id_60,
+            Some((2, 1)),
+            vec![(2, 1), (2, 2)],
+            true,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+
+        let mut saw_initial_60_cap = false;
+        let mut saw_rolled_window = false;
+        for a in 1..=72u16 {
+            let (s, e) = ref_60.ayah_word_range(2, a).expect("ayah range");
+            let ph: Vec<u8> = (s..e)
+                .flat_map(|g| ref_60.primary_form(g).iter().copied())
+                .collect();
+            for chunk in ctc_logits_for(&ph).chunks(VOCAB_SIZE * 8) {
+                let _ = pipe.push_ctc_logits(chunk);
+            }
+            if pipe.is_locked() {
+                let snap = pipe.snapshot();
+                if a <= 10 && snap.last().is_some_and(|w| w.ayah == 60) {
+                    saw_initial_60_cap = true;
+                }
+                if snap.last().is_some_and(|w| w.ayah > 60) {
+                    saw_rolled_window = true;
+                }
+            }
+        }
+        assert!(
+            saw_initial_60_cap,
+            "initial free-follow window should start capped at 60 ayahs"
+        );
+        assert!(
+            saw_rolled_window,
+            "free-follow window MUST automatically extend past ayah 60"
+        );
+        let loc = pipe.current_verse_location().expect("still locked at end");
+        assert!(
+            loc.0 == 2 && loc.1 >= 70,
+            "tracking must continue through ayah 72 instead of freezing at 60, got {loc:?}"
+        );
+        let fin = pipe.finish();
+        assert_eq!(
+            fin.summary.ayahs.len(),
+            72,
+            "all 72 recited ayahs (pre- and post-rollover) must be preserved"
+        );
+        assert_eq!(fin.summary.correct, 72 * 4);
+        assert_eq!(fin.summary.wrong, 0);
+        assert_eq!(fin.summary.skipped, 0);
+        assert!(
+            pipe.revealed_through()
+                .is_some_and(|r| r.surah == 2 && r.ayah == 72),
+            "Hide-Text revealed_through must advance continuously to ayah 72, got {:?}",
+            pipe.revealed_through()
+        );
+
+        // 2. 24 ayahs * 80 words = 1,920 words -> exceeds `FREE_FOLLOW_MAX_WORDS = 1_500`!
+        let bytes_word_cap = synthetic_long_corpus_json(3, 24, 80);
+        let ref_words =
+            Arc::new(ReferenceIndex::from_json_bytes(&bytes_word_cap).expect("ref 1920w"));
+        let id_words = Arc::new(IdentifyIndex::build(&ref_words));
+        let mut pipe_w = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_words),
+            id_words,
+            Some((3, 1)),
+            vec![(3, 1)],
+            false,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+        let mut saw_word_cap = false;
+        let mut saw_word_roll = false;
+        for a in 1..=24u16 {
+            let (s, e) = ref_words.ayah_word_range(3, a).expect("ayah range");
+            let ph: Vec<u8> = (s..e)
+                .flat_map(|g| ref_words.primary_form(g).iter().copied())
+                .collect();
+            for chunk in ctc_logits_for(&ph).chunks(VOCAB_SIZE * 16) {
+                let _ = pipe_w.push_ctc_logits(chunk);
+            }
+            if pipe_w.is_locked() {
+                let snap = pipe_w.snapshot();
+                if a <= 5 && snap.last().is_some_and(|w| w.ayah < 24) {
+                    saw_word_cap = true;
+                }
+                if snap.last().is_some_and(|w| w.ayah == 24) {
+                    saw_word_roll = true;
+                }
+            }
+        }
+        assert!(saw_word_cap, "initial window should honor 1,500-word cap");
+        assert!(saw_word_roll, "window must roll forward past 1,500-word cap");
+        let loc_w = pipe_w.current_verse_location().expect("locked at 3:24");
+        assert_eq!((loc_w.0, loc_w.1), (3, 24));
+        let fin_w = pipe_w.finish();
+        assert_eq!(fin_w.summary.ayahs.len(), 24);
+        assert_eq!(fin_w.summary.wrong, 0);
+        assert_eq!(fin_w.summary.skipped, 0);
+    }
+
+    #[test]
+    fn d3_12_mid_take_basmala_and_relocation_preserve_prior_ayahs_mistakes_peeks_and_hide_text() {
+        let ref_idx = Arc::new(ReferenceIndex::from_json_bytes(MINI).expect("ref"));
+        let id_idx = Arc::new(IdentifyIndex::build(&ref_idx));
+
+        // Start with Hide-Text ON and mistake checking ON.
+        let mut pipe = HifzPipeline::new_free_follow_v1(
+            Arc::clone(&ref_idx),
+            Arc::clone(&id_idx),
+            Some((1, 1)),
+            vec![(1, 1), (1, 2), (1, 3)],
+            true,
+            true,
+            false,
+            Arc::new(AlternativesTable::default()),
+            Arc::new(V1Constants::default()),
+            Arc::new(FollowerConstants::default()),
+        );
+
+        // 1. Recite 1:1 + 1:2 cleanly (locks onto 1:1), then peek 1 word, then recite 1:3 with a
+        //    real mistake on word 0 (`ٱلرَّحْمَـٰنِ`) + clean word 1 + clean 1:4!
+        let (f0, f2) = ref_idx.passage_range((1, 1), (1, 2)).expect("1:1..1:2");
+        let f12_ph: Vec<u8> = (f0..f2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&f12_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        assert!(pipe.is_locked());
+        let peeked = pipe.peek_next_word();
+        assert!(!peeked.is_empty());
+        assert_eq!(pipe.summary().peeks, 1);
+
+        let (a3_start, a4_end) = ref_idx.passage_range((1, 3), (1, 4)).expect("1:3..1:4");
+        let mut a34_ph = Vec::new();
+        for g in a3_start..a4_end {
+            if g == a3_start + 1 {
+                // Deliberately mispronounce word 1 of 1:3 (`ٱلرَّحِيمِ` -> `قaتuفaض`)
+                a34_ph.extend(
+                    "قaتuفaض"
+                        .chars()
+                        .filter_map(crate::tokens::id_of),
+                );
+            } else {
+                a34_ph.extend_from_slice(ref_idx.primary_form(g));
+            }
+        }
+        for chunk in ctc_logits_for(&a34_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        let pre_marks = pipe.active_marks();
+        assert!(
+            pre_marks.iter().any(|m| m.surah == 1 && m.ayah == 3),
+            "expected genuine mistake on 1:3 before Surah switch, got {pre_marks:?}"
+        );
+        let pre_revealed = pipe.revealed_through();
+        assert!(pre_revealed.is_some());
+
+        // 2. Mid-take Basmala drops lock cleanly -> prior Surah 1 ayahs, marks, peeks, and
+        //    Hide-Text `revealed_through` MUST ALL SURVIVE!
+        let (b0, b1) = ref_idx.ayah_word_range(1, 1).expect("1:1");
+        let basmala_ph: Vec<u8> = (b0..b1)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&basmala_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        assert!(!pipe.is_locked(), "mid-take Basmala must drop lock");
+        let mid_summary = pipe.summary();
+        assert!(
+            mid_summary.ayahs.iter().any(|a| a.surah == 1 && a.ayah == 1)
+                && mid_summary.ayahs.iter().any(|a| a.surah == 1 && a.ayah == 2)
+                && mid_summary.ayahs.iter().any(|a| a.surah == 1 && a.ayah == 3),
+            "prior ayahs MUST NOT be wiped on mid-take Basmala: {:?}",
+            mid_summary.ayahs
+        );
+        assert_eq!(mid_summary.peeks, 1, "peeks must survive mid-take Basmala");
+        assert!(
+            pipe.active_marks().iter().any(|m| m.surah == 1 && m.ayah == 3),
+            "active marks from Surah 1 must survive mid-take Basmala"
+        );
+        assert_eq!(
+            pipe.revealed_through(),
+            pre_revealed,
+            "Hide-Text revealed_through must survive mid-take Basmala"
+        );
+
+        // 3. Continue into Surah 114 (`114:1..=114:2`) -> live snapshot switches to Surah 114,
+        //    while take summary, active marks, peeks, and Hide-Text preserve BOTH Surah 1 & 114!
+        let (n0, n2) = ref_idx.passage_range((114, 1), (114, 2)).expect("114:1..2");
+        let nas_ph: Vec<u8> = (n0..n2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&nas_ph).chunks(VOCAB_SIZE * 8) {
+            let diff = pipe.push_ctc_logits(chunk);
+            assert!(
+                diff.new_mistakes.is_empty(),
+                "must not re-emit archived mistakes as new_mistakes: {:?}",
+                diff.new_mistakes
+            );
+        }
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.snapshot()[0].surah, 114);
+        assert_eq!(pipe.snapshot()[0].ayah, 1);
+
+        // 4. Direct out-of-passage relocation (no Basmala!) from Surah 114 -> Surah 112 (`112:1..2`)
+        //    must ALSO preserve Surah 1 + Surah 114 + Surah 112!
+        let (i0, i2) = ref_idx.passage_range((112, 1), (112, 2)).expect("112:1..2");
+        let ikhlas_ph: Vec<u8> = (i0..i2)
+            .flat_map(|g| ref_idx.primary_form(g).iter().copied())
+            .collect();
+        for chunk in ctc_logits_for(&ikhlas_ph).chunks(VOCAB_SIZE * 8) {
+            let _ = pipe.push_ctc_logits(chunk);
+        }
+        assert!(pipe.is_locked());
+        assert_eq!(pipe.snapshot()[0].surah, 112);
+
+        let fin = pipe.finish();
+        assert!(
+            fin.summary.ayahs.iter().any(|a| a.surah == 1 && a.ayah == 1),
+            "Surah 1:1 must survive both Basmala transition & direct relocation: {:?}",
+            fin.summary.ayahs
+        );
+        assert!(
+            fin.summary.ayahs.iter().any(|a| a.surah == 1 && a.ayah == 3),
+            "Surah 1:3 must survive: {:?}",
+            fin.summary.ayahs
+        );
+        assert!(
+            fin.summary.ayahs.iter().any(|a| a.surah == 114 && a.ayah == 1),
+            "Surah 114:1 must survive direct relocation to 112: {:?}",
+            fin.summary.ayahs
+        );
+        assert!(
+            fin.summary.ayahs.iter().any(|a| a.surah == 112 && a.ayah == 1),
+            "Surah 112:1 must be present: {:?}",
+            fin.summary.ayahs
+        );
+        assert_eq!(fin.summary.peeks, 1);
+        assert!(
+            fin.summary
+                .mistake_log
+                .iter()
+                .any(|m| m.surah == 1 && m.ayah == 3),
+            "Surah 1 mistake must remain in final mistake_log"
+        );
+        assert!(
+            pipe.active_marks()
+                .iter()
+                .any(|m| m.surah == 1 && m.ayah == 3),
+            "Surah 1 mistake must remain in final active_marks"
+        );
+        assert!(
+            pipe.revealed_through()
+                .is_some_and(|r| r.surah == 114),
+            "monotonic Hide-Text revealed_through must remain at Surah 114: {:?}",
+            pipe.revealed_through()
         );
     }
 }

@@ -2170,6 +2170,10 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     
     /**
      * Resolves the 1-based Mushaf page containing `verse_key` in `script`.
+     *
+     * Uses the O(log 604) static `MADANI_PAGE_BOUNDS` lookup directly (zero locks, zero SQLite
+     * queries, zero JSON scans) for all 604-page Madani and QCF editions — verified 100% exact
+     * across all 6,236 verses — falling back to `MushafReader` only for non-Madani scripts.
      */
     func pageForVerse(script: MushafScript, verseKey: VerseKey) throws  -> UInt16
     
@@ -2776,6 +2780,9 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     /**
      * Applies a validated sparse patch to persisted app settings inside `UserDb`,
      * synchronizes active language & analytics consent, and emits `UserDataChanged([Settings])`.
+     *
+     * Serializes the read-modify-write cycle under `app_settings_lock` so concurrent disjoint
+     * patches never clobber each other, and releases the lock BEFORE emitting observer events.
      */
     func updateAppSettings(patch: FfiAppSettingsPatch) throws  -> FfiAppSettingsSnapshot
     
@@ -8051,6 +8058,10 @@ open func pageForJuz(juz: UInt8, script: MushafScript)throws  -> UInt16  {
     
     /**
      * Resolves the 1-based Mushaf page containing `verse_key` in `script`.
+     *
+     * Uses the O(log 604) static `MADANI_PAGE_BOUNDS` lookup directly (zero locks, zero SQLite
+     * queries, zero JSON scans) for all 604-page Madani and QCF editions — verified 100% exact
+     * across all 6,236 verses — falling back to `MushafReader` only for non-Madani scripts.
      */
 open func pageForVerse(script: MushafScript, verseKey: VerseKey)throws  -> UInt16  {
     return try  FfiConverterUInt16.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -9761,6 +9772,9 @@ open func translateWith(key: String, params: [FfiTranslationParam]) -> String  {
     /**
      * Applies a validated sparse patch to persisted app settings inside `UserDb`,
      * synchronizes active language & analytics consent, and emits `UserDataChanged([Settings])`.
+     *
+     * Serializes the read-modify-write cycle under `app_settings_lock` so concurrent disjoint
+     * patches never clobber each other, and releases the lock BEFORE emitting observer events.
      */
 open func updateAppSettings(patch: FfiAppSettingsPatch)throws  -> FfiAppSettingsSnapshot  {
     return try  FfiConverterTypeFfiAppSettingsSnapshot_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
@@ -63824,7 +63838,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_juz() != 52718) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() != 55690) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_page_for_verse() != 10415) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_parse_cdn_timestamps_json() != 59324) {
@@ -64196,7 +64210,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_translate_with() != 3687) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() != 49575) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_app_settings() != 21139) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_update_download_progress() != 54221) {

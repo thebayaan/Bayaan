@@ -403,6 +403,21 @@ impl Aligner {
         self.hyp.len()
     }
 
+    /// Snapshot of currently unconsumed hypothesis tokens (used when rolling a free-recitation
+    /// passage window forward so tail tokens spanning the boundary are never dropped).
+    #[must_use]
+    pub(crate) fn pending_hyp_tokens(&self) -> Vec<DecodedToken> {
+        self.hyp
+            .iter()
+            .map(|h| DecodedToken {
+                id: h.id,
+                start_frame: h.start,
+                end_frame: h.end,
+                conf: h.conf,
+            })
+            .collect()
+    }
+
     /// True when the aligner has accumulated a substantial unconsumed hypothesis tail that
     /// clearly does not match the locked passage (matching Tilawa `LOST_AFTER = 24`).
     #[must_use]
@@ -463,7 +478,13 @@ impl Aligner {
         self.status
             .iter()
             .position(|s| *s == WordStatus::Current)
-            .or_else(|| self.status.iter().position(|s| *s == WordStatus::Pending))
+            .or_else(|| {
+                let start = self.settled.min(self.status.len());
+                self.status[start..]
+                    .iter()
+                    .position(|s| *s == WordStatus::Pending)
+                    .map(|rel| start + rel)
+            })
             .unwrap_or(self.status.len())
     }
 
@@ -910,8 +931,9 @@ impl Aligner {
                 }
             }
         }
+        type SettleDecision = (usize, Option<(MistakeKind, f32)>, Option<f32>);
         let mut batch_bad = 0usize;
-        let mut decisions: Vec<(usize, Option<(MistakeKind, f32)>, Option<f32>)> = Vec::new();
+        let mut decisions: Vec<SettleDecision> = Vec::new();
         for w in self.settled..last_settle.min(n) {
             if let Some((tw, sf, ef, conf)) = trailing_wrong_word
                 && w == tw
