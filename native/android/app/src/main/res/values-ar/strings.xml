@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بيان</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_surahs">السور</string>
+    <string name="nav_search">بحث</string>
+    <string name="nav_collection">مكتبتي</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="playback_channel_name">تشغيل القرآن والأذكار</string>
+    <string name="playback_channel_description">عناصر التحكم لتلاوة القرآن والمتابعة مع المصحف وصوتيات الأذكار</string>
+</resources>
