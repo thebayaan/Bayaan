@@ -4,7 +4,7 @@ This is the authoritative guide to `services/mushaf/JustificationService.ts`.
 
 If something looks "off" in Digital Khatt, this file is usually the cause.
 
-This guide describes `justifyLine()` as Madani 1405 and IndoPak use it. A family set on the stock layout (Madani 1421) leaves it at once for `justifyStockLine()`, which measures, stretches and narrows by other rules: see `stock-layout.md`.
+This guide describes `justifyLine()` as Madani 1405 and IndoPak use it. A family set on the stock layout (Madani 1421 and Madani 1441) leaves it at once for `justifyStockLine()`, which measures, stretches and narrows by other rules: see `stock-layout.md`.
 
 ## Purpose
 

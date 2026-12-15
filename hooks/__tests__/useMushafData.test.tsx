@@ -53,6 +53,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       mockDk.listeners.forEach(l => l());
     },
     onRewayahChange: () => () => undefined,
+    onLineLayoutChange: () => () => undefined,
     getRewayahLoadState: () => (mockDk.initialized ? 'ready' : 'loading'),
     subscribeCacheChanges: (l: () => void) => {
       mockDk.listeners.add(l);

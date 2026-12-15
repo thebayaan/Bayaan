@@ -5,7 +5,9 @@
 //  - every rebuild is counted, for the screens that hold verse objects;
 //  - the latest request wins, whatever order the database reads finish in;
 //  - the Mushaf list view's page cache is dropped with the old arrays (it
-//    kept the previous translation's text on every page already visited).
+//    kept the previous translation's text on every page already visited),
+//    and when the pages change lines (Madani 1441 sets them on the 1441H
+//    print's, where 18 surah titles stand on another page).
 
 const mockGetAllVerses = jest.fn();
 jest.mock('@/services/translation/TranslationDbService', () => ({
@@ -13,13 +15,24 @@ jest.mock('@/services/translation/TranslationDbService', () => ({
     getAllVerses: (...args: unknown[]) => mockGetAllVerses(...args),
   },
 }));
+const mockLines = {layout: '1421' as '1421' | '1441'};
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
-  digitalKhattDataService: {getPageLines: () => []},
+  digitalKhattDataService: {
+    // The 1441H print's lines open page 77 with an-Nisa's title; the 1421H
+    // lines end page 76 with it.
+    getPageLines: (page: number) =>
+      page === 77 && mockLines.layout === '1441'
+        ? [{line_type: 'surah_name', surah_number: 4}]
+        : [],
+    get servedLineLayout() {
+      return mockLines.layout;
+    },
+  },
 }));
 jest.mock('@/services/mushaf/MushafVerseMapService', () => ({
   mushafVerseMapService: {
     getOrderedVerseKeysForPage: (page: number) =>
-      page === 1 ? ['1:1', '1:2'] : [],
+      page === 1 ? ['1:1', '1:2'] : page === 77 ? ['4:1', '4:2'] : [],
   },
 }));
 
@@ -67,6 +80,7 @@ const firstVerse = (m: Isolated): string | undefined =>
 
 beforeEach(() => {
   mockGetAllVerses.mockReset();
+  mockLines.layout = '1421';
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
@@ -188,5 +202,25 @@ describe('getReadingPageItems', () => {
       'In the Name of Allah—the Most Compassionate, Most Merciful.',
       'All praise is for Allah—Lord of all worlds,',
     ]);
+  });
+
+  it('gives a page the surah headers of the lines the pages are set on', () => {
+    const m = loadIsolated();
+    const headers = (): number[] =>
+      m
+        .getReadingPageItems(77)
+        .flatMap(item =>
+          item.type === 'surah_header' ? [item.surahNumber] : [],
+        );
+
+    expect(headers()).toEqual([]);
+    const on1421 = m.getReadingPageItems(77);
+    // Madani 1441.
+    mockLines.layout = '1441';
+    expect(headers()).toEqual([4]);
+    // Back on the 1421H lines: their items again, not those of the others.
+    mockLines.layout = '1421';
+    expect(headers()).toEqual([]);
+    expect(m.getReadingPageItems(77)).toEqual(on1421);
   });
 });

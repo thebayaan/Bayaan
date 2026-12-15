@@ -448,7 +448,13 @@ describe('a Hafs sheet on a Hafs mushaf: unchanged', () => {
     t.reset('hafs', HAFS);
   });
 
-  it.each<MushafRenderer>(['dk_v1', 'dk_v2', 'dk_indopak', 'qcf_v2'])(
+  it.each<MushafRenderer>([
+    'dk_v1',
+    'dk_v2',
+    'dk_1441',
+    'dk_indopak',
+    'qcf_v2',
+  ])(
     'shows the same snippets, previews and font (%s)',
     async mushafRenderer => {
       useMushafSettingsStore.setState({rewayah: 'hafs', mushafRenderer});

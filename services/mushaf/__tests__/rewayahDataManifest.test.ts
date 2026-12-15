@@ -10,6 +10,9 @@
  *
  * Fix a failure with: node scripts/rewayah/gen-mushaf-tables.mjs (when the
  * tables are stale), then node scripts/rewayah/gen-manifest.mjs
+ * @ai The same holds for the page lines of the 1441H print
+ * (mushafTables1441.generated.ts, Madani 1441): when they are stale, run node
+ * scripts/rewayah/gen-mushaf-tables-1441.mjs before gen-manifest.mjs.
  *
  * Plain Node APIs only (fs, crypto, child_process), so it runs under the
  * Node 20 CI job; only the full tables check needs node:sqlite (Node >= 22.13).
@@ -35,6 +38,7 @@ import os from 'os';
 import path from 'path';
 
 import {
+  MUSHAF_TABLES_1441_SHA256, // @ai
   MUSHAF_TABLES_SHA256,
   REWAYAH_DATA_MANIFEST,
   REWAYAH_DATA_MD5,
@@ -169,13 +173,17 @@ describe('rewayahDataManifest (contract C4)', () => {
     let root = '';
     let assetDir = '';
     let script = '';
+    let qcfPages = '';
     beforeEach(() => {
       root = mkdtempSync(path.join(os.tmpdir(), 'gen-manifest-'));
       assetDir = path.join(root, 'data', 'mushaf', 'digitalkhatt');
       script = path.join(root, 'scripts', 'rewayah', 'gen-manifest.mjs');
+      qcfPages = path.join(root, 'data', 'mushaf', 'qcf', 'qcf-pages.json');
       mkdirSync(assetDir, {recursive: true});
       mkdirSync(path.dirname(script), {recursive: true});
       mkdirSync(path.join(root, 'services', 'mushaf'), {recursive: true});
+      mkdirSync(path.dirname(qcfPages), {recursive: true});
+      writeFileSync(qcfPages, "the 1441H print's lines");
       copyFileSync(
         path.join(REPO_ROOT, 'scripts', 'rewayah', 'gen-manifest.mjs'),
         script,
@@ -194,8 +202,9 @@ describe('rewayahDataManifest (contract C4)', () => {
     afterEach(() => rmSync(root, {recursive: true, force: true}));
 
     // What gen-mushaf-tables.mjs writes: the tables and the sha256 of each DB
-    // they come from.
-    function writeTables(data: string) {
+    // they come from. Then, unless `lines1441` is false, what
+    // gen-mushaf-tables-1441.mjs writes after it (writeTables1441).
+    function writeTables(data: string, {lines1441 = true} = {}) {
       const source = (file: string) =>
         `//   ${createHash('sha256')
           .update(readFileSync(path.join(assetDir, file)))
@@ -206,19 +215,43 @@ describe('rewayahDataManifest (contract C4)', () => {
           '\n',
         ),
       );
+      if (lines1441) writeTables1441('lines 1441');
+    }
+    // What gen-mushaf-tables-1441.mjs writes: the 1441H print's lines, with
+    // the sha256 of qcf-pages.json and of the data of the tables (the file
+    // without its header) they are checked against.
+    function writeTables1441(data: string) {
+      const hashOf = (content: string | Buffer) =>
+        createHash('sha256').update(content).digest('hex');
+      const tables = readFileSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables.generated.ts'),
+        'utf8',
+      ).replace(/^(?:\/\/.*\n)*/, '');
+      writeFileSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables1441.generated.ts'),
+        [
+          `//   ${hashOf(readFileSync(qcfPages))} qcf-pages.json`,
+          `//   ${hashOf(tables)} mushafTables.generated.ts`,
+          '',
+          data,
+          '',
+        ].join('\n'),
+      );
     }
     const run = (...args: string[]) =>
       spawnSync(process.execPath, [script, ...args], {
         cwd: root,
         encoding: 'utf8',
       });
-    const tablesKey = () =>
-      /MUSHAF_TABLES_SHA256 =\s*'([0-9a-f]{64})'/.exec(
+    const manifestKey = (name: string) =>
+      new RegExp(`${name} =\\s*'([0-9a-f]{64})'`).exec(
         readFileSync(
           path.join(root, 'services', 'mushaf', 'rewayahDataManifest.ts'),
           'utf8',
         ),
       )?.[1];
+    const tablesKey = () => manifestKey('MUSHAF_TABLES_SHA256');
+    const tables1441Key = () => manifestKey('MUSHAF_TABLES_1441_SHA256');
 
     it('fails the check once the tables change without a new manifest', () => {
       expect(run().status).toBe(0);
@@ -300,6 +333,59 @@ describe('rewayahDataManifest (contract C4)', () => {
       expect(run('--check').status).toBe(0);
       expect(tablesKey()).toBe(key);
     });
+
+    it('fails every run once qcf-pages.json changes, until the 1441H lines are generated again', () => {
+      expect(run().status).toBe(0);
+      const key = tablesKey();
+      const key1441 = tables1441Key();
+      expect(key1441).toMatch(/^[0-9a-f]{64}$/);
+      expect(key1441).not.toBe(key);
+
+      writeFileSync(qcfPages, 'a corrected print');
+      for (const stale of [run(), run('--check')]) {
+        expect(stale.status).toBe(1);
+        expect(stale.stderr).toContain(
+          'mushafTables1441.generated.ts is stale: qcf-pages.json changed',
+        );
+      }
+
+      writeTables1441('lines 1441, corrected');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tables1441Key()).not.toBe(key1441);
+      // The 1421H tables keep their key, and every layout saved on them.
+      expect(tablesKey()).toBe(key);
+    });
+
+    it('fails every run once the tables change, until the 1441H lines are checked against them again', () => {
+      expect(run().status).toBe(0);
+      const key1441 = tables1441Key();
+
+      writeTables('tables 2', {lines1441: false});
+      for (const stale of [run(), run('--check')]) {
+        expect(stale.status).toBe(1);
+        expect(stale.stderr).toContain(
+          'mushafTables1441.generated.ts is stale: mushafTables.generated.ts changed',
+        );
+      }
+
+      // The same lines of the same print: the key stays.
+      writeTables1441('lines 1441');
+      expect(run().status).toBe(0);
+      expect(run('--check').status).toBe(0);
+      expect(tables1441Key()).toBe(key1441);
+    });
+
+    it('fails without the 1441H lines', () => {
+      rmSync(
+        path.join(root, 'services', 'mushaf', 'mushafTables1441.generated.ts'),
+      );
+      const missing = run();
+      expect(missing.status).toBe(1);
+      expect(missing.stderr).toContain(
+        'mushafTables1441.generated.ts not found',
+      );
+    });
   });
   // @ai-end
 });
@@ -341,3 +427,28 @@ describe('MUSHAF_TABLES_SHA256', () => {
     },
   );
 });
+
+// @ai-start
+// The key of the page lines of the 1441H print (Madani 1441) in the data
+// identity. That gen-mushaf-tables-1441.mjs makes these lines of
+// qcf-pages.json now is mushafTables1441.test.ts's check.
+describe('MUSHAF_TABLES_1441_SHA256', () => {
+  it('is the hash of the 1441H page lines without their header', () => {
+    const source = readFileSync(
+      path.join(
+        REPO_ROOT,
+        'services',
+        'mushaf',
+        'mushafTables1441.generated.ts',
+      ),
+      'utf8',
+    );
+    const data = source.slice(source.indexOf('\n\n') + 1);
+    expect(data).toContain('\nexport const PAGE_LINES_1441');
+    expect(MUSHAF_TABLES_1441_SHA256).toBe(
+      createHash('sha256').update(data).digest('hex'),
+    );
+    expect(MUSHAF_TABLES_1441_SHA256).not.toBe(MUSHAF_TABLES_SHA256);
+  });
+});
+// @ai-end

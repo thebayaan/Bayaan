@@ -323,6 +323,10 @@
         "label": "Madani 1421",
         "description": "Modern King Fahd Complex"
       },
+      "dk1441": {
+        "label": "Madani 1441",
+        "description": "Modern typeface on the 1441H print's lines"
+      },
       "indopak": {
         "label": "IndoPak",
         "description": "Subcontinent Nastaliq style"

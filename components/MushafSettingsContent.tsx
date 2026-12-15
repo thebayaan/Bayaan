@@ -127,7 +127,7 @@ interface TajweedSampleSegment {
 // @ai-start
 interface FontOption {
   value: MushafRenderer;
-  key: 'dkV1' | 'dkV2' | 'indopak' | 'qcfV2';
+  key: 'dkV1' | 'dkV2' | 'dk1441' | 'indopak' | 'qcfV2';
 }
 // @ai-end
 
@@ -135,6 +135,7 @@ interface FontOption {
 const FONT_OPTIONS: FontOption[] = [
   {value: 'dk_v1', key: 'dkV1'},
   {value: 'dk_v2', key: 'dkV2'},
+  {value: 'dk_1441', key: 'dk1441'},
   {value: 'dk_indopak', key: 'indopak'},
   {value: 'qcf_v2', key: 'qcfV2'},
 ];

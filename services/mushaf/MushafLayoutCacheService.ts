@@ -6,6 +6,7 @@ import {
 } from './DigitalKhattDataService';
 import {type JustResultByLine, replacer, reviver} from './JustificationService';
 import {usesStockLayout} from './dkStockLayout'; // @ai
+import {MUSHAF_LINE_LAYOUTS} from './mushafLineLayout'; // @ai
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 
@@ -202,9 +203,11 @@ class MushafLayoutCacheService {
    * Removes layouts whose data identity is no longer what this build loads
    * for their rewayah (left behind by a data update), and malformed `dk:`
    * keys. Returns the number of removed entries.
+   * @ai A rewayah has an identity for each line layout of the pages
+   * (mushafLineLayout.ts): the layouts filed under either are kept.
    */
   pruneStaleEntries(): number {
-    const currentByRewayah = new Map<string, string | null>();
+    const currentByRewayah = new Map<string, ReadonlySet<string>>(); // @ai
     let removed = 0;
     for (const key of this.mmkv.getAllKeys()) {
       if (key === SCHEMA_VERSION_KEY) continue;
@@ -213,15 +216,24 @@ class MushafLayoutCacheService {
       const identity = parts.length === 4 ? parts[2] : '';
       const rewayah = identity.split('@')[0];
       if (!currentByRewayah.has(rewayah)) {
-        let current: string | null = null;
-        try {
-          current = getRewayahDataIdentityKey(rewayah as RewayahId);
-        } catch {
-          current = null;
+        // @ai-start
+        const current = new Set<string>();
+        for (const layout of MUSHAF_LINE_LAYOUTS) {
+          try {
+            const identityKey = getRewayahDataIdentityKey(
+              rewayah as RewayahId,
+              layout,
+            );
+            if (identityKey) current.add(identityKey);
+          } catch {
+            // No identity for it: its layouts are stale.
+          }
         }
         currentByRewayah.set(rewayah, current);
+        // @ai-end
       }
-      if (identity === '' || identity !== currentByRewayah.get(rewayah)) {
+      // @ai: stale unless it is one of the rewayah's current identities.
+      if (identity === '' || !currentByRewayah.get(rewayah)?.has(identity)) {
         this.mmkv.remove(key);
         removed += 1;
       }
