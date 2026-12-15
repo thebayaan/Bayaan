@@ -55,6 +55,8 @@ describe('translationLookup (characterization, develop behavior)', () => {
     const t11 = getBundledTranslation('1:1', 'clear-quran');
     expect(t11.length).toBeGreaterThan(0);
     expect(t11).not.toMatch(/<[^>]*>/);
+    // A footnote marker goes with its number, not only its tags. @ai
+    expect(getBundledTranslation('2:1', 'clear-quran')).toBe('Alif-Lãm-Mĩm.'); // @ai
     expect(getBundledTranslation('2:255', 'clear-quran')).toContain(
       'Ever-Living',
     );

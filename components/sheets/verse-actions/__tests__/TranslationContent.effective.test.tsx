@@ -9,6 +9,7 @@ import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 import {Text} from 'react-native';
 
+jest.mock('../sheetGestures');
 jest.mock('@/components/share/SkiaVersePreview', () => ({
   __esModule: true,
   default: () => null,
@@ -89,11 +90,11 @@ afterEach(() => {
 it('shows Clear Quran, named as such, while the selection is not installed', async () => {
   await render();
   const shown = texts();
-  expect(shown).toContain('THE CLEAR QURAN');
-  expect(shown).not.toContain('SAHEEH INTERNATIONAL');
+  expect(shown).toContain('The Clear Quran');
+  expect(shown).not.toContain('Saheeh International');
   expect(shown).toContain(getBundledTranslation('1:1', 'clear-quran').trim());
   // Clear Quran is the edition shown, not offered again below it.
-  expect(shown.filter(s => s === 'THE CLEAR QURAN')).toHaveLength(1);
+  expect(shown.filter(s => s === 'The Clear Quran')).toHaveLength(1);
 });
 
 it('shows the selection once its text is loaded', async () => {
@@ -102,8 +103,8 @@ it('shows the selection once its text is loaded', async () => {
   });
   await render();
   const shown = texts();
-  expect(shown).toContain('SAHEEH INTERNATIONAL');
+  expect(shown).toContain('Saheeh International');
   expect(shown).toContain('In the name of Allah, the Merciful');
   // Clear Quran is offered as another edition.
-  expect(shown).toContain('THE CLEAR QURAN');
+  expect(shown).toContain('The Clear Quran');
 });

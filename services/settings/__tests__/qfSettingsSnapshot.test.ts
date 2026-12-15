@@ -57,8 +57,8 @@ jest.mock('@/store/mushafPlayerStore', () => {
     rewayatId: 'hafs',
     reciterName: 'Test reciter',
     rate: 1,
-    verseRepeatCount: 1,
-    rangeRepeatCount: 1,
+    savedVerseRepeatCount: 1,
+    savedRangeRepeatCount: 1,
     setRate: (rate: number) => {
       state.rate = rate;
     },

@@ -59,8 +59,8 @@ describe('mushaf settings persist migration: translation selection', () => {
   });
 
   it('is the current version, and adds no selection a state lacks', () => {
-    expect(useMushafSettingsStore.persist.getOptions().version).toBe(20);
-    expect(migrate({}, 19)).not.toHaveProperty('selectedTranslationId');
+    expect(useMushafSettingsStore.persist.getOptions().version).toBe(23);
+    expect(migrate({}, 22)).not.toHaveProperty('selectedTranslationId');
   });
 
   it('remaps on hydration, and again when the remapped write was lost', async () => {
@@ -72,7 +72,7 @@ describe('mushaf settings persist migration: translation selection', () => {
     await useMushafSettingsStore.persist.rehydrate();
     expect(useMushafSettingsStore.getState().selectedTranslationId).toBe('20');
 
-    // A lost write leaves version 19 on disk: the next launch remaps again.
+    // A lost write leaves the old version on disk: the next launch remaps again.
     useMushafSettingsStore.setState({selectedTranslationId: 'clear-quran'});
     await new Promise(resolve => setTimeout(resolve, 0));
     await AsyncStorage.setItem('mushaf-settings', saved);
@@ -83,8 +83,19 @@ describe('mushaf settings persist migration: translation selection', () => {
       (await AsyncStorage.getItem('mushaf-settings')) ?? '{}',
     );
     expect(written).toMatchObject({
-      version: 20,
+      version: 23,
       state: {selectedTranslationId: '20'},
     });
+  });
+});
+
+describe('the translation remap after develop took versions 20 to 22', () => {
+  it('runs for a develop install already at 22', () => {
+    expect(selectionAfter('saheeh', 22)).toBe('20');
+  });
+
+  it('leaves a pre-live install that remapped at 20 unchanged', () => {
+    expect(selectionAfter('20', 20)).toBe('20');
+    expect(selectionAfter('clear-quran', 20)).toBe('clear-quran');
   });
 });

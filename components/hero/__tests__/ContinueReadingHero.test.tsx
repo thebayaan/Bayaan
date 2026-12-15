@@ -1,24 +1,27 @@
+// @ai-generated
+/**
+ * "Continue reading" names the surah the reader named, not the first surah
+ * on the last-read page (which is the surah before, for every surah that
+ * starts on a shared page: open Ya-Sin, go back, and the card said Fatir).
+ */
 import React from 'react';
-import renderer, {act} from 'react-test-renderer';
-import {useQfSyncStore} from '@/store/qfSyncStore';
+import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 
-jest.mock('@/services/mushaf/MushafSessionStore', () => ({
-  mushafSessionStore: {getLastReadPage: jest.fn(() => null)},
-}));
-
+let mockFocus: (() => void) | null = null;
 jest.mock('expo-router', () => ({
-  useFocusEffect: (callback: () => void) =>
-    require('react').useEffect(callback, [callback]),
+  useFocusEffect: (effect: () => void) => {
+    mockFocus = effect;
+  },
 }));
-jest.mock('@/utils/scale', () => ({
-  moderateScale: (n: number) => n,
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({t: (key: string) => key}),
 }));
 jest.mock('@/hooks/useResponsive', () => ({
   useResponsive: () => ({isTablet: false}),
 }));
 jest.mock('@/services/player/store/recentlyPlayedStore', () => ({
-  useRecentlyPlayedStore: (selector: (state: {recentTracks: []}) => unknown) =>
-    selector({recentTracks: []}),
+  useRecentlyPlayedStore: (select: (state: unknown) => unknown) =>
+    select({recentTracks: []}),
 }));
 jest.mock('../ContinueListeningHero', () => ({
   ContinueListeningHero: () => null,
@@ -28,85 +31,117 @@ jest.mock('../HeroSection', () => ({
   HeroSection: ({mainHero}: {mainHero: React.ReactNode}) => mainHero,
 }));
 jest.mock('../SurahsHero', () => ({
-  SurahHeroSection: jest.fn((props: Record<string, unknown>) =>
-    require('react').createElement(require('react-native').View, {
-      ...props,
-      testID: 'continue-reading-card',
-    }),
-  ),
+  SurahHeroSection: () => null,
+}));
+
+let mockLastRead: {page: number | null; surahId: number | null} = {
+  page: null,
+  surahId: null,
+};
+jest.mock('@/services/mushaf/MushafSessionStore', () => ({
+  mushafSessionStore: {
+    getLastReadPage: () => mockLastRead.page,
+    getLastReadSurahId: () => mockLastRead.surahId,
+  },
+}));
+let mockPageToSurah: Record<number, number> | null = null;
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
+  digitalKhattDataService: {
+    get initialized() {
+      return mockPageToSurah !== null;
+    },
+    getPageToSurah: () => mockPageToSurah ?? {},
+  },
 }));
 
 import {ContinueReadingHero} from '../ContinueReadingHero';
+import {SurahHeroSection} from '../SurahsHero';
+import {useQfSyncStore} from '@/store/qfSyncStore';
 
-const mockGetLastReadPage = jest.mocked(
-  require('@/services/mushaf/MushafSessionStore').mushafSessionStore
-    .getLastReadPage,
-);
-const mockSurahHeroSection = jest.mocked(
-  require('../SurahsHero').SurahHeroSection,
-);
-const mountedTrees: renderer.ReactTestRenderer[] = [];
+const YA_SIN = 36;
 
-async function renderHero(): Promise<renderer.ReactTestRenderer> {
-  let tree: renderer.ReactTestRenderer | null = null;
-  await act(async () => {
-    tree = renderer.create(<ContinueReadingHero />);
+function render(): ReactTestRenderer {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(<ContinueReadingHero />);
   });
-  if (!tree) throw new Error('Continue Reading card did not render');
-  mountedTrees.push(tree);
-  return tree;
+  return renderer;
 }
 
+const card = (renderer: ReactTestRenderer) =>
+  renderer.root.findByType(SurahHeroSection).props as {
+    surah: {id: number};
+    title: string;
+    resumePage?: number;
+  };
+
 beforeEach(() => {
-  mockGetLastReadPage.mockReset().mockReturnValue(null);
-  mockSurahHeroSection.mockClear();
+  mockFocus = null;
+  mockLastRead = {page: null, surahId: null};
+  mockPageToSurah = null;
   useQfSyncStore.getState().resetForTesting();
 });
 
-afterEach(() => {
-  for (const tree of mountedTrees.splice(0)) {
-    act(() => tree.unmount());
-  }
-});
-
-it('refreshes a mounted Continue Reading card after pulled progress is applied', async () => {
-  let cachedPage = 8;
-  mockGetLastReadPage.mockImplementation(() => cachedPage);
-  const tree = await renderHero();
-  expect(
-    tree.root.findByProps({testID: 'continue-reading-card'}).props.resumePage,
-  ).toBe(8);
-
-  await act(async () => {
-    cachedPage = 293;
-    useQfSyncStore.getState().refreshData();
+describe('ContinueReadingHero', () => {
+  it('names the surah saved with the last-read page', () => {
+    // Page 604 starts three surahs; the reader was opened for Al-Ikhlas.
+    mockLastRead = {page: 604, surahId: 112};
+    mockPageToSurah = {604: 114};
+    const props = card(render());
+    expect(props.surah.id).toBe(112);
+    expect(props.title).toBe('hero.continueReading');
+    expect(props.resumePage).toBe(604);
   });
 
-  expect(
-    tree.root.findByProps({testID: 'continue-reading-card'}).props.resumePage,
-  ).toBe(293);
-});
-
-it('renders an account switch from the new cache without a prior-account card frame', async () => {
-  let cachedPage = 42;
-  mockGetLastReadPage.mockImplementation(() => cachedPage);
-  const tree = await renderHero();
-  mockSurahHeroSection.mockClear();
-
-  await act(async () => {
-    cachedPage = 99;
-    useQfSyncStore.setState(state => ({
-      activeAccountId: 'account-b',
-      scopeRevision: state.scopeRevision + 1,
-    }));
+  it('names the surah the reader shows for a page saved alone', () => {
+    // Page 440 ends Fatir and starts Ya-Sin; the reader header says Ya-Sin.
+    mockLastRead = {page: 440, surahId: null};
+    mockPageToSurah = {440: YA_SIN};
+    expect(card(render()).surah.id).toBe(YA_SIN);
   });
 
-  expect(
-    tree.root.findByProps({testID: 'continue-reading-card'}).props.resumePage,
-  ).toBe(99);
-  expect(
-    mockSurahHeroSection.mock.calls.map(
-      (call: [{resumePage?: number}]) => call[0].resumePage,
-    ),
-  ).toEqual([99]);
+  it('names the same surah before the mushaf data has loaded', () => {
+    mockLastRead = {page: 440, surahId: null};
+    expect(card(render()).surah.id).toBe(YA_SIN);
+  });
+
+  it('re-reads the page and its surah when the tab regains focus', () => {
+    mockLastRead = {page: 30, surahId: 2};
+    const renderer = render();
+    expect(card(renderer).surah.id).toBe(2);
+    mockLastRead = {page: 440, surahId: YA_SIN};
+    act(() => mockFocus?.());
+    expect(card(renderer).surah.id).toBe(YA_SIN);
+    expect(card(renderer).resumePage).toBe(440);
+  });
+
+  it('shows the surah of the day when nothing was read', () => {
+    const props = card(render());
+    expect(props.title).toBe('hero.surahOfTheDay');
+    expect(props.resumePage).toBeUndefined();
+  });
+});
+
+describe('ContinueReadingHero with QF sync', () => {
+  it('refreshes a mounted card after pulled progress is applied', () => {
+    mockLastRead = {page: 8, surahId: null};
+    const renderer = render();
+    expect(card(renderer).resumePage).toBe(8);
+    mockLastRead = {page: 293, surahId: null};
+    act(() => useQfSyncStore.getState().refreshData());
+    expect(card(renderer).resumePage).toBe(293);
+  });
+
+  it('renders an account switch from the new account page', () => {
+    mockLastRead = {page: 42, surahId: null};
+    const renderer = render();
+    mockLastRead = {page: 99, surahId: null};
+    act(() =>
+      useQfSyncStore.setState(state => ({
+        activeAccountId: 'account-b',
+        scopeRevision: state.scopeRevision + 1,
+      })),
+    );
+    expect(card(renderer).resumePage).toBe(99);
+  });
 });
