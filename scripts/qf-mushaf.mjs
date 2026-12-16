@@ -43,6 +43,18 @@ export function verifySnapshot(bytes, id) {
   return snapshot;
 }
 
+// Keep Bayaan's word hit targets only while the original 1+2 boundary holds.
+export function split4077(left, right) {
+  assert.equal([...left].length, 1, 'Expected one glyph at 40:77:4');
+  assert.equal([...right].length, 2, 'Expected two glyphs at 40:77:5');
+  const glyphs = [...left, ...right];
+  assert.equal(glyphs.length, 3, 'Expected three glyphs at 40:77:4-5');
+  const first = glyphs.slice(0, 2).join('');
+  const second = glyphs.slice(2).join('');
+  assert(first && second, 'Empty word at 40:77:4-5');
+  return [first, second];
+}
+
 export function lineCode(line) {
   if (line.k === 's') return '#';
   if (line.k === 'b') return '*';
@@ -113,8 +125,7 @@ function placeWords(words, rows, verses) {
   return slot;
 }
 
-export function readSnapshot(file, id) {
-  const snapshot = verifySnapshot(readFileSync(file), id);
+export function validateSnapshotHeader(snapshot, id) {
   assert.equal(snapshot.resource_group, 'mushafs');
   assert.equal(snapshot.schema_version, 1);
   assert.equal(snapshot.resource_id, id);
@@ -126,7 +137,12 @@ export function readSnapshot(file, id) {
   assert.equal(header.name, names[id]);
   assert.equal(header.pages_count, 604);
   assert.equal(header.lines_per_page, 15);
+}
 
+export function readSnapshot(file, id) {
+  const snapshot = verifySnapshot(readFileSync(file), id);
+  validateSnapshotHeader(snapshot, id);
+  const {records} = snapshot;
   const verses = hafsVerses();
   assert.equal(verses.length, 6236);
   const {result, surah, basmalas, next} = projectPages(

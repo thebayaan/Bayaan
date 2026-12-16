@@ -1,11 +1,11 @@
 // @ai-generated
 /**
  * LOCAL-ONLY unless BAYAAN_OVERLAY_DB_DIR is set (CI sets it); needs Node >=
- * 22.13 for node:sqlite. The generated tables must give exactly what the
- * databases give, on all 8 words DBs and the layout DB.
+ * 22.13 for node:sqlite. The generated verse index must match all 8 words DBs.
+ * mushafTables.test.ts checks the layout against the Madani page codes.
  * rewayahDataManifest.test.ts runs gen-mushaf-tables.mjs --check.
  */
-import {loadPageLineRows, loadVerseIndex} from '../mushafTables';
+import {loadVerseIndex} from '../mushafTables';
 import {bundledDkFile, hasNodeSqlite} from '../__fixtures__/bundledDkSqlite';
 
 const WORDS_BASES = [
@@ -19,15 +19,14 @@ const WORDS_BASES = [
   'dk_words_soosi',
 ];
 
+interface SqliteDb {
+  prepare(s: string): {all(): Record<string, unknown>[]};
+  close(): void;
+}
+
 function readAll(base: string, sql: string): Record<string, unknown>[] {
   const {DatabaseSync} = require('node:sqlite') as {
-    DatabaseSync: new (
-      file: string,
-      options?: object,
-    ) => {
-      prepare(s: string): {all(): Record<string, unknown>[]};
-      close(): void;
-    };
+    DatabaseSync: new (file: string, options?: object) => SqliteDb;
   };
   const db = new DatabaseSync(bundledDkFile(base), {readOnly: true});
   try {
@@ -57,20 +56,5 @@ run('the generated Mushaf tables', () => {
       expect(index.surah[i]).toBe(row.surah);
       expect(index.ayah[i]).toBe(row.ayah);
     });
-  });
-
-  it('the page lines are the rows of the layout DB', () => {
-    // The layout DB has '' where a line type has no such value; the tables
-    // have 0.
-    const rows = readAll(
-      'dk_layout',
-      'SELECT * FROM pages ORDER BY page_number, line_number',
-    ).map(row => ({
-      ...row,
-      first_word_id: row.first_word_id || 0,
-      last_word_id: row.last_word_id || 0,
-      surah_number: row.surah_number || 0,
-    }));
-    expect(loadPageLineRows()).toEqual(rows);
   });
 });

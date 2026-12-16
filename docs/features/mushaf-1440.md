@@ -64,7 +64,7 @@ and release checks without the snapshot.
 ```bash
 node scripts/build-qcf-1441-layout.mjs --snapshot /path/to/snap-19.raw
 node scripts/rewayah/gen-mushaf-tables.mjs --snapshot /path/to/snap-1.raw
-node scripts/rewayah/gen-manifest.mjs --check
+node scripts/rewayah/gen-manifest.mjs
 ```
 
 `scripts/qf-mushaf.mjs` uses `mushaf_line` for headings, basmalas and
@@ -75,9 +75,11 @@ also preserves the existing glyph boundary at 40:77:4–5. For a refresh, ask a 
 maintainer for the original decompressed JSON bytes for `mushafs` 1 and 19.
 Before running the commands above, update `scripts/qf-mushaf-inputs.json`
 from their headers and `sha256sum` on those files (no reformatting). Review
-the generated diff against the print and repeat both commands with `--check`.
-CI checks real first-page slices and compares the legacy test layout with
-all generated rows in `mushafTables.alldbs.test.ts`.
+the generated diff against the print and repeat all three commands with `--check`.
+CI checks real first-page slices and synthetic projection cases. The layout
+suites use `loadPageLineRows()` like the app. `mushafTables.test.ts` checks
+all decoded lines against `qf-mushaf-1.txt`, so a reviewed refresh needs no
+separate layout database.
 <!-- @ai-end -->
 
 Page fonts are not bundled: `QCFFontLoader` downloads
@@ -135,7 +137,7 @@ Digital Khatt words.
 
 - `QCFDataService.test.ts`: every word once, 15 lines a page, titles and basmalas, centred lines.
 - `QCFPageLayout.test.ts`: justification, centring, squeeze, hit-testing; all 604 pages with the real fonts' advances.
-- `qcfDkWordMap.test.ts`: both layouts map word for word on all 604 pages (bundled DBs).
+- `qcfDkWordMap.test.ts`: both layouts map word for word on all 604 pages (bundled Hafs words).
 - `qcfDrawing.test.ts`, `QCFPage.test.tsx`: glyph runs, highlights, recitation marks, hidden text, the mistake sheet, the Quran search word flash (the paged page and `ContinuousQCFPage`).
 - `QCFFontLoader.test.ts`, `QCFColorPalette.test.ts`: downloads, variants, a real font's tables.
 - `mushaf1440Rewayat.test.ts`: rewayat under Mushaf 1440 with the real store, data service and selection flow.

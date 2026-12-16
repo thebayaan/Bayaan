@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
-import {readSnapshot} from './qf-mushaf.mjs';
+import {readSnapshot, split4077} from './qf-mushaf.mjs';
 
 const {
   values: {snapshot, check},
@@ -22,9 +22,7 @@ for (const {l} of pages) {
     const i = w.findIndex(([, key]) => key === '40:77:4');
     if (i < 0) continue;
     assert.equal(w[i + 1]?.[1], '40:77:5');
-    const glyphs = w[i][2] + w[i + 1][2];
-    w[i][2] = glyphs.slice(0, 2);
-    w[i + 1][2] = glyphs.slice(2);
+    [w[i][2], w[i + 1][2]] = split4077(w[i][2], w[i + 1][2]);
   }
 }
 const data = JSON.stringify({
