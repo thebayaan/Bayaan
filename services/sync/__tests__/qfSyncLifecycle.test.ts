@@ -1243,6 +1243,30 @@ describe('VerseAnnotationService active scope', () => {
     expect(useQfSyncStore.getState().syncRequestId).toBe(1);
   });
 
+  it('bounds a stuck pull but awaits the local reading flush at expiry', async () => {
+    const flush = jest.fn(async () => undefined as void);
+    const {lifecycle, coordinator} = createLifecycle({
+      flushReadingSession: flush,
+    });
+    coordinator.pull.mockReturnValue(new Promise(() => undefined));
+    lifecycle.updateContext(authenticatedOnline);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(coordinator.pull).toHaveBeenCalled();
+    let release!: () => void;
+    flush.mockReturnValueOnce(
+      new Promise(resolve => {
+        release = resolve;
+      }),
+    );
+    const done = jest.fn();
+    const stop = lifecycle.stop(Date.now()).then(done);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(done).not.toHaveBeenCalled();
+    release();
+    await stop;
+    expect(done).toHaveBeenCalled();
+  });
+
   it('waits for the current account annotation transaction when stopped', async () => {
     let finishWrite: (value: {
       id: string;
@@ -1266,7 +1290,7 @@ describe('VerseAnnotationService active scope', () => {
     const write = verseAnnotationService.addBookmark('2:255', 2, 255, 'hafs');
     await Promise.resolve();
     let stopped = false;
-    const stop = lifecycle.stop().then(() => {
+    const stop = lifecycle.stop(Date.now()).then(() => {
       stopped = true;
     });
     await new Promise(resolve => setTimeout(resolve, 0));

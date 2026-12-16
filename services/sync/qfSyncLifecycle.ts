@@ -1,4 +1,5 @@
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
+import {waitUntil} from '@/utils/waitUntil';
 import {verseAnnotationDatabase} from '@/services/database/VerseAnnotationDatabase';
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {bayaanAuthService} from '@/services/auth/bayaanAuthService';
@@ -352,7 +353,7 @@ export class QfSyncLifecycle {
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(deadline?: number): Promise<void> {
     const accountId = activeAccount(this.context);
     const readingFlush = this.options.flushReadingSession(
       accountId ?? undefined,
@@ -372,7 +373,8 @@ export class QfSyncLifecycle {
     this.trackAnnotationHandoff(annotationHandoff);
     const [readingResult] = await Promise.allSettled([readingFlush]);
     try {
-      await this.waitForTrackedTasks(false);
+      if (this.currentRun) await waitUntil(deadline, this.currentRun);
+      await Promise.allSettled(this.maintenanceTasks);
     } finally {
       releaseAnnotationHandoff();
     }
@@ -381,17 +383,11 @@ export class QfSyncLifecycle {
   }
 
   async waitForIdle(): Promise<void> {
-    await this.waitForTrackedTasks();
-  }
-
-  private async waitForTrackedTasks(
-    includeAnnotationHandoffs = true,
-  ): Promise<void> {
     for (;;) {
       const tasks = [
         ...(this.currentRun ? [this.currentRun] : []),
         ...this.maintenanceTasks,
-        ...(includeAnnotationHandoffs ? this.annotationHandoffTasks : []),
+        ...this.annotationHandoffTasks,
       ];
       if (tasks.length === 0) return;
       await Promise.allSettled(tasks);
