@@ -5,7 +5,7 @@
  * text with a separate labelled link.
  */
 import React from 'react';
-import {Linking, Text} from 'react-native';
+import {Linking, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {
   CommunityReflection,
@@ -148,6 +148,8 @@ it('labels lessons only, for sight and for screen readers', async () => {
   // One label, in the lesson's row (rows render in order, author first).
   const shown = texts(tree.root);
   expect(shown.filter(text => text === 'Lesson')).toHaveLength(1);
+  const chip = tree.root.findByProps({children: 'Lesson'});
+  expect(StyleSheet.flatten(chip.props.style).textTransform).toBeUndefined();
   expect(shown.indexOf('Lesson')).toBeGreaterThan(shown.indexOf('J Yousef'));
   expect(shown.indexOf('J Yousef')).toBeGreaterThan(
     shown.indexOf('Open reflection'),

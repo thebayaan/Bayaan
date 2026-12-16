@@ -29,7 +29,6 @@ import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
 import branding from '@/config/branding';
 import {useTheme} from '@/hooks/useTheme';
-import {latinLetterSpacing} from '@/utils/rtl';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {ReflectionLinkContext} from './reflectionLinkAction';
@@ -195,8 +194,6 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.textSecondary,
-      letterSpacing: latinLetterSpacing(1.2),
-      textTransform: 'uppercase',
       marginBottom: verticalScale(6),
     },
     lessonChip: {

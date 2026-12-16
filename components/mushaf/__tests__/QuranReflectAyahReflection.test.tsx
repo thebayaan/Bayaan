@@ -5,7 +5,7 @@
  * shows the previous ayah's reflection, and that only web links open.
  */
 import React from 'react';
-import {Linking, Text} from 'react-native';
+import {Linking, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import i18n from '@/i18n';
 import type {
@@ -213,6 +213,8 @@ it('shows the top reflection with its author and a QuranReflect link', async () 
     'A Siddiqui',
     'Read on QuranReflect',
   ]);
+  const heading = tree.root.findByProps({children: 'Reflection'});
+  expect(StyleSheet.flatten(heading.props.style).textTransform).toBeUndefined();
   const link = tree.root.findByProps({accessibilityRole: 'link'});
   expect(link.props.accessibilityLabel).toBe(
     "Open A Siddiqui's reflection on QuranReflect",
@@ -247,6 +249,8 @@ it('labels a lesson, for sight and for screen readers', async () => {
     'A Siddiqui',
     'Read on QuranReflect',
   ]);
+  const chip = tree.root.findByProps({children: 'Lesson'});
+  expect(StyleSheet.flatten(chip.props.style).textTransform).toBeUndefined();
   expect(
     tree.root.findByProps({accessibilityRole: 'link'}).props.accessibilityLabel,
   ).toBe("Open A Siddiqui's lesson on QuranReflect");

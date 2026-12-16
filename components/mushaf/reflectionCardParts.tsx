@@ -8,7 +8,6 @@ import React from 'react';
 import {Text, View, type StyleProp, type ViewStyle} from 'react-native';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
-import {latinLetterSpacing} from '@/utils/rtl';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import type {CommunityReflection} from '@/types/CommunityReflection';
@@ -63,7 +62,5 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.textSecondary,
-      letterSpacing: latinLetterSpacing(1.2),
-      textTransform: 'uppercase',
     },
   });
