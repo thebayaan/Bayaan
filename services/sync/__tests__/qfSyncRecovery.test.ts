@@ -202,6 +202,31 @@ function createRecoveryCoordinator(
 }
 
 describe('QF push recovery', () => {
+  it.each(['success', 'conflict', 'failure'])(
+    'does not commit, release or recover a stale push on %s',
+    async outcome => {
+      const store = new RecoveryStore();
+      const transport = new RecoveryTransport();
+      let current = true;
+      jest.spyOn(transport, 'push').mockImplementation(async () => {
+        current = false;
+        if (outcome === 'conflict')
+          throw new BayaanSyncApiError('sync_conflict', 409);
+        if (outcome === 'failure') throw new Error('Push failed');
+        return {lastMutationAt: 7002, mutations: []};
+      });
+      await expect(
+        createRecoveryCoordinator(store, transport).push({
+          accountId,
+          sessionToken,
+          isCurrent: () => current,
+        }),
+      ).rejects.toThrow('Stale sync run');
+      expect(store.events).toEqual(['mark']);
+      expect(transport.events).toEqual([]);
+    },
+  );
+
   it('pulls and reconciles durable uncertain rows before allowing another post', async () => {
     const store = new RecoveryStore();
     store.entries = [noteEntry('IN_FLIGHT')];
@@ -594,6 +619,231 @@ async function createRemoteBackedNote(
 }
 
 describe('SQLite push recovery store', () => {
+  async function lifecycleWithTransport(
+    name: string,
+    transport: QfSyncTransport,
+  ) {
+    const {
+      database,
+      sync,
+      annotations,
+      SqliteQfSyncPullStore,
+      IntegratedCoordinator,
+    } = await createServices(name);
+    const {
+      QfSyncLifecycle,
+    }: typeof import('@/services/sync/qfSyncLifecycle') = require('@/services/sync/qfSyncLifecycle');
+    const store = new SqliteQfSyncPullStore(database);
+    await seedHead(database, 7001);
+    const lifecycle = new QfSyncLifecycle({
+      enabled: true,
+      coordinator: new IntegratedCoordinator({
+        transport,
+        store,
+        pushStore: sync,
+      }),
+      database: sync,
+      guestImportService: {
+        getOffer: jest.fn(),
+        merge: jest.fn(),
+        keepSeparate: jest.fn(),
+      },
+      onSessionRevoked: jest.fn(),
+      getSession: async () => ({
+        token: sessionToken,
+        expiresAt: 99_999,
+        profile: {accountId},
+      }),
+      flushReadingSession: async () => undefined,
+      getReadingIntentRevision: () => 0,
+      beginAnnotationScopeHandoff: async () => undefined,
+    });
+    return {database, sync, annotations, lifecycle, store};
+  }
+
+  const foreground = {
+    accountId,
+    authStatus: 'authenticated' as const,
+    appActive: true,
+    online: true,
+  };
+
+  // This first integration case cold-loads the lifecycle and migrates SQLite
+  // on CI. The sign-out deadline itself is already expired when stop runs.
+  it('discards a pull response arriving after stop and account purge', async () => {
+    let started!: () => void;
+    const pending = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    let respond!: (page: BayaanSyncPullPage) => void;
+    const pull = jest.fn().mockImplementationOnce(
+      () =>
+        new Promise<BayaanSyncPullPage>(resolve => {
+          respond = resolve;
+          started();
+        }),
+    );
+    const {database, sync, lifecycle} = await lifecycleWithTransport(
+      'late-pull.db',
+      {pull, push: jest.fn()},
+    );
+    lifecycle.updateContext(foreground);
+    await pending;
+    await lifecycle.stop(Date.now());
+    await sync.purgeAccountData(accountId);
+    respond({
+      lastMutationAt: 7004,
+      page: 1,
+      limit: 1000,
+      total: 1001,
+      hasMore: true,
+      mutations: [
+        {
+          resource: 'BOOKMARK',
+          type: 'CREATE',
+          resourceId: 'b',
+          timestamp: 7002,
+          data: {key: 2, verseNumber: 255, type: 'ayah'},
+        },
+        {
+          resource: 'NOTE',
+          type: 'CREATE',
+          resourceId: 'n',
+          timestamp: 7003,
+          data: {body: 'Private', ranges: ['2:255-2:255'], saveToQR: false},
+        },
+        {
+          resource: 'READING_SESSION',
+          type: 'CREATE',
+          resourceId: 'r',
+          timestamp: 7004,
+          data: {chapterNumber: 3, verseNumber: 7},
+        },
+      ],
+    });
+    await lifecycle.waitForIdle();
+    const db = await database.getConnection();
+    for (const table of [
+      'bookmarks',
+      'notes',
+      'qf_reading_locations',
+      'qf_sync_state',
+    ]) {
+      expect(
+        await db.getAllAsync(`SELECT * FROM ${table} WHERE owner_scope = ?`, [
+          `qf:${accountId}`,
+        ]),
+      ).toEqual([]);
+    }
+    expect(pull).toHaveBeenCalledTimes(1);
+    await database.close();
+  }, 30_000);
+
+  it('shows a bookmark pulled while going offline without another cycle', async () => {
+    const transport = new RecoveryTransport();
+    const {database, lifecycle, annotations, store} =
+      await lifecycleWithTransport('offline-pull.db', transport);
+    const {
+      useVerseAnnotationsStore,
+    }: typeof import('@/store/verseAnnotationsStore') = require('@/store/verseAnnotationsStore');
+    const {
+      verseAnnotationService,
+    }: typeof import('@/services/verse-annotations/VerseAnnotationService') = require('@/services/verse-annotations/VerseAnnotationService');
+    const read = jest
+      .spyOn(verseAnnotationService, 'getAnnotationsForSurah')
+      .mockImplementation(surah =>
+        annotations.getAnnotationsForSurahInOwnerScope(
+          `qf:${accountId}`,
+          surah,
+        ),
+      );
+    const offline = {...foreground, online: false};
+    lifecycle.updateContext(offline);
+    await lifecycle.waitForIdle();
+    await useVerseAnnotationsStore.getState().loadAnnotationsForSurah(2);
+    expect(useVerseAnnotationsStore.getState().bookmarkedVerseKeys.size).toBe(
+      0,
+    );
+    read.mockClear();
+    jest.spyOn(transport, 'pull').mockImplementationOnce(async () => {
+      lifecycle.updateContext(offline);
+      return {
+        lastMutationAt: 7002,
+        page: 1,
+        limit: 1000,
+        total: 1,
+        hasMore: false,
+        mutations: [
+          {
+            resource: 'BOOKMARK',
+            type: 'CREATE',
+            resourceId: 'b',
+            timestamp: 7002,
+            data: {key: 2, verseNumber: 255, type: 'ayah'},
+          },
+        ],
+      };
+    });
+    lifecycle.updateContext(foreground);
+    await lifecycle.waitForIdle();
+    expect(await store.getStoredHead(accountId)).toBe(7002);
+    expect(
+      useVerseAnnotationsStore.getState().bookmarkedVerseKeys.has('2:255'),
+    ).toBe(true);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(transport.events).toEqual(['pull:metadata']);
+    read.mockRestore();
+    await database.close();
+  });
+
+  it('commits an in-flight note push across background and foreground without recovery', async () => {
+    const transport = new RecoveryTransport();
+    transport.pullHead = 7001;
+    const {database, sync, lifecycle, store} = await lifecycleWithTransport(
+      'foreground-push.db',
+      transport,
+    );
+    await sync.addNote({
+      accountId,
+      verseKey: '2:255',
+      surahNumber: 2,
+      ayahNumber: 255,
+      content: 'Private reflection',
+    });
+    const reconcile = jest.spyOn(sync, 'reconcileUncertainOperations');
+    const push = jest
+      .spyOn(transport, 'push')
+      .mockImplementation(async (_, request) => {
+        lifecycle.updateContext({...foreground, appActive: false});
+        lifecycle.updateContext(foreground);
+        transport.pullHead = 7002;
+        return {
+          lastMutationAt: 7002,
+          mutations: [
+            {
+              ...request.mutations[0],
+              resourceId: 'remote-note',
+              timestamp: 7002,
+            } as BayaanSyncMutation,
+          ],
+        };
+      });
+    lifecycle.updateContext(foreground);
+    await lifecycle.waitForIdle();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(await sync.getOutboxEntries(accountId)).toEqual([]);
+    expect(await store.getStoredHead(accountId)).toBe(7002);
+    expect(reconcile).not.toHaveBeenCalled();
+    // Initial sync and normal foreground sync, no third pull for recovery.
+    expect(transport.events).toEqual([
+      'pull:page',
+      'pull:metadata',
+      'pull:page',
+      'pull:metadata',
+    ]);
+    await database.close();
+  });
+
   it.each([
     'mixed',
     'unsupported-only',
