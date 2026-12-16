@@ -9,10 +9,6 @@ jest.mock('@/services/content/contentSync', () => ({
   isEngineManagingTafsir: () => false,
   isEngineManagingTranslations: () => false,
 }));
-jest.mock(
-  '../../../data/mushaf/digitalkhatt/digital-khatt-15-lines.db',
-  () => 1,
-);
 jest.mock('../../../data/mushaf/digitalkhatt/digital-khatt-v2.db', () => 2);
 jest.mock('../../../data/mushaf/digitalkhatt/dk_words_shouba.db', () => 3);
 jest.mock('../../../data/mushaf/digitalkhatt/dk_words_bazzi.db', () => 4);
@@ -25,7 +21,7 @@ jest.mock('../../../data/mushaf/digitalkhatt/dk_words_soosi.db', () => 9);
 // Exercise the real cache builder with deterministic SQLite boundary fixtures,
 // not a switchRewayah mock. No native/provider/network success is implied.
 let mockRead: ((database: string) => Promise<void>) | undefined;
-// Copies are content-addressed ('dk_layout.<hash>.db'); fixtures use the
+// Copies are content-addressed ('dk_words.<hash>.db'); fixtures use the
 // logical name.
 const logicalName = (database: string) =>
   database.replace(/\.[0-9a-f]{6,}\.db$/, '.db');

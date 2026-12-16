@@ -26,6 +26,8 @@ export type BayaanAuthErrorCode =
   | 'malformed_callback'
   | 'forbidden_callback_artifact'
   | 'access_denied'
+  // Sign-out or a newer attempt cut this one short; not a user cancel.
+  | 'superseded'
   | 'oauth_failed'
   | 'handoff_invalid'
   | 'network_error';
@@ -121,7 +123,7 @@ export function createBayaanAuthService(
   }
   function assertCurrent(owner: number): void {
     if (owner !== epoch || logoutPromise) {
-      throw new BayaanAuthError('access_denied', 'Sign-in was cancelled');
+      throw new BayaanAuthError('superseded', 'Sign-in was interrupted');
     }
   }
   function authError(error: unknown): BayaanAuthError {
@@ -174,7 +176,7 @@ export function createBayaanAuthService(
     signIn(): Promise<BayaanOpaqueSession> {
       if (logoutPromise)
         return Promise.reject(
-          new BayaanAuthError('access_denied', 'Sign-in was cancelled'),
+          new BayaanAuthError('superseded', 'Sign-in was interrupted'),
         );
       if (signInPromise) return signInPromise;
       const owner = ++epoch;

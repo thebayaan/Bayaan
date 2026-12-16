@@ -1,7 +1,7 @@
 // @ai-generated
 /**
  * Mushaf 1440 words <-> the DigitalKhatt (Hafs) page model the shared
- * overlays are computed on, on all 604 pages with the bundled DBs: every word
+ * overlays are computed on, on all 604 pages with the bundled words: every word
  * maps both ways, a verse highlighted on the DigitalKhatt lines lights exactly
  * that verse's words on the 1441H lines, and basmala lines pair up.
  */
@@ -9,6 +9,7 @@ import * as path from 'path';
 import type {DKLine, DKWordInfo} from '../DigitalKhattDataService';
 import {getLineWordSpans, type WordSlotSource} from '../lineWordSpans';
 import {basmalaLineSurahs, layoutLineKey} from '../RewayahBasmalaService';
+import {loadPageLineRows} from '../mushafTables';
 import {qcfDataService} from '../QCFDataService';
 import {
   buildQCFDkPageMap,
@@ -39,13 +40,7 @@ describeWithSqlite('Mushaf 1440 <-> DigitalKhatt word map (all pages)', () => {
   let basmalaSurahOf: (line: DKLine) => number | null;
 
   beforeAll(() => {
-    const layout = openDb('digital-khatt-15-lines.db');
-    const rows = layout
-      .prepare(
-        'SELECT page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number FROM pages ORDER BY page_number, line_number',
-      )
-      .all() as unknown as DKLine[];
-    layout.close();
+    const rows = loadPageLineRows();
     linesByPage = new Map();
     for (const row of rows) {
       const lines = linesByPage.get(row.page_number) ?? [];
