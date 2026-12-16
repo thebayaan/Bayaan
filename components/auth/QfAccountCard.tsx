@@ -52,6 +52,24 @@ function confirmUnsyncedSignOut(count: number): Promise<boolean> {
   });
 }
 
+async function flushBeforeOutboxCheck() {
+  qfSyncLifecycle.requestSync();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled([
+        qfSyncLifecycle.waitForIdle(),
+        qfActivityDayTracker.flush(),
+      ]),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function QfAccountCard() {
   const {theme} = useTheme();
   const {t} = useTranslation('settings');
@@ -81,20 +99,8 @@ export function QfAccountCard() {
 
   const signOut = useCallback(async () => {
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
-    // Best effort: deliver queued edits before this account's rows go.
-    qfSyncLifecycle.requestSync();
-    let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all([
-        qfSyncLifecycle.waitForIdle().catch(() => undefined),
-        // Send queued reading while the session can still credit it.
-        qfActivityDayTracker.flush(),
-      ]),
-      new Promise(resolve => {
-        flushTimer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
-      }),
-    ]);
-    clearTimeout(flushTimer);
+    // Only warn about edits still queued after the bounded sync wait.
+    await flushBeforeOutboxCheck();
     if (accountId) {
       const unsynced = (
         await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
