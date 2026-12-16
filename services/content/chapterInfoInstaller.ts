@@ -1,18 +1,41 @@
 import * as SQLite from 'expo-sqlite';
 import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
-import type {ContentInstaller, ContentMeta, QfSnapshot} from '@/types/content';
-import type {ChapterInfo} from './chapterInfo';
+import type {
+  ContentInstaller,
+  ContentMeta,
+  Manifest,
+  QfSnapshot,
+} from '@/types/content';
+import {
+  chapterLanguageOrder,
+  chapterOffers,
+  type ChapterInfo,
+} from './chapterInfo';
 import {keyFor} from './contentKeys';
+import {contentLanguageName} from './contentLanguage';
 
 let opening: Promise<SQLite.SQLiteDatabase> | undefined;
 async function open() {
   const db = await SQLite.openDatabaseAsync('chapter-info.db');
   try {
-    await db.execAsync(`CREATE TABLE IF NOT EXISTS chapter_infos (
-      resource_key TEXT NOT NULL, chapter_id INTEGER NOT NULL,
-      text TEXT NOT NULL, source TEXT NOT NULL, direction TEXT NOT NULL,
-      PRIMARY KEY (resource_key, chapter_id));
-      PRAGMA user_version = 1;`);
+    const version = await db.getFirstAsync<{user_version: number}>(
+      'PRAGMA user_version',
+    );
+    if (version && version.user_version < 2) {
+      await withQfSyncTransaction(db, async txn => {
+        if (version.user_version === 1) {
+          await txn.runAsync(
+            'ALTER TABLE chapter_infos ADD COLUMN language TEXT',
+          );
+        } else {
+          await txn.runAsync(`CREATE TABLE chapter_infos (
+            resource_key TEXT NOT NULL, chapter_id INTEGER NOT NULL,
+            text TEXT NOT NULL, source TEXT NOT NULL, direction TEXT NOT NULL,
+            language TEXT NOT NULL, PRIMARY KEY (resource_key, chapter_id))`);
+        }
+        await txn.runAsync('PRAGMA user_version = 2');
+      });
+    }
     return db;
   } catch (error) {
     await db.closeAsync();
@@ -34,12 +57,38 @@ export function onChapterChange(listener: () => void) {
   };
 }
 
-export async function installedChapter(chapter: number, keys: string[]) {
+// v1 stored no language. Only label a copy when the catalog identifies it.
+export async function backfillChapterLanguages(manifest: Manifest | null) {
+  if (!manifest) return;
   const db = await database();
-  for (const key of keys) {
+  const missing = await db.getAllAsync<{resource_key: string}>(
+    'SELECT DISTINCT resource_key FROM chapter_infos WHERE language IS NULL',
+  );
+  if (!missing.length) return;
+  const offers = chapterOffers(manifest);
+  for (const {resource_key} of missing) {
+    const entry = offers.find(item => item.key === resource_key);
+    const language = contentLanguageName(entry?.meta?.language);
+    if (!language) continue;
+    await db.runAsync(
+      'UPDATE chapter_infos SET language = ? WHERE resource_key = ? AND language IS NULL',
+      [language, resource_key],
+    );
+    listeners.forEach(listener => listener());
+  }
+}
+
+export async function installedChapter(
+  chapter: number,
+  languages: readonly string[],
+) {
+  const db = await database();
+  for (const language of chapterLanguageOrder(languages)) {
+    if (!language) continue;
     const row = await db.getFirstAsync<ChapterInfo>(
-      'SELECT text, source, direction FROM chapter_infos WHERE resource_key = ? AND chapter_id = ?',
-      [key, chapter],
+      `SELECT text, source, direction FROM chapter_infos
+       WHERE language = ? AND chapter_id = ? ORDER BY rowid DESC LIMIT 1`,
+      [language, chapter],
     );
     if (row) return row;
   }
@@ -54,10 +103,9 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
     snapshot.resource_content_id !== id
   )
     throw new Error('chapter_edition_mismatch');
-  const credit = meta?.author?.trim() || meta?.name?.trim();
-  const source =
-    meta?.attribution?.trim() ||
-    (credit ? `${credit}, via Quran Foundation` : 'Quran Foundation');
+  const source = meta?.attribution?.trim();
+  const language = contentLanguageName(meta?.language);
+  if (!source || !language) throw new Error('invalid_chapter_metadata');
   const rows = new Map<number, ChapterInfo>();
   for (const row of snapshot.records) {
     const chapter = row.chapter_id;
@@ -77,7 +125,8 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
       direction: meta?.direction ?? 'ltr',
     });
   }
-  return rows;
+  if (!rows.size) throw new Error('invalid_chapter_info');
+  return {rows, language};
 }
 
 // A crash can commit the payload before content_local records the install.
@@ -94,15 +143,16 @@ export async function storedChapterKeys() {
 const DELETE = 'DELETE FROM chapter_infos WHERE resource_key = ?';
 export const chapterInfoInstaller: ContentInstaller = {
   kind: 'chapter_info',
+  retainIfAbsent: true,
   supportsSchemaVersion: version => version === 1,
   async install(key, envelope, meta) {
-    const rows = parse(key, envelope.snapshot, meta);
+    const {rows, language} = parse(key, envelope.snapshot, meta);
     await withQfSyncTransaction(await database(), async txn => {
       await txn.runAsync(DELETE, [key]);
       for (const [chapter, row] of rows) {
         await txn.runAsync(
-          'INSERT INTO chapter_infos (resource_key, chapter_id, text, source, direction) VALUES (?, ?, ?, ?, ?)',
-          [key, chapter, row.text, row.source, row.direction],
+          'INSERT INTO chapter_infos (resource_key, chapter_id, text, source, direction, language) VALUES (?, ?, ?, ?, ?, ?)',
+          [key, chapter, row.text, row.source, row.direction, language],
         );
       }
     });

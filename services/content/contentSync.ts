@@ -21,8 +21,10 @@ import {
   manifestOffers,
 } from './autoInstall';
 import {chapterLanguages} from './chapterLanguage';
-import {chapterKeys, chapterOffers} from './chapterInfo';
-import {chapterInfoInstaller} from './chapterInfoInstaller';
+import {
+  backfillChapterLanguages,
+  chapterInfoInstaller,
+} from './chapterInfoInstaller';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -291,7 +293,13 @@ export async function initContentSync(host: ContentSyncHost): Promise<void> {
   if (deps || !base || !isEngineManagingTafsir()) return;
   const active = buildDeps(base, host);
   deps = active;
-  await serialize(() => cycle(active, host));
+  await serialize(async () => {
+    // Recover v1 languages before a refresh can replace the cached catalog.
+    await attempt(active, async () =>
+      backfillChapterLanguages((await active.registry.getState()).manifest),
+    );
+    await cycle(active, host);
+  });
   // Torn down (or replaced) while the first cycle ran: do not subscribe.
   if (deps !== active) return;
   // @ai-start
@@ -362,20 +370,6 @@ export async function installContent(key: string): Promise<void> {
       return;
     await installResource(active, key, kind, 'user');
   });
-}
-
-export async function getChapterReadKeys(
-  languages: readonly string[],
-): Promise<string[]> {
-  if (!managedKinds().includes('chapter_info')) return [];
-  fallbackRegistry ??= createSqliteContentRegistry();
-  const {manifest} = await (deps?.registry ?? fallbackRegistry).getState();
-  if (!manifest) return [];
-  return chapterKeys(
-    languages,
-    [...chapterOffers(manifest), ...(manifest.chapterFallbacks ?? [])],
-    'read',
-  );
 }
 
 // The active entries of one kind in the last cached manifest. Null when the

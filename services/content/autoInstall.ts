@@ -13,14 +13,11 @@ import {
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
+import {chapterKeys, chapterOffers, supportsChapters} from './chapterInfo';
 import {
-  chapterKeys,
-  chapterOffers,
-  languageOf,
-  supportsChapters,
-  type CachedManifest,
-} from './chapterInfo';
-import {storedChapterKeys} from './chapterInfoInstaller';
+  backfillChapterLanguages,
+  storedChapterKeys,
+} from './chapterInfoInstaller';
 import {reportInstall} from './installActivity';
 
 // The manifest lists the key as active and is not paused (the kill switch).
@@ -102,7 +99,7 @@ export async function installSelectedWordByWord(
 export async function installChapterInfos(
   deps: EngineDeps,
   languages: readonly string[],
-  manifest: CachedManifest | null,
+  manifest: Manifest | null,
 ) {
   if (
     !manifest ||
@@ -111,8 +108,8 @@ export async function installChapterInfos(
     !supportsChapters(manifest)
   )
     return;
-  const offers = chapterOffers(manifest);
-  const wanted = chapterKeys(languages, offers);
+  await backfillChapterLanguages(manifest);
+  const wanted = chapterKeys(languages, chapterOffers(manifest));
   await installOffered(
     deps,
     manifest,
@@ -127,23 +124,23 @@ export async function installChapterInfos(
       .filter(row => row.version > 0 && !row.user_removed)
       .map(row => row.key),
   );
-  const keep = new Set(wanted);
-  if (wanted.some(key => !installed.has(key))) {
-    const replaced = offers
-      .filter(({key}) => wanted.includes(key) && installed.has(key))
-      .map(languageOf);
-    const readable = [...offers, ...(manifest.chapterFallbacks ?? [])].filter(
-      item => !replaced.includes(languageOf(item)),
-    );
-    for (const key of chapterKeys(languages, readable, 'read')) keep.add(key);
-  }
+  const ready = wanted.every(key => installed.has(key));
+  // The engine cannot withdraw a payload left without a registry row.
+  const withdrawn = new Set(
+    manifest.resources
+      .filter(
+        item => item.kind === 'chapter_info' && item.status === 'withdrawn',
+      )
+      .map(item => item.key),
+  );
+  if (!ready && !withdrawn.size) return;
   const stored = new Set([
     ...(await storedChapterKeys()),
     ...rows.map(row => row.key),
   ]);
   let failure: unknown;
   for (const key of stored) {
-    if (keep.has(key)) continue;
+    if (wanted.includes(key) || (!ready && !withdrawn.has(key))) continue;
     try {
       await removeResource(deps, key, 'reconcile');
     } catch (error) {

@@ -5,6 +5,7 @@ import type {EngineDeps} from '../contentEngine';
 import type {ContentInstaller, Manifest} from '@/types/content';
 
 jest.mock('../chapterInfoInstaller', () => ({
+  backfillChapterLanguages: async () => undefined,
   storedChapterKeys: async () => ['qf:chapter_infos:777'],
 }));
 const key = (id: number) => `qf:chapter_infos:${id}`;
@@ -39,19 +40,7 @@ test('selects by language regardless of edition ids', () => {
     }),
   );
   expect(chapterKeys(['fr', 'ar', 'it'], offers)).toEqual([key(700), key(701)]);
-  expect(chapterKeys(['fr', 'ar', 'Arabic', 'it'], offers, 'read')).toEqual([
-    key(700),
-    key(702),
-    key(703),
-    key(701),
-  ]);
   expect(chapterKeys(['it', 'ar'], offers)).toEqual([key(703), key(701)]);
-  expect(chapterKeys(['it', 'ar', 'en'], offers, 'read')).toEqual([
-    key(703),
-    key(700),
-    key(702),
-    key(701),
-  ]);
   expect(chapterKeys(['en', 'ar'], offers)).toEqual([key(701)]);
   expect(chapterKeys(['fr'], offers)).toEqual([key(701)]);
   expect(chapterKeys(['ar'], [])).toEqual([]);
@@ -103,6 +92,7 @@ test.each(['installed', 'removed'])(
     const reconcile = () =>
       installChapterInfos(deps, ['ar', 'it'], manifest([1028, 1123, 155, 58]));
     await reconcile();
+    expect(deps.installers.chapter_info?.remove).not.toHaveBeenCalled();
     expect(await registry.get(key(155))).not.toBeNull();
     expect(await registry.get(key(1123))).not.toBeNull();
     await registry.upsert({
@@ -119,6 +109,26 @@ test.each(['installed', 'removed'])(
     expect(await registry.get(key(1028))).not.toBeNull();
   },
 );
+
+test('honors explicit withdrawal of an interrupted install while a replacement is pending', async () => {
+  const registry = createMemoryContentRegistry();
+  await registry.upsert({
+    ...emptyRow(key(1028), 'chapter_info'),
+    next_retry_at: 100,
+  });
+  await registry.upsert({...emptyRow(key(155), 'chapter_info'), version: 1});
+  const remove = jest.fn();
+  const deps = {
+    registry,
+    now: () => 1,
+    installers: {chapter_info: {remove}},
+  } as unknown as EngineDeps;
+  const catalog = manifest([777, 1028]);
+  catalog.resources[0].status = 'withdrawn';
+  await installChapterInfos(deps, ['ar'], catalog);
+  expect(remove.mock.calls).toEqual([[key(777)]]);
+  expect((await registry.get(key(155)))?.version).toBe(1);
+});
 
 test('installs before cleanup and continues past a failed deletion', async () => {
   const registry = createMemoryContentRegistry();

@@ -1,9 +1,4 @@
 import type {ContentApi} from './contentApi';
-import {
-  chapterFallbacks,
-  supportsChapters,
-  type CachedManifest,
-} from './chapterInfo';
 import {keyFor, kindForKey} from './contentKeys';
 import {emptyRow, type ContentRegistry} from './contentRegistry';
 import type {
@@ -12,6 +7,7 @@ import type {
   ContentKind,
   ContentMeta,
   LocalContentRow,
+  Manifest,
   ManifestEntry,
   WithdrawalNotice,
 } from '@/types/content';
@@ -20,13 +16,6 @@ export const DAY_MS = 86_400_000;
 export const WIFI_THRESHOLD_BYTES = 5_000_000;
 // Accepted: unforced checks run daily, so the 1h and 6h steps only shorten retries for forced checks and user installs.
 export const BACKOFF_MS = [3_600_000, 21_600_000, 86_400_000];
-const KINDS: ContentKind[] = [
-  'tafsir',
-  'translation',
-  'wbw_translation', // @ai
-  'wbw_transliteration', // @ai
-  'chapter_info',
-];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 
@@ -245,6 +234,7 @@ async function applyRow(
   entry: ManifestEntry | undefined,
   onWifi: () => Promise<boolean>,
 ): Promise<void> {
+  if (!entry && installer.retainIfAbsent) return;
   if (!entry || entry.status === 'withdrawn') {
     // Withdrawals are retried on every check, ignoring backoff, so removal is never delayed.
     await purge(deps, installer, row, entry);
@@ -293,29 +283,19 @@ export async function networkAllowsAutoInstall(
 
 type ManifestSource =
   | {status: 'error'}
-  | {status: 'not_modified'; manifest: CachedManifest | null}
-  | {status: 'ok'; manifest: CachedManifest};
+  | {status: 'not_modified'; manifest: Manifest | null}
+  | {status: 'ok'; manifest: Manifest};
 
 async function loadManifest(
   deps: EngineDeps,
   kinds: ContentKind[],
   etag: string | null,
-  cached: CachedManifest | null,
-  previous = cached,
+  cached: Manifest | null,
 ): Promise<ManifestSource> {
   const result = await deps.api.fetchManifest(kinds, etag);
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
-    const manifest: CachedManifest = {...result.manifest};
-    delete manifest.chapterFallbacks;
-    if (previous && deps.installers.chapter_info) {
-      const fallback = chapterFallbacks(
-        previous,
-        manifest,
-        await deps.registry.list(),
-      );
-      if (fallback.length) manifest.chapterFallbacks = fallback;
-    }
+    const {manifest} = result;
     await deps.registry.setState({
       manifestEtag: result.etag,
       manifest,
@@ -340,11 +320,13 @@ export async function runContentCheck(
   opts: {
     force?: boolean;
     // fresh: downloaded now (false: the cached manifest after a 304). @ai
-    onManifest?: (manifest: CachedManifest, fresh: boolean) => void;
+    onManifest?: (manifest: Manifest, fresh: boolean) => void;
   } = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
-  const kinds = KINDS.filter(kind => deps.installers[kind]);
+  const kinds = Object.values(deps.installers).flatMap(installer =>
+    installer ? [installer.kind] : [],
+  );
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
@@ -361,7 +343,6 @@ export async function runContentCheck(
     kinds,
     kindsChanged ? null : state.manifestEtag,
     kindsChanged ? null : state.manifest,
-    state.manifest,
   );
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
@@ -372,7 +353,6 @@ export async function runContentCheck(
   // On a 304 the cached manifest drives the same row processing, so deferred,
   // failed and legacy rows are retried while the catalog is unchanged.
   const entries = new Map(manifest.resources.map(entry => [entry.key, entry]));
-  const chaptersSupported = supportsChapters(manifest);
   let wifi: Promise<boolean> | null = null;
   function onWifi(): Promise<boolean> {
     wifi ??= deps.isOnWifi();
@@ -381,12 +361,6 @@ export async function runContentCheck(
   for (const row of await deps.registry.list()) {
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
-    if (
-      row.kind === 'chapter_info' &&
-      (!chaptersSupported ||
-        manifest.chapterFallbacks?.some(item => item.key === row.key))
-    )
-      continue;
     try {
       await applyRow(deps, installer, row, entries.get(row.key), onWifi);
     } catch (error) {

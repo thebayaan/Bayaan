@@ -91,6 +91,8 @@ export interface InstallOutcome {
 
 export interface ContentInstaller {
   kind: ContentKind;
+  // Reconcile missing keys separately. Explicit withdrawals still apply.
+  retainIfAbsent?: boolean;
   supportsSchemaVersion(version: number): boolean;
   install(
     key: string,

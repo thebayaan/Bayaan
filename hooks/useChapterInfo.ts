@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react';
 import {chapterLanguages} from '@/services/content/chapterLanguage';
-import {getChapterReadKeys} from '@/services/content/contentSync';
+import {managedKinds} from '@/services/content/contentScope';
 import {bundledChapter, type ChapterInfo} from '@/services/content/chapterInfo';
 import {
   installedChapter,
@@ -18,11 +18,11 @@ export function useChapterInfo(
     info: ChapterInfo | null;
   }>();
   useEffect(() => {
+    if (!managedKinds().includes('chapter_info')) return;
     let generation = 0;
     function refresh() {
       const request = ++generation;
-      getChapterReadKeys(language ? [language] : chapterLanguages)
-        .then(keys => installedChapter(chapter, keys))
+      installedChapter(chapter, language ? [language] : chapterLanguages)
         .catch(() => null)
         .then(info => {
           if (generation === request) setResult({chapter, language, info});

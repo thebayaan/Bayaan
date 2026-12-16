@@ -1,12 +1,7 @@
-import type {ContentMeta, LocalContentRow, Manifest} from '@/types/content';
+import type {ContentMeta, Manifest} from '@/types/content';
 import {contentLanguageName} from './contentLanguage';
 
 type Edition = {key: string; meta?: ContentMeta};
-
-// Local read candidates only. They are never server offers or download targets.
-export interface CachedManifest extends Manifest {
-  chapterFallbacks?: Edition[];
-}
 
 export function supportsChapters(manifest: Manifest): boolean {
   // Older manifests did not advertise accepted kinds. An actual chapter
@@ -23,60 +18,24 @@ export function chapterOffers(manifest: Manifest) {
   );
 }
 
-export function languageOf(entry: Edition) {
-  return contentLanguageName(entry.meta?.language);
+export function chapterLanguageOrder(languages: readonly string[]) {
+  const order = new Set(languages.map(contentLanguageName));
+  order.add('English');
+  return order;
 }
 
-// A pin can disappear from the catalog before its replacement downloads.
-// Carry its language across checks and restarts, but never a withdrawal.
-export function chapterFallbacks(
-  previous: CachedManifest,
-  next: Manifest,
-  rows: LocalContentRow[],
-): Edition[] {
-  const installed = new Set(
-    rows
-      .filter(
-        row =>
-          row.kind === 'chapter_info' && row.version > 0 && !row.user_removed,
-      )
-      .map(row => row.key),
-  );
-  const languages = new Set(chapterOffers(next).map(languageOf));
-  const supported = supportsChapters(next);
-  return [...chapterOffers(previous), ...(previous.chapterFallbacks ?? [])]
-    .filter(
-      entry =>
-        installed.has(entry.key) &&
-        !next.resources.some(item => item.key === entry.key) &&
-        (!supported || next.paused || languages.has(languageOf(entry))),
-    )
-    .map(({key, meta}) => ({key, meta: {language: meta?.language}}));
-}
-
-// Install the first offered preference plus English. For reads, try every
-// copy in preference order before falling back to English.
+// Install the first offered preference plus English.
 export function chapterKeys(
   languages: readonly string[],
   offered: readonly Edition[],
-  mode: 'install' | 'read' = 'install',
 ): string[] {
-  const byLanguage = new Map<string, string[]>();
-  for (const item of offered) {
-    const name = languageOf(item);
-    if (!name) continue;
-    const keys = byLanguage.get(name) ?? [];
-    keys.push(item.key);
-    byLanguage.set(name, keys);
-  }
-  const order = new Set(languages.map(contentLanguageName));
-  order.add('English');
   const result: string[] = [];
-  for (const name of order) {
-    const keys = name && byLanguage.get(name);
-    if (!keys) continue;
-    if (mode === 'read') result.push(...keys);
-    else if (!result.length || name === 'English') result.push(keys[0]);
+  for (const name of chapterLanguageOrder(languages)) {
+    if (!name || (result.length && name !== 'English')) continue;
+    const edition = offered.find(
+      item => contentLanguageName(item.meta?.language) === name,
+    );
+    if (edition) result.push(edition.key);
   }
   return result;
 }

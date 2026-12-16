@@ -58,9 +58,9 @@ jest.mock('expo-localization', () => ({
   getLocales: () => [{languageCode: 'fr'}, {languageCode: 'it'}],
 }));
 jest.mock('../chapterInfoInstaller', () => ({
+  backfillChapterLanguages: jest.fn(),
   chapterInfoInstaller: {
-    kind: 'chapter_info',
-    supportsSchemaVersion: () => true,
+    ...jest.requireActual('../chapterInfoInstaller').chapterInfoInstaller,
     install: jest.fn(),
     remove: jest.fn(),
     onWithdrawn: jest.fn(),
@@ -666,7 +666,10 @@ describe('chapter edition changes', () => {
     mockState.now += DAY;
     foreground();
     await settle();
-    expect(await sync.getChapterReadKeys(['it'])).toEqual([next, old, en]);
+    expect((await mockState.registry.getState()).manifest?.resources).toEqual([
+      replacement,
+      english,
+    ]);
     expect((await mockState.registry.get(old))?.version).toBe(3);
     expect(await mockState.registry.get(next)).toBeNull();
     expect(mockState.notify).not.toHaveBeenCalled();
@@ -679,7 +682,7 @@ describe('chapter edition changes', () => {
     sync.teardownContentSync();
   });
 
-  it('retires the old English copy even when the Italian replacement fails', async () => {
+  it('keeps both old editions until both replacements install', async () => {
     const sync = load();
     const newEnglish = {
       ...entry('qf:chapter_infos:858'),
@@ -696,6 +699,12 @@ describe('chapter edition changes', () => {
     expect((await mockState.registry.get(next))?.version).toBe(0);
     expect((await mockState.registry.get(old))?.version).toBe(3);
     expect((await mockState.registry.get(newEnglish.key))?.version).toBe(3);
+    expect((await mockState.registry.get(en))?.version).toBe(3);
+    mockState.now += HOUR;
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(next))?.version).toBe(3);
+    expect(await mockState.registry.get(old)).toBeNull();
     expect(await mockState.registry.get(en)).toBeNull();
     sync.teardownContentSync();
   });
@@ -739,7 +748,6 @@ describe('chapter edition changes', () => {
       foreground();
       await settle();
       expect((await mockState.registry.get(old))?.version).toBe(3);
-      expect(await sync.getChapterReadKeys(['it'])).toEqual([old]);
       expect(mockState.notify).not.toHaveBeenCalled();
       sync.teardownContentSync();
     },
@@ -755,7 +763,6 @@ describe('chapter edition changes', () => {
     foreground();
     await settle();
     expect(await mockState.registry.get(old)).toBeNull();
-    expect(await sync.getChapterReadKeys(['it'])).toEqual([]);
     sync.teardownContentSync();
   });
 
@@ -772,7 +779,10 @@ describe('chapter edition changes', () => {
     foreground();
     await settle();
     expect(await mockState.registry.get(old)).toBeNull();
-    expect(await sync.getChapterReadKeys(['it'])).toEqual([next]);
+    expect(await mockState.registry.get(next)).toBeNull();
+    expect(mockState.notify).toHaveBeenCalledWith(
+      expect.objectContaining({key: old}),
+    );
     sync.teardownContentSync();
   });
 });
