@@ -86,6 +86,37 @@ test('drops editions of an earlier language, keeping the wanted ones and other k
   expect(await registry.get('qf:tafsirs:169')).not.toBeNull();
 });
 
+test.each(['installed', 'removed'])(
+  'keeps a second preferred language until the first is %s',
+  async outcome => {
+    const registry = createMemoryContentRegistry();
+    const wanted = emptyRow(key(1028), 'chapter_info');
+    await registry.upsert({...wanted, next_retry_at: 100});
+    for (const id of [155, 58, 1123]) {
+      await registry.upsert({...emptyRow(key(id), 'chapter_info'), version: 1});
+    }
+    const deps = {
+      registry,
+      now: () => 1,
+      installers: {chapter_info: {remove: jest.fn()}},
+    } as unknown as EngineDeps;
+    const reconcile = () =>
+      installChapterInfos(deps, ['ar', 'it'], manifest([1028, 1123, 155, 58]));
+    await reconcile();
+    expect(await registry.get(key(155))).not.toBeNull();
+    expect(await registry.get(key(1123))).not.toBeNull();
+    await registry.upsert({
+      ...wanted,
+      version: outcome === 'installed' ? 1 : 0,
+      user_removed: outcome === 'removed',
+    });
+    await reconcile();
+    expect(await registry.get(key(155))).toBeNull();
+    expect(await registry.get(key(1123))).toBeNull();
+    expect(await registry.get(key(1028))).not.toBeNull();
+  },
+);
+
 test('installs before cleanup and continues past a failed deletion', async () => {
   const registry = createMemoryContentRegistry();
   await registry.upsert({...emptyRow(key(155), 'chapter_info'), version: 1});
