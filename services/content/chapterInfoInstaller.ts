@@ -54,6 +54,10 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
     snapshot.resource_content_id !== id
   )
     throw new Error('chapter_edition_mismatch');
+  const credit = meta?.author?.trim() || meta?.name?.trim();
+  const source =
+    meta?.attribution?.trim() || (credit && `${credit}, via Quran Foundation`);
+  if (!source) throw new Error('missing_chapter_credit');
   const rows = new Map<number, ChapterInfo>();
   for (const row of snapshot.records) {
     const chapter = row.chapter_id;
@@ -69,7 +73,7 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
       throw new Error('invalid_chapter_info');
     rows.set(chapter, {
       text: row.text,
-      source: meta?.attribution ?? '',
+      source,
       direction: meta?.direction ?? 'ltr',
     });
   }

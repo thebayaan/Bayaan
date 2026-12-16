@@ -32,6 +32,8 @@ export interface ManifestEntry {
 export interface Manifest {
   format: 1;
   generated_at: string;
+  // Kinds accepted by the server, absent on older releases.
+  kinds?: string[];
   paused: boolean;
   resources: ManifestEntry[];
 }

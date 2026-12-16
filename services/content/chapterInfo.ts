@@ -1,16 +1,80 @@
-import type {ContentMeta} from '@/types/content';
+import type {ContentMeta, LocalContentRow, Manifest} from '@/types/content';
+import {contentLanguageName} from './contentLanguage';
 
-// Both installation and offline reads use the first active edition per language.
+type Edition = {key: string; meta?: ContentMeta};
+
+// Local read candidates only. They are never server offers or download targets.
+export interface CachedManifest extends Manifest {
+  chapterFallbacks?: Edition[];
+}
+
+export function supportsChapters(manifest: Manifest): boolean {
+  // Older manifests did not advertise accepted kinds. An actual chapter
+  // entry proves support, but an empty response does not authorize removal.
+  return (
+    manifest.kinds?.includes('chapter_info') ??
+    manifest.resources.some(entry => entry.kind === 'chapter_info')
+  );
+}
+
+export function chapterOffers(manifest: Manifest) {
+  return manifest.resources.filter(
+    entry => entry.kind === 'chapter_info' && entry.status === 'active',
+  );
+}
+
+function languageOf(entry: Edition) {
+  return contentLanguageName(entry.meta?.language);
+}
+
+// A pin can disappear from the catalog before its replacement downloads.
+// Carry its language across checks and restarts, but never a withdrawal.
+export function chapterFallbacks(
+  previous: CachedManifest,
+  next: Manifest,
+  rows: LocalContentRow[],
+): Edition[] {
+  const installed = new Set(
+    rows
+      .filter(
+        row =>
+          row.kind === 'chapter_info' && row.version > 0 && !row.user_removed,
+      )
+      .map(row => row.key),
+  );
+  const languages = new Set(chapterOffers(next).map(languageOf));
+  const supported = supportsChapters(next);
+  return [...chapterOffers(previous), ...(previous.chapterFallbacks ?? [])]
+    .filter(
+      entry =>
+        installed.has(entry.key) &&
+        !next.resources.some(item => item.key === entry.key) &&
+        (!supported || next.paused || languages.has(languageOf(entry))),
+    )
+    .map(({key, meta}) => ({key, meta: {language: meta?.language}}));
+}
+
+// Select one preferred language, then English. Reads also try other copies
+// of that language on disk before falling through to the next language.
 export function chapterKeys(
-  language: string,
-  offered: readonly {key: string; meta?: ContentMeta}[],
+  languages: readonly string[],
+  offered: readonly Edition[],
+  mode: 'install' | 'read' = 'install',
 ): string[] {
-  const keys: string[] = [];
-  for (const code of new Set([language, 'en'])) {
-    const entry = offered.find(item => item.meta?.language === code);
-    if (entry) keys.push(entry.key);
+  const byLanguage = new Map<string, string[]>();
+  for (const item of offered) {
+    const name = languageOf(item);
+    if (!name) continue;
+    const keys = byLanguage.get(name) ?? [];
+    if (!keys.length || mode === 'read') keys.push(item.key);
+    byLanguage.set(name, keys);
   }
-  return keys;
+  const preferred = languages
+    .map(contentLanguageName)
+    .find(name => name && byLanguage.has(name));
+  const english = byLanguage.get('English') ?? [];
+  if (!preferred || preferred === 'English') return english;
+  return [...(byLanguage.get(preferred) ?? []), ...english];
 }
 
 export interface ChapterInfo {

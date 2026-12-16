@@ -14,6 +14,7 @@ function manifest(ids: number[], paused = false): Manifest {
     format: 1,
     generated_at: 'x',
     paused,
+    kinds: ['chapter_info'],
     resources: ids.map(id => ({
       key: key(id),
       kind: 'chapter_info' as const,
@@ -23,20 +24,30 @@ function manifest(ids: number[], paused = false): Manifest {
       upstream_schema_version: 1,
       bytes: 1000,
       sha256: 's',
-      meta: {language: id === 58 ? 'en' : id === 155 ? 'it' : 'ar'},
+      meta: {
+        language: id === 58 ? 'english' : id === 155 ? 'italian' : 'arabic',
+      },
     })),
   };
 }
 
 test('selects by language regardless of edition ids', () => {
-  const offers = ['fr', 'en', 'fr'].map((language, i) => ({
-    key: key(i + 700),
-    meta: {language},
-  }));
-  expect(chapterKeys('fr', offers)).toEqual([key(700), key(701)]);
-  expect(chapterKeys('en', offers)).toEqual([key(701)]);
-  expect(chapterKeys('ar', offers)).toEqual([key(701)]);
-  expect(chapterKeys('ar', [])).toEqual([]);
+  const offers = ['arabic', 'english', 'Arabic', 'italian'].map(
+    (language, i) => ({
+      key: key(i + 700),
+      meta: {language},
+    }),
+  );
+  expect(chapterKeys(['fr', 'ar', 'it'], offers)).toEqual([key(700), key(701)]);
+  expect(chapterKeys(['fr', 'ar'], offers, 'read')).toEqual([
+    key(700),
+    key(702),
+    key(701),
+  ]);
+  expect(chapterKeys(['it', 'ar'], offers)).toEqual([key(703), key(701)]);
+  expect(chapterKeys(['en', 'ar'], offers)).toEqual([key(701)]);
+  expect(chapterKeys(['fr'], offers)).toEqual([key(701)]);
+  expect(chapterKeys(['ar'], [])).toEqual([]);
 });
 
 test('drops editions of an earlier language, keeping the wanted ones and other kinds', async () => {
@@ -55,7 +66,7 @@ test('drops editions of an earlier language, keeping the wanted ones and other k
     isOnWifi: jest.fn().mockResolvedValue(true),
   } as unknown as EngineDeps;
 
-  await installChapterInfos(deps, 'ar', manifest([1028, 1123, 155, 58]));
+  await installChapterInfos(deps, ['ar'], manifest([1028, 1123, 155, 58]));
   // Arabic wants 1028 and 58 (both installed already): staging's 1123 and the
   // earlier Italian 155 go.
   expect(installer.remove.mock.calls.map(call => call[0])).toEqual([
@@ -68,6 +79,62 @@ test('drops editions of an earlier language, keeping the wanted ones and other k
   expect(await registry.get('qf:tafsirs:169')).not.toBeNull();
 });
 
+test('installs before cleanup and continues past a failed deletion', async () => {
+  const registry = createMemoryContentRegistry();
+  await registry.upsert({...emptyRow(key(155), 'chapter_info'), version: 1});
+  const events: string[] = [];
+  const deps: EngineDeps = {
+    registry,
+    installers: {
+      chapter_info: {
+        kind: 'chapter_info',
+        supportsSchemaVersion: () => true,
+        async install(id) {
+          events.push(`installed:${id}`);
+          return undefined;
+        },
+        async remove(id) {
+          events.push(`removed:${id}`);
+          if (id === key(777)) throw new Error('locked');
+        },
+        onWithdrawn: jest.fn(),
+      },
+    },
+    api: {
+      fetchManifest: jest.fn(),
+      getDownloadTicket: async url => ({
+        url,
+        version: 1,
+        bytes: 1,
+        sha256: 's',
+        expires_at: 'x',
+      }),
+      fetchText: async url =>
+        JSON.stringify({
+          key: url,
+          envelope: 1,
+          version: 1,
+          snapshot: {schema_version: 1},
+        }),
+    },
+    now: () => 1,
+    sha256: async () => 's',
+    isOnWifi: async () => true,
+    track: jest.fn(),
+    notify: jest.fn(),
+  };
+  await expect(
+    installChapterInfos(deps, ['ar'], manifest([1028, 58])),
+  ).rejects.toThrow('locked');
+  expect(events).toEqual([
+    `installed:${key(1028)}`,
+    `installed:${key(58)}`,
+    `removed:${key(777)}`,
+    `removed:${key(155)}`,
+  ]);
+  expect(await registry.get(key(155))).toBeNull();
+});
+
 test('changes nothing while the manifest is paused', async () => {
   const registry = createMemoryContentRegistry();
   await registry.upsert({...emptyRow(key(155), 'chapter_info'), version: 1});
@@ -76,6 +143,6 @@ test('changes nothing while the manifest is paused', async () => {
     registry,
     installers: {chapter_info: installer},
   } as unknown as EngineDeps;
-  await installChapterInfos(deps, 'ar', manifest([1028, 58], true));
+  await installChapterInfos(deps, ['ar'], manifest([1028, 58], true));
   expect(installer.remove).not.toHaveBeenCalled();
 });

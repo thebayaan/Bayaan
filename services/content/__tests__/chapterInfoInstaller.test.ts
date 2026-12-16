@@ -99,21 +99,40 @@ it('credits the installed English edition for both Italian gaps and refreshes on
 it('accepts a new gap and lists the pack before registry commit', async () => {
   const pack = edition(888);
   pack.snapshot.records.shift();
-  await installer.install(pack.key, pack, undefined);
+  await installer.install(pack.key, pack, {name: 'New edition'});
   expect(await storedChapterKeys()).toEqual([pack.key]);
   expect(await installedChapter(1, [pack.key])).toBeNull();
 });
 
+it('uses author then name when attribution is blank and rejects missing credit', async () => {
+  const pack = edition(888);
+  await installer.install(pack.key, pack, {
+    attribution: ' ',
+    author: ' Scholar ',
+    name: 'Edition',
+  });
+  expect((await installedChapter(1, [pack.key]))?.source).toBe(
+    'Scholar, via Quran Foundation',
+  );
+  await installer.install(pack.key, pack, {author: ' ', name: 'Edition'});
+  await expect(installer.install(pack.key, pack, undefined)).rejects.toThrow(
+    'missing_chapter_credit',
+  );
+  expect((await installedChapter(1, [pack.key]))?.source).toBe(
+    'Edition, via Quran Foundation',
+  );
+});
+
 it('rejects a wrong edition or duplicate before deleting an installed copy', async () => {
   const ar = edition(1123);
-  await installer.install(ar.key, ar, {direction: 'rtl'});
+  await installer.install(ar.key, ar, {direction: 'rtl', author: 'Scholar'});
   await expect(
     installer.install(ar.key, edition(58), undefined),
   ).rejects.toThrow('mismatch');
   ar.snapshot.records.push(ar.snapshot.records[0]);
-  await expect(installer.install(ar.key, ar, undefined)).rejects.toThrow(
-    'invalid',
-  );
+  await expect(
+    installer.install(ar.key, ar, {author: 'Scholar'}),
+  ).rejects.toThrow('invalid');
   expect(await installedChapter(114, [ar.key])).toMatchObject({
     text: '1123/114',
     direction: 'rtl',

@@ -1,4 +1,9 @@
 import type {ContentApi} from './contentApi';
+import {
+  chapterFallbacks,
+  supportsChapters,
+  type CachedManifest,
+} from './chapterInfo';
 import {keyFor, kindForKey} from './contentKeys';
 import {emptyRow, type ContentRegistry} from './contentRegistry';
 import type {
@@ -7,7 +12,6 @@ import type {
   ContentKind,
   ContentMeta,
   LocalContentRow,
-  Manifest,
   ManifestEntry,
   WithdrawalNotice,
 } from '@/types/content';
@@ -289,25 +293,36 @@ export async function networkAllowsAutoInstall(
 
 type ManifestSource =
   | {status: 'error'}
-  | {status: 'not_modified'; manifest: Manifest | null}
-  | {status: 'ok'; manifest: Manifest};
+  | {status: 'not_modified'; manifest: CachedManifest | null}
+  | {status: 'ok'; manifest: CachedManifest};
 
 async function loadManifest(
   deps: EngineDeps,
   kinds: ContentKind[],
   etag: string | null,
-  cached: Manifest | null,
+  cached: CachedManifest | null,
+  previous = cached,
 ): Promise<ManifestSource> {
   const result = await deps.api.fetchManifest(kinds, etag);
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
+    const manifest: CachedManifest = {...result.manifest};
+    delete manifest.chapterFallbacks;
+    if (previous && deps.installers.chapter_info) {
+      const fallback = chapterFallbacks(
+        previous,
+        manifest,
+        await deps.registry.list(),
+      );
+      if (fallback.length) manifest.chapterFallbacks = fallback;
+    }
     await deps.registry.setState({
       manifestEtag: result.etag,
-      manifest: result.manifest,
+      manifest,
       manifestKinds: kindsSignature(kinds),
       lastCheckedAt: deps.now(),
     });
-    return {status: 'ok', manifest: result.manifest};
+    return {status: 'ok', manifest};
   }
   // A 304 without a cached body: refetch once without If-None-Match.
   if (!cached && etag !== null) return loadManifest(deps, kinds, null, null);
@@ -325,7 +340,7 @@ export async function runContentCheck(
   opts: {
     force?: boolean;
     // fresh: downloaded now (false: the cached manifest after a 304). @ai
-    onManifest?: (manifest: Manifest, fresh: boolean) => void;
+    onManifest?: (manifest: CachedManifest, fresh: boolean) => void;
   } = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
@@ -346,6 +361,7 @@ export async function runContentCheck(
     kinds,
     kindsChanged ? null : state.manifestEtag,
     kindsChanged ? null : state.manifest,
+    state.manifest,
   );
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
@@ -356,6 +372,7 @@ export async function runContentCheck(
   // On a 304 the cached manifest drives the same row processing, so deferred,
   // failed and legacy rows are retried while the catalog is unchanged.
   const entries = new Map(manifest.resources.map(entry => [entry.key, entry]));
+  const chaptersSupported = supportsChapters(manifest);
   let wifi: Promise<boolean> | null = null;
   function onWifi(): Promise<boolean> {
     wifi ??= deps.isOnWifi();
@@ -364,6 +381,12 @@ export async function runContentCheck(
   for (const row of await deps.registry.list()) {
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
+    if (
+      row.kind === 'chapter_info' &&
+      (!chaptersSupported ||
+        manifest.chapterFallbacks?.some(item => item.key === row.key))
+    )
+      continue;
     try {
       await applyRow(deps, installer, row, entries.get(row.key), onWifi);
     } catch (error) {

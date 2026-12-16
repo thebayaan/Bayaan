@@ -1,11 +1,7 @@
 import {useEffect, useState} from 'react';
-import {chapterLanguage} from '@/services/content/chapterLanguage';
-import {getOfferedContent} from '@/services/content/contentSync';
-import {
-  bundledChapter,
-  chapterKeys,
-  type ChapterInfo,
-} from '@/services/content/chapterInfo';
+import {chapterLanguages} from '@/services/content/chapterLanguage';
+import {getChapterReadKeys} from '@/services/content/contentSync';
+import {bundledChapter, type ChapterInfo} from '@/services/content/chapterInfo';
 import {
   installedChapter,
   onChapterChange,
@@ -14,21 +10,19 @@ import {
 // Reading a sheet never starts an install. Show the bundle while SQLite opens.
 export function useChapterInfo(
   chapter: number,
-  language: string = chapterLanguage,
+  language?: string,
 ): ChapterInfo | null {
   const [result, setResult] = useState<{
     chapter: number;
-    language: string;
+    language?: string;
     info: ChapterInfo | null;
   }>();
   useEffect(() => {
     let generation = 0;
     function refresh() {
       const request = ++generation;
-      getOfferedContent('chapter_info')
-        .then(entries =>
-          installedChapter(chapter, chapterKeys(language, entries ?? [])),
-        )
+      getChapterReadKeys(language ? [language] : chapterLanguages)
+        .then(keys => installedChapter(chapter, keys))
         .catch(() => null)
         .then(info => {
           if (generation === request) setResult({chapter, language, info});

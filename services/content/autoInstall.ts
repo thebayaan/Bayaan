@@ -13,7 +13,7 @@ import {
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
-import {chapterKeys} from './chapterInfo';
+import {chapterKeys, chapterOffers, supportsChapters} from './chapterInfo';
 import {storedChapterKeys} from './chapterInfoInstaller';
 import {reportInstall} from './installActivity';
 
@@ -95,29 +95,44 @@ export async function installSelectedWordByWord(
 
 export async function installChapterInfos(
   deps: EngineDeps,
-  language: string,
+  languages: readonly string[],
   manifest: Manifest | null,
 ) {
-  const installer = deps.installers.chapter_info;
-  if (!manifest || !installer || manifest.paused) return;
-  const wanted = chapterKeys(
-    language,
-    manifest.resources.filter(
-      entry => entry.kind === 'chapter_info' && entry.status === 'active',
-    ),
-  );
-  const stored = new Set(await storedChapterKeys());
-  for (const row of await deps.registry.list()) {
-    if (row.kind === 'chapter_info') stored.add(row.key);
-  }
-  for (const key of stored) {
-    if (!wanted.includes(key)) await removeResource(deps, key, 'reconcile');
-  }
+  if (
+    !manifest ||
+    !deps.installers.chapter_info ||
+    manifest.paused ||
+    !supportsChapters(manifest)
+  )
+    return;
+  const wanted = chapterKeys(languages, chapterOffers(manifest));
   await installOffered(
     deps,
     manifest,
     wanted.map(key => [key, 'chapter_info']),
   );
+  // A deferred download or failure placeholder is not a replacement.
+  const rows = (await deps.registry.list()).filter(
+    row => row.kind === 'chapter_info',
+  );
+  if (
+    !wanted.every(key => rows.some(row => row.key === key && row.version > 0))
+  )
+    return;
+  const stored = new Set([
+    ...(await storedChapterKeys()),
+    ...rows.map(row => row.key),
+  ]);
+  let failure: unknown;
+  for (const key of stored) {
+    if (wanted.includes(key)) continue;
+    try {
+      await removeResource(deps, key, 'reconcile');
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
 }
 
 async function installOffered(

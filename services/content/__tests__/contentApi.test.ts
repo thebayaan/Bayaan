@@ -36,6 +36,11 @@ function respond(body: unknown, init: ResponseInit = {}): Promise<Response> {
 describe('isManifest', () => {
   it('accepts a valid manifest and rejects malformed ones', () => {
     expect(isManifest(manifest)).toBe(true);
+    expect(isManifest({...manifest, kinds: ['chapter_info', 'future']})).toBe(
+      true,
+    );
+    expect(isManifest({...manifest, kinds: 'chapter_info'})).toBe(false);
+    expect(isManifest({...manifest, kinds: [false]})).toBe(false);
     expect(isManifest({...manifest, format: 2})).toBe(false);
     expect(isManifest({...manifest, resources: 'x'})).toBe(false);
     expect(isManifest({...manifest, resources: [{key: 'k'}]})).toBe(false);

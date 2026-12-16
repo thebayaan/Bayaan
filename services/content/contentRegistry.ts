@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
-import type {ContentKind, LocalContentRow, Manifest} from '@/types/content';
+import type {ContentKind, LocalContentRow} from '@/types/content';
+import type {CachedManifest} from './chapterInfo';
 import {isManifest} from './contentApi';
 import {isContentKind} from './contentKeys'; // @ai
 
@@ -9,7 +10,7 @@ export interface ContentState {
   migratedAt: number | null;
   autoInstallDone: boolean;
   // The last valid 200 manifest, so a 304 can still process pending rows.
-  manifest: Manifest | null;
+  manifest: CachedManifest | null;
   // The kinds that manifest was requested for ("tafsir,translation"); a
   // different set makes the next check due and skips the ETag.
   manifestKinds: string | null;
@@ -141,7 +142,7 @@ async function ensureStateColumns(opened: Db): Promise<void> {
   }
 }
 
-function parseManifest(text: string | null | undefined): Manifest | null {
+function parseManifest(text: string | null | undefined): CachedManifest | null {
   if (!text) return null;
   try {
     const parsed: unknown = JSON.parse(text);

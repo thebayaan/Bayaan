@@ -20,7 +20,8 @@ import {
   installSelectedWordByWord,
   manifestOffers,
 } from './autoInstall';
-import {chapterLanguage} from './chapterLanguage';
+import {chapterLanguages} from './chapterLanguage';
+import {chapterKeys, chapterOffers} from './chapterInfo';
 import {chapterInfoInstaller} from './chapterInfoInstaller';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
@@ -270,8 +271,12 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai
   // UI language changes take effect on the next launch (i18n/language).
-  await attempt(active, () =>
-    installChapterInfos(active, chapterLanguage, seen.manifest),
+  await attempt(active, async () =>
+    installChapterInfos(
+      active,
+      chapterLanguages,
+      seen.manifest ?? (await active.registry.getState()).manifest,
+    ),
   );
   if (migrated !== true) return;
   // Without a manifest this cycle (skipped, 304 or failed) the install may
@@ -357,6 +362,20 @@ export async function installContent(key: string): Promise<void> {
       return;
     await installResource(active, key, kind, 'user');
   });
+}
+
+export async function getChapterReadKeys(
+  languages: readonly string[],
+): Promise<string[]> {
+  if (!managedKinds().includes('chapter_info')) return [];
+  fallbackRegistry ??= createSqliteContentRegistry();
+  const {manifest} = await (deps?.registry ?? fallbackRegistry).getState();
+  if (!manifest) return [];
+  return chapterKeys(
+    languages,
+    [...chapterOffers(manifest), ...(manifest.chapterFallbacks ?? [])],
+    'read',
+  );
 }
 
 // The active entries of one kind in the last cached manifest. Null when the
