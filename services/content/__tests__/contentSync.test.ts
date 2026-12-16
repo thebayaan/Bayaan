@@ -770,9 +770,10 @@ describe('chapter edition changes', () => {
     foreground();
     await settle();
     expect(await mockState.registry.get(old)).toBeNull();
-    expect(mockState.notify).toHaveBeenCalledWith(
-      expect.objectContaining({key: old}),
-    );
+    expect(mockState.notify).toHaveBeenCalledWith({
+      key: old,
+      name: 'Surah introduction',
+    });
     sync.teardownContentSync();
   });
 

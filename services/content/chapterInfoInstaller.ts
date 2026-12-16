@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import i18n from '@/i18n';
 import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
 import type {
   ContentInstaller,
@@ -182,6 +183,7 @@ export async function storedChapterKeys() {
 const DELETE = 'DELETE FROM chapter_infos WHERE resource_key = ?';
 export const chapterInfoInstaller: ContentInstaller = {
   kind: 'chapter_info',
+  fallbackName: () => i18n.t('content:sync.surahIntroduction'),
   async retainIfAbsent(key, manifest) {
     if (!supportsChapters(manifest)) return true;
     const row = await (
@@ -190,6 +192,7 @@ export const chapterInfoInstaller: ContentInstaller = {
       'SELECT language FROM chapter_infos WHERE resource_key = ? LIMIT 1',
       [key],
     );
+    if (row?.language === null) return true;
     return (
       !!row?.language &&
       chapterOffers(manifest).some(

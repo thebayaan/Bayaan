@@ -72,6 +72,21 @@ async function legacyDatabase(version: number) {
   return db;
 }
 
+it('retains a legacy edition until its language is known', async () => {
+  await legacyDatabase(1);
+  const {chapterInfoInstaller} = load();
+  const manifest: Manifest = {
+    format: 1,
+    generated_at: 'x',
+    paused: false,
+    kinds: ['chapter_info'],
+    resources: [],
+  };
+  expect(
+    await chapterInfoInstaller.retainIfAbsent?.(edition(155).key, manifest),
+  ).toBe(true);
+});
+
 it('recovers a v1 fallback after its key disappeared from the registry catalog', async () => {
   await legacyDatabase(1);
   const manifest = {
