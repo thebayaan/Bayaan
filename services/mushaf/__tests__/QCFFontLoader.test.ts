@@ -170,6 +170,26 @@ describe('Mushaf 1440 font variants', () => {
     },
   );
 
+  it('renders from the regular host on a cold QUL failure and upgrades later', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([]);
+    const fallback = 'file:///test/qcf-fonts/p55-2026-06.ttf';
+    fs.downloadAsync.mockResolvedValueOnce({status: 503});
+    await loader.ensure(55, 'v4');
+    expect(fs.downloadAsync).toHaveBeenNthCalledWith(
+      2,
+      `${V4_CDN}/p55.ttf`,
+      `${fallback}.download`,
+    );
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(fallback);
+    expect(deleted()).not.toContain(fallback);
+    await loader.ensure(55, 'v4-dark');
+    expect(fs.moveAsync).toHaveBeenLastCalledWith({
+      from: 'file:///test/qcf-fonts/p55-v4.ttf.download',
+      to: 'file:///test/qcf-fonts/p55-v4.ttf',
+    });
+    expect(deleted()).toContain(fallback);
+  });
+
   it('uses the cached QUL file even when both copies exist', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles([
       'p55-2026-06.ttf',

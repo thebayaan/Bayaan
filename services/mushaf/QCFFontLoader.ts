@@ -44,8 +44,8 @@ const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
 /** Typefaces kept in memory (a handful of pages in three variants). */
 const MAX_TYPEFACES = 24;
 
-function fontFileName(page: number): string {
-  return `p${page}-${QUL_PAGES.has(page) ? 'v4' : FONT_REVISION}.ttf`;
+function fontFileName(page: number, useQul = QUL_PAGES.has(page)): string {
+  return `p${page}-${useQul ? 'v4' : FONT_REVISION}.ttf`;
 }
 
 export type QCFFontVariant = 'v4' | 'v4-dark' | 'v4-mono';
@@ -72,7 +72,7 @@ export function qcfFontFamilyForPage(
 class QCFFontLoader {
   private typefaces = new Map<string, SkTypeface>();
   private inFlight = new Map<string, Promise<SkTypeface>>();
-  private downloads = new Map<number, Promise<string>>();
+  private downloads = new Map<string, Promise<string>>();
   private dirEnsured = false;
   private olderFonts: Promise<Map<number, string[]>> | null = null;
   /** Loads in progress, by page (an older file in use is not deleted). */
@@ -166,8 +166,13 @@ class QCFFontLoader {
       } catch (error) {
         // Until the current revision downloads and loads, the older file shows.
         // Same words: the codes in qcf-pages.json are QUL's; cmaps match (#602)
-        const older = (await this.olderFontsByPage()).get(page)?.[0];
-        if (!older) throw error;
+        const files = await this.olderFontsByPage();
+        let older = files.get(page)?.[0];
+        if (!older) {
+          if (!QUL_PAGES.has(page)) throw error;
+          older = await this.downloadIfNeeded(page, false);
+          files.set(page, [older]);
+        }
         return await this.makeTypeface(page, variant, older);
       }
     } finally {
@@ -210,17 +215,27 @@ class QCFFontLoader {
     }
   }
 
-  private downloadIfNeeded(page: number): Promise<string> {
-    const pending = this.downloads.get(page);
+  private downloadIfNeeded(
+    page: number,
+    useQul = QUL_PAGES.has(page),
+  ): Promise<string> {
+    const localUri = `${LOCAL_DIR}${fontFileName(page, useQul)}`;
+    const pending = this.downloads.get(localUri);
     if (pending) return pending;
-    const task = this.download(page).finally(() => this.downloads.delete(page));
-    this.downloads.set(page, task);
+    const task = this.download(
+      page,
+      useQul ? QUL_BASE : REMOTE_BASE,
+      localUri,
+    ).finally(() => this.downloads.delete(localUri));
+    this.downloads.set(localUri, task);
     return task;
   }
 
-  private async download(page: number): Promise<string> {
-    const localUri = `${LOCAL_DIR}${fontFileName(page)}`;
-
+  private async download(
+    page: number,
+    base: string,
+    localUri: string,
+  ): Promise<string> {
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
 
@@ -229,7 +244,7 @@ class QCFFontLoader {
     const temporaryUri = `${localUri}.download`;
     try {
       const result = await FileSystem.downloadAsync(
-        `${QUL_PAGES.has(page) ? QUL_BASE : REMOTE_BASE}/p${page}.ttf`,
+        `${base}/p${page}.ttf`,
         temporaryUri,
       );
       if (result.status !== 200) {
@@ -270,7 +285,7 @@ class QCFFontLoader {
 
   /**
    * Page fonts of other revisions, by page. The folder is read once (only the
-   * current revision is written afterwards); a page's older files are deleted
+   * current revision and tracked fallbacks are written afterwards); older files are deleted
    * once a typeface is made from its current revision (deleteOlderFonts).
    * Files that are no page font are deleted in the background: the 1421H
    * glyph fonts (QCF2xxx.ttf) earlier releases downloaded, and unfinished
