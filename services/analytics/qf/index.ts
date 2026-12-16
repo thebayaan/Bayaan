@@ -59,7 +59,7 @@ let listening: QfListening = {
 let client: QfAnalyticsClient | undefined;
 
 function track<N extends QfEventName>(name: N, props: QfEventProps[N]): void {
-  guarded(() => client?.track(name, props));
+  if (client) guarded(client.track, name, props);
 }
 
 export const qfAnalytics = {
@@ -125,8 +125,8 @@ export const qfAnalytics = {
 
   handleAppStateChange(state: AppStateStatus): void {
     const active = state === 'active';
-    guarded(() => client?.setAppActive(active));
-    guarded(() => reading.setAppActive(active));
+    if (client) guarded(client.setAppActive, active);
+    guarded(reading.setAppActive, active);
     if (state === 'background') {
       guarded(reading.flush);
       guarded(listening.checkpoint);
@@ -137,10 +137,10 @@ export const qfAnalytics = {
   screenViewed(pathname: string, route: string): void {
     // Credit reading to the previous screen before changing the route.
     guarded(reading.flush);
-    guarded(() => client?.screenViewed(pathname, route));
+    if (client) guarded(client.screenViewed, pathname, route);
   },
 
   async flush(): Promise<void> {
-    await guarded(() => client?.flush());
+    if (client) await guarded(client.flush);
   },
 };

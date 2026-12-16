@@ -243,7 +243,7 @@ class AnalyticsServiceImpl {
 
   trackRateChanged(props: RateChangedProps): void {
     this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props});
-    guarded(() => qfAnalytics.listening.rateChanged(props.new_rate));
+    guarded(qfAnalytics.listening.rateChanged, props.new_rate);
   }
 
   trackQueueModified(props: QueueModifiedProps): void {

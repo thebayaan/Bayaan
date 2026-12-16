@@ -11,7 +11,7 @@ interface ReaderPresence {
 // The facade replaces its inactive timer at startup.
 function notify(send: (observer: ReaderPresence) => void): void {
   for (const observer of [qfActivityDayTracker, qfAnalytics.reading]) {
-    guarded(() => send(observer));
+    guarded(send, observer);
   }
 }
 

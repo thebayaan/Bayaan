@@ -17,6 +17,8 @@ import {qfSyncLifecycle} from '@/services/sync/qfSyncLifecycle';
 import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
+import {qfAnalytics} from '@/services/analytics/qf';
+import {guarded} from '@/services/analytics/qf/guarded';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
 // @ai-start
 import {QuranIdMark} from './quran-id/QuranIdMark';
@@ -123,6 +125,10 @@ export function QfAccountCard() {
       if (superseded()) return;
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
+    if (superseded()) return;
+    guarded(qfAnalytics.listening.checkpoint);
+    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
+    await waitUntil(deadline, qfAnalytics.flush());
     if (superseded()) return;
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     // Both stops invalidate their sync epochs before waiting for network work.

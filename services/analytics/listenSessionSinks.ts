@@ -3,16 +3,16 @@ import {qfAnalytics} from './qf';
 import {guarded} from './qf/guarded';
 
 const quranFoundation: ListenSessionEvents = {
-  started: props => guarded(() => qfAnalytics.listening.started(props)),
-  paused: props => guarded(() => qfAnalytics.listening.paused(props)),
-  resumed: props => guarded(() => qfAnalytics.listening.resumed(props)),
-  completed: props => guarded(() => qfAnalytics.listening.completed(props)),
-  skipped: props => guarded(() => qfAnalytics.listening.skipped(props)),
-  listeningChanged: change =>
-    guarded(() => {
-      if (change.playing) qfAnalytics.listening.segmentOpened(change.track);
-      else qfAnalytics.listening.segmentClosed();
-    }),
+  started: props => guarded(qfAnalytics.listening.started, props),
+  paused: props => guarded(qfAnalytics.listening.paused, props),
+  resumed: props => guarded(qfAnalytics.listening.resumed, props),
+  completed: props => guarded(qfAnalytics.listening.completed, props),
+  skipped: props => guarded(qfAnalytics.listening.skipped, props),
+  listeningChanged(change) {
+    if (change.playing)
+      guarded(qfAnalytics.listening.segmentOpened, change.track);
+    else guarded(qfAnalytics.listening.segmentClosed);
+  },
 };
 
 export function createListenSessionEvents(
