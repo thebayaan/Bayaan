@@ -122,13 +122,15 @@ export async function installChapterInfos(
   const rows = (await deps.registry.list()).filter(
     row => row.kind === 'chapter_info',
   );
-  const settled = new Set(
-    rows.filter(row => row.version > 0 || row.user_removed).map(row => row.key),
+  const installed = new Set(
+    rows
+      .filter(row => row.version > 0 && !row.user_removed)
+      .map(row => row.key),
   );
   const keep = new Set(wanted);
-  if (wanted.some(key => !settled.has(key))) {
+  if (wanted.some(key => !installed.has(key))) {
     const replaced = offers
-      .filter(({key}) => wanted.includes(key) && settled.has(key))
+      .filter(({key}) => wanted.includes(key) && installed.has(key))
       .map(languageOf);
     const readable = [...offers, ...(manifest.chapterFallbacks ?? [])].filter(
       item => !replaced.includes(languageOf(item)),

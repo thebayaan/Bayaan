@@ -87,7 +87,7 @@ test('drops editions of an earlier language, keeping the wanted ones and other k
 });
 
 test.each(['installed', 'removed'])(
-  'keeps a second preferred language until the first is %s',
+  'only retires alternate copies after installation: first choice %s',
   async outcome => {
     const registry = createMemoryContentRegistry();
     const wanted = emptyRow(key(1028), 'chapter_info');
@@ -111,8 +111,11 @@ test.each(['installed', 'removed'])(
       user_removed: outcome === 'removed',
     });
     await reconcile();
-    expect(await registry.get(key(155))).toBeNull();
-    expect(await registry.get(key(1123))).toBeNull();
+    for (const id of [155, 1123]) {
+      const copy = await registry.get(key(id));
+      if (outcome === 'removed') expect(copy?.version).toBe(1);
+      else expect(copy).toBeNull();
+    }
     expect(await registry.get(key(1028))).not.toBeNull();
   },
 );
