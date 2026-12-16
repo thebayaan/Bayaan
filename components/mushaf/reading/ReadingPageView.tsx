@@ -29,6 +29,13 @@ import {
 } from '@/utils/mushafPageVerses';
 import {useEnhancedVersesVersion} from '@/utils/enhancedVersesVersion'; // @ai
 import {VerseItem} from '@/components/player/v2/PlayerContent/QuranView/VerseItem';
+// @ai-start
+import {
+  ALL_ROWS_VISIBLE,
+  NO_ROWS_VISIBLE,
+  RowVisibilityContext,
+} from '../reflectionsVisibility';
+// @ai-end
 import SurahDivider from '@/components/player/v2/PlayerContent/QuranView/SurahDivider';
 import BasmalaHeader from '@/components/player/v2/PlayerContent/QuranView/BasmalaHeader';
 import {getRenderedTranslationName} from '@/utils/translationLookup';
@@ -87,6 +94,12 @@ interface ReadingPageViewProps {
    */
   pageSize: {width: number; height: number};
   onFirstContent?: () => void;
+  /**
+   * Whether this is the page the reader is on. The pager keeps neighbouring
+   * pages mounted; their reflection slots wait until they are (RFC-018).
+   * Default true.
+   */
+  isCurrentPage?: boolean;
   // @ai-end
 }
 
@@ -105,6 +118,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   onTap,
   pageSize,
   onFirstContent,
+  isCurrentPage = true,
 }) => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
@@ -530,7 +544,11 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
           color={labelColor}
         />
       ) : (
-        items.map(item => renderItem(item))
+        // @ai — off-screen pages: their reflection slots do not fetch
+        <RowVisibilityContext.Provider
+          value={isCurrentPage ? ALL_ROWS_VISIBLE : NO_ROWS_VISIBLE}>
+          {items.map(item => renderItem(item))}
+        </RowVisibilityContext.Provider>
       )}
       {/* Bottom page number: sits behind the bottom panel */}
       <Text style={[styles.pageNumber, {color: labelColor}]}>{pageLabel}</Text>

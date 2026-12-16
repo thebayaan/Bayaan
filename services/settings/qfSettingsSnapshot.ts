@@ -122,6 +122,7 @@ export function captureSettingsDocuments(): SettingsDocuments {
       darkThemeId: mushaf.darkThemeId,
       rewayah: mushaf.rewayah,
       showRewayahDiffs: mushaf.showRewayahDiffs,
+      showCommunityReflections: mushaf.showCommunityReflections,
       // Already a current id: the store's persist migration remapped any
       // saved before the switch, and incoming ones are remapped below.
       selectedTranslationId: mushaf.selectedTranslationId,
@@ -283,6 +284,7 @@ export function sanitizeRemoteDocument(
       'wbwShowTransliteration',
       'showAllahNameHighlight',
       'showRewayahDiffs',
+      'showCommunityReflections',
       'recitationHideText', // @ai
       'recitationCheckMistakes', // @ai
       'recitationMistakeHaptics', // @ai

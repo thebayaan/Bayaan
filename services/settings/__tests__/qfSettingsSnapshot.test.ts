@@ -119,6 +119,21 @@ describe('QF settings snapshot mapping', () => {
     ).toBe(false);
   });
 
+  test('syncs the Community reflections toggle', async () => {
+    useMushafSettingsStore.setState({showCommunityReflections: true});
+    expect(captureSettingsDocuments().mushaf.showCommunityReflections).toBe(
+      true,
+    );
+
+    await applySettingsDocuments({mushaf: {showCommunityReflections: false}});
+    expect(useMushafSettingsStore.getState().showCommunityReflections).toBe(
+      false,
+    );
+    expect(
+      sanitizeRemoteDocument('mushaf', {showCommunityReflections: 'yes'}),
+    ).toEqual({});
+  });
+
   test('keeps a usable local translation until a cloud edition is downloaded', async () => {
     useMushafSettingsStore.getState().setSelectedTranslationId('saheeh');
     await applySettingsDocuments({
