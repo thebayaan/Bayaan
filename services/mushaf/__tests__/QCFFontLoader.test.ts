@@ -172,47 +172,71 @@ describe('Mushaf 1440 font variants', () => {
     },
   );
 
-  it.each(['v4', 'v4-dark', 'v4-mono'])(
-    'renders %s from memory on QUL failure and retries the same variant',
-    async variant => {
-      const {fs, skia, loader} = loaderWithFiles([]);
-      const bytes = new Uint8Array([4, 5, 6]);
-      const fallback = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-        ok: true,
-        arrayBuffer: async () => bytes.buffer,
-      } as Response);
-      fs.downloadAsync.mockResolvedValueOnce({status: 503});
-      try {
-        await expect(loader.ensure(55, variant)).resolves.toBeTruthy();
-        expect(fallback).toHaveBeenCalledWith(`${V4_CDN}/p55.ttf`);
-        expect(skia.Skia.Data.fromBytes).toHaveBeenCalledWith(bytes);
-        expect(loader.isReady(55, variant)).toBe(false);
-        expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
-        expect(fs.moveAsync).not.toHaveBeenCalled();
+  const older = 'p55-2026-06.ttf';
+  const fallbackUri = `file:///test/qcf-fonts/${older}`;
+  it('shares and saves one fallback across variants and prefetches', async () => {
+    const {fs, loader, deleted} = loaderWithFiles([`${older}.download`]);
+    fs.downloadAsync.mockResolvedValueOnce({status: 503});
+    loader.prefetch([55], 'v4-dark');
+    const face = await loader.ensure(55, 'v4');
+    await loader.ensure(55, 'v4-mono');
+    expect(await loader.ensure(55, 'v4')).toBe(face);
+    expect(loader.isReady(55, 'v4-dark')).toBe(true);
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+    expect(fs.downloadAsync).toHaveBeenLastCalledWith(
+      `${V4_CDN}/p55.ttf`,
+      `${fallbackUri}.download`,
+    );
+    expect(fs.moveAsync).toHaveBeenCalledWith({
+      from: `${fallbackUri}.download`,
+      to: fallbackUri,
+    });
+    expect(deleted()).not.toContain(`${fallbackUri}.download`);
+    const next = loaderWithFiles([older]);
+    await next.loader.ensure(55, 'v4');
+    expect(next.fs.downloadAsync).toHaveBeenCalledTimes(1);
+    expect(next.deleted()).toContain(fallbackUri);
+  });
 
-        const current = await loader.ensure(55, variant);
-        expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
-        expect(fs.downloadAsync.mock.calls[1]).toEqual(
-          fs.downloadAsync.mock.calls[0],
-        );
-        expect(loader.getTypeface(55, variant)).toBe(current);
-      } finally {
-        fallback.mockRestore();
-      }
-    },
-  );
-
-  it('retries QUL after displaying a previously cached older file offline', async () => {
-    const {fs, skia, loader} = loaderWithFiles(['p55-2026-06.ttf']);
+  it('uses the offline copy until a current file supersedes every fallback variant', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([older]);
     fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
     await loader.ensure(55, 'v4');
-    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
-      'file:///test/qcf-fonts/p55-2026-06.ttf',
-    );
-    expect(loader.isReady(55, 'v4')).toBe(false);
-    await loader.ensure(55, 'v4');
+    await loader.ensure(55, 'v4-dark');
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(fallbackUri);
     expect(loader.isReady(55, 'v4')).toBe(true);
-    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+    expect(deleted()).not.toContain(fallbackUri);
+    fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 1000});
+    await loader.ensure(55, 'v4-mono');
+    expect(loader.isReady(55, 'v4')).toBe(false);
+    expect(loader.isReady(55, 'v4-dark')).toBe(false);
+    expect(deleted()).toContain(fallbackUri);
+  });
+
+  it('deletes a corrupt older file and downloads a replacement', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([older]);
+    fs.downloadAsync.mockResolvedValueOnce({status: 503});
+    skia.Skia.Typeface.MakeFreeTypeFaceFromData.mockReturnValueOnce(null);
+    await loader.ensure(55, 'v4');
+    expect(deleted()).toContain(fallbackUri);
+    expect(fs.downloadAsync).toHaveBeenLastCalledWith(
+      `${V4_CDN}/p55.ttf`,
+      `${fallbackUri}.download`,
+    );
+    expect(loader.isReady(55, 'v4')).toBe(true);
+  });
+
+  it('preserves the QUL error if both hosts fail', async () => {
+    const {fs, loader} = loaderWithFiles([]);
+    const cause = new Error('offline');
+    fs.downloadAsync
+      .mockRejectedValueOnce(cause)
+      .mockResolvedValueOnce({status: 502});
+    await expect(loader.ensure(55, 'v4')).rejects.toMatchObject({
+      cause,
+      message: expect.stringContaining('502'),
+    });
   });
 
   it('uses the cached QUL file even when both copies exist', async () => {

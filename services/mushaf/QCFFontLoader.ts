@@ -44,16 +44,10 @@ const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
 /** Typefaces kept in memory (a handful of pages in three variants). */
 const MAX_TYPEFACES = 24;
 
-function fontFileName(page: number): string {
-  return `p${page}-${QUL_PAGES.has(page) ? 'v4' : FONT_REVISION}.ttf`;
-}
-
-async function fallbackBytes(page: number): Promise<Uint8Array> {
-  const response = await fetch(`${REMOTE_BASE}/p${page}.ttf`);
-  if (!response.ok) {
-    throw new Error(`QCF page ${page}: fallback HTTP ${response.status}`);
-  }
-  return new Uint8Array(await response.arrayBuffer());
+function fontFileName(page: number, fallback = false): string {
+  return `p${page}-${
+    !fallback && QUL_PAGES.has(page) ? 'v4' : FONT_REVISION
+  }.ttf`;
 }
 
 export type QCFFontVariant = 'v4' | 'v4-dark' | 'v4-mono';
@@ -79,15 +73,18 @@ export function qcfFontFamilyForPage(
 
 class QCFFontLoader {
   private typefaces = new Map<string, SkTypeface>();
+  private fallbackFaces = new Map<string, SkTypeface>();
   private inFlight = new Map<string, Promise<SkTypeface>>();
-  private downloads = new Map<number, Promise<string>>();
+  private downloads = new Map<string, Promise<string>>();
+  // Retry QUL on the next launch, not for each variant or prefetch.
+  private qulFailures = new Map<number, unknown>();
   private dirEnsured = false;
   private olderFonts: Promise<Map<number, string[]>> | null = null;
   /** Loads in progress, by page (an older file in use is not deleted). */
   private loading = new Map<number, number>();
 
   isReady(page: number, variant: QCFFontVariant = 'v4-mono'): boolean {
-    return this.typefaces.has(qcfFontFamilyForPage(page, variant));
+    return this.peekTypeface(page, variant) !== null;
   }
 
   /**
@@ -98,7 +95,8 @@ class QCFFontLoader {
     page: number,
     variant: QCFFontVariant = 'v4-mono',
   ): SkTypeface | null {
-    return this.typefaces.get(qcfFontFamilyForPage(page, variant)) ?? null;
+    const family = qcfFontFamilyForPage(page, variant);
+    return this.typefaces.get(family) ?? this.fallbackFaces.get(family) ?? null;
   }
 
   /** The loaded typeface of a page variant, or null (nothing is loaded). */
@@ -108,7 +106,7 @@ class QCFFontLoader {
   ): SkTypeface | null {
     const family = qcfFontFamilyForPage(page, variant);
     const typeface = this.typefaces.get(family);
-    if (!typeface) return null;
+    if (!typeface) return this.fallbackFaces.get(family) ?? null;
     // Most recently used last.
     this.typefaces.delete(family);
     this.typefaces.set(family, typeface);
@@ -168,18 +166,23 @@ class QCFFontLoader {
         const localUri = await this.downloadIfNeeded(page);
         typeface = await this.makeTypeface(page, variant, localUri);
         fromCurrent = true;
+        if (this.qulFailures.delete(page)) {
+          for (const family of this.fallbackFaces.keys()) {
+            if (family.startsWith(`p${page}-`))
+              this.fallbackFaces.delete(family);
+          }
+        }
       } catch (error) {
         const older = (await this.olderFontsByPage()).get(page)?.[0];
         if (QUL_PAGES.has(page)) {
-          // Render this load only. The next request must try QUL again.
-          return await this.makeTypeface(
-            page,
-            variant,
-            older ?? (await fallbackBytes(page)),
-          );
+          this.qulFailures.set(page, error);
+          typeface = await this.loadFallback(page, variant, older, error);
+          this.fallbackFaces.set(qcfFontFamilyForPage(page, variant), typeface);
+          return typeface;
+        } else {
+          if (!older) throw error;
+          typeface = await this.makeTypeface(page, variant, older);
         }
-        if (!older) throw error;
-        typeface = await this.makeTypeface(page, variant, older);
       }
       this.keep(qcfFontFamilyForPage(page, variant), typeface);
       return typeface;
@@ -191,18 +194,39 @@ class QCFFontLoader {
     }
   }
 
+  private async loadFallback(
+    page: number,
+    variant: QCFFontVariant,
+    older: string | undefined,
+    cause: unknown,
+  ): Promise<SkTypeface> {
+    if (older) {
+      try {
+        return await this.makeTypeface(page, variant, older);
+      } catch {
+        // makeTypeface deleted the corrupt copy. Replace it below.
+      }
+    }
+    try {
+      const uri = await this.downloadIfNeeded(page, true);
+      (await this.olderFontsByPage()).set(page, [uri]);
+      return await this.makeTypeface(page, variant, uri);
+    } catch (error) {
+      throw new Error(`QCF page ${page}: fallback failed: ${error}`, {cause});
+    }
+  }
+
   private async makeTypeface(
     page: number,
     variant: QCFFontVariant,
-    source: string | Uint8Array,
+    localUri: string,
   ): Promise<SkTypeface> {
     try {
       let data;
-      if (variant === 'v4' && typeof source === 'string') {
-        data = await Skia.Data.fromURI(source);
+      if (variant === 'v4') {
+        data = await Skia.Data.fromURI(localUri);
       } else {
-        let bytes =
-          typeof source === 'string' ? await new File(source).bytes() : source;
+        let bytes: Uint8Array = await new File(localUri).bytes();
         if (variant === 'v4-dark') bytes = withQCFDarkPalette(bytes);
         if (variant === 'v4-mono') bytes = withoutQCFColor(bytes);
         data = Skia.Data.fromBytes(bytes);
@@ -214,8 +238,6 @@ class QCFFontLoader {
       return typeface;
     } catch (error) {
       // A corrupt cached font must not make every future retry fail.
-      if (typeof source !== 'string') throw error;
-      const localUri = source;
       await FileSystem.deleteAsync(localUri, {idempotent: true}).catch(
         () => undefined,
       );
@@ -227,25 +249,34 @@ class QCFFontLoader {
     }
   }
 
-  private downloadIfNeeded(page: number): Promise<string> {
-    const pending = this.downloads.get(page);
+  private downloadIfNeeded(page: number, fallback = false): Promise<string> {
+    const name = fontFileName(page, fallback);
+    const pending = this.downloads.get(name);
     if (pending) return pending;
-    const task = this.download(page).finally(() => this.downloads.delete(page));
-    this.downloads.set(page, task);
+    const task = this.download(
+      page,
+      `${LOCAL_DIR}${name}`,
+      !fallback && QUL_PAGES.has(page),
+    ).finally(() => this.downloads.delete(name));
+    this.downloads.set(name, task);
     return task;
   }
 
-  private async download(page: number): Promise<string> {
-    const localUri = `${LOCAL_DIR}${fontFileName(page)}`;
+  private async download(
+    page: number,
+    localUri: string,
+    qul: boolean,
+  ): Promise<string> {
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
+    if (qul && this.qulFailures.has(page)) throw this.qulFailures.get(page);
 
     await this.ensureLocalDir();
 
     const temporaryUri = `${localUri}.download`;
     try {
       const result = await FileSystem.downloadAsync(
-        `${QUL_PAGES.has(page) ? QUL_BASE : REMOTE_BASE}/p${page}.ttf`,
+        `${qul ? QUL_BASE : REMOTE_BASE}/p${page}.ttf`,
         temporaryUri,
       );
       if (result.status !== 200) {
@@ -285,8 +316,8 @@ class QCFFontLoader {
   }
 
   /**
-   * Page fonts of other revisions, by page. The folder is read once (only the
-   * current revision is written afterwards); a page's older files are deleted
+   * Page fonts of other revisions, by page. The folder is read once and new
+   * fallbacks are added as they download. Older files are deleted
    * once a typeface is made from its current revision (deleteOlderFonts).
    * Files that are no page font are deleted in the background: the 1421H
    * glyph fonts (QCF2xxx.ttf) earlier releases downloaded, and unfinished
@@ -306,6 +337,11 @@ class QCFFontLoader {
       const match = PAGE_FONT.exec(name.replace(/\.download$/, ''));
       const page = Number(match?.[1]);
       if (match?.[0] === fontFileName(page)) continue;
+      if (
+        QUL_PAGES.has(page) &&
+        name === `${fontFileName(page, true)}.download`
+      )
+        continue;
       if (match?.[0] === name && page >= 1 && page <= TOTAL_PAGES) {
         older.set(page, [...(older.get(page) ?? []), `${LOCAL_DIR}${name}`]);
       } else {
