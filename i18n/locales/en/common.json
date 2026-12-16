@@ -151,5 +151,8 @@
     "nextPage": "Next Page",
     "previousPage": "Previous Page",
     "playPauseRecitation": "Play/Pause Recitation"
+  },
+  "quranId": {
+    "signIn": "Sign in with Quran ID"
   }
 }

@@ -126,6 +126,13 @@ export function captureSettingsDocuments(): SettingsDocuments {
       // Already a current id: the store's persist migration remapped any
       // saved before the switch, and incoming ones are remapped below.
       selectedTranslationId: mushaf.selectedTranslationId,
+      // @ai-start
+      // Memorisation practice choices. The recitation history stays on the
+      // phone (Settings promises it), and the engine is device state.
+      recitationHideText: mushaf.recitationHideText,
+      recitationCheckMistakes: mushaf.recitationCheckMistakes,
+      recitationMistakeHaptics: mushaf.recitationMistakeHaptics,
+      // @ai-end
     },
     audio: {
       defaultReciterId: reciter.defaultReciter.id || null,
@@ -278,6 +285,9 @@ export function sanitizeRemoteDocument(
       'showAllahNameHighlight',
       'showRewayahDiffs',
       'showCommunityReflections',
+      'recitationHideText', // @ai
+      'recitationCheckMistakes', // @ai
+      'recitationMistakeHaptics', // @ai
     ].forEach(boolean);
     enumeration('pageLayout', PAGE_LAYOUTS);
     number('transliterationFontSize', 10, 46);

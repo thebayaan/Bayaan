@@ -442,18 +442,17 @@
     "recitationHeader": "Recitation"
   },
   "qfAccount": {
-    "title": "Quran.Foundation account",
+    "title": "Quran ID",
     "notEnabled": "Account sync is not enabled yet.",
     "signedIn": "Signed in",
     "signedInAs": "Signed in as {{email}}",
-    "signIn": "Sign in",
     "signOut": "Sign out",
     "signInPrompt": "Sign in to sync bookmarks, notes, highlights, favourites, playlists and settings across your devices.",
     "signInFailed": "Could not sign in. Please try again.",
     "completingSignIn": "Completing sign-in…",
     "unsyncedTitle": "Unsynced changes",
-    "unsyncedMessage_one": "{{count}} change hasn't synced to Quran.com yet and will be lost if you sign out now.",
-    "unsyncedMessage_other": "{{count}} changes haven't synced to Quran.com yet and will be lost if you sign out now.",
+    "unsyncedMessage_one": "{{count}} change hasn't synced to Quran Foundation yet and will be lost if you sign out now.",
+    "unsyncedMessage_other": "{{count}} changes haven't synced to Quran Foundation yet and will be lost if you sign out now.",
     "status": {
       "disabled": "Account sync is turned off",
       "syncing": "Syncing",

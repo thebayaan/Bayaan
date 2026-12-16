@@ -263,6 +263,17 @@ type PersistedMushafSettings = WithPersistedReadingAids<
   MushafReadingAid
 >;
 
+export const DEFAULT_SHOW_COMMUNITY_REFLECTIONS = false;
+
+// @ai-start
+/** The memorisation practice choices' defaults (also read by settings sync). */
+export const RECITATION_PRACTICE_DEFAULTS = {
+  recitationHideText: false,
+  recitationCheckMistakes: true,
+  recitationMistakeHaptics: true,
+} as const;
+// @ai-end
+
 export const useMushafSettingsStore = create<MushafSettingsState>()(
   persist(
     set => ({
@@ -271,10 +282,8 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       showTransliteration: false,
       showTajweed: false,
       showThemes: false,
-      showCommunityReflections: false,
-      recitationHideText: false,
-      recitationCheckMistakes: true,
-      recitationMistakeHaptics: true,
+      showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
+      ...RECITATION_PRACTICE_DEFAULTS, // @ai
       recitationCancelMayCancel: null,
       recitationEngine: 'v1',
       showWBW: false,

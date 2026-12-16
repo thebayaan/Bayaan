@@ -1296,6 +1296,167 @@ describe('QfSettingsSyncCoordinator', () => {
     await resumed.value.deactivate();
   });
 
+  // @ai-start
+  /**
+   * A device whose baseline was saved before `recitationHideText` synced
+   * (default false), upgraded and activated, but not yet synced.
+   */
+  async function upgradedDevice(input: {
+    remote?: boolean;
+    local: boolean;
+    showTranslation?: boolean;
+  }) {
+    const api = fakeApi();
+    const storage = new MemoryStorage();
+    const bridge = new MemoryBridge();
+    const initial = coordinator(api, storage, bridge);
+    await initial.value.activateLocal('account-a');
+    await initial.value.syncRemote('account-a', 'session-a');
+    await initial.value.deactivate();
+    if (input.remote !== undefined) {
+      // Another device, already upgraded, saved its memorisation choice.
+      const before = await api.getDocument('t', 'mushaf');
+      await api.putDocument('t', {
+        key: 'mushaf',
+        body: JSON.stringify({
+          value: {...before!.value, recitationHideText: input.remote},
+          schemaVersion: 1,
+        }),
+        idempotencyKey: 'other-device',
+        etag: before!.etag,
+      });
+    }
+    api.puts.length = 0;
+    bridge.currentDocuments.mushaf = {
+      showTranslation: input.showTranslation ?? true,
+      recitationHideText: input.local,
+    };
+    const resumed = coordinator(api, storage, bridge);
+    await resumed.value.activateLocal('account-a');
+    const sync = () => resumed.value.syncRemote('account-a', 'session-a');
+    const uploaded = () => api.puts.map(put => JSON.parse(put.body).value);
+    return {api, storage, bridge, resumed, sync, uploaded};
+  }
+
+  test("an upgraded device at the default adopts the account's value", async () => {
+    const device = await upgradedDevice({remote: true, local: false});
+    expect(
+      device.storage.states.get('account-a')?.pending.mushaf,
+    ).toBeUndefined();
+    await device.sync();
+    expect(device.api.puts).toEqual([]);
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+    // A real edit afterwards is local intent again.
+    device.bridge.changeDocument('mushaf', {
+      showTranslation: true,
+      recitationHideText: false,
+    });
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: false},
+    ]);
+    await device.resumed.value.deactivate();
+  });
+
+  test('an upgraded device with a non-default value uploads it', async () => {
+    const device = await upgradedDevice({local: true});
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
+    ]);
+    await device.resumed.value.deactivate();
+  });
+
+  test('an edit made after activation, before the first pull, uploads', async () => {
+    const device = await upgradedDevice({remote: false, local: false});
+    device.bridge.changeDocument('mushaf', {
+      showTranslation: true,
+      recitationHideText: true,
+    });
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
+    ]);
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+    await device.resumed.value.deactivate();
+  });
+
+  test('a non-default value set during the pull still uploads', async () => {
+    const device = await upgradedDevice({local: false});
+    const read = device.api.getDocument.getMockImplementation()!;
+    device.api.getDocument.mockImplementation(async (token, key) => {
+      if (key === 'mushaf') {
+        device.bridge.currentDocuments.mushaf = {
+          ...device.bridge.currentDocuments.mushaf,
+          recitationHideText: true,
+        };
+      }
+      return read(token, key);
+    });
+    await device.sync();
+    expect(device.uploaded()).toEqual([
+      {showTranslation: true, recitationHideText: true},
+    ]);
+    await device.resumed.value.deactivate();
+  });
+
+  test('a flush before the pull keeps a non-default value', async () => {
+    const device = await upgradedDevice({
+      remote: false,
+      local: true,
+      showTranslation: false,
+    });
+    await device.sync();
+    const remote = await device.api.getDocument('t', 'mushaf');
+    expect(remote!.value).toEqual({
+      showTranslation: false,
+      recitationHideText: true,
+    });
+    expect(device.bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+    await device.resumed.value.deactivate();
+  });
+
+  test.each(['new', 'returning'] as const)(
+    "a %s account doesn't inherit the previous account's upgrade choice",
+    async kind => {
+      const storage = new MemoryStorage();
+      const bridge = new MemoryBridge();
+      const apis = {'account-a': fakeApi(), 'account-b': fakeApi()};
+      const session = async (account: keyof typeof apis) => {
+        const subject = coordinator(apis[account], storage, bridge);
+        await subject.value.activateLocal(account);
+        await subject.value.syncRemote(account, `session-${account}`);
+        return subject.value;
+      };
+      const [owner, next] =
+        kind === 'new'
+          ? (['account-a', 'account-b'] as const)
+          : (['account-b', 'account-a'] as const);
+      // Before the upgrade, the snapshots and the baseline lack the field.
+      if (kind === 'returning') await (await session(next)).deactivate();
+      await session(owner);
+      // The app stops while the owner is signed in, and the upgraded app
+      // starts with the owner's non-default choice.
+      bridge.listeners = [];
+      bridge.currentDocuments.mushaf = {
+        showTranslation: true,
+        recitationHideText: true,
+      };
+      const ownerSession = await session(owner);
+      expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(true);
+      await ownerSession.deactivate();
+      apis[next].puts.length = 0;
+
+      const nextSession = await session(next);
+      expect(bridge.currentDocuments.mushaf.recitationHideText).toBe(false);
+      expect(
+        apis[next].puts.map(put => JSON.parse(put.body).value),
+      ).not.toContainEqual(expect.objectContaining({recitationHideText: true}));
+      await nextSession.deactivate();
+    },
+  );
+  // @ai-end
+
   test('explicit sign-out drains capture then removes only the departing account state', async () => {
     const api = fakeApi();
     const storage = new MemoryStorage();

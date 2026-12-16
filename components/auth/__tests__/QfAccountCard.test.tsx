@@ -91,6 +91,10 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 
+jest.mock('react-native-reanimated', () => ({
+  useReducedMotion: () => false,
+}));
+
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import {Alert} from 'react-native';
@@ -114,9 +118,20 @@ import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
+// @ai-start
+// The card's one button: the Quran ID sign-in button by its testID when the
+// card is signed out, otherwise its only press handler (sign-out, retry).
 function findButton(screen: renderer.ReactTestRenderer) {
-  return screen.root.find(node => typeof node.props.onPress === 'function');
+  const [signIn] = screen.root.findAll(
+    node =>
+      node.props.testID === 'sign-in-with-quran-id' &&
+      typeof node.props.onPress === 'function',
+  );
+  return (
+    signIn ?? screen.root.find(node => typeof node.props.onPress === 'function')
+  );
 }
+// @ai-end
 
 function jsonResponse(body: unknown, status = 200) {
   const text = JSON.stringify(body);
@@ -310,14 +325,22 @@ describe('QfAccountCard', () => {
       await signInButton.props.onPress();
     });
 
+    // A cancel is not an error: signed out, no message, button ready.
     expect(useBayaanAuthStore.getState()).toMatchObject({
-      status: 'error',
-      errorCode: 'access_denied',
+      status: 'signed_out',
+      errorCode: null,
     });
+    expect(
+      renderedScreen.root.findAllByProps({
+        children: 'Could not sign in. Please try again.',
+      }),
+    ).toHaveLength(0);
     await expect(getPendingBayaanAuthState()).resolves.toBeNull();
     expect(findButton(renderedScreen).props.disabled).toBe(false);
     expect(
-      renderedScreen.root.findAllByProps({children: 'Sign in'}).length,
+      renderedScreen.root.findAllByProps({
+        accessibilityLabel: 'Sign in with Quran ID',
+      }).length,
     ).toBeGreaterThan(0);
     await act(async () => {
       renderedScreen.unmount();

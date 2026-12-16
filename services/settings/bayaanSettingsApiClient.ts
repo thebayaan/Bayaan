@@ -45,6 +45,13 @@ export interface RemoteSettingsDocument<
 
 /** Bayaan's library App State collections (see qfLibraryDocuments.ts). */
 export type LibraryCollection = 'library' | 'playlists' | 'adhkar';
+// @ai-start
+/**
+ * Whole-document collections the BFF lists and writes per key: the library
+ * ones, and `progress` (play counts, see services/library/qfListeningDays.ts).
+ */
+export type DocumentCollection = LibraryCollection | 'progress';
+// @ai-end
 
 /** A listed library document; read-only ones carry no value. */
 export interface RemoteLibraryDocument {
@@ -381,7 +388,7 @@ export class BayaanSettingsApiClient {
 
   async listLibrary(
     sessionToken: string,
-    collection: LibraryCollection,
+    collection: DocumentCollection, // @ai
   ): Promise<RemoteLibraryDocument[]> {
     const {response, body} = await this.request(
       `/v1/qf/settings/app-state/collections/${collection}`,
@@ -428,7 +435,7 @@ export class BayaanSettingsApiClient {
   async putLibrary(
     sessionToken: string,
     input: {
-      collection: LibraryCollection;
+      collection: DocumentCollection; // @ai
       key: string;
       value: unknown;
       idempotencyKey: string;
