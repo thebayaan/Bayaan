@@ -55,7 +55,7 @@ export function isRewayahTextLoaded(rewayah: RewayahId): boolean {
 
 /**
  * True when Hafs was requested but its words failed to load (the startup
- * load or a side load). The bundled Hafs JSON is then served at once instead
+ * load or a side load). The selected Hafs edition is then served at once instead
  * of waiting for a load that is not coming.
  */
 export function isHafsTextFailed(rewayah: RewayahId): boolean {
@@ -188,27 +188,14 @@ export function waitForRewayahText(
   });
 }
 
-let hafsJsonByKey: Map<string, string> | null = null;
-
-/**
- * Hafs text from the bundled Quran JSON, used only when a Hafs request cannot
- * be served from the DigitalKhatt words DB.
- */
-export function getBundledHafsVerseText(verseKey: string): string {
-  if (!hafsJsonByKey) {
-    const raw = require('@/data/quran.json') as Record<
-      string,
-      {verse_key?: string; text?: string}
-    >;
-    hafsJsonByKey = new Map();
-    for (const entry of Object.values(raw)) {
-      if (entry?.verse_key && entry.text) {
-        hafsJsonByKey.set(entry.verse_key, entry.text);
-      }
-    }
-  }
-  return hafsJsonByKey.get(verseKey) ?? '';
+// @ai-start
+/** Offline Hafs fallback only when the DigitalKhatt words DB cannot serve a request. */
+export function getHafsVerseText(verseKey: string): string {
+  const {hafsText} =
+    require('@/services/quran/quranText') as typeof import('@/services/quran/quranText');
+  return hafsText(verseKey) ?? '';
 }
+// @ai-end
 
 /** What a caller gets once loading has failed or timed out (at once for a
  *  Hafs request whose words failed to load). */
@@ -220,7 +207,7 @@ export function unavailableResult(
     return {
       status: 'ready',
       rewayah: 'hafs',
-      texts: verseKeys.map(getBundledHafsVerseText),
+      texts: verseKeys.map(getHafsVerseText),
     };
   }
   return {status: 'unavailable', rewayah};

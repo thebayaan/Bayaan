@@ -99,10 +99,20 @@ let fallbackRegistry: ContentRegistry | null = null;
 // removal without deps can still build the translation installer.
 let knownHost: ContentSyncHost | null = null;
 
+const WANTED: Partial<
+  Record<
+    ContentKind,
+    (manifest: Manifest, host: ContentSyncHost) => readonly string[]
+  >
+> = {
+  hafs_text: () => [require('./hafsText').HAFS_KEY],
+};
+
 const INSTALLER_FACTORIES: Record<
   ContentKind,
   (host: ContentSyncHost) => ContentInstaller
 > = {
+  hafs_text: () => require('./hafsText').hafsInstaller, // @ai
   chapter_info: () => chapterInfoInstaller,
   tafsir: () => createTafsirInstaller(),
   translation: host => createTranslationInstaller({host}),
@@ -256,6 +266,7 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   if (active.now() >= checkBlockedUntil) {
     const outcome = await attempt(active, () =>
       runContentCheck(active, {
+        wanted: (kind, manifest) => WANTED[kind]?.(manifest, host) ?? [],
         onManifest: (manifest, fresh) => {
           seen.manifest = manifest;
           seen.fresh = fresh;

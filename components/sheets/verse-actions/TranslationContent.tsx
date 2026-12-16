@@ -5,7 +5,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import type {QuranData} from '@/types/quran';
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
@@ -37,9 +37,6 @@ import {
 // @ai-end
 import {SheetFooter, SheetScrollView} from './sheetGestures';
 
-// ─── Data loading (module scope, runs once) ───────────────────────────────
-const quranData = require('@/data/quran.json') as QuranData;
-
 // ─── Build global verse array sorted by id (1–6236) ──────────────────────
 interface GlobalVerse {
   id: number;
@@ -49,7 +46,7 @@ interface GlobalVerse {
   arabicText: string;
 }
 
-const allVerses: GlobalVerse[] = Object.values(quranData)
+const allVerses: GlobalVerse[] = Object.values(quranData())
   .map(v => ({
     id: v.id,
     surahNumber: v.surah_number,
