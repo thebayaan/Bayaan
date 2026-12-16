@@ -1,4 +1,4 @@
-import React, {useCallback} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
@@ -52,17 +52,17 @@ function confirmUnsyncedSignOut(count: number): Promise<boolean> {
   });
 }
 
-async function flushBeforeOutboxCheck() {
-  qfSyncLifecycle.requestSync();
+async function waitUntil(deadline: number, ...tasks: Promise<unknown>[]) {
+  // Observe late failures even if the caller has already spent the budget.
+  const settled = Promise.allSettled(tasks);
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      Promise.allSettled([
-        qfSyncLifecycle.waitForIdle(),
-        qfActivityDayTracker.flush(),
-      ]),
+      settled,
       new Promise(resolve => {
-        timer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
+        timer = setTimeout(resolve, remaining);
       }),
     ]);
   } finally {
@@ -97,21 +97,40 @@ export function QfAccountCard() {
     }
   }, [setError, setSignedOut, setSigningIn]);
 
-  const signOut = useCallback(async () => {
-    const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
+  const runSignOut = useCallback(async () => {
+    const {authAttempt, profile: original} = useBayaanAuthStore.getState();
+    const accountId = original?.accountId;
+    const deadline = Date.now() + SIGN_OUT_FLUSH_MS;
     // Only warn about edits still queued after the bounded sync wait.
-    await flushBeforeOutboxCheck();
+    qfSyncLifecycle.requestSync();
+    await waitUntil(
+      deadline,
+      qfSyncLifecycle.waitForIdle(),
+      qfActivityDayTracker.flush(),
+    );
+    // Expiry still needs the original account's cleanup; a new login wins.
+    const superseded = () => {
+      const current = useBayaanAuthStore.getState();
+      return (
+        current.authAttempt !== authAttempt && current.status !== 'signed_out'
+      );
+    };
+    if (superseded()) return;
     if (accountId) {
       const unsynced = (
         await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
       ).length;
+      if (superseded()) return;
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
+    if (superseded()) return;
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
-    await Promise.allSettled([
+    // Both stops invalidate their sync epochs before waiting for network work.
+    await waitUntil(
+      deadline,
       qfSyncLifecycle.stop(),
       qfSettingsSyncLifecycle.stop(true),
-    ]);
+    );
     // A newer login may have started while lifecycle shutdown yielded.
     if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
     try {
@@ -138,6 +157,21 @@ export function QfAccountCard() {
       setSignedOut(attempt);
     }
   }, [setSignedOut]);
+
+  const signOutInFlight = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOut = useCallback(async () => {
+    // Also block presses before the disabled state renders.
+    if (signOutInFlight.current) return;
+    signOutInFlight.current = true;
+    setSigningOut(true);
+    try {
+      await runSignOut();
+    } finally {
+      signOutInFlight.current = false;
+      setSigningOut(false);
+    }
+  }, [runSignOut]);
 
   // @ai-start
   // The kit allows the mark alone only beside the words "Quran ID".
@@ -170,7 +204,10 @@ export function QfAccountCard() {
               : t('qfAccount.signedIn')}
           </Text>
           <QfSyncStatusRow />
-          <Pressable style={styles.button} onPress={signOut}>
+          <Pressable
+            style={styles.button}
+            onPress={signOut}
+            disabled={signingOut}>
             <Text style={styles.buttonText}>{t('qfAccount.signOut')}</Text>
           </Pressable>
         </>
