@@ -3,6 +3,7 @@ import type {ContentKind} from '@/types/content';
 // The one place that knows how a content key encodes its kind and id:
 // `qf:<group>:<id>`, for example qf:translations:20 or qf:tafsirs:169.
 export const KEY_PREFIX: Readonly<Record<ContentKind, string>> = {
+  hafs_text: 'qf:quran_core:', // @ai
   tafsir: 'qf:tafsirs:',
   chapter_info: 'qf:chapter_infos:',
   translation: 'qf:translations:',

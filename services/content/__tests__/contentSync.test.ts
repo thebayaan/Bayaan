@@ -5,6 +5,7 @@ import {
 } from '../contentApi';
 import {
   createMemoryContentRegistry,
+  emptyRow, // @ai
   type ContentRegistry,
 } from '../contentRegistry';
 import {
@@ -627,6 +628,109 @@ describe('getOfferedTafsirIds', () => {
     expect(await sync.getOfferedTafsirIds()).toEqual(new Set(['169']));
   });
 });
+
+// @ai-start
+describe('automatic Hafs installs', () => {
+  const key = 'qf:quran_core:1';
+  const install = jest.fn().mockResolvedValue(undefined);
+  const remove = jest.fn().mockResolvedValue(undefined);
+  let installed = false;
+  const flag = process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+  beforeEach(() => {
+    installed = false;
+    install.mockClear();
+    remove.mockClear();
+    process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
+    jest.doMock('../hafsText', () => ({
+      HAFS_KEY: key,
+      hafsInstaller: {
+        cacheStatus: () =>
+          installed || install.mock.calls.length > 0 ? 'installed' : 'missing',
+        kind: 'hafs_text',
+        supportsSchemaVersion: () => true,
+        install,
+        remove,
+        onWithdrawn: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+  });
+  afterEach(() => {
+    jest.dontMock('../hafsText');
+    if (flag === undefined) delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+    else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
+  });
+
+  it('purges an interrupted install even without a registry row', async () => {
+    installed = true;
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(key, 'withdrawn')]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it('keeps installed text on a 400 and silently handles a real withdrawal', async () => {
+    installed = true;
+    const row = {...emptyRow(key, 'hafs_text'), version: 3};
+    await mockState.registry.upsert(row);
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
+      .mockResolvedValue(ok([entry(KEY), entry(key, 'withdrawn')]));
+    const sync = load();
+    await sync.initContentSync(host);
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(1);
+    expect(await mockState.registry.get(key)).toEqual(row);
+    expect(remove).not.toHaveBeenCalled();
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    expect(mockState.notify).not.toHaveBeenCalled();
+    sync.teardownContentSync();
+  });
+
+  it('keeps the retry deadline when a registered cache is unreadable', async () => {
+    const retry = {failures: 2, next_retry_at: mockState.now + HOUR};
+    await mockState.registry.upsert({
+      ...emptyRow(key, 'hafs_text'),
+      version: 3,
+      ...retry,
+    });
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      version: 0,
+      ...retry,
+    });
+    expect(install).not.toHaveBeenCalled();
+    mockState.now += HOUR;
+    foreground();
+    await settle();
+    expect(install).toHaveBeenCalledTimes(1);
+    sync.teardownContentSync();
+  });
+
+  it('requests and installs the Hafs edition independently of word by word when enabled', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.api.fetchManifest.mock.calls[0][0]).toContain('hafs_text');
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      kind: 'hafs_text',
+      version: 3,
+    });
+    sync.teardownContentSync();
+  });
+});
+// @ai-end
 
 it('auto-installs the Italian introductions and English fallback only when offered and allowed', async () => {
   const it = 'qf:chapter_infos:155';

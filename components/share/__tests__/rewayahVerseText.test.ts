@@ -15,7 +15,7 @@ import {
 import {
   formatQuranCitation,
   formatVerseRange,
-  getBundledHafsVerseText,
+  getHafsVerseText,
   hasNoOwnText,
   isHafsTextFailed,
   isRewayahTextLoaded,
@@ -428,7 +428,7 @@ describe('resolveVerseTexts', () => {
     expect(result.status).toBe('ready');
     if (result.status !== 'ready') return;
     expect(result.rewayah).toBe('hafs');
-    expect(result.texts).toEqual([getBundledHafsVerseText('1:1')]);
+    expect(result.texts).toEqual([getHafsVerseText('1:1')]);
     expect(result.texts[0].length).toBeGreaterThan(0);
   });
 
@@ -441,7 +441,7 @@ describe('resolveVerseTexts', () => {
     await expect(resolveVerseTexts(['1:1'], 'hafs')).resolves.toEqual({
       status: 'ready',
       rewayah: 'hafs',
-      texts: [getBundledHafsVerseText('1:1')],
+      texts: [getHafsVerseText('1:1')],
     });
     expect(dk.ensureRewayahLoaded).not.toHaveBeenCalled();
   });
@@ -454,7 +454,7 @@ describe('resolveVerseTexts', () => {
     await expect(resolving).resolves.toEqual({
       status: 'ready',
       rewayah: 'hafs',
-      texts: [getBundledHafsVerseText('1:2')],
+      texts: [getHafsVerseText('1:2')],
     });
   });
 
@@ -464,15 +464,15 @@ describe('resolveVerseTexts', () => {
   });
 });
 
-describe('getBundledHafsVerseText', () => {
+describe('getHafsVerseText', () => {
   it('reads the bundled Hafs JSON by verse key', () => {
     const raw = require('@/data/quran.json') as Record<
       string,
       {verse_key: string; text: string}
     >;
     const entry = Object.values(raw).find(v => v.verse_key === '2:255');
-    expect(getBundledHafsVerseText('2:255')).toBe(entry?.text);
-    expect(getBundledHafsVerseText('999:1')).toBe('');
+    expect(getHafsVerseText('2:255')).toBe(entry?.text);
+    expect(getHafsVerseText('999:1')).toBe('');
   });
 });
 
@@ -657,7 +657,7 @@ describe('useRewayahVerseTexts', () => {
     expect(probe.latest()).toMatchObject({
       status: 'ready',
       rewayah: 'hafs',
-      texts: [getBundledHafsVerseText('1:1')],
+      texts: [getHafsVerseText('1:1')],
     });
     probe.unmount();
   });
@@ -670,7 +670,7 @@ describe('useRewayahVerseTexts', () => {
     expect(probe.latest()).toMatchObject({
       status: 'ready',
       rewayah: 'hafs',
-      texts: [getBundledHafsVerseText('1:1')],
+      texts: [getHafsVerseText('1:1')],
     });
     expect(dk.ensureRewayahLoaded).not.toHaveBeenCalled();
     probe.unmount();

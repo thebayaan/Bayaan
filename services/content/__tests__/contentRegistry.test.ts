@@ -80,6 +80,8 @@ describe('sqlite registry (stubbed db)', () => {
         kind: 'tafsir',
         version: 3,
         sha256: 's',
+        rejected_version: null,
+        rejection_key: null,
         upstream_schema_version: 1,
         installed_at: 9,
         legacy: 0,
@@ -184,6 +186,37 @@ describe('sqlite registry (real SQLite)', () => {
       manifestKinds: 'tafsir,translation',
       translationsMigratedAt: 11,
     });
+  });
+
+  it('adds rejection columns without losing a pre-existing installation', async () => {
+    const SQLite: typeof import('expo-sqlite') = require('expo-sqlite');
+    const old = await SQLite.openDatabaseAsync('content.db');
+    await old.execAsync(`
+      CREATE TABLE content_local (
+        key TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, version INTEGER,
+        sha256 TEXT, upstream_schema_version INTEGER, installed_at INTEGER,
+        legacy INTEGER, user_removed INTEGER, failures INTEGER,
+        next_retry_at INTEGER, withdrawal_notified INTEGER, name TEXT
+      );
+      INSERT INTO content_local (key, kind, version, sha256, failures)
+        VALUES ('qf:quran_core:1', 'hafs_text', 3, 'good', 0);
+    `);
+    await closeOpenDatabases();
+    const registry = createSqliteContentRegistry();
+    const row = {
+      ...emptyRow('qf:quran_core:1', 'hafs_text'),
+      version: 3,
+      sha256: 'good',
+    };
+    expect(await registry.get(row.key)).toEqual(row);
+    const rejected = {
+      ...row,
+      rejected_version: 4,
+      rejection_key: 'sha4:bundle',
+    };
+    await registry.upsert(rejected);
+    await closeOpenDatabases();
+    expect(await createSqliteContentRegistry().get(row.key)).toEqual(rejected);
   });
 
   it('round-trips the cached manifest and drops an invalid one', async () => {

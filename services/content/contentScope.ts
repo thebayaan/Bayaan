@@ -22,6 +22,11 @@ export function managedKinds(): ContentKind[] {
     'wbw_transliteration',
     'chapter_info',
   ];
+  // Keep off until every surface uses the same launch edition. Bind Mushaf
+  // word layouts and Second Look scoring to that edition, and fall back to
+  // the bundle everywhere if their word alignment cannot be verified.
+  if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED === 'true')
+    readingAids.push('hafs_text');
   return branding.translationProvider
     ? ['tafsir', ...readingAids]
     : ['tafsir', 'translation', ...readingAids];

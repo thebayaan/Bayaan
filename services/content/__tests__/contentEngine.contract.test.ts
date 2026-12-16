@@ -53,6 +53,7 @@ function fakeInstaller(kind: ContentKind): jest.Mocked<ContentInstaller> {
 function setup(manifest: Manifest) {
   const registry = createMemoryContentRegistry();
   const installers = {
+    hafs_text: fakeInstaller('hafs_text'), // @ai
     tafsir: fakeInstaller('tafsir'),
     chapter_info: fakeInstaller('chapter_info'),
     translation: fakeInstaller('translation'),
@@ -104,6 +105,17 @@ describe('content engine against backend contract fixtures', () => {
       expect(sha256Hex(text)).toBe(entry?.sha256);
     }
   });
+
+  // @ai-start
+  it('does not retry a 400 with a reduced catalog', async () => {
+    const {deps} = setup(loadManifest('manifest.json'));
+    const fetchManifest = jest.mocked(deps.api.fetchManifest);
+    fetchManifest.mockResolvedValueOnce({status: 'error', reason: 'http_400'});
+    expect(await runContentCheck(deps)).toBe('error');
+    expect(fetchManifest.mock.calls[0][0]).toContain('hafs_text');
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
+  });
+  // @ai-end
 
   it('installs every resource listed in the active manifest', async () => {
     const manifest = loadManifest('manifest.json');

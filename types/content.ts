@@ -1,6 +1,7 @@
 // Content freshness layer (spec 2026-10-05). Shapes match the backend manifest and envelope.
 
 export type ContentKind =
+  | 'hafs_text' // @ai
   | 'chapter_info'
   | 'tafsir'
   | 'translation'
@@ -69,6 +70,10 @@ export interface LocalContentRow {
   kind: ContentKind;
   version: number;
   sha256: string | null;
+  // A refused update can coexist with a usable older copy. The rejection
+  // key pairs the edition digest with the bundle it was compared against.
+  rejected_version: number | null;
+  rejection_key: string | null;
   upstream_schema_version: number | null;
   installed_at: number | null;
   legacy: boolean;
@@ -89,6 +94,8 @@ export interface InstallOutcome {
   name: string | null;
 }
 
+export type CacheStatus = 'installed' | 'missing' | 'rejected';
+
 export interface ContentInstaller {
   kind: ContentKind;
   // Reconcile missing keys separately. Explicit withdrawals still apply.
@@ -96,6 +103,8 @@ export interface ContentInstaller {
   // Refresh readers only once the registry confirms the install.
   onInstalled?(): void;
   supportsSchemaVersion(version: number): boolean;
+  bundleFingerprint?: string;
+  cacheStatus?(key: string): CacheStatus | Promise<CacheStatus>;
   install(
     key: string,
     envelope: ContentEnvelope,
