@@ -619,6 +619,8 @@ async function createRemoteBackedNote(
 }
 
 describe('SQLite push recovery store', () => {
+  // This first integration case cold-loads the lifecycle and migrates SQLite
+  // on CI. The sign-out deadline itself is already expired when stop runs.
   it('discards a pull response arriving after stop and account purge', async () => {
     const {database, sync, SqliteQfSyncPullStore, IntegratedCoordinator} =
       await createServices('late-pull.db');
@@ -713,7 +715,7 @@ describe('SQLite push recovery store', () => {
     }
     expect(pull).toHaveBeenCalledTimes(1);
     await database.close();
-  });
+  }, 30_000);
 
   it.each([
     'mixed',
