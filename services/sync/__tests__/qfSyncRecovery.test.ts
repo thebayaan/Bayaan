@@ -202,6 +202,31 @@ function createRecoveryCoordinator(
 }
 
 describe('QF push recovery', () => {
+  it.each(['success', 'conflict', 'failure'])(
+    'does not commit, release or recover a stale push on %s',
+    async outcome => {
+      const store = new RecoveryStore();
+      const transport = new RecoveryTransport();
+      let current = true;
+      jest.spyOn(transport, 'push').mockImplementation(async () => {
+        current = false;
+        if (outcome === 'conflict')
+          throw new BayaanSyncApiError('sync_conflict', 409);
+        if (outcome === 'failure') throw new Error('Push failed');
+        return {lastMutationAt: 7002, mutations: []};
+      });
+      await expect(
+        createRecoveryCoordinator(store, transport).push({
+          accountId,
+          sessionToken,
+          isCurrent: () => current,
+        }),
+      ).rejects.toThrow('Stale sync run');
+      expect(store.events).toEqual(['mark']);
+      expect(transport.events).toEqual([]);
+    },
+  );
+
   it('pulls and reconciles durable uncertain rows before allowing another post', async () => {
     const store = new RecoveryStore();
     store.entries = [noteEntry('IN_FLIGHT')];
@@ -594,6 +619,102 @@ async function createRemoteBackedNote(
 }
 
 describe('SQLite push recovery store', () => {
+  it('discards a pull response arriving after stop and account purge', async () => {
+    const {database, sync, SqliteQfSyncPullStore, IntegratedCoordinator} =
+      await createServices('late-pull.db');
+    const {
+      QfSyncLifecycle,
+    }: typeof import('@/services/sync/qfSyncLifecycle') = require('@/services/sync/qfSyncLifecycle');
+    const store = new SqliteQfSyncPullStore(database);
+    await seedHead(database, 7001);
+    let started!: () => void;
+    const pending = new Promise<void>(resolve => {
+      started = resolve;
+    });
+    let respond!: (page: BayaanSyncPullPage) => void;
+    const pull = jest.fn().mockImplementationOnce(
+      () =>
+        new Promise<BayaanSyncPullPage>(resolve => {
+          respond = resolve;
+          started();
+        }),
+    );
+    const lifecycle = new QfSyncLifecycle({
+      enabled: true,
+      coordinator: new IntegratedCoordinator({transport: {pull}, store}),
+      database: sync,
+      guestImportService: {
+        getOffer: jest.fn(),
+        merge: jest.fn(),
+        keepSeparate: jest.fn(),
+      },
+      onSessionRevoked: jest.fn(),
+      getSession: async () => ({
+        token: sessionToken,
+        expiresAt: 99_999,
+        profile: {accountId},
+      }),
+      flushReadingSession: async () => undefined,
+      getReadingIntentRevision: () => 0,
+      beginAnnotationScopeHandoff: async () => undefined,
+    });
+    lifecycle.updateContext({
+      accountId,
+      authStatus: 'authenticated',
+      appActive: true,
+      online: true,
+    });
+    await pending;
+    await lifecycle.stop(Date.now());
+    await sync.purgeAccountData(accountId);
+    respond({
+      lastMutationAt: 7004,
+      page: 1,
+      limit: 1000,
+      total: 1001,
+      hasMore: true,
+      mutations: [
+        {
+          resource: 'BOOKMARK',
+          type: 'CREATE',
+          resourceId: 'b',
+          timestamp: 7002,
+          data: {key: 2, verseNumber: 255, type: 'ayah'},
+        },
+        {
+          resource: 'NOTE',
+          type: 'CREATE',
+          resourceId: 'n',
+          timestamp: 7003,
+          data: {body: 'Private', ranges: ['2:255-2:255'], saveToQR: false},
+        },
+        {
+          resource: 'READING_SESSION',
+          type: 'CREATE',
+          resourceId: 'r',
+          timestamp: 7004,
+          data: {chapterNumber: 3, verseNumber: 7},
+        },
+      ],
+    });
+    await lifecycle.waitForIdle();
+    const db = await database.getConnection();
+    for (const table of [
+      'bookmarks',
+      'notes',
+      'qf_reading_locations',
+      'qf_sync_state',
+    ]) {
+      expect(
+        await db.getAllAsync(`SELECT * FROM ${table} WHERE owner_scope = ?`, [
+          `qf:${accountId}`,
+        ]),
+      ).toEqual([]);
+    }
+    expect(pull).toHaveBeenCalledTimes(1);
+    await database.close();
+  });
+
   it.each([
     'mixed',
     'unsupported-only',

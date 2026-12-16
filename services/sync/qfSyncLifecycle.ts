@@ -4,12 +4,7 @@ import {verseAnnotationDatabase} from '@/services/database/VerseAnnotationDataba
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {bayaanAuthService} from '@/services/auth/bayaanAuthService';
 import {BayaanSyncApiClient, BayaanSyncApiError} from './bayaanSyncApiClient';
-import {
-  QfSyncCoordinator,
-  SqliteQfSyncPullStore,
-  type QfSyncPullResult,
-  type QfSyncPushCoordinatorResult,
-} from './qfSyncCoordinator';
+import {QfSyncCoordinator, SqliteQfSyncPullStore} from './qfSyncCoordinator';
 import {
   qfGuestImportService,
   type QfGuestImportOffer,
@@ -71,16 +66,7 @@ export interface QfSyncLifecycleContext {
   appActive: boolean;
 }
 
-interface LifecycleCoordinator {
-  pull(input: {
-    accountId: string;
-    sessionToken: string;
-  }): Promise<QfSyncPullResult>;
-  push(input: {
-    accountId: string;
-    sessionToken: string;
-  }): Promise<QfSyncPushCoordinatorResult>;
-}
+type LifecycleCoordinator = Pick<QfSyncCoordinator, 'pull' | 'push'>;
 
 interface LifecycleGuestImportService {
   getOffer(accountId: string): Promise<QfGuestImportOffer | null>;
@@ -410,7 +396,11 @@ export class QfSyncLifecycle {
       }
 
       sessionToken = session.token;
-      const input = {accountId, sessionToken: session.token};
+      const input = {
+        accountId,
+        sessionToken: session.token,
+        isCurrent: () => this.isCurrent(epoch, accountId),
+      };
       const readingIntentRevision =
         this.options.getReadingIntentRevision(accountId);
       await this.options.flushReadingSession(accountId);
@@ -488,10 +478,7 @@ export class QfSyncLifecycle {
         return;
       }
 
-      const highlights = await this.options.syncHighlights?.({
-        ...input,
-        isCurrent: () => this.isCurrent(epoch, accountId),
-      });
+      const highlights = await this.options.syncHighlights?.(input);
       if (!this.isCurrent(epoch, accountId)) return;
       if (highlights?.changedLocal) {
         const loadedSurahs = this.invalidateActiveViews();
@@ -499,10 +486,7 @@ export class QfSyncLifecycle {
         if (!this.isCurrent(epoch, accountId)) return;
       }
 
-      const library = await this.options.syncLibrary?.({
-        ...input,
-        isCurrent: () => this.isCurrent(epoch, accountId),
-      });
+      const library = await this.options.syncLibrary?.(input);
       if (!this.isCurrent(epoch, accountId)) return;
 
       const persisted = await this.options.database.getSyncStatus(accountId);
