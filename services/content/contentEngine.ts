@@ -151,12 +151,15 @@ export async function installResource(
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
     if (ticket && error instanceof RejectedEditionError) {
-      // Keep the previous good copy and retry only a different edition.
+      // A rejected cache still needs its own version for offline recovery.
       const row = (await deps.registry.get(key)) ?? emptyRow(key, kind);
       await deps.registry.upsert({
         ...row,
-        rejected_version: ticket.version,
-        rejected_sha256: ticket.sha256,
+        rejected_version:
+          row.version === 0 && row.sha256
+            ? row.rejected_version
+            : ticket.version,
+        rejected_sha256: rejectionKey(installer, ticket.sha256),
         failures: 0,
         next_retry_at: null,
       });
@@ -258,6 +261,10 @@ async function purge(
   });
 }
 
+function rejectionKey(installer: ContentInstaller, sha: string) {
+  return `${sha}:${installer.bundleFingerprint}`;
+}
+
 async function applyRow(
   deps: EngineDeps,
   installer: ContentInstaller,
@@ -271,25 +278,58 @@ async function applyRow(
     await purge(deps, installer, row, entry);
     return;
   }
-  if (row.version > 0 && installer.cacheStatus) {
+  const rejection = entry.sha256 && rejectionKey(installer, entry.sha256);
+  if (installer.cacheStatus && (row.version > 0 || row.rejected_sha256)) {
     const status = await installer.cacheStatus(row.key);
-    if (status !== 'installed') {
-      // A bundle update can put the cached edition over the limit. Don't
-      // forget its identity, or overwrite a newer rejection with this one.
-      if (status === 'rejected' && row.rejected_version === null) {
+    // Older rows kept the cached digest only in rejected_sha256.
+    const cachedSha = row.sha256 ?? row.rejected_sha256?.split(':')[0];
+    if (
+      status === 'installed' &&
+      !row.version &&
+      row.rejected_version &&
+      cachedSha
+    ) {
+      row = {
+        ...row,
+        version: row.rejected_version,
+        sha256: cachedSha,
+        installed_at: deps.now(),
+        rejected_version: null,
+        rejected_sha256: null,
+      };
+      await deps.registry.upsert(row);
+    } else if (
+      status === 'rejected' &&
+      cachedSha &&
+      (row.version || cachedSha === entry.sha256)
+    ) {
+      // Retain the cache identity even if a different download is refused.
+      const key = rejectionKey(installer, cachedSha);
+      if (row.version || key !== row.rejected_sha256) {
         row = {
           ...row,
-          rejected_version: row.version,
-          rejected_sha256: row.sha256,
+          version: 0,
+          sha256: cachedSha,
+          installed_at: null,
+          rejected_version: row.version || row.rejected_version,
+          rejected_sha256:
+            rejection && rejection === row.rejected_sha256 ? rejection : key,
         };
+        await deps.registry.upsert(row);
       }
-      // Keep retry deadlines and opt-outs when the payload was lost.
+    } else if (status === 'missing' && row.version > 0) {
       row = {...row, version: 0, sha256: null, installed_at: null};
       await deps.registry.upsert(row);
     }
   }
-  if (entry.version === row.rejected_version) return;
-  const needsUpdate = row.legacy || entry.version > row.version;
+  if (rejection && rejection === row.rejected_sha256) return;
+  const needsUpdate =
+    row.legacy ||
+    entry.version > row.version ||
+    (installer.bundleFingerprint &&
+      entry.version === row.version &&
+      entry.sha256 &&
+      entry.sha256 !== row.sha256);
   // A missing schema version is unknown, so treat it as unsupported.
   const schemaOk =
     entry.upstream_schema_version !== undefined &&

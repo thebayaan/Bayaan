@@ -67,7 +67,8 @@ export interface LocalContentRow {
   kind: ContentKind;
   version: number;
   sha256: string | null;
-  // A refused update can coexist with a usable older copy.
+  // A refused update can coexist with a usable older copy. The rejection
+  // key pairs the edition digest with the bundle it was compared against.
   rejected_version: number | null;
   rejected_sha256: string | null;
   upstream_schema_version: number | null;
@@ -95,6 +96,7 @@ export type CacheStatus = 'installed' | 'missing' | 'rejected';
 export interface ContentInstaller {
   kind: ContentKind;
   supportsSchemaVersion(version: number): boolean;
+  bundleFingerprint?: string;
   cacheStatus?(key: string): CacheStatus | Promise<CacheStatus>;
   install(
     key: string,

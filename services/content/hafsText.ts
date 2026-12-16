@@ -10,6 +10,9 @@ import {RejectedEditionError} from './rejectedEdition';
 export const HAFS_KEY = keyFor('hafs_text', '1');
 export const hafsInstaller: ContentInstaller = {
   kind: 'hafs_text',
+  // SHA-256 of the bundled [verse_key, text] pairs, checked in hafsText.test.ts.
+  bundleFingerprint:
+    'cd44a3665ae297577ea78c7b25b7b2313da5f45900b6bbac2b81c3d65cb9a386',
   supportsSchemaVersion: version => version === 1,
   cacheStatus: key => (key === HAFS_KEY ? hafsCacheStatus() : 'missing'),
   async install(key, envelope) {
