@@ -1,5 +1,5 @@
 import React, {useCallback} from 'react';
-import {ActivityIndicator, Alert, Pressable, Text, View} from 'react-native';
+import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
@@ -18,6 +18,13 @@ import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
+// @ai-start
+import {QuranIdMark} from './quran-id/QuranIdMark';
+import {SignInWithQuranIdButton} from './quran-id/SignInWithQuranIdButton';
+
+// Side of the Quran ID mark beside the card title.
+const MARK_SIZE = 20;
+// @ai-end
 
 // How long sign-out waits for queued edits to reach QF before purging.
 const SIGN_OUT_FLUSH_MS = 5_000;
@@ -45,6 +52,24 @@ function confirmUnsyncedSignOut(count: number): Promise<boolean> {
   });
 }
 
+async function flushBeforeOutboxCheck() {
+  qfSyncLifecycle.requestSync();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled([
+        qfSyncLifecycle.waitForIdle(),
+        qfActivityDayTracker.flush(),
+      ]),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function QfAccountCard() {
   const {theme} = useTheme();
   const {t} = useTranslation('settings');
@@ -58,29 +83,24 @@ export function QfAccountCard() {
       const session = await bayaanAuthService.signIn();
       useBayaanAuthStore.getState().setAuthenticated(session.profile, attempt);
     } catch (error) {
-      setError(
-        error instanceof BayaanAuthError ? error.code : 'sign_in_failed',
-        attempt,
-      );
+      const code =
+        error instanceof BayaanAuthError ? error.code : 'sign_in_failed';
+      // @ai-start
+      // Cancel on the consent screen or closing the browser is a normal
+      // outcome: stay signed out with the button, and show no error.
+      if (code === 'access_denied') {
+        setSignedOut(attempt);
+        return;
+      }
+      // @ai-end
+      setError(code, attempt);
     }
-  }, [setError, setSigningIn]);
+  }, [setError, setSignedOut, setSigningIn]);
 
   const signOut = useCallback(async () => {
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
-    // Best effort: deliver queued edits before this account's rows go.
-    qfSyncLifecycle.requestSync();
-    let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.all([
-        qfSyncLifecycle.waitForIdle().catch(() => undefined),
-        // Send queued reading while the session can still credit it.
-        qfActivityDayTracker.flush(),
-      ]),
-      new Promise(resolve => {
-        flushTimer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
-      }),
-    ]);
-    clearTimeout(flushTimer);
+    // Only warn about edits still queued after the bounded sync wait.
+    await flushBeforeOutboxCheck();
     if (accountId) {
       const unsynced = (
         await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
@@ -119,10 +139,20 @@ export function QfAccountCard() {
     }
   }, [setSignedOut]);
 
+  // @ai-start
+  // The kit allows the mark alone only beside the words "Quran ID".
+  const header = (
+    <View style={styles.header}>
+      <QuranIdMark size={MARK_SIZE} />
+      <Text style={styles.title}>{t('qfAccount.title')}</Text>
+    </View>
+  );
+  // @ai-end
+
   if (!bayaanAuthConfig.qfSyncEnabled) {
     return (
       <View style={styles.card}>
-        <Text style={styles.title}>{t('qfAccount.title')}</Text>
+        {header}
         <Text style={styles.description}>{t('qfAccount.notEnabled')}</Text>
         <QfSyncStatusRow />
       </View>
@@ -131,7 +161,7 @@ export function QfAccountCard() {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>{t('qfAccount.title')}</Text>
+      {header}
       {status === 'authenticated' && profile ? (
         <>
           <Text style={styles.description}>
@@ -151,16 +181,11 @@ export function QfAccountCard() {
           {status === 'error' && errorCode ? (
             <Text style={styles.error}>{t('qfAccount.signInFailed')}</Text>
           ) : null}
-          <Pressable
-            style={styles.button}
+          <SignInWithQuranIdButton
+            size="md"
             onPress={signIn}
-            disabled={status === 'signing_in'}>
-            {status === 'signing_in' ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.buttonText}>{t('qfAccount.signIn')}</Text>
-            )}
-          </Pressable>
+            loading={status === 'signing_in'}
+          />
         </>
       )}
     </View>
@@ -176,7 +201,13 @@ const createStyles = (theme: Theme) =>
       borderColor: Color(theme.colors.text).alpha(0.06).toString(),
       padding: moderateScale(14),
     },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(8),
+    },
     title: {
+      flexShrink: 1,
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.text,

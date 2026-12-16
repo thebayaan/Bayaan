@@ -18,13 +18,6 @@ export const DAY_MS = 86_400_000;
 export const WIFI_THRESHOLD_BYTES = 5_000_000;
 // Accepted: unforced checks run daily, so the 1h and 6h steps only shorten retries for forced checks and user installs.
 export const BACKOFF_MS = [3_600_000, 21_600_000, 86_400_000];
-const KINDS: ContentKind[] = [
-  'tafsir',
-  'translation',
-  'wbw_translation', // @ai
-  'wbw_transliteration', // @ai
-  'hafs_text', // @ai
-];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 
@@ -149,6 +142,7 @@ export async function installResource(
       // A fresh install must be able to notify again if it is withdrawn later.
       withdrawal_notified: false,
     });
+    installer.onInstalled?.();
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
     if (ticket && error instanceof RejectedEditionError) {
@@ -180,11 +174,14 @@ export async function installResource(
 export async function removeResource(
   deps: Pick<EngineDeps, 'registry' | 'installers'>,
   key: string,
+  reason: 'user' | 'reconcile' = 'user',
 ): Promise<void> {
   const row = await deps.registry.get(key);
   const kind = row?.kind ?? kindForKey(key);
   if (kind === null) throw new Error('unsupported_content_key');
   await deps.installers[kind]?.remove(key);
+  // Changing language is not a user opt-out. Allow a later reinstall.
+  if (reason === 'reconcile') return deps.registry.delete(key);
   await deps.registry.upsert({
     ...(row ?? emptyRow(key, kind)),
     version: 0,
@@ -350,13 +347,14 @@ async function loadManifest(
   const result = await deps.api.fetchManifest(kinds, etag);
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
+    const {manifest} = result;
     await deps.registry.setState({
       manifestEtag: result.etag,
-      manifest: result.manifest,
+      manifest,
       manifestKinds: kindsSignature(kinds),
       lastCheckedAt: deps.now(),
     });
-    return {status: 'ok', manifest: result.manifest};
+    return {status: 'ok', manifest};
   }
   // A 304 without a cached body: refetch once without If-None-Match.
   if (!cached && etag !== null) return loadManifest(deps, kinds, null, null);
@@ -379,7 +377,9 @@ export async function runContentCheck(
   } = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
-  const kinds = KINDS.filter(kind => deps.installers[kind]);
+  const kinds = Object.values(deps.installers).flatMap(installer =>
+    installer ? [installer.kind] : [],
+  );
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
@@ -437,14 +437,10 @@ export async function runContentCheck(
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
     try {
-      await applyRow(
-        deps,
-        installer,
-        row,
-        entries.get(row.key),
-        onWifi,
-        recent,
-      );
+      const entry = entries.get(row.key);
+      if (!entry && (await installer.retainIfAbsent?.(row.key, manifest)))
+        continue;
+      await applyRow(deps, installer, row, entry, onWifi, recent);
     } catch (error) {
       // One failing row must not block the others; it retries via its backoff.
       await recordFailure(

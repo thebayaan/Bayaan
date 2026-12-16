@@ -119,6 +119,21 @@ describe('QF settings snapshot mapping', () => {
     ).toBe(false);
   });
 
+  test('syncs the Community reflections toggle', async () => {
+    useMushafSettingsStore.setState({showCommunityReflections: true});
+    expect(captureSettingsDocuments().mushaf.showCommunityReflections).toBe(
+      true,
+    );
+
+    await applySettingsDocuments({mushaf: {showCommunityReflections: false}});
+    expect(useMushafSettingsStore.getState().showCommunityReflections).toBe(
+      false,
+    );
+    expect(
+      sanitizeRemoteDocument('mushaf', {showCommunityReflections: 'yes'}),
+    ).toEqual({});
+  });
+
   test('keeps a usable local translation until a cloud edition is downloaded', async () => {
     useMushafSettingsStore.getState().setSelectedTranslationId('saheeh');
     await applySettingsDocuments({
@@ -182,6 +197,58 @@ describe('QF settings snapshot mapping', () => {
       ).not.toHaveProperty('wbwTranslationId');
     }
     useMushafSettingsStore.getState().setWbwTranslationId('59');
+  });
+  // @ai-end
+
+  // @ai-start
+  test('syncs the memorisation practice choices, not the recitation engine', async () => {
+    const initial = useMushafSettingsStore.getState();
+    const restore = {
+      recitationHideText: initial.recitationHideText,
+      recitationCheckMistakes: initial.recitationCheckMistakes,
+      recitationMistakeHaptics: initial.recitationMistakeHaptics,
+      recitationEngine: initial.recitationEngine,
+    };
+    try {
+      useMushafSettingsStore.setState({
+        recitationHideText: true,
+        recitationCheckMistakes: false,
+        recitationMistakeHaptics: false,
+      });
+      const mushaf = captureSettingsDocuments().mushaf;
+      expect(mushaf).toMatchObject({
+        recitationHideText: true,
+        recitationCheckMistakes: false,
+        recitationMistakeHaptics: false,
+      });
+      expect(mushaf).not.toHaveProperty('recitationEngine');
+      expect(mushaf).not.toHaveProperty('recitationCancelMayCancel');
+
+      expect(
+        sanitizeRemoteDocument('mushaf', {
+          recitationHideText: 'yes',
+          recitationCheckMistakes: true,
+          recitationEngine: 'v0',
+        }),
+      ).toEqual({recitationCheckMistakes: true});
+
+      await applySettingsDocuments({
+        mushaf: {
+          recitationHideText: false,
+          recitationCheckMistakes: true,
+          recitationMistakeHaptics: true,
+          recitationEngine: 'v0',
+        },
+      });
+      expect(useMushafSettingsStore.getState()).toMatchObject({
+        recitationHideText: false,
+        recitationCheckMistakes: true,
+        recitationMistakeHaptics: true,
+        recitationEngine: restore.recitationEngine,
+      });
+    } finally {
+      useMushafSettingsStore.setState(restore);
+    }
   });
   // @ai-end
 

@@ -1640,6 +1640,7 @@ export default function MushafViewer({
                   onTap={toggleImmersive}
                   pageSize={readingPageSize} // @ai
                   onFirstContent={firstContentOf(item)} // @ai
+                  isCurrentPage={item === currentPage} // @ai — RFC-018 slot
                 />
               );
             }

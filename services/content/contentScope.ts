@@ -17,15 +17,19 @@ export function managedKinds(): ContentKind[] {
   // @ai-start
   // Word-by-word meanings and transliterations ride along with tafsir: the
   // bundled English stays the fallback, so no fork provider replaces them.
-  const extras: ContentKind[] = ['wbw_translation', 'wbw_transliteration'];
+  const readingAids: ContentKind[] = [
+    'wbw_translation',
+    'wbw_transliteration',
+    'chapter_info',
+  ];
   // Keep off until every surface uses the same launch edition. Bind Mushaf
   // word layouts and Second Look scoring to that edition, and fall back to
   // the bundle everywhere if their word alignment cannot be verified.
   if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED === 'true')
-    extras.push('hafs_text');
+    readingAids.push('hafs_text');
   return branding.translationProvider
-    ? ['tafsir', ...extras]
-    : ['tafsir', 'translation', ...extras];
+    ? ['tafsir', ...readingAids]
+    : ['tafsir', 'translation', ...readingAids];
   // @ai-end
 }
 

@@ -131,6 +131,8 @@ interface VerseRowReflectionsProps {
   /** The Hafs verse of a Hafs verse row (ignored with `unitRow`). */
   surahNumber: number;
   ayahNumber: number;
+  /** The row's list key, for the list's visibility of it. */
+  rowKey?: string; // @ai
 }
 
 /**
@@ -144,12 +146,14 @@ export function VerseRowReflections({
   unitRow,
   surahNumber,
   ayahNumber,
+  rowKey, // @ai
 }: VerseRowReflectionsProps) {
   if (!unitRow) {
     return (
       <AyahCommunityReflections
         surahNumber={surahNumber}
         ayahNumber={ayahNumber}
+        rowKey={rowKey} // @ai
       />
     );
   }
@@ -162,6 +166,7 @@ export function VerseRowReflections({
             key={part.hafsKey}
             surahNumber={part.hafsSurah}
             ayahNumber={part.hafsAyah}
+            rowKey={rowKey} // @ai
           />
         ))}
     </>

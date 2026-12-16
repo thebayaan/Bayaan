@@ -55,6 +55,7 @@ function setup(manifest: Manifest) {
   const installers = {
     hafs_text: fakeInstaller('hafs_text'), // @ai
     tafsir: fakeInstaller('tafsir'),
+    chapter_info: fakeInstaller('chapter_info'),
     translation: fakeInstaller('translation'),
     wbw_translation: fakeInstaller('wbw_translation'), // @ai
     wbw_transliteration: fakeInstaller('wbw_transliteration'), // @ai

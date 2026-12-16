@@ -172,6 +172,7 @@
     "addToCollection": "إضافة إلى مكتبتي",
     "learnAboutSurah": "تعرّف على السورة",
     "aboutSurah": "عن سورة {{surah}}",
+    "surahInfoSource": "المصدر: {{source}}",
     "editDetails": "تعديل التفاصيل",
     "goToReciter": "الانتقال إلى القارئ",
     "downloading": "جارٍ التنزيل {{percent}}٪",
@@ -371,7 +372,7 @@
     "notAvailable": "التفسير غير متاح لهذه الآية"
   },
   "communityReflections": {
-    "loadFailed": "تعذّر تحميل التدبّرات. حاول مجددًا لاحقًا.",
+    "loadFailed": "تعذّر تحميل التدبّرات.",
     "empty": "لا توجد تدبّرات بعد",
     "count_zero": "لا توجد تدبّرات",
     "count_one": "تدبّر واحد",
@@ -379,7 +380,11 @@
     "count_few": "{{count}} تدبّرات",
     "count_many": "{{count}} تدبّرًا",
     "count_other": "{{count}} تدبّر",
-    "openLabel": "افتح تدبّر {{author}}"
+    "openLabel": "افتح تدبّر {{author}}",
+    "open": "افتح التدبّر",
+    "lesson": "درس",
+    "openLessonLabel": "افتح درس {{author}}",
+    "unavailable": "التدبّرات غير متاحة حاليًا."
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",

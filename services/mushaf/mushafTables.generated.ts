@@ -4,7 +4,7 @@
 // rewayah). services/mushaf/mushafTables.ts decodes them on first use.
 // Generated from these files (sha256); gen-manifest.mjs fails when one
 // of them changes:
-//   bca39e611d305a6261e99c1b501a855f18861f9e58044825db0fd8d598e29728 digital-khatt-15-lines.db
+//   8f38f10daacc7f4cef47b9d7ad1e6c983f84dd8302307a3cf361020f1fb0563d qf-mushaf-1.txt
 //   d6f5ffbd13ed208d735a8cf569b8b889993f8f086e55f7354533ae4f784d3798 digital-khatt-v2.db
 //   25f3c178e4b7018e2f3adde10442576a05cac816b5bcb2ee1a1dc667e1319a70 dk_words_shouba.db
 //   4cd66022127aef9c059d0197548e65ef93c28e19021de4476f846cedcf138099 dk_words_bazzi.db

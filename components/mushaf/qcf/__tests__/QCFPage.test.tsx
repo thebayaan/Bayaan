@@ -235,7 +235,7 @@ jest.mock('@shopify/react-native-skia', () => {
 });
 
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
-import type {DKLine} from '@/services/mushaf/DigitalKhattDataService';
+import {loadPageLineRows} from '@/services/mushaf/mushafTables';
 import {qcfDataService} from '@/services/mushaf/QCFDataService';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
@@ -289,20 +289,12 @@ const run = hasNodeSqlite() ? describe : describe.skip;
 
 run('Mushaf 1440 page', () => {
   beforeAll(() => {
-    // The Hafs words and DigitalKhatt layout of the page, from the bundled
-    // DBs, served by the data service stand-in.
+    // The bundled Hafs words and generated layout, served by the stand-in.
     const {DatabaseSync} = require('node:sqlite');
     const dir = path.join(process.cwd(), 'data/mushaf/digitalkhatt');
-    const layout = new DatabaseSync(
-      path.join(dir, 'digital-khatt-15-lines.db'),
-      {readOnly: true},
+    const lines = loadPageLineRows().filter(
+      line => line.page_number === PAGE - 1 || line.page_number === PAGE,
     );
-    const lines = layout
-      .prepare(
-        `SELECT page_number, line_number, line_type, is_centered, first_word_id, last_word_id, surah_number FROM pages WHERE page_number BETWEEN ${PAGE - 1} AND ${PAGE} ORDER BY page_number, line_number`,
-      )
-      .all() as DKLine[];
-    layout.close();
     const words = new DatabaseSync(path.join(dir, 'digital-khatt-v2.db'), {
       readOnly: true,
     });

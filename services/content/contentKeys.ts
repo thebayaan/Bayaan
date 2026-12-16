@@ -5,6 +5,7 @@ import type {ContentKind} from '@/types/content';
 export const KEY_PREFIX: Readonly<Record<ContentKind, string>> = {
   hafs_text: 'qf:quran_core:', // @ai
   tafsir: 'qf:tafsirs:',
+  chapter_info: 'qf:chapter_infos:',
   translation: 'qf:translations:',
   wbw_translation: 'qf:word_by_word_translations:', // @ai
   wbw_transliteration: 'qf:word_by_word_transliterations:', // @ai

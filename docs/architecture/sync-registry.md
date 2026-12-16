@@ -15,8 +15,8 @@ All sync goes through bayaan-backend (the BFF). The app holds only an opaque
 Bayaan session, never Quran Foundation (QF) tokens. Sync runs only while a
 user is signed in to their QF account and the QF sync flag is on. The
 lifecycle in `services/sync/qfSyncLifecycle.ts` runs, in order: `/v1/sync`
-push and pull, highlights, library collections, then the installed content
-list. Settings have their own lifecycle in
+push and pull, highlights, library collections, the installed content list,
+then play counts. Settings have their own lifecycle in
 `services/settings/qfSettingsSyncLifecycle.ts`.
 
 ## Synced
@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). A withdrawn edition leaves the choice as it is (the bundled English shows), so it shows again if republished. Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, the Community reflections toggle (`showCommunityReflections`), the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`), and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). A withdrawn edition leaves the choice as it is (the bundled English shows), so it shows again if republished. Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -84,6 +84,44 @@ the device (QF has them), and edited or never-synced items stay. Before a
 different account syncs, the previous account's leftover synced items are
 removed first so they aren't merged into the new account.
 
+### Play counts (QF App State `progress` collection)
+
+| Local source | Document | Shape | Merge |
+| --- | --- | --- | --- |
+| Daily listening history (`services/analytics/LocalAggregationStore.ts`, MMKV `analytics-aggregation`) | `progress/listening` | `{d, v: [[surah, mask]]}`: `d` is the newest local day number (days since 1970-01-01), bit `i` of `mask` is day `d - i`, 30 days | Union of days. A day counts once however many devices played the surah, so nothing is double counted and a repeated write changes nothing. At most 114 pairs, about 2 KB. |
+
+This is what "On repeat" in CarPlay and Android Auto counts: the days in the
+last 30 each surah got at least a minute of listening. Only those days sync,
+never the minutes, reciters or anything else in the daily history. The
+account's copy (`qf-listening-sync-v1:<account>`) is joined with this device's
+own history for display. Listening history isn't tied to an account, so a
+device remembers the sign-in it last synced for (`qf-listening-owner-v1`:
+the account and a hash of the sign-in's session token), recorded once at the
+start of every account sync round. Every new sign-in, the same account's
+included, claims the device again, so nothing has to be cleaned up on
+sign-out. A sign-in only gets the days after the day it claimed the device:
+earlier history, the claim day itself and anything played under an earlier
+sign-in or with no stored session may belong to someone else, so they still
+count on this device but never reach the account. A share ends when the
+stored session ends (the next sign-in), not at every sign-out the UI shows:
+if the session survives in SecureStore (a failed callback, or a session clear
+that failed offline), the next launch restores the same sign-in, and
+listening in between counts for it. This means existing users' listening from before the
+update stays on their devices. The account's copy shows as soon as it signs
+in, offline too, and only while it is the signed-in account; explicit
+sign-out forgets it. The device's own history stays. Devices merge by absolute day number: the merged
+document is dated the later of its date and this device's (it never moves
+backward), keeps the days in the 30 days ending then, and is written only when
+it adds a day the document lacks. A 412 keeps the cached copy until the next
+round. "On repeat" counts this device's days and the account's over the 30
+days ending today. A device whose clock is far ahead can push other devices'
+days out of the document's window; they still count on their own devices.
+Code:
+`services/library/qfListeningDays.ts` and
+`services/library/qfListeningSync.ts`. BFF allowlist:
+`src/routes/v1/qfLibraryDocuments.ts`. The `progress` collection is approved;
+until QF enables it for the client, sync skips it.
+
 ### Bookmarks, notes and reading progress (QF `/v1/sync`)
 
 | Local source | QF resource |
@@ -113,27 +151,36 @@ then they stay on the device.
 | Local source | Field | Belongs in |
 | --- | --- | --- |
 | `store/timestampStore.ts` | `followAlongEnabled` (Follow Along on or off, `follow-along-store`) | `settings/audio` |
-| `store/mushafSettingsStore.ts` | `recitationCheckMistakes`, `recitationMistakeHaptics`, `recitationHideText` | `settings/mushaf` |
 | `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts` | Reading aids per UI language (`readingAidsInOtherLanguages`) | A per-language field in `settings/mushaf` and `settings/adhkar` |
 
 `recitationEngine` and `recitationCancelMayCancel` are engine and
 calibration state, so they stay on the device.
+
+Newly synced fields (the memorisation practice choices, `showCommunityReflections` and `wbwTranslationId`)
+are missing from the baselines older builds saved. After the update, a
+device still at the field's default doesn't upload it, so the pull applies the
+account's value (`services/settings/qfSettingsNewFields.ts`). A device with a non-default value uploads it, so it wins over
+the account's value. Until the account's
+document has the field, a non-default value stays out of the baseline after a
+pull or upload, so it still uploads. Switching one back to the default before
+the first pull, offline after the update, is replaced by the account's value.
 
 ## Device-only
 
 | Local source | Why it stays on the device |
 | --- | --- |
 | `services/player/store/recentlyPlayedStore.ts` | Listening history. "Continue on another device" is planned for later and will get its own document. |
-| `store/playCountStore.ts` | Listening history |
+| `store/playCountStore.ts` | Nothing writes it (`incrementPlayCount` has no caller) and nothing shows it. "On repeat" counts days from the daily listening history, which syncs as play counts (above). |
 | `services/player/store/downloadStore.ts` | Downloaded audio files exist only on this device |
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
 | `store/devSettingsStore.ts` | Developer controls |
 | `dhikr_counts` | Daily tasbeeh counts |
-| `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`). Settings promises it stays on this phone. |
+| `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
 | `hafs-text` (MMKV) | Device-only Hafs verse cache (`services/quran/quranText.ts`). With `EXPO_PUBLIC_QPC_HAFS_ENABLED=true`, Content Sync installs `qf:quran_core:1` for the next launch. Disabled, missing or invalid copies use bundled `data/quran.json`. Second Look always scores against the bundled text because its word numbers, alternatives and splits were verified against that edition. No user setting or account state. |
+| `chapter_infos` | Device-only introductions in `chapter-info.db`, installed and withdrawn through Content Sync (`services/content/chapterInfoInstaller.ts`). No synced preference or payload. Reads installed editions in preferred language order, then English, then bundled English, crediting the displayed source. |
 | `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`, `wbw-content.db`, versioned with `PRAGMA user_version` and migrated there). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |
@@ -141,8 +188,8 @@ calibration state, so they stay on the device.
 | `qf_sync_state`, `qf_sync_outbox`, `qf_sync_payload_blocks`, `qf_guest_imports`, `qf_note_conflicts`, `qf_highlight_sync` | Sync bookkeeping |
 
 Sync bookkeeping in AsyncStorage (`qf-library-sync-v1:*`,
-`qf-content-offered-v1:*`, and the settings metadata) is per account and never
-synced.
+`qf-content-offered-v1:*`, `qf-listening-sync-v1:*`, `qf-listening-owner-v1`,
+and the settings metadata) is per account or per device and never synced.
 
 ## Adding or changing synced data
 
@@ -169,7 +216,12 @@ Do these in the same change as the feature.
    or bump the document's `schemaVersion`. Older apps then see the document as
    read-only and must not write it back. Migrate local data the old app stored
    (a Zustand `version` and `migrate`, or a SQLite migration in
-   `services/database/migrations/`) so existing users keep their data.
+   `services/database/migrations/`) so existing users keep their data. A new
+   field on an existing settings document must also be registered, with its
+   store default, in `NEWLY_SYNCED_DEFAULTS`
+   (`services/settings/qfSettingsNewFields.ts`); older baselines and account
+   snapshots lack it. Switching accounts restores it to that default, so only
+   the account that made a choice before its first sync keeps it.
 6. **Merge, sign-out and accounts.** Decide how two devices' edits merge (per
    field, per item, union) and write it here. Remove synced copies on explicit
    sign-out and keep unsynced ones. Make sure another account's data on the

@@ -1096,3 +1096,15 @@ describe('manifest kinds', () => {
     expect(api.fetchManifest).not.toHaveBeenCalled();
   });
 });
+
+describe('manifest errors', () => {
+  it('does not retry a 400 without chapter_info', async () => {
+    const {deps, installer, api} = setup({status: 'error', reason: 'http_400'});
+    deps.installers.chapter_info = {
+      ...installer,
+      kind: 'chapter_info',
+    } as unknown as ContentInstaller;
+    expect(await runContentCheck(deps)).toBe('error');
+    expect(api.fetchManifest).toHaveBeenCalledTimes(1);
+  });
+});
