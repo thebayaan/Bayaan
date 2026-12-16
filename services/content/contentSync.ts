@@ -21,10 +21,7 @@ import {
   manifestOffers,
 } from './autoInstall';
 import {chapterLanguages} from './chapterLanguage';
-import {
-  backfillChapterLanguages,
-  chapterInfoInstaller,
-} from './chapterInfoInstaller';
+import {chapterInfoInstaller} from './chapterInfoInstaller';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -293,13 +290,7 @@ export async function initContentSync(host: ContentSyncHost): Promise<void> {
   if (deps || !base || !isEngineManagingTafsir()) return;
   const active = buildDeps(base, host);
   deps = active;
-  await serialize(async () => {
-    // Recover v1 languages before a refresh can replace the cached catalog.
-    await attempt(active, async () =>
-      backfillChapterLanguages((await active.registry.getState()).manifest),
-    );
-    await cycle(active, host);
-  });
+  await serialize(() => cycle(active, host));
   // Torn down (or replaced) while the first cycle ran: do not subscribe.
   if (deps !== active) return;
   // @ai-start

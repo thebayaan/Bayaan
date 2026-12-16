@@ -14,10 +14,7 @@ import {
 } from './contentEngine';
 import {keyFor} from './contentKeys';
 import {chapterKeys, chapterOffers, supportsChapters} from './chapterInfo';
-import {
-  backfillChapterLanguages,
-  storedChapterKeys,
-} from './chapterInfoInstaller';
+import {storedChapterKeys} from './chapterInfoInstaller';
 import {reportInstall} from './installActivity';
 
 // The manifest lists the key as active and is not paused (the kill switch).
@@ -108,7 +105,6 @@ export async function installChapterInfos(
     !supportsChapters(manifest)
   )
     return;
-  await backfillChapterLanguages(manifest);
   const wanted = chapterKeys(languages, chapterOffers(manifest));
   await installOffered(
     deps,

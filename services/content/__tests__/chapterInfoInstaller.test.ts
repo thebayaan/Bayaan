@@ -1,6 +1,6 @@
 import {bundledChapter} from '../chapterInfo';
 import {openDatabaseAsync, resetDatabases} from '@/test-utils/mockExpoSqlite';
-import type {ContentEnvelope, Manifest} from '@/types/content';
+import type {ContentEnvelope} from '@/types/content';
 
 function edition(id: number): ContentEnvelope {
   return {
@@ -60,85 +60,18 @@ beforeEach(() => {
 });
 afterEach(resetDatabases);
 
-async function legacyDatabase(version: number) {
+it('stores the edition language in v1 across restarts without a cached manifest', async () => {
+  const pack = edition(155);
+  await load().chapterInfoInstaller.install(pack.key, pack, italian);
+  await register(pack.key);
   const db = await openDatabaseAsync('chapter-info.db');
-  await db.execAsync(`CREATE TABLE chapter_infos (
-    resource_key TEXT NOT NULL, chapter_id INTEGER NOT NULL,
-    text TEXT NOT NULL, source TEXT NOT NULL, direction TEXT NOT NULL,
-    PRIMARY KEY (resource_key, chapter_id));
-    INSERT INTO chapter_infos VALUES ('qf:chapter_infos:155', 1, 'v1', 'Original credit', 'ltr');
-    PRAGMA user_version = ${version};`);
-  await register(edition(155).key);
-  return db;
-}
-
-it('retains a legacy edition until its language is known', async () => {
-  await legacyDatabase(1);
-  const {chapterInfoInstaller} = load();
-  const manifest: Manifest = {
-    format: 1,
-    generated_at: 'x',
-    paused: false,
-    kinds: ['chapter_info'],
-    resources: [],
-  };
-  expect(
-    await chapterInfoInstaller.retainIfAbsent?.(edition(155).key, manifest),
-  ).toBe(true);
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({
+    user_version: 1,
+  });
+  jest.resetModules();
+  expect((await load().installedChapter(1, ['it']))?.text).toBe('155/1');
+  expect(await load().installedChapter(1, ['en'])).toBeNull();
 });
-
-it('recovers a v1 fallback after its key disappeared from the registry catalog', async () => {
-  await legacyDatabase(1);
-  const manifest = {
-    format: 1 as const,
-    generated_at: 'x',
-    paused: false,
-    resources: [],
-    chapterFallbacks: [{key: edition(155).key, meta: italian}],
-  };
-  await registry().setState({manifest});
-  await load().backfillChapterLanguages(null);
-  expect((await load().installedChapter(1, ['it']))?.text).toBe('v1');
-});
-
-it.each([0, 1])(
-  'upgrades v%i without guessing languages and retains the backfill across restarts',
-  async version => {
-    const db = await legacyDatabase(version);
-    const manifest: Manifest = {
-      format: 1,
-      generated_at: 'x',
-      paused: false,
-      resources: [
-        {
-          key: edition(155).key,
-          kind: 'chapter_info',
-          source: 'qf',
-          version: 1,
-          status: 'active',
-          meta: italian,
-          bytes: 42,
-          sha256: 's',
-        },
-      ],
-    };
-    const {backfillChapterLanguages, installedChapter} = load();
-    await backfillChapterLanguages({...manifest, resources: []});
-    expect(await installedChapter(1, ['it'])).toBeNull();
-    expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({
-      user_version: 2,
-    });
-    await registry().setState({manifest});
-    await backfillChapterLanguages({...manifest, resources: []});
-    jest.resetModules();
-    expect(await load().installedChapter(1, ['it'])).toEqual({
-      text: 'v1',
-      source: 'Original credit',
-      direction: 'ltr',
-    });
-    expect(await load().installedChapter(1, ['en'])).toBeNull();
-  },
-);
 
 it('credits the installed English edition for both Italian gaps and refreshes on withdrawal', async () => {
   const {
@@ -155,10 +88,6 @@ it('credits the installed English edition for both Italian gaps and refreshes on
   await installer.install(en.key, en, english);
   await register(it.key);
   await register(en.key);
-  const db = await openDatabaseAsync('chapter-info.db');
-  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({
-    user_version: 2,
-  });
   expect((await installedChapter(28, preferences))?.source).toBe(
     'Italian credit',
   );

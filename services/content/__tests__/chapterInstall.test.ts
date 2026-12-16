@@ -5,7 +5,6 @@ import type {EngineDeps} from '../contentEngine';
 import type {ContentInstaller, Manifest} from '@/types/content';
 
 jest.mock('../chapterInfoInstaller', () => ({
-  backfillChapterLanguages: async () => undefined,
   storedChapterKeys: async () => ['qf:chapter_infos:777'],
 }));
 const key = (id: number) => `qf:chapter_infos:${id}`;
