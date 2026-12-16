@@ -640,9 +640,12 @@ describe('QfAccountCard', () => {
         screen = renderer.create(<QfAccountCard />);
       });
       await act(async () => {
-        await findButton(screen).props.onPress();
+        const {onPress} = findButton(screen).props;
+        await Promise.all([onPress(), onPress()]);
       });
 
+      expect(alert).toHaveBeenCalledTimes(1);
+      if (!signedOut) expect(findButton(screen).props.disabled).toBe(false);
       expect(alert).toHaveBeenCalledWith(
         'Unsynced changes',
         expect.stringContaining("2 changes haven't synced"),
@@ -661,6 +664,29 @@ describe('QfAccountCard', () => {
       await act(async () => screen.unmount());
     },
   );
+
+  it('purges the original account if sync clears the profile', async () => {
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockImplementation(async () => {
+      useBayaanAuthStore.getState().setSignedOut();
+    });
+    jest.spyOn(qfSyncLifecycle, 'stop').mockResolvedValue();
+    jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'original'});
+    let card!: renderer.ReactTestRenderer;
+    await act(async () => {
+      card = renderer.create(<QfAccountCard />);
+    });
+    await act(async () => {
+      await findButton(card).props.onPress();
+    });
+    expect(qfSyncDatabaseService.getOutboxEntries).toHaveBeenCalledWith(
+      'original',
+    );
+    expect(qfSyncDatabaseService.purgeAccountData).toHaveBeenCalledWith(
+      'original',
+    );
+    await act(async () => card.unmount());
+  });
 
   it('still signs out when the listening checkpoint throws', async () => {
     jest.spyOn(qfAnalytics.listening, 'checkpoint').mockImplementation(() => {
@@ -707,6 +733,7 @@ describe('QfAccountCard', () => {
       await act(async () => {
         jest.advanceTimersByTime(4_999);
       });
+      expect(findButton(card).props.disabled).toBe(true);
       expect(stop).not.toHaveBeenCalled();
       await act(async () => {
         jest.advanceTimersByTime(1);

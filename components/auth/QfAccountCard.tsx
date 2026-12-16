@@ -1,4 +1,4 @@
-import React, {useCallback} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
@@ -81,7 +81,8 @@ export function QfAccountCard() {
     }
   }, [setError, setSignedOut, setSigningIn]);
 
-  const signOut = useCallback(async () => {
+  const runSignOut = useCallback(async () => {
+    // Keep the original account for cleanup even if the session expires.
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
     if (accountId) {
       const unsynced = (
@@ -138,6 +139,21 @@ export function QfAccountCard() {
     }
   }, [setSignedOut]);
 
+  const signOutInFlight = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const signOut = useCallback(async () => {
+    // Also block presses before the disabled state renders.
+    if (signOutInFlight.current) return;
+    signOutInFlight.current = true;
+    setSigningOut(true);
+    try {
+      await runSignOut();
+    } finally {
+      signOutInFlight.current = false;
+      setSigningOut(false);
+    }
+  }, [runSignOut]);
+
   // @ai-start
   // The kit allows the mark alone only beside the words "Quran ID".
   const header = (
@@ -169,7 +185,10 @@ export function QfAccountCard() {
               : t('qfAccount.signedIn')}
           </Text>
           <QfSyncStatusRow />
-          <Pressable style={styles.button} onPress={signOut}>
+          <Pressable
+            style={styles.button}
+            onPress={signOut}
+            disabled={signingOut}>
             <Text style={styles.buttonText}>{t('qfAccount.signOut')}</Text>
           </Pressable>
         </>
