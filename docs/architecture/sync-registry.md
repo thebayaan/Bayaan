@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, and the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`). Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, the Community reflections toggle (`showCommunityReflections`), and the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`). Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -156,11 +156,11 @@ then they stay on the device.
 `recitationEngine` and `recitationCancelMayCancel` are engine and
 calibration state, so they stay on the device.
 
-A field added to a synced document later (the memorisation practice choices
-above) is missing from the baselines older builds saved. After the update, a
+Newly synced fields (the memorisation practice choices and `showCommunityReflections`)
+are missing from the baselines older builds saved. After the update, a
 device still at the field's default doesn't upload it, so the pull applies the
 account's value (`services/settings/qfSettingsNewFields.ts`). A device with a non-default value uploads it, so it wins over
-the account's value; that is acceptable for three toggles. Until the account's
+the account's value. Until the account's
 document has the field, a non-default value stays out of the baseline after a
 pull or upload, so it still uploads. Switching one back to the default before
 the first pull, offline after the update, is replaced by the account's value.

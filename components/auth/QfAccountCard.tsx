@@ -1,4 +1,4 @@
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback} from 'react';
 import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
@@ -18,8 +18,6 @@ import {purgeAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
-import {qfAnalytics} from '@/services/analytics/qf';
-import {guarded} from '@/services/analytics/qf/guarded';
 // @ai-start
 import {QuranIdMark} from './quran-id/QuranIdMark';
 import {SignInWithQuranIdButton} from './quran-id/SignInWithQuranIdButton';
@@ -54,6 +52,24 @@ function confirmUnsyncedSignOut(count: number): Promise<boolean> {
   });
 }
 
+async function flushBeforeOutboxCheck() {
+  qfSyncLifecycle.requestSync();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.allSettled([
+        qfSyncLifecycle.waitForIdle(),
+        qfActivityDayTracker.flush(),
+      ]),
+      new Promise(resolve => {
+        timer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function QfAccountCard() {
   const {theme} = useTheme();
   const {t} = useTranslation('settings');
@@ -81,32 +97,16 @@ export function QfAccountCard() {
     }
   }, [setError, setSignedOut, setSigningIn]);
 
-  const runSignOut = useCallback(async () => {
-    // Keep the original account for cleanup even if the session expires.
+  const signOut = useCallback(async () => {
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
+    // Only warn about edits still queued after the bounded sync wait.
+    await flushBeforeOutboxCheck();
     if (accountId) {
       const unsynced = (
         await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
       ).length;
       if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
     }
-    guarded(() => qfAnalytics.listening.checkpoint());
-    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
-    // Best effort: deliver queued edits before this account's rows go.
-    qfSyncLifecycle.requestSync();
-    let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([
-      Promise.allSettled([
-        qfSyncLifecycle.waitForIdle(),
-        // Send queued reading while the session can still credit it.
-        qfActivityDayTracker.flush(),
-        qfAnalytics.flush(),
-      ]),
-      new Promise(resolve => {
-        flushTimer = setTimeout(resolve, SIGN_OUT_FLUSH_MS);
-      }),
-    ]);
-    clearTimeout(flushTimer);
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     await Promise.allSettled([
       qfSyncLifecycle.stop(),
@@ -139,21 +139,6 @@ export function QfAccountCard() {
     }
   }, [setSignedOut]);
 
-  const signOutInFlight = useRef(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const signOut = useCallback(async () => {
-    // Also block presses before the disabled state renders.
-    if (signOutInFlight.current) return;
-    signOutInFlight.current = true;
-    setSigningOut(true);
-    try {
-      await runSignOut();
-    } finally {
-      signOutInFlight.current = false;
-      setSigningOut(false);
-    }
-  }, [runSignOut]);
-
   // @ai-start
   // The kit allows the mark alone only beside the words "Quran ID".
   const header = (
@@ -185,10 +170,7 @@ export function QfAccountCard() {
               : t('qfAccount.signedIn')}
           </Text>
           <QfSyncStatusRow />
-          <Pressable
-            style={styles.button}
-            onPress={signOut}
-            disabled={signingOut}>
+          <Pressable style={styles.button} onPress={signOut}>
             <Text style={styles.buttonText}>{t('qfAccount.signOut')}</Text>
           </Pressable>
         </>

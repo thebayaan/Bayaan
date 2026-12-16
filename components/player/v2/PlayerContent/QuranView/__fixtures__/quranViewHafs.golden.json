@@ -224,6 +224,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -898,6 +902,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -925,6 +933,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -952,6 +964,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -1440,6 +1456,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -1467,6 +1487,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -2150,6 +2174,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -2177,6 +2205,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -2204,6 +2236,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -2498,6 +2534,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
@@ -2766,6 +2806,10 @@
     "bounces": true,
     "overScrollMode": "never",
     "drawDistance": 1500,
+    "onViewableItemsChanged": "fn",
+    "viewabilityConfig": {
+     "viewAreaCoveragePercentThreshold": 50
+    },
     "onScrollBeginDrag": "fn",
     "keys": [
      "2:1",
