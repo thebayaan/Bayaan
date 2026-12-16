@@ -132,6 +132,9 @@ export const qfSettingsStoreBridge: QfSettingsStoreBridge = {
           state.darkThemeId,
           state.rewayah,
           state.showRewayahDiffs,
+          state.recitationHideText, // @ai
+          state.recitationCheckMistakes, // @ai
+          state.recitationMistakeHaptics, // @ai
         ),
       onChange,
     ),

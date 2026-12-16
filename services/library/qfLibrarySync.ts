@@ -2,6 +2,7 @@
 import * as Crypto from 'expo-crypto';
 import {
   BayaanSettingsApiError,
+  type DocumentCollection,
   type LibraryCollection,
   type RemoteLibraryDocument,
 } from '@/services/settings/bayaanSettingsApiClient';
@@ -20,24 +21,31 @@ import type {
 import {
   appStateLifecycleError,
   isAppStateConflict,
+  isAppStateUnavailable,
+  isRejectedDocument,
 } from '@/services/sync/appStateErrors';
 
-export interface QfLibrarySyncApi {
+/** Listing and writing the documents of App State collections `C`. */
+export interface AppStateDocumentApi<C extends DocumentCollection> {
   getAppStateCollections(sessionToken: string): Promise<string[]>;
   listLibrary(
     sessionToken: string,
-    collection: LibraryCollection,
+    collection: C,
   ): Promise<RemoteLibraryDocument[]>;
   putLibrary(
     sessionToken: string,
     input: {
-      collection: LibraryCollection;
+      collection: C;
       key: string;
       value: unknown;
       idempotencyKey: string;
       etag?: string;
     },
   ): Promise<string>;
+}
+
+export interface QfLibrarySyncApi
+  extends AppStateDocumentApi<LibraryCollection> {
   deleteLibrary(
     sessionToken: string,
     input: {
@@ -82,7 +90,7 @@ export interface QfLibrarySyncResult {
   /** A document could not settle this round (a 412 or an edit mid-sync). */
   rerun: boolean;
   /** Collections QF hasn't enabled for this client; they were skipped. */
-  unavailable: LibraryCollection[];
+  unavailable: DocumentCollection[];
 }
 
 interface RemoteDocument {
@@ -90,24 +98,19 @@ interface RemoteDocument {
   entries: LibraryEntries;
 }
 
-/** QF hasn't enabled the collection for this client, or App State is off. */
-function isUnavailable(error: BayaanSettingsApiError): boolean {
-  return (
-    error.status === 403 ||
-    error.status === 404 ||
-    error.code === 'QF_SETTINGS_DISABLED'
-  );
-}
-
-/** QF or the BFF refused this document alone (e.g. a 400). */
-function isRejectedDocument(error: unknown): boolean {
-  return (
-    error instanceof BayaanSettingsApiError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    ![401, 403, 404, 408, 409, 412, 428, 429].includes(error.status) &&
-    error.code !== 'QF_SETTINGS_DISABLED'
-  );
+/**
+ * Forgets the synced copies other accounts left on this device (their
+ * session expired rather than an explicit sign-out), so they are not merged
+ * into or shown under this one.
+ */
+export async function forgetOtherAccounts(
+  storage: {accounts(): Promise<string[]>},
+  accountId: string,
+  forget: (other: string) => Promise<void>,
+): Promise<void> {
+  for (const other of await storage.accounts()) {
+    if (other !== accountId) await forget(other);
+  }
 }
 
 /**
@@ -126,19 +129,17 @@ export async function syncQfLibrary(
   input: QfLibrarySyncInput,
 ): Promise<QfLibrarySyncResult> {
   const result: QfLibrarySyncResult = {rerun: false, unavailable: []};
-  // The library stores are shared by every account on the device. If another
-  // account left synced items behind (its session expired rather than an
-  // explicit sign-out), clear them first so they are not merged into this one.
-  for (const other of await deps.storage.accounts()) {
-    if (other !== input.accountId) await purgeSyncedLibrary(deps, other);
-  }
+  // The library stores are shared by every account on the device.
+  await forgetOtherAccounts(deps.storage, input.accountId, other =>
+    purgeSyncedLibrary(deps, other),
+  );
   if (!input.isCurrent()) return result;
   let enabled: string[];
   try {
     enabled = await deps.api.getAppStateCollections(input.sessionToken);
   } catch (error) {
     if (!(error instanceof BayaanSettingsApiError)) throw error;
-    if (!isUnavailable(error)) throw appStateLifecycleError(error);
+    if (!isAppStateUnavailable(error)) throw appStateLifecycleError(error);
     enabled = [];
   }
   for (const adapter of deps.adapters) {
@@ -153,7 +154,7 @@ export async function syncQfLibrary(
       result.rerun ||= rerun;
     } catch (error) {
       if (!(error instanceof BayaanSettingsApiError)) throw error;
-      if (isUnavailable(error)) {
+      if (isAppStateUnavailable(error)) {
         result.unavailable.push(adapter.collection);
         continue;
       }
