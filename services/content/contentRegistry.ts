@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import type {ContentKind, LocalContentRow, Manifest} from '@/types/content';
 import {isManifest} from './contentApi';
+import {isContentKind} from './contentKeys'; // @ai
 
 export interface ContentState {
   manifestEtag: string | null;
@@ -153,7 +154,7 @@ function parseManifest(text: string | null | undefined): Manifest | null {
 function fromRaw(raw: RawRow): LocalContentRow {
   return {
     key: raw.key,
-    kind: raw.kind === 'translation' ? 'translation' : 'tafsir',
+    kind: isContentKind(raw.kind) ? raw.kind : 'tafsir', // @ai
     version: raw.version,
     sha256: raw.sha256,
     upstream_schema_version: raw.upstream_schema_version,

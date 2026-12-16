@@ -409,6 +409,7 @@ describe('runContentCheck never-installed placeholders', () => {
     expect(await runContentCheck(ok.deps, {onManifest: seen})).toBe('paused');
     expect(seen).toHaveBeenCalledWith(
       expect.objectContaining({paused: true, resources: [active(2)]}),
+      true,
     );
     for (const result of [
       {status: 'not_modified' as const},
@@ -895,8 +896,10 @@ describe('runContentCheck on 304 with a cached manifest', () => {
     api.fetchManifest.mockResolvedValue(NOT_MODIFIED);
     const seen = jest.fn();
     await runContentCheck(deps, {force: true, onManifest: seen});
+    // The cached manifest after a 304: not fresh.
     expect(seen).toHaveBeenCalledWith(
       expect.objectContaining({resources: [active(2)]}),
+      false,
     );
     expect(installer.remove).not.toHaveBeenCalled();
     expect(installer.install).not.toHaveBeenCalled();

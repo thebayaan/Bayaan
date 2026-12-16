@@ -31,7 +31,7 @@ and conflict rules.
 | Local source | Synced fields go to | Notes |
 | --- | --- | --- |
 | `store/themeStore.ts` | `settings/appearance` | `themeMode` |
-| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, the Community reflections toggle (`showCommunityReflections`), and the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`). Quran and translation font scales and Tajweed go to Preferences. |
+| `store/mushafSettingsStore.ts` | `settings/mushaf`, Preferences | Reading layout, fonts, themes, rewayah, translation, the Community reflections toggle (`showCommunityReflections`), the memorisation practice choices (`recitationHideText`, `recitationCheckMistakes`, `recitationMistakeHaptics`), and the word-by-word meanings edition (`wbwTranslationId`, a Quran Foundation word-by-word id; a device without that edition shows the bundled English until content sync installs it). A withdrawn edition leaves the choice as it is (the bundled English shows), so it shows again if republished. Quran and translation font scales and Tajweed go to Preferences. |
 | `store/tafseerStore.ts` | Preferences | Selected tafsirs. Downloaded tafsirs are listed in `settings/content`. |
 | `store/reciterStore.ts` | `settings/audio` | Default reciter |
 | `hooks/useSettings.ts` | `settings/audio`, `settings/browsing` | Reciter choice rules and browse view and sort options |
@@ -156,7 +156,7 @@ then they stay on the device.
 `recitationEngine` and `recitationCancelMayCancel` are engine and
 calibration state, so they stay on the device.
 
-Newly synced fields (the memorisation practice choices and `showCommunityReflections`)
+Newly synced fields (the memorisation practice choices, `showCommunityReflections` and `wbwTranslationId`)
 are missing from the baselines older builds saved. After the update, a
 device still at the field's default doesn't upload it, so the pull applies the
 account's value (`services/settings/qfSettingsNewFields.ts`). A device with a non-default value uploads it, so it wins over
@@ -179,6 +179,7 @@ the first pull, offline after the update, is replaced by the account's value.
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
+| `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`, `wbw-content.db`, versioned with `PRAGMA user_version` and migrated there). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |
 | `schema_migrations` | Database bookkeeping |

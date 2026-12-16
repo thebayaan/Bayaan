@@ -179,6 +179,28 @@ describe('QF settings snapshot mapping', () => {
   });
 
   // @ai-start
+  test('always writes the word-by-word edition, English included', () => {
+    useMushafSettingsStore.getState().setWbwTranslationId('59');
+    expect(captureSettingsDocuments().mushaf.wbwTranslationId).toBe('59');
+  });
+
+  test('syncs the word-by-word meanings edition, even one not on this device', async () => {
+    useMushafSettingsStore.getState().setWbwTranslationId('104');
+    expect(captureSettingsDocuments().mushaf.wbwTranslationId).toBe('104');
+
+    await applySettingsDocuments({mushaf: {wbwTranslationId: '806'}});
+    expect(useMushafSettingsStore.getState().wbwTranslationId).toBe('806');
+
+    for (const bad of [806, '', 'en', '0', '1'.repeat(10)]) {
+      expect(
+        sanitizeRemoteDocument('mushaf', {wbwTranslationId: bad}),
+      ).not.toHaveProperty('wbwTranslationId');
+    }
+    useMushafSettingsStore.getState().setWbwTranslationId('59');
+  });
+  // @ai-end
+
+  // @ai-start
   test('syncs the memorisation practice choices, not the recitation engine', async () => {
     const initial = useMushafSettingsStore.getState();
     const restore = {

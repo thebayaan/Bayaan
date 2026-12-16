@@ -55,6 +55,8 @@ function setup(manifest: Manifest) {
   const installers = {
     tafsir: fakeInstaller('tafsir'),
     translation: fakeInstaller('translation'),
+    wbw_translation: fakeInstaller('wbw_translation'), // @ai
+    wbw_transliteration: fakeInstaller('wbw_transliteration'), // @ai
   };
   const api: ContentApi = {
     fetchManifest: jest.fn(async () => ({
