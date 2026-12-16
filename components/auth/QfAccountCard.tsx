@@ -110,14 +110,14 @@ export function QfAccountCard() {
     }
     if (superseded()) return;
     guarded(qfAnalytics.listening.checkpoint);
-    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
-    await waitUntil(deadline, qfAnalytics.flush());
     if (superseded()) return;
+    qfAnalytics.track('sign_out', {method: 'quran_foundation'});
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     // Only the network waits inside the stops can expire, not local cleanup.
     await Promise.allSettled([
       qfSyncLifecycle.stop(deadline),
       qfSettingsSyncLifecycle.stop(true, deadline),
+      waitUntil(deadline, qfAnalytics.flush()),
     ]);
     if (superseded(attempt)) return;
     if (accountId) qfActivityDayTracker.clearAccount(accountId);

@@ -799,7 +799,10 @@ describe('QfAccountCard', () => {
         .mockResolvedValue([{} as never]);
       const alert = jest.spyOn(Alert, 'alert').mockReturnValue(undefined);
       const stop = jest.spyOn(qfSyncLifecycle, 'stop').mockResolvedValue();
-      jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+      const settings = jest.mocked(qfSettingsSyncLifecycle.stop).mockClear();
+      const logout = jest
+        .spyOn(bayaanAuthService, 'logout')
+        .mockResolvedValue();
       const card = await signedInCard();
       try {
         let signOut!: Promise<void>;
@@ -825,22 +828,41 @@ describe('QfAccountCard', () => {
           expect(track.mock.invocationCallOrder[0]).toBeLessThan(
             flush.mock.invocationCallOrder[0],
           );
+          expect(stop).toHaveBeenCalledWith(Date.now() + 1000);
+          expect(settings).toHaveBeenCalledWith(true, Date.now() + 1000);
           await act(async () => {
             jest.advanceTimersByTime(999);
           });
-          expect(stop).not.toHaveBeenCalled();
+          expect(logout).not.toHaveBeenCalled();
         }
         await act(async () => {
           jest.advanceTimersByTime(1);
           await signOut;
         });
         expect(stop).toHaveBeenCalledTimes(Number(confirm));
+        expect(logout).toHaveBeenCalledTimes(Number(confirm));
       } finally {
         jest.useRealTimers();
         await act(async () => card.unmount());
       }
     },
   );
+
+  it('skips sign_out if the checkpoint coincides with a replacement login', async () => {
+    jest.mocked(qfAnalytics.listening.checkpoint).mockImplementationOnce(() => {
+      useBayaanAuthStore.getState().setAuthenticated({accountId: 'new'});
+    });
+    const track = jest.mocked(qfAnalytics.track).mockClear();
+    const logout = jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    const card = await signedInCard();
+    await act(async () => {
+      await findButton(card).props.onPress();
+    });
+    expect(track).not.toHaveBeenCalled();
+    expect(logout).not.toHaveBeenCalled();
+    expect(qfSyncDatabaseService.purgeAccountData).not.toHaveBeenCalled();
+    await act(async () => card.unmount());
+  });
 
   it('still signs out when the listening checkpoint throws', async () => {
     jest.mocked(qfAnalytics.listening.checkpoint).mockImplementationOnce(() => {

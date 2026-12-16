@@ -63,15 +63,18 @@ jest.mock('@/store/mushafSettingsStore', () => ({
 process.env.EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED = 'true';
 process.env.EXPO_PUBLIC_BAYAAN_API_KEY = 'byn_test_key';
 
-function queued(): {name: string; location: unknown}[] {
+function queuedRecords() {
   return [...mockStore.entries()]
     .filter(([key]) => key.startsWith('q:'))
     .map(([, value]) => JSON.parse(value))
-    .sort((a, b) => a.seq - b.seq)
-    .map(record => ({
-      name: record.event.name,
-      location: record.event.properties.page_location,
-    }));
+    .sort((a, b) => a.seq - b.seq);
+}
+
+function queued(): {name: string; location: unknown}[] {
+  return queuedRecords().map(record => ({
+    name: record.event.name,
+    location: record.event.properties.page_location,
+  }));
 }
 
 let client: clients.QfAnalyticsClient;
@@ -102,6 +105,40 @@ describe('qfAnalytics facade', () => {
       {name: 'page_view', location: 'bayaan://settings'},
     ]);
   });
+
+  it.each(['interactive', 'direct'])(
+    'keeps guest listening and reading separate on %s sign-in',
+    mode => {
+      const auth = useBayaanAuthStore.getState();
+      qfAnalytics.reading.setReaderFocused(true);
+      qfAnalytics.reading.showPages([1]);
+      qfAnalytics.listening.segmentOpened({
+        surahId: 2,
+        reciterId: 'r1',
+        reciterName: 'R',
+        rewayahId: 'hafs',
+      });
+      jest.advanceTimersByTime(3000);
+      const before = queued().length;
+      const attempt = mode === 'interactive' ? auth.setSigningIn() : undefined;
+      if (attempt !== undefined) expect(queued()).toHaveLength(before + 2);
+      auth.setAuthenticated({accountId: 'new'}, attempt);
+      jest.advanceTimersByTime(3000);
+      qfAnalytics.listening.segmentClosed();
+      qfAnalytics.reading.setReaderFocused(false);
+      const events = queuedRecords()
+        .slice(before)
+        .map(record => [record.event.name, record.account]);
+      expect(events).toEqual([
+        ['audio_listening_time', null],
+        ['quran_reading_time', null],
+        ...(mode === 'interactive' ? [['sign_in', 'new']] : []),
+        ['audio_listening_time', 'new'],
+        ['quran_reading_time', 'new'],
+      ]);
+      auth.setSignedOut();
+    },
+  );
 
   it('contains dependency failures during app state changes and flush', async () => {
     const active = jest
