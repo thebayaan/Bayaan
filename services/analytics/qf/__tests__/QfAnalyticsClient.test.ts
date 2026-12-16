@@ -263,6 +263,22 @@ describe('QF analytics gating', () => {
     expect(t.send).toHaveBeenCalledTimes(1);
   });
 
+  it('delivers after opting back in despite a background flush while opted out', async () => {
+    const t = setup();
+    t.client.start(true);
+    t.setConsent('denied');
+    t.client.setAppActive(false);
+    await t.client.flush();
+    expect(t.send).not.toHaveBeenCalled();
+
+    t.client.setAppActive(true);
+    t.setConsent('granted');
+    t.client.screenViewed('/settings', 'settings');
+    await t.client.flush();
+    expect(t.sent).toHaveLength(1);
+    expect(t.sent[0].body.events.map(e => e.name)).toEqual(['page_view']);
+  });
+
   it('holds events until the saved sign-in is restored, then files them under it', async () => {
     const t = setup();
     t.restoring();

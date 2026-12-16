@@ -1,17 +1,29 @@
 import type {ListenSessionEvents} from './ListenSession';
 import {qfAnalytics} from './qf';
 
+function notifyListening(
+  send: (listener: typeof qfAnalytics.listening) => void,
+): void {
+  try {
+    send(qfAnalytics.listening);
+  } catch (error) {
+    if (__DEV__) console.warn('[QfAnalytics] Listening failed', error);
+  }
+}
+
 const quranFoundation: ListenSessionEvents = {
-  started: props => qfAnalytics.listening.started(props),
-  paused: props => qfAnalytics.listening.paused(props),
-  resumed: props => qfAnalytics.listening.resumed(props),
-  completed: props => qfAnalytics.listening.completed(props),
-  skipped: props => qfAnalytics.listening.skipped(props),
-  listeningChanged(change) {
-    if (change.playing) qfAnalytics.listening.segmentOpened(change.track);
-    else qfAnalytics.listening.segmentClosed();
-  },
-  rateChanged: props => qfAnalytics.listening.rateChanged(props.new_rate),
+  started: props => notifyListening(listener => listener.started(props)),
+  paused: props => notifyListening(listener => listener.paused(props)),
+  resumed: props => notifyListening(listener => listener.resumed(props)),
+  completed: props => notifyListening(listener => listener.completed(props)),
+  skipped: props => notifyListening(listener => listener.skipped(props)),
+  listeningChanged: change =>
+    notifyListening(listener => {
+      if (change.playing) listener.segmentOpened(change.track);
+      else listener.segmentClosed();
+    }),
+  rateChanged: props =>
+    notifyListening(listener => listener.rateChanged(props.new_rate)),
 };
 
 export function createListenSessionEvents(

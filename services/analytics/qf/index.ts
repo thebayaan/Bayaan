@@ -133,22 +133,26 @@ export const qfAnalytics = {
 
   handleAppStateChange(state: AppStateStatus): void {
     const active = state === 'active';
-    client?.setAppActive(active);
-    reading.setAppActive(active);
+    safely(() => client?.setAppActive(active));
+    safely(() => reading.setAppActive(active));
     if (state === 'background') {
-      reading.flush();
-      listening.checkpoint();
+      safely(reading.flush);
+      safely(listening.checkpoint);
       void qfAnalytics.flush();
     }
   },
 
   screenViewed(pathname: string, route: string): void {
     // Credit reading to the previous screen before changing the route.
-    reading.flush();
+    safely(reading.flush);
     safely(() => client?.screenViewed(pathname, route));
   },
 
-  flush(): Promise<void> {
-    return client?.flush() ?? Promise.resolve();
+  async flush(): Promise<void> {
+    try {
+      await client?.flush();
+    } catch (error) {
+      if (__DEV__) console.warn('[QfAnalytics] Flush failed', error);
+    }
   },
 };

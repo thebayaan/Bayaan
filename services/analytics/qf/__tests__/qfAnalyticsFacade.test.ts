@@ -1,6 +1,7 @@
 // @ai-generated
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {qfAnalytics} from '../index';
+import * as clients from '../QfAnalyticsClient';
 import {createAnalyticsDependencies} from '../appDependencies';
 
 jest.mock('@/services/auth/bayaanSessionStorage', () => ({
@@ -73,10 +74,15 @@ function queued(): {name: string; location: unknown}[] {
     }));
 }
 
+let client: clients.QfAnalyticsClient;
+
 beforeAll(() => {
   jest.useFakeTimers();
   useBayaanAuthStore.getState().setSignedOut();
+  const create = jest.spyOn(clients, 'createQfAnalyticsClient');
   qfAnalytics.start(createAnalyticsDependencies);
+  client = create.mock.results[0].value;
+  create.mockRestore();
   qfAnalytics.handleAppStateChange('active');
 });
 afterAll(() => jest.useRealTimers());
@@ -95,6 +101,27 @@ describe('qfAnalytics facade', () => {
       {name: 'quran_reading_time', location: 'bayaan://mushaf'},
       {name: 'page_view', location: 'bayaan://settings'},
     ]);
+  });
+
+  it('contains dependency failures during app state changes and flush', async () => {
+    const active = jest
+      .spyOn(client, 'setAppActive')
+      .mockImplementationOnce(() => {
+        throw new Error('clock failed');
+      });
+    const flush = jest
+      .spyOn(client, 'flush')
+      .mockRejectedValue(new Error('send failed'));
+    try {
+      expect(() =>
+        qfAnalytics.handleAppStateChange('background'),
+      ).not.toThrow();
+      await expect(qfAnalytics.flush()).resolves.toBeUndefined();
+    } finally {
+      active.mockRestore();
+      flush.mockRestore();
+      qfAnalytics.handleAppStateChange('active');
+    }
   });
 
   it('never throws into its caller', () => {

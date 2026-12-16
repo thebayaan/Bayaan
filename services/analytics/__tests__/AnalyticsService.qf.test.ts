@@ -123,6 +123,15 @@ it('excludes stalls from both the listening timer and local totals', () => {
   ]);
 });
 
+it('keeps playback running if the Quran Foundation listener throws', () => {
+  listening.started.mockImplementationOnce(() => {
+    throw new Error('playback rate unavailable');
+  });
+  expect(() => session.start(TRACK, 0)).not.toThrow();
+  expect(listening.started).toHaveBeenCalledTimes(1);
+  expect(capture).toHaveBeenCalledWith('playback_started', expect.any(Object));
+});
+
 it('routes speed changes through both adapters', () => {
   const props = {old_rate: 1, new_rate: 1.25};
   analyticsService.trackRateChanged(props);

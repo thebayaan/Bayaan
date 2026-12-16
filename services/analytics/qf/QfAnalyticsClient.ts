@@ -300,8 +300,15 @@ export function createQfAnalyticsClient(
   }
 
   function flush(): Promise<void> {
-    if (inFlight) return inFlight;
     const {signal} = requests;
+    try {
+      if (signal.aborted || !canSend()) return Promise.resolve();
+    } catch (error) {
+      // The periodic sender also calls flush directly, outside the facade.
+      if (__DEV__) console.warn('[QfAnalytics] Send check failed', error);
+      return Promise.resolve();
+    }
+    if (inFlight) return inFlight;
     inFlight = sendQueued(signal)
       .catch(error => {
         if (signal.aborted) return;
@@ -338,7 +345,10 @@ export function createQfAnalyticsClient(
       return;
     }
     if (consent !== 'granted') return;
-    if (requests.signal.aborted) requests = new AbortController();
+    if (requests.signal.aborted) {
+      requests = new AbortController();
+      inFlight = null;
+    }
     if (undecided.length === 0) return;
     const current = deps.getSignedInAccountId();
     // Held while the sign-in was restoring: they wait for its outcome.

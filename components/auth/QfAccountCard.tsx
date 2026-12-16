@@ -82,7 +82,17 @@ export function QfAccountCard() {
 
   const signOut = useCallback(async () => {
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
-    qfAnalytics.listening.checkpoint();
+    if (accountId) {
+      const unsynced = (
+        await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
+      ).length;
+      if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
+    }
+    try {
+      qfAnalytics.listening.checkpoint();
+    } catch (error) {
+      if (__DEV__) console.warn('[QfAnalytics] Checkpoint failed', error);
+    }
     qfAnalytics.track('sign_out', {method: 'quran_foundation'});
     // Best effort: deliver queued edits before this account's rows go.
     qfSyncLifecycle.requestSync();
@@ -99,12 +109,6 @@ export function QfAccountCard() {
       }),
     ]);
     clearTimeout(flushTimer);
-    if (accountId) {
-      const unsynced = (
-        await qfSyncDatabaseService.getOutboxEntries(accountId).catch(() => [])
-      ).length;
-      if (unsynced > 0 && !(await confirmUnsyncedSignOut(unsynced))) return;
-    }
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
     await Promise.allSettled([
       qfSyncLifecycle.stop(),

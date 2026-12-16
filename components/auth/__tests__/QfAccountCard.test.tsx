@@ -120,6 +120,7 @@ import {
   savePendingBayaanAuthState,
 } from '@/services/auth/bayaanSessionStorage';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
+import {qfAnalytics} from '@/services/analytics/qf';
 import {qfSyncLifecycle} from '@/services/sync/qfSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
@@ -614,6 +615,7 @@ describe('QfAccountCard', () => {
   ] as const)(
     'warns about unsynced changes and %s sign-out',
     async (_label, buttonIndex, signedOut) => {
+      mockActivityEvents.length = 0;
       jest
         .spyOn(qfSyncLifecycle, 'requestSync')
         .mockImplementation(() => undefined);
@@ -627,6 +629,7 @@ describe('QfAccountCard', () => {
       const alert = jest
         .spyOn(Alert, 'alert')
         .mockImplementation((_title, _message, buttons) => {
+          mockActivityEvents.push('confirmation');
           buttons?.[buttonIndex]?.onPress?.();
         });
       useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-a'});
@@ -648,10 +651,32 @@ describe('QfAccountCard', () => {
       expect(useBayaanAuthStore.getState().status).toBe(
         signedOut ? 'signed_out' : 'authenticated',
       );
+      expect(mockActivityEvents.slice(0, 3)).toEqual(
+        signedOut
+          ? ['confirmation', 'checkpoint', 'sign_out']
+          : ['confirmation'],
+      );
       expect(purge).toHaveBeenCalledTimes(signedOut ? 1 : 0);
       await act(async () => screen.unmount());
     },
   );
+
+  it('still signs out when the listening checkpoint throws', async () => {
+    jest.spyOn(qfAnalytics.listening, 'checkpoint').mockImplementation(() => {
+      throw new Error('checkpoint failed');
+    });
+    jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-a'});
+    let screen!: renderer.ReactTestRenderer;
+    await act(async () => {
+      screen = renderer.create(<QfAccountCard />);
+    });
+    await act(async () => {
+      await findButton(screen).props.onPress();
+    });
+    expect(useBayaanAuthStore.getState().status).toBe('signed_out');
+    await act(async () => screen.unmount());
+  });
 
   it('flushes, stops account lifecycle work, logs out, then purges the account', async () => {
     const events = mockActivityEvents;
