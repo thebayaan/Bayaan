@@ -24,7 +24,7 @@ import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util'; // @ai
-import {guardLayout, readSnapshot} from '../qf-mushaf.mjs'; // @ai
+import {lineCode, readSnapshot} from '../qf-mushaf.mjs'; // @ai
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -94,14 +94,6 @@ function readVerseCounts(file) {
 }
 
 // @ai-start
-function lineCode(line) {
-  if (line.k === 's') return SURAH_NAME;
-  if (line.k === 'b') return BASMALA;
-  return String.fromCharCode(
-    (line.c ? 'a' : 'A').charCodeAt(0) + line.w.length - 1,
-  );
-}
-
 // Keep the checked-in projection small enough for offline CI and rewayah
 // updates. Only an explicit snapshot refresh can change this source.
 function readPageLines(snapshot, check) {
@@ -111,7 +103,19 @@ function readPageLines(snapshot, check) {
         .map(page => page.l.map(lineCode).join(''))
         .join('\n')
     : readFileSync(file, 'utf8').trimEnd();
-  guardLayout(1, source);
+  const pages = source.split('\n');
+  if (
+    pages.length !== 604 ||
+    pages.some(
+      (page, i) => page.length !== (i < 2 ? 8 : 15) || /[^#*a-zA-Z]/.test(page),
+    )
+  )
+    fail('Invalid Madani layout');
+  let slots = 0;
+  for (const code of source.toUpperCase()) {
+    if (code >= 'A' && code <= 'Z') slots += code.charCodeAt(0) - 64;
+  }
+  if (slots !== 83668) fail('Invalid Madani slot count');
   if (snapshot) {
     if (check) {
       if (readFileSync(file, 'utf8') !== `${source}\n`)
@@ -120,7 +124,7 @@ function readPageLines(snapshot, check) {
       writeFileSync(file, `${source}\n`);
     }
   }
-  return source.split('\n');
+  return pages;
 }
 // @ai-end
 

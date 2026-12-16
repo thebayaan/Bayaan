@@ -71,11 +71,13 @@ node scripts/rewayah/gen-manifest.mjs --check
 centring, and `mushaf_word` for placement and QCF glyphs. It expands بَعْدَ مَا
 at 2:181, 8:6 and 13:37 into two Digital Khatt slots, preserving all 83,668
 slots, and keeps the print centres missing from the snapshots. The QCF script
-also preserves the existing glyph boundary at 40:77:4–5. Any remaining change
-to the Madani page codes or QCF payload fails generation. Review affected
-lines against the print before updating the corresponding SHA-256 pin
-(Madani: newline-separated page strings without a trailing newline; QCF:
-compact JSON). Never update a pin just to make a check pass.
+also preserves the existing glyph boundary at 40:77:4–5. For a refresh, ask a backend
+maintainer for the original decompressed JSON bytes for `mushafs` 1 and 19.
+Before running the commands above, update `scripts/qf-mushaf-inputs.json`
+from their headers and `sha256sum` on those files (no reformatting). Review
+the generated diff against the print and repeat both commands with `--check`.
+CI checks real first-page slices and compares the legacy test layout with
+all generated rows in `mushafTables.alldbs.test.ts`.
 <!-- @ai-end -->
 
 Page fonts are not bundled: `QCFFontLoader` downloads

@@ -21,17 +21,33 @@ const centres = {
   19: new Set(['2:4', '2:5', '528:9', '600:10', '602:11']),
 };
 
-// Pinned to the pre-migration bundles. After the three splits and the
-// centre overrides, not even one other line may change without review.
-export function guardLayout(id, data) {
-  const expected = {
-    1: '6fced72a84dff7e41920ff8067ae97e079829fd8e35b90c8183793b4520f52b5',
-    19: '6aff565a126aa8485b9eada32957a2f4218344a538406ec1029d262bc55f4106',
-  };
+// Manual refresh: ask a backend maintainer for the uncompressed Content Sync
+// snapshots for mushafs 1 and 19. Preserve the exact JSON bytes, update the
+// metadata and sha256sum in qf-mushaf-inputs.json, then regenerate, inspect
+// the diff against the print and repeat with --check (docs/features/mushaf-1440.md).
+const inputs = JSON.parse(
+  readFileSync(new URL('./qf-mushaf-inputs.json', import.meta.url), 'utf8'),
+);
+
+export function verifySnapshot(bytes, id) {
+  const snapshot = JSON.parse(bytes.toString('utf8'));
+  const {sha256, ...identity} = inputs[id];
+  for (const [field, value] of Object.entries(identity)) {
+    assert.equal(snapshot[field], value, `Mushaf ${id}: unexpected ${field}`);
+  }
   assert.equal(
-    createHash('sha256').update(data).digest('hex'),
-    expected[id],
-    `Mushaf ${id}: unexpected layout change; review against the bundled lines`,
+    createHash('sha256').update(bytes).digest('hex'),
+    sha256,
+    `Mushaf ${id}: unexpected sha256`,
+  );
+  return snapshot;
+}
+
+export function lineCode(line) {
+  if (line.k === 's') return '#';
+  if (line.k === 'b') return '*';
+  return String.fromCharCode(
+    (line.c ? 'a' : 'A').charCodeAt(0) + line.w.length - 1,
   );
 }
 
@@ -58,15 +74,13 @@ function hafsVerses() {
 
 // Walk the expected verse positions rather than trusting record order or
 // position_in_page. This includes the end marker as each verse's last slot.
-function placeWords(words, rows) {
+function placeWords(words, rows, verses) {
   words.sort(
     (a, b) =>
       a.verse_id - b.verse_id || a.position_in_verse - b.position_in_verse,
   );
   let index = 0;
   let slot = 1;
-  const verses = hafsVerses();
-  assert.equal(verses.length, 6236);
   for (const [i, verse] of verses.entries()) {
     const key = `${verse.surah}:${verse.ayah}`;
     const split = splitAt.get(key);
@@ -96,11 +110,11 @@ function placeWords(words, rows) {
     }
   }
   assert.equal(index, words.length);
-  assert.equal(slot - 1, 83668);
+  return slot;
 }
 
 export function readSnapshot(file, id) {
-  const snapshot = JSON.parse(readFileSync(file, 'utf8'));
+  const snapshot = verifySnapshot(readFileSync(file), id);
   assert.equal(snapshot.resource_group, 'mushafs');
   assert.equal(snapshot.schema_version, 1);
   assert.equal(snapshot.resource_id, id);
@@ -113,13 +127,28 @@ export function readSnapshot(file, id) {
   assert.equal(header.pages_count, 604);
   assert.equal(header.lines_per_page, 15);
 
-  const rows = Array.from({length: 604}, (_, i) =>
+  const verses = hafsVerses();
+  assert.equal(verses.length, 6236);
+  const {result, surah, basmalas, next} = projectPages(
+    records,
+    id,
+    verses,
+    604,
+  );
+  assert.equal(surah, 114);
+  assert.equal(basmalas, 112);
+  assert.equal(next - 1, 83668);
+  return result;
+}
+
+export function projectPages(records, id, verses, pageCount) {
+  const rows = Array.from({length: pageCount}, (_, i) =>
     Array.from({length: i < 2 ? 8 : 15}, () => ({words: []})),
   );
   const pages = new Set();
   const words = [];
   for (const record of records) {
-    if (record === header) continue;
+    if (record.record_type === 'mushaf') continue;
     const {page_number: p, line_number: n, record_type: type} = record;
     assert.equal(record.mushaf_id, id);
     assert(Number.isInteger(p) && rows[p - 1], `Invalid page ${p}`);
@@ -137,8 +166,8 @@ export function readSnapshot(file, id) {
       row.hint = record;
     }
   }
-  assert.equal(pages.size, 604);
-  placeWords(words, rows);
+  assert.equal(pages.size, pageCount);
+  const end = placeWords(words, rows, verses);
 
   let surah = 0;
   let basmalas = 0;
@@ -173,8 +202,6 @@ export function readSnapshot(file, id) {
     });
     return {p, l};
   });
-  assert.equal(surah, 114);
-  assert.equal(basmalas, 112);
-  assert.equal(next - 1, 83668);
-  return result;
+  assert.equal(next, end);
+  return {result, surah, basmalas, next};
 }

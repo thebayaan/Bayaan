@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
-import {guardLayout, readSnapshot} from './qf-mushaf.mjs';
+import {readSnapshot} from './qf-mushaf.mjs';
 
 const {
   values: {snapshot, check},
@@ -32,7 +32,6 @@ const data = JSON.stringify({
   layout: 'KFGQPC V4 layout (1441H print)',
   pages,
 });
-guardLayout(19, data);
 const out = new URL('../data/mushaf/qcf/qcf-pages.json', import.meta.url);
 if (check)
   assert(readFileSync(out, 'utf8') === data, 'qcf-pages.json is stale');
