@@ -7,11 +7,14 @@ import {
 import type {ContentKind, Manifest} from '@/types/content';
 import {
   installResource,
+  removeResource,
   networkAllowsAutoInstall,
   retryIsDue,
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
+import {chapterKeys, chapterOffers, supportsChapters} from './chapterInfo';
+import {storedChapterKeys} from './chapterInfoInstaller';
 import {reportInstall} from './installActivity';
 
 // The manifest lists the key as active and is not paused (the kill switch).
@@ -87,6 +90,67 @@ export async function installSelectedWordByWord(
     wanted.push([keyFor('wbw_translation', selectedId), 'wbw_translation']);
   if (deps.installers.wbw_transliteration)
     wanted.push([WBW_TRANSLITERATION_KEY, 'wbw_transliteration']);
+  await installOffered(deps, manifest, wanted);
+}
+
+export async function installChapterInfos(
+  deps: EngineDeps,
+  languages: readonly string[],
+  manifest: Manifest | null,
+) {
+  if (
+    !manifest ||
+    !deps.installers.chapter_info ||
+    manifest.paused ||
+    !supportsChapters(manifest)
+  )
+    return;
+  const wanted = chapterKeys(languages, chapterOffers(manifest));
+  await installOffered(
+    deps,
+    manifest,
+    wanted.map(key => [key, 'chapter_info']),
+  );
+  // A deferred download or failure placeholder is not a replacement.
+  const rows = (await deps.registry.list()).filter(
+    row => row.kind === 'chapter_info',
+  );
+  const installed = new Set(
+    rows
+      .filter(row => row.version > 0 && !row.user_removed)
+      .map(row => row.key),
+  );
+  const ready = wanted.every(key => installed.has(key));
+  // The engine cannot withdraw a payload left without a registry row.
+  const withdrawn = new Set(
+    manifest.resources
+      .filter(
+        item => item.kind === 'chapter_info' && item.status === 'withdrawn',
+      )
+      .map(item => item.key),
+  );
+  if (!ready && !withdrawn.size) return;
+  const stored = new Set([
+    ...(await storedChapterKeys()),
+    ...rows.map(row => row.key),
+  ]);
+  let failure: unknown;
+  for (const key of stored) {
+    if (wanted.includes(key) || (!ready && !withdrawn.has(key))) continue;
+    try {
+      await removeResource(deps, key, 'reconcile');
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
+}
+
+async function installOffered(
+  deps: EngineDeps,
+  manifest: Manifest,
+  wanted: Array<[string, ContentKind]>,
+) {
   for (const [key, kind] of wanted) {
     if (!manifestOffers(manifest, key)) continue;
     const bytes = manifest.resources.find(item => item.key === key)?.bytes;

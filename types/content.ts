@@ -1,6 +1,7 @@
 // Content freshness layer (spec 2026-10-05). Shapes match the backend manifest and envelope.
 
 export type ContentKind =
+  | 'chapter_info'
   | 'tafsir'
   | 'translation'
   | 'wbw_translation' // @ai
@@ -31,6 +32,8 @@ export interface ManifestEntry {
 export interface Manifest {
   format: 1;
   generated_at: string;
+  // Kinds accepted by the server, absent on older releases.
+  kinds?: string[];
   paused: boolean;
   resources: ManifestEntry[];
 }
@@ -88,6 +91,10 @@ export interface InstallOutcome {
 
 export interface ContentInstaller {
   kind: ContentKind;
+  // Reconcile missing keys separately. Explicit withdrawals still apply.
+  retainIfAbsent?(key: string, manifest: Manifest): Promise<boolean>;
+  // Refresh readers only once the registry confirms the install.
+  onInstalled?(): void;
   supportsSchemaVersion(version: number): boolean;
   install(
     key: string,

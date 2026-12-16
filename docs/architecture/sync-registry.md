@@ -179,6 +179,7 @@ the first pull, offline after the update, is replaced by the account's value.
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |
 | `adhkar`, `adhkar_categories`, `adhkar_tags`, `category_tags`, `super_categories`, `adhkar_meta` | Bundled adhkar content |
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
+| `chapter_infos` | Device-only introductions in `chapter-info.db`, installed and withdrawn through Content Sync (`services/content/chapterInfoInstaller.ts`). No synced preference or payload. Reads installed editions in preferred language order, then English, then bundled English, crediting the displayed source. |
 | `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`, `wbw-content.db`, versioned with `PRAGMA user_version` and migrated there). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |

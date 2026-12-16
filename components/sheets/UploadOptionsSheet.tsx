@@ -1,4 +1,4 @@
-import React, {useCallback, useState, useMemo} from 'react';
+import React, {useCallback, useState} from 'react';
 import {View, Text, Pressable, StyleSheet, Dimensions} from 'react-native';
 import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
@@ -6,10 +6,9 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {QueueIcon, HeartIcon, PlayIcon, ProfileIcon} from '@/components/Icons';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
-import ActionSheet, {
-  useSheetWidth,
-} from '@/components/sheets/AdaptiveActionSheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {useUploadsStore, getCustomReciterName} from '@/store/uploadsStore';
@@ -23,11 +22,6 @@ import {
 import {useLoved} from '@/hooks/useLoved';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import type {UploadedRecitation} from '@/types/uploads';
-import RenderHtml, {
-  MixedStyleDeclaration,
-  RenderHTMLProps,
-  defaultSystemFonts,
-} from 'react-native-render-html';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
@@ -40,28 +34,7 @@ import {
 import {getUploadDisplayTitle} from './options/uploadOptions';
 // @ai-end
 
-const surahInfo = require('@/data/surahInfo.json');
-
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
-const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
-  enableExperimentalMarginCollapsing: true,
-  enableExperimentalGhostLinesPrevention: true,
-  enableExperimentalBRCollapsing: true,
-  allowedStyles: [],
-  enableCSSInlineProcessing: true,
-  systemFonts: [
-    ...defaultSystemFonts,
-    'Manrope-Regular',
-    'Manrope-Medium',
-    'Manrope-Bold',
-  ],
-  baseStyle: {
-    color: 'inherit',
-    fontSize: 'inherit',
-    fontFamily: 'Manrope-Regular',
-  },
-};
 
 const getDisplayTitle = getUploadDisplayTitle; // @ai
 
@@ -127,7 +100,6 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   // Size HTML from the sheet, which stops at 560pt on iPad. @ai
-  const width = useSheetWidth(); // @ai
   // A native menu's "Learn about this surah" opens the sheet on the info. @ai
   const [showSurahInfo, setShowSurahInfo] = useState(!!props.payload?.showInfo);
 
@@ -144,7 +116,6 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
   const surahNumber = recitation?.surahNumber;
   const surah = surahNumber ? getSurahById(surahNumber) : null;
   const surahId = surah?.id?.toString() ?? '';
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
   const hasSurah = !!surah;
   const hasReciter = !!reciterId;
 
@@ -152,36 +123,6 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
     hasSurah && hasReciter
       ? isLovedWithRewayat(reciterId!, surahId, '', recitation?.id) // @ai
       : false;
-
-  const tagsStyles = useMemo(
-    () => ({
-      div: {
-        color: theme.colors.text,
-        fontSize: moderateScale(16),
-        fontFamily: 'Manrope-Regular',
-        lineHeight: moderateScale(24),
-      } as MixedStyleDeclaration,
-      p: {
-        marginBottom: moderateScale(16),
-      } as MixedStyleDeclaration,
-      a: {
-        color: theme.colors.primary,
-        textDecorationLine: 'underline',
-      } as MixedStyleDeclaration,
-      li: {
-        marginBottom: moderateScale(8),
-      } as MixedStyleDeclaration,
-      ul: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-      ol: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-    }),
-    [theme.colors.text, theme.colors.primary],
-  );
 
   const handleClose = useCallback(() => {
     SheetManager.hide('upload-options');
@@ -432,14 +373,7 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              {surah && <SurahInfoBody surahId={surah.id} />}
             </View>
           </SheetScrollView>
         </>

@@ -78,6 +78,9 @@ export function isManifest(value: unknown): value is Manifest {
   return (
     isRecord(value) &&
     value.format === 1 &&
+    (value.kinds === undefined ||
+      (Array.isArray(value.kinds) &&
+        value.kinds.every(kind => typeof kind === 'string'))) &&
     typeof value.paused === 'boolean' &&
     Array.isArray(value.resources) &&
     value.resources.every(isEntry)
