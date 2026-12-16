@@ -223,6 +223,22 @@ class ScriptedTransport implements QfSyncPullTransport {
 }
 
 describe('QF stable pull coordinator', () => {
+  it('does not commit a head confirmed by stale metadata', async () => {
+    const store = new MemoryPullStore();
+    let current = true;
+    const transport: QfSyncPullTransport = {
+      async pull(_token, request) {
+        if (request.metadataOnly) current = false;
+        return {lastMutationAt: 10, mutations: []};
+      },
+    };
+    const coordinator = new QfSyncCoordinator({transport, store});
+    await expect(
+      coordinator.pull({accountId, sessionToken, isCurrent: () => current}),
+    ).rejects.toThrow('Stale sync run');
+    expect(store.heads.has(accountId)).toBe(false);
+  });
+
   it('starts an unseen account at zero, pages transactionally, then commits only the matching metadata head', async () => {
     const store = new MemoryPullStore();
     store.resources.set(`${accountId}:NOTE:remote-note-deleted`, {
@@ -445,6 +461,21 @@ describe('QF stable pull coordinator', () => {
 });
 
 describe('SQLite QF pull store', () => {
+  it('rolls back a page if ownership changes during its transaction', async () => {
+    const {database, store} = await createSqliteStore('stale-page.db');
+    const write = jest.spyOn(database, 'runAsync');
+    await expect(
+      store.applyPage(
+        accountId,
+        [bookmark('late', 10)],
+        () => write.mock.calls.length === 0,
+      ),
+    ).rejects.toThrow('Stale sync run');
+    expect(write).toHaveBeenCalled();
+    expect(await database.getAllAsync('SELECT * FROM bookmarks')).toEqual([]);
+    await database.closeAsync();
+  });
+
   it.each([false, true])(
     'compares queued payload dates, not row/server timestamps or insertion order (multiple=%s)',
     async multiple => {

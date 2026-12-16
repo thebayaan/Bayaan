@@ -9,7 +9,10 @@ import {
   type BayaanSyncPullPage,
   type BayaanSyncPushResult,
 } from './bayaanSyncCodec';
-import type {QfOutboxEntry} from './qfSyncDatabaseService';
+import type {
+  QfOutboxEntry,
+  QfSyncDatabaseService,
+} from './qfSyncDatabaseService';
 import {type QfSyncTransactionDatabase} from './qfSyncTransaction';
 import {
   isFavoritesRemoval,
@@ -17,10 +20,12 @@ import {
 } from './qfSyncResourceMapper';
 import {hafsVerseKeyOf, keptVerseKeys, sameHafsVerses} from './hafsVerseKeys';
 import surahData from '@/data/surahData.json';
+import {atQfSqliteBoundary} from './qfSqliteRetry';
 import {
-  withRetryableQfSyncTransaction as withQfSyncTransaction,
-  atQfSqliteBoundary,
-} from './qfSqliteRetry';
+  assertSyncCurrent,
+  withSyncWrite,
+  type QfSyncWriteScope,
+} from './qfSyncOwnership';
 
 const DEFAULT_PAGE_LIMIT = 1000;
 const DEFAULT_MAX_RESTARTS = 2;
@@ -44,49 +49,31 @@ export interface QfSyncPushTransport {
 export interface QfSyncTransport
   extends QfSyncPullTransport, QfSyncPushTransport {}
 
-export interface QfSyncPushStore {
-  getStoredHead(accountId: string): Promise<number>;
-  getOutboxEntries(accountId: string): Promise<QfOutboxEntry[]>;
-  reservePushBatch(input: {
-    accountId: string;
-    limit: number;
-    startedAt: number;
-    dueAt: number;
-  }): Promise<QfOutboxEntry[]>;
-  commitPushSuccess(input: {
-    accountId: string;
-    expectedHead: number;
-    sent: QfOutboxEntry[];
-    result: BayaanSyncPushResult;
-    syncedAt: number;
-  }): Promise<boolean>;
-  releaseInFlightOperations(input: {
-    accountId: string;
-    localOperationIds: string[];
-    retryAt: number;
-  }): Promise<void>;
-  reconcileUncertainOperations(input: {
-    accountId: string;
-    reconciledAt: number;
-  }): Promise<{acknowledged: number; ambiguous: number}>;
-  rebasePendingOperations(input: {
-    accountId: string;
-    rebasedAt: number;
-  }): Promise<void>;
-  settleMissingFavoritesRemoval(input: {
-    accountId: string;
-    localOperationId: string;
-  }): Promise<void>;
-}
+export type QfSyncPushStore = Pick<
+  QfSyncDatabaseService,
+  | 'getStoredHead'
+  | 'getOutboxEntries'
+  | 'reservePushBatch'
+  | 'commitPushSuccess'
+  | 'releaseInFlightOperations'
+  | 'reconcileUncertainOperations'
+  | 'rebasePendingOperations'
+  | 'settleMissingFavoritesRemoval'
+>;
 
 export interface QfSyncPullStore {
   getStoredHead(accountId: string): Promise<number>;
-  applyPage(accountId: string, mutations: BayaanSyncEffect[]): Promise<void>;
+  applyPage(
+    accountId: string,
+    mutations: BayaanSyncEffect[],
+    isCurrent?: () => boolean,
+  ): Promise<void>;
   commitStableHead(
     accountId: string,
     expectedHead: number,
     stableHead: number,
     syncedAt: number,
+    isCurrent?: () => boolean,
   ): Promise<boolean>;
 }
 
@@ -301,11 +288,12 @@ export class SqliteQfSyncPullStore implements QfSyncPullStore {
     expectedHead: number,
     stableHead: number,
     syncedAt: number,
+    isCurrent?: () => boolean,
   ): Promise<boolean> {
     const connection = await this.database.getConnection();
     const scope = ownerScope(accountId);
     let committed = false;
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, isCurrent, async db => {
       const row = await db.getFirstAsync<SyncStateRow>(
         `SELECT last_mutation_at FROM qf_sync_state WHERE owner_scope = ?`,
         [scope],
@@ -333,11 +321,13 @@ export class SqliteQfSyncPullStore implements QfSyncPullStore {
   async applyPage(
     accountId: string,
     mutations: BayaanSyncEffect[],
+    isCurrent?: () => boolean,
   ): Promise<void> {
     const connection = await this.database.getConnection();
     const scope = ownerScope(accountId);
-    await withQfSyncTransaction(connection, async db => {
+    await withSyncWrite(connection, isCurrent, async db => {
       for (const mutation of mutations) {
+        assertSyncCurrent(isCurrent);
         // Memberships are not modelled locally: QF decides what a Favorites
         // removal does. Never requested, so ignore any that arrive.
         if (mutation.resource === 'COLLECTION_BOOKMARK') {
@@ -979,14 +969,16 @@ interface QfSyncCoordinatorOptions {
   now?: () => number;
 }
 
-interface PullInput {
-  accountId: string;
+interface SyncInput extends QfSyncWriteScope {
   sessionToken: string;
 }
 
-interface PushInput {
-  accountId: string;
-  sessionToken: string;
+function currentWriteScope({
+  accountId,
+  isCurrent,
+}: SyncInput): QfSyncWriteScope {
+  assertSyncCurrent(isCurrent);
+  return {accountId, isCurrent};
 }
 
 export type QfSyncPushCoordinatorResult =
@@ -1132,7 +1124,7 @@ export class QfSyncCoordinator {
     this.now = options.now ?? Date.now;
   }
 
-  async pull(input: PullInput): Promise<QfSyncPullResult> {
+  async pull(input: SyncInput): Promise<QfSyncPullResult> {
     // OFFSET pagination must restart from the stored head when changing limit.
     // Pages already applied are idempotent; no cursor was committed on failure.
     for (
@@ -1154,9 +1146,10 @@ export class QfSyncCoordinator {
   }
 
   private async pullAtLimit(
-    input: PullInput,
+    input: SyncInput,
     limit: number,
   ): Promise<QfSyncPullResult> {
+    assertSyncCurrent(input.isCurrent);
     const storedHead = await this.options.store.getStoredHead(input.accountId);
 
     for (let attempt = 0; attempt <= this.maxRestarts; attempt += 1) {
@@ -1165,6 +1158,7 @@ export class QfSyncCoordinator {
       let pageNumber = 1;
 
       for (; pageNumber <= this.maxPages; pageNumber += 1) {
+        assertSyncCurrent(input.isCurrent);
         const page = await this.options.transport.pull(input.sessionToken, {
           mutationsSince: storedHead,
           metadataOnly: false,
@@ -1190,7 +1184,12 @@ export class QfSyncCoordinator {
           traversalChanged = true;
         }
 
-        await this.options.store.applyPage(input.accountId, page.mutations);
+        assertSyncCurrent(input.isCurrent);
+        await this.options.store.applyPage(
+          input.accountId,
+          page.mutations,
+          input.isCurrent,
+        );
         if (!hasNextPage) break;
       }
 
@@ -1203,10 +1202,12 @@ export class QfSyncCoordinator {
         };
       }
 
+      assertSyncCurrent(input.isCurrent);
       const metadata = await this.options.transport.pull(input.sessionToken, {
         mutationsSince: storedHead,
         metadataOnly: true,
       });
+      assertSyncCurrent(input.isCurrent);
       const headIsStable =
         !traversalChanged &&
         traversalHead !== undefined &&
@@ -1219,6 +1220,7 @@ export class QfSyncCoordinator {
           storedHead,
           metadata.lastMutationAt,
           this.now(),
+          input.isCurrent,
         );
         if (!committed) {
           return {
@@ -1249,13 +1251,14 @@ export class QfSyncCoordinator {
     throw new Error('Unreachable stable pull state');
   }
 
-  async push(input: PushInput): Promise<QfSyncPushCoordinatorResult> {
+  async push(input: SyncInput): Promise<QfSyncPushCoordinatorResult> {
     return serializeAccountPush(input.accountId, () => this.pushAccount(input));
   }
 
   private async pushAccount(
-    input: PushInput,
+    input: SyncInput,
   ): Promise<QfSyncPushCoordinatorResult> {
+    assertSyncCurrent(input.isCurrent);
     const store = this.options.pushStore;
     const transport = this.options.transport;
     if (!store || !transport.push) {
@@ -1279,7 +1282,7 @@ export class QfSyncCoordinator {
         };
       }
       const recovery = await store.reconcileUncertainOperations({
-        accountId: input.accountId,
+        ...currentWriteScope(input),
         reconciledAt: this.now(),
       });
       return {
@@ -1301,13 +1304,14 @@ export class QfSyncCoordinator {
 
       const reservedAt = this.now();
       const sent = await store.reservePushBatch({
-        accountId: input.accountId,
+        ...currentWriteScope(input),
         limit: 100,
         startedAt: reservedAt,
         dueAt: reservedAt,
       });
       if (sent.length === 0) return {status: 'idle', head};
 
+      assertSyncCurrent(input.isCurrent);
       let responseReceived = false;
       try {
         const result = await transport.push(input.sessionToken, {
@@ -1318,7 +1322,7 @@ export class QfSyncCoordinator {
         });
         responseReceived = true;
         const committed = await store.commitPushSuccess({
-          accountId: input.accountId,
+          ...currentWriteScope(input),
           expectedHead: head,
           sent,
           result,
@@ -1337,13 +1341,14 @@ export class QfSyncCoordinator {
           pushed: sent.length,
         };
       } catch (error) {
+        assertSyncCurrent(input.isCurrent);
         if (
           error instanceof BayaanSyncApiError &&
           error.code === 'sync_conflict'
         ) {
           const retryAfterMs = this.backoffFor(conflictAttempt);
           await store.releaseInFlightOperations({
-            accountId: input.accountId,
+            ...currentWriteScope(input),
             localOperationIds: sent.map(entry => entry.localOperationId),
             retryAt:
               conflictAttempt === 0 ? this.now() : this.now() + retryAfterMs,
@@ -1364,7 +1369,7 @@ export class QfSyncCoordinator {
             };
           }
           await store.rebasePendingOperations({
-            accountId: input.accountId,
+            ...currentWriteScope(input),
             rebasedAt: this.now(),
           });
           continue;
@@ -1380,7 +1385,7 @@ export class QfSyncCoordinator {
           isFavoritesRemoval(sent[0])
         ) {
           await store.settleMissingFavoritesRemoval({
-            accountId: input.accountId,
+            ...currentWriteScope(input),
             localOperationId: sent[0].localOperationId,
           });
           return {status: 'synced', head, pushed: 1};
@@ -1402,7 +1407,7 @@ export class QfSyncCoordinator {
             };
           }
           const recovery = await store.reconcileUncertainOperations({
-            accountId: input.accountId,
+            ...currentWriteScope(input),
             reconciledAt: this.now(),
           });
           return {
@@ -1413,7 +1418,7 @@ export class QfSyncCoordinator {
         }
 
         await store.releaseInFlightOperations({
-          accountId: input.accountId,
+          ...currentWriteScope(input),
           localOperationIds: sent.map(entry => entry.localOperationId),
           retryAt: this.now() + this.backoffFor(0),
         });
