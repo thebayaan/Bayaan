@@ -30,7 +30,7 @@ export function createAnonymousId(nowMs: number, randomInt: number): string {
 
 /**
  * The device's ID, created once on first launch and kept in app storage
- * until the app is uninstalled. It never changes on sign-in, sign-out or a
+ * until opt-out or uninstall. It never changes on sign-in, sign-out or a
  * new session.
  */
 export function getOrCreateAnonymousId(
@@ -43,6 +43,16 @@ export function getOrCreateAnonymousId(
   const id = createAnonymousId(nowMs, randomInt());
   storage.set(ANONYMOUS_ID_KEY, id);
   return id;
+}
+
+export function resetIdentity(
+  storage: QfKeyValueStorage,
+  nowMs: number,
+  randomInt: () => number,
+): void {
+  storage.remove(SESSION_KEY);
+  storage.remove(ANONYMOUS_ID_KEY);
+  getOrCreateAnonymousId(storage, nowMs, randomInt);
 }
 
 export interface QfSession {

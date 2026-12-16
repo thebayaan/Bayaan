@@ -52,7 +52,11 @@ export type QfSendOutcome =
 
 export interface QfTransport {
   /** `credential`: the Bayaan QF session token, or the Bayaan API key. */
-  send(body: QfEventsRequestBody, credential: string): Promise<QfSendOutcome>;
+  send(
+    body: QfEventsRequestBody,
+    credential: string,
+    signal?: AbortSignal,
+  ): Promise<QfSendOutcome>;
 }
 
 function expoFetch(input: string, init?: RequestInit): Promise<Response> {
@@ -114,7 +118,7 @@ export function createQfTransport(options: {
   const url = eventsUrl(options.apiUrl);
 
   return {
-    async send(body, credential) {
+    async send(body, credential, signal) {
       const headers: Record<string, string> = {
         Accept: 'application/json',
         'Content-Type': 'application/json',
@@ -128,7 +132,7 @@ export function createQfTransport(options: {
         ({response, body: responseBody} = await boundedJsonRequest(
           fetchImpl,
           url,
-          {method: 'POST', headers, body: JSON.stringify(body)},
+          {method: 'POST', headers, body: JSON.stringify(body), signal},
           {
             timeoutMs: options.timeoutMs ?? TIMEOUT_MS,
             maxResponseBytes: MAX_RESPONSE_BYTES,

@@ -1,5 +1,15 @@
 // @ai-generated
-// The app's qfAnalytics facade: wiring around the client and the trackers.
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {qfAnalytics} from '../index';
+import {createAnalyticsDependencies} from '../appDependencies';
+
+jest.mock('@/services/auth/bayaanSessionStorage', () => ({
+  getBayaanSession: async () => null,
+}));
+jest.mock('@/services/player/store/playerStore', () => ({
+  usePlayerStore: {getState: () => ({playback: {rate: 1}})},
+}));
+jest.mock('@/utils/responsive', () => ({getIsTablet: () => false}));
 const mockStore = new Map<string, string>();
 const mockStorage = {failing: false};
 jest.mock('react-native-mmkv', () => ({
@@ -52,11 +62,6 @@ jest.mock('@/store/mushafSettingsStore', () => ({
 process.env.EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED = 'true';
 process.env.EXPO_PUBLIC_BAYAAN_API_KEY = 'byn_test_key';
 
-// Read when the module loads, so required after the variables are set.
-const {useBayaanAuthStore} =
-  require('@/store/bayaanAuthStore') as typeof import('@/store/bayaanAuthStore');
-const {qfAnalytics} = require('../index') as typeof import('../index');
-
 function queued(): {name: string; location: unknown}[] {
   return [...mockStore.entries()]
     .filter(([key]) => key.startsWith('q:'))
@@ -71,7 +76,7 @@ function queued(): {name: string; location: unknown}[] {
 beforeAll(() => {
   jest.useFakeTimers();
   useBayaanAuthStore.getState().setSignedOut();
-  qfAnalytics.start();
+  qfAnalytics.start(createAnalyticsDependencies);
   qfAnalytics.handleAppStateChange('active');
 });
 afterAll(() => jest.useRealTimers());

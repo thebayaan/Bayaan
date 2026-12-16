@@ -60,6 +60,13 @@ jest.mock('@/services/settings/qfSettingsSyncLifecycle', () => ({
 }));
 
 const mockActivityEvents: string[] = [];
+jest.mock('@/services/analytics/qf', () => ({
+  qfAnalytics: {
+    listening: {checkpoint: () => mockActivityEvents.push('checkpoint')},
+    track: (name: string) => mockActivityEvents.push(name),
+    flush: async () => mockActivityEvents.push('analytics:flush'),
+  },
+}));
 jest.mock('@/services/sync/qfActivityDayTracker', () => ({
   qfActivityDayTracker: {
     flush: jest.fn(async () => {
@@ -680,8 +687,11 @@ describe('QfAccountCard', () => {
     });
 
     expect(events).toEqual([
+      'checkpoint',
+      'sign_out',
       'flush',
       'activity:flush',
+      'analytics:flush',
       'stop',
       'logout',
       'activity:clear:bayaan-account-id',

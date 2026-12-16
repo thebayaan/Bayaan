@@ -4,7 +4,7 @@
  * hold; the user's opt-out (Settings → Privacy) is checked separately, at
  * run time:
  *
- * - `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED=true`
+ * - `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED` is not `false`
  * - `EXPO_PUBLIC_ANALYTICS_ENABLED` is not `false` (the global analytics
  *   kill switch)
  * - a Bayaan API is configured (`branding.qfBffBase` or
@@ -30,8 +30,8 @@ export function readQfAnalyticsConfig(
   const url = apiUrl.trim();
   const apiKey = env.EXPO_PUBLIC_BAYAAN_API_KEY?.trim() ?? '';
   const enabled =
-    env.EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED?.trim().toLowerCase() ===
-      'true' &&
+    env.EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED?.trim().toLowerCase() !==
+      'false' &&
     env.EXPO_PUBLIC_ANALYTICS_ENABLED?.trim().toLowerCase() !== 'false' &&
     url !== '' &&
     apiKey !== '';

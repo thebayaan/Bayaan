@@ -114,7 +114,7 @@ describe('QF event queue', () => {
     });
   });
 
-  it('detaches the account and clears the events on opt-out, keeping request counters', () => {
+  it('detaches the account and clears events and request counters on opt-out', () => {
     const storage = memoryStorage();
     const queue = createQfEventQueue(storage, () => T0);
     queue.enqueue(event(1), 'acct');
@@ -124,10 +124,7 @@ describe('QF event queue', () => {
     queue.clear();
     expect(queue.size()).toBe(0);
     expect(storage.getAllKeys().filter(k => k.startsWith('q:'))).toEqual([]);
-    // Opting back in on the same page must not reuse batch_ordering_id 1.
-    expect(storage.getAllKeys().filter(k => k.startsWith('o:'))).toHaveLength(
-      1,
-    );
+    expect(storage.getAllKeys()).toEqual([]);
   });
 
   it('prunes request counters of sessions with nothing queued', () => {

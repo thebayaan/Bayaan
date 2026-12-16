@@ -19,6 +19,7 @@ import {
 import {
   currentSessionId,
   getOrCreateAnonymousId,
+  resetIdentity,
   startNextPage,
   touchSession,
   type QfKeyValueStorage,
@@ -124,6 +125,7 @@ export function createQfAnalyticsClient(
   const undecided: {event: QfEnvelope; account: string | null | undefined}[] =
     [];
   let inFlight: Promise<void> | null = null;
+  let requests = new AbortController();
   let failures = 0;
   let nextAttemptAt = 0;
   /** Halved on each 413, back to the maximum after a delivery. */
@@ -218,7 +220,7 @@ export function createQfAnalyticsClient(
     return fitting;
   }
 
-  async function sendQueued(): Promise<void> {
+  async function sendQueued(signal: AbortSignal): Promise<void> {
     while (canSend() && queue && transport) {
       const batch = withinRequestLimit(queue.peekBatch(maxPerRequest));
       if (batch.length === 0) {
@@ -234,7 +236,7 @@ export function createQfAnalyticsClient(
       if (account) {
         const session = await deps.getSession().catch(() => null);
         // An opt-out meanwhile cleared the queue: send nothing more.
-        if (!canSend()) return;
+        if (signal.aborted || !canSend()) return;
         if (session?.accountId === account) sessionToken = session.token;
       }
       queue.freeze(batch);
@@ -242,7 +244,10 @@ export function createQfAnalyticsClient(
       const outcome = await transport.send(
         {sent_at: deps.now(), events: batch.map(record => record.event)},
         sessionToken ?? deps.apiKey,
+        signal,
       );
+      // A late response cannot affect the queue after a new opt-in.
+      if (signal.aborted) return;
       switch (outcome.kind) {
         case 'accepted':
           // Rejected events (`duplicate` included, which the relay already
@@ -296,13 +301,15 @@ export function createQfAnalyticsClient(
 
   function flush(): Promise<void> {
     if (inFlight) return inFlight;
-    inFlight = sendQueued()
+    const {signal} = requests;
+    inFlight = sendQueued(signal)
       .catch(error => {
+        if (signal.aborted) return;
         if (__DEV__) console.warn('[QfAnalytics] Send failed', error);
         backOff();
       })
       .finally(() => {
-        inFlight = null;
+        if (!signal.aborted) inFlight = null;
       });
     return inFlight;
   }
@@ -319,11 +326,20 @@ export function createQfAnalyticsClient(
   function consentChanged(): void {
     const consent = deps.getConsent();
     if (consent === 'denied') {
+      if (!queue || requests.signal.aborted) return;
+      requests.abort();
+      inFlight = null;
       undecided.length = 0;
-      queue?.clear();
+      failures = nextAttemptAt = 0;
+      maxPerRequest = MAX_EVENTS_PER_REQUEST;
+      lastPathname = null;
+      queue.clear();
+      resetIdentity(deps.storage, deps.now(), deps.randomInt);
       return;
     }
-    if (consent !== 'granted' || undecided.length === 0) return;
+    if (consent !== 'granted') return;
+    if (requests.signal.aborted) requests = new AbortController();
+    if (undecided.length === 0) return;
     const current = deps.getSignedInAccountId();
     // Held while the sign-in was restoring: they wait for its outcome.
     if (current === undefined && undecided.some(e => e.account === undefined))
@@ -353,8 +369,8 @@ export function createQfAnalyticsClient(
     start(appActive) {
       if (started || !queue) return;
       started = true;
-      // Created once, on the first launch with analytics on.
-      getOrCreateAnonymousId(deps.storage, deps.now(), deps.randomInt);
+      if (deps.getConsent() !== 'denied')
+        getOrCreateAnonymousId(deps.storage, deps.now(), deps.randomInt);
       setAppActive(appActive);
       consentChanged();
       timer = setInterval(() => {

@@ -3,12 +3,17 @@ import {readQfAnalyticsConfig} from '../qfAnalyticsConfig';
 import {routeFromSegments} from '../qfRoutes';
 
 const ON = {
-  EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED: 'true',
   EXPO_PUBLIC_BAYAAN_API_KEY: 'byn_key',
 };
 
 describe('readQfAnalyticsConfig', () => {
-  it('is on only with the flag, an API and its key', () => {
+  it('defaults to on with an API and key unless explicitly disabled', () => {
+    expect(
+      readQfAnalyticsConfig(
+        {...ON, EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED: 'false'},
+        'https://api.example.test',
+      ).enabled,
+    ).toBe(false);
     expect(readQfAnalyticsConfig(ON, 'https://api.example.test')).toEqual({
       enabled: true,
       apiUrl: 'https://api.example.test',

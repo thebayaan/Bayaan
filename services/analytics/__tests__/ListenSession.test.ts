@@ -1,4 +1,3 @@
-// @ai-generated
 import {ListenSession, ListenSessionEvents} from '../ListenSession';
 
 const TRACK = {
@@ -16,7 +15,7 @@ let session: ListenSession;
 /** The event names in order, without the totals. */
 function sent(): string[] {
   return Object.entries(events)
-    .filter(([name]) => name !== 'listened')
+    .filter(([name]) => name !== 'listeningChanged')
     .flatMap(([name, mock]) =>
       mock.mock.invocationCallOrder.map(order => ({name, order})),
     )
@@ -24,8 +23,14 @@ function sent(): string[] {
     .map(({name}) => name);
 }
 
+function segments(): number[] {
+  return events.listeningChanged.mock.calls.flatMap(([change]) =>
+    change.playing ? [] : [change.listenedMs],
+  );
+}
+
 function totals(): number {
-  return events.listened.mock.calls.reduce((sum, [ms]) => sum + ms, 0);
+  return segments().reduce((sum, ms) => sum + ms, 0);
 }
 
 function at(positionMs: number, didJustFinish = false) {
@@ -40,7 +45,8 @@ beforeEach(() => {
     resumed: jest.fn(),
     completed: jest.fn(),
     skipped: jest.fn(),
-    listened: jest.fn(),
+    listeningChanged: jest.fn(),
+    rateChanged: jest.fn(),
   };
   session = new ListenSession(events, () => now);
 });
@@ -227,9 +233,7 @@ describe('end', () => {
       listened_ms: 99_000,
       completion_pct: 100,
     });
-    expect(events.listened.mock.calls.map(([ms]) => ms)).toEqual([
-      50_000, 49_000,
-    ]);
+    expect(segments()).toEqual([50_000, 49_000]);
   });
 
   it('skipped closes the open segment and sends the listened time', () => {
@@ -280,30 +284,24 @@ describe('end', () => {
   });
 });
 
-// @ai-start
-describe('segmentOpened', () => {
-  it('pairs every opened segment with one listened', () => {
-    const segmentOpened = jest.fn();
-    const withHook = new ListenSession({...events, segmentOpened}, () => now);
-    withHook.start(TRACK, 0);
-    expect(segmentOpened).toHaveBeenCalledWith(TRACK);
+describe('listeningChanged', () => {
+  it('reports each transition once, even when playback stalls without pausing', () => {
+    session.playingChanged(true, {...at(0), isBuffering: true});
+    session.start(TRACK, 0);
+    expect(events.listeningChanged).not.toHaveBeenCalled();
+    session.playingChanged(true, at(0));
+    session.playingChanged(true, at(0));
     now += 5000;
-    withHook.playingChanged(false, at(5000));
-    withHook.playingChanged(true, at(5000));
-    now += 5000;
-    withHook.end('skipped', {direction: 'next', positionMs: 10_000});
-    expect(segmentOpened).toHaveBeenCalledTimes(2);
-    expect(events.listened).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not open a segment while the player buffers', () => {
-    const segmentOpened = jest.fn();
-    const withHook = new ListenSession({...events, segmentOpened}, () => now);
-    withHook.playingChanged(true, {...at(0), isBuffering: true});
-    withHook.start(TRACK, 0);
-    expect(segmentOpened).not.toHaveBeenCalled();
-    withHook.playingChanged(true, at(0));
-    expect(segmentOpened).toHaveBeenCalledTimes(1);
+    session.playingChanged(true, {...at(5000), isBuffering: true});
+    now += 10_000;
+    session.playingChanged(true, at(5000));
+    now += 3000;
+    session.end('replaced');
+    expect(events.listeningChanged.mock.calls).toEqual([
+      [{playing: true, track: TRACK}],
+      [{playing: false, track: TRACK, listenedMs: 5000}],
+      [{playing: true, track: TRACK}],
+      [{playing: false, track: TRACK, listenedMs: 3000}],
+    ]);
   });
 });
-// @ai-end

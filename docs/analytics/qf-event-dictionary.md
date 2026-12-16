@@ -15,11 +15,12 @@ adds `user_id`, `geo_country`, `clock_offset_ms`, `device_category` and
 `device_operating_system`, and forwards them to the QF Analytics Events API.
 The app holds no QF credentials.
 
-- **On/off.** Off unless `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED=true` and a
-  Bayaan API URL and API key are configured. The global
+- **On/off.** On by default with a Bayaan API URL and key.
+  `EXPO_PUBLIC_BAYAAN_QF_ANALYTICS_ENABLED=false`, the global
   `EXPO_PUBLIC_ANALYTICS_ENABLED=false` and the Settings → Privacy opt-out
   (the same switch as PostHog) turn it off; opting out clears the unsent
-  queue. Until the saved opt-out choice has loaded, events wait in memory.
+  queue, aborts pending requests, ends the session and rotates the anonymous ID.
+  Until the saved opt-out choice has loaded, events wait in memory.
 - **Credential.** One per request in `Authorization: Bearer`: the Bayaan QF
   session for events that happened while signed in, the Bayaan API key for
   the rest. Signed-in status is recorded when the event happens (§4.2), and a
@@ -49,7 +50,7 @@ The app holds no QF credentials.
 | `engagement_time_msec` | Milliseconds the app was in the foreground (`AppState` `active`) since the previous event on this screen; 0 for a `page_view` and for the first event of a session. |
 
 `anonymous_id` is created on the first launch with analytics on, in the
-standard format, and kept in app storage (MMKV) until the app is uninstalled.
+standard format, and kept in app storage (MMKV) until opt-out or uninstall.
 `session_id` is the session start in Unix seconds. `occurred_at` has
 milliseconds and is strictly increasing within a launch.
 
@@ -125,9 +126,8 @@ Version 1 (2026-12-10) for each.
 | `share_dismissed` | Closed the share sheet without sharing. | When iOS reports a dismissal | as `share_clicked` |
 
 Where: every link share (`utils/shareUtils.ts`): surah, reciter, recitation,
-mushaf page, adhkar. Version 1 (2026-12-10). **Notes:** Android reports a
-share whenever its sheet closes, so on Android `share` means the sheet closed
-(shared or dismissed) and there is no `share_dismissed`. Verse image and text
+mushaf page, adhkar. Version 1 (2026-12-10). **Notes:** Android only sends
+`share_clicked` because the system cannot distinguish sharing from dismissal. Verse image and text
 shares from the verse sheet are not wired yet (proposed).
 
 ### Account
@@ -176,9 +176,7 @@ revokes sends no `sign_out`.
 1. `page_location` for an app: is `bayaan://<route pattern>` acceptable?
 2. Background listening: count it (as here) or follow the web rule?
 3. Facing pages: one reading bucket (as here) or `screen_time_sample`?
-4. `share` on Android cannot tell a share from a dismissal: keep it, or send
-   only `share_clicked` there?
-5. Do you want adhkar and recitation-practice events?
+4. Do you want adhkar and recitation-practice events?
 
 ## Release log
 

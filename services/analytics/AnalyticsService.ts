@@ -40,8 +40,8 @@ import {
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
-import {ListenSession} from './ListenSession'; // @ai
-import {qfAnalytics} from './qf'; // @ai
+import {ListenSession, type ListenSessionEvents} from './ListenSession';
+import {createListenSessionEvents} from './listenSessionSinks';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 
 function isAnalyticsEnabled(): boolean {
@@ -64,13 +64,14 @@ function isConsentGranted(): boolean {
 
 class AnalyticsServiceImpl {
   private posthog: PostHog | null = null;
-  private deviceId: string = '';
-  private enabled: boolean = true;
+  private deviceId = '';
+  private enabled = true;
   private meaningfulListenTracker: MeaningfulListenTracker;
-  /** The listening session of the current track. @ai */
+  private readonly listenEvents: ListenSessionEvents;
+  /** The listening session of the current track. */
   readonly listenSession: ListenSession;
   private sessionStartTime: number = Date.now();
-  private sessionListenMs: number = 0;
+  private sessionListenMs = 0;
   // @ai-start
   /**
    * True after a real background, until the next app_opened. A launch that
@@ -86,43 +87,27 @@ class AnalyticsServiceImpl {
         this.trackMeaningfulListen(props);
       },
     );
-    // @ai-start
-    // The QF sink (qfAnalytics.listening) takes the same session events.
-    const qf = qfAnalytics.listening;
-    this.listenSession = new ListenSession({
-      started: props => {
-        this.trackPlaybackStarted(props);
-        qf.started(props);
-      },
-      paused: props => {
-        this.trackPlaybackPaused(props);
-        qf.paused(props);
-      },
-      resumed: props => {
-        this.trackPlaybackResumed(props);
-        qf.resumed(props);
-      },
-      completed: props => {
-        this.trackPlaybackCompleted(props);
-        qf.completed(props);
-      },
-      skipped: props => {
-        this.trackPlaybackSkipped(props);
-        qf.skipped(props);
-      },
-      segmentOpened: track => qf.segmentOpened(track),
-      listened: (ms, track) => {
-        qf.segmentClosed();
+    this.listenEvents = createListenSessionEvents({
+      started: props => this.trackPlaybackStarted(props),
+      paused: props => this.trackPlaybackPaused(props),
+      resumed: props => this.trackPlaybackResumed(props),
+      completed: props => this.trackPlaybackCompleted(props),
+      skipped: props => this.trackPlaybackSkipped(props),
+      rateChanged: props =>
+        this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props}),
+      listeningChanged: change => {
+        if (change.playing) return;
+        const {track, listenedMs} = change;
         localAggregationStore.addListeningTime(
           localAggregationStore.getToday(),
-          ms,
+          listenedMs,
           String(track.surahId),
           track.reciterId,
         );
-        this.sessionListenMs += ms;
+        this.sessionListenMs += listenedMs;
       },
     });
-    // @ai-end
+    this.listenSession = new ListenSession(this.listenEvents);
     // Keep the live PostHog instance in lock-step with the consent flag so a
     // caller can never desync the SDK from the store: any change to
     // `analyticsEnabled` (e.g. the Settings → Privacy toggle) pushes straight
@@ -258,8 +243,7 @@ class AnalyticsServiceImpl {
   }
 
   trackRateChanged(props: RateChangedProps): void {
-    this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props});
-    qfAnalytics.listening.rateChanged(props.new_rate); // @ai
+    this.listenEvents.rateChanged(props);
   }
 
   trackQueueModified(props: QueueModifiedProps): void {

@@ -5,6 +5,7 @@ import {
   PlaybackResumedProps,
   PlaybackSkippedProps,
   PlaybackStartedProps,
+  RateChangedProps,
 } from './events';
 
 /** A stop this close to the end of the track is the track end, not a pause. */
@@ -26,16 +27,19 @@ export interface ListenPosition {
   isBuffering?: boolean;
 }
 
+/** Actual listening can stop and restart during a stall without a pause or resume. */
+export type ListeningChange =
+  | {playing: true; track: ListenTrack}
+  | {playing: false; track: ListenTrack; listenedMs: number};
+
 export interface ListenSessionEvents {
   started(props: PlaybackStartedProps): void;
   paused(props: PlaybackPausedProps): void;
   resumed(props: PlaybackResumedProps): void;
   completed(props: PlaybackCompletedProps): void;
   skipped(props: PlaybackSkippedProps): void;
-  /** One listened segment. Each segment comes here once, for the totals. */
-  listened(ms: number, track: ListenTrack): void;
-  /** A listened segment opened; `listened` closes it. */
-  segmentOpened?(track: ListenTrack): void;
+  listeningChanged(change: ListeningChange): void;
+  rateChanged(props: RateChangedProps): void;
 }
 
 export type ListenEndArgs =
@@ -91,7 +95,9 @@ export class ListenSession {
       source,
       position_ms: positionMs,
     });
-    if (this.segmentStartedAt > 0) this.events.segmentOpened?.(track);
+    if (this.segmentStartedAt > 0) {
+      this.events.listeningChanged({playing: true, track});
+    }
   }
 
   /**
@@ -106,7 +112,7 @@ export class ListenSession {
     if (playing && !this.buffering) {
       if (this.segmentStartedAt > 0) return;
       this.segmentStartedAt = this.now();
-      this.events.segmentOpened?.(track);
+      this.events.listeningChanged({playing: true, track});
       if (!this.paused) return;
       this.paused = false;
       this.events.resumed({
@@ -174,7 +180,7 @@ export class ListenSession {
     const ms = Math.max(0, this.now() - this.segmentStartedAt);
     this.segmentStartedAt = 0;
     this.listenedMs += ms;
-    this.events.listened(ms, track);
+    this.events.listeningChanged({playing: false, track, listenedMs: ms});
     return ms;
   }
 

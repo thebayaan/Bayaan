@@ -61,7 +61,8 @@ import {startContentWidgetSync} from '@/services/widgets/syncContentWidgets';
 import {startConfiguredWidgetSync} from '@/services/widgets/syncConfiguredWidgets';
 import {startLiveActivitySync} from '@/services/widgets/live-activity/syncLiveActivity';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
-import {qfAnalytics} from '@/services/analytics/qf'; // @ai
+import {qfAnalytics} from '@/services/analytics/qf';
+import {createAnalyticsDependencies} from '@/services/analytics/qf/appDependencies';
 import {routeFromSegments} from '@/services/analytics/qf/qfRoutes'; // @ai
 import {ExpoAudioProvider} from '@/services/audio';
 import {useShareIntent} from 'expo-share-intent';
@@ -173,7 +174,7 @@ function AnalyticsConnector(): null {
 
   // Track app foreground/background transitions
   useEffect(() => {
-    qfAnalytics.start(); // @ai idempotent
+    qfAnalytics.start(createAnalyticsDependencies);
     // @ai-start
     const subscription = AppState.addEventListener('change', state => {
       analyticsService.handleAppStateChange(state);
@@ -599,7 +600,7 @@ function RootLayout() {
                       {flex: 1, backgroundColor: theme.colors.background},
                       appLayoutDirection,
                     ]}
-                    // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                    // @ts-expect-error - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
                     overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
                     onTouchStart={recordTouch} // @ai
                   >

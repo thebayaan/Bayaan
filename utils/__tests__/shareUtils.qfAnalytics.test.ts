@@ -1,6 +1,7 @@
 // @ai-generated
 import {Platform, Share} from 'react-native';
-import {shareItemId, shareUrl} from '../shareUtils';
+import {shareUrl} from '../shareUtils';
+import {shareItemId} from '@/services/analytics/qf/shareItemId';
 
 const mockTrack = jest.fn();
 jest.mock('@/services/analytics/qf', () => ({
@@ -25,6 +26,17 @@ describe('shareItemId', () => {
 });
 
 describe('shareUrl QF events', () => {
+  it('only counts opening the Android sheet', async () => {
+    Platform.OS = 'android';
+    jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({action: Share.sharedAction, activityType: undefined});
+    await shareUrl(`${BASE}/quran/2`, 'msg');
+    expect(mockTrack.mock.calls).toEqual([
+      ['share_clicked', {content_type: 'surah', item_id: '2'}],
+    ]);
+  });
+
   it('sends share_clicked then share with the iOS activity', async () => {
     Platform.OS = 'ios';
     jest.spyOn(Share, 'share').mockResolvedValue({
@@ -46,6 +58,7 @@ describe('shareUrl QF events', () => {
   });
 
   it('sends share_dismissed when the sheet is dismissed', async () => {
+    Platform.OS = 'ios';
     jest.spyOn(Share, 'share').mockResolvedValue({
       action: Share.dismissedAction,
       activityType: undefined,

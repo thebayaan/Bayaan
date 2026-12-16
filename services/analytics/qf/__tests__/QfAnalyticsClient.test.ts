@@ -39,7 +39,12 @@ function setup(
   let hold = false;
   let id = 0;
   const send = jest.fn(
-    async (body: QfEventsRequestBody, credential: string) => {
+    async (
+      body: QfEventsRequestBody,
+      credential: string,
+      signal?: AbortSignal,
+    ) => {
+      expect(signal?.aborted).toBe(false);
       sent.push({body, json: JSON.stringify(body.events), credential});
       if (hold) await new Promise<void>(resolve => (release = resolve));
       return outcomes.shift() ?? {kind: 'accepted' as const, rejected: []};
@@ -279,17 +284,41 @@ describe('QF analytics gating', () => {
     expect(guest.sent[0].credential).toBe(API_KEY);
   });
 
-  it('keeps counting requests of a page across an opt-out and back', async () => {
+  it('rotates identity and starts a fresh session after opting back in', async () => {
     const t = setup();
     t.client.track('sign_in', {method: 'quran_foundation'});
     await t.client.flush();
+    t.advance(2000);
     t.setConsent('denied');
+    expect(t.storage.getString('session')).toBeUndefined();
+    expect(t.storage.getString('anonymous_id')).not.toBe(
+      t.sent[0].body.events[0].anonymous_id,
+    );
     t.setConsent('granted');
     t.client.track('sign_out', {method: 'quran_foundation'});
     await t.client.flush();
     expect(
       t.sent.map(s => s.body.events[0].properties.batch_ordering_id),
-    ).toEqual([1, 2]);
+    ).toEqual([1, 1]);
+    expect(t.sent[1].body.events[0].session_id).not.toBe(
+      t.sent[0].body.events[0].session_id,
+    );
+  });
+
+  it('aborts in-flight requests and ignores late results even after opt-in', async () => {
+    const t = setup({outcomes: [{kind: 'disabled'}]});
+    t.holdRequests();
+    t.client.track('sign_in', {method: 'quran_foundation'});
+    const pending = t.client.flush();
+    t.setConsent('denied');
+    expect(t.send.mock.calls[0][2]?.aborted).toBe(true);
+    t.setConsent('granted');
+    t.releaseRequest();
+    await pending;
+    t.client.track('sign_out', {method: 'quran_foundation'});
+    await t.client.flush();
+    expect(t.sent).toHaveLength(2);
+    expect(t.sent[1].body.events.map(e => e.name)).toEqual(['sign_out']);
   });
 
   it('sends and saves nothing when the opt-out comes while the session loads', async () => {
@@ -298,6 +327,7 @@ describe('QF analytics gating', () => {
     t.client.track('sign_out', {method: 'quran_foundation'});
     const flushing = t.client.flush();
     t.setConsent('denied');
+    t.setConsent('granted');
     await flushing;
     expect(t.send).not.toHaveBeenCalled();
     expect(t.storage.getAllKeys().filter(k => k.startsWith('q:'))).toEqual([]);

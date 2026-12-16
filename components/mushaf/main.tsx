@@ -59,8 +59,7 @@ import {SURAHS} from '@/data/surahData';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
-import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
-import {qfAnalytics} from '@/services/analytics/qf'; // @ai
+import {readerPresence} from '@/services/mushaf/readerPresence';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 // @ai-start
 import {
@@ -959,18 +958,15 @@ export default function MushafViewer({
   // Reading under another screen pushed over the reader isn't credited.
   const readerFocused = useIsFocused();
   useEffect(() => {
-    qfActivityDayTracker.setReaderFocused(readerFocused);
-    qfAnalytics.reading.setReaderFocused(readerFocused); // @ai
+    readerPresence.setReaderFocused(readerFocused);
   }, [readerFocused]);
 
   // Track initial page + start page_read timer on mount
   useEffect(() => {
     trackPageChange(initialPage);
-    qfActivityDayTracker.showPages([initialPage]);
-    qfAnalytics.reading.showPages([initialPage]); // @ai
+    readerPresence.showPages([initialPage]);
     return () => {
-      qfActivityDayTracker.stop();
-      qfAnalytics.reading.stop(); // @ai
+      readerPresence.stop();
       // Session ended on unmount
       if (pageReadTimerRef.current) {
         clearTimeout(pageReadTimerRef.current);
@@ -1150,8 +1146,7 @@ export default function MushafViewer({
       setCurrentPage(page);
       useMushafPlayerStore.setState({currentPage: page});
       trackPageChange(page);
-      qfActivityDayTracker.showPages(shownPages);
-      qfAnalytics.reading.showPages(shownPages); // @ai
+      readerPresence.showPages(shownPages);
       const surahId = digitalKhattDataService.initialized
         ? digitalKhattDataService.getPageToSurah()[page]
         : undefined;
@@ -1481,8 +1476,7 @@ export default function MushafViewer({
         setCurrentPage(page);
         useMushafPlayerStore.setState({currentPage: page});
         trackPageChange(page);
-        qfActivityDayTracker.showPages([page]);
-        qfAnalytics.reading.showPages([page]); // @ai
+        readerPresence.showPages([page]);
         const surahId = pageToSurah[page];
         if (surahId) {
           useMushafSettingsStore.getState().updateActiveChain(surahId, page);
