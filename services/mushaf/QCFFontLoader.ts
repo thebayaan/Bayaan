@@ -76,8 +76,8 @@ class QCFFontLoader {
   private fallbackFaces = new Map<string, SkTypeface>();
   private inFlight = new Map<string, Promise<SkTypeface>>();
   private downloads = new Map<string, Promise<string>>();
-  // Retry QUL on the next launch, not for each variant or prefetch.
-  private qulFailures = new Map<number, unknown>();
+  // Share one retry window across variants and prefetches.
+  private qulFailures = new Map<number, {error: unknown; retryAt: number}>();
   private dirEnsured = false;
   private olderFonts: Promise<Map<number, string[]>> | null = null;
   /** Loads in progress, by page (an older file in use is not deleted). */
@@ -120,6 +120,8 @@ class QCFFontLoader {
     if (!Number.isInteger(page) || page < 1 || page > TOTAL_PAGES) {
       throw new Error(`QCF font: page ${page} out of range`);
     }
+    const failure = this.qulFailures.get(page);
+    if (failure && Date.now() >= failure.retryAt) this.clearFallback(page);
     const ready = this.getTypeface(page, variant);
     if (ready) return ready;
     const family = qcfFontFamilyForPage(page, variant);
@@ -139,6 +141,13 @@ class QCFFontLoader {
       if (p >= 1 && p <= TOTAL_PAGES && !this.isReady(p, variant)) {
         this.ensure(p, variant).catch(() => undefined);
       }
+    }
+  }
+
+  private clearFallback(page: number): void {
+    if (!this.qulFailures.delete(page)) return;
+    for (const family of this.fallbackFaces.keys()) {
+      if (family.startsWith(`p${page}-`)) this.fallbackFaces.delete(family);
     }
   }
 
@@ -166,16 +175,16 @@ class QCFFontLoader {
         const localUri = await this.downloadIfNeeded(page);
         typeface = await this.makeTypeface(page, variant, localUri);
         fromCurrent = true;
-        if (this.qulFailures.delete(page)) {
-          for (const family of this.fallbackFaces.keys()) {
-            if (family.startsWith(`p${page}-`))
-              this.fallbackFaces.delete(family);
-          }
-        }
+        this.clearFallback(page);
       } catch (error) {
         const older = (await this.olderFontsByPage()).get(page)?.[0];
         if (QUL_PAGES.has(page)) {
-          this.qulFailures.set(page, error);
+          if (!this.qulFailures.has(page)) {
+            this.qulFailures.set(page, {
+              error,
+              retryAt: Date.now() + 5 * 60_000,
+            });
+          }
           typeface = await this.loadFallback(page, variant, older, error);
           this.fallbackFaces.set(qcfFontFamilyForPage(page, variant), typeface);
           return typeface;
@@ -269,7 +278,8 @@ class QCFFontLoader {
   ): Promise<string> {
     const info = await FileSystem.getInfoAsync(localUri);
     if (info.exists && info.size && info.size > 0) return localUri;
-    if (qul && this.qulFailures.has(page)) throw this.qulFailures.get(page);
+    const failure = qul && this.qulFailures.get(page);
+    if (failure) throw failure.error;
 
     await this.ensureLocalDir();
 

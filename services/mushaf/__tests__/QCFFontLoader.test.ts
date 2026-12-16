@@ -198,6 +198,24 @@ describe('Mushaf 1440 font variants', () => {
     expect(next.deleted()).toContain(fallbackUri);
   });
 
+  it('retries QUL in the same session after five minutes', async () => {
+    const {fs, loader} = loaderWithFiles([older]);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+    try {
+      fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+      await loader.ensure(55, 'v4');
+      clock.mockReturnValue(299_999);
+      await loader.ensure(55, 'v4-dark');
+      expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(300_000);
+      await loader.ensure(55, 'v4');
+      expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+      expect(loader.isReady(55, 'v4-dark')).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('uses the offline copy until a current file supersedes every fallback variant', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles([older]);
     fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
