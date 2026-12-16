@@ -44,8 +44,7 @@ export interface AppStateDocumentApi<C extends DocumentCollection> {
   ): Promise<string>;
 }
 
-export interface QfLibrarySyncApi
-  extends AppStateDocumentApi<LibraryCollection> {
+export interface QfLibrarySyncApi extends AppStateDocumentApi<LibraryCollection> {
   deleteLibrary(
     sessionToken: string,
     input: {
@@ -84,6 +83,11 @@ export interface QfLibrarySyncInput {
   accountId: string;
   sessionToken: string;
   isCurrent: () => boolean;
+}
+
+export interface QfLibraryRoundInput extends QfLibrarySyncInput {
+  /** Unlike owned writes, prompts and publications require the same active epoch. */
+  isUiCurrent: () => boolean;
 }
 
 export interface QfLibrarySyncResult {

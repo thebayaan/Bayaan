@@ -623,8 +623,13 @@ describe('SQLite push recovery store', () => {
     name: string,
     transport: QfSyncTransport,
   ) {
-    const {database, sync, SqliteQfSyncPullStore, IntegratedCoordinator} =
-      await createServices(name);
+    const {
+      database,
+      sync,
+      annotations,
+      SqliteQfSyncPullStore,
+      IntegratedCoordinator,
+    } = await createServices(name);
     const {
       QfSyncLifecycle,
     }: typeof import('@/services/sync/qfSyncLifecycle') = require('@/services/sync/qfSyncLifecycle');
@@ -653,7 +658,7 @@ describe('SQLite push recovery store', () => {
       getReadingIntentRevision: () => 0,
       beginAnnotationScopeHandoff: async () => undefined,
     });
-    return {database, sync, lifecycle, store};
+    return {database, sync, annotations, lifecycle, store};
   }
 
   const foreground = {
@@ -733,6 +738,63 @@ describe('SQLite push recovery store', () => {
     expect(pull).toHaveBeenCalledTimes(1);
     await database.close();
   }, 30_000);
+
+  it('shows a bookmark pulled while going offline without another cycle', async () => {
+    const transport = new RecoveryTransport();
+    const {database, lifecycle, annotations, store} =
+      await lifecycleWithTransport('offline-pull.db', transport);
+    const {
+      useVerseAnnotationsStore,
+    }: typeof import('@/store/verseAnnotationsStore') = require('@/store/verseAnnotationsStore');
+    const {
+      verseAnnotationService,
+    }: typeof import('@/services/verse-annotations/VerseAnnotationService') = require('@/services/verse-annotations/VerseAnnotationService');
+    const read = jest
+      .spyOn(verseAnnotationService, 'getAnnotationsForSurah')
+      .mockImplementation(surah =>
+        annotations.getAnnotationsForSurahInOwnerScope(
+          `qf:${accountId}`,
+          surah,
+        ),
+      );
+    const offline = {...foreground, online: false};
+    lifecycle.updateContext(offline);
+    await lifecycle.waitForIdle();
+    await useVerseAnnotationsStore.getState().loadAnnotationsForSurah(2);
+    expect(useVerseAnnotationsStore.getState().bookmarkedVerseKeys.size).toBe(
+      0,
+    );
+    read.mockClear();
+    jest.spyOn(transport, 'pull').mockImplementationOnce(async () => {
+      lifecycle.updateContext(offline);
+      return {
+        lastMutationAt: 7002,
+        page: 1,
+        limit: 1000,
+        total: 1,
+        hasMore: false,
+        mutations: [
+          {
+            resource: 'BOOKMARK',
+            type: 'CREATE',
+            resourceId: 'b',
+            timestamp: 7002,
+            data: {key: 2, verseNumber: 255, type: 'ayah'},
+          },
+        ],
+      };
+    });
+    lifecycle.updateContext(foreground);
+    await lifecycle.waitForIdle();
+    expect(await store.getStoredHead(accountId)).toBe(7002);
+    expect(
+      useVerseAnnotationsStore.getState().bookmarkedVerseKeys.has('2:255'),
+    ).toBe(true);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(transport.events).toEqual(['pull:metadata']);
+    read.mockRestore();
+    await database.close();
+  });
 
   it('commits an in-flight note push across background and foreground without recovery', async () => {
     const transport = new RecoveryTransport();
