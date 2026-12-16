@@ -619,31 +619,24 @@ async function createRemoteBackedNote(
 }
 
 describe('SQLite push recovery store', () => {
-  // This first integration case cold-loads the lifecycle and migrates SQLite
-  // on CI. The sign-out deadline itself is already expired when stop runs.
-  it('discards a pull response arriving after stop and account purge', async () => {
+  async function lifecycleWithTransport(
+    name: string,
+    transport: QfSyncTransport,
+  ) {
     const {database, sync, SqliteQfSyncPullStore, IntegratedCoordinator} =
-      await createServices('late-pull.db');
+      await createServices(name);
     const {
       QfSyncLifecycle,
     }: typeof import('@/services/sync/qfSyncLifecycle') = require('@/services/sync/qfSyncLifecycle');
     const store = new SqliteQfSyncPullStore(database);
     await seedHead(database, 7001);
-    let started!: () => void;
-    const pending = new Promise<void>(resolve => {
-      started = resolve;
-    });
-    let respond!: (page: BayaanSyncPullPage) => void;
-    const pull = jest.fn().mockImplementationOnce(
-      () =>
-        new Promise<BayaanSyncPullPage>(resolve => {
-          respond = resolve;
-          started();
-        }),
-    );
     const lifecycle = new QfSyncLifecycle({
       enabled: true,
-      coordinator: new IntegratedCoordinator({transport: {pull}, store}),
+      coordinator: new IntegratedCoordinator({
+        transport,
+        store,
+        pushStore: sync,
+      }),
       database: sync,
       guestImportService: {
         getOffer: jest.fn(),
@@ -660,12 +653,36 @@ describe('SQLite push recovery store', () => {
       getReadingIntentRevision: () => 0,
       beginAnnotationScopeHandoff: async () => undefined,
     });
-    lifecycle.updateContext({
-      accountId,
-      authStatus: 'authenticated',
-      appActive: true,
-      online: true,
+    return {database, sync, lifecycle, store};
+  }
+
+  const foreground = {
+    accountId,
+    authStatus: 'authenticated' as const,
+    appActive: true,
+    online: true,
+  };
+
+  // This first integration case cold-loads the lifecycle and migrates SQLite
+  // on CI. The sign-out deadline itself is already expired when stop runs.
+  it('discards a pull response arriving after stop and account purge', async () => {
+    let started!: () => void;
+    const pending = new Promise<void>(resolve => {
+      started = resolve;
     });
+    let respond!: (page: BayaanSyncPullPage) => void;
+    const pull = jest.fn().mockImplementationOnce(
+      () =>
+        new Promise<BayaanSyncPullPage>(resolve => {
+          respond = resolve;
+          started();
+        }),
+    );
+    const {database, sync, lifecycle} = await lifecycleWithTransport(
+      'late-pull.db',
+      {pull, push: jest.fn()},
+    );
+    lifecycle.updateContext(foreground);
     await pending;
     await lifecycle.stop(Date.now());
     await sync.purgeAccountData(accountId);
@@ -716,6 +733,54 @@ describe('SQLite push recovery store', () => {
     expect(pull).toHaveBeenCalledTimes(1);
     await database.close();
   }, 30_000);
+
+  it('commits an in-flight note push across background and foreground without recovery', async () => {
+    const transport = new RecoveryTransport();
+    transport.pullHead = 7001;
+    const {database, sync, lifecycle, store} = await lifecycleWithTransport(
+      'foreground-push.db',
+      transport,
+    );
+    await sync.addNote({
+      accountId,
+      verseKey: '2:255',
+      surahNumber: 2,
+      ayahNumber: 255,
+      content: 'Private reflection',
+    });
+    const reconcile = jest.spyOn(sync, 'reconcileUncertainOperations');
+    const push = jest
+      .spyOn(transport, 'push')
+      .mockImplementation(async (_, request) => {
+        lifecycle.updateContext({...foreground, appActive: false});
+        lifecycle.updateContext(foreground);
+        transport.pullHead = 7002;
+        return {
+          lastMutationAt: 7002,
+          mutations: [
+            {
+              ...request.mutations[0],
+              resourceId: 'remote-note',
+              timestamp: 7002,
+            } as BayaanSyncMutation,
+          ],
+        };
+      });
+    lifecycle.updateContext(foreground);
+    await lifecycle.waitForIdle();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(await sync.getOutboxEntries(accountId)).toEqual([]);
+    expect(await store.getStoredHead(accountId)).toBe(7002);
+    expect(reconcile).not.toHaveBeenCalled();
+    // Initial sync and normal foreground sync, no third pull for recovery.
+    expect(transport.events).toEqual([
+      'pull:page',
+      'pull:metadata',
+      'pull:page',
+      'pull:metadata',
+    ]);
+    await database.close();
+  });
 
   it.each([
     'mixed',

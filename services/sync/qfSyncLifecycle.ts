@@ -161,6 +161,8 @@ export class QfSyncLifecycle {
   ) => Promise<void>;
   private context: QfSyncLifecycleContext | null = null;
   private epoch = 0;
+  // Availability changes supersede scheduling and UI work, not owned writes.
+  private ownership = 0;
   private stopped = false;
   private currentRun: Promise<void> | null = null;
   private readonly maintenanceTasks = new Set<Promise<void>>();
@@ -201,7 +203,10 @@ export class QfSyncLifecycle {
     const epoch = this.epoch;
     this.rerunRequested = false;
     this.cancelRetry();
-    if (accountChanged) this.remoteFailureCount = 0;
+    if (accountChanged) {
+      this.ownership += 1;
+      this.remoteFailureCount = 0;
+    }
 
     const annotationHandoff = accountChanged
       ? this.beginAnnotationScopeHandoff(previousAccount)
@@ -354,6 +359,7 @@ export class QfSyncLifecycle {
     );
     this.stopped = true;
     this.epoch += 1;
+    this.ownership += 1;
     this.rerunRequested = false;
     this.cancelRetry();
     this.trackAnnotationHandoff(annotationHandoff);
@@ -381,6 +387,7 @@ export class QfSyncLifecycle {
   }
 
   private async runCycle(accountId: string, epoch: number): Promise<void> {
+    const ownership = this.ownership;
     const startedAt = this.now();
     this.setForCurrent(epoch, accountId, {
       status: 'syncing',
@@ -399,7 +406,7 @@ export class QfSyncLifecycle {
       const input = {
         accountId,
         sessionToken: session.token,
-        isCurrent: () => this.isCurrent(epoch, accountId),
+        isCurrent: () => this.ownership === ownership,
       };
       const readingIntentRevision =
         this.options.getReadingIntentRevision(accountId);
