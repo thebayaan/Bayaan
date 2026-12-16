@@ -136,6 +136,7 @@ export async function installResource(
       // A fresh install must be able to notify again if it is withdrawn later.
       withdrawal_notified: false,
     });
+    installer.onInstalled?.();
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
     await recordFailure(
@@ -234,7 +235,6 @@ async function applyRow(
   entry: ManifestEntry | undefined,
   onWifi: () => Promise<boolean>,
 ): Promise<void> {
-  if (!entry && installer.retainIfAbsent) return;
   if (!entry || entry.status === 'withdrawn') {
     // Withdrawals are retried on every check, ignoring backoff, so removal is never delayed.
     await purge(deps, installer, row, entry);
@@ -362,7 +362,10 @@ export async function runContentCheck(
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
     try {
-      await applyRow(deps, installer, row, entries.get(row.key), onWifi);
+      const entry = entries.get(row.key);
+      if (!entry && (await installer.retainIfAbsent?.(row.key, manifest)))
+        continue;
+      await applyRow(deps, installer, row, entry, onWifi);
     } catch (error) {
       // One failing row must not block the others; it retries via its backoff.
       await recordFailure(

@@ -92,7 +92,9 @@ export interface InstallOutcome {
 export interface ContentInstaller {
   kind: ContentKind;
   // Reconcile missing keys separately. Explicit withdrawals still apply.
-  retainIfAbsent?: boolean;
+  retainIfAbsent?(key: string, manifest: Manifest): Promise<boolean>;
+  // Refresh readers only once the registry confirms the install.
+  onInstalled?(): void;
   supportsSchemaVersion(version: number): boolean;
   install(
     key: string,

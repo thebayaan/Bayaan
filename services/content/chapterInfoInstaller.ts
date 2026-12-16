@@ -9,11 +9,14 @@ import type {
 import {
   chapterLanguageOrder,
   chapterOffers,
+  supportsChapters,
   type ChapterInfo,
 } from './chapterInfo';
 import {keyFor} from './contentKeys';
 import {contentLanguageName} from './contentLanguage';
+import {createSqliteContentRegistry} from './contentRegistry';
 
+const registry = createSqliteContentRegistry();
 let opening: Promise<SQLite.SQLiteDatabase> | undefined;
 async function open() {
   const db = await SQLite.openDatabaseAsync('chapter-info.db');
@@ -23,16 +26,20 @@ async function open() {
     );
     if (version && version.user_version < 2) {
       await withQfSyncTransaction(db, async txn => {
-        if (version.user_version === 1) {
-          await txn.runAsync(
-            'ALTER TABLE chapter_infos ADD COLUMN language TEXT',
-          );
-        } else {
-          await txn.runAsync(`CREATE TABLE chapter_infos (
+        if (version.user_version === 0) {
+          await txn.runAsync(`CREATE TABLE IF NOT EXISTS chapter_infos (
             resource_key TEXT NOT NULL, chapter_id INTEGER NOT NULL,
             text TEXT NOT NULL, source TEXT NOT NULL, direction TEXT NOT NULL,
             language TEXT NOT NULL, PRIMARY KEY (resource_key, chapter_id))`);
         }
+        // The first unversioned build already created the table.
+        const columns = await txn.getAllAsync<{name: string}>(
+          'PRAGMA table_info(chapter_infos)',
+        );
+        if (!columns.some(column => column.name === 'language'))
+          await txn.runAsync(
+            'ALTER TABLE chapter_infos ADD COLUMN language TEXT',
+          );
         await txn.runAsync('PRAGMA user_version = 2');
       });
     }
@@ -57,18 +64,30 @@ export function onChapterChange(listener: () => void) {
   };
 }
 
-// v1 stored no language. Only label a copy when the catalog identifies it.
+// v1 kept the metadata for replaced editions in the registry's cached manifest.
+function catalogLanguage(manifest: Manifest | null, key: string) {
+  const entry = manifest?.resources.find(item => item.key === key);
+  const language = contentLanguageName(entry?.meta?.language);
+  if (language || !manifest || !('chapterFallbacks' in manifest))
+    return language;
+  const fallback = Array.isArray(manifest.chapterFallbacks)
+    ? manifest.chapterFallbacks.find(item => item?.key === key)
+    : undefined;
+  const name = fallback?.meta?.language;
+  return typeof name === 'string' ? contentLanguageName(name) : undefined;
+}
+
 export async function backfillChapterLanguages(manifest: Manifest | null) {
-  if (!manifest) return;
   const db = await database();
   const missing = await db.getAllAsync<{resource_key: string}>(
     'SELECT DISTINCT resource_key FROM chapter_infos WHERE language IS NULL',
   );
   if (!missing.length) return;
-  const offers = chapterOffers(manifest);
+  const cached = (await registry.getState()).manifest;
   for (const {resource_key} of missing) {
-    const entry = offers.find(item => item.key === resource_key);
-    const language = contentLanguageName(entry?.meta?.language);
+    const language =
+      catalogLanguage(manifest, resource_key) ??
+      catalogLanguage(cached, resource_key);
     if (!language) continue;
     await db.runAsync(
       'UPDATE chapter_infos SET language = ? WHERE resource_key = ? AND language IS NULL',
@@ -82,13 +101,33 @@ export async function installedChapter(
   chapter: number,
   languages: readonly string[],
 ) {
+  const [rows, {manifest}] = await Promise.all([
+    registry.list(),
+    registry.getState(),
+  ]);
+  const keys = rows
+    .filter(
+      row =>
+        row.kind === 'chapter_info' &&
+        row.version > 0 &&
+        row.installed_at !== null &&
+        !row.user_removed &&
+        !manifest?.resources.some(
+          item => item.key === row.key && item.status === 'withdrawn',
+        ),
+    )
+    .map(row => row.key);
+  if (!keys.length) return null;
   const db = await database();
   for (const language of chapterLanguageOrder(languages)) {
     if (!language) continue;
     const row = await db.getFirstAsync<ChapterInfo>(
       `SELECT text, source, direction FROM chapter_infos
-       WHERE language = ? AND chapter_id = ? ORDER BY rowid DESC LIMIT 1`,
-      [language, chapter],
+       WHERE language = ? AND chapter_id = ?
+       AND resource_key IN (${keys
+         .map(() => '?')
+         .join(',')}) ORDER BY rowid DESC LIMIT 1`,
+      [language, chapter, ...keys],
     );
     if (row) return row;
   }
@@ -143,7 +182,21 @@ export async function storedChapterKeys() {
 const DELETE = 'DELETE FROM chapter_infos WHERE resource_key = ?';
 export const chapterInfoInstaller: ContentInstaller = {
   kind: 'chapter_info',
-  retainIfAbsent: true,
+  async retainIfAbsent(key, manifest) {
+    if (!supportsChapters(manifest)) return true;
+    const row = await (
+      await database()
+    ).getFirstAsync<{language: string | null}>(
+      'SELECT language FROM chapter_infos WHERE resource_key = ? LIMIT 1',
+      [key],
+    );
+    return (
+      !!row?.language &&
+      chapterOffers(manifest).some(
+        item => contentLanguageName(item.meta?.language) === row.language,
+      )
+    );
+  },
   supportsSchemaVersion: version => version === 1,
   async install(key, envelope, meta) {
     const {rows, language} = parse(key, envelope.snapshot, meta);
@@ -156,8 +209,10 @@ export const chapterInfoInstaller: ContentInstaller = {
         );
       }
     });
-    listeners.forEach(listener => listener());
     return {name: meta?.author || meta?.name || null};
+  },
+  onInstalled() {
+    listeners.forEach(listener => listener());
   },
   async remove(key) {
     await (await database()).runAsync(DELETE, [key]);

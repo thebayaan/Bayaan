@@ -7,6 +7,10 @@ import {
   createMemoryContentRegistry,
   type ContentRegistry,
 } from '../contentRegistry';
+import {
+  resetDatabases,
+  openDatabaseAsync as mockOpenDatabase,
+} from '@/test-utils/mockExpoSqlite';
 import {kindForKey} from '../contentKeys'; // @ai
 import type {ContentInstaller, ContentKind, Manifest} from '@/types/content';
 import type {DownloadedTranslationMeta} from '@/types/translation';
@@ -57,16 +61,10 @@ jest.mock('@/i18n/language', () => ({
 jest.mock('expo-localization', () => ({
   getLocales: () => [{languageCode: 'fr'}, {languageCode: 'it'}],
 }));
-jest.mock('../chapterInfoInstaller', () => ({
-  backfillChapterLanguages: jest.fn(),
-  chapterInfoInstaller: {
-    ...jest.requireActual('../chapterInfoInstaller').chapterInfoInstaller,
-    install: jest.fn(),
-    remove: jest.fn(),
-    onWithdrawn: jest.fn(),
-  },
-  storedChapterKeys: async () => [],
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: (name: string) => mockOpenDatabase(name),
 }));
+afterEach(resetDatabases);
 // Only AppState is replaced; everything else falls through to the real module.
 jest.mock('react-native', () =>
   Object.create(jest.requireActual('react-native'), {
@@ -201,6 +199,8 @@ function ok(
 }
 
 function envelope(key: string): string {
+  const chapterId =
+    kindForKey(key) === 'chapter_info' ? Number(key.split(':')[2]) : undefined;
   return JSON.stringify({
     envelope: 1,
     key,
@@ -208,10 +208,11 @@ function envelope(key: string): string {
     source: 'qf',
     fetched_at: 'x',
     snapshot: {
-      resource_group: 'tafsirs',
-      resource_id: 1,
+      resource_group: chapterId ? 'chapter_infos' : 'tafsirs',
+      resource_id: chapterId ?? 1,
+      resource_content_id: chapterId,
       schema_version: 1,
-      records: [],
+      records: chapterId ? [{chapter_id: 1, text: key}] : [],
     },
   });
 }
@@ -633,8 +634,8 @@ it('auto-installs the Italian introductions and English fallback only when offer
   const sync = load();
   mockState.api.fetchManifest.mockResolvedValue(
     ok([
-      {...entry(it), meta: {language: 'italian'}},
-      {...entry(en), meta: {language: 'english'}},
+      {...entry(it), meta: {language: 'italian', attribution: 'Italian'}},
+      {...entry(en), meta: {language: 'english', attribution: 'English'}},
       {...entry('qf:chapter_infos:61'), meta: {language: 'urdu'}},
     ]),
   );
@@ -649,11 +650,17 @@ describe('chapter edition changes', () => {
   const old = 'qf:chapter_infos:155';
   const next = 'qf:chapter_infos:855';
   const en = 'qf:chapter_infos:58';
-  const italian = {...entry(old), meta: {language: 'italian'}};
-  const english = {...entry(en), meta: {language: 'english'}};
+  const italian = {
+    ...entry(old),
+    meta: {language: 'italian', attribution: 'Italian'},
+  };
+  const english = {
+    ...entry(en),
+    meta: {language: 'english', attribution: 'English'},
+  };
   const replacement = {
     ...entry(next, 'active', 6_000_000),
-    meta: {language: 'italian'},
+    meta: {...italian.meta, language: 'it'},
   };
 
   it('keeps the previous edition readable until a foreground on Wi-Fi installs the new pin', async () => {
@@ -686,7 +693,7 @@ describe('chapter edition changes', () => {
     const sync = load();
     const newEnglish = {
       ...entry('qf:chapter_infos:858'),
-      meta: {language: 'english'},
+      meta: english.meta,
     };
     mockState.api.fetchManifest
       .mockResolvedValueOnce(ok([italian, english]))
@@ -763,6 +770,33 @@ describe('chapter edition changes', () => {
     foreground();
     await settle();
     expect(await mockState.registry.get(old)).toBeNull();
+    expect(mockState.notify).toHaveBeenCalledWith(
+      expect.objectContaining({key: old}),
+    );
+    sync.teardownContentSync();
+  });
+
+  it('withdraws a missing language even while a wanted download is pending', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian, english]))
+      .mockResolvedValueOnce(ok([replacement]));
+    await sync.initContentSync(host);
+    mockState.network = 'cellular';
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(await mockState.registry.get(next)).toBeNull();
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    expect(await mockState.registry.get(en)).toBeNull();
+    expect(mockState.notify.mock.calls).toEqual([
+      [expect.objectContaining({key: en})],
+    ]);
+    expect(mockState.track).toHaveBeenCalledWith('withdrawn', {
+      key: en,
+      version: 3,
+      reason: 'absent',
+    });
     sync.teardownContentSync();
   });
 
