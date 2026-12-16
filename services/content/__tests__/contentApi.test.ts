@@ -36,6 +36,11 @@ function respond(body: unknown, init: ResponseInit = {}): Promise<Response> {
 describe('isManifest', () => {
   it('accepts a valid manifest and rejects malformed ones', () => {
     expect(isManifest(manifest)).toBe(true);
+    expect(isManifest({...manifest, kinds: ['chapter_info', 'future']})).toBe(
+      true,
+    );
+    expect(isManifest({...manifest, kinds: 'chapter_info'})).toBe(false);
+    expect(isManifest({...manifest, kinds: [false]})).toBe(false);
     expect(isManifest({...manifest, format: 2})).toBe(false);
     expect(isManifest({...manifest, resources: 'x'})).toBe(false);
     expect(isManifest({...manifest, resources: [{key: 'k'}]})).toBe(false);
@@ -77,6 +82,38 @@ describe('fetchManifest with unknown kinds', () => {
     });
   });
 });
+
+// @ai-start
+describe('fetchManifest with word-by-word kinds', () => {
+  it('keeps word-by-word entries', async () => {
+    const wbw = {
+      ...manifest.resources[0],
+      key: 'qf:word_by_word_translations:59',
+      kind: 'wbw_translation',
+    };
+    const transliteration = {
+      ...manifest.resources[0],
+      key: 'qf:word_by_word_transliterations:60',
+      kind: 'wbw_transliteration',
+    };
+    const body = {...manifest, resources: [wbw, transliteration]};
+    const fetchImpl = jest.fn(() =>
+      respond(body, {status: 200, headers: {ETag: '"e"'}}),
+    );
+    const api = createContentApi(
+      'https://api.test',
+      'k',
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(
+      await api.fetchManifest(['wbw_translation', 'wbw_transliteration'], null),
+    ).toEqual({status: 'ok', manifest: body, etag: '"e"'});
+    expect(String(fetchImpl.mock.calls[0])).toContain(
+      'kinds=wbw_translation,wbw_transliteration',
+    );
+  });
+});
+// @ai-end
 
 describe('createContentApi', () => {
   it('sends the API key and kinds, and returns the ETag', async () => {

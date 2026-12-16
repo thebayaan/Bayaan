@@ -152,6 +152,7 @@
     "addToCollection": "Add to Collection",
     "learnAboutSurah": "Learn About Surah",
     "aboutSurah": "About {{surah}}",
+    "surahInfoSource": "Source: {{source}}",
     "editDetails": "Edit Details",
     "goToReciter": "Go to Reciter",
     "downloading": "Downloading {{percent}}%",

@@ -2,6 +2,7 @@ import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {persistStorage} from '@/utils/storage'; // @ai
 import {currentTranslationSelection} from '@/services/translation/translationRemap';
+import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions'; // @ai
 import {getReadingThemeById} from '@/constants/readingThemes';
 import {defaultShowEnglishReadingAids} from '@/i18n/language'; // @ai
 import {
@@ -193,6 +194,9 @@ interface MushafSettingsState {
   // Active translation (bundled or downloaded remote)
   selectedTranslationId: string;
 
+  // Word-by-word meanings edition: a QF word_by_word_translations id. @ai
+  wbwTranslationId: string; // @ai
+
   // Reading theme (mushaf-only, does not affect global app theme)
   lightThemeId: string;
   darkThemeId: string;
@@ -242,6 +246,7 @@ interface MushafSettingsState {
   resumeChain: (index: number) => void;
   clearRecentPages: () => void;
   setSelectedTranslationId: (id: string) => void;
+  setWbwTranslationId: (id: string) => void; // @ai
   setReadingTheme: (themeId: string) => void;
   setRewayah: (rewayah: RewayahId) => void;
   toggleRewayahDiffs: () => void;
@@ -304,6 +309,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       pageLayout: 'book' as MushafPageLayout, // Default to book page view
       recentPages: [],
       selectedTranslationId: 'clear-quran',
+      wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID, // @ai
       lightThemeId: 'default',
       darkThemeId: 'dark-default',
       rewayah: 'hafs' as RewayahId,
@@ -430,6 +436,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       clearRecentPages: () => set({recentPages: []}),
       setSelectedTranslationId: (id: string) =>
         set({selectedTranslationId: id}),
+      setWbwTranslationId: (id: string) => set({wbwTranslationId: id}), // @ai
       setReadingTheme: (themeId: string) =>
         set(state => {
           const rt = getReadingThemeById(themeId);
