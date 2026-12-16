@@ -32,6 +32,9 @@ const REMOTE_BASE =
  * keeps every page).
  */
 const FONT_REVISION = '2026-12';
+// Previous cache names, newest first. The ten pages that stayed on QUL
+// only had v4; the other pages moved to Quran Foundation in 2026-06.
+const PREVIOUS_REVISIONS = ['2026-06', 'v4'];
 const LOCAL_DIR = `${FileSystem.documentDirectory}qcf-fonts/`;
 /** A page font of any revision, e.g. p12-v4.ttf (an earlier release's). */
 const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
@@ -160,12 +163,10 @@ class QCFFontLoader {
       } catch (error) {
         // Until the current revision downloads and loads, the older file shows.
         // Same words: the codes in qcf-pages.json are QUL's; cmaps match (#602)
-        // Prefer QUL's refreshed copy, then the newest YYYY-MM revision.
         const cached = (await this.olderFontsByPage()).get(page);
-        const qul = `${LOCAL_DIR}p${page}-v4.ttf`;
-        const older = cached?.includes(qul)
-          ? qul
-          : cached?.slice().sort().pop();
+        const older = PREVIOUS_REVISIONS.map(
+          revision => `${LOCAL_DIR}p${page}-${revision}.ttf`,
+        ).find(uri => cached?.includes(uri));
         if (!older) throw error;
         return await this.makeTypeface(page, variant, older);
       }

@@ -242,11 +242,8 @@ describe('Mushaf 1440 font variants', () => {
     );
   });
 
-  it('uses the cached QUL file offline when both copies exist', async () => {
-    const {fs, skia, loader} = loaderWithFiles([
-      'p55-2026-06.ttf',
-      'p55-v4.ttf',
-    ]);
+  it('uses the only released fallback for page 55 offline', async () => {
+    const {fs, skia, loader} = loaderWithFiles(['p55-v4.ttf']);
     fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
     await loader.ensure(55, 'v4');
     expect(fs.downloadAsync).toHaveBeenCalledWith(
@@ -291,10 +288,10 @@ describe('Mushaf 1440 font variants', () => {
     expect(deleted()).toEqual(['file:///test/qcf-fonts/p9-2026-12.ttf']);
   });
 
-  it('uses the newest cached revision next to an empty current file', async () => {
+  it('prefers 2026-06 over v4 when the current file is empty', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles([
       'p9-2026-12.ttf',
-      'p9-2026-03.ttf',
+      'p9-v4.ttf',
       'p9-2026-06.ttf',
     ]);
     fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 0});
