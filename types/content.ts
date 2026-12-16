@@ -70,7 +70,7 @@ export interface LocalContentRow {
   // A refused update can coexist with a usable older copy. The rejection
   // key pairs the edition digest with the bundle it was compared against.
   rejected_version: number | null;
-  rejected_sha256: string | null;
+  rejection_key: string | null;
   upstream_schema_version: number | null;
   installed_at: number | null;
   legacy: boolean;

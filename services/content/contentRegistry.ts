@@ -48,7 +48,7 @@ export function emptyRow(key: string, kind: ContentKind): LocalContentRow {
     version: 0,
     sha256: null,
     rejected_version: null,
-    rejected_sha256: null,
+    rejection_key: null,
     upstream_schema_version: null,
     installed_at: null,
     legacy: false,
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS content_local (
   version INTEGER NOT NULL DEFAULT 0,
   sha256 TEXT,
   rejected_version INTEGER,
-  rejected_sha256 TEXT,
+  rejection_key TEXT,
   upstream_schema_version INTEGER,
   installed_at INTEGER,
   legacy INTEGER NOT NULL DEFAULT 0,
@@ -96,7 +96,7 @@ interface RawRow {
   version: number;
   sha256: string | null;
   rejected_version: number | null;
-  rejected_sha256: string | null;
+  rejection_key: string | null;
   upstream_schema_version: number | null;
   installed_at: number | null;
   legacy: number;
@@ -131,18 +131,24 @@ const ADDED_STATE_COLUMNS: ReadonlyArray<[string, string]> = [
 async function ensureColumns(
   opened: Db,
   table: 'content_state' | 'content_local',
-  additions: ReadonlyArray<[string, string]>,
+  additions: ReadonlyArray<[name: string, type: string, previous?: string]>,
 ): Promise<void> {
-  // SQLite JSON boundary.
-  const columns = (await opened.getAllAsync(
-    `PRAGMA table_info(${table})`,
-  )) as RawColumn[];
-  for (const [name, type] of additions) {
+  const readColumns = () =>
+    opened.getAllAsync<RawColumn>(`PRAGMA table_info(${table})`);
+  const columns = await readColumns();
+  for (const [name, type, previous] of additions) {
     if (columns.some(column => column.name === name)) continue;
+    const rename = previous && columns.some(column => column.name === previous);
     try {
-      await opened.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+      await opened.execAsync(
+        rename
+          ? `ALTER TABLE ${table} RENAME COLUMN ${previous} TO ${name}`
+          : `ALTER TABLE ${table} ADD COLUMN ${name} ${type}`,
+      );
     } catch (error) {
-      // Another connection may have added it between the check and the ALTER.
+      // Another connection may have migrated it between the check and the ALTER.
+      if (rename && (await readColumns()).some(column => column.name === name))
+        continue;
       const message = error instanceof Error ? error.message : String(error);
       if (!message.includes('duplicate column name')) throw error;
     }
@@ -166,7 +172,7 @@ function fromRaw(raw: RawRow): LocalContentRow {
     version: raw.version,
     sha256: raw.sha256,
     rejected_version: raw.rejected_version,
-    rejected_sha256: raw.rejected_sha256,
+    rejection_key: raw.rejection_key,
     upstream_schema_version: raw.upstream_schema_version,
     installed_at: raw.installed_at,
     legacy: raw.legacy === 1,
@@ -189,7 +195,7 @@ export function createSqliteContentRegistry(
         await ensureColumns(opened, 'content_state', ADDED_STATE_COLUMNS);
         await ensureColumns(opened, 'content_local', [
           ['rejected_version', 'INTEGER'],
-          ['rejected_sha256', 'TEXT'],
+          ['rejection_key', 'TEXT', 'rejected_sha256'],
         ]);
         return opened;
       })
@@ -221,7 +227,7 @@ export function createSqliteContentRegistry(
         await db()
       ).runAsync(
         `INSERT OR REPLACE INTO content_local
-         (key, kind, version, sha256, upstream_schema_version, installed_at, legacy, user_removed, failures, next_retry_at, withdrawal_notified, name, rejected_version, rejected_sha256)
+         (key, kind, version, sha256, upstream_schema_version, installed_at, legacy, user_removed, failures, next_retry_at, withdrawal_notified, name, rejected_version, rejection_key)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           row.key,
@@ -237,7 +243,7 @@ export function createSqliteContentRegistry(
           row.withdrawal_notified ? 1 : 0,
           row.name,
           row.rejected_version,
-          row.rejected_sha256,
+          row.rejection_key,
         ],
       );
     },

@@ -168,7 +168,7 @@ it.each(['download', 'cache', 'cache without digest'])(
       version: cached ? 0 : 2,
       sha256: cached ? null : 'sha2',
       rejected_version: 3,
-      rejected_sha256: noDigest ? ':original' : 'sha3:original',
+      rejection_key: noDigest ? ':original' : 'sha3:original',
       failures: 0,
       next_retry_at: null,
     });
@@ -186,7 +186,7 @@ it.each(['download', 'cache', 'cache without digest'])(
     await check(true);
     const attempts = noDigest ? 1 : cached ? 2 : 3;
     expect(getDownloadTicket).toHaveBeenCalledTimes(attempts);
-    expect((await registry.get(key))?.rejected_sha256).toBe(
+    expect((await registry.get(key))?.rejection_key).toBe(
       noDigest ? ':original' : 'replacement:original',
     );
 
@@ -210,7 +210,7 @@ it.each(['download', 'cache', 'cache without digest'])(
       version: 4,
       sha256: 'replacement',
       rejected_version: null,
-      rejected_sha256: null,
+      rejection_key: null,
     });
   },
 );

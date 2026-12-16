@@ -139,7 +139,7 @@ export async function installResource(
       version: ticket.version,
       sha256: ticket.sha256,
       rejected_version: null,
-      rejected_sha256: null,
+      rejection_key: null,
       upstream_schema_version: parsed.snapshot.schema_version,
       installed_at: deps.now(),
       legacy: false,
@@ -156,7 +156,7 @@ export async function installResource(
       await deps.registry.upsert({
         ...row,
         rejected_version: ticket.version,
-        rejected_sha256: rejectionKey(installer, manifestSha),
+        rejection_key: rejectionKey(installer, manifestSha),
         failures: 0,
         next_retry_at: null,
       });
@@ -284,17 +284,14 @@ async function applyRow(
         row = {
           ...row,
           rejected_version: entry.version,
-          rejected_sha256: rejection,
+          rejection_key: rejection,
         };
       }
       row = {...row, version: 0, sha256: null, installed_at: null};
       await deps.registry.upsert(row);
     }
   }
-  if (
-    row.rejected_version === entry.version &&
-    row.rejected_sha256 === rejection
-  )
+  if (row.rejected_version === entry.version && row.rejection_key === rejection)
     return;
   const needsUpdate = row.legacy || entry.version > row.version;
   // A missing schema version is unknown, so treat it as unsupported.
