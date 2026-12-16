@@ -113,6 +113,7 @@ import {
   savePendingBayaanAuthState,
 } from '@/services/auth/bayaanSessionStorage';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
+import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
 import {qfSyncLifecycle} from '@/services/sync/qfSyncLifecycle';
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {qfSettingsSyncLifecycle} from '@/services/settings/qfSettingsSyncLifecycle';
@@ -599,6 +600,105 @@ describe('QfAccountCard', () => {
       profile: {accountId: 'account-B'},
     });
     await act(async () => card.unmount());
+  });
+
+  async function signedInCard() {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'original'});
+    let card!: renderer.ReactTestRenderer;
+    await act(async () => {
+      card = renderer.create(<QfAccountCard />);
+    });
+    return card;
+  }
+
+  it('checks and purges the original account if sync clears the profile', async () => {
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockImplementation(async () => {
+      useBayaanAuthStore.getState().setSignedOut();
+    });
+    jest.spyOn(qfSyncLifecycle, 'stop').mockResolvedValue();
+    jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    const card = await signedInCard();
+    await act(async () => {
+      await findButton(card).props.onPress();
+    });
+    expect(qfSyncDatabaseService.getOutboxEntries).toHaveBeenCalledWith(
+      'original',
+    );
+    expect(qfSyncDatabaseService.purgeAccountData).toHaveBeenCalledWith(
+      'original',
+    );
+    await act(async () => card.unmount());
+  });
+
+  it('leaves a replacement session alone if it signs in during the wait', async () => {
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockImplementation(async () => {
+      useBayaanAuthStore.getState().setAuthenticated({accountId: 'new'});
+    });
+    const logout = jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    const card = await signedInCard();
+    await act(async () => {
+      await findButton(card).props.onPress();
+    });
+    expect(logout).not.toHaveBeenCalled();
+    expect(qfSyncDatabaseService.purgeAccountData).not.toHaveBeenCalled();
+    expect(useBayaanAuthStore.getState().profile?.accountId).toBe('new');
+    await act(async () => card.unmount());
+  });
+
+  it('checks the outbox after a failed reading send and blocks a second press until cancellation', async () => {
+    jest
+      .mocked(qfActivityDayTracker.flush)
+      .mockRejectedValueOnce(new Error('offline'));
+    const idle = jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockResolvedValue();
+    jest
+      .mocked(qfSyncDatabaseService.getOutboxEntries)
+      .mockResolvedValue([{} as never]);
+    const alert = jest.spyOn(Alert, 'alert').mockReturnValue(undefined);
+    const card = await signedInCard();
+    let signOut!: Promise<void>;
+    await act(async () => {
+      const {onPress} = findButton(card).props;
+      signOut = onPress();
+      await onPress();
+    });
+    expect(idle).toHaveBeenCalledTimes(1);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(findButton(card).props.disabled).toBe(true);
+    await act(async () => {
+      alert.mock.calls[0][2]?.[0].onPress?.();
+      await signOut;
+    });
+    expect(findButton(card).props.disabled).toBe(false);
+    expect(qfSyncDatabaseService.purgeAccountData).not.toHaveBeenCalled();
+    await act(async () => card.unmount());
+  });
+
+  it('starts both stops but gives them no extra time after sync times out', async () => {
+    jest.useFakeTimers();
+    const stuck = new Promise<void>(() => undefined);
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockReturnValue(stuck);
+    const stop = jest.spyOn(qfSyncLifecycle, 'stop').mockReturnValue(stuck);
+    jest
+      .mocked(qfSettingsSyncLifecycle.stop)
+      .mockClear()
+      .mockReturnValueOnce(stuck);
+    const logout = jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
+    const card = await signedInCard();
+    try {
+      let signOut!: Promise<void>;
+      await act(async () => {
+        signOut = findButton(card).props.onPress();
+        jest.advanceTimersByTime(5_000);
+        await signOut;
+      });
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(qfSettingsSyncLifecycle.stop).toHaveBeenCalledWith(true);
+      expect(logout).toHaveBeenCalledTimes(1);
+      expect(useBayaanAuthStore.getState().status).toBe('signed_out');
+    } finally {
+      jest.useRealTimers();
+      await act(async () => card.unmount());
+    }
   });
 
   it('checks the outbox after five seconds without retrying on confirmation', async () => {
