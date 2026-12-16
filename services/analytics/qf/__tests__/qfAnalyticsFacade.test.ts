@@ -106,7 +106,7 @@ describe('qfAnalytics facade', () => {
     ]);
   });
 
-  it.each(['interactive', 'direct'])(
+  it.each(['interactive', 'retry', 'direct'])(
     'keeps guest listening and reading separate on %s sign-in',
     mode => {
       const auth = useBayaanAuthStore.getState();
@@ -120,22 +120,40 @@ describe('qfAnalytics facade', () => {
       });
       jest.advanceTimersByTime(3000);
       const before = queued().length;
-      const attempt = mode === 'interactive' ? auth.setSigningIn() : undefined;
-      if (attempt !== undefined) expect(queued()).toHaveLength(before + 2);
+      if (mode === 'retry') {
+        const failed = auth.setSigningIn();
+        jest.advanceTimersByTime(4000);
+        auth.setError('cancelled', failed);
+        jest.advanceTimersByTime(2000);
+      }
+      const attempt = mode === 'direct' ? undefined : auth.setSigningIn();
+      if (attempt !== undefined) jest.advanceTimersByTime(30_000);
+      jest.advanceTimersByTime(800);
       auth.setAuthenticated({accountId: 'new'}, attempt);
-      jest.advanceTimersByTime(3000);
+      jest.advanceTimersByTime(3300);
       qfAnalytics.listening.segmentClosed();
       qfAnalytics.reading.setReaderFocused(false);
-      const events = queuedRecords()
-        .slice(before)
-        .map(record => [record.event.name, record.account]);
-      expect(events).toEqual([
-        ['audio_listening_time', null],
-        ['quran_reading_time', null],
-        ...(mode === 'interactive' ? [['sign_in', 'new']] : []),
-        ['audio_listening_time', 'new'],
-        ['quran_reading_time', 'new'],
-      ]);
+      const events = queuedRecords().slice(before);
+      const guestSeconds = {interactive: 33, retry: 39, direct: 3}[mode];
+      for (const name of ['audio_listening_time', 'quran_reading_time']) {
+        const seconds = (account: string | null) =>
+          events
+            .filter(
+              record =>
+                record.event.name === name && record.account === account,
+            )
+            .reduce(
+              (sum, record) => sum + record.event.properties.duration_seconds,
+              0,
+            );
+        expect(seconds(null)).toBe(guestSeconds);
+        expect(seconds('new')).toBe(3);
+      }
+      expect(
+        events
+          .filter(record => record.event.name === 'sign_in')
+          .map(record => record.account),
+      ).toEqual(mode === 'direct' ? [] : ['new']);
       auth.setSignedOut();
     },
   );

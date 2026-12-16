@@ -76,12 +76,11 @@ export const qfAnalytics = {
     guarded(() => {
       const deps = createDependencies();
       if (!deps) return;
-      let closingGuestTime = false;
+      let account = signedInAccountId();
       const instance = createQfAnalyticsClient({
         ...deps.client,
         getConsent: consent,
-        getSignedInAccountId: () =>
-          closingGuestTime ? null : signedInAccountId(),
+        getSignedInAccountId: () => account,
       });
       const active = AppState.currentState === 'active';
       instance.start(active);
@@ -110,15 +109,17 @@ export const qfAnalytics = {
       useAnalyticsConsentStore.subscribe(handleConsentChange);
       useAnalyticsConsentStore.persist.onFinishHydration(handleConsentChange);
       useBayaanAuthStore.subscribe((state, previous) => {
-        if (previous.status === 'signed_out' && state.status !== 'signed_out') {
-          // Subscribers already see the new account on a direct transition.
-          closingGuestTime = true;
-          try {
+        const next = signedInAccountId();
+        if (account !== next) {
+          // Close time under its original owner before switching attribution.
+          // During session restoration the owner is still undecided.
+          if (account !== undefined) {
             guarded(listening.checkpoint);
             guarded(reading.flush);
-          } finally {
-            closingGuestTime = false;
+            guarded(listening.reset);
+            guarded(reading.reset);
           }
+          account = next;
         }
         if (
           previous.status === 'initializing' &&

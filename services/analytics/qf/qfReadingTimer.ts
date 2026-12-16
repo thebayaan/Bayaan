@@ -180,6 +180,10 @@ export function createQfReadingTimer(deps: QfReadingTimerDeps): QfReadingTimer {
     flush,
     reset() {
       buckets.clear();
+      ticksSinceFlush = 0;
+      // Do not credit a partial tick from the previous owner.
+      stopTimers();
+      if (counting()) tickTimer = setInterval(tick, READING_TICK_MS);
     },
   };
 }
