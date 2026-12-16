@@ -679,6 +679,27 @@ describe('chapter edition changes', () => {
     sync.teardownContentSync();
   });
 
+  it('retires the old English copy even when the Italian replacement fails', async () => {
+    const sync = load();
+    const newEnglish = {
+      ...entry('qf:chapter_infos:858'),
+      meta: {language: 'english'},
+    };
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian, english]))
+      .mockResolvedValueOnce(ok([replacement, newEnglish]));
+    await sync.initContentSync(host);
+    mockState.api.getDownloadTicket.mockRejectedValueOnce(new Error('offline'));
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(next))?.version).toBe(0);
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    expect((await mockState.registry.get(newEnglish.key))?.version).toBe(3);
+    expect(await mockState.registry.get(en)).toBeNull();
+    sync.teardownContentSync();
+  });
+
   it('uses the cache on failed and throttled checks without deleting the old pin on a download failure', async () => {
     const sync = load();
     mockState.api.fetchManifest

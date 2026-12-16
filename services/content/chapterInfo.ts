@@ -23,7 +23,7 @@ export function chapterOffers(manifest: Manifest) {
   );
 }
 
-function languageOf(entry: Edition) {
+export function languageOf(entry: Edition) {
   return contentLanguageName(entry.meta?.language);
 }
 
@@ -54,8 +54,8 @@ export function chapterFallbacks(
     .map(({key, meta}) => ({key, meta: {language: meta?.language}}));
 }
 
-// Select one preferred language, then English. Reads also try other copies
-// of that language on disk before falling through to the next language.
+// Install the first offered preference plus English. For reads, try every
+// copy in preference order before falling back to English.
 export function chapterKeys(
   languages: readonly string[],
   offered: readonly Edition[],
@@ -66,15 +66,19 @@ export function chapterKeys(
     const name = languageOf(item);
     if (!name) continue;
     const keys = byLanguage.get(name) ?? [];
-    if (!keys.length || mode === 'read') keys.push(item.key);
+    keys.push(item.key);
     byLanguage.set(name, keys);
   }
-  const preferred = languages
-    .map(contentLanguageName)
-    .find(name => name && byLanguage.has(name));
-  const english = byLanguage.get('English') ?? [];
-  if (!preferred || preferred === 'English') return english;
-  return [...(byLanguage.get(preferred) ?? []), ...english];
+  const order = new Set(languages.map(contentLanguageName));
+  order.add('English');
+  const result: string[] = [];
+  for (const name of order) {
+    const keys = name && byLanguage.get(name);
+    if (!keys) continue;
+    if (mode === 'read') result.push(...keys);
+    else if (!result.length || name === 'English') result.push(keys[0]);
+  }
+  return result;
 }
 
 export interface ChapterInfo {

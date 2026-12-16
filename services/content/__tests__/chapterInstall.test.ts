@@ -39,12 +39,19 @@ test('selects by language regardless of edition ids', () => {
     }),
   );
   expect(chapterKeys(['fr', 'ar', 'it'], offers)).toEqual([key(700), key(701)]);
-  expect(chapterKeys(['fr', 'ar'], offers, 'read')).toEqual([
+  expect(chapterKeys(['fr', 'ar', 'Arabic', 'it'], offers, 'read')).toEqual([
+    key(700),
+    key(702),
+    key(703),
+    key(701),
+  ]);
+  expect(chapterKeys(['it', 'ar'], offers)).toEqual([key(703), key(701)]);
+  expect(chapterKeys(['it', 'ar', 'en'], offers, 'read')).toEqual([
+    key(703),
     key(700),
     key(702),
     key(701),
   ]);
-  expect(chapterKeys(['it', 'ar'], offers)).toEqual([key(703), key(701)]);
   expect(chapterKeys(['en', 'ar'], offers)).toEqual([key(701)]);
   expect(chapterKeys(['fr'], offers)).toEqual([key(701)]);
   expect(chapterKeys(['ar'], [])).toEqual([]);

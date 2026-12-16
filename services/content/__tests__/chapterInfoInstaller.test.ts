@@ -104,7 +104,7 @@ it('accepts a new gap and lists the pack before registry commit', async () => {
   expect(await installedChapter(1, [pack.key])).toBeNull();
 });
 
-it('uses author then name when attribution is blank and rejects missing credit', async () => {
+it('falls back to author, edition name, then Quran Foundation for credit', async () => {
   const pack = edition(888);
   await installer.install(pack.key, pack, {
     attribution: ' ',
@@ -115,11 +115,12 @@ it('uses author then name when attribution is blank and rejects missing credit',
     'Scholar, via Quran Foundation',
   );
   await installer.install(pack.key, pack, {author: ' ', name: 'Edition'});
-  await expect(installer.install(pack.key, pack, undefined)).rejects.toThrow(
-    'missing_chapter_credit',
-  );
   expect((await installedChapter(1, [pack.key]))?.source).toBe(
     'Edition, via Quran Foundation',
+  );
+  await installer.install(pack.key, pack, undefined);
+  expect((await installedChapter(1, [pack.key]))?.source).toBe(
+    'Quran Foundation',
   );
 });
 

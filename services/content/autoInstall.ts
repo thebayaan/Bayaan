@@ -13,7 +13,13 @@ import {
   type EngineDeps,
 } from './contentEngine';
 import {keyFor} from './contentKeys';
-import {chapterKeys, chapterOffers, supportsChapters} from './chapterInfo';
+import {
+  chapterKeys,
+  chapterOffers,
+  languageOf,
+  supportsChapters,
+  type CachedManifest,
+} from './chapterInfo';
 import {storedChapterKeys} from './chapterInfoInstaller';
 import {reportInstall} from './installActivity';
 
@@ -96,7 +102,7 @@ export async function installSelectedWordByWord(
 export async function installChapterInfos(
   deps: EngineDeps,
   languages: readonly string[],
-  manifest: Manifest | null,
+  manifest: CachedManifest | null,
 ) {
   if (
     !manifest ||
@@ -105,7 +111,8 @@ export async function installChapterInfos(
     !supportsChapters(manifest)
   )
     return;
-  const wanted = chapterKeys(languages, chapterOffers(manifest));
+  const offers = chapterOffers(manifest);
+  const wanted = chapterKeys(languages, offers);
   await installOffered(
     deps,
     manifest,
@@ -115,17 +122,23 @@ export async function installChapterInfos(
   const rows = (await deps.registry.list()).filter(
     row => row.kind === 'chapter_info',
   );
-  if (
-    !wanted.every(key => rows.some(row => row.key === key && row.version > 0))
-  )
-    return;
+  const installed = new Set(
+    rows.filter(row => row.version > 0).map(row => row.key),
+  );
+  const pending = offers
+    .filter(({key}) => wanted.includes(key) && !installed.has(key))
+    .map(languageOf);
+  const keep = new Set(wanted);
+  for (const item of [...offers, ...(manifest.chapterFallbacks ?? [])]) {
+    if (pending.includes(languageOf(item))) keep.add(item.key);
+  }
   const stored = new Set([
     ...(await storedChapterKeys()),
     ...rows.map(row => row.key),
   ]);
   let failure: unknown;
   for (const key of stored) {
-    if (wanted.includes(key)) continue;
+    if (keep.has(key)) continue;
     try {
       await removeResource(deps, key, 'reconcile');
     } catch (error) {
