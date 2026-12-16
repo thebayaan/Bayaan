@@ -678,13 +678,27 @@ describe('QfAccountCard', () => {
     await act(async () => screen.unmount());
   });
 
-  it('flushes, stops account lifecycle work, logs out, then purges the account', async () => {
+  it('skips the dialog when a queued edit syncs during the wait, then flushes and signs out', async () => {
     const events = mockActivityEvents;
     events.length = 0;
     jest.spyOn(qfSyncLifecycle, 'requestSync').mockImplementation(() => {
-      events.push('flush');
+      events.push('requestSync');
     });
-    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockResolvedValue(undefined);
+    const queued = [{} as never];
+    jest.spyOn(qfSyncLifecycle, 'waitForIdle').mockImplementation(async () => {
+      await Promise.resolve();
+      queued.pop();
+      events.push('idle');
+    });
+    jest
+      .spyOn(qfSyncDatabaseService, 'getOutboxEntries')
+      .mockImplementation(async () => {
+        events.push('outbox');
+        return [...queued];
+      });
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {
+      throw new Error('Unexpected sign-out dialog');
+    });
     jest.spyOn(qfSyncLifecycle, 'stop').mockImplementation(async () => {
       events.push('stop');
     });
@@ -711,10 +725,13 @@ describe('QfAccountCard', () => {
       await findButton(renderedScreen).props.onPress();
     });
 
+    expect(alert).not.toHaveBeenCalled();
     expect(events).toEqual([
+      'requestSync',
+      'idle',
+      'outbox',
       'checkpoint',
       'sign_out',
-      'flush',
       'activity:flush',
       'analytics:flush',
       'stop',

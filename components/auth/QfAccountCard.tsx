@@ -81,6 +81,9 @@ export function QfAccountCard() {
   }, [setError, setSignedOut, setSigningIn]);
 
   const signOut = useCallback(async () => {
+    // Only warn about edits still queued after the last sync.
+    qfSyncLifecycle.requestSync();
+    await qfSyncLifecycle.waitForIdle().catch(() => undefined);
     const accountId = useBayaanAuthStore.getState().profile?.accountId ?? null;
     if (accountId) {
       const unsynced = (
@@ -94,12 +97,9 @@ export function QfAccountCard() {
       if (__DEV__) console.warn('[QfAnalytics] Checkpoint failed', error);
     }
     qfAnalytics.track('sign_out', {method: 'quran_foundation'});
-    // Best effort: deliver queued edits before this account's rows go.
-    qfSyncLifecycle.requestSync();
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       Promise.all([
-        qfSyncLifecycle.waitForIdle().catch(() => undefined),
         // Send queued reading while the session can still credit it.
         qfActivityDayTracker.flush(),
         qfAnalytics.flush(),
