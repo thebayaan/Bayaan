@@ -15,7 +15,6 @@ import type {
   Manifest,
 } from '@/types/content';
 import {
-  installOnce, // @ai
   installSelectedTranslation,
   installSelectedWordByWord,
   manifestOffers,
@@ -24,7 +23,6 @@ import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
   installResource,
-  networkAllowsAutoInstall, // @ai
   removeResource,
   runContentCheck,
   type EngineDeps,
@@ -97,6 +95,15 @@ let fallbackRegistry: ContentRegistry | null = null;
 // The host from the last initContentSync call; kept across teardown so a
 // removal without deps can still build the translation installer.
 let knownHost: ContentSyncHost | null = null;
+
+const WANTED: Partial<
+  Record<
+    ContentKind,
+    (manifest: Manifest, host: ContentSyncHost) => readonly string[]
+  >
+> = {
+  hafs_text: () => [require('./hafsText').HAFS_KEY],
+};
 
 const INSTALLER_FACTORIES: Record<
   ContentKind,
@@ -238,41 +245,6 @@ async function installWordByWord(
 }
 // @ai-end
 
-// @ai-start
-async function installHafs(active: EngineDeps): Promise<void> {
-  const installer = active.installers.hafs_text;
-  if (!installer) return;
-  const {HAFS_KEY, hasInstalledHafs} =
-    require('./hafsText') as typeof import('./hafsText');
-  const {manifest, manifestKinds} = await active.registry.getState();
-  if (
-    !manifest ||
-    manifest.paused ||
-    !manifestKinds?.split(',').includes('hafs_text')
-  )
-    return;
-  const entry = manifest.resources.find(item => item.key === HAFS_KEY);
-  if (!entry || entry.status === 'withdrawn') {
-    // Also cover a crash between replacing the cache and updating the registry.
-    if (hasInstalledHafs()) await installer.remove(HAFS_KEY);
-    return;
-  }
-  if (entry.kind !== 'hafs_text' || entry.upstream_schema_version !== 1) return;
-  const row = await active.registry.get(HAFS_KEY);
-  if (row?.user_removed || (row?.version && hasInstalledHafs())) return;
-  if (!(await networkAllowsAutoInstall(entry.bytes, active.isOnWifi))) return;
-  // An unreadable or lost cache must not leave the registry permanently current.
-  if (row?.version)
-    await active.registry.upsert({
-      ...row,
-      version: 0,
-      sha256: null,
-      installed_at: null,
-    });
-  await installOnce(active, HAFS_KEY, 'hafs_text');
-}
-// @ai-end
-
 // Order: adoption and the translations migration (each retried every cycle
 // until it succeeds), then the check, then the selected translation, the
 // word-by-word editions and the first-launch tafsir installs. Each step is
@@ -290,6 +262,7 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   if (active.now() >= checkBlockedUntil) {
     const outcome = await attempt(active, () =>
       runContentCheck(active, {
+        wanted: (kind, manifest) => WANTED[kind]?.(manifest, host) ?? [],
         onManifest: (manifest, fresh) => {
           seen.manifest = manifest;
           seen.fresh = fresh;
@@ -303,7 +276,6 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
   }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai
-  await attempt(active, () => installHafs(active)); // @ai
   if (migrated !== true) return;
   // Without a manifest this cycle (skipped, 304 or failed) the install may
   // proceed: the backend refuses tickets for withdrawn keys.

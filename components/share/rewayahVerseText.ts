@@ -55,7 +55,7 @@ export function isRewayahTextLoaded(rewayah: RewayahId): boolean {
 
 /**
  * True when Hafs was requested but its words failed to load (the startup
- * load or a side load). The bundled Hafs JSON is then served at once instead
+ * load or a side load). The selected Hafs edition is then served at once instead
  * of waiting for a load that is not coming.
  */
 export function isHafsTextFailed(rewayah: RewayahId): boolean {
@@ -190,9 +190,9 @@ export function waitForRewayahText(
 
 // @ai-start
 /** Offline Hafs fallback only when the DigitalKhatt words DB cannot serve a request. */
-export function getBundledHafsVerseText(verseKey: string): string {
+export function getHafsVerseText(verseKey: string): string {
   const {hafsText} =
-    require('@/services/content/hafsText') as typeof import('@/services/content/hafsText');
+    require('@/services/quran/quranText') as typeof import('@/services/quran/quranText');
   return hafsText(verseKey) ?? '';
 }
 // @ai-end
@@ -207,7 +207,7 @@ export function unavailableResult(
     return {
       status: 'ready',
       rewayah: 'hafs',
-      texts: verseKeys.map(getBundledHafsVerseText),
+      texts: verseKeys.map(getHafsVerseText),
     };
   }
   return {status: 'unavailable', rewayah};

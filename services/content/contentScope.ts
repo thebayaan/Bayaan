@@ -18,6 +18,9 @@ export function managedKinds(): ContentKind[] {
   // Word-by-word meanings and transliterations ride along with tafsir: the
   // bundled English stays the fallback, so no fork provider replaces them.
   const extras: ContentKind[] = ['wbw_translation', 'wbw_transliteration'];
+  // Keep off until every surface uses the same launch edition. Bind Mushaf
+  // word layouts and Second Look scoring to that edition, and fall back to
+  // the bundle everywhere if their word alignment cannot be verified.
   if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED === 'true')
     extras.push('hafs_text');
   return branding.translationProvider

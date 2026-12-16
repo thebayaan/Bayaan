@@ -106,22 +106,13 @@ describe('content engine against backend contract fixtures', () => {
   });
 
   // @ai-start
-  it('keeps older catalogs syncing when the backend rejects the Hafs kind', async () => {
+  it('does not retry a 400 with a reduced catalog', async () => {
     const {deps} = setup(loadManifest('manifest.json'));
     const fetchManifest = jest.mocked(deps.api.fetchManifest);
     fetchManifest.mockResolvedValueOnce({status: 'error', reason: 'http_400'});
-    expect(await runContentCheck(deps)).toBe('applied');
+    expect(await runContentCheck(deps)).toBe('error');
     expect(fetchManifest.mock.calls[0][0]).toContain('hafs_text');
-    const reduced = fetchManifest.mock.calls[1][0];
-    expect(reduced).not.toContain('hafs_text');
-    expect(await runContentCheck(deps)).toBe('skipped_recent');
-    expect(fetchManifest).toHaveBeenCalledTimes(2);
-    fetchManifest
-      .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
-      .mockResolvedValueOnce({status: 'not_modified'});
-    expect(await runContentCheck(deps, {force: true})).toBe('not_modified');
-    expect(fetchManifest.mock.calls[2][1]).toBeNull();
-    expect(fetchManifest).toHaveBeenLastCalledWith(reduced, '"contract"');
+    expect(fetchManifest).toHaveBeenCalledTimes(1);
   });
   // @ai-end
 

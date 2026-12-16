@@ -1,10 +1,6 @@
 import type {ContentApi} from './contentApi';
 import {keyFor, kindForKey} from './contentKeys';
-import {
-  emptyRow,
-  type ContentRegistry,
-  type ContentState,
-} from './contentRegistry'; // @ai
+import {emptyRow, type ContentRegistry} from './contentRegistry';
 import type {
   ContentEnvelope,
   ContentInstaller,
@@ -193,7 +189,7 @@ async function purge(
   row: LocalContentRow,
   entry: ManifestEntry | undefined,
 ): Promise<void> {
-  if (isPlaceholder(row)) {
+  if (isPlaceholder(row) && !(await installer.has?.(row.key))) {
     await deps.registry.delete(row.key);
     return;
   }
@@ -248,6 +244,11 @@ async function applyRow(
     await purge(deps, installer, row, entry);
     return;
   }
+  if (row.version > 0 && installer.has && !(await installer.has(row.key))) {
+    // Keep retry deadlines and opt-outs when the payload was lost.
+    row = {...row, version: 0, sha256: null, installed_at: null};
+    await deps.registry.upsert(row);
+  }
   const needsUpdate = row.legacy || entry.version > row.version;
   // A missing schema version is unknown, so treat it as unsupported.
   const schemaOk =
@@ -291,58 +292,30 @@ export async function networkAllowsAutoInstall(
 
 type ManifestSource =
   | {status: 'error'}
-  | {status: 'not_modified'; manifest: Manifest | null; kinds: ContentKind[]} // @ai
-  | {status: 'ok'; manifest: Manifest; kinds: ContentKind[]}; // @ai
-
-// @ai-start
-// A reduced catalog is current for scheduling, but only its own request can
-// reuse its ETag. Probe for Hafs support again on the next daily check.
-const HAFS_UNSUPPORTED = '!hafs_text,';
-// @ai-end
+  | {status: 'not_modified'; manifest: Manifest | null}
+  | {status: 'ok'; manifest: Manifest};
 
 async function loadManifest(
   deps: EngineDeps,
   kinds: ContentKind[],
-  // @ai-start
-  state: ContentState | null,
-  fallback = false,
+  etag: string | null,
+  cached: Manifest | null,
 ): Promise<ManifestSource> {
-  const signature = (fallback ? HAFS_UNSUPPORTED : '') + kindsSignature(kinds);
-  const same = state?.manifestKinds === signature;
-  const etag = same ? state.manifestEtag : null;
-  const cached = same ? state.manifest : null;
   const result = await deps.api.fetchManifest(kinds, etag);
-  // A backend predating this optional kind rejects the whole request. Retry
-  // without it rather than block tafsir, translations or word by word.
-  if (
-    result.status === 'error' &&
-    result.reason === 'http_400' &&
-    kinds.includes('hafs_text') &&
-    kinds.length > 1
-  ) {
-    return loadManifest(
-      deps,
-      kinds.filter(kind => kind !== 'hafs_text'),
-      state,
-      true,
-    );
-  }
-  // @ai-end
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
     await deps.registry.setState({
       manifestEtag: result.etag,
       manifest: result.manifest,
-      manifestKinds: signature, // @ai
+      manifestKinds: kindsSignature(kinds),
       lastCheckedAt: deps.now(),
     });
-    return {status: 'ok', manifest: result.manifest, kinds}; // @ai
+    return {status: 'ok', manifest: result.manifest};
   }
   // A 304 without a cached body: refetch once without If-None-Match.
-  if (!cached && etag !== null)
-    return loadManifest(deps, kinds, null, fallback); // @ai
+  if (!cached && etag !== null) return loadManifest(deps, kinds, null, null);
   await deps.registry.setState({lastCheckedAt: deps.now()});
-  return {status: 'not_modified', manifest: cached, kinds}; // @ai
+  return {status: 'not_modified', manifest: cached};
 }
 
 // How the requested kinds are recorded next to the cached manifest.
@@ -354,6 +327,7 @@ export async function runContentCheck(
   deps: EngineDeps,
   opts: {
     force?: boolean;
+    wanted?: (kind: ContentKind, manifest: Manifest) => readonly string[];
     // fresh: downloaded now (false: the cached manifest after a 304). @ai
     onManifest?: (manifest: Manifest, fresh: boolean) => void;
   } = {},
@@ -363,28 +337,26 @@ export async function runContentCheck(
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
-  // @ai-start
-  const fallbackMatches =
-    kinds.includes('hafs_text') &&
-    state.manifestKinds ===
-      HAFS_UNSUPPORTED +
-        kindsSignature(kinds.filter(kind => kind !== 'hafs_text'));
-  const kindsChanged =
-    !fallbackMatches && state.manifestKinds !== kindsSignature(kinds);
-  // @ai-end
-  if (
+  const kindsChanged = state.manifestKinds !== kindsSignature(kinds);
+  const recent =
     !opts.force &&
     !kindsChanged &&
-    !checkIsDue(state.lastCheckedAt, deps.now())
-  )
-    return 'skipped_recent';
+    !checkIsDue(state.lastCheckedAt, deps.now());
+  if (recent && !opts.wanted) return 'skipped_recent';
 
-  const source = await loadManifest(deps, kinds, state); // @ai
+  const source = recent
+    ? {status: 'skipped_recent' as const, manifest: state.manifest}
+    : await loadManifest(
+        deps,
+        kinds,
+        kindsChanged ? null : state.manifestEtag,
+        kindsChanged ? null : state.manifest,
+      );
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
-  if (!manifest) return 'not_modified';
-  opts.onManifest?.(manifest, source.status === 'ok');
-  if (manifest.paused) return 'paused';
+  if (!manifest) return recent ? 'skipped_recent' : 'not_modified';
+  if (!recent) opts.onManifest?.(manifest, source.status === 'ok');
+  if (manifest.paused) return recent ? 'skipped_recent' : 'paused';
 
   // On a 304 the cached manifest drives the same row processing, so deferred,
   // failed and legacy rows are retried while the catalog is unchanged.
@@ -394,10 +366,26 @@ export async function runContentCheck(
     wifi ??= deps.isOnWifi();
     return wifi;
   }
-  for (const row of await deps.registry.list()) {
+  // Revisit wanted keys even between checks for lost caches or due retries.
+  // Merge by key so a registered copy is only processed once per cycle.
+  const rows = new Map<string, LocalContentRow>();
+  if (!recent) {
+    for (const row of await deps.registry.list()) rows.set(row.key, row);
+  }
+  for (const kind of kinds) {
+    for (const key of opts.wanted?.(kind, manifest) ?? []) {
+      if (rows.has(key) || kindForKey(key) !== kind) continue;
+      const entry = entries.get(key);
+      if (entry && entry.kind !== kind) continue;
+      const row = await deps.registry.get(key);
+      if (!row && entry?.status !== 'active' && !deps.installers[kind]?.has)
+        continue;
+      rows.set(key, row ?? emptyRow(key, kind));
+    }
+  }
+  for (const row of rows.values()) {
     const installer = deps.installers[row.kind];
-    if (!installer || row.user_removed || !source.kinds.includes(row.kind))
-      continue; // @ai
+    if (!installer || row.user_removed) continue;
     try {
       await applyRow(deps, installer, row, entries.get(row.key), onWifi);
     } catch (error) {
@@ -410,5 +398,6 @@ export async function runContentCheck(
       ).catch(() => undefined);
     }
   }
+  if (recent) return 'skipped_recent';
   return source.status === 'ok' ? 'applied' : 'not_modified';
 }

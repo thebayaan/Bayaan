@@ -5,7 +5,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import {quranData} from '@/services/content/hafsText'; // @ai
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTranslationStore} from '@/store/translationStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
@@ -46,7 +46,7 @@ interface GlobalVerse {
   arabicText: string;
 }
 
-const allVerses: GlobalVerse[] = Object.values(quranData)
+const allVerses: GlobalVerse[] = Object.values(quranData())
   .map(v => ({
     id: v.id,
     surahNumber: v.surah_number,
@@ -114,7 +114,7 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
   const unitModel = unitStart?.model ?? null;
   const initialIndex = unitStart
     ? unitStart.unit.index
-    : verseKeyToIndex[initialVerseKey] ?? 0;
+    : (verseKeyToIndex[initialVerseKey] ?? 0);
   const total = unitModel ? unitModel.units.length : TOTAL_VERSES;
   // @ai-end
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
@@ -200,8 +200,8 @@ export const TranslationContent: React.FC<TranslationContentProps> = ({
     // QF ids carry no language ("20"): read it from the download.
     const language = isBundledTranslation(selectedTranslationId)
       ? BUNDLED_TRANSLATIONS[selectedTranslationId].language
-      : downloadedMeta.find(m => m.identifier === selectedTranslationId)
-          ?.language ?? 'unknown';
+      : (downloadedMeta.find(m => m.identifier === selectedTranslationId)
+          ?.language ?? 'unknown');
     analyticsService.trackTranslationViewed({
       translation_id: selectedTranslationId,
       language,

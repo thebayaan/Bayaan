@@ -622,8 +622,8 @@ describe('automatic Hafs installs', () => {
     process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
     jest.doMock('../hafsText', () => ({
       HAFS_KEY: key,
-      hasInstalledHafs: () => installed || install.mock.calls.length > 0,
       hafsInstaller: {
+        has: () => installed || install.mock.calls.length > 0,
         kind: 'hafs_text',
         supportsSchemaVersion: () => true,
         install,
@@ -638,19 +638,30 @@ describe('automatic Hafs installs', () => {
     else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
   });
 
-  it('keeps installed text through a reduced manifest and silently handles a real withdrawal', async () => {
+  it('purges an interrupted install even without a registry row', async () => {
+    installed = true;
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(key, 'withdrawn')]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it('keeps installed text on a 400 and silently handles a real withdrawal', async () => {
     installed = true;
     const row = {...emptyRow(key, 'hafs_text'), version: 3};
     await mockState.registry.upsert(row);
     mockState.api.fetchManifest
       .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
-      .mockResolvedValueOnce(ok([entry(KEY)]))
       .mockResolvedValue(ok([entry(KEY), entry(key, 'withdrawn')]));
     const sync = load();
     await sync.initContentSync(host);
     foreground();
     await settle();
-    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(2);
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(1);
     expect(await mockState.registry.get(key)).toEqual(row);
     expect(remove).not.toHaveBeenCalled();
     mockState.now += DAY;

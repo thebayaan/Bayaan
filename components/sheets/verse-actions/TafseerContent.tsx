@@ -10,7 +10,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {lightHaptics} from '@/utils/haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {StackedVolumesIcon} from '@/components/Icons';
-import {quranData} from '@/services/content/hafsText'; // @ai
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {useTafseerStore} from '@/store/tafseerStore';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 import {
@@ -43,7 +43,7 @@ interface GlobalVerse {
   arabicText: string;
 }
 
-const allVerses: GlobalVerse[] = Object.values(quranData)
+const allVerses: GlobalVerse[] = Object.values(quranData())
   .map(v => ({
     id: v.id,
     surahNumber: v.surah_number,
@@ -102,7 +102,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
   const unitModel = unitStart?.model ?? null;
   const initialIndex = unitStart
     ? unitStart.unit.index
-    : verseKeyToIndex[initialVerseKey] ?? 0;
+    : (verseKeyToIndex[initialVerseKey] ?? 0);
   const total = unitModel ? unitModel.units.length : TOTAL_VERSES;
   // @ai-end
   const [currentIndex, setCurrentIndex] = useState(initialIndex);

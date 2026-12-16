@@ -1,5 +1,5 @@
 import type {Verse} from '@/types/quran'; // @ai
-import {quranData} from '@/services/content/hafsText'; // @ai
+import {quranData} from '@/services/quran/quranText'; // @ai
 import {
   getBundledTranslation,
   isBundledTranslation,
@@ -29,7 +29,7 @@ const transliterationDataCache =
 
 // Pre-index verses by surah at module scope (one-time O(6236) cost, then O(1) per lookup)
 const versesBySurah: Record<number, Verse[]> = {};
-Object.values(quranData).forEach(verse => {
+Object.values(quranData()).forEach(verse => {
   (versesBySurah[verse.surah_number] ??= []).push(verse);
 });
 Object.values(versesBySurah).forEach(arr =>

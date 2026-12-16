@@ -90,6 +90,7 @@ export interface InstallOutcome {
 export interface ContentInstaller {
   kind: ContentKind;
   supportsSchemaVersion(version: number): boolean;
+  has?(key: string): boolean | Promise<boolean>;
   install(
     key: string,
     envelope: ContentEnvelope,

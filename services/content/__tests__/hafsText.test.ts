@@ -25,7 +25,10 @@ const rows = Object.values(bundled).map(({verse_key, text}) => ({
 }));
 function load() {
   jest.resetModules();
-  return require('../hafsText') as typeof import('../hafsText');
+  return {
+    ...(require('../hafsText') as typeof import('../hafsText')),
+    ...(require('@/services/quran/quranText') as typeof import('@/services/quran/quranText')),
+  };
 }
 function envelope(
   records: ContentEnvelope['snapshot']['records'],
@@ -54,6 +57,24 @@ afterEach(() => {
   else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
 });
 
+it('defers validation and accepts ten changes but not eleven on install or read', async () => {
+  const {hafsInstaller} = load();
+  expect(mockRead).not.toHaveBeenCalled();
+  const edition = (count: number) =>
+    rows.map((row, i) =>
+      i < count ? {...row, text_qpc_hafs: 'ن ' + row.text_qpc_hafs} : row,
+    );
+  await hafsInstaller.install(key, envelope(edition(10)), undefined);
+  const saved = mockCache;
+  expect(load().hasInstalledHafs()).toBe(true);
+  await expect(
+    hafsInstaller.install(key, envelope(edition(11)), undefined),
+  ).rejects.toThrow('invalid_hafs_snapshot');
+  expect(mockCache).toBe(saved);
+  mockCache = JSON.stringify(edition(11));
+  expect(load().hasInstalledHafs()).toBe(false);
+});
+
 it('ignores even a complete cache by default', () => {
   delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
   mockCache = JSON.stringify(rows);
@@ -73,11 +94,11 @@ it('selects one exact edition per launch without replacing bundled metadata', as
   expect(next.hafsText('1:1')).toBe(changed);
   expect(next.hafsText('2:72')).toBe(rows[78].text_qpc_hafs);
   expect(next.hafsText('not-a-key')).toBeUndefined();
-  expect(Object.values(next.quranData)[0]).toEqual({
+  expect(Object.values(next.quranData())[0]).toEqual({
     ...Object.values(bundled)[0],
     text: changed,
   });
-  expect(Object.keys(next.quranData)).toEqual(Object.keys(bundled));
+  expect(Object.keys(next.quranData())).toEqual(Object.keys(bundled));
   await next.hafsInstaller.remove(key);
   expect(load().hasInstalledHafs()).toBe(false);
 });
