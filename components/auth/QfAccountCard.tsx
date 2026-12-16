@@ -3,6 +3,7 @@ import {Alert, Pressable, Text, View} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {useTheme} from '@/hooks/useTheme';
+import {waitUntil} from '@/utils/waitUntil';
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
@@ -54,24 +55,6 @@ function confirmUnsyncedSignOut(count: number): Promise<boolean> {
   });
 }
 
-async function waitUntil(deadline: number, ...tasks: Promise<unknown>[]) {
-  // Observe late failures even if the caller has already spent the budget.
-  const settled = Promise.allSettled(tasks);
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      settled,
-      new Promise(resolve => {
-        timer = setTimeout(resolve, remaining);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export function QfAccountCard() {
   const {theme} = useTheme();
   const {t} = useTranslation('settings');
@@ -111,10 +94,10 @@ export function QfAccountCard() {
       qfActivityDayTracker.flush(),
     );
     // Expiry still needs the original account's cleanup; a new login wins.
-    const superseded = () => {
+    const superseded = (owner = authAttempt) => {
       const current = useBayaanAuthStore.getState();
       return (
-        current.authAttempt !== authAttempt && current.status !== 'signed_out'
+        current.authAttempt !== owner && current.status === 'authenticated'
       );
     };
     if (superseded()) return;
@@ -131,14 +114,13 @@ export function QfAccountCard() {
     await waitUntil(deadline, qfAnalytics.flush());
     if (superseded()) return;
     const attempt = useBayaanAuthStore.getState().invalidateAttempt();
-    // Both stops invalidate their sync epochs before waiting for network work.
-    await waitUntil(
-      deadline,
-      qfSyncLifecycle.stop(),
-      qfSettingsSyncLifecycle.stop(true),
-    );
-    // A newer login may have started while lifecycle shutdown yielded.
-    if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
+    // Only the network waits inside the stops can expire, not local cleanup.
+    await Promise.allSettled([
+      qfSyncLifecycle.stop(deadline),
+      qfSettingsSyncLifecycle.stop(true, deadline),
+    ]);
+    if (superseded(attempt)) return;
+    if (accountId) qfActivityDayTracker.clearAccount(accountId);
     try {
       await bayaanAuthService.logout();
     } catch {
@@ -149,7 +131,6 @@ export function QfAccountCard() {
       // Like Quran.com web, a signed-out account leaves no copy on a shared
       // device; the next sign-in pulls it again.
       if (accountId) {
-        qfActivityDayTracker.clearAccount(accountId);
         await qfSyncDatabaseService.purgeAccountData(accountId);
       }
     } catch (error) {
