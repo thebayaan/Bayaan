@@ -15,7 +15,10 @@ import {
 } from './qfSyncDatabaseService';
 import {qfReadingSessionService} from './qfReadingSessionService';
 import {syncQfHighlights, type QfHighlightSyncResult} from './qfHighlightSync';
-import type {QfLibrarySyncResult} from '@/services/library/qfLibrarySync';
+import type {
+  QfLibraryRoundInput,
+  QfLibrarySyncResult,
+} from '@/services/library/qfLibrarySync';
 import {syncAccountLibrary} from '@/services/library/qfAccountLibrary';
 import {followAuthForListening} from '@/services/library/qfListeningSync'; // @ai
 import {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
@@ -101,11 +104,7 @@ interface QfSyncLifecycleOptions {
     sessionToken: string;
     isCurrent: () => boolean;
   }) => Promise<QfHighlightSyncResult>;
-  syncLibrary?: (input: {
-    accountId: string;
-    sessionToken: string;
-    isCurrent: () => boolean;
-  }) => Promise<QfLibrarySyncResult>;
+  syncLibrary?: (input: QfLibraryRoundInput) => Promise<QfLibrarySyncResult>;
   now?: () => number;
   random?: () => number;
   setTimer?: (
@@ -388,6 +387,14 @@ export class QfSyncLifecycle {
 
   private async runCycle(accountId: string, epoch: number): Promise<void> {
     const ownership = this.ownership;
+    const ownsAccount = () => this.ownership === ownership;
+    let viewsPending = false;
+    const refreshOwnedViews = async () => {
+      viewsPending = false;
+      if (!ownsAccount()) return;
+      await this.reloadActiveViews(this.invalidateActiveViews());
+      if (ownsAccount()) useQfSyncStore.getState().refreshData();
+    };
     const startedAt = this.now();
     this.setForCurrent(epoch, accountId, {
       status: 'syncing',
@@ -406,12 +413,13 @@ export class QfSyncLifecycle {
       const input = {
         accountId,
         sessionToken: session.token,
-        isCurrent: () => this.ownership === ownership,
+        isCurrent: ownsAccount,
       };
       const readingIntentRevision =
         this.options.getReadingIntentRevision(accountId);
       await this.options.flushReadingSession(accountId);
       if (!this.isCurrent(epoch, accountId)) return;
+      viewsPending = true;
       const pull = await this.options.coordinator.pull(input);
       if (!this.isCurrent(epoch, accountId)) return;
       if (pull.status === 'deferred') {
@@ -435,10 +443,8 @@ export class QfSyncLifecycle {
       }
       if (!this.isCurrent(epoch, accountId)) return;
 
-      const loadedSurah = this.invalidateActiveViews();
-      await this.reloadActiveViews(loadedSurah);
+      await refreshOwnedViews();
       if (!this.isCurrent(epoch, accountId)) return;
-      useQfSyncStore.getState().refreshData();
 
       const offer = await this.options.guestImportService.getOffer(accountId);
       if (!this.isCurrent(epoch, accountId)) return;
@@ -465,13 +471,7 @@ export class QfSyncLifecycle {
         // Conflict/uncertain-result recovery can pull additional remote rows,
         // even before a deferred result or error. Publish those persisted rows
         // without letting an old account cycle repopulate the active views.
-        if (this.isCurrent(epoch, accountId) && push?.status !== 'idle') {
-          const loadedSurahs = this.invalidateActiveViews();
-          await this.reloadActiveViews(loadedSurahs);
-          if (this.isCurrent(epoch, accountId)) {
-            useQfSyncStore.getState().refreshData();
-          }
-        }
+        if (push?.status !== 'idle') await refreshOwnedViews();
       }
       if (!this.isCurrent(epoch, accountId)) return;
       if (push.status === 'deferred') {
@@ -485,15 +485,16 @@ export class QfSyncLifecycle {
         return;
       }
 
+      viewsPending = true;
       const highlights = await this.options.syncHighlights?.(input);
+      viewsPending = Boolean(highlights?.changedLocal);
+      if (viewsPending) await refreshOwnedViews();
       if (!this.isCurrent(epoch, accountId)) return;
-      if (highlights?.changedLocal) {
-        const loadedSurahs = this.invalidateActiveViews();
-        await this.reloadActiveViews(loadedSurahs);
-        if (!this.isCurrent(epoch, accountId)) return;
-      }
 
-      const library = await this.options.syncLibrary?.(input);
+      const library = await this.options.syncLibrary?.({
+        ...input,
+        isUiCurrent: () => ownsAccount() && this.isCurrent(epoch, accountId),
+      });
       if (!this.isCurrent(epoch, accountId)) return;
 
       const persisted = await this.options.database.getSyncStatus(accountId);
@@ -604,6 +605,10 @@ export class QfSyncLifecycle {
         }),
       });
       if (retryable) this.scheduleRetry(epoch, accountId, retryDelay);
+    } finally {
+      // A stale pull or highlight sync may have committed partial results
+      // before returning or throwing. Don't wait for connectivity to show them.
+      if (viewsPending && this.epoch !== epoch) await refreshOwnedViews();
     }
   }
 

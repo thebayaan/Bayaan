@@ -2,6 +2,8 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 
+import {Alert} from 'react-native';
+import {syncInstalledContent} from '@/services/library/qfInstalledContentSync';
 import {
   atQfSqliteBoundary,
   QfSqliteTransientError,
@@ -842,6 +844,90 @@ describe('QfSyncLifecycle', () => {
       errorCode: 'pending_retry',
     });
   });
+
+  it('does not show or consume the download offer when library sync goes offline', async () => {
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    const save = jest.fn();
+    const load = jest.fn(async () => ({translations: [], tafsirs: []}));
+    const {lifecycle} = createLifecycle({
+      syncLibrary: async (
+        input: Parameters<typeof syncInstalledContent>[1],
+      ) => {
+        await syncInstalledContent(
+          {
+            api: {
+              getDocument: async () => ({
+                key: 'content',
+                value: {translations: ['en.sahih']},
+                etag: 'e1',
+                readOnly: false,
+              }),
+              putDocument: jest.fn(),
+            },
+            readInstalled: async () => ({translations: [], tafsirs: []}),
+            offered: {load, save},
+            offerDownloads: async () => Alert.alert('Download'),
+          },
+          input,
+        );
+        return {rerun: false, unavailable: []};
+      },
+    });
+    load.mockImplementationOnce(async () => {
+      lifecycle.updateContext({...authenticatedOnline, online: false});
+      return {translations: [], tafsirs: []};
+    });
+    lifecycle.updateContext(authenticatedOnline);
+    await lifecycle.waitForIdle();
+    expect(useQfSyncStore.getState().status).toBe('offline');
+    expect(alert).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+
+    lifecycle.updateContext(authenticatedOnline);
+    await lifecycle.waitForIdle();
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith('account-a', {
+      translations: ['en.sahih'],
+      tafsirs: [],
+    });
+  });
+
+  it.each(['push recovery', 'highlights'])(
+    'refreshes once for %s writes after going offline',
+    async stage => {
+      const syncLibrary = jest.fn();
+      const {lifecycle} = createLifecycle({
+        coordinator: {
+          pull: async () => stablePull(),
+          push: async () => {
+            if (stage !== 'push recovery') return idlePush();
+            lifecycle.updateContext({...authenticatedOnline, online: false});
+            return {
+              status: 'recovered',
+              head: 11,
+              acknowledged: 1,
+              ambiguous: 0,
+            };
+          },
+        },
+        syncHighlights: async () => {
+          lifecycle.updateContext({...authenticatedOnline, online: false});
+          return {changedLocal: true, rerun: false, unavailable: false};
+        },
+        syncLibrary,
+      });
+      lifecycle.updateContext(authenticatedOnline);
+      await lifecycle.waitForIdle();
+      // One refresh for the initial pull and one for the later writes.
+      expect(useQfSyncStore.getState()).toMatchObject({
+        status: 'offline',
+        dataRevision: 2,
+      });
+      expect(syncLibrary).not.toHaveBeenCalled();
+    },
+  );
 
   it('syncs highlights after the push and settles a busy document shortly after', async () => {
     const setTimer = jest.fn(

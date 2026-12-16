@@ -269,11 +269,12 @@ function device(
     setToday: (next: number) => void (today = next),
     owner: () => JSON.parse(store.map.get('qf-listening-owner-v1')!),
     // As syncAccountLibrary runs it: claim once, then sync with `since`.
-    sync: async (accountId = 'acct', signIn = 's1') =>
+    sync: async (accountId = 'acct', signIn = 's1', isUiCurrent = () => true) =>
       syncListeningDays(deps, {
         accountId,
         sessionToken: 't',
         isCurrent: () => true,
+        isUiCurrent,
         since: await claimListeningShare(
           deps.storage,
           {accountId, signIn},
@@ -284,6 +285,16 @@ function device(
 }
 
 describe('syncListeningDays', () => {
+  it('caches owned listening days without publishing a stale round', async () => {
+    const qf = server();
+    const a = device(qf.api, days(DAY, [[18, 1]]));
+    await a.sync('acct', 's1', () => false);
+    expect(a.store.map.get('qf-listening-sync-v1:acct')).toBe(
+      JSON.stringify({d: DAY, v: [[18, 1]]}),
+    );
+    expect(a.published).toEqual([]);
+  });
+
   it('converges two devices on the union of their days', async () => {
     const qf = server();
     const a = device(qf.api, days(DAY, [[18, 0b1]]));
@@ -480,7 +491,9 @@ describe('syncListeningDays', () => {
     qf.api.putLibrary = async () => {
       throw new BayaanSettingsApiError(400, 'QF_SETTINGS_REJECTED');
     };
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
     const a = device(qf.api, days(DAY, [[1, 1]]));
     expect(await a.sync()).toEqual({rerun: false, unavailable: false});
     qf.api.listLibrary = async () => {
