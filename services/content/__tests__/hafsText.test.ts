@@ -87,21 +87,22 @@ it('ties the rejection fingerprint to the bundled verse keys and text', () => {
     require('crypto')
       .createHash('sha256')
       .update(JSON.stringify(pairs))
-      .digest('hex'),
+      .digest('hex') + ':10:1',
   );
 });
 
-it.each(['download', 'cache'])(
-  'skips an over-limit %s only for the same digest and bundle',
+it.each(['download', 'cache', 'cache without digest'])(
+  'skips an over-limit %s only for the same version, digest and bundle',
   async source => {
-    const cached = source === 'cache';
+    const cached = source !== 'download';
+    const noDigest = source === 'cache without digest';
     mockCache = JSON.stringify(cached ? edition(11) : rows);
     const saved = mockCache;
     const registry = createMemoryContentRegistry();
     const previous = {
       ...emptyRow(key, 'hafs_text'),
       version: cached ? 3 : 2,
-      sha256: cached ? 'sha3' : 'sha2',
+      sha256: noDigest ? null : cached ? 'sha3' : 'sha2',
       installed_at: 1,
       upstream_schema_version: 1,
     };
@@ -141,7 +142,7 @@ it.each(['download', 'cache'])(
                   status: 'active' as const,
                   version,
                   upstream_schema_version: 1,
-                  sha256,
+                  sha256: noDigest ? undefined : sha256,
                 },
               ],
             },
@@ -149,7 +150,7 @@ it.each(['download', 'cache'])(
           getDownloadTicket,
           fetchText: async () =>
             JSON.stringify({
-              ...envelope(version === 3 ? edition(11) : rows),
+              ...envelope(edition(11)),
               version,
             }),
         },
@@ -165,9 +166,9 @@ it.each(['download', 'cache'])(
     await launch()();
     expect(await registry.get(key)).toMatchObject({
       version: cached ? 0 : 2,
-      sha256: cached ? 'sha3' : 'sha2',
+      sha256: cached ? null : 'sha2',
       rejected_version: 3,
-      rejected_sha256: 'sha3:original',
+      rejected_sha256: noDigest ? ':original' : 'sha3:original',
       failures: 0,
       next_retry_at: null,
     });
@@ -179,13 +180,14 @@ it.each(['download', 'cache'])(
     expect(track).toHaveBeenCalledTimes(cached ? 0 : 1);
     version = 4;
     await check(true);
-    expect(getDownloadTicket).toHaveBeenCalledTimes(cached ? 0 : 1);
-    version = 3;
+    expect(getDownloadTicket).toHaveBeenCalledTimes(cached ? 1 : 2);
+    expect((await registry.get(key))?.rejected_version).toBe(4);
     sha256 = 'replacement';
     await check(true);
-    expect(getDownloadTicket).toHaveBeenCalledTimes(cached ? 1 : 2);
+    const attempts = noDigest ? 1 : cached ? 2 : 3;
+    expect(getDownloadTicket).toHaveBeenCalledTimes(attempts);
     expect((await registry.get(key))?.rejected_sha256).toBe(
-      'replacement:original',
+      noDigest ? ':original' : 'replacement:original',
     );
 
     // A revised bundle now agrees with one more verse of the refused edition.
@@ -194,16 +196,19 @@ it.each(['download', 'cache'])(
     revised[first] = {...revised[first], text: edition(11)[0].text_qpc_hafs};
     jest.doMock('@/data/quran.json', () => revised);
     try {
-      if (cached) sha256 = 'sha3';
-      await launch('revised')(true);
-      expect(getDownloadTicket).toHaveBeenCalledTimes(cached ? 1 : 3);
+      const retry = launch('revised');
+      await retry(true);
+      expect(getDownloadTicket).toHaveBeenCalledTimes(attempts + 1);
+      sha256 = 'stale';
+      await retry(true);
+      expect(getDownloadTicket).toHaveBeenCalledTimes(attempts + 1);
       expect(load().hafsText('1:2')).toBe(edition(11)[1].text_qpc_hafs);
     } finally {
       jest.dontMock('@/data/quran.json');
     }
     expect(await registry.get(key)).toMatchObject({
-      version: 3,
-      sha256,
+      version: 4,
+      sha256: 'replacement',
       rejected_version: null,
       rejected_sha256: null,
     });

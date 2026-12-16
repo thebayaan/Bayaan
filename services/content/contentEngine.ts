@@ -109,6 +109,7 @@ export async function installResource(
   reason: 'user' | 'auto',
   expectedVersion?: number,
   meta?: ContentMeta,
+  manifestSha?: string,
 ): Promise<void> {
   const installer = deps.installers[kind];
   if (!installer) throw new Error(`no_installer_${kind}`);
@@ -151,15 +152,11 @@ export async function installResource(
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
     if (ticket && error instanceof RejectedEditionError) {
-      // A rejected cache still needs its own version for offline recovery.
       const row = (await deps.registry.get(key)) ?? emptyRow(key, kind);
       await deps.registry.upsert({
         ...row,
-        rejected_version:
-          row.version === 0 && row.sha256
-            ? row.rejected_version
-            : ticket.version,
-        rejected_sha256: rejectionKey(installer, ticket.sha256),
+        rejected_version: ticket.version,
+        rejected_sha256: rejectionKey(installer, manifestSha),
         failures: 0,
         next_retry_at: null,
       });
@@ -261,8 +258,8 @@ async function purge(
   });
 }
 
-function rejectionKey(installer: ContentInstaller, sha: string) {
-  return `${sha}:${installer.bundleFingerprint}`;
+function rejectionKey(installer: ContentInstaller, sha?: string) {
+  return `${sha ?? ''}:${installer.bundleFingerprint}`;
 }
 
 async function applyRow(
@@ -278,58 +275,28 @@ async function applyRow(
     await purge(deps, installer, row, entry);
     return;
   }
-  const rejection = entry.sha256 && rejectionKey(installer, entry.sha256);
-  if (installer.cacheStatus && (row.version > 0 || row.rejected_sha256)) {
+  const rejection = rejectionKey(installer, entry.sha256);
+  if (installer.cacheStatus && row.version > 0) {
     const status = await installer.cacheStatus(row.key);
-    // Older rows kept the cached digest only in rejected_sha256.
-    const cachedSha = row.sha256 ?? row.rejected_sha256?.split(':')[0];
-    if (
-      status === 'installed' &&
-      !row.version &&
-      row.rejected_version &&
-      cachedSha
-    ) {
-      row = {
-        ...row,
-        version: row.rejected_version,
-        sha256: cachedSha,
-        installed_at: deps.now(),
-        rejected_version: null,
-        rejected_sha256: null,
-      };
-      await deps.registry.upsert(row);
-    } else if (
-      status === 'rejected' &&
-      cachedSha &&
-      (row.version || cachedSha === entry.sha256)
-    ) {
-      // Retain the cache identity even if a different download is refused.
-      const key = rejectionKey(installer, cachedSha);
-      if (row.version || key !== row.rejected_sha256) {
+    if (status !== 'installed') {
+      // Reject only the edition we checked, never a newer offer.
+      if (status === 'rejected' && row.version === entry.version) {
         row = {
           ...row,
-          version: 0,
-          sha256: cachedSha,
-          installed_at: null,
-          rejected_version: row.version || row.rejected_version,
-          rejected_sha256:
-            rejection && rejection === row.rejected_sha256 ? rejection : key,
+          rejected_version: entry.version,
+          rejected_sha256: rejection,
         };
-        await deps.registry.upsert(row);
       }
-    } else if (status === 'missing' && row.version > 0) {
       row = {...row, version: 0, sha256: null, installed_at: null};
       await deps.registry.upsert(row);
     }
   }
-  if (rejection && rejection === row.rejected_sha256) return;
-  const needsUpdate =
-    row.legacy ||
-    entry.version > row.version ||
-    (installer.bundleFingerprint &&
-      entry.version === row.version &&
-      entry.sha256 &&
-      entry.sha256 !== row.sha256);
+  if (
+    row.rejected_version === entry.version &&
+    row.rejected_sha256 === rejection
+  )
+    return;
+  const needsUpdate = row.legacy || entry.version > row.version;
   // A missing schema version is unknown, so treat it as unsupported.
   const schemaOk =
     entry.upstream_schema_version !== undefined &&
@@ -355,6 +322,7 @@ async function applyRow(
     'auto',
     entry.version,
     entry.meta,
+    entry.sha256,
   );
 }
 

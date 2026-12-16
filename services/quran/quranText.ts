@@ -4,6 +4,9 @@ import type {QuranData} from '@/types/quran';
 // Allow isolated corrections (<0.2% of verses). A wider revision needs a
 // reviewed bundle update, not a silent change to an installed edition.
 const MAX_CHANGED_VERSES = 10;
+// Bump when validation changes independently of the verse limit.
+const VALIDATOR_VERSION = 1;
+export const HAFS_VALIDATION = `${MAX_CHANGED_VERSES}:${VALIDATOR_VERSION}`;
 const CACHE_KEY = 'verses-v1';
 const bundled = require('@/data/quran.json') as QuranData;
 
