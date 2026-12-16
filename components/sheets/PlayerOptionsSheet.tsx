@@ -5,20 +5,14 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {CheckIcon, ProfileIcon, HeartIcon} from '@/components/Icons';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
-import ActionSheet, {
-  useSheetWidth,
-} from '@/components/sheets/AdaptiveActionSheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
+import {SurahInfoBody} from './SurahInfoBody';
 import {Feather, FontAwesome5, Ionicons} from '@expo/vector-icons';
 import {getReciterName} from '@/services/dataService';
 import Color from 'color';
 import {CircularProgress} from '@/components/CircularProgress';
 import {getReciterByIdSync} from '@/services/dataService';
-import RenderHtml, {
-  MixedStyleDeclaration,
-  RenderHTMLProps,
-  defaultSystemFonts,
-} from 'react-native-render-html';
 import {useUploadsStore} from '@/store/uploadsStore';
 // @ai-start
 import {useTranslation} from 'react-i18next';
@@ -30,29 +24,7 @@ import {
 } from '@/i18n/format';
 // @ai-end
 
-// Import surah info data
-const surahInfo = require('@/data/surahInfo.json');
-
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
-const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
-  enableExperimentalMarginCollapsing: true,
-  enableExperimentalGhostLinesPrevention: true,
-  enableExperimentalBRCollapsing: true,
-  allowedStyles: [],
-  enableCSSInlineProcessing: true,
-  systemFonts: [
-    ...defaultSystemFonts,
-    'Manrope-Regular',
-    'Manrope-Medium',
-    'Manrope-Bold',
-  ],
-  baseStyle: {
-    color: 'inherit',
-    fontSize: 'inherit',
-    fontFamily: 'Manrope-Regular',
-  },
-};
 
 // @ai-start
 export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
@@ -60,7 +32,6 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   // Size HTML from the sheet, which stops at 560pt on iPad. @ai
-  const width = useSheetWidth(); // @ai
   const [showSurahInfo, setShowSurahInfo] = useState(!!props.payload?.showInfo); // @ai
 
   // Extract payload
@@ -71,8 +42,6 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
   const onGoToReciter = payload?.onGoToReciter;
   const isUserUpload = payload?.isUserUpload ?? false;
   const userRecitationId = payload?.userRecitationId;
-
-  const currentSurahInfo = surah ? surahInfo[surah.id] : null;
 
   // Get recitation data for upload header
   const recitation = userRecitationId
@@ -92,36 +61,6 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
     if (surah) return getSurahMeaning(surah) ?? '';
     return t('uploads.upload');
   }, [isUserUpload, surah, t]);
-
-  const tagsStyles = useMemo(
-    () => ({
-      div: {
-        color: theme.colors.text,
-        fontSize: moderateScale(16),
-        fontFamily: 'Manrope-Regular',
-        lineHeight: moderateScale(24),
-      } as MixedStyleDeclaration,
-      p: {
-        marginBottom: moderateScale(16),
-      } as MixedStyleDeclaration,
-      a: {
-        color: theme.colors.primary,
-        textDecorationLine: 'underline',
-      } as MixedStyleDeclaration,
-      li: {
-        marginBottom: moderateScale(8),
-      } as MixedStyleDeclaration,
-      ul: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-      ol: {
-        marginBottom: moderateScale(16),
-        paddingLeft: moderateScale(16),
-      } as MixedStyleDeclaration,
-    }),
-    [theme.colors.text, theme.colors.primary],
-  );
 
   const handleClose = useCallback(() => {
     SheetManager.hide('player-options');
@@ -356,11 +295,11 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
       indicatorStyle={styles.indicator}
       gestureEnabled={true}
       onChange={handleSheetChange}>
-      {showSurahInfo ? (
+      {showSurahInfo && surah ? (
         <>
           <View style={styles.headerContainer}>
             <Text style={styles.headerTitle}>
-              {t('options.aboutSurah', {surah: getSurahDisplayName(surah!)})}
+              {t('options.aboutSurah', {surah: getSurahDisplayName(surah)})}
             </Text>
           </View>
           <SheetScrollView
@@ -369,22 +308,15 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
             <View style={styles.infoContent}>
               <View style={styles.surahInfoHeader}>
                 <Text style={styles.surahInfoName}>
-                  {getSurahDisplayName(surah!)}
+                  {getSurahDisplayName(surah)}
                 </Text>
-                {getSurahMeaning(surah!) ? (
+                {getSurahMeaning(surah) ? (
                   <Text style={styles.surahInfoTranslation}>
-                    {getSurahMeaning(surah!)}
+                    {getSurahMeaning(surah)}
                   </Text>
                 ) : null}
               </View>
-              {currentSurahInfo && (
-                <RenderHtml
-                  {...renderHtmlDefaultProps}
-                  contentWidth={width - moderateScale(72)}
-                  source={{html: `<div>${currentSurahInfo.text}</div>`}}
-                  tagsStyles={tagsStyles}
-                />
-              )}
+              <SurahInfoBody surahId={surah.id} />
             </View>
           </SheetScrollView>
         </>

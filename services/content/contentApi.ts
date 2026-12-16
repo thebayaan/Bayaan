@@ -5,6 +5,7 @@ import type {
   Manifest,
   ManifestEntry,
 } from '@/types/content';
+import {isContentKind} from './contentKeys'; // @ai
 
 const MANIFEST_TIMEOUT_MS = 15_000;
 const DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -56,7 +57,7 @@ function isEntry(value: unknown): value is ManifestEntry {
   if (!isRecord(value)) return false;
   if (
     typeof value.key !== 'string' ||
-    (value.kind !== 'tafsir' && value.kind !== 'translation') ||
+    !isContentKind(value.kind) || // @ai
     typeof value.version !== 'number' ||
     !(
       value.upstream_schema_version === undefined ||
@@ -77,6 +78,9 @@ export function isManifest(value: unknown): value is Manifest {
   return (
     isRecord(value) &&
     value.format === 1 &&
+    (value.kinds === undefined ||
+      (Array.isArray(value.kinds) &&
+        value.kinds.every(kind => typeof kind === 'string'))) &&
     typeof value.paused === 'boolean' &&
     Array.isArray(value.resources) &&
     value.resources.every(isEntry)
@@ -84,9 +88,7 @@ export function isManifest(value: unknown): value is Manifest {
 }
 
 function isKnownKind(value: unknown): boolean {
-  return (
-    !isRecord(value) || value.kind === 'tafsir' || value.kind === 'translation'
-  );
+  return !isRecord(value) || isContentKind(value.kind); // @ai
 }
 
 // Entries of a kind this build does not know are dropped, not fatal, so a new

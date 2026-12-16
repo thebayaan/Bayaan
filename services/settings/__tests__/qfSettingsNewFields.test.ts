@@ -17,6 +17,7 @@ describe('newly synced settings fields', () => {
       recitationHideText: false,
       recitationCheckMistakes: true,
       recitationMistakeHaptics: true,
+      wbwTranslationId: '59',
     };
     expect(NEWLY_SYNCED_DEFAULTS.mushaf).toEqual(defaults);
     expect(useMushafSettingsStore.getInitialState()).toMatchObject(defaults);
@@ -96,6 +97,7 @@ describe('withNewFieldDefaults', () => {
       mushaf: {
         showCommunityReflections: false,
         ...RECITATION_PRACTICE_DEFAULTS,
+        wbwTranslationId: '59',
         showTranslation: false,
         recitationCheckMistakes: false,
       },

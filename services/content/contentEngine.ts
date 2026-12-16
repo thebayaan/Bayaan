@@ -1,11 +1,13 @@
 import type {ContentApi} from './contentApi';
 import {keyFor, kindForKey} from './contentKeys';
 import {emptyRow, type ContentRegistry} from './contentRegistry';
+import {RejectedEditionError} from './rejectedEdition';
 import type {
   ContentEnvelope,
   ContentInstaller,
   ContentKind,
   ContentMeta,
+  DownloadTicket,
   LocalContentRow,
   Manifest,
   ManifestEntry,
@@ -16,7 +18,6 @@ export const DAY_MS = 86_400_000;
 export const WIFI_THRESHOLD_BYTES = 5_000_000;
 // Accepted: unforced checks run daily, so the 1h and 6h steps only shorten retries for forced checks and user installs.
 export const BACKOFF_MS = [3_600_000, 21_600_000, 86_400_000];
-const KINDS: ContentKind[] = ['tafsir', 'translation'];
 // The tafsir installed once on first launch (Ibn Kathir, abridged).
 export const AUTO_INSTALL_KEY = keyFor('tafsir', '169');
 
@@ -101,11 +102,13 @@ export async function installResource(
   reason: 'user' | 'auto',
   expectedVersion?: number,
   meta?: ContentMeta,
+  manifestSha?: string,
 ): Promise<void> {
   const installer = deps.installers[kind];
   if (!installer) throw new Error(`no_installer_${kind}`);
+  let ticket: DownloadTicket | undefined;
   try {
-    const ticket = await deps.api.getDownloadTicket(key);
+    ticket = await deps.api.getDownloadTicket(key);
     const text = await deps.api.fetchText(ticket.url);
     if ((await deps.sha256(text)) !== ticket.sha256)
       throw new Error('sha_mismatch');
@@ -128,6 +131,8 @@ export async function installResource(
       name: outcome?.name ?? resolvedMeta?.name ?? previous.name,
       version: ticket.version,
       sha256: ticket.sha256,
+      rejected_version: null,
+      rejection_key: null,
       upstream_schema_version: parsed.snapshot.schema_version,
       installed_at: deps.now(),
       legacy: false,
@@ -137,14 +142,31 @@ export async function installResource(
       // A fresh install must be able to notify again if it is withdrawn later.
       withdrawal_notified: false,
     });
+    installer.onInstalled?.();
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
-    await recordFailure(
-      deps,
-      key,
-      kind,
-      error instanceof Error ? error.message : 'unknown',
-    );
+    if (ticket && error instanceof RejectedEditionError) {
+      const row = (await deps.registry.get(key)) ?? emptyRow(key, kind);
+      await deps.registry.upsert({
+        ...row,
+        rejected_version: ticket.version,
+        rejection_key: rejectionKey(installer, manifestSha),
+        failures: 0,
+        next_retry_at: null,
+      });
+      deps.track('failed', {
+        key,
+        version: ticket.version,
+        reason: error.message,
+      });
+    } else {
+      await recordFailure(
+        deps,
+        key,
+        kind,
+        error instanceof Error ? error.message : 'unknown',
+      );
+    }
     if (reason === 'user') throw error;
   }
 }
@@ -152,11 +174,14 @@ export async function installResource(
 export async function removeResource(
   deps: Pick<EngineDeps, 'registry' | 'installers'>,
   key: string,
+  reason: 'user' | 'reconcile' = 'user',
 ): Promise<void> {
   const row = await deps.registry.get(key);
   const kind = row?.kind ?? kindForKey(key);
   if (kind === null) throw new Error('unsupported_content_key');
   await deps.installers[kind]?.remove(key);
+  // Changing language is not a user opt-out. Allow a later reinstall.
+  if (reason === 'reconcile') return deps.registry.delete(key);
   await deps.registry.upsert({
     ...(row ?? emptyRow(key, kind)),
     version: 0,
@@ -183,7 +208,11 @@ async function purge(
   row: LocalContentRow,
   entry: ManifestEntry | undefined,
 ): Promise<void> {
-  if (isPlaceholder(row)) {
+  if (
+    isPlaceholder(row) &&
+    (!installer.cacheStatus ||
+      (await installer.cacheStatus(row.key)) === 'missing')
+  ) {
     await deps.registry.delete(row.key);
     return;
   }
@@ -199,7 +228,8 @@ async function purge(
   await installer.onWithdrawn(row.key);
   // A legacy copy the catalog no longer lists was never withdrawn by its
   // publisher, so it is removed without the withdrawal notice.
-  const silent = row.legacy && entry?.status !== 'withdrawn';
+  const silent =
+    row.kind === 'hafs_text' || (row.legacy && entry?.status !== 'withdrawn'); // @ai
   if (!silent && !row.withdrawal_notified) {
     deps.notify({
       key: row.key,
@@ -225,18 +255,41 @@ async function purge(
   });
 }
 
+function rejectionKey(installer: ContentInstaller, sha?: string) {
+  return `${sha ?? ''}:${installer.bundleFingerprint}`;
+}
+
 async function applyRow(
   deps: EngineDeps,
   installer: ContentInstaller,
   row: LocalContentRow,
   entry: ManifestEntry | undefined,
   onWifi: () => Promise<boolean>,
+  recent: boolean,
 ): Promise<void> {
   if (!entry || entry.status === 'withdrawn') {
     // Withdrawals are retried on every check, ignoring backoff, so removal is never delayed.
     await purge(deps, installer, row, entry);
     return;
   }
+  const rejection = rejectionKey(installer, entry.sha256);
+  if (installer.cacheStatus && row.version > 0) {
+    const status = await installer.cacheStatus(row.key);
+    if (status !== 'installed') {
+      // Reject only the edition we checked, never a newer offer.
+      if (status === 'rejected' && row.version === entry.version) {
+        row = {
+          ...row,
+          rejected_version: entry.version,
+          rejection_key: rejection,
+        };
+      }
+      row = {...row, version: 0, sha256: null, installed_at: null};
+      await deps.registry.upsert(row);
+    }
+  }
+  if (row.rejected_version === entry.version && row.rejection_key === rejection)
+    return;
   const needsUpdate = row.legacy || entry.version > row.version;
   // A missing schema version is unknown, so treat it as unsupported.
   const schemaOk =
@@ -245,7 +298,8 @@ async function applyRow(
   const backoffOver = retryIsDue(row.next_retry_at, deps.now());
   if (!needsUpdate || !backoffOver) return;
   if (!schemaOk) {
-    // Spec 7.4: the copy stays, and the skipped update is visible in analytics.
+    // Report once per manifest check, not on every cached foreground pass.
+    if (recent) return;
     deps.track('failed', {
       key: row.key,
       version: row.version,
@@ -253,9 +307,7 @@ async function applyRow(
     });
     return;
   }
-  const networkOk =
-    (entry.bytes ?? 0) <= WIFI_THRESHOLD_BYTES || (await onWifi());
-  if (!networkOk) return;
+  if (!(await networkAllowsAutoInstall(entry.bytes, onWifi))) return;
   await deps.registry.upsert({...row, name: entry.meta?.name ?? row.name});
   await installResource(
     deps,
@@ -264,8 +316,22 @@ async function applyRow(
     'auto',
     entry.version,
     entry.meta,
+    entry.sha256,
   );
 }
+
+// @ai-start
+/**
+ * An install the engine chose (not the user) over the Wi-Fi threshold waits
+ * for Wi-Fi; a smaller one goes over any network.
+ */
+export async function networkAllowsAutoInstall(
+  bytes: number | undefined,
+  onWifi: () => Promise<boolean>,
+): Promise<boolean> {
+  return (bytes ?? 0) <= WIFI_THRESHOLD_BYTES || (await onWifi());
+}
+// @ai-end
 
 type ManifestSource =
   | {status: 'error'}
@@ -281,13 +347,14 @@ async function loadManifest(
   const result = await deps.api.fetchManifest(kinds, etag);
   if (result.status === 'error') return {status: 'error'};
   if (result.status === 'ok') {
+    const {manifest} = result;
     await deps.registry.setState({
       manifestEtag: result.etag,
-      manifest: result.manifest,
+      manifest,
       manifestKinds: kindsSignature(kinds),
       lastCheckedAt: deps.now(),
     });
-    return {status: 'ok', manifest: result.manifest};
+    return {status: 'ok', manifest};
   }
   // A 304 without a cached body: refetch once without If-None-Match.
   if (!cached && etag !== null) return loadManifest(deps, kinds, null, null);
@@ -302,32 +369,40 @@ export function kindsSignature(kinds: readonly ContentKind[]): string {
 
 export async function runContentCheck(
   deps: EngineDeps,
-  opts: {force?: boolean; onManifest?: (manifest: Manifest) => void} = {},
+  opts: {
+    force?: boolean;
+    wanted?: (kind: ContentKind, manifest: Manifest) => readonly string[];
+    // fresh: downloaded now (false: the cached manifest after a 304). @ai
+    onManifest?: (manifest: Manifest, fresh: boolean) => void;
+  } = {},
 ): Promise<CheckOutcome> {
   const state = await deps.registry.getState();
-  const kinds = KINDS.filter(kind => deps.installers[kind]);
+  const kinds = Object.values(deps.installers).flatMap(installer =>
+    installer ? [installer.kind] : [],
+  );
   // A manifest cached for other kinds (a build before translations requested
   // tafsir only) lacks entries for the new ones and would purge their rows:
   // refetch now, without the ETag that names the old body.
   const kindsChanged = state.manifestKinds !== kindsSignature(kinds);
-  if (
+  const recent =
     !opts.force &&
     !kindsChanged &&
-    !checkIsDue(state.lastCheckedAt, deps.now())
-  )
-    return 'skipped_recent';
+    !checkIsDue(state.lastCheckedAt, deps.now());
+  if (recent && !opts.wanted) return 'skipped_recent';
 
-  const source = await loadManifest(
-    deps,
-    kinds,
-    kindsChanged ? null : state.manifestEtag,
-    kindsChanged ? null : state.manifest,
-  );
+  const source = recent
+    ? {status: 'skipped_recent' as const, manifest: state.manifest}
+    : await loadManifest(
+        deps,
+        kinds,
+        kindsChanged ? null : state.manifestEtag,
+        kindsChanged ? null : state.manifest,
+      );
   if (source.status === 'error') return 'error';
   const manifest = source.manifest;
-  if (!manifest) return 'not_modified';
-  opts.onManifest?.(manifest);
-  if (manifest.paused) return 'paused';
+  if (!manifest) return recent ? 'skipped_recent' : 'not_modified';
+  if (!recent) opts.onManifest?.(manifest, source.status === 'ok');
+  if (manifest.paused) return recent ? 'skipped_recent' : 'paused';
 
   // On a 304 the cached manifest drives the same row processing, so deferred,
   // failed and legacy rows are retried while the catalog is unchanged.
@@ -337,11 +412,35 @@ export async function runContentCheck(
     wifi ??= deps.isOnWifi();
     return wifi;
   }
-  for (const row of await deps.registry.list()) {
+  // Revisit wanted keys even between checks for lost caches or due retries.
+  // Merge by key so a registered copy is only processed once per cycle.
+  const rows = new Map<string, LocalContentRow>();
+  if (!recent) {
+    for (const row of await deps.registry.list()) rows.set(row.key, row);
+  }
+  for (const kind of kinds) {
+    for (const key of opts.wanted?.(kind, manifest) ?? []) {
+      if (rows.has(key) || kindForKey(key) !== kind) continue;
+      const entry = entries.get(key);
+      if (entry && entry.kind !== kind) continue;
+      const row = await deps.registry.get(key);
+      if (
+        !row &&
+        entry?.status !== 'active' &&
+        !deps.installers[kind]?.cacheStatus
+      )
+        continue;
+      rows.set(key, row ?? emptyRow(key, kind));
+    }
+  }
+  for (const row of rows.values()) {
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
     try {
-      await applyRow(deps, installer, row, entries.get(row.key), onWifi);
+      const entry = entries.get(row.key);
+      if (!entry && (await installer.retainIfAbsent?.(row.key, manifest)))
+        continue;
+      await applyRow(deps, installer, row, entry, onWifi, recent);
     } catch (error) {
       // One failing row must not block the others; it retries via its backoff.
       await recordFailure(
@@ -352,5 +451,6 @@ export async function runContentCheck(
       ).catch(() => undefined);
     }
   }
+  if (recent) return 'skipped_recent';
   return source.status === 'ok' ? 'applied' : 'not_modified';
 }

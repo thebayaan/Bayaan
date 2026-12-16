@@ -1,4 +1,5 @@
 // @ai-generated
+import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
 import {
   DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
   RECITATION_PRACTICE_DEFAULTS,
@@ -21,6 +22,7 @@ export const NEWLY_SYNCED_DEFAULTS: Partial<
   mushaf: {
     showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
     ...RECITATION_PRACTICE_DEFAULTS,
+    wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID,
   },
 };
 
@@ -28,7 +30,7 @@ export const NEWLY_SYNCED_DEFAULTS: Partial<
  * A newly synced field the baseline lacks, still at its default, is not a
  * change: the pull applies the account's value, if any. A non-default device
  * value uploads, so on upgrade it wins over the account's value. That is
- * acceptable for these toggles.
+ * acceptable for these settings.
  */
 // Accepted: switching one back to its default before the first pull (only
 // offline, on upgrade) is replaced by the account's value.

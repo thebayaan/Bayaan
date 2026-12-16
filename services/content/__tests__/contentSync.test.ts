@@ -5,8 +5,14 @@ import {
 } from '../contentApi';
 import {
   createMemoryContentRegistry,
+  emptyRow, // @ai
   type ContentRegistry,
 } from '../contentRegistry';
+import {
+  resetDatabases,
+  openDatabaseAsync as mockOpenDatabase,
+} from '@/test-utils/mockExpoSqlite';
+import {kindForKey} from '../contentKeys'; // @ai
 import type {ContentInstaller, ContentKind, Manifest} from '@/types/content';
 import type {DownloadedTranslationMeta} from '@/types/translation';
 
@@ -22,6 +28,15 @@ interface MockState {
   registry: ContentRegistry;
   installer: jest.Mocked<ContentInstaller>;
   translationInstaller: jest.Mocked<ContentInstaller>;
+  wbwInstallers: Record<string, jest.Mocked<ContentInstaller>>; // @ai
+  wbwTranslationId: string; // @ai
+  // @ai-start
+  wbwInUse: boolean;
+  wbwUsed: boolean;
+  wbwUsedListeners: (() => void)[];
+  manifestChanged: jest.Mock;
+  network: string;
+  // @ai-end
   downloaded: jest.Mock<Promise<{identifier: string}[]>, []>;
   // translations.db rows, the selected edition and the removal notice
   translations: DownloadedTranslationMeta[];
@@ -40,7 +55,17 @@ interface MockState {
 
 let mockState: MockState;
 
-jest.mock('expo-sqlite', () => ({openDatabaseAsync: jest.fn()}));
+jest.mock('@/i18n/language', () => ({
+  currentLanguage: 'en',
+  getLanguagePreference: () => 'system',
+}));
+jest.mock('expo-localization', () => ({
+  getLocales: () => [{languageCode: 'fr'}, {languageCode: 'it'}],
+}));
+jest.mock('expo-sqlite', () => ({
+  openDatabaseAsync: (name: string) => mockOpenDatabase(name),
+}));
+afterEach(resetDatabases);
 // Only AppState is replaced; everything else falls through to the real module.
 jest.mock('react-native', () =>
   Object.create(jest.requireActual('react-native'), {
@@ -65,7 +90,7 @@ jest.mock('react-native', () =>
 );
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
-  default: {fetch: async () => ({type: 'wifi'})},
+  default: {fetch: async () => ({type: mockState.network})}, // @ai
 }));
 jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: {SHA256: 'SHA-256'},
@@ -105,6 +130,9 @@ jest.mock('../tafsirInstaller', () => ({
 jest.mock('../translationInstaller', () => ({
   createTranslationInstaller: () => mockState.translationInstaller,
 }));
+jest.mock('../wbwInstaller', () => ({
+  createWbwInstaller: ({kind}: {kind: string}) => mockState.wbwInstallers[kind], // @ai
+}));
 jest.mock('../contentRegistry', () => ({
   ...jest.requireActual('../contentRegistry'),
   createSqliteContentRegistry: () => mockState.registry,
@@ -121,36 +149,59 @@ const host = {
     mockState.selectedTranslationId = id;
   },
   reloadTranslations: async () => undefined,
+  // @ai-start
+  // As wbwEditionController: mode on, or used this session.
+  selectedWbwTranslationId: () => mockState.wbwTranslationId,
+  reloadWordByWord: async () => undefined,
+  wordByWordInUse: () => mockState.wbwInUse || mockState.wbwUsed,
+  onWordByWordInUse: (listener: () => void) => {
+    mockState.wbwUsedListeners.push(listener);
+    return () => {
+      mockState.wbwUsedListeners = mockState.wbwUsedListeners.filter(
+        item => item !== listener,
+      );
+    };
+  },
+  manifestChanged: () => mockState.manifestChanged(),
+  // @ai-end
 };
 
 const KEY = 'qf:tafsirs:169';
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
-function entry(key: string, status: 'active' | 'withdrawn' = 'active') {
+function entry(
+  key: string,
+  status: 'active' | 'withdrawn' = 'active',
+  bytes = 1000, // @ai
+) {
   return {
     key,
-    kind: key.startsWith('qf:translations:')
-      ? ('translation' as const)
-      : ('tafsir' as const),
+    kind: kindForKey(key) ?? ('tafsir' as const), // @ai
     source: 'qf',
     version: 3,
     status,
     upstream_schema_version: 1,
-    bytes: 1000,
+    bytes, // @ai
     sha256: 's',
   };
 }
 
-function ok(resources: Manifest['resources'], paused = false): ManifestResult {
+function ok(
+  resources: Manifest['resources'],
+  paused = false,
+  kinds?: string[],
+): ManifestResult {
   return {
     status: 'ok',
-    manifest: {format: 1, generated_at: 'x', paused, resources},
+    manifest: {format: 1, generated_at: 'x', paused, resources, kinds},
     etag: null,
   };
 }
 
 function envelope(key: string): string {
+  const chapterId =
+    kindForKey(key) === 'chapter_info' ? Number(key.split(':')[2]) : undefined;
   return JSON.stringify({
     envelope: 1,
     key,
@@ -158,10 +209,11 @@ function envelope(key: string): string {
     source: 'qf',
     fetched_at: 'x',
     snapshot: {
-      resource_group: 'tafsirs',
-      resource_id: 1,
+      resource_group: chapterId ? 'chapter_infos' : 'tafsirs',
+      resource_id: chapterId ?? 1,
+      resource_content_id: chapterId,
       schema_version: 1,
-      records: [],
+      records: chapterId ? [{chapter_id: 1, text: key}] : [],
     },
   });
 }
@@ -236,6 +288,26 @@ beforeEach(() => {
       remove: jest.fn().mockResolvedValue(undefined),
       onWithdrawn: jest.fn().mockResolvedValue(undefined),
     },
+    // @ai-start
+    wbwInstallers: Object.fromEntries(
+      (['wbw_translation', 'wbw_transliteration'] as const).map(kind => [
+        kind,
+        {
+          kind,
+          supportsSchemaVersion: jest.fn((_version: number) => true),
+          install: jest.fn().mockResolvedValue(undefined),
+          remove: jest.fn().mockResolvedValue(undefined),
+          onWithdrawn: jest.fn().mockResolvedValue(undefined),
+        },
+      ]),
+    ),
+    wbwTranslationId: '59',
+    wbwInUse: true,
+    wbwUsed: false,
+    wbwUsedListeners: [],
+    manifestChanged: jest.fn(),
+    network: 'wifi',
+    // @ai-end
     api: {
       fetchManifest: jest.fn(
         async (_kinds: ContentKind[], _etag: string | null) => {
@@ -557,6 +629,303 @@ describe('getOfferedTafsirIds', () => {
   });
 });
 
+// @ai-start
+describe('automatic Hafs installs', () => {
+  const key = 'qf:quran_core:1';
+  const install = jest.fn().mockResolvedValue(undefined);
+  const remove = jest.fn().mockResolvedValue(undefined);
+  let installed = false;
+  const flag = process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+  beforeEach(() => {
+    installed = false;
+    install.mockClear();
+    remove.mockClear();
+    process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = 'true';
+    jest.doMock('../hafsText', () => ({
+      HAFS_KEY: key,
+      hafsInstaller: {
+        cacheStatus: () =>
+          installed || install.mock.calls.length > 0 ? 'installed' : 'missing',
+        kind: 'hafs_text',
+        supportsSchemaVersion: () => true,
+        install,
+        remove,
+        onWithdrawn: jest.fn().mockResolvedValue(undefined),
+      },
+    }));
+  });
+  afterEach(() => {
+    jest.dontMock('../hafsText');
+    if (flag === undefined) delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
+    else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
+  });
+
+  it('purges an interrupted install even without a registry row', async () => {
+    installed = true;
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(key, 'withdrawn')]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it('keeps installed text on a 400 and silently handles a real withdrawal', async () => {
+    installed = true;
+    const row = {...emptyRow(key, 'hafs_text'), version: 3};
+    await mockState.registry.upsert(row);
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce({status: 'error', reason: 'http_400'})
+      .mockResolvedValue(ok([entry(KEY), entry(key, 'withdrawn')]));
+    const sync = load();
+    await sync.initContentSync(host);
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(1);
+    expect(await mockState.registry.get(key)).toEqual(row);
+    expect(remove).not.toHaveBeenCalled();
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(await mockState.registry.get(key)).toBeNull();
+    expect(mockState.notify).not.toHaveBeenCalled();
+    sync.teardownContentSync();
+  });
+
+  it('keeps the retry deadline when a registered cache is unreadable', async () => {
+    const retry = {failures: 2, next_retry_at: mockState.now + HOUR};
+    await mockState.registry.upsert({
+      ...emptyRow(key, 'hafs_text'),
+      version: 3,
+      ...retry,
+    });
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      version: 0,
+      ...retry,
+    });
+    expect(install).not.toHaveBeenCalled();
+    mockState.now += HOUR;
+    foreground();
+    await settle();
+    expect(install).toHaveBeenCalledTimes(1);
+    sync.teardownContentSync();
+  });
+
+  it('requests and installs the Hafs edition independently of word by word when enabled', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(ok([entry(key)]));
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.api.fetchManifest.mock.calls[0][0]).toContain('hafs_text');
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(await mockState.registry.get(key)).toMatchObject({
+      kind: 'hafs_text',
+      version: 3,
+    });
+    sync.teardownContentSync();
+  });
+});
+// @ai-end
+
+it('auto-installs the Italian introductions and English fallback only when offered and allowed', async () => {
+  const it = 'qf:chapter_infos:155';
+  const en = 'qf:chapter_infos:58';
+  const sync = load();
+  mockState.api.fetchManifest.mockResolvedValue(
+    ok([
+      {...entry(it), meta: {language: 'italian', attribution: 'Italian'}},
+      {...entry(en), meta: {language: 'english', attribution: 'English'}},
+      {...entry('qf:chapter_infos:61'), meta: {language: 'urdu'}},
+    ]),
+  );
+  await sync.initContentSync(host);
+  expect(
+    mockState.api.getDownloadTicket.mock.calls.map(call => call[0]),
+  ).toEqual([it, en]);
+  sync.teardownContentSync();
+});
+
+describe('chapter edition changes', () => {
+  const old = 'qf:chapter_infos:155';
+  const next = 'qf:chapter_infos:855';
+  const en = 'qf:chapter_infos:58';
+  const italian = {
+    ...entry(old),
+    meta: {language: 'italian', attribution: 'Italian'},
+  };
+  const english = {
+    ...entry(en),
+    meta: {language: 'english', attribution: 'English'},
+  };
+  const replacement = {
+    ...entry(next, 'active', 6_000_000),
+    meta: {...italian.meta, language: 'it'},
+  };
+
+  it('keeps the previous edition readable until a foreground on Wi-Fi installs the new pin', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian, english]))
+      .mockResolvedValue(ok([replacement, english], false, ['chapter_info']));
+    await sync.initContentSync(host);
+    mockState.network = 'cellular';
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect((await mockState.registry.getState()).manifest?.resources).toEqual([
+      replacement,
+      english,
+    ]);
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    expect(await mockState.registry.get(next)).toBeNull();
+    expect(mockState.notify).not.toHaveBeenCalled();
+    mockState.network = 'wifi';
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(2);
+    expect((await mockState.registry.get(next))?.version).toBe(3);
+    expect(await mockState.registry.get(old)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it('keeps both old editions until both replacements install', async () => {
+    const sync = load();
+    const newEnglish = {
+      ...entry('qf:chapter_infos:858'),
+      meta: english.meta,
+    };
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian, english]))
+      .mockResolvedValueOnce(ok([replacement, newEnglish]));
+    await sync.initContentSync(host);
+    mockState.api.getDownloadTicket.mockRejectedValueOnce(new Error('offline'));
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(next))?.version).toBe(0);
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    expect((await mockState.registry.get(newEnglish.key))?.version).toBe(3);
+    expect((await mockState.registry.get(en))?.version).toBe(3);
+    mockState.now += HOUR;
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(next))?.version).toBe(3);
+    expect(await mockState.registry.get(old)).toBeNull();
+    expect(await mockState.registry.get(en)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it('uses the cache on failed and throttled checks without deleting the old pin on a download failure', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian]))
+      .mockResolvedValueOnce(ok([replacement], false, ['chapter_info']))
+      .mockResolvedValueOnce({status: 'error', reason: 'network'});
+    await sync.initContentSync(host);
+    mockState.api.getDownloadTicket.mockRejectedValueOnce(new Error('offline'));
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(next))?.version).toBe(0);
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    mockState.now += DAY;
+    mockState.network = 'cellular';
+    foreground();
+    await settle();
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    mockState.network = 'wifi';
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(3);
+    expect((await mockState.registry.get(next))?.version).toBe(3);
+    expect(await mockState.registry.get(old)).toBeNull();
+    sync.teardownContentSync();
+  });
+
+  it.each([{kinds: undefined}, {kinds: ['tafsir']}])(
+    'does not purge when chapter support is unknown or missing (%j)',
+    async ({kinds}) => {
+      const sync = load();
+      mockState.api.fetchManifest
+        .mockResolvedValueOnce(ok([italian]))
+        .mockResolvedValueOnce(ok([], false, kinds));
+      await sync.initContentSync(host);
+      mockState.now += DAY;
+      foreground();
+      await settle();
+      expect((await mockState.registry.get(old))?.version).toBe(3);
+      expect(mockState.notify).not.toHaveBeenCalled();
+      sync.teardownContentSync();
+    },
+  );
+
+  it('purges an absent edition when the server accepted the kind', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian]))
+      .mockResolvedValueOnce(ok([], false, ['chapter_info']));
+    await sync.initContentSync(host);
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(await mockState.registry.get(old)).toBeNull();
+    expect(mockState.notify).toHaveBeenCalledWith({
+      key: old,
+      name: 'Surah introduction',
+    });
+    sync.teardownContentSync();
+  });
+
+  it('withdraws a missing language even while a wanted download is pending', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian, english]))
+      .mockResolvedValueOnce(ok([replacement]));
+    await sync.initContentSync(host);
+    mockState.network = 'cellular';
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(await mockState.registry.get(next)).toBeNull();
+    expect((await mockState.registry.get(old))?.version).toBe(3);
+    expect(await mockState.registry.get(en)).toBeNull();
+    expect(mockState.notify.mock.calls).toEqual([
+      [expect.objectContaining({key: en})],
+    ]);
+    expect(mockState.track).toHaveBeenCalledWith('withdrawn', {
+      key: en,
+      version: 3,
+      reason: 'absent',
+    });
+    sync.teardownContentSync();
+  });
+
+  it('still honors explicit withdrawal during a pin change', async () => {
+    const sync = load();
+    mockState.api.fetchManifest
+      .mockResolvedValueOnce(ok([italian]))
+      .mockResolvedValueOnce(
+        ok([entry(old, 'withdrawn'), replacement], false, ['chapter_info']),
+      );
+    await sync.initContentSync(host);
+    mockState.network = 'cellular';
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(await mockState.registry.get(old)).toBeNull();
+    expect(await mockState.registry.get(next)).toBeNull();
+    expect(mockState.notify).toHaveBeenCalledWith(
+      expect.objectContaining({key: old}),
+    );
+    sync.teardownContentSync();
+  });
+});
+
 describe('translations', () => {
   const TRANSLATION_KEY = 'qf:translations:20';
 
@@ -566,6 +935,9 @@ describe('translations', () => {
     expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual([
       'tafsir',
       'translation',
+      'wbw_translation', // @ai
+      'wbw_transliteration', // @ai
+      'chapter_info',
     ]);
     sync.teardownContentSync();
 
@@ -575,7 +947,12 @@ describe('translations', () => {
     const forked = load();
     expect(forked.isEngineManagingTranslations()).toBe(false);
     await forked.initContentSync(host);
-    expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual(['tafsir']);
+    expect(mockState.api.fetchManifest.mock.calls[0][0]).toEqual([
+      'tafsir',
+      'wbw_translation', // @ai
+      'wbw_transliteration', // @ai
+      'chapter_info',
+    ]);
   });
 
   it('never auto-installs an offered translation the reader did not select', async () => {
@@ -929,3 +1306,133 @@ describe('isOnWifi', () => {
     expect(sync.isOnWifi({type: 'none'})).toBe(false);
   });
 });
+
+// @ai-start
+describe('word by word', () => {
+  const ENGLISH = 'qf:word_by_word_translations:59';
+  const URDU = 'qf:word_by_word_translations:104';
+  const TRANSLITERATION = 'qf:word_by_word_transliterations:60';
+
+  it('in word-by-word mode installs the transliteration, never the bundled English', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(
+      mockState.wbwInstallers.wbw_translation.install,
+    ).not.toHaveBeenCalled();
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).toHaveBeenCalledWith(
+      TRANSLITERATION,
+      expect.objectContaining({key: TRANSLITERATION}),
+      undefined,
+    );
+    expect(await mockState.registry.get(ENGLISH)).toBeNull();
+    expect(await mockState.registry.get(URDU)).toBeNull();
+  });
+
+  it('installs an edition chosen on another device on the next cycle', async () => {
+    mockState.wbwTranslationId = '104';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const meanings = mockState.wbwInstallers.wbw_translation;
+    expect(meanings.install).toHaveBeenCalledTimes(1);
+    expect(meanings.install.mock.calls[0][0]).toBe(URDU);
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('tells the picker about a new manifest, but not about a 304', async () => {
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(mockState.manifestChanged).toHaveBeenCalledTimes(1);
+    mockState.api.fetchManifest.mockResolvedValue({status: 'not_modified'});
+    mockState.now += DAY;
+    foreground();
+    await settle();
+    expect(mockState.api.fetchManifest).toHaveBeenCalledTimes(2);
+    expect(mockState.manifestChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits until the reader uses word by word', async () => {
+    mockState.wbwInUse = false;
+    mockState.wbwTranslationId = '104';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const meanings = mockState.wbwInstallers.wbw_translation;
+    const transliteration = mockState.wbwInstallers.wbw_transliteration;
+    expect(meanings.install).not.toHaveBeenCalled();
+    expect(transliteration.install).not.toHaveBeenCalled();
+
+    // Word Study opened: installs without waiting for the next foreground.
+    mockState.wbwUsed = true;
+    mockState.wbwUsedListeners.forEach(listener => listener());
+    await settle();
+    expect(meanings.install.mock.calls[0][0]).toBe(URDU);
+    expect(transliteration.install.mock.calls[0][0]).toBe(TRANSLITERATION);
+
+    sync.teardownContentSync();
+    expect(mockState.wbwUsedListeners).toHaveLength(0);
+  });
+
+  it('a large edition waits for Wi-Fi', async () => {
+    mockState.network = 'cellular';
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([
+        entry(KEY),
+        entry(TRANSLITERATION, 'active', 6_000_000),
+        entry(URDU, 'active', 70_000),
+      ]),
+    );
+    mockState.wbwTranslationId = '104';
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install,
+    ).not.toHaveBeenCalled();
+    expect(
+      mockState.wbwInstallers.wbw_translation.install.mock.calls[0][0],
+    ).toBe(URDU);
+
+    mockState.network = 'wifi';
+    mockState.wbwUsedListeners.forEach(listener => listener());
+    await settle();
+    expect(
+      mockState.wbwInstallers.wbw_transliteration.install.mock.calls[0][0],
+    ).toBe(TRANSLITERATION);
+  });
+
+  it('installs nothing the manifest does not offer, or when a fork keeps its tafsir', async () => {
+    const sync = load();
+    await sync.initContentSync(host);
+    expect(
+      mockState.wbwInstallers.wbw_translation.install,
+    ).not.toHaveBeenCalled();
+    sync.teardownContentSync();
+
+    mockState.branding.tafsirProvider = 'fork';
+    const forked = load();
+    expect(forked.isEngineManagingWordByWord()).toBe(false);
+    expect(await forked.getOfferedContent('wbw_translation')).toBeNull();
+  });
+
+  it('getOfferedContent lists the offered meanings editions', async () => {
+    mockState.api.fetchManifest.mockResolvedValue(
+      ok([entry(KEY), entry(ENGLISH), entry(URDU), entry(TRANSLITERATION)]),
+    );
+    const sync = load();
+    await sync.initContentSync(host);
+    const offered = await sync.getOfferedContent('wbw_translation');
+    expect(offered?.map(item => item.id)).toEqual(['59', '104']);
+  });
+});
+// @ai-end

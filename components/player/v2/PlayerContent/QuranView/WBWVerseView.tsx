@@ -22,6 +22,7 @@ import {
 import Color from 'color';
 import type {DKWordInfo} from '@/services/mushaf/DigitalKhattDataService';
 import {wbwDataService, type WBWWord} from '@/services/wbw/WBWDataService';
+import {useWbwDataVersion} from '@/services/wbw/wbwEditionController'; // @ai
 import {alignDkWithWbw} from '@/services/wbw/wordAlignment'; // @ai
 import {useRewayahWords} from '@/hooks/useRewayahWords';
 import {useTheme} from '@/hooks/useTheme';
@@ -369,11 +370,14 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
     // the grid never stays on the empty pre-load word list.
     const {words: dkWords} = useRewayahWords(verseKey, 'hafs');
 
+    // @ai-start
+    // Another meanings edition chosen, or a synced one installed, re-renders
+    // this view; the cache lookup (a Map read) then misses and the words load
+    // again.
+    const wbwVersion = useWbwDataVersion();
     // Try sync cache first, fall back to async
-    const cachedWords = useMemo(
-      () => wbwDataService.getVerseWordsCached(verseKey),
-      [verseKey],
-    );
+    const cachedWords = wbwDataService.getVerseWordsCached(verseKey);
+    // @ai-end
     const [asyncWords, setAsyncWords] = useState<WBWWord[] | null>(null);
 
     useEffect(() => {
@@ -386,7 +390,7 @@ export const WBWVerseView = memo<WBWVerseViewProps>(
       return () => {
         cancelled = true;
       };
-    }, [verseKey, cachedWords]);
+    }, [verseKey, cachedWords, wbwVersion]); // @ai
 
     const wbwWords = cachedWords ?? asyncWords;
 

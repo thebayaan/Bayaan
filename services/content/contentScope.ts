@@ -14,7 +14,23 @@ import {resolveContentApiBase} from './contentApi';
  */
 export function managedKinds(): ContentKind[] {
   if (branding.tafsirProvider || resolveContentApiBase() === null) return [];
-  return branding.translationProvider ? ['tafsir'] : ['tafsir', 'translation'];
+  // @ai-start
+  // Word-by-word meanings and transliterations ride along with tafsir: the
+  // bundled English stays the fallback, so no fork provider replaces them.
+  const readingAids: ContentKind[] = [
+    'wbw_translation',
+    'wbw_transliteration',
+    'chapter_info',
+  ];
+  // Keep off until every surface uses the same launch edition. Bind Mushaf
+  // word layouts and Second Look scoring to that edition, and fall back to
+  // the bundle everywhere if their word alignment cannot be verified.
+  if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED === 'true')
+    readingAids.push('hafs_text');
+  return branding.translationProvider
+    ? ['tafsir', ...readingAids]
+    : ['tafsir', 'translation', ...readingAids];
+  // @ai-end
 }
 
 // When false, initContentSync, installContent and removeContent must not be called.
@@ -24,4 +40,8 @@ export function isEngineManagingTafsir(): boolean {
 
 export function isEngineManagingTranslations(): boolean {
   return managedKinds().includes('translation');
+}
+
+export function isEngineManagingWordByWord(): boolean {
+  return managedKinds().includes('wbw_translation'); // @ai
 }
