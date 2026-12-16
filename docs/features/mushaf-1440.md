@@ -66,7 +66,8 @@ order.
 node scripts/build-qcf-1441-layout.mjs --cache-dir /tmp/qcf-1441-api
 ```
 
-Page fonts are not bundled: `QCFFontLoader` downloads
+Page fonts are not bundled. Except for the ten QUL pages listed below,
+`QCFFontLoader` downloads
 `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p{page}.ttf`
 on first use into `documentDirectory/qcf-fonts/p{page}-{FONT_REVISION}.ttf`.
 This is Quran Foundation's copy of the QCF V4 tajweed fonts, the files
