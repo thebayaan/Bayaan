@@ -623,7 +623,8 @@ describe('automatic Hafs installs', () => {
     jest.doMock('../hafsText', () => ({
       HAFS_KEY: key,
       hafsInstaller: {
-        has: () => installed || install.mock.calls.length > 0,
+        cacheStatus: () =>
+          installed || install.mock.calls.length > 0 ? 'installed' : 'missing',
         kind: 'hafs_text',
         supportsSchemaVersion: () => true,
         install,

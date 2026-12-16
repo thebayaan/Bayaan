@@ -1,11 +1,13 @@
 import type {ContentApi} from './contentApi';
 import {keyFor, kindForKey} from './contentKeys';
 import {emptyRow, type ContentRegistry} from './contentRegistry';
+import {RejectedEditionError} from './rejectedEdition';
 import type {
   ContentEnvelope,
   ContentInstaller,
   ContentKind,
   ContentMeta,
+  DownloadTicket,
   LocalContentRow,
   Manifest,
   ManifestEntry,
@@ -110,8 +112,9 @@ export async function installResource(
 ): Promise<void> {
   const installer = deps.installers[kind];
   if (!installer) throw new Error(`no_installer_${kind}`);
+  let ticket: DownloadTicket | undefined;
   try {
-    const ticket = await deps.api.getDownloadTicket(key);
+    ticket = await deps.api.getDownloadTicket(key);
     const text = await deps.api.fetchText(ticket.url);
     if ((await deps.sha256(text)) !== ticket.sha256)
       throw new Error('sha_mismatch');
@@ -134,6 +137,8 @@ export async function installResource(
       name: outcome?.name ?? resolvedMeta?.name ?? previous.name,
       version: ticket.version,
       sha256: ticket.sha256,
+      rejected_version: null,
+      rejected_sha256: null,
       upstream_schema_version: parsed.snapshot.schema_version,
       installed_at: deps.now(),
       legacy: false,
@@ -145,12 +150,29 @@ export async function installResource(
     });
     deps.track('applied', {key, version: ticket.version});
   } catch (error) {
-    await recordFailure(
-      deps,
-      key,
-      kind,
-      error instanceof Error ? error.message : 'unknown',
-    );
+    if (ticket && error instanceof RejectedEditionError) {
+      // Keep the previous good copy and retry only a different edition.
+      const row = (await deps.registry.get(key)) ?? emptyRow(key, kind);
+      await deps.registry.upsert({
+        ...row,
+        rejected_version: ticket.version,
+        rejected_sha256: ticket.sha256,
+        failures: 0,
+        next_retry_at: null,
+      });
+      deps.track('failed', {
+        key,
+        version: ticket.version,
+        reason: error.message,
+      });
+    } else {
+      await recordFailure(
+        deps,
+        key,
+        kind,
+        error instanceof Error ? error.message : 'unknown',
+      );
+    }
     if (reason === 'user') throw error;
   }
 }
@@ -189,7 +211,11 @@ async function purge(
   row: LocalContentRow,
   entry: ManifestEntry | undefined,
 ): Promise<void> {
-  if (isPlaceholder(row) && !(await installer.has?.(row.key))) {
+  if (
+    isPlaceholder(row) &&
+    (!installer.cacheStatus ||
+      (await installer.cacheStatus(row.key)) === 'missing')
+  ) {
     await deps.registry.delete(row.key);
     return;
   }
@@ -238,17 +264,31 @@ async function applyRow(
   row: LocalContentRow,
   entry: ManifestEntry | undefined,
   onWifi: () => Promise<boolean>,
+  recent: boolean,
 ): Promise<void> {
   if (!entry || entry.status === 'withdrawn') {
     // Withdrawals are retried on every check, ignoring backoff, so removal is never delayed.
     await purge(deps, installer, row, entry);
     return;
   }
-  if (row.version > 0 && installer.has && !(await installer.has(row.key))) {
-    // Keep retry deadlines and opt-outs when the payload was lost.
-    row = {...row, version: 0, sha256: null, installed_at: null};
-    await deps.registry.upsert(row);
+  if (row.version > 0 && installer.cacheStatus) {
+    const status = await installer.cacheStatus(row.key);
+    if (status !== 'installed') {
+      // A bundle update can put the cached edition over the limit. Don't
+      // forget its identity, or overwrite a newer rejection with this one.
+      if (status === 'rejected' && row.rejected_version === null) {
+        row = {
+          ...row,
+          rejected_version: row.version,
+          rejected_sha256: row.sha256,
+        };
+      }
+      // Keep retry deadlines and opt-outs when the payload was lost.
+      row = {...row, version: 0, sha256: null, installed_at: null};
+      await deps.registry.upsert(row);
+    }
   }
+  if (entry.version === row.rejected_version) return;
   const needsUpdate = row.legacy || entry.version > row.version;
   // A missing schema version is unknown, so treat it as unsupported.
   const schemaOk =
@@ -257,7 +297,8 @@ async function applyRow(
   const backoffOver = retryIsDue(row.next_retry_at, deps.now());
   if (!needsUpdate || !backoffOver) return;
   if (!schemaOk) {
-    // Spec 7.4: the copy stays, and the skipped update is visible in analytics.
+    // Report once per manifest check, not on every cached foreground pass.
+    if (recent) return;
     deps.track('failed', {
       key: row.key,
       version: row.version,
@@ -378,7 +419,11 @@ export async function runContentCheck(
       const entry = entries.get(key);
       if (entry && entry.kind !== kind) continue;
       const row = await deps.registry.get(key);
-      if (!row && entry?.status !== 'active' && !deps.installers[kind]?.has)
+      if (
+        !row &&
+        entry?.status !== 'active' &&
+        !deps.installers[kind]?.cacheStatus
+      )
         continue;
       rows.set(key, row ?? emptyRow(key, kind));
     }
@@ -387,7 +432,14 @@ export async function runContentCheck(
     const installer = deps.installers[row.kind];
     if (!installer || row.user_removed) continue;
     try {
-      await applyRow(deps, installer, row, entries.get(row.key), onWifi);
+      await applyRow(
+        deps,
+        installer,
+        row,
+        entries.get(row.key),
+        onWifi,
+        recent,
+      );
     } catch (error) {
       // One failing row must not block the others; it retries via its backoff.
       await recordFailure(

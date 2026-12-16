@@ -1,6 +1,8 @@
 // @ai-generated
 import type {ContentEnvelope} from '@/types/content';
 import type {QuranData} from '@/types/quran';
+import type {EngineDeps} from '../contentEngine';
+import {createMemoryContentRegistry, emptyRow} from '../contentRegistry';
 
 let mockCache: string | undefined;
 const mockRead = jest.fn(() => mockCache);
@@ -57,23 +59,118 @@ afterEach(() => {
   else process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED = flag;
 });
 
+const edition = (count: number) =>
+  rows.map((row, i) =>
+    i < count ? {...row, text_qpc_hafs: 'ن ' + row.text_qpc_hafs} : row,
+  );
+
 it('defers validation and accepts ten changes but not eleven on install or read', async () => {
   const {hafsInstaller} = load();
   expect(mockRead).not.toHaveBeenCalled();
-  const edition = (count: number) =>
-    rows.map((row, i) =>
-      i < count ? {...row, text_qpc_hafs: 'ن ' + row.text_qpc_hafs} : row,
-    );
   await hafsInstaller.install(key, envelope(edition(10)), undefined);
   const saved = mockCache;
-  expect(load().hasInstalledHafs()).toBe(true);
+  expect(load().hafsCacheStatus()).toBe('installed');
   await expect(
     hafsInstaller.install(key, envelope(edition(11)), undefined),
   ).rejects.toThrow('invalid_hafs_snapshot');
   expect(mockCache).toBe(saved);
   mockCache = JSON.stringify(edition(11));
-  expect(load().hasInstalledHafs()).toBe(false);
+  expect(load().hafsCacheStatus()).toBe('rejected');
 });
+
+it.each(['download', 'cache'])(
+  'skips an over-limit %s until the manifest version changes',
+  async source => {
+    const cached = source === 'cache';
+    mockCache = JSON.stringify(cached ? edition(11) : rows);
+    const saved = mockCache;
+    const registry = createMemoryContentRegistry();
+    const previous = {
+      ...emptyRow(key, 'hafs_text'),
+      version: cached ? 3 : 2,
+      sha256: cached ? 'sha3' : 'sha2',
+      installed_at: 1,
+      upstream_schema_version: 1,
+    };
+    await registry.upsert(previous);
+    let version = 3;
+    const getDownloadTicket = jest.fn(async () => ({
+      url: 'u',
+      version,
+      sha256: `sha${version}`,
+      bytes: 42,
+      expires_at: 'x',
+    }));
+    const track = jest.fn();
+    function launch() {
+      const {hafsInstaller} = load();
+      const {runContentCheck} =
+        require('../contentEngine') as typeof import('../contentEngine');
+      const deps: EngineDeps = {
+        registry,
+        installers: {hafs_text: hafsInstaller},
+        api: {
+          fetchManifest: jest.fn(async () => ({
+            status: 'ok' as const,
+            etag: `v${version}`,
+            manifest: {
+              format: 1 as const,
+              generated_at: 'x',
+              paused: false,
+              resources: [
+                {
+                  key,
+                  kind: 'hafs_text' as const,
+                  source: 'qf',
+                  status: 'active' as const,
+                  version,
+                  upstream_schema_version: 1,
+                  sha256: `sha${version}`,
+                },
+              ],
+            },
+          })),
+          getDownloadTicket,
+          fetchText: async () =>
+            JSON.stringify({
+              ...envelope(version === 3 ? edition(11) : rows),
+              version,
+            }),
+        },
+        isOnWifi: async () => true,
+        sha256: async () => `sha${version}`,
+        now: () => 100,
+        notify: jest.fn(),
+        track,
+      };
+      return (force = false) =>
+        runContentCheck(deps, {wanted: () => [key], force});
+    }
+    await launch()();
+    expect(await registry.get(key)).toMatchObject({
+      version: cached ? 0 : 2,
+      sha256: cached ? null : 'sha2',
+      rejected_version: 3,
+      rejected_sha256: 'sha3',
+      failures: 0,
+      next_retry_at: null,
+    });
+    expect(mockCache).toBe(saved);
+    const check = launch();
+    expect(await check()).toBe('skipped_recent');
+    await check(true);
+    expect(getDownloadTicket).toHaveBeenCalledTimes(cached ? 0 : 1);
+    expect(track).toHaveBeenCalledTimes(cached ? 0 : 1);
+    version = 4;
+    await check(true);
+    expect(await registry.get(key)).toMatchObject({
+      version: 4,
+      sha256: 'sha4',
+      rejected_version: null,
+      rejected_sha256: null,
+    });
+  },
+);
 
 it('ignores even a complete cache by default', () => {
   delete process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED;
@@ -100,7 +197,7 @@ it('selects one exact edition per launch without replacing bundled metadata', as
   });
   expect(Object.keys(next.quranData())).toEqual(Object.keys(bundled));
   await next.hafsInstaller.remove(key);
-  expect(load().hasInstalledHafs()).toBe(false);
+  expect(load().hafsCacheStatus()).toBe('missing');
 });
 
 it('keeps Second Look word numbers on the bundle when synced text differs', () => {
@@ -134,7 +231,7 @@ it('falls back on unreadable storage, malformed JSON or missing keys', () => {
   mockRead.mockImplementationOnce(() => {
     throw new Error('offline');
   });
-  expect(load().hasInstalledHafs()).toBe(false);
+  expect(load().hafsCacheStatus()).toBe('missing');
   for (const copy of [
     '{',
     JSON.stringify(rows.slice(1)),

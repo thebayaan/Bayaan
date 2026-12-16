@@ -1,16 +1,17 @@
 import type {ContentInstaller} from '@/types/content';
 import {
-  hasInstalledHafs,
+  hafsCacheStatus,
   removeHafs,
   storeHafs,
 } from '@/services/quran/quranText';
 import {keyFor} from './contentKeys';
+import {RejectedEditionError} from './rejectedEdition';
 
 export const HAFS_KEY = keyFor('hafs_text', '1');
 export const hafsInstaller: ContentInstaller = {
   kind: 'hafs_text',
   supportsSchemaVersion: version => version === 1,
-  has: key => key === HAFS_KEY && hasInstalledHafs(),
+  cacheStatus: key => (key === HAFS_KEY ? hafsCacheStatus() : 'missing'),
   async install(key, envelope) {
     const {snapshot} = envelope;
     if (
@@ -22,7 +23,8 @@ export const hafsInstaller: ContentInstaller = {
       snapshot.schema_version !== 1
     )
       throw new Error('invalid_hafs_snapshot');
-    storeHafs(snapshot.records);
+    if (storeHafs(snapshot.records) === 'rejected')
+      throw new RejectedEditionError('invalid_hafs_snapshot: change_limit');
     return undefined;
   },
   async remove(key) {

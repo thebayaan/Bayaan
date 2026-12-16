@@ -67,6 +67,9 @@ export interface LocalContentRow {
   kind: ContentKind;
   version: number;
   sha256: string | null;
+  // A refused update can coexist with a usable older copy.
+  rejected_version: number | null;
+  rejected_sha256: string | null;
   upstream_schema_version: number | null;
   installed_at: number | null;
   legacy: boolean;
@@ -87,10 +90,12 @@ export interface InstallOutcome {
   name: string | null;
 }
 
+export type CacheStatus = 'installed' | 'missing' | 'rejected';
+
 export interface ContentInstaller {
   kind: ContentKind;
   supportsSchemaVersion(version: number): boolean;
-  has?(key: string): boolean | Promise<boolean>;
+  cacheStatus?(key: string): CacheStatus | Promise<CacheStatus>;
   install(
     key: string,
     envelope: ContentEnvelope,

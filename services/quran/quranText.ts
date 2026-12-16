@@ -17,7 +17,7 @@ function device() {
 
 // Validate the installed copy too. Only text comes from the network: the
 // bundle owns the canonical keys, ids, order and all other verse metadata.
-function decode(rows: unknown): QuranData | null {
+function decode(rows: unknown): QuranData | 'rejected' | null {
   if (!Array.isArray(rows) || rows.length !== 6236) return null;
   const texts = new Map<string, string>();
   for (const row of rows) {
@@ -38,7 +38,7 @@ function decode(rows: unknown): QuranData | null {
       data[id] = verse;
       continue;
     }
-    if (++changed > MAX_CHANGED_VERSES) return null;
+    if (++changed > MAX_CHANGED_VERSES) return 'rejected';
     const digits = String(verse.ayah_number).replace(
       /\d/g,
       d => '٠١٢٣٤٥٦٧٨٩'[Number(d)],
@@ -57,7 +57,7 @@ function decode(rows: unknown): QuranData | null {
   return data;
 }
 
-function readInstalled(): QuranData | null {
+function readInstalled(): QuranData | 'rejected' | null {
   if (process.env.EXPO_PUBLIC_QPC_HAFS_ENABLED !== 'true') return null;
   try {
     const raw = device().getString(CACHE_KEY);
@@ -70,17 +70,23 @@ function readInstalled(): QuranData | null {
 // The sheets and enhanced verse indexes are built once at module load. All
 // readers use one edition for this launch, even if a download finishes later.
 let selected: QuranData | undefined;
-let installed = false;
+let cache: 'installed' | 'missing' | 'rejected' = 'missing';
 export function quranData(): QuranData {
   if (!selected) {
-    selected = readInstalled() ?? bundled;
-    installed = selected !== bundled;
+    const copy = readInstalled();
+    if (copy && copy !== 'rejected') {
+      selected = copy;
+      cache = 'installed';
+    } else {
+      selected = bundled;
+      cache = copy ?? 'missing';
+    }
   }
   return selected;
 }
-export function hasInstalledHafs(): boolean {
+export function hafsCacheStatus() {
   quranData();
-  return installed;
+  return cache;
 }
 
 let byKey: Map<string, string> | undefined;
@@ -93,16 +99,19 @@ export function hafsText(key: string): string | undefined {
   return byKey.get(key);
 }
 
-export function storeHafs(records: unknown) {
-  if (!decode(records)) throw new Error('invalid_hafs_snapshot');
+export function storeHafs(records: unknown): 'installed' | 'rejected' {
+  const data = decode(records);
+  if (data === 'rejected') return 'rejected';
+  if (!data) throw new Error('invalid_hafs_snapshot');
   // Pin this launch's edition before changing the next launch's copy.
   quranData();
   device().set(CACHE_KEY, JSON.stringify(records));
-  installed = true;
+  cache = 'installed';
+  return cache;
 }
 
 export function removeHafs() {
   quranData();
   device().remove(CACHE_KEY);
-  installed = false;
+  cache = 'missing';
 }

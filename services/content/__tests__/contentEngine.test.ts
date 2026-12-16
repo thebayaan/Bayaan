@@ -990,12 +990,20 @@ describe('metadata and names', () => {
     expect(bare.deps.notify).toHaveBeenCalledWith({key: KEY, name: KEY});
   });
 
-  it('tracks an update skipped for an unsupported schema', async () => {
-    const {deps, registry} = setup(
+  it('tracks an unsupported wanted update once per check, not every foreground', async () => {
+    const {deps, registry, advance, api} = setup(
       manifest([{...active(2), upstream_schema_version: 2}]),
     );
+    const opts = {wanted: () => [KEY]};
     await registry.upsert({...emptyRow(KEY, 'tafsir'), version: 1});
-    await runContentCheck(deps);
+    await runContentCheck(deps, opts);
+    await runContentCheck(deps, opts);
+    await runContentCheck(deps, opts);
+    expect(deps.track).toHaveBeenCalledTimes(1);
+    advance(DAY_MS);
+    await runContentCheck(deps, opts);
+    expect(deps.track).toHaveBeenCalledTimes(2);
+    expect(api.getDownloadTicket).not.toHaveBeenCalled();
     expect(deps.track).toHaveBeenCalledWith('failed', {
       key: KEY,
       version: 1,
