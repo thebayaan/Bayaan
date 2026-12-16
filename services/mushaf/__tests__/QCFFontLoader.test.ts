@@ -158,6 +158,33 @@ describe('Mushaf 1440 font variants', () => {
   }
   const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
+  it.each([55, 90, 132, 247, 250, 253, 266, 316, 372, 597])(
+    'downloads the newer QUL file for page %i',
+    async page => {
+      const {fs, loader} = loaderWithFiles([]);
+      await loader.ensure(page, 'v4');
+      expect(fs.downloadAsync).toHaveBeenCalledWith(
+        `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p${page}.ttf`,
+        `file:///test/qcf-fonts/p${page}-v4.ttf.download`,
+      );
+    },
+  );
+
+  it('uses the cached QUL file even when both copies exist', async () => {
+    const {fs, skia, loader, deleted} = loaderWithFiles([
+      'p55-2026-06.ttf',
+      'p55-v4.ttf',
+      'p55-v4.ttf.download',
+    ]);
+    fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 1000});
+    await loader.ensure(55, 'v4');
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p55-v4.ttf',
+    );
+    expect(fs.downloadAsync).not.toHaveBeenCalled();
+    expect(deleted()).toEqual(['file:///test/qcf-fonts/p55-2026-06.ttf']);
+  });
+
   it('only current-revision files survive once their pages load', async () => {
     const {fs, loader, deleted} = loaderWithFiles([
       'QCF2001.ttf',
