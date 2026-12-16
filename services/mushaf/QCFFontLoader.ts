@@ -21,8 +21,7 @@ import {Skia, type SkTypeface} from '@shopify/react-native-skia';
 import {withQCFDarkPalette, withoutQCFColor} from './QCFColorPalette';
 
 const TOTAL_PAGES = 604;
-// Quran Foundation's copy of the KFGQPC QCF V4 tajweed page fonts (the files
-// Quran.com uses).
+// Quran Foundation serves all 604 KFGQPC QCF V4 tajweed page fonts.
 const REMOTE_BASE =
   'https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf';
 /**
@@ -32,12 +31,7 @@ const REMOTE_BASE =
  * file is kept, and shown, until the new one has loaded (an offline reader
  * keeps every page).
  */
-const FONT_REVISION = '2026-06';
-// QUL has newer glyphs here. Drop this list after quran/quran.com-fe#2111
-// refreshes the host. Keep QUL's cache name as well as its URL until then.
-const QUL_PAGES = new Set([55, 90, 132, 247, 250, 253, 266, 316, 372, 597]);
-const QUL_BASE =
-  'https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf';
+const FONT_REVISION = '2026-12';
 const LOCAL_DIR = `${FileSystem.documentDirectory}qcf-fonts/`;
 /** A page font of any revision, e.g. p12-v4.ttf (an earlier release's). */
 const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
@@ -45,7 +39,7 @@ const PAGE_FONT = /^p(\d{1,3})-(.+)\.ttf$/;
 const MAX_TYPEFACES = 24;
 
 function fontFileName(page: number): string {
-  return `p${page}-${QUL_PAGES.has(page) ? 'v4' : FONT_REVISION}.ttf`;
+  return `p${page}-${FONT_REVISION}.ttf`;
 }
 
 export type QCFFontVariant = 'v4' | 'v4-dark' | 'v4-mono';
@@ -229,7 +223,7 @@ class QCFFontLoader {
     const temporaryUri = `${localUri}.download`;
     try {
       const result = await FileSystem.downloadAsync(
-        `${QUL_PAGES.has(page) ? QUL_BASE : REMOTE_BASE}/p${page}.ttf`,
+        `${REMOTE_BASE}/p${page}.ttf`,
         temporaryUri,
       );
       if (result.status !== 200) {
