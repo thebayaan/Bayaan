@@ -111,6 +111,9 @@ describe('qfAnalytics facade', () => {
       });
     const flush = jest
       .spyOn(client, 'flush')
+      .mockImplementationOnce(() => {
+        throw new Error('send check failed');
+      })
       .mockRejectedValue(new Error('send failed'));
     try {
       expect(() =>

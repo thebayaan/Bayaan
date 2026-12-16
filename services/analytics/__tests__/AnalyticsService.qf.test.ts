@@ -132,6 +132,16 @@ it('keeps playback running if the Quran Foundation listener throws', () => {
   expect(capture).toHaveBeenCalledWith('playback_started', expect.any(Object));
 });
 
+it('keeps rate changes independent of the listening session', () => {
+  listening.rateChanged.mockImplementationOnce(() => {
+    throw new Error('rate unavailable');
+  });
+  const props = {old_rate: 1, new_rate: 1.5};
+  expect(() => analyticsService.trackRateChanged(props)).not.toThrow();
+  expect(capture).toHaveBeenCalledWith('rate_changed', props);
+  expect(listening.rateChanged).toHaveBeenCalledTimes(1);
+});
+
 it('routes speed changes through both adapters', () => {
   const props = {old_rate: 1, new_rate: 1.25};
   analyticsService.trackRateChanged(props);

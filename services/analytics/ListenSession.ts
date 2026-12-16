@@ -5,7 +5,6 @@ import {
   PlaybackResumedProps,
   PlaybackSkippedProps,
   PlaybackStartedProps,
-  RateChangedProps,
 } from './events';
 
 /** A stop this close to the end of the track is the track end, not a pause. */
@@ -39,7 +38,6 @@ export interface ListenSessionEvents {
   completed(props: PlaybackCompletedProps): void;
   skipped(props: PlaybackSkippedProps): void;
   listeningChanged(change: ListeningChange): void;
-  rateChanged(props: RateChangedProps): void;
 }
 
 export type ListenEndArgs =

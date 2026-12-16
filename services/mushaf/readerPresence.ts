@@ -1,4 +1,5 @@
 import {qfAnalytics} from '@/services/analytics/qf';
+import {guarded} from '@/services/analytics/qf/guarded';
 import {qfActivityDayTracker} from '@/services/sync/qfActivityDayTracker';
 
 interface ReaderPresence {
@@ -10,11 +11,7 @@ interface ReaderPresence {
 // The facade replaces its inactive timer at startup.
 function notify(send: (observer: ReaderPresence) => void): void {
   for (const observer of [qfActivityDayTracker, qfAnalytics.reading]) {
-    try {
-      send(observer);
-    } catch (error) {
-      if (__DEV__) console.warn('[ReaderPresence] Tracker failed', error);
-    }
+    guarded(() => send(observer));
   }
 }
 

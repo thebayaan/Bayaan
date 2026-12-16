@@ -46,7 +46,6 @@ beforeEach(() => {
     completed: jest.fn(),
     skipped: jest.fn(),
     listeningChanged: jest.fn(),
-    rateChanged: jest.fn(),
   };
   session = new ListenSession(events, () => now);
 });

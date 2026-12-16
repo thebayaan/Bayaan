@@ -7,6 +7,7 @@ import {
   type QfAnalyticsDeps,
   type QfConsent,
 } from './QfAnalyticsClient';
+import {guarded} from './guarded';
 import {createQfListening, type QfListening} from './qfListening';
 import {
   createQfReadingTimer,
@@ -57,17 +58,8 @@ let listening: QfListening = {
 };
 let client: QfAnalyticsClient | undefined;
 
-// Storage failures must not interrupt playback, navigation or sign-out.
-function safely(run: () => void): void {
-  try {
-    run();
-  } catch (error) {
-    if (__DEV__) console.warn('[QfAnalytics]', error);
-  }
-}
-
 function track<N extends QfEventName>(name: N, props: QfEventProps[N]): void {
-  safely(() => client?.track(name, props));
+  guarded(() => client?.track(name, props));
 }
 
 export const qfAnalytics = {
@@ -81,7 +73,7 @@ export const qfAnalytics = {
 
   start(createDependencies: () => AnalyticsDependencies | null): void {
     if (client) return;
-    safely(() => {
+    guarded(() => {
       const deps = createDependencies();
       if (!deps) return;
       const instance = createQfAnalyticsClient({
@@ -107,11 +99,11 @@ export const qfAnalytics = {
       function handleConsentChange() {
         const current = consent();
         if (current === 'denied' || lastConsent === 'denied') {
-          reading.reset();
-          listening.reset();
+          guarded(reading.reset);
+          guarded(listening.reset);
         }
         lastConsent = current;
-        safely(instance.consentChanged);
+        guarded(instance.consentChanged);
       }
       useAnalyticsConsentStore.subscribe(handleConsentChange);
       useAnalyticsConsentStore.persist.onFinishHydration(handleConsentChange);
@@ -120,7 +112,7 @@ export const qfAnalytics = {
           previous.status === 'initializing' &&
           state.status !== 'initializing'
         )
-          safely(instance.consentChanged);
+          guarded(instance.consentChanged);
         if (
           previous.status === 'signing_in' &&
           state.status === 'authenticated'
@@ -133,26 +125,22 @@ export const qfAnalytics = {
 
   handleAppStateChange(state: AppStateStatus): void {
     const active = state === 'active';
-    safely(() => client?.setAppActive(active));
-    safely(() => reading.setAppActive(active));
+    guarded(() => client?.setAppActive(active));
+    guarded(() => reading.setAppActive(active));
     if (state === 'background') {
-      safely(reading.flush);
-      safely(listening.checkpoint);
+      guarded(reading.flush);
+      guarded(listening.checkpoint);
       void qfAnalytics.flush();
     }
   },
 
   screenViewed(pathname: string, route: string): void {
     // Credit reading to the previous screen before changing the route.
-    safely(reading.flush);
-    safely(() => client?.screenViewed(pathname, route));
+    guarded(reading.flush);
+    guarded(() => client?.screenViewed(pathname, route));
   },
 
   async flush(): Promise<void> {
-    try {
-      await client?.flush();
-    } catch (error) {
-      if (__DEV__) console.warn('[QfAnalytics] Flush failed', error);
-    }
+    await guarded(() => client?.flush());
   },
 };

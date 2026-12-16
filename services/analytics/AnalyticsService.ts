@@ -40,7 +40,9 @@ import {
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
-import {ListenSession, type ListenSessionEvents} from './ListenSession';
+import {ListenSession} from './ListenSession';
+import {qfAnalytics} from './qf';
+import {guarded} from './qf/guarded';
 import {createListenSessionEvents} from './listenSessionSinks';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 
@@ -67,7 +69,6 @@ class AnalyticsServiceImpl {
   private deviceId = '';
   private enabled = true;
   private meaningfulListenTracker: MeaningfulListenTracker;
-  private readonly listenEvents: ListenSessionEvents;
   /** The listening session of the current track. */
   readonly listenSession: ListenSession;
   private sessionStartTime: number = Date.now();
@@ -87,14 +88,12 @@ class AnalyticsServiceImpl {
         this.trackMeaningfulListen(props);
       },
     );
-    this.listenEvents = createListenSessionEvents({
+    const listenEvents = createListenSessionEvents({
       started: props => this.trackPlaybackStarted(props),
       paused: props => this.trackPlaybackPaused(props),
       resumed: props => this.trackPlaybackResumed(props),
       completed: props => this.trackPlaybackCompleted(props),
       skipped: props => this.trackPlaybackSkipped(props),
-      rateChanged: props =>
-        this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props}),
       listeningChanged: change => {
         if (change.playing) return;
         const {track, listenedMs} = change;
@@ -107,7 +106,7 @@ class AnalyticsServiceImpl {
         this.sessionListenMs += listenedMs;
       },
     });
-    this.listenSession = new ListenSession(this.listenEvents);
+    this.listenSession = new ListenSession(listenEvents);
     // Keep the live PostHog instance in lock-step with the consent flag so a
     // caller can never desync the SDK from the store: any change to
     // `analyticsEnabled` (e.g. the Settings → Privacy toggle) pushes straight
@@ -243,7 +242,8 @@ class AnalyticsServiceImpl {
   }
 
   trackRateChanged(props: RateChangedProps): void {
-    this.listenEvents.rateChanged(props);
+    this.capture(ANALYTICS_EVENTS.RATE_CHANGED, {...props});
+    guarded(() => qfAnalytics.listening.rateChanged(props.new_rate));
   }
 
   trackQueueModified(props: QueueModifiedProps): void {
