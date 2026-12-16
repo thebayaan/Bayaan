@@ -160,7 +160,12 @@ class QCFFontLoader {
       } catch (error) {
         // Until the current revision downloads and loads, the older file shows.
         // Same words: the codes in qcf-pages.json are QUL's; cmaps match (#602)
-        const older = (await this.olderFontsByPage()).get(page)?.[0];
+        // Prefer QUL's refreshed copy, then the newest YYYY-MM revision.
+        const cached = (await this.olderFontsByPage()).get(page);
+        const qul = `${LOCAL_DIR}p${page}-v4.ttf`;
+        const older = cached?.includes(qul)
+          ? qul
+          : cached?.slice().sort().pop();
         if (!older) throw error;
         return await this.makeTypeface(page, variant, older);
       }

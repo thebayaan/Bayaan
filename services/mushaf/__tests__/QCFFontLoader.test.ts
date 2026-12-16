@@ -242,6 +242,23 @@ describe('Mushaf 1440 font variants', () => {
     );
   });
 
+  it('uses the cached QUL file offline when both copies exist', async () => {
+    const {fs, skia, loader} = loaderWithFiles([
+      'p55-2026-06.ttf',
+      'p55-v4.ttf',
+    ]);
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
+    await loader.ensure(55, 'v4');
+    expect(fs.downloadAsync).toHaveBeenCalledWith(
+      `${V4_CDN}/p55.ttf`,
+      'file:///test/qcf-fonts/p55-2026-12.ttf.download',
+    );
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p55-v4.ttf',
+    );
+    expect(loader.isReady(55, 'v4')).toBe(true);
+  });
+
   it('shows the older page font while the current revision cannot be downloaded', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles(['p9-v4.ttf']);
     fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
@@ -274,9 +291,10 @@ describe('Mushaf 1440 font variants', () => {
     expect(deleted()).toEqual(['file:///test/qcf-fonts/p9-2026-12.ttf']);
   });
 
-  it('keeps the older page font next to an empty current file', async () => {
+  it('uses the newest cached revision next to an empty current file', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles([
       'p9-2026-12.ttf',
+      'p9-2026-03.ttf',
       'p9-2026-06.ttf',
     ]);
     fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 0});
