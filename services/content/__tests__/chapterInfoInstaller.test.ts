@@ -3,11 +3,11 @@ import {
   chapterInfoInstaller as installer,
   installedChapter,
   onChapterChange,
-  purgeUnlistedChapters,
+  storedChapterKeys,
 } from '../chapterInfoInstaller';
 import type {ContentEnvelope} from '@/types/content';
 
-let mockRows = new Map<string, ChapterInfo>();
+const mockRows = new Map<string, ChapterInfo>();
 const mockDb = {
   execAsync: jest.fn(),
   async getAllAsync() {
@@ -72,56 +72,49 @@ it('credits the installed English edition for both Italian gaps and refreshes on
   const stop = onChapterChange(changed);
   const it = edition(155),
     en = edition(58);
-  await installer.install(it.key, it, {author: 'Piccardo'});
-  await installer.install(en.key, en, {author: 'Maududi'});
-  expect((await installedChapter(28, 'it'))?.source).toContain('Piccardo');
+  const keys = [it.key, en.key];
+  await installer.install(it.key, it, {attribution: 'Italian credit'});
+  await installer.install(en.key, en, {attribution: 'English credit'});
+  expect(mockDb.execAsync).toHaveBeenCalledWith(
+    expect.stringContaining('PRAGMA user_version = 1'),
+  );
+  expect((await installedChapter(28, keys))?.source).toBe('Italian credit');
   for (const chapter of [29, 114]) {
-    const row = await installedChapter(chapter, 'it');
+    const row = await installedChapter(chapter, keys);
     expect(row?.text).toBe(`58/${chapter}`);
-    expect(row?.source).toContain('English, Maududi 58');
+    expect(row?.source).toBe('English credit');
     expect(row?.source).not.toContain('Piccardo');
   }
   await installer.remove(it.key);
   await installer.onWithdrawn(it.key);
-  expect((await installedChapter(28, 'it'))?.text).toBe('58/28');
+  expect((await installedChapter(28, keys))?.text).toBe('58/28');
   await installer.remove(en.key);
-  expect(await installedChapter(29, 'it')).toBeNull();
+  expect(await installedChapter(29, keys)).toBeNull();
   expect(bundledChapter(29)?.source).toContain('Maududi');
   expect(mockRows.size).toBe(0);
   expect(changed).toHaveBeenCalledTimes(4);
   stop();
 });
 
-it('removes an unregistered copy on withdrawal, not while paused', async () => {
-  const en = edition(58);
-  await installer.install(en.key, en, undefined);
-  const manifest = {
-    format: 1 as const,
-    generated_at: 'x',
-    paused: true,
-    resources: [],
-  };
-  await purgeUnlistedChapters(manifest);
-  expect(mockRows.size).toBe(114);
-  await purgeUnlistedChapters({...manifest, paused: false});
-  expect(mockRows.size).toBe(0);
+it('accepts a new gap and lists the pack before registry commit', async () => {
+  const pack = edition(888);
+  pack.snapshot.records.shift();
+  await installer.install(pack.key, pack, undefined);
+  expect(await storedChapterKeys()).toEqual([pack.key]);
+  expect(await installedChapter(1, [pack.key])).toBeNull();
 });
 
-it('rejects a wrong edition, new gap or duplicate before deleting an installed copy', async () => {
+it('rejects a wrong edition or duplicate before deleting an installed copy', async () => {
   const ar = edition(1123);
   await installer.install(ar.key, ar, {direction: 'rtl'});
   await expect(
     installer.install(ar.key, edition(58), undefined),
   ).rejects.toThrow('mismatch');
-  ar.snapshot.records.pop();
-  await expect(installer.install(ar.key, ar, undefined)).rejects.toThrow(
-    'incomplete',
-  );
   ar.snapshot.records.push(ar.snapshot.records[0]);
   await expect(installer.install(ar.key, ar, undefined)).rejects.toThrow(
     'invalid',
   );
-  expect(await installedChapter(114, 'ar')).toMatchObject({
+  expect(await installedChapter(114, [ar.key])).toMatchObject({
     text: '1123/114',
     direction: 'rtl',
   });

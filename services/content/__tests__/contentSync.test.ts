@@ -624,7 +624,11 @@ it('auto-installs the Italian introductions and English fallback only when offer
   const en = 'qf:chapter_infos:58';
   const sync = load();
   mockState.api.fetchManifest.mockResolvedValue(
-    ok([entry(it), entry(en), entry('qf:chapter_infos:61')]),
+    ok([
+      {...entry(it), meta: {language: 'it'}},
+      {...entry(en), meta: {language: 'en'}},
+      {...entry('qf:chapter_infos:61'), meta: {language: 'ur'}},
+    ]),
   );
   await sync.initContentSync(host);
   expect(

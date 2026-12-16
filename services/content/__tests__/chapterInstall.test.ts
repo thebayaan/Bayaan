@@ -1,9 +1,12 @@
 import {installChapterInfos} from '../autoInstall';
-import {chapterInstallKeys} from '../chapterInfo';
+import {chapterKeys} from '../chapterInfo';
 import {createMemoryContentRegistry, emptyRow} from '../contentRegistry';
 import type {EngineDeps} from '../contentEngine';
 import type {ContentInstaller, Manifest} from '@/types/content';
 
+jest.mock('../chapterInfoInstaller', () => ({
+  storedChapterKeys: async () => ['qf:chapter_infos:777'],
+}));
 const key = (id: number) => `qf:chapter_infos:${id}`;
 
 function manifest(ids: number[], paused = false): Manifest {
@@ -20,23 +23,20 @@ function manifest(ids: number[], paused = false): Manifest {
       upstream_schema_version: 1,
       bytes: 1000,
       sha256: 's',
-      meta: {name: `#${id}`},
+      meta: {language: id === 58 ? 'en' : id === 155 ? 'it' : 'ar'},
     })),
   };
 }
 
-test('installs only the first offered edition of the language, plus English 58', () => {
-  const offered = (ids: number[]) => (k: string) => ids.map(key).includes(k);
-  expect(chapterInstallKeys('ar', offered([1028, 1123, 58]))).toEqual([
-    key(1028),
-    key(58),
-  ]);
-  expect(chapterInstallKeys('ar', offered([1123, 58]))).toEqual([
-    key(1123),
-    key(58),
-  ]);
-  expect(chapterInstallKeys('en', offered([58]))).toEqual([key(58)]);
-  expect(chapterInstallKeys('fr', offered([58]))).toEqual([key(58)]);
+test('selects by language regardless of edition ids', () => {
+  const offers = ['fr', 'en', 'fr'].map((language, i) => ({
+    key: key(i + 700),
+    meta: {language},
+  }));
+  expect(chapterKeys('fr', offers)).toEqual([key(700), key(701)]);
+  expect(chapterKeys('en', offers)).toEqual([key(701)]);
+  expect(chapterKeys('ar', offers)).toEqual([key(701)]);
+  expect(chapterKeys('ar', [])).toEqual([]);
 });
 
 test('drops editions of an earlier language, keeping the wanted ones and other kinds', async () => {
@@ -59,6 +59,7 @@ test('drops editions of an earlier language, keeping the wanted ones and other k
   // Arabic wants 1028 and 58 (both installed already): staging's 1123 and the
   // earlier Italian 155 go.
   expect(installer.remove.mock.calls.map(call => call[0])).toEqual([
+    key(777), // interrupted install, absent from the registry
     key(155),
     key(1123),
   ]);

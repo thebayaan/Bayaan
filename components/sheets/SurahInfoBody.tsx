@@ -11,6 +11,7 @@ import {useTranslation} from 'react-i18next';
 import {useChapterInfo} from '@/hooks/useChapterInfo';
 import {useTheme} from '@/hooks/useTheme';
 import {appDirection} from '@/utils/rtl';
+import {useSheetWidth} from './AdaptiveActionSheet';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 
 const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
@@ -39,10 +40,11 @@ const renderHtmlDefaultProps: Partial<RenderHTMLProps> = {
 
 interface SurahInfoBodyProps {
   surahId: number;
-  contentWidth: number;
+  contentWidth?: number;
 }
 
 export function SurahInfoBody({surahId, contentWidth}: SurahInfoBodyProps) {
+  const width = useSheetWidth();
   const {theme} = useTheme();
   const {t} = useTranslation('sheets');
   const info = useChapterInfo(surahId);
@@ -81,7 +83,7 @@ export function SurahInfoBody({surahId, contentWidth}: SurahInfoBodyProps) {
     <View>
       <RenderHtml
         {...renderHtmlDefaultProps}
-        contentWidth={contentWidth}
+        contentWidth={contentWidth ?? width - moderateScale(72)}
         source={{html: `<div dir="${info.direction}">${info.text}</div>`}}
         tagsStyles={tagsStyles}
       />

@@ -1089,29 +1089,13 @@ describe('manifest kinds', () => {
   });
 });
 
-describe('runContentCheck against a backend without a newer kind', () => {
-  it('retries without chapter_info on a 400, so the other kinds keep syncing', async () => {
-    const {deps, registry, installer, api} = setup(manifest([active(2)]));
+describe('manifest errors', () => {
+  it('does not retry a 400 without chapter_info', async () => {
+    const {deps, installer, api} = setup({status: 'error', reason: 'http_400'});
     deps.installers.chapter_info = {
       ...installer,
       kind: 'chapter_info',
     } as unknown as ContentInstaller;
-    api.fetchManifest.mockImplementation(async kinds =>
-      kinds.includes('chapter_info')
-        ? {status: 'error', reason: 'http_400'}
-        : manifest([active(2)]),
-    );
-    await registry.upsert({...emptyRow(KEY, 'tafsir'), version: 1});
-    expect(await runContentCheck(deps)).toBe('applied');
-    expect(api.fetchManifest.mock.calls.map(call => call[0])).toEqual([
-      ['tafsir', 'chapter_info'],
-      ['tafsir'],
-    ]);
-    expect((await registry.getState()).manifestKinds).toBe('tafsir');
-  });
-
-  it('still fails on a 400 when there is nothing optional to drop', async () => {
-    const {deps, api} = setup({status: 'error', reason: 'http_400'});
     expect(await runContentCheck(deps)).toBe('error');
     expect(api.fetchManifest).toHaveBeenCalledTimes(1);
   });

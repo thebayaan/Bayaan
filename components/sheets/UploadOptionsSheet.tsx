@@ -6,9 +6,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {QueueIcon, HeartIcon, PlayIcon, ProfileIcon} from '@/components/Icons';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
-import ActionSheet, {
-  useSheetWidth,
-} from '@/components/sheets/AdaptiveActionSheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
 import {SurahInfoBody} from './SurahInfoBody';
 import {Feather} from '@expo/vector-icons';
@@ -102,7 +100,6 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   // Size HTML from the sheet, which stops at 560pt on iPad. @ai
-  const width = useSheetWidth(); // @ai
   // A native menu's "Learn about this surah" opens the sheet on the info. @ai
   const [showSurahInfo, setShowSurahInfo] = useState(!!props.payload?.showInfo);
 
@@ -376,12 +373,7 @@ export const UploadOptionsSheet = (props: SheetProps<'upload-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              {surah && (
-                <SurahInfoBody
-                  surahId={surah.id}
-                  contentWidth={width - moderateScale(72)}
-                />
-              )}
+              {surah && <SurahInfoBody surahId={surah.id} />}
             </View>
           </SheetScrollView>
         </>

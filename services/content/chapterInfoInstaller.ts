@@ -1,12 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
-import type {
-  ContentInstaller,
-  ContentMeta,
-  Manifest,
-  QfSnapshot,
-} from '@/types/content';
-import {chapterKeys, type ChapterInfo} from './chapterInfo';
+import type {ContentInstaller, ContentMeta, QfSnapshot} from '@/types/content';
+import type {ChapterInfo} from './chapterInfo';
 import {keyFor} from './contentKeys';
 
 let opening: Promise<SQLite.SQLiteDatabase> | undefined;
@@ -16,7 +11,8 @@ async function open() {
     await db.execAsync(`CREATE TABLE IF NOT EXISTS chapter_infos (
       resource_key TEXT NOT NULL, chapter_id INTEGER NOT NULL,
       text TEXT NOT NULL, source TEXT NOT NULL, direction TEXT NOT NULL,
-      PRIMARY KEY (resource_key, chapter_id))`);
+      PRIMARY KEY (resource_key, chapter_id));
+      PRAGMA user_version = 1;`);
     return db;
   } catch (error) {
     await db.closeAsync();
@@ -38,9 +34,9 @@ export function onChapterChange(listener: () => void) {
   };
 }
 
-export async function installedChapter(chapter: number, language: string) {
+export async function installedChapter(chapter: number, keys: string[]) {
   const db = await database();
-  for (const key of chapterKeys(language)) {
+  for (const key of keys) {
     const row = await db.getFirstAsync<ChapterInfo>(
       'SELECT text, source, direction FROM chapter_infos WHERE resource_key = ? AND chapter_id = ?',
       [key, chapter],
@@ -68,47 +64,27 @@ function parse(key: string, snapshot: QfSnapshot, meta?: ContentMeta) {
       chapter > 114 ||
       rows.has(chapter) ||
       typeof row.text !== 'string' ||
-      !row.text.trim() ||
-      (row.source !== null && typeof row.source !== 'string')
+      !row.text.trim()
     )
       throw new Error('invalid_chapter_info');
-    const credit = row.source?.trim() || meta?.author || meta?.name || `#${id}`;
-    // Even when the row only names the book, identify the English edition.
-    const edition = id === 58 ? ' (English, Maududi 58)' : '';
     rows.set(chapter, {
       text: row.text,
-      source: `${credit}${edition}, via Quran Foundation`,
+      source: meta?.attribution ?? '',
       direction: meta?.direction ?? 'ltr',
     });
-  }
-  const gaps = id === 155 ? [29, 114] : id === 1124 ? [42, 43] : [];
-  for (let chapter = 1; chapter <= 114; chapter++) {
-    if (!rows.has(chapter) && !gaps.includes(chapter))
-      throw new Error('incomplete_chapter_info');
   }
   return rows;
 }
 
 // A crash can commit the payload before content_local records the install.
 // The engine cannot see that copy to purge it; reconcile on successful checks.
-export async function purgeUnlistedChapters(manifest: Manifest) {
-  if (manifest.paused) return;
-  const active = new Set(
-    manifest.resources
-      .filter(
-        entry => entry.kind === 'chapter_info' && entry.status === 'active',
-      )
-      .map(entry => entry.key),
-  );
+export async function storedChapterKeys() {
   const stored = await (
     await database()
   ).getAllAsync<{resource_key: string}>(
     'SELECT DISTINCT resource_key FROM chapter_infos',
   );
-  for (const {resource_key} of stored) {
-    if (!active.has(resource_key))
-      await chapterInfoInstaller.remove(resource_key);
-  }
+  return stored.map(row => row.resource_key);
 }
 
 const DELETE = 'DELETE FROM chapter_infos WHERE resource_key = ?';

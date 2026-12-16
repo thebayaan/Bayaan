@@ -21,10 +21,7 @@ import {
   manifestOffers,
 } from './autoInstall';
 import {chapterLanguage} from './chapterLanguage';
-import {
-  chapterInfoInstaller,
-  purgeUnlistedChapters,
-} from './chapterInfoInstaller';
+import {chapterInfoInstaller} from './chapterInfoInstaller';
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -270,17 +267,12 @@ async function cycle(active: EngineDeps, host: ContentSyncHost): Promise<void> {
     }
     if (seen.fresh) host.manifestChanged(); // @ai
   }
-  const checked = seen.manifest;
-  if (checked && active.installers.chapter_info) {
-    await attempt(active, () => purgeUnlistedChapters(checked));
-  }
   await attempt(active, () => installSelection(active, host));
   await attempt(active, () => installWordByWord(active, host)); // @ai
   // UI language changes take effect on the next launch (i18n/language).
-  await attempt(active, async () => {
-    const {manifest} = await active.registry.getState();
-    await installChapterInfos(active, chapterLanguage, manifest);
-  });
+  await attempt(active, () =>
+    installChapterInfos(active, chapterLanguage, seen.manifest),
+  );
   if (migrated !== true) return;
   // Without a manifest this cycle (skipped, 304 or failed) the install may
   // proceed: the backend refuses tickets for withdrawn keys.

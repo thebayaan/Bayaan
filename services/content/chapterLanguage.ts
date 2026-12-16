@@ -1,6 +1,5 @@
 import {getLocales} from 'expo-localization';
 import {currentLanguage, getLanguagePreference} from '@/i18n/language';
-import {chapterKeys} from './chapterInfo';
 
 // The UI currently ships only en and ar. In System mode the preferred
 // device language can have introductions before it has a translated UI.
@@ -9,7 +8,7 @@ function resolveChapterLanguage(): string {
   try {
     if (getLanguagePreference() === 'system') {
       const preferred = getLocales()[0]?.languageCode;
-      if (preferred && chapterKeys(preferred).length > 1) return preferred;
+      if (preferred) return preferred;
     }
   } catch {
     // Native locale data unavailable: use the resolved UI language.

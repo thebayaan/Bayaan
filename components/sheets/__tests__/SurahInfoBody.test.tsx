@@ -7,6 +7,8 @@ import TestRenderer, {act} from 'react-test-renderer';
 import {useChapterInfo} from '@/hooks/useChapterInfo';
 import {SurahInfoBody} from '../SurahInfoBody';
 
+import {moderateScale} from '@/utils/scale';
+jest.mock('../AdaptiveActionSheet', () => ({useSheetWidth: () => 400}));
 jest.mock('@/hooks/useChapterInfo', () => ({useChapterInfo: jest.fn()}));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
@@ -68,9 +70,10 @@ test('updates text, direction and credit together when the edition changes', asy
     direction: 'rtl',
   });
   await act(async () => {
-    renderer.update(<SurahInfoBody surahId={29} contentWidth={300} />);
+    renderer.update(<SurahInfoBody surahId={29} />);
   });
   expect(renderer.root.findByType(RenderHtml).props).toMatchObject({
+    contentWidth: 400 - moderateScale(72),
     source: {html: '<div dir="rtl"><p>العنكبوت</p></div>'},
     tagsStyles: {div: {writingDirection: 'rtl', textAlign: 'right'}},
   });

@@ -5,9 +5,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import {CheckIcon, ProfileIcon, HeartIcon} from '@/components/Icons';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
-import ActionSheet, {
-  useSheetWidth,
-} from '@/components/sheets/AdaptiveActionSheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetScrollView} from './SheetGestures';
 import {SurahInfoBody} from './SurahInfoBody';
 import {Feather, FontAwesome5, Ionicons} from '@expo/vector-icons';
@@ -34,7 +32,6 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   // Size HTML from the sheet, which stops at 560pt on iPad. @ai
-  const width = useSheetWidth(); // @ai
   const [showSurahInfo, setShowSurahInfo] = useState(!!props.payload?.showInfo); // @ai
 
   // Extract payload
@@ -170,8 +167,8 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
                   percent: Math.round(downloadProgress * 100),
                 })
               : isTrackDownloaded
-              ? t('options.downloaded')
-              : t('common:actions.download')}
+                ? t('options.downloaded')
+                : t('common:actions.download')}
           </Text>
         </Pressable>
       ),
@@ -319,10 +316,7 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
                   </Text>
                 ) : null}
               </View>
-              <SurahInfoBody
-                surahId={surah.id}
-                contentWidth={width - moderateScale(72)}
-              />
+              <SurahInfoBody surahId={surah.id} />
             </View>
           </SheetScrollView>
         </>

@@ -1,6 +1,11 @@
 import {useEffect, useState} from 'react';
 import {chapterLanguage} from '@/services/content/chapterLanguage';
-import {bundledChapter, type ChapterInfo} from '@/services/content/chapterInfo';
+import {getOfferedContent} from '@/services/content/contentSync';
+import {
+  bundledChapter,
+  chapterKeys,
+  type ChapterInfo,
+} from '@/services/content/chapterInfo';
 import {
   installedChapter,
   onChapterChange,
@@ -20,7 +25,10 @@ export function useChapterInfo(
     let generation = 0;
     function refresh() {
       const request = ++generation;
-      installedChapter(chapter, language)
+      getOfferedContent('chapter_info')
+        .then(entries =>
+          installedChapter(chapter, chapterKeys(language, entries ?? [])),
+        )
         .catch(() => null)
         .then(info => {
           if (generation === request) setResult({chapter, language, info});
