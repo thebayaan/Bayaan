@@ -4,17 +4,10 @@ This document describes exactly how Digital Khatt text/layout data is loaded, tr
 
 ## Source Assets
 
-Bundled databases:
-
-- `data/mushaf/digitalkhatt/digital-khatt-v2.db` (word text)
-- `data/mushaf/digitalkhatt/digital-khatt-15-lines.db` (page line layout)
-
-Runtime DB file names in Expo SQLite:
-
-- `dk_words.db`
-- `dk_layout.db`
-
-The runtime DBs are imported from bundled assets when required tables are missing.
+- `data/mushaf/digitalkhatt/digital-khatt-v2.db` (Hafs word text)
+- `data/mushaf/digitalkhatt/qf-mushaf-1.txt` (page line codes). At build time,
+  `scripts/rewayah/gen-mushaf-tables.mjs` includes these codes in
+  `services/mushaf/mushafTables.generated.ts`. No layout database is needed.
 
 ## `DigitalKhattDataService` Load Strategy
 
@@ -25,11 +18,11 @@ File: `services/mushaf/DigitalKhattDataService.ts`
 - `initialize()` is idempotent:
   - returns immediately if already initialized
   - shares in-flight promise via `_initializing`
-- `_doInit()` calls `Promise.all([loadWords(), loadLayout()])`
+- `buildMushafLayout()` builds the shared layout on first use.
 
 ### Table existence fallback
 
-For each runtime DB:
+For the words database:
 
 1. open DB
 2. check table existence via `sqlite_master`
@@ -52,7 +45,7 @@ This handles first install, invalid DB files, and migration-like corruption case
 ### `pageLines`
 
 - type: `Map<number, DKLine[]>`
-- filled from `SELECT * FROM pages ORDER BY page_number, line_number;`
+- filled from `loadPageLineRows()` in page and line order
 - each `DKLine` includes:
   - `line_type`: `surah_name | basmallah | ayah`
   - `is_centered`
@@ -157,14 +150,13 @@ Logs to watch:
 
 - `[DigitalKhattDataService] Initialization failed:`
 - `[DigitalKhattDataService] Loaded X words`
-- `[DigitalKhattDataService] Loaded layout for Y pages`
 
 ## Validation Checklist for Data Changes
 
 When replacing DB assets:
 
 1. `words` table exists and IDs are stable.
-2. `pages` table exists and has expected columns.
+2. The generated tables match the page codes.
 3. all pages have expected line rows.
 4. each line has valid `first_word_id <= last_word_id`.
 5. `surah_name` rows carry correct `surah_number`.
