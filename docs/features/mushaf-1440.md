@@ -73,6 +73,11 @@ This is Quran Foundation's copy of the QCF V4 tajweed fonts, the files
 Quran.com uses: the same font QUL publishes, with some pages updated. One file
 serves all three variants.
 
+Ten pages (55, 90, 132, 247, 250, 253, 266, 316, 372 and 597) have newer
+QUL glyphs. Until quran/quran.com-fe#2111 refreshes the Quran Foundation
+copy, these pages download from QUL as `p{page}-v4.ttf`. If the download
+fails, the reader can retry without saving stale glyphs under the new revision.
+
 `FONT_REVISION` names the revision of the files on the host; change it when
 they change. Each page then moves to the new revision the next time it is
 shown: its older file (an earlier revision, or QUL's `p{page}-v4.ttf`) is

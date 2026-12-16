@@ -161,101 +161,14 @@ describe('Mushaf 1440 font variants', () => {
   it.each([55, 90, 132, 247, 250, 253, 266, 316, 372, 597])(
     'downloads the newer QUL file for page %i',
     async page => {
-      const temporary = `p${page}-v4.ttf.download`;
-      const {fs, loader} = loaderWithFiles([temporary]);
+      const {fs, loader} = loaderWithFiles([]);
       await loader.ensure(page, 'v4');
       expect(fs.downloadAsync).toHaveBeenCalledWith(
         `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p${page}.ttf`,
-        `file:///test/qcf-fonts/${temporary}`,
+        `file:///test/qcf-fonts/p${page}-v4.ttf.download`,
       );
-      expect(fs.deleteAsync).not.toHaveBeenCalled();
     },
   );
-
-  const older = 'p55-2026-06.ttf';
-  const fallbackUri = `file:///test/qcf-fonts/${older}`;
-  it('shares and saves one fallback across variants and prefetches', async () => {
-    const {fs, loader, deleted} = loaderWithFiles([`${older}.download`]);
-    fs.downloadAsync.mockResolvedValueOnce({status: 503});
-    loader.prefetch([55], 'v4-dark');
-    const face = await loader.ensure(55, 'v4');
-    await loader.ensure(55, 'v4-mono');
-    expect(await loader.ensure(55, 'v4')).toBe(face);
-    expect(loader.isReady(55, 'v4-dark')).toBe(true);
-    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
-    expect(fs.downloadAsync).toHaveBeenLastCalledWith(
-      `${V4_CDN}/p55.ttf`,
-      `${fallbackUri}.download`,
-    );
-    expect(fs.moveAsync).toHaveBeenCalledWith({
-      from: `${fallbackUri}.download`,
-      to: fallbackUri,
-    });
-    expect(deleted()).not.toContain(`${fallbackUri}.download`);
-    const next = loaderWithFiles([older]);
-    await next.loader.ensure(55, 'v4');
-    expect(next.fs.downloadAsync).toHaveBeenCalledTimes(1);
-    expect(next.deleted()).toContain(fallbackUri);
-  });
-
-  it('retries QUL in the same session after five minutes', async () => {
-    const {fs, loader} = loaderWithFiles([older]);
-    const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
-    try {
-      fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
-      await loader.ensure(55, 'v4');
-      clock.mockReturnValue(299_999);
-      await loader.ensure(55, 'v4-dark');
-      expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
-      clock.mockReturnValue(300_000);
-      await loader.ensure(55, 'v4');
-      expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
-      expect(loader.isReady(55, 'v4-dark')).toBe(false);
-    } finally {
-      clock.mockRestore();
-    }
-  });
-
-  it('uses the offline copy until a current file supersedes every fallback variant', async () => {
-    const {fs, skia, loader, deleted} = loaderWithFiles([older]);
-    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
-    await loader.ensure(55, 'v4');
-    await loader.ensure(55, 'v4-dark');
-    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(fallbackUri);
-    expect(loader.isReady(55, 'v4')).toBe(true);
-    expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
-    expect(deleted()).not.toContain(fallbackUri);
-    fs.getInfoAsync.mockResolvedValueOnce({exists: true, size: 1000});
-    await loader.ensure(55, 'v4-mono');
-    expect(loader.isReady(55, 'v4')).toBe(false);
-    expect(loader.isReady(55, 'v4-dark')).toBe(false);
-    expect(deleted()).toContain(fallbackUri);
-  });
-
-  it('deletes a corrupt older file and downloads a replacement', async () => {
-    const {fs, skia, loader, deleted} = loaderWithFiles([older]);
-    fs.downloadAsync.mockResolvedValueOnce({status: 503});
-    skia.Skia.Typeface.MakeFreeTypeFaceFromData.mockReturnValueOnce(null);
-    await loader.ensure(55, 'v4');
-    expect(deleted()).toContain(fallbackUri);
-    expect(fs.downloadAsync).toHaveBeenLastCalledWith(
-      `${V4_CDN}/p55.ttf`,
-      `${fallbackUri}.download`,
-    );
-    expect(loader.isReady(55, 'v4')).toBe(true);
-  });
-
-  it('preserves the QUL error if both hosts fail', async () => {
-    const {fs, loader} = loaderWithFiles([]);
-    const cause = new Error('offline');
-    fs.downloadAsync
-      .mockRejectedValueOnce(cause)
-      .mockResolvedValueOnce({status: 502});
-    await expect(loader.ensure(55, 'v4')).rejects.toMatchObject({
-      cause,
-      message: expect.stringContaining('502'),
-    });
-  });
 
   it('uses the cached QUL file even when both copies exist', async () => {
     const {fs, skia, loader, deleted} = loaderWithFiles([
