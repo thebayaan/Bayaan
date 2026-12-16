@@ -1,6 +1,9 @@
 // @ai-generated
 import {DEFAULT_WBW_TRANSLATION_ID} from '@/services/wbw/wbwEditions';
-import {RECITATION_PRACTICE_DEFAULTS} from '@/store/mushafSettingsStore';
+import {
+  DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
+  RECITATION_PRACTICE_DEFAULTS,
+} from '@/store/mushafSettingsStore';
 import type {SettingsDocumentKey} from './bayaanSettingsApiClient';
 import type {SettingsChange} from './qfSettingsMerge';
 import type {SettingsDocuments} from './qfSettingsSnapshot';
@@ -17,6 +20,7 @@ export const NEWLY_SYNCED_DEFAULTS: Partial<
   Record<SettingsDocumentKey, Readonly<Record<string, unknown>>>
 > = {
   mushaf: {
+    showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
     ...RECITATION_PRACTICE_DEFAULTS,
     wbwTranslationId: DEFAULT_WBW_TRANSLATION_ID,
   },

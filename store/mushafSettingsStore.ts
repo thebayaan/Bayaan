@@ -134,8 +134,8 @@ interface MushafSettingsState {
   showThemes: boolean;
 
   // RFC-018 — inline community reflections under each ayah. Opt-in,
-  // default off. The toggle row only renders when a fork supplies
-  // `branding.communityReflectionsProvider`; inert for Bayaan.
+  // default off. The toggle row only renders when branding supplies
+  // `communityReflectionsProvider` (Bayaan: QuranReflect).
   showCommunityReflections: boolean;
   // Memorisation: while following the reader's recitation, ghost the page
   // text and reveal words as they are recited.
@@ -268,6 +268,8 @@ type PersistedMushafSettings = WithPersistedReadingAids<
   MushafReadingAid
 >;
 
+export const DEFAULT_SHOW_COMMUNITY_REFLECTIONS = false;
+
 // @ai-start
 /** The memorisation practice choices' defaults (also read by settings sync). */
 export const RECITATION_PRACTICE_DEFAULTS = {
@@ -285,7 +287,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       showTransliteration: false,
       showTajweed: false,
       showThemes: false,
-      showCommunityReflections: false,
+      showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
       ...RECITATION_PRACTICE_DEFAULTS, // @ai
       recitationCancelMayCancel: null,
       recitationEngine: 'v1',

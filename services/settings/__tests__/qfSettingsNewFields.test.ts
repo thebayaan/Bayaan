@@ -13,6 +13,7 @@ import {
 describe('newly synced settings fields', () => {
   it("reads the mushaf defaults from the store's own defaults", () => {
     const defaults = {
+      showCommunityReflections: false,
       recitationHideText: false,
       recitationCheckMistakes: true,
       recitationMistakeHaptics: true,
@@ -94,6 +95,7 @@ describe('withNewFieldDefaults', () => {
       }),
     ).toEqual({
       mushaf: {
+        showCommunityReflections: false,
         ...RECITATION_PRACTICE_DEFAULTS,
         wbwTranslationId: '59',
         showTranslation: false,

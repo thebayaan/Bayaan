@@ -1263,8 +1263,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           the inline render slot: the helper text promises the under-each-ayah
           display, which only `ayahCommunityReflectionsComponent` provides. A
           fork that ships only a provider (action-sheet surface, no inline slot)
-          gets no toggle whose description does nothing; Bayaan wires neither,
-          so it shows no orphan toggle. */}
+          gets no toggle whose description does nothing. Bayaan wires both
+          (QuranReflect, see config/branding.js). */}
       {branding.communityReflectionsProvider != null &&
         branding.ayahCommunityReflectionsComponent != null && (
           <View style={styles.card}>
