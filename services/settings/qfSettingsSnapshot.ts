@@ -128,6 +128,13 @@ export function captureSettingsDocuments(): SettingsDocuments {
       selectedTranslationId: mushaf.selectedTranslationId,
       // The BFF allowlist takes it (bayaan-backend ships first). @ai
       wbwTranslationId: mushaf.wbwTranslationId, // @ai
+      // @ai-start
+      // Memorisation practice choices. The recitation history stays on the
+      // phone (Settings promises it), and the engine is device state.
+      recitationHideText: mushaf.recitationHideText,
+      recitationCheckMistakes: mushaf.recitationCheckMistakes,
+      recitationMistakeHaptics: mushaf.recitationMistakeHaptics,
+      // @ai-end
     },
     audio: {
       defaultReciterId: reciter.defaultReciter.id || null,
@@ -279,6 +286,9 @@ export function sanitizeRemoteDocument(
       'wbwShowTransliteration',
       'showAllahNameHighlight',
       'showRewayahDiffs',
+      'recitationHideText', // @ai
+      'recitationCheckMistakes', // @ai
+      'recitationMistakeHaptics', // @ai
     ].forEach(boolean);
     enumeration('pageLayout', PAGE_LAYOUTS);
     number('transliterationFontSize', 10, 46);

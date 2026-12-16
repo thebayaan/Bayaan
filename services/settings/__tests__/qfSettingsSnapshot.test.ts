@@ -185,6 +185,58 @@ describe('QF settings snapshot mapping', () => {
   });
   // @ai-end
 
+  // @ai-start
+  test('syncs the memorisation practice choices, not the recitation engine', async () => {
+    const initial = useMushafSettingsStore.getState();
+    const restore = {
+      recitationHideText: initial.recitationHideText,
+      recitationCheckMistakes: initial.recitationCheckMistakes,
+      recitationMistakeHaptics: initial.recitationMistakeHaptics,
+      recitationEngine: initial.recitationEngine,
+    };
+    try {
+      useMushafSettingsStore.setState({
+        recitationHideText: true,
+        recitationCheckMistakes: false,
+        recitationMistakeHaptics: false,
+      });
+      const mushaf = captureSettingsDocuments().mushaf;
+      expect(mushaf).toMatchObject({
+        recitationHideText: true,
+        recitationCheckMistakes: false,
+        recitationMistakeHaptics: false,
+      });
+      expect(mushaf).not.toHaveProperty('recitationEngine');
+      expect(mushaf).not.toHaveProperty('recitationCancelMayCancel');
+
+      expect(
+        sanitizeRemoteDocument('mushaf', {
+          recitationHideText: 'yes',
+          recitationCheckMistakes: true,
+          recitationEngine: 'v0',
+        }),
+      ).toEqual({recitationCheckMistakes: true});
+
+      await applySettingsDocuments({
+        mushaf: {
+          recitationHideText: false,
+          recitationCheckMistakes: true,
+          recitationMistakeHaptics: true,
+          recitationEngine: 'v0',
+        },
+      });
+      expect(useMushafSettingsStore.getState()).toMatchObject({
+        recitationHideText: false,
+        recitationCheckMistakes: true,
+        recitationMistakeHaptics: true,
+        recitationEngine: restore.recitationEngine,
+      });
+    } finally {
+      useMushafSettingsStore.setState(restore);
+    }
+  });
+  // @ai-end
+
   describe('translation ids from before QF translations (spec 4.7)', () => {
     afterEach(() => {
       mockEngineTranslations = false;

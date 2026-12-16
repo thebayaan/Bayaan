@@ -7,8 +7,8 @@
  *   BAYAAN_OVERLAY_DB_DIR=/path/to/dbs npx jest mushafVerseUnitRows.alldbs --watchAll=false
  *
  * The directory holds dk_words_<id>.db (warsh, qaloon, bazzi, qumbul, doori,
- * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The layout DB comes from
- * the repo. The units need Release 1 words DBs (inline verse markers).
+ * soosi, shouba) and/or digital-khatt-v2.db (Hafs). The generated tables supply
+ * the layout. The units need Release 1 words DBs (inline verse markers).
  *
  * For every words DB, on all 604 pages:
  *  - reading mode: a page's rows are exactly the verse units the mushaf page
@@ -50,10 +50,8 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     .verseUnitsServiceStub({peek: () => mockUnits.current}),
 }));
 
-import {
-  digitalKhattDataService,
-  type DKLine,
-} from '@/services/mushaf/DigitalKhattDataService';
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {loadPageLineRows} from '@/services/mushaf/mushafTables';
 import {
   mushafVerseMapService,
   shownVerseUnitsOf,
@@ -137,12 +135,7 @@ const keyOf = (item: UnitListItem) =>
 run(
   'mushaf list and reading modes in verse units, every words DB (local only)',
   () => {
-    const layoutRows = DB_DIR
-      ? (readRows(
-          path.join(DK_DIR, 'digital-khatt-15-lines.db'),
-          'SELECT * FROM pages ORDER BY page_number, line_number',
-        ) as unknown as DKLine[])
-      : [];
+    const layoutRows = DB_DIR ? loadPageLineRows() : [];
     const present = DB_DIR
       ? FILES.filter(([file]) => fs.existsSync(path.join(DB_DIR, file)))
       : [];

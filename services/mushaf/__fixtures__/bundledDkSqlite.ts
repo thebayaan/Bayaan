@@ -2,7 +2,7 @@
 /**
  * Test-only expo-sqlite stand-in serving the bundled DigitalKhatt DBs
  * through node:sqlite (Node >= 22.13), so the real DigitalKhattDataService
- * loads the real words and layout in a test (the *.alldbs suites):
+ * loads the real words in a test (the *.alldbs suites):
  *
  *   jest.mock('expo-sqlite', () =>
  *     jest
@@ -11,10 +11,10 @@
  *   );
  *
  * Every on-device copy (`dk_words_warsh.<sha8>.db`) is read from the
- * bundled asset of its base (dk_words: digital-khatt-v2.db, dk_layout:
- * digital-khatt-15-lines.db, the others: <base>.db), from
- * BAYAAN_OVERLAY_DB_DIR when it holds that file (as the other *.alldbs
- * suites read their words DBs), else from the repo. Reads of a base in
+ * bundled asset of its base (dk_words: digital-khatt-v2.db, the others:
+ * <base>.db), from BAYAAN_OVERLAY_DB_DIR when it holds that file (as the
+ * other *.alldbs suites read their words DBs), else from the repo.
+ * Reads of a base in
  * `__fake.broken` fail like a damaged copy. Not imported by app code.
  */
 import * as fs from 'fs';
@@ -40,7 +40,6 @@ interface SqliteDb {
 
 const ASSET_OF_BASE: Record<string, string> = {
   dk_words: 'digital-khatt-v2.db',
-  dk_layout: 'digital-khatt-15-lines.db',
 };
 
 const REPO_DK_DIR = path.join(process.cwd(), 'data/mushaf/digitalkhatt');
@@ -59,10 +58,7 @@ export function hasNodeSqlite(): boolean {
 export function bundledDkFile(base: string): string {
   const file = ASSET_OF_BASE[base] ?? `${base}.db`;
   const envDir = process.env.BAYAAN_OVERLAY_DB_DIR;
-  const own =
-    envDir && envDir !== 'bundled' && base !== 'dk_layout'
-      ? path.join(envDir, file)
-      : null;
+  const own = envDir && envDir !== 'bundled' ? path.join(envDir, file) : null;
   return own && fs.existsSync(own) ? own : path.join(REPO_DK_DIR, file);
 }
 
