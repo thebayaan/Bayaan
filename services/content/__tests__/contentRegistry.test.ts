@@ -219,32 +219,6 @@ describe('sqlite registry (real SQLite)', () => {
     expect(await createSqliteContentRegistry().get(row.key)).toEqual(rejected);
   });
 
-  it('renames rejected_sha256 without losing the composite rejection key', async () => {
-    const SQLite: typeof import('expo-sqlite') = require('expo-sqlite');
-    const old = await SQLite.openDatabaseAsync('content.db');
-    await old.execAsync(`
-      CREATE TABLE content_local (
-        key TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, version INTEGER,
-        sha256 TEXT, rejected_version INTEGER, rejected_sha256 TEXT
-      );
-      INSERT INTO content_local VALUES
-        ('qf:quran_core:1', 'hafs_text', 3, 'good', 4, 'sha4:bundle');
-    `);
-    await closeOpenDatabases();
-    const registry = createSqliteContentRegistry();
-    expect(await registry.get('qf:quran_core:1')).toMatchObject({
-      version: 3,
-      sha256: 'good',
-      rejected_version: 4,
-      rejection_key: 'sha4:bundle',
-    });
-    const db = await SQLite.openDatabaseAsync('content.db');
-    const columns = await db.getAllAsync<{name: string}>(
-      'PRAGMA table_info(content_local)',
-    );
-    expect(columns.map(column => column.name)).not.toContain('rejected_sha256');
-  });
-
   it('round-trips the cached manifest and drops an invalid one', async () => {
     const registry = createSqliteContentRegistry();
     const manifest = {

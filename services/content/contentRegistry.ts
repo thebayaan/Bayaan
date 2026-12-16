@@ -131,24 +131,17 @@ const ADDED_STATE_COLUMNS: ReadonlyArray<[string, string]> = [
 async function ensureColumns(
   opened: Db,
   table: 'content_state' | 'content_local',
-  additions: ReadonlyArray<[name: string, type: string, previous?: string]>,
+  additions: ReadonlyArray<[name: string, type: string]>,
 ): Promise<void> {
-  const readColumns = () =>
-    opened.getAllAsync<RawColumn>(`PRAGMA table_info(${table})`);
-  const columns = await readColumns();
-  for (const [name, type, previous] of additions) {
+  const columns = await opened.getAllAsync<RawColumn>(
+    `PRAGMA table_info(${table})`,
+  );
+  for (const [name, type] of additions) {
     if (columns.some(column => column.name === name)) continue;
-    const rename = previous && columns.some(column => column.name === previous);
     try {
-      await opened.execAsync(
-        rename
-          ? `ALTER TABLE ${table} RENAME COLUMN ${previous} TO ${name}`
-          : `ALTER TABLE ${table} ADD COLUMN ${name} ${type}`,
-      );
+      await opened.execAsync(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
     } catch (error) {
-      // Another connection may have migrated it between the check and the ALTER.
-      if (rename && (await readColumns()).some(column => column.name === name))
-        continue;
+      // Another connection may have added it between the check and the ALTER.
       const message = error instanceof Error ? error.message : String(error);
       if (!message.includes('duplicate column name')) throw error;
     }
@@ -195,7 +188,7 @@ export function createSqliteContentRegistry(
         await ensureColumns(opened, 'content_state', ADDED_STATE_COLUMNS);
         await ensureColumns(opened, 'content_local', [
           ['rejected_version', 'INTEGER'],
-          ['rejection_key', 'TEXT', 'rejected_sha256'],
+          ['rejection_key', 'TEXT'],
         ]);
         return opened;
       })
