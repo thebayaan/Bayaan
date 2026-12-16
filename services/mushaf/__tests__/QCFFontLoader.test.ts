@@ -161,33 +161,58 @@ describe('Mushaf 1440 font variants', () => {
   it.each([55, 90, 132, 247, 250, 253, 266, 316, 372, 597])(
     'downloads the newer QUL file for page %i',
     async page => {
-      const {fs, loader} = loaderWithFiles([]);
+      const temporary = `p${page}-v4.ttf.download`;
+      const {fs, loader} = loaderWithFiles([temporary]);
       await loader.ensure(page, 'v4');
       expect(fs.downloadAsync).toHaveBeenCalledWith(
         `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v4-tajweed/ttf/p${page}.ttf`,
-        `file:///test/qcf-fonts/p${page}-v4.ttf.download`,
+        `file:///test/qcf-fonts/${temporary}`,
       );
+      expect(fs.deleteAsync).not.toHaveBeenCalled();
     },
   );
 
-  it('renders from the regular host on a cold QUL failure and upgrades later', async () => {
-    const {fs, skia, loader, deleted} = loaderWithFiles([]);
-    const fallback = 'file:///test/qcf-fonts/p55-2026-06.ttf';
-    fs.downloadAsync.mockResolvedValueOnce({status: 503});
+  it.each(['v4', 'v4-dark', 'v4-mono'])(
+    'renders %s from memory on QUL failure and retries the same variant',
+    async variant => {
+      const {fs, skia, loader} = loaderWithFiles([]);
+      const bytes = new Uint8Array([4, 5, 6]);
+      const fallback = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        arrayBuffer: async () => bytes.buffer,
+      } as Response);
+      fs.downloadAsync.mockResolvedValueOnce({status: 503});
+      try {
+        await expect(loader.ensure(55, variant)).resolves.toBeTruthy();
+        expect(fallback).toHaveBeenCalledWith(`${V4_CDN}/p55.ttf`);
+        expect(skia.Skia.Data.fromBytes).toHaveBeenCalledWith(bytes);
+        expect(loader.isReady(55, variant)).toBe(false);
+        expect(fs.downloadAsync).toHaveBeenCalledTimes(1);
+        expect(fs.moveAsync).not.toHaveBeenCalled();
+
+        const current = await loader.ensure(55, variant);
+        expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
+        expect(fs.downloadAsync.mock.calls[1]).toEqual(
+          fs.downloadAsync.mock.calls[0],
+        );
+        expect(loader.getTypeface(55, variant)).toBe(current);
+      } finally {
+        fallback.mockRestore();
+      }
+    },
+  );
+
+  it('retries QUL after displaying a previously cached older file offline', async () => {
+    const {fs, skia, loader} = loaderWithFiles(['p55-2026-06.ttf']);
+    fs.downloadAsync.mockRejectedValueOnce(new Error('offline'));
     await loader.ensure(55, 'v4');
-    expect(fs.downloadAsync).toHaveBeenNthCalledWith(
-      2,
-      `${V4_CDN}/p55.ttf`,
-      `${fallback}.download`,
+    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(
+      'file:///test/qcf-fonts/p55-2026-06.ttf',
     );
-    expect(skia.Skia.Data.fromURI).toHaveBeenCalledWith(fallback);
-    expect(deleted()).not.toContain(fallback);
-    await loader.ensure(55, 'v4-dark');
-    expect(fs.moveAsync).toHaveBeenLastCalledWith({
-      from: 'file:///test/qcf-fonts/p55-v4.ttf.download',
-      to: 'file:///test/qcf-fonts/p55-v4.ttf',
-    });
-    expect(deleted()).toContain(fallback);
+    expect(loader.isReady(55, 'v4')).toBe(false);
+    await loader.ensure(55, 'v4');
+    expect(loader.isReady(55, 'v4')).toBe(true);
+    expect(fs.downloadAsync).toHaveBeenCalledTimes(2);
   });
 
   it('uses the cached QUL file even when both copies exist', async () => {
