@@ -767,6 +767,8 @@ public struct HomeBrowseReciterCardView: View {
     public let onPress: () -> Void
     public let onLongPress: () -> Void
 
+    @State private var lastLongPressUptimeNs: UInt64 = 0
+
     public init(
         reciter: CatalogReciter,
         isFeatured: Bool = false,
@@ -876,24 +878,31 @@ public struct HomeBrowseReciterCardView: View {
             .frame(maxWidth: .infinity, minHeight: captionHeight, alignment: .leading)
         }
         .frame(minWidth: size.width, maxWidth: size.width, minHeight: size.height, alignment: .top)
-        .m5GlassCard(
-            cornerRadius: radius,
-            fallbackFill: theme.text.opacity(0.04),
-            fallbackBorder: theme.text.opacity(0.06),
-            fallbackBorderWidth: 1
+        .background(
+            theme.text.opacity(0.04),
+            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace, cornerRadius: radius)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.42) {
-            #if os(iOS)
-            BayaanHaptics.impact(.light)
-            #endif
-            onLongPress()
-        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
+                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                onLongPress()
+            }
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityAddTraits(.isButton)
@@ -914,6 +923,8 @@ public struct HomeCircularReciterCardView: View {
     public let zoomSourceID: String?
     public let onPress: () -> Void
     public let onLongPress: () -> Void
+
+    @State private var lastLongPressUptimeNs: UInt64 = 0
 
     public init(
         reciter: CatalogReciter,
@@ -1003,14 +1014,19 @@ public struct HomeCircularReciterCardView: View {
         .bayaanZoomSource(id: zoomSourceID, in: zoomNamespace)
         .contentShape(Rectangle())
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .onLongPressGesture(minimumDuration: 0.42) {
-            #if os(iOS)
-            BayaanHaptics.impact(.light)
-            #endif
-            onLongPress()
-        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
+                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                onLongPress()
+            }
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityAddTraits(.isButton)

@@ -360,6 +360,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     public private(set) var isPrimaryPlaybackActive = false
     private var isAwaitingInitialSeekForPlay = false
     private var hasConfirmedPlayingForCurrentLoad = false
+    private var isReportingBuffering = false
     private var lastPlayCommandUptimeNs: UInt64 = 0
     private var wasPlayingBeforeInterruption = false
     private var desiredPlaybackRate: Float = 1.0
@@ -629,6 +630,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 loadGeneration &+= 1
                 hasRetriedCurrentLoad = false
                 hasConfirmedPlayingForCurrentLoad = false
+                isReportingBuffering = false
                 isAwaitingInitialSeekForPlay = false
                 lastPlayCommandUptimeNs = DispatchTime.now().uptimeNanoseconds
                 failureRetryTask?.cancel()
@@ -680,6 +682,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
                 loadGeneration &+= 1
                 hasRetriedCurrentLoad = false
                 hasConfirmedPlayingForCurrentLoad = false
+                isReportingBuffering = false
                 isAwaitingInitialSeekForPlay = false
                 failureRetryTask?.cancel()
                 failureRetryTask = nil
@@ -714,6 +717,8 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         case let .pause(source):
             if source != .ambient {
                 isPrimaryPlaybackActive = false
+                hasConfirmedPlayingForCurrentLoad = false
+                isReportingBuffering = false
                 isAwaitingInitialSeekForPlay = false
                 failureRetryTask?.cancel()
                 failureRetryTask = nil
@@ -724,6 +729,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             configureAudioSessionIfAvailable()
             if source != .ambient {
                 lastPlayCommandUptimeNs = DispatchTime.now().uptimeNanoseconds
+                hasConfirmedPlayingForCurrentLoad = false
                 isPrimaryPlaybackActive = true
                 wasPlayingBeforeInterruption = false
                 let player = playerFor(source)
@@ -774,6 +780,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             if source != .ambient {
                 loadGeneration &+= 1
                 hasConfirmedPlayingForCurrentLoad = false
+                isReportingBuffering = false
                 isAwaitingInitialSeekForPlay = false
                 failureRetryTask?.cancel()
                 failureRetryTask = nil
@@ -840,7 +847,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         if audioSessionCoordinator.currentMode != .playback
             || audioSessionCoordinator.sessionNeedsReactivation
             || !audioSessionCoordinator.isSessionActive {
-            audioSessionCoordinator.apply(mode: .playback, synchronous: true)
+            audioSessionCoordinator.apply(mode: .playback, synchronous: false)
         }
     }
 
@@ -969,6 +976,9 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             let liveRate = player.rate
             Task { @MainActor [weak self] in
                 guard let self else { return }
+                // Drop stale queued KVO callbacks superseded by a newer AVPlayer state (prevents
+                // rapid Play/Pause taps from triggering false external pauses or state flicker).
+                guard self.primaryPlayer.timeControlStatus == controlStatus else { return }
                 let currentSec = self.primaryPlayer.currentTime().seconds
                 let durationSec = self.primaryPlayer.currentItem?.duration.seconds ?? .nan
                 self.handleTimeControlStatusChange(
@@ -999,15 +1009,25 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
     ) {
         switch controlStatus {
         case .waitingToPlayAtSpecifiedRate:
-            delegate?.audioBackendDidChangeBuffering(true)
+            guard isPrimaryPlaybackActive else { return }
+            if !isReportingBuffering {
+                isReportingBuffering = true
+                delegate?.audioBackendDidChangeBuffering(true)
+            }
         case .playing:
             hasConfirmedPlayingForCurrentLoad = true
-            delegate?.audioBackendDidChangeBuffering(false)
+            if isReportingBuffering {
+                isReportingBuffering = false
+                delegate?.audioBackendDidChangeBuffering(false)
+            }
             if abs(liveRate - desiredPlaybackRate) > 0.02 {
                 primaryPlayer.rate = desiredPlaybackRate
             }
         case .paused:
-            delegate?.audioBackendDidChangeBuffering(false)
+            if isReportingBuffering {
+                isReportingBuffering = false
+                delegate?.audioBackendDidChangeBuffering(false)
+            }
             let nowNs = DispatchTime.now().uptimeNanoseconds
             let elapsedSincePlayMs = nowNs >= lastPlayCommandUptimeNs
                 ? (nowNs - lastPlayCommandUptimeNs) / 1_000_000
@@ -1543,6 +1563,10 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public private(set) var isInBasmalaIntro: Bool = false
     public private(set) var lovedTrackIDs: Set<String> = []
     public private(set) var isBuffering: Bool = false
+    /// Debounced spinner flag preventing transient 30–180 ms `AVPlayer` play/resume buffer spin-up
+    /// from flashing a spinner between Play and Pause states.
+    public private(set) var showBufferingSpinner: Bool = false
+    @ObservationIgnored private var bufferingSpinnerTask: Task<Void, Never>?
 
     // User-Facing Notices & Toasts (`PlaybackFailureNotice`, Rewayah Switch/Fallback, Untracked Surah)
     public private(set) var activeNotice: AudioNoticeModel?
@@ -1694,6 +1718,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         if currentPlaybackStatus != state.status {
             currentPlaybackStatus = state.status
         }
+        updateBufferingSpinnerDebounce()
         let effectiveRate = (state.activeSource == nil) ? persistedPlaybackRate : state.playbackRate
         if abs(currentPlaybackRate - effectiveRate) > 0.0001 {
             currentPlaybackRate = effectiveRate
@@ -3044,7 +3069,12 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         }
         if let unified = try? engine.audioUnifiedDispatchM4(command: command) {
             applyOwnedUnifiedTransition(unified)
-            refreshQueueSnapshotIfNeeded(for: unified.activeChannel)
+            switch command {
+            case .skipNext, .skipPrevious, .stop:
+                refreshQueueSnapshotIfNeeded(for: unified.activeChannel)
+            default:
+                break
+            }
         } else if let unified = try? engine.audioUnifiedDispatch(command: command) {
             applyOwnedUnifiedTransition(unified)
         } else {
@@ -4882,8 +4912,33 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         return lovedTrackIDs.contains(id)
     }
 
+    private func matchesPersistedLovedInMemory(track: AudioTrack) -> Bool {
+        let uploadId = uploadRecitationId(for: track)
+        let surahNum: UInt16 = {
+            if let s = track.surah, (1...114).contains(s) {
+                return s
+            }
+            return 0
+        }()
+        guard surahNum > 0 || uploadId != nil else { return false }
+
+        let trackReciter = track.reciterId ?? ""
+        let trackRewayah = track.rewayahId ?? ""
+        let trackUploadId = uploadId ?? ""
+        return persistedLovedSurahs.contains { fav in
+            if !trackUploadId.isEmpty {
+                return (fav.userRecitationId ?? "") == trackUploadId
+                    && fav.surahNumber == surahNum
+            }
+            return fav.surahNumber == surahNum
+                && (fav.reciterId ?? "") == trackReciter
+                && (fav.rewayatId ?? "") == trackRewayah
+                && (fav.userRecitationId ?? "").isEmpty
+        }
+    }
+
     public func isTrackLoved(_ track: AudioTrack) -> Bool {
-        isPersistedLoved(track: track) || lovedTrackIDs.contains(track.id)
+        lovedTrackIDs.contains(track.id) || matchesPersistedLovedInMemory(track: track)
     }
 
     // MARK: - Rust-Owned Queue Management (Play Next, Add, Reorder, Remove, Jump, Shuffle, Clear)
@@ -5569,6 +5624,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public func audioBackendDidBecomeReady(durationMs: UInt64?) {
         if isBuffering {
             isBuffering = false
+            updateBufferingSpinnerDebounce()
         }
         if let durationMs, durationMs > 0 {
             if activeTrackDurationMs != durationMs {
@@ -5611,13 +5667,52 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
     public func audioBackendDidChangeBuffering(_ buffering: Bool) {
         if isBuffering != buffering {
             isBuffering = buffering
+            updateBufferingSpinnerDebounce()
         }
         guard activeChannel != .idle, activeChannel != .micActive else { return }
+        // Skip redundant Rust FFI when clearing buffering while already paused/idle/ended.
+        if !buffering && currentPlaybackStatus != .buffering {
+            return
+        }
         let source: AudioSourceKind = (activeChannel == .mushaf && mushafState.active)
             ? .mushaf
             : (playbackState.activeSource ?? .main)
         if let transition = try? engine.audioUnifiedOnBuffering(source: source, buffering: buffering) {
             applyOwnedUnifiedTransition(transition)
+        }
+    }
+
+    private func updateBufferingSpinnerDebounce() {
+        let status = currentPlaybackStatus
+        let needsSpinner = status == .loading
+            || status == .buffering
+            || (isBuffering && status != .paused && status != .idle && status != .ended)
+
+        if !needsSpinner {
+            bufferingSpinnerTask?.cancel()
+            bufferingSpinnerTask = nil
+            if showBufferingSpinner {
+                showBufferingSpinner = false
+            }
+            return
+        }
+
+        if showBufferingSpinner || bufferingSpinnerTask != nil {
+            return
+        }
+
+        let delayMs: UInt64 = (status == .loading) ? 200 : 350
+        bufferingSpinnerTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(delayMs))
+            guard !Task.isCancelled, let self else { return }
+            self.bufferingSpinnerTask = nil
+            let liveStatus = self.currentPlaybackStatus
+            let stillNeedsSpinner = liveStatus == .loading
+                || liveStatus == .buffering
+                || (self.isBuffering && liveStatus != .paused && liveStatus != .idle && liveStatus != .ended)
+            if stillNeedsSpinner && !self.showBufferingSpinner {
+                self.showBufferingSpinner = true
+            }
         }
     }
 
@@ -5661,6 +5756,7 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
 
     public func audioBackendDidEncounterError(_ message: String) {
         isBuffering = false
+        updateBufferingSpinnerDebounce()
         guard activeChannel != .micActive, audioSessionCoordinator.currentMode != .micCapture else {
             return
         }

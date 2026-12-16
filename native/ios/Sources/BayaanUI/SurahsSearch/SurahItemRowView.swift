@@ -55,6 +55,8 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
     public let onOptionsPress: (() -> Void)?
     @ViewBuilder public let optionsMenu: () -> OptionsMenuContent
 
+    @State private var lastLongPressUptimeNs: UInt64 = 0
+
     public init(
         surah: SurahMeta,
         engine: any BayaanEngineProtocol,
@@ -240,12 +242,14 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
         .frame(minHeight: tableColumns ? 62 : nil)
         .contentShape(Rectangle())
         .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             #if os(iOS)
             BayaanHaptics.impact(.light)
             #endif
             onPress()
         }
-        .modifier(SurahItemOptionalLongPressModifier(onLongPress: onLongPress))
+        .modifier(SurahItemOptionalLongPressModifier(onLongPress: onLongPress, lastLongPressUptimeNs: $lastLongPressUptimeNs))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(titleText), \(secondaryText)")
         .accessibilityIdentifier("\(accessibilityIdPrefix)_\(surah.id)")
@@ -326,15 +330,19 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
 
 private struct SurahItemOptionalLongPressModifier: ViewModifier {
     let onLongPress: (() -> Void)?
+    @Binding var lastLongPressUptimeNs: UInt64
 
     func body(content: Content) -> some View {
         if let onLongPress {
-            content.onLongPressGesture(minimumDuration: 0.45) {
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                onLongPress()
-            }
+            content.simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onLongPress()
+                }
+            )
         } else {
             content
         }

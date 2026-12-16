@@ -655,9 +655,9 @@ public struct TabletPlayerLayout: View {
 
     private func transportRow(spread: Bool) -> some View {
         let isLoading = player.currentPlaybackStatus == .loading
-        let showSpinner = isLoading || player.currentPlaybackStatus == .buffering || player.isBuffering
+        let showSpinner = player.showBufferingSpinner
         let canNext = player.capabilities.canNext && !isLoading
-        let isPlaying = player.isActivelyPlaying
+        let isPlaying = player.isActivelyPlaying || isLoading
         let fifteenDigits = ListeningFormatting.localizeDigits("15", language: language)
         let skipBackLabel = BayaanPlayerStudyL10n.tWith(
             "player:a11y.skipBack",

@@ -51,8 +51,6 @@ private final class WeakGlassDisplayLinkProxy: NSObject {
 private final class BayaanUIKitGlassContainerView: UIView {
     private let glassEffectView = UIVisualEffectView()
     private var isEffectInstalled: Bool = false
-    private var installedWhileScaled: Bool = false
-    private var scaleSettleTicks: Int = 0
     private var visibilityLink: CADisplayLink?
 
     private var currentCornerRadius: CGFloat?
@@ -127,8 +125,6 @@ private final class BayaanUIKitGlassContainerView: UIView {
         super.didMoveToWindow()
         if window == nil {
             isEffectInstalled = false
-            installedWhileScaled = false
-            scaleSettleTicks = 0
             stopVisibilityLink()
         } else {
             setNeedsLayout()
@@ -153,16 +149,7 @@ private final class BayaanUIKitGlassContainerView: UIView {
         let alpha = effectiveAlpha
         if alpha > 0.02 {
             installEffect()
-            let scale = effectiveWindowScale
-            if scale < 0.985 || alpha < 0.98 {
-                installedWhileScaled = true
-                scaleSettleTicks = 0
-                startVisibilityLink()
-            } else {
-                installedWhileScaled = false
-                scaleSettleTicks = 0
-                stopVisibilityLink()
-            }
+            stopVisibilityLink()
         } else {
             startVisibilityLink()
         }
@@ -180,12 +167,6 @@ private final class BayaanUIKitGlassContainerView: UIView {
             cursor = current.superview
         }
         return opacity
-    }
-
-    private var effectiveWindowScale: CGFloat {
-        guard let window, bounds.width > 1 else { return 1 }
-        let projected = convert(bounds, to: window)
-        return projected.width / bounds.width
     }
 
     private func installEffect() {
@@ -228,18 +209,6 @@ private final class BayaanUIKitGlassContainerView: UIView {
         if !isEffectInstalled {
             if bounds.width > 1, bounds.height > 1, effectiveAlpha > 0.02 {
                 setNeedsLayout()
-            }
-        } else if installedWhileScaled {
-            scaleSettleTicks += 1
-            if bounds.width > 1, bounds.height > 1, effectiveAlpha >= 0.99, effectiveWindowScale >= 0.99 {
-                installedWhileScaled = false
-                scaleSettleTicks = 0
-                stopVisibilityLink()
-                installEffect()
-            } else if scaleSettleTicks >= 90 {
-                installedWhileScaled = false
-                scaleSettleTicks = 0
-                stopVisibilityLink()
             }
         } else {
             stopVisibilityLink()

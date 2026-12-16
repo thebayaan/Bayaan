@@ -170,8 +170,15 @@ internal enum BayaanLocalizedText {
 @MainActor
 internal enum BayaanUIKitDirectionSync {
     private static var lastAppearanceRTL: Bool?
+    private static var lastSyncedRTL: Bool?
 
-    static func syncActiveWindows(isRTL: Bool) {
+    static func syncActiveWindows(isRTL: Bool, force: Bool = false) {
+        // Fast-path standard LTR transitions once windows are already synced LTR so tab switches
+        // and pushes never perform redundant double UIKit window/tabBar/navBar tree walks.
+        if !force && !isRTL && lastSyncedRTL == false {
+            return
+        }
+        lastSyncedRTL = isRTL
         let targetSemantics: UISemanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
         let targetDirection: UITraitEnvironmentLayoutDirection = isRTL ? .rightToLeft : .leftToRight
 
@@ -436,17 +443,24 @@ public struct BayaanRootView: View {
         var sourceID: String?
     }
 
+    @MainActor
+    @Observable
+    fileprivate final class PlayerMorphState {
+        var isSurfaceMounted: Bool = false
+        var progress: CGFloat = 0
+        var openOnQueue: Bool = false
+    }
+
+    private let cachedActiveTabs: [BayaanTab]
     @Namespace private var homeZoomNamespace
     @Namespace private var searchZoomNamespace
     @State private var homeZoomSourceBox = HomeZoomSourceBox()
     @State private var directionSyncRevision: Int = 0
     @State private var showFullPlayer: Bool = false
-    @State private var isPlayerSurfaceMounted: Bool = false
-    @State private var playerMorphProgress: CGFloat = 0
+    @State private var playerMorphState = PlayerMorphState()
     @State private var miniPlayerAnchorBox = MiniPlayerAnchorBox()
     @State private var rootSafeAreaTop: CGFloat = BayaanRootView.initialWindowSafeTop()
     @State private var playerDismissCleanupTask: Task<Void, Never>?
-    @State private var openPlayerOnQueue: Bool = false
     @State private var showMushafModal: Bool = false
     @State private var mushafDeepLinkTarget: MushafDeepLinkTarget?
     @State private var hasEvaluatedColdMushafRestore: Bool = false
@@ -575,6 +589,16 @@ public struct BayaanRootView: View {
         )
 
         self.engine = engine
+        let rustTabs = engine.shellPrimaryTabs().map { spec -> BayaanTab in
+            switch spec.id {
+            case .home: return .home
+            case .surahs: return .surahs
+            case .search: return .search
+            case .collection: return .collection
+            case .settings: return .settings
+            }
+        }
+        self.cachedActiveTabs = rustTabs.isEmpty ? [.home, .surahs, .search, .collection, .settings] : rustTabs
         self.slots = slots
         self.settingsStore = resolvedSettings
         self.studyService = studyService
@@ -627,19 +651,10 @@ public struct BayaanRootView: View {
         #endif
     }
 
-    /// Exact shipped 5 tabs sourced from Wave 2 Rust `engine.shellPrimaryTabs()`:
+    /// Exact shipped 5 tabs sourced once from Wave 2 Rust `engine.shellPrimaryTabs()`:
     /// Home, Surahs, Search, Collection, Settings (ZERO Hifz, ZERO Khatmah).
     private var activeTabs: [BayaanTab] {
-        let rustTabs = engine.shellPrimaryTabs().map { spec -> BayaanTab in
-            switch spec.id {
-            case .home: return .home
-            case .surahs: return .surahs
-            case .search: return .search
-            case .collection: return .collection
-            case .settings: return .settings
-            }
-        }
-        return rustTabs.isEmpty ? [.home, .surahs, .search, .collection, .settings] : rustTabs
+        cachedActiveTabs
     }
 
     public var body: some View {
@@ -718,13 +733,72 @@ public struct BayaanRootView: View {
                 .accessibilityHidden(showFullPlayer || whatsNewController.isPresented || errorBoundary.activeErrorMessage != nil)
 
                 // Full-screen capsule morph surface (`develop-ref/components/player/v2/PlayerSurface/index.tsx` 1:1):
-                // True edge-to-edge full screen (`borderRadius: 0` when settled, ZERO `.sheet` modal chrome),
-                // morphing directly out of MiniPlayer / TabletDockedPlayer with critically damped spring
-                // (`mass: 1, stiffness: 280, damping: 30, overshootClamping: true`).
-                if isPlayerSurfaceMounted {
-                    fullPlayerMorphOverlay(theme: activeTheme)
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("bayaan_full_player_surface")
+                // Hosted inside an isolated leaf observer so animating / dragging `playerMorphState.progress`
+                // NEVER invalidates `BayaanRootView.body` or the 5 tab hierarchies.
+                BayaanPlayerMorphOverlayHost(
+                    morphState: playerMorphState,
+                    isInteractiveOpen: showFullPlayer,
+                    originRectProvider: { miniPlayerAnchorBox.rect },
+                    reduceMotion: reduceMotion,
+                    backgroundColor: activeTheme.background,
+                    language: language
+                ) { fullSize, openOnQueue in
+                    FullPlayerView(
+                        player: player,
+                        engine: engine,
+                        mushafScript: script,
+                        startWithQueue: openOnQueue,
+                        onGoToReciter: { reciterId in
+                            let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
+                            closeFullPlayer(immediate: true)
+                            selectedTab = .home
+                            homeRoute = .reciterDetail(
+                                resolved.reciter,
+                                initialRewayatId: nil,
+                                initialSurahId: nil,
+                                initialTimestampSec: nil,
+                                isNotFoundSlug: !resolved.found
+                            )
+                        },
+                        onAddToCollection: { track in
+                            guard let surahNum = track.surah else { return }
+                            let isUpload = track.localPath != nil && track.id.hasPrefix("upload-")
+                            let item = PlaylistTrackItem(
+                                surahId: surahNum,
+                                surahName: track.title,
+                                reciterId: track.reciterId ?? "",
+                                reciterName: track.artist,
+                                rewayahId: track.rewayahId ?? "",
+                                audioUrl: track.url,
+                                userRecitationId: isUpload ? track.id.replacingOccurrences(of: "upload-", with: "") : nil
+                            )
+                            sheetCoordinator.present(.selectPlaylist(track: item), replaceActive: true)
+                        },
+                        onDismiss: {
+                            closeFullPlayer()
+                        },
+                        safeAreaTopInset: rootSafeAreaTop,
+                        onInteractiveDragChanged: { translationY in
+                            handleInteractivePlayerDragChanged(
+                                translationY: translationY,
+                                fullHeight: fullSize.height
+                            )
+                        },
+                        onInteractiveDragEnded: { translationY, velocityY in
+                            handleInteractivePlayerDragEnded(
+                                translationY: translationY,
+                                velocityY: velocityY,
+                                fullHeight: fullSize.height
+                            )
+                        },
+                        onJumpToVerse: { verseKey in
+                            closeFullPlayer(immediate: true)
+                            jumpToVerse(verseKey)
+                        }
+                    )
+                    .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
+                    .environment(\.bayaanLanguage, language)
+                    .environment(\.bayaanSheetCoordinator, sheetCoordinator)
                 }
 
                 WhatsNewOnboardingView(
@@ -751,92 +825,6 @@ public struct BayaanRootView: View {
             }
             .networkStatusMonitorOverlay(networkMonitor, language: language)
         }
-    }
-
-    private func fullPlayerMorphOverlay(theme activeTheme: BayaanTheme) -> some View {
-        GeometryReader { fullProxy in
-            let fullSize = fullProxy.size
-            let fullOrigin = fullProxy.frame(in: .global).origin
-            let localOriginRect = miniPlayerAnchorBox.rect.map { r in
-                CGRect(
-                    x: r.minX - fullOrigin.x,
-                    y: r.minY - fullOrigin.y,
-                    width: r.width,
-                    height: r.height
-                )
-            }
-            let isTabletWide = fullSize.width >= BayaanLayoutMetrics.tabletMinWidth
-
-            BayaanPlayerMorphSurface(
-                progress: playerMorphProgress,
-                originRect: localOriginRect,
-                fullSize: fullSize,
-                isTablet: isTabletWide,
-                reduceMotion: reduceMotion,
-                backgroundColor: activeTheme.background,
-                language: language,
-                isInteractiveOpen: showFullPlayer
-            ) {
-                FullPlayerView(
-                    player: player,
-                    engine: engine,
-                    mushafScript: script,
-                    startWithQueue: openPlayerOnQueue,
-                    onGoToReciter: { reciterId in
-                        let resolved = resolvedCatalogReciter(idOrSlug: reciterId)
-                        closeFullPlayer(immediate: true)
-                        selectedTab = .home
-                        homeRoute = .reciterDetail(
-                            resolved.reciter,
-                            initialRewayatId: nil,
-                            initialSurahId: nil,
-                            initialTimestampSec: nil,
-                            isNotFoundSlug: !resolved.found
-                        )
-                    },
-                    onAddToCollection: { track in
-                        guard let surahNum = track.surah else { return }
-                        let isUpload = track.localPath != nil && track.id.hasPrefix("upload-")
-                        let item = PlaylistTrackItem(
-                            surahId: surahNum,
-                            surahName: track.title,
-                            reciterId: track.reciterId ?? "",
-                            reciterName: track.artist,
-                            rewayahId: track.rewayahId ?? "",
-                            audioUrl: track.url,
-                            userRecitationId: isUpload ? track.id.replacingOccurrences(of: "upload-", with: "") : nil
-                        )
-                        sheetCoordinator.present(.selectPlaylist(track: item), replaceActive: true)
-                    },
-                    onDismiss: {
-                        closeFullPlayer()
-                    },
-                    safeAreaTopInset: rootSafeAreaTop,
-                    onInteractiveDragChanged: { translationY in
-                        handleInteractivePlayerDragChanged(
-                            translationY: translationY,
-                            fullHeight: fullSize.height
-                        )
-                    },
-                    onInteractiveDragEnded: { translationY, velocityY in
-                        handleInteractivePlayerDragEnded(
-                            translationY: translationY,
-                            velocityY: velocityY,
-                            fullHeight: fullSize.height
-                        )
-                    },
-                    onJumpToVerse: { verseKey in
-                        closeFullPlayer(immediate: true)
-                        jumpToVerse(verseKey)
-                    }
-                )
-                .bayaanTheme(readingTheme: readingThemeID, accent: primaryAccent, language: language)
-                .environment(\.bayaanLanguage, language)
-                .environment(\.bayaanSheetCoordinator, sheetCoordinator)
-            }
-        }
-        .ignoresSafeArea()
-        .zIndex(2000)
     }
 
     private func withRootModals<Content: View>(
@@ -901,10 +889,10 @@ public struct BayaanRootView: View {
             .onChange(of: language) { _, newLang in
                 syncKeyboardShortcutLayers()
                 directionSyncRevision &+= 1
-                BayaanUIKitDirectionSync.syncActiveWindows(isRTL: newLang.isRTL)
+                BayaanUIKitDirectionSync.syncActiveWindows(isRTL: newLang.isRTL, force: true)
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(60))
-                    BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
+                    BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL, force: true)
                 }
             }
             #endif
@@ -1038,11 +1026,13 @@ public struct BayaanRootView: View {
             }
             .onChange(of: selectedTab) { _, _ in
                 #if os(iOS)
-                directionSyncRevision &+= 1
-                BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
-                Task { @MainActor in
-                    await Task.yield()
-                    BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
+                if language.isRTL {
+                    directionSyncRevision &+= 1
+                    BayaanUIKitDirectionSync.syncActiveWindows(isRTL: true)
+                    Task { @MainActor in
+                        await Task.yield()
+                        BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
+                    }
                 }
                 #endif
             }
@@ -1106,8 +1096,10 @@ public struct BayaanRootView: View {
             .onChange(of: homeRoute) { _, _ in
                 syncKeyboardShortcutLayers()
                 #if os(iOS)
-                directionSyncRevision &+= 1
-                BayaanUIKitDirectionSync.syncActiveWindows(isRTL: language.isRTL)
+                if language.isRTL {
+                    directionSyncRevision &+= 1
+                    BayaanUIKitDirectionSync.syncActiveWindows(isRTL: true)
+                }
                 #endif
             }
             .onChange(of: showAdhkarModal) { _, isOpen in
@@ -1464,8 +1456,12 @@ public struct BayaanRootView: View {
         }
         .tint(theme.text)
         .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewSearchActivation(.searchTabSelection)
 
-        let showPhoneMiniPlayer = !showFullPlayer && player.isMiniPlayerVisible && selectedTab != .mushaf
+        // Keep `.tabViewBottomAccessory` mounted while FullPlayer covers the screen (`zIndex(2000)`)
+        // so opening/closing FullPlayer never triggers a synchronous iOS 27 `UITabBarController`
+        // accessory teardown/re-insert layout hitch mid-morph.
+        let showPhoneMiniPlayer = player.isMiniPlayerVisible && selectedTab != .mushaf
         if #available(iOS 26.1, *) {
             tabView
                 .tabViewBottomAccessory(isEnabled: showPhoneMiniPlayer) {
@@ -2813,25 +2809,25 @@ public struct BayaanRootView: View {
         }
         playerDismissCleanupTask?.cancel()
         playerDismissCleanupTask = nil
-        openPlayerOnQueue = onQueue
+        playerMorphState.openOnQueue = onQueue
         showFullPlayer = true
         if !animated {
-            isPlayerSurfaceMounted = true
-            playerMorphProgress = 1.0
+            playerMorphState.isSurfaceMounted = true
+            playerMorphState.progress = 1.0
             return
         }
-        if !isPlayerSurfaceMounted {
-            playerMorphProgress = 0.0
-            isPlayerSurfaceMounted = true
+        if !playerMorphState.isSurfaceMounted {
+            playerMorphState.progress = 0.0
+            playerMorphState.isSurfaceMounted = true
             DispatchQueue.main.async {
                 guard showFullPlayer else { return }
                 withAnimation(morphAnimation) {
-                    playerMorphProgress = 1.0
+                    playerMorphState.progress = 1.0
                 }
             }
         } else {
             withAnimation(morphAnimation) {
-                playerMorphProgress = 1.0
+                playerMorphState.progress = 1.0
             }
         }
     }
@@ -2841,18 +2837,18 @@ public struct BayaanRootView: View {
         playerDismissCleanupTask = nil
         showFullPlayer = false
         if immediate {
-            playerMorphProgress = 0.0
-            isPlayerSurfaceMounted = false
+            playerMorphState.progress = 0.0
+            playerMorphState.isSurfaceMounted = false
             return
         }
         withAnimation(morphAnimation) {
-            playerMorphProgress = 0.0
+            playerMorphState.progress = 0.0
         }
         let cleanupDelay: Duration = reduceMotion ? .milliseconds(230) : .milliseconds(460)
         playerDismissCleanupTask = Task { @MainActor in
             try? await Task.sleep(for: cleanupDelay)
             guard !Task.isCancelled, !showFullPlayer else { return }
-            isPlayerSurfaceMounted = false
+            playerMorphState.isSurfaceMounted = false
         }
     }
 
@@ -2860,7 +2856,7 @@ public struct BayaanRootView: View {
         guard showFullPlayer else { return }
         let openDist = max(miniPlayerAnchorBox.rect?.minY ?? fullHeight, 200)
         let clampedY = max(0, translationY)
-        playerMorphProgress = min(1.0, max(0.0, 1.0 - clampedY / openDist))
+        playerMorphState.progress = min(1.0, max(0.0, 1.0 - clampedY / openDist))
     }
 
     private func handleInteractivePlayerDragEnded(translationY: CGFloat, velocityY: CGFloat, fullHeight: CGFloat) {
@@ -2871,7 +2867,7 @@ public struct BayaanRootView: View {
         let projected = currentProgress + velocity * 0.2
         if projected > 0.5 {
             withAnimation(morphAnimation) {
-                playerMorphProgress = 1.0
+                playerMorphState.progress = 1.0
             }
         } else {
             closeFullPlayer()
@@ -3012,6 +3008,51 @@ private extension View {
     }
 }
 
+private struct BayaanPlayerMorphOverlayHost<Content: View>: View {
+    let morphState: BayaanRootView.PlayerMorphState
+    let isInteractiveOpen: Bool
+    let originRectProvider: () -> CGRect?
+    let reduceMotion: Bool
+    let backgroundColor: Color
+    let language: LanguageCode
+    let content: (_ fullSize: CGSize, _ openOnQueue: Bool) -> Content
+
+    var body: some View {
+        if morphState.isSurfaceMounted {
+            GeometryReader { fullProxy in
+                let fullSize = fullProxy.size
+                let fullOrigin = fullProxy.frame(in: .global).origin
+                let localOriginRect = originRectProvider().map { r in
+                    CGRect(
+                        x: r.minX - fullOrigin.x,
+                        y: r.minY - fullOrigin.y,
+                        width: r.width,
+                        height: r.height
+                    )
+                }
+                let isTabletWide = fullSize.width >= BayaanLayoutMetrics.tabletMinWidth
+
+                BayaanPlayerMorphSurface(
+                    progress: morphState.progress,
+                    originRect: localOriginRect,
+                    fullSize: fullSize,
+                    isTablet: isTabletWide,
+                    reduceMotion: reduceMotion,
+                    backgroundColor: backgroundColor,
+                    language: language,
+                    isInteractiveOpen: isInteractiveOpen
+                ) {
+                    content(fullSize, morphState.openOnQueue)
+                }
+            }
+            .ignoresSafeArea()
+            .zIndex(2000)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("bayaan_full_player_surface")
+        }
+    }
+}
+
 private struct BayaanPlayerMorphSurface<Content: View>: View {
     let progress: CGFloat
     let originRect: CGRect?
@@ -3097,16 +3138,10 @@ private struct BayaanPlayerMorphModifier: ViewModifier, @MainActor Animatable {
             ? 1.0
             : (reduceMotion ? Double(p) : Double(clamp01((p - 0.10) / 0.35)))
 
-        // Seamless material crossfade (zero early background transparency bleed)
-        let glassOpacity: Double = {
-            if reduceMotion || isSettledOpen { return 0 }
-            if p <= 0.12 { return 1.0 }
-            if p <= 0.25 { return Double(1.0 - (p - 0.12) / 0.13) }
-            return 0
-        }()
+        // Seamless opaque surface crossfade (ZERO mid-spring `.regularMaterial` shader compilation hitch).
         let bgOpacity = isSettledOpen
             ? 1.0
-            : (reduceMotion ? Double(p) : Double(clamp01((p - 0.02) / 0.20)))
+            : (reduceMotion ? Double(p) : Double(clamp01(0.18 + p * 0.82)))
         let backdropOpacity = Double(p) * 0.50
 
         ZStack(alignment: .topLeading) {
@@ -3119,13 +3154,6 @@ private struct BayaanPlayerMorphModifier: ViewModifier, @MainActor Animatable {
             // which creates an offscreen alpha-mask pass that dulls iOS 26 `UIGlassEffect` specular lensing).
             // `content` ALWAYS lays out at full `(w, h)` so FullPlayerView geometry & hit targets remain 1:1.
             ZStack(alignment: .topLeading) {
-                if glassOpacity > 0.001 {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(.regularMaterial)
-                        .opacity(glassOpacity)
-                        .allowsHitTesting(false)
-                }
-
                 if !isSettledOpen {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(backgroundColor)

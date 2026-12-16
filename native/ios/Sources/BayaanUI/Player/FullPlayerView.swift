@@ -24,6 +24,83 @@ import UIKit
 /// - **Notices & Toasts**:
 ///   - Mounted `PlayerNoticesOverlayHost` rendering `PlaybackFailureNotice` (with Retry CTA), rewayah fallback,
 ///     playing-rewayah switch toasts, and untracked-surah notices.
+@MainActor
+private enum FullPlayerSessionCache {
+    struct Entry {
+        var displayOptions: FullPlayerView.DisplayOptionsSnapshot?
+        var mushafScript: MushafScript?
+        var activeTranslationIds: [String]?
+        var tajweedEnabled: Bool?
+    }
+
+    private static var entries: [ObjectIdentifier: Entry] = [:]
+
+    private static func key(for engine: any BayaanEngineProtocol) -> ObjectIdentifier {
+        ObjectIdentifier(engine as AnyObject)
+    }
+
+    static func entry(for engine: any BayaanEngineProtocol) -> Entry? {
+        entries[key(for: engine)]
+    }
+
+    static func storeDisplayOptions(_ options: FullPlayerView.DisplayOptionsSnapshot, for engine: any BayaanEngineProtocol) {
+        let k = key(for: engine)
+        var e = entries[k] ?? Entry()
+        e.displayOptions = options
+        entries[k] = e
+    }
+
+    static func storeSettings(
+        script: MushafScript,
+        translationIds: [String],
+        tajweedEnabled: Bool,
+        for engine: any BayaanEngineProtocol
+    ) {
+        let k = key(for: engine)
+        var e = entries[k] ?? Entry()
+        e.mushafScript = script
+        e.activeTranslationIds = translationIds
+        e.tajweedEnabled = tajweedEnabled
+        entries[k] = e
+    }
+}
+
+@MainActor
+private final class PlayerQuranContentCache {
+    static let shared = PlayerQuranContentCache()
+
+    private struct WbwKey: Hashable {
+        let engineId: ObjectIdentifier
+        let surah: UInt16
+        let ayah: UInt16
+        let language: LanguageCode
+    }
+
+    private var wbwByKey: [WbwKey: [WbwWord]] = [:]
+
+    func wbwForVerse(
+        engine: any BayaanEngineProtocol,
+        verseKey: VerseKey,
+        language: LanguageCode
+    ) -> [WbwWord] {
+        let key = WbwKey(
+            engineId: ObjectIdentifier(engine as AnyObject),
+            surah: verseKey.surah,
+            ayah: verseKey.ayah,
+            language: language
+        )
+        if let cached = wbwByKey[key] {
+            return cached
+        }
+        let fetched = engine.wbwForVerse(verseKey: verseKey, language: language)
+        if wbwByKey.count >= 500 {
+            wbwByKey.removeAll(keepingCapacity: true)
+        }
+        wbwByKey[key] = fetched
+        return fetched
+    }
+}
+
 public struct FullPlayerView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
@@ -100,6 +177,9 @@ public struct FullPlayerView: View {
             value: "\(clampedFont)",
             updatedAtMs: nowMs
         )
+        Task { @MainActor in
+            FullPlayerSessionCache.storeDisplayOptions(options, for: engine)
+        }
     }
 
     public let player: BayaanAudioPlayer
@@ -121,6 +201,7 @@ public struct FullPlayerView: View {
     @State private var showTranslation: Bool
     @State private var showWordByWord: Bool
     @State private var arabicFontSize: CGFloat
+    @State private var isHydratingDisplayOptions: Bool = false
     @State private var followAlongUserScrolled: Bool = false
 
     @State private var activeSheet: ActivePlayerSheet?
@@ -179,26 +260,17 @@ public struct FullPlayerView: View {
         self.onInteractiveDragEnded = onInteractiveDragEnded
         self.onJumpToVerse = onJumpToVerse
 
-        let persistedDisplay = Self.loadPersistedDisplayOptions(from: engine)
-        self._showTranslation = State(initialValue: persistedDisplay.showTranslation)
-        self._showWordByWord = State(initialValue: persistedDisplay.showWordByWord)
-        self._arabicFontSize = State(initialValue: persistedDisplay.arabicFontSize)
+        let cached = MainActor.assumeIsolated { FullPlayerSessionCache.entry(for: engine) }
+        let initialDisplay = cached?.displayOptions ?? DisplayOptionsSnapshot()
+        self._showTranslation = State(initialValue: initialDisplay.showTranslation)
+        self._showWordByWord = State(initialValue: initialDisplay.showWordByWord)
+        self._arabicFontSize = State(initialValue: initialDisplay.arabicFontSize)
 
-        let initialSettings = try? engine.getAppSettings()
-        let initialScript: MushafScript = {
-            if let mushafScript { return mushafScript }
-            if let settings = initialSettings {
-                if settings.updatedAtMs == 0 && settings.mushafScript == .madani1421 {
-                    return .madani1405
-                }
-                return settings.mushafScript
-            }
-            return .madani1405
-        }()
-        let initialTranslations = initialSettings?.activeTranslationIds.filter { !$0.isEmpty } ?? []
+        let initialScript = mushafScript ?? cached?.mushafScript ?? .madani1405
+        let initialTranslations = cached?.activeTranslationIds ?? ["saheeh"]
         self._cachedMushafScript = State(initialValue: initialScript)
         self._cachedActiveTranslationIds = State(initialValue: initialTranslations.isEmpty ? ["saheeh"] : initialTranslations)
-        self._cachedTajweedEnabled = State(initialValue: initialSettings?.tajweedEnabled ?? false)
+        self._cachedTajweedEnabled = State(initialValue: cached?.tajweedEnabled ?? false)
         self._cachedSurahMeta = State(initialValue: nil)
         self._cachedResolvedRewayah = State(initialValue: nil)
     }
@@ -231,11 +303,20 @@ public struct FullPlayerView: View {
             cachedActiveTranslationIds = ids.isEmpty ? ["saheeh"] : ids
             cachedTajweedEnabled = settings.tajweedEnabled
         }
+        FullPlayerSessionCache.storeSettings(
+            script: cachedMushafScript,
+            translationIds: cachedActiveTranslationIds,
+            tajweedEnabled: cachedTajweedEnabled,
+            for: engine
+        )
     }
 
     @MainActor
     private func refreshPersistedDisplayOptions() {
         let loaded = Self.loadPersistedDisplayOptions(from: engine)
+        FullPlayerSessionCache.storeDisplayOptions(loaded, for: engine)
+        isHydratingDisplayOptions = true
+        defer { isHydratingDisplayOptions = false }
         if showTranslation != loaded.showTranslation {
             showTranslation = loaded.showTranslation
         }
@@ -249,14 +330,14 @@ public struct FullPlayerView: View {
 
     @MainActor
     private func persistCurrentDisplayOptions() {
-        Self.savePersistedDisplayOptions(
-            DisplayOptionsSnapshot(
-                showTranslation: showTranslation,
-                showWordByWord: showWordByWord,
-                arabicFontSize: arabicFontSize
-            ),
-            to: engine
+        guard !isHydratingDisplayOptions else { return }
+        let snapshot = DisplayOptionsSnapshot(
+            showTranslation: showTranslation,
+            showWordByWord: showWordByWord,
+            arabicFontSize: arabicFontSize
         )
+        FullPlayerSessionCache.storeDisplayOptions(snapshot, for: engine)
+        Self.savePersistedDisplayOptions(snapshot, to: engine)
     }
 
     @MainActor
@@ -1094,7 +1175,7 @@ public struct FullPlayerView: View {
                     activeAyah: player.activeVerseKey?.ayah,
                     activeVerseKeys: activeVerseKeySet,
                     activeUnitKeys: activeUnitKeySet,
-                    activeWordPosition: player.currentWordSegment?.wordPosition,
+                    activeWordPosition: nil,
                     isBasmalaActive: player.isInBasmalaIntro,
                     displayedRewayah: resolvedTrackRewayah.rewayah,
                     followAlongLocked: isFollowAlongLocked,
@@ -1250,11 +1331,9 @@ public struct FullPlayerView: View {
             .contentShape(Rectangle())
             .gesture(dismissDrag, including: isDismissDragEnabled ? .all : .subviews)
 
-            PlayerOptionsMenu(
-                payload: playerOptionsPayload,
-                accessibilityIdentifier: "player_options_button",
-                onPhoneOpenSheet: { presentPlayerSheet(.options) }
-            ) {
+            Button {
+                presentPlayerSheet(.options)
+            } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: optionsIconSize, weight: .medium))
                     .foregroundStyle(theme.text)
@@ -1267,6 +1346,9 @@ public struct FullPlayerView: View {
                     )
                     .contentShape(Circle())
             }
+            .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.94))
+            .accessibilityLabel(tr("player:a11y.moreOptions", en: "More options", ar: "خيارات إضافية"))
+            .accessibilityIdentifier("player_options_button")
         }
         .padding(.horizontal, edgeInset)
         .frame(minHeight: BayaanScale.ms(54))
@@ -1320,9 +1402,9 @@ public struct FullPlayerView: View {
             )
         }()
         let isLoading = player.currentPlaybackStatus == .loading
-        let showSpinner = isLoading || player.currentPlaybackStatus == .buffering || player.isBuffering
+        let showSpinner = player.showBufferingSpinner
         let canNext = player.capabilities.canNext && !isLoading
-        let isPlaying = player.isActivelyPlaying
+        let isPlaying = player.isActivelyPlaying || isLoading
         let avatarSize = BayaanScale.ms(50)
         let cardRadius = BayaanScale.ms(38)
         let fifteenDigits = ListeningFormatting.localizeDigits("15", language: language)
@@ -1949,6 +2031,7 @@ public struct PlayerQuranView: View {
 
     @State private var rewayahVerses: [PlayerRewayahVerseModel] = []
     @State private var bundledTranslationReady: Bool = PlayerBundledTranslationLookup.shared.isLoaded
+    @State private var lastVerseLongPressUptimeNs: UInt64 = 0
 
     public init(
         surahNumber: UInt16,
@@ -2209,7 +2292,9 @@ public struct PlayerQuranView: View {
 
     private func unnumberedFatihaBasmalaRow(rewayahWords: [WbwWord], fallbackText: String?) -> some View {
         let basmalaKey = VerseKey(surah: 1, ayah: 1)
-        let words = rewayahWords.isEmpty ? engine.wbwForVerse(verseKey: basmalaKey, language: language) : rewayahWords
+        let words = rewayahWords.isEmpty
+            ? PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: basmalaKey, language: language)
+            : rewayahWords
 
         return VStack(spacing: 8) {
             if showWordByWord && !words.isEmpty {
@@ -2277,7 +2362,7 @@ public struct PlayerQuranView: View {
         let translationRecords = showTranslation ? resolveTranslationRecords(for: parsedHafsKeys) : []
         let wbwByPos: [UInt16: WbwWord] = showWordByWord
             ? Dictionary(
-                engine.wbwForVerse(verseKey: anchorKey, language: language).map { ($0.position, $0) },
+                PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: anchorKey, language: language).map { ($0.position, $0) },
                 uniquingKeysWith: { first, _ in first }
             )
             : [:]
@@ -2410,27 +2495,34 @@ public struct PlayerQuranView: View {
                 .frame(height: 0.5)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTapVerse)
-        .onLongPressGesture(minimumDuration: 0.40) {
-            triggerMediumHaptic()
-            onOpenVerseStudy?(
-                VerseSelectionPayload(
-                    verseKey: anchorKey,
-                    rewayah: displayedRewayah,
-                    unitKeys: verse.unitKey.map { [$0] } ?? [badgeLabel],
-                    hafsKeys: parsedHafsKeys,
-                    rangeLabel: badgeLabel,
-                    initialScreen: .hub,
-                    wordStudyOnly: false
-                )
-            )
+        .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastVerseLongPressUptimeNs >= 350_000_000 else { return }
+            onTapVerse()
         }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                lastVerseLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                triggerMediumHaptic()
+                onOpenVerseStudy?(
+                    VerseSelectionPayload(
+                        verseKey: anchorKey,
+                        rewayah: displayedRewayah,
+                        unitKeys: verse.unitKey.map { [$0] } ?? [badgeLabel],
+                        hafsKeys: parsedHafsKeys,
+                        rangeLabel: badgeLabel,
+                        initialScreen: .hub,
+                        wordStudyOnly: false
+                    )
+                )
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
     }
 
     private func verseRow(key: VerseKey, displayKey: VerseKey, isActive: Bool) -> some View {
-        let words = engine.wbwForVerse(verseKey: key, language: language)
+        let words = PlayerQuranContentCache.shared.wbwForVerse(engine: engine, verseKey: key, language: language)
         let translationRecords = showTranslation ? resolveTranslationRecords(for: [key]) : []
         // Digital Khatt (`DigitalKhattQuranicV1.otf`) renders a single crisp calligraphic ayah medallion via `U+06DD` + Eastern Arabic digits
         let ayahMedallion = "\u{06DD}\(MushafMetadata.toEasternArabicDigits(Int(displayKey.ayah)))"
@@ -2555,18 +2647,25 @@ public struct PlayerQuranView: View {
                 .frame(height: 0.5)
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTapVerse)
-        .onLongPressGesture(minimumDuration: 0.40) {
-            triggerMediumHaptic()
-            onOpenVerseStudy?(
-                VerseSelectionPayload(
-                    verseKey: key,
-                    rewayah: displayedRewayah,
-                    initialScreen: .hub,
-                    wordStudyOnly: false
-                )
-            )
+        .onTapGesture {
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now &- lastVerseLongPressUptimeNs >= 350_000_000 else { return }
+            onTapVerse()
         }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                lastVerseLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                triggerMediumHaptic()
+                onOpenVerseStudy?(
+                    VerseSelectionPayload(
+                        verseKey: key,
+                        rewayah: displayedRewayah,
+                        initialScreen: .hub,
+                        wordStudyOnly: false
+                    )
+                )
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(displayKey.surah)_\(displayKey.ayah)")
     }

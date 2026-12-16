@@ -60,9 +60,8 @@ public struct MiniPlayerView: View {
         if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
             let status = player.currentPlaybackStatus
             let isLoading = status == .loading
-            let isBuffering = status == .buffering || player.isBuffering
-            let showSpinner = isLoading || isBuffering
-            let isPlaying = player.isActivelyPlaying
+            let showSpinner = player.showBufferingSpinner
+            let isPlaying = player.isActivelyPlaying || isLoading
             let subtitle = subtitleText(for: track)
 
             swiftUIMiniPlayerBody(
@@ -274,8 +273,8 @@ public struct BayaanTabletDockedPlayer: View {
         if let track = player.currentTrackSummary, player.isMiniPlayerVisible {
             let status = player.currentPlaybackStatus
             let isLoading = status == .loading
-            let showSpinner = isLoading || status == .buffering || player.isBuffering
-            let isPlaying = player.isActivelyPlaying
+            let showSpinner = player.showBufferingSpinner
+            let isPlaying = player.isActivelyPlaying || isLoading
             let displayTitle = BayaanPlayerStudyL10n.localizedTrackTitle(track, engine: localizationEngine, language: language)
             let artistName = BayaanPlayerStudyL10n.localizedTrackArtist(track, engine: localizationEngine, language: language)
             let nowPlayingLabel = BayaanPlayerStudyL10n.tWith(

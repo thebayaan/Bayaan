@@ -123,6 +123,32 @@ public struct SurahsListView: View {
     @State private var cachedSavedLastReadSurahId: UInt16?
     @State private var cachedSotdId: UInt16 = 1
 
+    private struct BuiltListCacheKey: Hashable {
+        let mode: SurahBrowseSortOption
+        let viewMode: SurahBrowseViewMode
+        let columns: Int
+    }
+
+    @MainActor
+    private static var builtListCache: [BuiltListCacheKey: BuiltSurahListModel] = [:]
+
+    @MainActor
+    private func cachedBuiltSurahList(columns: Int) -> BuiltSurahListModel {
+        let key = BuiltListCacheKey(mode: sortOption, viewMode: viewMode, columns: columns)
+        if let cached = Self.builtListCache[key] {
+            return cached
+        }
+        let built = engine.buildSurahListItems(
+            mode: sortOption.sortModeKind,
+            surahIdsOverride: nil,
+            isListView: viewMode == .list,
+            numColumns: UInt32(columns),
+            juzHeaders: sortOption.sortModeKind.showsJuzHeaders
+        )
+        Self.builtListCache[key] = built
+        return built
+    }
+
     public init(
         engine: any BayaanEngineProtocol,
         player: BayaanAudioPlayer,
@@ -174,17 +200,15 @@ public struct SurahsListView: View {
     private struct ListeningRefreshToken: Equatable {
         let count: Int
         let latestId: String?
-        let latestTimestampMs: Int64?
     }
 
     private var listeningRefreshToken: ListeningRefreshToken {
         guard let store = collectionStore else {
-            return ListeningRefreshToken(count: 0, latestId: nil, latestTimestampMs: nil)
+            return ListeningRefreshToken(count: 0, latestId: nil)
         }
         return ListeningRefreshToken(
             count: store.listeningHistory.count,
-            latestId: store.listeningHistory.first?.id,
-            latestTimestampMs: store.listeningHistory.first?.timestampMs
+            latestId: store.listeningHistory.first?.id
         )
     }
 
@@ -222,13 +246,8 @@ public struct SurahsListView: View {
                 ? max(3, Int((viewportWidth - 32 + BayaanScale.ms(12)) / (BayaanScale.ms(150) + BayaanScale.ms(12))))
                 : 2
 
-            let built = engine.buildSurahListItems(
-                mode: sortOption.sortModeKind,
-                surahIdsOverride: nil,
-                isListView: viewMode == .list,
-                numColumns: UInt32(viewMode == .list ? listColumnCount : cardColumnCount),
-                juzHeaders: sortOption.sortModeKind.showsJuzHeaders
-            )
+            let activeColumns = viewMode == .list ? listColumnCount : cardColumnCount
+            let built = cachedBuiltSurahList(columns: activeColumns)
             let lookup = surahById
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -275,11 +294,6 @@ public struct SurahsListView: View {
         }
         .onChange(of: player.currentTrackSummary?.id) { _, _ in
             refreshDynamicHeroState()
-        }
-        .onChange(of: player.currentPlaybackStatus) { oldStatus, newStatus in
-            if (newStatus == .playing || newStatus == .paused) && oldStatus != newStatus {
-                refreshDynamicHeroState()
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("surahs_screen")

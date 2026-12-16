@@ -108,11 +108,13 @@ public struct BrowseReciterCardView: View {
             .frame(height: isTabletSquare ? 52 : nil, alignment: .leading)
         }
         .frame(width: width, height: isTabletSquare ? (width + 52) : height, alignment: .top)
-        .m5GlassCard(
-            cornerRadius: radius,
-            fallbackFill: theme.text.opacity(0.04),
-            fallbackBorder: theme.text.opacity(0.06),
-            fallbackBorderWidth: 1
+        .background(
+            theme.text.opacity(0.04),
+            in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(theme.text.opacity(0.06), lineWidth: 1)
         )
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }

@@ -3613,4 +3613,80 @@ final class DesignPlayerTests: XCTestCase {
         XCTAssertEqual(player.currentSurahTimestamps.first?.surahNumber, 3)
         XCTAssertEqual(player.currentSurahTimestamps.count, 200)
     }
+
+    @MainActor
+    func testIos27RealDevicePlayPauseFlickerDebounceKvoGuardAndSvgPathCache() async throws {
+        // 1. Debounced `showBufferingSpinner`: transient <350ms buffering MUST NOT flash spinner;
+        //    sustained buffering (>= 350ms) enables spinner; playing/paused clears it immediately.
+        let engine = try UniFfiBayaanEngine.inMemory()
+        let coord = BayaanAudioSessionCoordinator(enableHardwareSession: false)
+        let backend = RecordingPlayerBackend()
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: backend,
+            ambientMixer: AmbientSoundsMixer(enableAudioHardware: false, audioSessionCoordinator: coord),
+            audioSessionCoordinator: coord
+        )
+        let track = makeMainTrack(id: "debounce-track", title: "Al-Fatihah", surah: 1)
+        player.loadQueue(source: .main, tracks: [track], startIndex: 0, autoPlay: true)
+        player.audioBackendDidBecomeReady(durationMs: 60_000)
+        XCTAssertFalse(player.showBufferingSpinner)
+
+        // Transient 80ms buffering spike on resume/seek -> isBuffering is true, spinner stays false!
+        player.audioBackendDidChangeBuffering(true)
+        XCTAssertTrue(player.isBuffering)
+        XCTAssertFalse(player.showBufferingSpinner, "Transient buffering must NOT immediately flash spinner")
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertFalse(player.showBufferingSpinner, "80ms buffering spike must stay below 350ms debounce")
+        player.audioBackendDidChangeBuffering(false)
+        XCTAssertFalse(player.isBuffering)
+        XCTAssertFalse(player.showBufferingSpinner)
+
+        // Sustained buffering (> 400ms) -> spinner appears, then clears immediately on .pause.
+        player.audioBackendDidChangeBuffering(true)
+        try? await Task.sleep(for: .milliseconds(420))
+        XCTAssertTrue(player.showBufferingSpinner, "Sustained buffering must surface spinner after debounce")
+        player.dispatch(.pause)
+        XCTAssertFalse(player.showBufferingSpinner, "Pausing must clear buffering spinner immediately")
+
+        // 2. AVFoundationAudioBackend KVO resume race guard:
+        //    After confirmed playing -> pause -> resume, a stale `.paused` KVO callback arriving
+        //    within the 1s resume window MUST NOT trigger `audioBackendDidPauseExternally()`.
+        final class ResumeRaceSpy: AudioPlaybackDelegate {
+            var externalPauseCount = 0
+            func audioBackendDidUpdatePosition(ms: UInt64, durationMs: UInt64?) {}
+            func audioBackendDidBecomeReady(durationMs: UInt64?) {}
+            func audioBackendDidChangeBuffering(_ buffering: Bool) {}
+            func audioBackendDidPauseExternally() { externalPauseCount += 1 }
+            func audioBackendDidFinishCurrentItem() {}
+            func audioBackendDidEncounterError(_ message: String) {}
+        }
+        let avBackend = AVFoundationAudioBackend(audioSessionCoordinator: coord)
+        let spy = ResumeRaceSpy()
+        avBackend.delegate = spy
+        avBackend.execute(effect: .loadAndPlay(source: .main, track: track, startPositionMs: 0, playbackRate: 1.0))
+        avBackend.handleTimeControlStatusChange(.playing, liveRate: 1.0, currentSeconds: 2.0, durationSeconds: 60.0, hasCurrentItem: true)
+
+        avBackend.execute(effect: .pause(source: .main))
+        avBackend.execute(effect: .resume(source: .main))
+        // Stale `.paused` callback right after `.resume` -> must be suppressed!
+        avBackend.handleTimeControlStatusChange(.paused, liveRate: 0.0, currentSeconds: 2.0, durationSeconds: 60.0, hasCurrentItem: true)
+        XCTAssertEqual(spy.externalPauseCount, 0, "Stale .paused right after .resume must NOT trigger external pause flicker")
+        XCTAssertTrue(avBackend.isPrimaryPlaybackActive)
+
+        // Once `.playing` confirms again, a genuine mid-surah OS pause still triggers external pause.
+        avBackend.handleTimeControlStatusChange(.playing, liveRate: 1.0, currentSeconds: 3.0, durationSeconds: 60.0, hasCurrentItem: true)
+        avBackend.handleTimeControlStatusChange(.paused, liveRate: 0.0, currentSeconds: 4.0, durationSeconds: 60.0, hasCurrentItem: true)
+        XCTAssertEqual(spy.externalPauseCount, 1, "Genuine mid-surah OS pause after confirmed playback must still fire")
+
+        // 3. Thread-safe SVGPathParser & BayaanIcon memoization off @MainActor.
+        let cachedMatch = await Task.detached(priority: .userInitiated) { () -> Bool in
+            let a = BayaanIcon.play.resolvedPaths(filled: false)
+            let b = BayaanIcon.play.resolvedPaths(filled: false)
+            let e1 = BayaanExtendedIcon.featherBookmark.resolvedPaths()
+            let e2 = BayaanExtendedIcon.featherBookmark.resolvedPaths()
+            return a.count == b.count && !a.isEmpty && e1.count == e2.count && !e1.isEmpty
+        }.value
+        XCTAssertTrue(cachedMatch, "Memoized icon paths must resolve identically off @MainActor")
+    }
 }

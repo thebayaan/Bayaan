@@ -140,6 +140,7 @@ public struct HomeView: View {
     @State private var hasIncrementedOpenCount = false
     @State private var isRandomLoading = false
     @State private var isScreenActive = true
+    @State private var needsFeedRefreshOnAppear = false
     @State private var cardOptionsRequest: HomeCardOptionsRequest?
     @State private var showAdhkarSessionOptions = false
     @State private var addToPlaylistRequest: HomeAddToPlaylistRequest?
@@ -325,7 +326,9 @@ public struct HomeView: View {
                 hasIncrementedOpenCount = true
                 incrementAndLoadOpenCount()
             }
-            scheduleRefreshFeed()
+            if feed == nil || needsFeedRefreshOnAppear {
+                scheduleRefreshFeed()
+            }
         }
         .onDisappear {
             isScreenActive = false
@@ -350,11 +353,8 @@ public struct HomeView: View {
         .onChange(of: player.lovedTrackIDs) { _, _ in
             scheduleRefreshFeed()
         }
-        .onChange(of: player.currentPlaybackStatus) { oldStatus, newStatus in
+        .onChange(of: player.currentPlaybackStatus) { _, _ in
             coordinator.syncFromPlayer(player: player, engine: engine)
-            if (newStatus == .playing || newStatus == .paused) && oldStatus != newStatus {
-                scheduleRefreshFeed()
-            }
         }
         .onChange(of: player.activeChannel) { _, _ in
             coordinator.syncFromPlayer(player: player, engine: engine)
@@ -364,7 +364,6 @@ public struct HomeView: View {
     private struct CollectionReactivityToken: Equatable {
         let historyCount: Int
         let latestHistoryId: String?
-        let latestHistoryTimestampMs: Int64?
         let favoriteReciterIds: Set<String>
         let playlistsFingerprint: [String]
         let lovedTrackIds: [String]
@@ -376,7 +375,6 @@ public struct HomeView: View {
             return CollectionReactivityToken(
                 historyCount: 0,
                 latestHistoryId: nil,
-                latestHistoryTimestampMs: nil,
                 favoriteReciterIds: [],
                 playlistsFingerprint: [],
                 lovedTrackIds: [],
@@ -386,7 +384,6 @@ public struct HomeView: View {
         return CollectionReactivityToken(
             historyCount: store.listeningHistory.count,
             latestHistoryId: store.listeningHistory.first?.id,
-            latestHistoryTimestampMs: store.listeningHistory.first?.timestampMs,
             favoriteReciterIds: store.favoriteReciterIds,
             playlistsFingerprint: store.playlists.map { "\($0.id):\($0.name):\($0.items.count):\($0.updatedAtMs)" },
             lovedTrackIds: store.lovedTracks.map(\.id),
@@ -820,6 +817,11 @@ public struct HomeView: View {
     }
 
     private func scheduleRefreshFeed() {
+        guard isScreenActive else {
+            needsFeedRefreshOnAppear = true
+            return
+        }
+        needsFeedRefreshOnAppear = false
         refreshFeedTask?.cancel()
         refreshFeedGeneration &+= 1
         let generation = refreshFeedGeneration
