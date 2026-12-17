@@ -70,6 +70,16 @@ function queuedRecords() {
     .sort((a, b) => a.seq - b.seq);
 }
 
+function totalSeconds(
+  events: ReturnType<typeof queuedRecords>,
+  name: string,
+  account: string | null,
+): number {
+  return events
+    .filter(record => record.event.name === name && record.account === account)
+    .reduce((sum, record) => sum + record.event.properties.duration_seconds, 0);
+}
+
 function queued(): {name: string; location: unknown}[] {
   return queuedRecords().map(record => ({
     name: record.event.name,
@@ -136,18 +146,8 @@ describe('qfAnalytics facade', () => {
       const events = queuedRecords().slice(before);
       const guestSeconds = {interactive: 33, retry: 39, direct: 3}[mode];
       for (const name of ['audio_listening_time', 'quran_reading_time']) {
-        const seconds = (account: string | null) =>
-          events
-            .filter(
-              record =>
-                record.event.name === name && record.account === account,
-            )
-            .reduce(
-              (sum, record) => sum + record.event.properties.duration_seconds,
-              0,
-            );
-        expect(seconds(null)).toBe(guestSeconds);
-        expect(seconds('new')).toBe(3);
+        expect(totalSeconds(events, name, null)).toBe(guestSeconds);
+        expect(totalSeconds(events, name, 'new')).toBe(3);
       }
       expect(
         events

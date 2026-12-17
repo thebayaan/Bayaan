@@ -848,16 +848,27 @@ describe('QfAccountCard', () => {
     },
   );
 
-  it('skips sign_out if the checkpoint coincides with a replacement login', async () => {
-    jest.mocked(qfAnalytics.listening.checkpoint).mockImplementationOnce(() => {
-      useBayaanAuthStore.getState().setAuthenticated({accountId: 'new'});
-    });
+  it('skips sign_out if a replacement signs in while confirmation is open', async () => {
+    jest
+      .spyOn(qfSyncDatabaseService, 'getOutboxEntries')
+      .mockResolvedValue([{} as never]);
+    const alert = jest.spyOn(Alert, 'alert').mockReturnValue(undefined);
+    const checkpoint = jest
+      .mocked(qfAnalytics.listening.checkpoint)
+      .mockClear();
     const track = jest.mocked(qfAnalytics.track).mockClear();
     const logout = jest.spyOn(bayaanAuthService, 'logout').mockResolvedValue();
     const card = await signedInCard();
+    let signOut!: Promise<void>;
     await act(async () => {
-      await findButton(card).props.onPress();
+      signOut = findButton(card).props.onPress();
     });
+    await act(async () => {
+      useBayaanAuthStore.getState().setAuthenticated({accountId: 'new'});
+      alert.mock.calls[0][2]?.[1].onPress?.();
+      await signOut;
+    });
+    expect(checkpoint).not.toHaveBeenCalled();
     expect(track).not.toHaveBeenCalled();
     expect(logout).not.toHaveBeenCalled();
     expect(qfSyncDatabaseService.purgeAccountData).not.toHaveBeenCalled();

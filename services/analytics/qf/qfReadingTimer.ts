@@ -36,7 +36,7 @@ export interface QfReadingTimer {
   stop(): void;
   /** Send pending seconds now. */
   flush(): void;
-  /** Opt-out: forget pending seconds. */
+  /** Discard pending seconds and the partial tick on opt-out or owner change. */
   reset(): void;
 }
 
