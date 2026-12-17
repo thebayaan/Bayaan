@@ -82,27 +82,18 @@ all decoded lines against `qf-mushaf-1.txt`, so a reviewed refresh needs no
 separate layout database.
 <!-- @ai-end -->
 
-Page fonts are not bundled. Except for the ten QUL pages listed below,
-`QCFFontLoader` downloads
+Page fonts are not bundled. Quran Foundation serves the QCF V4 tajweed fonts
+for all 604 pages. On first use, `QCFFontLoader` downloads the page from
 `https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p{page}.ttf`
-on first use into `documentDirectory/qcf-fonts/p{page}-{FONT_REVISION}.ttf`.
-This is Quran Foundation's copy of the QCF V4 tajweed fonts, the files
-Quran.com uses: the same font QUL publishes, with some pages updated. One file
-serves all three variants.
+and caches it as `documentDirectory/qcf-fonts/p{page}-{FONT_REVISION}.ttf`.
+One file serves all three variants.
 
-Ten pages (55, 90, 132, 247, 250, 253, 266, 316, 372 and 597) have newer
-QUL glyphs. Until quran/quran.com-fe#2111 refreshes the Quran Foundation
-copy, these pages download from QUL as `p{page}-v4.ttf`. If the download
-fails, the reader can retry without saving stale glyphs under the new revision.
-
-`FONT_REVISION` names the revision of the files on the host; change it when
-they change. Each page then moves to the new revision the next time it is
-shown: its older file (an earlier revision, or QUL's `p{page}-v4.ttf`) is
-deleted only once a typeface has been made from the new one, with no other
-load of the page running, and is shown instead while the new one cannot be
-downloaded or loaded, so an offline reader keeps every cached page. Files in
-`qcf-fonts/` that are no page font are deleted, such as the 1421H glyph fonts
-(`QCF2xxx.ttf`) earlier releases downloaded and unfinished downloads.
+Bump `FONT_REVISION` when the hosted files change. Each page migrates on its
+next use. If the new font cannot be downloaded or loaded, the reader can still
+use a cached `p{page}-v4.ttf` or an earlier dated revision offline. The loader
+deletes that page's older files only after it creates a typeface from the new
+file and no other load of the page is running. It also removes obsolete 1421H
+glyph fonts (`QCF2xxx.ttf`) and unfinished downloads from older revisions.
 
 ## Layout
 
