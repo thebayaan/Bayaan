@@ -122,6 +122,7 @@ targets:
       - sdk: CarPlay.framework
       - sdk: CoreML.framework
       - sdk: Intents.framework
+      - sdk: JavaScriptCore.framework
       - sdk: MediaPlayer.framework
       - sdk: ActivityKit.framework
       - sdk: AppIntents.framework

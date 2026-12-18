@@ -9,12 +9,13 @@ use bayaan_content::{
     IOS_URLSESSION_DOWNLOADS_SUBDIR, PROTECTED_CACHE_ENTRIES, QCF_V4_CDN_BASE,
     QCF_V4_LEGACY_CLEANUP_PATTERN, TILAWA_SECOND_LOOK_SPEC, TILAWA_V0_MODEL_SPEC,
     TILAWA_V0_REFERENCE_SPEC, TILAWA_V1_MODEL_SPEC, TILAWA_V1_REFERENCE_SPEC,
-    catalog_has_newer_version, commit_staged_file_atomic, crc32_bytes, crc32_file,
-    is_cfnetwork_orphan_filename, is_legacy_qcf_font_filename, is_protected_cache_entry,
-    parse_expected_content_length, part_staging_path, plan_bulk_surah_downloads,
-    plan_qcf_font_batch, plan_qcf_font_download, plan_surah_download,
-    plan_tafseer_chapter_download, plan_tilawa_v1_bundle, plan_timestamps_download,
-    plan_translation_download, qcf_v4_cdn_url, qcf_v4_relative_path,
+    TILAWA_V3_FULL_MODEL_SPEC, TILAWA_V3_LITE_MODEL_SPEC, TILAWA_V5_REFERENCE_SPEC,
+    TILAWA_V5_VERIFIER_SPEC, catalog_has_newer_version, commit_staged_file_atomic, crc32_bytes,
+    crc32_file, is_cfnetwork_orphan_filename, is_legacy_qcf_font_filename,
+    is_protected_cache_entry, parse_expected_content_length, part_staging_path,
+    plan_bulk_surah_downloads, plan_qcf_font_batch, plan_qcf_font_download, plan_surah_download,
+    plan_tafseer_chapter_download, plan_tilawa_v1_bundle, plan_tilawa_v5_bundle,
+    plan_timestamps_download, plan_translation_download, qcf_v4_cdn_url, qcf_v4_relative_path,
     resolve_documents_relative_path, sha256_hex_bytes, sha256_hex_file, should_poll_catalog,
 };
 use bayaan_models::{
@@ -81,6 +82,43 @@ fn qcf_v4_urls_local_paths_and_legacy_qcf2_matcher() {
     assert!(!is_legacy_qcf_font_filename("QCF201.ttf"));
     assert!(!is_legacy_qcf_font_filename("QCF2001.ttf.part"));
     assert!(!is_legacy_qcf_font_filename("QCF2001.otf"));
+}
+
+#[test]
+fn tilawa_v5_bundle_plans_full_and_lite_tiers_without_second_look() {
+    let docs = Path::new("/app/Documents");
+
+    let full = plan_tilawa_v5_bundle(docs, true);
+    assert_eq!(full.plan_id, "plan:tilawa:v5-full");
+    assert_eq!(full.specs.len(), 3);
+    assert_eq!(
+        full.total_expected_bytes,
+        Some(
+            TILAWA_V5_REFERENCE_SPEC.expected_bytes
+                + TILAWA_V3_FULL_MODEL_SPEC.expected_bytes
+                + TILAWA_V5_VERIFIER_SPEC.expected_bytes
+        )
+    );
+    assert_eq!(full.specs[0].task_id, "tilawa-v5-reference");
+    assert_eq!(full.specs[0].expected_bytes, Some(8_517_268));
+    assert_eq!(full.specs[1].task_id, "tilawa-v3-full");
+    assert_eq!(full.specs[1].expected_bytes, Some(68_114_094));
+    assert_eq!(full.specs[2].task_id, "tilawa-v5-verifier");
+    assert_eq!(full.specs[2].expected_bytes, Some(2_293_351));
+
+    let lite = plan_tilawa_v5_bundle(docs, false);
+    assert_eq!(lite.plan_id, "plan:tilawa:v5-lite");
+    assert_eq!(lite.specs.len(), 3);
+    assert_eq!(
+        lite.total_expected_bytes,
+        Some(
+            TILAWA_V5_REFERENCE_SPEC.expected_bytes
+                + TILAWA_V3_LITE_MODEL_SPEC.expected_bytes
+                + TILAWA_V5_VERIFIER_SPEC.expected_bytes
+        )
+    );
+    assert_eq!(lite.specs[1].task_id, "tilawa-v3-lite");
+    assert_eq!(lite.specs[1].expected_bytes, Some(24_869_045));
 }
 
 #[test]

@@ -231,6 +231,12 @@ pub(crate) fn apply_settings_patch(
     if let Some(v) = patch.recitation_check_mistakes {
         current.recitation_check_mistakes = v;
     }
+    if let Some(v) = patch.recitation_check_tashkeel {
+        current.recitation_check_tashkeel = v;
+    }
+    if let Some(v) = patch.recitation_check_tajweed {
+        current.recitation_check_tajweed = v;
+    }
     if let Some(v) = patch.recitation_mistake_haptics {
         current.recitation_mistake_haptics = v;
     }

@@ -17,7 +17,8 @@ import {
   holdRecitationTracking,
   releaseRecitationTracking,
 } from '@/services/recitation/RecitationTrackingService';
-import type {WordMark} from '@/services/recitation/wordMarks';
+import {explainMark} from '@/services/recitation/v1/pronunciation';
+import type {MarkKind, WordMark} from '@/services/recitation/wordMarks';
 import {
   getDkFontFamily,
   useMushafSettingsStore,
@@ -35,8 +36,10 @@ const MESSAGE_KEYS = {
   missed: 'recitationSummary.markKinds.missed',
   wrong: 'recitationSummary.markKinds.wrong',
   added: 'recitationSummary.markKinds.added',
+  tashkeel: 'recitationSummary.markKinds.tashkeel',
+  tajweed: 'recitationSummary.markKinds.tajweed',
   corrected: 'recitationSummary.markKinds.corrected',
-} as const;
+} as const satisfies Record<MarkKind | 'corrected', string>;
 
 const SHEET_PADDING = 20;
 
@@ -86,10 +89,20 @@ export const RecitationMistakeSheet = (
       mark.word,
       mark.totalWords,
     ) ?? mark.word + 1;
+  const explained = explainMark(mark);
   const message =
     mark.status === 'corrected'
       ? t(MESSAGE_KEYS.corrected)
-      : t(MESSAGE_KEYS[mark.kind]);
+      : explained
+        ? t(explained.textKey)
+        : t(MESSAGE_KEYS[mark.kind]);
+  const ruleBadge = explained
+    ? `${t(explained.labelKey)} · ${t(
+        explained.badge === 'beta'
+          ? 'recitationMistake.betaTag'
+          : 'recitationMistake.alphaTag',
+      )}`
+    : null;
   const where = recitationMarkRef(mark, position);
 
   async function listen(): Promise<void> {
@@ -112,6 +125,25 @@ export const RecitationMistakeSheet = (
       indicatorStyle={styles.indicator}
       gestureEnabled={true}>
       <View style={styles.headerContainer}>
+        {ruleBadge ? (
+          <View
+            style={[
+              styles.rulePill,
+              explained?.badge === 'beta'
+                ? styles.rulePillBeta
+                : styles.rulePillAlpha,
+            ]}>
+            <Text
+              style={[
+                styles.rulePillText,
+                explained?.badge === 'beta'
+                  ? styles.rulePillBetaText
+                  : styles.rulePillAlphaText,
+              ]}>
+              {ruleBadge}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.headerTitle}>{message}</Text>
         <Text style={styles.ref}>{t(where.key, where.values)}</Text>
       </View>
@@ -269,6 +301,32 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Bold',
       color: theme.colors.text,
       textAlign: 'center',
+    },
+    rulePill: {
+      paddingHorizontal: moderateScale(8),
+      paddingVertical: moderateScale(2.5),
+      borderRadius: moderateScale(8),
+      marginBottom: moderateScale(2),
+    },
+    rulePillBeta: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(251, 191, 36, 0.16)'
+        : 'rgba(180, 83, 9, 0.12)',
+    },
+    rulePillAlpha: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(96, 165, 250, 0.16)'
+        : 'rgba(29, 78, 216, 0.11)',
+    },
+    rulePillText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+    },
+    rulePillBetaText: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    rulePillAlphaText: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
     },
     ref: {
       fontSize: moderateScale(14),

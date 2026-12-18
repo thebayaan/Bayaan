@@ -50,6 +50,7 @@ const reference = {
 
 let sessions: FakeSession[];
 let releases: number;
+let verifierReleases: number;
 let disposedTilawa: number;
 
 function sdk(): V1Sdk {
@@ -60,6 +61,11 @@ function sdk(): V1Sdk {
         backend: {
           release: async () => {
             releases += 1;
+          },
+        },
+        wordVerifier: {
+          release: async () => {
+            verifierReleases += 1;
           },
         },
         supported: [],
@@ -128,13 +134,19 @@ const flush = () => new Promise(r => setTimeout(r, 0));
 beforeEach(() => {
   sessions = [];
   releases = 0;
+  verifierReleases = 0;
   disposedTilawa = 0;
 });
 
 async function started() {
   const messages: EngineMessage[] = [];
   const engine = await createTilawaV1Engine(
-    {modelPath: 'file:///m.onnx', referencePath: 'file:///r.json'},
+    {
+      modelPath: 'file:///m.onnx',
+      referencePath: 'file:///r.json',
+      verifierPath: 'file:///v.onnx',
+      tier: 'full',
+    },
     msg => messages.push(msg),
     sdk(),
   );
@@ -151,6 +163,16 @@ describe('createTilawaV1Engine', () => {
       confirm: {after: 'next-word'},
       minConfidence: 0.6,
       countSelfCorrections: false,
+      pronunciation: false,
+    });
+  });
+
+  it('applies pronunciation policy when configured before audio flows', async () => {
+    const {engine, session} = await started();
+    engine.setPronunciation({classes: ['short_vowel', 'madd_natural']});
+    await flush();
+    expect(session().policy?.pronunciation).toEqual({
+      classes: ['short_vowel', 'madd_natural'],
     });
   });
 
@@ -205,7 +227,7 @@ describe('createTilawaV1Engine', () => {
     ]);
   });
 
-  it('turns checker events into v1 marks, 0-based, in seconds', async () => {
+  it('turns checker events (memorization, tashkeel, and tajweed) into v1 marks, 0-based, in seconds', async () => {
     const {messages, session} = await started();
     session().emit(
       checker(2500, 'suspected', 'wrong_word', {surah: 1, ayah: 3, word: 2}),
@@ -213,13 +235,34 @@ describe('createTilawaV1Engine', () => {
     session().emit(
       checker(3100, 'confirmed', 'wrong_word', {surah: 1, ayah: 3, word: 2}),
     );
-    session().emit(
-      checker(
+    session().emit({
+      ...checker(
         3200,
-        'suspected',
+        'confirmed',
         'short_vowel',
         {surah: 1, ayah: 3, word: 3},
         'p1',
+      ),
+      expected: 'kataba',
+      observed: 'katba',
+    } as EngineEvent);
+    session().emit({
+      ...checker(
+        3500,
+        'confirmed',
+        'madd_natural',
+        {surah: 1, ayah: 3, word: 4},
+        't1',
+      ),
+      madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+    } as unknown as EngineEvent);
+    session().emit(
+      checker(
+        3600,
+        'confirmed',
+        'unknown_future_class',
+        {surah: 1, ayah: 3, word: 5},
+        'u1',
       ),
     );
     const marks = messages.filter(m => m.type === 'v1_mark');
@@ -237,6 +280,21 @@ describe('createTilawaV1Engine', () => {
         confidence: 0.8,
       },
       expect.objectContaining({state: 'confirmed', audioTime: 3.1}),
+      expect.objectContaining({
+        id: 'p1',
+        state: 'confirmed',
+        errorClass: 'short_vowel',
+        word: 2,
+        expected: 'kataba',
+        observed: 'katba',
+      }),
+      expect.objectContaining({
+        id: 't1',
+        state: 'confirmed',
+        errorClass: 'madd_natural',
+        word: 3,
+        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      }),
     ]);
   });
 
@@ -300,21 +358,28 @@ describe('createTilawaV1Engine', () => {
     live.emit(position(1000, 'locked', {surah: 1, ayah: 2, word: 1}));
     expect(messages).toHaveLength(before);
     expect(disposedTilawa).toBe(1);
+    expect(verifierReleases).toBe(1);
     expect(releases).toBe(1);
   });
 
-  it('a model that loads while the SDK fails is released', async () => {
+  it('a model that loads while the SDK fails releases both backend and verifier', async () => {
     const failing = {
       ...sdk(),
       create: async () => Promise.reject(new Error('no')),
     };
     await expect(
       createTilawaV1Engine(
-        {modelPath: 'm', referencePath: 'r'},
+        {
+          modelPath: 'm',
+          referencePath: 'r',
+          verifierPath: 'v',
+          tier: 'full',
+        },
         () => undefined,
         failing,
       ),
     ).rejects.toThrow('no');
+    expect(verifierReleases).toBe(1);
     expect(releases).toBe(1);
   });
 });

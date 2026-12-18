@@ -109,6 +109,7 @@ public protocol BayaanEngineProtocol: BayaanAudioM4Bridge, BayaanM5M6M7Bridge, B
     func downloadPlanQcfFontBatch(pages: [UInt16], documentsDir: String) throws -> DownloadPlanModel
     func downloadPlanTilawaModel(modelId: String, docsDir: String) throws -> DownloadPlanModel
     func downloadPlanTilawaV1Bundle(docsDir: String, includeSecondLook: Bool) -> DownloadPlanModel
+    func downloadPlanTilawaV5Bundle(docsDir: String, fullTier: Bool) -> DownloadPlanModel
     func downloadPlanSurah(reciterId: String, rewayatId: String?, surah: UInt16, docsDir: String) throws -> DownloadPlanModel
     func downloadPlanSurahWithServer(
         serverUrl: String,
@@ -1542,6 +1543,10 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
         DownloadPlanModel(planId: "plan-tilawa-v1", kind: .tilawaModel, specs: [], totalExpectedBytes: nil, legacyCleanupPatterns: [])
     }
 
+    public func downloadPlanTilawaV5Bundle(docsDir: String, fullTier: Bool) -> DownloadPlanModel {
+        DownloadPlanModel(planId: fullTier ? "plan-tilawa-v5-full" : "plan-tilawa-v5-lite", kind: .tilawaModel, specs: [], totalExpectedBytes: nil, legacyCleanupPatterns: [])
+    }
+
     public func downloadPlanSurah(reciterId: String, rewayatId: String?, surah: UInt16, docsDir: String) throws -> DownloadPlanModel {
         throw BayaanError.notFound(entity: "reciter", key: reciterId)
     }
@@ -2165,6 +2170,8 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
                 playbackSpeed: patch.playbackSpeed ?? settings.playbackSpeed,
                 recitationHideText: patch.recitationHideText ?? settings.recitationHideText,
                 recitationCheckMistakes: patch.recitationCheckMistakes ?? settings.recitationCheckMistakes,
+                recitationCheckTashkeel: patch.recitationCheckTashkeel ?? settings.recitationCheckTashkeel,
+                recitationCheckTajweed: patch.recitationCheckTajweed ?? settings.recitationCheckTajweed,
                 recitationMistakeHaptics: patch.recitationMistakeHaptics ?? settings.recitationMistakeHaptics,
                 hapticsEnabled: patch.hapticsEnabled ?? settings.hapticsEnabled,
                 analyticsConsent: patch.analyticsConsent ?? settings.analyticsConsent,

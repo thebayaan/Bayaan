@@ -88,7 +88,51 @@ pub struct PinnedAssetSpec {
     pub allow_cellular: bool,
 }
 
-/// Tilawa `'v1'` ONNX streaming acoustic model (`services/recitation/v1/assets.ts`).
+/// Tilawa v5 (`@tilawa/core@2.5.1`) v3 full streaming acoustic model (`>= 6 GB RAM`, MIT).
+pub const TILAWA_V3_FULL_MODEL_SPEC: PinnedAssetSpec = PinnedAssetSpec {
+    id: "tilawa-v3-full",
+    kind: DownloadKind::TilawaModel,
+    url: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-full-c16-l256-int8-1.onnx",
+    relative_path: "recitation/v1/tilawa-v3-full-c16-l256-int8-1.onnx",
+    expected_bytes: 68_114_094,
+    expected_sha256: Some("411d8e8b2767953c456bb0fe1daa937b7de8631f8e88e8fbed647c3b09c4f6b0"),
+    allow_cellular: false,
+};
+
+/// Tilawa v5 (`@tilawa/core@2.5.1`) v3 lite streaming acoustic model (`< 6 GB RAM`, MIT).
+pub const TILAWA_V3_LITE_MODEL_SPEC: PinnedAssetSpec = PinnedAssetSpec {
+    id: "tilawa-v3-lite",
+    kind: DownloadKind::TilawaModel,
+    url: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-lite-c16-l256-int8-1.onnx",
+    relative_path: "recitation/v1/tilawa-v3-lite-c16-l256-int8-1.onnx",
+    expected_bytes: 24_869_045,
+    expected_sha256: Some("532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a"),
+    allow_cellular: false,
+};
+
+/// Tilawa v5 (`@tilawa/core@2.5.1`) V5 word verifier ONNX model (Tashkeel Beta & Tajweed Alpha, MIT).
+pub const TILAWA_V5_VERIFIER_SPEC: PinnedAssetSpec = PinnedAssetSpec {
+    id: "tilawa-v5-verifier",
+    kind: DownloadKind::TilawaModel,
+    url: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v5-word-microscope-int8-1.onnx",
+    relative_path: "recitation/v1/tilawa-v5-word-microscope-int8-1.onnx",
+    expected_bytes: 2_293_351,
+    expected_sha256: Some("419d9d508b8898e015043e64611961d63cbcee956f963f965b62f63827058013"),
+    allow_cellular: true,
+};
+
+/// Tilawa v5 (`@tilawa/core@2.5.1`) reference alignment corpus (`ref-v3.json`, MIT).
+pub const TILAWA_V5_REFERENCE_SPEC: PinnedAssetSpec = PinnedAssetSpec {
+    id: "tilawa-v5-reference",
+    kind: DownloadKind::TilawaReference,
+    url: "https://raw.githubusercontent.com/yazinsai/tilawa/v2.5.1/packages/tilawa-core/assets/ref-v3.json",
+    relative_path: "recitation/v1/ref-v3.json",
+    expected_bytes: 8_517_268,
+    expected_sha256: Some("9e9cdfa8e6cf394306b0980d9a0db33040aa187fbb1ad2c797271eaf555ed077"),
+    allow_cellular: true,
+};
+
+/// Legacy Tilawa v2.1 ONNX streaming acoustic model (retained for compatibility).
 pub const TILAWA_V1_MODEL_SPEC: PinnedAssetSpec = PinnedAssetSpec {
     id: "tilawa-v1-model",
     kind: DownloadKind::TilawaModel,
@@ -319,6 +363,36 @@ pub fn plan_tilawa_asset_download(documents_dir: &Path, asset: &PinnedAssetSpec)
         expected_sha256: asset.expected_sha256.map(str::to_owned),
         allow_cellular: asset.allow_cellular,
         metadata_json: format!(r#"{{"assetId":"{}"}}"#, asset.id),
+    }
+}
+
+/// Builds the Tilawa v5 (`@tilawa/core@2.5.1`) download plan: `ref-v3.json` (2.5.1),
+/// device RAM-tiered v3 acoustic model (`full` 68.1 MB or `lite` 24.9 MB), and the
+/// 2.29 MB V5 word verifier (all MIT; no legacy `secondLook` model needed).
+pub fn plan_tilawa_v5_bundle(documents_dir: &Path, full_tier: bool) -> DownloadPlan {
+    let model = if full_tier {
+        &TILAWA_V3_FULL_MODEL_SPEC
+    } else {
+        &TILAWA_V3_LITE_MODEL_SPEC
+    };
+    let specs = vec![
+        plan_tilawa_asset_download(documents_dir, &TILAWA_V5_REFERENCE_SPEC),
+        plan_tilawa_asset_download(documents_dir, model),
+        plan_tilawa_asset_download(documents_dir, &TILAWA_V5_VERIFIER_SPEC),
+    ];
+    let total_bytes = TILAWA_V5_REFERENCE_SPEC.expected_bytes
+        + model.expected_bytes
+        + TILAWA_V5_VERIFIER_SPEC.expected_bytes;
+    DownloadPlan {
+        plan_id: if full_tier {
+            "plan:tilawa:v5-full".to_owned()
+        } else {
+            "plan:tilawa:v5-lite".to_owned()
+        },
+        kind: DownloadKind::TilawaModel,
+        specs,
+        total_expected_bytes: Some(total_bytes),
+        legacy_cleanup_patterns: vec![r"^tilawa-v2-full-c16-l128-int8-1\.onnx$".to_owned()],
     }
 }
 

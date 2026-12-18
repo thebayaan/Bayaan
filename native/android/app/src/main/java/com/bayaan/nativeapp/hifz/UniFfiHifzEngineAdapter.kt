@@ -655,7 +655,7 @@ private fun FfiHifzWordMarkKind.toAppModel(): HifzWordMarkKind = when (this) {
 
 private fun HifzWordMarkKind.toFfi(): FfiHifzWordMarkKind = when (this) {
     HifzWordMarkKind.MISSED -> FfiHifzWordMarkKind.MISSED
-    HifzWordMarkKind.WRONG -> FfiHifzWordMarkKind.WRONG
+    HifzWordMarkKind.WRONG, HifzWordMarkKind.TASHKEEL, HifzWordMarkKind.TAJWEED -> FfiHifzWordMarkKind.WRONG
     HifzWordMarkKind.ADDED -> FfiHifzWordMarkKind.ADDED
 }
 

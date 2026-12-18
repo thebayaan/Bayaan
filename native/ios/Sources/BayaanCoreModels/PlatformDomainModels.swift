@@ -1113,6 +1113,8 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
     public let playbackSpeed: Float
     public let recitationHideText: Bool
     public let recitationCheckMistakes: Bool
+    public let recitationCheckTashkeel: Bool
+    public let recitationCheckTajweed: Bool
     public let recitationMistakeHaptics: Bool
     public let hapticsEnabled: Bool
     public let analyticsConsent: Bool
@@ -1145,6 +1147,8 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
         playbackSpeed: Float = 1.0,
         recitationHideText: Bool = false,
         recitationCheckMistakes: Bool = true,
+        recitationCheckTashkeel: Bool = false,
+        recitationCheckTajweed: Bool = false,
         recitationMistakeHaptics: Bool = true,
         hapticsEnabled: Bool = true,
         analyticsConsent: Bool = true,
@@ -1176,6 +1180,8 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
         self.playbackSpeed = playbackSpeed
         self.recitationHideText = recitationHideText
         self.recitationCheckMistakes = recitationCheckMistakes
+        self.recitationCheckTashkeel = recitationCheckTashkeel
+        self.recitationCheckTajweed = recitationCheckTajweed
         self.recitationMistakeHaptics = recitationMistakeHaptics
         self.hapticsEnabled = hapticsEnabled
         self.analyticsConsent = analyticsConsent
@@ -1213,6 +1219,8 @@ public struct AppSettingsPatchModel: Hashable, Codable, Sendable {
     public var playbackSpeed: Float?
     public var recitationHideText: Bool?
     public var recitationCheckMistakes: Bool?
+    public var recitationCheckTashkeel: Bool?
+    public var recitationCheckTajweed: Bool?
     public var recitationMistakeHaptics: Bool?
     public var hapticsEnabled: Bool?
     public var analyticsConsent: Bool?
@@ -1247,6 +1255,8 @@ public struct AppSettingsPatchModel: Hashable, Codable, Sendable {
         playbackSpeed: Float? = nil,
         recitationHideText: Bool? = nil,
         recitationCheckMistakes: Bool? = nil,
+        recitationCheckTashkeel: Bool? = nil,
+        recitationCheckTajweed: Bool? = nil,
         recitationMistakeHaptics: Bool? = nil,
         hapticsEnabled: Bool? = nil,
         analyticsConsent: Bool? = nil,
@@ -1280,6 +1290,8 @@ public struct AppSettingsPatchModel: Hashable, Codable, Sendable {
         self.playbackSpeed = playbackSpeed
         self.recitationHideText = recitationHideText
         self.recitationCheckMistakes = recitationCheckMistakes
+        self.recitationCheckTashkeel = recitationCheckTashkeel
+        self.recitationCheckTajweed = recitationCheckTajweed
         self.recitationMistakeHaptics = recitationMistakeHaptics
         self.hapticsEnabled = hapticsEnabled
         self.analyticsConsent = analyticsConsent

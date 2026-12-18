@@ -67,6 +67,8 @@ data class HifzUiState(
     /** Single `origin/develop` text hiding toggle (`recitationHideText`). */
     val hideText: Boolean = false,
     val checkMistakesEnabled: Boolean = true,
+    val checkTashkeelEnabled: Boolean = false,
+    val checkTajweedEnabled: Boolean = false,
     val activeTakeChecksMistakes: Boolean = true,
     val mistakeHapticsEnabled: Boolean = true,
     val temporaryPractice: Boolean = false,
@@ -96,6 +98,8 @@ data class HifzUiState(
             passageTitle == other.passageTitle &&
             hideText == other.hideText &&
             checkMistakesEnabled == other.checkMistakesEnabled &&
+            checkTashkeelEnabled == other.checkTashkeelEnabled &&
+            checkTajweedEnabled == other.checkTajweedEnabled &&
             activeTakeChecksMistakes == other.activeTakeChecksMistakes &&
             mistakeHapticsEnabled == other.mistakeHapticsEnabled &&
             temporaryPractice == other.temporaryPractice &&
@@ -123,6 +127,8 @@ data class HifzUiState(
         result = 31 * result + passageTitle.hashCode()
         result = 31 * result + hideText.hashCode()
         result = 31 * result + checkMistakesEnabled.hashCode()
+        result = 31 * result + checkTashkeelEnabled.hashCode()
+        result = 31 * result + checkTajweedEnabled.hashCode()
         result = 31 * result + activeTakeChecksMistakes.hashCode()
         result = 31 * result + mistakeHapticsEnabled.hashCode()
         result = 31 * result + temporaryPractice.hashCode()
@@ -441,6 +447,14 @@ class HifzRecitationController(
 
     fun setCheckMistakesEnabled(enabled: Boolean) {
         _uiState.update { it.copy(checkMistakesEnabled = enabled) }
+    }
+
+    fun setCheckTashkeelEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(checkTashkeelEnabled = enabled) }
+    }
+
+    fun setCheckTajweedEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(checkTajweedEnabled = enabled) }
     }
 
     fun setMistakeHapticsEnabled(enabled: Boolean) {

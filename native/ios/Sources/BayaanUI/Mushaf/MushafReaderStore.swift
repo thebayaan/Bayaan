@@ -382,6 +382,24 @@ public final class MushafReaderStore {
             )
         }
     }
+    /// Experimental Tashkeel (Beta) checking toggle (`store/mushafSettingsStore.ts:recitationCheckTashkeel`).
+    public var recitationCheckTashkeel: Bool = false {
+        didSet {
+            guard !isHydratingSettings, oldValue != recitationCheckTashkeel else { return }
+            _ = try? engine.updateAppSettings(
+                AppSettingsPatchModel(recitationCheckTashkeel: recitationCheckTashkeel)
+            )
+        }
+    }
+    /// Experimental Tajweed (Alpha) checking toggle (`store/mushafSettingsStore.ts:recitationCheckTajweed`).
+    public var recitationCheckTajweed: Bool = false {
+        didSet {
+            guard !isHydratingSettings, oldValue != recitationCheckTajweed else { return }
+            _ = try? engine.updateAppSettings(
+                AppSettingsPatchModel(recitationCheckTajweed: recitationCheckTajweed)
+            )
+        }
+    }
     /// Mistake warning haptic preference (`store/mushafSettingsStore.ts:141`).
     public var recitationMistakeHaptics: Bool = true {
         didSet {
@@ -985,6 +1003,8 @@ public final class MushafReaderStore {
             self.keepScreenOn = savedSettings.keepScreenAwake
             self.recitationHideText = savedSettings.recitationHideText
             self.recitationCheckMistakes = savedSettings.recitationCheckMistakes
+            self.recitationCheckTashkeel = savedSettings.recitationCheckTashkeel
+            self.recitationCheckTajweed = savedSettings.recitationCheckTajweed
             self.recitationMistakeHaptics = savedSettings.recitationMistakeHaptics
         } else {
             if let prefScroll = (try? engine.getPreference(key: Self.scrollDirectionPrefKey))?.lowercased(),

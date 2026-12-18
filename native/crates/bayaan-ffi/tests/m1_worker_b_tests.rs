@@ -972,6 +972,8 @@ fn settings_tafseer_recitation_log_v4_downloads_adhkar_and_time_snapshots() {
 
     let initial_settings = engine.get_app_settings().expect("initial settings");
     assert!(initial_settings.recitation_check_mistakes);
+    assert!(!initial_settings.recitation_check_tashkeel);
+    assert!(!initial_settings.recitation_check_tajweed);
     assert!(initial_settings.recitation_mistake_haptics);
     assert!(initial_settings.haptics_enabled);
 
@@ -981,6 +983,8 @@ fn settings_tafseer_recitation_log_v4_downloads_adhkar_and_time_snapshots() {
             reading_theme_id: Some("parchment".into()),
             recitation_hide_text: Some(true),
             recitation_check_mistakes: Some(false),
+            recitation_check_tashkeel: Some(true),
+            recitation_check_tajweed: Some(true),
             recitation_mistake_haptics: Some(false),
             arabic_font_scale: Some(1.35),
             ..FfiAppSettingsPatch::default()
@@ -991,15 +995,19 @@ fn settings_tafseer_recitation_log_v4_downloads_adhkar_and_time_snapshots() {
     assert_eq!(updated_settings.reading_theme_id, "parchment");
     assert!(updated_settings.recitation_hide_text);
     assert!(!updated_settings.recitation_check_mistakes);
+    assert!(updated_settings.recitation_check_tashkeel);
+    assert!(updated_settings.recitation_check_tajweed);
     assert!(!updated_settings.recitation_mistake_haptics);
     assert!(
         updated_settings.haptics_enabled,
         "recitation_mistake_haptics must remain independent from general haptics_enabled"
     );
 
-    // Reload persisted settings from UserDb and verify both recitation toggles survive!
+    // Reload persisted settings from UserDb and verify recitation toggles survive!
     let reloaded_settings = engine.get_app_settings().expect("reloaded settings");
     assert!(!reloaded_settings.recitation_check_mistakes);
+    assert!(reloaded_settings.recitation_check_tashkeel);
+    assert!(reloaded_settings.recitation_check_tajweed);
     assert!(!reloaded_settings.recitation_mistake_haptics);
     assert!(reloaded_settings.recitation_hide_text);
 
@@ -1036,6 +1044,8 @@ fn settings_tafseer_recitation_log_v4_downloads_adhkar_and_time_snapshots() {
     assert!(migrated_settings.recitation_hide_text);
     assert!(!migrated_settings.haptics_enabled);
     assert!(migrated_settings.recitation_check_mistakes);
+    assert!(!migrated_settings.recitation_check_tashkeel);
+    assert!(!migrated_settings.recitation_check_tajweed);
     assert!(migrated_settings.recitation_mistake_haptics);
     // Restore expected state for rest of test
     let _ = engine

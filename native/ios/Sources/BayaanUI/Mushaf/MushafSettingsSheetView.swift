@@ -571,6 +571,201 @@ public struct MushafSettingsSheetView: View {
     }
 
     @ViewBuilder
+    private func recitationSettingsSection(theme: MushafReadingThemeSpec) -> some View {
+        let tashkeelAccent = HifzStudioPalette.tashkeelColor(isDark: theme.isDark)
+        let tajweedAccent = HifzStudioPalette.tajweedColor(isDark: theme.isDark)
+        let badgeAlpha = theme.isDark ? 0.18 : 0.12
+        let isBundleReady = activeRecitationController?.isActiveModelBundleReady ?? false
+        let downloadMB = activeRecitationController?.activeBundleDownloadMB ?? HifzModelArtifact.v5DeviceDownloadMB
+        let sizeParam = [TranslationParam(key: "size", value: "\(downloadMB)")]
+
+        sectionHeader(t("settings:mushafSettings.recitationHeader", fallback: "Recitation"), theme: theme)
+            .id("recitation_section")
+        BayaanSheetGroupedCard(textColor: theme.text) {
+            VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                HStack {
+                    Text(t("settings:mushafSettings.recitation.checkLabel", fallback: "Check my recitation"))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                        .foregroundStyle(theme.text.opacity(0.85))
+                    Spacer()
+                    Toggle("", isOn: $store.recitationCheckMistakes)
+                        .labelsHidden()
+                        .tint(theme.text.opacity(0.65))
+                        .scaleEffect(0.80)
+                        .accessibilityIdentifier("settings_recitation_check_mistakes")
+                }
+
+                Text(
+                    t(
+                        "settings:mushafSettings.recitation.checkHelper",
+                        fallback: "Marks a word in red when you may have missed it or said a different word."
+                    )
+                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                .foregroundStyle(textTertiaryColor(for: theme))
+
+                if store.recitationCheckMistakes {
+                    HStack(spacing: BayaanScale.ms(6)) {
+                        Text(t("settings:mushafSettings.recitation.tashkeelLabel", fallback: "Check tashkeel (harakat)"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                            .foregroundStyle(theme.text.opacity(0.85))
+                        Text(t("settings:mushafSettings.recitation.betaBadge", fallback: "BETA"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .bold, language: activeLanguage))
+                            .foregroundStyle(tashkeelAccent)
+                            .padding(.horizontal, BayaanScale.ms(6))
+                            .padding(.vertical, BayaanScale.vs(2))
+                            .background(tashkeelAccent.opacity(badgeAlpha), in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer()
+                        Toggle("", isOn: $store.recitationCheckTashkeel)
+                            .labelsHidden()
+                            .tint(theme.text.opacity(0.65))
+                            .scaleEffect(0.80)
+                            .accessibilityIdentifier("settings_recitation_check_tashkeel")
+                    }
+                    .padding(.top, BayaanScale.vs(4))
+
+                    Text(
+                        t(
+                            "settings:mushafSettings.recitation.tashkeelHelper",
+                            fallback: "Marks vowel and shadda differences in amber. Experimental — a teacher is always the authority."
+                        )
+                    )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                    .foregroundStyle(textTertiaryColor(for: theme))
+
+                    HStack(spacing: BayaanScale.ms(6)) {
+                        Text(t("settings:mushafSettings.recitation.tajweedLabel", fallback: "Check tajweed & letters"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                            .foregroundStyle(theme.text.opacity(0.85))
+                        Text(t("settings:mushafSettings.recitation.alphaBadge", fallback: "ALPHA"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .bold, language: activeLanguage))
+                            .foregroundStyle(tajweedAccent)
+                            .padding(.horizontal, BayaanScale.ms(6))
+                            .padding(.vertical, BayaanScale.vs(2))
+                            .background(tajweedAccent.opacity(badgeAlpha), in: Capsule())
+                            .fixedSize(horizontal: true, vertical: false)
+                        Spacer()
+                        Toggle("", isOn: $store.recitationCheckTajweed)
+                            .labelsHidden()
+                            .tint(theme.text.opacity(0.65))
+                            .scaleEffect(0.80)
+                            .accessibilityIdentifier("settings_recitation_check_tajweed")
+                    }
+                    .padding(.top, BayaanScale.vs(4))
+
+                    Text(
+                        t(
+                            "settings:mushafSettings.recitation.tajweedHelper",
+                            fallback: "Marks madd, ghunna, qalqalah, tafkheem, and letter articulation in blue. Early preview — expect false positives."
+                        )
+                    )
+                    .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                    .foregroundStyle(textTertiaryColor(for: theme))
+
+                    HStack {
+                        Text(t("settings:mushafSettings.recitation.hapticsLabel", fallback: "Vibrate on mistakes"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                            .foregroundStyle(theme.text.opacity(0.85))
+                        Spacer()
+                        Toggle("", isOn: $store.recitationMistakeHaptics)
+                            .labelsHidden()
+                            .tint(theme.text.opacity(0.65))
+                            .scaleEffect(0.80)
+                            .accessibilityIdentifier("settings_recitation_mistake_haptics")
+                    }
+                    .padding(.top, BayaanScale.vs(4))
+                }
+            }
+            .padding(.horizontal, BayaanScale.ms(14))
+            .padding(.vertical, BayaanScale.vs(10))
+        }
+
+        BayaanSheetGroupedCard(textColor: theme.text) {
+            VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
+                Button {
+                    onOpenRecitationModels?()
+                } label: {
+                    HStack(spacing: BayaanScale.ms(8)) {
+                        Text(t("settings:mushafSettings.recitation.modelLabel", fallback: "Recognition model"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                            .foregroundStyle(theme.text.opacity(0.85))
+                        Spacer()
+                        Text(
+                            isBundleReady
+                                ? t(
+                                    "settings:mushafSettings.recitation.modelDownloaded",
+                                    params: sizeParam,
+                                    fallback: "Downloaded, \(downloadMB) MB"
+                                )
+                                : t(
+                                    "settings:mushafSettings.recitation.modelNotDownloaded",
+                                    params: sizeParam,
+                                    fallback: "Not downloaded, \(downloadMB) MB"
+                                )
+                        )
+                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
+                        .foregroundStyle(theme.textSecondary)
+                        if isBundleReady || onOpenRecitationModels != nil {
+                            BayaanExtendedIconView(
+                                isBundleReady
+                                    ? .featherMinusCircle
+                                    : (isRTL ? .featherChevronLeft : .featherChevronRight),
+                                size: BayaanScale.ms(18),
+                                color: theme.text.opacity(0.60)
+                            )
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(onOpenRecitationModels == nil)
+                .accessibilityIdentifier("settings_recitation_model_row")
+
+                Text(
+                    t(
+                        "settings:mushafSettings.recitation.modelHelper",
+                        fallback: "Used by the mic in the mushaf bar to follow your recitation. Runs on your device; audio never leaves your phone. Hafs only."
+                    )
+                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                .foregroundStyle(textTertiaryColor(for: theme))
+
+                BayaanSheetCardDivider(textColor: theme.text, horizontalInset: 0, hairline: true)
+                    .padding(.vertical, BayaanScale.vs(4))
+
+                HStack {
+                    Text(t("settings:mushafSettings.recitation.historyLabel", fallback: "Recitation history"))
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
+                        .foregroundStyle(theme.text.opacity(0.85))
+                    Spacer()
+                    Button {
+                        showClearHistoryAlert = true
+                    } label: {
+                        Text(t("common:actions.clear", fallback: "Clear"))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
+                            .foregroundStyle(theme.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings_recitation_clear_history")
+                }
+
+                Text(
+                    t(
+                        "settings:mushafSettings.recitation.historyHelper",
+                        fallback: "Which ayat you recited, kept on this phone only. Audio is never saved."
+                    )
+                )
+                .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
+                .foregroundStyle(textTertiaryColor(for: theme))
+            }
+            .padding(.horizontal, BayaanScale.ms(14))
+            .padding(.vertical, BayaanScale.vs(10))
+        }
+        .padding(.top, BayaanScale.vs(16))
+    }
+
+    @ViewBuilder
     private func settingsScrollBody(theme: MushafReadingThemeSpec) -> some View {
         let allahEnabledBinding = Binding<Bool>(
             get: { store.allahNameHighlightEnabled },
@@ -590,6 +785,7 @@ public struct MushafSettingsSheetView: View {
         let readingThemeTitle = t("settings:layout.readingTheme", fallback: "Reading Theme")
         let madani1421Label = t("settings:mushafSettings.fonts.dkV2.label", fallback: "Madani 1421")
 
+        ScrollViewReader { scrollProxy in
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 // 0. Rewayah Startup Fallback Banner
@@ -1052,134 +1248,7 @@ public struct MushafSettingsSheetView: View {
 
                 // 9. RECITATION (`MushafSettingsContent.tsx:617-697,1326-1360`, iOS Hafs-only)
                 if store.isRecitationAvailable {
-                    sectionHeader(t("settings:mushafSettings.recitationHeader", fallback: "Recitation"), theme: theme)
-                    BayaanSheetGroupedCard(textColor: theme.text) {
-                        VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
-                            HStack {
-                                Text(t("settings:mushafSettings.recitation.checkLabel", fallback: "Check my recitation"))
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                    .foregroundStyle(theme.text.opacity(0.85))
-                                Spacer()
-                                Toggle("", isOn: $store.recitationCheckMistakes)
-                                    .labelsHidden()
-                                    .tint(theme.text.opacity(0.65))
-                                    .scaleEffect(0.80)
-                                    .accessibilityIdentifier("settings_recitation_check_mistakes")
-                            }
-
-                            Text(
-                                t(
-                                    "settings:mushafSettings.recitation.checkHelper",
-                                    fallback: "Marks a word in red when you may have missed it or said a different word. Tajweed and harakat are not checked."
-                                )
-                            )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                            .foregroundStyle(textTertiaryColor(for: theme))
-
-                            if store.recitationCheckMistakes {
-                                HStack {
-                                    Text(t("settings:mushafSettings.recitation.hapticsLabel", fallback: "Vibrate on mistakes"))
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                        .foregroundStyle(theme.text.opacity(0.85))
-                                    Spacer()
-                                    Toggle("", isOn: $store.recitationMistakeHaptics)
-                                        .labelsHidden()
-                                        .tint(theme.text.opacity(0.65))
-                                        .scaleEffect(0.80)
-                                        .accessibilityIdentifier("settings_recitation_mistake_haptics")
-                                }
-                                .padding(.top, BayaanScale.vs(4))
-                            }
-                        }
-                        .padding(.horizontal, BayaanScale.ms(14))
-                        .padding(.vertical, BayaanScale.vs(10))
-                    }
-
-                    // Separate Recognition model + Recitation history card (`MushafSettingsContent.tsx:618-696`)
-                    BayaanSheetGroupedCard(textColor: theme.text) {
-                        let isBundleReady = activeRecitationController?.modelManager.state.isV1BundleReady ?? false
-                        let sizeParam = [TranslationParam(key: "size", value: "\(HifzModelArtifact.v1TotalDownloadMB)")]
-                        VStack(alignment: .leading, spacing: BayaanScale.vs(6)) {
-                            Button {
-                                onOpenRecitationModels?()
-                            } label: {
-                                HStack(spacing: BayaanScale.ms(8)) {
-                                    Text(t("settings:mushafSettings.recitation.modelLabel", fallback: "Recognition model"))
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                        .foregroundStyle(theme.text.opacity(0.85))
-                                    Spacer()
-                                    Text(
-                                        isBundleReady
-                                            ? t(
-                                                "settings:mushafSettings.recitation.modelDownloaded",
-                                                params: sizeParam,
-                                                fallback: "Downloaded, \(HifzModelArtifact.v1TotalDownloadMB) MB"
-                                            )
-                                            : t(
-                                                "settings:mushafSettings.recitation.modelNotDownloaded",
-                                                params: sizeParam,
-                                                fallback: "Not downloaded, \(HifzModelArtifact.v1TotalDownloadMB) MB"
-                                            )
-                                    )
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
-                                    .foregroundStyle(theme.textSecondary)
-                                    if isBundleReady || onOpenRecitationModels != nil {
-                                        BayaanExtendedIconView(
-                                            isBundleReady
-                                                ? .featherMinusCircle
-                                                : (isRTL ? .featherChevronLeft : .featherChevronRight),
-                                            size: BayaanScale.ms(18),
-                                            color: theme.text.opacity(0.60)
-                                        )
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(onOpenRecitationModels == nil)
-                            .accessibilityIdentifier("settings_recitation_model_row")
-
-                            Text(
-                                t(
-                                    "settings:mushafSettings.recitation.modelHelper",
-                                    fallback: "Used by the mic in the mushaf bar to follow your recitation. Runs on your device; audio never leaves your phone. Hafs only."
-                                )
-                            )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                            .foregroundStyle(textTertiaryColor(for: theme))
-
-                            BayaanSheetCardDivider(textColor: theme.text, horizontalInset: 0, hairline: true)
-                                .padding(.vertical, BayaanScale.vs(4))
-
-                            HStack {
-                                Text(t("settings:mushafSettings.recitation.historyLabel", fallback: "Recitation history"))
-                                    .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
-                                    .foregroundStyle(theme.text.opacity(0.85))
-                                Spacer()
-                                Button {
-                                    showClearHistoryAlert = true
-                                } label: {
-                                    Text(t("common:actions.clear", fallback: "Clear"))
-                                        .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .regular, language: activeLanguage))
-                                        .foregroundStyle(theme.textSecondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("settings_recitation_clear_history")
-                            }
-
-                            Text(
-                                t(
-                                    "settings:mushafSettings.recitation.historyHelper",
-                                    fallback: "Which ayat you recited, kept on this phone only. Audio is never saved."
-                                )
-                            )
-                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .regular, language: activeLanguage))
-                            .foregroundStyle(textTertiaryColor(for: theme))
-                        }
-                        .padding(.horizontal, BayaanScale.ms(14))
-                        .padding(.vertical, BayaanScale.vs(10))
-                    }
-                    .padding(.top, BayaanScale.vs(16))
+                    recitationSettingsSection(theme: theme)
                 }
 
                 // 10. FONT (`MushafSettingsContent.tsx:1363-1434`) — Tajweed card + 4-font radio card
@@ -1306,6 +1375,16 @@ public struct MushafSettingsSheetView: View {
             .padding(.bottom, BayaanScale.vs(40))
         }
         .accessibilityIdentifier("mushaf_settings_scroll")
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-BayaanScrollSettingsToRecitation") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    scrollProxy.scrollTo("recitation_section", anchor: .top)
+                }
+            }
+        }
+        #endif
+        }
         .alert(
             t("settings:mushafSettings.recitation.historyConfirmTitle", fallback: "Clear recitation history?"),
             isPresented: $showClearHistoryAlert

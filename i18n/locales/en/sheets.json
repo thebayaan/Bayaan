@@ -389,7 +389,7 @@
     "follows": "Recite and the page follows you, ayah by ayah and word by word, turning pages as you go.",
     "private": "Recognition runs on your phone. Your voice is never uploaded, and it works offline.",
     "download": "Needs the microphone and a one-time {{size}} MB download.",
-    "hafs": "Follows Hafs recitation. It finds your place; it does not check tajweed.",
+    "hafs": "Follows Hafs recitation and checks memorization. Optional Tashkeel (Beta) and Tajweed (Alpha) checks can be turned on in settings; a teacher is always the authority.",
     "start": "Allow microphone and download",
     "notNow": "Not now"
   },
@@ -413,17 +413,100 @@
       "missed": "You may have missed this word.",
       "wrong": "You may have said a different word here.",
       "added": "An extra word may have been heard here.",
+      "tashkeel": "A vowel or shadda may have sounded different here.",
+      "tajweed": "A tajweed rule or letter sound may have sounded off here.",
       "corrected": "You went back and recited it correctly."
     },
     "show": "Show",
     "retry": "Retry",
     "readCorrectly": "I read it correctly",
-    "footnote": "These are possible slips the phone heard. It does not check tajweed or harakat; a teacher does."
+    "footnote": "These are possible slips the phone heard. Tashkeel (Beta) and Tajweed (Alpha) are experimental; a teacher is always the authority."
   },
   "recitationMistake": {
     "listen": "Listen to this ayah",
     "listenNote": "Listening ends this recitation. Tap the mic to start again.",
-    "continue": "Continue"
+    "continue": "Continue",
+    "betaTag": "Beta",
+    "alphaTag": "Alpha",
+    "classes": {
+      "short_vowel": {
+        "label": "Vowel (Harakah)",
+        "text": "A short vowel sounded different on this word.",
+        "omittedText": "A short vowel inside this word sounded missing."
+      },
+      "long_vowel": {
+        "label": "Long vowel",
+        "text": "A long vowel sounded different on this word."
+      },
+      "vowel_length": {
+        "label": "Vowel length",
+        "text": "A short or long vowel length sounded off here."
+      },
+      "missing_shadda": {
+        "label": "Shadda",
+        "text": "A doubled letter (shadda) sounded shortened here."
+      },
+      "madd_natural": {
+        "label": "Madd",
+        "text": "This stretch (madd) sounded shorter than required."
+      },
+      "tafkheem": {
+        "label": "Tafkheem",
+        "text": "Check the heaviness or lightness of ر / ل here."
+      },
+      "ghunna": {
+        "label": "Ghunna",
+        "text": "Hold the nasal sound (ghunna) a little longer here."
+      },
+      "qalqalah": {
+        "label": "Qalqalah",
+        "text": "Give the bouncing stop (qalqalah) a clearer release."
+      },
+      "consonant_h_ha": {
+        "label": "Letter (ح / ه)",
+        "text": "Check the pronunciation between ح and ه."
+      },
+      "consonant_ain_hamza": {
+        "label": "Letter (ع / ء)",
+        "text": "Check the pronunciation between ع and ء."
+      },
+      "consonant_sad_sin": {
+        "label": "Letter (ص / س)",
+        "text": "Check the pronunciation between ص and س."
+      },
+      "consonant_dad_dal": {
+        "label": "Letter (ض / د)",
+        "text": "Check the pronunciation between ض and د."
+      },
+      "consonant_ta_ta": {
+        "label": "Letter (ط / ت)",
+        "text": "Check the pronunciation between ط and ت."
+      },
+      "consonant_qaf_kaf": {
+        "label": "Letter (ق / ك)",
+        "text": "Check the pronunciation between ق and ك."
+      },
+      "consonant_dhal_zay": {
+        "label": "Letter (ذ / ز / د)",
+        "text": "Check the pronunciation of ذ / ز / د."
+      },
+      "consonant_tha_sin": {
+        "label": "Letter (ث / س / ت)",
+        "text": "Check the pronunciation of ث / س / ت."
+      },
+      "consonant_zha_dhal": {
+        "label": "Letter (ظ / ذ / ض)",
+        "text": "Check the pronunciation of ظ / ذ / ض."
+      },
+      "consonant_kha_ha": {
+        "label": "Letter (خ / ح / غ)",
+        "text": "Check the pronunciation of خ / ح / غ."
+      },
+      "consonant_shin_sin": {
+        "label": "Letter (ش / س)",
+        "text": "Check the pronunciation between ش and س."
+      }
+    }
   },
   "practice": {
     "title": "Practice",

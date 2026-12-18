@@ -18,8 +18,9 @@ kotlinxSerialization = "1.8.1"
 # OkHttp >= 4.12.1 refuses compromised eMudhra intermediate CAs (develop-ref security floor).
 okhttp = "4.12.1"
 work = "2.10.1"
-# Opt-in ONNX Runtime Android (16 KB ELF aligned; gated behind -PbayaanEnableAndroidRecitation=true).
+# Opt-in ONNX Runtime & Tilawa v5 Android (16 KB ELF aligned; gated behind -PbayaanEnableAndroidRecitation=true).
 onnxruntime = "1.24.3"
+tilawa = "2.5.1"
 # JVM, Robolectric (Android SDK 36 + AGP 8.9.1) & Roborazzi Native Graphics snapshot stack.
 junit = "4.13.2"
 robolectric = "4.16.1"
@@ -86,8 +87,9 @@ okhttp-urlconnection = { group = "com.squareup.okhttp3", name = "okhttp-urlconne
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 androidx-work-testing = { group = "androidx.work", name = "work-testing", version.ref = "work" }
 
-# Opt-in On-Device ONNX Runtime Android (16 KB ELF compliant; excluded from default Release)
+# Opt-in On-Device ONNX Runtime & Tilawa v5 Android (16 KB ELF compliant; excluded from default Release)
 onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+tilawa-android = { group = "dev.tilawa", name = "tilawa-android", version.ref = "tilawa" }
 
 # Unit, Robolectric, Roborazzi Snapshot & Instrumented Testing
 junit = { group = "junit", name = "junit", version.ref = "junit" }

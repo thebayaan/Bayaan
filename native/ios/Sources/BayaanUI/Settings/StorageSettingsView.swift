@@ -618,11 +618,14 @@ public struct StorageSettingsView: View {
         let docsPath = downloadExecutor.documentsDirectory.path
         let engine = settingsStore.engine
         let plan = engine.downloadPlanTilawaV1Bundle(docsDir: docsPath, includeSecondLook: true)
+        let v5PlanFull = engine.downloadPlanTilawaV5Bundle(docsDir: docsPath, fullTier: true)
+        let v5PlanLite = engine.downloadPlanTilawaV5Bundle(docsDir: docsPath, fullTier: false)
+        let allSpecs = plan.specs + v5PlanFull.specs + v5PlanLite.specs
         let activeSubdir = summary?.tilawaModelsSubdir ?? "recitation"
         let legacySubdir = summary?.legacyTilawaModelsSubdir ?? "tilawa-models"
         await Task.detached(priority: .utility) {
             let fm = FileManager.default
-            for spec in plan.specs {
+            for spec in allSpecs {
                 try? fm.removeItem(atPath: spec.finalPath)
                 try? fm.removeItem(atPath: spec.partPath)
             }

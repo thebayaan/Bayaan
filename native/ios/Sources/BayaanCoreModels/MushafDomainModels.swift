@@ -859,6 +859,8 @@ public enum RecitationMarkKind: String, Hashable, Codable, Sendable {
     case missed
     case wrong
     case added
+    case tashkeel
+    case tajweed
 }
 
 /// Selection payload when tapping a marked recitation mistake on a Mushaf page (`markAtChar`).
@@ -878,6 +880,12 @@ public struct RecitationMistakeSelection: Identifiable, Hashable, Codable, Senda
     public let totalWords: UInt16?
     /// Optional persisted `RecitationLog` v4 `take_id` for post-take dismissal.
     public let takeId: String?
+    /// Tilawa v5 error class (e.g. `short_vowel`, `madd_natural`, `ghunna`, `consonant_ain_hamza`).
+    public let errorClass: String?
+    /// Expected phonetic sequence from Tilawa v5 (used for `short_vowel` omission check).
+    public let expected: String?
+    /// Observed phonetic sequence from Tilawa v5 (never displayed verbatim as Quran text).
+    public let observed: String?
 
     public var verseKey: VerseKey { VerseKey(surah: surah, ayah: ayah) }
     public var isAddedMark: Bool { kind == .added }
@@ -892,7 +900,10 @@ public struct RecitationMistakeSelection: Identifiable, Hashable, Codable, Senda
         status: RecitationWordMarkStatusKind = .mistake,
         wordIndex: Int? = nil,
         totalWords: UInt16? = nil,
-        takeId: String? = nil
+        takeId: String? = nil,
+        errorClass: String? = nil,
+        expected: String? = nil,
+        observed: String? = nil
     ) {
         self.surah = surah
         self.ayah = ayah
@@ -904,5 +915,8 @@ public struct RecitationMistakeSelection: Identifiable, Hashable, Codable, Senda
         self.wordIndex = wordIndex
         self.totalWords = totalWords
         self.takeId = takeId
+        self.errorClass = errorClass
+        self.expected = expected
+        self.observed = observed
     }
 }

@@ -1375,6 +1375,12 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func downloadPlanTilawaV1Bundle(docsDir: String, includeSecondLook: Bool)  -> DownloadPlan
     
     /**
+     * Plans the Tilawa v5 (`@tilawa/core@2.5.1`) bundle (`ref-v3.json`, RAM-tiered `full`/`lite`
+     * v3 streaming model, and V5 word verifier; all MIT, zero `secondLook` download).
+     */
+    func downloadPlanTilawaV5Bundle(docsDir: String, fullTier: Bool)  -> DownloadPlan
+    
+    /**
      * Plans a full-Quran AlQuran.cloud translation JSON download.
      */
     func downloadPlanTranslation(editionId: String, docsDir: String) throws  -> DownloadPlan
@@ -5857,6 +5863,21 @@ open func downloadPlanTilawaV1Bundle(docsDir: String, includeSecondLook: Bool) -
             self.uniffiCloneHandle(),
         FfiConverterString.lower(docsDir),
         FfiConverterBool.lower(includeSecondLook),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Plans the Tilawa v5 (`@tilawa/core@2.5.1`) bundle (`ref-v3.json`, RAM-tiered `full`/`lite`
+     * v3 streaming model, and V5 word verifier; all MIT, zero `secondLook` download).
+     */
+open func downloadPlanTilawaV5Bundle(docsDir: String, fullTier: Bool) -> DownloadPlan  {
+    return try!  FfiConverterTypeDownloadPlan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_tilawa_v5_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(docsDir),
+        FfiConverterBool.lower(fullTier),uniffiCallStatus
     )
 })
 }
@@ -17243,10 +17264,12 @@ public struct FfiAppSettingsPatch: Equatable, Hashable {
     public var viewMode: String?
     public var scrollDirection: String?
     public var lastScreenWasMushaf: Bool?
+    public var recitationCheckTashkeel: Bool?
+    public var recitationCheckTajweed: Bool?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(language: LanguageCode?, readingThemeId: String?, darkReadingThemeId: String?, mushafScript: MushafScript?, rewayah: RewayahId?, tajweedEnabled: Bool?, rewayahHighlightsEnabled: Bool?, setAllahNameHighlight: Bool, allahNameHighlightColor: AllahNameHighlightColor?, keepScreenAwake: Bool?, arabicFontScale: Float?, translationFontScale: Float?, activeTranslationIds: [String]?, setActiveTafseer: Bool, activeTafseerId: String?, setDefaultReciter: Bool, defaultReciterId: String?, defaultRewayatId: String?, playbackSpeed: Float?, recitationHideText: Bool?, hapticsEnabled: Bool?, analyticsConsent: Bool?, recitationCheckMistakes: Bool? = nil, recitationMistakeHaptics: Bool? = nil, appearanceMode: String? = nil, pageDesign: String? = nil, arabicTextWeight: String? = nil, showThemes: Bool? = nil, showWbw: Bool? = nil, viewMode: String? = nil, scrollDirection: String? = nil, lastScreenWasMushaf: Bool? = nil) {
+    public init(language: LanguageCode?, readingThemeId: String?, darkReadingThemeId: String?, mushafScript: MushafScript?, rewayah: RewayahId?, tajweedEnabled: Bool?, rewayahHighlightsEnabled: Bool?, setAllahNameHighlight: Bool, allahNameHighlightColor: AllahNameHighlightColor?, keepScreenAwake: Bool?, arabicFontScale: Float?, translationFontScale: Float?, activeTranslationIds: [String]?, setActiveTafseer: Bool, activeTafseerId: String?, setDefaultReciter: Bool, defaultReciterId: String?, defaultRewayatId: String?, playbackSpeed: Float?, recitationHideText: Bool?, hapticsEnabled: Bool?, analyticsConsent: Bool?, recitationCheckMistakes: Bool? = nil, recitationMistakeHaptics: Bool? = nil, appearanceMode: String? = nil, pageDesign: String? = nil, arabicTextWeight: String? = nil, showThemes: Bool? = nil, showWbw: Bool? = nil, viewMode: String? = nil, scrollDirection: String? = nil, lastScreenWasMushaf: Bool? = nil, recitationCheckTashkeel: Bool? = nil, recitationCheckTajweed: Bool? = nil) {
         self.language = language
         self.readingThemeId = readingThemeId
         self.darkReadingThemeId = darkReadingThemeId
@@ -17279,6 +17302,8 @@ public struct FfiAppSettingsPatch: Equatable, Hashable {
         self.viewMode = viewMode
         self.scrollDirection = scrollDirection
         self.lastScreenWasMushaf = lastScreenWasMushaf
+        self.recitationCheckTashkeel = recitationCheckTashkeel
+        self.recitationCheckTajweed = recitationCheckTajweed
     }
 
     
@@ -17328,7 +17353,9 @@ public struct FfiConverterTypeFfiAppSettingsPatch: FfiConverterRustBuffer {
                 showWbw: FfiConverterOptionBool.read(from: &buf), 
                 viewMode: FfiConverterOptionString.read(from: &buf), 
                 scrollDirection: FfiConverterOptionString.read(from: &buf), 
-                lastScreenWasMushaf: FfiConverterOptionBool.read(from: &buf)
+                lastScreenWasMushaf: FfiConverterOptionBool.read(from: &buf), 
+                recitationCheckTashkeel: FfiConverterOptionBool.read(from: &buf), 
+                recitationCheckTajweed: FfiConverterOptionBool.read(from: &buf)
         )
     }
 
@@ -17365,6 +17392,8 @@ public struct FfiConverterTypeFfiAppSettingsPatch: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.viewMode, into: &buf)
         FfiConverterOptionString.write(value.scrollDirection, into: &buf)
         FfiConverterOptionBool.write(value.lastScreenWasMushaf, into: &buf)
+        FfiConverterOptionBool.write(value.recitationCheckTashkeel, into: &buf)
+        FfiConverterOptionBool.write(value.recitationCheckTajweed, into: &buf)
     }
 }
 
@@ -17442,6 +17471,14 @@ public struct FfiAppSettingsSnapshot: Equatable, Hashable {
      * Cold-launch Mushaf restoration flag (`_layout.tsx:lastScreenWasMushaf`).
      */
     public var lastScreenWasMushaf: Bool
+    /**
+     * Experimental Tashkeel (Beta) checking toggle (`mushafSettingsStore.ts`, default `false`).
+     */
+    public var recitationCheckTashkeel: Bool
+    /**
+     * Experimental Tajweed (Alpha) checking toggle (`mushafSettingsStore.ts`, default `false`).
+     */
+    public var recitationCheckTajweed: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -17469,7 +17506,13 @@ public struct FfiAppSettingsSnapshot: Equatable, Hashable {
          */scrollDirection: String = "horizontal", 
         /**
          * Cold-launch Mushaf restoration flag (`_layout.tsx:lastScreenWasMushaf`).
-         */lastScreenWasMushaf: Bool = false) {
+         */lastScreenWasMushaf: Bool = false, 
+        /**
+         * Experimental Tashkeel (Beta) checking toggle (`mushafSettingsStore.ts`, default `false`).
+         */recitationCheckTashkeel: Bool = false, 
+        /**
+         * Experimental Tajweed (Alpha) checking toggle (`mushafSettingsStore.ts`, default `false`).
+         */recitationCheckTajweed: Bool = false) {
         self.language = language
         self.readingThemeId = readingThemeId
         self.darkReadingThemeId = darkReadingThemeId
@@ -17500,6 +17543,8 @@ public struct FfiAppSettingsSnapshot: Equatable, Hashable {
         self.viewMode = viewMode
         self.scrollDirection = scrollDirection
         self.lastScreenWasMushaf = lastScreenWasMushaf
+        self.recitationCheckTashkeel = recitationCheckTashkeel
+        self.recitationCheckTajweed = recitationCheckTajweed
     }
 
     
@@ -17547,7 +17592,9 @@ public struct FfiConverterTypeFfiAppSettingsSnapshot: FfiConverterRustBuffer {
                 showWbw: FfiConverterBool.read(from: &buf), 
                 viewMode: FfiConverterString.read(from: &buf), 
                 scrollDirection: FfiConverterString.read(from: &buf), 
-                lastScreenWasMushaf: FfiConverterBool.read(from: &buf)
+                lastScreenWasMushaf: FfiConverterBool.read(from: &buf), 
+                recitationCheckTashkeel: FfiConverterBool.read(from: &buf), 
+                recitationCheckTajweed: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -17582,6 +17629,8 @@ public struct FfiConverterTypeFfiAppSettingsSnapshot: FfiConverterRustBuffer {
         FfiConverterString.write(value.viewMode, into: &buf)
         FfiConverterString.write(value.scrollDirection, into: &buf)
         FfiConverterBool.write(value.lastScreenWasMushaf, into: &buf)
+        FfiConverterBool.write(value.recitationCheckTashkeel, into: &buf)
+        FfiConverterBool.write(value.recitationCheckTajweed, into: &buf)
     }
 }
 
@@ -63359,6 +63408,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v1_bundle() != 47905) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v5_bundle() != 47892) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_translation() != 9086) {

@@ -11,6 +11,8 @@ import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import type {FlagKind, ShownFlag} from '@/services/recitation/flags';
 import {recitationLogDatabase} from '@/services/recitation/RecitationLogDatabase';
+import {explainMark} from '@/services/recitation/v1/pronunciation';
+import type {MarkKind} from '@/services/recitation/wordMarks';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 import type {
   RecitationSummary,
@@ -36,13 +38,15 @@ const MARK_KEYS = {
   missed: 'recitationSummary.markKinds.missed',
   wrong: 'recitationSummary.markKinds.wrong',
   added: 'recitationSummary.markKinds.added',
+  tashkeel: 'recitationSummary.markKinds.tashkeel',
+  tajweed: 'recitationSummary.markKinds.tajweed',
   corrected: 'recitationSummary.markKinds.corrected',
-} as const;
+} as const satisfies Record<MarkKind | 'corrected', string>;
 
 function markMessageKey(mark: RecitationSummaryMark) {
-  return mark.status === 'corrected'
-    ? MARK_KEYS.corrected
-    : MARK_KEYS[mark.kind];
+  if (mark.status === 'corrected') return MARK_KEYS.corrected;
+  const explained = explainMark(mark);
+  return explained ? explained.textKey : MARK_KEYS[mark.kind];
 }
 
 function surahName(surah: number): string {
@@ -138,11 +142,29 @@ export const RecitationSummarySheet = (
         {marks.map(mark => {
           const ref = recitationMarkRef(mark, mark.word);
           const where = t(ref.key, ref.values);
+          const explained = explainMark(mark);
           return (
             <View
-              key={`${mark.surah}:${mark.ayah}:${mark.word}:${mark.kind}`}
+              key={`${mark.surah}:${mark.ayah}:${mark.word}:${mark.kind}:${mark.errorClass ?? ''}`}
               style={styles.row}>
-              <Text style={styles.ref}>{where}</Text>
+              <View style={styles.rowHeader}>
+                <Text style={styles.ref}>{where}</Text>
+                {explained ? (
+                  <Text
+                    style={[
+                      styles.markTag,
+                      explained.badge === 'beta'
+                        ? styles.markTagBeta
+                        : styles.markTagAlpha,
+                    ]}>
+                    {`${t(explained.labelKey)} · ${t(
+                      explained.badge === 'beta'
+                        ? 'recitationMistake.betaTag'
+                        : 'recitationMistake.alphaTag',
+                    )}`}
+                  </Text>
+                ) : null}
+              </View>
               <Text style={styles.message}>{t(markMessageKey(mark))}</Text>
               <View style={styles.actions}>
                 <Action
@@ -306,6 +328,23 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.text,
+    },
+    rowHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: moderateScale(6),
+    },
+    markTag: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+    },
+    markTagBeta: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    markTagAlpha: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
     },
     message: {
       fontSize: moderateScale(14),

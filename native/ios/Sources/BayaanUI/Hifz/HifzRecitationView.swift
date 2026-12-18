@@ -204,7 +204,7 @@ public struct HifzRecitationView: View {
                 controller.openModelDownloadSheet()
             } label: {
                 BayaanSheetVectorIcon(
-                    modelState.isV1BundleReady ? .featherInfo : .featherDownload,
+                    controller.isActiveModelBundleReady ? .featherInfo : .featherDownload,
                     size: BayaanScale.ms(18),
                     color: palette.textPrimary
                 )

@@ -359,6 +359,20 @@ public final class AppSettingsStore {
         }
     }
 
+    public var recitationCheckTashkeel: Bool {
+        didSet {
+            guard !isHydrating else { return }
+            persist(AppSettingsPatchModel(recitationCheckTashkeel: recitationCheckTashkeel))
+        }
+    }
+
+    public var recitationCheckTajweed: Bool {
+        didSet {
+            guard !isHydrating else { return }
+            persist(AppSettingsPatchModel(recitationCheckTajweed: recitationCheckTajweed))
+        }
+    }
+
     public var recitationMistakeHaptics: Bool {
         didSet {
             guard !isHydrating else { return }
@@ -513,6 +527,8 @@ public final class AppSettingsStore {
         self.wbwEnabled = snapshot.showWbw
         self.recitationHideText = snapshot.recitationHideText
         self.recitationCheckMistakes = snapshot.recitationCheckMistakes
+        self.recitationCheckTashkeel = snapshot.recitationCheckTashkeel
+        self.recitationCheckTajweed = snapshot.recitationCheckTajweed
         self.recitationMistakeHaptics = snapshot.recitationMistakeHaptics
         self.hapticsEnabled = snapshot.hapticsEnabled
         self.analyticsConsent = snapshot.analyticsConsent
@@ -950,6 +966,8 @@ public final class AppSettingsStore {
         if wbwEnabled != snapshot.showWbw { wbwEnabled = snapshot.showWbw }
         if recitationHideText != snapshot.recitationHideText { recitationHideText = snapshot.recitationHideText }
         if recitationCheckMistakes != snapshot.recitationCheckMistakes { recitationCheckMistakes = snapshot.recitationCheckMistakes }
+        if recitationCheckTashkeel != snapshot.recitationCheckTashkeel { recitationCheckTashkeel = snapshot.recitationCheckTashkeel }
+        if recitationCheckTajweed != snapshot.recitationCheckTajweed { recitationCheckTajweed = snapshot.recitationCheckTajweed }
         if recitationMistakeHaptics != snapshot.recitationMistakeHaptics { recitationMistakeHaptics = snapshot.recitationMistakeHaptics }
         if hapticsEnabled != snapshot.hapticsEnabled { hapticsEnabled = snapshot.hapticsEnabled }
         if analyticsConsent != snapshot.analyticsConsent { analyticsConsent = snapshot.analyticsConsent }

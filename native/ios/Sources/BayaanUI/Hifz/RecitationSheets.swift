@@ -15,8 +15,8 @@ private func recitationFootnoteText(
         "sheets:recitationSummary.footnote",
         engine: engine,
         language: language,
-        en: "These are possible slips the phone heard. It does not check tajweed or harakat; a teacher does.",
-        ar: "هذه مواضع محتملة سمعها الهاتف. لا يتحقق من التجويد أو الحركات، فذلك عند المعلّم."
+        en: "These are possible slips the phone heard. Tashkeel (Beta) and Tajweed (Alpha) are experimental; a teacher is always the authority.",
+        ar: "هذه مواضع محتملة سمعها الهاتف. فحص التشكيل (تجريبي) والتجويد (أوّلي) في مرحلة التطوير، والمعلم هو المرجع دائمًا."
     )
 }
 
@@ -142,7 +142,8 @@ public struct RecitationIntroSheetView: View {
 
     private var introPoints: [IntroPoint] {
         let eng = resolvedEngine
-        let sizeStr = RecitationL10n.formatNumber(HifzModelArtifact.v1TotalDownloadMB, engine: eng, language: language)
+        let downloadMB = controller.modelManager.v5Tier.downloadMB
+        let sizeStr = RecitationL10n.formatNumber(downloadMB, engine: eng, language: language)
         return [
             IntroPoint(
                 id: "follows",
@@ -185,8 +186,8 @@ public struct RecitationIntroSheetView: View {
                     "sheets:recitationIntro.hafs",
                     engine: eng,
                     language: language,
-                    en: "Follows Hafs recitation. It finds your place; it does not check tajweed.",
-                    ar: "يتابع التلاوة برواية حفص. يحدّد موضعك ولا يقيّم التجويد."
+                    en: "Follows Hafs recitation and checks memorization. Optional Tashkeel (Beta) and Tajweed (Alpha) checks can be turned on in settings; a teacher is always the authority.",
+                    ar: "يتابع التلاوة برواية حفص ويتحقّق من الحفظ. يمكن تفعيل فحص التشكيل (تجريبي) والتجويد (أوّلي) من الإعدادات؛ والمعلم هو المرجع دائمًا."
                 )
             ),
         ]
@@ -195,7 +196,7 @@ public struct RecitationIntroSheetView: View {
     public var body: some View {
         let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let modelState = controller.modelManager.state
-        let isReady = modelState.isV1BundleReady
+        let isReady = controller.isActiveModelBundleReady
         let eng = resolvedEngine
 
         BayaanActionSheetContainer(
@@ -248,7 +249,10 @@ public struct RecitationIntroSheetView: View {
         isReady: Bool
     ) -> some View {
         let eng = resolvedEngine
-        let pctStr = RecitationL10n.formatNumber(Int((modelState.overallFraction * 100).rounded()), engine: eng, language: language)
+        let fraction = controller.usesTilawaV5Engine
+            ? modelState.v5OverallFraction(for: controller.modelManager.v5Tier)
+            : modelState.overallFraction
+        let pctStr = RecitationL10n.formatNumber(Int((fraction * 100).rounded()), engine: eng, language: language)
         return VStack(alignment: .leading, spacing: BayaanScale.ms(16)) {
             ForEach(introPoints) { point in
                 HStack(alignment: .top, spacing: BayaanScale.ms(12)) {
@@ -435,8 +439,22 @@ public struct RecitationMistakeSheetView: View {
         engine ?? controller?.appEngine
     }
 
+    private var v5Explanation: TilawaV5Pronunciation.Explanation? {
+        TilawaV5Pronunciation.explain(
+            errorClass: mark.errorClass,
+            status: mark.status,
+            expected: mark.expected,
+            observed: mark.observed,
+            engine: resolvedEngine,
+            language: language
+        )
+    }
+
     private var headlineText: String {
-        RecitationL10n.markKindMessage(
+        if let explained = v5Explanation {
+            return explained.text
+        }
+        return RecitationL10n.markKindMessage(
             kind: mark.kind,
             status: mark.status,
             engine: resolvedEngine,
@@ -468,7 +486,20 @@ public struct RecitationMistakeSheetView: View {
         ) {
             VStack(spacing: 0) {
                 // Header (`RecitationMistakeSheet.tsx:114-117,259-277`)
-                VStack(spacing: BayaanScale.ms(4)) {
+                VStack(spacing: BayaanScale.ms(6)) {
+                    if let explained = v5Explanation {
+                        let accent = HifzStudioPalette.markColor(for: mark.kind, isDark: theme.isDarkMode)
+                        Text(explained.badgePillText(engine: eng, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .semibold, language: language))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, BayaanScale.ms(10))
+                            .padding(.vertical, BayaanScale.vs(3))
+                            .background(
+                                accent.opacity(theme.isDarkMode ? 0.18 : 0.12),
+                                in: Capsule()
+                            )
+                            .accessibilityIdentifier("recitation_mistake_category_badge")
+                    }
                     Text(headlineText)
                         .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
                         .foregroundStyle(palette.textPrimary)
@@ -973,13 +1004,35 @@ public struct RecitationSummarySheetView: View {
                 engine: eng,
                 language: language
             )
+            let explained = TilawaV5Pronunciation.explain(
+                errorClass: mark.errorClass,
+                status: mark.status,
+                expected: mark.expected,
+                observed: mark.observed,
+                engine: eng,
+                language: language
+            )
             VStack(alignment: .leading, spacing: BayaanScale.ms(4)) {
-                Text(whereText)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
-                    .foregroundStyle(palette.textPrimary)
-                    .multilineTextAlignment(.leading)
+                HStack(spacing: BayaanScale.ms(8)) {
+                    Text(whereText)
+                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .semibold, language: language))
+                        .foregroundStyle(palette.textPrimary)
+                        .multilineTextAlignment(.leading)
+                    if let explained {
+                        let accent = HifzStudioPalette.markColor(for: mark.kind, isDark: theme.isDarkMode)
+                        Text(explained.badgePillText(engine: eng, language: language))
+                            .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: language))
+                            .foregroundStyle(accent)
+                            .padding(.horizontal, BayaanScale.ms(8))
+                            .padding(.vertical, BayaanScale.vs(2))
+                            .background(
+                                accent.opacity(theme.isDarkMode ? 0.18 : 0.12),
+                                in: Capsule()
+                            )
+                    }
+                }
                 Text(
-                    RecitationL10n.markKindMessage(
+                    explained?.text ?? RecitationL10n.markKindMessage(
                         kind: mark.kind,
                         status: mark.status,
                         engine: eng,
@@ -1433,7 +1486,7 @@ public struct RecitationPracticeSheetView: View {
             }
         }
         .onAppear {
-            let isReady = controller.modelManager.refresh().isV1BundleReady
+            let isReady = controller.refreshActiveModelBundleReady()
             let action = Self.resolveInitialAction(autoStart: autoStart, isV1BundleReady: isReady)
             switch action {
             case .autoStartListening:
@@ -1660,8 +1713,8 @@ public struct RecitationPracticeSheetView: View {
             }
 
         case .idle:
-            if askDownloadFirst || !controller.modelManager.state.isV1BundleReady {
-                let sizeStr = RecitationL10n.formatNumber(HifzModelArtifact.v1TotalDownloadMB, engine: eng, language: language)
+            if askDownloadFirst || !controller.isActiveModelBundleReady {
+                let sizeStr = RecitationL10n.formatNumber(controller.activeBundleDownloadMB, engine: eng, language: language)
                 let downloadSentence = RecitationL10n.tr(
                     "sheets:recitationIntro.download",
                     params: [TranslationParam(key: "size", value: sizeStr)],
@@ -2035,7 +2088,7 @@ public struct WhichAyahSheetView: View {
             }
         }
         .onAppear {
-            let needs = controller.modelManager.needsDownload(includeSecondLook: true)
+            let needs = !controller.refreshActiveModelBundleReady()
             askDownloadFirst = needs
             if !needs {
                 controller.startWhichAyah()
@@ -2051,7 +2104,7 @@ public struct WhichAyahSheetView: View {
 
     private var introBody: some View {
         let eng = resolvedEngine
-        let sizeStr = RecitationL10n.formatNumber(HifzModelArtifact.v1TotalDownloadMB, engine: eng, language: language)
+        let sizeStr = RecitationL10n.formatNumber(controller.activeBundleDownloadMB, engine: eng, language: language)
 
         return VStack(spacing: BayaanScale.ms(18)) {
             VStack(spacing: BayaanScale.ms(14)) {

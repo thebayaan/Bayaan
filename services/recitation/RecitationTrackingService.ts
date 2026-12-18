@@ -85,6 +85,7 @@ import {flagKey, shownFlags, toShownFlag, type ShownFlag} from './flags';
 import {debugTakeSave, debugTakeStart, trace} from './debugTake';
 import type {V1Engine} from './v1/engine';
 import type {V1Shown} from './v1/marks';
+import {buildPronunciationConfig} from './v1/pronunciation';
 import {
   dismissV1,
   endV1Take,
@@ -937,7 +938,8 @@ function onUpdate(update: SessionUpdate): void {
         `take started (text ${memo.hidden ? 'hidden' : 'shown'}, checking ${memo.check ? 'on' : 'off'})`,
       );
       loadDismissed(memo);
-      if (SECOND_LOOK_ENABLED && memo.check) {
+      const activeV1 = v1Engine();
+      if (SECOND_LOOK_ENABLED && memo.check && !activeV1) {
         prepareSecondLook();
         startCheckTake(
           checkHost,
@@ -946,10 +948,11 @@ function onUpdate(update: SessionUpdate): void {
         );
       }
       v1Final = null;
-      if (memo.check && v1Engine()) {
+      if (memo.check && activeV1) {
+        const settings = useMushafSettingsStore.getState();
         startV1Take(v1Host);
         trace(
-          'Tilawa 1.0 preview: each of its marks is checked before it shows',
+          `Tilawa v5: direct confirmation (tashkeel=${Boolean(settings.recitationCheckTashkeel)}, tajweed=${Boolean(settings.recitationCheckTajweed)})`,
         );
       }
       analyticsService.trackRecitationTrackingStarted({
@@ -1066,6 +1069,10 @@ const handlers: SessionHandlers = {
           word: hafsWordPosition(m.surah, m.ayah, m.word, m.totalWords),
           kind: m.kind,
           status: m.status === 'corrected' ? 'corrected' : 'mistake',
+          ...(m.errorClass !== undefined ? {errorClass: m.errorClass} : {}),
+          ...(m.expected !== undefined ? {expected: m.expected} : {}),
+          ...(m.observed !== undefined ? {observed: m.observed} : {}),
+          ...(m.madd !== undefined ? {madd: m.madd} : {}),
         }));
         if (record.ayat.length > 0 || flags.length > 0 || marks.length > 0) {
           setState({
@@ -1101,11 +1108,19 @@ export async function startRecitationTracking(
   takeHint = hint;
   takePage = new Set(pageVerseKeys);
   setState({...RECITATION_TRACKING_IDLE, status: 'loading'});
+  const settings = useMushafSettingsStore.getState();
+  const pronunciation = settings.recitationCheckMistakes
+    ? buildPronunciationConfig({
+        tashkeel: Boolean(settings.recitationCheckTashkeel),
+        tajweed: Boolean(settings.recitationCheckTajweed),
+      })
+    : false;
   await startSession(
     {
       purpose: 'follow',
       hint,
-      engine: useMushafSettingsStore.getState().recitationEngine ?? 'v1',
+      engine: settings.recitationEngine ?? 'v1',
+      pronunciation,
     },
     handlers,
   );

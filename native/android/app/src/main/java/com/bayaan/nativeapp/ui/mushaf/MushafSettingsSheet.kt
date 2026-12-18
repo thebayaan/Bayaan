@@ -139,8 +139,12 @@ fun MushafSettingsSheet(
     onSelectAppearanceMode: (AppearanceMode) -> Unit = {},
     isPlayerContext: Boolean = false,
     recitationCheckMistakes: Boolean = true,
+    recitationCheckTashkeel: Boolean = false,
+    recitationCheckTajweed: Boolean = false,
     recitationMistakeHaptics: Boolean = true,
     onSetRecitationCheckMistakes: (Boolean) -> Unit = {},
+    onSetRecitationCheckTashkeel: (Boolean) -> Unit = {},
+    onSetRecitationCheckTajweed: (Boolean) -> Unit = {},
     onSetRecitationMistakeHaptics: (Boolean) -> Unit = {},
 ) {
     val strings = LocalBayaanStrings.current
@@ -589,6 +593,40 @@ fun MushafSettingsSheet(
                                         onCheckedChange = onSetRecitationCheckMistakes,
                                     )
                                     if (recitationCheckMistakes) {
+                                        HorizontalDivider(color = themeSpec.hairlineDivider)
+                                        SettingsSwitchRow(
+                                            title = strings.get(
+                                                "settings:mushafSettings.recitation.tashkeelLabel",
+                                                fallback = "Check tashkeel (harakat)",
+                                            ) + " · " + strings.get(
+                                                "settings:mushafSettings.recitation.betaBadge",
+                                                fallback = "BETA",
+                                            ),
+                                            subtitle = strings.get(
+                                                "settings:mushafSettings.recitation.tashkeelHelper",
+                                                fallback = "Marks vowel and shadda differences in amber. Experimental — a teacher is always the authority.",
+                                            ),
+                                            checked = recitationCheckTashkeel,
+                                            themeSpec = themeSpec,
+                                            onCheckedChange = onSetRecitationCheckTashkeel,
+                                        )
+                                        HorizontalDivider(color = themeSpec.hairlineDivider)
+                                        SettingsSwitchRow(
+                                            title = strings.get(
+                                                "settings:mushafSettings.recitation.tajweedLabel",
+                                                fallback = "Check tajweed & letters",
+                                            ) + " · " + strings.get(
+                                                "settings:mushafSettings.recitation.alphaBadge",
+                                                fallback = "ALPHA",
+                                            ),
+                                            subtitle = strings.get(
+                                                "settings:mushafSettings.recitation.tajweedHelper",
+                                                fallback = "Marks madd, ghunna, qalqalah, tafkheem, and letter articulation in blue. Early preview — expect false positives.",
+                                            ),
+                                            checked = recitationCheckTajweed,
+                                            themeSpec = themeSpec,
+                                            onCheckedChange = onSetRecitationCheckTajweed,
+                                        )
                                         HorizontalDivider(color = themeSpec.hairlineDivider)
                                         SettingsSwitchRow(
                                             title = strings.get(

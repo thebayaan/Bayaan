@@ -138,7 +138,7 @@ describe('RecitationSummarySheet', () => {
     expect(shown).toContain('You may have skipped this ayah.');
     expect(shown).toContain('A word here may have been skipped.');
     expect(shown).toContain(
-      'These are possible slips the phone heard. It does not check tajweed or harakat; a teacher does.',
+      'These are possible slips the phone heard. Tashkeel (Beta) and Tajweed (Alpha) are experimental; a teacher is always the authority.',
     );
   });
 
@@ -244,6 +244,38 @@ describe('RecitationSummarySheet', () => {
       await buttons(r, 'Show')[0].props.onPress();
     });
     expect(mockNavigate).toHaveBeenCalledWith({page: 293, verseKey: '18:3'});
+  });
+
+  it('lists Tashkeel (Beta) and Tajweed (Alpha) marks with class badges and explanations', async () => {
+    const r = await render({
+      ...SUMMARY,
+      flags: [],
+      marks: [
+        {
+          surah: 18,
+          ayah: 3,
+          word: 2,
+          kind: 'tashkeel',
+          status: 'mistake',
+          errorClass: 'missing_shadda',
+        },
+        {
+          surah: 18,
+          ayah: 4,
+          word: 5,
+          kind: 'tajweed',
+          status: 'mistake',
+          errorClass: 'ghunna',
+        },
+      ],
+    });
+    const shown = texts(r);
+    expect(shown).toContain('Shadda · Beta');
+    expect(shown).toContain('A doubled letter (shadda) sounded shortened here.');
+    expect(shown).toContain('Ghunna · Alpha');
+    expect(shown).toContain(
+      'Hold the nasal sound (ghunna) a little longer here.',
+    );
   });
 
   it('keeps the sheet drag off Done, and the list scrolling from the rows', async () => {

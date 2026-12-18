@@ -521,11 +521,12 @@ dependencies {
     // Baseline Profile & Jetpack Macrobenchmark CompilationMode.Partial receiver (A12 Section 2)
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
-    // Opt-in ONNX Runtime Android (16 KB aligned 1.24.3):
+    // Opt-in ONNX Runtime + Tilawa v5 Android (16 KB aligned):
     // Excluded by default (RECITATION_AVAILABLE = false on Android production Release) so Release APK/AAB
-    // carries ZERO unused ~18 MB libonnxruntime.so bloat.
+    // carries ZERO unused libonnxruntime.so / Tilawa QuickJS bloat.
     if (enableAndroidRecitation) {
         implementation(libs.onnxruntime.android)
+        implementation(libs.tilawa.android)
     }
 
     // JVM Unit, Live-JNI, Robolectric 4.16.1 & Roborazzi 1.59.0 Snapshot Testing

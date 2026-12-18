@@ -1375,11 +1375,11 @@ final class DataAndScreensTests: XCTestCase {
         let (engine, tempDir) = try openHydratedTestEngine(prefix: "bayaan_m8_live_ffi")
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        // 1. i18n Parity: 1,786 EN / 1,966 AR keys + RTL + digit localization & Latin letter-spacing.
+        // 1. i18n Parity: 1,835 EN / 2,015 AR keys + RTL + digit localization & Latin letter-spacing.
         let parityReports = try engine.auditBundledEnArParity()
         XCTAssertEqual(parityReports.count, 8, "Expected all 8 canonical i18n namespaces")
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1786)
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 1966)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1835)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 2015)
         XCTAssertTrue(parityReports.allSatisfy(\.isClean), "EN/AR i18n parity audit must have 0 errors")
         XCTAssertEqual(engine.shippedIosLanguages(), [.en, .ar])
 

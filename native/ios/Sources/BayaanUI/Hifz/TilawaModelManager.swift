@@ -58,6 +58,28 @@ public struct ModelManagerState: Equatable, Sendable {
         isCoreReady && isJudgeReady
     }
 
+    /// True when the device-tiered Tilawa v5 bundle (`ref-v3` 2.5.1 + `v3-{full|lite}` + V5 verifier)
+    /// is verified on disk (79 MB full / 36 MB lite; no legacy `secondLook` required).
+    public func isV5BundleReady(for tier: TilawaV5Tier = TilawaV5Tier.resolve()) -> Bool {
+        HifzModelArtifact.v5BundleArtifacts(for: tier).allSatisfy { artifacts[$0]?.status == .ready }
+    }
+
+    public var isV5Ready: Bool {
+        isV5BundleReady(for: TilawaV5Tier.resolve())
+    }
+
+    /// Overall download fraction across the Tilawa v5 bundle for `tier`.
+    public func v5OverallFraction(for tier: TilawaV5Tier = TilawaV5Tier.resolve()) -> Double {
+        let targets = HifzModelArtifact.v5BundleArtifacts(for: tier)
+        let total = targets.reduce(Int64(0)) { $0 + $1.expectedBytes }
+        guard total > 0 else { return 0 }
+        let done = targets.reduce(Int64(0)) { acc, art in
+            guard let item = artifacts[art] else { return acc }
+            return acc + (item.status == .ready ? item.totalBytes : item.bytesDownloaded)
+        }
+        return min(max(Double(done) / Double(total), 0), 1)
+    }
+
     public var installedBytes: Int64 {
         artifacts.values
             .filter { $0.status == .ready }
@@ -194,6 +216,7 @@ public enum TilawaDownloadError: Error, LocalizedError, Sendable {
 public final class TilawaModelManager {
     public let documentsDirectory: URL
     public let modelsDirectory: URL
+    public let v5Tier: TilawaV5Tier
     private let downloadExecutor: BayaanDownloadExecutor?
     private let engine: (any BayaanEngineProtocol)?
     private let customDownloader: (any ArtifactDownloading)?
@@ -212,8 +235,10 @@ public final class TilawaModelManager {
         documentsDirectory: URL? = nil,
         modelsDirectory: URL? = nil,
         downloader: (any ArtifactDownloading)? = nil,
-        bundledAssetsRoot: URL? = nil
+        bundledAssetsRoot: URL? = nil,
+        v5Tier: TilawaV5Tier = TilawaV5Tier.resolve()
     ) {
+        self.v5Tier = v5Tier
         let fm = FileManager.default
         if let modelsDirectory {
             self.modelsDirectory = modelsDirectory
@@ -262,8 +287,20 @@ public final class TilawaModelManager {
 
     private func rustSpec(for artifact: HifzModelArtifact) -> DownloadSpecModel? {
         guard let engine else { return nil }
-        let plan = engine.downloadPlanTilawaV1Bundle(docsDir: documentsDirectory.path, includeSecondLook: true)
-        return plan.specs.first(where: { $0.taskId == artifact.rawValue })
+        switch artifact {
+        case .tilawaV5Reference, .tilawaV3Full, .tilawaV3Lite, .tilawaV5Verifier:
+            let fullTier = artifact == .tilawaV3Lite ? false : v5Tier.isFullTier
+            let plan = engine.downloadPlanTilawaV5Bundle(docsDir: documentsDirectory.path, fullTier: fullTier)
+            return plan.specs.first(where: { $0.taskId == artifact.rawValue })
+        case .tilawaV2Reference, .tilawaV2Full, .secondLookJudge:
+            let plan = engine.downloadPlanTilawaV1Bundle(docsDir: documentsDirectory.path, includeSecondLook: true)
+            return plan.specs.first(where: { $0.taskId == artifact.rawValue })
+        }
+    }
+
+    /// Returns `true` when any required Tilawa v5 artifact for this device's RAM tier is missing or corrupt.
+    public func needsV5Download() -> Bool {
+        !refresh().isV5BundleReady(for: v5Tier)
     }
 
     /// Returns `true` when any required offline artifact is missing or corrupt on disk.
@@ -313,6 +350,64 @@ public final class TilawaModelManager {
         state.isDownloading = false
         state.activeArtifact = nil
         _ = refresh()
+    }
+
+    /// Downloads, verifies SHA-256 + byte length, and atomically installs the device-tiered
+    /// Tilawa v5 offline bundle (`ref-v3.json` 2.5.1 + `tilawa-v3-{full|lite}` + V5 word verifier;
+    /// 79 MB full / 36 MB lite; zero `secondLook` download). Cleans up legacy v2 model automatically.
+    public func ensureV5Models() async -> Result<Void, Error> {
+        if let existingTask = activeDownloadTask {
+            return await existingTask.value
+        }
+
+        let targets = HifzModelArtifact.v5BundleArtifacts(for: v5Tier)
+
+        do {
+            _ = try ensureBackupExcludedDirectories()
+        } catch {
+            state.lastError = error.localizedDescription
+            return .failure(error)
+        }
+
+        let disk = refresh()
+        if disk.isV5BundleReady(for: v5Tier) {
+            return .success(())
+        }
+
+        state.isDownloading = true
+        state.lastError = nil
+        activeDownloadGeneration &+= 1
+        let myGen = activeDownloadGeneration
+        activeDownloadIncludesJudge = false
+
+        let task = Task<Result<Void, Error>, Never> { @MainActor [weak self] in
+            guard let self else { return .failure(CancellationError()) }
+            let result: Result<Void, Error>
+            if let executor = self.downloadExecutor, self.customDownloader == nil {
+                let plan = executor.engine.downloadPlanTilawaV5Bundle(
+                    docsDir: self.documentsDirectory.path,
+                    fullTier: self.v5Tier.isFullTier
+                )
+                result = await self.downloadViaRustExecutorPlan(executor: executor, targets: targets, plan: plan)
+            } else {
+                result = await self.downloadSequentially(targets: targets)
+            }
+            if case .success = result {
+                // Best-effort cleanup of superseded legacy v2 model file.
+                try? FileManager.default.removeItem(at: self.fileURL(for: .tilawaV2Full))
+                _ = self.refresh()
+            }
+            return result
+        }
+        activeDownloadTask = task
+        let result = await task.value
+        if activeDownloadGeneration == myGen {
+            activeDownloadTask = nil
+            activeDownloadIncludesJudge = false
+            state.isDownloading = false
+            state.activeArtifact = nil
+        }
+        return result
     }
 
     /// Downloads, verifies SHA-256 + byte length, and atomically installs required Tilawa `v1`
@@ -430,6 +525,14 @@ public final class TilawaModelManager {
             docsDir: documentsDirectory.path,
             includeSecondLook: includeJudge
         )
+        return await downloadViaRustExecutorPlan(executor: executor, targets: targets, plan: plan)
+    }
+
+    private func downloadViaRustExecutorPlan(
+        executor: BayaanDownloadExecutor,
+        targets: [HifzModelArtifact],
+        plan: DownloadPlanModel
+    ) async -> Result<Void, Error> {
 
         // Filter to specs not yet valid on disk.
         var pendingSpecs: [(HifzModelArtifact, DownloadSpecModel)] = []

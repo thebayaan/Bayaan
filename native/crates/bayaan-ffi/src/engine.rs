@@ -62,19 +62,21 @@ use bayaan_content::{
     AVAILABLE_TAFASEER, AdhkarEngine, DownloadCoordinator, PROTECTED_CACHE_ENTRIES,
     QcfFontCacheVariant, QcfFontManager, RECITER_MERGES, ReciterCatalog, ReciterFilter,
     SYSTEM_PLAYLISTS, TILAWA_SECOND_LOOK_SPEC, TILAWA_V0_MODEL_SPEC, TILAWA_V0_REFERENCE_SPEC,
-    TILAWA_V1_MODEL_SPEC, TILAWA_V1_REFERENCE_SPEC, TafseerEditionMeta, TafseerEngine,
-    TafseerVerseInput, TranslationEditionMeta, TranslationEngine, TranslationVerseInput,
-    build_reciters_api_page_url, build_surah_audio_url as content_build_surah_audio_url,
-    canonical_reciter_id, catalog_api_sync_plan, catalog_has_newer_version, catalog_poll_plan,
-    commit_staged_qcf_font, default_active_tafseer, default_active_translations,
-    direction_for_language, is_qcf_page_ready_on_disk, parse_backend_killswitch_http_response,
+    TILAWA_V1_MODEL_SPEC, TILAWA_V1_REFERENCE_SPEC, TILAWA_V3_FULL_MODEL_SPEC,
+    TILAWA_V3_LITE_MODEL_SPEC, TILAWA_V5_REFERENCE_SPEC, TILAWA_V5_VERIFIER_SPEC,
+    TafseerEditionMeta, TafseerEngine, TafseerVerseInput, TranslationEditionMeta,
+    TranslationEngine, TranslationVerseInput, build_reciters_api_page_url,
+    build_surah_audio_url as content_build_surah_audio_url, canonical_reciter_id,
+    catalog_api_sync_plan, catalog_has_newer_version, catalog_poll_plan, commit_staged_qcf_font,
+    default_active_tafseer, default_active_translations, direction_for_language,
+    is_qcf_page_ready_on_disk, parse_backend_killswitch_http_response,
     parse_catalog_version_poll_decision, parse_reciters_api_next_page, part_staging_path,
     pending_recommended_downloads, plan_legacy_qcf_cleanup, plan_qcf_font_batch,
     plan_qcf_font_download, plan_surah_download, plan_tafseer_chapter_download,
-    plan_tilawa_asset_download, plan_tilawa_v1_bundle, plan_translation_download,
-    qcf_font_path_for_page as content_qcf_font_path_for_page, qcf_v4_cdn_url, qcf_v4_relative_path,
-    recommended_content_for_language, sweep_legacy_qcf_fonts, timestamps_cdn_url,
-    wbw_word_audio_url,
+    plan_tilawa_asset_download, plan_tilawa_v1_bundle, plan_tilawa_v5_bundle,
+    plan_translation_download, qcf_font_path_for_page as content_qcf_font_path_for_page,
+    qcf_v4_cdn_url, qcf_v4_relative_path, recommended_content_for_language, sweep_legacy_qcf_fonts,
+    timestamps_cdn_url, wbw_word_audio_url,
 };
 use bayaan_db::{
     CATALOG_LAST_SEEN_VERSION_KEY, DownloadedSurah, IrabDb, LocalTimestampCacheDb, RawAyahTiming,
@@ -5346,6 +5348,48 @@ impl BayaanEngine {
     ) -> Result<DownloadPlan, BayaanError> {
         let docs = Path::new(&docs_dir);
         match model_id.trim().to_ascii_lowercase().as_str() {
+            "v5" | "v5-full" | "v5_full" => Ok(plan_tilawa_v5_bundle(docs, true)),
+            "v5-lite" | "v5_lite" => Ok(plan_tilawa_v5_bundle(docs, false)),
+            "tilawa-v3-full" => {
+                let spec = plan_tilawa_asset_download(docs, &TILAWA_V3_FULL_MODEL_SPEC);
+                Ok(DownloadPlan {
+                    plan_id: "plan:tilawa-v3-full".to_owned(),
+                    kind: spec.kind,
+                    total_expected_bytes: spec.expected_bytes,
+                    specs: vec![spec],
+                    legacy_cleanup_patterns: Vec::new(),
+                })
+            }
+            "tilawa-v3-lite" => {
+                let spec = plan_tilawa_asset_download(docs, &TILAWA_V3_LITE_MODEL_SPEC);
+                Ok(DownloadPlan {
+                    plan_id: "plan:tilawa-v3-lite".to_owned(),
+                    kind: spec.kind,
+                    total_expected_bytes: spec.expected_bytes,
+                    specs: vec![spec],
+                    legacy_cleanup_patterns: Vec::new(),
+                })
+            }
+            "tilawa-v5-verifier" => {
+                let spec = plan_tilawa_asset_download(docs, &TILAWA_V5_VERIFIER_SPEC);
+                Ok(DownloadPlan {
+                    plan_id: "plan:tilawa-v5-verifier".to_owned(),
+                    kind: spec.kind,
+                    total_expected_bytes: spec.expected_bytes,
+                    specs: vec![spec],
+                    legacy_cleanup_patterns: Vec::new(),
+                })
+            }
+            "tilawa-v5-reference" => {
+                let spec = plan_tilawa_asset_download(docs, &TILAWA_V5_REFERENCE_SPEC);
+                Ok(DownloadPlan {
+                    plan_id: "plan:tilawa-v5-reference".to_owned(),
+                    kind: spec.kind,
+                    total_expected_bytes: spec.expected_bytes,
+                    specs: vec![spec],
+                    legacy_cleanup_patterns: Vec::new(),
+                })
+            }
             "v1" => Ok(plan_tilawa_v1_bundle(docs, false)),
             "v1+second-look" | "v1_second_look" => Ok(plan_tilawa_v1_bundle(docs, true)),
             "tilawa-v1-model" | "v1-model" => {
@@ -5425,6 +5469,16 @@ impl BayaanEngine {
         include_second_look: bool,
     ) -> DownloadPlan {
         plan_tilawa_v1_bundle(Path::new(&docs_dir), include_second_look)
+    }
+
+    /// Plans the Tilawa v5 (`@tilawa/core@2.5.1`) bundle (`ref-v3.json`, RAM-tiered `full`/`lite`
+    /// v3 streaming model, and V5 word verifier; all MIT, zero `secondLook` download).
+    pub fn download_plan_tilawa_v5_bundle(
+        &self,
+        docs_dir: String,
+        full_tier: bool,
+    ) -> DownloadPlan {
+        plan_tilawa_v5_bundle(Path::new(&docs_dir), full_tier)
     }
 
     /// Plans an offline surah MP3 download by resolving the reciter's stream server from `ReciterCatalog`.
