@@ -311,9 +311,9 @@ Full architecture documentation: [docs/architecture/current-state.md](docs/archi
 
 ## Pull request workflow
 
-1. **Branch from `develop`**, never from `main`:
+1. **Branch from `main`**:
   ```bash
-   git checkout develop
+   git checkout main
    git pull
    git checkout -b feature/your-feature-name
   ```
@@ -329,7 +329,7 @@ Full architecture documentation: [docs/architecture/current-state.md](docs/archi
    npx tsc --noEmit
    # Test on iOS and Android
   ```
-4. **Open a PR targeting `develop`** with a clear description of what changed and why.
+4. **Open a PR targeting `main`** with a clear description of what changed and why.
 5. **Keep PRs focused** — one feature or fix per PR. Large scope changes are harder to review and more likely to introduce regressions.
 
 ### Commit message format

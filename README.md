@@ -176,7 +176,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before
 
 Key points:
 
-- Branch off `develop`, never `main`
+- Branch off `main` and open PRs targeting `main`
 - Run `npx prettier --write` and `npx tsc --noEmit` before submitting
 - Test on both iOS and Android
 

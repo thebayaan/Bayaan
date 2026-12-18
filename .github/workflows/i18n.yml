@@ -4,7 +4,7 @@ name: i18n
 # @ai-start
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -15,7 +15,7 @@ on:
       - 'data/mushaf/**'
       - 'native/**'
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
