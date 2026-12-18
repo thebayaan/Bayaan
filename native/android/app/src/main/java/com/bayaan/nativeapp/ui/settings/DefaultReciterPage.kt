@@ -1,0 +1,396 @@
+package com.bayaan.nativeapp.ui.settings
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.Reciter
+import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
+import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.RoundedArtwork
+import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Production Default Reciter picker matching `develop-ref/app/(tabs)/(d.settings)/default-reciter.tsx`.
+ *
+ * - Filters strictly to reciters offering a complete 114-surah recitation.
+ * - Uses Rust `BayaanEngine.rankReciters` for search ranking (zero duplicated Kotlin search).
+ * - Persists selected reciter & rewayat ID strictly via [RustSettingsBridge.setDefaultReciter].
+ */
+@Composable
+fun DefaultReciterPage(
+    repository: BayaanRepository,
+    bridge: RustSettingsBridge,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    hideBackButton: Boolean = false,
+    engine: BayaanEngine? = null,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    val context = LocalContext.current
+    val resolvedEngine = engine ?: bridge.engineOrNull()
+        ?: (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine
+    val strings = LocalBayaanStrings.current
+    val colors = Bayaan.colors
+    val bottomClearance = LocalFloatingChromeBottomPadding.current
+    val settings by bridge.state.collectAsState()
+    val prefs by repository.observePreferences().collectAsState()
+    val isArabic = strings.language == LanguageCode.AR
+
+    var allCompleteReciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
+    var filteredReciters by remember { mutableStateOf<List<Reciter>>(emptyList()) }
+    var localizedRewayahByName by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var loading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val selectedReciterId = settings.defaultReciterId?.takeIf { it.isNotBlank() }
+        ?: prefs.reciterId.takeIf { it.isNotBlank() }
+
+    LaunchedEffect(repository, resolvedEngine, isArabic) {
+        loading = allCompleteReciters.isEmpty()
+        val (reciters, rewayahLabels) = withContext(ioDispatcher) {
+            val complete = runCatching { repository.getReciters() }.getOrDefault(emptyList())
+                .filter { reciter ->
+                    reciter.rewayat.any { it.surahTotal >= TOTAL_SURAHS || it.surahList.size >= TOTAL_SURAHS }
+                }
+            val rawRewayahNames = complete.mapNotNull { it.primaryCompleteRewayah()?.name }.distinct()
+            val resolvedMap = rawRewayahNames.associateWith { rawName ->
+                val resolved = runCatching { resolvedEngine?.resolveRewayahSlug(rawName) }.getOrNull()
+                when {
+                    resolved == null -> rawName
+                    isArabic -> resolved.shortNameArabic.ifBlank { resolved.longNameArabic.ifBlank { rawName } }
+                    else -> resolved.shortNameEn.ifBlank { resolved.longNameEn.ifBlank { rawName } }
+                }
+            }
+            complete to resolvedMap
+        }
+        allCompleteReciters = reciters
+        localizedRewayahByName = rewayahLabels
+        if (searchQuery.isBlank()) {
+            filteredReciters = reciters
+        }
+        loading = false
+    }
+
+    LaunchedEffect(searchQuery, allCompleteReciters, resolvedEngine, isArabic) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
+            filteredReciters = allCompleteReciters
+        } else {
+            filteredReciters = withContext(ioDispatcher) {
+                val rankedIds = runCatching {
+                    resolvedEngine?.rankReciters(trimmed, 500u, null)?.map { it.reciterId }
+                }.getOrNull()
+                if (rankedIds != null) {
+                    val byId = allCompleteReciters.associateBy { it.id }
+                    rankedIds.mapNotNull { byId[it] }
+                } else {
+                    val needle = trimmed.lowercase()
+                    allCompleteReciters.filter { r ->
+                        r.name.lowercase().contains(needle) ||
+                            (r.nameArabic?.contains(trimmed) == true)
+                    }
+                }
+            }
+        }
+    }
+
+    val currentReciter = remember(allCompleteReciters, selectedReciterId) {
+        allCompleteReciters.firstOrNull { it.id == selectedReciterId }
+    }
+
+    SettingsSubPage(
+        title = strings.get("settings:layout.defaultReciter"),
+        onBack = onBack,
+        hideBackButton = hideBackButton,
+        scrollable = false,
+        modifier = modifier.testTag("settings_default_reciter_page"),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomClearance + 28.dp),
+        ) {
+            if (currentReciter != null) {
+                item(key = "current_reciter_card") {
+                    val displayName = currentReciter.localizedDisplayName(isArabic)
+                    val completeRewayah = currentReciter.primaryCompleteRewayah()
+                    Spacer(Modifier.height(14.dp))
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(SettingsTokens.CardRadiusPhone),
+                        color = SettingsTokens.cardFill(),
+                        border = BorderStroke(1.25.dp, colors.text(0.22f)),
+                        tonalElevation = 0.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RoundedArtwork(
+                                url = currentReciter.imageUrl,
+                                fallbackLabel = displayName,
+                                size = 72.dp,
+                                cornerRadius = 14.dp,
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    style = Bayaan.type.style(16f, FontWeight.SemiBold),
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (completeRewayah != null) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = localizedRewayahByName[completeRewayah.name] ?: completeRewayah.name,
+                                        style = Bayaan.type.style(12.5f, FontWeight.Normal),
+                                        color = colors.text(0.58f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = SettingsVectors.CheckCircle,
+                                contentDescription = null,
+                                tint = colors.readablePrimaryIcon,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "search_header") {
+                SettingsSectionHeader(strings.get("settings:defaultReciter.changeHeader"))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.text(0.06f),
+                    border = SettingsTokens.cardBorder(),
+                    tonalElevation = 0.dp,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = BayaanMushafIcons.Search,
+                            contentDescription = null,
+                            tint = colors.text(0.50f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = strings.get("settings:defaultReciter.searchPlaceholder"),
+                                    style = Bayaan.type.style(14.5f, FontWeight.Normal),
+                                    color = colors.text(0.45f),
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = Bayaan.type.style(14.5f, FontWeight.Normal).copy(color = colors.text),
+                                cursorBrush = SolidColor(colors.text),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("default_reciter_search_input"),
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(24.dp),
+                            ) {
+                                Icon(
+                                    imageVector = BayaanMushafIcons.Close,
+                                    contentDescription = strings.get("common:actions.clear"),
+                                    tint = colors.text(0.55f),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = strings.get("settings:defaultReciter.completeOnly"),
+                    style = Bayaan.type.style(12f, FontWeight.Normal),
+                    color = colors.text(0.50f),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
+            }
+
+            if (loading) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.text(0.65f),
+                        )
+                    }
+                }
+            } else if (filteredReciters.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = strings.get("settings:defaultReciter.noResults"),
+                        style = Bayaan.type.style(14f, FontWeight.Medium),
+                        color = colors.text(0.55f),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 24.dp),
+                    )
+                }
+            } else {
+                itemsIndexed(
+                    items = filteredReciters,
+                    key = { _, reciter -> reciter.id },
+                ) { idx, reciter ->
+                    val isSelected = reciter.id == selectedReciterId
+                    val displayName = reciter.localizedDisplayName(isArabic)
+                    val completeRewayah = reciter.primaryCompleteRewayah()
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(
+                                when {
+                                    filteredReciters.size == 1 -> RoundedCornerShape(SettingsTokens.CardRadiusPhone)
+                                    idx == 0 -> RoundedCornerShape(
+                                        topStart = SettingsTokens.CardRadiusPhone,
+                                        topEnd = SettingsTokens.CardRadiusPhone,
+                                    )
+                                    idx == filteredReciters.lastIndex -> RoundedCornerShape(
+                                        bottomStart = SettingsTokens.CardRadiusPhone,
+                                        bottomEnd = SettingsTokens.CardRadiusPhone,
+                                    )
+                                    else -> RoundedCornerShape(0.dp)
+                                },
+                            )
+                            .background(if (isSelected) colors.text(0.08f) else SettingsTokens.cardFill())
+                            .clickable(role = Role.RadioButton) {
+                                bridge.setDefaultReciter(reciter.id, completeRewayah?.id)
+                                if (!hideBackButton) {
+                                    onBack()
+                                }
+                            }
+                            .testTag("default_reciter_row_${reciter.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RoundedArtwork(
+                                url = reciter.imageUrl,
+                                fallbackLabel = displayName,
+                                size = 42.dp,
+                                cornerRadius = 8.dp,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayName,
+                                    style = Bayaan.type.style(14.5f, if (isSelected) FontWeight.SemiBold else FontWeight.Medium),
+                                    color = colors.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (completeRewayah != null) {
+                                    Text(
+                                        text = localizedRewayahByName[completeRewayah.name] ?: completeRewayah.name,
+                                        style = Bayaan.type.style(12f, FontWeight.Normal),
+                                        color = colors.text(0.55f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = SettingsVectors.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colors.readablePrimaryIcon,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                        if (idx < filteredReciters.lastIndex) {
+                            GroupedDivider(insetStart = 68.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Reciter.localizedDisplayName(isArabic: Boolean): String =
+    if (isArabic && !nameArabic.isNullOrBlank()) nameArabic else name
+
+private fun Reciter.primaryCompleteRewayah() =
+    rewayat.firstOrNull { it.surahTotal >= TOTAL_SURAHS || it.surahList.size >= TOTAL_SURAHS }
+        ?: rewayat.firstOrNull()

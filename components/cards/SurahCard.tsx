@@ -10,7 +10,7 @@ import {
   GestureResponderEvent,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale, verticalScale} from 'react-native-size-matters';
+import {moderateScale, verticalScale} from '@/utils/scale';
 import {surahGlyphMap} from '@/utils/surahGlyphMap';
 import Color from 'color';
 import {
@@ -26,8 +26,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {isCurrentSurahTrack} from '@/utils/currentSurahTrack'; // @ai
 import {Link} from 'expo-router';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+// @ai-start
+import {useSurahOptionsContext} from '@/components/sheets/options/SurahOptionsContext';
+import {useNativeOptionsMenu} from '@/components/sheets/options/OptionsMenu';
+// @ai-end
 
 import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {GradientText} from '@/components/GradientText';
@@ -124,45 +129,16 @@ export const SurahCard: React.FC<SurahCardProps> = ({
   // card-mode list ever grows large/unvirtualized). With boolean selectors,
   // zustand's Object.is equality only re-renders a card when ITS OWN
   // current/playing state flips.
-  const isCurrentTrack = usePlayerStore(state => {
-    const idx = state.queue.currentIndex;
-    const currentTrack =
-      idx >= 0 && idx < (state.queue.tracks?.length ?? 0)
-        ? state.queue.tracks[idx]
-        : null;
-    if (!reciterId || !currentTrack) return false;
-    const rewayatMatches =
-      rewayatId && currentTrack.rewayatId
-        ? rewayatId === currentTrack.rewayatId
-        : true;
-    return (
-      currentTrack.reciterId === reciterId &&
-      currentTrack.surahId === id.toString() &&
-      rewayatMatches
-    );
-  });
+  // @ai Both selectors share one check, so they cannot drift apart.
+  const isCurrentTrack = usePlayerStore(state =>
+    isCurrentSurahTrack(state.queue, reciterId, id, rewayatId),
+  );
 
   // Playing/buffering AND this card's track — used by the NowPlayingIndicator.
   const isCurrentlyPlaying = usePlayerStore(state => {
     const status = state.playback.state;
-    if ((status !== 'playing' && status !== 'buffering') || !reciterId) {
-      return false;
-    }
-    const idx = state.queue.currentIndex;
-    const currentTrack =
-      idx >= 0 && idx < (state.queue.tracks?.length ?? 0)
-        ? state.queue.tracks[idx]
-        : null;
-    if (!currentTrack) return false;
-    const rewayatMatches =
-      rewayatId && currentTrack.rewayatId
-        ? rewayatId === currentTrack.rewayatId
-        : true;
-    return (
-      currentTrack.reciterId === reciterId &&
-      currentTrack.surahId === id.toString() &&
-      rewayatMatches
-    );
+    if (status !== 'playing' && status !== 'buffering') return false;
+    return isCurrentSurahTrack(state.queue, reciterId, id, rewayatId); // @ai
   });
 
   // --- Conditional Animation Setup ---
@@ -319,6 +295,14 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       borderRadius: moderateScale(8),
       backgroundColor: Color(theme.colors.textSecondary).alpha(0.08).toString(),
     },
+    // @ai-start
+    optionsHitArea: {
+      top: -12,
+      bottom: -12,
+      left: -12,
+      right: -12,
+    },
+    // @ai-end
     nowPlayingContainer: {
       position: 'absolute',
       bottom: moderateScale(6),
@@ -329,6 +313,27 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       justifyContent: 'center',
     },
   });
+
+  // @ai-start
+  // Tablets open the options as a native menu from the ••• button.
+  const options = useSurahOptionsContext();
+  const optionsPayload =
+    onOptionsPress && options && SURAHS[id - 1]
+      ? options.build(SURAHS[id - 1], {reciterId, rewayatId})
+      : null;
+  const tapMenu = useNativeOptionsMenu('tap') && !!optionsPayload;
+  const optionsMenu =
+    tapMenu && options ? (
+      <options.Menu
+        payload={optionsPayload}
+        layout="overlay"
+        // Reaches past the small button toward a 44pt target (§7.1).
+        style={styles.optionsHitArea}
+        accessibilityLabel={t('surahItem.moreOptions')}>
+        <View />
+      </options.Menu>
+    ) : null;
+  // @ai-end
 
   const handleOptionsPressWrapper = (e: GestureResponderEvent) => {
     e.stopPropagation();
@@ -348,11 +353,6 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       onOptionsPress?.();
     }
   };
-
-  // Choose Touchable component based on animation prop
-  const TouchableComponent = enableAnimation
-    ? AnimatedTouchableOpacity
-    : TouchableOpacity;
 
   const cardContent = (
     <>
@@ -424,25 +424,29 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       {isCurrentTrack ? (
         <TouchableOpacity
           style={styles.nowPlayingContainer}
-          onPress={onOptionsPress ? handleOptionsPressWrapper : undefined}
+          onPress={
+            onOptionsPress && !tapMenu ? handleOptionsPressWrapper : undefined
+          }
           activeOpacity={0.7}>
           <NowPlayingIndicator
             isPlaying={isCurrentlyPlaying}
             barCount={3}
             surahId={id}
           />
+          {optionsMenu}
         </TouchableOpacity>
       ) : (
         onOptionsPress && (
           <TouchableOpacity
             style={styles.optionsButton}
-            onPress={handleOptionsPressWrapper}
+            onPress={tapMenu ? undefined : handleOptionsPressWrapper}
             activeOpacity={0.7}>
             <Feather
               name="more-horizontal"
               size={moderateScale(16)}
               color={theme.colors.textSecondary}
             />
+            {optionsMenu}
           </TouchableOpacity>
         )
       )}
@@ -504,13 +508,9 @@ export const SurahCard: React.FC<SurahCardProps> = ({
   }
 
   return (
-    <TouchableComponent
+    <AnimatedTouchableOpacity
       activeOpacity={1}
-      style={
-        enableAnimation
-          ? [styles.container, animatedStyle, style]
-          : [styles.container, style]
-      }
+      style={[styles.container, enableAnimation && animatedStyle, style]}
       onPress={handleCardPress}
       onLongPress={
         onLongPress || onOptionsPress ? handleLongPressWrapper : undefined
@@ -519,7 +519,7 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       onPressIn={enableAnimation ? handlePressIn : undefined}
       onPressOut={enableAnimation ? handlePressOut : undefined}>
       {cardContent}
-    </TouchableComponent>
+    </AnimatedTouchableOpacity>
   );
 };
 // @ai-end

@@ -1,7 +1,7 @@
 import React, {useMemo} from 'react';
 import {Text, Pressable, View, StyleSheet} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {PlaylistIcon} from '@/components/Icons';
 import Color from 'color';
 import {Link} from 'expo-router';
@@ -87,7 +87,7 @@ export const PlaylistCard: React.FC<PlaylistCardProps> = ({
         subtitle: {
           fontSize: moderateScale(8.5),
           fontFamily: 'Manrope-Regular',
-          color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+          color: theme.colors.textTertiary,
           marginTop: moderateScale(1),
         },
       }),

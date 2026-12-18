@@ -53,6 +53,7 @@ import {
   rebuildEnhancedVerses,
   type EnhancedVerse,
 } from '@/utils/enhancedVerseData';
+import {useEnhancedVersesVersion} from '@/utils/enhancedVersesVersion'; // @ai
 import {getTranslationName} from '@/utils/translationLookup';
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -109,6 +110,8 @@ interface QuranListHeaderProps {
   allahNameHighlightColor: string;
   /** Rewayah of the verses below (the playing track's rewayah). */
   rewayah: RewayahId;
+  /** The basmala is being recited (the intro before verse 1). @ai */
+  basmalaActive: boolean;
 }
 
 const QuranListHeader = React.memo<QuranListHeaderProps>(
@@ -126,6 +129,7 @@ const QuranListHeader = React.memo<QuranListHeaderProps>(
     showAllahNameHighlight,
     allahNameHighlightColor,
     rewayah,
+    basmalaActive, // @ai
   }) => (
     <>
       <SurahDivider
@@ -147,6 +151,7 @@ const QuranListHeader = React.memo<QuranListHeaderProps>(
         allahNameHighlightColor={allahNameHighlightColor}
         rewayah={rewayah}
         surahNumber={surahNumber} // @ai
+        isActive={basmalaActive} // @ai
       />
     </>
   ),
@@ -323,6 +328,13 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // @ai-end
   const isLocked = useTimestampStore(s => s.isLocked);
   // @ai-start
+  // The intro before verse 1 (isti'adha / basmala): the basmala is lit as
+  // the verse being recited is, only while the list follows the recitation.
+  // Never for al-Fatihah (its basmala is verse 1) or at-Tawbah.
+  const basmalaActive =
+    useTimestampStore(s => s.basmalaIntroSurah === currentSurah) && isLocked;
+  // @ai-end
+  // @ai-start
   // Follow-along is on, but this surah's verses cannot be followed (no
   // timing, a failed load, or an unknown verse numbering): say so, as the
   // mushaf player does, instead of silently highlighting nothing.
@@ -362,6 +374,13 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   // Counter to force re-render when enhanced verses are rebuilt (async)
   const [rebuildCounter, setRebuildCounter] = useState(0); // @ai
+  // @ai-start
+  // The same data is also rebuilt outside this view: at startup and on every
+  // translation change (services/translation/selectedTranslation), whether
+  // or not the player is open. Follow those rebuilds too: this view's own
+  // request below then finds the work already done and reports nothing.
+  const versesVersion = useEnhancedVersesVersion();
+  // @ai-end
 
   // Measured ListHeaderComponent height (SurahDivider + BasmalaHeader). Used
   // as a negative `viewOffset` on imperative scrollToIndex calls so the
@@ -427,7 +446,9 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // change on every render (was a pre-existing react-hooks/exhaustive-deps warning).
   const verses = useMemo(
     () => enhancedVersesBySurah[currentSurah] ?? [],
-    [currentSurah],
+    // versesVersion: a rebuild replaces the arrays. @ai
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentSurah, versesVersion], // @ai
   );
 
   // @ai-start
@@ -447,7 +468,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
     );
     // rebuildCounter: the enhanced verses were rebuilt with a new translation
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unitsRewayah, verseUnits, currentSurah, rebuildCounter]);
+  }, [unitsRewayah, verseUnits, currentSurah, rebuildCounter, versesVersion]); // @ai
   // What the list shows: the rewayah's verse rows, or the Hafs verses.
   const listData: EnhancedVerse[] = unitRows ?? verses;
   // The row the list follows: the tracked Hafs verse, or the first verse of
@@ -672,6 +693,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
               showAllahNameHighlight={showAllahNameHighlight}
               allahNameHighlightColor={allahNameHighlightColor}
               rewayah={trackRewayah}
+              basmalaActive={basmalaActive} // @ai
             />
             {/* @ai-start */}
             {verseTrackingUnavailable && (

@@ -4,6 +4,7 @@ import React, {
   useMemo,
   useEffect,
   useLayoutEffect,
+  useContext,
 } from 'react';
 import {
   View,
@@ -13,14 +14,16 @@ import {
   Alert,
   StyleSheet,
 } from 'react-native';
+import {confirmDestructive} from '@/utils/confirmDestructive'; // @ai
 import {useTheme} from '@/hooks/useTheme';
-import {ScaledSheet, moderateScale} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
 import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
-import {useHeaderHeight} from 'expo-router/react-navigation';
+import {HeaderHeightContext} from 'expo-router/react-navigation';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+import {layerVisibilityProps} from '@/utils/layerVisibility'; // @ai
 import {useNavigation} from 'expo-router';
 import TabSelector from '@/components/TabSelector';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -213,13 +216,25 @@ interface RowItem {
 type FlatItem = MetaHeaderItem | LangHeaderItem | RowItem;
 
 // @ai-start
-export default function TranslationsContent() {
+interface TranslationsContentProps {
+  /**
+   * Shown in a card (iPad) rather than a page: the tab selector and a close
+   * button go in a header row of its own instead of the navigation header.
+   */
+  onClose?: () => void;
+}
+
+export default function TranslationsContent({
+  onClose,
+}: TranslationsContentProps = {}) {
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const navigation = useNavigation();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const rawHeaderHeight = useHeaderHeight();
-  const headerHeight = USE_GLASS ? rawHeaderHeight : 0;
+  // Read softly: the iPad verse card shows this in a dialog outside any
+  // screen, where there is no header (useHeaderHeight would throw). @ai
+  const rawHeaderHeight = useContext(HeaderHeightContext) ?? 0;
+  const headerHeight = USE_GLASS && !onClose ? rawHeaderHeight : 0;
   const bottomInset = useBottomInset();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(
@@ -310,23 +325,18 @@ export default function TranslationsContent() {
 
   const handleDelete = useCallback(
     (meta: DownloadedTranslationMeta) => {
-      Alert.alert(
-        t('translations.deleteTranslationTitle'),
-        t('translations.deleteMessage', {name: meta.englishName}),
-        [
-          {text: t('common:actions.cancel'), style: 'cancel'},
-          {
-            text: t('common:actions.delete'),
-            style: 'destructive',
-            onPress: async () => {
-              if (selectedTranslationId === meta.identifier) {
-                setSelectedTranslationId('saheeh');
-              }
-              await deleteTranslation(meta.identifier);
-            },
-          },
-        ],
-      );
+      confirmDestructive({
+        title: t('translations.deleteTranslationTitle'),
+        message: t('translations.deleteMessage', {name: meta.englishName}),
+        confirmText: t('common:actions.delete'),
+        cancelText: t('common:actions.cancel'),
+        onConfirm: async () => {
+          if (selectedTranslationId === meta.identifier) {
+            setSelectedTranslationId('saheeh');
+          }
+          await deleteTranslation(meta.identifier);
+        },
+      });
     },
     [deleteTranslation, selectedTranslationId, setSelectedTranslationId, t],
   );
@@ -364,20 +374,17 @@ export default function TranslationsContent() {
 
   const handleDeleteTafseer = useCallback(
     (meta: DownloadedTafseerMeta) => {
-      Alert.alert(
-        t('translations.deleteTafseerTitle'),
-        t('translations.deleteMessage', {name: getTafseerDisplayName(meta)}),
-        [
-          {text: t('common:actions.cancel'), style: 'cancel'},
-          {
-            text: t('common:actions.delete'),
-            style: 'destructive',
-            onPress: async () => {
-              await deleteTafseer(meta.identifier);
-            },
-          },
-        ],
-      );
+      confirmDestructive({
+        title: t('translations.deleteTafseerTitle'),
+        message: t('translations.deleteMessage', {
+          name: getTafseerDisplayName(meta),
+        }),
+        confirmText: t('common:actions.delete'),
+        cancelText: t('common:actions.cancel'),
+        onConfirm: async () => {
+          await deleteTafseer(meta.identifier);
+        },
+      });
     },
     [deleteTafseer, t],
   );
@@ -904,27 +911,35 @@ export default function TranslationsContent() {
     [activeTab],
   );
 
+  const renderTabSelector = useCallback(
+    () => (
+      <TabSelector
+        options={TAB_OPTIONS}
+        selectedOption={activeTab}
+        onSelect={handleTabChange}
+        getLabel={tab =>
+          tab === 'Translations'
+            ? t('common:terms.translations')
+            : t('common:terms.tafaseer')
+        }
+        width={moderateScale(220)}
+      />
+    ),
+    [activeTab, handleTabChange, t],
+  );
+
   // Place TabSelector in the navigation header — works in any Stack navigator
   useLayoutEffect(() => {
+    if (onClose) {
+      return;
+    }
     navigation.setOptions({
       headerTitleAlign: 'left',
       headerTintColor: theme.colors.text,
       headerBackButtonDisplayMode: 'minimal',
-      headerTitle: () => (
-        <TabSelector
-          options={TAB_OPTIONS}
-          selectedOption={activeTab}
-          onSelect={handleTabChange}
-          getLabel={tab =>
-            tab === 'Translations'
-              ? t('common:terms.translations')
-              : t('common:terms.tafaseer')
-          }
-          width={moderateScale(220)}
-        />
-      ),
+      headerTitle: renderTabSelector,
     });
-  }, [navigation, activeTab, handleTabChange, theme.colors.text, t]);
+  }, [navigation, renderTabSelector, theme.colors.text, onClose]);
 
   const translationEmptyComponent = useMemo(
     () => (
@@ -940,15 +955,36 @@ export default function TranslationsContent() {
 
   return (
     <View style={styles.container}>
+      {onClose ? (
+        <View style={styles.cardHeader}>
+          {renderTabSelector()}
+          <Pressable
+            onPress={onClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={t('common:actions.close')}
+            style={({pressed}) => [
+              styles.cardClose,
+              pressed && styles.cardClosePressed,
+            ]}>
+            <Feather
+              name="x"
+              size={moderateScale(20)}
+              color={theme.colors.text}
+            />
+          </Pressable>
+        </View>
+      ) : null}
       <View style={[styles.content, {paddingTop: headerHeight}]}>
         {/* Layered FlashLists — both stay mounted, toggle visibility */}
+        {/* The hidden one also leaves the accessibility tree. @ai */}
         <View style={{flex: 1}}>
           <View
             style={[
               StyleSheet.absoluteFill,
               {opacity: activeTab === 'Translations' ? 1 : 0},
             ]}
-            pointerEvents={activeTab === 'Translations' ? 'auto' : 'none'}>
+            {...layerVisibilityProps(activeTab === 'Translations')}>
             <FlashList
               data={translationData}
               renderItem={renderTranslationItem}
@@ -967,7 +1003,7 @@ export default function TranslationsContent() {
               StyleSheet.absoluteFill,
               {opacity: activeTab === 'Tafaseer' ? 1 : 0},
             ]}
-            pointerEvents={activeTab === 'Tafaseer' ? 'auto' : 'none'}>
+            {...layerVisibilityProps(activeTab === 'Tafaseer')}>
             <FlashList
               data={tafseerData}
               renderItem={renderTafseerItem}
@@ -998,6 +1034,24 @@ const createStyles = (theme: Theme) =>
     content: {
       flex: 1,
     },
+    cardHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: moderateScale(16),
+      paddingVertical: moderateScale(12),
+    },
+    cardClose: {
+      width: moderateScale(32),
+      height: moderateScale(32),
+      borderRadius: moderateScale(16),
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
+    },
+    cardClosePressed: {
+      opacity: 0.6,
+    },
 
     // Fabric mirrors logical left alignment in RTL. Explicitly use the
     // leading edge for catalogue text rather than native 'natural' alignment.
@@ -1011,7 +1065,7 @@ const createStyles = (theme: Theme) =>
       textAlign: 'left',
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
     },
@@ -1028,14 +1082,14 @@ const createStyles = (theme: Theme) =>
     langHeader: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
     },
     langCount: {
       fontSize: moderateScale(10),
-      fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.35).toString(),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textTertiary,
     },
 
     // Active card
@@ -1062,7 +1116,7 @@ const createStyles = (theme: Theme) =>
       textAlign: 'left',
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: moderateScale(2),
     },
     activeBadge: {
@@ -1074,7 +1128,7 @@ const createStyles = (theme: Theme) =>
     activeBadgeText: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.text).alpha(0.55).toString(),
+      color: theme.colors.textSecondary,
       letterSpacing: latinLetterSpacing(0.3),
     },
 
@@ -1147,7 +1201,7 @@ const createStyles = (theme: Theme) =>
       textAlign: 'left',
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: moderateScale(1),
     },
 
@@ -1168,14 +1222,14 @@ const createStyles = (theme: Theme) =>
     progressText: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
     },
 
     // Empty
     emptyText: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       paddingVertical: moderateScale(20),
     },

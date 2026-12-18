@@ -1,6 +1,6 @@
 import React, {useState, useEffect} from 'react';
 import {View, Text, Pressable, ScrollView, StyleSheet} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Feather} from '@expo/vector-icons';
 import Color from 'color';
@@ -74,11 +74,7 @@ export const BookmarkChips: React.FC<BookmarkChipsProps> = React.memo(
 
     return (
       <View style={styles.container}>
-        <Text
-          style={[
-            styles.label,
-            {color: Color(theme.colors.textSecondary).alpha(0.5).toString()},
-          ]}>
+        <Text style={[styles.label, {color: theme.colors.textTertiary}]}>
           {t('common:terms.bookmarks')}
         </Text>
         <ScrollView

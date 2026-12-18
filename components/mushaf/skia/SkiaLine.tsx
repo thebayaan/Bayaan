@@ -1,8 +1,12 @@
 import React, {useMemo, useEffect} from 'react';
+import type {LineHighlight} from './verseHighlightLayers';
 import {
+  DashPathEffect,
+  Line,
   Paragraph,
   Group,
   RoundedRect,
+  vec,
   Skia,
   TextHeightBehavior,
   TextDirection,
@@ -24,19 +28,21 @@ import {
   clampBandToSlot,
   clampRectToBand,
   fitWordSize,
-  getLineFit,
   isNaturalWidthLine,
   justifiedLineStrut,
   justifiedSpaceFontSize,
-  lineFitKey,
   mergeTouchingRects,
   naturalJustification,
-  setLineFit,
   rectsBand,
   shortestRectBand,
   spaceFitExtra,
   type LineBand,
 } from './justifiedSpace';
+import {
+  getLineFit,
+  lineFitKey,
+  setLineFit,
+} from '@/services/mushaf/lineFitCache';
 // @ai-end
 import {tajweedColors} from '@/constants/tajweedColors';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
@@ -44,11 +50,16 @@ import {
   createTextStrokePaint,
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
+import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 
 const lineParStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
   textDirection: TextDirection.RTL,
 };
+
+// The caret of an added mark, as shares of the font size.
+const CARET_HALF_WIDTH = 0.1;
+const CARET_HEIGHT = 0.28;
 
 interface SkiaLineProps {
   pageNumber: number;
@@ -76,7 +87,7 @@ interface SkiaLineProps {
     xPos: number,
   ) => void;
   onParagraphDisposed?: (lineIndex: number) => void;
-  backgroundHighlights?: Array<{start: number; end: number; color: string}>;
+  backgroundHighlights?: readonly LineHighlight[];
 }
 
 const SkiaLine: React.FC<SkiaLineProps> = ({
@@ -237,9 +248,10 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     // it, then spread a widened line's residue over its spaces, or scale a
     // line at the words' spacing (its spaces stay in the words' runs), so the
     // line ends exactly on the margin. Centered lines are left as built. The
-    // fit is kept per line for the session (justifiedSpace.ts getLineFit), so
-    // a later build of the same line (colours, highlights, a revisit) builds
-    // once.
+    // fit is kept per line, for the session and across launches
+    // (services/mushaf/lineFitCache.ts), so a later build of the same line
+    // (colours, highlights, a revisit, the next launch) builds once. Change
+    // LINE_FIT_FORMAT there when this pass changes a drawn width.
     const isJustifiedLine = !(
       lineInfo.lineType === 1 ||
       (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2) ||
@@ -266,11 +278,12 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       } else {
         wordSize = fitWordSize(effectiveFontSize, targetWidth, drawnWidth);
       }
-      if (spaceExtra !== 0 || wordSize !== effectiveFontSize) {
+      const changedLine = spaceExtra !== 0 || wordSize !== effectiveFontSize;
+      if (changedLine) {
         paragraph.dispose();
         paragraph = buildParagraph(false, wordSize, spaceExtra);
       }
-      setLineFit(fitKey, {wordSize, spaceExtra});
+      setLineFit(fitKey, {wordSize, spaceExtra}, changedLine);
     }
 
     const strokeWidth = getArabicTextWeightStrokeWidth(
@@ -310,19 +323,27 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
   // runs with the prior `paragraphs` value, so the set being rendered this
   // frame is never disposed early.
   //
+  // The dispose is DEFERRED behind a worklets UI-queue barrier. A direct
+  // dispose frees a paragraph that a queued Skia draw still holds, and the UI
+  // thread then aborts the app. See `utils/skiaDeferredDispose.ts`.
+  //
   // Evict the parent's hit-test map entry in the SAME synchronous cleanup,
-  // BEFORE disposing, so the map never points at freed native memory. The
-  // recompute-to-new-paragraph path re-registers via `onParagraphReady`
-  // immediately after this cleanup; the recompute-to-null and unmount paths
-  // leave the entry evicted (the cases the parent's pageNumber-only clear
-  // misses).
+  // BEFORE the dispose is scheduled, so the map never points at freed native
+  // memory. The recompute-to-new-paragraph path re-registers via
+  // `onParagraphReady` immediately after this cleanup; the recompute-to-null
+  // and unmount paths leave the entry evicted (the cases the parent's
+  // pageNumber-only clear misses).
   useEffect(() => {
     return () => {
       if (paragraphs) {
         onParagraphDisposed?.(lineIndex);
       }
-      paragraphs?.paragraph?.dispose();
-      paragraphs?.strokeParagraph?.dispose();
+      // @ai-start
+      disposeAfterPendingDraws([
+        paragraphs?.paragraph,
+        paragraphs?.strokeParagraph,
+      ]);
+      // @ai-end
     };
   }, [paragraphs, lineIndex, onParagraphDisposed]);
 
@@ -379,6 +400,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       width: number;
       height: number;
       color: string;
+      style: LineHighlight['style'];
     }> = [];
 
     // @ai-start
@@ -424,8 +446,30 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
             hlBand,
           ),
         );
+        if (hl.style === 'caret') {
+          if (clamped.length === 0) continue;
+          // The middle of the space before the word. A word that starts its line
+          // has none: just past its start. The line reads right to left, so a
+          // word starts at its right edge.
+          const start = Math.max(...clamped.map(r => r.x + r.width));
+          const [space] =
+            hl.start > 0
+              ? paragraph.getRectsForRange(hl.start - 1, hl.start)
+              : [];
+          rects.push({
+            x: space
+              ? space.x + space.width / 2
+              : start + fontSize * CARET_HALF_WIDTH * 1.5,
+            y: clamped[0].y,
+            width: 0,
+            height: clamped[0].height,
+            color: hl.color,
+            style: 'caret',
+          });
+          continue;
+        }
         for (const rect of mergeTouchingRects(clamped)) {
-          rects.push({...rect, color: hl.color});
+          rects.push({...rect, color: hl.color, style: hl.style});
         }
         // @ai-end
       } catch {
@@ -442,24 +486,28 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     yPos,
     adjustedYPos,
     lineHeight,
+    fontSize,
   ]); // @ai
 
   if (!paragraph) return null;
 
   if (bgRects) {
+    const dotWidth = Math.max(1.5, fontSize * 0.07);
     return (
       <Group>
-        {bgRects.map((rect, i) => (
-          <RoundedRect
-            key={i}
-            x={xPos + rect.x}
-            y={adjustedYPos + rect.y}
-            width={rect.width}
-            height={rect.height}
-            r={4}
-            color={rect.color}
-          />
-        ))}
+        {bgRects.map((rect, i) =>
+          rect.style === 'underline' || rect.style === 'caret' ? null : (
+            <RoundedRect
+              key={i}
+              x={xPos + rect.x}
+              y={adjustedYPos + rect.y}
+              width={rect.width}
+              height={rect.height}
+              r={4}
+              color={rect.color}
+            />
+          ),
+        )}
         {strokeParagraph && (
           <Paragraph
             paragraph={strokeParagraph}
@@ -474,6 +522,41 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
           y={adjustedYPos}
           width={maxWidth}
         />
+        {bgRects.map((rect, i) => {
+          if (rect.style === 'caret') {
+            // A small caret on the bottom of the words' band, in the gap.
+            const half = fontSize * CARET_HALF_WIDTH;
+            const x = Math.min(xPos + rect.x, pageWidth - half);
+            const bottom = adjustedYPos + rect.y + rect.height;
+            const top = vec(x, bottom - fontSize * CARET_HEIGHT);
+            return [-half, half].map(side => (
+              <Line
+                key={`c${i}${side}`}
+                p1={top}
+                p2={vec(x + side, bottom)}
+                color={rect.color}
+                style="stroke"
+                strokeWidth={dotWidth}
+                strokeCap="round"
+              />
+            ));
+          }
+          if (rect.style !== 'underline') return null;
+          // A dotted line along the bottom of the words' band.
+          const y = adjustedYPos + rect.y + rect.height - dotWidth / 2;
+          return (
+            <Line
+              key={`u${i}`}
+              p1={vec(xPos + rect.x + dotWidth, y)}
+              p2={vec(xPos + rect.x + rect.width - dotWidth, y)}
+              color={rect.color}
+              style="stroke"
+              strokeWidth={dotWidth}
+              strokeCap="round">
+              <DashPathEffect intervals={[0.01, dotWidth * 2.2]} />
+            </Line>
+          );
+        })}
       </Group>
     );
   }

@@ -5,7 +5,10 @@ import type {AyahTimestamp, AyahTrackingState} from '@/types/timestamps'; // @ai
 import {useReciterStore} from '@/store/reciterStore';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {timingNumberingService} from '@/services/timestamps/TimingNumberingService';
-import {binarySearchAyah} from '@/utils/timestampUtils';
+import {
+  binarySearchAyah,
+  isInBasmalaIntro, // @ai
+} from '@/utils/timestampUtils';
 import {
   registerTimingNumbering,
   type MappedAyahTrackingState,
@@ -19,6 +22,7 @@ import {
 } from '@/utils/timestampNumbering';
 // @ai-start
 import {canShowRewayahVerses} from '@/utils/playbackVerseUnits';
+import {useAppForeground} from '@/hooks/useAppForeground';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 // @ai-end
 
@@ -32,6 +36,12 @@ const TICK_MS = 200;
  * Past that, the verse actually being recited is published again.
  */
 export const SEEK_GRACE_TICKS = 10;
+
+/** Publish the surah whose basmala is being recited (null: none). */
+function publishBasmalaIntro(surah: number | null): void {
+  const store = useTimestampStore.getState();
+  if (store.basmalaIntroSurah !== surah) store.setBasmalaIntroSurah(surah);
+}
 // @ai-end
 
 /**
@@ -61,6 +71,12 @@ export const SEEK_GRACE_TICKS = 10;
  * reciting. While the seek that came with it has not landed yet (the audio
  * position still names the verse being left) it is kept, for up to
  * SEEK_GRACE_TICKS ticks, instead of flashing back to that verse. @ai
+ *
+ * Before the first timing entry (the isti'adha / basmala recited before
+ * verse 1) no verse is published; the surah is published as
+ * basmalaIntroSurah instead, so the verse list highlights its basmala
+ * (isInBasmalaIntro: never for al-Fatihah, whose basmala is verse 1, or
+ * at-Tawbah). @ai
  */
 export function useAyahTracker() {
   const playbackState = usePlayerStore(s => s.playback.state);
@@ -74,6 +90,7 @@ export function useAyahTracker() {
   const timestampKey = useTimestampStore(s => s.currentTimestampKey);
   const followAlongEnabled = useTimestampStore(s => s.followAlongEnabled);
   const catalogReady = useReciterStore(s => s.isInitialized);
+  const foreground = useAppForeground(); // @ai
   const reciterRewayah = useMemo(
     () =>
       rewayatId
@@ -166,8 +183,38 @@ export function useAyahTracker() {
     // @ai-end
   }, [numbering]);
 
+  // @ai-start
+  // No basmala highlight where no verse can be highlighted either.
+  useEffect(() => {
+    if (!followAlongEnabled || !numbering || numbering.mode === 'disabled') {
+      publishBasmalaIntro(null);
+    }
+  }, [followAlongEnabled, numbering]);
+
+  // Follow Along switched off: no verse stays highlighted. The interval
+  // below stops then, and the verse it last published used to stay lit for
+  // the rest of the surah. A verse written while it is off ("Play from
+  // here" publishes the one it seeks to) is dropped as well: with the
+  // tracker stopped, nothing would ever replace it.
+  useEffect(() => {
+    if (followAlongEnabled) return;
+    const dropVerse = () => {
+      const store = useTimestampStore.getState();
+      if (store.currentAyah) store.clearCurrentAyah();
+    };
+    dropVerse();
+    return useTimestampStore.subscribe(dropVerse);
+  }, [followAlongEnabled]);
+  // @ai-end
+
+  // @ai-start
+  // No ticks in the background: a verse published there would only be
+  // queued for the first frame on return. On return the first tick
+  // publishes the verse being recited.
+  // @ai-end
   useEffect(() => {
     if (
+      !foreground || // @ai
       playbackState !== 'playing' ||
       !timestamps ||
       !numbering ||
@@ -202,12 +249,19 @@ export function useAyahTracker() {
               : 1;
           if (ticks <= SEEK_GRACE_TICKS) {
             foreignRef.current = {state: written, ticks};
+            publishBasmalaIntro(null); // the written verse is highlighted
             return;
           }
         }
         foreignRef.current = null;
         lastAyahRef.current = null;
       }
+      // The intro before verse 1: the basmala is highlighted, no verse.
+      publishBasmalaIntro(
+        isInBasmalaIntro(timestamps, positionMs, surahNumber)
+          ? surahNumber
+          : null,
+      );
       // @ai-end
       const keys = entry ? numbering.hafsKeysForEntry(entry.ayahNumber) : [];
 
@@ -242,7 +296,14 @@ export function useAyahTracker() {
       lastAyahRef.current = null;
       foreignRef.current = null; // @ai
     };
-  }, [playbackState, timestamps, numbering, followAlongEnabled]);
+  }, [
+    foreground, // @ai
+    playbackState,
+    timestamps,
+    numbering,
+    followAlongEnabled,
+    surahNumber,
+  ]); // @ai
 }
 
 // @ai-start

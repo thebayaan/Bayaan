@@ -1,17 +1,16 @@
 import React, {useCallback, useMemo} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {ScaledSheet, moderateScale} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import ActionSheet, {
-  SheetProps,
-  SheetManager,
-} from 'react-native-actions-sheet';
+import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {Feather} from '@expo/vector-icons';
 import {PlaylistIcon} from '@/components/Icons';
 import Color from 'color';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {usePlaylists} from '@/hooks/usePlaylists';
+import {showCreatePlaylistSheet} from '@/components/collection/showCreatePlaylistSheet'; // @ai
 import {pickAndImportAudioFiles} from '@/utils/importAudio';
 // @ai-start
 import {useTranslation} from 'react-i18next';
@@ -46,11 +45,11 @@ export const AddToCollectionSheet = (
   const handleNewPlaylist = useCallback(async () => {
     handleClose();
     setTimeout(async () => {
-      const result = await SheetManager.show('create-playlist', {
-        payload: {
-          existingColors: existingPlaylistColors,
-        },
+      // @ai-start
+      const result = await showCreatePlaylistSheet({
+        existingColors: existingPlaylistColors,
       });
+      // @ai-end
 
       if (result?.name && result?.color) {
         try {
@@ -79,6 +78,7 @@ export const AddToCollectionSheet = (
   return (
     <ActionSheet
       id={props.sheetId}
+      tabletPresentation="menu" // @ai
       containerStyle={styles.sheetContainer}
       indicatorStyle={styles.indicator}
       gestureEnabled={true}>

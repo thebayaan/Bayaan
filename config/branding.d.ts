@@ -244,12 +244,11 @@ export interface Branding {
    * RFC-014 — strategy for wiring the player Mushaf FlashList's scroll
    * handling.
    *
-   * `'gorhom'` — `useBottomSheetScrollableCreator()` is called and its
-   *   result is passed as `renderScrollComponent` on FlashList. The
-   *   swipe-down-to-dismiss gesture on the player sheet is active.
-   *   Imperative `scrollToIndex` / `scrollToOffset` calls issued before
-   *   the sheet's animation has settled into EXTENDED/FILL_PARENT are
-   *   intercepted by the gorhom wrapper and silently no-op.
+   * `'gorhom'`: the player's dismiss-aware scroll component (see
+   *   `usePlayerScrollable`) is passed as `renderScrollComponent` on
+   *   FlashList, so a downward drag at the top of the list dismisses the
+   *   player. The name predates the move off the gorhom sheet and is kept
+   *   so existing branding configs keep working.
    *
    * `'native'` — gorhom wrapper skipped; imperative scroll calls reach
    *   the native scroll node immediately, regardless of the sheet's
@@ -350,6 +349,27 @@ export interface Branding {
    * See docs/rfcs/019-timestamp-local-provider.md.
    */
   timestampLocalSurahList?: (rewayatId: string) => number[] | null;
+  // @ai-start
+  /**
+   * Apple App Store numeric id (the `id…` segment of the App Store URL).
+   * Drives the iOS "Write a Review" link in `utils/reviewUtils.ts`. Android
+   * reads `bundleId.android`.
+   *
+   * Field absent → no iOS review link: `openAppStoreForReview()` opens
+   * nothing and Settings hides the "Write a Review" row on iOS. Android keeps
+   * its row. Bayaan sets its own listing in `config/branding.js`.
+   */
+  appStoreId?: string;
+  /**
+   * Source-code repository URL opened by Settings → "Contribute on GitHub".
+   * An AGPL fork sets its own public source here.
+   *
+   * Field absent → Settings hides the "Contribute on GitHub" row; it never
+   * falls back to Bayaan's repository. Bayaan sets its own repository in
+   * `config/branding.js`.
+   */
+  githubUrl?: string;
+  // @ai-end
 }
 
 declare const branding: Branding;

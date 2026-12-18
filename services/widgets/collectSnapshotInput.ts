@@ -9,9 +9,11 @@ import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {getSurahOfTheDay} from '@/utils/quranPages';
 import {hasArtwork, localDayKey} from 'bayaan-widgets';
 import {useAdhkarStore} from '@/store/adhkarStore';
+import {useAdhkarSessionStore} from '@/store/adhkarSessionStore'; // @ai
+import type {WidgetAdhkarPlayback} from 'bayaan-widgets'; // @ai
 import {
   buildTasbeehEntries,
-  createCountDayTracker,
+  countsOfToday, // @ai
   TASBEEH_ADHKAR,
 } from './buildCatalog';
 import {
@@ -22,10 +24,11 @@ import {
 import {isWidgetEnabled} from './enabledWidgets';
 
 const OPENING_WORDS = 6;
-const countsForToday = createCountDayTracker();
 
 function openingTextForPage(page: number): string {
-  if (!digitalKhattDataService.initialized) return '';
+  // Before the data loads, the line the last snapshot published. @ai
+  if (!digitalKhattDataService.initialized)
+    return mushafSessionStore.getLastOpeningText(page); // @ai
   const firstKey = mushafVerseMapService.getOrderedVerseKeysForPage(page)[0];
   if (!firstKey) return '';
   return digitalKhattDataService
@@ -35,7 +38,30 @@ function openingTextForPage(page: number): string {
     .join(' ');
 }
 
+// @ai-start
+// Lets the Adhkar widgets show pause while their list plays.
+function adhkarPlayback(): WidgetAdhkarPlayback | null {
+  const session = useAdhkarSessionStore.getState().session;
+  const dhikrId = session?.items[session.index]?.dhikrId;
+  if (!session || !dhikrId) return null;
+  return {
+    superId: session.listId,
+    dhikrId,
+    isPlaying: session.status !== 'paused',
+  };
+}
+// @ai-end
+
 function surahIdForPage(page: number): number | null {
+  // @ai-start
+  // The surah the reader named on the last-read page, as "Continue reading"
+  // does. The page map alone names the last surah to start on the page,
+  // which is another one on the pages that start two or three.
+  if (page === mushafSessionStore.getLastReadPage()) {
+    const named = mushafSessionStore.getLastReadSurahId();
+    if (named) return named;
+  }
+  // @ai-end
   if (!digitalKhattDataService.initialized) return null;
   return digitalKhattDataService.getPageToSurah()[page] ?? null;
 }
@@ -43,6 +69,7 @@ function surahIdForPage(page: number): number | null {
 export function collectSnapshotInput(now: Date): SnapshotInput {
   const player = usePlayerStore.getState();
   const reciter = useReciterStore.getState().defaultReciter;
+  const adhkar = useAdhkarStore.getState(); // @ai
   return {
     now: now.getTime(),
     theme: useThemeStore.getState().themeMode,
@@ -60,10 +87,14 @@ export function collectSnapshotInput(now: Date): SnapshotInput {
     tasbeeh: isWidgetEnabled('Tasbeeh')
       ? buildTasbeehEntries(
           TASBEEH_ADHKAR,
-          countsForToday(
-            useAdhkarStore.getState().dhikrCounts,
-            localDayKey(now),
+          // @ai-start
+          // The store's day is a Date#toDateString, like the database's.
+          countsOfToday(
+            adhkar.dhikrCounts,
+            adhkar.dhikrCountsDay,
+            now.toDateString(),
           ),
+          // @ai-end
           localDayKey(now),
         )
       : {},
@@ -76,5 +107,6 @@ export function collectSnapshotInput(now: Date): SnapshotInput {
       return hasArtwork(file) ? file : null;
     },
     surahOfTheDayId: getSurahOfTheDay(now).id,
+    adhkar: adhkarPlayback(), // @ai
   };
 }

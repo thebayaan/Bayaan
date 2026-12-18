@@ -1,7 +1,7 @@
 // Styles of the Quran recent card (RecentReciterCard), shared with the adhkar
 // card in Continue Listening (AdhkarSessionCard) so both render the same.
 import {StyleSheet} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {latinLetterSpacing} from '@/utils/rtl';
 
@@ -85,7 +85,7 @@ export function createStyles(theme: {
     timeRemaining: {
       fontSize: moderateScale(7.5),
       fontFamily: 'Manrope-Bold',
-      color: Color(theme.colors.text).alpha(0.5).toString(),
+      color: theme.colors.textSecondary,
       minWidth: moderateScale(12),
       textAlign: 'right',
     },

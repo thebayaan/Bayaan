@@ -1,0 +1,204 @@
+import BayaanCoreModels
+import SwiftUI
+
+#if os(iOS)
+import UIKit
+#endif
+
+/// Shared Hafs word-by-word RTL interactive grid matching Bayaan PR #522
+/// (`HafsWordGrid.tsx` & `HafsWordGrid.kt`).
+///
+/// Used across:
+/// - **Verse-by-Verse** inline WBW chips (`selectOnTap = false`: single tap toggles immersive chrome; long-press opens Word Study)
+/// - **Word-by-Word** study drill-in (Arabic + transliteration + localized gloss)
+/// - **I'rab / Word Study** word selector (Rust Tajweed spans, accent selection ring, Gharib/Rasm dot).
+public struct HafsWordGridView: View {
+    public let words: [WbwWord]
+    public let selectedWordPosition: UInt16?
+    public let themeSpec: MushafReadingThemeSpec
+    public let language: LanguageCode
+    public let showTranslation: Bool
+    public let showTransliteration: Bool
+    public let tajweedEnabled: Bool
+    public let tajweedSpansByPosition: [UInt16: [LineTajweedSpanModel]]
+    public let fontScale: Float
+    public let annotatedPositions: Set<UInt16>
+    public let selectOnTap: Bool
+    public let onTapBackground: (() -> Void)?
+    public let onWordPress: (WbwWord) -> Void
+
+    public init(
+        words: [WbwWord],
+        selectedWordPosition: UInt16?,
+        themeSpec: MushafReadingThemeSpec,
+        language: LanguageCode = .en,
+        showTranslation: Bool = false,
+        showTransliteration: Bool = false,
+        tajweedEnabled: Bool = true,
+        tajweedSpansByPosition: [UInt16: [LineTajweedSpanModel]] = [:],
+        fontScale: Float = 1.0,
+        annotatedPositions: Set<UInt16> = [],
+        selectOnTap: Bool = true,
+        onTapBackground: (() -> Void)? = nil,
+        onWordPress: @escaping (WbwWord) -> Void
+    ) {
+        self.words = words
+        self.selectedWordPosition = selectedWordPosition
+        self.themeSpec = themeSpec
+        self.language = language
+        self.showTranslation = showTranslation
+        self.showTransliteration = showTransliteration
+        self.tajweedEnabled = tajweedEnabled
+        self.tajweedSpansByPosition = tajweedSpansByPosition
+        self.fontScale = fontScale
+        self.annotatedPositions = annotatedPositions
+        self.selectOnTap = selectOnTap
+        self.onTapBackground = onTapBackground
+        self.onWordPress = onWordPress
+    }
+
+    public var body: some View {
+        RtlFlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(words) { word in
+                wordChip(word)
+            }
+        }
+        .environment(\.layoutDirection, .rightToLeft)
+    }
+
+    @ViewBuilder
+    private func wordChip(_ word: WbwWord) -> some View {
+        let isSelected = selectedWordPosition == word.position
+        let hasAnnotation = annotatedPositions.contains(word.position)
+        let formattedArabic = TajweedSpanRenderer.attributedString(
+            text: word.textUthmani,
+            tajweedSpans: tajweedSpansByPosition[word.position] ?? [],
+            defaultColor: themeSpec.text,
+            isDarkMode: themeSpec.isDark,
+            tajweedEnabled: tajweedEnabled
+        )
+        let arabicSize = CGFloat(22 * min(max(0.8, fontScale), 1.5))
+
+        let chipContent = VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Text(formattedArabic)
+                    .font(MushafFontLoader.shared.arabicReadingFont(size: arabicSize, weight: isSelected ? .semibold : .regular))
+                if hasAnnotation {
+                    Circle()
+                        .fill(themeSpec.text.opacity(0.65))
+                        .frame(width: 5, height: 5)
+                }
+            }
+
+            if showTransliteration && !word.transliteration.isEmpty {
+                Text(word.transliteration)
+                    .font(BayaanFont.ui(size: 11, weight: .medium, language: language))
+                    .foregroundStyle(themeSpec.textSecondary)
+            }
+
+            if showTranslation && !word.translation.isEmpty {
+                Text(word.translation)
+                    .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
+                    .foregroundStyle(themeSpec.textSecondary.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            isSelected ? themeSpec.text.opacity(0.12) : themeSpec.text.opacity(0.04),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isSelected ? themeSpec.text.opacity(0.45) : themeSpec.text.opacity(0.06), lineWidth: isSelected ? 1.5 : 1)
+        )
+
+        if selectOnTap {
+            Button {
+                onWordPress(word)
+            } label: {
+                chipContent
+            }
+            .buttonStyle(.plain)
+        } else {
+            chipContent
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onTapGesture {
+                    onTapBackground?()
+                }
+                .highPriorityGesture(
+                    LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                        #if os(iOS)
+                        BayaanHaptics.impact(.medium)
+                        #endif
+                        onWordPress(word)
+                    }
+                )
+        }
+    }
+}
+
+/// Pure SwiftUI `Layout` placing items right-to-left (or respecting current layoutDirection)
+/// with wrapping lines so Arabic Quranic word sequences always flow cleanly.
+public struct RtlFlowLayout: Layout {
+    public var horizontalSpacing: CGFloat
+    public var verticalSpacing: CGFloat
+
+    public init(horizontalSpacing: CGFloat = 8, verticalSpacing: CGFloat = 8) {
+        self.horizontalSpacing = horizontalSpacing
+        self.verticalSpacing = verticalSpacing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > maxWidth {
+                totalWidth = max(totalWidth, currentX - horizontalSpacing)
+                currentX = 0
+                currentY += rowHeight + verticalSpacing
+                rowHeight = 0
+            }
+            currentX += size.width + horizontalSpacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        totalWidth = max(totalWidth, max(0, currentX - horizontalSpacing))
+        return CGSize(width: proposal.width ?? totalWidth, height: currentY + rowHeight)
+    }
+
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var rows: [[(LayoutSubview, CGSize)]] = [[]]
+        var currentX: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if currentX > 0 && currentX + size.width > bounds.width {
+                rows.append([])
+                currentX = 0
+            }
+            rows[rows.count - 1].append((subview, size))
+            currentX += size.width + horizontalSpacing
+        }
+
+        var y = bounds.minY
+        for row in rows {
+            let rowHeight = row.map { $0.1.height }.max() ?? 0
+            // Place sequentially from bounds.minX; SwiftUI automatically mirrors Layout
+            // coordinates horizontally when `.environment(\.layoutDirection, .rightToLeft)` is active
+            // (avoiding double-RTL inversion to LTR).
+            var cursorX = bounds.minX
+            for (subview, size) in row {
+                subview.place(at: CGPoint(x: cursorX, y: y + (rowHeight - size.height) / 2), proposal: ProposedViewSize(size))
+                cursorX += size.width + horizontalSpacing
+            }
+            y += rowHeight + verticalSpacing
+        }
+    }
+}

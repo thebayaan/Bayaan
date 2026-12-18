@@ -1,11 +1,7 @@
 import React, {useState, useCallback, useMemo} from 'react';
 import {View, Text, FlatList} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {
-  ScaledSheet,
-  moderateScale,
-  verticalScale,
-} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {SearchInput} from '@/components/SearchInput';
@@ -69,20 +65,16 @@ export default function DefaultReciterScreen() {
   );
 
   const renderItem = useCallback(
-    ({item}: {item: Reciter}) => {
-      if (!hasCompleteQuran(item)) {
-        return null;
-      }
-
-      return (
-        <ReciterItem
-          item={item}
-          onPress={() => handleReciterSelect(item)}
-          isSelected={defaultReciter?.id === item.id}
-        />
-      );
-    },
-    [handleReciterSelect, hasCompleteQuran, defaultReciter],
+    // @ai The results come from completeReciters, so no completeness check
+    // is needed here.
+    ({item}: {item: Reciter}) => (
+      <ReciterItem
+        item={item}
+        onPress={() => handleReciterSelect(item)}
+        isSelected={defaultReciter?.id === item.id}
+      />
+    ),
+    [handleReciterSelect, defaultReciter],
   );
 
   return (
@@ -141,6 +133,9 @@ export default function DefaultReciterScreen() {
                 : t('defaultReciter.noResults')}
             </Text>
           }
+          // @ai The first tap on a result selects it, not only closes the
+          // keyboard.
+          keyboardShouldPersistTaps="handled"
         />
       </View>
     </View>
@@ -191,7 +186,7 @@ const createStyles = (theme: Theme) =>
     currentReciterMoshaf: {
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
     },
     searchSection: {
       paddingHorizontal: moderateScale(15),
@@ -199,7 +194,7 @@ const createStyles = (theme: Theme) =>
     searchLabel: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(8),
@@ -212,7 +207,7 @@ const createStyles = (theme: Theme) =>
     emptyText: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       paddingVertical: moderateScale(15),
     },

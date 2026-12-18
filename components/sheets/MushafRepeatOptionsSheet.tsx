@@ -1,14 +1,13 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {ScaledSheet, moderateScale as ms} from 'react-native-size-matters';
+import {ScaledSheet, moderateScale as ms} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import ActionSheet, {
-  SheetProps,
-  SheetManager,
-} from 'react-native-actions-sheet';
+import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
+import {SheetFooter} from './SheetGestures';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {SURAHS} from '@/data/surahData';
 import Color from 'color';
@@ -286,13 +285,14 @@ export const MushafRepeatOptionsSheet = (
         </View>
       </View>
 
-      <View
+      {/* A tap on Start never drags the sheet. */}
+      <SheetFooter
         style={[styles.stickyFooter, {paddingBottom: insets.bottom + ms(4)}]}>
         <Pressable style={styles.playButton} onPress={handleStart}>
           <Ionicons name="play" size={ms(18)} color={theme.colors.background} />
           <Text style={styles.playButtonText}>{t('repeat.start')}</Text>
         </Pressable>
-      </View>
+      </SheetFooter>
     </ActionSheet>
   );
 };

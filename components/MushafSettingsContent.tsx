@@ -1,16 +1,16 @@
-import React, {useMemo, useCallback, useState} from 'react';
+import React, {useMemo, useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator, // @ai
   Alert,
   View,
   Text,
   StyleSheet,
-  Switch,
   Pressable,
   type StyleProp, // @ai
   type ViewStyle, // @ai
 } from 'react-native';
-import {moderateScale, verticalScale} from 'react-native-size-matters';
+import {NativeSwitch} from '@/components/native/NativeSwitch'; // @ai
+import {moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
@@ -24,6 +24,7 @@ import {
   FullscreenPillIcon,
 } from '@/components/Icons';
 import {useTajweedStore} from '@/store/tajweedStore';
+import {adjustableStep} from '@/utils/adjustableStep'; // @ai
 import {tajweedColors} from '@/constants/tajweedColors';
 import FormattedTextRenderer from '@/components/utils/FormattedText';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -66,6 +67,15 @@ import {
   type MushafAllahNameHighlightColor,
   type RewayahId,
 } from '@/store/mushafSettingsStore';
+import {useRecitationTrackingStore} from '@/store/recitationTrackingStore';
+import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
+import {
+  recitationModelOnPhone,
+  removeRecitationModel,
+} from '@/services/recitation/RecitationTrackingService';
+import {recitationLogDatabase} from '@/services/recitation/RecitationLogDatabase';
+import {recitationDownloadMb} from '@/constants/recitation';
+import {formatNumber} from '@/i18n/format';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
@@ -290,7 +300,31 @@ const FontSizeControl: React.FC<FontSizeControlProps> = ({
     <View>
       <View style={styles.fontSizeControlRow}>
         <Text style={styles.optionLabel}>{label}</Text>
-        <View style={styles.fontSizeAdjuster}>
+        {/* @ai-start */}
+        {/* One adjustable control for VoiceOver/TalkBack: swipe up or down
+            to change the size, instead of two unlabeled +/- buttons. */}
+        <View
+          style={styles.fontSizeAdjuster}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={label}
+          accessibilityValue={{
+            min: DISPLAY_MIN,
+            max: DISPLAY_MAX,
+            now: currentDisplayValue,
+            text: localizeDigits(currentDisplayValue),
+          }}
+          accessibilityActions={[{name: 'increment'}, {name: 'decrement'}]}
+          onAccessibilityAction={e => {
+            const next = adjustableStep(
+              e.nativeEvent.actionName,
+              currentDisplayValue,
+              DISPLAY_MIN,
+              DISPLAY_MAX,
+            );
+            if (next !== null) onChange(getActualFontSize(next));
+          }}>
+          {/* @ai-end */}
           <Pressable
             onPress={handleDecrement}
             hitSlop={10}
@@ -426,7 +460,13 @@ const TajweedToggle: React.FC<TajweedToggleProps> = ({
   } as const;
 
   return (
-    <Pressable onPress={onValueChange} style={toggleStyle} disabled={disabled}>
+    <Pressable
+      onPress={onValueChange}
+      style={toggleStyle}
+      disabled={disabled}
+      accessibilityRole="switch" // @ai
+      accessibilityLabel={t('mushafSettings.tajweedColoring')} // @ai
+      accessibilityState={{checked: !disabled && value, disabled}}>
       <LinearGradient
         colors={
           gradientColors.length >= 2
@@ -476,7 +516,9 @@ const TextWeightControl: React.FC<TextWeightControlProps> = ({
                 styles.radioRow,
                 pressed && styles.radioRowPressed,
               ]}
-              onPress={() => onChange(option)}>
+              onPress={() => onChange(option)}
+              accessibilityRole="radio" // @ai
+              accessibilityState={{checked: isSelected}}>
               <View
                 style={[
                   styles.radioCircle,
@@ -512,6 +554,148 @@ const TextWeightControl: React.FC<TextWeightControlProps> = ({
 };
 // @ai-end
 
+interface RecitationModelControlProps {
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+}
+
+// Follow my recitation is always on; this only shows the downloaded model's
+// state so it can be removed to free space.
+const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
+  styles,
+  theme,
+}) => {
+  const {t} = useTranslation(['settings', 'common']);
+  const status = useRecitationTrackingStore(s => s.status);
+  const progress = useRecitationTrackingStore(s => s.downloadProgress);
+  const [downloaded, setDownloaded] = useState<boolean | null>(null);
+  const follower = useMushafSettingsStore(s => s.recitationEngine);
+  const [sizeMb, setSizeMb] = useState(recitationDownloadMb(follower));
+  const size = formatNumber(sizeMb);
+
+  useEffect(() => {
+    let cancelled = false;
+    recitationModelOnPhone(follower).then(onPhone => {
+      if (cancelled) return;
+      setDownloaded(onPhone.downloaded);
+      setSizeMb(onPhone.sizeMb);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [status, follower]);
+
+  function confirmRemove(): void {
+    Alert.alert(
+      t('mushafSettings.recitation.removeTitle'),
+      t('mushafSettings.recitation.removeMessage', {size}),
+      [
+        {text: t('common:actions.cancel'), style: 'cancel'},
+        {
+          text: t('common:actions.remove'),
+          style: 'destructive',
+          onPress: () => {
+            removeRecitationModel().then(() => {
+              setDownloaded(false);
+              setSizeMb(recitationDownloadMb(follower));
+            });
+          },
+        },
+      ],
+    );
+  }
+
+  const modelLabel =
+    status === 'downloading'
+      ? t('mushafSettings.recitation.modelDownloading', {
+          percent: localizeDigits(Math.round(progress * 100)),
+        })
+      : downloaded
+        ? t('mushafSettings.recitation.modelDownloaded', {size})
+        : t('mushafSettings.recitation.modelNotDownloaded', {size});
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.optionRow}>
+        <Text style={styles.optionLabel}>
+          {t('mushafSettings.recitation.modelLabel')}
+        </Text>
+        <View style={styles.recitationModelState}>
+          {status === 'downloading' && (
+            <ActivityIndicator size="small" color={theme.colors.text} />
+          )}
+          <Text style={styles.recitationModelLabel}>{modelLabel}</Text>
+          {downloaded && status !== 'downloading' && (
+            <Pressable
+              onPress={confirmRemove}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('mushafSettings.recitation.removeModel')}>
+              <Feather
+                name="minus-circle"
+                size={moderateScale(18)}
+                color={Color(theme.colors.text).alpha(0.6).toString()}
+              />
+            </Pressable>
+          )}
+        </View>
+      </View>
+      <Text style={styles.helperText}>
+        {t('mushafSettings.recitation.modelHelper')}
+      </Text>
+      <RecitationHistoryRow styles={styles} />
+    </View>
+  );
+};
+
+// The recitation log (services/recitation/RecitationLogDatabase) can be
+// cleared here; it never leaves the phone.
+const RecitationHistoryRow: React.FC<{
+  styles: ReturnType<typeof createStyles>;
+}> = ({styles}) => {
+  const {t} = useTranslation(['settings', 'common']);
+
+  function confirmClear(): void {
+    Alert.alert(
+      t('mushafSettings.recitation.historyConfirmTitle'),
+      t('mushafSettings.recitation.historyConfirmMessage'),
+      [
+        {text: t('common:actions.cancel'), style: 'cancel'},
+        {
+          text: t('common:actions.clear'),
+          style: 'destructive',
+          onPress: () => {
+            recitationLogDatabase.clearHistory().catch(error => {
+              console.warn('[recitation] could not clear the history', error);
+            });
+          },
+        },
+      ],
+    );
+  }
+
+  return (
+    <>
+      <View style={styles.optionRow}>
+        <Text style={styles.optionLabel}>
+          {t('mushafSettings.recitation.historyLabel')}
+        </Text>
+        <Pressable
+          onPress={confirmClear}
+          hitSlop={8}
+          accessibilityRole="button">
+          <Text style={styles.recitationModelLabel}>
+            {t('common:actions.clear')}
+          </Text>
+        </Pressable>
+      </View>
+      <Text style={styles.helperText}>
+        {t('mushafSettings.recitation.historyHelper')}
+      </Text>
+    </>
+  );
+};
+
 interface AllahNameColorControlProps {
   value: MushafAllahNameHighlightColor;
   onChange: (value: MushafAllahNameHighlightColor) => void;
@@ -537,7 +721,10 @@ const AllahNameColorControl: React.FC<AllahNameColorControlProps> = ({
             {backgroundColor: color},
             isActive && styles.colorSwatchActive,
           ]}
-          onPress={() => onChange(option.id)}>
+          onPress={() => onChange(option.id)}
+          accessibilityRole="radio" // @ai
+          accessibilityLabel={option.label} // @ai
+          accessibilityState={{checked: isActive}}>
           {isActive ? (
             <Feather
               name="check"
@@ -607,6 +794,10 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     toggleAllahNameHighlight,
     toggleThemes,
     toggleCommunityReflections,
+    recitationCheckMistakes,
+    recitationMistakeHaptics,
+    toggleRecitationCheckMistakes,
+    toggleRecitationMistakeHaptics,
     lightThemeId,
     darkThemeId,
     rewayah,
@@ -682,32 +873,12 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     });
   }, [indexedTajweedData, verseKey, isTajweedLoading]);
 
-  const trackColor = {
-    false: Color(theme.colors.text).alpha(0.1).toString(),
-    true: Color(theme.colors.text).alpha(0.65).toString(),
-  };
-
   // @ai-start
-  // Mushaf 1440 is Hafs only. chooseMushafRenderer (rewayahSelection.ts)
-  // switches the data service to Hafs before the store pins it, overtaking a
-  // rewayah switch that is still loading, and keeps the font and rewayah
-  // (with a toast) when Hafs cannot be loaded. It reads the store when
-  // tapped, so a stale render cannot skip that switch.
-  const handleFontSelect = useCallback(
-    async (value: MushafRenderer) => {
-      const switchingToQCF =
-        value === 'qcf_v2' &&
-        useMushafSettingsStore.getState().mushafRenderer !== 'qcf_v2';
-      const outcome = await chooseMushafRenderer(value);
-      if (switchingToQCF && outcome.kind === 'switched') {
-        Alert.alert(
-          t('mushafSettings.qcfBetaTitle'),
-          t('mushafSettings.qcfBetaMessage', {appName: branding.appName}),
-        );
-      }
-    },
-    [t],
-  );
+  // chooseMushafRenderer (rewayahSelection.ts) refuses IndoPak for another
+  // rewayah (its row is disabled too); every other font takes any rewayah.
+  const handleFontSelect = useCallback(async (value: MushafRenderer) => {
+    await chooseMushafRenderer(value);
+  }, []);
   // @ai-end
 
   // @ai-start
@@ -742,7 +913,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                 styles.settingRow,
                 pressed && styles.settingRowPressed,
               ]}
-              onPress={() => setViewMode('mushaf')}>
+              onPress={() => setViewMode('mushaf')}
+              accessibilityRole="radio" // @ai
+              accessibilityState={{checked: viewMode === 'mushaf'}}>
               <MushafPagePillIcon
                 size={moderateScale(20)}
                 color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -764,7 +937,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                 styles.settingRow,
                 pressed && styles.settingRowPressed,
               ]}
-              onPress={() => setViewMode('list')}>
+              onPress={() => setViewMode('list')}
+              accessibilityRole="radio" // @ai
+              accessibilityState={{checked: viewMode === 'list'}}>
               <ListViewPillIcon
                 size={moderateScale(20)}
                 color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -791,7 +966,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                 styles.settingRow,
                 pressed && styles.settingRowPressed,
               ]}
-              onPress={() => setScrollDirection('horizontal')}>
+              onPress={() => setScrollDirection('horizontal')}
+              accessibilityRole="radio" // @ai
+              accessibilityState={{checked: scrollDirection === 'horizontal'}}>
               <HorizontalScrollPillIcon
                 size={moderateScale(20)}
                 color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -813,7 +990,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                 styles.settingRow,
                 pressed && styles.settingRowPressed,
               ]}
-              onPress={() => setScrollDirection('vertical')}>
+              onPress={() => setScrollDirection('vertical')}
+              accessibilityRole="radio" // @ai
+              accessibilityState={{checked: scrollDirection === 'vertical'}}>
               <VerticalScrollPillIcon
                 size={moderateScale(20)}
                 color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -843,7 +1022,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                     styles.settingRow,
                     pressed && styles.settingRowPressed,
                   ]}
-                  onPress={() => setPageLayout('fullscreen')}>
+                  onPress={() => setPageLayout('fullscreen')}
+                  accessibilityRole="radio" // @ai
+                  accessibilityState={{checked: pageLayout === 'fullscreen'}}>
                   <FullscreenPillIcon
                     size={moderateScale(20)}
                     color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -865,7 +1046,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                     styles.settingRow,
                     pressed && styles.settingRowPressed,
                   ]}
-                  onPress={() => setPageLayout('book')}>
+                  onPress={() => setPageLayout('book')}
+                  accessibilityRole="radio" // @ai
+                  accessibilityState={{checked: pageLayout === 'book'}}>
                   <BookLayoutPillIcon
                     size={moderateScale(20)}
                     color={Color(theme.colors.text).alpha(0.7).toString()}
@@ -925,10 +1108,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               <Text style={styles.optionLabel}>
                 {t('mushafSettings.wordByWord')}
               </Text>
-              <Switch
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
+              <NativeSwitch
                 onValueChange={toggleWBW}
                 value={showWBW}
                 style={styles.switchStyle}
@@ -946,7 +1126,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           ]}
           onPress={toggleWBWTranslation}>
           <Text style={styles.settingRowLabel}>
-            {t('mushafSettings.translation')}
+            {t('mushafSettings.englishMeanings')}
           </Text>
           {wbwShowTranslation && (
             <Feather
@@ -1006,10 +1186,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               <Text style={styles.optionLabel}>
                 {t('mushafSettings.transliteration')}
               </Text>
-              <Switch
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
+              <NativeSwitch
                 onValueChange={toggleTransliteration}
                 value={showTransliteration}
                 style={styles.switchStyle}
@@ -1036,10 +1213,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               <Text style={styles.optionLabel}>
                 {t('mushafSettings.translation')}
               </Text>
-              <Switch
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
+              <NativeSwitch
                 onValueChange={toggleTranslation}
                 value={showTranslation}
                 style={styles.switchStyle}
@@ -1085,10 +1259,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           <Text style={styles.optionLabel}>
             {t('mushafSettings.highlightAllah')}
           </Text>
-          <Switch
-            trackColor={trackColor}
-            thumbColor="#FFFFFF"
-            ios_backgroundColor={trackColor.false}
+          <NativeSwitch
             onValueChange={toggleAllahNameHighlight}
             value={showAllahNameHighlight}
             style={styles.switchStyle}
@@ -1116,10 +1287,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           <Text style={styles.optionLabel}>
             {t('mushafSettings.thematicHighlighting')}
           </Text>
-          <Switch
-            trackColor={trackColor}
-            thumbColor="#FFFFFF"
-            ios_backgroundColor={trackColor.false}
+          <NativeSwitch
             onValueChange={toggleThemes}
             value={showThemes}
             style={styles.switchStyle}
@@ -1143,10 +1311,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               <Text style={styles.optionLabel}>
                 {t('mushafSettings.communityReflections')}
               </Text>
-              <Switch
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
+              <NativeSwitch
                 onValueChange={toggleCommunityReflections}
                 value={showCommunityReflections}
                 style={styles.switchStyle}
@@ -1158,6 +1323,42 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           </View>
         )}
 
+      {RECITATION_AVAILABLE && context !== 'player' && (
+        <>
+          <Text style={styles.sectionHeader}>
+            {t('mushafSettings.recitationHeader')}
+          </Text>
+          <View style={styles.card}>
+            <View style={styles.optionRow}>
+              <Text style={styles.optionLabel}>
+                {t('mushafSettings.recitation.checkLabel')}
+              </Text>
+              <NativeSwitch
+                onValueChange={toggleRecitationCheckMistakes}
+                value={recitationCheckMistakes}
+                style={styles.switchStyle}
+              />
+            </View>
+            <Text style={styles.helperText}>
+              {t('mushafSettings.recitation.checkHelper')}
+            </Text>
+            {recitationCheckMistakes && (
+              <View style={styles.optionRow}>
+                <Text style={styles.optionLabel}>
+                  {t('mushafSettings.recitation.hapticsLabel')}
+                </Text>
+                <NativeSwitch
+                  onValueChange={toggleRecitationMistakeHaptics}
+                  value={recitationMistakeHaptics}
+                  style={styles.switchStyle}
+                />
+              </View>
+            )}
+          </View>
+          <RecitationModelControl styles={styles} theme={theme} />
+        </>
+      )}
+
       {/* FONT Section */}
       <Text style={styles.sectionHeader}>{t('mushafSettings.fontHeader')}</Text>
       <View style={styles.card}>
@@ -1168,11 +1369,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               {t('mushafSettings.tajweedColoring')}
             </Text>
             <Text style={styles.tajweedSubLabel}>
-              {isQCF1440
-                ? t('mushafSettings.tajweedPreview') // @ai
-                : rewayah !== 'hafs'
-                  ? hafsOnlyTajweedDescription // @ai
-                  : t('mushafSettings.tajweedDescription')}
+              {rewayah !== 'hafs'
+                ? hafsOnlyTajweedDescription // @ai
+                : t('mushafSettings.tajweedDescription')}
             </Text>
           </View>
           <TajweedToggle
@@ -1187,8 +1386,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
         {FONT_OPTIONS.map((option, idx) => {
           const isSelected = mushafRenderer === option.value;
           // IndoPak's font lacks marks every non-Hafs rewayah uses, so it is
-          // offered for Hafs only (Mushaf 1440 stays selectable: choosing it
-          // returns the reader to Hafs).
+          // offered for Hafs only. Mushaf 1440 takes any rewayah (another
+          // rewayah's text is drawn in Madani 1421).
           const isHafsOnly =
             option.value === 'dk_indopak' && rewayah !== 'hafs'; // @ai
           return (
@@ -1240,23 +1439,14 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
       <Text style={styles.sectionHeader}>
         {t('mushafSettings.rewayahHeader')}
       </Text>
-      {isQCF1440 ? (
-        <View style={styles.card}>
-          <Text style={styles.helperText}>
-            {t('mushafSettings.rewayahDisabled')}
-          </Text>
-        </View>
-      ) : (
-        hasDiffData(rewayah) && (
-          <RewayahDiffCard
-            rewayah={rewayah}
-            showRewayahDiffs={showRewayahDiffs}
-            toggleRewayahDiffs={toggleRewayahDiffs}
-            trackColor={trackColor}
-            styles={styles}
-            theme={theme}
-          />
-        )
+      {hasDiffData(rewayah) && (
+        <RewayahDiffCard
+          rewayah={rewayah}
+          showRewayahDiffs={showRewayahDiffs}
+          toggleRewayahDiffs={toggleRewayahDiffs}
+          styles={styles}
+          theme={theme}
+        />
       )}
       {/* @ai-start */}
       {mushafRenderer === 'dk_indopak' && (
@@ -1266,21 +1456,19 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           })}
         </Text>
       )}
+      {isQCF1440 && (
+        <Text style={styles.helperText}>
+          {t('mushafSettings.qcfOtherRewayat', {
+            font: t('mushafSettings.fonts.dkV2.label'),
+          })}
+        </Text>
+      )}
       {/* @ai-end */}
       <RewayahAccordion
         selectedId={rewayah}
-        onSelect={value => {
-          // @ai-start
-          // Mushaf 1440 pins the text to Hafs and the store refuses another
-          // rewayah, so a row left expanded across a renderer switch must not
-          // move the data service on its own.
-          if (isQCF1440) return;
-          // @ai-end
-          handleRewayahSelect(value);
-        }}
+        onSelect={handleRewayahSelect}
         styles={styles}
         theme={theme}
-        disabled={isQCF1440}
       />
     </View>
   );
@@ -1571,7 +1759,6 @@ interface RewayahDiffCardProps {
   rewayah: RewayahWithDiffs;
   showRewayahDiffs: boolean;
   toggleRewayahDiffs: () => void;
-  trackColor: {false: string; true: string};
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
 }
@@ -1581,7 +1768,6 @@ const RewayahDiffCard: React.FC<RewayahDiffCardProps> = ({
   rewayah,
   showRewayahDiffs,
   toggleRewayahDiffs,
-  trackColor,
   styles,
   theme,
 }) => {
@@ -1595,10 +1781,7 @@ const RewayahDiffCard: React.FC<RewayahDiffCardProps> = ({
         <Text style={styles.optionLabel}>
           {t('mushafSettings.showDifferences')}
         </Text>
-        <Switch
-          trackColor={trackColor}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={trackColor.false}
+        <NativeSwitch
           onValueChange={toggleRewayahDiffs}
           value={showRewayahDiffs}
           style={styles.switchStyle}
@@ -1701,7 +1884,7 @@ const createStyles = (theme: Theme) =>
     sectionHeader: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(4),
@@ -1710,7 +1893,7 @@ const createStyles = (theme: Theme) =>
     sectionSubHeader: {
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginBottom: verticalScale(8),
       marginLeft: moderateScale(4),
     },
@@ -1719,6 +1902,16 @@ const createStyles = (theme: Theme) =>
       justifyContent: 'space-between',
       alignItems: 'center',
       paddingVertical: verticalScale(8),
+    },
+    recitationModelState: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(8),
+    },
+    recitationModelLabel: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
     },
     optionLabel: {
       fontSize: moderateScale(13.5),
@@ -1793,7 +1986,7 @@ const createStyles = (theme: Theme) =>
     helperText: {
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: verticalScale(4),
       marginBottom: verticalScale(8),
       paddingHorizontal: moderateScale(16),
@@ -1838,7 +2031,7 @@ const createStyles = (theme: Theme) =>
     tajweedSubLabel: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: verticalScale(2),
     },
 
@@ -1892,7 +2085,7 @@ const createStyles = (theme: Theme) =>
     radioDescription: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      color: theme.colors.textTertiary,
       marginTop: verticalScale(1),
     },
 
@@ -1919,7 +2112,7 @@ const createStyles = (theme: Theme) =>
     accordionHeaderEyebrow: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: verticalScale(2),
@@ -1932,7 +2125,7 @@ const createStyles = (theme: Theme) =>
     accordionSubHeader: {
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
+      color: theme.colors.textTertiary,
       letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       paddingTop: verticalScale(12),
@@ -1979,7 +2172,7 @@ const createStyles = (theme: Theme) =>
     legendDescription: {
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Regular',
-      color: Color(theme.colors.textSecondary).alpha(0.6).toString(),
+      color: theme.colors.textTertiary,
       marginTop: verticalScale(1),
     },
   });
