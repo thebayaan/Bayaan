@@ -63,4 +63,29 @@ NS_ASSUME_NONNULL_BEGIN
 
 @end
 
+/// Generic multi-tensor value passed to/from ONNX Runtime for Tilawa v5 (`tilawa-embedded.js`).
+@interface BayaanOrtTensor : NSObject
+@property (nonatomic, readonly) NSString *name;
+/// `"float32"`, `"int64"`, `"int32"`, or `"uint8"`.
+@property (nonatomic, readonly) NSString *elementType;
+@property (nonatomic, readonly) NSArray<NSNumber *> *dims;
+/// Packed Little-Endian tensor bytes.
+@property (nonatomic, readonly) NSData *data;
+- (instancetype)initWithName:(NSString *)name
+                 elementType:(NSString *)elementType
+                        dims:(NSArray<NSNumber *> *)dims
+                        data:(NSData *)data;
+@end
+
+/// Generic multi-input / multi-output CPU ONNX Runtime session reusing Bayaan's single
+/// `onnxruntime.xcframework` for both Tilawa v3 streaming models (10 heads) and the V5 word verifier.
+@interface BayaanOrtRawSession : NSObject
++ (nullable instancetype)sessionWithModelPath:(NSString *)modelPath
+                               intraOpThreads:(int)threads
+                                        error:(NSError * _Nullable * _Nullable)error;
+- (nullable NSArray<BayaanOrtTensor *> *)runWithFeeds:(NSArray<BayaanOrtTensor *> *)feeds
+                                                error:(NSError * _Nullable * _Nullable)error;
+- (void)close;
+@end
+
 NS_ASSUME_NONNULL_END

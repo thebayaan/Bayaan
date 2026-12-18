@@ -1,22 +1,22 @@
 import type {WordMark} from '../wordMarks';
 import type {V1CheckAnswer} from './checkMark';
 import v1Constants from './constants.json';
-import type {V1Mark, V1MarkClass} from './types';
+import {errorClassToMarkKind, isPronunciationClass} from './pronunciation';
+import type {V1MaddDetail, V1Mark, V1MarkClass} from './types';
 
-// Tilawa 1.0's possible mistakes, from first suspicion to what the page shows. Pure,
-// so the bench replays exactly what the app does.
+// Tilawa v5's possible mistakes, from first suspicion to what the page shows. Pure,
+// so tests and benchmarks replay exactly what the app does.
 //
-// suspected: noted, nothing shows.
-// confirmed: the app's check runs (checking). If it keeps the mark, or cannot
-//   answer, the mark shows; if it cancels it, it never does.
-// resolved: the reader corrected themselves. A shown mark becomes corrected; one
-//   not shown yet is dropped.
-// uncertain: Tilawa could not tell. Dropped unless already shown.
+// Matching tilawa.dev (direct v5 confirmation — no secondLook delay):
+// - suspected: noted, nothing shows.
+// - confirmed: shown immediately!
+// - resolved: the reader corrected themselves. A shown mark becomes corrected;
+//   one not shown yet is dropped.
+// - uncertain: Tilawa could not tell. Dropped unless already shown.
 //
-// The restart rule: a shown wrong or left-out word becomes corrected when the
-// reader goes back before it in its ayah and reads on past it with no new mark
-// there. Re-reading is how a reader corrects themselves, and on the bench 37% of
-// Tilawa's false marks sat on ayat the reciter restarted.
+// The restart rule: a shown wrong, left-out, tashkeel, or tajweed mark becomes
+// corrected when the reader goes back before it in its ayah and reads on past
+// it with no new mark there.
 
 export type V1Status =
   | 'suspected'
@@ -42,12 +42,18 @@ export interface V1Entry {
   since: number;
   /** Audio seconds it was confirmed. */
   confirmedAt?: number;
-  /** An added word: the word after the gap the check found it in. */
+  /** An added word: the word after the gap. */
   gapRight?: Place;
   /** A skipped passage: where the reader went on. */
   resumedAt?: Place;
   /** The restart rule: the reader went back before it since it showed. */
   wentBack?: boolean;
+  /** Expected phonetic sequence (for short_vowel omission text). */
+  expected?: string;
+  /** Observed phonetic sequence (never shown verbatim as Quran text). */
+  observed?: string;
+  /** Measured vs expected harakat for `madd_natural`. */
+  madd?: V1MaddDetail;
 }
 
 export type V1Book = ReadonlyMap<string, V1Entry>;
@@ -68,18 +74,36 @@ function withEntry(book: V1Book, entry: V1Entry): V1Book {
 }
 
 /**
- * One of Tilawa's checker states.
- * @returns The book, and the entry to check when this state confirmed it
+ * One of Tilawa v5's checker states.
+ * Confirmed marks become `'shown'` immediately (matching tilawa.dev), with
+ * `shownNow: true` so the caller can publish and trigger mistake haptics.
  */
 export function noteV1Mark(
   book: V1Book,
   mark: V1Mark,
-): {book: V1Book; toCheck: V1Entry | null} {
+): {book: V1Book; toCheck: V1Entry | null; shownNow: boolean} {
   const known = book.get(mark.id);
   const place = {surah: mark.surah, ayah: mark.ayah, word: mark.word};
+  const detail = {
+    ...(mark.expected !== undefined
+      ? {expected: mark.expected}
+      : known?.expected !== undefined
+        ? {expected: known.expected}
+        : {}),
+    ...(mark.observed !== undefined
+      ? {observed: mark.observed}
+      : known?.observed !== undefined
+        ? {observed: known.observed}
+        : {}),
+    ...(mark.madd !== undefined
+      ? {madd: mark.madd}
+      : known?.madd !== undefined
+        ? {madd: known.madd}
+        : {}),
+  };
   switch (mark.state) {
     case 'suspected':
-      if (known) return {book, toCheck: null};
+      if (known) return {book, toCheck: null, shownNow: false};
       return {
         book: withEntry(book, {
           id: mark.id,
@@ -88,49 +112,57 @@ export function noteV1Mark(
           totalWords: mark.totalWords,
           status: 'suspected',
           since: mark.audioTime,
+          ...detail,
         }),
         toCheck: null,
+        shownNow: false,
       };
     case 'confirmed': {
-      if (known && known.status !== 'suspected') return {book, toCheck: null};
+      if (known && known.status !== 'suspected') {
+        return {book, toCheck: null, shownNow: false};
+      }
       const entry: V1Entry = {
         id: mark.id,
         errorClass: mark.errorClass,
         place,
         totalWords: mark.totalWords,
-        status: 'checking',
+        status: 'shown',
         since: known?.since ?? mark.audioTime,
         confirmedAt: mark.audioTime,
+        ...detail,
       };
-      return {book: withEntry(book, entry), toCheck: entry};
+      return {book: withEntry(book, entry), toCheck: null, shownNow: true};
     }
     case 'resolved':
-      if (!known) return {book, toCheck: null};
+      if (!known) return {book, toCheck: null, shownNow: false};
       if (known.status === 'shown') {
         return {
           book: withEntry(book, {...known, status: 'corrected'}),
           toCheck: null,
+          shownNow: false,
         };
       }
       if (known.status === 'suspected' || known.status === 'checking') {
         return {
           book: withEntry(book, {...known, status: 'dropped'}),
           toCheck: null,
+          shownNow: false,
         };
       }
-      return {book, toCheck: null};
+      return {book, toCheck: null, shownNow: false};
     case 'uncertain':
       if (known?.status === 'suspected' || known?.status === 'checking') {
         return {
           book: withEntry(book, {...known, status: 'dropped'}),
           toCheck: null,
+          shownNow: false,
         };
       }
-      return {book, toCheck: null};
+      return {book, toCheck: null, shownNow: false};
   }
 }
 
-/** The check's answer for an entry still waiting for it. */
+/** Kept for compatibility with legacy second-look check callers/tests. */
 export function answerV1Check(
   book: V1Book,
   id: string,
@@ -153,14 +185,16 @@ export function answerV1Check(
   });
 }
 
-/** Marks the restart rule applies to: a word read wrongly or left out. */
+/** Marks the restart rule applies to: wrong, omitted, or pronunciation/tajweed notes on a word. */
 const restartable = (e: V1Entry) =>
   e.status === 'shown' &&
-  (e.errorClass === 'wrong_word' || e.errorClass === 'omitted_word');
+  (e.errorClass === 'wrong_word' ||
+    e.errorClass === 'omitted_word' ||
+    isPronunciationClass(e.errorClass));
 
 /**
- * The cursor moved to `at`: the restart rule. A shown wrong or left-out word whose
- * ayah the reader went back in (before the word), and then read past, becomes
+ * The cursor moved to `at`: the restart rule. A shown mark whose ayah the
+ * reader went back in (before the word), and then read past, becomes
  * corrected, unless a newer mark stands on the same word.
  */
 export function noteV1Place(book: V1Book, at: Place): V1Book {
@@ -181,6 +215,7 @@ export function noteV1Place(book: V1Book, at: Place): V1Book {
           o.id !== e.id &&
           placeKey(o.place) === placeKey(e.place) &&
           (o.status === 'checking' || o.status === 'shown') &&
+          !o.wentBack &&
           (o.confirmedAt ?? o.since) > (e.confirmedAt ?? e.since),
       );
       if (!newer) set({...e, status: 'corrected', wentBack: false});
@@ -189,12 +224,20 @@ export function noteV1Place(book: V1Book, at: Place): V1Book {
   return next ?? book;
 }
 
-const KIND: Record<V1MarkClass, WordMark['kind']> = {
-  wrong_word: 'wrong',
-  omitted_word: 'missed',
-  added_word: 'added',
-  skipped_passage: 'missed',
-};
+/** Display priority when multiple non-added marks land on the same word. */
+function kindPriority(kind: WordMark['kind']): number {
+  switch (kind) {
+    case 'wrong':
+    case 'missed':
+      return 3;
+    case 'tashkeel':
+      return 2;
+    case 'tajweed':
+      return 1;
+    case 'added':
+      return 0;
+  }
+}
 
 /** Whole ayat between a skip's first left-out word and where the reader went on. */
 function wholeAyatSkipped(from: Place, to: Place): number {
@@ -213,8 +256,9 @@ export interface V1Shown {
 }
 
 /**
- * What the page shows: one mark a word (a mistake over a corrected one), and the
- * whole ayat skipped passages left out.
+ * What the page shows: one non-added mark per word (active mistake over
+ * corrected; memorization > tashkeel > tajweed), plus any added-word caret
+ * before the word, and the whole ayat skipped passages left out.
  * @param wordCount - Words in an ayah, for a skip that runs past its own ayah
  */
 export function shownV1(
@@ -224,12 +268,30 @@ export function shownV1(
   const byKey = new Map<string, WordMark>();
   const ayat = new Set<string>();
   const put = (place: Place, totalWords: number, e: V1Entry) => {
-    const kind = KIND[e.errorClass];
+    const kind = errorClassToMarkKind(e.errorClass);
     const key = `${placeKey(place)}${kind === 'added' ? '+' : ''}`;
     const status = e.status === 'shown' ? 'mistake' : 'corrected';
     const old = byKey.get(key);
-    if (old?.status === 'mistake') return;
-    byKey.set(key, {...place, totalWords, kind, status, since: e.since * 1000});
+    if (old) {
+      if (old.status === 'mistake' && status !== 'mistake') return;
+      if (
+        old.status === status &&
+        kindPriority(old.kind) >= kindPriority(kind)
+      ) {
+        return;
+      }
+    }
+    byKey.set(key, {
+      ...place,
+      totalWords,
+      kind,
+      status,
+      since: e.since * 1000,
+      errorClass: e.errorClass,
+      ...(e.expected !== undefined ? {expected: e.expected} : {}),
+      ...(e.observed !== undefined ? {observed: e.observed} : {}),
+      ...(e.madd !== undefined ? {madd: e.madd} : {}),
+    });
   };
   for (const e of book.values()) {
     if (e.status !== 'shown' && e.status !== 'corrected') continue;
@@ -280,7 +342,7 @@ export function shownV1(
   return {marks, skippedAyat: [...ayat]};
 }
 
-/** Every entry still waiting for its check, for a take that is ending. */
+/** Every entry still waiting for a check (always empty in direct v5 mode). */
 export function checkingV1(book: V1Book): V1Entry[] {
   return [...book.values()].filter(e => e.status === 'checking');
 }

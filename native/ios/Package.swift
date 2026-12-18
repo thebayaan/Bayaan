@@ -29,7 +29,10 @@ let package = Package(
         .target(
             name: "BayaanUI",
             dependencies: ["BayaanCoreModels"],
-            path: "Sources/BayaanUI"
+            path: "Sources/BayaanUI",
+            resources: [
+                .process("Resources"),
+            ]
         ),
         .target(
             name: "BayaanFFIInternal",

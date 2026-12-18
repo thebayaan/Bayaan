@@ -640,6 +640,10 @@ public final class UniFfiBayaanEngine: BayaanCoreModels.BayaanEngineProtocol, @u
         engine.downloadPlanTilawaV1Bundle(docsDir: docsDir, includeSecondLook: includeSecondLook).toCoreModel()
     }
 
+    public func downloadPlanTilawaV5Bundle(docsDir: String, fullTier: Bool) -> BayaanCoreModels.DownloadPlanModel {
+        engine.downloadPlanTilawaV5Bundle(docsDir: docsDir, fullTier: fullTier).toCoreModel()
+    }
+
     public func downloadPlanSurah(reciterId: String, rewayatId: String?, surah: UInt16, docsDir: String) throws -> BayaanCoreModels.DownloadPlanModel {
         try mapError {
             try engine.downloadPlanSurah(reciterId: reciterId, rewayatId: rewayatId, surah: surah, docsDir: docsDir).toCoreModel()
@@ -2524,6 +2528,8 @@ private extension BayaanFFI.FfiAppSettingsSnapshot {
             playbackSpeed: playbackSpeed,
             recitationHideText: recitationHideText,
             recitationCheckMistakes: recitationCheckMistakes,
+            recitationCheckTashkeel: recitationCheckTashkeel,
+            recitationCheckTajweed: recitationCheckTajweed,
             recitationMistakeHaptics: recitationMistakeHaptics,
             hapticsEnabled: hapticsEnabled,
             analyticsConsent: analyticsConsent,
@@ -2574,7 +2580,9 @@ private extension BayaanCoreModels.AppSettingsPatchModel {
             showWbw: showWbw,
             viewMode: viewMode,
             scrollDirection: scrollDirection,
-            lastScreenWasMushaf: lastScreenWasMushaf
+            lastScreenWasMushaf: lastScreenWasMushaf,
+            recitationCheckTashkeel: recitationCheckTashkeel,
+            recitationCheckTajweed: recitationCheckTajweed
         )
     }
 }

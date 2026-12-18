@@ -3,7 +3,8 @@ import {AccessibilityInfo} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {recitationMarkRef} from '@/components/sheets/recitationMarkRef';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
-import {wordMarkKey} from '@/services/recitation/wordMarks';
+import {explainMark} from '@/services/recitation/v1/pronunciation';
+import {wordMarkKey, type MarkKind} from '@/services/recitation/wordMarks';
 import {
   isTakeActive,
   useRecitationTrackingStore,
@@ -14,7 +15,9 @@ const MESSAGE_KEYS = {
   missed: 'recitationSummary.markKinds.missed',
   wrong: 'recitationSummary.markKinds.wrong',
   added: 'recitationSummary.markKinds.added',
-} as const;
+  tashkeel: 'recitationSummary.markKinds.tashkeel',
+  tajweed: 'recitationSummary.markKinds.tajweed',
+} as const satisfies Record<MarkKind, string>;
 
 /**
  * Marks are drawn on a canvas, which a screen reader cannot see. While a take runs,
@@ -45,8 +48,12 @@ export function useRecitationMarkAnnouncements(): void {
           mark.totalWords,
         ) ?? mark.word + 1;
       const where = recitationMarkRef(mark, position);
+      const explained = explainMark(mark);
+      const message = explained
+        ? t(explained.textKey)
+        : t(MESSAGE_KEYS[mark.kind]);
       AccessibilityInfo.announceForAccessibility(
-        `${t(MESSAGE_KEYS[mark.kind])} ${t(where.key, where.values)}`,
+        `${message} ${t(where.key, where.values)}`,
       );
     }
     said.current = standing;

@@ -210,15 +210,15 @@ fn ir_and_002_storage_exclusions_protected_caches_and_orphan_sweep() -> TestResu
 fn m8_i18n_catalogs_themes_credits_changelog_whats_new_and_settings() -> TestResult {
     let engine = BayaanEngine::new(BayaanEngineConfig::default())?;
 
-    // i18n parity across all 8 namespaces (1,741 base / 1,786 en / 1,966 ar).
+    // i18n parity across all 8 namespaces (1,790 base / 1,835 en / 2,015 ar).
     let parity = engine.audit_bundled_en_ar_parity()?;
     assert_eq!(parity.len(), 8);
     let total_base: u32 = parity.iter().map(|r| r.base_key_count).sum();
     let total_en: u32 = parity.iter().map(|r| r.en_key_count).sum();
     let total_ar: u32 = parity.iter().map(|r| r.ar_key_count).sum();
-    assert_eq!(total_base, 1_741);
-    assert_eq!(total_en, 1_786);
-    assert_eq!(total_ar, 1_966);
+    assert_eq!(total_base, 1_790);
+    assert_eq!(total_en, 1_835);
+    assert_eq!(total_ar, 2_015);
     assert!(parity.iter().all(|r| r.is_clean));
 
     // Locale switch & digit preservation.

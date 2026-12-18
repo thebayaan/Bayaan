@@ -316,6 +316,16 @@ public final class RecitationMarkAnnouncer {
             return "\(desc) الآية \(ref)"
         }
         let wordDesc = mark.arabicText.isEmpty ? "verse \(mark.verseKey.keyString)" : mark.arabicText
+        if let explained = TilawaV5Pronunciation.explain(
+            errorClass: mark.errorClass,
+            status: mark.status,
+            expected: mark.expected,
+            observed: mark.observed,
+            engine: engine,
+            language: .en
+        ) {
+            return "\(explained.label) on \(wordDesc), ayah \(mark.verseKey.keyString): \(explained.text)"
+        }
         switch mark.kind {
         case .missed:
             return "Missed word: \(wordDesc), ayah \(mark.verseKey.keyString)"
@@ -323,6 +333,10 @@ public final class RecitationMarkAnnouncer {
             return "Pronunciation mistake on \(wordDesc), ayah \(mark.verseKey.keyString)"
         case .added:
             return "Extra word added near \(wordDesc), ayah \(mark.verseKey.keyString)"
+        case .tashkeel:
+            return "Tashkeel note on \(wordDesc), ayah \(mark.verseKey.keyString)"
+        case .tajweed:
+            return "Tajweed note on \(wordDesc), ayah \(mark.verseKey.keyString)"
         }
     }
 }

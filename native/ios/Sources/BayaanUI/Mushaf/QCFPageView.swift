@@ -1354,7 +1354,6 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
             batchPositions.removeAll(keepingCapacity: true)
         }
 
-        let unifiedMistakeColor = Self.mistakeCGColor(isDark: model.themeSpec.isDark)
         for pw in line.words {
             let mark = marksByWordKey[pw.wordKey]
             if mark == nil && model.recitationHideText && !pw.word.isAyahEnd && !isWordRevealed(pw, model: model) {
@@ -1363,10 +1362,10 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
 
             let wordFont: CTFont
             let wordColor: CGColor
-            // Exact `useRecitationMarkColors.ts:35`: red text ONLY while `.mistake` (`.corrected` reverts to default ink while keeping dotted underline).
+            // Active `.mistake` words get per-kind ink (red / amber / blue); `.corrected` reverts to default ink while keeping dotted underline.
             if let mark, mark.status == .mistake {
                 wordFont = monoFont
-                wordColor = unifiedMistakeColor
+                wordColor = Self.mistakeCGColor(for: mark.kind, isDark: model.themeSpec.isDark)
             } else if model.allahNameHighlightEnabled && model.allahHighlightedWordKeys.contains(pw.wordKey) {
                 wordFont = monoFont
                 wordColor = allahColor
@@ -1398,11 +1397,8 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
         ctx.restoreGState()
     }
 
-    private static func mistakeCGColor(isDark: Bool) -> CGColor {
-        if isDark {
-            return UIColor(red: 1.0, green: 0x6B / 255.0, blue: 0x6B / 255.0, alpha: 1.0).cgColor
-        }
-        return UIColor(red: 0xD3 / 255.0, green: 0x2F / 255.0, blue: 0x2F / 255.0, alpha: 1.0).cgColor
+    private static func mistakeCGColor(for kind: RecitationMarkKind = .wrong, isDark: Bool) -> CGColor {
+        UIColor(HifzStudioPalette.markColor(for: kind, isDark: isDark)).cgColor
     }
 
     private static func mistakeAyahFlagCGColor(isDark: Bool) -> CGColor {
@@ -1444,17 +1440,17 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
     ) {
         let fontSize = max(10, line.fontSize)
         let dotWidth = max(1.5, fontSize * 0.07)
-        let color = Self.mistakeCGColor(isDark: model.themeSpec.isDark)
+        let addedColor = Self.mistakeCGColor(for: .added, isDark: model.themeSpec.isDark)
         let bandBottom = line.yTop + line.height
 
         for pw in line.words where !pw.word.isAyahEnd {
-            if marksByWordKey[pw.wordKey] != nil {
+            if let wordMark = marksByWordKey[pw.wordKey] {
                 let y = bandBottom - dotWidth * 0.5
                 let startX = pw.x + dotWidth
                 let endX = pw.x + pw.width - dotWidth
                 if endX > startX {
                     ctx.saveGState()
-                    ctx.setStrokeColor(color)
+                    ctx.setStrokeColor(Self.mistakeCGColor(for: wordMark.kind, isDark: model.themeSpec.isDark))
                     ctx.setLineWidth(dotWidth)
                     ctx.setLineCap(.round)
                     ctx.setLineDash(phase: 0, lengths: [0.01, dotWidth * 2.2])
@@ -1471,7 +1467,7 @@ public final class QCFCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 let cx = addedCaretX(for: pw, in: line)
                 let topY = bandBottom - caretH
                 ctx.saveGState()
-                ctx.setStrokeColor(color)
+                ctx.setStrokeColor(addedColor)
                 ctx.setLineWidth(dotWidth)
                 ctx.setLineCap(.round)
                 ctx.setLineJoin(.round)

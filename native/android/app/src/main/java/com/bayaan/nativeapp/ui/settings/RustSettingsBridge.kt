@@ -903,6 +903,8 @@ class RustSettingsBridge(
                 viewMode = next.mushafViewMode.takeIf { viewModeChanged },
                 scrollDirection = next.mushafScrollDirection.takeIf { scrollDirChanged },
                 lastScreenWasMushaf = null,
+                recitationCheckTashkeel = null,
+                recitationCheckTajweed = null,
             )
             try {
                 repository.updateAppSettings(patch)

@@ -134,6 +134,8 @@ fun appSettingsPatch(
     hapticsEnabled: Boolean? = null,
     analyticsConsent: Boolean? = null,
     recitationCheckMistakes: Boolean? = null,
+    recitationCheckTashkeel: Boolean? = null,
+    recitationCheckTajweed: Boolean? = null,
     recitationMistakeHaptics: Boolean? = null,
 ): FfiAppSettingsPatch = FfiAppSettingsPatch(
     language = language,
@@ -160,6 +162,8 @@ fun appSettingsPatch(
     analyticsConsent = analyticsConsent,
     recitationCheckMistakes = recitationCheckMistakes,
     recitationMistakeHaptics = recitationMistakeHaptics,
+    recitationCheckTashkeel = recitationCheckTashkeel,
+    recitationCheckTajweed = recitationCheckTajweed,
 )
 
 /**

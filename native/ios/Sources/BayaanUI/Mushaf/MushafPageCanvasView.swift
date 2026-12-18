@@ -720,9 +720,10 @@ public struct MushafPageCanvasView: View {
                 )
             } else {
                 let isMistakeActive = wordMark?.status == .mistake
+                let activeMarkColor = HifzStudioPalette.markColor(for: wordMark?.kind ?? .wrong, isDark: themeSpec.isDark)
                 let isAllahWord = allahNameHighlightEnabled && allahNameWordKeys.contains(recKey)
                 let wordColor = isMistakeActive
-                    ? mistakeColor
+                    ? activeMarkColor
                     : (isAllahWord ? allahNamePalette.color(isDark: themeSpec.isDark) : themeSpec.text)
                 let allowTajweed = effectiveTajweedEnabled && !isAllahWord && !isMistakeActive
                 let wordSpans = allowTajweed
@@ -758,7 +759,7 @@ public struct MushafPageCanvasView: View {
             if wordMark != nil || hasAddedMark {
                 Canvas { context, size in
                     let dotWidth = max(1.5, baseFontSize * 0.07)
-                    if wordMark != nil {
+                    if let wordMark {
                         let y = size.height - dotWidth * 0.5
                         let startX = dotWidth
                         let endX = size.width - dotWidth
@@ -768,7 +769,7 @@ public struct MushafPageCanvasView: View {
                             line.addLine(to: CGPoint(x: endX, y: y))
                             context.stroke(
                                 line,
-                                with: .color(mistakeColor),
+                                with: .color(HifzStudioPalette.markColor(for: wordMark.kind, isDark: themeSpec.isDark)),
                                 style: StrokeStyle(lineWidth: dotWidth, lineCap: .round, dash: [0.01, dotWidth * 2.2])
                             )
                         }

@@ -144,11 +144,13 @@ enum class HifzMistakeKind {
     }
 }
 
-/** Canvas mistake mark kind matching Rust `FfiHifzWordMarkKind`. */
+/** Canvas mistake mark kind (memorization + opt-in Tashkeel Beta & Tajweed Alpha). */
 enum class HifzWordMarkKind(val wireValue: String) {
     MISSED("missed"),
     WRONG("wrong"),
     ADDED("added"),
+    TASHKEEL("tashkeel"),
+    TAJWEED("tajweed"),
 }
 
 /** Canvas mistake mark lifecycle status matching Rust `FfiHifzWordMarkStatus`. */
@@ -229,7 +231,7 @@ data class HifzWordState(
         get() = wordInAyah + 1
 }
 
-/** Live canvas mistake mark (`FfiHifzWordMark`). */
+/** Live canvas mistake mark (`FfiHifzWordMark` + optional Tilawa v5 pronunciation metadata). */
 data class HifzWordMark(
     val surah: Int,
     val ayah: Int,
@@ -239,6 +241,9 @@ data class HifzWordMark(
     val kind: HifzWordMarkKind,
     val status: HifzWordMarkStatus,
     val sinceMs: Long,
+    val errorClass: String? = null,
+    val expected: String? = null,
+    val observed: String? = null,
 ) {
     val wordPosition1Based: Int
         get() = word + 1

@@ -1134,12 +1134,11 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         ctx.restoreGState()
     }
 
-    /// Exact `origin/develop` `useRecitationMarkColors.ts:14-16` unified mistake color (`#FF6B6B` dark / `#D32F2F` light).
-    private static func mistakeCGColor(isDark: Bool) -> CGColor {
-        if isDark {
-            return UIColor(red: 1.0, green: 0x6B / 255.0, blue: 0x6B / 255.0, alpha: 1.0).cgColor
-        }
-        return UIColor(red: 0xD3 / 255.0, green: 0x2F / 255.0, blue: 0x2F / 255.0, alpha: 1.0).cgColor
+    /// Exact `useRecitationMarkColors.ts` mark color by kind:
+    /// Red (`#D32F2F` / `#FF6B6B`) for memorization, Amber (`#B45309` / `#FBBF24`) for Tashkeel (Beta),
+    /// Blue (`#1D4ED8` / `#60A5FA`) for Tajweed (Alpha).
+    private static func mistakeCGColor(for kind: RecitationMarkKind = .wrong, isDark: Bool) -> CGColor {
+        UIColor(HifzStudioPalette.markColor(for: kind, isDark: isDark)).cgColor
     }
 
     /// Exact `origin/develop` `useRecitationLineHighlights.ts:88-90` structural ayah flag tint
@@ -1199,7 +1198,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         let line = slot.line
         let fontSize = CGFloat(max(10, line.effectiveFontSize))
         let dotWidth = max(1.5, fontSize * 0.07)
-        let color = Self.mistakeCGColor(isDark: model.themeSpec.isDark)
+        let addedColor = Self.mistakeCGColor(for: .added, isDark: model.themeSpec.isDark)
         let bandBottom = slot.yTop + slot.slotHeight
 
         for word in line.words where !word.isAyahEnd {
@@ -1208,13 +1207,13 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
             let x0 = slot.xShift + bounds.minX
             let x1 = slot.xShift + bounds.maxX
 
-            if marksByWordKey[key] != nil {
+            if let wordMark = marksByWordKey[key] {
                 let y = bandBottom - dotWidth * 0.5
                 let startX = x0 + dotWidth
                 let endX = x1 - dotWidth
                 if endX > startX {
                     ctx.saveGState()
-                    ctx.setStrokeColor(color)
+                    ctx.setStrokeColor(Self.mistakeCGColor(for: wordMark.kind, isDark: model.themeSpec.isDark))
                     ctx.setLineWidth(dotWidth)
                     ctx.setLineCap(.round)
                     ctx.setLineDash(phase: 0, lengths: [0.01, dotWidth * 2.2])
@@ -1231,7 +1230,7 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
                 let cx = addedCaretX(for: word, in: line, slot: slot, fontSize: fontSize)
                 let topY = bandBottom - caretH
                 ctx.saveGState()
-                ctx.setStrokeColor(color)
+                ctx.setStrokeColor(addedColor)
                 ctx.setLineWidth(dotWidth)
                 ctx.setLineCap(.round)
                 ctx.setLineJoin(.round)
@@ -1411,12 +1410,11 @@ public final class DKMushafCanvasUIView: UIView, UIGestureRecognizerDelegate {
         var hiddenWordIds: Set<UInt32> = []
         var mistakeWordColors: [UInt32: CGColor] = [:]
         if model.effectiveRecitationHideText || !marksByWordKey.isEmpty {
-            let unifiedMistakeColor = Self.mistakeCGColor(isDark: model.themeSpec.isDark)
             for word in line.words where !word.isAyahEnd {
                 let key = "\(word.verseKey.surah):\(word.verseKey.ayah):\(word.position)"
                 let mark = marksByWordKey[key]
                 if let mark, mark.status == .mistake {
-                    mistakeWordColors[word.wordId] = unifiedMistakeColor
+                    mistakeWordColors[word.wordId] = Self.mistakeCGColor(for: mark.kind, isDark: model.themeSpec.isDark)
                 } else if mark == nil && model.effectiveRecitationHideText && !isWordRevealedDuringRecitation(word, model: model) {
                     hiddenWordIds.insert(word.wordId)
                 }

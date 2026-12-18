@@ -406,6 +406,22 @@ internal enum RecitationL10n {
                 en: "An extra word may have been heard here.",
                 ar: "ربما سُمعت كلمة زائدة هنا."
             )
+        case .tashkeel:
+            return tr(
+                "sheets:recitationSummary.markKinds.tashkeel",
+                engine: engine,
+                language: language,
+                en: "A vowel or shadda may have sounded different here.",
+                ar: "ربما اختلفت حركة أو شدّة في هذه الكلمة."
+            )
+        case .tajweed:
+            return tr(
+                "sheets:recitationSummary.markKinds.tajweed",
+                engine: engine,
+                language: language,
+                en: "A tajweed rule or letter sound may have sounded off here.",
+                ar: "ربما احتاج حكم تجويد أو مخرج حرف إلى مراجعة هنا."
+            )
         }
     }
 
@@ -568,6 +584,10 @@ public struct HifzUiState: Sendable {
     public var passageTitle: String = ""
     public var hideText: Bool = false
     public var checkMistakesEnabled: Bool = true
+    /// Experimental Tashkeel (Beta) checking preference (`recitationCheckTashkeel`).
+    public var checkTashkeelEnabled: Bool = false
+    /// Experimental Tajweed (Alpha) checking preference (`recitationCheckTajweed`).
+    public var checkTajweedEnabled: Bool = false
     /// Snapshotted `checkMistakesEnabled` for the active/last follow-along take (`origin/develop` `memo.check`).
     public var activeTakeChecksMistakes: Bool = true
     public var mistakeHapticsEnabled: Bool = true
@@ -875,12 +895,29 @@ public final class IosRecitationController {
     private var isStoppingIdentify: Bool = false
     private var isStoppingPractice: Bool = false
     private var checkMistakesForTake: Bool = true
+    private var checkTashkeelForTake: Bool = false
+    private var checkTajweedForTake: Bool = false
     private var hapticNotifiedMarkIds: Set<String> = []
     private var watchdogTask: Task<Void, Never>?
     private var practiceGraceTask: Task<Void, Never>?
     private var identifyTimeoutTask: Task<Void, Never>?
     private var practiceMaxTask: Task<Void, Never>?
     private let transitionCleanup = ControllerTransitionCleanupBox()
+
+    /// Embedded Tilawa v5 (`@tilawa/core@2.5.1`) engine used for Follow-Along, Which Ayah?, and Practice on live iOS ORT runtimes.
+    private nonisolated let tilawaV5Engine: TilawaV5Engine?
+    private nonisolated let v5ActiveFlag = TilawaV5AtomicFlag()
+    private var v5MarkBook = TilawaV5MarkBook()
+    private var v5RecitedAyahOrder: [VerseKey] = []
+    private var v5RecitedAyahSet: Set<VerseKey> = []
+    private var v5WordsByAyah: [VerseKey: [HifzWordState]] = [:]
+    private var v5CurrentCursor: (surah: UInt16, ayah: UInt16, word0: UInt16)?
+    private var v5LastSpeechAtMs: UInt64 = 0
+    private var v5HeardSpeech: Bool = false
+    private var v5PracticeTarget: PracticeTargetModel?
+    private var v5PracticeAttempt: UInt32 = 1
+    private var v5PracticeReachedWords: Set<String> = []
+    private var v5PracticeGraceArmed: Bool = false
 
     /// Isolated serial queues guaranteeing Tilawa streaming NEVER waits on 2-pass `secondLook` judge inference.
     private nonisolated let pipelineQueue = DispatchQueue(label: "com.bayaan.hifz.pipeline", qos: .userInitiated)
@@ -906,6 +943,11 @@ public final class IosRecitationController {
         self.appEngine = appEngine
         self.audioSessionCoordinator = audioSessionCoordinator
         self.recitationLog = recitationLog
+        if let ortRuntime = inference as? any TilawaOrtRuntime {
+            self.tilawaV5Engine = TilawaV5Engine(runtime: ortRuntime)
+        } else {
+            self.tilawaV5Engine = nil
+        }
         if let audioSessionCoordinator {
             transitionCleanup.coordinator = audioSessionCoordinator
             transitionCleanup.token = audioSessionCoordinator.addTransitionListener { [weak self] transition in
@@ -1205,15 +1247,49 @@ public final class IosRecitationController {
         uiState.checkMistakesEnabled = enabled
     }
 
+    public func setCheckTashkeelEnabled(_ enabled: Bool) {
+        uiState.checkTashkeelEnabled = enabled
+    }
+
+    public func setCheckTajweedEnabled(_ enabled: Bool) {
+        uiState.checkTajweedEnabled = enabled
+    }
+
     public func setMistakeHapticsEnabled(_ enabled: Bool) {
         uiState.mistakeHapticsEnabled = enabled
+    }
+
+    /// True when recitation runs on the official embedded Tilawa v5 (`@tilawa/core@2.5.1`) engine.
+    public var usesTilawaV5Engine: Bool {
+        guard let ort = inference as? any TilawaOrtRuntime else { return false }
+        return tilawaV5Engine != nil && ort.isRawOrtAvailable
+    }
+
+    /// True when the active engine's required offline bundle is verified on disk.
+    public var isActiveModelBundleReady: Bool {
+        usesTilawaV5Engine
+            ? modelManager.state.isV5BundleReady(for: modelManager.v5Tier)
+            : modelManager.state.isV1BundleReady
+    }
+
+    /// Refreshes disk state and returns whether the active engine's offline bundle is ready.
+    @discardableResult
+    public func refreshActiveModelBundleReady() -> Bool {
+        let models = modelManager.refresh()
+        return usesTilawaV5Engine
+            ? models.isV5BundleReady(for: modelManager.v5Tier)
+            : models.isV1BundleReady
+    }
+
+    /// Expected download size (MB) for the active engine's offline bundle (79 MB full / 36 MB lite on Tilawa v5).
+    public var activeBundleDownloadMB: Int {
+        usesTilawaV5Engine ? modelManager.v5Tier.downloadMB : HifzModelArtifact.v1TotalDownloadMB
     }
 
     public func startRecitation() {
         let myGen = advanceBootGeneration()
         uiState.errorMessage = nil
-        let models = modelManager.refresh()
-        guard models.isV1BundleReady else {
+        guard refreshActiveModelBundleReady() else {
             uiState.phase = .modelsRequired
             uiState.showModelDownloadSheet = true
             uiState.statusText = localized(
@@ -1279,7 +1355,14 @@ public final class IosRecitationController {
 
         let checkMistakes = uiState.checkMistakesEnabled
         checkMistakesForTake = checkMistakes
+        checkTashkeelForTake = checkMistakes && uiState.checkTashkeelEnabled
+        checkTajweedForTake = checkMistakes && uiState.checkTajweedEnabled
         uiState.activeTakeChecksMistakes = checkMistakes
+
+        if usesTilawaV5Engine, let v5 = tilawaV5Engine {
+            await bootTilawaV5FollowAlong(v5: v5, generation: myGen)
+            return
+        }
 
         let loadResult = await ensureOfflineModelsLoadedIntoEngine(loadJudge: checkMistakes)
         guard bootGeneration == myGen, !Task.isCancelled else { return }
@@ -1475,6 +1558,10 @@ public final class IosRecitationController {
     }
 
     private func finishFollowAlongStopAsync(reason: HifzStopReason) async {
+        if v5ActiveFlag.take() {
+            await finishTilawaV5FollowAlongStopAsync(reason: reason)
+            return
+        }
         defer { isStoppingFollowAlong = false }
 
         let engineRef = engine
@@ -1604,6 +1691,25 @@ public final class IosRecitationController {
 
     public func setHideText(_ hidden: Bool) {
         uiState.hideText = hidden
+        if v5ActiveFlag.isActive {
+            for (vk, words) in v5WordsByAyah {
+                v5WordsByAyah[vk] = words.map { w in
+                    let vis: HifzWordVisibility = (w.status == .revealed || w.peeked || !hidden) ? .visible : .hidden
+                    return HifzWordState(
+                        index: w.index,
+                        surah: w.surah,
+                        ayah: w.ayah,
+                        wordInAyah: w.wordInAyah,
+                        arabicText: w.arabicText,
+                        status: w.status,
+                        visibility: vis,
+                        peeked: w.peeked
+                    )
+                }
+            }
+            uiState.words = v5RecitedAyahOrder.flatMap { v5WordsByAyah[$0] ?? [] }
+            return
+        }
         let updates = engine.setHideText(hidden)
         let revealed = engine.revealedThrough()
         if !updates.isEmpty {
@@ -1636,6 +1742,32 @@ public final class IosRecitationController {
     }
 
     public func peekNextWord() {
+        if v5ActiveFlag.isActive {
+            let cur = uiState.revealedThrough
+                ?? freeRecitationHint.map { HifzRevealedThrough(surah: $0.surah, ayah: $0.ayah, position: 0) }
+                ?? activePassage.first.map { HifzRevealedThrough(surah: $0.surah, ayah: $0.ayah, position: 0) }
+            guard let base = cur else { return }
+            let vk = VerseKey(surah: base.surah, ayah: base.ayah)
+            let total = max(1, Int(tilawaV5Engine?.wordCount(surah: base.surah, ayah: base.ayah) ?? 0))
+            let nextPos = min(UInt16(total), base.position + 1)
+            uiState.revealedThrough = HifzRevealedThrough(surah: base.surah, ayah: base.ayah, position: nextPos)
+            if var words = v5WordsByAyah[vk], Int(nextPos) >= 1, Int(nextPos) <= words.count {
+                let idx = Int(nextPos) - 1
+                words[idx].visibility = .visible
+                words[idx].peeked = true
+                v5WordsByAyah[vk] = words
+                uiState.words = v5RecitedAyahOrder.flatMap { v5WordsByAyah[$0] ?? [] }
+            }
+            recordedPeeks.append(
+                RecitationTakePeekModel(
+                    surah: base.surah,
+                    ayah: base.ayah,
+                    kind: "word",
+                    atMs: Self.currentUnixMs()
+                )
+            )
+            return
+        }
         let wasLocked = uiState.isLocked
         let previousRevealed = uiState.revealedThrough
         let updates = engine.peekNextWord()
@@ -1673,6 +1805,32 @@ public final class IosRecitationController {
     }
 
     public func peekNextAyah() {
+        if v5ActiveFlag.isActive {
+            let cur = uiState.revealedThrough
+                ?? freeRecitationHint.map { HifzRevealedThrough(surah: $0.surah, ayah: $0.ayah, position: 0) }
+                ?? activePassage.first.map { HifzRevealedThrough(surah: $0.surah, ayah: $0.ayah, position: 0) }
+            guard let base = cur else { return }
+            let vk = VerseKey(surah: base.surah, ayah: base.ayah)
+            let total = max(1, Int(tilawaV5Engine?.wordCount(surah: base.surah, ayah: base.ayah) ?? 0))
+            uiState.revealedThrough = HifzRevealedThrough(surah: base.surah, ayah: base.ayah, position: UInt16(total))
+            if var words = v5WordsByAyah[vk] {
+                for i in 0..<words.count {
+                    words[i].visibility = .visible
+                    words[i].peeked = true
+                }
+                v5WordsByAyah[vk] = words
+                uiState.words = v5RecitedAyahOrder.flatMap { v5WordsByAyah[$0] ?? [] }
+            }
+            recordedPeeks.append(
+                RecitationTakePeekModel(
+                    surah: base.surah,
+                    ayah: base.ayah,
+                    kind: "ayah",
+                    atMs: Self.currentUnixMs()
+                )
+            )
+            return
+        }
         let wasLocked = uiState.isLocked
         let previousRevealed = uiState.revealedThrough
         let updates = engine.peekNextAyah()
@@ -1714,7 +1872,7 @@ public final class IosRecitationController {
     @discardableResult
     public func holdRecitationTracking() -> Bool {
         guard activeMode == .followAlong, uiState.phase == .listening else { return false }
-        let held = engine.holdSession()
+        let held = v5ActiveFlag.isActive ? true : engine.holdSession()
         if held {
             captureState.setHeld(true)
             uiState.isHeld = true
@@ -1731,8 +1889,10 @@ public final class IosRecitationController {
     /// Releases a held follow-along session after `RecitationMistakeSheet` closes.
     public func releaseRecitationTracking() {
         guard uiState.isHeld else { return }
-        let nowMs = elapsedSessionMs()
-        _ = engine.releaseSession(nowMs: nowMs)
+        if !v5ActiveFlag.isActive {
+            let nowMs = elapsedSessionMs()
+            _ = engine.releaseSession(nowMs: nowMs)
+        }
         captureState.setHeld(false)
         uiState.isHeld = false
         if activeMode == .followAlong {
@@ -1769,7 +1929,9 @@ public final class IosRecitationController {
                 && $0.kind == mark.kind
         }
 
-        if let wordIdx = mark.wordIndex ?? uiState.words.first(where: {
+        if v5ActiveFlag.isActive {
+            uiState.activeMarks = filterDismissedMarks(v5MarkBook.shownMarks())
+        } else if let wordIdx = mark.wordIndex ?? uiState.words.first(where: {
             $0.surah == mark.surah && $0.ayah == mark.ayah && $0.wordPosition1Based == mark.wordPosition
         })?.index {
             let diff = engine.dismissMistake(wordIndex: UInt32(wordIdx), added: mark.isAddedMark)
@@ -1877,7 +2039,7 @@ public final class IosRecitationController {
         uiState.showModelDownloadSheet = false
         if uiState.phase == .modelsRequired {
             uiState.phase = .idle
-            uiState.statusText = modelManager.state.isV1BundleReady
+            uiState.statusText = isActiveModelBundleReady
                 ? localized(en: "Tap microphone to recite", ar: "اضغط على الميكروفون للتلاوة")
                 : localized(en: "Offline model required", ar: "النموذج دون اتصال مطلوب")
         }
@@ -1891,7 +2053,12 @@ public final class IosRecitationController {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.uiState.phase = .downloading
-            let result = await self.modelManager.ensureModels(includeJudge: includeJudge)
+            let result: Result<Void, Error>
+            if self.usesTilawaV5Engine {
+                result = await self.modelManager.ensureV5Models()
+            } else {
+                result = await self.modelManager.ensureModels(includeJudge: includeJudge)
+            }
             switch result {
             case .success:
                 self.uiState.showModelDownloadSheet = false
@@ -1902,7 +2069,7 @@ public final class IosRecitationController {
                 )
                 if let onSuccess {
                     onSuccess()
-                } else if autoStartAfter && !self.activePassage.isEmpty {
+                } else if autoStartAfter && (self.isFreeRecitationMode || !self.activePassage.isEmpty) {
                     self.startRecitation()
                 }
             case let .failure(error):
@@ -1978,6 +2145,9 @@ public final class IosRecitationController {
     public func deleteDownloadedModelsAsync() async {
         await stopAllAsync(reason: .modelRemoved)
         captureState.resetReferencesLoaded()
+        if let v5 = tilawaV5Engine {
+            await v5.dispose()
+        }
         inference.close()
         modelManager.deleteDownloadedModels()
     }
@@ -2057,6 +2227,11 @@ public final class IosRecitationController {
         identifyTimeoutTask?.cancel()
         identifyState = IdentifyUiState()
         identifyState.status = .loading
+
+        if usesTilawaV5Engine, let v5 = tilawaV5Engine {
+            await bootTilawaV5WhichAyah(v5: v5, generation: myGen)
+            return
+        }
 
         if modelManager.needsDownload(includeSecondLook: true) {
             identifyState.status = .downloading
@@ -2216,6 +2391,10 @@ public final class IosRecitationController {
     }
 
     private func finishWhichAyahStopAsync(reason: HifzStopReason) async {
+        if v5ActiveFlag.take() {
+            await finishTilawaV5WhichAyahStopAsync(reason: reason)
+            return
+        }
         defer { isStoppingIdentify = false }
 
         let engineRef = engine
@@ -2320,6 +2499,11 @@ public final class IosRecitationController {
         practiceState.verdict = nil
         practiceState.errorCode = nil
         practiceState.status = .loading
+
+        if usesTilawaV5Engine, let v5 = tilawaV5Engine {
+            await bootTilawaV5Practice(v5: v5, target: target, isRetry: isRetry, generation: myGen)
+            return
+        }
 
         if modelManager.needsDownload(includeSecondLook: true) {
             practiceState.status = .downloading
@@ -2501,6 +2685,10 @@ public final class IosRecitationController {
     }
 
     private func finishPracticeStopAsync(reason: HifzStopReason) async {
+        if v5ActiveFlag.take() {
+            await finishTilawaV5PracticeStopAsync(reason: reason)
+            return
+        }
         defer { isStoppingPractice = false }
 
         let engineRef = engine
@@ -2591,6 +2779,9 @@ public final class IosRecitationController {
     public func handleMemoryPressure() {
         if activeMode == .none {
             inference.handleMemoryWarning()
+            if let v5 = tilawaV5Engine {
+                Task { await v5.dispose() }
+            }
         }
     }
 
@@ -2767,6 +2958,21 @@ public final class IosRecitationController {
     private nonisolated func handleIncomingPcmLe(_ pcmLe: Data) {
         let (mode, isHeld, scriptSnap) = captureState.snapshot()
         guard mode != .none, !isHeld, !pcmLe.isEmpty else { return }
+
+        if v5ActiveFlag.isActive, let v5 = tilawaV5Engine {
+            let (level, isSpeech) = Self.computePcmLevelAndSpeech(pcmLe)
+            let nowMs = captureState.elapsedSessionMs()
+            Task { @MainActor [weak self] in
+                guard let self, self.activeMode != .none else { return }
+                self.updateWaveform(level: level, isSpeech: isSpeech)
+                if isSpeech {
+                    self.v5HeardSpeech = true
+                    self.v5LastSpeechAtMs = nowMs
+                }
+            }
+            v5.enqueueAudio(pcmInt16Le: pcmLe, sampleRate: 16_000)
+            return
+        }
 
         pipelineQueue.async { [weak self] in
             guard let self else { return }
@@ -3222,6 +3428,21 @@ public final class IosRecitationController {
                 try? await Task.sleep(nanoseconds: Self.watchdogPollNs)
                 guard !Task.isCancelled, let self, self.activeMode == .followAlong else { break }
                 let nowMs = self.elapsedSessionMs()
+                if self.v5ActiveFlag.isActive {
+                    if !self.v5HeardSpeech && nowMs >= 12_000 {
+                        await self.stopFollowAlongAsync(reason: .micSilent)
+                        break
+                    }
+                    if self.v5HeardSpeech && nowMs >= self.v5LastSpeechAtMs + 90_000 {
+                        await self.stopFollowAlongAsync(reason: .micSilent)
+                        break
+                    }
+                    if nowMs >= 45 * 60 * 1_000 {
+                        await self.stopFollowAlongAsync(reason: .completed)
+                        break
+                    }
+                    continue
+                }
                 // Expire any pending 2-pass `secondLook` checks past `CHECK_TIMEOUT_MS = 2000`
                 // and enqueue any overdue deferred checks promoted to `quran-asr-small`.
                 let timeoutDiff = self.engine.tickJudgeTimeoutsLe(elapsedMs: nowMs)
@@ -3390,7 +3611,7 @@ public final class IosRecitationController {
                 )
             )
         }
-        for m in marks where m.kind == .added {
+        for m in marks {
             upsertWordRow(
                 RecitationWordResultModel(
                     takeId: takeId,
@@ -3398,10 +3619,10 @@ public final class IosRecitationController {
                     ayah: m.ayah,
                     word: m.wordPosition1Based,
                     result: m.status == .corrected ? .corrected : .mistake,
-                    kind: .added,
+                    kind: m.kind,
                     hidden: uiState.hideText,
                     atMs: endedMs,
-                    added: true
+                    added: m.kind == .added
                 )
             )
         }
@@ -3478,7 +3699,10 @@ public final class IosRecitationController {
                 wordPosition1Based: m.wordPosition1Based,
                 kind: m.kind,
                 status: m.status,
-                takeId: takeId
+                takeId: takeId,
+                errorClass: m.errorClass,
+                expected: m.expected,
+                observed: m.observed
             )
         } : []
         // Include non-dismissed mistakeLog items (e.g. self-corrected words) if marks list didn't already cover them.
@@ -3634,5 +3858,875 @@ public final class IosRecitationController {
             }
         }
         return copy
+    }
+
+    // MARK: - Embedded Tilawa v5 (`@tilawa/core@2.5.1`) Follow-Along Pipeline
+
+    private func bootTilawaV5FollowAlong(v5: TilawaV5Engine, generation myGen: UInt64) async {
+        let tier = modelManager.v5Tier
+        let modelURL = modelManager.fileURL(for: tier.acousticArtifact)
+        let verifierURL = modelManager.fileURL(for: .tilawaV5Verifier)
+        let referenceURL = modelManager.fileURL(for: .tilawaV5Reference)
+        let threads = max(1, min(config.intraOpThreads, 2))
+
+        do {
+            try await v5.load(
+                tier: tier,
+                modelURL: modelURL,
+                verifierURL: verifierURL,
+                referenceURL: referenceURL,
+                intraOpThreads: threads
+            )
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            Self.logger.error("Tilawa v5 load failed: \(error.localizedDescription, privacy: .public)")
+            uiState.phase = .error
+            uiState.lifecycleState = .error
+            uiState.errorMessage = localizedModelLoadErrorMessage(detail: error.localizedDescription)
+            return
+        }
+
+        guard bootGeneration == myGen, !Task.isCancelled else { return }
+
+        v5MarkBook.reset()
+        v5RecitedAyahOrder.removeAll(keepingCapacity: false)
+        v5RecitedAyahSet.removeAll(keepingCapacity: false)
+        v5WordsByAyah.removeAll(keepingCapacity: false)
+        v5CurrentCursor = nil
+        v5LastSpeechAtMs = 0
+        v5HeardSpeech = false
+
+        uiState.isLocked = false
+        uiState.words = []
+        uiState.revealedThrough = nil
+        uiState.activeMarks = []
+        uiState.isJudgeEnabled = false
+        recordedPeeks.removeAll()
+        dismissedMarkIds.removeAll()
+        liveDismissedMarks.removeAll()
+        hapticNotifiedMarkIds.removeAll()
+
+        let pronClasses = checkMistakesForTake
+            ? TilawaV5Pronunciation.enabledClasses(
+                tashkeel: checkTashkeelForTake,
+                tajweed: checkTajweedForTake
+            )
+            : nil
+
+        do {
+            try await v5.startFreeRecitation(pronunciationClasses: pronClasses) { [weak self] event in
+                Task { @MainActor [weak self] in
+                    self?.handleTilawaV5Event(event, generation: myGen)
+                }
+            }
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            uiState.phase = .error
+            uiState.lifecycleState = .error
+            uiState.errorMessage = localizedModelLoadErrorMessage(detail: error.localizedDescription)
+            return
+        }
+
+        guard bootGeneration == myGen, !Task.isCancelled else {
+            await v5.endSession()
+            return
+        }
+
+        if let coord = audioSessionCoordinator, let appEngine {
+            _ = try? coord.setMicActive(true, engine: appEngine)
+        }
+
+        do {
+            activeMode = .followAlong
+            sessionStartedAtMs = Self.currentUnixMs()
+            captureState.resetSessionClock()
+            sessionMonotonicStartNs = DispatchTime.now().uptimeNanoseconds
+            v5ActiveFlag.set(true)
+            captureState.setMode(.followAlong, isHeld: false)
+
+            try audioCapture.startCapture(
+                onChunkLe: { [weak self] pcmLe in
+                    self?.handleIncomingPcmLe(pcmLe)
+                },
+                onEvent: { [weak self] event in
+                    Task { @MainActor [weak self] in
+                        self?.handleAudioCaptureEvent(event)
+                    }
+                }
+            )
+            uiState.phase = .listening
+            uiState.lifecycleState = .listening
+            uiState.statusText = localized(
+                "reader:recitation.findingPlace",
+                en: "Finding your place…",
+                ar: "جارٍ تحديد موضعك…"
+            )
+            startWatchdogTimer()
+        } catch {
+            v5ActiveFlag.set(false)
+            activeMode = .none
+            captureState.setMode(.none, isHeld: false)
+            await v5.endSession()
+            if let coord = audioSessionCoordinator, let appEngine {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+            guard bootGeneration == myGen else { return }
+            uiState.phase = .error
+            uiState.lifecycleState = .error
+            uiState.errorMessage = localizedAudioCaptureErrorMessage(error)
+        }
+    }
+
+    private func handleTilawaV5Event(_ event: TilawaV5Event, generation myGen: UInt64) {
+        guard bootGeneration == myGen || isStoppingFollowAlong else { return }
+
+        switch event {
+        case let .position(pos):
+            guard pos.state == "locked", let best = pos.observed.first else {
+                if pos.state == "lost" && uiState.isLocked {
+                    uiState.isLocked = false
+                    uiState.statusText = localized(
+                        "reader:recitation.findingPlace",
+                        en: "Finding your place…",
+                        ar: "جارٍ تحديد موضعك…"
+                    )
+                }
+                return
+            }
+
+            let surah = UInt16(max(1, best.word.surah))
+            let ayah = UInt16(max(1, best.word.ayah))
+            let word0 = best.word.word0Based
+            let word1 = best.word.word1Based
+            let vk = VerseKey(surah: surah, ayah: ayah)
+
+            if !uiState.isLocked {
+                uiState.isLocked = true
+                uiState.statusText = localized(
+                    "sheets:whichAyah.listening",
+                    en: "Listening…",
+                    ar: "جارٍ الاستماع…"
+                )
+            }
+
+            if v5RecitedAyahSet.insert(vk).inserted {
+                v5RecitedAyahOrder.append(vk)
+            }
+
+            if checkMistakesForTake, v5MarkBook.notePlace(surah: surah, ayah: ayah, word0Based: word0) {
+                uiState.activeMarks = filterDismissedMarks(v5MarkBook.shownMarks())
+            }
+
+            let prevRevealed = uiState.revealedThrough
+            let nextRevealed = HifzRevealedThrough(surah: surah, ayah: ayah, position: word1)
+            if let prev = prevRevealed {
+                let advances = (nextRevealed.surah > prev.surah)
+                    || (nextRevealed.surah == prev.surah && nextRevealed.ayah > prev.ayah)
+                    || (nextRevealed.surah == prev.surah && nextRevealed.ayah == prev.ayah && nextRevealed.position > prev.position)
+                if advances {
+                    uiState.revealedThrough = nextRevealed
+                }
+            } else {
+                uiState.revealedThrough = nextRevealed
+            }
+
+            // Update word states for the active ayah so Mushaf highlights track every word smoothly.
+            let totalInAyah = max(
+                Int(tilawaV5Engine?.wordCount(surah: surah, ayah: ayah) ?? 0),
+                Int(word1)
+            )
+            var ayahWords = v5WordsByAyah[vk] ?? (0..<totalInAyah).map { idx in
+                HifzWordState(
+                    index: Int(surah) * 100_000 + Int(ayah) * 500 + idx,
+                    surah: surah,
+                    ayah: ayah,
+                    wordInAyah: UInt16(idx),
+                    arabicText: "",
+                    status: .pending,
+                    visibility: uiState.hideText ? .hidden : .visible
+                )
+            }
+            if ayahWords.count < totalInAyah {
+                for idx in ayahWords.count..<totalInAyah {
+                    ayahWords.append(
+                        HifzWordState(
+                            index: Int(surah) * 100_000 + Int(ayah) * 500 + idx,
+                            surah: surah,
+                            ayah: ayah,
+                            wordInAyah: UInt16(idx),
+                            arabicText: "",
+                            status: .pending,
+                            visibility: uiState.hideText ? .hidden : .visible
+                        )
+                    )
+                }
+            }
+            for i in 0..<ayahWords.count {
+                if i < Int(word0) {
+                    ayahWords[i].status = .revealed
+                    ayahWords[i].visibility = .visible
+                } else if i == Int(word0) {
+                    ayahWords[i].status = .current
+                    ayahWords[i].visibility = uiState.hideText ? .hidden : .visible
+                }
+            }
+            // Mark previous ayah's active word as revealed when advancing into a new ayah.
+            if let prev = v5CurrentCursor, (prev.surah != surah || prev.ayah != ayah) {
+                let prevVk = VerseKey(surah: prev.surah, ayah: prev.ayah)
+                if var prevWords = v5WordsByAyah[prevVk] {
+                    for i in 0..<prevWords.count where prevWords[i].status == .current {
+                        prevWords[i].status = .revealed
+                        prevWords[i].visibility = .visible
+                    }
+                    v5WordsByAyah[prevVk] = prevWords
+                }
+            }
+            v5WordsByAyah[vk] = ayahWords
+            v5CurrentCursor = (surah, ayah, word0)
+
+            let flatWords = v5RecitedAyahOrder.flatMap { v5WordsByAyah[$0] ?? [] }
+            uiState.words = flatWords
+            if ayahWords.first?.arabicText.isEmpty == true {
+                scheduleArabicTextHydration(for: ayahWords)
+            }
+
+            // Auto-page-turn when locked recitation crosses onto a different Mushaf page.
+            if let targetPage = try? appEngine?.pageForVerse(script: activeScript, verseKey: vk),
+               targetPage > 0,
+               activeMushafPage != targetPage {
+                let fromPage = activeMushafPage ?? targetPage
+                activeMushafPage = targetPage
+                onAutoPageTurn?(
+                    HifzAutoPageTurn(
+                        fromPage: fromPage,
+                        toPage: targetPage,
+                        surah: surah,
+                        ayah: ayah,
+                        wordInAyah: word0
+                    )
+                )
+            }
+
+        case let .checker(chk):
+            guard checkMistakesForTake else { return }
+            let surah = UInt16(max(1, chk.location.surah))
+            let ayah = UInt16(max(1, chk.location.ayah))
+            let word0 = chk.location.word0Based
+            let totalWords = max(
+                tilawaV5Engine?.wordCount(surah: surah, ayah: ayah) ?? 0,
+                chk.location.word1Based
+            )
+            let beforeActiveCount = uiState.activeMarks.filter { $0.status == .mistake }.count
+            let (changed, shownNow) = v5MarkBook.noteMark(
+                id: chk.id,
+                state: chk.state,
+                errorClass: chk.errorClass,
+                surah: surah,
+                ayah: ayah,
+                word0Based: word0,
+                totalWords: totalWords,
+                timeMs: UInt64(max(0, chk.timeMs)),
+                expected: chk.expected,
+                observed: chk.observed
+            )
+            guard changed else { return }
+            let filtered = filterDismissedMarks(v5MarkBook.shownMarks())
+            uiState.activeMarks = filtered
+            let afterActiveCount = filtered.filter { $0.status == .mistake }.count
+            if shownNow, afterActiveCount > beforeActiveCount, uiState.mistakeHapticsEnabled {
+                triggerMistakeHaptic()
+            }
+        }
+    }
+
+    private func finishTilawaV5FollowAlongStopAsync(reason: HifzStopReason) async {
+        defer { isStoppingFollowAlong = false }
+
+        if let v5 = tilawaV5Engine {
+            await v5.endSession()
+        }
+
+        if let coord = audioSessionCoordinator, let appEngine {
+            if reason != .superseded || coord.currentMode == .micCapture {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+        }
+
+        // Convert active `.current` word on stop into `.revealed` if the reader reached it,
+        // and compute summary counts over recited ayahs & v5 marks.
+        let finalMarks = checkMistakesForTake ? filterDismissedMarks(v5MarkBook.shownMarks()) : []
+        var ayahSummaries: [HifzAyahSummary] = []
+        var totalWords = 0
+        var correctWords = 0
+        var wrongCount = 0
+        var skippedCount = 0
+
+        for vk in v5RecitedAyahOrder {
+            let words = v5WordsByAyah[vk] ?? []
+            let marksHere = finalMarks.filter { $0.surah == vk.surah && $0.ayah == vk.ayah && $0.status == .mistake }
+            let mistakePositions = Set(marksHere.map(\.wordPosition1Based))
+            let reached = words.filter { $0.status == .revealed || $0.status == .current }.count
+            let ayahMistakes = marksHere.count
+            let ayahCorrect = max(0, reached - mistakePositions.count)
+            totalWords += words.count
+            correctWords += ayahCorrect
+            wrongCount += marksHere.filter { $0.kind != .missed }.count
+            skippedCount += marksHere.filter { $0.kind == .missed }.count
+            ayahSummaries.append(
+                HifzAyahSummary(
+                    surah: vk.surah,
+                    ayah: vk.ayah,
+                    words: words.count,
+                    correct: ayahCorrect,
+                    mistakes: ayahMistakes,
+                    peeked: recordedPeeks.filter { $0.surah == vk.surah && $0.ayah == vk.ayah }.count
+                )
+            )
+        }
+
+        let attempted = correctWords + wrongCount + skippedCount
+        let accuracy: Float = attempted > 0 ? (Float(correctWords) / Float(attempted)) * 100.0 : 0.0
+        let authoritativeSummary = HifzSessionSummary(
+            totalWords: totalWords,
+            attempted: attempted,
+            correct: correctWords,
+            wrong: wrongCount,
+            skipped: skippedCount,
+            peeks: recordedPeeks.count,
+            accuracyPercent: accuracy,
+            progress: totalWords > 0 ? Float(attempted) / Float(totalWords) : 0.0,
+            ayahs: ayahSummaries,
+            mistakeLog: []
+        )
+
+        uiState.summary = authoritativeSummary
+        uiState.activeMarks = finalMarks
+        uiState.isSpeechActive = false
+        uiState.micLevel = 0
+        uiState.isHeld = false
+        uiState.waveformBars = Array(repeating: 0, count: HifzUiState.waveformBarCount)
+        audioMeter.reset()
+        uiState.phase = .completed
+        uiState.lifecycleState = .idle
+        uiState.statusText = localized(
+            en: "Session complete",
+            ar: "اكتملت الجلسة"
+        )
+
+        let takeId = persistFollowAlongTakeIfNeeded(
+            finalSummary: authoritativeSummary,
+            marks: finalMarks,
+            dismissedEntries: [],
+            reason: reason
+        )
+        uiState.lastTakeId = takeId
+
+        let summaryPayload = buildSummaryPayload(
+            takeId: takeId ?? UUID().uuidString,
+            summary: authoritativeSummary,
+            marks: finalMarks,
+            reason: reason
+        )
+        uiState.summaryPayload = summaryPayload
+
+        let hasContent = !summaryPayload.ayat.isEmpty || !summaryPayload.marks.isEmpty || !summaryPayload.flags.isEmpty
+        if checkMistakesForTake && reason.triggersSummary && hasContent {
+            uiState.showSummarySheet = true
+        }
+    }
+
+    // MARK: - Embedded Tilawa v5 (`@tilawa/core@2.5.1`) Which-Ayah & Practice Pipelines
+
+    private func ensureAndLoadTilawaV5(_ v5: TilawaV5Engine, generation myGen: UInt64) async throws -> Bool {
+        if modelManager.needsV5Download() {
+            let dl = await modelManager.ensureV5Models()
+            guard bootGeneration == myGen, !Task.isCancelled else { return false }
+            if case let .failure(error) = dl {
+                throw error
+            }
+        }
+        let tier = modelManager.v5Tier
+        let modelURL = modelManager.fileURL(for: tier.acousticArtifact)
+        let verifierURL = modelManager.fileURL(for: .tilawaV5Verifier)
+        let referenceURL = modelManager.fileURL(for: .tilawaV5Reference)
+        let threads = max(1, min(config.intraOpThreads, 2))
+        try await v5.load(
+            tier: tier,
+            modelURL: modelURL,
+            verifierURL: verifierURL,
+            referenceURL: referenceURL,
+            intraOpThreads: threads
+        )
+        return bootGeneration == myGen && !Task.isCancelled
+    }
+
+    private func bootTilawaV5WhichAyah(v5: TilawaV5Engine, generation myGen: UInt64) async {
+        if modelManager.needsV5Download() {
+            identifyState.status = .downloading
+        }
+        do {
+            let ok = try await ensureAndLoadTilawaV5(v5, generation: myGen)
+            guard ok else { return }
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            Self.logger.error("Tilawa v5 Which-Ayah download/load failed: \(error.localizedDescription, privacy: .public)")
+            identifyState.status = .error
+            identifyState.errorCode = modelManager.needsV5Download() ? .download : .other
+            return
+        }
+
+        if !audioCapture.hasPermission() {
+            let granted = await audioCapture.requestPermission()
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            guard granted else {
+                identifyState.status = .error
+                identifyState.errorCode = .permission
+                return
+            }
+        }
+
+        identifyState.status = .loading
+        v5LastSpeechAtMs = 0
+        v5HeardSpeech = false
+        do {
+            try await v5.startFreeRecitation(pronunciationClasses: nil) { [weak self] event in
+                Task { @MainActor [weak self] in
+                    self?.handleTilawaV5IdentifyEvent(event, generation: myGen)
+                }
+            }
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            identifyState.status = .error
+            identifyState.errorCode = .other
+            return
+        }
+
+        guard bootGeneration == myGen, !Task.isCancelled else {
+            await v5.endSession()
+            return
+        }
+
+        if let coord = audioSessionCoordinator, let appEngine {
+            _ = try? coord.setMicActive(true, engine: appEngine)
+        }
+
+        do {
+            activeMode = .identify
+            sessionStartedAtMs = Self.currentUnixMs()
+            captureState.resetSessionClock()
+            sessionMonotonicStartNs = DispatchTime.now().uptimeNanoseconds
+            v5ActiveFlag.set(true)
+            captureState.setMode(.identify, isHeld: false)
+            try audioCapture.startCapture(
+                onChunkLe: { [weak self] pcmLe in
+                    self?.handleIncomingPcmLe(pcmLe)
+                },
+                onEvent: { [weak self] event in
+                    Task { @MainActor [weak self] in
+                        self?.handleAudioCaptureEvent(event)
+                    }
+                }
+            )
+            identifyState.status = .listening
+            identifyState.micOn = true
+            startIdentifyTimeoutTimer()
+        } catch {
+            v5ActiveFlag.set(false)
+            activeMode = .none
+            captureState.setMode(.none, isHeld: false)
+            await v5.endSession()
+            if let coord = audioSessionCoordinator, let appEngine {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+            guard bootGeneration == myGen else { return }
+            identifyState.status = .error
+            if let capErr = error as? HifzAudioCaptureError, case .permissionDenied = capErr {
+                identifyState.errorCode = .permission
+            } else {
+                identifyState.errorCode = .mic
+            }
+        }
+    }
+
+    private func handleTilawaV5IdentifyEvent(_ event: TilawaV5Event, generation myGen: UInt64) {
+        guard (bootGeneration == myGen && activeMode == .identify) || isStoppingIdentify else { return }
+        guard case let .position(pos) = event,
+              pos.state == "locked",
+              let best = pos.observed.first
+        else { return }
+
+        let surah = UInt16(max(1, best.word.surah))
+        let ayah = UInt16(max(1, best.word.ayah))
+        let vk = VerseKey(surah: surah, ayah: ayah)
+        let totalWords = max(tilawaV5Engine?.wordCount(surah: surah, ayah: ayah) ?? 0, best.word.word1Based)
+
+        if identifyState.match == nil {
+            identifyState.match = vk
+            identifyTimeoutTask?.cancel()
+            identifyTimeoutTask = nil
+        }
+        identifyState.current = vk
+        identifyState.status = .found
+        identifyState.candidates = pos.observed.prefix(3).map { cand in
+            let s = UInt16(max(1, cand.word.surah))
+            let a = UInt16(max(1, cand.word.ayah))
+            let total = max(tilawaV5Engine?.wordCount(surah: s, ayah: a) ?? 0, cand.word.word1Based)
+            return IdentifyCandidateModel(
+                surah: s,
+                ayah: a,
+                confidence: Float(cand.confidence),
+                matchedWords: cand.word.word1Based,
+                totalWords: total
+            )
+        }
+        identifyState.wordProgress = IdentifyWordProgressModel(
+            surah: surah,
+            ayah: ayah,
+            wordIndex: best.word.word0Based,
+            totalWords: totalWords,
+            matchedIndices: Array(0...best.word.word0Based)
+        )
+    }
+
+    private func finishTilawaV5WhichAyahStopAsync(reason: HifzStopReason) async {
+        defer { isStoppingIdentify = false }
+        if let v5 = tilawaV5Engine {
+            await v5.endSession()
+        }
+        if let coord = audioSessionCoordinator, let appEngine {
+            if reason != .superseded || coord.currentMode == .micCapture {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+        }
+        identifyState.micOn = false
+        if identifyState.match == nil {
+            if reason == .notFound {
+                identifyState.status = .notFound
+            } else if reason == .interruption {
+                identifyState.status = .error
+                identifyState.errorCode = .interrupted
+            } else if reason == .micSilent {
+                identifyState.status = .error
+                identifyState.errorCode = .mic
+            } else if identifyState.status != .error {
+                identifyState.status = .idle
+            }
+        } else {
+            identifyState.status = .found
+        }
+    }
+
+    private func bootTilawaV5Practice(
+        v5: TilawaV5Engine,
+        target: PracticeTargetModel,
+        isRetry: Bool,
+        generation myGen: UInt64
+    ) async {
+        if modelManager.needsV5Download() {
+            practiceState.status = .downloading
+        }
+        do {
+            let ok = try await ensureAndLoadTilawaV5(v5, generation: myGen)
+            guard ok else { return }
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            Self.logger.error("Tilawa v5 Practice download/load failed: \(error.localizedDescription, privacy: .public)")
+            practiceState.status = .error
+            practiceState.errorCode = modelManager.needsV5Download() ? .download : .other
+            return
+        }
+
+        if !audioCapture.hasPermission() {
+            let granted = await audioCapture.requestPermission()
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            guard granted else {
+                practiceState.status = .error
+                practiceState.errorCode = .permission
+                return
+            }
+        }
+
+        practiceState.status = .loading
+        v5MarkBook.reset()
+        v5RecitedAyahOrder.removeAll(keepingCapacity: false)
+        v5RecitedAyahSet.removeAll(keepingCapacity: false)
+        v5PracticeTarget = target
+        v5PracticeAttempt = isRetry ? (v5PracticeAttempt + 1) : 1
+        v5PracticeReachedWords.removeAll(keepingCapacity: false)
+        v5PracticeGraceArmed = false
+        v5LastSpeechAtMs = 0
+        v5HeardSpeech = false
+
+        let pronClasses = TilawaV5Pronunciation.enabledClasses(
+            tashkeel: uiState.checkTashkeelEnabled,
+            tajweed: uiState.checkTajweedEnabled
+        )
+
+        do {
+            try await v5.startFreeRecitation(pronunciationClasses: pronClasses) { [weak self] event in
+                Task { @MainActor [weak self] in
+                    self?.handleTilawaV5PracticeEvent(event, generation: myGen)
+                }
+            }
+        } catch {
+            guard bootGeneration == myGen, !Task.isCancelled else { return }
+            practiceState.status = .error
+            practiceState.errorCode = .other
+            return
+        }
+
+        guard bootGeneration == myGen, !Task.isCancelled else {
+            await v5.endSession()
+            return
+        }
+
+        if let coord = audioSessionCoordinator, let appEngine {
+            _ = try? coord.setMicActive(true, engine: appEngine)
+        }
+
+        do {
+            activeMode = .practice
+            sessionStartedAtMs = Self.currentUnixMs()
+            captureState.resetSessionClock()
+            sessionMonotonicStartNs = DispatchTime.now().uptimeNanoseconds
+            v5ActiveFlag.set(true)
+            captureState.setMode(.practice, isHeld: false)
+            try audioCapture.startCapture(
+                onChunkLe: { [weak self] pcmLe in
+                    self?.handleIncomingPcmLe(pcmLe)
+                },
+                onEvent: { [weak self] event in
+                    Task { @MainActor [weak self] in
+                        self?.handleAudioCaptureEvent(event)
+                    }
+                }
+            )
+            practiceState.status = .listening
+            practiceState.attempt = max(1, v5PracticeAttempt)
+            startPracticeMaxTimer()
+        } catch {
+            v5ActiveFlag.set(false)
+            activeMode = .none
+            captureState.setMode(.none, isHeld: false)
+            await v5.endSession()
+            if let coord = audioSessionCoordinator, let appEngine {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+            guard bootGeneration == myGen else { return }
+            practiceState.status = .error
+            if let capErr = error as? HifzAudioCaptureError, case .permissionDenied = capErr {
+                practiceState.errorCode = .permission
+            } else {
+                practiceState.errorCode = .mic
+            }
+        }
+    }
+
+    private func handleTilawaV5PracticeEvent(_ event: TilawaV5Event, generation myGen: UInt64) {
+        guard (bootGeneration == myGen && activeMode == .practice) || isStoppingPractice else { return }
+        switch event {
+        case let .position(pos):
+            guard pos.state == "locked", let best = pos.observed.first else { return }
+            let surah = UInt16(max(1, best.word.surah))
+            let ayah = UInt16(max(1, best.word.ayah))
+            let word0 = best.word.word0Based
+            let vk = VerseKey(surah: surah, ayah: ayah)
+            if v5RecitedAyahSet.insert(vk).inserted {
+                v5RecitedAyahOrder.append(vk)
+            }
+            v5PracticeReachedWords.insert("\(surah):\(ayah):\(word0)")
+            _ = v5MarkBook.notePlace(surah: surah, ayah: ayah, word0Based: word0)
+
+            // Arm completion grace timer once the reader reaches the final word of the target range.
+            if !v5PracticeGraceArmed,
+               let target = v5PracticeTarget,
+               let toS = target.toSurah ?? target.fromSurah,
+               let toA = target.toAyah ?? target.fromAyah,
+               surah == toS, ayah == toA {
+                let total = max(1, Int(tilawaV5Engine?.wordCount(surah: toS, ayah: toA) ?? 0))
+                if Int(best.word.word1Based) >= total {
+                    v5PracticeGraceArmed = true
+                    practiceGraceTask?.cancel()
+                    practiceGraceTask = Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 1_500_000_000)
+                        guard !Task.isCancelled, let self, self.activeMode == .practice else { return }
+                        await self.stopPracticeAsync(reason: .completed)
+                    }
+                }
+            }
+
+        case let .checker(chk):
+            let surah = UInt16(max(1, chk.location.surah))
+            let ayah = UInt16(max(1, chk.location.ayah))
+            let totalWords = max(tilawaV5Engine?.wordCount(surah: surah, ayah: ayah) ?? 0, chk.location.word1Based)
+            _ = v5MarkBook.noteMark(
+                id: chk.id,
+                state: chk.state,
+                errorClass: chk.errorClass,
+                surah: surah,
+                ayah: ayah,
+                word0Based: chk.location.word0Based,
+                totalWords: totalWords,
+                timeMs: UInt64(max(0, chk.timeMs)),
+                expected: chk.expected,
+                observed: chk.observed
+            )
+        }
+    }
+
+    private func finishTilawaV5PracticeStopAsync(reason: HifzStopReason) async {
+        defer { isStoppingPractice = false }
+        if let v5 = tilawaV5Engine {
+            await v5.endSession()
+        }
+        if let coord = audioSessionCoordinator, let appEngine {
+            if reason != .superseded || coord.currentMode == .micCapture {
+                _ = try? coord.setMicActive(false, engine: appEngine)
+            }
+        }
+
+        let target = v5PracticeTarget
+        let fromS = target?.fromSurah
+        let fromA = target?.fromAyah
+        let toS = target?.toSurah ?? fromS
+        let toA = target?.toAyah ?? fromA
+        let dismissedKeys = Set(target?.dismissedFlagKeys ?? [])
+
+        func inTarget(_ s: UInt16, _ a: UInt16) -> Bool {
+            guard let fs = fromS, let fa = fromA, let ts = toS, let ta = toA else { return true }
+            if s < fs || s > ts { return false }
+            if s == fs && a < fa { return false }
+            if s == ts && a > ta { return false }
+            return true
+        }
+
+        let marks = v5MarkBook.shownMarks().filter { $0.status == .mistake && inTarget($0.surah, $0.ayah) }
+        let flags: [PracticeCorrectionFlagModel] = marks.compactMap { m in
+            let corrKind: PracticeCorrectionKind = (m.kind == .missed) ? .possibleOmission : .possibleSubstitution
+            let key = "\(m.surah):\(m.ayah):\(m.wordPosition1Based):\(corrKind.rawValue)"
+            guard !dismissedKeys.contains(key) else { return nil }
+            return PracticeCorrectionFlagModel(
+                kind: corrKind,
+                shownKind: m.kind.rawValue,
+                surah: m.surah,
+                ayah: m.ayah,
+                word: m.wordPosition1Based,
+                totalWords: m.totalWords,
+                source: .word,
+                key: key
+            )
+        }
+
+        let recitedAyat = v5RecitedAyahOrder.map { RecitationTakeAyahModel(surah: $0.surah, ayah: $0.ayah) }
+        let heardTarget = v5RecitedAyahOrder.contains { inTarget($0.surah, $0.ayah) }
+        var totalWords: UInt32 = 0
+        if let fs = fromS, let fa = fromA, let ts = toS, let ta = toA, fs == ts {
+            for a in fa...ta {
+                totalWords += UInt32(tilawaV5Engine?.wordCount(surah: fs, ayah: a) ?? 0)
+            }
+        }
+        let reachedTargetWords = UInt32(v5PracticeReachedWords.filter { key in
+            let parts = key.split(separator: ":")
+            guard parts.count >= 2, let s = UInt16(parts[0]), let a = UInt16(parts[1]) else { return false }
+            return inTarget(s, a)
+        }.count)
+        let effectiveTotal = max(totalWords, reachedTargetWords)
+        let correctWords = effectiveTotal > UInt32(flags.count) ? (effectiveTotal - UInt32(flags.count)) : 0
+        let accuracy: Float = effectiveTotal > 0 ? (Float(correctWords) / Float(effectiveTotal)) * 100.0 : 0
+
+        let outcome: PracticeOutcomeKind
+        if v5RecitedAyahOrder.isEmpty {
+            outcome = .nothing
+        } else if !heardTarget {
+            outcome = .other
+        } else if !flags.isEmpty {
+            outcome = .flagged
+        } else if effectiveTotal > 0 && reachedTargetWords < effectiveTotal && !v5PracticeGraceArmed {
+            outcome = .partial
+        } else {
+            outcome = .clean
+        }
+
+        let summary = PracticeSummaryModel(
+            outcome: outcome,
+            flags: flags,
+            recited: recitedAyat,
+            attempt: max(1, v5PracticeAttempt),
+            totalWords: effectiveTotal,
+            correctWords: correctWords,
+            accuracyPercent: accuracy,
+            listenedMs: elapsedSessionMs(),
+            engineVersion: .v1
+        )
+
+        practiceState.verdict = summary
+        practiceState.attempt = max(1, summary.attempt)
+        practiceState.status = .done
+
+        if let log = recitationLog, !summary.recited.isEmpty {
+            let expectedJson: String? = practiceState.target.flatMap { t in
+                guard let s = t.fromSurah, let a = t.fromAyah else { return nil }
+                return #"{"surah":\#(s),"ayah":\#(a),"ayahEnd":\#(t.toAyah ?? a)}"#
+            }
+            let takeFlags = summary.flags.map { f in
+                RecitationTakeFlagModel(
+                    kind: f.kind.rawValue,
+                    surah: f.surah,
+                    ayah: f.ayah,
+                    word: f.word,
+                    source: f.source.rawValue
+                )
+            }
+            let record = RecitationTakeRecordModel(
+                id: "practice-\(UUID().uuidString)",
+                purpose: .practice,
+                startedAtMs: sessionStartedAtMs,
+                endedAtMs: Self.currentUnixMs(),
+                hidden: true,
+                stopReason: reason.rawValue,
+                expectedJson: expectedJson,
+                ayat: summary.recited,
+                flags: takeFlags
+            )
+            _ = try? log.logRecitationTakeV4(record)
+            refreshRecitationHistory()
+        }
+    }
+
+    private nonisolated static func computePcmLevelAndSpeech(_ pcmInt16Le: Data) -> (level: Float, isSpeech: Bool) {
+        let count = pcmInt16Le.count / MemoryLayout<Int16>.size
+        guard count > 0 else { return (0, false) }
+        var sumSq: Double = 0
+        pcmInt16Le.withUnsafeBytes { raw in
+            let samples = raw.bindMemory(to: Int16.self)
+            for i in 0..<count {
+                let s = Double(Int16(littleEndian: samples[i])) / 32768.0
+                sumSq += s * s
+            }
+        }
+        let rms = sqrt(sumSq / Double(count))
+        let level = Float(min(1.0, rms * 6.0))
+        return (level, rms >= 0.015)
+    }
+}
+
+private final class TilawaV5AtomicFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active: Bool = false
+
+    var isActive: Bool {
+        lock.withLock { active }
+    }
+
+    func set(_ value: Bool) {
+        lock.withLock { active = value }
+    }
+
+    func take() -> Bool {
+        lock.withLock {
+            let prev = active
+            active = false
+            return prev
+        }
     }
 }

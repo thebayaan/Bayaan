@@ -26,6 +26,18 @@ object RecitationOverlayTokens {
     /** Mistake letter & underline ink on light reading themes (`useRecitationMarkColors.ts:15`). */
     val MistakeLight: Color = Color(0xFFD32F2F)
 
+    /** Tashkeel (Beta) mark ink on dark reading themes (`useRecitationMarkColors.ts`). */
+    val TashkeelDark: Color = Color(0xFFFBBF24)
+
+    /** Tashkeel (Beta) mark ink on light reading themes (`useRecitationMarkColors.ts`). */
+    val TashkeelLight: Color = Color(0xFFB45309)
+
+    /** Tajweed (Alpha) mark ink on dark reading themes (`useRecitationMarkColors.ts`). */
+    val TajweedDark: Color = Color(0xFF60A5FA)
+
+    /** Tajweed (Alpha) mark ink on light reading themes (`useRecitationMarkColors.ts`). */
+    val TajweedLight: Color = Color(0xFF1D4ED8)
+
     /**
      * Hidden word ink under `recitationHideText = true` (`useRecitationHiddenText.ts:16`):
      * fully transparent glyphs preserving exact Mushaf line metrics and ayah marker positions.
@@ -41,6 +53,19 @@ object RecitationOverlayTokens {
  */
 fun recitationMistakeColor(isDarkMode: Boolean): Color =
     if (isDarkMode) RecitationOverlayTokens.MistakeDark else RecitationOverlayTokens.MistakeLight
+
+fun recitationTashkeelColor(isDarkMode: Boolean): Color =
+    if (isDarkMode) RecitationOverlayTokens.TashkeelDark else RecitationOverlayTokens.TashkeelLight
+
+fun recitationTajweedColor(isDarkMode: Boolean): Color =
+    if (isDarkMode) RecitationOverlayTokens.TajweedDark else RecitationOverlayTokens.TajweedLight
+
+fun recitationMarkColor(kind: com.bayaan.nativeapp.hifz.HifzWordMarkKind, isDarkMode: Boolean): Color =
+    when (kind) {
+        com.bayaan.nativeapp.hifz.HifzWordMarkKind.TASHKEEL -> recitationTashkeelColor(isDarkMode)
+        com.bayaan.nativeapp.hifz.HifzWordMarkKind.TAJWEED -> recitationTajweedColor(isDarkMode)
+        else -> recitationMistakeColor(isDarkMode)
+    }
 
 /**
  * Resolved per-page in-Mushaf recitation overlay colors derived from the active reading theme's

@@ -139,8 +139,11 @@ interface MushafSettingsState {
   // text and reveal words as they are recited.
   recitationHideText: boolean;
   // While following the reader's recitation: mark missed and wrong words
-  // as they recite, and a short vibration on each one.
+  // as they recite, optional Tashkeel (Beta) & Tajweed (Alpha) checks, and a
+  // short vibration on each one.
   recitationCheckMistakes: boolean;
+  recitationCheckTashkeel: boolean;
+  recitationCheckTajweed: boolean;
   recitationMistakeHaptics: boolean;
   /**
    * What the cancel step may cancel, chosen on the hidden spike screen. Null until
@@ -218,6 +221,8 @@ interface MushafSettingsState {
   toggleCommunityReflections: () => void;
   toggleRecitationHideText: () => void;
   toggleRecitationCheckMistakes: () => void;
+  toggleRecitationCheckTashkeel: () => void;
+  toggleRecitationCheckTajweed: () => void;
   toggleRecitationMistakeHaptics: () => void;
   setRecitationCancelMayCancel: (choice: CancelMayCancel) => void;
   setRecitationEngine: (choice: EngineChoice) => void;
@@ -273,6 +278,8 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       showCommunityReflections: false,
       recitationHideText: false,
       recitationCheckMistakes: true,
+      recitationCheckTashkeel: false,
+      recitationCheckTajweed: false,
       recitationMistakeHaptics: true,
       recitationCancelMayCancel: null,
       recitationEngine: 'v1',
@@ -316,6 +323,14 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       toggleRecitationCheckMistakes: () =>
         set(state => ({
           recitationCheckMistakes: !state.recitationCheckMistakes,
+        })),
+      toggleRecitationCheckTashkeel: () =>
+        set(state => ({
+          recitationCheckTashkeel: !state.recitationCheckTashkeel,
+        })),
+      toggleRecitationCheckTajweed: () =>
+        set(state => ({
+          recitationCheckTajweed: !state.recitationCheckTajweed,
         })),
       toggleRecitationMistakeHaptics: () =>
         set(state => ({
@@ -469,7 +484,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
     {
       name: 'mushaf-settings',
       storage: persistStorage(), // @ai
-      version: 22,
+      version: 23,
       // @ai-start
       // A startup fallback lasts one session: persist the reader's saved
       // rewayah rather than the Hafs shown in its place, and never the
@@ -613,6 +628,13 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
           // now: the saved values become English's, and in Arabic every
           // English reading aid starts off.
           readingAids.moveSingleValuesToEnglish(state);
+        }
+        if (version < 23) {
+          // Upgrade existing installs to Tilawa v5 ('v1'); opt-in Tashkeel (Beta)
+          // and Tajweed (Alpha) toggles start off.
+          state.recitationEngine = 'v1';
+          state.recitationCheckTashkeel = false;
+          state.recitationCheckTajweed = false;
         }
         return state as unknown as PersistedMushafSettings;
       },

@@ -53,6 +53,22 @@ static const NSTimeInterval kDefaultIdleUnloadSeconds = 300.0; // 5 minutes (`ID
 }
 @end
 
+@implementation BayaanOrtTensor
+- (instancetype)initWithName:(NSString *)name
+                 elementType:(NSString *)elementType
+                        dims:(NSArray<NSNumber *> *)dims
+                        data:(NSData *)data {
+    self = [super init];
+    if (self) {
+        _name = [name copy];
+        _elementType = [elementType copy];
+        _dims = [dims copy];
+        _data = [data copy];
+    }
+    return self;
+}
+@end
+
 #if BAYAAN_HAS_ORT
 
 namespace {
@@ -867,7 +883,327 @@ OrtSession *createJudgeCpuSession(
 
 @end
 
+// MARK: - Generic Multi-Tensor ORT Session for Tilawa v5 (`tilawa-embedded.js`)
+
+namespace {
+
+NSError *makeOrtError(NSString *message) {
+    return [NSError errorWithDomain:@"com.bayaan.ort"
+                               code:1
+                           userInfo:@{NSLocalizedDescriptionKey: message ?: @"ONNX Runtime error"}];
+}
+
+ONNXTensorElementDataType parseOrtElementType(NSString *typeStr) {
+    if ([typeStr isEqualToString:@"float32"]) return ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+    if ([typeStr isEqualToString:@"int64"]) return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64;
+    if ([typeStr isEqualToString:@"int32"]) return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32;
+    if ([typeStr isEqualToString:@"uint8"]) return ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8;
+    if ([typeStr isEqualToString:@"bool"]) return ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL;
+    return ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+}
+
+NSString *formatOrtElementType(ONNXTensorElementDataType elemType, size_t *outElemSize) {
+    switch (elemType) {
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
+            if (outElemSize) *outElemSize = sizeof(float);
+            return @"float32";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64:
+            if (outElemSize) *outElemSize = sizeof(int64_t);
+            return @"int64";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32:
+            if (outElemSize) *outElemSize = sizeof(int32_t);
+            return @"int32";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8:
+            if (outElemSize) *outElemSize = sizeof(uint8_t);
+            return @"uint8";
+        case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL:
+            if (outElemSize) *outElemSize = sizeof(uint8_t);
+            return @"bool";
+        default:
+            if (outElemSize) *outElemSize = 1;
+            return @"uint8";
+    }
+}
+
+} // namespace
+
+@implementation BayaanOrtRawSession {
+    std::mutex _mutex;
+    OrtSession *_session;
+    OrtMemoryInfo *_memoryInfo;
+    std::vector<std::string> _outputNames;
+}
+
++ (nullable instancetype)sessionWithModelPath:(NSString *)modelPath
+                               intraOpThreads:(int)threads
+                                        error:(NSError * _Nullable * _Nullable)error {
+    if (modelPath.length == 0) {
+        if (error) *error = makeOrtError(@"Empty ONNX model path.");
+        return nil;
+    }
+    const OrtApi *api = sharedApi();
+    OrtEnv *env = sharedEnv();
+    if (!api || !env) {
+        if (error) *error = makeOrtError(@"ONNX Runtime C API unavailable.");
+        return nil;
+    }
+
+    const int clampedThreads = std::max(1, std::min(threads, 2));
+    OrtSession *session = createTilawaSession(api, env, modelPath.UTF8String, clampedThreads, false);
+    if (!session) {
+        if (error) {
+            *error = makeOrtError([NSString stringWithFormat:@"Failed to load ONNX session for %@", modelPath.lastPathComponent]);
+        }
+        return nil;
+    }
+
+    OrtMemoryInfo *memInfo = nullptr;
+    if (!checkStatus(api, api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &memInfo), "Raw.CreateCpuMemoryInfo") || !memInfo) {
+        api->ReleaseSession(session);
+        if (error) *error = makeOrtError(@"Failed to create ORT CPU memory info.");
+        return nil;
+    }
+
+    OrtAllocator *allocator = nullptr;
+    if (!checkStatus(api, api->GetAllocatorWithDefaultOptions(&allocator), "Raw.GetAllocator") || !allocator) {
+        api->ReleaseMemoryInfo(memInfo);
+        api->ReleaseSession(session);
+        if (error) *error = makeOrtError(@"Failed to obtain ORT default allocator.");
+        return nil;
+    }
+
+    size_t outputCount = 0;
+    if (!checkStatus(api, api->SessionGetOutputCount(session, &outputCount), "Raw.SessionGetOutputCount")) {
+        api->ReleaseMemoryInfo(memInfo);
+        api->ReleaseSession(session);
+        if (error) *error = makeOrtError(@"Failed to inspect ONNX outputs.");
+        return nil;
+    }
+
+    std::vector<std::string> outNames;
+    outNames.reserve(outputCount);
+    for (size_t i = 0; i < outputCount; ++i) {
+        char *namePtr = nullptr;
+        if (checkStatus(api, api->SessionGetOutputName(session, i, allocator, &namePtr), "Raw.SessionGetOutputName") && namePtr) {
+            outNames.emplace_back(namePtr);
+            allocator->Free(allocator, namePtr);
+        }
+    }
+
+    BayaanOrtRawSession *obj = [[BayaanOrtRawSession alloc] init];
+    obj->_session = session;
+    obj->_memoryInfo = memInfo;
+    obj->_outputNames = std::move(outNames);
+    os_log_info(
+        sharedOrtLog(),
+        "Loaded Tilawa v5 raw ORT session %{public}@ (threads=%d, outputs=%zu)",
+        modelPath.lastPathComponent,
+        clampedThreads,
+        obj->_outputNames.size()
+    );
+    return obj;
+}
+
+- (void)dealloc {
+    [self close];
+}
+
+- (void)close {
+    std::lock_guard<std::mutex> lock(_mutex);
+    const OrtApi *api = sharedApi();
+    if (api) {
+        if (_session) {
+            api->ReleaseSession(_session);
+            _session = nullptr;
+        }
+        if (_memoryInfo) {
+            api->ReleaseMemoryInfo(_memoryInfo);
+            _memoryInfo = nullptr;
+        }
+    }
+    _outputNames.clear();
+}
+
+- (nullable NSArray<BayaanOrtTensor *> *)runWithFeeds:(NSArray<BayaanOrtTensor *> *)feeds
+                                                error:(NSError * _Nullable * _Nullable)error {
+    std::lock_guard<std::mutex> lock(_mutex);
+    const OrtApi *api = sharedApi();
+    if (!api || !_session || !_memoryInfo) {
+        if (error) *error = makeOrtError(@"ONNX session is closed.");
+        return nil;
+    }
+
+    static uint8_t kEmptyBacking[8] = {0};
+
+    const size_t feedCount = feeds.count;
+    std::vector<std::string> inputNameStorage;
+    std::vector<const char *> inputNames;
+    std::vector<OrtValue *> inputValues;
+    inputNameStorage.reserve(feedCount);
+    inputNames.reserve(feedCount);
+    inputValues.reserve(feedCount);
+
+    for (BayaanOrtTensor *feed in feeds) {
+        ONNXTensorElementDataType elemType = parseOrtElementType(feed.elementType);
+        if (elemType == ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED) {
+            for (OrtValue *v : inputValues) {
+                if (v) api->ReleaseValue(v);
+            }
+            if (error) *error = makeOrtError([NSString stringWithFormat:@"Unsupported ORT tensor type: %@", feed.elementType]);
+            return nil;
+        }
+
+        std::vector<int64_t> dims;
+        dims.reserve(feed.dims.count);
+        for (NSNumber *d in feed.dims) {
+            dims.push_back(d.longLongValue);
+        }
+
+        const size_t byteLen = feed.data.length;
+        void *dataPtr = (byteLen > 0 && feed.data.bytes != nullptr)
+            ? const_cast<void *>(feed.data.bytes)
+            : static_cast<void *>(kEmptyBacking);
+
+        OrtValue *val = nullptr;
+        OrtStatus *st = api->CreateTensorWithDataAsOrtValue(
+            _memoryInfo,
+            dataPtr,
+            byteLen,
+            dims.data(),
+            dims.size(),
+            elemType,
+            &val
+        );
+        if (st || !val) {
+            NSString *msg = st ? [NSString stringWithUTF8String:api->GetErrorMessage(st) ?: "CreateTensor failed"] : @"CreateTensor returned null";
+            if (st) api->ReleaseStatus(st);
+            for (OrtValue *v : inputValues) {
+                if (v) api->ReleaseValue(v);
+            }
+            if (error) *error = makeOrtError(msg);
+            return nil;
+        }
+
+        inputNameStorage.emplace_back(feed.name.UTF8String ?: "");
+        inputNames.push_back(inputNameStorage.back().c_str());
+        inputValues.push_back(val);
+    }
+
+    std::vector<const char *> outputNames;
+    outputNames.reserve(_outputNames.size());
+    for (const auto &n : _outputNames) {
+        outputNames.push_back(n.c_str());
+    }
+    std::vector<OrtValue *> outputValues(outputNames.size(), nullptr);
+
+    OrtStatus *runSt = api->Run(
+        _session,
+        nullptr,
+        inputNames.data(),
+        inputValues.data(),
+        inputValues.size(),
+        outputNames.data(),
+        outputNames.size(),
+        outputValues.data()
+    );
+
+    for (OrtValue *v : inputValues) {
+        if (v) api->ReleaseValue(v);
+    }
+
+    if (runSt) {
+        NSString *msg = [NSString stringWithUTF8String:api->GetErrorMessage(runSt) ?: "ORT Run failed"];
+        logAndReleaseStatus(api, "Raw.Run", runSt);
+        for (OrtValue *v : outputValues) {
+            if (v) api->ReleaseValue(v);
+        }
+        if (error) *error = makeOrtError(msg);
+        return nil;
+    }
+
+    NSMutableArray<BayaanOrtTensor *> *results = [NSMutableArray arrayWithCapacity:outputValues.size()];
+    for (size_t i = 0; i < outputValues.size(); ++i) {
+        OrtValue *outVal = outputValues[i];
+        if (!outVal) continue;
+
+        OrtTensorTypeAndShapeInfo *info = nullptr;
+        if (!checkStatus(api, api->GetTensorTypeAndShape(outVal, &info), "Raw.GetTensorTypeAndShape") || !info) {
+            continue;
+        }
+
+        ONNXTensorElementDataType elemType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+        checkStatus(api, api->GetTensorElementType(info, &elemType), "Raw.GetTensorElementType");
+
+        size_t dimsCount = 0;
+        checkStatus(api, api->GetDimensionsCount(info, &dimsCount), "Raw.GetDimensionsCount");
+        std::vector<int64_t> dims(dimsCount, 0);
+        if (dimsCount > 0) {
+            checkStatus(api, api->GetDimensions(info, dims.data(), dimsCount), "Raw.GetDimensions");
+        }
+
+        size_t elemCount = 0;
+        checkStatus(api, api->GetTensorShapeElementCount(info, &elemCount), "Raw.GetTensorShapeElementCount");
+        api->ReleaseTensorTypeAndShapeInfo(info);
+
+        size_t elemSize = 1;
+        NSString *typeStr = formatOrtElementType(elemType, &elemSize);
+        const size_t byteCount = elemCount * elemSize;
+
+        NSData *outData = [NSData data];
+        if (byteCount > 0) {
+            void *rawPtr = nullptr;
+            if (checkStatus(api, api->GetTensorMutableData(outVal, &rawPtr), "Raw.GetTensorMutableData") && rawPtr) {
+                outData = [NSData dataWithBytes:rawPtr length:byteCount];
+            }
+        }
+
+        NSMutableArray<NSNumber *> *nsDims = [NSMutableArray arrayWithCapacity:dimsCount];
+        for (int64_t d : dims) {
+            [nsDims addObject:@(d)];
+        }
+        NSString *outName = [NSString stringWithUTF8String:_outputNames[i].c_str()] ?: @"";
+        [results addObject:[[BayaanOrtTensor alloc] initWithName:outName
+                                                     elementType:typeStr
+                                                            dims:nsDims
+                                                            data:outData]];
+    }
+
+    for (OrtValue *v : outputValues) {
+        if (v) api->ReleaseValue(v);
+    }
+
+    return results;
+}
+
+@end
+
 #else
+
+@implementation BayaanOrtRawSession
++ (nullable instancetype)sessionWithModelPath:(NSString *)modelPath
+                               intraOpThreads:(int)threads
+                                        error:(NSError * _Nullable * _Nullable)error {
+    (void)modelPath;
+    (void)threads;
+    if (error) {
+        *error = [NSError errorWithDomain:@"com.bayaan.ort"
+                                     code:2
+                                 userInfo:@{NSLocalizedDescriptionKey: @"ONNX Runtime unavailable."}];
+    }
+    return nil;
+}
+- (nullable NSArray<BayaanOrtTensor *> *)runWithFeeds:(NSArray<BayaanOrtTensor *> *)feeds
+                                                error:(NSError * _Nullable * _Nullable)error {
+    (void)feeds;
+    if (error) {
+        *error = [NSError errorWithDomain:@"com.bayaan.ort"
+                                     code:2
+                                 userInfo:@{NSLocalizedDescriptionKey: @"ONNX Runtime unavailable."}];
+    }
+    return nil;
+}
+- (void)close {}
+@end
 
 @implementation BayaanOrtSessionManager {
     NSTimeInterval _idleUnloadSeconds;

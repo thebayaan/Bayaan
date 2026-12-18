@@ -1146,7 +1146,7 @@ public final class LiveRustHifzEngineBackend: HifzEngineBackend, @unchecked Send
     private static func toFfiWordMark(_ m: HifzWordMark) -> BayaanFFI.FfiHifzWordMark {
         let kind: BayaanFFI.FfiHifzWordMarkKind = switch m.kind {
         case .missed: .missed
-        case .wrong: .wrong
+        case .wrong, .tashkeel, .tajweed: .wrong
         case .added: .added
         }
         let status: BayaanFFI.FfiHifzWordMarkStatus = switch m.status {
@@ -1413,7 +1413,7 @@ public final class LiveRustRecitationLogBackend: RecitationLogDataSource, @unche
     private static func toFfiMistakeKind(_ k: RecitationMarkKind) -> BayaanFFI.RecitationMistakeKind {
         switch k {
         case .missed: return .missed
-        case .wrong: return .wrong
+        case .wrong, .tashkeel, .tajweed: return .wrong
         case .added: return .added
         }
     }

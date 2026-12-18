@@ -795,8 +795,12 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     toggleThemes,
     toggleCommunityReflections,
     recitationCheckMistakes,
+    recitationCheckTashkeel,
+    recitationCheckTajweed,
     recitationMistakeHaptics,
     toggleRecitationCheckMistakes,
+    toggleRecitationCheckTashkeel,
+    toggleRecitationCheckTajweed,
     toggleRecitationMistakeHaptics,
     lightThemeId,
     darkThemeId,
@@ -1343,16 +1347,79 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               {t('mushafSettings.recitation.checkHelper')}
             </Text>
             {recitationCheckMistakes && (
-              <View style={styles.optionRow}>
-                <Text style={styles.optionLabel}>
-                  {t('mushafSettings.recitation.hapticsLabel')}
+              <>
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <View style={styles.optionLabelWithBadge}>
+                    <Text style={styles.optionLabel}>
+                      {t('mushafSettings.recitation.tashkeelLabel')}
+                    </Text>
+                    <View
+                      style={[
+                        styles.stabilityBadge,
+                        styles.stabilityBadgeBeta,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.stabilityBadgeText,
+                          styles.stabilityBadgeBetaText,
+                        ]}>
+                        {t('mushafSettings.recitation.betaBadge')}
+                      </Text>
+                    </View>
+                  </View>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationCheckTashkeel}
+                    value={recitationCheckTashkeel}
+                    style={styles.switchStyle}
+                  />
+                </View>
+                <Text style={styles.helperText}>
+                  {t('mushafSettings.recitation.tashkeelHelper')}
                 </Text>
-                <NativeSwitch
-                  onValueChange={toggleRecitationMistakeHaptics}
-                  value={recitationMistakeHaptics}
-                  style={styles.switchStyle}
-                />
-              </View>
+
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <View style={styles.optionLabelWithBadge}>
+                    <Text style={styles.optionLabel}>
+                      {t('mushafSettings.recitation.tajweedLabel')}
+                    </Text>
+                    <View
+                      style={[
+                        styles.stabilityBadge,
+                        styles.stabilityBadgeAlpha,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.stabilityBadgeText,
+                          styles.stabilityBadgeAlphaText,
+                        ]}>
+                        {t('mushafSettings.recitation.alphaBadge')}
+                      </Text>
+                    </View>
+                  </View>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationCheckTajweed}
+                    value={recitationCheckTajweed}
+                    style={styles.switchStyle}
+                  />
+                </View>
+                <Text style={styles.helperText}>
+                  {t('mushafSettings.recitation.tajweedHelper')}
+                </Text>
+
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <Text style={styles.optionLabel}>
+                    {t('mushafSettings.recitation.hapticsLabel')}
+                  </Text>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationMistakeHaptics}
+                    value={recitationMistakeHaptics}
+                    style={styles.switchStyle}
+                  />
+                </View>
+              </>
             )}
           </View>
           <RecitationModelControl styles={styles} theme={theme} />
@@ -2033,6 +2100,39 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textTertiary,
       marginTop: verticalScale(2),
+    },
+    optionLabelWithBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(6),
+      flexShrink: 1,
+    },
+    stabilityBadge: {
+      paddingHorizontal: moderateScale(6),
+      paddingVertical: verticalScale(1.5),
+      borderRadius: moderateScale(6),
+    },
+    stabilityBadgeBeta: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(251, 191, 36, 0.16)'
+        : 'rgba(180, 83, 9, 0.12)',
+    },
+    stabilityBadgeAlpha: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(96, 165, 250, 0.16)'
+        : 'rgba(29, 78, 216, 0.11)',
+    },
+    stabilityBadgeText: {
+      fontSize: moderateScale(10),
+      fontFamily: 'Manrope-Bold',
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+    },
+    stabilityBadgeBetaText: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    stabilityBadgeAlphaText: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
     },
 
     // --- Radio card styles ---

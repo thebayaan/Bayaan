@@ -218,4 +218,43 @@ describe('RecitationMistakeSheet', () => {
       expect(inSheetFooter(button(r, label))).toBe(true);
     }
   });
+
+  describe('Tashkeel (Beta) and Tajweed (Alpha) marks', () => {
+    it('shows the Beta badge and plain-language description for short_vowel substitution', async () => {
+      const r = await render({
+        ...MARK,
+        kind: 'tashkeel',
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'kutiba',
+      });
+      expect(texts(r)).toContain('Vowel (Harakah) · Beta');
+      expect(texts(r)).toContain('A short vowel sounded different on this word.');
+    });
+
+    it('uses the omission wording when an internal short vowel was dropped', async () => {
+      const r = await render({
+        ...MARK,
+        kind: 'tashkeel',
+        errorClass: 'short_vowel',
+        expected: 'kataba',
+        observed: 'katba',
+      });
+      expect(texts(r)).toContain('Vowel (Harakah) · Beta');
+      expect(texts(r)).toContain('A short vowel inside this word sounded missing.');
+    });
+
+    it('shows the Alpha badge and plain-language description for tajweed classes', async () => {
+      const r = await render({
+        ...MARK,
+        kind: 'tajweed',
+        errorClass: 'madd_natural',
+        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+      });
+      expect(texts(r)).toContain('Madd · Alpha');
+      expect(texts(r)).toContain(
+        'This stretch (madd) sounded shorter than required.',
+      );
+    });
+  });
 });

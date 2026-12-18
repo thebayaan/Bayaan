@@ -506,6 +506,12 @@ public struct MushafReaderView: View {
             .onChange(of: store.recitationCheckMistakes) { _, enabled in
                 hifzController?.setCheckMistakesEnabled(enabled)
             }
+            .onChange(of: store.recitationCheckTashkeel) { _, enabled in
+                hifzController?.setCheckTashkeelEnabled(enabled)
+            }
+            .onChange(of: store.recitationCheckTajweed) { _, enabled in
+                hifzController?.setCheckTajweedEnabled(enabled)
+            }
             .onChange(of: store.recitationMistakeHaptics) { _, enabled in
                 hifzController?.setMistakeHapticsEnabled(enabled)
             }
@@ -565,6 +571,8 @@ public struct MushafReaderView: View {
         }
         BayaanOrientationPolicy.shared.setMushafOrientationLock(store.orientationLock)
         hifzController?.setCheckMistakesEnabled(store.recitationCheckMistakes)
+        hifzController?.setCheckTashkeelEnabled(store.recitationCheckTashkeel)
+        hifzController?.setCheckTajweedEnabled(store.recitationCheckTajweed)
         hifzController?.setMistakeHapticsEnabled(store.recitationMistakeHaptics)
         hifzController?.handleDidEnterMushaf()
         wireRecitationAutoPageTurn()
@@ -1048,7 +1056,7 @@ public struct MushafReaderView: View {
         ctrl: IosRecitationController,
         dismissHandler: @escaping @MainActor () -> Void
     ) {
-        if ctrl.modelManager.refresh().isV1BundleReady {
+        if ctrl.refreshActiveModelBundleReady() {
             pendingStartAfterDownload = false
             dismissHandler()
             startPreparedFollowAlongOnCurrentPage(ctrl: ctrl)
@@ -1516,6 +1524,34 @@ public struct MushafReaderView: View {
                     status: .mistake
                 )
             )
+        case "mistake-tashkeel":
+            store.openRecitationMistake(
+                RecitationMistakeSelection(
+                    surah: 1,
+                    ayah: 2,
+                    wordPosition: 2,
+                    arabicText: "لِلَّهِ",
+                    kind: .tashkeel,
+                    status: .mistake,
+                    errorClass: "vowel_length",
+                    expected: "لِلَّهِ"
+                )
+            )
+        case "mistake-tajweed":
+            store.openRecitationMistake(
+                RecitationMistakeSelection(
+                    surah: 1,
+                    ayah: 7,
+                    wordPosition: 9,
+                    arabicText: "ٱلضَّآلِّينَ",
+                    kind: .tajweed,
+                    status: .mistake,
+                    errorClass: "madd_natural",
+                    expected: "ٱلضَّآلِّينَ"
+                )
+            )
+        case "settings":
+            presentMushafSettingsSheet()
         case "summary":
             store.openRecitationSummary(initialTab: .currentTake)
         case "history":
@@ -1536,8 +1572,7 @@ public struct MushafReaderView: View {
             handleStopRecitation()
             return
         }
-        let modelState = ctrl.modelManager.refresh()
-        if !modelState.isV1BundleReady {
+        if !ctrl.refreshActiveModelBundleReady() {
             pendingStartAfterDownload = true
             presentRecitationIntroSheet()
             return
@@ -1776,6 +1811,8 @@ public struct MushafReaderView: View {
         }
 
         ctrl.setCheckMistakesEnabled(store.recitationCheckMistakes)
+        ctrl.setCheckTashkeelEnabled(store.recitationCheckTashkeel)
+        ctrl.setCheckTajweedEnabled(store.recitationCheckTajweed)
         ctrl.setMistakeHapticsEnabled(store.recitationMistakeHaptics)
         ctrl.prepareFreeRecitation(
             title: passageTitle,
@@ -1867,7 +1904,10 @@ public struct MushafReaderView: View {
                     status: m.status,
                     wordIndex: wordState?.index,
                     totalWords: m.totalWords,
-                    takeId: ui.lastTakeId
+                    takeId: ui.lastTakeId,
+                    errorClass: m.errorClass,
+                    expected: m.expected,
+                    observed: m.observed
                 )
             )
         }

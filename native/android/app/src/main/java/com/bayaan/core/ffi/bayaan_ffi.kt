@@ -1243,6 +1243,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v1_bundle(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v5_bundle(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_translation(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_download_resume(
@@ -2727,6 +2729,8 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_tilawa_model(`ptr`: Long,`modelId`: RustBuffer.ByValue,`docsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferDownloadPlan.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_tilawa_v1_bundle(`ptr`: Long,`docsDir`: RustBuffer.ByValue,`includeSecondLook`: Byte,uniffi_out_err: Pointer, 
+    ): RustBufferDownloadPlan.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_tilawa_v5_bundle(`ptr`: Long,`docsDir`: RustBuffer.ByValue,`fullTier`: Byte,uniffi_out_err: Pointer, 
     ): RustBufferDownloadPlan.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_translation(`ptr`: Long,`editionId`: RustBuffer.ByValue,`docsDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBufferDownloadPlan.ByValue
@@ -4614,6 +4618,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v1_bundle() and 0xFFFF) != 47905) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_tilawa_v5_bundle() and 0xFFFF) != 47892) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_download_plan_translation() and 0xFFFF) != 9086) {
@@ -7665,6 +7672,12 @@ public interface BayaanEngineInterface {
      * Plans the complete Tilawa `'v1'` bundle (plus optional `secondLook` judge model).
      */
     fun `downloadPlanTilawaV1Bundle`(`docsDir`: kotlin.String, `includeSecondLook`: kotlin.Boolean): DownloadPlan
+    
+    /**
+     * Plans the Tilawa v5 (`@tilawa/core@2.5.1`) bundle (`ref-v3.json`, RAM-tiered `full`/`lite`
+     * v3 streaming model, and V5 word verifier; all MIT, zero `secondLook` download).
+     */
+    fun `downloadPlanTilawaV5Bundle`(`docsDir`: kotlin.String, `fullTier`: kotlin.Boolean): DownloadPlan
     
     /**
      * Plans a full-Quran AlQuran.cloud translation JSON download.
@@ -12760,6 +12773,25 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
         
         FfiConverterString.lower(`docsDir`),
         FfiConverterBoolean.lower(`includeSecondLook`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Plans the Tilawa v5 (`@tilawa/core@2.5.1`) bundle (`ref-v3.json`, RAM-tiered `full`/`lite`
+     * v3 streaming model, and V5 word verifier; all MIT, zero `secondLook` download).
+     */override fun `downloadPlanTilawaV5Bundle`(`docsDir`: kotlin.String, `fullTier`: kotlin.Boolean): DownloadPlan {
+            return FfiConverterTypeDownloadPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_download_plan_tilawa_v5_bundle(
+        it,
+        
+        FfiConverterString.lower(`docsDir`),
+        FfiConverterBoolean.lower(`fullTier`),_status)
 }
     }
     )
@@ -26858,6 +26890,10 @@ data class FfiAppSettingsPatch (
     var `scrollDirection`: kotlin.String? = null 
     , 
     var `lastScreenWasMushaf`: kotlin.Boolean? = null 
+    , 
+    var `recitationCheckTashkeel`: kotlin.Boolean? = null 
+    , 
+    var `recitationCheckTajweed`: kotlin.Boolean? = null 
     
 ){
     
@@ -26906,6 +26942,8 @@ public object FfiConverterTypeFfiAppSettingsPatch: FfiConverterRustBuffer<FfiApp
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
         )
     }
 
@@ -26941,7 +26979,9 @@ public object FfiConverterTypeFfiAppSettingsPatch: FfiConverterRustBuffer<FfiApp
             FfiConverterOptionalBoolean.allocationSize(value.`showWbw`) +
             FfiConverterOptionalString.allocationSize(value.`viewMode`) +
             FfiConverterOptionalString.allocationSize(value.`scrollDirection`) +
-            FfiConverterOptionalBoolean.allocationSize(value.`lastScreenWasMushaf`)
+            FfiConverterOptionalBoolean.allocationSize(value.`lastScreenWasMushaf`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`recitationCheckTashkeel`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`recitationCheckTajweed`)
     )
 
     override fun write(value: FfiAppSettingsPatch, buf: ByteBuffer) {
@@ -26977,6 +27017,8 @@ public object FfiConverterTypeFfiAppSettingsPatch: FfiConverterRustBuffer<FfiApp
             FfiConverterOptionalString.write(value.`viewMode`, buf)
             FfiConverterOptionalString.write(value.`scrollDirection`, buf)
             FfiConverterOptionalBoolean.write(value.`lastScreenWasMushaf`, buf)
+            FfiConverterOptionalBoolean.write(value.`recitationCheckTashkeel`, buf)
+            FfiConverterOptionalBoolean.write(value.`recitationCheckTajweed`, buf)
     }
 }
 
@@ -27069,6 +27111,16 @@ data class FfiAppSettingsSnapshot (
      * Cold-launch Mushaf restoration flag (`_layout.tsx:lastScreenWasMushaf`).
      */
     var `lastScreenWasMushaf`: kotlin.Boolean = false 
+    , 
+    /**
+     * Experimental Tashkeel (Beta) checking toggle (`mushafSettingsStore.ts`, default `false`).
+     */
+    var `recitationCheckTashkeel`: kotlin.Boolean = false 
+    , 
+    /**
+     * Experimental Tajweed (Alpha) checking toggle (`mushafSettingsStore.ts`, default `false`).
+     */
+    var `recitationCheckTajweed`: kotlin.Boolean = false 
     
 ){
     
@@ -27115,6 +27167,8 @@ public object FfiConverterTypeFfiAppSettingsSnapshot: FfiConverterRustBuffer<Ffi
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -27148,7 +27202,9 @@ public object FfiConverterTypeFfiAppSettingsSnapshot: FfiConverterRustBuffer<Ffi
             FfiConverterBoolean.allocationSize(value.`showWbw`) +
             FfiConverterString.allocationSize(value.`viewMode`) +
             FfiConverterString.allocationSize(value.`scrollDirection`) +
-            FfiConverterBoolean.allocationSize(value.`lastScreenWasMushaf`)
+            FfiConverterBoolean.allocationSize(value.`lastScreenWasMushaf`) +
+            FfiConverterBoolean.allocationSize(value.`recitationCheckTashkeel`) +
+            FfiConverterBoolean.allocationSize(value.`recitationCheckTajweed`)
     )
 
     override fun write(value: FfiAppSettingsSnapshot, buf: ByteBuffer) {
@@ -27182,6 +27238,8 @@ public object FfiConverterTypeFfiAppSettingsSnapshot: FfiConverterRustBuffer<Ffi
             FfiConverterString.write(value.`viewMode`, buf)
             FfiConverterString.write(value.`scrollDirection`, buf)
             FfiConverterBoolean.write(value.`lastScreenWasMushaf`, buf)
+            FfiConverterBoolean.write(value.`recitationCheckTashkeel`, buf)
+            FfiConverterBoolean.write(value.`recitationCheckTajweed`, buf)
     }
 }
 

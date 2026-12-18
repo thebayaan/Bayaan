@@ -2,8 +2,9 @@ import {Platform} from 'react-native';
 import {AudioManager, AudioRecorder} from 'react-native-audio-api';
 import {RECITATION_SAMPLE_RATE} from './recitationEngine';
 
-// ~480 ms per chunk, the cadence Tilawa recommends.
-const CHUNK_SAMPLES = 7680;
+// ~160 ms per chunk (matching tilawa.dev's low-latency cadence so v3 word
+// tracking feels immediate rather than waiting half a second per buffer).
+const CHUNK_SAMPLES = 2560;
 
 export interface MicStream {
   stop: () => Promise<void>;

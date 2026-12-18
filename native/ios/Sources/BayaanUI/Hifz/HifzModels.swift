@@ -2,15 +2,24 @@ import BayaanCoreModels
 import Foundation
 import SwiftUI
 
-/// Verbatim on-device Tilawa v2.1 & `secondLook` model registry matching
-/// `origin/develop` (`services/recitation/v1/assets.ts`, `services/recitation/recitationAssets.ts`,
-/// `constants/recitation.ts`) and Rust `crates/bayaan-content/src/downloads.rs`.
+/// Verbatim on-device Tilawa v5 (`@tilawa/core@2.5.1`) & legacy v2.1/`secondLook` model registry
+/// matching `services/recitation/v1/assets.ts` and Rust `crates/bayaan-content/src/downloads.rs`.
 public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifiable {
+    case tilawaV5Reference = "tilawa-v5-reference"
+    case tilawaV3Full = "tilawa-v3-full"
+    case tilawaV3Lite = "tilawa-v3-lite"
+    case tilawaV5Verifier = "tilawa-v5-verifier"
+    // Legacy v2.1 + secondLook artifacts kept for compatibility with existing tests & Identify/Practice fallback.
     case tilawaV2Reference = "tilawa-v1-reference"
     case tilawaV2Full = "tilawa-v1-model"
     case secondLookJudge = "tilawa-second-look"
 
-    /// Canonical UI download size constants (`constants/recitation.ts:4-21`).
+    /// Canonical Tilawa v5 UI download sizes (`constants/recitation.ts`).
+    public static let v5FullDownloadMB: Int = 79
+    public static let v5LiteDownloadMB: Int = 36
+    public static var v5DeviceDownloadMB: Int { TilawaV5Tier.resolve().downloadMB }
+
+    /// Legacy v2.1 UI download size constants retained for compatibility.
     public static let v1FollowerMB: Int = 76
     public static let v1TotalDownloadMB: Int = 112
 
@@ -18,6 +27,10 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
 
     public var displayName: String {
         switch self {
+        case .tilawaV5Reference: return "Quran Phonetic Reference (ref-v3)"
+        case .tilawaV3Full: return "Tilawa v5 Recitation Model (Full)"
+        case .tilawaV3Lite: return "Tilawa v5 Recitation Model (Lite)"
+        case .tilawaV5Verifier: return "Tilawa v5 Pronunciation Verifier"
         case .tilawaV2Full: return "Tilawa v2.1 Recitation Model"
         case .tilawaV2Reference: return "Quran Phonetic Reference (ref-v3)"
         case .secondLookJudge: return "Second-Look Mistake Verifier"
@@ -26,15 +39,23 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
 
     public var fileName: String {
         switch self {
+        case .tilawaV5Reference: return "ref-v3.json"
+        case .tilawaV3Full: return "tilawa-v3-full-c16-l256-int8-1.onnx"
+        case .tilawaV3Lite: return "tilawa-v3-lite-c16-l256-int8-1.onnx"
+        case .tilawaV5Verifier: return "tilawa-v5-word-microscope-int8-1.onnx"
         case .tilawaV2Full: return "tilawa-v2-full-c16-l128-int8-1.onnx"
         case .tilawaV2Reference: return "ref-v3.json"
         case .secondLookJudge: return "quran-asr-small.int8.onnx"
         }
     }
 
-    /// Exact relative path under `Documents/` matching Rust `downloads.rs` & `origin/develop`.
+    /// Exact relative path under `Documents/` matching Rust `downloads.rs` & RN `v1/assets.ts`.
     public var relativePath: String {
         switch self {
+        case .tilawaV5Reference: return "recitation/v1/ref-v3.json"
+        case .tilawaV3Full: return "recitation/v1/tilawa-v3-full-c16-l256-int8-1.onnx"
+        case .tilawaV3Lite: return "recitation/v1/tilawa-v3-lite-c16-l256-int8-1.onnx"
+        case .tilawaV5Verifier: return "recitation/v1/tilawa-v5-word-microscope-int8-1.onnx"
         case .tilawaV2Full: return "recitation/v1/tilawa-v2-full-c16-l128-int8-1.onnx"
         case .tilawaV2Reference: return "recitation/v1/ref-v3.json"
         case .secondLookJudge: return "recitation/quran-asr-small.int8.onnx"
@@ -44,6 +65,10 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
     /// Relative path inside the `recitation/` root directory.
     public var pathInsideRecitationDir: String {
         switch self {
+        case .tilawaV5Reference: return "v1/ref-v3.json"
+        case .tilawaV3Full: return "v1/tilawa-v3-full-c16-l256-int8-1.onnx"
+        case .tilawaV3Lite: return "v1/tilawa-v3-lite-c16-l256-int8-1.onnx"
+        case .tilawaV5Verifier: return "v1/tilawa-v5-word-microscope-int8-1.onnx"
         case .tilawaV2Full: return "v1/tilawa-v2-full-c16-l128-int8-1.onnx"
         case .tilawaV2Reference: return "v1/ref-v3.json"
         case .secondLookJudge: return "quran-asr-small.int8.onnx"
@@ -52,6 +77,14 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
 
     public var downloadURL: URL? {
         switch self {
+        case .tilawaV5Reference:
+            return URL(string: "https://raw.githubusercontent.com/yazinsai/tilawa/v2.5.1/packages/tilawa-core/assets/ref-v3.json")
+        case .tilawaV3Full:
+            return URL(string: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-full-c16-l256-int8-1.onnx")
+        case .tilawaV3Lite:
+            return URL(string: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-lite-c16-l256-int8-1.onnx")
+        case .tilawaV5Verifier:
+            return URL(string: "https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v5-word-microscope-int8-1.onnx")
         case .tilawaV2Full:
             return URL(string: "https://github.com/yazinsai/tilawa/releases/download/models-v2/tilawa-v2-full-c16-l128-int8-1.onnx")
         case .tilawaV2Reference:
@@ -63,15 +96,27 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
 
     public var expectedBytes: Int64 {
         switch self {
+        case .tilawaV5Reference: return 8_517_268
+        case .tilawaV3Full: return 68_114_094
+        case .tilawaV3Lite: return 24_869_045
+        case .tilawaV5Verifier: return 2_293_351
         case .tilawaV2Full: return 67_805_289
         case .tilawaV2Reference: return 8_517_218
         case .secondLookJudge: return 36_081_762
         }
     }
 
-    /// Expected lowercase hex SHA-256 digest matching `tilawa_contract_reference.json`.
+    /// Expected lowercase hex SHA-256 digest.
     public var sha256Hex: String? {
         switch self {
+        case .tilawaV5Reference:
+            return "9e9cdfa8e6cf394306b0980d9a0db33040aa187fbb1ad2c797271eaf555ed077"
+        case .tilawaV3Full:
+            return "411d8e8b2767953c456bb0fe1daa937b7de8631f8e88e8fbed647c3b09c4f6b0"
+        case .tilawaV3Lite:
+            return "532f6195f75e4801ce4f99797de891debc5dc6bde27d9cfc4d9a8ab87409533a"
+        case .tilawaV5Verifier:
+            return "419d9d508b8898e015043e64611961d63cbcee956f963f965b62f63827058013"
         case .tilawaV2Full:
             return "755f72bd74d7a1867823ad1a5849c04439454a0fbf571713a49168a01c157f8a"
         case .tilawaV2Reference:
@@ -81,10 +126,18 @@ public enum HifzModelArtifact: String, CaseIterable, Codable, Sendable, Identifi
         }
     }
 
-    /// In Tilawa `v1` (`origin/develop`), all 3 assets (ref-v3 + c16-l128 + secondLook judge) are required.
     public var isRequired: Bool { true }
 
-    /// Exact `origin/develop` download order (`services/recitation/v1/assets.ts:88-114`).
+    /// Tilawa v5 download order matching RN `services/recitation/v1/assets.ts` (zero `secondLook`).
+    public static func v5BundleArtifacts(for tier: TilawaV5Tier = TilawaV5Tier.resolve()) -> [HifzModelArtifact] {
+        [.tilawaV5Reference, tier.acousticArtifact, .tilawaV5Verifier]
+    }
+
+    public static func v5TotalBytes(for tier: TilawaV5Tier = TilawaV5Tier.resolve()) -> Int64 {
+        v5BundleArtifacts(for: tier).reduce(0) { $0 + $1.expectedBytes }
+    }
+
+    /// Legacy v2.1 download lists retained for compatibility.
     public static let coreArtifacts: [HifzModelArtifact] = [.tilawaV2Reference, .tilawaV2Full]
     public static let v1BundleArtifacts: [HifzModelArtifact] = [.tilawaV2Reference, .tilawaV2Full, .secondLookJudge]
     public static let coreTotalBytes: Int64 = coreArtifacts.reduce(0) { $0 + $1.expectedBytes }
@@ -501,6 +554,12 @@ public struct HifzWordMark: Hashable, Codable, Sendable, Identifiable {
     public let kind: RecitationMarkKind
     public let status: RecitationWordMarkStatusKind
     public let sinceMs: UInt64
+    /// Tilawa v5 error class (e.g. `short_vowel`, `madd_natural`, `ghunna`).
+    public let errorClass: String?
+    /// Expected phonetic sequence (used for `short_vowel` omission text).
+    public let expected: String?
+    /// Observed phonetic sequence (never shown verbatim as Quran text).
+    public let observed: String?
 
     /// 1-based Hafs word position.
     public var wordPosition1Based: UInt16 { word &+ 1 }
@@ -512,7 +571,10 @@ public struct HifzWordMark: Hashable, Codable, Sendable, Identifiable {
         totalWords: UInt16,
         kind: RecitationMarkKind,
         status: RecitationWordMarkStatusKind,
-        sinceMs: UInt64 = 0
+        sinceMs: UInt64 = 0,
+        errorClass: String? = nil,
+        expected: String? = nil,
+        observed: String? = nil
     ) {
         self.surah = surah
         self.ayah = ayah
@@ -521,6 +583,9 @@ public struct HifzWordMark: Hashable, Codable, Sendable, Identifiable {
         self.kind = kind
         self.status = status
         self.sinceMs = sinceMs
+        self.errorClass = errorClass
+        self.expected = expected
+        self.observed = observed
     }
 }
 
@@ -1000,6 +1065,9 @@ public struct RecitationSummaryMarkItem: Identifiable, Hashable, Codable, Sendab
     public let kind: RecitationMarkKind
     public let status: RecitationWordMarkStatusKind
     public let takeId: String?
+    public let errorClass: String?
+    public let expected: String?
+    public let observed: String?
 
     public var isAddedMark: Bool { kind == .added }
 
@@ -1007,10 +1075,21 @@ public struct RecitationSummaryMarkItem: Identifiable, Hashable, Codable, Sendab
         if status == .corrected {
             return "You went back and recited it correctly."
         }
+        if let explained = TilawaV5Pronunciation.explain(
+            errorClass: errorClass,
+            status: status,
+            expected: expected,
+            observed: observed,
+            language: .en
+        ) {
+            return explained.text
+        }
         switch kind {
         case .missed: return "You may have missed this word."
         case .wrong: return "You may have said a different word here."
         case .added: return "An extra word may have been heard here."
+        case .tashkeel: return "A vowel or shadda may have sounded different here."
+        case .tajweed: return "A tajweed rule or letter sound may have sounded off here."
         }
     }
 
@@ -1020,7 +1099,10 @@ public struct RecitationSummaryMarkItem: Identifiable, Hashable, Codable, Sendab
         wordPosition1Based: UInt16,
         kind: RecitationMarkKind,
         status: RecitationWordMarkStatusKind = .mistake,
-        takeId: String? = nil
+        takeId: String? = nil,
+        errorClass: String? = nil,
+        expected: String? = nil,
+        observed: String? = nil
     ) {
         self.surah = surah
         self.ayah = ayah
@@ -1028,6 +1110,9 @@ public struct RecitationSummaryMarkItem: Identifiable, Hashable, Codable, Sendab
         self.kind = kind
         self.status = status
         self.takeId = takeId
+        self.errorClass = errorClass
+        self.expected = expected
+        self.observed = observed
     }
 }
 
@@ -1277,6 +1362,28 @@ public struct HifzStudioPalette: Sendable {
             green: green,
             activityHeatmap: heatmapAlphas.map { ink.opacity($0) }
         )
+    }
+
+    /// Tashkeel (Beta) mark ink color (`#B45309` light / `#FBBF24` dark), matching RN `useRecitationMarkColors.ts`.
+    public static func tashkeelColor(isDark: Bool) -> Color {
+        isDark ? Color(hex: 0xFBBF24) : Color(hex: 0xB45309)
+    }
+
+    /// Tajweed (Alpha) mark ink color (`#1D4ED8` light / `#60A5FA` dark), matching RN `useRecitationMarkColors.ts`.
+    public static func tajweedColor(isDark: Bool) -> Color {
+        isDark ? Color(hex: 0x60A5FA) : Color(hex: 0x1D4ED8)
+    }
+
+    /// Unified mark ink color by `RecitationMarkKind` (Red = memorization, Amber = tashkeel Beta, Blue = tajweed Alpha).
+    public static func markColor(for kind: RecitationMarkKind, isDark: Bool) -> Color {
+        switch kind {
+        case .tashkeel:
+            return tashkeelColor(isDark: isDark)
+        case .tajweed:
+            return tajweedColor(isDark: isDark)
+        case .missed, .wrong, .added:
+            return isDark ? Color(hex: 0xFF6B6B) : Color(hex: 0xD32F2F)
+        }
     }
 }
 

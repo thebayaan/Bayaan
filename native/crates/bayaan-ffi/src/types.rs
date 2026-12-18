@@ -1502,6 +1502,14 @@ pub struct FfiAppSettingsSnapshot {
     #[serde(default)]
     #[uniffi(default = false)]
     pub last_screen_was_mushaf: bool,
+    /// Experimental Tashkeel (Beta) checking toggle (`mushafSettingsStore.ts`, default `false`).
+    #[serde(default)]
+    #[uniffi(default = false)]
+    pub recitation_check_tashkeel: bool,
+    /// Experimental Tajweed (Alpha) checking toggle (`mushafSettingsStore.ts`, default `false`).
+    #[serde(default)]
+    #[uniffi(default = false)]
+    pub recitation_check_tajweed: bool,
 }
 
 impl Default for FfiAppSettingsSnapshot {
@@ -1537,6 +1545,8 @@ impl Default for FfiAppSettingsSnapshot {
             view_mode: default_view_mode(),
             scroll_direction: default_scroll_direction(),
             last_screen_was_mushaf: false,
+            recitation_check_tashkeel: false,
+            recitation_check_tajweed: false,
         }
     }
 }
@@ -1586,6 +1596,10 @@ pub struct FfiAppSettingsPatch {
     pub scroll_direction: Option<String>,
     #[uniffi(default = None)]
     pub last_screen_was_mushaf: Option<bool>,
+    #[uniffi(default = None)]
+    pub recitation_check_tashkeel: Option<bool>,
+    #[uniffi(default = None)]
+    pub recitation_check_tajweed: Option<bool>,
 }
 
 /// Per-UI-language reading-aid toggles (`store/readingAidsByLanguage.ts`):

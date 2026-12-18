@@ -1,12 +1,14 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ort from 'onnxruntime-react-native';
 import {
+  createWordVerifier,
   MODEL_REGISTRY,
   ortBackend,
   type CheckerEvent,
   type EngineEvent,
   type LoadedModel,
   type PositionEvent,
+  type PronunciationConfig,
   type ReferenceAsset,
   type ReferenceAssetV3,
   type SessionPolicy,
@@ -19,31 +21,22 @@ import type {
   RecitationEngine,
   RecitationStats,
 } from '../recitationEngine';
-import type {V1AssetPaths} from './assets';
+import type {V1AssetPaths, V1ModelTier} from './assets';
+import {ALL_V1_ERROR_CLASSES} from './pronunciation';
 import type {V1MarkClass, V1MarkMessage, V1Timeline, WordTime} from './types';
 
-// Tilawa 2.1 behind the app's engine interface. Its position events become the
-// messages the follow-along already reads (word_progress, verse_match and the
-// located / lost / tentative debug events), and its checker events become
-// v1_mark messages for the app's own check. What only the 0.4 engine has (modes,
-// passages, structural rules, corrections, log-mel frames) does nothing here.
-//
-// Free recitation: the reader may start anywhere, as with 0.4. A mistake is
-// confirmed once the next word starts (what the bench measured), and the app's
-// check decides whether it shows.
+// Tilawa v5 (@tilawa/core@2.5.1) behind the app's engine interface, running
+// the 10-head v3 streaming model + V5 word verifier, matching tilawa.dev.
+// Position events become word_progress, verse_match, and located / lost /
+// tentative debug events; checker events (memorization + opt-in Tashkeel Beta
+// & Tajweed Alpha) become v1_mark messages shown directly on confirmation.
 
 export const V1_POLICY: SessionPolicy = {
   confirm: {after: 'next-word'},
   minConfidence: 0.6,
   countSelfCorrections: false,
+  pronunciation: false,
 };
-
-const MARK_CLASSES: ReadonlySet<string> = new Set<V1MarkClass>([
-  'wrong_word',
-  'omitted_word',
-  'added_word',
-  'skipped_passage',
-]);
 
 /** The mic's rate, as for the 0.4 engine (RECITATION_SAMPLE_RATE). */
 const SAMPLE_RATE = 16000;
@@ -54,23 +47,30 @@ const FRAME_SECONDS = 0.04;
 export interface V1Engine extends RecitationEngine {
   /**
    * Ends Tilawa's session while the take still listens, so the mistakes it decides
-   * only at the end reach the app (and its check) with the take's audio still there.
-   * Feeding stops; stop() afterwards only returns the take's last messages.
+   * only at the end reach the app before shutdown. Feeding stops; stop() afterwards
+   * only returns the take's last messages.
    */
   settle: () => Promise<void>;
+  /** Sets the pronunciation/tajweed policy for the next take (applied on reset/start). */
+  setPronunciation: (pronunciation: false | PronunciationConfig) => void;
   /** Where the follower put words so far this take. */
   timeline: () => V1Timeline;
 }
 
 /** The pieces of the SDK the adapter uses, so tests can stand in for them. */
 export interface V1Sdk {
-  loadModel: (modelPath: string) => Promise<LoadedModel>;
+  loadModel: (
+    modelPath: string,
+    tier?: V1ModelTier,
+    verifierPath?: string,
+  ) => Promise<LoadedModel>;
   loadReference: (
     referencePath: string,
   ) => Promise<ReferenceAsset | ReferenceAssetV3>;
   create: (
     model: LoadedModel,
     reference: ReferenceAsset | ReferenceAssetV3,
+    tier?: V1ModelTier,
   ) => Promise<Tilawa>;
 }
 
@@ -78,29 +78,54 @@ function stripFileScheme(uri: string): string {
   return uri.startsWith('file://') ? uri.slice('file://'.length) : uri;
 }
 
-const fullTier = () => {
-  const full = MODEL_REGISTRY.tiers.find(t => t.tier === 'full');
-  if (!full) throw new Error('No full tier in the model registry');
-  return full;
+const tierSpec = (tier: V1ModelTier = 'full') => {
+  const entry = MODEL_REGISTRY.tiers.find(t => t.tier === tier);
+  if (!entry) throw new Error(`No ${tier} tier in the model registry`);
+  return entry;
 };
 
 export const defaultV1Sdk: V1Sdk = {
-  async loadModel(modelPath) {
-    const full = fullTier();
+  async loadModel(modelPath, tier = 'full', verifierPath) {
+    const spec = tierSpec(tier);
+    const ortOpts = {executionProviders: ['cpu'], intraOpNumThreads: 1};
     const backend = await ortBackend(
       ort as never,
       stripFileScheme(modelPath),
       'onnxruntime-react-native',
-      {executionProviders: ['cpu'], intraOpNumThreads: 1},
+      ortOpts,
     );
-    return {manifest: full.manifest, backend, supported: full.supported};
+    const loaded: LoadedModel = {
+      manifest: spec.manifest,
+      backend,
+      supported: spec.supported,
+    };
+    const vSpec = MODEL_REGISTRY.verifier;
+    if (
+      verifierPath &&
+      vSpec &&
+      vSpec.inventory === spec.manifest.inventory
+    ) {
+      try {
+        const vBackend = await ortBackend(
+          ort as never,
+          stripFileScheme(verifierPath),
+          'onnxruntime-react-native',
+          ortOpts,
+        );
+        loaded.wordVerifier = createWordVerifier(vSpec, vBackend);
+      } catch (error) {
+        console.warn('[recitation] v5 word verifier failed to load', error);
+      }
+    }
+    return loaded;
   },
   async loadReference(referencePath) {
     return JSON.parse(await FileSystem.readAsStringAsync(referencePath)) as
       | ReferenceAsset
       | ReferenceAssetV3;
   },
-  create: (model, reference) => createTilawa({model, reference, tier: 'full'}),
+  create: (model, reference, tier = 'full') =>
+    createTilawa({model, reference, tier, telemetry: false}),
 };
 
 const wordKey = (w: {surah: number; ayah: number; word: number}) =>
@@ -111,15 +136,17 @@ export async function createTilawaV1Engine(
   onEvent: (msg: EngineMessage) => void,
   sdk: V1Sdk = defaultV1Sdk,
 ): Promise<V1Engine> {
+  const tier: V1ModelTier = assets.tier ?? 'full';
   const loadStart = performance.now();
   const [model, reference] = await Promise.all([
-    sdk.loadModel(assets.modelPath),
+    sdk.loadModel(assets.modelPath, tier, assets.verifierPath),
     sdk.loadReference(assets.referencePath),
   ]);
   let tilawa: Tilawa;
   try {
-    tilawa = await sdk.create(model, reference);
+    tilawa = await sdk.create(model, reference, tier);
   } catch (error) {
+    await model.wordVerifier?.release().catch(() => undefined);
     await model.backend.release().catch(() => undefined);
     throw error;
   }
@@ -143,6 +170,7 @@ export async function createTilawaV1Engine(
   let session: TilawaSession | null = null;
   let unsubscribe: (() => void) | null = null;
   let settled = false;
+  let pronunciation: false | PronunciationConfig = false;
   // Every call to the session goes through one chain, in call order.
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -202,6 +230,29 @@ export async function createTilawaV1Engine(
       if (tracking !== 'locked') {
         tracking = 'locked';
         debug('located', at);
+      } else if (
+        e.relocated &&
+        (e.relocated.from.surah !== e.relocated.to.surah ||
+          e.relocated.from.ayah !== e.relocated.to.ayah ||
+          e.relocated.from.word !== e.relocated.to.word)
+      ) {
+        debug('relocated', {
+          from: {
+            surah: e.relocated.from.surah,
+            ayah: e.relocated.from.ayah,
+            word: e.relocated.from.word - 1,
+          },
+          to: {
+            surah: e.relocated.to.surah,
+            ayah: e.relocated.to.ayah,
+            word: e.relocated.to.word - 1,
+          },
+        });
+      }
+      if (e.withdrawn?.length) {
+        for (const w of e.withdrawn) {
+          words.delete(wordKey({surah: w.surah, ayah: w.ayah, word: w.word - 1}));
+        }
       }
       lastConfidence = best.confidence;
       const key = wordKey(at);
@@ -245,7 +296,7 @@ export async function createTilawaV1Engine(
   }
 
   function onChecker(e: CheckerEvent): void {
-    if (!MARK_CLASSES.has(e.errorClass)) return;
+    if (!ALL_V1_ERROR_CLASSES.has(e.errorClass)) return;
     const msg: V1MarkMessage = {
       type: 'v1_mark',
       id: e.id,
@@ -257,6 +308,10 @@ export async function createTilawaV1Engine(
       totalWords: totalWords(e.location.surah, e.location.ayah),
       audioTime: e.timeMs / 1000,
       confidence: e.confidence,
+      ...(e.expected !== undefined ? {expected: e.expected} : {}),
+      ...(e.observed !== undefined ? {observed: e.observed} : {}),
+      ...(e.madd !== undefined ? {madd: e.madd} : {}),
+      ...(e.due ? {due: true as const} : {}),
     };
     onEvent(msg);
   }
@@ -267,8 +322,15 @@ export async function createTilawaV1Engine(
     else if (e.type === 'checker') onChecker(e);
   }
 
+  function currentPolicy(): SessionPolicy {
+    return {
+      ...V1_POLICY,
+      pronunciation,
+    };
+  }
+
   function startSession(): TilawaSession {
-    const next = tilawa.startFreeRecitation(V1_POLICY);
+    const next = tilawa.startFreeRecitation(currentPolicy());
     unsubscribe = next.subscribe(listen);
     session = next;
     settled = false;
@@ -345,6 +407,17 @@ export async function createTilawaV1Engine(
     settle() {
       return enqueue(endSession, undefined);
     },
+    setPronunciation(next) {
+      void enqueue(async () => {
+        pronunciation = next;
+        // If reset() already created a session with no audio pushed yet, recreate
+        // it with the updated pronunciation policy before audio begins flowing.
+        if (session && stats.chunks === 0 && !settled) {
+          closeSession();
+          startSession();
+        }
+      }, undefined);
+    },
     stop() {
       return enqueue(async () => {
         await endSession();
@@ -370,7 +443,7 @@ export async function createTilawaV1Engine(
         startSession();
       }, undefined);
     },
-    // 0.4's search hint, modes, passages and structural rules: Tilawa 1.0 has none.
+    // 0.4's search hint, modes, passages and structural rules: Tilawa v5 has none.
     setHint: () => undefined,
     setMode: () => undefined,
     setExpected: () => undefined,
@@ -398,6 +471,7 @@ export async function createTilawaV1Engine(
       await chain.catch(() => undefined);
       closeSession();
       await tilawa.dispose();
+      await model.wordVerifier?.release().catch(() => undefined);
       await model.backend.release();
     },
   };

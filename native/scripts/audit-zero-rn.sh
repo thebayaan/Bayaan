@@ -134,13 +134,15 @@ JS_FILES="$(
     -name "*.js" -print | sort
 )"
 
-EXPECTED_ONLY_JS="${REPO_ROOT}/ios/ShareExtension/ShareExtensionPreprocessor.js"
-if [[ "${JS_FILES}" == "${EXPECTED_ONLY_JS}" ]]; then
-  pass "Only allowed .js file is Safari ShareExtensionPreprocessor.js (NSExtensionJavaScriptPreprocessingFile; zero app JS runtime)"
+EXPECTED_JS_FILES="$(printf '%s\n%s\n' \
+  "${REPO_ROOT}/ios/ShareExtension/ShareExtensionPreprocessor.js" \
+  "${REPO_ROOT}/ios/Sources/BayaanUI/Resources/tilawa-embedded.js" | sort)"
+if [[ "${JS_FILES}" == "${EXPECTED_JS_FILES}" ]]; then
+  pass "Only allowed .js files are Safari ShareExtensionPreprocessor.js and Tilawa v5 tilawa-embedded.js (zero RN/Expo/Metro JS runtime)"
 elif [[ -z "${JS_FILES}" ]]; then
-  fail "Expected Safari preprocessing helper ios/ShareExtension/ShareExtensionPreprocessor.js is missing"
+  fail "Expected ShareExtensionPreprocessor.js and tilawa-embedded.js are missing"
 else
-  fail "Unexpected .js files detected outside ShareExtensionPreprocessor.js:"
+  fail "Unexpected .js files detected outside ShareExtensionPreprocessor.js and tilawa-embedded.js:"
   echo "${JS_FILES}" >&2
 fi
 
@@ -163,12 +165,12 @@ while IFS= read -r cargo_file; do
 done < <(find "${REPO_ROOT}/crates" -maxdepth 2 -name "Cargo.toml" | sort)
 
 MANIFEST_HITS="$(
-  grep -Eni "(react.?native|\bRCT[A-Z]|RCTFabric|\bFabric\b|hermes|metro|reanimated|RNSkia|\bSkia\b|JavaScriptCore|WebKit|CocoaPods|Podfile|node_modules|exp\+bayaan|\bExpo\b|expo-|Yoga)" \
+  grep -Eni "(react.?native|\bRCT[A-Z]|RCTFabric|\bFabric\b|hermes|metro|reanimated|RNSkia|\bSkia\b|WebKit|CocoaPods|Podfile|node_modules|exp\+bayaan|\bExpo\b|expo-|Yoga)" \
     "${MANIFEST_FILES[@]}" || true
 )"
 
 if [[ -z "${MANIFEST_HITS}" ]]; then
-  pass "Zero RN/Expo/Hermes/Metro/Fabric/Skia/Reanimated/Yoga/JavaScriptCore/WebKit/CocoaPods deps in manifests (${#MANIFEST_FILES[@]} files incl. project.pbxproj)"
+  pass "Zero RN/Expo/Hermes/Metro/Fabric/Skia/Reanimated/Yoga/WebKit/CocoaPods deps in manifests (${#MANIFEST_FILES[@]} files incl. project.pbxproj; OS JavaScriptCore allowed strictly for Tilawa v5)"
 else
   fail "Forbidden dependency or manifest reference found:"
   echo "${MANIFEST_HITS}" >&2
@@ -314,11 +316,11 @@ IMPORT_HITS="$(
     "${REPO_ROOT}/ios/BayaanWidgets" \
     "${REPO_ROOT}/ios/ShareExtension" \
     "${REPO_ROOT}/ios/Sources" \
-    --exclude-dir="bayaan_data" || true
+    --exclude-dir="bayaan_data" | grep -v "Sources/BayaanUI/Hifz/TilawaV5Engine\.swift:.*import JavaScriptCore" || true
 )"
 
 if [[ -z "${IMPORT_HITS}" ]]; then
-  pass "Zero forbidden framework/library imports across ios/{BayaanApp,BayaanWidgets,ShareExtension,Sources}"
+  pass "Zero forbidden framework/library imports across ios/{BayaanApp,BayaanWidgets,ShareExtension,Sources} (JavaScriptCore allowlisted solely in TilawaV5Engine.swift)"
 else
   fail "Forbidden framework/library imports found:"
   echo "${IMPORT_HITS}" >&2
@@ -477,15 +479,21 @@ PY
       pass "Discovered ${#MACHO_BINARIES[@]} Mach-O binary(ies) inside bundle"
     fi
 
-    FORBIDDEN_OTOOL_REGEX='(React|RCT|Fabric|Metro|hermes|Expo|JavaScriptCore|Skia|RNSkia|Reanimated|Yoga|WebKit|Photos\.framework)'
+    FORBIDDEN_OTOOL_MAIN_REGEX='(React|RCT|Fabric|Metro|hermes|Expo|Skia|RNSkia|Reanimated|Yoga|WebKit|Photos\.framework)'
+    FORBIDDEN_OTOOL_EXT_REGEX='(React|RCT|Fabric|Metro|hermes|Expo|JavaScriptCore|Skia|RNSkia|Reanimated|Yoga|WebKit|Photos\.framework)'
     FORBIDDEN_STATIC_SYMBOL_REGEX='(RCTBridge|RCTRootView|RCTFabric|RCTCxxBridge|EXDevLauncher|EXUpdates|ExpoModules|facebook::react|facebook::hermes|YGNodeNew|YogaKit|SkCanvas|SkParagraph|RNReanimated|JSGlobalContextCreate|WKWebView|EXPO_PUBLIC_|PreviewBayaanEngine|-BayaanStartTab|-BayaanOpenURL|-BayaanTheme|PHPhotoLibrary)'
 
     for bin in "${MACHO_BINARIES[@]}"; do
       REL_BIN="${bin#${APP_PATH}/}"
       OTOOL_OUT="$(otool -L "${bin}")"
-      BAD_LINKS="$(echo "${OTOOL_OUT}" | tail -n +2 | grep -Ei "${FORBIDDEN_OTOOL_REGEX}" || true)"
+      if [[ "${REL_BIN}" == "Bayaan" ]]; then
+        OTOOL_REGEX="${FORBIDDEN_OTOOL_MAIN_REGEX}"
+      else
+        OTOOL_REGEX="${FORBIDDEN_OTOOL_EXT_REGEX}"
+      fi
+      BAD_LINKS="$(echo "${OTOOL_OUT}" | tail -n +2 | grep -Ei "${OTOOL_REGEX}" || true)"
       if [[ -z "${BAD_LINKS}" ]]; then
-        pass "otool -L CLEAN (0 RN/Expo/Hermes/Metro/Fabric/JS/Skia/WebKit/Photos linkage): ${REL_BIN}"
+        pass "otool -L CLEAN (0 RN/Expo/Hermes/Metro/Fabric/Skia/WebKit/Photos linkage): ${REL_BIN}"
       else
         fail "Forbidden Mach-O linkage in ${REL_BIN}:"
         echo "${BAD_LINKS}" >&2
@@ -527,13 +535,11 @@ PY
     fi
 
     BUNDLE_JS_FILES="$(find "${APP_PATH}" -name "*.js" -print | sort)"
-    EXPECTED_BUNDLE_JS="${APP_PATH}/PlugIns/BayaanShareExtension.appex/ShareExtensionPreprocessor.js"
-    if [[ "${BUNDLE_JS_FILES}" == "${EXPECTED_BUNDLE_JS}" ]]; then
-      pass "Only .js file in bundle is Safari PlugIns/BayaanShareExtension.appex/ShareExtensionPreprocessor.js"
-    elif [[ -z "${BUNDLE_JS_FILES}" ]]; then
-      fail "Expected ShareExtensionPreprocessor.js missing from BayaanShareExtension.appex"
+    UNEXPECTED_BUNDLE_JS="$(echo "${BUNDLE_JS_FILES}" | grep -vE "^(${APP_PATH}/PlugIns/BayaanShareExtension\.appex/ShareExtensionPreprocessor\.js|${APP_PATH}/BayaanKit_BayaanUI\.bundle/tilawa-embedded\.js)$" || true)"
+    if [[ -n "${BUNDLE_JS_FILES}" && -z "${UNEXPECTED_BUNDLE_JS}" ]] && echo "${BUNDLE_JS_FILES}" | grep -q "ShareExtensionPreprocessor\.js$" && echo "${BUNDLE_JS_FILES}" | grep -q "tilawa-embedded\.js$"; then
+      pass "Only .js files in bundle are Safari ShareExtensionPreprocessor.js and Tilawa v5 tilawa-embedded.js"
     else
-      fail "Unexpected .js files inside ${APP_PATH}:"
+      fail "Unexpected or missing .js files inside ${APP_PATH}:"
       echo "${BUNDLE_JS_FILES}" >&2
     fi
 

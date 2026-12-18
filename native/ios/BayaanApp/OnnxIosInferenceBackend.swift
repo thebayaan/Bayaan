@@ -121,3 +121,54 @@ public final class OnnxIosInferenceBackend: RecitationInferenceBackend, @uncheck
         ortManager.close()
     }
 }
+
+// MARK: - Generic Multi-Tensor ORT Runtime for Tilawa v5 (`tilawa-embedded.js`)
+
+private final class BayaanOrtRawSessionBox: TilawaOrtRawSessionHandle, @unchecked Sendable {
+    private let session: BayaanOrtRawSession
+
+    init(session: BayaanOrtRawSession) {
+        self.session = session
+    }
+
+    func run(feeds: [TilawaOrtTensorValue]) throws -> [TilawaOrtTensorValue] {
+        let objcFeeds = feeds.map { feed in
+            BayaanOrtTensor(
+                name: feed.name,
+                elementType: feed.elementType,
+                dims: feed.dims.map { NSNumber(value: $0) },
+                data: feed.data
+            )
+        }
+        let outputs = try session.run(withFeeds: objcFeeds)
+        return outputs.map { out in
+            TilawaOrtTensorValue(
+                name: out.name,
+                elementType: out.elementType,
+                dims: out.dims.map { $0.int64Value },
+                data: out.data
+            )
+        }
+    }
+
+    func close() {
+        session.close()
+    }
+}
+
+extension OnnxIosInferenceBackend: TilawaOrtRuntime {
+    public var isRawOrtAvailable: Bool {
+        BayaanOrtSessionManager.isAvailable
+    }
+
+    public func openRawSession(modelURL: URL, intraOpThreads: Int) throws -> any TilawaOrtRawSessionHandle {
+        guard BayaanOrtSessionManager.isAvailable else {
+            throw TilawaV5EngineError.runtimeError("ONNX Runtime C API is unavailable.")
+        }
+        let session = try BayaanOrtRawSession(
+            modelPath: modelURL.path,
+            intraOpThreads: Int32(min(2, max(1, intraOpThreads)))
+        )
+        return BayaanOrtRawSessionBox(session: session)
+    }
+}

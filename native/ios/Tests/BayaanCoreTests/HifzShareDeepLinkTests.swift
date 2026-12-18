@@ -446,7 +446,7 @@ private final class TestLiveRustHifzBackend: HifzEngineBackend, @unchecked Senda
         let ffiMarks = marks.map { m -> BayaanFFI.FfiHifzWordMark in
             let k: BayaanFFI.FfiHifzWordMarkKind = switch m.kind {
             case .missed: .missed
-            case .wrong: .wrong
+            case .wrong, .tashkeel, .tajweed: .wrong
             case .added: .added
             }
             let st: BayaanFFI.FfiHifzWordMarkStatus = switch m.status {
@@ -1050,7 +1050,7 @@ private final class TestRecitationLogAdapter: RecitationLogDataSource, @unchecke
                 let kind: BayaanFFI.RecitationMistakeKind? = w.kind.map { k in
                     switch k {
                     case .missed: return .missed
-                    case .wrong: return .wrong
+                    case .wrong, .tashkeel, .tajweed: return .wrong
                     case .added: return .added
                     }
                 }
